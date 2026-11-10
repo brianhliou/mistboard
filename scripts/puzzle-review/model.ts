@@ -26,6 +26,19 @@ export type AssistantReview = {
   observations: string[];
   preferredPly?: number;
 };
+export type ReviewSummary = {
+  title: string;
+  recommendation: string;
+  findings: {
+    title: string;
+    evidence: string;
+    action: string;
+    code: string;
+    puzzleHash: string;
+    ply: number;
+  }[];
+  nextSteps: string[];
+};
 export type ReviewCase = {
   id: string;
   code: string;

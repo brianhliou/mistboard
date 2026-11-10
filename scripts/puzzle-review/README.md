@@ -15,6 +15,11 @@ Open http://127.0.0.1:8937/ in a browser. The optional pilot supplies missing
 later positions only when engine, network, patch, executable, board and rule
 identities match. The audit's original evidence is preserved.
 
+The landing page summarizes the decision, recurring findings and next steps.
+A hash-bound optional `summary` in `assistant-reviews.json` supplies the written
+synthesis; counts come from matching reviewed sample records. Use Browse evidence
+for the individual cases, or link directly with `#PUZZLE_CODE`.
+
 Use the position selector and choice cards to compare continuations, then step
 or play the board. Search budgets and single-move searches are labeled
 separately. Search output is evidence, not an exhaustive proof of long mates.

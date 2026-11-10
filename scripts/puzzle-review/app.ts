@@ -9,6 +9,7 @@ import {
   chance,
   positionAt,
   type ReviewCase,
+  type ReviewSummary,
   scoreLabel,
   traceLine,
   verdictLabels,
@@ -34,10 +35,11 @@ type Data = {
 type Saved = { puzzleHash: string; verdict: string; note: string; updatedAt: string };
 const requestedCode = decodeURIComponent(location.hash.slice(1));
 const data: Data = await fetch('data.json').then((r) => r.json());
-let assistant: { reviews: Record<string, AssistantReview> } = await fetch(
-  'assistant-reviews.json',
-  { cache: 'no-store' },
-).then((r) => r.json());
+let assistant: {
+  snapshotSha256: string;
+  reviews: Record<string, AssistantReview>;
+  summary?: ReviewSummary;
+} = await fetch('assistant-reviews.json', { cache: 'no-store' }).then((r) => r.json());
 let saved: Record<string, Saved> = await fetch('/api/reviews', { cache: 'no-store' }).then((r) =>
   r.ok ? r.json() : {},
 );
@@ -85,6 +87,74 @@ function stop() {
 function progress() {
   const reviewed = data.sampleIds.filter((id) => assistant.reviews[id]).length;
   $('progress').textContent = `Assistant review: ${reviewed} / ${data.sampleIds.length}`;
+}
+function showView(evidenceView: boolean) {
+  stop();
+  $('decision-summary').hidden = evidenceView;
+  $('evidence-toolbar').hidden = !evidenceView;
+  $('evidence-workspace').hidden = !evidenceView;
+  $('summary-tab').setAttribute('aria-pressed', String(!evidenceView));
+  $('evidence-tab').setAttribute('aria-pressed', String(evidenceView));
+  const url = new URL(location.href);
+  url.hash = evidenceView ? current.code : 'summary';
+  history.replaceState(null, '', url);
+}
+function renderSummary() {
+  const reviewed = data.cases.filter((c) => data.sampleIds.includes(c.id) && assessment(c));
+  const flagged = reviewed.filter((c) => c.decision.disposition === 'withhold-candidate');
+  $('summary-counts').replaceChildren();
+  for (const [value, label] of [
+    [reviewed.length, 'cases reviewed by me'],
+    [
+      flagged.filter((c) => assessment(c)?.verdict === 'retire').length,
+      'flagged cases: recommend retiring',
+    ],
+    [
+      flagged.filter((c) => assessment(c)?.verdict === 'curate').length,
+      'flagged cases: preserve for curation',
+    ],
+    [
+      flagged.filter((c) => assessment(c)?.verdict === 'deepen').length,
+      'flagged cases: analyze further',
+    ],
+  ] as const) {
+    const card = text('div', '', 'summary-stat');
+    card.append(text('strong', String(value)), text('span', label));
+    $('summary-counts').append(card);
+  }
+  $('summary-scope').textContent =
+    `${reviewed.length} deliberately selected cases include ${flagged.length} flagged puzzles plus shortening proposals, passing controls and uncertain searches. These counts do not estimate the error rate across all 1,589 puzzles.`;
+  const summary = assistant.snapshotSha256 === data.snapshotSha256 ? assistant.summary : undefined;
+  $('summary-title').textContent =
+    summary?.title ?? 'Detailed reviews are available; synthesis is pending.';
+  $('summary-recommendation').textContent = summary?.recommendation ?? '';
+  $('summary-findings').replaceChildren();
+  for (const finding of summary?.findings ?? []) {
+    const c = data.cases.find(
+      (c) => c.code === finding.code && c.puzzleHash === finding.puzzleHash,
+    );
+    if (!c || !assessment(c)) continue;
+    const card = text('article', '', 'summary-finding');
+    card.append(text('h3', finding.title), text('p', finding.evidence));
+    const action = text('p', '', 'finding-action');
+    action.append(text('b', 'Recommendation: '), document.createTextNode(finding.action));
+    const button = text('button', `Inspect example ${finding.code} →`) as HTMLButtonElement;
+    button.type = 'button';
+    button.onclick = () => {
+      select('scope').value = 'all';
+      select('filter').value = '';
+      input('search').value = '';
+      filterCases();
+      choose(c);
+      select('position').value = String(finding.ply);
+      choosePosition();
+      showView(true);
+      window.scrollTo(0, 0);
+    };
+    card.append(action, button);
+    $('summary-findings').append(card);
+  }
+  $('summary-steps').replaceChildren(...(summary?.nextSteps ?? []).map((s) => text('li', s)));
 }
 function filterCases(preserve = true) {
   const query = input('search').value.trim().toLowerCase(),
@@ -515,6 +585,7 @@ $('play').onclick = () => {
 };
 document.addEventListener('keydown', (e) => {
   if (
+    $('evidence-workspace').hidden ||
     (e.target as HTMLElement).closest('input,textarea,select') ||
     e.metaKey ||
     e.ctrlKey ||
@@ -590,6 +661,7 @@ $('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 progress();
+renderSummary();
 filterCases(false);
 const start = data.cases.find((c) => c.code === requestedCode);
 if (start) {
@@ -599,12 +671,16 @@ if (start) {
   }
   choose(start);
 }
+showView(Boolean(start));
+$('summary-tab').onclick = () => showView(false);
+$('evidence-tab').onclick = () => showView(true);
 setInterval(async () => {
   try {
     const next = await fetch('assistant-reviews.json', { cache: 'no-store' }).then((r) => r.json());
     if (JSON.stringify(next) !== JSON.stringify(assistant)) {
       assistant = next;
       progress();
+      renderSummary();
       renderAssessment();
       renderList();
     }

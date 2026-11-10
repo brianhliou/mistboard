@@ -9,8 +9,17 @@
   <div><span class="eyebrow">MISTBOARD · LOCAL REVIEW</span><h1>Puzzle quality review</h1></div>
   <div class="header-actions"><span id="progress">Loading…</span><button type="button" id="export">Export notes</button></div>
 </header>
-<div class="toolbar"><button type="button" id="browse">Browse puzzles</button><button type="button" id="previous">← Previous</button><span id="counter"></span><button type="button" id="next">Next →</button><span class="quiet">Review notes only. Nothing changes on the live site.</span></div>
-<main class="workspace">
+<nav class="view-tabs" aria-label="Review views"><button type="button" id="summary-tab" aria-pressed="true">Decision summary</button><button type="button" id="evidence-tab" aria-pressed="false">Browse evidence</button><span class="quiet">No live puzzles have changed.</span></nav>
+<main id="decision-summary" class="decision-summary">
+  <section class="summary-intro"><span class="eyebrow">RECOMMENDATION · HOLD THE FILTER ROLLOUT</span><h2 id="summary-title">Review in progress</h2><p id="summary-recommendation"></p><p class="quiet">I reviewed the cases. You do not need to approve each puzzle.</p></section>
+  <section id="summary-counts" class="summary-counts" aria-label="Reviewed sample results"></section>
+  <p id="summary-scope" class="quiet"></p>
+  <h3 class="findings-heading">What needs to change</h3>
+  <section id="summary-findings" class="summary-findings" aria-label="Recurring findings"></section>
+  <section class="summary-next"><h3>My next steps</h3><ol id="summary-steps"></ol><p class="quiet">Individual boards and notes are available under Browse evidence if you want to inspect a claim.</p></section>
+</main>
+<div id="evidence-toolbar" class="toolbar" hidden><button type="button" id="browse">Browse puzzles</button><button type="button" id="previous">← Previous</button><span id="counter"></span><button type="button" id="next">Next →</button><span class="quiet">Review notes only. Nothing changes on the live site.</span></div>
+<main id="evidence-workspace" class="workspace" hidden>
   <aside id="sidebar">
     <label>Browse<select id="scope"><option value="sample">Review sample</option><option value="all">All 1,589 puzzles</option></select></label>
     <label>Find a puzzle<input id="search" type="search" placeholder="Code, title, reason…"></label>
