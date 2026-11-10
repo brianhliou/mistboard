@@ -273,6 +273,11 @@ function choose(c: ReviewCase) {
 }
 function renderAssessment() {
   const a = assessment(current);
+  const context = $('assistant-card').querySelector('.eyebrow');
+  if (context)
+    context.textContent = data.budgetExperiment
+      ? 'EDITORIAL REVIEW · BEFORE BUDGET TEST'
+      : 'ASSISTANT ASSESSMENT';
   $('assistant-card').className = `assessment ${a?.verdict ?? ''}`;
   $('assessment-title').textContent = a ? verdictLabels[a.verdict] : 'Review pending';
   $('assessment-reason').textContent = a
