@@ -196,21 +196,24 @@ export type XiangqiSolverUniquenessVerdict = {
   reason: XiangqiSolverUniquenessReason;
 };
 
-/** Per-ply gate for a solver move: is the best line uniquely correct? True when
- *  best keeps a clear win AND the runner-up has lost the win. A runner-up that
- *  still wins is a second answer however much less it wins, so the position is
- *  not a puzzle (Brian, 2026-10-28: failing a solver for a move that still wins
- *  is unfair; the old "material gap" exception admitted 85 of 335 hard lines
- *  with a +594 runner-up beside a +870 best). Mates: unique iff no other move mates at all,
- *  whatever its length, except that a mate-in-one ply is always unique. This
- *  is the lichess rule (adopted 2026-09-11): the grader accepts a stored line
- *  plus any move that mates on the spot, nothing else, so a position with a
- *  second, slower mate is a trap and not a puzzle, while a second mate-in-one
- *  is simply another accepted answer. Before this
- *  the branch admitted "strictly fastest of two mates", which put 237 puzzles
- *  with a known second answer on the site. MultiPV 2 is sufficient: if the
- *  runner-up does not mate, no lower line does. No runner-up => the only move
- *  => unique. */
+export const XIANGQI_SOLVER_GATE_VERSION = 'unique-winning-move-v2';
+
+export function assertXiangqiSolverGateVersion(version: unknown): void {
+  if (version !== XIANGQI_SOLVER_GATE_VERSION) {
+    throw new Error(`Xiangqi puzzle evidence requires solver gate ${XIANGQI_SOLVER_GATE_VERSION}`);
+  }
+}
+
+/** Per-ply gate: best keeps a clear win and the runner-up loses the win.
+ * A runner-up that still wins is a second answer, whether the best line is
+ * scored in centipawns or as mate. Finite-depth search can find mate for one
+ * line before another winning line reaches its terminal position.
+ *
+ * Mate-in-one remains the exception: the grader accepts any immediate mate.
+ * Longer mates require a non-mating runner-up below the same winning floor
+ * used for centipawn best lines. MultiPV 2 checks the strongest alternative;
+ * without a runner-up, the best line is the only legal move.
+ */
 export function classifyXiangqiSolverMoveUniqueness(
   best: XiangqiVerifyLine | undefined,
   second: XiangqiVerifyLine | undefined,
@@ -225,8 +228,15 @@ export function classifyXiangqiSolverMoveUniqueness(
     if (best.mate === 1) return { unique: true, reason: 'mate-in-one' };
     if (!second) return { unique: true, reason: 'only-mate' };
     const secondMate = second.mate;
-    if (secondMate === null || secondMate <= 0) return { unique: true, reason: 'only-mate' };
-    return { unique: false, reason: 'mate-not-unique' };
+    if (secondMate !== null && secondMate > 0) {
+      return { unique: false, reason: 'mate-not-unique' };
+    }
+    // A mate beyond one move is not a unique answer when another move still
+    // wins. Its PV may simply not reach mate at this search depth.
+    if (xiangqiWinRate(second.scoreCp) > opts.winLo) {
+      return { unique: false, reason: 'alternative-still-good' };
+    }
+    return { unique: true, reason: 'only-mate' };
   }
   if (xiangqiWinRate(best.scoreCp) < opts.winHi) {
     return { unique: false, reason: 'best-not-winning' };

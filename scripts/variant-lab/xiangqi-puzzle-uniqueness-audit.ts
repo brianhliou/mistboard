@@ -33,6 +33,7 @@ import {
 import {
   applyStandardXiangqiMove,
   pikafishUciToXiangqiSquares,
+  XIANGQI_SOLVER_GATE_VERSION,
   type XiangqiGameState,
   type XiangqiMove,
   type XiangqiPuzzle,
@@ -115,6 +116,7 @@ export type XiangqiPuzzleAuditPlyReport = {
 };
 
 export type XiangqiPuzzleAuditReport = {
+  solverGateVersion: typeof XIANGQI_SOLVER_GATE_VERSION;
   id: string;
   goal: string;
   solverPlies: number;
@@ -186,6 +188,7 @@ export async function auditXiangqiPuzzle(
       ? 'clean'
       : 'non-unique-followups';
   return {
+    solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
     id: puzzle.id,
     goal: puzzle.goal.type,
     solverPlies: plies.length,

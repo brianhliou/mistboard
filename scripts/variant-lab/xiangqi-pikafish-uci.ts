@@ -169,8 +169,14 @@ export class PikafishEngine {
     await this.#request(['uci'], (l) => l === 'uciok');
     // Mainline Pikafish requires an absolute NNUE EvalFile (same setoption the
     // server engine path sends in xiangqi-pikafish-engine.ts).
-    await this.#request([`setoption name EvalFile value ${this.net}`, 'isready'], (l) =>
-      l.startsWith('readyok'),
+    await this.#request(
+      [
+        'setoption name Threads value 1',
+        'setoption name Hash value 16',
+        `setoption name EvalFile value ${this.net}`,
+        'isready',
+      ],
+      (l) => l.startsWith('readyok'),
     );
   }
 

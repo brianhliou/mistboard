@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   assembleMinedXiangqiPuzzle,
+  assertXiangqiSolverGateVersion,
   buildXiangqiSolutionFromPv,
   classifyXiangqiSolverMoveUniqueness,
   createInitialXiangqiState,
@@ -13,6 +14,7 @@ import {
   tagXiangqiPuzzleThemes,
   validateStandardXiangqiPuzzle,
   XIANGQI_MATE_SCORE_CP,
+  XIANGQI_SOLVER_GATE_VERSION,
   type XiangqiBoard,
   type XiangqiGameState,
   type XiangqiMove,
@@ -261,7 +263,7 @@ test('isXiangqiSolverMoveUnique: a runner-up that still wins is a second answer,
   );
 });
 
-test('isXiangqiSolverMoveUnique: a mate is unique only when no other move mates', () => {
+test('isXiangqiSolverMoveUnique: a mate also requires a runner-up that loses the win', () => {
   // Faster mate over a slower mate: NOT unique. The grader only rescues a mate
   // on the spot, so a served puzzle with a second forced mate is a trap.
   assert.equal(
@@ -281,14 +283,14 @@ test('isXiangqiSolverMoveUnique: a mate is unique only when no other move mates'
     ),
     false,
   );
-  // Lone mate over a non-mate second line: unique.
+  // A runner-up can still win even when its mate is beyond the search horizon.
   assert.equal(
     isXiangqiSolverMoveUnique(
       { scoreCp: XIANGQI_MATE_SCORE_CP - 3, mate: 3 },
       { scoreCp: 800, mate: null },
       SOLVER_UNIQUE_OPTS,
     ),
-    true,
+    false,
   );
 });
 
@@ -616,4 +618,34 @@ test('xiangqiPuzzleAttributionIssue flags a DPXQ puzzle without an http credit',
     },
   };
   assert.equal(xiangqiPuzzleAttributionIssue(ok, 'dpxq'), null);
+});
+
+// Reported move 25: mate in nine beside +17.3 and +12.8 must not be
+// admitted as one forced answer simply because only one PV shows mate.
+test('mate beside a decisive centipawn alternative is not unique', () => {
+  for (const scoreCp of [1730, 1280, 800]) {
+    assert.deepEqual(
+      classifyXiangqiSolverMoveUniqueness(
+        { scoreCp: XIANGQI_MATE_SCORE_CP - 9, mate: 9 },
+        { scoreCp, mate: null },
+        SOLVER_UNIQUE_OPTS,
+      ),
+      { unique: false, reason: 'alternative-still-good' },
+    );
+  }
+  assert.equal(
+    isXiangqiSolverMoveUnique(
+      { scoreCp: XIANGQI_MATE_SCORE_CP - 9, mate: 9 },
+      { scoreCp: 40, mate: null },
+      SOLVER_UNIQUE_OPTS,
+    ),
+    true,
+  );
+});
+
+test('solver gate evidence has an explicit version and rejects missing or old policy', () => {
+  assert.doesNotThrow(() => assertXiangqiSolverGateVersion(XIANGQI_SOLVER_GATE_VERSION));
+  for (const version of [undefined, null, '', 'only-mate-v1']) {
+    assert.throws(() => assertXiangqiSolverGateVersion(version), /requires solver gate/);
+  }
 });

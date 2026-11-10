@@ -21,6 +21,10 @@ import {
   xiangqiPuzzleMiningCandidateId,
 } from '../../apps/server/src/persistence-xiangqi-puzzle-mining.ts';
 import { processNextXiangqiPuzzleMiningShard } from '../../apps/server/src/xiangqi-puzzle-mining-worker.ts';
+import {
+  assertXiangqiSolverGateVersion,
+  XIANGQI_SOLVER_GATE_VERSION,
+} from '../../packages/game/src/index.ts';
 import { PikafishEngine } from './xiangqi-pikafish-uci.ts';
 import {
   mineXiangqiPuzzleGame,
@@ -134,6 +138,8 @@ try {
     );
   }
   const scan = record(run.scanProfile, 'scanProfile');
+  assertXiangqiSolverGateVersion(scan.solverGateVersion);
+  assertXiangqiSolverGateVersion(run.auditProfile.solverGateVersion);
   const solutionPlies = record(scan.solutionPlies, 'scanProfile.solutionPlies');
   const profileVersion = text(scan.profileVersion, 'scanProfile.profileVersion');
   if (profileVersion !== text(engineProfile.profileVersion, 'engineProfile.profileVersion')) {
@@ -246,7 +252,7 @@ try {
                 verdict: judgment.verdict,
                 reason: judgment.reason,
                 engineProfile,
-                evidence: judgment.evidence,
+                evidence: { ...judgment.evidence, solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
                 puzzleData: judgment.puzzle,
               });
             },

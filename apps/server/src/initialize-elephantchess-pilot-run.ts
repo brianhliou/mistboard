@@ -3,6 +3,7 @@
 // check without touching the database.
 
 import { parseArgs } from 'node:util';
+import { XIANGQI_SOLVER_GATE_VERSION } from '@mistboard/game';
 import {
   probePikafishUciIdentity,
   readPinnedArtifact,
@@ -35,7 +36,7 @@ const { values } = parseArgs({
     net: { type: 'string' },
     'net-sha256': { type: 'string' },
     'engine-id': { type: 'string' },
-    'profile-version': { type: 'string', default: 'elephantchess-pilot-2026-07-v1' },
+    'profile-version': { type: 'string', default: 'xiangqi-unique-win-2026-11-v2' },
     'shard-size': { type: 'string', default: '25' },
     'scan-nodes': { type: 'string', default: '60000' },
     'verify-nodes': { type: 'string', default: '600000' },
@@ -94,6 +95,7 @@ const engineProfile = {
 };
 const scanProfile = {
   profileVersion,
+  solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
   scanNodes,
   verifyNodes,
   verifyDepth,
@@ -108,6 +110,7 @@ const scanProfile = {
 };
 const auditProfile = {
   profileVersion,
+  solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
   depth: auditDepth,
   multiPv: 2,
   winHi: 0.8,

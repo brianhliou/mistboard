@@ -83,11 +83,21 @@ test('gate contract: best move below the winning floor fails even when unique-is
   assert.equal(gateVerdict('cp 150', 'cp -50'), false);
 });
 
-test('gate contract: a mate is unique only when no other move mates (lichess rule)', () => {
+test('gate contract: a mate requires the runner-up to lose the win', () => {
   assert.equal(gateVerdict('mate 3', 'mate 5'), false); // a slower second mate is a trap
   assert.equal(gateVerdict('mate 3', 'mate 3'), false); // dual mate: two solutions
-  assert.equal(gateVerdict('mate 3', 'cp 800'), true); // lone mate beats non-mate
+  assert.equal(gateVerdict('mate 3', 'cp 800'), false); // a non-mating alternative still wins
+  assert.equal(gateVerdict('mate 9', 'cp 1730'), false); // reported move 25
+  assert.equal(gateVerdict('mate 9', 'cp 1280'), false);
+  assert.equal(gateVerdict('mate 3', 'cp 40'), true); // runner-up loses the win
+  assert.equal(gateVerdict('mate 3', 'cp 70'), true);
+  assert.equal(gateVerdict('mate 3', 'cp 71'), false);
   assert.equal(gateVerdict('mate 3', 'mate -4'), true); // second gets mated: not a mate
+});
+
+test('gate contract: immediate mates retain the grader-supported exception', () => {
+  assert.equal(gateVerdict('mate 1', 'mate 1'), true);
+  assert.equal(gateVerdict('mate 1', 'cp 1730'), true);
 });
 
 test('gate contract: an only-move (no MultiPV runner-up) is unique', () => {

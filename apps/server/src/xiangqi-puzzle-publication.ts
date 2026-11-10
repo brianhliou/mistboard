@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  assertXiangqiSolverGateVersion,
   legacyPositionRepetitionKey,
   validateStandardXiangqiPuzzle,
   XIANGQI_SPEC_ID,
@@ -134,8 +135,11 @@ export async function planXiangqiPuzzlePublication(
     status: string;
     license_status: string;
     source_slug?: string | null;
+    scan_profile: Record<string, unknown>;
+    audit_profile: Record<string, unknown>;
   }>(
-    `SELECT run.status, source.license_status, source.slug AS source_slug
+    `SELECT run.status, source.license_status, source.slug AS source_slug,
+            run.scan_profile, run.audit_profile
      FROM xiangqi_puzzle_mining_runs run
      JOIN historical_xiangqi_sources source ON source.id = run.source_id
      WHERE run.id = $1`,
@@ -150,6 +154,9 @@ export async function planXiangqiPuzzlePublication(
     throw new Error(`run ${runId} source license is not cleared`);
   }
 
+  assertXiangqiSolverGateVersion(run.scan_profile?.solverGateVersion);
+  assertXiangqiSolverGateVersion(run.audit_profile?.solverGateVersion);
+
   const entries = await listXiangqiPuzzleEditorialCandidates(db, {
     runId,
     statuses: ['review', 'approved', 'published'],
@@ -161,6 +168,16 @@ export async function planXiangqiPuzzlePublication(
     }
     if (entry.auditJudgment?.verdict !== 'pass') {
       throw new Error(`candidate ${entry.candidate.id} lacks a latest passing audit judgment`);
+    }
+    assertXiangqiSolverGateVersion(entry.verifyJudgment.evidence.solverGateVersion);
+    assertXiangqiSolverGateVersion(entry.auditJudgment.evidence.solverGateVersion);
+    if (
+      entry.verifyJudgment.profileVersion !== run.scan_profile.profileVersion ||
+      entry.auditJudgment.profileVersion !== run.audit_profile.profileVersion
+    ) {
+      throw new Error(
+        `candidate ${entry.candidate.id} has judgments from a different mining profile`,
+      );
     }
     if (entry.positionDuplicateCount !== 1) {
       throw new Error(`candidate ${entry.candidate.id} repeats a position in the publication set`);

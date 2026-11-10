@@ -11,6 +11,7 @@ import { close, getPool, init } from '../../apps/server/src/persistence-db.ts';
 import { getXiangqiPuzzleMiningRun } from '../../apps/server/src/persistence-xiangqi-puzzle-mining.ts';
 import { processNextXiangqiPuzzleAuditCandidate } from '../../apps/server/src/xiangqi-puzzle-audit-worker.ts';
 import {
+  assertXiangqiSolverGateVersion,
   validateStandardXiangqiPuzzle,
   type XiangqiPuzzle,
 } from '../../packages/game/src/index.ts';
@@ -117,6 +118,7 @@ try {
     );
   }
   const auditProfile = record(run.auditProfile, 'auditProfile');
+  assertXiangqiSolverGateVersion(auditProfile.solverGateVersion);
   const profileVersion = text(auditProfile.profileVersion, 'auditProfile.profileVersion');
   if (profileVersion !== text(engineProfile.profileVersion, 'engineProfile.profileVersion')) {
     throw new Error('engine and audit profile versions do not match');

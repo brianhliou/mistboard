@@ -2,6 +2,7 @@ import {
   createInitialXiangqiState,
   legacyPositionRepetitionKey,
   positionRepetitionKey,
+  XIANGQI_SOLVER_GATE_VERSION,
   XIANGQI_SPEC_ID,
   type XiangqiPuzzle,
 } from '@mistboard/game';
@@ -709,7 +710,12 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       seed: 'publication-pilot-v1',
       targets: { representativeLiveBase: 4, coverageLive: 2, correspondenceMax: 0 },
     });
-    const run = await initializeXiangqiPuzzleMiningRun({ manifest, shardSize: 3 });
+    const run = await initializeXiangqiPuzzleMiningRun({
+      manifest,
+      shardSize: 3,
+      scanProfile: { profileVersion: 'verify-v1', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
+      auditProfile: { profileVersion: 'audit-v1', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
+    });
     const historicalGameId = manifest.games[0]?.historicalGameId as string;
     const postBlunderPly = 17;
     const candidate = await recordXiangqiPuzzleMiningCandidate({
@@ -732,7 +738,12 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       profileVersion: 'verify-v1',
       verdict: 'pass',
       engineProfile,
-      evidence: { depth: 20, bestCp: 510, secondCp: 120 },
+      evidence: {
+        solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+        depth: 20,
+        bestCp: 510,
+        secondCp: 120,
+      },
       puzzleData: puzzle,
     });
     await getPool().query(
@@ -751,7 +762,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       profileVersion: 'audit-v1',
       verdict: 'pass',
       engineProfile,
-      evidence: { depth: 22, stable: true },
+      evidence: { solverGateVersion: XIANGQI_SOLVER_GATE_VERSION, depth: 22, stable: true },
       claimToken: 'publication-audit-claim',
     });
     await getPool().query(`UPDATE xiangqi_puzzle_mining_runs SET status = 'review' WHERE id = $1`, [
@@ -884,7 +895,18 @@ definePersistenceTests('xiangqi puzzle mining', () => {
         seed,
         targets: { representativeLiveBase: 4, coverageLive: 2, correspondenceMax: 0 },
       });
-      const run = await initializeXiangqiPuzzleMiningRun({ manifest, shardSize: 3 });
+      const run = await initializeXiangqiPuzzleMiningRun({
+        manifest,
+        shardSize: 3,
+        scanProfile: {
+          profileVersion: 'verify-v1',
+          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+        },
+        auditProfile: {
+          profileVersion: 'audit-v1',
+          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+        },
+      });
       const historicalGameId = manifest.games[0]?.historicalGameId as string;
       const postBlunderPly = 21;
       const candidate = await recordXiangqiPuzzleMiningCandidate({
@@ -901,7 +923,12 @@ definePersistenceTests('xiangqi puzzle mining', () => {
         profileVersion: 'verify-v1',
         verdict: 'pass',
         engineProfile,
-        evidence: { depth: 20, bestCp: 520, secondCp: 110 },
+        evidence: {
+          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+          depth: 20,
+          bestCp: 520,
+          secondCp: 110,
+        },
         puzzleData: publishablePuzzle(
           `xq-mined-crossrun-${candidate.id}`,
           historicalGameId,
@@ -924,7 +951,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
         profileVersion: 'audit-v1',
         verdict: 'pass',
         engineProfile,
-        evidence: { depth: 22, stable: true },
+        evidence: { solverGateVersion: XIANGQI_SOLVER_GATE_VERSION, depth: 22, stable: true },
         claimToken: `crossrun-claim-${seed}`,
       });
       await getPool().query(
