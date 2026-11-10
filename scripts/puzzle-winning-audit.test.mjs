@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import pg from 'pg';
+import {
+  XIANGQI_SOLVER_GATE_VERSION,
+  XIANGQI_SOLVER_SCORE_PROFILE,
+} from '../packages/game/dist/index.js';
 import { loadAllSeedPuzzles } from '../packages/game/dist/puzzle-seed.js';
 import {
   assessStoredAudit,
@@ -22,8 +26,10 @@ function row() {
     puzzle,
     audit_matches_puzzle: true,
     audit_verdict: 'pass',
+    network_sha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256,
     audit_id: '1',
     evidence: {
+      solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
       plies: puzzle.solution.flatMap((_, i) =>
         i % 2 === 0
           ? [
@@ -50,13 +56,15 @@ test('stored audit reclassification catches mate versus a winning alternative at
   const result = assessStoredAudit(input);
   assert.equal(result.status, 'flagged');
   assert.equal(result.failures[0].ply, puzzle.solution.length - 1);
-  assert.equal(result.failures[0].reason, 'alternative-still-good');
+  assert.equal(result.failures[0].reason, 'insufficient-separation');
   input.evidence.plies.at(-1).bestMate = 1;
-  assert.equal(assessStoredAudit(input).status, 'not-flagged-by-stored-evidence');
+  assert.equal(assessStoredAudit(input).status, 'flagged');
 });
 
 test('missing, malformed, stale or incomplete evidence stays unknown', () => {
   for (const change of [
+    (r) => (r.network_sha256 = 'old-main-net'),
+    (r) => (r.evidence.solverGateVersion = 'winning-floor-v2'),
     (r) => (r.audit_matches_puzzle = false),
     (r) => (r.audit_verdict = 'reject'),
     (r) => (r.evidence = {}),
@@ -77,7 +85,7 @@ test('fresh recheck stops at a failing solver position and validates the stored 
     calls++;
     return {
       unique: false,
-      reason: 'alternative-still-good',
+      reason: 'insufficient-separation',
       best: { scoreCp: 29991, mate: 9 },
       second: { scoreCp: 1730, mate: null },
       lines: [],

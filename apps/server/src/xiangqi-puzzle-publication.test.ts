@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { XIANGQI_SOLVER_GATE_VERSION } from '@mistboard/game';
+import { XIANGQI_PUZZLE_ADMISSION_PROFILE, XIANGQI_SOLVER_SCORE_PROFILE } from '@mistboard/game';
 import { loadAllSeedPuzzles } from '@mistboard/game/puzzle-seed';
 import type pg from 'pg';
 import { close, getPool, init } from './persistence-db.js';
@@ -9,12 +9,18 @@ import {
   publishXiangqiPuzzlePublication,
 } from './xiangqi-puzzle-publication.js';
 
+const engineProfile = {
+  binary: { sha256: 'd'.repeat(64) },
+  network: { sha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256 },
+};
+
 function runRow() {
   return {
+    engine_profile: engineProfile,
     status: 'review',
     license_status: 'cleared',
-    scan_profile: { profileVersion: 'test-v2', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
-    audit_profile: { profileVersion: 'test-v2', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
+    scan_profile: { profileVersion: 'test-v3', ...XIANGQI_PUZZLE_ADMISSION_PROFILE },
+    audit_profile: { profileVersion: 'test-v3', ...XIANGQI_PUZZLE_ADMISSION_PROFILE },
   };
 }
 
@@ -56,12 +62,12 @@ function candidateRow(puzzle: unknown, auditEvidence: Record<string, unknown>) {
           id: `${stage}-judgment`,
           candidate_id: 'candidate',
           stage,
-          profile_version: 'test-v2',
+          profile_version: 'test-v3',
           verdict: 'pass',
           reason: null,
-          engine_profile: {},
+          engine_profile: engineProfile,
           evidence: {
-            solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+            ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
             ...(stage === 'audit' ? auditEvidence : { bestMate: 3, secondMate: 5 }),
           },
           artifact_sha256: null,
@@ -217,10 +223,10 @@ test('publication rejects old gate versions and stale profile judgments', async 
   };
   await assert.rejects(
     plan({ status: 'review', license_status: 'cleared' }),
-    /requires solver gate/,
+    /admission profile mismatch/,
   );
-  await assert.rejects(plan(runRow(), { verify_evidence: {} }), /requires solver gate/);
-  await assert.rejects(plan(runRow(), { audit_evidence: {} }), /requires solver gate/);
+  await assert.rejects(plan(runRow(), { verify_evidence: {} }), /admission profile mismatch/);
+  await assert.rejects(plan(runRow(), { audit_evidence: {} }), /admission profile mismatch/);
   await assert.rejects(
     plan(runRow(), { verify_profile_version: 'previous-profile' }),
     /different mining profile/,
@@ -228,6 +234,28 @@ test('publication rejects old gate versions and stale profile judgments', async 
   await assert.rejects(
     plan(runRow(), { audit_profile_version: 'previous-profile' }),
     /different mining profile/,
+  );
+  await assert.rejects(
+    plan({ ...runRow(), audit_profile: { ...runRow().audit_profile, winRateK: 400 } }),
+    /admission profile mismatch: winRateK/,
+  );
+  await assert.rejects(
+    plan({ ...runRow(), scan_profile: { ...runRow().scan_profile, endpointVersion: 'old' } }),
+    /admission profile mismatch: endpointVersion/,
+  );
+  await assert.rejects(
+    plan({ ...runRow(), engine_profile: { ...engineProfile, network: { sha256: 'old' } } }),
+    /incompatible scoring engine/,
+  );
+  await assert.rejects(
+    plan(runRow(), {
+      verify_engine_profile: { ...engineProfile, binary: { sha256: 'e'.repeat(64) } },
+    }),
+    /different scoring engine/,
+  );
+  await assert.rejects(
+    plan(runRow(), { audit_engine_profile: { ...engineProfile, network: { sha256: 'old' } } }),
+    /different scoring engine/,
   );
   assert.equal((await plan(runRow())).eligibleCandidates, 1);
 });

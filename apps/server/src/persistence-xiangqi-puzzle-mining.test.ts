@@ -2,7 +2,8 @@ import {
   createInitialXiangqiState,
   legacyPositionRepetitionKey,
   positionRepetitionKey,
-  XIANGQI_SOLVER_GATE_VERSION,
+  XIANGQI_PUZZLE_ADMISSION_PROFILE,
+  XIANGQI_SOLVER_SCORE_PROFILE,
   XIANGQI_SPEC_ID,
   type XiangqiPuzzle,
 } from '@mistboard/game';
@@ -712,9 +713,13 @@ definePersistenceTests('xiangqi puzzle mining', () => {
     });
     const run = await initializeXiangqiPuzzleMiningRun({
       manifest,
+      engineProfile: {
+        binary: { sha256: 'd'.repeat(64) },
+        network: { sha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256 },
+      },
       shardSize: 3,
-      scanProfile: { profileVersion: 'verify-v1', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
-      auditProfile: { profileVersion: 'audit-v1', solverGateVersion: XIANGQI_SOLVER_GATE_VERSION },
+      scanProfile: { profileVersion: 'verify-v1', ...XIANGQI_PUZZLE_ADMISSION_PROFILE },
+      auditProfile: { profileVersion: 'audit-v1', ...XIANGQI_PUZZLE_ADMISSION_PROFILE },
     });
     const historicalGameId = manifest.games[0]?.historicalGameId as string;
     const postBlunderPly = 17;
@@ -731,7 +736,10 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       historicalGameId,
       postBlunderPly,
     );
-    const engineProfile = { engine: 'pikafish-test', binarySha256: 'd'.repeat(64) };
+    const engineProfile = {
+      binary: { sha256: 'd'.repeat(64) },
+      network: { sha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256 },
+    };
     await recordXiangqiPuzzleMiningJudgment({
       candidateId: candidate.id,
       stage: 'verify',
@@ -739,7 +747,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       verdict: 'pass',
       engineProfile,
       evidence: {
-        solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+        ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
         depth: 20,
         bestCp: 510,
         secondCp: 120,
@@ -762,7 +770,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       profileVersion: 'audit-v1',
       verdict: 'pass',
       engineProfile,
-      evidence: { solverGateVersion: XIANGQI_SOLVER_GATE_VERSION, depth: 22, stable: true },
+      evidence: { ...XIANGQI_PUZZLE_ADMISSION_PROFILE, depth: 22, stable: true },
       claimToken: 'publication-audit-claim',
     });
     await getPool().query(`UPDATE xiangqi_puzzle_mining_runs SET status = 'review' WHERE id = $1`, [
@@ -877,7 +885,10 @@ definePersistenceTests('xiangqi puzzle mining', () => {
   test('publication refuses a position an earlier run already published', async () => {
     const games = Array.from({ length: 16 }, (_, index) => pilotGame(100 + index));
     await seedEligibleGames(games);
-    const engineProfile = { engine: 'pikafish-test', binarySha256: 'e'.repeat(64) };
+    const engineProfile = {
+      binary: { sha256: 'e'.repeat(64) },
+      network: { sha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256 },
+    };
     // The first run stored its key in the spelling used before 2026-10 (role
     // initials, chariot and cannon both `c`); the second uses the current one.
     // They name the same position, so the guard must still match them.
@@ -897,14 +908,15 @@ definePersistenceTests('xiangqi puzzle mining', () => {
       });
       const run = await initializeXiangqiPuzzleMiningRun({
         manifest,
+        engineProfile,
         shardSize: 3,
         scanProfile: {
           profileVersion: 'verify-v1',
-          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+          ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
         },
         auditProfile: {
           profileVersion: 'audit-v1',
-          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+          ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
         },
       });
       const historicalGameId = manifest.games[0]?.historicalGameId as string;
@@ -924,7 +936,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
         verdict: 'pass',
         engineProfile,
         evidence: {
-          solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
+          ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
           depth: 20,
           bestCp: 520,
           secondCp: 110,
@@ -951,7 +963,7 @@ definePersistenceTests('xiangqi puzzle mining', () => {
         profileVersion: 'audit-v1',
         verdict: 'pass',
         engineProfile,
-        evidence: { solverGateVersion: XIANGQI_SOLVER_GATE_VERSION, depth: 22, stable: true },
+        evidence: { ...XIANGQI_PUZZLE_ADMISSION_PROFILE, depth: 22, stable: true },
         claimToken: `crossrun-claim-${seed}`,
       });
       await getPool().query(

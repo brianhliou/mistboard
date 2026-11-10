@@ -17,10 +17,13 @@ import {
   classifyXiangqiSolverMoveUniqueness,
   puzzleShortCode,
   validateStandardXiangqiPuzzle,
+  XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_GATE_VERSION,
+  XIANGQI_SOLVER_SCORE_PROFILE,
+  xiangqiSolverMoveCoverage,
 } from '../packages/game/dist/index.js';
 
-export const GATE_OPTIONS = { winHi: 0.8, winLo: 0.6, minGapCp: 200 };
+export const GATE_OPTIONS = { ...XIANGQI_SOLVER_GATE_DEFAULTS };
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
@@ -31,6 +34,8 @@ export function assessStoredAudit(row) {
   const evidence = row.evidence;
   const length = row.puzzle?.solution?.length;
   if (
+    row.network_sha256 !== XIANGQI_SOLVER_SCORE_PROFILE.networkSha256 ||
+    evidence?.solverGateVersion !== XIANGQI_SOLVER_GATE_VERSION ||
     !row.audit_matches_puzzle ||
     row.audit_verdict !== 'pass' ||
     !length ||
@@ -119,7 +124,13 @@ export async function recheckPuzzle(puzzle, analyze) {
       });
       if (!result.unique) return { verdict: 'confirmed-gate-failure', plies };
       const token = `${move.from[0]}${Number(move.from.slice(1)) - 1}${move.to[0]}${Number(move.to.slice(1)) - 1}`;
-      if (result.lines[0]?.pvUci[0] !== token) return { verdict: 'engine-disagrees', plies };
+      const equivalentImmediateWin =
+        result.best?.mate === 1 &&
+        xiangqiSolverMoveCoverage(state).immediateWins.some(
+          (win) => win.from === move.from && win.to === move.to,
+        );
+      if (result.lines[0]?.pvUci[0] !== token && !equivalentImmediateWin)
+        return { verdict: 'engine-disagrees', plies };
     }
     state = applyStandardXiangqiMove(state, move);
   }
@@ -140,11 +151,14 @@ async function recheck(rows, directory, options) {
     if (!expected || sha(readFileSync(path)) !== expected)
       throw new Error(`${label} requires its matching --${label}-sha256 pin`);
   }
+  if (options['net-sha256'] !== XIANGQI_SOLVER_SCORE_PROFILE.networkSha256)
+    throw new Error('Mining score profile requires the pinned CC0 network');
   const { PikafishEngine, analyzeXiangqiSolverPly } = await import(
     './variant-lab/xiangqi-pikafish-uci.ts'
   );
   const profile = {
     gateVersion: XIANGQI_SOLVER_GATE_VERSION,
+    scoreProfileId: XIANGQI_SOLVER_SCORE_PROFILE.id,
     binarySha256: options['binary-sha256'],
     networkSha256: options['net-sha256'],
     threads: 1,
@@ -237,6 +251,7 @@ export function buildReport(snapshot, fresh = []) {
     );
   return {
     gateVersion: XIANGQI_SOLVER_GATE_VERSION,
+    scoreProfileId: XIANGQI_SOLVER_SCORE_PROFILE.id,
     gateOptions: GATE_OPTIONS,
     exportedAt: snapshot.exportedAt,
     total: entries.length,
