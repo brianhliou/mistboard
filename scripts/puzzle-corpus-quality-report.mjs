@@ -151,7 +151,7 @@ export function corpusQualityReportHtml(report) {
   <div class="counts">${Object.entries(report.decisions)
     .map(([name, count]) => `<span>${name}: <b>${count}</b></span>`)
     .join('')}</div>
-  <p>Single stored answer, with the grader's immediate-win equivalence. Scores use the frozen CC0 transform; percentages are score comparisons, not independently calibrated human win rates. Searches use cold 1M/5M node caps and a 30-second cap each. Final depth below 22, instability or missing evidence stays in review. Search failures are not mating proofs.</p>
+  <p>Single stored answer, with the grader's immediate-win equivalence. Scores use the frozen CC0 transform; percentages are score comparisons, not independently calibrated human win rates. Searches use cold 1M/5M node caps and a 30-second cap each. Final depth below 22, instability or missing evidence stays in review. Search results are not independent mate proofs.</p>
   <p>Shorter versions are proposals for separate records. Mate goals are never converted into an earlier material win. A withhold candidate failed this policy; it is not automatically an editorially bad exercise. The audit stops at the first unresolved or failing solver turn.</p>
   <label>Disposition <select id="kind"><option value="">All</option>${dispositions.map((name) => `<option>${name}</option>`).join('')}</select></label>
   <label>Search <input id="query" type="search" placeholder="Code, title or reason"></label><output id="visible"></output>

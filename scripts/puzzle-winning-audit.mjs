@@ -57,6 +57,10 @@ export function assessStoredAudit(row) {
       (ply.secondCp === null && ply.secondMate !== null)
     )
       return unknown;
+    // Scalar summaries cannot establish that a missing runner-up is an only
+    // legal move, or search beyond several immediate mates. Fresh evidence is
+    // required for either case; absence is not an ambiguity verdict.
+    if (ply.secondCp === null || (ply.bestMate === 1 && ply.secondMate === 1)) return unknown;
     const verdict = classifyXiangqiSolverMoveUniqueness(
       { scoreCp: ply.bestCp, mate: ply.bestMate },
       ply.secondCp === null ? undefined : { scoreCp: ply.secondCp, mate: ply.secondMate },

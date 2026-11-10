@@ -65,6 +65,11 @@ test('missing, malformed, stale or incomplete evidence stays unknown', () => {
   for (const change of [
     (r) => (r.network_sha256 = 'old-main-net'),
     (r) => (r.evidence.solverGateVersion = 'winning-floor-v2'),
+    (r) => (r.evidence.plies[0].secondCp = null),
+    (r) => {
+      r.evidence.plies[0].bestMate = 1;
+      r.evidence.plies[0].secondMate = 1;
+    },
     (r) => (r.audit_matches_puzzle = false),
     (r) => (r.audit_verdict = 'reject'),
     (r) => (r.evidence = {}),
