@@ -14,9 +14,12 @@ import {
   type XiangqiPuzzleSolverJudgment,
 } from '../../packages/game/src/puzzles-xiangqi-endpoint.ts';
 import {
+  XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
+  XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_GATE_VERSION,
   XIANGQI_SOLVER_SCORE_PROFILE,
+  xiangqiPuzzleHasStartingChoice,
 } from '../../packages/game/src/puzzles-xiangqi-mining.ts';
 import type { XiangqiGameState, XiangqiMove } from '../../packages/game/src/variants-xiangqi.ts';
 import {
@@ -107,6 +110,18 @@ export async function auditXiangqiCorpusPuzzle(
         firstProblemPly: null,
       },
     };
+  if (!xiangqiPuzzleHasStartingChoice(puzzle.initial))
+    return {
+      id: puzzle.id,
+      puzzleHash: sha(JSON.stringify(puzzle)),
+      judgments,
+      evidence,
+      decision: {
+        disposition: 'withhold-candidate',
+        reason: 'no-choice-at-root',
+        firstProblemPly: 0,
+      },
+    };
   let state = puzzle.initial;
   for (const [ply, move] of puzzle.solution.entries()) {
     if (ply % 2 === 0) {
@@ -175,6 +190,8 @@ async function main() {
   const emit = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
   emit({
     type: 'policy-profile',
+    rootChoiceVersion: XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
+    minimumRootLegalMoves: XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
     solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
     endpointVersion: XIANGQI_PUZZLE_ENDPOINT_VERSION,
     scoreProfile: XIANGQI_SOLVER_SCORE_PROFILE,

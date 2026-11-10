@@ -7,6 +7,7 @@ import {
   classifyXiangqiSolverMoveUniqueness,
   createInitialXiangqiState,
   detectXiangqiBlunderCandidates,
+  getStandardXiangqiLegalMoves,
   isXiangqiQuietKeyMove,
   isXiangqiSolverMoveUnique,
   makeXiangqiPuzzleInitial,
@@ -19,6 +20,7 @@ import {
   type XiangqiGameState,
   type XiangqiMove,
   xiangqiPuzzleAttributionIssue,
+  xiangqiPuzzleHasStartingChoice,
   xiangqiPuzzleTitle,
   xiangqiSourceAttribution,
   xiangqiUciScoreToCp,
@@ -596,4 +598,30 @@ test('solver gate evidence has an explicit version and rejects missing or old po
   for (const version of [undefined, null, '', 'only-mate-v1', 'unique-winning-move-v2']) {
     assert.throws(() => assertXiangqiSolverGateVersion(version), /requires solver gate/);
   }
+});
+
+test('mining rejects a forced start independently of a supplied winning score', () => {
+  const forced = playingState('forced-root', {
+    e1: { color: 'red', role: 'general' },
+    a3: { color: 'red', role: 'chariot' },
+    d10: { color: 'black', role: 'general' },
+    e3: { color: 'black', role: 'chariot' },
+    d2: { color: 'black', role: 'chariot' },
+    h2: { color: 'black', role: 'horse' },
+  });
+  assert.deepEqual(getStandardXiangqiLegalMoves(forced), [{ from: 'a3', to: 'e3' }]);
+  assert.equal(xiangqiPuzzleHasStartingChoice(forced), false);
+  assert.equal(xiangqiPuzzleHasStartingChoice(mateInTwoState()), true);
+  const result = assembleMinedXiangqiPuzzle(
+    {
+      gameId: 'forced-root',
+      blunderPly: 20,
+      postBlunderState: forced,
+      pv: [{ from: 'a3', to: 'e3' }],
+      verifyScore: { scoreCp: 600, mate: null },
+      swingCp: 700,
+    },
+    { ...BUILD_OPTS, minSolutionPlies: 1 },
+  );
+  assert.deepEqual(result, { ok: false, reason: 'no-choice-at-root' });
 });

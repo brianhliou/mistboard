@@ -7,6 +7,7 @@ import {
   XIANGQI_SPEC_ID,
   type XiangqiPuzzle,
   xiangqiPuzzleAttributionIssue,
+  xiangqiPuzzleHasStartingChoice,
 } from '@mistboard/game';
 import type pg from 'pg';
 import { withTransaction } from './persistence-db.js';
@@ -97,6 +98,9 @@ function validatedPuzzle(entry: XiangqiPuzzleEditorialCandidate): XiangqiPuzzle 
       `candidate ${entry.candidate.id} puzzle ${puzzle.id} failed validation: ` +
         `${validation.issue.code} at ply ${validation.issue.ply}`,
     );
+  }
+  if (!xiangqiPuzzleHasStartingChoice(puzzle.initial)) {
+    throw new Error(`candidate ${entry.candidate.id} has no starting choice`);
   }
   if (!puzzle.sourceGame) {
     throw new Error(`candidate ${entry.candidate.id} puzzle ${puzzle.id} lacks source provenance`);

@@ -101,3 +101,43 @@ test('invalid engine PV and missing alternative coverage cannot silently pass', 
     'unresolved',
   );
 });
+
+test('fresh corpus workers reject forced starts before engine analysis', async () => {
+  const forced: XiangqiPuzzle = {
+    id: 'forced-root',
+    variant: 'xiangqi',
+    title: 'Forced response',
+    themes: ['winning'],
+    goal: { type: 'winning-advantage' },
+    solution: [{ from: 'a3', to: 'e3' }],
+    initial: {
+      id: 'forced-root',
+      moveNumber: 1,
+      progressClock: 0,
+      positionCounts: {},
+      status: { type: 'playing', turn: 'red' },
+      board: {
+        e1: { color: 'red', role: 'general' },
+        a3: { color: 'red', role: 'chariot' },
+        d10: { color: 'black', role: 'general' },
+        e3: { color: 'black', role: 'chariot' },
+        d2: { color: 'black', role: 'chariot' },
+        h2: { color: 'black', role: 'horse' },
+      },
+    },
+  };
+  const result = await auditXiangqiCorpusPuzzle(
+    {
+      newGame: async () => {
+        throw new Error('must not search');
+      },
+      analyzeFen: async () => {
+        throw new Error('must not search');
+      },
+    },
+    forced,
+  );
+  assert.equal(result.decision.disposition, 'withhold-candidate');
+  assert.equal(result.decision.reason, 'no-choice-at-root');
+  assert.deepEqual(result.evidence, []);
+});

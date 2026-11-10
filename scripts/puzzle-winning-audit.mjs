@@ -17,9 +17,11 @@ import {
   classifyXiangqiSolverMoveUniqueness,
   puzzleShortCode,
   validateStandardXiangqiPuzzle,
+  XIANGQI_PUZZLE_ADMISSION_PROFILE,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_GATE_VERSION,
   XIANGQI_SOLVER_SCORE_PROFILE,
+  xiangqiPuzzleHasStartingChoice,
   xiangqiSolverMoveCoverage,
 } from '../packages/game/dist/index.js';
 
@@ -113,6 +115,8 @@ export async function exportSnapshot(path) {
 export async function recheckPuzzle(puzzle, analyze) {
   const validation = validateStandardXiangqiPuzzle(puzzle);
   if (!validation.ok) return { verdict: 'needs-reanalysis', reason: 'invalid-puzzle', plies: [] };
+  if (!xiangqiPuzzleHasStartingChoice(puzzle.initial))
+    return { verdict: 'confirmed-gate-failure', reason: 'no-choice-at-root', plies: [] };
   const plies = [];
   let state = puzzle.initial;
   for (const [ply, move] of puzzle.solution.entries()) {
@@ -161,6 +165,7 @@ async function recheck(rows, directory, options) {
     './variant-lab/xiangqi-pikafish-uci.ts'
   );
   const profile = {
+    ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
     gateVersion: XIANGQI_SOLVER_GATE_VERSION,
     scoreProfileId: XIANGQI_SOLVER_SCORE_PROFILE.id,
     binarySha256: options['binary-sha256'],
@@ -254,6 +259,7 @@ export function buildReport(snapshot, fresh = []) {
       ]),
     );
   return {
+    ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
     gateVersion: XIANGQI_SOLVER_GATE_VERSION,
     scoreProfileId: XIANGQI_SOLVER_SCORE_PROFILE.id,
     gateOptions: GATE_OPTIONS,

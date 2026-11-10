@@ -257,5 +257,31 @@ test('publication rejects old gate versions and stale profile judgments', async 
     plan(runRow(), { audit_engine_profile: { ...engineProfile, network: { sha256: 'old' } } }),
     /different scoring engine/,
   );
+  await assert.rejects(
+    plan({ ...runRow(), scan_profile: { ...runRow().scan_profile, minimumRootLegalMoves: 1 } }),
+    /admission profile mismatch: minimumRootLegalMoves/,
+  );
+  await assert.rejects(
+    plan(runRow(), {
+      puzzle_data: {
+        ...puzzle,
+        goal: { type: 'winning-advantage' },
+        solution: [{ from: 'a3', to: 'e3' }],
+        initial: {
+          ...puzzle.initial,
+          status: { type: 'playing', turn: 'red' },
+          board: {
+            e1: { color: 'red', role: 'general' },
+            a3: { color: 'red', role: 'chariot' },
+            d10: { color: 'black', role: 'general' },
+            e3: { color: 'black', role: 'chariot' },
+            d2: { color: 'black', role: 'chariot' },
+            h2: { color: 'black', role: 'horse' },
+          },
+        },
+      },
+    }),
+    /no starting choice/,
+  );
   assert.equal((await plan(runRow())).eligibleCandidates, 1);
 });

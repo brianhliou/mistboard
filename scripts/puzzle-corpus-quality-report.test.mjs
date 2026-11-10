@@ -98,3 +98,19 @@ test('incomplete, stale and mixed evidence cannot be presented as a finished cor
     assert.throws(() => buildCorpusQualityReport(f.snapshot, f.manifest, f.shards));
   }
 });
+
+test('root choice guard uses recorded kernel coverage and preserves the raw search decision', () => {
+  const f = fixture();
+  f.shards[0][2].decision = {
+    disposition: 'keep',
+    reason: 'all-solver-turns-pass',
+    firstProblemPly: null,
+  };
+  f.shards[0][2].evidence[0].searches = [{ moveCoverage: { legalMoveCount: 1 } }];
+  const report = buildCorpusQualityReport(f.snapshot, f.manifest, f.shards);
+  assert.equal(report.forcedStarts, 1);
+  assert.equal(report.entries[0].decision.reason, 'no-choice-at-root');
+  assert.equal(report.entries[0].rawDecision.disposition, 'keep');
+  assert.equal(report.decisions.keep, 0);
+  assert.equal(report.decisions['withhold-candidate'], 1);
+});

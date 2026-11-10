@@ -91,6 +91,7 @@ import {
   type XiangqiPuzzle,
   type XiangqiVerifyLine,
   xiangqiMoveToPikafishUci,
+  xiangqiPuzzleHasStartingChoice,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
 import {
@@ -689,6 +690,8 @@ async function buildGatedLine(
   postBlunderState: XiangqiGameState,
   opts: XiangqiPuzzleMinerOptions,
 ): Promise<GatedLineResult> {
+  if (!xiangqiPuzzleHasStartingChoice(postBlunderState))
+    return { ok: false, reason: 'no-choice-at-root', evals: 0 };
   const gate = {
     winHi: opts.winHi,
     winRateK: opts.winRateK,

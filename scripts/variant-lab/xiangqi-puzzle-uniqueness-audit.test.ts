@@ -59,3 +59,44 @@ test('durable audit refuses a quiet tail even when every stored move clears scor
   assert.ok(report.endpoint.ok);
   assert.equal(report.endpoint.moves.length, 1);
 });
+
+test('independent audit rejects a forced starting move without spending engine searches', async () => {
+  const puzzle: XiangqiPuzzle = {
+    id: 'forced-root',
+    variant: 'xiangqi',
+    title: 'Forced response',
+    themes: ['winning'],
+    goal: { type: 'winning-advantage' },
+    solution: [{ from: 'a3', to: 'e3' }],
+    initial: {
+      id: 'forced-root',
+      moveNumber: 1,
+      progressClock: 0,
+      positionCounts: {},
+      status: { type: 'playing', turn: 'red' },
+      board: {
+        e1: { color: 'red', role: 'general' },
+        a3: { color: 'red', role: 'chariot' },
+        d10: { color: 'black', role: 'general' },
+        e3: { color: 'black', role: 'chariot' },
+        d2: { color: 'black', role: 'chariot' },
+        h2: { color: 'black', role: 'horse' },
+      },
+    },
+  };
+  const engine = {
+    newGame: async () => {
+      throw new Error('must not search');
+    },
+  } as unknown as PikafishEngine;
+  const report = await auditXiangqiPuzzle(engine, puzzle, {
+    ...XIANGQI_SOLVER_GATE_DEFAULTS,
+    depth: 22,
+    nodes: null,
+    limit: 0,
+    ids: null,
+    out: null,
+  });
+  assert.equal(report.verdict, 'invalid-start');
+  assert.equal(report.solverPlies, 0);
+});

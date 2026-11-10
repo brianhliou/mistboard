@@ -39,6 +39,7 @@ import {
   type XiangqiGameState,
   type XiangqiMove,
   type XiangqiPuzzle,
+  xiangqiPuzzleHasStartingChoice,
   xiangqiPuzzleSolutionEndpoint,
   xiangqiSolverLineWinRate,
   xiangqiSolverMoveCoverage,
@@ -143,7 +144,12 @@ export type XiangqiPuzzleAuditReport = {
   firstNonUniquePly: number | null; // solution index of the first non-unique solver ply
   endpointVersion: string;
   endpoint: ReturnType<typeof xiangqiPuzzleSolutionEndpoint>;
-  verdict: 'clean' | 'non-unique-followups' | 'engine-disagrees' | 'invalid-endpoint';
+  verdict:
+    | 'clean'
+    | 'non-unique-followups'
+    | 'engine-disagrees'
+    | 'invalid-endpoint'
+    | 'invalid-start';
 };
 
 function moveLabel(move: XiangqiMove): string {
@@ -161,6 +167,20 @@ export async function auditXiangqiPuzzle(
     minWinRateGap: opts.minWinRateGap,
     mateInOneMaxWinRate: opts.mateInOneMaxWinRate,
   };
+  if (!xiangqiPuzzleHasStartingChoice(puzzle.initial)) {
+    return {
+      ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
+      ...gate,
+      id: puzzle.id,
+      goal: puzzle.goal.type,
+      solverPlies: 0,
+      plies: [],
+      allMatch: false,
+      firstNonUniquePly: 0,
+      verdict: 'invalid-start',
+      endpoint: xiangqiPuzzleSolutionEndpoint(puzzle.initial, puzzle.solution, puzzle.goal),
+    };
+  }
   const limits = { depth: opts.depth, ...(opts.nodes ? { nodes: opts.nodes } : {}) };
   const plies: XiangqiPuzzleAuditPlyReport[] = [];
   let state: XiangqiGameState = puzzle.initial;

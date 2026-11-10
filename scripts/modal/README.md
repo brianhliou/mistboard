@@ -32,7 +32,9 @@ Keep the launching client alive: a detached local entrypoint does not make its
 parallel result consumers independently durable. If interrupted, inspect both
 local files and the Volume checkpoints before recovery. The launcher refuses
 to overwrite an existing manifest or checkpoint; it does not implement automatic
-resume. The report requires every manifest member and completion receipt and
+resume. The report applies the separate root-choice source guard to recorded kernel
+legal-move counts, retaining each original engine decision alongside any override.
+It requires every manifest member and completion receipt and
 rejects mixed engines, source versions or stale puzzle content.
 
 `review.html` and `report.json` contain proposed decisions only. No command in

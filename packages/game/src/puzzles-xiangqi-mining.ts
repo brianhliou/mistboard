@@ -156,10 +156,23 @@ export const XIANGQI_SOLVER_GATE_DEFAULTS: XiangqiSolverUniquenessOptions = {
 
 export const XIANGQI_SOLVER_GATE_VERSION = 'cc0-winning-chance-separation-v3';
 
+export const XIANGQI_PUZZLE_ROOT_CHOICE_VERSION = 'root-choice-v1';
+export const XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES = 2;
+
+/** Forced follow-ups may belong to a tactic; its initial move needs a choice. */
+export function xiangqiPuzzleHasStartingChoice(state: XiangqiGameState): boolean {
+  return (
+    state.status.type === 'playing' &&
+    getStandardXiangqiLegalMoves(state).length >= XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES
+  );
+}
+
 export const XIANGQI_PUZZLE_ADMISSION_PROFILE = {
   solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
   scoreProfileId: XIANGQI_SOLVER_SCORE_PROFILE.id,
   endpointVersion: XIANGQI_PUZZLE_ENDPOINT_VERSION,
+  rootChoiceVersion: XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
+  minimumRootLegalMoves: XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
   ...XIANGQI_SOLVER_GATE_DEFAULTS,
 } as const;
 
@@ -487,6 +500,7 @@ export type XiangqiMineCandidateInput = {
 export type XiangqiMineReject =
   | XiangqiSolutionBuildReject
   | 'not-playing'
+  | 'no-choice-at-root'
   | 'validation-failed'
   | 'loud-key'
   | 'too-short-after-trim'
@@ -529,6 +543,8 @@ export function assembleMinedXiangqiPuzzle(
   if (input.postBlunderState.status.type !== 'playing') {
     return { ok: false, reason: 'not-playing' };
   }
+  if (!xiangqiPuzzleHasStartingChoice(input.postBlunderState))
+    return { ok: false, reason: 'no-choice-at-root' };
   const credit = xiangqiSourceAttribution({
     sourceSlug: input.sourceMeta?.sourceSlug,
     sourceUrl: input.sourceMeta?.sourceUrl,

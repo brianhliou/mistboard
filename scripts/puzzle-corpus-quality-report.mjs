@@ -6,7 +6,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { puzzleShortCode } from '../packages/game/dist/index.js';
+import {
+  puzzleShortCode,
+  XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
+  XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
+} from '../packages/game/dist/index.js';
 
 const sha = (value) => createHash('sha256').update(value).digest('hex');
 const dispositions = ['keep', 'shorter-replacement', 'withhold-candidate', 'needs-review'];
@@ -66,7 +70,27 @@ export function buildCorpusQualityReport(snapshotText, manifest, shards) {
       assert.ok(input, 'Puzzle missing from snapshot');
       assert.equal(row.puzzleHash, sha(JSON.stringify(input.puzzle)), 'Stale puzzle content');
       assert.ok(dispositions.includes(row.decision?.disposition), 'Unknown disposition');
-      completed.set(row.id, { ...row, code: puzzleShortCode(row.id), puzzle: input.puzzle });
+      const rootCount = row.evidence.find((ply) => ply.solutionPly === 0)?.searches.at(-1)
+        ?.moveCoverage?.legalMoveCount;
+      const noChoice =
+        Number.isInteger(rootCount) &&
+        rootCount >= 0 &&
+        rootCount < XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES;
+      completed.set(row.id, {
+        ...row,
+        ...(noChoice
+          ? {
+              rawDecision: row.decision,
+              decision: {
+                disposition: 'withhold-candidate',
+                reason: 'no-choice-at-root',
+                firstProblemPly: 0,
+              },
+            }
+          : {}),
+        code: puzzleShortCode(row.id),
+        puzzle: input.puzzle,
+      });
     }
   }
   assert.equal(completed.size, manifest.puzzles, 'Incomplete corpus coverage');
@@ -84,6 +108,11 @@ export function buildCorpusQualityReport(snapshotText, manifest, shards) {
     sourceHashes: manifest.sources,
     engine,
     policy,
+    sourcePolicy: {
+      rootChoiceVersion: XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
+      minimumRootLegalMoves: XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
+    },
+    forcedStarts: entries.filter((row) => row.decision.reason === 'no-choice-at-root').length,
     canary: manifest.canary,
     servedSnapshotSize: snapshot.rows.length,
     audited: entries.length,
@@ -152,10 +181,11 @@ export function corpusQualityReportHtml(report) {
     .map(([name, count]) => `<span>${name}: <b>${count}</b></span>`)
     .join('')}</div>
   <p>Single stored answer, with the grader's immediate-win equivalence. Scores use the frozen CC0 transform; percentages are score comparisons, not independently calibrated human win rates. Searches use cold 1M/5M node caps and a 30-second cap each. Final depth below 22, instability or missing evidence stays in review. Search results are not independent mate proofs.</p>
+  <p>The initial position must offer at least two legal moves. This source guard is applied to the kernel coverage recorded by the workers; any overridden raw decision remains in the JSON report.</p>
   <p>Shorter versions are proposals for separate records. Mate goals are never converted into an earlier material win. A withhold candidate failed this policy; it is not automatically an editorially bad exercise. The audit stops at the first unresolved or failing solver turn.</p>
   <label>Disposition <select id="kind"><option value="">All</option>${dispositions.map((name) => `<option>${name}</option>`).join('')}</select></label>
   <label>Search <input id="query" type="search" placeholder="Code, title or reason"></label><output id="visible"></output>
-  <main>${rows}</main><details><summary>Reproducibility</summary><pre>${escapeHtml(JSON.stringify({ executionId: report.executionId, snapshotSha256: report.snapshotSha256, engine: report.engine, policy: report.policy, sourceHashes: report.sourceHashes, receipts: report.receipts }, null, 2))}</pre></details>
+  <main>${rows}</main><details><summary>Reproducibility</summary><pre>${escapeHtml(JSON.stringify({ executionId: report.executionId, snapshotSha256: report.snapshotSha256, engine: report.engine, policy: report.policy, sourcePolicy: report.sourcePolicy, sourceHashes: report.sourceHashes, receipts: report.receipts }, null, 2))}</pre></details>
   <script>const items=[...document.querySelectorAll('main>details')],kind=document.getElementById('kind'),query=document.getElementById('query');function filter(){let count=0;for(const item of items){item.hidden=Boolean(kind.value&&item.dataset.disposition!==kind.value)||!item.dataset.search.includes(query.value.toLowerCase().trim());if(!item.hidden)count++}document.getElementById('visible').textContent=count+' shown'}kind.addEventListener('change',filter);query.addEventListener('input',filter);filter();</script></html>`;
 }
 
