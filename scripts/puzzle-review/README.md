@@ -23,6 +23,11 @@ for the individual cases, or link directly with `#PUZZLE_CODE`.
 Use the position selector and choice cards to compare continuations, then step
 or play the board. Search budgets and single-move searches are labeled
 separately. Search output is evidence, not an exhaustive proof of long mates.
+Optional `searchLabels` and `preferredBudgetIndex` in the generated data support
+additional recorded node-budget experiments. Missing searches are disabled for
+the selected turn; each experiment shows its cap, elapsed time and stop reason.
+Historical automatic dispositions remain distinct from the new search evidence.
+
 The diagnostic sample is deliberately stratified; it cannot estimate the
 corpus-wide error rate.
 

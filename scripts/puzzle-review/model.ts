@@ -15,8 +15,11 @@ export type ReviewLine = {
 };
 export type ReviewPosition = {
   solutionPly: number;
-  source: 'corpus' | 'pilot';
-  searches: { lines: ReviewLine[] }[];
+  source: 'corpus' | 'pilot' | 'experiment';
+  searches: {
+    lines: ReviewLine[];
+    experiment?: { nodes: number; elapsedMs: number; stopReason: string };
+  }[];
 };
 export type AssistantReview = {
   puzzleHash: string;

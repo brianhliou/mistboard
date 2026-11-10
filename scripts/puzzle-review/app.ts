@@ -31,6 +31,9 @@ type Data = {
   sampleIds: string[];
   engine: unknown;
   policy: unknown;
+  searchLabels?: string[];
+  preferredBudgetIndex?: number;
+  budgetExperiment?: unknown;
 };
 type Saved = { puzzleHash: string; verdict: string; note: string; updatedAt: string };
 const requestedCode = decodeURIComponent(location.hash.slice(1));
@@ -277,13 +280,30 @@ function renderAssessment() {
     : 'I have not yet completed a move-by-move review of this case. The filter result below is automated.';
   $('observations').replaceChildren(...(a?.observations ?? []).map((v) => text('li', v)));
   $('auto-label').textContent =
-    dispositionNames[current.decision.disposition] ?? current.decision.disposition;
+    `${data.budgetExperiment ? 'Earlier audit: ' : ''}${dispositionNames[current.decision.disposition] ?? current.decision.disposition}`;
   $('auto-reason').textContent =
     `${current.decision.reason.replaceAll('-', ' ')}${current.decision.firstProblemPly === null ? '' : ` · first flagged at ${gameTurn(current, current.decision.firstProblemPly)}`}${a ? ` · Assistant confidence: ${a.confidence}` : ''}`;
 }
 function choosePosition() {
   stop();
   positionPly = Number(select('position').value);
+  const previousBudget = Number(select('budget').value);
+  const searches = evidence()?.searches ?? [];
+  const labels = data.searchLabels ?? ['1M node cap', '5M node cap'];
+  select('budget').replaceChildren(
+    ...labels.map((label, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = label;
+      option.disabled = !searches[index]?.lines.length;
+      return option;
+    }),
+  );
+  select('budget').value = String(
+    searches[previousBudget]?.lines.length
+      ? previousBudget
+      : searches.reduce((last, s, index) => (s?.lines.length ? index : last), -1),
+  );
   rank = 0;
   forced = false;
   step = 0;
@@ -502,8 +522,9 @@ function renderBoard() {
     svg.append(label);
   }
   $('board').replaceChildren(document.importNode(svg, true));
+  const searchEvidence = evidence()?.searches[Number(select('budget').value)]?.experiment;
   $('position-label').textContent =
-    `${gameTurn(current, positionPly)} · ${evidence()?.source === 'pilot' ? 'earlier CC0 deep dive' : 'corpus audit'}`;
+    `${gameTurn(current, positionPly)} · ${searchEvidence ? `${(searchEvidence.nodes / 1_000_000).toFixed(0)}M nodes · ${(searchEvidence.elapsedMs / 1000).toFixed(1)}s · ${searchEvidence.stopReason.replaceAll('-', ' ')}` : evidence()?.source === 'pilot' ? 'earlier CC0 deep dive' : 'corpus audit'}`;
   const line = activeLine();
   $('line-label').textContent =
     rank < 0
@@ -524,6 +545,8 @@ function renderBoard() {
       evidenceSource: evidence()?.source,
       engine: data.engine,
       policy: data.policy,
+      searchExperiment: searchEvidence,
+      budgetExperiment: data.budgetExperiment,
       search:
         'Node caps can stop before a depth target. Mate scores are search findings; individual PVs do not prove all replies.',
     },
@@ -662,6 +685,17 @@ $('export').onclick = () => {
 };
 progress();
 renderSummary();
+if (data.searchLabels) {
+  select('budget').replaceChildren(
+    ...data.searchLabels.map((label, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = label;
+      return option;
+    }),
+  );
+  select('budget').value = String(data.preferredBudgetIndex ?? 1);
+}
 filterCases(false);
 const start = data.cases.find((c) => c.code === requestedCode);
 if (start) {

@@ -65,45 +65,60 @@ const MULTIPV_RE = /\bmultipv (\d+)\b/;
 const SCORE_RE = /\bscore (cp|mate) (-?\d+)\b/;
 const PV_RE = /\bpv (.+)$/;
 
-/** Compare every requested rank at the deepest completed common iteration.
- *  Skip bound-only scores. Scores stay raw: fold mates onto the cp axis with
- *  xiangqiScoredLineToVerifyLine / xiangqiUciScoreToCp, never locally. */
+/** Compare one complete MultiPV output snapshot. Pikafish prints ranks 1..N
+ * together, but an interrupted update can mix depths, reorder moves and emit
+ * bounds. Never join ranks across updates: that can invent a common depth and
+ * even duplicate a root move. Keep the deepest complete exact snapshot. */
 export function parseXiangqiScoredLines(
   lines: readonly string[],
   expectedRanks?: number,
 ): XiangqiScoredLine[] {
-  const iterations = new Map<number, Map<number, XiangqiScoredLine>>();
+  const count =
+    expectedRanks ??
+    Math.max(
+      0,
+      ...lines
+        .filter((line) => line.startsWith('info ') && SCORE_RE.test(line) && PV_RE.test(line))
+        .map((line) => Number(MULTIPV_RE.exec(line)?.[1] ?? '1')),
+    );
+  if (count < 1) return [];
+  let snapshot: XiangqiScoredLine[] = [];
+  let exact = true;
+  let best: XiangqiScoredLine[] = [];
   for (const line of lines) {
-    if (!line.startsWith('info ') || /\b(?:lowerbound|upperbound)\b/.test(line)) continue;
+    if (!line.startsWith('info ')) continue;
     const score = SCORE_RE.exec(line);
     const pv = PV_RE.exec(line);
     const depth = /\bdepth (\d+)/.exec(line);
     if (!score || !pv || !depth) continue;
     const rank = Number(MULTIPV_RE.exec(line)?.[1] ?? '1');
+    if (rank === 1) {
+      snapshot = [];
+      exact = true;
+    }
+    if (rank !== snapshot.length + 1) {
+      snapshot = [];
+      continue;
+    }
+    exact &&= !/\b(?:lowerbound|upperbound)\b/.test(line);
     const value = Number(score[2]);
-    const current: XiangqiScoredLine = {
+    snapshot.push({
       rank,
       score: score[1] === 'mate' ? { cp: null, mate: value } : { cp: value, mate: null },
       pvUci: pv[1]!.trim().split(/\s+/),
       depth: Number(depth[1]),
       nodes: Number(/\bnodes (\d+)/.exec(line)?.[1] ?? 0),
-    };
-    let iteration = iterations.get(current.depth as number);
-    if (!iteration) {
-      iteration = new Map();
-      iterations.set(current.depth as number, iteration);
-    }
-    iteration.set(rank, current);
+    });
+    if (
+      snapshot.length === count &&
+      exact &&
+      snapshot.every((entry) => entry.depth === snapshot[0]!.depth) &&
+      new Set(snapshot.map((entry) => entry.pvUci[0])).size === count &&
+      (snapshot[0]!.depth ?? 0) >= (best[0]?.depth ?? 0)
+    )
+      best = [...snapshot];
   }
-  const count =
-    expectedRanks ?? Math.max(0, ...[...iterations.values()].flatMap((ranks) => [...ranks.keys()]));
-  for (const depth of [...iterations.keys()].sort((a, b) => b - a)) {
-    const iteration = iterations.get(depth) as Map<number, XiangqiScoredLine>;
-    const result = Array.from({ length: count }, (_, i) => iteration.get(i + 1));
-    if (result.length && result.every((line): line is XiangqiScoredLine => line !== undefined))
-      return result;
-  }
-  return [];
+  return best;
 }
 
 /** Normalize a parsed line to the gate's input shape via the SHARED
