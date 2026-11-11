@@ -165,6 +165,12 @@ export class PikafishEngine {
   } | null = null;
   #multipv = 1;
   net: string;
+  lastSearch?: {
+    limits: XiangqiSearchLimits;
+    multipv: number;
+    elapsedMs: number;
+    rawInfo: string[];
+  };
 
   constructor(
     binary: string,
@@ -234,14 +240,18 @@ export class PikafishEngine {
     );
   }
 
-  #search(position: string, limits: XiangqiSearchLimits, multipv: number): Promise<string[]> {
+  async #search(position: string, limits: XiangqiSearchLimits, multipv: number): Promise<string[]> {
     const cmds: string[] = [];
     if (multipv !== this.#multipv) {
       cmds.push(`setoption name MultiPV value ${multipv}`);
       this.#multipv = multipv;
     }
     cmds.push(position, goCommand(limits));
-    return this.#request(cmds, (l) => l.startsWith('bestmove'));
+    const started = Date.now();
+    this.lastSearch = undefined;
+    const rawInfo = await this.#request(cmds, (l) => l.startsWith('bestmove'));
+    this.lastSearch = { limits: { ...limits }, multipv, elapsedMs: Date.now() - started, rawInfo };
+    return rawInfo;
   }
 
   /** Analyze a game-history position (`position startpos moves ...`). The

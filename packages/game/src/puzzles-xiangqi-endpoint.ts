@@ -7,7 +7,7 @@ import {
   isStandardXiangqiLegalMove,
 } from './variants-xiangqi-standard.js';
 
-export const XIANGQI_PUZZLE_ENDPOINT_VERSION = 'tactical-endpoint-v1';
+export const XIANGQI_PUZZLE_ENDPOINT_VERSION = 'tactical-endpoint-v2';
 
 export type XiangqiPuzzleEndpoint =
   | {
@@ -39,7 +39,9 @@ export function xiangqiPuzzleSolutionEndpoint(
     state = applyStandardXiangqiMove(state, move);
   }
   if (state.status.type === 'finished') {
-    return state.status.winner === solver && moves.length >= minimumPlies
+    return state.status.winner === solver &&
+      (state.status.reason === 'checkmate' || state.status.reason === 'stalemate') &&
+      moves.length >= minimumPlies
       ? { ok: true, moves: [...moves], kind: 'terminal' }
       : { ok: false, reason: 'goal-incomplete' };
   }
@@ -106,6 +108,23 @@ export function decideXiangqiPuzzleAudit(
     return { disposition: 'withhold-candidate', reason: problem.reason, firstProblemPly: 0 };
   if (!problem && passed !== Math.ceil(puzzle.solution.length / 2))
     return { disposition: 'needs-review', reason: 'incomplete-evidence', firstProblemPly: null };
+  // A capture in a verified prefix may be preparation for the real prize.
+  // Never replace a full tactic with that earlier capture just because its
+  // next key is below the admission cutoff. Keep the whole case for review.
+  if (problem && puzzle.goal.type === 'winning-advantage') {
+    const full = xiangqiPuzzleSolutionEndpoint(
+      puzzle.initial,
+      puzzle.solution,
+      puzzle.goal,
+      minimumPlies,
+    );
+    if (full.ok && full.moves.length >= problem.solutionPly + 1)
+      return {
+        disposition: 'needs-review',
+        reason: 'tactical-payoff-unverified',
+        firstProblemPly: problem.solutionPly,
+      };
+  }
   const prefix = problem ? puzzle.solution.slice(0, problem.solutionPly - 1) : puzzle.solution;
   const endpoint = xiangqiPuzzleSolutionEndpoint(puzzle.initial, prefix, puzzle.goal, minimumPlies);
   if (!endpoint.ok)

@@ -25,6 +25,7 @@ SOURCES = [
     "packages/game/src/puzzles-xiangqi-endpoint.ts",
     "scripts/variant-lab/xiangqi-pikafish-uci.ts",
     "scripts/variant-lab/xiangqi-corpus-quality-audit.ts",
+    "scripts/variant-lab/xiangqi-puzzle-verification.ts",
     "scripts/modal/xiangqi_corpus_quality_audit.py",
     "packages/game/src/variants-xiangqi-standard.ts",
     "packages/game/src/variants-xiangqi.ts",
@@ -43,28 +44,14 @@ if modal.is_local():
     if sha(PATCH.read_bytes()) != PATCH_SHA:
         raise RuntimeError("Pinned CC0 patch required")
     image = (
-        modal.Image.from_registry("node:22-bookworm-slim", add_python="3.12")
-        .apt_install("build-essential", "git", "curl", "ca-certificates")
-        .add_local_file(PATCH, "/opt/cc0.patch", copy=True)
-        .run_commands(
-            "git init /opt/pikafish",
-            "git -C /opt/pikafish remote add origin https://github.com/official-pikafish/Pikafish.git",
-            f"git -C /opt/pikafish fetch --depth 1 origin {REF}",
-            "git -C /opt/pikafish checkout --detach FETCH_HEAD",
-            "git -C /opt/pikafish apply /opt/cc0.patch",
-            "make -C /opt/pikafish/src -j2 build ARCH=x86-64-sse41-popcnt COMP=gcc",
-            "curl --fail --location --proto =https --tlsv1.2 "
-            f"https://raw.githubusercontent.com/fairy-stockfish/Fairy-Stockfish-NNUE/0f4dce21530775b1dc862b7c84aa707548183097/{NET_NAME} --output {NET}",
-            "npm install --prefix /opt/runtime --ignore-scripts tsx@4.23.1 elephantops@0.1.1 chessops@0.15.1",
-            "mkdir -p /opt/work",
-            "ln -s /opt/runtime/node_modules /opt/work/node_modules",
-        )
+        modal.Image.from_id("im-q1Blke5wtvNSvzxQA8qbZm")
         .add_local_file(ROOT / "package.json", str(REMOTE / "package.json"), copy=True)
         .add_local_dir(ROOT / "packages/game/src", str(REMOTE / "packages/game/src"), copy=True,
                        ignore=["**/*.test.ts", "**/*.slowtest.ts", "**/.git/**", "**/.env*"])
-        .add_local_file(ROOT / SOURCES[2], str(REMOTE / SOURCES[2]), copy=True)
-        .add_local_file(ROOT / SOURCES[3], str(REMOTE / SOURCES[3]), copy=True)
-        .add_local_file(ROOT / SOURCES[4], str(REMOTE / SOURCES[4]), copy=True)
+        .add_local_file(ROOT / "scripts/variant-lab/xiangqi-pikafish-uci.ts", str(REMOTE / "scripts/variant-lab/xiangqi-pikafish-uci.ts"), copy=True)
+        .add_local_file(ROOT / "scripts/variant-lab/xiangqi-corpus-quality-audit.ts", str(REMOTE / "scripts/variant-lab/xiangqi-corpus-quality-audit.ts"), copy=True)
+        .add_local_file(ROOT / "scripts/variant-lab/xiangqi-puzzle-verification.ts", str(REMOTE / "scripts/variant-lab/xiangqi-puzzle-verification.ts"), copy=True)
+        .add_local_file(ROOT / "scripts/modal/xiangqi_corpus_quality_audit.py", str(REMOTE / "scripts/modal/xiangqi_corpus_quality_audit.py"), copy=True)
     )
 else:
     image = modal.Image.debian_slim(python_version="3.12")
@@ -76,6 +63,8 @@ volume = modal.Volume.from_name(VOLUME_NAME)
 def verified_profile(expected_sources: dict[str, str]) -> dict:
     if sha(Path("/opt/cc0.patch").read_bytes()) != PATCH_SHA or sha(NET.read_bytes()) != NET_SHA:
         raise RuntimeError("CC0 artifact mismatch")
+    if sha(ENGINE.read_bytes()) != "68bc5d9520797dcf5895ffc4acc9f300f8bc6a41a389b73e68da558230ff2e90":
+        raise RuntimeError("Archived engine binary mismatch")
     for name, expected in expected_sources.items():
         if sha((REMOTE / name).read_bytes()) != expected:
             raise RuntimeError(f"Source mismatch: {name}")
@@ -89,10 +78,10 @@ def verified_profile(expected_sources: dict[str, str]) -> dict:
             "sourceHashes": expected_sources}
 
 
-@app.function(image=image, cpu=1.0, memory=1024, max_containers=4,
+@app.function(image=image, cpu=1.0, memory=1024, max_containers=8,
               timeout=7400, nonpreemptible=True, scaledown_window=2, volumes={"/evidence": volume})
 def audit_shard(rows: list[dict], shard: int, execution: str, expected_sources: dict[str, str], snapshot_sha: str):
-    if len(rows) > 500 or not re.fullmatch(r"[0-9a-f]{64}", execution):
+    if len(rows) > 25 or not re.fullmatch(r"[0-9a-f]{64}", execution):
         raise ValueError("Invalid bounded shard")
     profile = verified_profile(expected_sources)
     profile.update({"executionId": execution, "snapshotSha256": snapshot_sha, "shard": shard})
@@ -161,7 +150,11 @@ def main(snapshot: str, out: str, canary: bool = False, canary_ids: str = ""):
     rows = [{"id": r["id"], "puzzle": r["puzzle"]} for r in data["rows"]]
     if len(rows) > 2000 or len({r["id"] for r in rows}) != len(rows):
         raise RuntimeError("Unexpected or duplicate snapshot rows")
-    expected_sources = {name: sha((ROOT / name).read_bytes()) for name in SOURCES}
+    runtime_sources = sorted({*SOURCES, *[
+        str(p.relative_to(ROOT)) for p in (ROOT / "packages/game/src").rglob("*")
+        if p.is_file() and not p.name.endswith((".test.ts", ".slowtest.ts"))
+    ]})
+    expected_sources = {name: sha((ROOT / name).read_bytes()) for name in runtime_sources}
     folder = Path(out)
     folder.mkdir(parents=True, exist_ok=True)
     manifest = folder / "manifest.json"
@@ -186,7 +179,7 @@ def main(snapshot: str, out: str, canary: bool = False, canary_ids: str = ""):
     identity = {"snapshotSha256": snapshot_sha, "sources": expected_sources,
                 "canary": canary, "ids": [row["id"] for row in rows]}
     execution = sha(json.dumps(identity, sort_keys=True).encode())
-    shard_count = 1 if canary else 4
+    shard_count = min(4, len(rows)) if canary else max(1, (len(rows) + 24) // 25)
     shards = [rows[i::shard_count] for i in range(shard_count)]
     manifest.write_text(json.dumps({**identity, "executionId": execution, "puzzles": len(rows),
         "shards": [{"shard": i, "ids": [r["id"] for r in batch]} for i, batch in enumerate(shards)]}, indent=2))
@@ -203,7 +196,7 @@ def main(snapshot: str, out: str, canary: bool = False, canary_ids: str = ""):
                         print(json.dumps({"shard": index, "saved": saved, "total": len(shards[index])}), flush=True)
         return saved
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=shard_count) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, shard_count)) as pool:
         totals = list(pool.map(consume, range(shard_count)))
     if sum(totals) != len(rows):
         raise RuntimeError("Snapshot coverage incomplete")

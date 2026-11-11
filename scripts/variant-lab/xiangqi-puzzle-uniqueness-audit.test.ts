@@ -38,7 +38,7 @@ test('durable audit refuses a quiet tail even when every stored move clears scor
   const engine = {
     newGame: async () => {},
     analyzeFen: async () => {
-      const token = xiangqiMoveToPikafishUci(puzzle.solution[calls++ * 2]!);
+      const token = xiangqiMoveToPikafishUci(puzzle.solution[Math.floor(calls++ / 2) * 2]!);
       return [
         { rank: 1, score: { cp: 1000, mate: null }, pvUci: [token], depth: 22 },
         { rank: 2, score: { cp: -200, mate: null }, pvUci: ['d0d1'], depth: 22 },

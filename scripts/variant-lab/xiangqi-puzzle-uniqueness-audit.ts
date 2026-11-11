@@ -1,3 +1,7 @@
+import {
+  verifyXiangqiSolverTurn,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+} from './xiangqi-puzzle-verification.ts';
 // Per-ply uniqueness audit for the live standard-xiangqi puzzle corpus.
 //
 // Independent re-verification of the gated miner (#180): for each solver ply
@@ -7,21 +11,20 @@
 // normalization (xiangqiUciScoreToCp), and the same separation gate
 // (isXiangqiSolverMoveUnique) the miner's verify pass enforces. Verdicts are
 // therefore definitionally consistent with the miner (#185); what this tool
-// adds is independence in TIME and BUDGET (it can re-run at a greater depth
-// target than the mine did) plus the shipped-move comparison. It does not
+// adds is an independent run plus the shipped-move comparison. It does not
 // mutate the corpus.
 //
 // Scores are reported from the side-to-move (solver) POV, so a positive gap
 // means the shipped move beats the runner-up. Mate scores fold onto the cp
-// axis near XIANGQI_MATE_SCORE_CP. A depth target may be combined with a node cap; the cap can stop it earlier.
-// The bounded corpus worker additionally checks completed depth and stability.
+// axis near XIANGQI_MATE_SCORE_CP. Verification uses 5M/25M nodes and selective
+// 100M escalation; every earlier disagreement remains unresolved.
 //
 // Run (needs the local Pikafish binary + NNUE net; auto-resolved via
 // xiangqi-pikafish-engine.ts, or set MISTBOARD_PIKAFISH_XIANGQI_PATH/_NET):
 //   node_modules/.bin/tsx scripts/variant-lab/xiangqi-puzzle-uniqueness-audit.ts \
 //     --depth 22 --out scripts/variant-lab/out/xiangqi-uniqueness-audit.jsonl
 //   # quick smoke on a handful first:
-//   node_modules/.bin/tsx scripts/variant-lab/xiangqi-puzzle-uniqueness-audit.ts --limit 3 --depth 16
+//   node_modules/.bin/tsx scripts/variant-lab/xiangqi-puzzle-uniqueness-audit.ts --limit 3
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -45,11 +48,7 @@ import {
   xiangqiSolverMoveCoverage,
 } from '../../packages/game/src/index.ts';
 import { loadSeedPuzzleRegistry } from '../../packages/game/src/puzzle-seed.ts';
-import {
-  analyzeXiangqiSolverPly,
-  PikafishEngine,
-  XIANGQI_SOLVER_GATE_DEFAULTS,
-} from './xiangqi-pikafish-uci.ts';
+import { PikafishEngine, XIANGQI_SOLVER_GATE_DEFAULTS } from './xiangqi-pikafish-uci.ts';
 
 export type XiangqiPuzzleAuditOptions = {
   depth: number;
@@ -136,6 +135,7 @@ export type XiangqiPuzzleAuditPlyReport = {
 export type XiangqiPuzzleAuditReport = {
   solverGateVersion: typeof XIANGQI_SOLVER_GATE_VERSION;
   scoreProfileId: string;
+  verificationProfile: typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE;
   id: string;
   goal: string;
   solverPlies: number;
@@ -170,6 +170,7 @@ export async function auditXiangqiPuzzle(
   if (!xiangqiPuzzleHasStartingChoice(puzzle.initial)) {
     return {
       ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
+      verificationProfile: XIANGQI_PUZZLE_VERIFICATION_PROFILE,
       ...gate,
       id: puzzle.id,
       goal: puzzle.goal.type,
@@ -181,23 +182,28 @@ export async function auditXiangqiPuzzle(
       endpoint: xiangqiPuzzleSolutionEndpoint(puzzle.initial, puzzle.solution, puzzle.goal),
     };
   }
-  const limits = { depth: opts.depth, ...(opts.nodes ? { nodes: opts.nodes } : {}) };
+  if (opts.nodes !== null || opts.depth !== XIANGQI_PUZZLE_VERIFICATION_PROFILE.minimumFinalDepth)
+    throw new Error(
+      'Custom audit depth/node caps are retired; use the shared verification profile',
+    );
   const plies: XiangqiPuzzleAuditPlyReport[] = [];
   let state: XiangqiGameState = puzzle.initial;
   for (let ply = 0; ply < puzzle.solution.length; ply += 1) {
     const move = puzzle.solution[ply] as XiangqiMove;
     if (ply % 2 === 0 && state.status.type === 'playing') {
-      const { lines, best, second, unique, reason } = await analyzeXiangqiSolverPly(
-        engine,
-        state,
-        limits,
-        gate,
-      );
+      const verified = await verifyXiangqiSolverTurn(engine, state, ply, move, puzzle.goal, gate);
+      const last = verified.searches.at(-1);
+      const lines = last?.lines ?? [];
+      const best = last?.best;
+      const second = last?.second;
+      const unique = verified.judgment.verdict === 'pass';
+      const reason = verified.judgment.reason;
       const bestTok = lines[0]?.pvUci[0];
       const engineBest = bestTok ? pikafishUciToXiangqiSquares(bestTok) : null;
       const engineBestMove = engineBest ? `${engineBest.from}-${engineBest.to}` : (bestTok ?? '?');
       const coverage = xiangqiSolverMoveCoverage(state);
       const matchesShipped =
+        verified.judgment.reason === 'kernel-mate-goal-completed' ||
         (engineBest?.from === move.from && engineBest?.to === move.to) ||
         (best?.mate === 1 &&
           coverage.immediateWins.some((win) => win.from === move.from && win.to === move.to));
@@ -241,6 +247,7 @@ export async function auditXiangqiPuzzle(
         : 'non-unique-followups';
   return {
     ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
+    verificationProfile: XIANGQI_PUZZLE_VERIFICATION_PROFILE,
     ...gate,
     endpoint,
     solverGateVersion: XIANGQI_SOLVER_GATE_VERSION,
@@ -292,7 +299,7 @@ async function main(opts: XiangqiPuzzleAuditOptions): Promise<void> {
   }
 
   process.stdout.write(
-    `\n=== audit summary (depth=${opts.depth} win-hi=${opts.winHi} min-win-rate-gap=${opts.minWinRateGap} mate-in-one-max-win-rate=${opts.mateInOneMaxWinRate}) ===\n` +
+    `\n=== audit summary (profile=${XIANGQI_PUZZLE_VERIFICATION_PROFILE.version} win-hi=${opts.winHi} min-win-rate-gap=${opts.minWinRateGap} mate-in-one-max-win-rate=${opts.mateInOneMaxWinRate}) ===\n` +
       `puzzles:            ${reports.length}\n` +
       `  single solver move: ${summary.singleMove}\n` +
       `  multi solver move:  ${summary.multiMove}\n` +

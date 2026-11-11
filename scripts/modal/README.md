@@ -22,11 +22,21 @@ node scripts/puzzle-corpus-quality-report.mjs --snapshot /tmp/served-puzzles.jso
 ```
 
 Review the eight known canaries before the full run. `--canary-ids` optionally
-selects at most twelve explicit ids. Each solver turn gets cold 1M and 5M node
-searches with a 30-second cap; the second search must complete depth 22.
+selects at most twelve explicit ids. Each solver turn gets cold 5M and 25M node
+searches with 30/90-second ceilings. Borderline scores, incomplete comparisons,
+stored-answer mismatches or changing decisions escalate to 100M/180 seconds;
+100M never erases an earlier disagreement. The final comparison must reach depth 22.
+A later board-verified mate/stalemate completes a mate task without weakening
+initial admission. A prefix cannot replace a tactic before its later concrete payoff.
 Missing evidence, under-depth searches and unstable decisions stay unresolved.
 Immediate wins expand MultiPV beyond every kernel-proven immediate answer.
 The audit stops at the first failing or unresolved stored solver move.
+
+The worker reuses the exact archived CC0 engine image and checks its executable,
+network, patch and every runtime source hash. Full runs use at most eight one-core
+workers and shards of at most 25 puzzles, with private checkpoint files. Raw UCI
+transcripts, target budgets and escalation reasons are retained per solver turn.
+No engine search runs on the launching computer.
 
 Keep the launching client alive: a detached local entrypoint does not make its
 parallel result consumers independently durable. If interrupted, inspect both

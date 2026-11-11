@@ -1,3 +1,8 @@
+import {
+  completesXiangqiMateGoal,
+  verifyXiangqiSolverTurn,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+} from './xiangqi-puzzle-verification.ts';
 // Standard-xiangqi (9x10) puzzle miner: lichess-style, mined from REAL games.
 //
 // Two-phase pipeline over a corpus of historical games (the historical_xiangqi
@@ -14,7 +19,7 @@
 //      Require a clear win and >35 percentage points of score separation;
 //      immediate mates separately check the strongest non-immediate answer;
 //      the defender reply is the engine's best (its uniqueness is not required).
-//      The line stops at the first non-unique solver move, at mate, or at the
+//      A later non-unique key rejects the candidate; accepted lines end at mate or the
 //      ply cap, always ending on the solver's move — so puzzles are born clean
 //      rather than trusting one PV. The whole line is then kernel-replayed and
 //      re-validated with validateStandardXiangqiPuzzle before it is accepted.
@@ -54,7 +59,7 @@
 //
 // Run (fixture smoke, no DB):
 //   node_modules/.bin/tsx scripts/variant-lab/xiangqi-puzzle-miner.ts \
-//     --source dir --dir apps/server/fixtures/dpxq --scan-nodes 4000 --verify-nodes 20000
+//     --source dir --dir apps/server/fixtures/dpxq --scan-nodes 4000
 //
 // Run (1k-game calibration from the historical DB; the lead runs this):
 //   node_modules/.bin/tsx scripts/variant-lab/xiangqi-puzzle-miner.ts \
@@ -77,9 +82,11 @@ import {
   assertXiangqiPuzzleAdmissionProfile,
   createStandardXiangqiStateFromSetup,
   detectXiangqiBlunderCandidates,
+  getStandardXiangqiLegalMoves,
   importXiangqiGame,
   isStandardXiangqiLegalMove,
   isXiangqiQuietKeyMove,
+  makeXiangqiPuzzleInitial,
   pikafishUciToXiangqiSquares,
   positionRepetitionKey,
   standardXiangqiEngineFen,
@@ -94,11 +101,7 @@ import {
   xiangqiPuzzleHasStartingChoice,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
-import {
-  analyzeXiangqiSolverPly,
-  PikafishEngine,
-  XIANGQI_SOLVER_GATE_DEFAULTS,
-} from './xiangqi-pikafish-uci.ts';
+import { PikafishEngine, XIANGQI_SOLVER_GATE_DEFAULTS } from './xiangqi-pikafish-uci.ts';
 
 export type XiangqiPuzzleMinerOptions = {
   source: 'db' | 'dir' | 'json';
@@ -227,12 +230,12 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
       seed: { type: 'string', default: '0' },
       concurrency: { type: 'string', default: '4' },
       'scan-nodes': { type: 'string', default: '60000' },
-      'verify-nodes': { type: 'string', default: '600000' },
+      'verify-nodes': { type: 'string', default: '25000000' },
       'swing-cp': { type: 'string', default: '199' },
       'win-cp': { type: 'string', default: '199' },
       'decided-cp': { type: 'string', default: '635' },
       'unique-gap-cp': { type: 'string', default: '119' },
-      'verify-depth': { type: 'string', default: '20' },
+      'verify-depth': { type: 'string', default: '0' },
       // Separation gate knobs: defaults come from the module shared with the
       // audit tool, so the two CLIs cannot drift apart on what "unique" means.
       'win-rate-k': { type: 'string', default: String(XIANGQI_SOLVER_GATE_DEFAULTS.winRateK) },
@@ -283,12 +286,12 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
     seed: parseNonNegativeInt(values.seed, 0),
     concurrency: parsePositiveInt(values.concurrency, 4),
     scanNodes: parsePositiveInt(values['scan-nodes'], 60_000),
-    verifyNodes: parsePositiveInt(values['verify-nodes'], 600_000),
+    verifyNodes: parsePositiveInt(values['verify-nodes'], 25_000_000),
     swingCp: parsePositiveInt(values['swing-cp'], 199),
     winCp: parsePositiveInt(values['win-cp'], 199),
     decidedCp: parsePositiveInt(values['decided-cp'], 635),
     uniqueGapCp: parsePositiveInt(values['unique-gap-cp'], 119),
-    verifyDepth: parsePositiveInt(values['verify-depth'], 20),
+    verifyDepth: parseNonNegativeInt(values['verify-depth'], 0),
     winRateK: Number.parseFloat(
       values['win-rate-k'] ?? String(XIANGQI_SOLVER_GATE_DEFAULTS.winRateK),
     ),
@@ -329,6 +332,10 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
     );
     process.exit(1);
   }
+  if (options.verifyNodes !== 25_000_000 || options.verifyDepth !== 0)
+    throw new Error(
+      'Verification uses the shared 5M/25M/selective-100M profile; custom verify-nodes/depth are retired',
+    );
   return options;
 }
 
@@ -509,7 +516,7 @@ function createRng(seed: number): () => number {
 // ── Mining ───────────────────────────────────────────────────────────────────
 
 export async function mineXiangqiPuzzleGame(
-  engine: PikafishEngine,
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen' | 'analyzeMoves'>,
   game: XiangqiPuzzleMinerGame,
   opts: XiangqiPuzzleMinerOptions,
   metrics: XiangqiPuzzleMinerMetrics,
@@ -553,8 +560,7 @@ export async function mineXiangqiPuzzleGame(
   const candidates = detectXiangqiBlunderCandidates(scans, moveCount, opts);
   metrics.candidates += candidates.length;
 
-  // Phase 2: deep verify on candidates only, extending the solution one solver
-  // ply at a time and stopping at the first non-unique move (born-clean lines).
+  // Phase 2: shared bounded verification; ambiguous later keys reject the candidate.
   const records: MinedPuzzleRecord[] = [];
   for (const candidate of candidates) {
     if (records.length >= opts.perGame) break;
@@ -679,14 +685,14 @@ type GatedLineResult =
 
 // Extend a solution line from the post-blunder position, verifying uniqueness at
 // EVERY solver ply instead of trusting one PV. Each ply is judged by the shared
-// analyzeXiangqiSolverPly (history-free FEN, adaptive MultiPV and the
+// verifyXiangqiSolverTurn (history-free FEN, adaptive MultiPV and the
 // shared separation gate) — the SAME call the audit tool makes, so audit verdicts
 // are definitionally consistent with what this gate enforced (#185). The
 // defender reply is the engine's best (its uniqueness is not required). The
-// line stops at the first non-unique solver move, at mate, or at the ply cap,
+// candidate rejects at a non-unique solver key; accepted lines end at mate or the ply cap,
 // and always ends on the solver's move.
-async function buildGatedLine(
-  engine: PikafishEngine,
+export async function buildGatedLine(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
   postBlunderState: XiangqiGameState,
   opts: XiangqiPuzzleMinerOptions,
 ): Promise<GatedLineResult> {
@@ -698,31 +704,60 @@ async function buildGatedLine(
     minWinRateGap: opts.minWinRateGap,
     mateInOneMaxWinRate: opts.mateInOneMaxWinRate,
   };
-  const limits = { depth: opts.verifyDepth, nodes: opts.verifyNodes };
+  if (opts.verifyNodes !== 25_000_000 || opts.verifyDepth !== 0)
+    return { ok: false, reason: 'verification-profile-mismatch', evals: 0 };
+  const limits = { nodes: 25_000_000, movetimeMs: 90_000 };
   const pv: XiangqiMove[] = [];
-  let cur: XiangqiGameState = postBlunderState;
+  // Verify exactly the fresh puzzle the solver receives, not the source
+  // game's repetition or no-progress history. Subsequent plies accumulate
+  // only this solution's own history, just as in the trainer.
+  let cur: XiangqiGameState = makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id);
   let firstScore: XiangqiVerifyLine | null = null;
   let firstSecondCp: number | null = null;
   let evals = 0;
   while (pv.length < opts.maxSolutionPlies) {
     if (cur.status.type !== 'playing') break;
-    const ply = await analyzeXiangqiSolverPly(engine, cur, limits, gate);
-    evals += 1;
     const firstSolverPly = pv.length === 0;
+    const mateGoal =
+      firstScore?.mate && firstScore.mate > 0 ? { type: 'checkmate' as const } : undefined;
+    // After a unique mating key, an actual board mate completes the exercise;
+    // already winning material alternatives do not invalidate its final move.
+    const mateMove = mateGoal
+      ? getStandardXiangqiLegalMoves(cur).find((move) =>
+          completesXiangqiMateGoal(cur, move, pv.length, mateGoal),
+        )
+      : undefined;
+    if (mateMove) {
+      pv.push(mateMove);
+      cur = applyStandardXiangqiMove(cur, mateMove);
+      break;
+    }
+    let verified: Awaited<ReturnType<typeof verifyXiangqiSolverTurn>>;
+    try {
+      verified = await verifyXiangqiSolverTurn(engine, cur, pv.length, undefined, mateGoal, gate);
+    } catch (error) {
+      return { ok: false, reason: error instanceof Error ? error.message : 'search-error', evals };
+    }
+    evals += verified.searches.length;
+    const ply = verified.searches.at(-1);
+    if (!ply) return { ok: false, reason: 'missing-best', evals };
     if (firstSolverPly) {
       firstScore = ply.best ?? null;
       firstSecondCp = ply.second?.scoreCp ?? null;
     }
-    if (!ply.unique) {
-      if (firstSolverPly) {
+    if (verified.judgment.verdict === 'unresolved')
+      return { ok: false, reason: verified.judgment.reason, evals };
+    if (verified.judgment.verdict !== 'pass') {
+      if (firstSolverPly)
         return {
           ok: false,
           reason:
             ply.reason === 'insufficient-separation' ? 'near-tie' : 'not-unique-or-not-winning',
           evals,
         };
-      }
-      break; // line ends on the last committed solver move
+      // Never publish an earlier preparation capture as if it were the full
+      // payoff. A later ambiguous key requires review, not automatic cropping.
+      return { ok: false, reason: 'followup-not-unique', evals };
     }
     const solverTok = ply.lines[0]?.pvUci[0];
     const sq = solverTok ? pikafishUciToXiangqiSquares(solverTok) : null;
@@ -911,7 +946,7 @@ async function main(options: XiangqiPuzzleMinerOptions): Promise<void> {
   let cursor = 0;
   const workerCount = Math.max(1, Math.min(options.concurrency, Math.max(games.length, 1)));
   const workers = Array.from({ length: workerCount }, async () => {
-    let engine = new PikafishEngine(binary, net);
+    let engine = new PikafishEngine(binary, net, XIANGQI_PUZZLE_VERIFICATION_PROFILE.hashMb);
     await engine.init();
     try {
       while (true) {
@@ -931,7 +966,7 @@ async function main(options: XiangqiPuzzleMinerOptions): Promise<void> {
           metrics.gamesFailed += 1;
           console.error(`game ${game.id} failed: ${(err as Error).message}`);
           engine.kill();
-          engine = new PikafishEngine(binary, net);
+          engine = new PikafishEngine(binary, net, XIANGQI_PUZZLE_VERIFICATION_PROFILE.hashMb);
           await engine.init();
         }
         if ((index + 1) % 10 === 0 || index + 1 === games.length) {
@@ -975,6 +1010,7 @@ async function main(options: XiangqiPuzzleMinerOptions): Promise<void> {
   const wallClockMs = Date.now() - startedAt;
   const summary = {
     kind: 'xiangqi-puzzle-mine-metrics',
+    verificationProfile: XIANGQI_PUZZLE_VERIFICATION_PROFILE,
     admissionProfile: {
       ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
       winHi: options.winHi,
@@ -1062,8 +1098,8 @@ Corpus:
 Engine:
   --concurrency N         Parallel engine workers (per-game granularity). Default: 4.
   --scan-nodes N          Phase-1 node budget per position (MultiPV 2). Default: 60000.
-  --verify-nodes N        Phase-2 node budget per verify search (MultiPV 2). Default: 600000.
-  --verify-depth N        Phase-2 depth target (node cap can stop earlier). Default: 20.
+  --verify-nodes N        Shared verification budget; fixed at 25000000 (with 5M check and selective 100M).
+  --verify-depth N        Retired depth target; must be 0 (node budgets, completed depth checked).
   --binary PATH           Pikafish binary override (default: pikafishXiangqiPath()).
   --net PATH              NNUE net override (default: pikafish.nnue beside the binary).
 

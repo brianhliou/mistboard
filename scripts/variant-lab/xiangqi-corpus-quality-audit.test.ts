@@ -64,7 +64,7 @@ test('a complete snapshot audit uses both budgets, records evidence and leaves s
     },
     puzzle,
   );
-  assert.deepEqual(seen, [1_000_000, 5_000_000]);
+  assert.deepEqual(seen, [5_000_000, 25_000_000]);
   assert.equal(result.decision.disposition, 'keep');
   assert.equal(result.evidence.length, 1);
   assert.equal(JSON.stringify(puzzle), before);

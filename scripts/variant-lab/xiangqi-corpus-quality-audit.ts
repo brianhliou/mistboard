@@ -21,74 +21,24 @@ import {
   XIANGQI_SOLVER_SCORE_PROFILE,
   xiangqiPuzzleHasStartingChoice,
 } from '../../packages/game/src/puzzles-xiangqi-mining.ts';
-import type { XiangqiGameState, XiangqiMove } from '../../packages/game/src/variants-xiangqi.ts';
-import {
-  applyStandardXiangqiMove,
-  isStandardXiangqiLegalMove,
-} from '../../packages/game/src/variants-xiangqi-standard.ts';
-import { pikafishUciToXiangqiSquares } from '../../packages/game/src/xiangqi-uci.ts';
-import {
-  analyzeXiangqiSolverPly,
-  PikafishEngine,
-  type XiangqiSolverPlyAnalysis,
-} from './xiangqi-pikafish-uci.ts';
+import { applyStandardXiangqiMove } from '../../packages/game/src/variants-xiangqi-standard.ts';
+import { PikafishEngine, type XiangqiSolverPlyAnalysis } from './xiangqi-pikafish-uci.ts';
 
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
-const coordinate = (move: XiangqiMove) =>
-  `${move.from[0]}${Number(move.from.slice(1)) - 1}${move.to[0]}${Number(move.to.slice(1)) - 1}`;
-const unknown = new Set([
-  'missing-best',
-  'missing-alternative',
-  'invalid-score',
-  'immediate-mate-alternatives-unchecked',
-]);
 
-export function judgeXiangqiSearchEvidence(
-  solutionPly: number,
-  stored: XiangqiMove,
-  searches: readonly XiangqiSolverPlyAnalysis[],
-  minimumDepth = 22,
-): XiangqiPuzzleSolverJudgment {
-  const result = (verdict: XiangqiPuzzleSolverJudgment['verdict'], reason: string) => ({
-    solutionPly,
-    verdict,
-    reason,
-  });
-  if (searches.length !== 2 || searches.some((s) => unknown.has(s.reason) || !s.lines.length))
-    return result('unresolved', 'incomplete-search-evidence');
-  const [shallow, deep] = searches as [XiangqiSolverPlyAnalysis, XiangqiSolverPlyAnalysis];
-  const immediate = new Set(deep.moveCoverage.immediateWins.map(coordinate));
-  const best = (s: XiangqiSolverPlyAnalysis) => s.lines[0]?.pvUci[0] ?? '';
-  const equivalent = (a: string, b: string) => a === b || (immediate.has(a) && immediate.has(b));
-  const allLegalWinNow = deep.moveCoverage.legalMoveCount === immediate.size;
-  if (!allLegalWinNow && deep.lines.some((line) => (line.depth ?? 0) < minimumDepth))
-    return result('unresolved', 'search-under-depth');
-  if (!equivalent(best(shallow), best(deep))) return result('unresolved', 'best-move-unstable');
-  if (shallow.unique !== deep.unique) return result('unresolved', 'separation-unstable');
-  if (!deep.unique) return result('fail', deep.reason);
-  if (!searches.every((s) => equivalent(best(s), coordinate(stored))))
-    return result('fail', 'stored-answer-mismatch');
-  return result('pass', deep.reason);
-}
+export {
+  judgeXiangqiSearchEvidence,
+  verifyXiangqiSearchPvs,
+} from './xiangqi-puzzle-verification.ts';
 
-export function verifyXiangqiSearchPvs(
-  state: XiangqiGameState,
-  analysis: XiangqiSolverPlyAnalysis,
-): boolean {
-  for (const line of analysis.lines) {
-    let current = { ...state, positionCounts: {}, progressClock: 0 };
-    for (const token of line.pvUci) {
-      if (current.status.type !== 'playing') break;
-      const move = pikafishUciToXiangqiSquares(token);
-      if (!move || !isStandardXiangqiLegalMove(current, move)) return false;
-      current = applyStandardXiangqiMove(current, move);
-    }
-  }
-  return true;
-}
+import {
+  verifyXiangqiSolverTurn,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+} from './xiangqi-puzzle-verification.ts';
 
 export async function auditXiangqiCorpusPuzzle(
-  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'> &
+    Partial<Pick<PikafishEngine, 'lastSearch'>>,
   puzzle: XiangqiPuzzle,
 ) {
   const judgments: XiangqiPuzzleSolverJudgment[] = [];
@@ -96,6 +46,9 @@ export async function auditXiangqiCorpusPuzzle(
     solutionPly: number;
     searches: XiangqiSolverPlyAnalysis[];
     elapsedMs: number;
+    transcripts: NonNullable<PikafishEngine['lastSearch']>[];
+    budgets: number[];
+    escalationReasons: string[];
   }[] = [];
   const validation = validateStandardXiangqiPuzzle(puzzle);
   if (!validation.ok)
@@ -126,21 +79,14 @@ export async function auditXiangqiCorpusPuzzle(
   for (const [ply, move] of puzzle.solution.entries()) {
     if (ply % 2 === 0) {
       const started = Date.now();
-      const searches: XiangqiSolverPlyAnalysis[] = [];
+      let searches: XiangqiSolverPlyAnalysis[] = [];
+      let transcripts: NonNullable<PikafishEngine['lastSearch']>[] = [];
+      let budgets: number[] = [];
+      let escalationReasons: string[] = [];
       let judgment: XiangqiPuzzleSolverJudgment;
       try {
-        for (const nodes of [1_000_000, 5_000_000]) {
-          const search = await analyzeXiangqiSolverPly(
-            engine,
-            state,
-            { nodes, movetimeMs: 30_000 },
-            XIANGQI_SOLVER_GATE_DEFAULTS,
-            3,
-          );
-          if (!verifyXiangqiSearchPvs(state, search)) throw new Error('illegal-engine-pv');
-          searches.push(search);
-        }
-        judgment = judgeXiangqiSearchEvidence(ply, move, searches);
+        const verified = await verifyXiangqiSolverTurn(engine, state, ply, move, puzzle.goal);
+        ({ searches, transcripts, budgets, escalationReasons, judgment } = verified);
       } catch (error) {
         judgment = {
           solutionPly: ply,
@@ -148,7 +94,14 @@ export async function auditXiangqiCorpusPuzzle(
           reason: error instanceof Error ? error.message : 'search-error',
         };
       }
-      evidence.push({ solutionPly: ply, searches, elapsedMs: Date.now() - started });
+      evidence.push({
+        solutionPly: ply,
+        searches,
+        transcripts,
+        budgets,
+        escalationReasons,
+        elapsedMs: Date.now() - started,
+      });
       judgments.push(judgment);
       // Once a stored line fails, later moves cannot make it admissible. The
       // verified prefix is sufficient to plan a shorter replacement separately.
@@ -196,14 +149,7 @@ async function main() {
     endpointVersion: XIANGQI_PUZZLE_ENDPOINT_VERSION,
     scoreProfile: XIANGQI_SOLVER_SCORE_PROFILE,
     gateOptions: XIANGQI_SOLVER_GATE_DEFAULTS,
-    budgets: {
-      nodes: [1_000_000, 5_000_000],
-      movetimeMs: 30_000,
-      minimumFinalDepth: 22,
-      minimumMultiPv: 3,
-      hashMb: 64,
-      threads: 1,
-    },
+    budgets: XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   });
   let engine = new PikafishEngine(values.binary, values.net, 64);
   await engine.init();
