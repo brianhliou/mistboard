@@ -41,7 +41,7 @@ const EVE_DATA_ONLY_VARIANTS: ReadonlyMap<string, string> = new Map([
     'jungle',
     'KataGo over Misty plus two retired Misty levels, no random floor yet; never ladder-rated',
   ],
-  ['go', 'unlaunched in-process 9x9 bot (#1231); no random floor and no published ladder'],
+  ['go', 'admin-playtest in-process 9x9 bot (#1231); no random floor and no published ladder'],
 ]);
 
 test('data-only adapters have no random floor, so nothing can rate them', () => {

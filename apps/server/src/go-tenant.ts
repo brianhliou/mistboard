@@ -24,7 +24,7 @@ import {
   isGoColor,
   isGoRoomMove,
 } from '@mistboard/game';
-import { goEnabled } from './feature-flags.js';
+import { GO_ROOM_ID_PREFIX } from './go-access.js';
 import type { GameTermination } from './persistence.js';
 import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';
 import type { TenantRoomEvent, TenantRuntimeRoom, VariantTenant } from './variant-tenant/tenant.js';
@@ -99,9 +99,11 @@ export const goTenant: VariantTenant<
 > = {
   kind: 'go',
   gameSpecId: GO_SPEC_ID,
-  roomIdPrefix: 'go_',
+  roomIdPrefix: GO_ROOM_ID_PREFIX,
   colors: ['black', 'white'],
-  enabled: goEnabled,
+  // The runtime stays on so finished rooms replay and admins can play with the
+  // flag off; who may start or join one is decided at the doors (go-access.ts).
+  enabled: () => true,
   oppositeColor: (color) => (color === 'black' ? 'white' : 'black'),
   // Bot only: the client's Play again opens a fresh room against the bot.
   rematch: { optOut: 'bot only (#1231): Play again creates a fresh room' },

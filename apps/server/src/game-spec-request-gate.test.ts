@@ -147,7 +147,7 @@ test('the chess-stack gate rejects Go 9x9 whatever the flag; only its tenant ser
   }
 });
 
-test('POST /api/rooms opens Go 9x9 only against the bot, only with the flag on', async () => {
+test('POST /api/rooms opens Go 9x9 to a guest only against the bot, only with the flag on (admins: go-access.test.ts)', async () => {
   const name = 'MISTBOARD_GO_ENABLED';
   const before = process.env[name];
   try {

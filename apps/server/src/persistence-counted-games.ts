@@ -37,6 +37,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
+  GO_SPEC_ID,
   isPublicGameSpec,
   RETIRED_GAME_SPEC_IDS,
 } from '@mistboard/game';
@@ -179,12 +180,13 @@ export function offPublicGameSpecIds(
   );
 }
 
-// Exclude hidden playtests before pagination. Once public, live and
-// correspondence games follow each listing's existing visibility clauses.
+// Exclude hidden playtests before pagination: FFQ banqi, and Go 9x9 (#1231)
+// on the same clause, so every listing that hides one hides both. Once public,
+// live and correspondence games follow each listing's existing visibility
+// clauses.
 export function notFFQBanqiGame(gamesAlias = 'games'): string {
-  if (!isPublicGameSpec(FFQ_BANQI_SPEC_ID))
-    return notRetiredVariant(gamesAlias, [FFQ_BANQI_SPEC_ID]);
-  return 'TRUE';
+  const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID].filter((id) => !isPublicGameSpec(id));
+  return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
 }
 
 export const OFF_PUBLIC_GAME_SPEC_IDS: readonly string[] = offPublicGameSpecIds();

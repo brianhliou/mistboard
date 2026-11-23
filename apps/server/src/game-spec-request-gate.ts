@@ -61,6 +61,9 @@ const GATED_GAME_SPECS = {
     disabledError: 'gomoku_disabled',
     notIntegratedError: 'gomoku_not_integrated',
   },
+  // Admin playtest (#1231). The flag is never set in prod; there an admin
+  // reaches the tenant through its rooms route (go-access.ts goAdmits), which
+  // dispatches before this gate, as Three Kingdoms banqi does.
   go: {
     enabled: goEnabled,
     disabledError: 'go_disabled',

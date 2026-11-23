@@ -1,6 +1,6 @@
 /**
- * Go 9x9 rooms against the bot (#1231). Unlaunched: casual, bot only, behind
- * MISTBOARD_GO_ENABLED. No lobby, no correspondence, no export, no card, no
+ * Go 9x9 rooms against the bot (#1231). An admin playtest (go-access.ts):
+ * casual, bot only. No lobby, no correspondence, no export, no card, no
  * TV channel and no review route; each is its own later decision.
  */
 import { GO_SPEC_ID, type GoColor, type RoomTimeControl } from '@mistboard/game';
@@ -103,8 +103,10 @@ const route = createTenantRoomsRoute<
 
 /** Bot play only: a room between people is a later surface, refused for now. */
 export async function handleGoCreate(...args: Parameters<typeof route.handleCreate>) {
-  const [, response, body] = args;
-  if (goEnabled() && body.mode !== 'pve') {
+  const [, response, body, accountUser] = args;
+  // Only an admitted account learns the surface is missing; anyone else gets
+  // the disabled answer from the route, like any unknown room request.
+  if (goAdmits(accountUser ?? null) && body.mode !== 'pve') {
     writeJson(response, 501, { error: 'go_unsupported_surface' });
     return;
   }

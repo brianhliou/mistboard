@@ -1,0 +1,250 @@
+// Go 9x9 (#1231) admin playtest gate. With the flag off, which is prod, only an
+// admin account may create a room or open one over the WebSocket; a guest and
+// a signed-in non-admin are refused like a disabled variant, and no listing
+// carries a Go game. With the flag on (a dev pair), everyone is let in. The
+// cases run the real Go registration, so a gate on a stand-in is caught.
+//
+// The planted failures are the refusals: a non-admin account and a guest must
+// be refused at every door with no room left behind, and every list helper
+// must drop a Go row that the same helper keeps for a public variant. A gate
+// that admitted any signed-in account, checked the flag only, or listed admin
+// games publicly fails these.
+import assert from 'node:assert/strict';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import test from 'node:test';
+import { GO_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
+import { gateGameSpecRequest } from './game-spec-request-gate.js';
+import { goAdmits, isGoGame } from './go-access.js';
+import { goRooms } from './go-registration.js';
+import { goTenant } from './go-tenant.js';
+import type { UserAccount } from './persistence.js';
+import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
+import { resolveWebSocketLiveRuntime } from './server-ws-connection.js';
+import './variant-tenant/register-tenants.js';
+import {
+  registeredVariantTenants,
+  type TenantCreateHttpContext,
+  type TenantManagedRoom,
+  type VariantTenantRegistration,
+} from './variant-tenant/registry.js';
+import { isUnlistedFFQBanqiGame } from './watch-channels.js';
+
+const FLAG = 'MISTBOARD_GO_ENABLED';
+const BLITZ = { initialMs: 300_000, incrementMs: 5_000 };
+
+function account(accountRole: UserAccount['accountRole']): UserAccount {
+  return {
+    id: `${accountRole}-1`,
+    handle: accountRole,
+    displayName: accountRole,
+    accountRole,
+    playDisabledAt: null,
+  } as UserAccount;
+}
+const ADMIN = account('admin');
+const PLAYER = account('player');
+
+async function withFlag<T>(value: 'true' | undefined, run: () => Promise<T>): Promise<T> {
+  const before = process.env[FLAG];
+  if (value === undefined) delete process.env[FLAG];
+  else process.env[FLAG] = value;
+  try {
+    return await run();
+  } finally {
+    if (before === undefined) delete process.env[FLAG];
+    else process.env[FLAG] = before;
+  }
+}
+
+function registration(): VariantTenantRegistration {
+  const found = registeredVariantTenants().find((reg) => reg.gameSpecId === GO_SPEC_ID);
+  assert.ok(found, 'go is registered');
+  return found;
+}
+
+function captureResponse(): ServerResponse & { body: string; status: number | null } {
+  const capture = {
+    body: '',
+    status: null as number | null,
+    writeHead(status: number) {
+      capture.status = status;
+      return capture;
+    },
+    end(chunk?: string) {
+      capture.body += chunk ?? '';
+      return capture;
+    },
+  };
+  return capture as unknown as ServerResponse & { body: string; status: number | null };
+}
+
+const createCtx: TenantCreateHttpContext = {
+  databaseRequired: false,
+  refusesCreate: () => false,
+  drainDeadlineMs: () => null,
+  reserveLiveEngineSeat: () => Promise.resolve(null),
+  releaseLiveEngineReservation: () => undefined,
+};
+
+async function create(
+  accountUser: UserAccount | null,
+  extra: Record<string, unknown> = {},
+): Promise<{ status: number | null; body: string; roomsAdded: number }> {
+  const before = goRooms.size;
+  const body = {
+    gameSpecId: GO_SPEC_ID,
+    mode: 'pve',
+    engineId: 'go-bot-level-3',
+    preferredColor: 'black',
+    timeControl: BLITZ,
+    ...extra,
+  };
+  const reg = registration();
+  assert.ok(reg.http.matchesCreateRequest(body));
+  const response = captureResponse();
+  await reg.http.handleCreate(createCtx, {} as IncomingMessage, response, body, accountUser);
+  return { status: response.status, body: response.body, roomsAdded: goRooms.size - before };
+}
+
+test('the admit rule: admin only with the flag off, everyone with it on', async () => {
+  await withFlag(undefined, async () => {
+    assert.equal(goAdmits(null), false, 'guest');
+    assert.equal(goAdmits(PLAYER), false, 'signed-in non-admin');
+    assert.equal(goAdmits(ADMIN), true, 'admin');
+  });
+  await withFlag('true', async () => {
+    assert.equal(goAdmits(null), true, 'guest, flag on');
+    assert.equal(goAdmits(PLAYER), true, 'non-admin, flag on');
+  });
+});
+
+test('the spec stays hidden and the request gate refuses it like a disabled variant', async () => {
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), false, 'go is not a public spec');
+  await withFlag(undefined, async () => {
+    const gate = gateGameSpecRequest({ gameSpecId: GO_SPEC_ID });
+    assert.equal(gate.type, 'reject', JSON.stringify(gate));
+    const reg = registration();
+    assert.equal(reg.admitsConnection, goAdmits);
+    // Every listing surface (TV, current games, bot profiles) reads this.
+    assert.equal(reg.enabled(), false);
+    assert.equal(reg.lobby, null);
+    assert.equal(reg.createCorrespondenceGameForSeek, null);
+  });
+});
+
+test('create: a guest and a non-admin are refused with the disabled 404 and no room', async () => {
+  await withFlag(undefined, async () => {
+    for (const [who, user] of [
+      ['guest', null],
+      ['non-admin', PLAYER],
+    ] as const) {
+      for (const mode of ['pve', 'pvp']) {
+        const result = await create(user, { mode });
+        assert.equal(result.status, 404, `${who} ${mode}: ${result.body}`);
+        assert.deepEqual(JSON.parse(result.body), { error: 'go_disabled' });
+        assert.equal(result.roomsAdded, 0, `${who}: no room`);
+      }
+    }
+  });
+});
+
+test('create: an admin gets a bot room with the flag off; a room between people stays closed', async () => {
+  await withFlag(undefined, async () => {
+    const result = await create(ADMIN);
+    assert.equal(result.status, 201, result.body);
+    const created = JSON.parse(result.body) as { roomId: string; gameSpecId: string };
+    assert.equal(created.gameSpecId, GO_SPEC_ID);
+    assert.ok(created.roomId.startsWith(goTenant.roomIdPrefix), created.roomId);
+    assert.equal(result.roomsAdded, 1);
+    goRooms.delete(created.roomId);
+
+    const pvp = await create(ADMIN, { mode: 'pvp', engineId: undefined });
+    assert.equal(pvp.status, 501, pvp.body);
+    assert.deepEqual(JSON.parse(pvp.body), { error: 'go_unsupported_surface' });
+    assert.equal(pvp.roomsAdded, 0);
+  });
+});
+
+test('create: the dev flag on admits a guest', async () => {
+  await withFlag('true', async () => {
+    const result = await create(null);
+    assert.equal(result.status, 201, result.body);
+    goRooms.delete((JSON.parse(result.body) as { roomId: string }).roomId);
+  });
+});
+
+test('websocket: a live Go room refuses a guest and a non-admin, admits an admin', async () => {
+  const reg = registration();
+  const room = {
+    id: 'go_gatelive',
+    clients: new Set(),
+    pendingWrites: Promise.resolve(),
+  } as unknown as TenantManagedRoom;
+  const rooms = goRooms as unknown as Map<string, TenantManagedRoom>;
+  rooms.set(room.id, room);
+  try {
+    await withFlag(undefined, async () => {
+      const refused = { kind: 'variant-tenant-unavailable', reason: 'game spec disabled' };
+      for (const user of [null, PLAYER]) {
+        assert.deepEqual(
+          await resolveWebSocketLiveRuntime([reg], room.id, async () => user),
+          refused,
+          `${user?.accountRole ?? 'guest'} must not reach a live room`,
+        );
+      }
+      assert.deepEqual(await resolveWebSocketLiveRuntime([reg], room.id), refused);
+      const admitted = await resolveWebSocketLiveRuntime([reg], room.id, async () => ADMIN);
+      assert.equal(admitted.kind, 'variant-tenant');
+    });
+  } finally {
+    rooms.delete(room.id);
+  }
+});
+
+test('websocket: a persisted Go room id hydrates for an admin only', async () => {
+  const reg = registration();
+  await withFlag(undefined, async () => {
+    for (const user of [null, PLAYER]) {
+      assert.deepEqual(
+        await resolveWebSocketLiveRuntime([reg], 'go_gatepersisted', async () => user),
+        { kind: 'variant-tenant-unavailable', reason: 'game spec disabled' },
+      );
+    }
+    assert.deepEqual(
+      await resolveWebSocketLiveRuntime([reg], 'go_gatepersisted', async () => ADMIN),
+      { kind: 'variant-tenant-unavailable', reason: 'room unavailable' },
+    );
+  });
+});
+
+test('listings: every list helper drops a Go game while its spec is hidden', async () => {
+  const go = { roomId: 'go_listed', variant: GO_SPEC_ID };
+  const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
+  assert.equal(isGoGame(go), true);
+  assert.equal(isGoGame({ roomId: 'anything', gameSpecId: GO_SPEC_ID }), true);
+  assert.equal(isGoGame(xiangqi), false);
+
+  // In-memory lists (watch, current games, live stats, replayable rows).
+  assert.equal(isUnlistedFFQBanqiGame(go), true);
+  assert.equal(isUnlistedFFQBanqiGame({ roomId: 'go_by_prefix_only' }), true);
+  assert.equal(isUnlistedFFQBanqiGame(xiangqi), false, 'planted: a public variant stays listed');
+  const deps = {
+    registrationForRoomId: () => null,
+    loadRoomsEvents: async () => new Map(),
+    gamePageUrl: () => '/game/x',
+  };
+  assert.deepEqual(
+    (await filterReplayableGames([go, xiangqi], deps)).map((row) => row.roomId),
+    ['xq_listed'],
+  );
+  assert.deepEqual(
+    (await markUnavailableGames([go, xiangqi], deps)).map((row) => row.roomId),
+    ['xq_listed'],
+    'a profile list as others see it carries no Go game',
+  );
+
+  // SQL lists (recent, profile, search, facets) share one clause.
+  const clause = notFFQBanqiGame('g');
+  assert.match(clause, /NOT IN \([^)]*'go'/, clause);
+});
