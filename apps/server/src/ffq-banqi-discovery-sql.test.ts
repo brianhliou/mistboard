@@ -28,6 +28,12 @@ import {
   getUserRatingHistory,
 } from './persistence-profiles.js';
 
+// The hidden-playtest clause (notHiddenPlaytestGame). While Go 9x9 (#1231) is
+// also a hidden playtest it shares the clause, so the list may end in 'go'.
+// Anchored on FFQ as the first id so the longer deleted-variants list, which
+// starts with other ids, never satisfies or trips it.
+const FFQ_HIDDEN_CLAUSE = /games\.variant NOT IN \('ffq-banqi'(?:, 'go')?\)/;
+
 function hiddenFixture(t: TestContext) {
   const spec = gameSpecForId(FFQ_BANQI_SPEC_ID);
   const surface = spec.publicSurface;
@@ -53,7 +59,7 @@ test('FFQ public totals include correspondence only after launch', (t) => {
   spec.publicSurface = 'casual';
   try {
     assert.ok(!offPublicGameSpecIds().includes(FFQ_BANQI_SPEC_ID));
-    assert.doesNotMatch(publicVariant('games'), /variant NOT IN \('ffq-banqi'\)/);
+    assert.doesNotMatch(publicVariant('games'), FFQ_HIDDEN_CLAUSE);
     for (const sql of [publicVariant('games'), countedPublicGame('games')]) {
       assert.doesNotMatch(sql, /ffq-banqi|daysPerMove/);
     }
@@ -121,9 +127,9 @@ test('FFQ SQL discovery filters run before ordering, pagination and window total
         const gameQueries = queries.filter((sql) => /(?:FROM|JOIN) games\b/.test(sql));
         assert.ok(gameQueries.length > 0, 'exercises a real persistence query');
         for (const sql of gameQueries) {
-          if (launch === 'hidden') assert.match(sql, /games\.variant NOT IN \('ffq-banqi'\)/);
+          if (launch === 'hidden') assert.match(sql, FFQ_HIDDEN_CLAUSE);
           else {
-            assert.doesNotMatch(sql, /games\.variant NOT IN \('ffq-banqi'\)/);
+            assert.doesNotMatch(sql, FFQ_HIDDEN_CLAUSE);
             assert.doesNotMatch(sql, /games\.variant <> 'ffq-banqi' OR NOT EXISTS/);
             assert.doesNotMatch(sql, /\blc\./);
             if (sql.includes('WITH matching_games') || label.startsWith('game '))
@@ -170,16 +176,16 @@ test('authorized FFQ profile pages and admin queries keep the variant before pag
   await getUserGamesPage('admin', 'admin', 0, 15, { includeFFQ: true });
   const profileQuery = queries.find((sql) => sql.includes('WITH matching_games'));
   assert.ok(profileQuery);
-  assert.ok(!profileQuery.includes("games.variant NOT IN ('ffq-banqi')"));
+  assert.doesNotMatch(profileQuery, FFQ_HIDDEN_CLAUSE);
   queries.length = 0;
   await queryGames({ variant: FFQ_BANQI_SPEC_ID, excludeFFQ: false });
   await gameAggregates({ variant: FFQ_BANQI_SPEC_ID, excludeFFQ: false });
   await gameFacets(false);
-  assert.ok(queries.every((sql) => !sql.includes("games.variant NOT IN ('ffq-banqi')")));
+  assert.ok(queries.every((sql) => !FFQ_HIDDEN_CLAUSE.test(sql)));
   queries.length = 0;
   await queryGames({ excludeFFQ: true });
   await gameAggregates({ excludeFFQ: true });
   await gameFacets(true);
   assert.ok(queries.length >= 3);
-  assert.ok(queries.every((sql) => sql.includes("games.variant NOT IN ('ffq-banqi')")));
+  assert.ok(queries.every((sql) => FFQ_HIDDEN_CLAUSE.test(sql)));
 });

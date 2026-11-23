@@ -25,7 +25,9 @@ const MARKER_PX = 1254;
 // Game specs that are deliberately not variants anywhere a marker is shown.
 // Adding to this list is a product decision, not a way to get a test green.
 // HK mahjong is an allowlisted playtest with no public surface to mark.
-const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
+// Go 9x9 (#1231) is an admin-only playtest; it leaves this list when its
+// marker art is made, before any public launch.
+const SPECS_WITHOUT_MARKER = ['chess', 'go', 'mahjong'];
 
 describe('variant markers', () => {
   it('gives FFQ its own marker without a public variant row', () => {
