@@ -61,6 +61,7 @@ export * from './variants-crazyhouse-xiangqi.js';
 export * from './variants-duck-xiangqi.js';
 export * from './variants-ffq-banqi.js';
 export * from './variants-fortress-xiangqi.js';
+export * from './variants-go.js';
 export * from './variants-gomoku.js';
 export * from './variants-jieqi.js';
 export * from './variants-jungle.js';
