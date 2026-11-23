@@ -1,6 +1,6 @@
 import type { VariantId } from './types.js';
 
-export type GameFamilyId = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku';
+export type GameFamilyId = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku' | 'go';
 export type BoardGeometryId =
   | 'chess-8x8'
   | 'xiangqi-9x10'
@@ -10,6 +10,8 @@ export type BoardGeometryId =
   | 'jungle-flip-4x4'
   | 'three-kingdoms-banqi-9x5'
   | 'gomoku-15x15'
+  // Go on the 9x9 board, the only size offered (#1231); stones sit on points.
+  | 'go-9x9'
   | 'xiangqi-7x8'
   // Mahjong has no board. This dimension names the material instead: the 144
   // tiles, being the 136 core plus eight flowers. Forcing a geometry here would
@@ -20,6 +22,9 @@ export type BoardGeometryId =
 export type MovementRulesId =
   // Freestyle: place a stone on an empty intersection; stones never move.
   | 'gomoku-freestyle'
+  // Go: place a stone on an empty point; groups with no liberty are removed;
+  // suicide and positional superko are illegal (variants-go.ts).
+  | 'go'
   // Draw, discard, and claim out of turn. Nothing moves on a board.
   | 'mahjong-hk'
   | 'xiangqi-mahjong'
@@ -55,6 +60,9 @@ export type MovementRulesId =
 export type ObjectiveRulesId =
   // Five or more consecutive stones in any of the four line directions.
   | 'five-in-a-row'
+  // Go: area scoring (stones plus surrounded points) with komi, after two
+  // passes and agreement on dead stones.
+  | 'area-score'
   | 'king-capture'
   | 'general-capture'
   | 'checkmate'
@@ -132,6 +140,9 @@ export type RatingPoolBaseId =
   // Migration 188 added Gomoku to the user_ratings CHECK.
   // Allowlisted: rated, off every public rating surface.
   | 'gomoku'
+  // Reserved metadata only, like ffq_banqi: Go is casual against the bot and
+  // has no user_ratings CHECK entry, RatingVariant or RATED_POOL_BASES slot.
+  | 'go'
   | 'fog'
   | 'dark_xiangqi'
   | 'jieqi'
@@ -157,6 +168,10 @@ export type RatingPoolBaseId =
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
   | 'gomoku'
+  // Go 9x9 against the bot (#1231). Hidden and behind MISTBOARD_GO_ENABLED: not
+  // launched, on no listing, refused by the request gate while the flag is off.
+  // Rules: packages/game/src/variants-go.ts; bot: go-bot.ts.
+  | 'go'
   | 'dark-chess'
   | 'dark-xiangqi'
   | 'jieqi'
@@ -244,6 +259,7 @@ export const ATOMIC_XIANGQI_SPEC_ID = 'atomic-xiangqi' satisfies GameSpecId;
 export const CRAZYHOUSE_XIANGQI_SPEC_ID = 'crazyhouse-xiangqi' satisfies GameSpecId;
 export const CHESS_SPEC_ID = 'chess' satisfies GameSpecId;
 export const GOMOKU_SPEC_ID = 'gomoku' satisfies GameSpecId;
+export const GO_SPEC_ID = 'go' satisfies GameSpecId;
 
 // Specs that may be played by correspondence (days-per-move), in display order. The
 // SINGLE source of truth shared by the server's fail-closed allowlist
@@ -797,6 +813,26 @@ export const GAME_SPECS: readonly GameSpec[] = [
     publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
+  },
+  {
+    // Go 9x9 against the bot (#1231): built and served, not launched. Hidden
+    // keeps it off every shelf, menu, sitemap and listing; the server serves it
+    // only while MISTBOARD_GO_ENABLED is 'true'. Never rated (no `rated`, and its
+    // pool base is reserved like ffq_banqi), never correspondence, no study.
+    // Kernel defaults only: area scoring, komi 7.5.
+    id: GO_SPEC_ID,
+    publicName: 'Go',
+    family: 'go',
+    board: 'go-9x9',
+    movement: 'go',
+    objective: 'area-score',
+    visibility: 'open',
+    setup: 'empty',
+    reserves: 'none',
+    dropPolicy: 'none',
+    ratingPoolBase: 'go',
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
   },
 ] as const;
 

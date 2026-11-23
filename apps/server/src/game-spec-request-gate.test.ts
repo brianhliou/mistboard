@@ -3,8 +3,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { GAME_SPECS, gameSpecForId, RETIRED_GAME_SPEC_IDS } from '@mistboard/game';
-import { gomokuEnabled } from './feature-flags.js';
+import { goEnabled, gomokuEnabled } from './feature-flags.js';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
+import { goRooms } from './go-registration.js';
 import { gomokuRooms } from './gomoku-registration.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/rooms.js';
@@ -121,6 +122,92 @@ test('POST /api/rooms admits only flag-enabled Gomoku PvP and PvE; legacy select
     }
   } finally {
     gomokuRooms.clear();
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+  }
+});
+
+test('the chess-stack gate rejects Go 9x9 whatever the flag; only its tenant serves it', () => {
+  for (const enabled of [false, true]) {
+    withFlag('MISTBOARD_GO_ENABLED', enabled, () => {
+      assert.equal(goEnabled(), enabled);
+      assert.equal(
+        registeredVariantTenants().some((tenant) => tenant.gameSpecId === 'go'),
+        true,
+      );
+      for (const input of [{ gameSpecId: 'go' }, { variant: 'go' }]) {
+        assert.deepEqual(gateGameSpecRequest(input), {
+          type: 'reject',
+          error: enabled ? 'go_not_integrated' : 'go_disabled',
+          httpStatus: enabled ? 501 : 404,
+          wsCloseReason: enabled ? 'game spec not integrated' : 'game spec disabled',
+        });
+      }
+    });
+  }
+});
+
+test('POST /api/rooms opens Go 9x9 only against the bot, only with the flag on', async () => {
+  const name = 'MISTBOARD_GO_ENABLED';
+  const before = process.env[name];
+  try {
+    for (const value of [undefined, 'false', '1', 'true']) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+      const enabled = value === 'true';
+      assert.equal(goEnabled(), enabled);
+      for (const mode of ['pvp', 'pve']) {
+        for (const selector of [{ gameSpecId: 'go' }, { variant: 'go' }]) {
+          const request = Readable.from([
+            Buffer.from(JSON.stringify({ ...selector, mode, engineId: 'go-bot-level-3' })),
+          ]) as unknown as IncomingMessage;
+          request.method = 'POST';
+          request.headers = {};
+          let status = 0;
+          let payload = '';
+          const response = {
+            writeHead(code: number) {
+              status = code;
+            },
+            end(body: string) {
+              payload = body;
+            },
+          } as unknown as ServerResponse;
+          assert.equal(
+            await tryHandle(
+              {
+                databaseRequired: false,
+                refusesCreate: () => false,
+                drainDeadlineMs: () => null,
+              } as unknown as HttpApiContext,
+              request,
+              response,
+              '/api/rooms',
+            ),
+            true,
+          );
+          if (enabled && 'gameSpecId' in selector && mode === 'pve') {
+            assert.equal(status, 201);
+            const data = JSON.parse(payload);
+            assert.match(data.roomId, /^go_/);
+            assert.equal(data.mode, 'pve');
+            assert.equal(data.gameSpecId, 'go');
+            assert.equal(data.rated, false);
+          } else {
+            assert.equal(status, enabled ? 501 : 404);
+            assert.deepEqual(JSON.parse(payload), {
+              error: !enabled
+                ? 'go_disabled'
+                : 'gameSpecId' in selector
+                  ? 'go_unsupported_surface'
+                  : 'go_not_integrated',
+            });
+          }
+        }
+      }
+    }
+  } finally {
+    goRooms.clear();
     if (before === undefined) delete process.env[name];
     else process.env[name] = before;
   }

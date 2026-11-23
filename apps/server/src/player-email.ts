@@ -59,6 +59,8 @@ export const notificationSettingsUrl = `${emailPublicHost}/account/settings/noti
 // variant fails the build until it is named; null falls back to publicName.
 const VARIANT_NAMES: Record<GameSpecId, Record<EmailLocale, string> | null> = {
   gomoku: { en: 'Gomoku', 'zh-Hans': '五子棋', 'zh-Hant': '五子棋' },
+  // Unlaunched (#1231): publicName until the variant is named in the catalogs.
+  go: null,
   banqi: { en: 'Banqi', 'zh-Hans': '暗棋', 'zh-Hant': '暗棋' },
   'ffq-banqi': { en: 'Fanfanqi', 'zh-Hans': '翻翻棋', 'zh-Hant': '翻翻棋' },
   mahjong: null,

@@ -33,6 +33,7 @@ import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -88,6 +89,8 @@ const NO_DRAW_TENANTS: ReadonlyMap<AnyTenant, string> = new Map<AnyTenant, strin
   [darkChessTenant as unknown as AnyTenant, 'legacy chess client, no draw controls'],
   // Ends on a points count; the web tenant sets drawOffers: false to match.
   [xiangqiMahjongTenant as unknown as AnyTenant, 'scored by points'],
+  // Ends on an area count; bot only, with no draw controls (#1231).
+  [goTenant as unknown as AnyTenant, 'scored by area, bot only'],
   // A table of four.
   [mahjongTenant as unknown as AnyTenant, 'four seats'],
 ]);

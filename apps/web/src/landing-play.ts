@@ -13,6 +13,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isAllowedEngineTimeControl,
@@ -148,6 +149,7 @@ export type LandingPlayChoice = {
 export type LandingPlayMode = 'lobby' | 'pvp' | 'pve';
 export type LandingGameSpecId =
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -4239,6 +4241,7 @@ export function roomCreationGameSpecId(
   setup: LandingRoomSetup,
 ):
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -4255,6 +4258,7 @@ export function roomCreationGameSpecId(
   | typeof CRAZYHOUSE_XIANGQI_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
+  if (setup.gameSpecId === GO_SPEC_ID) return GO_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_SPEC_ID) return XIANGQI_SPEC_ID;

@@ -1,0 +1,379 @@
+// Go room state for the live tenant (#1231, slice 4): the kernel's GoState
+// plus the room's status and the scoring agreement. The kernel owns legality,
+// captures, ko and superko; this file owns what happens after two passes.
+//
+// Scoring: the second pass carries the server's dead-stone proposal (stamped
+// by the server, so replay reads the same set back). Either seat may then
+// toggle a group, which clears both acceptances; when both seats accept, the
+// area score is final. Either seat may resume play instead, which keeps the
+// kernel's turn (the player who would have moved after the passes).
+//
+// Every seat-specific move carries `by`, stamped by the server: in scoring
+// both seats may act, and the tenant's applyMove sees only state and move.
+
+import { estimateGoDeadStones, goBotSeed } from './go-bot.js';
+import type { AbortReason } from './types.js';
+import {
+  checkGoMove,
+  createGoState,
+  finalizeGo,
+  type GoBoardSize,
+  type GoColor,
+  type GoMoveRejection,
+  type GoScore,
+  type GoState,
+  getGoLegalPoints,
+  parseGoPoint,
+  parseGoPosition,
+  playGoMove,
+  replayGoMoves,
+  resumeGoPlay,
+  scoreGo,
+} from './variants-go.js';
+
+/** The only board this slice serves. */
+export const GO_ROOM_SIZE: GoBoardSize = 9;
+
+export type GoRoomEndReason = 'score' | 'timeout' | 'resignation' | 'abandonment';
+
+export type GoRoomStatus =
+  | { readonly type: 'playing'; readonly turn: GoColor }
+  | { readonly type: 'finished'; readonly winner: GoColor | null; readonly reason: GoRoomEndReason }
+  | { readonly type: 'aborted'; readonly reason: AbortReason };
+
+export type GoScoringState = {
+  /** Stones marked dead, ascending. */
+  readonly dead: readonly number[];
+  readonly accepted: { readonly black: boolean; readonly white: boolean };
+};
+
+export type GoRoomMove =
+  | { readonly type: 'place'; readonly point: number }
+  /** `dead` is the server's proposal, present only on the pass that ends play. */
+  | { readonly type: 'pass'; readonly dead?: readonly number[] }
+  | { readonly type: 'toggle-dead'; readonly point: number; readonly by?: GoColor }
+  | { readonly type: 'accept'; readonly by?: GoColor }
+  | { readonly type: 'resume'; readonly by?: GoColor };
+
+export type GoRoomState = {
+  readonly id: string;
+  readonly go: GoState;
+  /** Stays 'playing' through the scoring phase: the game is not over yet. */
+  readonly status: GoRoomStatus;
+  /** Full-move number from 1, counted from stones and passes only. */
+  readonly moveNumber: number;
+  readonly lastMove?: GoRoomMove;
+  readonly scoring: GoScoringState | null;
+};
+
+/** GoState as it crosses the wire: the history map does not survive JSON. */
+export type GoWireGame = Omit<GoState, 'history'>;
+
+export type GoPlayerView = Omit<GoRoomState, 'go'> & {
+  readonly game: GoWireGame;
+  readonly perspective: GoColor;
+  readonly spectator: boolean;
+  /** Points the viewer may place on now; [] when it is not their turn. */
+  readonly legalPoints: readonly number[];
+  /** The area count for the current dead set, in scoring. */
+  readonly score: GoScore | null;
+};
+
+export function isGoColor(value: unknown): value is GoColor {
+  return value === 'black' || value === 'white';
+}
+
+function other(color: GoColor): GoColor {
+  return color === 'black' ? 'white' : 'black';
+}
+
+function moveNumberFor(go: GoState): number {
+  return 1 + Math.floor(go.moves.length / 2);
+}
+
+export function createGoRoomState(id: string): GoRoomState {
+  const go = createGoState({ size: GO_ROOM_SIZE });
+  return {
+    id,
+    go,
+    status: { type: 'playing', turn: go.turn },
+    moveNumber: 1,
+    scoring: null,
+  };
+}
+
+/** A stable 32-bit seed for a room, so the dead-stone proposal replays. */
+export function goRoomSeed(id: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i += 1) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** The server's dead-stone proposal for a game that just entered scoring. */
+export function proposeGoDeadStones(roomId: string, go: GoState): number[] {
+  return estimateGoDeadStones(go, { seed: goBotSeed(goRoomSeed(roomId), go.moves.length) });
+}
+
+function groupAt(go: GoState, point: number): number[] {
+  const color = go.board[point];
+  if (!color) return [];
+  const { size, board } = go;
+  const seen = new Set<number>([point]);
+  const stack = [point];
+  while (stack.length) {
+    const p = stack.pop()!;
+    const col = p % size;
+    const neighbours = [p - size, p + size];
+    if (col > 0) neighbours.push(p - 1);
+    if (col < size - 1) neighbours.push(p + 1);
+    for (const q of neighbours) {
+      if (q < 0 || q >= board.length || seen.has(q) || board[q] !== color) continue;
+      seen.add(q);
+      stack.push(q);
+    }
+  }
+  return [...seen];
+}
+
+/** Toggle the group under `point`: a dead stone revives its group, a live one kills it. */
+export function toggleGoRoomDead(
+  go: GoState,
+  dead: readonly number[],
+  point: number,
+): number[] | null {
+  if (!go.board[point]) return null;
+  const next = new Set(dead);
+  const revive = next.has(point);
+  for (const q of groupAt(go, point)) {
+    if (revive) next.delete(q);
+    else next.add(q);
+  }
+  return [...next].sort((a, b) => a - b);
+}
+
+function validDead(go: GoState, dead: unknown): dead is readonly number[] {
+  return (
+    Array.isArray(dead) &&
+    dead.every((p) => Number.isInteger(p) && p >= 0 && p < go.board.length && go.board[p]) &&
+    scoreGo(go, dead as number[]).ok
+  );
+}
+
+/** Whether `seat` may act now: in play the kernel's turn decides, in scoring both seats may. */
+export function goRoomSeatMayAct(state: GoRoomState, seat: GoColor): boolean {
+  if (state.status.type !== 'playing') return false;
+  if (state.go.phase === 'scoring') return true;
+  return state.go.turn === seat;
+}
+
+/** The clock runs for the seat to move in play and for nobody in scoring. */
+export function goRoomClockOwner(state: GoRoomState): GoColor | null {
+  if (state.status.type !== 'playing' || state.go.phase !== 'play') return null;
+  return state.go.turn;
+}
+
+/**
+ * Apply one move. Returns the same state object when the move is refused, so
+ * callers can test legality by identity (the Gomoku room's convention).
+ */
+export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomState {
+  if (state.status.type !== 'playing') return state;
+  const { go } = state;
+  if (go.phase === 'play') {
+    if (move.type === 'place') {
+      const played = playGoMove(go, { type: 'place', point: move.point });
+      if (!played.ok) return state;
+      return playedState(state, played.state, move, null);
+    }
+    if (move.type === 'pass') {
+      const played = playGoMove(go, { type: 'pass' });
+      if (!played.ok) return state;
+      if (played.state.phase !== 'scoring') {
+        if (move.dead !== undefined) return state;
+        return playedState(state, played.state, move, null);
+      }
+      // The pass that ends play must carry the proposal.
+      if (!validDead(played.state, move.dead)) return state;
+      const dead = [...move.dead].sort((a, b) => a - b);
+      return playedState(state, played.state, move, {
+        dead,
+        accepted: { black: false, white: false },
+      });
+    }
+    return state;
+  }
+  if (go.phase !== 'scoring' || !state.scoring || move.type === 'place' || move.type === 'pass')
+    return state;
+  if (!isGoColor(move.by)) return state;
+  if (move.type === 'toggle-dead') {
+    const dead = toggleGoRoomDead(go, state.scoring.dead, move.point);
+    if (!dead) return state;
+    return {
+      ...state,
+      lastMove: move,
+      scoring: { dead, accepted: { black: false, white: false } },
+    };
+  }
+  if (move.type === 'resume') {
+    const resumed = resumeGoPlay(go);
+    if (!resumed.ok) return state;
+    return {
+      ...state,
+      go: resumed.state,
+      status: { type: 'playing', turn: resumed.state.turn },
+      lastMove: move,
+      scoring: null,
+    };
+  }
+  if (move.type === 'accept') {
+    if (state.scoring.accepted[move.by]) return state;
+    const accepted = { ...state.scoring.accepted, [move.by]: true };
+    if (!accepted[other(move.by)]) {
+      return { ...state, lastMove: move, scoring: { ...state.scoring, accepted } };
+    }
+    const finished = finalizeGo(go, state.scoring.dead);
+    if (!finished.ok || !finished.state.result) return state;
+    return {
+      ...state,
+      go: finished.state,
+      status: { type: 'finished', winner: finished.state.result.winner, reason: 'score' },
+      lastMove: move,
+      scoring: { ...state.scoring, accepted },
+    };
+  }
+  return state;
+}
+
+function playedState(
+  state: GoRoomState,
+  go: GoState,
+  move: GoRoomMove,
+  scoring: GoScoringState | null,
+): GoRoomState {
+  return {
+    ...state,
+    go,
+    status: { type: 'playing', turn: go.turn },
+    moveNumber: moveNumberFor(go),
+    lastMove: move,
+    scoring,
+  };
+}
+
+export type GoRoomRejection = {
+  readonly type: 'forbidden';
+  readonly point: number;
+  readonly reason: GoMoveRejection;
+} | null;
+
+/** Why a placement was refused, for a notice to the mover; null for other refusals. */
+export function goRoomRejection(state: GoRoomState, move: GoRoomMove): GoRoomRejection {
+  if (move.type !== 'place' || state.status.type !== 'playing' || state.go.phase !== 'play')
+    return null;
+  const check = checkGoMove(state.go, { type: 'place', point: move.point });
+  return check.ok ? null : { type: 'forbidden', point: move.point, reason: check.reason };
+}
+
+/**
+ * Resolve a parsed move for `seat` into the exact move to log: stamps `by` on
+ * scoring moves and the dead-stone proposal on the pass that ends play.
+ * Null when the move is refused.
+ */
+export function canonicalGoRoomMove(
+  state: GoRoomState,
+  move: GoRoomMove,
+  seat: GoColor,
+): GoRoomMove | null {
+  if (!goRoomSeatMayAct(state, seat)) return null;
+  let resolved: GoRoomMove;
+  if (move.type === 'place') resolved = { type: 'place', point: move.point };
+  else if (move.type === 'pass') {
+    const played = state.go.phase === 'play' ? playGoMove(state.go, { type: 'pass' }) : null;
+    resolved =
+      played?.ok && played.state.phase === 'scoring'
+        ? { type: 'pass', dead: proposeGoDeadStones(state.id, played.state) }
+        : { type: 'pass' };
+  } else if (move.type === 'toggle-dead')
+    resolved = { type: 'toggle-dead', point: move.point, by: seat };
+  else resolved = { type: move.type, by: seat };
+  return applyGoRoomMove(state, resolved) === state ? null : resolved;
+}
+
+/** Parse a client message: `to` is a point ("D4"), `action` a non-placement. */
+export function goRoomMoveFromMessage(message: {
+  to?: unknown;
+  action?: unknown;
+}): GoRoomMove | null {
+  const point =
+    typeof message.to === 'string' ? parseGoPoint(message.to.trim(), GO_ROOM_SIZE) : null;
+  if (message.action === undefined) return point === null ? null : { type: 'place', point };
+  if (message.action === 'pass') return { type: 'pass' };
+  if (message.action === 'accept') return { type: 'accept' };
+  if (message.action === 'resume') return { type: 'resume' };
+  if (message.action === 'toggle-dead' && point !== null) return { type: 'toggle-dead', point };
+  return null;
+}
+
+/** A logged move, as read back from the event log. */
+export function isGoRoomMove(value: unknown): value is GoRoomMove {
+  if (typeof value !== 'object' || value === null) return false;
+  const move = value as Record<string, unknown>;
+  const pointOk = Number.isInteger(move.point) && (move.point as number) >= 0;
+  const byOk = move.by === undefined || isGoColor(move.by);
+  switch (move.type) {
+    case 'place':
+      return pointOk;
+    case 'pass':
+      return (
+        move.dead === undefined || (Array.isArray(move.dead) && move.dead.every(Number.isInteger))
+      );
+    case 'toggle-dead':
+      return pointOk && byOk;
+    case 'accept':
+    case 'resume':
+      return byOk;
+    default:
+      return false;
+  }
+}
+
+export function getGoPlayerView(
+  state: GoRoomState,
+  perspective: GoColor,
+  spectator = false,
+): GoPlayerView {
+  const { go, ...rest } = state;
+  const { history: _history, ...game } = go;
+  const scored = state.scoring && go.phase === 'scoring' ? scoreGo(go, state.scoring.dead) : null;
+  return {
+    ...rest,
+    game,
+    perspective,
+    spectator,
+    legalPoints:
+      !spectator &&
+      state.status.type === 'playing' &&
+      go.phase === 'play' &&
+      go.turn === perspective
+        ? getGoLegalPoints(go)
+        : [],
+    score: go.result ?? (scored?.ok ? scored.score : null),
+  };
+}
+
+/** Rebuild a full GoState (history included, for ko and superko) from its wire form. */
+export function goGameFromWire(game: GoWireGame): GoState | null {
+  const start = parseGoPosition(game.root);
+  if (!start.ok) return null;
+  const replayed = replayGoMoves(start.state, game.moves);
+  if (!replayed.ok) return null;
+  return {
+    ...replayed.state,
+    phase: game.phase,
+    consecutivePasses: game.consecutivePasses,
+    result: game.result,
+  };
+}

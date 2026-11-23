@@ -123,6 +123,8 @@ const isMovePlayed = (event: GameEvent): event is Extract<GameEvent, { type: 'mo
 export const EMBED_ANALYSIS_VARIANTS: Readonly<Record<GameSpecId, EmbedAnalysisVariant | null>> = {
   // No analysis surface for the hidden placement game.
   gomoku: null,
+  // Unlaunched Go 9x9 (#1231): no stored analysis.
+  go: null,
   xiangqi: {
     route: 'xiangqi',
     quoteEvalBestMove: true,

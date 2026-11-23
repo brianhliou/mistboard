@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  applyGoRoomMove,
+  canonicalGoRoomMove,
+  createGoRoomState,
+  type GoColor,
+  type GoRoomMove,
+  type GoRoomState,
+} from '@mistboard/game';
+import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
+import { goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
+import { goBotFallbackMove, goBotScoringMove } from './server-go-bots.js';
+
+const at = (x: number, y: number) => y * 9 + x;
+
+function play(room: GoRoomState, moves: readonly [GoRoomMove, GoColor][]): GoRoomState {
+  let state = room;
+  for (const [move, seat] of moves) {
+    const canonical = canonicalGoRoomMove(state, move, seat);
+    assert.ok(canonical, `refused ${JSON.stringify(move)} for ${seat}`);
+    state = applyGoRoomMove(state, canonical);
+  }
+  return state;
+}
+
+const place = (x: number, y: number, seat: GoColor): [GoRoomMove, GoColor] => [
+  { type: 'place', point: at(x, y) },
+  seat,
+];
+
+test('bot ids are exactly go-bot-level-1 to 8', () => {
+  assert.equal(goBotEngineId(3), 'go-bot-level-3');
+  assert.equal(goBotLevelForEngineId('go-bot-level-8'), 8);
+  for (const id of [
+    'go-bot-level-0',
+    'go-bot-level-9',
+    'go-bot-level-03',
+    'gomoku-bot-1',
+    undefined,
+  ])
+    assert.equal(goBotLevelForEngineId(id), null, String(id));
+  assert.deepEqual(goEveAdapter.tierFor('go-bot-level-2'), {
+    id: 'go-bot-level-2',
+    movetimeMs: 2000,
+  });
+  assert.equal(goEveAdapter.tierFor('go-bot-level-9'), null);
+});
+
+test('a refused stone names its point and reason: ko and suicide', () => {
+  const ko = play(createGoRoomState('go_ko'), [
+    place(2, 3, 'black'),
+    place(3, 3, 'white'),
+    place(1, 4, 'black'),
+    place(4, 4, 'white'),
+    place(2, 5, 'black'),
+    place(3, 5, 'white'),
+    place(3, 4, 'black'),
+    place(2, 4, 'white'),
+  ]);
+  const retake: GoRoomMove = { type: 'place', point: at(3, 4) };
+  assert.equal(goTenant.rules.isLegalMove(ko, retake), false);
+  assert.deepEqual(goTenant.wire?.rejectionFor?.(ko, retake, 'black'), {
+    type: 'go-forbidden',
+    point: 'D5',
+    reason: 'ko',
+  });
+
+  const corner = play(createGoRoomState('go_suicide'), [
+    place(8, 8, 'black'),
+    place(1, 0, 'white'),
+    place(8, 7, 'black'),
+    place(0, 1, 'white'),
+  ]);
+  const suicide: GoRoomMove = { type: 'place', point: at(0, 0) };
+  assert.deepEqual(goTenant.wire?.rejectionFor?.(corner, suicide, 'black'), {
+    type: 'go-forbidden',
+    point: 'A1',
+    reason: 'suicide',
+  });
+});
+
+test('the bot accepts its own count and resumes when its live stones are marked dead', () => {
+  const scoring = play(createGoRoomState('go_score'), [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+  ]);
+  assert.equal(scoring.go.phase, 'scoring');
+  assert.deepEqual(goBotScoringMove(scoring, 'white'), { type: 'accept', by: 'white' });
+  assert.deepEqual(goEveLegalMoves(scoring), [{ type: 'accept', by: 'black' }]);
+
+  const marked = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(6, 6), by: 'black' });
+  assert.notEqual(marked, scoring);
+  assert.deepEqual(goBotScoringMove(marked, 'white'), { type: 'resume', by: 'white' });
+  // Marking the opponent's stone dead favours the bot, so it agrees.
+  const generous = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(2, 2), by: 'black' });
+  assert.deepEqual(goBotScoringMove(generous, 'white'), { type: 'accept', by: 'white' });
+});
+
+test('the synchronous fallback plays a legal move for the seat to move only', () => {
+  const room = play(createGoRoomState('go_fallback'), [place(4, 4, 'black')]);
+  assert.equal(goBotFallbackMove(room, 'black'), null);
+  const move = goBotFallbackMove(room, 'white');
+  assert.ok(move);
+  assert.equal(goTenant.rules.isLegalMove(room, move), true);
+  assert.match(goRoomMoveToUci(move), /^([A-HJ][1-9]|pass)$/i);
+});

@@ -20,6 +20,7 @@ export * from './flip-move-label.js';
 export * from './game-specs.js';
 export * from './games-search.js';
 export * from './go-bot.js';
+export * from './go-room.js';
 export * from './hidden-piece-record.js';
 export * from './hidden-pool.js';
 export * from './jieqi-chase.js';

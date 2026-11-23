@@ -1,0 +1,157 @@
+// Go 9x9 referee (#1231). The kernel owns captures, ko, superko and suicide;
+// go-room.ts owns the scoring agreement; the generic runtime owns seats,
+// clocks, reconnects and event replay. Bot replies come from server-go-bots.ts.
+import { classifyGoRepetition } from '@mistboard/board-render';
+import {
+  applyGoRoomMove,
+  canonicalGoRoomMove,
+  createGoRoomState,
+  formatGoPoint,
+  GO_BOT_LEVELS,
+  GO_ROOM_SIZE,
+  GO_SPEC_ID,
+  type GoBotLevel,
+  type GoColor,
+  type GoPlayerView,
+  type GoRoomMove,
+  type GoRoomState,
+  getGoPlayerView,
+  goRoomClockOwner,
+  goRoomMoveFromMessage,
+  goRoomRejection,
+  goRoomSeatMayAct,
+  isGoColor,
+  isGoRoomMove,
+} from '@mistboard/game';
+import { goEnabled } from './feature-flags.js';
+import type { GameTermination } from './persistence.js';
+import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';
+import type { TenantRoomEvent, TenantRuntimeRoom, VariantTenant } from './variant-tenant/tenant.js';
+
+export type GoEvent = TenantRoomEvent<GoColor, GoRoomMove, typeof GO_SPEC_ID>;
+export type GoRuntimeRoom = TenantRuntimeRoom<
+  'go',
+  GoColor,
+  GoRoomMove,
+  GoRoomState,
+  typeof GO_SPEC_ID
+>;
+
+const GO_BOT_ID_PREFIX = 'go-bot-level-';
+
+/** The server-owned bot seat: `go-bot-level-1` to `go-bot-level-8`. */
+export function goBotEngineId(level: GoBotLevel): string {
+  return `${GO_BOT_ID_PREFIX}${level}`;
+}
+
+export function goBotLevelForEngineId(id: string | undefined): GoBotLevel | null {
+  if (!id?.startsWith(GO_BOT_ID_PREFIX)) return null;
+  const level = Number(id.slice(GO_BOT_ID_PREFIX.length));
+  return (GO_BOT_LEVELS as readonly number[]).includes(level) &&
+    id === `${GO_BOT_ID_PREFIX}${level}`
+    ? (level as GoBotLevel)
+    : null;
+}
+
+export function isGoEngineClientId(id: string | undefined): boolean {
+  return goBotLevelForEngineId(id) !== null;
+}
+
+const TERMINATIONS: Record<string, GameTermination> = {
+  score: 'points',
+  timeout: 'timeout',
+  resignation: 'resignation',
+  abandonment: 'abandonment',
+};
+
+function moveFromMessage(message: Record<string, unknown>): GoRoomMove | null {
+  return goRoomMoveFromMessage(message);
+}
+
+export const goTenant: VariantTenant<
+  'go',
+  GoColor,
+  GoRoomMove,
+  GoRoomState,
+  GoPlayerView,
+  typeof GO_SPEC_ID
+> = {
+  kind: 'go',
+  gameSpecId: GO_SPEC_ID,
+  roomIdPrefix: 'go_',
+  colors: ['black', 'white'],
+  enabled: goEnabled,
+  oppositeColor: (color) => (color === 'black' ? 'white' : 'black'),
+  // Bot only: the client's Play again opens a fresh room against the bot.
+  rematch: { optOut: 'bot only (#1231): Play again creates a fresh room' },
+  // In scoring both seats may toggle, accept or resume, and nobody's clock runs.
+  clockOwner: goRoomClockOwner,
+  rules: {
+    createInitialState: (id) => createGoRoomState(id),
+    applyMove: (state, move) => {
+      const next = applyGoRoomMove(state, move);
+      if (next === state) throw new Error(`go: illegal move ${JSON.stringify(move)}`);
+      return next;
+    },
+    isLegalMove: (state, move) => applyGoRoomMove(state, move) !== state,
+    canonicalMove: canonicalGoRoomMove,
+    seatMayAct: goRoomSeatMayAct,
+    isColor: isGoColor,
+    isMove: isGoRoomMove,
+    moveFromMessage,
+    finish: (state, winner, reason) => ({ ...state, status: { type: 'finished', winner, reason } }),
+    abort: (state, reason) => ({ ...state, status: { type: 'aborted', reason } }),
+  },
+  visibility: {
+    clientEventFor: (event, _seat, ply) =>
+      event.type === 'move-played' ? { ...event, ply } : event,
+    viewForClient: (state, client) =>
+      getGoPlayerView(
+        state,
+        isGoColor(client.seat) ? client.seat : 'black',
+        client.seat === 'spectator',
+      ),
+  },
+  engine: {
+    terminalContext: 'full-history',
+    isEngineClientId: isGoEngineClientId,
+    displayName: (id) => {
+      const level = goBotLevelForEngineId(id);
+      if (level === null) throw new Error(`go: unknown engine ${id}`);
+      return `Go Bot Level ${level}`;
+    },
+    reservationReleaseTag: 'go-bot',
+  },
+  wire: {
+    snapshotExtras: (room, client) => ({
+      roomMode: tenantPveEngineId(goTenant, room) ? 'pve' : 'pvp',
+      pveEngineId: tenantPveEngineId(goTenant, room),
+      rated: room.rated,
+      forfeitDeadline: tenantForfeitDeadlineForClient(goTenant, room, client),
+    }),
+    // A refused stone tells its mover why, so the board can say so in a bubble.
+    // Ko is split from longer cycles here; the kernel calls both superko.
+    rejectionFor: (state, move) => {
+      const rejection = goRoomRejection(state, move);
+      if (!rejection || move.type !== 'place') return null;
+      const { reason, point } = rejection;
+      if (reason !== 'suicide' && reason !== 'superko') return null;
+      return {
+        type: 'go-forbidden',
+        point: formatGoPoint(point, GO_ROOM_SIZE),
+        reason: reason === 'suicide' ? 'suicide' : classifyGoRepetition(state.go, point),
+      };
+    },
+  },
+  persistence: {
+    resultForWinner: (winner) =>
+      winner === 'black' ? 'black-wins' : winner === 'white' ? 'white-wins' : 'draw',
+    termination: (reason) => {
+      const termination = TERMINATIONS[reason];
+      if (!termination) throw new Error(`go: unmapped termination ${reason}`);
+      return termination;
+    },
+    logKindPrefix: 'go',
+    logLabel: 'Go',
+  },
+};

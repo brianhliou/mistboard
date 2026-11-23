@@ -139,6 +139,13 @@ export function gomokuEnabled(): boolean {
   return process.env.MISTBOARD_GOMOKU_ENABLED === 'true';
 }
 
+// Go 9x9 against the bot (#1231), unlaunched and off by default. The flag is
+// the only door: no admin bypass, so a local pair sets it to play and prod
+// never serves a room while it is unset.
+export function goEnabled(): boolean {
+  return process.env.MISTBOARD_GO_ENABLED === 'true';
+}
+
 // Correspondence (days-per-move) dark chess on the variant-tenant stack.
 // Server-side opt-in: gates room creation; existing dchx_ rooms keep routing
 // if the flag flips off. Correspondence is account-gated and invite-link

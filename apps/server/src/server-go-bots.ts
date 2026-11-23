@@ -1,0 +1,177 @@
+/**
+ * The bot seat at a Go table (#1231).
+ *
+ * The bot is chooseGoMove in @mistboard/game, run on a worker thread
+ * (go-bot-search-worker.ts) so the event loop never waits on a search. This
+ * module owns when the bot acts and what it does in scoring: it accepts a
+ * dead-stone set that counts no worse for it than its own estimate, and
+ * resumes play otherwise, so marking a living bot group dead gets it played
+ * out rather than agreed.
+ */
+
+import {
+  canonicalGoRoomMove,
+  chooseGoMove,
+  type GoBotDecision,
+  type GoBotLevel,
+  type GoColor,
+  type GoRoomMove,
+  type GoRoomState,
+  type GoScore,
+  goBotSeed,
+  goRoomSeatMayAct,
+  goRoomSeed,
+  proposeGoDeadStones,
+  scoreGo,
+} from '@mistboard/game';
+import { goBotSearchWorker } from './go-bot-search-worker.js';
+import { type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
+import { logger } from './obs.js';
+import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
+
+/** A reply never lands sooner than this, so a human sees their stone land first. */
+const BOT_MIN_REPLY_MS = 350;
+/** Wall-clock cap on one search; level 8 takes about 0.6 s on 9x9 on an M-series Mac. */
+const BOT_SEARCH_CAP_MS = 2_000;
+/** The fallback when the worker fails: a short search on the event loop. */
+const FALLBACK_CAP_MS = 250;
+const FALLBACK_PLAYOUTS = 200;
+
+type GoBotRoom = GoRuntimeRoom & { stopping?: boolean };
+type GoBotContext = TenantLifecycleContext<GoColor, GoRoomMove, GoRoomState, string, GoBotRoom>;
+
+function botSeat(room: GoBotRoom): { seat: GoColor; level: GoBotLevel } | null {
+  for (const seat of ['black', 'white'] as const) {
+    const level = goBotLevelForEngineId(room.projection.seats[seat] ?? undefined);
+    if (level !== null) return { seat, level };
+  }
+  return null;
+}
+
+function marginFor(score: GoScore, seat: GoColor): number {
+  if (score.winner === null) return 0;
+  return score.winner === seat ? score.margin : -score.margin;
+}
+
+/** The bot's answer to the dead set on the table: accept, or resume play. */
+export function goBotScoringMove(state: GoRoomState, seat: GoColor): GoRoomMove | null {
+  if (state.go.phase !== 'scoring' || !state.scoring || state.scoring.accepted[seat]) return null;
+  const onTable = scoreGo(state.go, state.scoring.dead);
+  const own = scoreGo(state.go, proposeGoDeadStones(state.id, state.go));
+  if (!onTable.ok || !own.ok) return { type: 'resume', by: seat };
+  return marginFor(onTable.score, seat) >= marginFor(own.score, seat)
+    ? { type: 'accept', by: seat }
+    : { type: 'resume', by: seat };
+}
+
+function searchSeed(state: GoRoomState): number {
+  return goBotSeed(goRoomSeed(state.id), state.go.moves.length);
+}
+
+/** The move to log for a search decision, with the scoring proposal stamped. */
+function moveForDecision(state: GoRoomState, seat: GoColor, decision: GoBotDecision) {
+  return canonicalGoRoomMove(state, decision.move, seat);
+}
+
+/** Synchronous, capped: the fallback when the worker fails, and for tests. */
+export function goBotFallbackMove(state: GoRoomState, seat: GoColor): GoRoomMove | null {
+  if (state.go.phase !== 'play' || !goRoomSeatMayAct(state, seat)) return null;
+  const decision = chooseGoMove(state.go, {
+    level: 1,
+    seed: searchSeed(state),
+    maxPlayouts: FALLBACK_PLAYOUTS,
+    timeMs: FALLBACK_CAP_MS,
+  });
+  return (
+    moveForDecision(state, seat, decision) ?? canonicalGoRoomMove(state, { type: 'pass' }, seat)
+  );
+}
+
+type BotAction = { kind: 'move'; move: GoRoomMove } | { kind: 'resign' } | null;
+
+async function decide(state: GoRoomState, seat: GoColor, level: GoBotLevel): Promise<BotAction> {
+  if (state.go.phase === 'scoring') {
+    const move = goBotScoringMove(state, seat);
+    return move ? { kind: 'move', move } : null;
+  }
+  const decision = await goBotSearchWorker.search(state.go, {
+    level,
+    seed: searchSeed(state),
+    timeMs: BOT_SEARCH_CAP_MS,
+  });
+  if (decision.resign) return { kind: 'resign' };
+  const move = moveForDecision(state, seat, decision);
+  return move ? { kind: 'move', move } : null;
+}
+
+// Re-scheduling, even for the same state object, invalidates an in-flight job.
+const scheduledSearches = new WeakMap<GoBotRoom, object>();
+
+/** Schedule the bot's next action for a room; re-armed by the event writer after every event. */
+export function scheduleGoBotMove(ctx: GoBotContext, room: GoBotRoom): void {
+  if (room.engineTimer) clearTimeout(room.engineTimer);
+  room.engineTimer = null;
+  const ticket = {};
+  scheduledSearches.set(room, ticket);
+  if (room.stopping || room.projection.paused) return;
+  const state = room.projection.state;
+  if (state.status.type !== 'playing') return;
+  const bot = botSeat(room);
+  if (!bot) return;
+  const { seat, level } = bot;
+  // The human must be seated: a fresh room accepts no move before both seats fill.
+  if (!room.projection.seats.black || !room.projection.seats.white) return;
+  if (!goRoomSeatMayAct(state, seat)) return;
+  if (state.go.phase === 'scoring' && state.scoring?.accepted[seat]) return;
+
+  const decision = decide(state, seat, level).then(
+    (action) => ({ action, error: null }),
+    (error: Error) => ({ action: null, error }),
+  );
+  room.engineTimer = setTimeout(() => {
+    room.engineTimer = null;
+    void (async () => {
+      const result = await decision;
+      if (scheduledSearches.get(room) !== ticket || room.projection.state !== state) return;
+      if (room.stopping || botSeat(room)?.seat !== seat) return;
+      if (result.error) {
+        logger.error({
+          kind: 'go_bot_search_fallback',
+          room_id: room.id,
+          seat,
+          error: result.error.message,
+          at: Date.now(),
+        });
+      }
+      const action: BotAction = result.error
+        ? (() => {
+            const move = goBotFallbackMove(state, seat);
+            return move ? { kind: 'move' as const, move } : null;
+          })()
+        : result.action;
+      if (action === null) return;
+      const at = Date.now();
+      const seq =
+        action.kind === 'resign'
+          ? await ctx.appendEvent(room, { type: 'seat-resigned', at, roomId: room.id, color: seat })
+          : await ctx.appendEvent(room, {
+              type: 'move-played',
+              at,
+              roomId: room.id,
+              color: seat,
+              move: action.move,
+            });
+      const event = room.events[seq];
+      if (event) ctx.broadcastEventAppended(room, event, seq);
+    })().catch((err) => {
+      logger.error({
+        kind: 'go_bot_move_failure',
+        room_id: room.id,
+        seat,
+        error: (err as Error).message,
+        at: Date.now(),
+      });
+    });
+  }, BOT_MIN_REPLY_MS);
+  room.engineTimer.unref();
+}

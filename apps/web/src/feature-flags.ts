@@ -50,6 +50,13 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
+// Go 9x9 against the bot (#1231), unlaunched: off by default, including in
+// dev. It only shows the variant in the local play menu; the server's
+// MISTBOARD_GO_ENABLED is the gate that admits a room.
+export function goEnabled(): boolean {
+  return import.meta.env.VITE_GO_ENABLED === 'true';
+}
+
 // jqe, the jieqi bot above AB-JChess. Off by default and never on in dev: the
 // server holds the engine behind MISTBOARD_JQE_ENABLED until its author's OK, and
 // this build flag only adds it to the jieqi picker and the landing ladder.
