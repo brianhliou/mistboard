@@ -19,6 +19,7 @@ import { isRetiredGameSpec, type XmjPlayerView } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkChessTenant } from './dark-chess-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
@@ -74,6 +75,7 @@ const TENANTS: Record<string, AnyTenant> = Object.fromEntries(
   [
     atomicXiangqiTenant,
     banqiTenant,
+    chineseCheckersTenant,
     crazyhouseXiangqiTenant,
     darkChessTenant,
     darkXiangqiTenant,

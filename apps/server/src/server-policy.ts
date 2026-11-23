@@ -559,6 +559,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   prefix('/crazyhouse-xiangqi/game/'),
   prefix('/xiangqi-mahjong/game/'),
   prefix('/gomoku/game/'),
+  prefix('/chinese-checkers/game/'),
   prefix('/game/'),
   // Study browse index (/study) + persisted study chapters. The study pages
   // serves the review SPA shell + mounts the ceval engine, so it is also a
