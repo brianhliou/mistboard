@@ -170,6 +170,21 @@ describe('Go live room', () => {
     expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
   });
 
+  it('narrows the board frame at phone width so points sit 40px apart at 390px', async () => {
+    const viewBox = () => document.querySelector('svg.go-board')?.getAttribute('viewBox');
+    phone(false);
+    const wide = play([]);
+    await mount(wide.state, wide.log, 'black');
+    expect(viewBox()).toBe('0 0 344 344');
+    document.body.innerHTML = '';
+    phone(true);
+    const narrow = play([]);
+    await mount(narrow.state, narrow.log, 'black');
+    expect(viewBox()).toBe('0 0 312 312');
+    // 390px wide (the board fills the phone): 390 * 32 / 312.
+    expect((390 * 32) / 312).toBeGreaterThanOrEqual(40);
+  });
+
   it('names a suicide point in a bubble on the board and sends nothing', async () => {
     // White on B1 and A2 leaves black's A1 with no liberties.
     const { state, log } = play([E5, B1, E6, A2]);

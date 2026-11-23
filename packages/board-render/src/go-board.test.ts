@@ -37,6 +37,20 @@ test('coordinates skip I and number from the bottom', () => {
   assert.equal(count(bare, /go-coordinate"/g), 0);
 });
 
+test('the compact frame keeps 9x9 labels clear of first-line stones', () => {
+  const board = Array(81).fill('black');
+  const svg = renderGoBoardSvg({ size: 9, board }, { compact: true });
+  assert.match(svg, /viewBox="0 0 312 312"/);
+  const labels = [...svg.matchAll(/class="go-coordinate" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
+  assert.equal(labels.length, 18);
+  // Font 12: a digit is about 9 units tall and 7 wide; the first-line stone's
+  // rim is at 28 - 15 = 13 units from the edge.
+  for (const [, x, y, text] of labels) {
+    if (/^[0-9]$/.test(text)) assert.ok(Number(x) + 3.5 < 13, `row ${text} clear of the stone`);
+    else assert.ok(312 - Number(y) + 4.5 < 13, `column ${text} clear of the stone`);
+  }
+});
+
 test('last move rings only a stone that is still there and alive', () => {
   const board: (GoColor | null)[] = Array(81).fill(null);
   board[40] = 'black';

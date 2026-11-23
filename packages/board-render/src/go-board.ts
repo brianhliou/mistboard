@@ -33,6 +33,9 @@ const STONE_R = 15;
 // Labels sit in the wood outside the edge stones, so the margin is wider
 // than Gomoku's: a stone on the first line would otherwise cover them.
 const COORD_PAD = 44;
+// Phone frame: the labels keep about 2 units clear of a first-line stone's
+// rim, and a 9x9 board 390px wide gets 40px between points (36px at 44).
+const COMPACT_COORD_PAD = 28;
 const BARE_PAD = 20;
 
 export type GoForbiddenReason = 'ko' | 'superko' | 'suicide';
@@ -64,6 +67,9 @@ export type GoPointInfo = {
 export type GoBoardOptions = {
   /** Left and bottom labels. Default true; off narrows the wood margin. */
   readonly coordinates?: boolean;
+  /** Narrower labelled margin for a phone-width 9x9 board. Default false; ignored
+   * above 9x9, whose two-digit row labels need the full margin. */
+  readonly compact?: boolean;
   /** Hit targets with role="button" per point. Default false (a static image). */
   readonly interactive?: boolean;
   /** Points that respond to a tap (legal points, or stones in scoring). Default all. */
@@ -77,11 +83,15 @@ export type GoBoardOptions = {
 };
 
 /** Board geometry for a size; the pointer helpers in go-input.ts take the same one. */
-export function goBoardGeometry(size: GoBoardSize, coordinates = true): IntersectionGeometry {
+export function goBoardGeometry(
+  size: GoBoardSize,
+  coordinates = true,
+  compact = false,
+): IntersectionGeometry {
   return createIntersectionGeometry({
     size,
     cell: GO_CELL,
-    pad: coordinates ? COORD_PAD : BARE_PAD,
+    pad: coordinates ? (compact && size === 9 ? COMPACT_COORD_PAD : COORD_PAD) : BARE_PAD,
   });
 }
 
@@ -90,8 +100,9 @@ export function goPointSpacingPx(
   size: GoBoardSize,
   boardWidthPx: number,
   coordinates = true,
+  compact = false,
 ): number {
-  return (boardWidthPx * GO_CELL) / goBoardGeometry(size, coordinates).edge;
+  return (boardWidthPx * GO_CELL) / goBoardGeometry(size, coordinates, compact).edge;
 }
 
 const STONE_WORD: Record<GoColor, string> = { black: 'black', white: 'white' };
@@ -166,7 +177,7 @@ export function renderGoBoardSvg(view: GoBoardView, options: GoBoardOptions = {}
   const coordinates = options.coordinates ?? true;
   const interactive = options.interactive ?? false;
   const labelFor = options.pointLabel ?? goPointLabel;
-  const geo = goBoardGeometry(size, coordinates);
+  const geo = goBoardGeometry(size, coordinates, options.compact ?? false);
   const { edge } = geo;
   const dead = new Set(view.scoring?.dead ?? []);
   const ownership = view.scoring?.ownership ?? null;

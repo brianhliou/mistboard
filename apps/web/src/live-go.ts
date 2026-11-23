@@ -82,9 +82,13 @@ function hasAccepted(view: GoView, seat: GoColor): boolean {
   return view.scoring?.accepted[seat] === true;
 }
 
+function phoneWidth(): boolean {
+  return window.matchMedia?.('(max-width: 600px)').matches ?? false;
+}
+
 /** Place then confirm on a phone, or whenever the points are too close for a fingertip. */
 function preferredMode(board: HTMLElement | null): GoInputMode {
-  if (window.matchMedia?.('(max-width: 600px)').matches) return 'confirm';
+  if (phoneWidth()) return 'confirm';
   const width = board?.getBoundingClientRect().width ?? 0;
   return width > 0 && goConfirmDefault(GO_ROOM_SIZE, width) ? 'confirm' : 'direct';
 }
@@ -209,7 +213,14 @@ function boardHtml(view: GoView, enabled: boolean): string {
           ? { dead: view.score.dead, ownership: view.score.ownership }
           : null,
     },
-    { interactive: enabled, actionable, includeStyle: false, label: t('live.goBoard') },
+    {
+      interactive: enabled,
+      actionable,
+      includeStyle: false,
+      label: t('live.goBoard'),
+      // The narrow frame gives a phone 40px between points (36px otherwise).
+      compact: phoneWidth(),
+    },
   );
 }
 

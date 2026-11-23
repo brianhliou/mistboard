@@ -159,6 +159,10 @@ test('spacing at 390px and the confirm default per size', () => {
     GO_BOARD_SIZES.map((size) => goConfirmDefault(size, 358)),
     [false, true, true],
   );
+  // The phone frame: 40px apart on a 9x9 board 390px wide; larger boards keep
+  // the full margin for their two-digit labels.
+  assert.equal(goPointSpacingPx(9, 390, true, true), 40);
+  assert.equal(goPointSpacingPx(19, 390, true, true), goPointSpacingPx(19, 390));
   // On a desktop-sized board every size plays on the first tap.
   assert.deepEqual(
     GO_BOARD_SIZES.map((size) => goConfirmDefault(size, 720)),
