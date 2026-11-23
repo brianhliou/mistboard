@@ -190,7 +190,7 @@ export function listedOnSurface(gameSpecId: string): boolean {
 // its own all-variant correspondence exclusion independently. Go 9x9 (#1231)
 // is the second hidden playtest under this rule: its admin games are listed
 // nowhere until its spec goes public.
-export function isUnlistedFFQBanqiGame(
+export function isUnlistedPlaytestGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {
     timeControl?: { daysPerMove?: number } | null;
   },

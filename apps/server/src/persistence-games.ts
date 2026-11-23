@@ -9,7 +9,7 @@ import {
   persistedSeatDisplayName,
 } from './first-party-bots.js';
 import type { FlairKey } from './flair.js';
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import { scheduledEngineGame } from './persistence-game-data.js';
 import type {
@@ -627,7 +627,7 @@ export async function listRecentEveGames(limit = 12): Promise<RecentEveGameRecor
      WHERE games.mode = 'eve'
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
      ORDER BY games.ended_at DESC, games.room_id DESC
     LIMIT $2`,
@@ -648,7 +648,7 @@ export async function listRecentPublicGames(limit = 10): Promise<RecentEveGameRe
        -- played elsewhere, and a 400-game match import would fill this list.
        AND games.mode <> 'imported'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
        AND NOT (games.mode = 'pvp' AND games.ply_count < $3)
        AND NOT (games.mode = 'pve' AND games.ply_count < 2)
@@ -804,7 +804,7 @@ async function queryShowcasePvp(
      WHERE games.status = 'completed'
        AND games.visibility = 'public'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pvp'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -832,7 +832,7 @@ async function queryShowcasePve(
      WHERE games.status = 'completed'
        AND games.visibility <> 'private'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pve'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -900,7 +900,7 @@ export async function listWatchUnlockedGames(
        -- A ply cap completes the worker task, not the game's replay.
        AND games.termination IS DISTINCT FROM 'truncated'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        ${curatedClause}
        -- Watch is a live TV surface; a days-per-move game replays as frozen
@@ -956,7 +956,7 @@ export async function countWatchSealedGames(options: WatchSealedGameOptions = {}
      ) last_events ON true
      WHERE games.status = 'running'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        AND games.visibility <> 'private'
        AND ${NOT_CORRESPONDENCE_SQL}
@@ -1079,7 +1079,7 @@ const headToHeadFromSql = () => `FROM games
      WHERE games.variant = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.visibility <> 'private'
        AND a.visibility <> 'private'
        AND b.visibility <> 'private'`;
@@ -1145,7 +1145,7 @@ export async function tallyHeadToHeadGames(
 // a later visibility flip from leaking a stale bookmark through the saved list.
 const favoriteAccessSql = () => `games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1216,7 +1216,7 @@ export async function listFavoriteGames(
      WHERE favorite.user_id = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1318,7 +1318,7 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
     values.push(value);
     return `$${values.length}`;
   };
-  if (filters.excludeFFQ) conditions.push(notFFQBanqiGame());
+  if (filters.excludeFFQ) conditions.push(notHiddenPlaytestGame());
   if (filters.variant) conditions.push(`games.variant = ${bind(filters.variant)}`);
   if (filters.variants) {
     conditions.push(
@@ -1517,7 +1517,7 @@ export async function gameFacets(excludeFFQ = false): Promise<GameFacets> {
             array_agg(DISTINCT termination) AS terminations,
             array_agg(DISTINCT result) AS results
      FROM games
-     WHERE status = 'completed' ${excludeFFQ ? `AND ${notFFQBanqiGame()}` : ''}`,
+     WHERE status = 'completed' ${excludeFFQ ? `AND ${notHiddenPlaytestGame()}` : ''}`,
   );
   const row = rows[0];
   const clean = (xs: string[] | null | undefined): string[] =>

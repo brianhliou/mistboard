@@ -28,7 +28,7 @@ import {
 } from '../replayable-games.js';
 import { eventReplayResponse, parsePositiveInteger, withDelayedAir } from './../server-policy.js';
 import { listWatchChannels, type WatchChannel, watchChannelForId } from './../watch-channels.js';
-import { isUnlistedFFQBanqiGame } from '../watch-channels.js';
+import { isUnlistedPlaytestGame } from '../watch-channels.js';
 import {
   collectLiveTvCandidates,
   electLiveTvFeatured,
@@ -359,7 +359,7 @@ export async function tryHandle(
       ]);
       // Also protect rail metadata (including top-player names) before it is
       // cached or serialized. Active replay validation happens below.
-      const discoverable = unlocked.filter((game) => !isUnlistedFFQBanqiGame(game));
+      const discoverable = unlocked.filter((game) => !isUnlistedPlaytestGame(game));
       return {
         channel: candidate,
         sealedCount,

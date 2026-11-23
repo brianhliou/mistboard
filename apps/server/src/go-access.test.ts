@@ -19,7 +19,7 @@ import { goAdmits, isGoGame } from './go-access.js';
 import { goRooms } from './go-registration.js';
 import { goTenant } from './go-tenant.js';
 import type { UserAccount } from './persistence.js';
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { close, getPool, init } from './persistence-db.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
 import {
@@ -39,7 +39,7 @@ import {
   type VariantTenantRegistration,
 } from './variant-tenant/registry.js';
 import { clearTenantRuntimeTimers } from './variant-tenant/ws.js';
-import { isUnlistedFFQBanqiGame } from './watch-channels.js';
+import { isUnlistedPlaytestGame } from './watch-channels.js';
 
 const FLAG = 'MISTBOARD_GO_ENABLED';
 const BLITZ = { initialMs: 300_000, incrementMs: 5_000 };
@@ -366,9 +366,9 @@ test('listings: every list helper drops a Go game while its spec is hidden', asy
   assert.equal(isGoGame(xiangqi), false);
 
   // In-memory lists (watch, current games, live stats, replayable rows).
-  assert.equal(isUnlistedFFQBanqiGame(go), true);
-  assert.equal(isUnlistedFFQBanqiGame({ roomId: 'go_by_prefix_only' }), true);
-  assert.equal(isUnlistedFFQBanqiGame(xiangqi), false, 'planted: a public variant stays listed');
+  assert.equal(isUnlistedPlaytestGame(go), true);
+  assert.equal(isUnlistedPlaytestGame({ roomId: 'go_by_prefix_only' }), true);
+  assert.equal(isUnlistedPlaytestGame(xiangqi), false, 'planted: a public variant stays listed');
   const deps = {
     registrationForRoomId: () => null,
     loadRoomsEvents: async () => new Map(),
@@ -385,6 +385,6 @@ test('listings: every list helper drops a Go game while its spec is hidden', asy
   );
 
   // SQL lists (recent, profile, search, facets) share one clause.
-  const clause = notFFQBanqiGame('g');
+  const clause = notHiddenPlaytestGame('g');
   assert.match(clause, /NOT IN \([^)]*'go'/, clause);
 });
