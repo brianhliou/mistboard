@@ -8,6 +8,34 @@ export {
 export { BOARD_CORNER_RATIO, boardCornerRadius } from './board-metrics.js';
 export type { PieceOnBoard } from './board-svg.js';
 export { fogPatternDefs, renderBoardSvg } from './board-svg.js';
+export type {
+  ChineseCheckersBoardOptions,
+  ChineseCheckersClientRect,
+  ChineseCheckersHoleLabels,
+  ChineseCheckersPoint,
+} from './chinese-checkers-board.js';
+export {
+  CHINESE_CHECKERS_DEFAULT_LABELS,
+  CHINESE_CHECKERS_RADII,
+  CHINESE_CHECKERS_SPACING,
+  CHINESE_CHECKERS_VIEWBOX,
+  chineseCheckersClientToBoard,
+  chineseCheckersFlipFor,
+  chineseCheckersHoleAt,
+  chineseCheckersHoleCenter,
+  chineseCheckersHoleFromClient,
+  renderChineseCheckersBoardSvg,
+} from './chinese-checkers-board.js';
+export type {
+  ChineseCheckersInputContext,
+  ChineseCheckersSelection,
+  ChineseCheckersTapResult,
+} from './chinese-checkers-input.js';
+export {
+  CHINESE_CHECKERS_NO_SELECTION,
+  chineseCheckersInputContext,
+  chineseCheckersTap,
+} from './chinese-checkers-input.js';
 export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';

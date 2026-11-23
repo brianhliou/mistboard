@@ -85,6 +85,8 @@ Edit task → find file → open only that file.
 |------|------|
 | `board-svg.ts` | Server- and build-safe, outline-free SVG board renderer (for OG images + article triptychs) |
 | `grid-board.ts` | Descriptor-driven, outline-free SVG core for cell boards, shared geometry, clipping, and interaction layers |
+| `chinese-checkers-board.ts` / `chinese-checkers-board.test.ts` | Chinese checkers star board (#1232): 121-hole geometry, half-turn flip, pointer-to-hole hit test, and the themed SVG render (home tints, last-move hop path, selection, destination dots, labelled hit circles) |
+| `chinese-checkers-input.ts` / `chinese-checkers-input.test.ts` | Chinese checkers tap-tap input state machine: select own piece, tap a destination to move, reselect, clear |
 | `composition.ts` | Triptych + grid compositions |
 | `layouts.ts` | Layout primitives for composed renders |
 | `pieces.ts` | Piece SVG sprite refs |

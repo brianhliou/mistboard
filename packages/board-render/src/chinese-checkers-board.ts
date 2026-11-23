@@ -1,0 +1,369 @@
+// Two-player Chinese checkers star board (#1232, slice 3): geometry, hit
+// testing and an SVG string renderer. Nothing registers it yet; the web glue
+// that mounts it comes with the variant.
+//
+// Geometry follows the kernel (packages/game/src/variants-chinese-checkers.ts):
+// a hole at cube (q, r) sits at x = q + r / 2 hole spacings east of the centre
+// and r rows north, a row being sqrt(3) / 2 of a spacing. The viewBox is
+// centred on the middle hole i9, so the flip (viewer's home at the bottom) is
+// a 180-degree turn, (x, y) -> (-x, -y), which maps hole id n onto 120 - n.
+//
+// Pieces stand on holes, which are points, so the last move follows the
+// intersection-board grammar: a pale amber wash on the hole the piece left, a
+// thin gold band hugging the outside of the piece where it landed, both under
+// the pieces. A hop chain adds the path: a gold line through every landing
+// hole and a small dot on each intermediate one.
+//
+// Colours ride the site's board tokens (--xq-live-board-bg, --xq-live-ink,
+// --board-highlight, --board-move-hint) with the light-theme values as
+// fallbacks, so the board reads the same on a light or dark page and follows
+// any board tone that rebinds them. --cc-red and --cc-blue override the piece
+// inks. Nothing animates.
+
+import {
+  CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOLES,
+  type ChineseCheckersSide,
+  chineseCheckersHomeHoles,
+} from '@mistboard/game';
+
+/** Distance between neighbouring hole centres, in viewBox units. */
+export const CHINESE_CHECKERS_SPACING = 40;
+const ROW = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
+/** Plate margin beyond the outermost hole centres. */
+const MARGIN = 0.75 * CHINESE_CHECKERS_SPACING;
+const WIDTH = round2(12 * CHINESE_CHECKERS_SPACING + 2 * MARGIN);
+const HEIGHT = round2(16 * ROW + 2 * MARGIN);
+/** The board's viewBox, centred on i9: `minX minY width height`. */
+export const CHINESE_CHECKERS_VIEWBOX = {
+  minX: -WIDTH / 2,
+  minY: -HEIGHT / 2,
+  width: WIDTH,
+  height: HEIGHT,
+} as const;
+
+/** Radii, in viewBox units. A tap target is a disc of `hit` around a hole:
+ * half a spacing, so neighbouring targets touch and never overlap. */
+export const CHINESE_CHECKERS_RADII = {
+  well: 0.17 * CHINESE_CHECKERS_SPACING,
+  piece: 0.4 * CHINESE_CHECKERS_SPACING,
+  pieceStroke: 1.5,
+  selection: 0.48 * CHINESE_CHECKERS_SPACING,
+  hint: 0.15 * CHINESE_CHECKERS_SPACING,
+  hopDot: 0.11 * CHINESE_CHECKERS_SPACING,
+  hit: 0.5 * CHINESE_CHECKERS_SPACING,
+  /** The destination band's width: about 1.8px on a 390px phone. */
+  band: 2.6,
+  path: 3.2,
+} as const;
+
+export type ChineseCheckersPoint = { readonly x: number; readonly y: number };
+
+function round2(value: number): number {
+  // Round the magnitude so a point and its flip stay exact negatives.
+  const rounded = Math.round(Math.abs(value) * 100) / 100;
+  return value < 0 ? -rounded : rounded;
+}
+
+const CENTRES: readonly ChineseCheckersPoint[] = CHINESE_CHECKERS_HOLES.map((hole) => ({
+  x: round2((hole.q + hole.r / 2) * CHINESE_CHECKERS_SPACING),
+  y: round2(-hole.r * ROW),
+}));
+
+/** The centre of a hole in viewBox units; `flip` turns the board so Blue's
+ * home is at the bottom. */
+export function chineseCheckersHoleCenter(id: number, flip = false): ChineseCheckersPoint {
+  const centre = CENTRES[id];
+  if (!centre || !Number.isInteger(id)) throw new Error('Invalid Chinese checkers hole');
+  return flip ? { x: -centre.x || 0, y: -centre.y || 0 } : centre;
+}
+
+/** The side whose home should face the viewer: flip for Blue. */
+export function chineseCheckersFlipFor(side: ChineseCheckersSide | null): boolean {
+  return side === 'blue';
+}
+
+/** The hole nearest a viewBox point, or null when the nearest centre is
+ * farther than `radius` (default: the tap target, half a spacing). */
+export function chineseCheckersHoleAt(
+  point: ChineseCheckersPoint,
+  flip = false,
+  radius: number = CHINESE_CHECKERS_RADII.hit,
+): number | null {
+  const x = flip ? -point.x : point.x;
+  const y = flip ? -point.y : point.y;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  let best: number | null = null;
+  let bestDistance = radius * radius;
+  for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
+    const centre = CENTRES[id]!;
+    const dx = centre.x - x;
+    const dy = centre.y - y;
+    const distance = dx * dx + dy * dy;
+    if (distance <= bestDistance) {
+      best = id;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+export type ChineseCheckersClientRect = {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+/** Client (pointer) coordinates to viewBox units for an svg laid out in
+ * `rect` with the default preserveAspectRatio (xMidYMid meet), so a
+ * letterboxed board still maps exactly. Null for an empty rect. */
+export function chineseCheckersClientToBoard(
+  client: { readonly clientX: number; readonly clientY: number },
+  rect: ChineseCheckersClientRect,
+): ChineseCheckersPoint | null {
+  if (!(rect.width > 0) || !(rect.height > 0)) return null;
+  const { minX, minY, width, height } = CHINESE_CHECKERS_VIEWBOX;
+  const scale = Math.min(rect.width / width, rect.height / height);
+  const offsetX = (rect.width - width * scale) / 2;
+  const offsetY = (rect.height - height * scale) / 2;
+  return {
+    x: minX + (client.clientX - rect.left - offsetX) / scale,
+    y: minY + (client.clientY - rect.top - offsetY) / scale,
+  };
+}
+
+/** Pointer to hole in one step: null off the board or between holes. */
+export function chineseCheckersHoleFromClient(
+  client: { readonly clientX: number; readonly clientY: number },
+  rect: ChineseCheckersClientRect,
+  flip = false,
+): number | null {
+  const point = chineseCheckersClientToBoard(client, rect);
+  return point ? chineseCheckersHoleAt(point, flip) : null;
+}
+
+export type ChineseCheckersHoleLabels = {
+  readonly red: string;
+  readonly blue: string;
+  readonly empty: string;
+  readonly selected: string;
+  readonly destination: string;
+  readonly lastFrom: string;
+  readonly lastTo: string;
+};
+
+export const CHINESE_CHECKERS_DEFAULT_LABELS: ChineseCheckersHoleLabels = Object.freeze({
+  red: 'red piece',
+  blue: 'blue piece',
+  empty: 'empty',
+  selected: 'selected',
+  destination: 'legal destination',
+  lastFrom: 'last move from here',
+  lastTo: 'last move to here',
+});
+
+export type ChineseCheckersBoardOptions = {
+  /** Occupancy by hole id, as in the kernel's state. */
+  readonly board: readonly (ChineseCheckersSide | null)[];
+  /** 10 or 15: which home and target triangles are tinted. */
+  readonly piecesPerSide: 10 | 15;
+  /** Turn the board so Blue's home is at the bottom. */
+  readonly flip?: boolean;
+  /** The last move's path, origin first and destination last: a step is two
+   * holes, a hop chain one more per hop (chineseCheckersMovePath on the state
+   * before the move). */
+  readonly lastMovePath?: readonly number[] | null;
+  readonly selected?: number | null;
+  readonly destinations?: readonly number[];
+  /** Hit targets become buttons (with tabindex on the ones a tap acts on);
+   * otherwise each hole is a labelled image. */
+  readonly interactive?: boolean;
+  /** Holes a tap acts on when interactive: the mover's pieces. Destinations
+   * are always actionable. */
+  readonly actionable?: readonly number[];
+  readonly labels?: ChineseCheckersHoleLabels;
+  /** Accessible name of the whole board. */
+  readonly title?: string;
+  readonly className?: string;
+};
+
+const INK = 'var(--xq-live-ink, #5a3a14)';
+const BOARD_BG = 'var(--xq-live-board-bg, #f5dca8)';
+const RED = 'var(--cc-red, #c2362b)';
+const BLUE = 'var(--cc-blue, #2b5fa8)';
+const HIGHLIGHT = 'var(--board-highlight, #d6af4e)';
+const HINT = 'var(--board-move-hint, rgba(31, 111, 91, 0.72))';
+const mix = (color: string, percent: number, base: string) =>
+  `color-mix(in srgb, ${color} ${percent}%, ${base})`;
+
+const escapeXml = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+function pointsAttr(points: readonly ChineseCheckersPoint[]): string {
+  return points.map((p) => `${p.x},${p.y}`).join(' ');
+}
+
+/** The three corner centres of the triangle a set of holes fills (a home of
+ * 10 or 15): the hole farthest from the middle and the two ends of the row
+ * nearest it. */
+function triangleCorners(ids: readonly number[], flip: boolean): ChineseCheckersPoint[] {
+  const points = ids.map((id) => chineseCheckersHoleCenter(id, flip));
+  const byDistance = [...points].sort((a, b) => Math.abs(b.y) - Math.abs(a.y));
+  const tip = byDistance[0]!;
+  const baseY = byDistance[byDistance.length - 1]!.y;
+  const base = points.filter((p) => p.y === baseY).sort((a, b) => a.x - b.x);
+  return [tip, base[0]!, base[base.length - 1]!];
+}
+
+// The star is two big triangles through the six tip holes. Symmetric under
+// the flip, so the plate is drawn unflipped.
+function starTriangles(): ChineseCheckersPoint[][] {
+  const tip = (q: number, r: number) =>
+    CHINESE_CHECKERS_HOLES.findIndex((hole) => hole.q === q && hole.r === r);
+  const a = [tip(4, 4), tip(4, -8), tip(-8, 4)];
+  const b = [tip(-4, -4), tip(-4, 8), tip(8, -4)];
+  return [a, b].map((ids) => ids.map((id) => chineseCheckersHoleCenter(id)));
+}
+const STAR = starTriangles();
+
+/** The star board as an SVG string. Pure: the same options give the same
+ * markup, so a caller can diff or snapshot it. */
+export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptions): string {
+  const flip = options.flip ?? false;
+  const labels = options.labels ?? CHINESE_CHECKERS_DEFAULT_LABELS;
+  const R = CHINESE_CHECKERS_RADII;
+  const { minX, minY, width, height } = CHINESE_CHECKERS_VIEWBOX;
+  const at = (id: number) => chineseCheckersHoleCenter(id, flip);
+  const selected =
+    options.selected != null && options.board[options.selected] ? options.selected : null;
+  const destinations = new Set(
+    selected === null ? [] : (options.destinations ?? []).filter((id) => !options.board[id]),
+  );
+  const path = (options.lastMovePath ?? []).filter(
+    (id) => Number.isInteger(id) && id >= 0 && id < CHINESE_CHECKERS_HOLE_COUNT,
+  );
+  const lastFrom = path.length >= 2 ? path[0]! : null;
+  const lastTo = path.length >= 2 ? path[path.length - 1]! : null;
+  const actionable = new Set(options.actionable ?? []);
+
+  const out: string[] = [
+    `<svg class="cc-board${options.className ? ` ${escapeXml(options.className)}` : ''}" viewBox="${minX} ${minY} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${escapeXml(options.title ?? 'Chinese checkers board')}" data-flip="${flip}">`,
+  ];
+
+  // Plate: the two triangles stroked wide with round joins, so the star's
+  // edge sits MARGIN beyond the tip holes with rounded points. An ink pass
+  // one unit wider, then the fill pass over it, leaves a hairline outline on
+  // the union only.
+  const plateWidth = 2 * MARGIN;
+  const star = STAR.map(pointsAttr);
+  out.push(
+    `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
+    ...star.map(
+      (points) =>
+        `<polygon points="${points}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
+    ),
+    ...star.map(
+      (points) =>
+        `<polygon points="${points}" style="fill:${BOARD_BG};stroke:${BOARD_BG}" stroke-width="${plateWidth}"/>`,
+    ),
+    '</g>',
+  );
+
+  // Home triangles, tinted with the owner's ink (one side's home is the
+  // other's target). Opaque mixes, so the round-join stroke that grows the
+  // triangle past its holes does not double the tint at the edges.
+  const tintWidth = 0.84 * CHINESE_CHECKERS_SPACING;
+  out.push(`<g class="cc-homes" stroke-linejoin="round" aria-hidden="true">`);
+  for (const side of ['red', 'blue'] as const) {
+    const tint = mix(side === 'red' ? RED : BLUE, 22, BOARD_BG);
+    const corners = triangleCorners(chineseCheckersHomeHoles(side, options.piecesPerSide), flip);
+    out.push(
+      `<polygon class="cc-home cc-home--${side}" points="${pointsAttr(corners)}" style="fill:${tint};stroke:${tint}" stroke-width="${tintWidth}"/>`,
+    );
+  }
+  out.push('</g>');
+
+  // Hole wells.
+  out.push(`<g class="cc-wells" style="fill:${mix(INK, 40, BOARD_BG)}" aria-hidden="true">`);
+  for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
+    const { x, y } = at(id);
+    out.push(`<circle cx="${x}" cy="${y}" r="${R.well}"/>`);
+  }
+  out.push('</g>');
+
+  // Last move, under the pieces.
+  if (lastFrom !== null && lastTo !== null) {
+    const points = path.map(at);
+    out.push(`<g class="cc-last" pointer-events="none" aria-hidden="true">`);
+    out.push(
+      `<polyline class="cc-last-path" points="${pointsAttr(points)}" fill="none" style="stroke:${HIGHLIGHT}" stroke-opacity="0.85" stroke-width="${R.path}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    );
+    for (const point of points.slice(1, -1)) {
+      out.push(
+        `<circle class="cc-last-hop" cx="${point.x}" cy="${point.y}" r="${R.hopDot}" style="fill:${HIGHLIGHT}"/>`,
+      );
+    }
+    const from = points[0]!;
+    out.push(
+      `<circle class="cc-last-from" cx="${from.x}" cy="${from.y}" r="${round2(R.piece - 1)}" style="fill:rgba(250, 204, 21, 0.3);stroke:rgba(180, 83, 9, 0.6)" stroke-width="1.5"/>`,
+    );
+    const to = points[points.length - 1]!;
+    const bandInner = R.piece + R.pieceStroke / 2;
+    out.push(
+      `<circle class="cc-last-to" cx="${to.x}" cy="${to.y}" r="${round2(bandInner + R.band / 2)}" fill="none" style="stroke:${HIGHLIGHT}" stroke-opacity="0.9" stroke-width="${R.band}"/>`,
+    );
+    out.push('</g>');
+  }
+
+  if (selected !== null) {
+    const { x, y } = at(selected);
+    out.push(
+      `<circle class="cc-selected" cx="${x}" cy="${y}" r="${R.selection}" style="fill:rgba(31, 111, 91, 0.55)" pointer-events="none" aria-hidden="true"/>`,
+    );
+  }
+
+  // Pieces: plain discs.
+  out.push(`<g class="cc-pieces" pointer-events="none" aria-hidden="true">`);
+  for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
+    const side = options.board[id];
+    if (!side) continue;
+    const { x, y } = at(id);
+    const ink = side === 'red' ? RED : BLUE;
+    out.push(
+      `<circle class="cc-piece cc-piece--${side}" data-piece-hole="${id}" cx="${x}" cy="${y}" r="${R.piece}" style="fill:${ink};stroke:${mix(ink, 55, '#000')}" stroke-width="${R.pieceStroke}"/>`,
+    );
+  }
+  out.push('</g>');
+
+  if (destinations.size > 0) {
+    out.push(`<g class="cc-hints" pointer-events="none" aria-hidden="true">`);
+    for (const id of destinations) {
+      const { x, y } = at(id);
+      out.push(`<circle class="cc-hint" cx="${x}" cy="${y}" r="${R.hint}" style="fill:${HINT}"/>`);
+    }
+    out.push('</g>');
+  }
+
+  // Hit targets with each hole's accessible name.
+  out.push('<g class="cc-hits">');
+  for (const hole of CHINESE_CHECKERS_HOLES) {
+    const { x, y } = at(hole.id);
+    const side = options.board[hole.id];
+    const parts = [hole.name, side ? labels[side] : labels.empty];
+    if (hole.id === selected) parts.push(labels.selected);
+    if (destinations.has(hole.id)) parts.push(labels.destination);
+    if (hole.id === lastFrom) parts.push(labels.lastFrom);
+    if (hole.id === lastTo) parts.push(labels.lastTo);
+    const label = escapeXml(parts.join(', '));
+    const acts = destinations.has(hole.id) || actionable.has(hole.id);
+    const role = options.interactive
+      ? `role="button" aria-disabled="${!acts}"${acts ? ' tabindex="0"' : ''}`
+      : 'role="img"';
+    out.push(
+      `<circle class="cc-hit" data-hole="${hole.id}" data-hole-name="${hole.name}" cx="${x}" cy="${y}" r="${R.hit}" fill="transparent" ${role} aria-label="${label}"/>`,
+    );
+  }
+  out.push('</g></svg>');
+  return out.join('');
+}
