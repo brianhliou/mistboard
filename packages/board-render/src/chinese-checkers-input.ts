@@ -6,6 +6,7 @@
 //   tap a shown destination -> the move, selection cleared
 //   tap another own piece  -> reselect
 //   tap the selected piece -> clear
+//   tap an own piece with no legal move -> clear (the room says why)
 //   tap anything else      -> clear
 
 import {
@@ -63,10 +64,9 @@ export function chineseCheckersTap(
   }
   if (hole === current.selected) return clear;
   if (context.board[hole] === context.mover) {
-    return {
-      selection: { selected: hole, destinations: [...context.destinationsOf(hole)] },
-      move: null,
-    };
+    const destinations = context.destinationsOf(hole);
+    if (destinations.length === 0) return clear;
+    return { selection: { selected: hole, destinations: [...destinations] }, move: null };
   }
   return clear;
 }

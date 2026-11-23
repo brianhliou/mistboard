@@ -120,12 +120,15 @@ test('nothing selects off turn, for a spectator, or after the game', () => {
   );
 });
 
-test('an own piece with no legal move still selects, with no destinations', () => {
+test('an own piece with no legal move does not select, and drops a held selection', () => {
   const blocked = start.board.findIndex(
     (piece, id) => piece === 'red' && getChineseCheckersDestinations(start, id).length === 0,
   );
   assert.ok(blocked >= 0, 'the start has a blocked red piece');
-  const { selection } = chineseCheckersTap(CHINESE_CHECKERS_NO_SELECTION, blocked, redContext);
-  assert.equal(selection.selected, blocked);
-  assert.deepEqual(selection.destinations, []);
+  const fresh = chineseCheckersTap(CHINESE_CHECKERS_NO_SELECTION, blocked, redContext);
+  assert.deepEqual(fresh, { selection: CHINESE_CHECKERS_NO_SELECTION, move: null });
+  const held = chineseCheckersTap(CHINESE_CHECKERS_NO_SELECTION, first.from, redContext).selection;
+  const after = chineseCheckersTap(held, blocked, redContext);
+  assert.equal(after.move, null);
+  assert.equal(after.selection.selected, null);
 });

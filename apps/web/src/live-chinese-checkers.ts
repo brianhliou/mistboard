@@ -279,7 +279,10 @@ const client = createTenantLiveClient<
       ctx.renderAll();
       // A tap that neither picked a piece nor moved one: say why, at the hole.
       if (hole === null || result.selection.selected !== null) return;
-      if (before.selected !== null && hole !== before.selected) {
+      if (kernel.board[hole] === view.perspective && hole !== before.selected) {
+        // Your own piece that did not select: it has nowhere to go.
+        showBubble(ctx.refs.board, hole, t('live.chineseCheckersNoMoves'));
+      } else if (before.selected !== null && hole !== before.selected) {
         const reason = chineseCheckersMoveRejection(kernel, { from: before.selected, to: hole });
         if (reason) showBubble(ctx.refs.board, hole, chineseCheckersRejectionText(reason));
       } else if (before.selected === null && kernel.board[hole] !== null) {

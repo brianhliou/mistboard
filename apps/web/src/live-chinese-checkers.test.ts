@@ -147,6 +147,27 @@ describe('Chinese checkers live room', () => {
     expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
   });
 
+  // A piece of yours with nowhere to go says so at the hole, like every other
+  // refused tap, and is not left selected.
+  it('says a blocked own piece has no moves and does not select it', async () => {
+    const { state, log } = play(0);
+    await mount(state, log);
+    const kernel = chineseCheckersKernelState(state);
+    const legal = getChineseCheckersLegalMoves(kernel);
+    const blocked = kernel.board.findIndex(
+      (side, hole) => side === 'red' && !legal.some((move) => move.from === hole),
+    );
+    expect(blocked).toBeGreaterThanOrEqual(0);
+    document
+      .querySelector(`[data-hole="${blocked}"]`)
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.querySelector('[data-cc-notice]')?.textContent).toBe(
+      'That piece has no moves right now.',
+    );
+    expect(document.querySelector('.cc-selected')).toBeNull();
+    expect(socket.sent.filter((sent) => (sent as { type?: string }).type === 'move')).toEqual([]);
+  });
+
   // Nothing is ever face down or captured in Chinese checkers, so no state of
   // its room may say so, in text or in an attribute.
   it('says nothing about face-down or captured pieces in play or after the game', async () => {
