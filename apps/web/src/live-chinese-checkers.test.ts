@@ -147,6 +147,26 @@ describe('Chinese checkers live room', () => {
     expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
   });
 
+  // A bot game aborted before the first move still offers a way to play: the
+  // same New game link the finished panel has, and nothing else.
+  it('offers New game after a bot game aborted before the first move', async () => {
+    const { state, log } = play(0);
+    await mount(
+      {
+        ...state,
+        status: { type: 'aborted', reason: 'pregame-timeout' },
+      } as ChineseCheckersRoomState,
+      log,
+    );
+    const actions = document.querySelector<HTMLElement>('.postgame-actions');
+    expect(actions).not.toBeNull();
+    const links = [...(actions?.children ?? [])].map((child) => [
+      child.textContent?.trim(),
+      child.getAttribute('href'),
+    ]);
+    expect(links).toEqual([['New game', '/?play=computer&variant=chinese-checkers']]);
+  });
+
   // A piece of yours with nowhere to go says so at the hole, like every other
   // refused tap, and is not left selected.
   it('says a blocked own piece has no moves and does not select it', async () => {
