@@ -11,7 +11,8 @@
 // games publicly fails these.
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import test from 'node:test';
+import { Readable } from 'node:stream';
+import test, { type TestContext } from 'node:test';
 import { GO_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
 import { goAdmits, isGoGame } from './go-access.js';
@@ -19,7 +20,10 @@ import { goRooms } from './go-registration.js';
 import { goTenant } from './go-tenant.js';
 import type { UserAccount } from './persistence.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { close, getPool, init } from './persistence-db.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
+import type { HttpApiContext } from './routes/lib.js';
+import { tryHandle as roomsRoute } from './routes/rooms.js';
 import { resolveWebSocketLiveRuntime } from './server-ws-connection.js';
 import './variant-tenant/register-tenants.js';
 import {
@@ -28,6 +32,7 @@ import {
   type TenantManagedRoom,
   type VariantTenantRegistration,
 } from './variant-tenant/registry.js';
+import { clearTenantRuntimeTimers } from './variant-tenant/ws.js';
 import { isUnlistedFFQBanqiGame } from './watch-channels.js';
 
 const FLAG = 'MISTBOARD_GO_ENABLED';
@@ -163,6 +168,82 @@ test('create: an admin gets a bot room with the flag off; a room between people 
     assert.equal(pvp.status, 501, pvp.body);
     assert.deepEqual(JSON.parse(pvp.body), { error: 'go_unsupported_surface' });
     assert.equal(pvp.roomsAdded, 0);
+  });
+});
+
+// Through the real POST /api/rooms with a session cookie. The dispatcher hands
+// a tenant no account for a casual request, so a gate that trusted the
+// argument alone refused every admin in the browser while the direct calls
+// above passed (found on the local pair, 2026-11-23).
+type SessionRole = 'player' | 'admin' | null;
+
+function mockSessions(t: TestContext): { role: SessionRole } {
+  const session = { role: null as SessionRole };
+  init('postgres://mistboard@127.0.0.1:9/never-connect');
+  t.after(async () => {
+    for (const room of goRooms.values()) clearTenantRuntimeTimers(room as never);
+    goRooms.clear();
+    await close();
+  });
+  t.mock.method(getPool(), 'connect', () => assert.fail('unexpected database connection'));
+  t.mock.method(getPool(), 'query', async (sql: string, args: unknown[]) => {
+    if (sql.includes('UPDATE account_sessions'))
+      return {
+        rows: session.role ? [{ id: args[0], handle: 'fixture', account_role: session.role }] : [],
+      };
+    if (sql.startsWith('INSERT INTO events')) return { rows: [] };
+    if (sql.includes('room_seat_tokens') || sql.includes('room_deadlines')) return { rows: [] };
+    assert.fail(`unexpected Go persistence operation: ${sql}`);
+  });
+  return session;
+}
+
+async function postRooms(
+  role: SessionRole,
+): Promise<{ status: number; body: { roomId?: string; error?: string } }> {
+  const request = Readable.from([
+    JSON.stringify({
+      gameSpecId: GO_SPEC_ID,
+      mode: 'pve',
+      engineId: 'go-bot-level-3',
+      preferredColor: 'black',
+      timeControl: BLITZ,
+    }),
+  ]) as unknown as IncomingMessage;
+  request.method = 'POST';
+  request.headers = role ? { cookie: 'mistboard_session=fixture-user.fixture' } : {};
+  let status = 0;
+  let payload = '';
+  const response = {
+    writeHead: (code: number) => {
+      status = code;
+    },
+    end: (chunk: string) => {
+      payload += chunk;
+    },
+  } as unknown as ServerResponse;
+  const ctx = {
+    databaseRequired: false,
+    refusesCreate: () => false,
+    drainDeadlineMs: () => null,
+  } as unknown as HttpApiContext;
+  assert.equal(await roomsRoute(ctx, request, response, '/api/rooms'), true);
+  return { status, body: JSON.parse(payload) };
+}
+
+test('POST /api/rooms: the session decides; an admin cookie gets a room, others the 404', async (t) => {
+  const session = mockSessions(t);
+  await withFlag(undefined, async () => {
+    for (const role of [null, 'player'] as const) {
+      session.role = role;
+      const refused = await postRooms(role);
+      assert.equal(refused.status, 404, `${role ?? 'guest'}: ${JSON.stringify(refused.body)}`);
+      assert.deepEqual(refused.body, { error: 'go_disabled' });
+    }
+    session.role = 'admin';
+    const admitted = await postRooms('admin');
+    assert.equal(admitted.status, 201, JSON.stringify(admitted.body));
+    assert.ok(admitted.body.roomId?.startsWith(goTenant.roomIdPrefix));
   });
 });
 

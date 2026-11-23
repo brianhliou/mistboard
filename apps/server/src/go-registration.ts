@@ -4,6 +4,7 @@
  * TV channel and no review route; each is its own later decision.
  */
 import { GO_SPEC_ID, type GoColor, type RoomTimeControl } from '@mistboard/game';
+import { currentAccountUser } from './account-session.js';
 import { goEnabled } from './feature-flags.js';
 import { goAdmits } from './go-access.js';
 import {
@@ -137,8 +138,15 @@ registerVariantTenant({
   clearRooms: () => goRooms.clear(),
   http: {
     matchesCreateRequest: route.matchesCreateRequest,
-    handleCreate: (ctx, _request, response, body, accountUser) =>
-      handleGoCreate({ ...ctx, createGoRoom }, response, body, accountUser),
+    // The rooms dispatcher resolves the account only for a rated request, so the
+    // admin gate reads the session itself, as Three Kingdoms banqi does.
+    handleCreate: async (ctx, request, response, body, accountUser) =>
+      handleGoCreate(
+        { ...ctx, createGoRoom },
+        response,
+        body,
+        accountUser ?? (await currentAccountUser(request)),
+      ),
   },
   lobby: null,
   sweepDueDeadline: null,
