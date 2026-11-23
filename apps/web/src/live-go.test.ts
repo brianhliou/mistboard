@@ -262,6 +262,27 @@ describe('Go live room', () => {
     );
   });
 
+  // The shared game table carried a hard-coded "Pieces still face-down" label
+  // on its hidden-pool slot in every room, Go included. Go has no face-down
+  // anything, so no state of its room may say so, in text or in an attribute.
+  it('says nothing about face-down pieces in play, scoring or a finished game', async () => {
+    const finished = (() => {
+      let { state, log } = play([E5, 'pass', 'pass']);
+      for (const seat of ['black', 'white'] as const) {
+        const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
+        if (!move) throw new Error('accept refused');
+        state = applyGoRoomMove(state, move);
+        log = [...log, { move, color: seat }];
+      }
+      return { state, log };
+    })();
+    for (const { state, log } of [play([E5, B1]), play([E5, B1, 'pass', 'pass']), finished]) {
+      await mount(state, log, 'black');
+      expect(document.body.innerHTML).not.toMatch(/face[- ]down|flip a tile|hidden pool/i);
+      window.dispatchEvent(new Event('pagehide'));
+    }
+  });
+
   // Go has no review page and no game between people: the finished room offers
   // the rematch and a new bot game, and nothing that leads back to this room or
   // to a two-player one.

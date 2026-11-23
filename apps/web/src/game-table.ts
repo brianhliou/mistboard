@@ -18,7 +18,9 @@ export type GameTableRefs = {
   clockTop: HTMLDivElement;
   gameControls: HTMLDivElement;
   gameControlsSection: HTMLElement;
-  /** The flip variants' "still face-down" pool (hidden-pool-panel.ts); empty elsewhere. */
+  /** The flip variants' "still face-down" pool (hidden-pool-panel.ts); empty elsewhere.
+   *  It carries no label of its own: the panel's visible caption names it, and
+   *  a fixed label put "Pieces still face-down" in every room (Go, chess). */
   hiddenPool: HTMLDivElement;
   moveList: HTMLOListElement;
   movesRoot: HTMLDivElement;
@@ -188,7 +190,7 @@ export function createGameTable(opts: { navMenu?: boolean } = {}): GameTable {
     </div>
     <div data-clock-bottom class="clocks clock-slot"></div>
     <div data-captures class="captures-strip captures-strip-bottom rail-material" aria-label="Pieces captured by the bottom side"></div>
-    <div data-hidden-pool class="hidden-pool" aria-label="Pieces still face-down"></div>
+    <div data-hidden-pool class="hidden-pool"></div>
     <p data-clocks-note class="clocks-pregame-note" hidden></p>
   `;
 
