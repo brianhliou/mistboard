@@ -7,6 +7,7 @@ import {
   type GoColor,
   type GoRoomMove,
   type GoRoomState,
+  goBotDisplayName,
 } from '@mistboard/game';
 import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
 import { type GoEvent, goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
@@ -28,6 +29,13 @@ const place = (x: number, y: number, seat: GoColor): [GoRoomMove, GoColor] => [
   { type: 'place', point: at(x, y) },
   seat,
 ];
+
+test('the bot has one name on every seat: Go Bot Level N, as the web menu shows it', () => {
+  // Planted: the server once said "Go Bot Level 3" and the web "Go bot Level 3".
+  assert.equal(goTenant.engine?.displayName('go-bot-level-3'), 'Go Bot Level 3');
+  assert.equal(goTenant.engine?.displayName('go-bot-level-8'), goBotDisplayName(8));
+  assert.throws(() => goTenant.engine?.displayName('go-bot-level-9'));
+});
 
 test('bot ids are exactly go-bot-level-1 to 8', () => {
   assert.equal(goBotEngineId(3), 'go-bot-level-3');

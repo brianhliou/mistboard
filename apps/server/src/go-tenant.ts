@@ -16,6 +16,7 @@ import {
   type GoRoomMove,
   type GoRoomState,
   getGoPlayerView,
+  goBotDisplayName,
   goRoomClockOwner,
   goRoomMoveFromMessage,
   goRoomRejection,
@@ -138,7 +139,7 @@ export const goTenant: VariantTenant<
     displayName: (id) => {
       const level = goBotLevelForEngineId(id);
       if (level === null) throw new Error(`go: unknown engine ${id}`);
-      return `Go Bot Level ${level}`;
+      return goBotDisplayName(level);
     },
     reservationReleaseTag: 'go-bot',
   },

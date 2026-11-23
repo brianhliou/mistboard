@@ -23,8 +23,11 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_BOT_FAMILY_NAME,
+  GO_BOT_LEVELS,
   GO_SPEC_ID,
   GOMOKU_SPEC_ID,
+  goBotDisplayName,
   isPublicGameSpec,
   isRetiredGameSpec,
   JIEQI_SPEC_ID,
@@ -498,10 +501,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
       modes: ['pve'],
       // The bot runs on the server (a worker thread beside the room).
-      engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
+      engineOptions: GO_BOT_LEVELS.map((level) => ({
         id: `go-bot-level-${level}`,
-        name: `Go bot Level ${level}`,
-        familyName: 'Go bot',
+        name: goBotDisplayName(level),
+        familyName: GO_BOT_FAMILY_NAME,
         kind: 'container',
       })),
       defaultEngineId: 'go-bot-level-1',
