@@ -1,0 +1,420 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  createGoState,
+  type GoBotDecision,
+  type GoMove,
+  type GoState,
+  goKatagoLevelSpec,
+  parseGoMove,
+  playGoMove,
+  resumeGoPlay,
+} from '@mistboard/game';
+import type { GoSearchOptions } from './go-bot-search-worker.js';
+import {
+  type GoBotSearch,
+  GoKatagoProvider,
+  GoKatagoSession,
+  type GtpSpawner,
+  resolveGoKatagoConfig,
+  searchGoBotMove,
+} from './go-katago-engine.js';
+
+const RULES_OK =
+  '{"friendlyPassOk":true,"hasButton":false,"ko":"POSITIONAL","scoring":"AREA","suicide":false,"tax":"NONE","whiteHandicapBonus":"N"}';
+
+type Behaviour = string | 'hang' | 'crash';
+
+/** A GTP child that answers like KataGo 1.18 and logs every command. */
+function fakeKatago(
+  options: {
+    rules?: string;
+    genmove?: (call: number) => Behaviour;
+    refuse?: (command: string) => boolean;
+  } = {},
+) {
+  const commands: string[] = [];
+  let spawns = 0;
+  let kills = 0;
+  let genmoves = 0;
+  const spawner: GtpSpawner = (_net, handlers) => {
+    spawns += 1;
+    let alive = true;
+    const emit = (text: string) =>
+      setImmediate(() => {
+        if (alive) handlers.onData(text);
+      });
+    const die = (reason: string) => {
+      if (!alive) return;
+      alive = false;
+      setImmediate(() => handlers.onExit(reason));
+    };
+    const answer = (command: string) => {
+      if (command === 'kata-get-rules') return emit(`= ${options.rules ?? RULES_OK}\n\n`);
+      if (command.startsWith('genmove')) {
+        genmoves += 1;
+        const behaviour = options.genmove?.(genmoves) ?? 'E5';
+        if (behaviour === 'hang') return;
+        if (behaviour === 'crash') return die('exited 1');
+        // Split the reply across two chunks, as a pipe may.
+        emit(`= ${behaviour.slice(0, 1)}`);
+        return emit(`${behaviour.slice(1)}\n\n`);
+      }
+      if (options.refuse?.(command)) return emit('? illegal move\n\n');
+      emit('= \n\n');
+    };
+    return {
+      write(text) {
+        for (const command of text.split('\n').filter(Boolean)) {
+          if (!alive) return;
+          commands.push(command);
+          answer(command);
+        }
+      },
+      kill() {
+        if (alive) kills += 1;
+        die('killed');
+      },
+      setActive() {},
+    };
+  };
+  return {
+    spawner,
+    commands,
+    get spawns() {
+      return spawns;
+    },
+    get kills() {
+      return kills;
+    },
+  };
+}
+
+function play(state: GoState, ...moves: string[]): GoState {
+  let next = state;
+  for (const text of moves) {
+    if (next.phase === 'scoring') {
+      const resumed = resumeGoPlay(next);
+      assert.ok(resumed.ok);
+      next = resumed.state;
+    }
+    const move = parseGoMove(text, 9) as GoMove;
+    const played = playGoMove(next, move);
+    assert.ok(played.ok, `${text} is legal`);
+    next = played.state;
+  }
+  return next;
+}
+
+const empty = () => createGoState({ size: 9, komi: 7.5 });
+/** Right after a pass no level plays a random move, so KataGo is always asked. */
+const afterPass = (...moves: string[]) => play(empty(), ...moves, 'pass');
+const spec = (level: 4 | 5 | 6 | 7 | 8) => {
+  const found = goKatagoLevelSpec(level);
+  assert.ok(found);
+  return { ...found, randomMove: 0 };
+};
+
+const tsDecision: GoBotDecision = {
+  move: { type: 'place', point: 0 },
+  resign: true,
+  info: { reason: 'search', playouts: 7, winRate: 0.1, pv: [], elapsedMs: 1 },
+};
+
+function fakeSearch() {
+  const calls: { state: GoState; options: GoSearchOptions }[] = [];
+  const search: GoBotSearch = async (state, options) => {
+    calls.push({ state, options });
+    return tsDecision;
+  };
+  return { search, calls };
+}
+
+const bothNets = (spawner: GtpSpawner) =>
+  new GoKatagoProvider(new Set(['small', 'large']), spawner);
+
+test('the session asserts the kernel rules once, then keeps the process warm', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'E5' : 'c3') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  assert.deepEqual(await session.genmove(empty(), spec(6), 1_000), { type: 'place', point: 40 });
+  // Lower case is still a vertex: C3 is point 20.
+  assert.deepEqual(await session.genmove(play(empty(), 'E5', 'D4'), spec(5), 1_000), {
+    type: 'place',
+    point: 20,
+  });
+  assert.equal(fake.spawns, 1);
+  assert.deepEqual(fake.commands.slice(0, 3), [
+    'boardsize 9',
+    'kata-set-rules chinese-ogs',
+    'kata-get-rules',
+  ]);
+  assert.equal(fake.commands.filter((command) => command === 'kata-get-rules').length, 1);
+  session.close();
+});
+
+test('rules that differ from the kernel fail closed and the move is the TypeScript one', async () => {
+  const fake = fakeKatago({ rules: RULES_OK.replace('POSITIONAL', 'SIMPLE') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  await assert.rejects(session.genmove(empty(), spec(6), 1_000), /rules differ.*ko="SIMPLE"/);
+  assert.equal(fake.kills, 1);
+
+  const ts = fakeSearch();
+  const decision = await searchGoBotMove(
+    afterPass(),
+    { level: 6, seed: 1, timeMs: 500 },
+    { provider: bothNets(fakeKatago({ rules: 'not json' }).spawner), search: ts.search },
+  );
+  assert.equal(ts.calls.length, 1);
+  assert.deepEqual(decision.move, tsDecision.move);
+  assert.equal(decision.resign, false, 'a KataGo level never resigns, even on fallback');
+});
+
+test('a refused rules command also fails closed', async () => {
+  const fake = fakeKatago({ refuse: (command) => command.startsWith('kata-set-rules') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  await assert.rejects(session.genmove(empty(), spec(6), 1_000), /refused: illegal move/);
+});
+
+test('every move replays the canonical position from an empty board, passes and resumes included', async () => {
+  const fake = fakeKatago({ genmove: () => 'C3' });
+  const session = new GoKatagoSession('large', fake.spawner);
+  // Two passes end play; a stone afterwards resumes it, as replayGoMoves does.
+  const resumed = play(empty(), 'E5', 'pass', 'pass', 'D4');
+  await session.genmove(resumed, spec(8), 1_000);
+  const sync = fake.commands.slice(3, 9);
+  assert.deepEqual(sync, [
+    'clear_board',
+    'komi 7.5',
+    'play B E5',
+    'play W pass',
+    'play B pass',
+    'play W D4',
+  ]);
+  assert.ok(fake.commands.includes('genmove b'));
+
+  // A second game on the same warm process starts again from clear_board:
+  // nothing left from the first game is trusted.
+  fake.commands.length = 0;
+  await session.genmove(play(empty(), 'G7'), spec(7), 1_000);
+  assert.deepEqual(fake.commands.slice(0, 3), ['clear_board', 'komi 7.5', 'play B G7']);
+  assert.ok(fake.commands.includes('genmove w'));
+  session.close();
+});
+
+test('levels sharing a process set every search key before each genmove', async () => {
+  const fake = fakeKatago();
+  const session = new GoKatagoSession('small', fake.spawner);
+  await session.genmove(empty(), spec(4), 1_000);
+  await session.genmove(play(empty(), 'A1'), spec(6), 1_000);
+  const params = fake.commands.filter((command) => command.startsWith('kata-set-param'));
+  const keys = (from: number) => params.slice(from, from + 4).map((line) => line.split(' ')[1]);
+  for (const from of [0, 4]) {
+    assert.deepEqual(keys(from), [
+      'maxVisits',
+      'chosenMoveTemperature',
+      'chosenMoveTemperatureEarly',
+      'maxTime',
+    ]);
+  }
+  assert.ok(
+    params.includes(`kata-set-param chosenMoveTemperature ${spec(6).params.chosenMoveTemperature}`),
+  );
+  session.close();
+});
+
+test('an illegal or unparsable reply falls back without killing the warm process', async () => {
+  // E5 is occupied after E5: the kernel says occupied.
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'E5' : call === 2 ? 'Z9' : 'D4') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  const occupied = play(empty(), 'E5');
+  await assert.rejects(
+    session.genmove(occupied, spec(5), 1_000),
+    /illegal in the kernel: occupied/,
+  );
+  await assert.rejects(session.genmove(occupied, spec(5), 1_000), /unparsed vertex "Z9"/);
+  assert.deepEqual(await session.genmove(occupied, spec(5), 1_000), { type: 'place', point: 30 });
+  assert.equal(fake.spawns, 1);
+
+  const ts = fakeSearch();
+  const provider = bothNets(fakeKatago({ genmove: () => 'E5' }).spawner);
+  const decision = await searchGoBotMove(
+    afterPass('E5', 'D4'),
+    { level: 5, seed: 0, timeMs: 500 },
+    { provider, search: ts.search },
+  );
+  assert.equal(ts.calls.length, 1);
+  assert.equal(decision.resign, false);
+  provider.close();
+});
+
+test('a position KataGo refuses is never guessed past', async () => {
+  const fake = fakeKatago({ refuse: (command) => command === 'play B E5' });
+  const session = new GoKatagoSession('small', fake.spawner);
+  await assert.rejects(session.genmove(play(empty(), 'E5'), spec(5), 1_000), /refused "play B E5"/);
+  session.close();
+});
+
+test('a resign reply falls back to the TypeScript move with no resign', async () => {
+  const ts = fakeSearch();
+  const provider = bothNets(fakeKatago({ genmove: () => 'resign' }).spawner);
+  const decision = await searchGoBotMove(
+    afterPass(),
+    { level: 8, seed: 0, timeMs: 500 },
+    { provider, search: ts.search },
+  );
+  assert.equal(ts.calls.length, 1);
+  assert.equal(decision.resign, false);
+  assert.deepEqual(decision.move, tsDecision.move);
+  provider.close();
+});
+
+test('a genmove past its deadline is killed and the next move respawns', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'hang' : 'D4') });
+  const session = new GoKatagoSession('large', fake.spawner);
+  const started = Date.now();
+  await assert.rejects(session.genmove(empty(), spec(7), 150), /timed out/);
+  assert.ok(Date.now() - started < 1_000);
+  assert.equal(fake.kills, 1);
+  assert.deepEqual(await session.genmove(empty(), spec(7), 1_000), { type: 'place', point: 30 });
+  assert.equal(fake.spawns, 2);
+  session.close();
+});
+
+test('a request whose deadline passes while queued is dropped, not sent', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'hang' : 'D4') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  const first = session.genmove(empty(), spec(6), 200);
+  const second = session.genmove(empty(), spec(6), 50);
+  await assert.rejects(first, /timed out/);
+  await assert.rejects(second, /deadline passed in queue/);
+  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 1);
+  session.close();
+});
+
+test('a crashed process fails the move and restarts on the next one', async () => {
+  const fake = fakeKatago({ genmove: (call) => (call === 1 ? 'crash' : 'D4') });
+  const session = new GoKatagoSession('small', fake.spawner);
+  await assert.rejects(session.genmove(empty(), spec(6), 1_000), /exited 1/);
+  assert.deepEqual(await session.genmove(empty(), spec(6), 1_000), { type: 'place', point: 30 });
+  assert.equal(fake.spawns, 2);
+  // The restarted process asserts the rules again.
+  assert.equal(fake.commands.filter((command) => command === 'kata-get-rules').length, 2);
+  session.close();
+});
+
+test('a reply that is not GTP kills the process', async () => {
+  const session = new GoKatagoSession('small', (_net, handlers) => {
+    return {
+      write() {
+        setImmediate(() => handlers.onData('garbage\n\n'));
+      },
+      kill() {},
+      setActive() {},
+    };
+  });
+  await assert.rejects(session.genmove(empty(), spec(6), 1_000), /garbled reply "garbage"/);
+});
+
+test('a spawn the transport refuses falls back', async () => {
+  const ts = fakeSearch();
+  const provider = bothNets(() => {
+    throw new Error('ENOENT');
+  });
+  const decision = await searchGoBotMove(
+    afterPass(),
+    { level: 6, seed: 3, timeMs: 500 },
+    { provider, search: ts.search },
+  );
+  assert.equal(ts.calls.length, 1);
+  assert.equal(decision.resign, false);
+});
+
+test('a KataGo move is reported as a search with no resign', async () => {
+  const provider = bothNets(fakeKatago({ genmove: () => 'pass' }).spawner);
+  const ts = fakeSearch();
+  const decision = await searchGoBotMove(
+    afterPass('E5'),
+    { level: 7, seed: 0, timeMs: 500 },
+    { provider, search: ts.search },
+  );
+  assert.equal(ts.calls.length, 0);
+  assert.deepEqual(decision.move, { type: 'pass' });
+  assert.equal(decision.resign, false);
+  assert.equal(decision.info.reason, 'search');
+  assert.equal(decision.info.playouts, goKatagoLevelSpec(7)?.params.maxVisits);
+  provider.close();
+});
+
+test("a level's random move is drawn without asking the engine", async () => {
+  const fake = fakeKatago();
+  const provider = bothNets(fake.spawner);
+  const level4 = goKatagoLevelSpec(4);
+  assert.ok(level4 && level4.randomMove > 0);
+  let random = 0;
+  for (let seed = 0; seed < 40; seed += 1) {
+    const decision = await searchGoBotMove(empty(), { level: 4, seed, timeMs: 500 }, { provider });
+    if (decision.info.reason === 'random-move') random += 1;
+    assert.equal(decision.resign, false);
+  }
+  assert.ok(random > 0 && random < 40, `random moves ${random} of 40`);
+  assert.equal(
+    fake.commands.filter((command) => command.startsWith('genmove')).length,
+    40 - random,
+  );
+  provider.close();
+});
+
+test('levels 1-3, a net that is not configured and a set-up position stay TypeScript', async () => {
+  const fake = fakeKatago();
+  const provider = new GoKatagoProvider(new Set(['small']), fake.spawner);
+  const ts = fakeSearch();
+  for (const level of [1, 2, 3, 7, 8] as const) {
+    await searchGoBotMove(
+      empty(),
+      { level, seed: 0, timeMs: 500 },
+      { provider, search: ts.search },
+    );
+  }
+  const handicap = { ...empty(), root: empty().root.replace(/^9/, '4B4') };
+  assert.notEqual(handicap.root, empty().root);
+  await searchGoBotMove(
+    handicap,
+    { level: 6, seed: 0, timeMs: 500 },
+    { provider, search: ts.search },
+  );
+  assert.equal(ts.calls.length, 6);
+  assert.equal(fake.spawns, 0);
+});
+
+test('with no env set nothing spawns and every level is the TypeScript search, unchanged', async () => {
+  assert.equal(resolveGoKatagoConfig({}), null);
+  assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_NET_SMALL: '/n.gz' }), null);
+  assert.equal(resolveGoKatagoConfig({ MISTBOARD_KATAGO_PATH: '/bin/katago' }), null);
+  const ts = fakeSearch();
+  for (const level of [1, 2, 3, 4, 5, 6, 7, 8] as const) {
+    const state = play(empty(), 'E5');
+    const options = { level, seed: 11, timeMs: 2_000 };
+    const decision = await searchGoBotMove(state, options, { provider: null, search: ts.search });
+    // The very decision, resign included, from the very arguments.
+    assert.equal(decision, tsDecision);
+    assert.equal(ts.calls.at(-1)?.state, state);
+    assert.equal(ts.calls.at(-1)?.options, options);
+  }
+});
+
+test('env paths resolve only when they exist', () => {
+  const env = {
+    MISTBOARD_KATAGO_PATH: '/k/katago',
+    MISTBOARD_KATAGO_NET_SMALL: '/k/b6.gz',
+    MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz',
+  };
+  assert.equal(
+    resolveGoKatagoConfig(env, (path) => path !== '/k/b10.gz'),
+    null,
+  );
+  const both = resolveGoKatagoConfig(env, () => true);
+  assert.deepEqual(both?.nets, { small: '/k/b6.gz', large: '/k/b10.gz' });
+  assert.match(both?.configFile ?? '', /katago-go-gtp\.cfg$/);
+  const small = resolveGoKatagoConfig({ ...env, MISTBOARD_KATAGO_NET_LARGE: ' ' }, () => true);
+  assert.deepEqual(small?.nets, { small: '/k/b6.gz' });
+});

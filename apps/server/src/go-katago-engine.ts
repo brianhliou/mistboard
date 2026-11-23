@@ -1,0 +1,399 @@
+// KataGo for Go 9x9 levels 4 to 8 (#1231), local use behind env paths.
+//
+// Levels 1 to 3 are always the TypeScript bot. Levels 4 to 8 ask KataGo when
+// MISTBOARD_KATAGO_PATH and the level's net are set, and get the TypeScript
+// level otherwise, so a server with none of the three variables set never
+// spawns a process and plays exactly as before. The level table and the GTP
+// dialect live in @mistboard/game (go-katago.ts), shared with the ladder script
+// that measured them.
+//
+// One warm GTP process per net (b6c96 "small" for 4 to 6, b10c128 "large" for
+// 7 and 8), kept between moves: levels on one net share it and set their
+// search keys with kata-set-param before every genmove. The pattern is the
+// warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a
+// time on a serialized chain, a hard deadline, and fail-closed SIGKILL on a
+// timeout or garbled reply, the next request respawning. Unlike the jungle
+// KataGo driver (one process per move) a 9x9 net loads in 0.2-0.4 s, longer
+// than most of the searches it serves, and holds 70-190 MB.
+//
+// Every request replays the position from the server's canonical moves
+// (clear_board, komi, play ...): nothing the engine remembers from another
+// game or room is trusted. The reply is checked against the kernel. A timeout,
+// crash, parse failure, illegal reply or resign falls back to the TypeScript
+// search for that one move (searchGoBotMove below).
+//
+// Resign: the config sets allowResignation = false, so KataGo never resigns,
+// and a level KataGo plays never resigns in this slice either: a stray resign
+// reply gets the TypeScript move for that ply with its resign flag cleared. A
+// losing bot plays on, and a decided game ends by passes and the scoring
+// phase, which is unchanged (server-go-bots.ts handles it before any search).
+
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import {
+  type GoBotDecision,
+  type GoBotLevel,
+  type GoKatagoLevelSpec,
+  type GoKatagoNet,
+  type GoState,
+  goKatagoEligible,
+  goKatagoGenmoveCommand,
+  goKatagoLevelSpec,
+  goKatagoParamCommands,
+  goKatagoRandomMove,
+  goKatagoRulesMismatch,
+  goKatagoSyncCommands,
+  parseGoKatagoGenmove,
+} from '@mistboard/game';
+import { type GoSearchOptions, goBotSearchWorker } from './go-bot-search-worker.js';
+import { logger } from './obs.js';
+import { resolveFsfVariantIniPath } from './uci-engine-harness.js';
+
+export const KATAGO_GO_CONFIG_FILE = 'katago-go-gtp.cfg';
+/** The hard deadline when a caller names no budget, as the live seat's cap. */
+const DEFAULT_MOVE_TIMEOUT_MS = 2_000;
+/** Spawn, net load and the rules check; b10c128 is ready in ~0.4 s. */
+const START_TIMEOUT_MS = 10_000;
+/** KataGo's own search clock stops this far inside the hard deadline. */
+const SEARCH_TIME_SHARE = 0.75;
+
+// ---- Transport ----
+
+/** One GTP child as the session sees it; tests inject a fake. */
+export type GtpTransport = {
+  write(text: string): void;
+  /** SIGKILL; idempotent. */
+  kill(): void;
+  /** Hold the event loop open only while a request is in flight. */
+  setActive(active: boolean): void;
+};
+
+export type GtpHandlers = {
+  onData(chunk: string): void;
+  onExit(reason: string): void;
+};
+
+export type GtpSpawner = (net: GoKatagoNet, handlers: GtpHandlers) => GtpTransport;
+
+export type GoKatagoConfig = {
+  readonly binary: string;
+  readonly nets: Readonly<Partial<Record<GoKatagoNet, string>>>;
+  readonly configFile: string;
+  /** `-override-config` text, for the ladder's fixed seed. */
+  readonly overrides?: string;
+};
+
+function refStream(stream: unknown, method: 'ref' | 'unref'): void {
+  const fn = (stream as { [key in typeof method]?: () => void } | null | undefined)?.[method];
+  if (typeof fn === 'function') fn.call(stream);
+}
+
+export function katagoProcessSpawner(config: GoKatagoConfig): GtpSpawner {
+  return (net, handlers) => {
+    const model = config.nets[net];
+    if (!model) throw new Error(`KataGo ${net} net is not configured`);
+    const args = ['gtp', '-model', model, '-config', config.configFile];
+    if (config.overrides) args.push('-override-config', config.overrides);
+    const child = spawn(config.binary, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => handlers.onData(chunk));
+    child.stdin.on('error', () => {
+      /* the exit handler reports it */
+    });
+    child.once('error', (error) => handlers.onExit(`spawn failed: ${error.message}`));
+    child.once('exit', (code, signal) => handlers.onExit(`exited ${code ?? signal}`));
+    return {
+      write: (text) => {
+        child.stdin.write(text);
+      },
+      kill: () => {
+        try {
+          child.kill('SIGKILL');
+        } catch {
+          /* already gone */
+        }
+      },
+      setActive: (active) => {
+        const method = active ? 'ref' : 'unref';
+        child[method]();
+        refStream(child.stdin, method);
+        refStream(child.stdout, method);
+      },
+    };
+  };
+}
+
+// ---- Session ----
+
+type GtpResponse = { readonly ok: boolean; readonly text: string };
+
+type Waiter = {
+  readonly expected: number;
+  readonly responses: GtpResponse[];
+  resolve(responses: GtpResponse[]): void;
+  reject(error: Error): void;
+};
+
+/** One warm KataGo GTP process for one net, respawned after any failure. */
+export class GoKatagoSession {
+  private transport: GtpTransport | null = null;
+  private buffer = '';
+  private waiter: Waiter | null = null;
+  private tail: Promise<unknown> = Promise.resolve();
+  /** Processes spawned so far; tests read it. */
+  spawns = 0;
+
+  constructor(
+    readonly net: GoKatagoNet,
+    private readonly spawner: GtpSpawner,
+  ) {}
+
+  /** The engine's move for `state` at `spec`, checked legal in the kernel.
+   * Rejects on a timeout, crash, garbled or illegal reply, or resign. */
+  genmove(state: GoState, spec: GoKatagoLevelSpec, timeoutMs: number) {
+    const deadline = Date.now() + timeoutMs;
+    return this.enqueue(async () => {
+      await this.ensureStarted(deadline);
+      const searchSeconds = Math.max(0.05, ((deadline - Date.now()) * SEARCH_TIME_SHARE) / 1000);
+      const setup = [
+        ...goKatagoSyncCommands(state),
+        ...goKatagoParamCommands(spec),
+        `kata-set-param maxTime ${searchSeconds.toFixed(2)}`,
+      ];
+      const responses = await this.send([...setup, goKatagoGenmoveCommand(state)], deadline);
+      const refused = responses.findIndex((response) => !response.ok);
+      if (refused >= 0 && refused < setup.length) {
+        // A position the kernel played and KataGo refuses: never guess past it.
+        throw new Error(`KataGo refused "${setup[refused]}": ${responses[refused]!.text}`);
+      }
+      const reply = responses[responses.length - 1]!;
+      if (!reply.ok) throw new Error(`KataGo genmove failed: ${reply.text}`);
+      const parsed = parseGoKatagoGenmove(state, reply.text);
+      if (parsed.kind === 'resign') throw new Error('KataGo resigned');
+      if (parsed.kind === 'invalid') throw new Error(`KataGo move rejected: ${parsed.reason}`);
+      return parsed.move;
+    });
+  }
+
+  /** SIGKILL the process, rejecting anything in flight. */
+  close(reason = 'closed'): void {
+    const transport = this.transport;
+    this.transport = null;
+    this.buffer = '';
+    const waiter = this.waiter;
+    this.waiter = null;
+    waiter?.reject(new Error(`KataGo ${this.net} ${reason}`));
+    transport?.kill();
+  }
+
+  private enqueue<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(op, op);
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
+
+  private async ensureStarted(deadline: number): Promise<void> {
+    if (this.transport) return;
+    this.spawns += 1;
+    let transport: GtpTransport | null = null;
+    transport = this.spawner(this.net, {
+      onData: (chunk) => {
+        if (this.transport === transport) this.onData(chunk);
+      },
+      onExit: (reason) => {
+        if (this.transport === transport) this.close(reason);
+      },
+    });
+    this.transport = transport;
+    const responses = await this.send(
+      ['boardsize 9', 'kata-set-rules chinese-ogs', 'kata-get-rules'],
+      Math.min(deadline, Date.now() + START_TIMEOUT_MS),
+    );
+    const failed = responses.find((response) => !response.ok);
+    const mismatch = failed ? `refused: ${failed.text}` : goKatagoRulesMismatch(responses[2]!.text);
+    if (mismatch) {
+      this.close('rules mismatch');
+      throw new Error(`KataGo ${this.net} rules differ from the kernel: ${mismatch}`);
+    }
+  }
+
+  private send(commands: readonly string[], deadline: number): Promise<GtpResponse[]> {
+    const transport = this.transport;
+    if (!transport) return Promise.reject(new Error(`KataGo ${this.net} is not running`));
+    const wait = deadline - Date.now();
+    if (wait <= 0) return Promise.reject(new Error(`KataGo ${this.net} deadline passed in queue`));
+    return new Promise<GtpResponse[]>((resolve, reject) => {
+      const timer = setTimeout(() => this.close(`timed out after ${wait} ms`), wait);
+      timer.unref();
+      const settle = () => {
+        clearTimeout(timer);
+        transport.setActive(false);
+      };
+      this.waiter = {
+        expected: commands.length,
+        responses: [],
+        resolve: (responses) => {
+          settle();
+          resolve(responses);
+        },
+        reject: (error) => {
+          settle();
+          reject(error);
+        },
+      };
+      transport.setActive(true);
+      transport.write(`${commands.join('\n')}\n`);
+    });
+  }
+
+  private onData(chunk: string): void {
+    this.buffer += chunk.replace(/\r/g, '');
+    for (;;) {
+      const end = this.buffer.indexOf('\n\n');
+      if (end < 0) return;
+      const block = this.buffer.slice(0, end).replace(/^\n+/, '');
+      this.buffer = this.buffer.slice(end + 2);
+      if (block === '') continue;
+      const waiter = this.waiter;
+      const status = block[0];
+      if (!waiter || (status !== '=' && status !== '?')) {
+        this.close(
+          waiter ? `garbled reply ${JSON.stringify(block.slice(0, 40))}` : 'spoke unasked',
+        );
+        return;
+      }
+      waiter.responses.push({ ok: status === '=', text: block.slice(1).trim() });
+      if (waiter.responses.length === waiter.expected) {
+        this.waiter = null;
+        waiter.resolve(waiter.responses);
+      }
+    }
+  }
+}
+
+// ---- Provider ----
+
+/** The three variables, each a path; null (nothing spawned) unless the binary
+ * and at least one net are set and exist. */
+export function resolveGoKatagoConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): GoKatagoConfig | null {
+  const binary = env.MISTBOARD_KATAGO_PATH?.trim();
+  const small = env.MISTBOARD_KATAGO_NET_SMALL?.trim();
+  const large = env.MISTBOARD_KATAGO_NET_LARGE?.trim();
+  if (!binary || (!small && !large)) return null;
+  const missing = [binary, small, large].filter((path) => path && !exists(path));
+  if (missing.length > 0) {
+    logger.warn({ kind: 'go_katago_missing_asset', paths: missing, at: Date.now() });
+    return null;
+  }
+  return {
+    binary,
+    nets: { ...(small ? { small } : {}), ...(large ? { large } : {}) },
+    configFile: resolveFsfVariantIniPath(KATAGO_GO_CONFIG_FILE),
+  };
+}
+
+export class GoKatagoProvider {
+  private readonly sessions = new Map<GoKatagoNet, GoKatagoSession>();
+
+  constructor(
+    private readonly nets: ReadonlySet<GoKatagoNet>,
+    private readonly spawner: GtpSpawner,
+  ) {}
+
+  static fromConfig(config: GoKatagoConfig): GoKatagoProvider {
+    const nets = new Set(Object.keys(config.nets) as GoKatagoNet[]);
+    return new GoKatagoProvider(nets, katagoProcessSpawner(config));
+  }
+
+  /** The level's spec when this provider plays it in `state`, else null. */
+  specFor(state: GoState, level: GoBotLevel): GoKatagoLevelSpec | null {
+    const spec = goKatagoLevelSpec(level);
+    if (!spec || !this.nets.has(spec.net) || !goKatagoEligible(state)) return null;
+    return spec;
+  }
+
+  async decide(
+    state: GoState,
+    spec: GoKatagoLevelSpec,
+    options: GoSearchOptions,
+  ): Promise<GoBotDecision> {
+    const started = Date.now();
+    const random = goKatagoRandomMove(state, spec, options.seed);
+    const move =
+      random ??
+      (await this.session(spec.net).genmove(
+        state,
+        spec,
+        options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS,
+      ));
+    return {
+      move,
+      resign: false,
+      info: {
+        reason: random ? 'random-move' : 'search',
+        playouts: random ? 0 : spec.params.maxVisits,
+        winRate: 0.5,
+        pv: [move],
+        elapsedMs: Date.now() - started,
+      },
+    };
+  }
+
+  session(net: GoKatagoNet): GoKatagoSession {
+    let session = this.sessions.get(net);
+    if (!session) {
+      session = new GoKatagoSession(net, this.spawner);
+      this.sessions.set(net, session);
+    }
+    return session;
+  }
+
+  close(): void {
+    for (const session of this.sessions.values()) session.close();
+  }
+}
+
+export type GoBotSearch = (state: GoState, options: GoSearchOptions) => Promise<GoBotDecision>;
+
+let defaultProvider: GoKatagoProvider | null | undefined;
+
+/** The process-wide provider, resolved once from the environment. */
+export function goKatagoProvider(): GoKatagoProvider | null {
+  if (defaultProvider === undefined) {
+    const config = resolveGoKatagoConfig();
+    defaultProvider = config ? GoKatagoProvider.fromConfig(config) : null;
+  }
+  return defaultProvider;
+}
+
+/**
+ * The bot's move: KataGo when it plays this level here, else the TypeScript
+ * search worker, exactly as before. A failed KataGo move gets the TypeScript
+ * move for that ply, never a resign.
+ */
+export async function searchGoBotMove(
+  state: GoState,
+  options: GoSearchOptions,
+  deps: { provider?: GoKatagoProvider | null; search?: GoBotSearch } = {},
+): Promise<GoBotDecision> {
+  const search = deps.search ?? ((s, o) => goBotSearchWorker.search(s, o));
+  const provider = deps.provider === undefined ? goKatagoProvider() : deps.provider;
+  const spec = provider?.specFor(state, options.level) ?? null;
+  if (!provider || !spec) return search(state, options);
+  try {
+    return await provider.decide(state, spec, options);
+  } catch (error) {
+    logger.warn({
+      kind: 'go_katago_fallback',
+      level: options.level,
+      ply: state.moves.length,
+      error: (error as Error).message,
+      at: Date.now(),
+    });
+    const decision = await search(state, options);
+    return { ...decision, resign: false };
+  }
+}

@@ -2,7 +2,8 @@
  * The bot seat at a Go table (#1231).
  *
  * The bot is chooseGoMove in @mistboard/game, run on a worker thread
- * (go-bot-search-worker.ts) so the event loop never waits on a search. This
+ * (go-bot-search-worker.ts) so the event loop never waits on a search; levels
+ * 4 to 8 ask KataGo instead where its env paths are set (go-katago-engine.ts). This
  * module owns when the bot acts and what it does in scoring: it accepts a
  * dead-stone set that counts no worse for it than its own estimate, and
  * resumes play otherwise, so marking a living bot group dead gets it played
@@ -24,7 +25,7 @@ import {
   proposeGoDeadStones,
   scoreGo,
 } from '@mistboard/game';
-import { goBotSearchWorker } from './go-bot-search-worker.js';
+import { searchGoBotMove } from './go-katago-engine.js';
 import { type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
 import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
@@ -94,7 +95,7 @@ async function decide(state: GoRoomState, seat: GoColor, level: GoBotLevel): Pro
     const move = goBotScoringMove(state, seat);
     return move ? { kind: 'move', move } : null;
   }
-  const decision = await goBotSearchWorker.search(state.go, {
+  const decision = await searchGoBotMove(state.go, {
     level,
     seed: searchSeed(state),
     timeMs: BOT_SEARCH_CAP_MS,

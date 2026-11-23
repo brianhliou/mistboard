@@ -15,7 +15,7 @@ import {
   goBotSeed,
   goRoomSeed,
 } from '@mistboard/game';
-import { goBotSearchWorker } from './go-bot-search-worker.js';
+import { searchGoBotMove } from './go-katago-engine.js';
 import { type GoEvent, goBotLevelForEngineId, goTenant } from './go-tenant.js';
 import type { VariantEveAdapter } from './variant-eve.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
@@ -63,7 +63,7 @@ export const goEveAdapter: VariantEveAdapter<GoColor, GoRoomMove, GoRoomState, t
       const level = goBotLevelForEngineId(engineId);
       if (level === null) return { best: null };
       const { state } = replayTenantEvents(goTenant, context.events as readonly GoEvent[]);
-      const decision = await goBotSearchWorker.search(state.go, {
+      const decision = await searchGoBotMove(state.go, {
         level,
         seed: goBotSeed(goRoomSeed(state.id), state.go.moves.length),
         timeMs: opts.movetimeMs,
