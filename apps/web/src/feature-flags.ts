@@ -50,9 +50,9 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
-// Go 9x9 against the bot (#1231), unlaunched: off by default, including in
-// dev. It only shows the variant in the local play menu; the server's
-// MISTBOARD_GO_ENABLED is the gate that admits a room.
+// Go 9x9 against the bot (#1231), an admin playtest: off by default, including
+// in dev. Set, it offers Go to every visitor of a dev pair; unset, only an
+// admin is offered it (go-access.ts). The server's goAdmits is the gate.
 export function goEnabled(): boolean {
   return import.meta.env.VITE_GO_ENABLED === 'true';
 }

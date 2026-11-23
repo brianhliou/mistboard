@@ -49,6 +49,7 @@ import {
   showcaseRendererKindForSpec,
   specIdForShowcaseVariant,
 } from './showcase-dispatch.js';
+import { setResolvedAdmin } from './signed-in-state.js';
 import { buildStudyVariantSelect, STUDY_VARIANTS } from './study-catalog.js';
 import {
   gameSpecIdFromRulesSlug,
@@ -575,6 +576,57 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
     expect(EMBED_ANALYSIS_VARIANTS[GOMOKU_SPEC_ID]).toBeNull();
     expect(embedRendererKindForVariant(GOMOKU_SPEC_ID)).toBe('gomoku');
     expect(variantMiniIdForGameSpec(GOMOKU_SPEC_ID)).toBe('gomoku');
+  });
+});
+
+// Go 9x9 (#1231) is an admin playtest: the menu, setup dialog and deep link
+// offer it to an admin only (or to everyone on a dev pair with VITE_GO_ENABLED),
+// and every public surface leaves it off. Planted: the admin row proves the
+// entry exists, so the empty rows for a guest and a player are not vacuous.
+describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    setResolvedAdmin(undefined);
+  });
+
+  const goEntries = () =>
+    enabledLandingVariantGameSpecs('pve', 'en').filter((entry) => entry.gameSpecId === GO_SPEC_ID);
+
+  it.each([
+    ['signed out', undefined, false],
+    ['a player', false, false],
+    ['an admin', true, true],
+  ] as const)('offers Go to %s: %s', (_who, admin, offered) => {
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    // Signed out resolves to no admin hint (the test has no stored hint).
+    setResolvedAdmin(admin ?? false);
+    const landing = webVariantTenantForSpecId(GO_SPEC_ID)?.landing;
+    expect(landing?.offerInMenu()).toBe(offered);
+    expect(landing?.acceptsDeepLink()).toBe(offered);
+    expect(goEntries()).toHaveLength(offered ? 1 : 0);
+  });
+
+  it('the dev flag offers Go to a player', () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    setResolvedAdmin(false);
+    expect(webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.offerInMenu()).toBe(true);
+  });
+
+  it('names the bot once, as the server does, and leaves every public surface off', () => {
+    const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
+    expect(options.map((option) => option.name)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Go Bot Level ${level}`),
+    );
+    expect(new Set(options.map((option) => option.familyName))).toEqual(new Set(['Go Bot']));
+    expect(isPublicGameSpec(GO_SPEC_ID)).toBe(false);
+    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
+    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
+    expect(LANDING_BOT_GAME_SPEC_IDS).not.toContain(GO_SPEC_ID);
+    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
+    expect(EDITOR_VARIANT_IDS).not.toContain(GO_SPEC_ID);
+    expect(STUDY_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
+    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain(GO_SPEC_ID);
+    expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBeNull();
   });
 });
 

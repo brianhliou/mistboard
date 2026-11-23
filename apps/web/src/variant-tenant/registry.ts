@@ -50,7 +50,6 @@ import {
   duckXiangqiEnabled,
   ffqBanqiEnabled,
   fortressXiangqiEnabled,
-  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jqeEnabled,
@@ -61,6 +60,7 @@ import {
   xiangqiMahjongEnabled,
 } from '../feature-flags.js';
 import { ffqBanqiEngineOptions, ffqBanqiOffered } from '../ffq-banqi-access.js';
+import { goOffered } from '../go-access.js';
 import { gomokuOffered } from '../gomoku-access.js';
 import type { I18nKey } from '../i18n/catalog.js';
 import { JIEQI_FIRST_GAME_ENGINE_ID, XIANGQI_FIRST_GAME_ENGINE_ID } from '../landing-bot-policy.js';
@@ -476,12 +476,13 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Go 9x9 against the bot (#1231), unlaunched. Casual, bot only, no review
-    // page: like Mahjong, a finished game is read in its room. The server's
-    // MISTBOARD_GO_ENABLED admits the room; VITE_GO_ENABLED only lists it.
+    // Go 9x9 against the bot (#1231), an admin playtest. Casual, bot only, no
+    // review page: like Mahjong, a finished game is read in its room. Offered
+    // to admins (go-access.ts), or to everyone on a dev pair with
+    // VITE_GO_ENABLED; the server makes the same call on the real account.
     gameSpecId: GO_SPEC_ID,
     roomIdPrefix: 'go_',
-    enabled: goEnabled,
+    enabled: goOffered,
     liveRoomServerGated: true,
     pageTitleKey: 'variant.go.name',
     loadLiveRoomClient: () =>
@@ -508,8 +509,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         kind: 'container',
       })),
       defaultEngineId: 'go-bot-level-1',
-      offerInMenu: goEnabled,
-      acceptsDeepLink: goEnabled,
+      offerInMenu: goOffered,
+      acceptsDeepLink: goOffered,
     },
   },
   {
