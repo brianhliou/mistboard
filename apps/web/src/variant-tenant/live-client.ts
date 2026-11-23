@@ -888,12 +888,15 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     if (moveList.listClass) refs.moveList.classList.add(moveList.listClass);
     replay.renderShell(refs, renderAll);
     // Recordings may offer a standalone analysis handoff owned by their caller.
+    const reviewUrl = tenant.reviewUrl(state.room);
     setReplayAnalysisHref(
       refs.actionSection,
       view?.status.type === 'finished'
         ? recording
           ? (recording.analysisHref?.(replay.activePly() ?? replay.latestPly()) ?? null)
-          : `${tenant.reviewUrl(state.room)}?ply=${replay.activePly() ?? replay.latestPly()}`
+          : reviewUrl
+            ? `${reviewUrl}?ply=${replay.activePly() ?? replay.latestPly()}`
+            : null
         : null,
       recording?.analysisHref ? t('review.analyseFromHere') : undefined,
     );

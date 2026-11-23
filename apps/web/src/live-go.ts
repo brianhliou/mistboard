@@ -305,8 +305,9 @@ const tenant: WebVariantTenant<GoColor> = {
   // Admission is the server's (go-access.ts); a refused visitor gets the
   // generic room-not-active line, the same as an unknown room.
   enabled: () => true,
-  // No review page yet: the finished game stays readable in its room.
-  reviewUrl: (roomId) => `/room/${encodeURIComponent(roomId)}`,
+  // No review page yet: the finished game stays readable in its room, and the
+  // room offers no Review game link (it only led back to the same room).
+  reviewUrl: () => null,
   reasonPhrase: (reason) => {
     switch (reason) {
       case 'score':

@@ -215,4 +215,31 @@ describe('Go live room', () => {
     expect(document.body.textContent).toContain('Black wins by 73.5 points');
     expect(document.querySelector('[data-go-pass]')).toBeNull();
   });
+
+  // Go has no review page and no game between people: the finished room offers
+  // the rematch and a new bot game, and nothing that leads back to this room or
+  // to a two-player one.
+  it('ends a bot game with Rematch and New game only', async () => {
+    let { state, log } = play([E5, 'pass', 'pass']);
+    for (const seat of ['black', 'white'] as const) {
+      const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
+      if (!move) throw new Error('accept refused');
+      state = applyGoRoomMove(state, move);
+      log = [...log, { move, color: seat }];
+    }
+    await mount(state, log, 'black');
+    const actions = document.querySelector<HTMLElement>('.postgame-actions');
+    expect(actions).not.toBeNull();
+    const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
+    expect(labels).toHaveLength(2);
+    expect(labels[1]).toBe('New game');
+    expect(labels).not.toContain('Review game');
+    expect(labels).not.toContain('Challenge a friend');
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toContain('/?play=computer&variant=go');
+    expect(hrefs.filter((href) => href?.includes(ROOM))).toEqual([]);
+    expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
+  });
 });

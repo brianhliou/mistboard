@@ -333,9 +333,14 @@ function parseLandingGameSpecId(value: string): LandingGameSpecId {
 // door, and the soft-link branch in the dialog exists to seat it.
 /** Whether a play deep link can name this spec, i.e. whether the dialog will
  *  actually open ON it rather than falling through to the player's stored
- *  preference. The post-game invite gates on this so the two cannot disagree. */
-export function landingPlayDeepLinkAccepts(variant: string): boolean {
-  return deepLinkInitialVariant(variant, 'pvp') !== undefined;
+ *  preference. The post-game invite gates on this so the two cannot disagree.
+ *  `mode` is the dialog mode the link opens in: a bot-only variant (Go 9x9)
+ *  accepts a Computer link and refuses a friend or lobby one. */
+export function landingPlayDeepLinkAccepts(
+  variant: string,
+  mode: LandingPlayMode = 'pvp',
+): boolean {
+  return deepLinkInitialVariant(variant, mode) !== undefined;
 }
 
 // `tc=corr&days=<n>` on a play deep link reopens setup on Correspondence at that

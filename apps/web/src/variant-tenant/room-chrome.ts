@@ -133,7 +133,9 @@ export type WebVariantTenant<C extends string> = {
   ratedPregameTimeoutForfeits?: true;
   oppositeColor(color: C): C;
   enabled(): boolean;
-  reviewUrl(roomId: string): string;
+  // Null for a variant with no review page yet (Go 9x9): the finished room then
+  // offers no Review game link and no Analyse handoff.
+  reviewUrl(roomId: string): string | null;
   // The wire's termination reason as an in-sentence phrase key. Total by
   // construction: a tenant's default branch returns 'result.gameRules'.
   reasonPhrase(reason: string): TenantReasonKey;
