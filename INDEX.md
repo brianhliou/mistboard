@@ -88,6 +88,9 @@ Edit task → find file → open only that file.
 |------|------|
 | `board-svg.ts` | Server- and build-safe, outline-free SVG board renderer (for OG images + article triptychs) |
 | `grid-board.ts` | Descriptor-driven, outline-free SVG core for cell boards, shared geometry, clipping, and interaction layers |
+| `intersection-board.ts` / `.test.ts` | Lattice geometry shared by stone-on-intersection boards (Gomoku 15x15, Go 9/13/19): point positions with A1 bottom left, grid lines, star points, pointer to point |
+| `go-board.ts` / `.test.ts` | Go SVG board for 9, 13 and 19 (#1231, not registered): grid, star points, coordinates without I, stones, last-move ring, ghost stone, forbidden-point cross, scoring dead stones and territory squares, accessible point names, theme-token CSS |
+| `go-input.ts` / `.test.ts` | Pure Go input: pointer to point, tap state machine (direct or place-then-confirm), ko/superko/suicide refusal reasons, whole-group dead marking, confirm default from point spacing |
 | `composition.ts` | Triptych + grid compositions |
 | `layouts.ts` | Layout primitives for composed renders |
 | `pieces.ts` | Piece SVG sprite refs |
@@ -608,7 +611,7 @@ Run with `MISTBOARD_ALLOW_IN_MEMORY_PERSISTENCE=true npm run test:integration --
 
 | File | Owns |
 |------|------|
-| `gomoku-board.ts` (+ `.css`) | Responsive 15x15 SVG intersection board, stone placements, keyboard hit targets, last-move and terminal winning-line marks |
+| `gomoku-board.ts` (+ `.css`) | Responsive 15x15 SVG intersection board (lattice geometry, grid lines and star points from board-render `intersection-board.ts`), stone placements, keyboard hit targets, last-move and terminal winning-line marks |
 | `live-gomoku.ts` | Hidden casual Gomoku room client: human placements, server bot replies, fixed Black/White orientation and public-event replay; live play never loads the browser Rapfi engine |
 | `live-gomoku.test.ts` | Human placement guards, terminal marks, dealt replay/reconnect and server-owned PvE at every level without browser workers or bot-seat submissions |
 | `main.ts` | Entry point — URL routing to page modules via dynamic import; mounts theme + nav + restart banner + analytics |

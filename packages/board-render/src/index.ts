@@ -12,6 +12,39 @@ export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';
 export type {
+  GoBoardOptions,
+  GoBoardView,
+  GoForbiddenReason,
+  GoPointInfo,
+} from './go-board.js';
+export {
+  GO_BOARD_CSS,
+  GO_CELL,
+  goBoardGeometry,
+  goForbiddenMessage,
+  goPointLabel,
+  goPointSpacingPx,
+  renderGoBoardSvg,
+} from './go-board.js';
+export type {
+  GoInputContext,
+  GoInputEffect,
+  GoInputEvent,
+  GoInputMode,
+  GoInputState,
+  GoInputStep,
+} from './go-input.js';
+export {
+  classifyGoRepetition,
+  createGoInputState,
+  GO_CONFIRM_SPACING_PX,
+  goConfirmDefault,
+  goGroupAt,
+  goInputStep,
+  goPointFromClient,
+  toggleGoDeadGroup,
+} from './go-input.js';
+export type {
   GridArrowRef,
   GridBoardDescriptor,
   GridBoardLayers,
@@ -22,6 +55,14 @@ export type {
   GridTargetRef,
 } from './grid-board.js';
 export { createGridGeometry, GRID_INTERACTION_COLORS, renderGridBoardSvg } from './grid-board.js';
+export type { IntersectionGeometry } from './intersection-board.js';
+export {
+  clientToViewBox,
+  createIntersectionGeometry,
+  intersectionGridLineSvg,
+  intersectionPointAt,
+  intersectionStarPoints,
+} from './intersection-board.js';
 export type { CompositionLayout } from './layouts.js';
 export { boardsInLayout, layoutPlacements } from './layouts.js';
 export { PIECE_SVGS } from './pieces.js';
