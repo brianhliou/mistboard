@@ -57,6 +57,26 @@ export function isGoEngineClientId(id: string | undefined): boolean {
   return goBotLevelForEngineId(id) !== null;
 }
 
+/**
+ * The game ply of the `logPly`-th move-played event: the stones and passes up
+ * to and including it. Scoring actions (toggle-dead, accept, resume) are logged
+ * as move-played events but are not plies; the runtime counts them, and a
+ * resumed scoring then numbered every later stone past the board's own ply
+ * count, which the move list drops (an empty row where the moves should be).
+ */
+export function goPly(logPly: number, events: readonly GoEvent[] | undefined): number {
+  if (!events) return logPly;
+  let seen = 0;
+  let ply = 0;
+  for (const event of events) {
+    if (event.type !== 'move-played') continue;
+    seen += 1;
+    if (event.move.type === 'place' || event.move.type === 'pass') ply += 1;
+    if (seen === logPly) return ply;
+  }
+  return ply;
+}
+
 const TERMINATIONS: Record<string, GameTermination> = {
   score: 'points',
   timeout: 'timeout',
@@ -103,8 +123,8 @@ export const goTenant: VariantTenant<
     abort: (state, reason) => ({ ...state, status: { type: 'aborted', reason } }),
   },
   visibility: {
-    clientEventFor: (event, _seat, ply) =>
-      event.type === 'move-played' ? { ...event, ply } : event,
+    clientEventFor: (event, _seat, ply, visibleEvents) =>
+      event.type === 'move-played' ? { ...event, ply: goPly(ply, visibleEvents) } : event,
     viewForClient: (state, client) =>
       getGoPlayerView(
         state,

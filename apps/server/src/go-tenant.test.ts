@@ -9,7 +9,7 @@ import {
   type GoRoomState,
 } from '@mistboard/game';
 import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
-import { goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
+import { type GoEvent, goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
 import { goBotFallbackMove, goBotScoringMove } from './server-go-bots.js';
 
 const at = (x: number, y: number) => y * 9 + x;
@@ -97,6 +97,50 @@ test('the bot accepts its own count and resumes when its live stones are marked 
   // Marking the opponent's stone dead favours the bot, so it agrees.
   const generous = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(2, 2), by: 'black' });
   assert.deepEqual(goBotScoringMove(generous, 'white'), { type: 'accept', by: 'white' });
+});
+
+// Scoring actions (accept, toggle-dead, resume) are logged as move-played
+// events but are not plies. Counting them pushed the stones and passes after a
+// resumed scoring past the board's ply count, so the move list dropped them
+// and showed an empty row in their place.
+test('wire plies count stones and passes only, so a resumed scoring keeps the move list whole', () => {
+  const moves: [GoRoomMove, GoColor][] = [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'accept' }, 'white'],
+    [{ type: 'resume' }, 'black'],
+    place(4, 4, 'black'),
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'pass' }, 'black'],
+  ];
+  let state = createGoRoomState('go_plies');
+  const events: GoEvent[] = [];
+  for (const [move, seat] of moves) {
+    const canonical = canonicalGoRoomMove(state, move, seat);
+    assert.ok(canonical, `refused ${JSON.stringify(move)} for ${seat}`);
+    state = applyGoRoomMove(state, canonical);
+    events.push({
+      type: 'move-played',
+      at: events.length,
+      roomId: 'go_plies',
+      color: seat,
+      move: canonical,
+    });
+  }
+  // The runtime hands each event its count of move-played events so far
+  // (tenantPlyAtEventIndex), on the live and the snapshot path alike.
+  const wire = events.map((event, index) =>
+    goTenant.visibility.clientEventFor(event, 'black', index + 1, events),
+  );
+  const plies = wire.flatMap((event) =>
+    event?.type === 'move-played' && (event.move.type === 'place' || event.move.type === 'pass')
+      ? [event.ply]
+      : [],
+  );
+  assert.equal(state.go.moves.length, 7);
+  assert.deepEqual(plies, [1, 2, 3, 4, 5, 6, 7]);
 });
 
 test('the synchronous fallback plays a legal move for the seat to move only', () => {
