@@ -14,13 +14,22 @@
   border-radius: var(--board-corner-radius);
 }
 
+/* The centre column is a row by default; stack the controls under the board
+   (the Xiangqi Mahjong hands-under pattern). */
+.live-route--go .live-review__cluster .review-shell__center {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+}
+
 .go-controls {
   display: flex;
   flex-direction: column;
   gap: 8px;
   box-sizing: border-box;
+  width: var(--uni-board-width, 100%);
   max-width: 100%;
-  margin-top: 10px;
 }
 
 .go-controls[hidden] {
