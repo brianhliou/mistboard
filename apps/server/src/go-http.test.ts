@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { guardGoHttpRead } from './go-http.js';
+import { GO_RULES_PAGE_META, guardGoHttpRead } from './go-http.js';
 import { handleApiRequest } from './http-api.js';
 import { close, getPool, init } from './persistence-db.js';
 import type { HttpApiContext } from './routes/lib.js';
@@ -225,4 +225,39 @@ test('Go HTTP reads: other rooms pass untouched, with no account read', async (t
     assert.equal(headers.size, 0, path);
   }
   assert.equal(sessionReads, 0);
+});
+
+const GO_RULES_WORDS = ['How to play Go', 'Go (9x9)', 'mistboard-go-rules'];
+
+for (const role of [null, 'player'] as const) {
+  test(`Go rules page: a ${role ?? 'signed-out visitor'} gets the plain not-found shell`, async (t) => {
+    const { handler, gameReads } = await fixture(t, role);
+    for (const path of ['/rules/go', '/zh-hans/rules/go', '/zh-hant/rules/go']) {
+      const result = await invoke(handler, path, role !== null);
+      assert.equal(result.status, 404, path);
+      assert.match(result.body, /Page not found/, path);
+      for (const word of GO_RULES_WORDS) assert.ok(!result.body.includes(word), `${path}: ${word}`);
+      assert.equal(result.headers['cache-control'], 'no-store', path);
+      assert.equal(result.headers['x-robots-tag'], 'noindex', path);
+    }
+    assert.deepEqual(gameReads, []);
+  });
+}
+
+test('Go rules page: an admin gets the marked shell in English only, uncached and noindex', async (t) => {
+  const { handler } = await fixture(t, 'admin');
+  const page = await invoke(handler, '/rules/go', true);
+  assert.equal(page.status, 200);
+  assert.ok(
+    page.body.includes(GO_RULES_PAGE_META),
+    'the client mounts the page only under the marker',
+  );
+  assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/);
+  assert.equal(page.headers['cache-control'], 'no-store');
+  assert.equal(page.headers['x-robots-tag'], 'noindex');
+  for (const path of ['/zh-hans/rules/go', '/zh-hant/rules/go']) {
+    const localized = await invoke(handler, path, true);
+    assert.equal(localized.status, 404, path);
+    assert.ok(!localized.body.includes(GO_RULES_PAGE_META), path);
+  }
 });

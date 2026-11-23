@@ -1,9 +1,12 @@
+import { promises as fs } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { resolve } from 'node:path';
 import { GO_SPEC_ID, gameSpecForId } from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
 import { ffqBanqiHttpTarget } from './ffq-banqi-http.js';
 import { GO_ROOM_ID_PREFIX, goAdmits } from './go-access.js';
 import { type HttpApiContext, writeJson } from './routes/lib.js';
+import { serveNotFoundShell, setRobotsMeta } from './server-static-pages.js';
 
 type ReadContext = Pick<HttpApiContext, 'rooms'>;
 
@@ -43,4 +46,38 @@ export async function guardGoHttpRead(
   if (card && gameSpecForId(GO_SPEC_ID).publicSurface === 'hidden') return refuse();
   if (!goAdmits(await currentAccountUser(request))) return refuse();
   return false;
+}
+
+/** The marker an admitted /rules/go response carries; the client mounts the
+ *  Go rules page only under it (apps/web/src/go-rules-route.ts). */
+export const GO_RULES_PAGE_META = '<meta name="mistboard-go-rules" content="admitted">';
+
+/**
+ * /rules/go, the admin-only Go rules page (#1231). It is outside the article
+ * registry (no ARTICLE_META entry, no prerender, sitemap or index link), and
+ * this route keeps it that way for a request: an admitted account gets the
+ * app shell with the marker above, uncached and noindex; everyone else,
+ * and every locale prefix (the page is English only), gets the site's
+ * not-found shell with nothing about Go in it.
+ */
+export async function serveGoRulesPage(params: {
+  request: IncomingMessage;
+  response: ServerResponse;
+  staticDir: string;
+  langPrefix: string | undefined;
+}): Promise<void> {
+  const { request, response, staticDir } = params;
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('x-robots-tag', 'noindex');
+  if (params.langPrefix || !goAdmits(await currentAccountUser(request))) {
+    await serveNotFoundShell({ response, staticDir });
+    return;
+  }
+  let html = await fs.readFile(resolve(staticDir, 'index.html'), 'utf-8');
+  html = setRobotsMeta(html, 'noindex, nofollow').replace(
+    '</head>',
+    `${GO_RULES_PAGE_META}</head>`,
+  );
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(html);
 }

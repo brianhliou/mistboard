@@ -136,6 +136,9 @@ export type WebVariantTenant<C extends string> = {
   // Null for a variant with no review page yet (Go 9x9): the finished room then
   // offers no Review game link and no Analyse handoff.
   reviewUrl(roomId: string): string | null;
+  // The meta card's rules link for a variant whose rules page is not a listed
+  // one (Go 9x9's admin-only page). Unset: the listed /rules page, if any.
+  rulesHref?(): string | null;
   // The wire's termination reason as an in-sentence phrase key. Total by
   // construction: a tenant's default branch returns 'result.gameRules'.
   reasonPhrase(reason: string): TenantReasonKey;
@@ -745,7 +748,7 @@ export function createTenantRoomChrome<C extends string>(
           : t('live.modeCasual'),
       ],
       variantName: detail ? `${variantName()} · ${detail}` : variantName(),
-      variantHref: localizedRulesHref(ctx.gameSpecId),
+      variantHref: tenant.rulesHref ? tenant.rulesHref() : localizedRulesHref(ctx.gameSpecId),
       variantHrefNewTab: true,
       subline,
       players: tenant.colors.map((color, index) => {

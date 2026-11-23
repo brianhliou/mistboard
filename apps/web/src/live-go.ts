@@ -34,7 +34,9 @@ import {
   isGoRoomMove,
   parseGoPoint,
 } from '@mistboard/game';
+import { goOffered } from './go-access.js';
 import './go-live.css';
+import { GO_RULES_HREF } from './go-rules-route.js';
 import { t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import type { LiveRefs } from './live-state.js';
@@ -354,6 +356,9 @@ const tenant: WebVariantTenant<GoColor> = {
   // No review page yet: the finished game stays readable in its room, and the
   // room offers no Review game link (it only led back to the same room).
   reviewUrl: () => null,
+  // The admin-only rules page (go-rules-route.ts); the room is server-gated,
+  // so a viewer here is admitted, and the hint keeps the link off otherwise.
+  rulesHref: () => (goOffered() ? GO_RULES_HREF : null),
   reasonPhrase: (reason) => {
     switch (reason) {
       case 'score':

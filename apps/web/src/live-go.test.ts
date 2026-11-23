@@ -325,3 +325,23 @@ describe('Go live room', () => {
     expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
   });
 });
+
+describe('Go live room: rules link', () => {
+  const rulesLink = () =>
+    document.querySelector<HTMLAnchorElement>('a.game-meta-card__variant-link');
+
+  it('links the variant name to the admin-only rules page when Go is offered', async () => {
+    const { state, log } = play([]);
+    await mount(state, log, 'black');
+    expect(rulesLink()?.getAttribute('href')).toBe('/rules/go');
+  });
+
+  it('leaves the variant name unlinked for a viewer Go is not offered to', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    const { state, log } = play([]);
+    await mount(state, log, 'black');
+    expect(document.querySelector('.game-meta-card__variant')).not.toBeNull();
+    expect(rulesLink()).toBeNull();
+    expect(document.querySelector('a[href="/rules/go"]')).toBeNull();
+  });
+});

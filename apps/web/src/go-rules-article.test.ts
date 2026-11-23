@@ -1,0 +1,190 @@
+import { classifyGoRepetition } from '@mistboard/board-render';
+import { checkGoMove, playGoMove, resumeGoPlay } from '@mistboard/game';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Article } from './articles/types.js';
+import { findArticle } from './articles-data.js';
+import { GO_RULES_ARTICLE } from './go-rules-article.js';
+import {
+  GO_CAPTURE_AFTER_SVG,
+  GO_CAPTURE_BEFORE_SVG,
+  GO_KO_SVG,
+  GO_RULES_CAPTURE_BEFORE,
+  GO_RULES_KO_BEFORE,
+  GO_RULES_SCORED,
+  GO_RULES_TWO_EYES,
+  GO_SCORED_SVG,
+  GO_TWO_EYES_SVG,
+  goRulesKoAfterCapture,
+  goRulesPlay,
+  goRulesPoint,
+  goRulesPosition,
+  goRulesScore,
+} from './go-rules-diagrams.js';
+import { goRulesArticleForRoute } from './go-rules-route.js';
+
+const place = (name: string) => ({ type: 'place' as const, point: goRulesPoint(name) });
+
+function articleText(article: Article): string {
+  const parts: string[] = [article.title];
+  const blocks = [
+    ...(article.intro ?? []),
+    ...article.sections.flatMap((s) => [s.heading, ...(s.blocks ?? [])]),
+  ];
+  for (const block of blocks) {
+    if (typeof block === 'string') parts.push(block);
+    else if (block.kind === 'paragraph') parts.push(block.text);
+    else if (block.kind === 'raw-svg' && block.caption) parts.push(block.caption);
+  }
+  return parts.join('\n');
+}
+
+const prose = articleText(GO_RULES_ARTICLE);
+
+describe('Go rules diagrams are legal and show what the text says', () => {
+  it('parses every position', () => {
+    for (const text of [
+      GO_RULES_CAPTURE_BEFORE,
+      GO_RULES_KO_BEFORE,
+      GO_RULES_TWO_EYES,
+      GO_RULES_SCORED,
+    ])
+      expect(() => goRulesPosition(text)).not.toThrow();
+  });
+
+  it('capture: Black E4 takes the two white stones on E5 and E6', () => {
+    const played = playGoMove(goRulesPosition(GO_RULES_CAPTURE_BEFORE), place('E4'));
+    if (!played.ok) throw new Error(played.reason);
+    expect([...played.captured].sort((a, b) => a - b)).toEqual(
+      [goRulesPoint('E5'), goRulesPoint('E6')].sort((a, b) => a - b),
+    );
+    expect(played.state.board[goRulesPoint('E5')]).toBeNull();
+    expect(played.state.board[goRulesPoint('E6')]).toBeNull();
+  });
+
+  it('ko: White E5 takes F5, Black may not retake at once, and may after an exchange elsewhere', () => {
+    const after = goRulesKoAfterCapture();
+    expect(after.board[goRulesPoint('F5')]).toBeNull();
+    expect(checkGoMove(after, place('F5'))).toMatchObject({ ok: false, reason: 'superko' });
+    expect(classifyGoRepetition(after, goRulesPoint('F5'))).toBe('ko');
+    const exchanged = goRulesPlay(goRulesPlay(after, 'A9'), 'J1');
+    expect(checkGoMove(exchanged, place('F5'))).toMatchObject({ ok: true });
+  });
+
+  it('two eyes: White may play on neither eye, both are suicide', () => {
+    const state = goRulesPosition(GO_RULES_TWO_EYES);
+    expect(state.turn).toBe('white');
+    expect(checkGoMove(state, place('A1'))).toMatchObject({ ok: false, reason: 'suicide' });
+    expect(checkGoMove(state, place('C1'))).toMatchObject({ ok: false, reason: 'suicide' });
+  });
+
+  it('scored: with B3 dead, Black 41 and White 40, White wins by 6.5 on 7.5 komi', () => {
+    const score = goRulesScore();
+    expect(score).toMatchObject({
+      black: 41,
+      white: 40,
+      neutral: 0,
+      komi: 7.5,
+      winner: 'white',
+      margin: 6.5,
+    });
+    expect(prose).toContain('Black has 41 points and White 40');
+    expect(prose).toContain('White has 47.5 against Black’s 41, so White wins by 6.5 points');
+  });
+
+  it('passes: two in a row count, a stone between them does not, and resume hands the move to the first passer', () => {
+    const start = goRulesPosition('9/9/9/9/9/9/9/9/9 b 0 0,0 7.5');
+    const pass = { type: 'pass' as const };
+    const once = playGoMove(start, pass);
+    if (!once.ok) throw new Error(once.reason);
+    const broken = playGoMove(once.state, place('E5'));
+    if (!broken.ok) throw new Error(broken.reason);
+    expect(broken.state.phase).toBe('play');
+    expect(broken.state.consecutivePasses).toBe(0);
+    const twice = playGoMove(once.state, pass);
+    if (!twice.ok) throw new Error(twice.reason);
+    expect(twice.state.phase).toBe('scoring');
+    const resumed = resumeGoPlay(twice.state);
+    if (!resumed.ok) throw new Error(resumed.reason);
+    expect(resumed.state.turn).toBe('black');
+  });
+
+  it('renders each figure with a title and its board', () => {
+    for (const svg of [
+      GO_CAPTURE_BEFORE_SVG,
+      GO_CAPTURE_AFTER_SVG,
+      GO_KO_SVG,
+      GO_TWO_EYES_SVG,
+      GO_SCORED_SVG,
+    ]) {
+      const html = svg();
+      expect(html).toMatch(/^<svg [^>]*class="go-board go-board--9"[^>]*><title>Go board: /);
+    }
+  });
+});
+
+describe('Go rules page copy', () => {
+  it('is 600 to 900 words', () => {
+    const words = prose.split(/\s+/).filter(Boolean).length;
+    expect(words).toBeGreaterThanOrEqual(600);
+    expect(words).toBeLessThanOrEqual(900);
+  });
+
+  it('keeps the copy rules: no em dash, no squares, no CJK', () => {
+    expect(prose).not.toContain('—');
+    expect(prose).not.toMatch(/square/i);
+    expect(prose).not.toMatch(/[぀-ヿ㐀-鿿가-힯]/);
+  });
+
+  it('ends on the play closing', () => {
+    const last = GO_RULES_ARTICLE.sections.at(-1);
+    expect(last?.blocks?.at(-1)).toMatchObject({ kind: 'cta' });
+  });
+});
+
+describe('Go rules page stays out of the article registry', () => {
+  it('is not a listed article', () => {
+    expect(findArticle('go')).toBeUndefined();
+    expect(GO_RULES_ARTICLE.noindex).toBe(true);
+    expect(GO_RULES_ARTICLE.showInIndex).toBe(false);
+  });
+
+  it('mounts only for /rules/go in English, offered and admitted', async () => {
+    const open = { offered: () => true, admitted: () => true };
+    expect(await goRulesArticleForRoute('go', null, '/rules/go', open)).toBe(GO_RULES_ARTICLE);
+    expect(await goRulesArticleForRoute('go', 'zh-hans', '/zh-hans/rules/go', open)).toBeNull();
+    expect(await goRulesArticleForRoute('go', null, '/learn/go', open)).toBeNull();
+    expect(await goRulesArticleForRoute('xiangqi', null, '/rules/xiangqi', open)).toBeNull();
+    expect(
+      await goRulesArticleForRoute('go', null, '/rules/go', {
+        offered: () => false,
+        admitted: () => true,
+      }),
+    ).toBeNull();
+    // A forged admin hint on the server's not-found shell still gets nothing.
+    expect(
+      await goRulesArticleForRoute('go', null, '/rules/go', {
+        offered: () => true,
+        admitted: () => false,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('Go rules page render', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllEnvs();
+  });
+
+  it('renders the title and a play button for a viewer Go is offered to', async () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    const { buildArticlePageFrom } = await import('./articles.js');
+    const page = buildArticlePageFrom(GO_RULES_ARTICLE);
+    document.body.append(page);
+    expect(page.querySelector('h1')?.textContent).toBe('How to play Go (9x9)');
+    expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
+    const play = page.querySelector<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]');
+    expect(play?.textContent).toBe('Play Go against the computer');
+    expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
+  });
+});

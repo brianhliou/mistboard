@@ -97,6 +97,7 @@ import {
   type FortressXiangqiReplayController,
   mountFortressXiangqiReplay,
 } from './fortress-xiangqi-replay.js';
+import { goOffered } from './go-access.js';
 import {
   type HordeXiangqiReplayController,
   mountHordeXiangqiReplay,
@@ -1097,6 +1098,15 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   const locale = articleLocale(articleLang);
   if (!base) return buildArticleNotFound(locale);
   if (!isArticleVisibleInThisEnv(base)) return buildArticleNotFound(locale);
+  return buildArticlePageFrom(base, articleLang);
+}
+
+/** The page for an article already in hand. buildArticlePage looks one up in
+ *  the registry; a page kept out of the registry (the admin-only Go rules,
+ *  go-rules-article.ts) is built from its own module after its caller has
+ *  checked who may see it. */
+export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
+  const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
 
   const main = document.createElement('main');
@@ -1361,7 +1371,9 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
     }
   }
 
-  if (article.kind === 'rules') {
+  // The variant rail lists the registered rules pages; an unregistered page
+  // is not among them, so it gets none.
+  if (article.kind === 'rules' && findArticle(base.slug)) {
     const variantNav = buildVariantSidebar(base.slug, articleLang);
     if (variantNav) main.append(variantNav);
   }
@@ -2975,7 +2987,10 @@ function playCtaOpenToViewer(href: string): boolean {
     id === null ||
     variantPublicSurfaceEnabled(id) ||
     variantPlaytestSurfaceEnabled(id) ||
-    hasLikelyVariantGrant(id)
+    hasLikelyVariantGrant(id) ||
+    // Go 9x9 is admin-only (#1231), not a grant: its rules page is served only
+    // to admitted viewers, and the setup offers Go on the same hint.
+    (id === 'go' && goOffered())
   );
 }
 

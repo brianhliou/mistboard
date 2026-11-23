@@ -4,7 +4,7 @@ import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
-import { guardGoHttpRead } from './go-http.js';
+import { guardGoHttpRead, serveGoRulesPage } from './go-http.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
@@ -669,6 +669,20 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (rulesArticleRouteMatch) {
       const langPrefix = rulesArticleRouteMatch[1];
       const slug = decodeURIComponent(rulesArticleRouteMatch[2]!);
+      if (slug === 'go') {
+        void serveGoRulesPage({
+          request,
+          response,
+          staticDir: options.staticDir,
+          langPrefix,
+        }).catch(() => {
+          if (!response.headersSent) {
+            response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+          }
+          response.end('Not found');
+        });
+        return;
+      }
       if (articleIsRetired(slug)) {
         void serveGoneShell({ response, staticDir: options.staticDir }).catch(() => {
           request.url = '/';

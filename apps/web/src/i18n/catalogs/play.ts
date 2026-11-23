@@ -168,6 +168,7 @@ export const EN_PLAY = {
   'live.goScoreLine': 'Black {black}, White {white} (komi {komi})',
   'live.goAccept': 'Accept count',
   'live.goResume': 'Resume play',
+  'setup.goRulesLink': 'How to play Go',
   'live.goWaiting': 'You accepted the count. Waiting for your opponent.',
   'result.goPoints': 'points',
   'result.goWinsByPoints': '{color} wins by {margin} points',
