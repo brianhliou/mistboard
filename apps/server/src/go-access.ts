@@ -3,7 +3,7 @@
 // the runtime flag off (prod), and MISTBOARD_GO_ENABLED opens Go to everyone
 // on a dev pair. Every other account and every guest is refused the same way
 // as a disabled variant. Listings never show Go while its spec is hidden
-// (isGoGame, persistence-counted-games.ts notFFQBanqiGame, watch-channels.ts).
+// (isGoGame, persistence-counted-games.ts notHiddenPlaytestGame, watch-channels.ts).
 import { GO_SPEC_ID } from '@mistboard/game';
 import { goEnabled } from './feature-flags.js';
 import type { UserAccount } from './persistence.js';

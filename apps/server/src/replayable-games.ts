@@ -22,7 +22,7 @@ import {
   variantTenantForRoomId,
 } from './variant-tenant/registry.js';
 import { isKnownReplayableGame, isKnownUnreplayableGame } from './variant-tenant/replay-guard.js';
-import { isUnlistedFFQBanqiGame } from './watch-channels.js';
+import { isUnlistedPlaytestGame } from './watch-channels.js';
 
 export type { GameUnavailableReason };
 
@@ -51,7 +51,7 @@ export async function filterReplayableGames<T extends { roomId: string; variant?
   deps: ReplayableGameDeps = liveDeps,
 ): Promise<T[]> {
   // Drop playtests before registration lookup or canonical event loading.
-  const discoverable = rows.filter((row) => deps.includeFFQ || !isUnlistedFFQBanqiGame(row));
+  const discoverable = rows.filter((row) => deps.includeFFQ || !isUnlistedPlaytestGame(row));
   const failed = await unreplayableRoomIds(discoverable, deps);
   return discoverable.filter((row) => !failed.has(row.roomId));
 }
@@ -69,7 +69,7 @@ export async function markUnavailableGames<T extends { roomId: string; variant: 
   deps: ReplayableGameDeps = liveDeps,
   includeFFQ = false,
 ): Promise<Array<T & { unavailable?: GameUnavailableReason }>> {
-  rows = rows.filter((row) => includeFFQ || !isUnlistedFFQBanqiGame(row));
+  rows = rows.filter((row) => includeFFQ || !isUnlistedPlaytestGame(row));
   const gamePageUrl = deps.gamePageUrl ?? liveDeps.gamePageUrl!;
   const unsupported = new Set(
     rows.filter((row) => gamePageUrl(row.roomId, row.variant) === null).map((row) => row.roomId),

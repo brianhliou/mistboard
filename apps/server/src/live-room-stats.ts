@@ -12,7 +12,7 @@ import { isStaleLiveRoom } from './current-games.js';
 import { isGameInPlay } from './deploy-gate.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { registeredVariantTenants } from './variant-tenant/registry.js';
-import { isUnlistedFFQBanqiGame, listedOnSurface } from './watch-channels.js';
+import { isUnlistedPlaytestGame, listedOnSurface } from './watch-channels.js';
 
 export interface LiveRoomStats {
   // Games genuinely in play, per the shared isGameInPlay predicate — NOT the
@@ -79,7 +79,7 @@ export function collectLiveRoomStats(
     playingBySpec[specId] = (playingBySpec[specId] ?? 0) + 1;
   };
   for (const [roomId, room] of ctx.rooms.entries()) {
-    const discoverable = !isUnlistedFFQBanqiGame({
+    const discoverable = !isUnlistedPlaytestGame({
       roomId,
       gameSpecId: room.gameSpecId,
       timeControl: room.timeControl,
@@ -109,7 +109,7 @@ export function collectLiveRoomStats(
   for (const tenant of registeredVariantTenants()) {
     const linkable = tenant.enabled() && listedOnSurface(tenant.gameSpecId);
     for (const [roomId, room] of tenant.rooms.entries()) {
-      const discoverable = !isUnlistedFFQBanqiGame({
+      const discoverable = !isUnlistedPlaytestGame({
         roomId,
         gameSpecId: tenant.gameSpecId,
         timeControl: room.projection?.timeControl,

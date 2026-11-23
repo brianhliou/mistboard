@@ -53,7 +53,7 @@ import {
   type VariantTenantRegistration,
   variantTenantForRoomId,
 } from './variant-tenant/registry.js';
-import { isUnlistedFFQBanqiGame, listedOnSurface, listWatchChannels } from './watch-channels.js';
+import { isUnlistedPlaytestGame, listedOnSurface, listWatchChannels } from './watch-channels.js';
 import {
   hasLiveWatchPayloadBuilder,
   lastMoveAt,
@@ -294,7 +294,7 @@ function gameFromTenantRoom(
   const projection = room.projection;
   if (projection?.state.status.type !== 'playing') return null;
   if (
-    isUnlistedFFQBanqiGame({
+    isUnlistedPlaytestGame({
       roomId: room.id,
       gameSpecId: registration.gameSpecId,
       timeControl: projection.timeControl,

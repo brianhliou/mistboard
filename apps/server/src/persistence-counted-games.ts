@@ -184,7 +184,7 @@ export function offPublicGameSpecIds(
 // on the same clause, so every listing that hides one hides both. Once public,
 // live and correspondence games follow each listing's existing visibility
 // clauses.
-export function notFFQBanqiGame(gamesAlias = 'games'): string {
+export function notHiddenPlaytestGame(gamesAlias = 'games'): string {
   const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID].filter((id) => !isPublicGameSpec(id));
   return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
 }
@@ -217,7 +217,7 @@ export function publicVariant(
   offPublicIds: readonly string[] = offPublicGameSpecIds(),
 ): string {
   return `${notRetiredVariant(gamesAlias, [...DELETED_GAME_SPEC_IDS, ...offPublicIds])}
-    AND ${notFFQBanqiGame(gamesAlias)}`;
+    AND ${notHiddenPlaytestGame(gamesAlias)}`;
 }
 
 // A counted game in a variant that is still live and public: the filter
