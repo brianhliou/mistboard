@@ -1,0 +1,44 @@
+/* Go 9x9 live room (live-go.ts, #1231). The board is square like Gomoku's; the
+   pass, accept and resume controls sit under it, outside room-chrome's game
+   controls (which it rebuilds every render). */
+.live-route--go {
+  --uni-board-aspect: 1;
+  --uni-board-max: 760px;
+}
+
+.go-live-board {
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--board-corner-radius);
+}
+
+.go-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 10px;
+}
+
+.go-controls[hidden] {
+  display: none;
+}
+
+.go-controls__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.go-controls__hint,
+.go-controls__score {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.go-controls__score {
+  font-weight: 600;
+}

@@ -23,6 +23,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   isRetiredGameSpec,
@@ -46,6 +47,7 @@ import {
   duckXiangqiEnabled,
   ffqBanqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jqeEnabled,
@@ -468,6 +470,43 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // as Three Kingdoms banqi, for a friend room or the browser bot.
       offerInMenu: gomokuEnabled,
       acceptsDeepLink: gomokuOffered,
+    },
+  },
+  {
+    // Go 9x9 against the bot (#1231), unlaunched. Casual, bot only, no review
+    // page: like Mahjong, a finished game is read in its room. The server's
+    // MISTBOARD_GO_ENABLED admits the room; VITE_GO_ENABLED only lists it.
+    gameSpecId: GO_SPEC_ID,
+    roomIdPrefix: 'go_',
+    enabled: goEnabled,
+    liveRoomServerGated: true,
+    pageTitleKey: 'variant.go.name',
+    loadLiveRoomClient: () =>
+      import('../live-go.js').then(({ bootstrapGoLiveRoom }) => bootstrapGoLiveRoom),
+    landing: {
+      capabilities: {
+        firstColor: 'black',
+        firstGlyph: '●',
+        firstLabel: 'Black',
+        glyphClass: 'stone',
+        secondColor: 'white',
+        secondGlyph: '○',
+        secondLabel: 'White',
+        supportsRated: false,
+        supportsTimeControl: true,
+      },
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      modes: ['pve'],
+      // The bot runs on the server (a worker thread beside the room).
+      engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
+        id: `go-bot-level-${level}`,
+        name: `Go bot Level ${level}`,
+        familyName: 'Go bot',
+        kind: 'container',
+      })),
+      defaultEngineId: 'go-bot-level-1',
+      offerInMenu: goEnabled,
+      acceptsDeepLink: goEnabled,
     },
   },
   {

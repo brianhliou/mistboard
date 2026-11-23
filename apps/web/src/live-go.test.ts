@@ -1,0 +1,218 @@
+import {
+  applyGoRoomMove,
+  canonicalGoRoomMove,
+  createGoRoomState,
+  type GoColor,
+  type GoRoomMove,
+  type GoRoomState,
+  getGoPlayerView,
+} from '@mistboard/game';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  TenantSocketClientOptions,
+  TenantSocketFrame,
+} from './variant-tenant/socket-client.js';
+
+const socket = vi.hoisted(() => ({
+  options: null as TenantSocketClientOptions | null,
+  sent: [] as unknown[],
+}));
+vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./variant-tenant/socket-client.js')>();
+  return {
+    ...actual,
+    createTenantSocketClient: (options: TenantSocketClientOptions) => {
+      socket.options = options;
+      return {
+        connect: () => {},
+        close: () => {},
+        reconnectNow: () => {},
+        startPing: () => {},
+        send: (payload: unknown) => {
+          socket.sent.push(payload);
+          return true;
+        },
+        connection: () => 'connected',
+        noticeTier: () => 'none',
+        closeReason: () => '',
+        clientId: () => 'test-client',
+        latencyMs: () => null,
+        reconnectAttempt: () => 0,
+      };
+    },
+  };
+});
+
+const ROOM = 'go_webtest';
+// Point index: y * 9 + x, A1 = 0.
+const E5 = 40;
+const E6 = 49;
+const B1 = 1;
+const A2 = 9;
+
+type Logged = { move: GoRoomMove; color: GoColor };
+
+function play(points: readonly (number | 'pass')[]): { state: GoRoomState; log: Logged[] } {
+  let state = createGoRoomState(ROOM);
+  const log: Logged[] = [];
+  for (const point of points) {
+    const seat = state.go.turn;
+    const move = canonicalGoRoomMove(
+      state,
+      point === 'pass' ? { type: 'pass' } : { type: 'place', point },
+      seat,
+    );
+    if (!move) throw new Error(`refused ${point}`);
+    state = applyGoRoomMove(state, move);
+    log.push({ move, color: seat });
+  }
+  return { state, log };
+}
+
+async function mount(state: GoRoomState, log: readonly Logged[], seat: GoColor) {
+  document.body.innerHTML = '<div id="app"></div>';
+  window.history.replaceState(null, '', `/room/${ROOM}`);
+  socket.sent = [];
+  socket.options = null;
+  vi.resetModules();
+  const { bootstrapGoLiveRoom } = await import('./live-go.js');
+  bootstrapGoLiveRoom();
+  const options = socket.options as TenantSocketClientOptions | null;
+  if (!options) throw new Error('no socket');
+  options.applyHello({
+    type: 'hello',
+    seat,
+    seats: { black: 'black-player', white: 'white-player' },
+    state: getGoPlayerView(state, seat),
+    events: [
+      { type: 'room-created', roomId: ROOM, gameSpecId: 'go', at: 0 },
+      ...log.map((entry, index) => ({
+        type: 'move-played',
+        color: entry.color,
+        move: entry.move,
+        at: index + 1,
+        ply: index + 1,
+      })),
+    ],
+    timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+    roomMode: 'pve',
+    pveEngineId: 'go-bot-level-3',
+  } as TenantSocketFrame);
+  options.render();
+  return options;
+}
+
+function phone(narrow: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((media: string) => ({
+      media,
+      matches: media === '(max-width: 600px)' && narrow,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => true,
+    })),
+  );
+}
+
+const tap = (point: number) =>
+  document
+    .querySelector<SVGElement>(`[data-go-point="${point}"]`)
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+const press = (selector: string) => document.querySelector<HTMLButtonElement>(selector)?.click();
+const moves = () => socket.sent.filter((value) => (value as { type?: string }).type === 'move');
+const notice = () => document.querySelector<HTMLElement>('[data-go-forbidden-notice]');
+
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+    clear: () => stored.clear(),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 404 })),
+  );
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
+  phone(false);
+});
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('Go live room', () => {
+  it('places a stone with one tap on a wide screen, and passes', async () => {
+    const { state, log } = play([]);
+    await mount(state, log, 'black');
+    tap(E5);
+    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
+    press('[data-go-pass]');
+    expect(moves().at(-1)).toEqual({ type: 'move', action: 'pass' });
+  });
+
+  it('places then confirms at phone width', async () => {
+    phone(true);
+    const { state, log } = play([]);
+    await mount(state, log, 'black');
+    tap(E5);
+    expect(moves()).toEqual([]);
+    expect(document.querySelector('[data-go-confirm]')).not.toBeNull();
+    press('[data-go-confirm]');
+    expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
+  });
+
+  it('names a suicide point in a bubble on the board and sends nothing', async () => {
+    // White on B1 and A2 leaves black's A1 with no liberties.
+    const { state, log } = play([E5, B1, E6, A2]);
+    await mount(state, log, 'black');
+    tap(0);
+    expect(moves()).toEqual([]);
+    const bubble = notice();
+    expect(bubble?.textContent).toBe('That stone would have no liberties.');
+    expect(bubble?.getAttribute('aria-live')).toBe('polite');
+    expect(bubble?.closest('.board-stage')).not.toBeNull();
+    expect(bubble?.closest('[data-board]')).toBeNull();
+  });
+
+  it('shows the server refusal as a bubble with its reason', async () => {
+    const { state, log } = play([E5]);
+    const options = await mount(state, log, 'white');
+    options.onServerMessage?.({ type: 'go-forbidden', point: 'D5', reason: 'ko' });
+    expect(notice()?.dataset.goForbiddenNotice).toBe('ko');
+    expect(notice()?.textContent).toContain('Ko');
+  });
+
+  it('marks a group dead and accepts the count after two passes', async () => {
+    const { state, log } = play([E5, B1, 'pass', 'pass']);
+    expect(state.go.phase).toBe('scoring');
+    await mount(state, log, 'black');
+    expect(document.querySelector('[data-go-score]')?.textContent).toMatch(/^Black /);
+    tap(B1);
+    expect(moves().at(-1)).toEqual({ type: 'move', action: 'toggle-dead', to: 'B1' });
+    press('[data-go-accept]');
+    expect(moves().at(-1)).toEqual({ type: 'move', action: 'accept' });
+    press('[data-go-resume]');
+    expect(moves().at(-1)).toEqual({ type: 'move', action: 'resume' });
+  });
+
+  it('says who won on points once both accept', async () => {
+    let { state, log } = play([E5, 'pass', 'pass']);
+    for (const seat of ['black', 'white'] as const) {
+      const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
+      if (!move) throw new Error('accept refused');
+      state = applyGoRoomMove(state, move);
+      log = [...log, { move, color: seat }];
+    }
+    expect(state.status.type).toBe('finished');
+    await mount(state, log, 'black');
+    expect(document.body.textContent).toContain('Black wins by 73.5 points');
+    expect(document.querySelector('[data-go-pass]')).toBeNull();
+  });
+});

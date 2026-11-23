@@ -8,6 +8,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   isAdminOnlyStudySpecId,
   isPublicGameSpec,
@@ -272,12 +273,14 @@ describe('variant correspondence conformance', () => {
 // take only the spec and look the marker up in variants.ts; these pin that.
 describe('variant marker conformance', () => {
   // HK mahjong is behind a flag and never shown as a variant: no marker, no icon.
-  // FFQ also stays without a public rating row in its admin test.
+  // FFQ also stays without a public rating row in its admin test. Go 9x9
+  // (#1231) is an unlaunched bot playtest; its marker art is a launch item.
   const markedTenants = webVariantTenants().filter(
     (tenant) =>
       tenant.gameSpecId !== MAHJONG_SPEC_ID &&
       tenant.gameSpecId !== FFQ_BANQI_SPEC_ID &&
-      tenant.gameSpecId !== GOMOKU_SPEC_ID,
+      tenant.gameSpecId !== GOMOKU_SPEC_ID &&
+      tenant.gameSpecId !== GO_SPEC_ID,
   );
 
   it('marks Xiangqi Mahjong with its own tile marker', () => {
@@ -420,7 +423,14 @@ describe('rules link conformance', () => {
   it('every live variant links to a rules page that exists and points back', () => {
     const rulesSlugs = new Set(articles.filter((a) => a.kind === 'rules').map((a) => a.slug));
     for (const spec of GAME_SPECS) {
-      if (isRetiredGameSpec(spec.id) || spec.id === 'chess' || spec.id === GOMOKU_SPEC_ID) continue;
+      // Go 9x9 (#1231) is an unlaunched bot playtest; its rules page is a launch item.
+      if (
+        isRetiredGameSpec(spec.id) ||
+        spec.id === 'chess' ||
+        spec.id === GOMOKU_SPEC_ID ||
+        spec.id === GO_SPEC_ID
+      )
+        continue;
       const slug = rulesSlugForGameSpec(spec.id);
       expect(rulesSlugs.has(slug), `${spec.id}: no /rules/${slug}`).toBe(true);
       expect(gameSpecIdFromRulesSlug(slug), slug).toBe(spec.id);
