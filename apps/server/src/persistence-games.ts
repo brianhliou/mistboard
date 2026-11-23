@@ -1,4 +1,10 @@
-import { type Color, TIME_CONTROLS, type TimeClass, type XiangqiColor } from '@mistboard/game';
+import {
+  type ChineseCheckersSide,
+  type Color,
+  TIME_CONTROLS,
+  type TimeClass,
+  type XiangqiColor,
+} from '@mistboard/game';
 import type { MahjongSeat } from '@mistboard/mahjong';
 import { emitAchievementTrigger } from './achievement-triggers.js';
 import { engineVersionDisplayName } from './engine-registry.js';
@@ -56,20 +62,22 @@ const MIN_TV_PVP_PLY_COUNT = 30;
 // doubling up on.
 const CURATED_MIN_PLY = 20;
 
-// Kept in lockstep with games_result_check (140). A value outside the
-// constraint fails the whole recordGameEnd transaction, participants included.
-// The four wind values are mahjong's: a hand has one winner, or nobody.
+// Kept in lockstep with games_result_check (140, widened by 210). A value outside
+// the constraint fails the whole recordGameEnd transaction, participants included.
+// The four wind values are mahjong's: a hand has one winner, or nobody. Blue is
+// Chinese checkers' second seat.
 export type GameResult =
   | 'white-wins'
   | 'black-wins'
   | 'red-wins'
+  | 'blue-wins'
   | 'east-wins'
   | 'south-wins'
   | 'west-wins'
   | 'north-wins'
   | 'draw';
-// Kept in lockstep with game_participants_color_check (140).
-export type GameParticipantColor = Color | XiangqiColor | MahjongSeat;
+// Kept in lockstep with game_participants_color_check (140, widened by 210).
+export type GameParticipantColor = Color | XiangqiColor | MahjongSeat | ChineseCheckersSide;
 export type GameParticipantSubjectType =
   | 'guest'
   | 'user'

@@ -1,6 +1,12 @@
 import type { VariantId } from './types.js';
 
-export type GameFamilyId = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku';
+export type GameFamilyId =
+  | 'chess'
+  | 'xiangqi'
+  | 'jungle'
+  | 'mahjong'
+  | 'gomoku'
+  | 'chinese-checkers';
 export type BoardGeometryId =
   | 'chess-8x8'
   | 'xiangqi-9x10'
@@ -10,6 +16,8 @@ export type BoardGeometryId =
   | 'jungle-flip-4x4'
   | 'three-kingdoms-banqi-9x5'
   | 'gomoku-15x15'
+  // Two-player Chinese checkers: the 121-hole six-pointed star.
+  | 'chinese-checkers-star-121'
   | 'xiangqi-7x8'
   // Mahjong has no board. This dimension names the material instead: the 144
   // tiles, being the 136 core plus eight flowers. Forcing a geometry here would
@@ -20,6 +28,9 @@ export type BoardGeometryId =
 export type MovementRulesId =
   // Freestyle: place a stone on an empty intersection; stones never move.
   | 'gomoku-freestyle'
+  // Chinese checkers: one step to an adjacent hole, or a chain of hops over
+  // single pieces of either colour.
+  | 'chinese-checkers-hops'
   // Draw, discard, and claim out of turn. Nothing moves on a board.
   | 'mahjong-hk'
   | 'xiangqi-mahjong'
@@ -55,6 +66,9 @@ export type MovementRulesId =
 export type ObjectiveRulesId =
   // Five or more consecutive stones in any of the four line directions.
   | 'five-in-a-row'
+  // Chinese checkers: fill the opposite corner (filled-target rule: every
+  // target hole occupied, at least one by the mover).
+  | 'filled-target'
   | 'king-capture'
   | 'general-capture'
   | 'checkmate'
@@ -83,6 +97,8 @@ export type VisibilityRulesId = 'dark' | 'open' | 'hidden-identity' | 'concealed
 export type SetupRulesId =
   | 'empty'
   | 'standard'
+  // Chinese checkers: fifteen pieces each in opposite corners.
+  | 'chinese-checkers-15'
   | 'double-fischer-random'
   | 'jieqi-deal'
   | 'banqi-deal'
@@ -152,7 +168,10 @@ export type RatingPoolBaseId =
   // Migration 147 added it to the user_ratings CHECK.
   | 'atomic_xiangqi'
   // Migration 158 added it to the user_ratings CHECK.
-  | 'crazyhouse_xiangqi';
+  | 'crazyhouse_xiangqi'
+  // Reserved metadata only (#1232): casual bot play, excluded from RatingVariant
+  // and RATED_POOL_BASES, so ratingPoolForSpec answers null.
+  | 'chinese_checkers';
 
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
@@ -196,6 +215,11 @@ export type GameSpecId =
   | 'mahjong'
   // Xiangqi mahjong (象棋麻將), the 32-tile two-player Taiwan game.
   | 'xiangqi-mahjong'
+  // Two-player Chinese checkers against the bot (#1232). Unlaunched:
+  // publicSurface 'hidden', reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED
+  // (server) and VITE_CHINESE_CHECKERS_ENABLED (web). Casual PvE only. Rules
+  // engine: packages/game/src/variants-chinese-checkers.ts.
+  | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
   // never playable here: no tenant on either side, the request gate answers
@@ -244,6 +268,7 @@ export const ATOMIC_XIANGQI_SPEC_ID = 'atomic-xiangqi' satisfies GameSpecId;
 export const CRAZYHOUSE_XIANGQI_SPEC_ID = 'crazyhouse-xiangqi' satisfies GameSpecId;
 export const CHESS_SPEC_ID = 'chess' satisfies GameSpecId;
 export const GOMOKU_SPEC_ID = 'gomoku' satisfies GameSpecId;
+export const CHINESE_CHECKERS_SPEC_ID = 'chinese-checkers' satisfies GameSpecId;
 
 // Specs that may be played by correspondence (days-per-move), in display order. The
 // SINGLE source of truth shared by the server's fail-closed allowlist
@@ -797,6 +822,24 @@ export const GAME_SPECS: readonly GameSpec[] = [
     publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
+  },
+  {
+    // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
+    // flags admit play. Casual bot games only: no `rated`, no shelf slot, no
+    // correspondence, study or playtest list.
+    id: CHINESE_CHECKERS_SPEC_ID,
+    publicName: 'Chinese Checkers',
+    family: 'chinese-checkers',
+    board: 'chinese-checkers-star-121',
+    movement: 'chinese-checkers-hops',
+    objective: 'filled-target',
+    visibility: 'open',
+    setup: 'chinese-checkers-15',
+    reserves: 'none',
+    dropPolicy: 'none',
+    ratingPoolBase: 'chinese_checkers',
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
   },
 ] as const;
 

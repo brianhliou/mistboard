@@ -1,6 +1,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
@@ -162,7 +163,9 @@ export type LandingGameSpecId =
   | typeof MAHJONG_SPEC_ID
   | typeof XIANGQI_MAHJONG_SPEC_ID
   | typeof FFQ_BANQI_SPEC_ID
-  | typeof THREE_KINGDOMS_BANQI_SPEC_ID;
+  | typeof THREE_KINGDOMS_BANQI_SPEC_ID
+  // Unlaunched (#1232): reached only by its flag-gated ?play=computer deep link.
+  | typeof CHINESE_CHECKERS_SPEC_ID;
 type LandingTimePresetId = TimeControlId;
 type LandingTimePreset = {
   id: LandingTimePresetId;
@@ -4253,8 +4256,11 @@ export function roomCreationGameSpecId(
   | typeof DUCK_XIANGQI_SPEC_ID
   | typeof ATOMIC_XIANGQI_SPEC_ID
   | typeof CRAZYHOUSE_XIANGQI_SPEC_ID
+  | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
+  // Unlaunched bot-only game (#1232); the server refuses it unless flagged on.
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_SPEC_ID) return XIANGQI_SPEC_ID;

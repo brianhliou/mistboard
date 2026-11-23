@@ -120,6 +120,9 @@ export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniI
   'three-kingdoms-banqi': 'three-kingdoms-banqi',
   // Study-only (game-specs.ts): never playable, so never a variant marker.
   chess: null,
+  // Unlaunched bot-only game (#1232): no variant surface shows it yet; its
+  // marker art is made before launch.
+  'chinese-checkers': null,
 };
 
 // Public variants lead in the shared CANONICAL_VARIANT_ORDER (packages/game);

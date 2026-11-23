@@ -139,6 +139,13 @@ export function gomokuEnabled(): boolean {
   return process.env.MISTBOARD_GOMOKU_ENABLED === 'true';
 }
 
+// Chinese checkers (#1232) runtime switch, off by default. Unlaunched: the
+// spec is publicSurface 'hidden', so this only opens casual games against the
+// bot for local play. Never set in prod until the launch release.
+export function chineseCheckersEnabled(): boolean {
+  return process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED === 'true';
+}
+
 // Correspondence (days-per-move) dark chess on the variant-tenant stack.
 // Server-side opt-in: gates room creation; existing dchx_ rooms keep routing
 // if the flag flips off. Correspondence is account-gated and invite-link

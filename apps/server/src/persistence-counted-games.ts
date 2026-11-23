@@ -386,6 +386,7 @@ export const SEAT_WIN_RESULT = {
   south: 'south-wins',
   west: 'west-wins',
   north: 'north-wins',
+  blue: 'blue-wins',
 } as const satisfies Record<GameParticipantColor, GameResult>;
 
 // A seat the server's engine played: a first-party bot ('bot', as

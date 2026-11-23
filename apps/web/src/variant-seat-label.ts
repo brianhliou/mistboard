@@ -58,6 +58,8 @@ export const SEAT_NAMING: Readonly<Record<GameSpecId, SeatNaming>> = {
   'ffq-banqi': 'seat-word',
   mahjong: 'seat-word',
   'xiangqi-mahjong': 'player',
+  // Red and Blue are the sides the player plays as (#1232, unlaunched).
+  'chinese-checkers': 'seat-word',
   'three-kingdoms-banqi': 'seat-word',
   'dark-chess': 'seat-word',
   'dark-xiangqi': 'seat-word',

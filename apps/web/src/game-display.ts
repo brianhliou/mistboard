@@ -391,6 +391,8 @@ export const VARIANT_NAME_KEYS: Readonly<Record<GameSpecId, I18nKey | null>> = {
   'atomic-xiangqi': 'variant.atomicXiangqi.name',
   // Study-only, but it sits beside xiangqi studies on /study, so it is named.
   chess: 'variant.chess.name',
+  // Unlaunched (#1232): falls back to the spec's English publicName.
+  'chinese-checkers': null,
 };
 
 // Localized variant name for a spec id, or null when the catalog has no name

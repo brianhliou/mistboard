@@ -4,6 +4,7 @@
 // that nothing can rate.
 
 import { banqiEveAdapter } from './banqi-eve-adapter.js';
+import { chineseCheckersEveAdapter } from './chinese-checkers-eve-adapter.js';
 import { crazyhouseXiangqiEveAdapter } from './crazyhouse-xiangqi-eve-adapter.js';
 import { duckXiangqiEveAdapter } from './duck-xiangqi-eve-adapter.js';
 import { ffqBanqiEveAdapter } from './ffq-banqi-eve-adapter.js';
@@ -30,6 +31,7 @@ const VARIANT_EVE_ADAPTERS: readonly AnyVariantEveAdapter[] = [
   // Data-only (#488): no random floor, so they play scheduled games but are
   // never ladder-rated.
   jungleEveAdapter,
+  chineseCheckersEveAdapter,
 ];
 
 const BY_VARIANT: ReadonlyMap<string, AnyVariantEveAdapter> = new Map(
