@@ -196,6 +196,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     routeId: '/gomoku/game/*',
     path: '/gomoku/game/crawler',
   },
+  {
+    routeId: '/chinese-checkers/game/*',
+    path: '/chinese-checkers/game/crawler',
+  },
 ];
 
 export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
