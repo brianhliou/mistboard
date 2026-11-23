@@ -1,6 +1,6 @@
 // Server-side replies for the Chinese checkers bot (#1232). The search runs in
-// a worker thread (chinese-checkers-bot-worker.ts); its own level caps bound
-// it (levels 2-7 by node count, level 8 by one second of wall time).
+// a worker thread (chinese-checkers-bot-worker.ts); each level's node budget
+// bounds it (level 8, the largest, about 0.7 s a move), with a 2 s backstop.
 import {
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,

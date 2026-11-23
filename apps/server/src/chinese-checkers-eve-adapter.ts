@@ -1,8 +1,9 @@
 // EvE adapter for two-player Chinese checkers (#1232): data-only. It plays the
 // live bot (the same worker search and per-ply seed) so scheduled games can be
-// collected, but it has no random floor, so no job carries a rating policy and
-// nothing publishes a ladder. The usual anchor (L4 at random+400) cannot be met
-// as the levels stand: L1 already scores about 0.96 against a random mover.
+// collected, but no job carries a rating policy and nothing publishes a ladder.
+// The usual anchor (L4 at random+400) does not fit: L1 beats a random mover in
+// every game. The level ladder (scripts/chinese-checkers-level-ladder.ts) anchors
+// L1 on a greedy one-move-ahead player instead.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -23,7 +24,8 @@ import { type ChineseCheckersEvent, chineseCheckersTenant } from './chinese-chec
 import type { VariantEveAdapter } from './variant-eve.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
 
-/** Levels 1-7 stop on node budgets well under this; level 8 searches for one second. */
+/** Nominal per-move time for EvE jobs. Every level stops on its own node budget;
+ * level 8, the largest, takes about 0.7 s a move on a fast Mac. */
 const EVE_MOVETIME_MS = 1000;
 
 export function createChineseCheckersEveAdapter(

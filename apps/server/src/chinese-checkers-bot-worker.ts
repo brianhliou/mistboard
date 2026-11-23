@@ -1,5 +1,5 @@
 /** One shared search thread for the Chinese checkers bot (#1232), so a level 8
- *  search (one second of wall time) never blocks the event loop. The board is
+ *  search (about 0.7 s a move, up to its 2 s backstop) never blocks the event loop. The board is
  *  perfect information; the plain kernel state crosses the boundary. */
 import { Worker } from 'node:worker_threads';
 import type { ChineseCheckersMove, ChineseCheckersState } from '@mistboard/game';

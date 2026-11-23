@@ -1,22 +1,33 @@
-/** Chinese checkers bot ladder evidence (#1232): each level against the one
- * below and against a uniform random legal mover, seeded, sides alternating per
- * game, on the room's rules (CHINESE_CHECKERS_DEFAULT_RULES). Prints wins,
- * losses, draws, the score with its Wilson 95% interval and the Elo gap that
- * score implies. Measures only; it changes no level.
+/** Chinese checkers bot ladder evidence (#1232): levels against each other and
+ * against two baselines, seeded, sides alternating per game, on the room's
+ * rules (CHINESE_CHECKERS_DEFAULT_RULES). Prints wins, losses, draws, the score
+ * with its Wilson 95% interval, the Elo gap that score implies, and each side's
+ * median and slowest single move. Measures only; it changes no level.
  *
- * Level 8 plays on a one-second clock live; here it gets its node budget
- * instead, so a run repeats exactly. Levels 1 to 7 play as they do live.
+ * Every level plays on its own node budget (passed as maxNodes), so a run
+ * repeats exactly; live play spends the same budget, with a wall-clock backstop
+ * this script turns off.
+ *
+ * Sides: 1-8 a level; `g` the greedy anchor (one move ahead on the bot's own
+ * evaluation, no noise, one move in ten random); `r` a uniform random legal mover;
+ * `x:<nodes>:<depth>:<noise>:<share>` a trial setting for tuning runs.
  *
  * Usage: node --import tsx scripts/chinese-checkers-level-ladder.ts
- *   [--matchups 2-1,3-2,1-r,2-r] [--games 20] [--seed 1232] [--out run.jsonl]
- * `r` is the random mover. With --out each finished matchup is appended as
- * one JSON line, so a long run can be read while it goes.
+ *   [--matchups 2-1,3-2,1-g] [--games 20] [--seed 1232] [--shard 0/4]
+ *   [--out run.jsonl]
+ *   node --import tsx scripts/chinese-checkers-level-ladder.ts --merge a.jsonl b.jsonl
+ * --shard i/n plays only the games whose index is i modulo n, so one matchup
+ * can be split over processes; --merge reads the --out lines of the shards and
+ * prints each matchup once, combined. With --out each finished matchup is
+ * appended as one JSON line (with every move time), so a long run can be read
+ * while it goes.
  */
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   CHINESE_CHECKERS_BOT_LEVELS,
   type ChineseCheckersBotLevel,
+  type ChineseCheckersBotLevelConfig,
   type ChineseCheckersBotPlayer,
   chooseChineseCheckersMove,
   playChineseCheckersBotGame,
@@ -28,11 +39,42 @@ import {
   createChineseCheckersGame,
 } from '../packages/game/src/variants-chinese-checkers.js';
 
-export type LadderSide = ChineseCheckersBotLevel | 'random';
+export type LadderSide =
+  | ChineseCheckersBotLevel
+  | 'random'
+  | 'greedy'
+  | { readonly trial: ChineseCheckersBotLevelConfig };
 export type LadderMatchup = { readonly a: LadderSide; readonly b: LadderSide };
+
+/** The bottom anchor: one move ahead on the bot's evaluation with no noise,
+ * and one move in ten a random non-retreating move (pure greedy repeats itself
+ * into threefold-repetition draws). */
+export const GREEDY_ANCHOR: ChineseCheckersBotLevelConfig = Object.freeze({
+  nodes: 100_000,
+  maxDepth: 1,
+  noise: 0,
+  randomShare: 0.1,
+});
 
 function parseSide(token: string): LadderSide {
   if (token === 'r') return 'random';
+  if (token === 'g') return 'greedy';
+  if (token.startsWith('x:')) {
+    const parts = token.slice(2).split(':').map(Number);
+    const [nodes, maxDepth, noise, randomShare] = parts;
+    if (
+      parts.length !== 4 ||
+      parts.some((n) => !Number.isFinite(n)) ||
+      nodes! < 1 ||
+      maxDepth! < 1 ||
+      randomShare! < 0 ||
+      randomShare! > 1
+    )
+      throw new Error(`Trial side is x:<nodes>:<depth>:<noise>:<share>: ${token}`);
+    return {
+      trial: { nodes: nodes!, maxDepth: maxDepth!, noise: noise!, randomShare: randomShare! },
+    };
+  }
   const level = Number(token);
   if (!Number.isInteger(level) || level < 1 || level > 8) throw new Error(`Unknown side: ${token}`);
   return level as ChineseCheckersBotLevel;
@@ -48,6 +90,20 @@ export function parseMatchups(text: string): LadderMatchup[] {
       if (!a || !b || extra !== undefined) throw new Error(`Matchup is "A-B": ${pair}`);
       return { a: parseSide(a), b: parseSide(b) };
     });
+}
+
+export function parseShard(text: string | undefined): { index: number; count: number } {
+  if (text === undefined) return { index: 0, count: 1 };
+  const [index, count] = text.split('/').map(Number);
+  if (
+    !Number.isInteger(index) ||
+    !Number.isInteger(count) ||
+    count! < 1 ||
+    index! < 0 ||
+    index! >= count!
+  )
+    throw new Error(`--shard is i/n with 0 <= i < n: ${text}`);
+  return { index: index!, count: count! };
 }
 
 /** Elo difference a score fraction implies; infinite at 0 or 1. */
@@ -72,18 +128,37 @@ function mix(seed: number, salt: number, game: number): number {
   return (Math.imul(seed ^ salt, 0x9e3779b1) + Math.imul(game + 1, 0x85ebca6b)) >>> 0;
 }
 
-function player(side: LadderSide, seed: number): ChineseCheckersBotPlayer {
+function player(side: LadderSide, seed: number, times: number[]): ChineseCheckersBotPlayer {
   if (side === 'random') return (state) => randomChineseCheckersMove(state, seed);
-  const maxNodes = side === 8 ? CHINESE_CHECKERS_BOT_LEVELS[8].nodes : undefined;
-  return (state) =>
-    chooseChineseCheckersMove(state, {
-      level: side,
-      seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
-      ...(maxNodes ? { maxNodes } : {}),
-    })?.move ?? null;
+  const config =
+    side === 'greedy'
+      ? GREEDY_ANCHOR
+      : typeof side === 'object'
+        ? side.trial
+        : CHINESE_CHECKERS_BOT_LEVELS[side];
+  const level: ChineseCheckersBotLevel = typeof side === 'number' ? side : 1;
+  return (state) => {
+    const started = performance.now();
+    const move =
+      chooseChineseCheckersMove(state, {
+        level,
+        seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
+        maxNodes: config.nodes,
+        ...(typeof side === 'number' ? {} : { config }),
+      })?.move ?? null;
+    times.push(Math.round((performance.now() - started) * 10) / 10);
+    return move;
+  };
 }
 
-const label = (side: LadderSide) => (side === 'random' ? 'random' : `L${side}`);
+export const sideLabel = (side: LadderSide) =>
+  side === 'random'
+    ? 'random'
+    : side === 'greedy'
+      ? 'greedy'
+      : typeof side === 'object'
+        ? `x:${side.trial.nodes}:${side.trial.maxDepth}:${side.trial.noise}:${side.trial.randomShare}`
+        : `L${side}`;
 const elo = (value: number) =>
   Number.isFinite(value)
     ? `${value >= 0 ? '+' : ''}${Math.round(value)}`
@@ -103,30 +178,64 @@ export type LadderRow = {
   readonly eloInterval: readonly [number, number];
   /** Drawn games that ended on the ply cap. */
   readonly plyCaps: number;
+  readonly totalPlies: number;
   readonly meanPlies: number;
   readonly seconds: number;
+  /** Every move time in ms, side A then side B. */
+  readonly moveMs: { readonly a: readonly number[]; readonly b: readonly number[] };
 };
+
+type Tally = Pick<
+  LadderRow,
+  | 'matchup'
+  | 'games'
+  | 'wins'
+  | 'losses'
+  | 'draws'
+  | 'plyCaps'
+  | 'totalPlies'
+  | 'seconds'
+  | 'moveMs'
+>;
+
+function finishRow(t: Tally): LadderRow {
+  const score = t.games > 0 ? (t.wins + t.draws / 2) / t.games : 0.5;
+  const interval = wilsonInterval(t.wins + t.draws / 2, t.games);
+  return {
+    ...t,
+    score,
+    interval,
+    elo: eloGap(score),
+    eloInterval: [eloGap(interval[0]), eloGap(interval[1])],
+    meanPlies: t.games > 0 ? Math.round(t.totalPlies / t.games) : 0,
+  };
+}
 
 export function runLadderMatchup(
   matchup: LadderMatchup,
-  options: { games: number; seed: number },
+  options: { games: number; seed: number; shard?: { index: number; count: number } },
 ): LadderRow {
   const started = Date.now();
+  const shard = options.shard ?? { index: 0, count: 1 };
+  let games = 0;
   let wins = 0;
   let losses = 0;
   let draws = 0;
   let plyCaps = 0;
   let plies = 0;
-  for (let game = 0; game < options.games; game += 1) {
+  const aMs: number[] = [];
+  const bMs: number[] = [];
+  for (let game = shard.index; game < options.games; game += shard.count) {
     // A plays Red (moves first) in even games and Blue in odd ones. Distinct
     // salts so two copies of one level do not mirror each other.
     const aSide: ChineseCheckersSide = game % 2 === 0 ? 'red' : 'blue';
-    const a = player(matchup.a, mix(options.seed, 0x51, game));
-    const b = player(matchup.b, mix(options.seed, 0xa3, game));
+    const a = player(matchup.a, mix(options.seed, 0x51, game), aMs);
+    const b = player(matchup.b, mix(options.seed, 0xa3, game), bMs);
     const end = playChineseCheckersBotGame(
       createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES),
       aSide === 'red' ? { red: a, blue: b } : { red: b, blue: a },
     );
+    games += 1;
     plies += end.ply;
     if (end.status.type !== 'finished') throw new Error('A ladder game ended unfinished');
     if (end.status.winner === null) {
@@ -135,32 +244,72 @@ export function runLadderMatchup(
     } else if (end.status.winner === aSide) wins += 1;
     else losses += 1;
   }
-  const games = options.games;
-  const score = (wins + draws / 2) / games;
-  const interval = wilsonInterval(wins + draws / 2, games);
-  return {
-    matchup: `${label(matchup.a)} vs ${label(matchup.b)}`,
+  return finishRow({
+    matchup: `${sideLabel(matchup.a)} vs ${sideLabel(matchup.b)}`,
     games,
     wins,
     losses,
     draws,
-    score,
-    interval,
-    elo: eloGap(score),
-    eloInterval: [eloGap(interval[0]), eloGap(interval[1])],
     plyCaps,
-    meanPlies: Math.round(plies / games),
+    totalPlies: plies,
     seconds: Math.round((Date.now() - started) / 100) / 10,
-  };
+    moveMs: { a: aMs, b: bMs },
+  });
+}
+
+/** Combines rows of one matchup (shards of a run) into one. */
+export function mergeLadderRows(rows: readonly LadderRow[]): LadderRow[] {
+  const byMatchup = new Map<string, Tally>();
+  for (const row of rows) {
+    const t = byMatchup.get(row.matchup);
+    if (!t) {
+      byMatchup.set(row.matchup, {
+        matchup: row.matchup,
+        games: row.games,
+        wins: row.wins,
+        losses: row.losses,
+        draws: row.draws,
+        plyCaps: row.plyCaps,
+        totalPlies: row.totalPlies,
+        seconds: row.seconds,
+        moveMs: { a: [...row.moveMs.a], b: [...row.moveMs.b] },
+      });
+      continue;
+    }
+    byMatchup.set(row.matchup, {
+      ...t,
+      games: t.games + row.games,
+      wins: t.wins + row.wins,
+      losses: t.losses + row.losses,
+      draws: t.draws + row.draws,
+      plyCaps: t.plyCaps + row.plyCaps,
+      totalPlies: t.totalPlies + row.totalPlies,
+      seconds: Math.max(t.seconds, row.seconds),
+      moveMs: { a: [...t.moveMs.a, ...row.moveMs.a], b: [...t.moveMs.b, ...row.moveMs.b] },
+    });
+  }
+  return [...byMatchup.values()].map(finishRow);
+}
+
+export function moveTimeSummary(times: readonly number[]): { median: number; max: number } {
+  if (times.length === 0) return { median: 0, max: 0 };
+  const sorted = [...times].sort((x, y) => x - y);
+  return { median: sorted[Math.floor((sorted.length - 1) / 2)]!, max: sorted[sorted.length - 1]! };
 }
 
 export function formatLadderRow(row: LadderRow): string {
   const pct = (value: number) => `${(value * 100).toFixed(0)}%`;
+  const ms = (times: readonly number[]) => {
+    const { median, max } = moveTimeSummary(times);
+    return `${median.toFixed(1)}/${max.toFixed(0)}ms`;
+  };
   return `${row.matchup}: ${row.wins}-${row.losses}-${row.draws} (W-L-D) of ${row.games}, score ${pct(
     row.score,
   )} [95% ${pct(row.interval[0])}-${pct(row.interval[1])}], Elo ${elo(row.elo)} [${elo(
     row.eloInterval[0],
-  )}, ${elo(row.eloInterval[1])}], ply caps ${row.plyCaps}, mean plies ${row.meanPlies}, ${row.seconds}s`;
+  )}, ${elo(row.eloInterval[1])}], ply caps ${row.plyCaps}, mean plies ${row.meanPlies}, move median/max A ${ms(
+    row.moveMs.a,
+  )} B ${ms(row.moveMs.b)}, ${row.seconds}s`;
 }
 
 function arg(argv: readonly string[], name: string): string | undefined {
@@ -169,18 +318,31 @@ function arg(argv: readonly string[], name: string): string | undefined {
 }
 
 export function main(argv: readonly string[]): void {
+  const mergeAt = argv.indexOf('--merge');
+  if (mergeAt >= 0) {
+    const rows = argv
+      .slice(mergeAt + 1)
+      .flatMap((file) => readFileSync(file, 'utf8').split('\n').filter(Boolean))
+      .map((line) => JSON.parse(line) as LadderRow);
+    for (const row of mergeLadderRows(rows)) console.log(formatLadderRow(row));
+    return;
+  }
   const matchups = parseMatchups(
-    arg(argv, '--matchups') ?? '2-1,3-2,4-3,5-4,6-5,7-6,8-7,1-r,2-r,3-r,4-r',
+    arg(argv, '--matchups') ?? '2-1,3-2,4-3,5-4,6-5,7-6,8-7,1-g,2-g,1-r',
   );
   const games = Number(arg(argv, '--games') ?? 20);
   const seed = Number(arg(argv, '--seed') ?? 1232);
+  const shard = parseShard(arg(argv, '--shard'));
   const out = arg(argv, '--out');
   if (!Number.isInteger(games) || games < 1) throw new Error('--games is a positive integer');
   for (const matchup of matchups) {
-    const row = runLadderMatchup(matchup, { games, seed });
+    const row = runLadderMatchup(matchup, { games, seed, shard });
     console.log(formatLadderRow(row));
     if (out)
-      appendFileSync(out, `${JSON.stringify({ ...row, seed, at: new Date().toISOString() })}\n`);
+      appendFileSync(
+        out,
+        `${JSON.stringify({ ...row, seed, shard: `${shard.index}/${shard.count}`, at: new Date().toISOString() })}\n`,
+      );
   }
 }
 

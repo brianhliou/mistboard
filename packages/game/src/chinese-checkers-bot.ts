@@ -14,11 +14,13 @@
 // single-agent search: the side to move looks for its own fastest finish and
 // ignores the opponent.
 //
-// Budgets. `maxNodes` makes a call fully deterministic for a given state and
-// seed: the same node count is spent in the same order every time. `timeMs`
-// is for live play. Levels 2 to 7 are smaller node budgets plus seeded
-// evaluation noise (consistent within one search, so the bot misjudges rather
-// than plays at random); level 1 is a forward-biased random mover.
+// Levels. Every level is a node budget, a depth cap, seeded evaluation noise
+// (consistent within one search, so the bot misjudges rather than flails) and
+// a share of moves played as a seeded random non-retreating move. Levels 1 and
+// 2 look one move ahead only; the strong levels search on bigger budgets with
+// less noise. `maxNodes` makes a call fully deterministic for a given state and
+// seed: the same node count is spent in the same order every time. With no
+// explicit budget a live call also stops at a wall-clock backstop.
 //
 // The bot reads every rule option the kernel accepts (10 or 15 pieces, both
 // win rules, the neutral-corner rule, both no-move rules and the ply cap) from
@@ -41,12 +43,14 @@ export type ChineseCheckersBotLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export type ChineseCheckersBotOptions = {
   readonly level: ChineseCheckersBotLevel;
-  /** Seeds the evaluation noise (levels 2-7) and level 1's choice. */
+  /** Seeds the evaluation noise and the random-move share. */
   readonly seed: number;
   /** Wall-clock budget for live play. Not deterministic. */
   readonly timeMs?: number;
   /** Node budget; with no `timeMs` the result is deterministic. */
   readonly maxNodes?: number;
+  /** Replaces the level's settings; for the ladder script's tuning runs. */
+  readonly config?: ChineseCheckersBotLevelConfig;
   /** Test mutant: flip the evaluation's sign. Only for planted-failure tests. */
   readonly plantedMutant?: 'negated-eval';
 };
@@ -70,22 +74,39 @@ export type ChineseCheckersBotResult = {
 
 export const CHINESE_CHECKERS_BOT_WIN_SCORE = 1_000_000;
 
-type LevelConfig = { readonly nodes: number; readonly noise: number };
+export type ChineseCheckersBotLevelConfig = {
+  /** Node budget of the search. */
+  readonly nodes: number;
+  /** Deepest iteration searched, in plies; 1 picks the best-looking move now. */
+  readonly maxDepth: number;
+  /** Evaluation-noise amplitude, in 1/10 of a distance unit. */
+  readonly noise: number;
+  /** Share of moves (0 to 1) played as a seeded random move that does not retreat. */
+  readonly randomShare: number;
+};
 
-/** Node budgets and evaluation-noise amplitude (in 1/10 of a distance unit). */
-export const CHINESE_CHECKERS_BOT_LEVELS: Readonly<Record<ChineseCheckersBotLevel, LevelConfig>> =
-  Object.freeze({
-    1: { nodes: 0, noise: 0 },
-    2: { nodes: 60, noise: 120 },
-    3: { nodes: 1_200, noise: 45 },
-    4: { nodes: 2_500, noise: 40 },
-    5: { nodes: 10_000, noise: 25 },
-    6: { nodes: 40_000, noise: 12 },
-    7: { nodes: 150_000, noise: 5 },
-    8: { nodes: 600_000, noise: 0 },
-  });
-/** Level 8's wall-clock budget when neither timeMs nor maxNodes is given. */
-export const CHINESE_CHECKERS_BOT_LEVEL8_TIME_MS = 1000;
+/**
+ * The eight levels, measured by scripts/chinese-checkers-level-ladder.ts (the
+ * table and the run that produced it are in the retune commit for #1232).
+ * Level 1 is anchored on the ladder's greedy baseline; level 8 is the biggest
+ * budget whose slowest move stayed under 1.5 s on the ladder Mac. Level 8
+ * keeps a little noise so its games differ from seed to seed; with none, every
+ * game between two fixed levels is the same game.
+ */
+export const CHINESE_CHECKERS_BOT_LEVELS: Readonly<
+  Record<ChineseCheckersBotLevel, ChineseCheckersBotLevelConfig>
+> = Object.freeze({
+  1: { nodes: 2_000, maxDepth: 1, noise: 70, randomShare: 0.4 },
+  2: { nodes: 2_000, maxDepth: 1, noise: 40, randomShare: 0.25 },
+  3: { nodes: 2_000, maxDepth: 2, noise: 90, randomShare: 0 },
+  4: { nodes: 2_000, maxDepth: 2, noise: 30, randomShare: 0 },
+  5: { nodes: 20_000, maxDepth: 3, noise: 120, randomShare: 0 },
+  6: { nodes: 40_000, maxDepth: 4, noise: 25, randomShare: 0 },
+  7: { nodes: 25_000, maxDepth: 64, noise: 12, randomShare: 0 },
+  8: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
+});
+/** Wall-clock backstop for a live call that names no budget of its own. */
+export const CHINESE_CHECKERS_BOT_BACKSTOP_MS = 2000;
 
 // ---------------------------------------------------------------- geometry
 
@@ -690,19 +711,16 @@ export function randomChineseCheckersMove(
   return moves[rng() % moves.length]!;
 }
 
-function forwardBiasedMove(state: ChineseCheckersState, seed: number): ChineseCheckersMove {
-  const moves = getChineseCheckersLegalMoves(state);
-  const s = state.turn === 'red' ? 0 : 1;
-  const dist = DIST[s];
-  const weights = moves.map((m) => Math.exp(0.7 * (dist[m.from]! - dist[m.to]!)));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const rng = mulberry32(mix32(seed ^ Math.imul(state.ply + 1, 0x85ebca6b)));
-  let pick = (rng() / 0x100000000) * total;
-  for (let i = 0; i < moves.length; i += 1) {
-    pick -= weights[i]!;
-    if (pick <= 0) return moves[i]!;
-  }
-  return moves[moves.length - 1]!;
+/** A seeded random legal move that does not move away from the target apex. */
+function randomNonRetreatingMove(
+  state: ChineseCheckersState,
+  legal: readonly ChineseCheckersMove[],
+  rng: () => number,
+): ChineseCheckersMove {
+  const dist = DIST[state.turn === 'red' ? 0 : 1];
+  const pool = legal.filter((m) => dist[m.to]! <= dist[m.from]!);
+  const from = pool.length > 0 ? pool : legal;
+  return from[rng() % from.length]!;
 }
 
 /** Picks a move for the side to move. Null when the game is over. */
@@ -714,7 +732,7 @@ export function chooseChineseCheckersMove(
   const legal = getChineseCheckersLegalMoves(state);
   if (legal.length === 0) return null;
   const level = options.level;
-  const config = CHINESE_CHECKERS_BOT_LEVELS[level];
+  const config = options.config ?? CHINESE_CHECKERS_BOT_LEVELS[level];
   if (!config) throw new Error(`Unknown Chinese checkers bot level ${String(level)}`);
   const finish = (
     move: ChineseCheckersMove,
@@ -734,7 +752,11 @@ export function chooseChineseCheckersMove(
     };
   };
   nodes = 0;
-  if (level === 1) return finish(forwardBiasedMove(state, options.seed), 'random', 0, 0);
+  if (config.randomShare > 0) {
+    const rng = mulberry32(mix32((options.seed ^ 0x1b873593) >>> 0));
+    if (rng() / 0x100000000 < config.randomShare)
+      return finish(randomNonRetreatingMove(state, legal, rng), 'random', 0, 0);
+  }
 
   loadState(state);
   loadHistoryDraws(state);
@@ -753,15 +775,13 @@ export function chooseChineseCheckersMove(
   killerA.fill(-1);
   killerB.fill(-1);
   aborted = false;
-  // An explicit node budget wins; level 8 on a clock has no node cap; levels
-  // 2-7 keep their own cap even on a clock, so a slow move stays weak.
-  if (options.maxNodes !== undefined) nodeLimit = Math.max(1, options.maxNodes);
-  else if (level === 8) nodeLimit = Number.POSITIVE_INFINITY;
-  else nodeLimit = config.nodes;
+  // An explicit node budget wins and is deterministic; otherwise the level's
+  // budget, with a wall-clock backstop for live play.
+  nodeLimit = Math.max(1, options.maxNodes ?? config.nodes);
   const timeMs =
-    options.timeMs ??
-    (level === 8 && options.maxNodes === undefined ? CHINESE_CHECKERS_BOT_LEVEL8_TIME_MS : null);
+    options.timeMs ?? (options.maxNodes === undefined ? CHINESE_CHECKERS_BOT_BACKSTOP_MS : null);
   deadline = timeMs === null ? Number.POSITIVE_INFINITY : started + timeMs;
+  const maxDepth = Math.min(config.maxDepth, MAX_PLY - 3);
 
   const s = stm;
   const race = separated();
@@ -780,7 +800,7 @@ export function chooseChineseCheckersMove(
   pathLo[0] = hashLo;
   pathHi[0] = hashHi;
 
-  for (let depth = 1; depth < MAX_PLY - 2; depth += 1) {
+  for (let depth = 1; depth <= maxDepth; depth += 1) {
     let alpha = -INF;
     let iterBest: (typeof order)[number] | null = null;
     let firstDone = false;
