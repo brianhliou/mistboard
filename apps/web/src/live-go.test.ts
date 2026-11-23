@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   applyGoRoomMove,
   canonicalGoRoomMove,
@@ -214,6 +216,50 @@ describe('Go live room', () => {
     await mount(state, log, 'black');
     expect(document.body.textContent).toContain('Black wins by 73.5 points');
     expect(document.querySelector('[data-go-pass]')).toBeNull();
+  });
+
+  // Phone, 390x844: the board block had a fixed height, so the controls under
+  // it ran under the bottom seat line, which took the taps meant for Pass and
+  // hid the scoring hint. Their height now reaches the phone budget as chrome.
+  it('hands the controls height to the phone board budget', async () => {
+    phone(true);
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const height = this.matches('[data-go-controls]') ? 98 : 0;
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: 390,
+          bottom: height,
+          width: 390,
+          height,
+        } as DOMRect;
+      });
+    try {
+      const { state, log } = play([E5, B1, 'pass', 'pass']);
+      await mount(state, log, 'black');
+      const cluster = document.querySelector<HTMLElement>('.review-shell__cluster');
+      const controls = document.querySelector<HTMLElement>('[data-go-controls]');
+      expect(controls?.closest('.review-shell__cluster')).toBe(cluster);
+      expect(cluster?.style.getPropertyValue('--go-controls-h')).toBe('98px');
+    } finally {
+      rect.mockRestore();
+    }
+    const css = readFileSync(resolve(__dirname, 'go-live.css'), 'utf-8');
+    const phoneCss = css.slice(css.indexOf('@media (max-width: 600px)'));
+    expect(phoneCss).toMatch(
+      /\.live-route--go \.review-shell__cluster\.live-review__cluster \{\s*--uni-board-chrome-h: var\(--go-controls-h, 0px\);/,
+    );
+    expect(phoneCss).toMatch(/\.live-route--go \.go-controls button \{\s*min-height: 40px;/);
+    // The budget that variable feeds: the board block grows by it, and the
+    // board's height budget gives it up.
+    const room = readFileSync(resolve(__dirname, 'live-review.css'), 'utf-8');
+    expect(room).toContain(
+      'height: calc(var(--phone-room-board-h) + var(--uni-board-chrome-h, 0px));',
+    );
   });
 
   // Go has no review page and no game between people: the finished room offers

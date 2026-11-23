@@ -222,6 +222,38 @@ function button(label: string, onClick: () => void, className = ''): HTMLButtonE
   return el;
 }
 
+/**
+ * The phone room sizes the board's block from a fixed height budget, so the
+ * controls stacked under the board ran under the bottom seat line: the scoring
+ * hint sat behind it and a tap on Pass landed on the seat line. The controls'
+ * height (plus the column gap above them) goes to the room as `--go-controls-h`,
+ * which go-live.css hands to that budget as board chrome.
+ */
+export function goControlsHeight(el: HTMLElement): number {
+  const height = el.hidden ? 0 : el.getBoundingClientRect().height;
+  if (height <= 0) return 0;
+  const gap = Number.parseFloat(getComputedStyle(el.parentElement ?? el).rowGap) || 0;
+  return Math.ceil(height + gap);
+}
+
+function syncControlsHeight(el: HTMLElement): void {
+  el.closest<HTMLElement>('.review-shell__cluster')?.style.setProperty(
+    '--go-controls-h',
+    `${goControlsHeight(el)}px`,
+  );
+}
+
+let controlsObserver: ResizeObserver | null = null;
+
+function watchControlsHeight(el: HTMLElement): void {
+  controlsObserver?.disconnect();
+  controlsObserver = null;
+  syncControlsHeight(el);
+  if (typeof ResizeObserver !== 'function') return;
+  controlsObserver = new ResizeObserver(() => syncControlsHeight(el));
+  controlsObserver.observe(el);
+}
+
 function renderControls(refs: LiveRefs, view: GoView | null): void {
   const shell = refs.board.closest<HTMLElement>('.board-shell');
   if (!shell) return;
@@ -230,12 +262,14 @@ function renderControls(refs: LiveRefs, view: GoView | null): void {
     controls.className = 'go-controls';
     controls.dataset.goControls = '';
     shell.after(controls);
+    watchControlsHeight(controls);
   }
   const seat = core?.state.seat;
   const live = core?.replay.isLive() ?? false;
   if (!view || !isGoColor(seat) || !live || view.status.type !== 'playing' || view.spectator) {
     controls.replaceChildren();
     controls.hidden = true;
+    syncControlsHeight(controls);
     return;
   }
   controls.hidden = false;
@@ -293,6 +327,7 @@ function renderControls(refs: LiveRefs, view: GoView | null): void {
     children.push(row);
   }
   controls.replaceChildren(...children);
+  syncControlsHeight(controls);
 }
 
 // ---- Tenant ----

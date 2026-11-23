@@ -51,3 +51,23 @@
 .go-controls__score {
   font-weight: 600;
 }
+
+/* Phone room: the board's block has a fixed height budget (live-review.css),
+   and the controls under the board ran under the bottom seat line, which took
+   the taps meant for Pass. live-go.ts measures the controls into
+   --go-controls-h; as board chrome it grows the block and comes out of the
+   slack above the move strip, so the room stays one screen. The buttons get
+   the 40px the phone audit asks of a tap target. */
+@media (max-width: 600px) {
+  .live-route--go .review-shell__cluster.live-review__cluster {
+    --uni-board-chrome-h: var(--go-controls-h, 0px);
+  }
+
+  .live-route--go .go-controls {
+    padding-inline: 12px;
+  }
+
+  .live-route--go .go-controls button {
+    min-height: 40px;
+  }
+}
