@@ -8,6 +8,7 @@ import {
   type ThumbnailBoardController,
 } from '@mistboard/board-render/interactive';
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   type Color,
   canonicalVariantOrderIndex,
   EMBED_DEFAULT_HEIGHT,
@@ -21,6 +22,7 @@ import { articleListable } from './articles/blog-listing.js';
 import { LANGUAGE_ENDONYMS, languagePartnersOf } from './articles/language-pairs.js';
 import { articleIsLive } from './articles/publish-time.js';
 import { articleMadeWithNote, hasSiteByline, SITE_AUTHOR } from './articles/site-author.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
@@ -1097,6 +1099,15 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   const locale = articleLocale(articleLang);
   if (!base) return buildArticleNotFound(locale);
   if (!isArticleVisibleInThisEnv(base)) return buildArticleNotFound(locale);
+  return buildArticlePageFrom(base, articleLang);
+}
+
+/** The page for an article already in hand. buildArticlePage looks one up in
+ *  the registry; a page kept out of the registry (the unlaunched Chinese
+ *  checkers rules, chinese-checkers-rules-article.ts) is built from its own
+ *  module after its caller has checked that it may be shown. */
+export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
+  const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
 
   const main = document.createElement('main');
@@ -1361,7 +1372,9 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
     }
   }
 
-  if (article.kind === 'rules') {
+  // The variant rail lists the registered rules pages; an unregistered page
+  // is not among them, so it gets none.
+  if (article.kind === 'rules' && findArticle(base.slug)) {
     const variantNav = buildVariantSidebar(base.slug, articleLang);
     if (variantNav) main.append(variantNav);
   }
@@ -2975,7 +2988,10 @@ function playCtaOpenToViewer(href: string): boolean {
     id === null ||
     variantPublicSurfaceEnabled(id) ||
     variantPlaytestSurfaceEnabled(id) ||
-    hasLikelyVariantGrant(id)
+    hasLikelyVariantGrant(id) ||
+    // Chinese checkers is unlaunched (#1232): its rules page mounts only with
+    // the flag on, and the setup offers it on the same flag.
+    (id === CHINESE_CHECKERS_SPEC_ID && chineseCheckersEnabled())
   );
 }
 
