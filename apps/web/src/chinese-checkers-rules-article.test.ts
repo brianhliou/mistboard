@@ -35,6 +35,7 @@ import {
   ccRulesStepPosition,
 } from './chinese-checkers-rules-diagrams.js';
 import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-route.js';
+import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
 const RED_HOME = chineseCheckersHomeHoles('red', 15).map(chineseCheckersHoleName);
@@ -225,6 +226,23 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(prose).not.toMatch(/[\u3400-\u9fff]/);
     expect(prose).not.toMatch(/\b(colour|neighbour|centre|favour)/i);
     expect(prose).toContain('holes');
+  });
+
+  it('describes the setup dialog the tenant offers: clocks, levels, side, casual', () => {
+    const landing = webVariantTenantForSpecId('chinese-checkers')?.landing;
+    expect(landing?.timePresetIds).toEqual(['1m1', '3m2', '5m5', '10m5']);
+    expect(prose).toContain('1+1, 3+2, 5+5 and 10+5');
+    expect(landing?.engineOptions?.map((option) => option.name)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Bot Level ${level}`),
+    );
+    expect(prose).toContain('eight levels from 1 to 8');
+    expect(landing?.capabilities?.supportsRated).toBe(false);
+    expect(prose).toContain('not rated');
+    // The dialog hides its Red/Blue/Random row for this variant, so the page
+    // must not offer a side choice the player cannot make.
+    expect(landing?.hideColorPicker).toBe(true);
+    expect(prose).not.toMatch(/as Red, as Blue|choose (your )?(side|color)/i);
+    expect(prose).toContain('side picked at random');
   });
 
   it('stays out of the registry, so no prerender, index, sitemap or feed lists it', () => {
