@@ -264,8 +264,12 @@ describe('Go live room', () => {
       rect.mockRestore();
     }
     const css = readFileSync(resolve(__dirname, 'go-live.css'), 'utf-8');
-    const phoneCss = css.slice(css.indexOf('@media (max-width: 600px)'));
-    expect(phoneCss).toMatch(
+    // At every width, not only on phones: on a desktop the scoring row (hint,
+    // count, Accept count) fell below the first screen at 1280x800 while the
+    // rule sat inside the phone media query.
+    const phoneAt = css.indexOf('@media (max-width: 600px)');
+    const phoneCss = css.slice(phoneAt);
+    expect(css.slice(0, phoneAt)).toMatch(
       /\.live-route--go \.review-shell__cluster\.live-review__cluster \{\s*--uni-board-chrome-h: var\(--go-controls-h, 0px\);/,
     );
     expect(phoneCss).toMatch(/\.live-route--go \.go-controls button \{\s*min-height: 40px;/);

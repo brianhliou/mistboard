@@ -52,17 +52,18 @@
   font-weight: 600;
 }
 
-/* Phone room: the board's block has a fixed height budget (live-review.css),
-   and the controls under the board ran under the bottom seat line, which took
-   the taps meant for Pass. live-go.ts measures the controls into
-   --go-controls-h; as board chrome it grows the block and comes out of the
-   slack above the move strip, so the room stays one screen. The buttons get
-   the 40px the phone audit asks of a tap target. */
-@media (max-width: 600px) {
-  .live-route--go .review-shell__cluster.live-review__cluster {
-    --uni-board-chrome-h: var(--go-controls-h, 0px);
-  }
+/* The board's block has a fixed height budget (review-shell.css), and the
+   controls under the board ran past it: on a phone they sat under the bottom
+   seat line, which took the taps meant for Pass, and on a desktop the scoring
+   row (hint, count, Accept count) fell below the first screen. live-go.ts
+   measures the controls into --go-controls-h; as board chrome the board gives
+   up that height, so the room stays one screen in every state. */
+.live-route--go .review-shell__cluster.live-review__cluster {
+  --uni-board-chrome-h: var(--go-controls-h, 0px);
+}
 
+/* The buttons get the 40px the phone audit asks of a tap target. */
+@media (max-width: 600px) {
   .live-route--go .go-controls {
     padding-inline: 12px;
   }
