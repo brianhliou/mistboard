@@ -1,5 +1,35 @@
-import { describe, expect, it } from 'vitest';
-import { alignLoopbackHost } from './live-state.js';
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it } from 'vitest';
+import { alignLoopbackHost, readSeatTokenForRoom, writeSeatTokenForRoom } from './live-state.js';
+
+describe('seat tokens survive a reload', () => {
+  const token = 'a'.repeat(40);
+  beforeEach(() => {
+    // The runtime's own storage is not reliably present under vitest.
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, String(value)),
+      removeItem: (key: string) => void values.delete(key),
+    };
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  });
+
+  it('keeps every playable seat, the Chinese checkers blue seat included (#1232)', () => {
+    for (const seat of ['white', 'black', 'red', 'blue'] as const) {
+      writeSeatTokenForRoom(`room_${seat}`, { seat, token });
+      expect(readSeatTokenForRoom(`room_${seat}`)).toEqual({ seat, token });
+    }
+  });
+
+  it('drops a token stored for a seat no game has', () => {
+    window.localStorage.setItem(
+      'mistboard.seatToken.room_x',
+      JSON.stringify({ seat: 'green', token }),
+    );
+    expect(readSeatTokenForRoom('room_x')).toBeNull();
+  });
+});
 
 describe('alignLoopbackHost (dev socket URL)', () => {
   it('follows a page on 127.0.0.1 so the session cookie rides the socket', () => {

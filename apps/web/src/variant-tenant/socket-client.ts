@@ -21,7 +21,7 @@ import { createCorrespondenceRoom } from '../correspondence-room.js';
 import {
   clientIdForRoom,
   deviceIdForBrowser,
-  isPlayableSeat,
+  isTokenSeat,
   resolveWebSocketBaseUrls,
   SOCKET_HOST_SESSION_KEY,
   seatTokenForRoom,
@@ -423,7 +423,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'rematch:redirect') {
-      if (isPlayableSeat(message.seat)) {
+      if (isTokenSeat(message.seat)) {
         writeSeatTokenForRoom(message.roomId, { seat: message.seat, token: message.seatToken });
       }
       window.location.assign(message.url);
@@ -438,7 +438,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       clearNoticeTiers();
       clientId = message.clientId ?? clientId;
       seatRefusal = typeof message.seatRefusal === 'string' ? message.seatRefusal : '';
-      if (message.seatToken && isPlayableSeat(message.seat)) {
+      if (message.seatToken && isTokenSeat(message.seat)) {
         writeSeatTokenForRoom(options.room, { seat: message.seat, token: message.seatToken });
       }
       options.applyHello(message);

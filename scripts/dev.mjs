@@ -46,6 +46,13 @@ for (const flag of [
 ]) {
   if (childEnv[flag] === undefined) childEnv[flag] = 'true';
 }
+// Chinese checkers (#1232) stays off in dev too; its one server flag turns on
+// the page as well.
+if (
+  childEnv.MISTBOARD_CHINESE_CHECKERS_ENABLED === 'true' &&
+  childEnv.VITE_CHINESE_CHECKERS_ENABLED === undefined
+)
+  childEnv.VITE_CHINESE_CHECKERS_ENABLED = 'true';
 
 if (currentWorktreeRole(repoRoot) === 'control') {
   console.warn(

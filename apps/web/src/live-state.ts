@@ -16,6 +16,10 @@ import { isColor } from './web-utils.js';
 
 export type PlayableSeat = Color | XiangqiColor;
 export type Seat = PlayableSeat | 'spectator';
+// A seat a stored reconnect token may name: every playable seat plus the
+// tenant-only seats ('blue' is the second Chinese checkers seat, #1232). The
+// tenant client owns those seats' rendering; this store only has to keep them.
+export type TokenSeat = PlayableSeat | 'blue';
 export type RoomMode = 'pvp' | 'pve' | 'eve' | 'imported' | 'manual' | 'correspondence';
 
 // Shared rematch state for chess (white/black), with room for red/black seats.
@@ -76,7 +80,7 @@ export type DevViews = {
   truth: PlayerView;
 };
 export type StoredSeatToken = {
-  seat: PlayableSeat;
+  seat: TokenSeat;
   token: string;
 };
 export type ConnectedSeats = Partial<Record<PlayableSeat, boolean>>;
@@ -322,7 +326,7 @@ export function readSeatTokenForRoom(roomId: string): StoredSeatToken | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<StoredSeatToken>;
-    if (!isPlayableSeat(parsed.seat)) return null;
+    if (!isTokenSeat(parsed.seat)) return null;
     if (typeof parsed.token !== 'string' || !/^[a-zA-Z0-9_-]{32,128}$/.test(parsed.token))
       return null;
     return { seat: parsed.seat, token: parsed.token };
@@ -333,6 +337,10 @@ export function readSeatTokenForRoom(roomId: string): StoredSeatToken | null {
 
 export function isPlayableSeat(value: unknown): value is PlayableSeat {
   return isColor(value) || value === 'red';
+}
+
+export function isTokenSeat(value: unknown): value is TokenSeat {
+  return isPlayableSeat(value) || value === 'blue';
 }
 
 export function writeSeatTokenForRoom(roomId: string, token: StoredSeatToken): void {

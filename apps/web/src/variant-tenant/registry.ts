@@ -16,6 +16,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
@@ -40,6 +41,7 @@ import {
 } from '@mistboard/game';
 import {
   atomicXiangqiEnabled,
+  chineseCheckersEnabled,
   correspondenceEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
@@ -468,6 +470,50 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // as Three Kingdoms banqi, for a friend room or the browser bot.
       offerInMenu: gomokuEnabled,
       acceptsDeepLink: gomokuOffered,
+    },
+  },
+  {
+    // Chinese checkers (#1232), unlaunched and bot-only: casual rooms against
+    // the server's bot, behind MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
+    // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
+    // No review route, watch, postgame page or menu row: a finished game stays
+    // in its room, and only the ?play deep link reaches the setup.
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    roomIdPrefix: 'ccp_',
+    enabled: chineseCheckersEnabled,
+    liveRoomServerGated: true,
+    finishedGameOpensRoom: true,
+    pageTitleKey: 'live.chineseCheckersTitle',
+    loadLiveRoomClient: () =>
+      import('../live-chinese-checkers.js').then(
+        ({ bootstrapChineseCheckersLiveRoom }) => bootstrapChineseCheckersLiveRoom,
+      ),
+    landing: {
+      capabilities: {
+        // The setup's seat slots; the room seats red and blue, and the picker
+        // is hidden, so the side is drawn at random.
+        firstColor: 'red',
+        firstGlyph: '●',
+        firstLabel: 'Red',
+        glyphClass: 'stone',
+        secondColor: 'black',
+        secondGlyph: '●',
+        secondLabel: 'Blue',
+        supportsRated: false,
+        supportsTimeControl: true,
+      },
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      modes: ['pve'],
+      hideColorPicker: true,
+      engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
+        id: `chinese-checkers-level-${level}`,
+        name: `Bot Level ${level}`,
+        familyName: 'Bot',
+        kind: 'container',
+      })),
+      defaultEngineId: 'chinese-checkers-level-1',
+      offerInMenu: () => false,
+      acceptsDeepLink: chineseCheckersEnabled,
     },
   },
   {

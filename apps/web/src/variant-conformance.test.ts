@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   DAYS_PER_MOVE_OPTIONS,
   exportFormatsForVariant,
@@ -272,12 +273,14 @@ describe('variant correspondence conformance', () => {
 // take only the spec and look the marker up in variants.ts; these pin that.
 describe('variant marker conformance', () => {
   // HK mahjong is behind a flag and never shown as a variant: no marker, no icon.
-  // FFQ also stays without a public rating row in its admin test.
+  // FFQ also stays without a public rating row in its admin test. Chinese
+  // checkers (#1232) is unlaunched; its marker art comes before launch.
   const markedTenants = webVariantTenants().filter(
     (tenant) =>
       tenant.gameSpecId !== MAHJONG_SPEC_ID &&
       tenant.gameSpecId !== FFQ_BANQI_SPEC_ID &&
-      tenant.gameSpecId !== GOMOKU_SPEC_ID,
+      tenant.gameSpecId !== GOMOKU_SPEC_ID &&
+      tenant.gameSpecId !== CHINESE_CHECKERS_SPEC_ID,
   );
 
   it('marks Xiangqi Mahjong with its own tile marker', () => {
@@ -421,6 +424,8 @@ describe('rules link conformance', () => {
     const rulesSlugs = new Set(articles.filter((a) => a.kind === 'rules').map((a) => a.slug));
     for (const spec of GAME_SPECS) {
       if (isRetiredGameSpec(spec.id) || spec.id === 'chess' || spec.id === GOMOKU_SPEC_ID) continue;
+      // Unlaunched (#1232); its rules page comes before launch.
+      if (spec.id === CHINESE_CHECKERS_SPEC_ID) continue;
       const slug = rulesSlugForGameSpec(spec.id);
       expect(rulesSlugs.has(slug), `${spec.id}: no /rules/${slug}`).toBe(true);
       expect(gameSpecIdFromRulesSlug(slug), slug).toBe(spec.id);

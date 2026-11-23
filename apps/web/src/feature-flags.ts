@@ -50,6 +50,13 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
+// Chinese checkers (#1232), unlaunched: off by default, including in dev. Local
+// play: MISTBOARD_CHINESE_CHECKERS_ENABLED=true npm run dev:memory (dev.mjs
+// mirrors it into this flag).
+export function chineseCheckersEnabled(): boolean {
+  return import.meta.env.VITE_CHINESE_CHECKERS_ENABLED === 'true';
+}
+
 // jqe, the jieqi bot above AB-JChess. Off by default and never on in dev: the
 // server holds the engine behind MISTBOARD_JQE_ENABLED until its author's OK, and
 // this build flag only adds it to the jieqi picker and the landing ladder.
