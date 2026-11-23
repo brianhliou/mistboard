@@ -1,0 +1,850 @@
+// Pure TypeScript two-player Chinese checkers bot (#1232, slice 2). No native
+// binary, network or download; nothing registers it as a variant or engine.
+//
+// Search. Iterative-deepening negamax alpha-beta over a mutable copy of the
+// kernel's board, with a transposition table, killer moves and ordering by
+// forward progress. Interior nodes look at the most forward moves only (a
+// beam); the root always looks at every legal move. The evaluation is each
+// side's total distance to the apex of its target corner, a straggler penalty
+// for the piece furthest behind, a width penalty for pieces far off the
+// centre line, and a bonus for pieces inside the target.
+//
+// Race. Once every Red piece stands on a higher rank than every Blue piece the
+// sides cannot meet again without walking backwards, so the root switches to a
+// single-agent search: the side to move looks for its own fastest finish and
+// ignores the opponent.
+//
+// Budgets. `maxNodes` makes a call fully deterministic for a given state and
+// seed: the same node count is spent in the same order every time. `timeMs`
+// is for live play. Levels 2 to 7 are smaller node budgets plus seeded
+// evaluation noise (consistent within one search, so the bot misjudges rather
+// than plays at random); level 1 is a forward-biased random mover.
+//
+// The bot reads every rule option the kernel accepts (10 or 15 pieces, both
+// win rules, the neutral-corner rule, both no-move rules and the ply cap) from
+// the state; it has no default of its own.
+
+import {
+  applyChineseCheckersMove,
+  CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOLES,
+  type ChineseCheckersMove,
+  type ChineseCheckersRules,
+  type ChineseCheckersSide,
+  type ChineseCheckersState,
+  chineseCheckersTargetHoles,
+  formatChineseCheckersMove,
+  getChineseCheckersLegalMoves,
+} from './variants-chinese-checkers.js';
+
+export type ChineseCheckersBotLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+export type ChineseCheckersBotOptions = {
+  readonly level: ChineseCheckersBotLevel;
+  /** Seeds the evaluation noise (levels 2-7) and level 1's choice. */
+  readonly seed: number;
+  /** Wall-clock budget for live play. Not deterministic. */
+  readonly timeMs?: number;
+  /** Node budget; with no `timeMs` the result is deterministic. */
+  readonly maxNodes?: number;
+  /** Test mutant: flip the evaluation's sign. Only for planted-failure tests. */
+  readonly plantedMutant?: 'negated-eval';
+};
+
+export type ChineseCheckersBotInfo = {
+  readonly level: ChineseCheckersBotLevel;
+  readonly mode: 'random' | 'search' | 'race';
+  /** Deepest fully completed iteration (plies; own moves only in a race). */
+  readonly depth: number;
+  readonly nodes: number;
+  /** From the mover's side; above CHINESE_CHECKERS_BOT_WIN_SCORE - 1000 is a found win. */
+  readonly score: number;
+  readonly elapsedMs: number;
+};
+
+export type ChineseCheckersBotResult = {
+  readonly move: ChineseCheckersMove;
+  readonly notation: string;
+  readonly info: ChineseCheckersBotInfo;
+};
+
+export const CHINESE_CHECKERS_BOT_WIN_SCORE = 1_000_000;
+
+type LevelConfig = { readonly nodes: number; readonly noise: number };
+
+/** Node budgets and evaluation-noise amplitude (in 1/10 of a distance unit). */
+export const CHINESE_CHECKERS_BOT_LEVELS: Readonly<Record<ChineseCheckersBotLevel, LevelConfig>> =
+  Object.freeze({
+    1: { nodes: 0, noise: 0 },
+    2: { nodes: 60, noise: 120 },
+    3: { nodes: 1_200, noise: 45 },
+    4: { nodes: 2_500, noise: 40 },
+    5: { nodes: 10_000, noise: 25 },
+    6: { nodes: 40_000, noise: 12 },
+    7: { nodes: 150_000, noise: 5 },
+    8: { nodes: 600_000, noise: 0 },
+  });
+/** Level 8's wall-clock budget when neither timeMs nor maxNodes is given. */
+export const CHINESE_CHECKERS_BOT_LEVEL8_TIME_MS = 1000;
+
+// ---------------------------------------------------------------- geometry
+
+const N = CHINESE_CHECKERS_HOLE_COUNT;
+const DIRECTIONS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [-1, 1],
+  [1, -1],
+  [0, -1],
+] as const;
+const holeAt = new Map<number, number>();
+for (const hole of CHINESE_CHECKERS_HOLES) holeAt.set((hole.q + 8) * 17 + (hole.r + 8), hole.id);
+const lookup = (q: number, r: number) =>
+  q < -8 || q > 8 || r < -8 || r > 8 ? -1 : (holeAt.get((q + 8) * 17 + (r + 8)) ?? -1);
+const NEIGHBOR = new Int16Array(N * 6);
+const JUMP = new Int16Array(N * 6);
+const NEUTRAL = new Uint8Array(N);
+const RANK = new Int8Array(N);
+const WIDTH = new Int8Array(N);
+for (const hole of CHINESE_CHECKERS_HOLES) {
+  DIRECTIONS.forEach(([dq, dr], d) => {
+    NEIGHBOR[6 * hole.id + d] = lookup(hole.q + dq, hole.r + dr);
+    JUMP[6 * hole.id + d] = lookup(hole.q + 2 * dq, hole.r + 2 * dr);
+  });
+  NEUTRAL[hole.id] =
+    hole.corner !== null && hole.corner !== 'south' && hole.corner !== 'north' ? 1 : 0;
+  RANK[hole.id] = hole.r;
+  // Twice the screen distance from the north-south axis.
+  WIDTH[hole.id] = Math.abs(hole.q - hole.s);
+}
+// Index 0 is Red (races north to the apex at id N - 1), 1 is Blue.
+const apexDistance = (apexId: number) => {
+  const apex = CHINESE_CHECKERS_HOLES[apexId]!;
+  return Int8Array.from(CHINESE_CHECKERS_HOLES, (h) =>
+    Math.max(Math.abs(h.q - apex.q), Math.abs(h.r - apex.r), Math.abs(h.s - apex.s)),
+  );
+};
+const DIST = [apexDistance(N - 1), apexDistance(0)] as const;
+const sideName = (s: number): ChineseCheckersSide => (s === 0 ? 'red' : 'blue');
+const targetMask = (s: number, pieces: 10 | 15) => {
+  const mask = new Uint8Array(N);
+  for (const id of chineseCheckersTargetHoles(sideName(s), pieces)) mask[id] = 1;
+  return mask;
+};
+const TARGETS = {
+  10: [targetMask(0, 10), targetMask(1, 10)],
+  15: [targetMask(0, 15), targetMask(1, 15)],
+} as const;
+
+// Zobrist keys, two 32-bit halves, from a fixed seed.
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (t ^ (t >>> 14)) >>> 0;
+  };
+}
+const zobristRng = mulberry32(0x1232cc02);
+const Z_LO = Uint32Array.from({ length: 2 * N }, () => zobristRng());
+const Z_HI = Uint32Array.from({ length: 2 * N }, () => zobristRng());
+const SIDE_LO = zobristRng();
+const SIDE_HI = zobristRng();
+
+function mix32(value: number): number {
+  let x = value >>> 0;
+  x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
+  x = Math.imul(x ^ (x >>> 15), 0x846ca68b);
+  return (x ^ (x >>> 16)) >>> 0;
+}
+
+// ------------------------------------------------------------ search state
+
+const board = new Int8Array(N); // 0 empty, 1 red, 2 blue
+const pieceSlot = new Int8Array(N);
+const pieces = [new Int16Array(15), new Int16Array(15)] as const;
+const pieceCount = new Int8Array(2);
+const dsum = new Int32Array(2);
+const filled = new Int32Array(2); // occupied holes of side s's target
+const ownIn = new Int32Array(2); // side s's pieces in its target
+let hashLo = 0;
+let hashHi = 0;
+let stm = 0;
+let masks: readonly [Uint8Array, Uint8Array] = TARGETS[10];
+let targetSize = 10;
+let rules: ChineseCheckersRules;
+let allowNeutral = false;
+let basePly = 0;
+
+function loadState(state: ChineseCheckersState): void {
+  rules = state.rules;
+  allowNeutral = rules.mayEndInNeutralCorner;
+  masks = TARGETS[rules.piecesPerSide];
+  targetSize = rules.piecesPerSide;
+  basePly = state.ply;
+  pieceCount[0] = 0;
+  pieceCount[1] = 0;
+  dsum.fill(0);
+  filled.fill(0);
+  ownIn.fill(0);
+  hashLo = 0;
+  hashHi = 0;
+  for (let id = 0; id < N; id += 1) {
+    const piece = state.board[id];
+    if (piece === null || piece === undefined) {
+      board[id] = 0;
+      continue;
+    }
+    const s = piece === 'red' ? 0 : 1;
+    board[id] = s + 1;
+    pieceSlot[id] = pieceCount[s]!;
+    pieces[s][pieceCount[s]!] = id;
+    pieceCount[s] += 1;
+    dsum[s] += DIST[s][id]!;
+    hashLo ^= Z_LO[s * N + id]!;
+    hashHi ^= Z_HI[s * N + id]!;
+    for (let t = 0; t < 2; t += 1) {
+      if (masks[t]![id]) {
+        filled[t] += 1;
+        if (t === s) ownIn[t] += 1;
+      }
+    }
+  }
+  stm = state.turn === 'red' ? 0 : 1;
+  if (stm === 1) {
+    hashLo ^= SIDE_LO;
+    hashHi ^= SIDE_HI;
+  }
+}
+
+/** Moves the piece on `from` to `to` and passes the turn; make(to, from) undoes it. */
+function make(from: number, to: number): void {
+  const color = board[from]!;
+  const s = color - 1;
+  board[from] = 0;
+  board[to] = color;
+  const slot = pieceSlot[from]!;
+  pieces[s][slot] = to;
+  pieceSlot[to] = slot;
+  const dist = DIST[s];
+  dsum[s] += dist[to]! - dist[from]!;
+  for (let t = 0; t < 2; t += 1) {
+    const mask = masks[t]!;
+    if (mask[from]) {
+      filled[t] -= 1;
+      if (t === s) ownIn[t] -= 1;
+    }
+    if (mask[to]) {
+      filled[t] += 1;
+      if (t === s) ownIn[t] += 1;
+    }
+  }
+  const base = s * N;
+  hashLo = (hashLo ^ Z_LO[base + from]! ^ Z_LO[base + to]! ^ SIDE_LO) >>> 0;
+  hashHi = (hashHi ^ Z_HI[base + from]! ^ Z_HI[base + to]! ^ SIDE_HI) >>> 0;
+  stm ^= 1;
+}
+
+function passTurn(): void {
+  hashLo = (hashLo ^ SIDE_LO) >>> 0;
+  hashHi = (hashHi ^ SIDE_HI) >>> 0;
+  stm ^= 1;
+}
+
+function won(s: number): boolean {
+  if (rules.winRule === 'all-pieces-home') return ownIn[s] === pieceCount[s];
+  return filled[s] === targetSize && ownIn[s]! > 0;
+}
+
+// Move buffers: MAX_PLY plies of up to MOVES_PER_PLY moves each.
+const MAX_PLY = 64;
+const MOVES_PER_PLY = 2048;
+const moveFrom = new Int16Array(MAX_PLY * MOVES_PER_PLY);
+const moveTo = new Int16Array(MAX_PLY * MOVES_PER_PLY);
+const moveKey = new Int32Array(MAX_PLY * MOVES_PER_PLY);
+const hopSeen = new Uint32Array(N);
+const destSeen = new Uint32Array(N);
+const bfs = new Int16Array(N);
+let genStamp = 0;
+
+/** Every legal move of side s into the buffers at `base`; returns the count. */
+function generate(s: number, base: number): number {
+  let n = base;
+  const color = s + 1;
+  const list = pieces[s];
+  for (let i = 0; i < pieceCount[s]!; i += 1) {
+    const origin = list[i]!;
+    genStamp += 1;
+    if (genStamp === 0xffffffff) {
+      hopSeen.fill(0);
+      destSeen.fill(0);
+      genStamp = 1;
+    }
+    const mark = genStamp;
+    board[origin] = 0;
+    destSeen[origin] = mark;
+    hopSeen[origin] = mark;
+    const o6 = 6 * origin;
+    for (let d = 0; d < 6; d += 1) {
+      const nb = NEIGHBOR[o6 + d]!;
+      if (nb < 0 || board[nb] !== 0) continue;
+      destSeen[nb] = mark;
+      if (allowNeutral || NEUTRAL[nb] === 0) {
+        moveFrom[n] = origin;
+        moveTo[n] = nb;
+        n += 1;
+      }
+    }
+    let head = 0;
+    let tail = 0;
+    bfs[tail++] = origin;
+    while (head < tail) {
+      const at = bfs[head++]!;
+      const a6 = 6 * at;
+      for (let d = 0; d < 6; d += 1) {
+        const over = NEIGHBOR[a6 + d]!;
+        if (over < 0 || board[over] === 0) continue;
+        const land = JUMP[a6 + d]!;
+        if (land < 0 || board[land] !== 0 || hopSeen[land] === mark) continue;
+        hopSeen[land] = mark;
+        bfs[tail++] = land;
+        if (destSeen[land] !== mark) {
+          destSeen[land] = mark;
+          if (allowNeutral || NEUTRAL[land] === 0) {
+            moveFrom[n] = origin;
+            moveTo[n] = land;
+            n += 1;
+          }
+        }
+      }
+    }
+    board[origin] = color;
+  }
+  return n - base;
+}
+
+// ---------------------------------------------------------------- evaluation
+
+const W_DIST = 10;
+const W_STRAGGLER = 6;
+const W_WIDTH = 2;
+const W_IN = 4;
+
+function sideScore(s: number): number {
+  const list = pieces[s];
+  const dist = DIST[s];
+  const count = pieceCount[s]!;
+  let maxd = 0;
+  let width = 0;
+  for (let i = 0; i < count; i += 1) {
+    const id = list[i]!;
+    const d = dist[id]!;
+    if (d > maxd) maxd = d;
+    const w = WIDTH[id]! - 6;
+    if (w > 0) width += w;
+  }
+  const behind = maxd - Math.floor(dsum[s]! / count) - 3;
+  return (
+    -W_DIST * dsum[s]! -
+    (behind > 0 ? W_STRAGGLER * behind * behind : 0) -
+    W_WIDTH * width +
+    W_IN * ownIn[s]!
+  );
+}
+
+let rootSide = 0;
+let noiseAmp = 0;
+let noiseSeed = 0;
+let evalSign = 1;
+
+function noise(): number {
+  if (noiseAmp === 0) return 0;
+  // Side-to-move bit removed: the noise is the root side's misjudgment of a board.
+  const lo = stm === 1 ? (hashLo ^ SIDE_LO) >>> 0 : hashLo;
+  const hi = stm === 1 ? (hashHi ^ SIDE_HI) >>> 0 : hashHi;
+  const h = mix32(lo ^ noiseSeed ^ mix32(hi));
+  return (h % (2 * noiseAmp + 1)) - noiseAmp;
+}
+
+/** Static score from the side to move. */
+function evaluate(): number {
+  const n = noise();
+  const base = evalSign * (sideScore(stm) - sideScore(stm ^ 1));
+  return base + (stm === rootSide ? n : -n);
+}
+
+// --------------------------------------------------------- transposition table
+
+const TT_BITS = 18;
+const TT_SIZE = 1 << TT_BITS;
+const TT_MASK = TT_SIZE - 1;
+const ttKey = new Uint32Array(TT_SIZE);
+const ttGen = new Uint8Array(TT_SIZE);
+const ttDepth = new Int8Array(TT_SIZE);
+const ttFlag = new Uint8Array(TT_SIZE);
+const ttScore = new Int32Array(TT_SIZE);
+const ttMove = new Int16Array(TT_SIZE);
+let generation = 0;
+const EXACT = 1;
+const LOWER = 2;
+const UPPER = 3;
+const WIN = CHINESE_CHECKERS_BOT_WIN_SCORE;
+const WIN_BOUND = WIN - 1000;
+const INF = WIN + 1;
+
+function toTT(score: number, ply: number): number {
+  if (score > WIN_BOUND) return score + ply;
+  if (score < -WIN_BOUND) return score - ply;
+  return score;
+}
+function fromTT(score: number, ply: number): number {
+  if (score > WIN_BOUND) return score - ply;
+  if (score < -WIN_BOUND) return score + ply;
+  return score;
+}
+
+function ttStore(depth: number, flag: number, score: number, ply: number, move: number): void {
+  const i = hashLo & TT_MASK;
+  if (ttGen[i] === generation && ttKey[i] === hashHi && ttDepth[i]! > depth) return;
+  ttKey[i] = hashHi;
+  ttGen[i] = generation;
+  ttDepth[i] = depth;
+  ttFlag[i] = flag;
+  ttScore[i] = toTT(score, ply);
+  ttMove[i] = move;
+}
+
+// ------------------------------------------------------------------- search
+
+let nodes = 0;
+let nodeLimit = Number.POSITIVE_INFINITY;
+let deadline = Number.POSITIVE_INFINITY;
+let aborted = false;
+const pathLo = new Uint32Array(MAX_PLY + 1);
+const pathHi = new Uint32Array(MAX_PLY + 1);
+let historyDrawLo = new Set<number>();
+let historyDrawHi = new Map<number, number[]>();
+const killerA = new Int16Array(MAX_PLY).fill(-1);
+const killerB = new Int16Array(MAX_PLY).fill(-1);
+/** Interior nodes search at most this many moves (the most forward ones).
+ * Measured at level 6, 104-156 games each: 12 beat 24 by about 80 Elo and
+ * 60 lost to 24 by about 250; 8 tied 12. Depth buys more than width here. */
+const INTERIOR_WIDTH = 12;
+
+function tick(): boolean {
+  nodes += 1;
+  if (nodes >= nodeLimit) aborted = true;
+  else if ((nodes & 1023) === 0 && Date.now() >= deadline) aborted = true;
+  return aborted;
+}
+
+function isRepetitionDraw(ply: number): boolean {
+  for (let p = ply - 2; p >= 0; p -= 2) {
+    if (pathLo[p] === hashLo && pathHi[p] === hashHi) return true;
+  }
+  if (historyDrawLo.has(hashLo)) {
+    for (const hi of historyDrawHi.get(hashLo) ?? []) if (hi === hashHi) return true;
+  }
+  return false;
+}
+
+/** Orders the `count` moves at `base` by forward progress, TT move and killers first. */
+function scoreMoves(s: number, base: number, count: number, ply: number, ttBest: number): void {
+  const dist = DIST[s];
+  const ka = killerA[ply]!;
+  const kb = killerB[ply]!;
+  for (let i = base; i < base + count; i += 1) {
+    const from = moveFrom[i]!;
+    const to = moveTo[i]!;
+    const packed = from * 128 + to;
+    let key = (dist[from]! - dist[to]!) * 64 + dist[from]!;
+    if (masks[s]![to] && !masks[s]![from]) key += 32;
+    if (packed === ttBest) key += 1 << 24;
+    else if (packed === ka) key += 1 << 22;
+    else if (packed === kb) key += 1 << 21;
+    moveKey[i] = key;
+  }
+}
+
+function pickNext(i: number, end: number): void {
+  let best = i;
+  let bestKey = moveKey[i]!;
+  for (let j = i + 1; j < end; j += 1) {
+    if (moveKey[j]! > bestKey) {
+      bestKey = moveKey[j]!;
+      best = j;
+    }
+  }
+  if (best !== i) {
+    const f = moveFrom[i]!;
+    const t = moveTo[i]!;
+    const k = moveKey[i]!;
+    moveFrom[i] = moveFrom[best]!;
+    moveTo[i] = moveTo[best]!;
+    moveKey[i] = bestKey;
+    moveFrom[best] = f;
+    moveTo[best] = t;
+    moveKey[best] = k;
+  }
+}
+
+/** Score after the mover's move from the mover's side, or null when play goes on. */
+function terminalAfterMove(mover: number, ply: number): number | null {
+  if (won(mover)) return WIN - ply;
+  if (rules.winRule === 'filled-target' && won(mover ^ 1)) return -(WIN - ply);
+  return null;
+}
+
+function search(
+  depth: number,
+  alpha: number,
+  beta: number,
+  ply: number,
+  afterPass: boolean,
+): number {
+  if (tick()) return 0;
+  pathLo[ply] = hashLo;
+  pathHi[ply] = hashHi;
+  if (isRepetitionDraw(ply)) return 0;
+  if (basePly + ply >= rules.maxPlies) return 0;
+  if (depth <= 0 || ply >= MAX_PLY - 1) return evaluate();
+
+  const i = hashLo & TT_MASK;
+  let ttBest = -1;
+  if (ttGen[i] === generation && ttKey[i] === hashHi) {
+    ttBest = ttMove[i]!;
+    if (ttDepth[i]! >= depth) {
+      const score = fromTT(ttScore[i]!, ply);
+      const flag = ttFlag[i]!;
+      if (flag === EXACT) return score;
+      if (flag === LOWER && score >= beta) return score;
+      if (flag === UPPER && score <= alpha) return score;
+    }
+  }
+
+  const s = stm;
+  const base = ply * MOVES_PER_PLY;
+  const count = generate(s, base);
+  if (count === 0) {
+    if (rules.noMoveRule === 'loss') return -(WIN - ply);
+    if (afterPass) return 0;
+    passTurn();
+    const score = -search(depth - 1, -beta, -alpha, ply + 1, true);
+    passTurn();
+    return score;
+  }
+  scoreMoves(s, base, count, ply, ttBest);
+  const end = base + Math.min(count, INTERIOR_WIDTH);
+  const alphaIn = alpha;
+  let best = -INF;
+  let bestMove = -1;
+  for (let m = base; m < end; m += 1) {
+    pickNext(m, base + count);
+    const from = moveFrom[m]!;
+    const to = moveTo[m]!;
+    make(from, to);
+    let score = terminalAfterMove(s, ply + 1);
+    if (score === null) score = -search(depth - 1, -beta, -alpha, ply + 1, false);
+    make(to, from);
+    if (aborted) return 0;
+    if (score > best) {
+      best = score;
+      bestMove = from * 128 + to;
+      if (score > alpha) {
+        alpha = score;
+        if (alpha >= beta) {
+          if (killerA[ply] !== bestMove) {
+            killerB[ply] = killerA[ply]!;
+            killerA[ply] = bestMove;
+          }
+          break;
+        }
+      }
+    }
+  }
+  const flag = best >= beta ? LOWER : best > alphaIn ? EXACT : UPPER;
+  ttStore(depth, flag, best, ply, bestMove);
+  return best;
+}
+
+// Race: single-agent search for side s's own fastest finish.
+const RACE_WIDTH = 12;
+
+function raceSearch(s: number, depth: number, ply: number): number {
+  if (tick()) return 0;
+  if (depth <= 0 || ply >= MAX_PLY - 1) return evalSign * sideScore(s) + raceNoise();
+  const i = hashLo & TT_MASK;
+  let ttBest = -1;
+  if (ttGen[i] === generation && ttKey[i] === hashHi) {
+    ttBest = ttMove[i]!;
+    if (ttDepth[i]! >= depth) return fromTT(ttScore[i]!, ply);
+  }
+  const base = ply * MOVES_PER_PLY;
+  const count = generate(s, base);
+  if (count === 0) return evalSign * sideScore(s) + raceNoise();
+  scoreMoves(s, base, count, ply, ttBest);
+  const end = base + Math.min(count, RACE_WIDTH);
+  let best = -INF;
+  let bestMove = -1;
+  for (let m = base; m < end; m += 1) {
+    pickNext(m, base + count);
+    const from = moveFrom[m]!;
+    const to = moveTo[m]!;
+    make(from, to);
+    passTurn(); // the opponent does not move in a race
+    const score = won(s) ? WIN - (ply + 1) : raceSearch(s, depth - 1, ply + 1);
+    passTurn();
+    make(to, from);
+    if (aborted) return 0;
+    if (score > best) {
+      best = score;
+      bestMove = from * 128 + to;
+    }
+  }
+  ttStore(depth, EXACT, best, ply, bestMove);
+  return best;
+}
+
+function raceNoise(): number {
+  return noiseAmp === 0 ? 0 : noise();
+}
+
+function separated(): boolean {
+  let redMin = 99;
+  let blueMax = -99;
+  for (let i = 0; i < pieceCount[0]!; i += 1) redMin = Math.min(redMin, RANK[pieces[0][i]!]!);
+  for (let i = 0; i < pieceCount[1]!; i += 1) blueMax = Math.max(blueMax, RANK[pieces[1][i]!]!);
+  return redMin > blueMax;
+}
+
+function positionHash(text: string): [number, number] | null {
+  const [placement, turn] = text.split(' ');
+  if (!placement || !turn) return null;
+  const ranks = placement.split('/');
+  if (ranks.length !== 17) return null;
+  let lo = 0;
+  let hi = 0;
+  const rowStart: number[] = [];
+  for (let id = 0, r = -9; id < N; id += 1) {
+    if (CHINESE_CHECKERS_HOLES[id]!.r !== r) {
+      r = CHINESE_CHECKERS_HOLES[id]!.r;
+      rowStart.push(id);
+    }
+  }
+  for (let i = 0; i < 17; i += 1) {
+    let id = rowStart[16 - i]!;
+    for (const token of ranks[i]!.match(/\d+|./g) ?? []) {
+      if (token === 'R' || token === 'B') {
+        const s = token === 'R' ? 0 : 1;
+        lo ^= Z_LO[s * N + id]!;
+        hi ^= Z_HI[s * N + id]!;
+        id += 1;
+      } else id += Number(token);
+    }
+  }
+  if (turn === 'b') {
+    lo ^= SIDE_LO;
+    hi ^= SIDE_HI;
+  }
+  return [lo >>> 0, hi >>> 0];
+}
+
+function loadHistoryDraws(state: ChineseCheckersState): void {
+  historyDrawLo = new Set();
+  historyDrawHi = new Map();
+  for (const [text, count] of Object.entries(state.repetitions)) {
+    if (count < 2) continue;
+    const hash = positionHash(text);
+    if (!hash) continue;
+    historyDrawLo.add(hash[0]);
+    const list = historyDrawHi.get(hash[0]) ?? [];
+    list.push(hash[1]);
+    historyDrawHi.set(hash[0], list);
+  }
+}
+
+// ---------------------------------------------------------------- the bot
+
+/** The bot's own move generator on `state`, in its root order. Exported for
+ * the differential test against the kernel's getChineseCheckersLegalMoves. */
+export function chineseCheckersBotMoves(state: ChineseCheckersState): ChineseCheckersMove[] {
+  if (state.status.type !== 'playing') return [];
+  loadState(state);
+  const count = generate(stm, 0);
+  const moves: ChineseCheckersMove[] = [];
+  for (let m = 0; m < count; m += 1) moves.push({ from: moveFrom[m]!, to: moveTo[m]! });
+  return moves;
+}
+
+/** A uniformly random legal move, seeded; the baseline opponent. */
+export function randomChineseCheckersMove(
+  state: ChineseCheckersState,
+  seed: number,
+): ChineseCheckersMove | null {
+  const moves = getChineseCheckersLegalMoves(state);
+  if (moves.length === 0) return null;
+  const rng = mulberry32(mix32(seed ^ Math.imul(state.ply + 1, 0x9e3779b1)));
+  return moves[rng() % moves.length]!;
+}
+
+function forwardBiasedMove(state: ChineseCheckersState, seed: number): ChineseCheckersMove {
+  const moves = getChineseCheckersLegalMoves(state);
+  const s = state.turn === 'red' ? 0 : 1;
+  const dist = DIST[s];
+  const weights = moves.map((m) => Math.exp(0.7 * (dist[m.from]! - dist[m.to]!)));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const rng = mulberry32(mix32(seed ^ Math.imul(state.ply + 1, 0x85ebca6b)));
+  let pick = (rng() / 0x100000000) * total;
+  for (let i = 0; i < moves.length; i += 1) {
+    pick -= weights[i]!;
+    if (pick <= 0) return moves[i]!;
+  }
+  return moves[moves.length - 1]!;
+}
+
+/** Picks a move for the side to move. Null when the game is over. */
+export function chooseChineseCheckersMove(
+  state: ChineseCheckersState,
+  options: ChineseCheckersBotOptions,
+): ChineseCheckersBotResult | null {
+  const started = Date.now();
+  const legal = getChineseCheckersLegalMoves(state);
+  if (legal.length === 0) return null;
+  const level = options.level;
+  const config = CHINESE_CHECKERS_BOT_LEVELS[level];
+  if (!config) throw new Error(`Unknown Chinese checkers bot level ${String(level)}`);
+  const finish = (
+    move: ChineseCheckersMove,
+    mode: ChineseCheckersBotInfo['mode'],
+    depth: number,
+    score: number,
+  ): ChineseCheckersBotResult => {
+    const chosen = legal.find((m) => m.from === move.from && m.to === move.to);
+    // The bot's generator mirrors the kernel's; a disagreement is a bug to
+    // surface, never a move to substitute.
+    if (!chosen)
+      throw new Error(`Chinese checkers bot chose an illegal move ${move.from}-${move.to}`);
+    return {
+      move: chosen,
+      notation: formatChineseCheckersMove(chosen),
+      info: { level, mode, depth, nodes, score, elapsedMs: Date.now() - started },
+    };
+  };
+  nodes = 0;
+  if (level === 1) return finish(forwardBiasedMove(state, options.seed), 'random', 0, 0);
+
+  loadState(state);
+  loadHistoryDraws(state);
+  rootSide = stm;
+  noiseAmp = config.noise;
+  noiseSeed = mix32((options.seed ^ 0x5bd1e995) >>> 0);
+  evalSign = options.plantedMutant === 'negated-eval' ? -1 : 1;
+  // Each call reads only its own generation's entries, so earlier calls never
+  // change a result; on wrap the stamps are cleared so a 256-call-old entry
+  // cannot pass for a fresh one.
+  generation = (generation + 1) & 0xff;
+  if (generation === 0) {
+    ttGen.fill(0);
+    generation = 1;
+  }
+  killerA.fill(-1);
+  killerB.fill(-1);
+  aborted = false;
+  // An explicit node budget wins; level 8 on a clock has no node cap; levels
+  // 2-7 keep their own cap even on a clock, so a slow move stays weak.
+  if (options.maxNodes !== undefined) nodeLimit = Math.max(1, options.maxNodes);
+  else if (level === 8) nodeLimit = Number.POSITIVE_INFINITY;
+  else nodeLimit = config.nodes;
+  const timeMs =
+    options.timeMs ??
+    (level === 8 && options.maxNodes === undefined ? CHINESE_CHECKERS_BOT_LEVEL8_TIME_MS : null);
+  deadline = timeMs === null ? Number.POSITIVE_INFINITY : started + timeMs;
+
+  const s = stm;
+  const race = separated();
+  const rootBase = 0;
+  const count = generate(s, rootBase);
+  scoreMoves(s, rootBase, count, 0, -1);
+  // Root moves in ordering order; re-sorted by each completed iteration.
+  const order: { from: number; to: number; score: number }[] = [];
+  for (let m = 0; m < count; m += 1) {
+    pickNext(m, count);
+    order.push({ from: moveFrom[m]!, to: moveTo[m]!, score: 0 });
+  }
+  let best = order[0]!;
+  let bestScore = 0;
+  let completedDepth = 0;
+  pathLo[0] = hashLo;
+  pathHi[0] = hashHi;
+
+  for (let depth = 1; depth < MAX_PLY - 2; depth += 1) {
+    let alpha = -INF;
+    let iterBest: (typeof order)[number] | null = null;
+    let firstDone = false;
+    for (const entry of order) {
+      make(entry.from, entry.to);
+      let score: number;
+      if (race) {
+        passTurn();
+        score = won(s) ? WIN - 1 : raceSearch(s, depth - 1, 1);
+        passTurn();
+      } else {
+        score = terminalAfterMove(s, 1) ?? -search(depth - 1, -INF, -alpha, 1, false);
+      }
+      make(entry.to, entry.from);
+      if (aborted) break;
+      entry.score = score;
+      if (score > alpha || iterBest === null) {
+        alpha = score;
+        iterBest = entry;
+      }
+      firstDone = true;
+    }
+    if (!aborted) {
+      best = iterBest!;
+      bestScore = alpha;
+      completedDepth = depth;
+      // Stable sort: best first, then by this iteration's (bound) scores.
+      order.sort((a, b) => (a === best ? -1 : b === best ? 1 : b.score - a.score));
+      if (bestScore > WIN_BOUND || bestScore < -WIN_BOUND) break;
+      if (count === 1) break;
+      continue;
+    }
+    // Aborted mid-iteration: the previous best is searched first, so once it is
+    // done the partial iteration's best is at least as good at this depth.
+    if (firstDone && iterBest !== null) {
+      best = iterBest;
+      bestScore = alpha;
+    }
+    break;
+  }
+  return finish(
+    { from: best.from, to: best.to },
+    race ? 'race' : 'search',
+    completedDepth,
+    bestScore,
+  );
+}
+
+// ------------------------------------------------------------- match harness
+
+export type ChineseCheckersBotPlayer = (state: ChineseCheckersState) => ChineseCheckersMove | null;
+
+/** Plays a game to its end from `state`; returns the final state. */
+export function playChineseCheckersBotGame(
+  state: ChineseCheckersState,
+  players: { readonly red: ChineseCheckersBotPlayer; readonly blue: ChineseCheckersBotPlayer },
+): ChineseCheckersState {
+  let current = state;
+  while (current.status.type === 'playing') {
+    const move = players[current.turn](current);
+    if (!move) throw new Error('A playing Chinese checkers state had no move');
+    const result = applyChineseCheckersMove(current, move);
+    if (!result.ok) throw new Error(`Bot played an illegal move: ${result.reason}`);
+    current = result.state;
+  }
+  return current;
+}

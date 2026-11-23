@@ -1,0 +1,340 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  applyChineseCheckersMove,
+  CHINESE_CHECKERS_BOT_WIN_SCORE,
+  CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOLES,
+  type ChineseCheckersBotLevel,
+  type ChineseCheckersMove,
+  type ChineseCheckersRules,
+  type ChineseCheckersSide,
+  type ChineseCheckersState,
+  chineseCheckersBotMoves,
+  chineseCheckersPosition,
+  chooseChineseCheckersMove,
+  createChineseCheckersGame,
+  formatChineseCheckersMove,
+  getChineseCheckersLegalMoves,
+  parseChineseCheckersPosition,
+  playChineseCheckersBotGame,
+  randomChineseCheckersMove,
+} from './index.js';
+
+const RULE_SETS: Partial<ChineseCheckersRules>[] = [];
+for (const piecesPerSide of [10, 15] as const) {
+  for (const winRule of ['filled-target', 'all-pieces-home'] as const) {
+    for (const mayEndInNeutralCorner of [false, true]) {
+      for (const noMoveRule of ['loss', 'pass'] as const) {
+        RULE_SETS.push({ piecesPerSide, winRule, mayEndInNeutralCorner, noMoveRule });
+      }
+    }
+  }
+}
+
+const key = (m: ChineseCheckersMove) => `${m.from}-${m.to}`;
+
+function play(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCheckersState {
+  const result = applyChineseCheckersMove(state, move);
+  assert.ok(result.ok, `illegal move ${key(move)}`);
+  return result.state;
+}
+
+/** Positions from seeded playouts that mix uniform and forward-biased moves,
+ * so the sample covers the opening crush, the middle and the race. */
+function* seededPositions(
+  rules: Partial<ChineseCheckersRules>,
+  games: number,
+  every: number,
+): Generator<ChineseCheckersState> {
+  for (let g = 0; g < games; g += 1) {
+    let state = createChineseCheckersGame(rules);
+    while (state.status.type === 'playing' && state.ply < 260) {
+      if (state.ply % every === 0) yield state;
+      const seed = 7919 * g + state.ply;
+      const move =
+        (g + state.ply) % 3 === 0
+          ? randomChineseCheckersMove(state, seed)
+          : chooseChineseCheckersMove(state, { level: 1, seed })?.move;
+      assert.ok(move);
+      state = play(state, move);
+    }
+  }
+}
+
+function hole(q: number, r: number): number {
+  const found = CHINESE_CHECKERS_HOLES.find((h) => h.q === q && h.r === r);
+  assert.ok(found, `no hole at q=${q} r=${r}`);
+  return found.id;
+}
+
+/** A parsed root with the given pieces; `[q, r]` pairs. */
+function position(
+  red: readonly (readonly [number, number])[],
+  blue: readonly (readonly [number, number])[],
+  turn: ChineseCheckersSide,
+  rules: Partial<ChineseCheckersRules>,
+): ChineseCheckersState {
+  const board: (ChineseCheckersSide | null)[] = Array(CHINESE_CHECKERS_HOLE_COUNT).fill(null);
+  for (const [q, r] of red) board[hole(q, r)] = 'red';
+  for (const [q, r] of blue) board[hole(q, r)] = 'blue';
+  const parsed = parseChineseCheckersPosition(chineseCheckersPosition({ board, turn }), rules);
+  assert.ok(parsed.ok, parsed.ok ? '' : parsed.error);
+  return parsed.state;
+}
+
+// Red's 10-piece target is r >= 5 (q from -4 to 4 - r). Nine of it filled,
+// leaving (-1, 5), the hole the planted cases are about.
+const RED_TARGET_BUT_ONE: [number, number][] = [
+  [-4, 8],
+  [-4, 7],
+  [-3, 7],
+  [-4, 6],
+  [-3, 6],
+  [-2, 6],
+  [-4, 5],
+  [-3, 5],
+  [-2, 5],
+];
+const TEN_FILLED: Partial<ChineseCheckersRules> = { piecesPerSide: 10, winRule: 'filled-target' };
+
+describe('Chinese checkers bot: legality', () => {
+  it('returns a kernel-legal move over 2,400 seeded positions under all 16 rule sets', () => {
+    let checked = 0;
+    RULE_SETS.forEach((rules, ruleIndex) => {
+      let n = 0;
+      for (const state of seededPositions(rules, 8, 7)) {
+        if (n >= 150) break;
+        const legal = new Set(getChineseCheckersLegalMoves(state).map(key));
+        const level = (2 + ((n + ruleIndex) % 7)) as ChineseCheckersBotLevel;
+        const seed = 31 * n + ruleIndex;
+        const result = chooseChineseCheckersMove(state, { level, seed, maxNodes: 400 });
+        assert.ok(result, `no move at ${chineseCheckersPosition(state)}`);
+        assert.ok(
+          legal.has(key(result.move)),
+          `illegal ${key(result.move)} under ${JSON.stringify(rules)}`,
+        );
+        assert.equal(result.notation, formatChineseCheckersMove(result.move));
+        const one = chooseChineseCheckersMove(state, { level: 1, seed });
+        assert.ok(one && legal.has(key(one.move)));
+        n += 1;
+        checked += 1;
+      }
+      assert.equal(n, 150, `only ${n} positions under ${JSON.stringify(rules)}`);
+    });
+    assert.equal(checked, 2400);
+  });
+
+  it("generates exactly the kernel's move set", () => {
+    for (const rules of RULE_SETS) {
+      for (const state of seededPositions(rules, 2, 5)) {
+        const kernel = getChineseCheckersLegalMoves(state).map(key).sort();
+        const bot = chineseCheckersBotMoves(state).map(key).sort();
+        assert.deepEqual(bot, kernel, chineseCheckersPosition(state));
+      }
+    }
+  });
+
+  it('returns null once the game is over', () => {
+    const state = position(RED_TARGET_BUT_ONE.concat([[-1, 4]]), [[0, 4]], 'red', TEN_FILLED);
+    const won = play(state, { from: hole(-1, 4), to: hole(-1, 5) });
+    assert.equal(won.status.type, 'finished');
+    assert.equal(chooseChineseCheckersMove(won, { level: 8, seed: 1, maxNodes: 1000 }), null);
+  });
+});
+
+describe('Chinese checkers bot: determinism', () => {
+  it('gives the same move, nodes and score for the same seed and node budget', () => {
+    let state = createChineseCheckersGame({ piecesPerSide: 15 });
+    for (let ply = 0; ply < 24; ply += 1) {
+      const level = (2 + (ply % 7)) as ChineseCheckersBotLevel;
+      const options = { level, seed: 99 + ply, maxNodes: 20_000 };
+      const first = chooseChineseCheckersMove(state, options);
+      // A different search in between must not leak into the next one.
+      chooseChineseCheckersMove(createChineseCheckersGame({ piecesPerSide: 10 }), {
+        level: 8,
+        seed: ply,
+        maxNodes: 5_000,
+      });
+      const second = chooseChineseCheckersMove(state, options);
+      assert.ok(first && second);
+      assert.equal(key(second.move), key(first.move));
+      assert.equal(second.info.nodes, first.info.nodes);
+      assert.equal(second.info.score, first.info.score);
+      assert.equal(second.info.depth, first.info.depth);
+      state = play(state, first.move);
+    }
+  });
+
+  it('stays deterministic past the transposition table generation wrap', () => {
+    // 255 other searches between two identical ones bring the 8-bit stamp back
+    // to the same value; without the clear on wrap the second search would
+    // read the first one's entries and spend fewer nodes.
+    const state = createChineseCheckersGame({ piecesPerSide: 10 });
+    const other = createChineseCheckersGame({ piecesPerSide: 15 });
+    const options = { level: 6 as const, seed: 5, maxNodes: 3_000 };
+    const first = chooseChineseCheckersMove(state, options);
+    for (let i = 0; i < 255; i += 1) {
+      chooseChineseCheckersMove(other, { level: 2, seed: i, maxNodes: 50 });
+    }
+    const again = chooseChineseCheckersMove(state, options);
+    assert.ok(first && again);
+    assert.equal(key(again.move), key(first.move));
+    assert.equal(again.info.nodes, first.info.nodes);
+  });
+
+  it('plays a full seeded game the same way twice', () => {
+    const players = (seed: number) => ({
+      red: (s: ChineseCheckersState) =>
+        chooseChineseCheckersMove(s, { level: 5, seed, maxNodes: 2_000 })?.move ?? null,
+      blue: (s: ChineseCheckersState) =>
+        chooseChineseCheckersMove(s, { level: 3, seed: seed + 1 })?.move ?? null,
+    });
+    const start = createChineseCheckersGame({ piecesPerSide: 10 });
+    const a = playChineseCheckersBotGame(start, players(17));
+    const b = playChineseCheckersBotGame(start, players(17));
+    assert.equal(a.status.type, 'finished');
+    assert.deepEqual(a.moves, b.moves);
+  });
+});
+
+describe('Chinese checkers bot: planted cases at level 8', () => {
+  it('takes a win in one', () => {
+    // The 10th Red piece steps into the last target hole. Blue stands beside
+    // it so the race search is not what answers.
+    const state = position(
+      RED_TARGET_BUT_ONE.concat([[-1, 4]]),
+      [
+        [0, 4],
+        [0, 0],
+        [2, -3],
+      ],
+      'red',
+      TEN_FILLED,
+    );
+    const result = chooseChineseCheckersMove(state, { level: 8, seed: 3, maxNodes: 200_000 });
+    assert.ok(result);
+    assert.equal(result.info.mode, 'search');
+    assert.equal(result.info.score, CHINESE_CHECKERS_BOT_WIN_SCORE - 1);
+    const after = play(state, result.move);
+    assert.deepEqual(after.status, { type: 'finished', winner: 'red', reason: 'home' });
+  });
+
+  it('finds a win in two and converts it', () => {
+    // The 10th Red piece is two steps from the last hole with nothing to hop
+    // over, so no single move wins; Blue cannot stop the second step.
+    const state = position(
+      RED_TARGET_BUT_ONE.concat([[-1, 3]]),
+      [
+        [0, 4],
+        [0, 0],
+        [2, -3],
+      ],
+      'red',
+      TEN_FILLED,
+    );
+    for (const move of getChineseCheckersLegalMoves(state)) {
+      assert.equal(play(state, move).status.type, 'playing', `${key(move)} should not win at once`);
+    }
+    const result = chooseChineseCheckersMove(state, { level: 8, seed: 3, maxNodes: 300_000 });
+    assert.ok(result);
+    assert.equal(result.info.mode, 'search');
+    assert.equal(result.info.score, CHINESE_CHECKERS_BOT_WIN_SCORE - 3);
+    const current = play(state, result.move);
+    // Every Blue reply still loses to Red's next move.
+    for (const reply of getChineseCheckersLegalMoves(current)) {
+      const afterReply = play(current, reply);
+      if (afterReply.status.type === 'finished') {
+        // Blue filling the last hole completes Red's target for Red.
+        assert.deepEqual(afterReply.status, { type: 'finished', winner: 'red', reason: 'home' });
+        continue;
+      }
+      const finish = chooseChineseCheckersMove(afterReply, { level: 8, seed: 4, maxNodes: 50_000 });
+      assert.ok(finish);
+      assert.deepEqual(play(afterReply, finish.move).status, {
+        type: 'finished',
+        winner: 'red',
+        reason: 'home',
+      });
+    }
+  });
+
+  it('finds the only move that does not lose', () => {
+    // All pieces home: Blue has nine of ten in its target (r <= -5), the
+    // tenth beside the empty (1, -5). Red must step into that hole to block;
+    // every other move lets Blue win next.
+    const rules: Partial<ChineseCheckersRules> = { piecesPerSide: 10, winRule: 'all-pieces-home' };
+    const state = position(
+      [
+        [0, -4],
+        [-2, 0],
+        [-3, 3],
+        [1, 1],
+      ],
+      [
+        [4, -8],
+        [3, -7],
+        [4, -7],
+        [2, -6],
+        [3, -6],
+        [4, -6],
+        [2, -5],
+        [3, -5],
+        [4, -5],
+        [1, -4],
+      ],
+      'red',
+      rules,
+    );
+    const block = { from: hole(0, -4), to: hole(1, -5) };
+    const blueWin = { from: hole(1, -4), to: hole(1, -5) };
+    for (const move of getChineseCheckersLegalMoves(state)) {
+      if (key(move) === key(block)) continue;
+      const after = play(state, move);
+      assert.deepEqual(play(after, blueWin).status, {
+        type: 'finished',
+        winner: 'blue',
+        reason: 'home',
+      });
+    }
+    const result = chooseChineseCheckersMove(state, { level: 8, seed: 3, maxNodes: 200_000 });
+    assert.ok(result);
+    assert.equal(result.info.mode, 'search');
+    assert.equal(key(result.move), key(block));
+    assert.ok(result.info.score > -CHINESE_CHECKERS_BOT_WIN_SCORE + 1000);
+  });
+});
+
+describe('Chinese checkers bot: planted bad evaluator', () => {
+  it('a sign-flipped evaluator loses a short match to the real one', () => {
+    // If this ever passes with the mutant holding its own, the evaluation is
+    // not what decides the bot's play and every level test above is hollow.
+    let realScore = 0;
+    let mutantWins = 0;
+    const games = 4;
+    for (let g = 0; g < games; g += 1) {
+      const seed = 100 + g;
+      const real = (s: ChineseCheckersState) =>
+        chooseChineseCheckersMove(s, { level: 4, seed, maxNodes: 1_500 })?.move ?? null;
+      const mutant = (s: ChineseCheckersState) =>
+        chooseChineseCheckersMove(s, {
+          level: 4,
+          seed: seed + 1,
+          maxNodes: 1_500,
+          plantedMutant: 'negated-eval',
+        })?.move ?? null;
+      const realRed = g % 2 === 0;
+      const end = playChineseCheckersBotGame(
+        createChineseCheckersGame({ piecesPerSide: 10 }),
+        realRed ? { red: real, blue: mutant } : { red: mutant, blue: real },
+      );
+      assert.equal(end.status.type, 'finished');
+      const winner = end.status.type === 'finished' ? end.status.winner : null;
+      if (winner === null) realScore += 0.5;
+      else if ((winner === 'red') === realRed) realScore += 1;
+      else mutantWins += 1;
+    }
+    assert.equal(mutantWins, 0);
+    assert.ok(realScore >= games - 0.5, `real scored ${realScore} of ${games}`);
+  });
+});
