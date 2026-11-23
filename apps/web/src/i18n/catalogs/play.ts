@@ -170,7 +170,7 @@ export const EN_PLAY = {
   'live.chineseCheckersSideCorner': 'A piece cannot finish its move in a side corner.',
   'live.chineseCheckersNoPiece': 'There is no piece in that hole.',
   'live.chineseCheckersRefused': 'That move is not allowed.',
-  'result.allHome': 'every piece home',
+  'result.allHome': 'target filled',
   'result.moveLimit': 'the move limit',
   'variant.darkXiangqi.name': 'Fog Xiangqi',
   'variant.fortressXiangqi.name': 'Fortress Xiangqi',
