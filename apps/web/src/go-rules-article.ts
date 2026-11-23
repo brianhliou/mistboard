@@ -50,7 +50,7 @@ export const GO_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Stones of one colour that touch along a line form a group, and the empty points touching a group are its liberties. Diagonal neighbours do not connect and are not liberties. A move that takes the last liberty of an opposing group captures every stone in it. Below, White’s stones on E5 and E6 have one liberty left, E4; Black plays there and takes both.',
+          text: 'Stones of one color that touch along a line form a group, and the empty points touching a group are its liberties. Diagonal neighbors do not connect and are not liberties. A move that takes the last liberty of an opposing group captures every stone in it. Below, White’s stones on E5 and E6 have one liberty left, E4; Black plays there and takes both.',
         },
         { kind: 'raw-svg', svg: GO_CAPTURE_BEFORE_SVG, caption: 'Black about to play E4.' },
         { kind: 'raw-svg', svg: GO_CAPTURE_AFTER_SVG, caption: 'After Black E4.' },
@@ -120,7 +120,7 @@ export const GO_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Once the dead stones are removed, each player scores their stones on the board plus the empty points surrounded only by their stones. An empty region that touches both colours counts for no one, and captured stones add nothing. White also receives komi, 7.5 points given for moving second; the half point means a game cannot end in a draw. This is area scoring, as in Chinese rules; Japanese rules count surrounded points and captures instead, so a margin can differ by a point or so.',
+          text: 'Once the dead stones are removed, each player scores their stones on the board plus the empty points surrounded only by their stones. An empty region that touches both colors counts for no one, and captured stones add nothing. White also receives komi, 7.5 points given for moving second; the half point means a game cannot end in a draw. This is area scoring, as in Chinese rules; Japanese rules count surrounded points and captures instead, so a margin can differ by a point or so.',
         },
         {
           kind: 'paragraph',
