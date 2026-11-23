@@ -22,7 +22,13 @@ import type { UserAccount } from './persistence.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
 import { close, getPool, init } from './persistence-db.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
+import {
+  CORRESPONDENCE_ELIGIBLE_SPECS,
+  CORRESPONDENCE_RESTRICTED_SPECS,
+} from './routes/correspondence-rooms.js';
 import type { HttpApiContext } from './routes/lib.js';
+import { liveInviteTermsError } from './routes/live-invites.js';
+import { tryHandle as lobbyRoute } from './routes/lobby.js';
 import { tryHandle as roomsRoute } from './routes/rooms.js';
 import { resolveWebSocketLiveRuntime } from './server-ws-connection.js';
 import './variant-tenant/register-tenants.js';
@@ -297,6 +303,59 @@ test('websocket: a persisted Go room id hydrates for an admin only', async () =>
       { kind: 'variant-tenant-unavailable', reason: 'room unavailable' },
     );
   });
+});
+
+// Go is a bot game only. The seek and challenge doors stay shut even for an
+// admin, and even with the dev flag on: a lobby seek, a live friend challenge
+// and a correspondence seek or challenge each refuse it with no ticket made.
+async function postLobby(body: Record<string, unknown>): Promise<{ status: number; body: string }> {
+  const request = Readable.from([JSON.stringify(body)]) as unknown as IncomingMessage;
+  request.method = 'POST';
+  request.headers = { cookie: 'mistboard_session=fixture-user.fixture' };
+  const response = captureResponse();
+  const ctx = { lobbyTickets: new Map() } as unknown as HttpApiContext;
+  assert.equal(await lobbyRoute(ctx, request, response, '/api/lobby'), true);
+  return { status: response.status ?? 0, body: response.body };
+}
+
+test('seeks and challenges: Go is refused at every two-player door, admin included', async (t) => {
+  const session = mockSessions(t);
+  session.role = 'admin';
+  const seek = { gameSpecId: GO_SPEC_ID, timeControl: BLITZ };
+  await withFlag(undefined, async () => {
+    const refused = await postLobby(seek);
+    assert.equal(refused.status, 404, refused.body);
+    assert.deepEqual(JSON.parse(refused.body), { error: 'go_disabled' });
+  });
+  await withFlag('true', async () => {
+    const refused = await postLobby({ ...seek, rated: true });
+    assert.equal(refused.status, 501, refused.body);
+    assert.deepEqual(JSON.parse(refused.body), { error: 'go_not_integrated' });
+    for (const rated of [false, true]) {
+      assert.equal(
+        await liveInviteTermsError(
+          ADMIN,
+          { ...ADMIN, id: 'admin-2' },
+          {
+            gameSpecId: GO_SPEC_ID,
+            timeControl: BLITZ,
+            rated,
+            preferredColor: 'random',
+          },
+        ),
+        'unsupported_game_spec',
+        `live friend challenge, rated ${rated}`,
+      );
+    }
+  });
+  // A correspondence seek and a correspondence friend challenge share this check.
+  assert.equal(CORRESPONDENCE_ELIGIBLE_SPECS.has(GO_SPEC_ID), false);
+  assert.equal(CORRESPONDENCE_RESTRICTED_SPECS.has(GO_SPEC_ID), false);
+  assert.equal(
+    CORRESPONDENCE_ELIGIBLE_SPECS.has('xiangqi'),
+    true,
+    'planted: a public variant takes seeks',
+  );
 });
 
 test('listings: every list helper drops a Go game while its spec is hidden', async () => {
