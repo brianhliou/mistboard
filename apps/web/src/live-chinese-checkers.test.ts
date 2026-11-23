@@ -1,0 +1,167 @@
+import {
+  applyChineseCheckersRoomMove,
+  type ChineseCheckersMove,
+  type ChineseCheckersRoomState,
+  type ChineseCheckersSide,
+  chineseCheckersKernelState,
+  createChineseCheckersRoomState,
+  getChineseCheckersLegalMoves,
+  getChineseCheckersPlayerView,
+} from '@mistboard/game';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  TenantSocketClientOptions,
+  TenantSocketFrame,
+} from './variant-tenant/socket-client.js';
+
+const socket = vi.hoisted(() => ({
+  options: null as TenantSocketClientOptions | null,
+  sent: [] as unknown[],
+}));
+vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./variant-tenant/socket-client.js')>();
+  return {
+    ...actual,
+    createTenantSocketClient: (options: TenantSocketClientOptions) => {
+      socket.options = options;
+      return {
+        connect: () => {},
+        close: () => {},
+        reconnectNow: () => {},
+        startPing: () => {},
+        send: (payload: unknown) => {
+          socket.sent.push(payload);
+          return true;
+        },
+        connection: () => 'connected',
+        noticeTier: () => 'none',
+        closeReason: () => '',
+        clientId: () => 'test-client',
+        latencyMs: () => null,
+        reconnectAttempt: () => 0,
+      };
+    },
+  };
+});
+
+const ROOM = 'ccp_webtest';
+
+type Logged = { move: ChineseCheckersMove; color: ChineseCheckersSide };
+
+/** `plies` legal moves, each the side to move's first legal move. */
+function play(plies: number): { state: ChineseCheckersRoomState; log: Logged[] } {
+  let state = createChineseCheckersRoomState(ROOM);
+  const log: Logged[] = [];
+  for (let i = 0; i < plies; i += 1) {
+    const seat = state.turn;
+    const move = getChineseCheckersLegalMoves(chineseCheckersKernelState(state))[0];
+    if (!move) throw new Error('no legal move');
+    const next = applyChineseCheckersRoomMove(state, move);
+    if (!next.ok) throw new Error(next.reason);
+    state = next.state;
+    log.push({ move, color: seat });
+  }
+  return { state, log };
+}
+
+function resigned(plies: number) {
+  const { state, log } = play(plies);
+  return {
+    state: {
+      ...state,
+      status: { type: 'finished', winner: 'blue', reason: 'resignation' },
+    } as ChineseCheckersRoomState,
+    log,
+  };
+}
+
+async function mount(state: ChineseCheckersRoomState, log: readonly Logged[]) {
+  document.body.innerHTML = '<div id="app"></div>';
+  window.history.replaceState(null, '', `/room/${ROOM}`);
+  socket.sent = [];
+  socket.options = null;
+  vi.resetModules();
+  const { bootstrapChineseCheckersLiveRoom } = await import('./live-chinese-checkers.js');
+  bootstrapChineseCheckersLiveRoom();
+  const options = socket.options as TenantSocketClientOptions | null;
+  if (!options) throw new Error('no socket');
+  options.applyHello({
+    type: 'hello',
+    seat: 'red',
+    seats: { red: 'red-player', blue: 'blue-player' },
+    state: getChineseCheckersPlayerView(state, 'red'),
+    events: [
+      { type: 'room-created', roomId: ROOM, gameSpecId: 'chinese-checkers', at: 0 },
+      ...log.map((entry, index) => ({
+        type: 'move-played',
+        color: entry.color,
+        move: entry.move,
+        at: index + 1,
+        ply: index + 1,
+      })),
+    ],
+    timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+    roomMode: 'pve',
+    pveEngineId: 'chinese-checkers-level-1',
+  } as TenantSocketFrame);
+  options.render();
+  return options;
+}
+
+beforeEach(() => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+    clear: () => stored.clear(),
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}', { status: 404 })),
+  );
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+});
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+describe('Chinese checkers live room', () => {
+  // The game has no review page and no game between people: the finished room
+  // offers the rematch and a new bot game, and nothing that leads back to this
+  // room or to a two-player one.
+  it('ends a bot game with Rematch and New game only', async () => {
+    const { state, log } = resigned(3);
+    await mount(state, log);
+    const actions = document.querySelector<HTMLElement>('.postgame-actions');
+    expect(actions).not.toBeNull();
+    const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
+    expect(labels).toEqual(['Rematch', 'New game']);
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toContain('/?play=computer&variant=chinese-checkers');
+    expect(hrefs.filter((href) => href?.includes(ROOM))).toEqual([]);
+    expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
+  });
+
+  // Nothing is ever face down or captured in Chinese checkers, so no state of
+  // its room may say so, in text or in an attribute.
+  it('says nothing about face-down or captured pieces in play or after the game', async () => {
+    for (const { state, log } of [play(0), play(4), resigned(4)]) {
+      await mount(state, log);
+      // Class names (captures-strip, hidden-pool) are layout hooks, not words a
+      // reader meets; text and every labelling attribute are.
+      const said = [
+        document.body.textContent ?? '',
+        ...[...document.querySelectorAll('[aria-label], [title], [alt]')].flatMap((el) =>
+          ['aria-label', 'title', 'alt'].map((name) => el.getAttribute(name) ?? ''),
+        ),
+      ].join('\n');
+      expect(said).not.toMatch(/face[- ]down|captur|hidden pool/i);
+      window.dispatchEvent(new Event('pagehide'));
+    }
+  });
+});

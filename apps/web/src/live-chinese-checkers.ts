@@ -231,7 +231,12 @@ const client = createTenantLiveClient<
     clearBubble();
   },
   renderExtras: () => {
-    if (core?.refs.board.isConnected) positionBubble(core.refs.board);
+    if (!core) return;
+    // Nothing is captured in this game; the shared table's capture strips stay
+    // empty, so they must not announce "Pieces captured by ..." either.
+    core.refs.capturesTop.removeAttribute('aria-label');
+    core.refs.capturesBottom.removeAttribute('aria-label');
+    if (core.refs.board.isConnected) positionBubble(core.refs.board);
   },
   playAgainRequestBody: (state) => ({
     mode: 'pve',

@@ -306,9 +306,9 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
 }
 
 function newOpponentHref(variant: string | undefined, mode: string): string | null {
-  if (!variant || !landingPlayDeepLinkAccepts(variant)) return null;
-  const play = mode === 'pve' ? 'computer' : mode === 'pvp' ? 'lobby' : null;
-  if (!play) return null;
+  if (mode !== 'pve' && mode !== 'pvp') return null;
+  if (!variant || !landingPlayDeepLinkAccepts(variant, mode)) return null;
+  const play = mode === 'pve' ? 'computer' : 'lobby';
   return localizedHref(`/?play=${play}&variant=${encodeURIComponent(variant)}`);
 }
 
