@@ -388,3 +388,9 @@ test('listings: every list helper drops a Go game while its spec is hidden', asy
   const clause = notHiddenPlaytestGame('g');
   assert.match(clause, /NOT IN \([^)]*'go'/, clause);
 });
+
+// No review page yet: the server links a finished Go game to its room too
+// (crosstable rows), in step with the web registry.
+test('a finished Go game is drawn by its own room', () => {
+  assert.equal(registration().finishedGameOpensRoom, true);
+});

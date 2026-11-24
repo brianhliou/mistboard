@@ -118,6 +118,8 @@ registerVariantTenant({
   kind: goTenant.kind,
   gameSpecId: goTenant.gameSpecId,
   roomIdPrefix: goTenant.roomIdPrefix,
+  // No review page yet: a finished game is drawn by its own room.
+  finishedGameOpensRoom: true,
   isEngineClientId: isGoEngineClientId,
   engineDisplayName: (clientId) =>
     isGoEngineClientId(clientId) ? (goTenant.engine?.displayName(clientId) ?? null) : null,

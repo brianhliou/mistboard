@@ -2,6 +2,7 @@ import { GO_SPEC_ID } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enabledLandingVariantGameSpecs, openLandingSetupDialog } from './landing-play.js';
 import { setResolvedAdmin } from './signed-in-state.js';
+import { finishedGameHref } from './variant-tenant/registry.js';
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -82,5 +83,14 @@ describe('Go 9x9 setup: rules link', () => {
     setResolvedAdmin(false);
     openLandingSetupDialog({ mode: 'pve', initialGameSpecId: GO_SPEC_ID, engines: [] });
     expect(rulesLink()?.hidden ?? true).toBe(true);
+  });
+});
+
+// Go has no review page yet, so its finished room is the page. Without this a
+// finished game's link from the profile or the bell went to /game/go_..., the
+// chess shell, which read as Page not found.
+describe('Go 9x9: a finished game', () => {
+  it('links to its own room', () => {
+    expect(finishedGameHref('go_finished1', GO_SPEC_ID)).toBe('/room/go_finished1');
   });
 });

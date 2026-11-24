@@ -124,7 +124,7 @@ test('scoring dims dead stones and marks territory on empty and dead points only
   for (const point of marked) assert.ok(ownership[point] !== null);
 });
 
-test('an interactive board carries one hidden hover stone in the given colour', () => {
+test('an interactive board carries one hidden hover stone in the given color', () => {
   const board: (GoColor | null)[] = Array(81).fill(null);
   const svg = renderGoBoardSvg({ size: 9, board, hover: 'white' }, { interactive: true });
   assert.equal(count(svg, /data-go-hover/g), 1);

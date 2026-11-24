@@ -484,6 +484,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     roomIdPrefix: 'go_',
     enabled: goOffered,
     liveRoomServerGated: true,
+    // No review page yet: a finished game is drawn by its own room.
+    finishedGameOpensRoom: true,
     pageTitleKey: 'variant.go.name',
     loadLiveRoomClient: () =>
       import('../live-go.js').then(({ bootstrapGoLiveRoom }) => bootstrapGoLiveRoom),
