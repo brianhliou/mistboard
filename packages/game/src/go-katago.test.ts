@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   GO_KATAGO_LEVELS,
+  goKatagoAgreedDead,
   goKatagoEligible,
   goKatagoGenmoveCommand,
   goKatagoParamCommands,
+  goKatagoPositionEligible,
   goKatagoRandomMove,
   goKatagoRulesMismatch,
   goKatagoSyncCommands,
+  parseGoKatagoDeadList,
   parseGoKatagoGenmove,
 } from './go-katago.js';
 import {
@@ -49,6 +52,24 @@ test('only an empty 9x9 start with a half-point komi goes to KataGo', () => {
   assert.equal(goKatagoEligible({ ...start, root: start.root.replace(/^9/, '4B4') }), false);
   assert.equal(goKatagoEligible({ ...start, rules: { ...start.rules, komi: 7.25 } }), false);
   assert.equal(goKatagoEligible(play(start, 'pass', 'pass')), false, 'scoring is not a search');
+  assert.ok(
+    goKatagoPositionEligible(play(start, 'pass', 'pass')),
+    'but its dead stones may be read',
+  );
+  assert.equal(goKatagoPositionEligible(createGoState({ size: 13, komi: 7.5 })), false);
+});
+
+test('a dead list names stones on this board or is discarded whole', () => {
+  const ended = play(createGoState({ size: 9, komi: 7.5 }), 'C3', 'G7', 'J9', 'pass', 'pass');
+  const point = (text: string) => (parseGoMove(text, 9) as { point: number }).point;
+  assert.deepEqual(parseGoKatagoDeadList(ended, ''), []);
+  assert.deepEqual(
+    parseGoKatagoDeadList(ended, ' g7  J9\nG7 '),
+    [point('G7'), point('J9')].sort((a, b) => a - b),
+  );
+  for (const bad of ['G7 E5', 'G7 Z9', 'G7 I3', 'G7 pass', 'G7 !!', 'G7 C10', 'garbage'])
+    assert.equal(parseGoKatagoDeadList(ended, bad), null, bad);
+  assert.deepEqual(goKatagoAgreedDead([5, 1, 9], [9, 2, 1]), [1, 9]);
 });
 
 test('the sync is the whole game in GTP, and genmove names the side to move', () => {

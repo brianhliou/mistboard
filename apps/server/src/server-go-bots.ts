@@ -7,7 +7,10 @@
  * module owns when the bot acts and what it does in scoring: it accepts a
  * dead-stone set that counts no worse for it than its own estimate, and
  * resumes play otherwise, so marking a living bot group dead gets it played
- * out rather than agreed.
+ * out rather than agreed. Before any pass of its own it reads the dead stones
+ * of the position play will end in from KataGo, where the server has it
+ * (go-dead-stones.ts), so the proposal stamped on the pass that ends play is
+ * the engine's whichever side passes last.
  */
 
 import {
@@ -25,8 +28,9 @@ import {
   proposeGoDeadStones,
   scoreGo,
 } from '@mistboard/game';
-import { searchGoBotMove } from './go-katago-engine.js';
-import { type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
+import { prepareGoDeadRead, takeGoDeadRead } from './go-dead-stones.js';
+import { type GoKatagoProvider, searchGoBotMove } from './go-katago-engine.js';
+import { type GoEvent, type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
 import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 
@@ -56,11 +60,30 @@ function marginFor(score: GoScore, seat: GoColor): number {
   return score.winner === seat ? score.margin : -score.margin;
 }
 
-/** The bot's answer to the dead set on the table: accept, or resume play. */
-export function goBotScoringMove(state: GoRoomState, seat: GoColor): GoRoomMove | null {
+/** The proposal stamped on the pass that ended play most recently, or null. */
+export function goStampedProposal(events: readonly GoEvent[]): readonly number[] | null {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]!;
+    if (event.type === 'move-played' && event.move.type === 'pass' && event.move.dead) {
+      return event.move.dead;
+    }
+  }
+  return null;
+}
+
+/**
+ * The bot's answer to the dead set on the table: accept, or resume play.
+ * `proposal` is its own count, the set stamped when play ended (KataGo's read
+ * or the estimate); without one, the estimate.
+ */
+export function goBotScoringMove(
+  state: GoRoomState,
+  seat: GoColor,
+  proposal: readonly number[] | null = null,
+): GoRoomMove | null {
   if (state.go.phase !== 'scoring' || !state.scoring || state.scoring.accepted[seat]) return null;
   const onTable = scoreGo(state.go, state.scoring.dead);
-  const own = scoreGo(state.go, proposeGoDeadStones(state.id, state.go));
+  const own = scoreGo(state.go, proposal ?? proposeGoDeadStones(state.id, state.go));
   if (!onTable.ok || !own.ok) return { type: 'resume', by: seat };
   return marginFor(onTable.score, seat) >= marginFor(own.score, seat)
     ? { type: 'accept', by: seat }
@@ -71,9 +94,27 @@ function searchSeed(state: GoRoomState): number {
   return goBotSeed(goRoomSeed(state.id), state.go.moves.length);
 }
 
-/** The move to log for a search decision, with the scoring proposal stamped. */
+/** The move to log for a search decision, with the scoring proposal stamped:
+ * the read held for the ended position, else the estimate. */
 function moveForDecision(state: GoRoomState, seat: GoColor, decision: GoBotDecision) {
-  return canonicalGoRoomMove(state, decision.move, seat);
+  return canonicalGoRoomMove(state, decision.move, seat, {
+    engineDead: (ended) => takeGoDeadRead(state.id, ended),
+  });
+}
+
+/**
+ * The move to log for the bot's search decision. Before a pass goes out it
+ * reads the dead stones of the position play will end in: stamped on this
+ * pass when it ends play, held for the human's pass back when it does not.
+ */
+export async function goBotMoveForDecision(
+  state: GoRoomState,
+  seat: GoColor,
+  decision: GoBotDecision,
+  deps: { provider?: GoKatagoProvider | null; capMs?: number } = {},
+): Promise<GoRoomMove | null> {
+  if (decision.move.type === 'pass') await prepareGoDeadRead(state.id, state.go, deps);
+  return moveForDecision(state, seat, decision);
 }
 
 /** Synchronous, capped: the fallback when the worker fails, and for tests. */
@@ -92,9 +133,14 @@ export function goBotFallbackMove(state: GoRoomState, seat: GoColor): GoRoomMove
 
 type BotAction = { kind: 'move'; move: GoRoomMove } | { kind: 'resign' } | null;
 
-async function decide(state: GoRoomState, seat: GoColor, level: GoBotLevel): Promise<BotAction> {
+async function decide(
+  state: GoRoomState,
+  seat: GoColor,
+  level: GoBotLevel,
+  proposal: readonly number[] | null,
+): Promise<BotAction> {
   if (state.go.phase === 'scoring') {
-    const move = goBotScoringMove(state, seat);
+    const move = goBotScoringMove(state, seat, proposal);
     return move ? { kind: 'move', move } : null;
   }
   const decision = await searchGoBotMove(state.go, {
@@ -103,7 +149,7 @@ async function decide(state: GoRoomState, seat: GoColor, level: GoBotLevel): Pro
     timeMs: BOT_SEARCH_CAP_MS,
   });
   if (decision.resign) return { kind: 'resign' };
-  const move = moveForDecision(state, seat, decision);
+  const move = await goBotMoveForDecision(state, seat, decision);
   return move ? { kind: 'move', move } : null;
 }
 
@@ -127,7 +173,8 @@ export function scheduleGoBotMove(ctx: GoBotContext, room: GoBotRoom): void {
   if (!goRoomSeatMayAct(state, seat)) return;
   if (state.go.phase === 'scoring' && state.scoring?.accepted[seat]) return;
 
-  const decision = decide(state, seat, level).then(
+  const proposal = state.go.phase === 'scoring' ? goStampedProposal(room.events) : null;
+  const decision = decide(state, seat, level, proposal).then(
     (action) => ({ action, error: null }),
     (error: Error) => ({ action: null, error }),
   );

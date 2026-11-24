@@ -31,11 +31,13 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import {
+  GO_KATAGO_DEAD_COMMAND,
   type GoBotDecision,
   type GoBotLevel,
   type GoKatagoLevelSpec,
   type GoKatagoNet,
   type GoState,
+  goKatagoAgreedDead,
   goKatagoEligible,
   goKatagoGenmoveCommand,
   goKatagoLevelSpec,
@@ -43,6 +45,7 @@ import {
   goKatagoRandomMove,
   goKatagoRulesMismatch,
   goKatagoSyncCommands,
+  parseGoKatagoDeadList,
   parseGoKatagoGenmove,
 } from '@mistboard/game';
 import { type GoSearchOptions, goBotSearchWorker } from './go-bot-search-worker.js';
@@ -56,6 +59,8 @@ const DEFAULT_MOVE_TIMEOUT_MS = 2_000;
 const START_TIMEOUT_MS = 10_000;
 /** KataGo's own search clock stops this far inside the hard deadline. */
 const SEARCH_TIME_SHARE = 0.75;
+/** KataGo's own clock on each dead-stone read (100 visits). */
+const DEAD_READ_SECONDS = 0.4;
 
 // ---- Transport ----
 
@@ -172,6 +177,44 @@ export class GoKatagoSession {
       if (parsed.kind === 'resign') throw new Error('KataGo resigned');
       if (parsed.kind === 'invalid') throw new Error(`KataGo move rejected: ${parsed.reason}`);
       return parsed.move;
+    });
+  }
+
+  /**
+   * KataGo's dead stones in `ended`, a position two passes just closed, read
+   * twice: `final_status_list dead` after the first closing pass (the player
+   * who ended play to move) and again after both (the other player to move).
+   * Only the stones both reads call dead are returned: a fight whose result
+   * turns on who moves first is not settled, so it stays on the board for the
+   * players to mark or play out. Rejects on a timeout, crash, refused command
+   * or a reply naming a point that is off the board or holds no stone.
+   */
+  deadStones(ended: GoState, timeoutMs: number): Promise<number[]> {
+    const deadline = Date.now() + timeoutMs;
+    return this.enqueue(async () => {
+      const last = ended.moves[ended.moves.length - 1];
+      const before = ended.moves[ended.moves.length - 2];
+      if (ended.phase !== 'scoring' || last?.type !== 'pass' || before?.type !== 'pass')
+        throw new Error('KataGo dead stones: the position is not closed by two passes');
+      await this.ensureStarted(deadline);
+      const sync = goKatagoSyncCommands(ended);
+      const closing = sync.pop()!;
+      // genmove sets maxTime before every search, so this cap does not leak
+      // into the next move.
+      const setup = [...sync, `kata-set-param maxTime ${DEAD_READ_SECONDS}`];
+      const commands = [...setup, GO_KATAGO_DEAD_COMMAND, closing, GO_KATAGO_DEAD_COMMAND];
+      const responses = await this.send(commands, deadline);
+      const refused = responses.findIndex((response) => !response.ok);
+      if (refused >= 0)
+        throw new Error(`KataGo refused "${commands[refused]}": ${responses[refused]!.text}`);
+      const reads = [responses[setup.length]!, responses[setup.length + 2]!].map((response) =>
+        parseGoKatagoDeadList(ended, response.text),
+      );
+      if (!reads[0] || !reads[1])
+        throw new Error(
+          `KataGo dead stones rejected: ${JSON.stringify(responses[setup.length]!.text.slice(0, 80))}`,
+        );
+      return goKatagoAgreedDead(reads[0], reads[1]);
     });
   }
 
@@ -340,6 +383,14 @@ export class GoKatagoProvider {
         elapsedMs: Date.now() - started,
       },
     };
+  }
+
+  /** Dead stones in a position two passes closed, from the large net when
+   * this server has it, else the small one. */
+  deadStones(ended: GoState, timeoutMs: number): Promise<number[]> {
+    const net: GoKatagoNet = this.nets.has('large') ? 'large' : 'small';
+    if (!this.nets.has(net)) return Promise.reject(new Error('KataGo has no net'));
+    return this.session(net).deadStones(ended, timeoutMs);
   }
 
   session(net: GoKatagoNet): GoKatagoSession {

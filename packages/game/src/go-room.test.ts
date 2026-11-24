@@ -225,3 +225,69 @@ test('the proposal keeps a group with two edge eyes alive and kills the rest (#1
     assert.equal(scored.score.margin, 50.5);
   }
 });
+
+test('an engine read is stamped on the pass that ends play only when the board holds it', () => {
+  const before = play(game.createGoRoomState('go_engine_dead'), [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    [{ type: 'pass' }, 'black'],
+  ]).room;
+  const ended = game.playGoMove(before.go, { type: 'pass' });
+  assert.ok(ended.ok);
+  const estimate = game.proposeGoDeadStones(before.id, ended.state);
+  assert.ok(!estimate.includes(at(6, 6)), 'the estimate keeps G7 alive');
+  const stamp = (read: readonly number[] | null) =>
+    game.canonicalGoRoomMove(before, { type: 'pass' }, 'white', { engineDead: () => read });
+  // A good read is stamped, deduplicated and sorted.
+  assert.deepEqual(stamp([at(6, 6), at(2, 2), at(6, 6)]), {
+    type: 'pass',
+    dead: [at(2, 2), at(6, 6)],
+  });
+  assert.deepEqual(stamp([]), { type: 'pass', dead: [] });
+  // Planted: each bad read names G7 too, so stamping it would show.
+  for (const bad of [
+    [at(6, 6), at(4, 4)], // a point with no stone
+    [at(6, 6), 81], // off the board
+    [at(6, 6), -1],
+    [at(6, 6), 1.5],
+    null,
+  ]) {
+    assert.deepEqual(stamp(bad), { type: 'pass', dead: estimate }, JSON.stringify(bad));
+  }
+  // A pass that does not end play never asks.
+  let asked = 0;
+  const opening = game.canonicalGoRoomMove(
+    game.createGoRoomState('go_no_ask'),
+    { type: 'pass' },
+    'black',
+    {
+      engineDead: () => {
+        asked += 1;
+        return [];
+      },
+    },
+  );
+  assert.deepEqual(opening, { type: 'pass' });
+  assert.equal(asked, 0);
+});
+
+test('a logged proposal that differs from the estimate replays to the logged list', () => {
+  const { room, log } = play(game.createGoRoomState('go_replay_engine'), [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    [{ type: 'pass' }, 'black'],
+  ]);
+  const ended = game.canonicalGoRoomMove(room, { type: 'pass' }, 'white', {
+    engineDead: () => [at(6, 6)],
+  });
+  assert.ok(ended);
+  log.push(ended);
+  const stored = JSON.parse(JSON.stringify(log)) as unknown[];
+  let replayed = game.createGoRoomState('go_replay_engine');
+  for (const move of stored) {
+    assert.ok(game.isGoRoomMove(move));
+    replayed = game.applyGoRoomMove(replayed, move);
+  }
+  assert.deepEqual(replayed.scoring?.dead, [at(6, 6)]);
+  assert.notDeepEqual(game.proposeGoDeadStones(replayed.id, replayed.go), [at(6, 6)]);
+});

@@ -25,6 +25,7 @@ import {
   isGoRoomMove,
 } from '@mistboard/game';
 import { GO_ROOM_ID_PREFIX } from './go-access.js';
+import { takeGoDeadRead } from './go-dead-stones.js';
 import type { GameTermination } from './persistence.js';
 import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';
 import type { TenantRoomEvent, TenantRuntimeRoom, VariantTenant } from './variant-tenant/tenant.js';
@@ -117,7 +118,13 @@ export const goTenant: VariantTenant<
       return next;
     },
     isLegalMove: (state, move) => applyGoRoomMove(state, move) !== state,
-    canonicalMove: canonicalGoRoomMove,
+    // A pass that ends play against the bot stamps the KataGo read the bot's
+    // own pass left for that position (go-dead-stones.ts), never waiting on
+    // the engine here; with none held, the estimate.
+    canonicalMove: (state, move, seat) =>
+      canonicalGoRoomMove(state, move, seat, {
+        engineDead: (ended) => takeGoDeadRead(state.id, ended),
+      }),
     seatMayAct: goRoomSeatMayAct,
     isColor: isGoColor,
     isMove: isGoRoomMove,

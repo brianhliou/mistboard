@@ -120,9 +120,38 @@ export function goKatagoRulesMismatch(reply: string): string | null {
 /** KataGo is used only for games the kernel started from the empty 9x9 board
  * with a komi GTP can carry; anything else is the TypeScript bot's. */
 export function goKatagoEligible(state: GoState): boolean {
-  if (state.size !== 9 || state.phase !== 'play') return false;
+  return state.phase === 'play' && goKatagoPositionEligible(state);
+}
+
+/** The board, komi and start KataGo can be given, in any phase. */
+export function goKatagoPositionEligible(state: GoState): boolean {
+  if (state.size !== 9) return false;
   if (!Number.isFinite(state.rules.komi) || !Number.isInteger(state.rules.komi * 2)) return false;
   return state.root === goPosition(createGoState({ size: 9, komi: state.rules.komi }));
+}
+
+export const GO_KATAGO_DEAD_COMMAND = 'final_status_list dead';
+
+/**
+ * A `final_status_list dead` reply (after "= "): vertices separated by
+ * whitespace, empty when nothing is dead. Null unless every vertex is a point
+ * on this board holding a stone: one bad vertex discards the whole read.
+ */
+export function parseGoKatagoDeadList(state: GoState, text: string): number[] | null {
+  const dead = new Set<number>();
+  for (const vertex of text.trim().split(/\s+/)) {
+    if (vertex === '') continue;
+    const move = parseGoMove(vertex.toUpperCase(), state.size);
+    if (move?.type !== 'place' || !state.board[move.point]) return null;
+    dead.add(move.point);
+  }
+  return [...dead].sort((a, b) => a - b);
+}
+
+/** The stones two reads both call dead. */
+export function goKatagoAgreedDead(a: readonly number[], b: readonly number[]): number[] {
+  const other = new Set(b);
+  return a.filter((point) => other.has(point)).sort((x, y) => x - y);
 }
 
 /** The whole position, replayed from the server's canonical moves on every

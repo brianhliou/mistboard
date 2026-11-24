@@ -277,15 +277,30 @@ export function goRoomRejection(state: GoRoomState, move: GoRoomMove): GoRoomRej
   return check.ok ? null : { type: 'forbidden', point: move.point, reason: check.reason };
 }
 
+export type GoRoomCanonicalOptions = {
+  /** A dead set read elsewhere (the server's engine) for the position play
+   * ends in, or null. Used only when valid there; the estimate otherwise. */
+  readonly engineDead?: (ended: GoState) => readonly number[] | null;
+};
+
+/** The proposal stamped on the pass that ends play in `ended`. */
+function proposalFor(roomId: string, ended: GoState, options: GoRoomCanonicalOptions): number[] {
+  const read = options.engineDead?.(ended) ?? null;
+  if (read !== null && validDead(ended, read)) return [...new Set(read)].sort((a, b) => a - b);
+  return proposeGoDeadStones(roomId, ended);
+}
+
 /**
  * Resolve a parsed move for `seat` into the exact move to log: stamps `by` on
  * scoring moves and the dead-stone proposal on the pass that ends play.
- * Null when the move is refused.
+ * Null when the move is refused. The proposal is logged with the pass, so a
+ * replay applies it and never asks the estimate or an engine again.
  */
 export function canonicalGoRoomMove(
   state: GoRoomState,
   move: GoRoomMove,
   seat: GoColor,
+  options: GoRoomCanonicalOptions = {},
 ): GoRoomMove | null {
   if (!goRoomSeatMayAct(state, seat)) return null;
   let resolved: GoRoomMove;
@@ -294,7 +309,7 @@ export function canonicalGoRoomMove(
     const played = state.go.phase === 'play' ? playGoMove(state.go, { type: 'pass' }) : null;
     resolved =
       played?.ok && played.state.phase === 'scoring'
-        ? { type: 'pass', dead: proposeGoDeadStones(state.id, played.state) }
+        ? { type: 'pass', dead: proposalFor(state.id, played.state, options) }
         : { type: 'pass' };
   } else if (move.type === 'toggle-dead')
     resolved = { type: 'toggle-dead', point: move.point, by: seat };
