@@ -71,7 +71,7 @@ const loose = (temperature: number): GoKatagoLevelSpec => ({
  * Levels 4 to 6: even the b6 net's raw policy is far above TypeScript level 3,
  * so the dial is how loosely the level draws from that policy. 6 beat 5 65-35
  * of 100 (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157,
- * +325]); 4 beat TypeScript level 3 22-8 of 30 (+176 [+39, +313]). Against the
+ * +325]); 4 beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). Against the
  * random-move levels they replaced (a 70%, 60% and 50% share of uniformly
  * random moves), over 100 games each: 4 won 54, 5 won 60, 6 won 47.
  * Levels 7 and 8 play no random move; visits and the b10 net carry them.
