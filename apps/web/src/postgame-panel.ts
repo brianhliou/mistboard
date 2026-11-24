@@ -42,6 +42,8 @@ export type GameResultLines = {
   /** '1-0' / '0-1' / '½-½' for two-seat games; null where a score means nothing. */
   score: string | null;
   summary: string;
+  /** Hover text for the summary: detail kept off it so it stays one line. */
+  title?: string | null;
 };
 
 /** Two-seat score, first seat first (white or red), the way both games write it. */
@@ -66,7 +68,7 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
     }
     return;
   }
-  const key = `${result.score ?? ''}|${result.summary}`;
+  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}`;
   if (!el.hidden && el.dataset.result === key) return;
   const wasHidden = el.hidden;
   el.dataset.result = key;
@@ -80,6 +82,7 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
   const summary = document.createElement('span');
   summary.className = 'game-result__summary';
   summary.textContent = result.summary;
+  if (result.title) summary.title = result.title;
   parts.push(summary);
   el.replaceChildren(...parts);
   el.hidden = false;

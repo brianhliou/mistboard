@@ -431,15 +431,11 @@ const tenant: WebVariantTenant<GoColor> = {
   finishedLine: (winner, reason) => {
     const score = core?.state.view?.score;
     if (winner && reason === 'score' && score) {
-      // "Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)".
-      return t('result.goPointsBreakdown', {
-        line: t('result.goWinsByPoints', {
-          color: colorWord(winner),
-          margin: String(score.margin),
-        }),
-        black: String(score.black),
-        white: String(score.white),
-        komi: String(score.komi),
+      // "Black wins by 73.5 points": one line in the ~300px card and under the
+      // move list. The counts are in the hover text (finishedTitle).
+      return t('result.goWinsByPoints', {
+        color: colorWord(winner),
+        margin: String(score.margin),
       });
     }
     const why = t(tenant.reasonPhrase(reason));
@@ -450,6 +446,20 @@ const tenant: WebVariantTenant<GoColor> = {
           color: t(winner === 'black' ? 'setup.black' : 'setup.white'),
         })
       : t('result.drawByReason', { reason: lead });
+  },
+  finishedTitle: (winner, reason) => {
+    const score = core?.state.view?.score;
+    if (!winner || reason !== 'score' || !score) return null;
+    // "Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)".
+    return t('result.goPointsBreakdown', {
+      line: t('result.goWinsByPoints', {
+        color: colorWord(winner),
+        margin: String(score.margin),
+      }),
+      black: String(score.black),
+      white: String(score.white),
+      komi: String(score.komi),
+    });
   },
 };
 

@@ -195,6 +195,10 @@ export type WebVariantTenant<C extends string> = {
   // whose winner is a player name, so the line can say "You win on points" rather
   // than slot a name into the colour template.
   finishedLine?(winner: C | null, reason: string): string;
+  // Optional: hover text for that finished line (meta card status, the result
+  // under the move list), for detail kept off the line so it stays on one line
+  // in a ~300px card. Go keeps its point breakdown here. Null for none.
+  finishedTitle?(winner: C | null, reason: string): string | null;
   // Optional: mark the side-to-move on the unarmed (pregame) clock rows, so the opening
   // "to move" is clear before the clock starts. Default off; banqi opts in because its
   // colors do not exist until the first flip, making the mover otherwise ambiguous.
@@ -688,6 +692,12 @@ export function createTenantRoomChrome<C extends string>(
     );
   }
 
+  function finishedStatusTitle(
+    status: Extract<TenantWebView<C>['status'], { type: 'finished' }>,
+  ): string | null {
+    return tenant.finishedTitle?.(status.winner, status.reason) ?? null;
+  }
+
   // The result at the end of the move list (postgame-panel.ts); null clears it.
   function renderResult(view: TenantWebView<C> | null): void {
     if (!refs) return;
@@ -697,6 +707,7 @@ export function createTenantRoomChrome<C extends string>(
       renderGameResult(refs.actionSection, {
         score: tenant.colors.length === 2 ? resultScore(winnerIndex) : null,
         summary: finishedStatusLine(status),
+        title: finishedStatusTitle(status),
       });
     } else if (status?.type === 'aborted') {
       renderGameResult(refs.actionSection, { score: null, summary: t('live.statusGameAborted') });
@@ -727,10 +738,12 @@ export function createTenantRoomChrome<C extends string>(
 
     let subline: string | null = null;
     let statusLine: string | null = null;
+    let statusTitle: string | null = null;
     if (status?.type === 'finished') {
       // Capitalized like the result under the move list and the review card: the
       // two panels showed "points" and "Points" for the same game.
       statusLine = finishedStatusLine(status);
+      statusTitle = finishedStatusTitle(status);
     } else if (status?.type === 'aborted') {
       statusLine = t('live.statusGameAborted');
     } else if (status?.type === 'playing') {
@@ -797,6 +810,7 @@ export function createTenantRoomChrome<C extends string>(
         };
       }),
       status: statusLine,
+      statusTitle,
     });
     refs.gameInfo.replaceChildren(card.el);
     if (ctx.debugRequested()) {

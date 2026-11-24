@@ -316,9 +316,14 @@ describe('Go live room', () => {
     }
     expect(state.status.type).toBe('finished');
     await mount(state, log, 'black');
-    expect(document.body.textContent).toContain(
-      'Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)',
-    );
+    // One line in the card and under the move list; the counts are hover text.
+    const breakdown = 'Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)';
+    expect(document.body.textContent).not.toContain(breakdown);
+    for (const selector of ['.game-meta-card__status', '.game-result__summary']) {
+      const line = document.querySelector<HTMLElement>(selector);
+      expect(line?.textContent, selector).toBe('Black wins by 73.5 points');
+      expect(line?.title, selector).toBe(breakdown);
+    }
     expect(document.querySelector('[data-go-pass]')).toBeNull();
     expect(document.querySelector('[data-go-scoring-panel]')).toBeNull();
   });
