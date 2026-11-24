@@ -1,7 +1,8 @@
 /**
  * Go 9x9 rooms against the bot (#1231). An admin playtest (go-access.ts):
- * casual, bot only. No lobby, no correspondence, no export, no card, no
- * TV channel and no review route; each is its own later decision.
+ * casual, bot only. A finished game reviews at /go/game/:id, admin only
+ * like the room (routes/go-games.ts). No lobby, no correspondence, no export,
+ * no share card and no TV channel; each is its own later decision.
  */
 import { GO_SPEC_ID, type GoColor, type RoomTimeControl } from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
@@ -118,8 +119,10 @@ registerVariantTenant({
   kind: goTenant.kind,
   gameSpecId: goTenant.gameSpecId,
   roomIdPrefix: goTenant.roomIdPrefix,
-  // No review page yet: a finished game is drawn by its own room.
-  finishedGameOpensRoom: true,
+  // Admin only, like the room: go-http.ts answers everyone else 404 first.
+  reviewRouteBase: '/go/game',
+  // No share card while Go has no public surface; a card is refused anyway.
+  card: null,
   isEngineClientId: isGoEngineClientId,
   engineDisplayName: (clientId) =>
     isGoEngineClientId(clientId) ? (goTenant.engine?.displayName(clientId) ?? null) : null,

@@ -476,16 +476,19 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Go 9x9 against the bot (#1231), an admin playtest. Casual, bot only, no
-    // review page: like Mahjong, a finished game is read in its room. Offered
-    // to admins (go-access.ts), or to everyone on a dev pair with
-    // VITE_GO_ENABLED; the server makes the same call on the real account.
+    // Go 9x9 against the bot (#1231), an admin playtest. Casual, bot only. A
+    // finished game reviews at /go/game/:id (go-postgame.ts), which the server
+    // serves to admins only. Offered to admins (go-access.ts), or to everyone
+    // on a dev pair with VITE_GO_ENABLED; the server makes the same call on
+    // the real account.
     gameSpecId: GO_SPEC_ID,
     roomIdPrefix: 'go_',
     enabled: goOffered,
     liveRoomServerGated: true,
-    // No review page yet: a finished game is drawn by its own room.
-    finishedGameOpensRoom: true,
+    gameRouteBase: '/go/game',
+    reviewRouteBase: '/go/game',
+    mountPostgame: (root, roomId) =>
+      import('../go-postgame.js').then(({ mountGoPostgame }) => mountGoPostgame(root, roomId)),
     pageTitleKey: 'variant.go.name',
     loadLiveRoomClient: () =>
       import('../live-go.js').then(({ bootstrapGoLiveRoom }) => bootstrapGoLiveRoom),

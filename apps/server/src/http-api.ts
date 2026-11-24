@@ -38,6 +38,7 @@ import * as ffqBanqiGamesRoute from './routes/ffq-banqi-games.js';
 import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
 import * as forumRoute from './routes/forum.js';
 import * as gamesRoute from './routes/games.js';
+import * as goGamesRoute from './routes/go-games.js';
 import * as gomokuGamesRoute from './routes/gomoku-games.js';
 import * as historicalXiangqiGamesRoute from './routes/historical-xiangqi-games.js';
 import * as inboxRoute from './routes/inbox.js';
@@ -150,6 +151,7 @@ export const routes: RouteModule[] = [
   ffqBanqiGamesRoute,
   xiangqiMahjongGamesRoute,
   gomokuGamesRoute,
+  goGamesRoute,
   gamesRoute,
   relationsRoute,
   titlesRoute,
