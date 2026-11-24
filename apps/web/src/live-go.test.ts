@@ -271,8 +271,13 @@ describe('Go live room', () => {
     expect(panel?.textContent).toContain(
       'Tap a group to mark it dead. The game ends when both players accept.',
     );
-    expect(panel?.querySelector('[data-go-score]')?.textContent).toMatch(
-      /^Black \d+(\.\d+)? · White \d+(\.\d+)? \+ 7\.5 komi$/,
+    // Totals first, komi already in White's, the working after it.
+    const count = panel?.querySelector('[data-go-score]')?.textContent ?? '';
+    const parts = /^Black (\d+), White (\d+(?:\.\d+)?) \((\d+) \+ 7\.5 komi\)$/.exec(count);
+    expect(parts, count).not.toBeNull();
+    expect(Number(parts?.[2])).toBe(Number(parts?.[3]) + 7.5);
+    expect(panel?.querySelector('.go-scoring-panel__komi')?.textContent).toBe(
+      `(${parts?.[3]} + 7.5 komi)`,
     );
     expect(panel?.querySelector('[data-go-accept]')?.textContent).toBe('Accept score');
     expect(panel?.querySelector('[data-go-resume]')?.textContent).toBe('Resume play');
@@ -317,7 +322,7 @@ describe('Go live room', () => {
     expect(state.status.type).toBe('finished');
     await mount(state, log, 'black');
     // One line in the card and under the move list; the counts are hover text.
-    const breakdown = 'Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)';
+    const breakdown = 'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)';
     expect(document.body.textContent).not.toContain(breakdown);
     for (const selector of ['.game-meta-card__status', '.game-result__summary']) {
       const line = document.querySelector<HTMLElement>(selector);

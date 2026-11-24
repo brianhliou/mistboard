@@ -264,6 +264,22 @@ function colorWord(color: GoColor): string {
   return t(color === 'black' ? 'setup.black' : 'setup.white');
 }
 
+type GoCount = { readonly black: number; readonly white: number; readonly komi: number };
+
+/** Each side's total, komi already added to White's, so nobody has to add:
+ *  "Black 50, White 38.5", with "(31 + 7.5 komi)" as the explanation. */
+function goCountLines(score: GoCount): { totals: string; komi: string | null } {
+  return {
+    totals: t('live.goScoreLine', {
+      black: String(score.black),
+      white: String(score.white + score.komi),
+    }),
+    komi: score.komi
+      ? t('live.goScoreKomi', { white: String(score.white), komi: String(score.komi) })
+      : null,
+  };
+}
+
 function seatedLiveView(): { view: GoView; seat: GoColor } | null {
   const view = core?.state.view ?? null;
   const seat = core?.state.seat;
@@ -314,11 +330,15 @@ function scoringPanel(view: GoView, seat: GoColor): HTMLElement {
     const line = document.createElement('p');
     line.className = 'go-scoring-panel__score';
     line.dataset.goScore = '';
-    line.textContent = t('live.goScoreLine', {
-      black: String(view.score.black),
-      white: String(view.score.white),
-      komi: String(view.score.komi),
-    });
+    const count = goCountLines(view.score);
+    line.textContent = count.totals;
+    if (count.komi) {
+      // Wraps as a unit below the totals where the column is narrow.
+      const komi = document.createElement('span');
+      komi.className = 'go-scoring-panel__komi';
+      komi.textContent = count.komi;
+      line.append(' ', komi);
+    }
     children.push(line);
   }
   const row = document.createElement('div');
@@ -450,15 +470,14 @@ const tenant: WebVariantTenant<GoColor> = {
   finishedTitle: (winner, reason) => {
     const score = core?.state.view?.score;
     if (!winner || reason !== 'score' || !score) return null;
-    // "Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)".
+    // "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)".
+    const count = goCountLines(score);
     return t('result.goPointsBreakdown', {
       line: t('result.goWinsByPoints', {
         color: colorWord(winner),
         margin: String(score.margin),
       }),
-      black: String(score.black),
-      white: String(score.white),
-      komi: String(score.komi),
+      count: count.komi ? `${count.totals} ${count.komi}` : count.totals,
     });
   },
 };
