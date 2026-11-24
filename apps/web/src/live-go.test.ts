@@ -321,9 +321,13 @@ describe('Go live room', () => {
     }
     expect(state.status.type).toBe('finished');
     await mount(state, log, 'black');
-    // One line in the card and under the move list; the counts are hover text.
+    // One line in the card and under the move list; the counts are the card's
+    // hover text and a second line under the move list, which a phone can read.
     const breakdown = 'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)';
     expect(document.body.textContent).not.toContain(breakdown);
+    expect(document.querySelector('.game-result__detail')?.textContent).toBe(
+      'Black 81, White 7.5 (0 + 7.5 komi)',
+    );
     for (const selector of ['.game-meta-card__status', '.game-result__summary']) {
       const line = document.querySelector<HTMLElement>(selector);
       expect(line?.textContent, selector).toBe('Black wins by 73.5 points');

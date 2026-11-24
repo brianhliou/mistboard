@@ -199,6 +199,9 @@ export type WebVariantTenant<C extends string> = {
   // under the move list), for detail kept off the line so it stays on one line
   // in a ~300px card. Go keeps its point breakdown here. Null for none.
   finishedTitle?(winner: C | null, reason: string): string | null;
+  // Optional: a second line under the result at the end of the move list, for
+  // detail a phone player cannot hover for. Go shows its point count. Null for none.
+  finishedDetail?(winner: C | null, reason: string): string | null;
   // Optional: mark the side-to-move on the unarmed (pregame) clock rows, so the opening
   // "to move" is clear before the clock starts. Default off; banqi opts in because its
   // colors do not exist until the first flip, making the mover otherwise ambiguous.
@@ -708,6 +711,7 @@ export function createTenantRoomChrome<C extends string>(
         score: tenant.colors.length === 2 ? resultScore(winnerIndex) : null,
         summary: finishedStatusLine(status),
         title: finishedStatusTitle(status),
+        detail: tenant.finishedDetail?.(status.winner, status.reason) ?? null,
       });
     } else if (status?.type === 'aborted') {
       renderGameResult(refs.actionSection, { score: null, summary: t('live.statusGameAborted') });

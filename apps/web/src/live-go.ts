@@ -452,7 +452,8 @@ const tenant: WebVariantTenant<GoColor> = {
     const score = core?.state.view?.score;
     if (winner && reason === 'score' && score) {
       // "Black wins by 73.5 points": one line in the ~300px card and under the
-      // move list. The counts are in the hover text (finishedTitle).
+      // move list. The counts follow as a second line under the move list
+      // (finishedDetail) and as the card's hover text (finishedTitle).
       return t('result.goWinsByPoints', {
         color: colorWord(winner),
         margin: String(score.margin),
@@ -479,6 +480,13 @@ const tenant: WebVariantTenant<GoColor> = {
       }),
       count: count.komi ? `${count.totals} ${count.komi}` : count.totals,
     });
+  },
+  finishedDetail: (winner, reason) => {
+    const score = core?.state.view?.score;
+    if (!winner || reason !== 'score' || !score) return null;
+    // "Black 50, White 38.5 (31 + 7.5 komi)", readable without a hover.
+    const count = goCountLines(score);
+    return count.komi ? `${count.totals} ${count.komi}` : count.totals;
   },
 };
 

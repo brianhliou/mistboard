@@ -50,7 +50,8 @@ const SHARP = { chosenMoveTemperature: 0.1, chosenMoveTemperatureEarly: 0.5 } as
  * so a share of uniformly random moves is the dial. 6 beat 5 76-24 of 100
  * (+200 Elo, 95% [+121, +279]); 5 beat 4 66-34 of 100 (+115 [+44, +187]).
  * Levels 7 and 8 play no random move; visits and the b10 net carry them.
- * 8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]). */
+ * 8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]);
+ * 7 beat 6 30-0 of 30 (no upper bound; the 95% floor is +357). */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
   4: {
     net: 'small',

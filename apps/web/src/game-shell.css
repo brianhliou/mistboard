@@ -1327,6 +1327,11 @@ a.clock-name.player-name-link {
   font-style: italic;
 }
 
+.game-result__detail {
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
 .round-table__row:has(> .room-actions > .postgame-actions) {
   padding: 8px 8px 6px;
   border-top: 1px solid var(--site-border-soft);
