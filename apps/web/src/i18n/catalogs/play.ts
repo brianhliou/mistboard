@@ -170,7 +170,6 @@ export const EN_PLAY = {
   'live.goResume': 'Resume play',
   'live.goYouAccepted': 'You accepted. Waiting for {color}.',
   'live.goSeatAccepted': '{color} accepted.',
-  'setup.goRulesLink': 'How to play Go',
   'result.goPoints': 'points',
   'result.goWinsByPoints': '{color} wins by {margin} points',
   'result.goPointsBreakdown': '{line} (Black {black}, White {white} + {komi} komi)',

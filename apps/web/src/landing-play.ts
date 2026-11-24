@@ -48,8 +48,6 @@ import {
 import { correspondenceEnabled } from './feature-flags.js';
 import { variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
-import { goOffered } from './go-access.js';
-import { GO_RULES_HREF } from './go-rules-route.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import {
@@ -2401,14 +2399,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
 
   const actions = document.createElement('div');
   actions.className = 'landing-setup-actions';
-  // Go's rules page is admin-only (#1231) and not in the rules index, so the
-  // setup links it directly, only while Go is picked by a viewer it is offered to.
-  const goRulesLink = document.createElement('a');
-  goRulesLink.className = 'landing-setup-rules-link';
-  goRulesLink.href = GO_RULES_HREF;
-  goRulesLink.textContent = t('setup.goRulesLink', {}, locale);
-  goRulesLink.dataset.goRulesLink = '';
-  goRulesLink.hidden = true;
 
   const status = document.createElement('p');
   status.className = 'landing-setup-status';
@@ -2871,7 +2861,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       engineSection.section.hidden = !phone && !openLayout && !engineSection.hasMultipleChoices();
     }
     timeSection.hidden = !capabilities.supportsTimeControl;
-    goRulesLink.hidden = !(selectedGameSpecId === GO_SPEC_ID && goOffered());
     syncTimeControls(); // re-scope the preset picker to the selected variant
     syncVariantControls();
     syncColorPreferenceControls();
@@ -3033,7 +3022,6 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     startButton,
     correspondenceAccountNotice,
     signInButton,
-    goRulesLink,
   );
   const notice = choice.notice ? document.createElement('p') : null;
   if (notice) {

@@ -980,15 +980,6 @@
   padding: 14px 20px 20px;
 }
 
-.landing-setup-actions .landing-setup-rules-link {
-  justify-self: center;
-  font-size: 14px;
-}
-
-.landing-setup-actions .landing-setup-rules-link[hidden] {
-  display: none;
-}
-
 .landing-setup-actions .landing-setup-start {
   min-height: 46px;
   font-size: 15px;
