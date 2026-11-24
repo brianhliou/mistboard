@@ -1278,6 +1278,11 @@
     font-size: 11px;
   }
 
+  /* The move strip is one short band; the count shows in the post-game sheet. */
+  .live-review__cluster .game-table-moves > .game-result > .game-result__detail {
+    display: none;
+  }
+
   /* --- Action bar: ½ and the flag (or Abort) beside the move-nav arrows, one
      band. --- */
   .live-review__cluster .game-controls > :is(button, .game-controls__pending) {

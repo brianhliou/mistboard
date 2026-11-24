@@ -6,7 +6,7 @@
  * Usage: MISTBOARD_KATAGO_PATH=… MISTBOARD_KATAGO_NET_SMALL=… MISTBOARD_KATAGO_NET_LARGE=…
  *   node --import tsx scripts/go-katago-ladder.ts
  *   [--matchups k4-t3,k5-k4,k4-r] [--games 20] [--seed 1231] [--out run.jsonl]
- *   [--trace game.jsonl] [--try 7:large:32:0.4]
+ *   [--trace game.jsonl] [--try 7:large:32:0.4[:temperature[:early[:prune]]]]
  * `kN` is KataGo level N, `tN` the TypeScript level N, `r` the random mover.
  * KataGo's searchRandSeed is fixed per run; with two search threads a search
  * is still not bit-reproducible, so reruns agree in distribution, not move for move.
@@ -42,17 +42,29 @@ import {
 } from '../packages/game/src/variants-go.js';
 import { eloGap } from './go-level-ladder.js';
 
-/** Trial specs from `--try 7:large:32:0.4` (level:net:visits:random share),
- * so candidate tunings run side by side without editing the table. */
+/** Trial specs from `--try 7:large:32:0.4` (level:net:visits:random share, then
+ * optionally :temperature:early temperature:prune, each defaulting to the
+ * table's value for that level), so candidate tunings and retired ones run
+ * side by side without editing the table. */
 const trials = new Map<GoBotLevel, GoKatagoLevelSpec>();
 
 export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
-  const [level, net, visits, random] = token.split(':');
+  const [level, net, visits, random, temperature, early, prune] = token.split(':');
   const base = tableSpec(Number(level) as GoBotLevel);
   if (!base || (net !== 'small' && net !== 'large')) throw new Error(`Bad --try ${token}`);
+  const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
   return [
     Number(level) as GoBotLevel,
-    { net, params: { ...base.params, maxVisits: Number(visits) }, randomMove: Number(random) },
+    {
+      net,
+      params: {
+        maxVisits: Number(visits),
+        chosenMoveTemperature: or(temperature, base.params.chosenMoveTemperature),
+        chosenMoveTemperatureEarly: or(early, base.params.chosenMoveTemperatureEarly),
+        chosenMovePrune: or(prune, base.params.chosenMovePrune),
+      },
+      randomMove: Number(random),
+    },
   ];
 }
 

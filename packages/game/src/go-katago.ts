@@ -29,6 +29,7 @@ export const GO_KATAGO_PARAM_KEYS = [
   'maxVisits',
   'chosenMoveTemperature',
   'chosenMoveTemperatureEarly',
+  'chosenMovePrune',
 ] as const;
 export type GoKatagoParamKey = (typeof GO_KATAGO_PARAM_KEYS)[number];
 
@@ -37,35 +38,51 @@ export type GoKatagoLevelSpec = {
   readonly params: Readonly<Record<GoKatagoParamKey, number>>;
   /** Chance of a uniformly random legal move (not filling an own eye) instead
    * of asking the engine, drawn from the level's seed. Never once the opponent
-   * has passed, as in the TypeScript bot. */
+   * has passed, as in the TypeScript bot. 0 on every served level since
+   * 2026-11-24; the ladder script sets it to rebuild the retired levels. */
   readonly randomMove: number;
 };
 
-// KataGo's own defaults are temperature 0.1 after the opening and 0.5 early.
-const SHARP = { chosenMoveTemperature: 0.1, chosenMoveTemperatureEarly: 0.5 } as const;
+// KataGo's own defaults: temperature 0.1 after the opening, 0.5 early, and
+// chosenMovePrune 1 (drop moves with under one visit before choosing).
+const SHARP = {
+  chosenMoveTemperature: 0.1,
+  chosenMoveTemperatureEarly: 0.5,
+  chosenMovePrune: 1,
+} as const;
 
-/** Measured with scripts/go-katago-ladder.ts; the commit that set it carries the
- * table. Even the b6 net's raw policy is far above TypeScript level 3, so the
- * random-move share is the main dial (about 0.1 of it is 150-250 Elo here);
- * visits and the net separate 7 and 8 from 6. */
+/** One visit of the small net, picking from its policy at `temperature` from
+ * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
+ * default of 1 the same temperatures all play close to the net's top move.
+ * KataGo refuses a temperature above 5. */
+const loose = (temperature: number): GoKatagoLevelSpec => ({
+  net: 'small',
+  params: {
+    maxVisits: 1,
+    chosenMoveTemperature: temperature,
+    chosenMoveTemperatureEarly: temperature,
+    chosenMovePrune: 0,
+  },
+  randomMove: 0,
+});
+
+/** Measured with scripts/go-katago-ladder.ts on an M-series Mac (2026-11-24).
+ * Each line is its own match: Elo margins from separate matches do not add up.
+ * Levels 4 to 6: even the b6 net's raw policy is far above TypeScript level 3,
+ * so the dial is how loosely the level draws from that policy. 6 beat 5 65-35
+ * of 100 (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157,
+ * +325]); 4 beat TypeScript level 3 22-8 of 30 (+176 [+39, +313]). Against the
+ * random-move levels they replaced (a 70%, 60% and 50% share of uniformly
+ * random moves), over 100 games each: 4 won 54, 5 won 60, 6 won 47.
+ * Levels 7 and 8 play no random move; visits and the b10 net carry them.
+ * 8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]);
+ * 7 beat 6 30-0 of 30 (no upper bound; the 95% floor is +357). */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: {
-    net: 'small',
-    params: { maxVisits: 1, chosenMoveTemperature: 1, chosenMoveTemperatureEarly: 1 },
-    randomMove: 0.7,
-  },
-  5: {
-    net: 'small',
-    params: { maxVisits: 1, chosenMoveTemperature: 1, chosenMoveTemperatureEarly: 1 },
-    randomMove: 0.6,
-  },
-  6: {
-    net: 'small',
-    params: { maxVisits: 1, chosenMoveTemperature: 0.5, chosenMoveTemperatureEarly: 1 },
-    randomMove: 0.5,
-  },
-  7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0.4 },
-  8: { net: 'large', params: { maxVisits: 200, ...SHARP }, randomMove: 0.2 },
+  4: loose(4),
+  5: loose(3),
+  6: loose(2.5),
+  7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0 },
+  8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
 };
 
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {

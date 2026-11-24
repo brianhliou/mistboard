@@ -65,24 +65,15 @@ describe('Go 9x9 setup: bot only', () => {
   });
 });
 
-describe('Go 9x9 setup: rules link', () => {
-  const rulesLink = () =>
-    document.querySelector<HTMLAnchorElement>('.landing-setup-dialog [data-go-rules-link]');
-
-  it('shows the rules link only while Go is picked', () => {
+// The dialog links no variant's rules, so Go's admin-only page is not linked
+// from it either; the room's variant link is the way there.
+describe('Go 9x9 setup: no rules link', () => {
+  it('links no rules page while Go is picked', () => {
     openLandingSetupDialog({ mode: 'pve', initialGameSpecId: GO_SPEC_ID, engines: [] });
-    expect(rulesLink()?.getAttribute('href')).toBe('/rules/go');
-    expect(rulesLink()?.hidden).toBe(false);
-    document.body.replaceChildren();
-    openLandingSetupDialog({ mode: 'pve', initialGameSpecId: 'xiangqi', engines: [] });
-    expect(selectedSpec()).toBe('xiangqi');
-    expect(rulesLink()?.hidden).toBe(true);
-  });
-
-  it('hides it from a viewer Go is not offered to', () => {
-    setResolvedAdmin(false);
-    openLandingSetupDialog({ mode: 'pve', initialGameSpecId: GO_SPEC_ID, engines: [] });
-    expect(rulesLink()?.hidden ?? true).toBe(true);
+    expect(selectedSpec()).toBe(GO_SPEC_ID);
+    const dialog = document.querySelector('.landing-setup-dialog');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.querySelector('a[href*="/rules/"]')).toBeNull();
   });
 });
 

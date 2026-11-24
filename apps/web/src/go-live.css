@@ -47,6 +47,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The komi working beside the totals: quieter, and kept whole when the
+   desktop column (about 230px) pushes it to a second line. */
+.go-scoring-panel__komi {
+  color: var(--site-muted, inherit);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
 /* Side by side when both labels fit on one line (the desktop column is about
    230px), else each takes the full width. */
 .go-scoring-panel__actions {

@@ -207,12 +207,13 @@ test('levels sharing a process set every search key before each genmove', async 
   await session.genmove(empty(), spec(4), 1_000);
   await session.genmove(play(empty(), 'A1'), spec(6), 1_000);
   const params = fake.commands.filter((command) => command.startsWith('kata-set-param'));
-  const keys = (from: number) => params.slice(from, from + 4).map((line) => line.split(' ')[1]);
-  for (const from of [0, 4]) {
+  const keys = (from: number) => params.slice(from, from + 5).map((line) => line.split(' ')[1]);
+  for (const from of [0, 5]) {
     assert.deepEqual(keys(from), [
       'maxVisits',
       'chosenMoveTemperature',
       'chosenMoveTemperatureEarly',
+      'chosenMovePrune',
       'maxTime',
     ]);
   }
@@ -345,14 +346,28 @@ test('a KataGo move is reported as a search with no resign', async () => {
   provider.close();
 });
 
-test("a level's random move is drawn without asking the engine", async () => {
+test('a served level always asks the engine', async () => {
+  const fake = fakeKatago();
+  const provider = bothNets(fake.spawner);
+  for (let seed = 0; seed < 40; seed += 1) {
+    const decision = await searchGoBotMove(empty(), { level: 4, seed, timeMs: 500 }, { provider });
+    assert.equal(decision.info.reason, 'search');
+  }
+  assert.equal(fake.commands.filter((command) => command.startsWith('genmove')).length, 40);
+  provider.close();
+});
+
+// No level in the table has a random share; the ladder script still rebuilds
+// the retired random-move levels with one, to play them against the table.
+test("a trial spec's random move is drawn without asking the engine", async () => {
   const fake = fakeKatago();
   const provider = bothNets(fake.spawner);
   const level4 = goKatagoLevelSpec(4);
-  assert.ok(level4 && level4.randomMove > 0);
+  assert.ok(level4);
+  const trial = { ...level4, randomMove: 0.5 };
   let random = 0;
   for (let seed = 0; seed < 40; seed += 1) {
-    const decision = await searchGoBotMove(empty(), { level: 4, seed, timeMs: 500 }, { provider });
+    const decision = await provider.decide(empty(), trial, { level: 4, seed, timeMs: 500 });
     if (decision.info.reason === 'random-move') random += 1;
     assert.equal(decision.resign, false);
   }

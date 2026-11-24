@@ -66,13 +66,36 @@ test('the sync is the whole game in GTP, and genmove names the side to move', ()
 test('every level sets every search key', () => {
   for (const [level, spec] of Object.entries(GO_KATAGO_LEVELS)) {
     const commands = goKatagoParamCommands(spec);
-    assert.equal(commands.length, 3, `level ${level}`);
+    assert.equal(commands.length, 4, `level ${level}`);
     assert.ok(
       commands.every((line) => /^kata-set-param \w+ [\d.]+$/.test(line)),
       `level ${level}`,
     );
   }
   assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['4', '5', '6', '7', '8']);
+});
+
+test('no KataGo level plays a random move', () => {
+  for (const [level, spec] of Object.entries(GO_KATAGO_LEVELS)) {
+    assert.equal(spec.randomMove, 0, `level ${level}`);
+  }
+});
+
+test('levels 4 to 6 loosen by temperature, in order, inside what KataGo accepts', () => {
+  const temperature = (level: 4 | 5 | 6 | 7 | 8) =>
+    GO_KATAGO_LEVELS[level]?.params.chosenMoveTemperature ?? Number.NaN;
+  assert.ok(temperature(4) > temperature(5) && temperature(5) > temperature(6));
+  assert.ok(temperature(6) > temperature(7));
+  for (const level of [4, 5, 6] as const) {
+    const spec = GO_KATAGO_LEVELS[level];
+    // KataGo rejects a temperature above 5, and the failed set-param would fall
+    // back to the TypeScript bot on every move.
+    assert.ok(temperature(level) <= 5, `level ${level}`);
+    // At one visit a prune of 1 leaves only the top move, so the temperature
+    // would do nothing.
+    assert.equal(spec?.params.chosenMovePrune, 0, `level ${level}`);
+    assert.equal(spec?.params.maxVisits, 1, `level ${level}`);
+  }
 });
 
 test('a genmove reply is a kernel-legal move, a resign, or rejected', () => {
