@@ -1,0 +1,663 @@
+{
+  "engineId": "katago-go9-analysis@b10c128",
+  "depth": 250,
+  "rootFen": "9/9/9/9/9/9/9/9/9 b 0 0,0 7.5",
+  "moves": [
+    "F5",
+    "H9",
+    "D4",
+    "C6",
+    "D7",
+    "C4",
+    "A5",
+    "D5",
+    "C3",
+    "G1",
+    "B9",
+    "E4",
+    "D3",
+    "E5",
+    "H5",
+    "D6",
+    "F7",
+    "E3",
+    "A2",
+    "G2",
+    "G4",
+    "B4",
+    "G3",
+    "A3",
+    "F9",
+    "B3",
+    "F2",
+    "E2",
+    "H4",
+    "C7",
+    "D8",
+    "C8",
+    "J4",
+    "F1",
+    "C9",
+    "B8",
+    "G9",
+    "F6",
+    "B6",
+    "G6",
+    "A8",
+    "G7",
+    "G8",
+    "H3",
+    "H7",
+    "H6",
+    "H8",
+    "J6",
+    "E7",
+    "E6",
+    "C1",
+    "A7",
+    "D9",
+    "A9",
+    "G5",
+    "A8",
+    "J7",
+    "C2",
+    "H1",
+    "H2",
+    "E9",
+    "D2",
+    "J9",
+    "B2",
+    "J8",
+    "A1",
+    "pass",
+    "pass"
+  ],
+  "plies": [
+    {
+      "ply": 0,
+      "cp": -277,
+      "mate": null,
+      "best": "F5",
+      "pv": ["F5", "D5", "E7", "E3", "F3", "F2", "E4", "G3", "D4", "F4"],
+      "scoreLead": -0.8
+    },
+    {
+      "ply": 1,
+      "cp": -258,
+      "mate": null,
+      "best": "D5",
+      "pv": ["D5", "E7", "C7", "C3", "D3", "D2", "E3", "C4", "E5", "F6", "C5", "E2"],
+      "scoreLead": -0.7
+    },
+    {
+      "ply": 2,
+      "cp": 972,
+      "mate": null,
+      "best": "D4",
+      "pv": ["D4", "E7", "C7", "E2", "F3"],
+      "scoreLead": 8.1
+    },
+    {
+      "ply": 3,
+      "cp": 969,
+      "mate": null,
+      "best": "E7",
+      "pv": ["E7", "C7", "E2", "F3", "C3", "C4", "B3", "G7"],
+      "scoreLead": 8.3
+    },
+    {
+      "ply": 4,
+      "cp": 967,
+      "mate": null,
+      "best": "F7",
+      "pv": ["F7", "G3", "D7", "C7", "B5", "D6", "D8"],
+      "scoreLead": 9.1
+    },
+    {
+      "ply": 5,
+      "cp": 965,
+      "mate": null,
+      "best": "C7",
+      "pv": ["C7", "F7", "G3", "B5", "D6", "D8", "C4"],
+      "scoreLead": 9.5
+    },
+    {
+      "ply": 6,
+      "cp": 944,
+      "mate": null,
+      "best": "C3",
+      "pv": ["C3", "D3", "E4", "B3", "C2", "B5", "H5", "G6", "F7", "G5", "G4", "H6", "H4"],
+      "scoreLead": 8
+    },
+    {
+      "ply": 7,
+      "cp": -322,
+      "mate": null,
+      "best": "D5",
+      "pv": [
+        "D5",
+        "C3",
+        "E4",
+        "D3",
+        "E5",
+        "F7",
+        "B4",
+        "F2",
+        "F3",
+        "B3",
+        "C7",
+        "G2",
+        "E8",
+        "F8",
+        "D8",
+        "G4"
+      ],
+      "scoreLead": -1.4
+    },
+    {
+      "ply": 8,
+      "cp": -351,
+      "mate": null,
+      "best": "E5",
+      "pv": ["E5", "D3", "E4", "C2", "C7", "G6", "E2", "B6", "B7"],
+      "scoreLead": -1.5
+    },
+    {
+      "ply": 9,
+      "cp": -303,
+      "mate": null,
+      "best": "E4",
+      "pv": [
+        "E4",
+        "D3",
+        "E5",
+        "F7",
+        "B4",
+        "F2",
+        "F3",
+        "B3",
+        "C7",
+        "G2",
+        "E8",
+        "F8",
+        "D8",
+        "G4",
+        "G3",
+        "H3"
+      ],
+      "scoreLead": -1.3
+    },
+    {
+      "ply": 10,
+      "cp": 980,
+      "mate": null,
+      "best": "E4",
+      "pv": ["E4", "H5", "B4", "F7", "G6", "C7", "G7", "G8"],
+      "scoreLead": 14.2
+    },
+    {
+      "ply": 11,
+      "cp": -194,
+      "mate": null,
+      "best": "E4",
+      "pv": ["E4", "D3", "E5", "F7", "G5", "B4", "G6", "F2", "G3", "G2", "B7", "C7", "B5"],
+      "scoreLead": -0.8
+    },
+    {
+      "ply": 12,
+      "cp": -205,
+      "mate": null,
+      "best": "D3",
+      "pv": ["D3", "E5", "F7", "G5", "B4", "G6", "F2", "G3", "G2", "B7", "C7", "B5"],
+      "scoreLead": -0.9
+    },
+    {
+      "ply": 13,
+      "cp": -205,
+      "mate": null,
+      "best": "E5",
+      "pv": ["E5", "F7", "G5", "B4", "G6", "F2", "G3", "G2", "H2", "F3", "F4"],
+      "scoreLead": -0.9
+    },
+    {
+      "ply": 14,
+      "cp": -221,
+      "mate": null,
+      "best": "F7",
+      "pv": ["F7", "G5", "B4", "G6", "F2", "G3", "G2", "B7", "C7", "B5"],
+      "scoreLead": -1
+    },
+    {
+      "ply": 15,
+      "cp": -810,
+      "mate": null,
+      "best": "F6",
+      "pv": ["F6", "B4", "G6", "F3", "B7", "G3", "G5", "B8"],
+      "scoreLead": -5.7
+    },
+    {
+      "ply": 16,
+      "cp": 388,
+      "mate": null,
+      "best": "F7",
+      "pv": ["F7", "B4", "F2", "F4", "G3", "G4", "H4", "E2", "E3", "F3", "G2"],
+      "scoreLead": 1.6
+    },
+    {
+      "ply": 17,
+      "cp": 408,
+      "mate": null,
+      "best": "B4",
+      "pv": ["B4", "F2", "F4", "B3", "G6", "G3", "G4", "H4", "E2"],
+      "scoreLead": 1.7
+    },
+    {
+      "ply": 18,
+      "cp": 500,
+      "mate": null,
+      "best": "B4",
+      "pv": ["B4", "B5", "B6", "C5", "B2", "C7", "B7", "B8", "C8", "E7", "D8", "E8"],
+      "scoreLead": 2.2
+    },
+    {
+      "ply": 19,
+      "cp": -738,
+      "mate": null,
+      "best": "G4",
+      "pv": ["G4", "G5", "B4", "E2", "F2", "D2", "F6", "G6", "E7", "E8"],
+      "scoreLead": -5.8
+    },
+    {
+      "ply": 20,
+      "cp": 469,
+      "mate": null,
+      "best": "B4",
+      "pv": ["B4", "B5", "C5", "G4", "G5", "C4", "A4", "G7", "F6"],
+      "scoreLead": 1.7
+    },
+    {
+      "ply": 21,
+      "cp": -165,
+      "mate": null,
+      "best": "B4",
+      "pv": ["B4", "B3", "C7", "E2", "F2", "E1", "E7", "F8", "E8"],
+      "scoreLead": -1.4
+    },
+    {
+      "ply": 22,
+      "cp": -160,
+      "mate": null,
+      "best": "B3",
+      "pv": ["B3", "C7", "D8", "F8", "E8", "G8", "H7", "F6", "G7", "D2", "C2"],
+      "scoreLead": -1.3
+    },
+    {
+      "ply": 23,
+      "cp": -952,
+      "mate": null,
+      "best": "E2",
+      "pv": ["E2", "B3", "C7", "B1", "E7", "F8", "E8", "F9"],
+      "scoreLead": -8.9
+    },
+    {
+      "ply": 24,
+      "cp": 349,
+      "mate": null,
+      "best": "B3",
+      "pv": ["B3", "C7", "D8", "F8", "E2", "F2", "D2", "A4", "B1", "G7"],
+      "scoreLead": 3.1
+    },
+    {
+      "ply": 25,
+      "cp": -921,
+      "mate": null,
+      "best": "B3",
+      "pv": ["B3", "C7", "H3", "B6", "B5", "B7", "F6"],
+      "scoreLead": -5.9
+    },
+    {
+      "ply": 26,
+      "cp": -967,
+      "mate": null,
+      "best": "C7",
+      "pv": ["C7", "H3", "B6", "F6", "G6", "E6", "F2", "F3"],
+      "scoreLead": -5.4
+    },
+    {
+      "ply": 27,
+      "cp": -961,
+      "mate": null,
+      "best": "E2",
+      "pv": ["E2", "C7", "H3", "B6", "B5", "B7", "F6", "G6", "E6"],
+      "scoreLead": -4.6
+    },
+    {
+      "ply": 28,
+      "cp": -983,
+      "mate": null,
+      "best": "C7",
+      "pv": ["C7", "H3", "B6", "B5", "F3", "F1", "B7", "F6", "G6", "E6", "H4"],
+      "scoreLead": -4.6
+    },
+    {
+      "ply": 29,
+      "cp": -997,
+      "mate": null,
+      "best": "C7",
+      "pv": ["C7", "D8", "C8", "C9", "F6", "G6", "E7", "E8", "E6", "B8"],
+      "scoreLead": -12.4
+    },
+    {
+      "ply": 30,
+      "cp": -997,
+      "mate": null,
+      "best": "D8",
+      "pv": ["D8", "C8", "C9", "F6", "G6", "E7", "E8", "E6", "B8"],
+      "scoreLead": -13
+    },
+    {
+      "ply": 31,
+      "cp": -998,
+      "mate": null,
+      "best": "C8",
+      "pv": ["C8", "C9", "F6", "G6", "E7", "E8", "E6", "B8", "G7"],
+      "scoreLead": -12.1
+    },
+    {
+      "ply": 32,
+      "cp": -998,
+      "mate": null,
+      "best": "C9",
+      "pv": ["C9", "F6", "G6", "E7", "E8", "E6", "G7", "H2", "F3"],
+      "scoreLead": -12.6
+    },
+    {
+      "ply": 33,
+      "cp": -998,
+      "mate": null,
+      "best": "F6",
+      "pv": ["F6", "G6", "E7", "E8", "E6", "G7", "C9", "H2", "F1"],
+      "scoreLead": -20.2
+    },
+    {
+      "ply": 34,
+      "cp": -998,
+      "mate": null,
+      "best": "C9",
+      "pv": ["C9", "F6", "G6", "E7", "E8", "E6", "B8", "G7", "F8", "H7"],
+      "scoreLead": -15.8
+    },
+    {
+      "ply": 35,
+      "cp": -998,
+      "mate": null,
+      "best": "F6",
+      "pv": ["F6", "G6", "E7", "E8", "E6", "G7", "B8", "H2", "H1", "J2", "F3"],
+      "scoreLead": -15.7
+    },
+    {
+      "ply": 36,
+      "cp": -998,
+      "mate": null,
+      "best": "E6",
+      "pv": ["E6", "H2", "F3", "J3", "H3", "J2", "F4", "A8", "D9"],
+      "scoreLead": -15.4
+    },
+    {
+      "ply": 37,
+      "cp": -998,
+      "mate": null,
+      "best": "F6",
+      "pv": ["F6", "E7", "E6", "G6", "H2", "F3", "J3", "H3"],
+      "scoreLead": -19.9
+    },
+    {
+      "ply": 38,
+      "cp": -998,
+      "mate": null,
+      "best": "E7",
+      "pv": ["E7", "E6", "G6", "H2", "J2", "F3", "F4", "A8", "J1"],
+      "scoreLead": -20.4
+    },
+    {
+      "ply": 39,
+      "cp": -997,
+      "mate": null,
+      "best": "G6",
+      "pv": ["G6", "H7", "G7", "G8", "H6", "J6", "H8", "J7", "E9", "F8", "E7", "H2", "H1", "pass"],
+      "scoreLead": -46.9
+    },
+    {
+      "ply": 40,
+      "cp": -997,
+      "mate": null,
+      "best": "H7",
+      "pv": ["H7", "G7", "G8", "H6", "J6", "H8", "J7", "E9", "F8", "E7", "H2", "H1", "pass"],
+      "scoreLead": -46.7
+    },
+    {
+      "ply": 41,
+      "cp": -995,
+      "mate": null,
+      "best": "H7",
+      "pv": ["H7", "H8", "G7", "G8", "E7", "E8", "E6", "J7"],
+      "scoreLead": -73
+    },
+    {
+      "ply": 42,
+      "cp": -994,
+      "mate": null,
+      "best": "H8",
+      "pv": ["H8", "H7", "G8", "E7", "E8", "E6", "J7", "J6", "J8"],
+      "scoreLead": -73.8
+    },
+    {
+      "ply": 43,
+      "cp": -996,
+      "mate": null,
+      "best": "H8",
+      "pv": ["H8", "E8", "E6", "D9", "E7", "H6", "H7", "H2", "H1", "J6", "J2"],
+      "scoreLead": -74.7
+    },
+    {
+      "ply": 44,
+      "cp": -996,
+      "mate": null,
+      "best": "H8",
+      "pv": ["H8", "J6", "H6", "H7", "E7", "E6", "J8"],
+      "scoreLead": -52.3
+    },
+    {
+      "ply": 45,
+      "cp": -997,
+      "mate": null,
+      "best": "H6",
+      "pv": ["H6", "H8", "J6", "E7", "E6", "A7", "B5", "D9", "B7"],
+      "scoreLead": -53.4
+    },
+    {
+      "ply": 46,
+      "cp": -997,
+      "mate": null,
+      "best": "H8",
+      "pv": ["H8", "J6", "E7", "E6", "A7", "B5", "D9", "J7", "J8"],
+      "scoreLead": -57.4
+    },
+    {
+      "ply": 47,
+      "cp": -999,
+      "mate": null,
+      "best": "J6",
+      "pv": ["J6", "E7", "E6", "A7", "B5", "A6", "J7", "J8", "B7", "D9", "A4"],
+      "scoreLead": -43.5
+    },
+    {
+      "ply": 48,
+      "cp": -999,
+      "mate": null,
+      "best": "E7",
+      "pv": ["E7", "E6", "A7", "B5", "A6", "J7", "J8", "B7", "A9"],
+      "scoreLead": -44.5
+    },
+    {
+      "ply": 49,
+      "cp": -999,
+      "mate": null,
+      "best": "E6",
+      "pv": ["E6", "A7", "B5", "A6", "J7", "J8", "A4", "B2", "C5", "D9"],
+      "scoreLead": -42.8
+    },
+    {
+      "ply": 50,
+      "cp": -999,
+      "mate": null,
+      "best": "A6",
+      "pv": ["A6", "B5", "A7", "J7", "J8", "B7", "A9"],
+      "scoreLead": -43.1
+    },
+    {
+      "ply": 51,
+      "cp": -991,
+      "mate": null,
+      "best": "A7",
+      "pv": ["A7", "D9", "J7", "J8", "A9", "B2", "D2", "A8", "B7"],
+      "scoreLead": -50.4
+    },
+    {
+      "ply": 52,
+      "cp": -993,
+      "mate": null,
+      "best": "D9",
+      "pv": ["D9", "A9", "B2", "D2", "A8", "J7", "J8", "B7"],
+      "scoreLead": -50.7
+    },
+    {
+      "ply": 53,
+      "cp": -990,
+      "mate": null,
+      "best": "A9",
+      "pv": ["A9", "B2", "D2", "A8", "J7", "J8", "A9", "H2", "H1", "A8", "B7"],
+      "scoreLead": -49.7
+    },
+    {
+      "ply": 54,
+      "cp": -990,
+      "mate": null,
+      "best": "H2",
+      "pv": ["H2", "H1", "A8", "J7", "J8", "A9", "B2", "D2"],
+      "scoreLead": -50.3
+    },
+    {
+      "ply": 55,
+      "cp": -995,
+      "mate": null,
+      "best": "A8",
+      "pv": ["A8", "J8", "J7", "J9", "C2", "pass"],
+      "scoreLead": -52.6
+    },
+    {
+      "ply": 56,
+      "cp": -998,
+      "mate": null,
+      "best": "J8",
+      "pv": ["J8", "J7", "pass", "C2"],
+      "scoreLead": -52.3
+    },
+    {
+      "ply": 57,
+      "cp": -1000,
+      "mate": null,
+      "best": "J5",
+      "pv": ["J5", "pass", "B2"],
+      "scoreLead": -51.8
+    },
+    {
+      "ply": 58,
+      "cp": -1000,
+      "mate": null,
+      "best": "H2",
+      "pv": ["H2", "H1", "pass", "D2"],
+      "scoreLead": -51.9
+    },
+    {
+      "ply": 59,
+      "cp": -996,
+      "mate": null,
+      "best": "H2",
+      "pv": ["H2", "F8", "B5", "pass", "F3"],
+      "scoreLead": -51.5
+    },
+    {
+      "ply": 60,
+      "cp": -1000,
+      "mate": null,
+      "best": "J9",
+      "pv": ["J9", "B2", "pass", "D2"],
+      "scoreLead": -52.4
+    },
+    {
+      "ply": 61,
+      "cp": -1000,
+      "mate": null,
+      "best": "A1",
+      "pv": ["A1", "pass", "D2", "pass"],
+      "scoreLead": -51.1
+    },
+    {
+      "ply": 62,
+      "cp": -1000,
+      "mate": null,
+      "best": "J9",
+      "pv": ["J9", "F3", "pass", "B5"],
+      "scoreLead": -51.7
+    },
+    {
+      "ply": 63,
+      "cp": -1000,
+      "mate": null,
+      "best": "B2",
+      "pv": ["B2", "pass", "B5", "pass", "F3"],
+      "scoreLead": -51.4
+    },
+    {
+      "ply": 64,
+      "cp": -1000,
+      "mate": null,
+      "best": "pass",
+      "pv": ["pass", "F3", "pass", "B5"],
+      "scoreLead": -51.3
+    },
+    {
+      "ply": 65,
+      "cp": -1000,
+      "mate": null,
+      "best": "B5",
+      "pv": ["B5", "pass", "F3", "pass", "F4"],
+      "scoreLead": -51.5
+    },
+    {
+      "ply": 66,
+      "cp": -1000,
+      "mate": null,
+      "best": "pass",
+      "pv": ["pass", "F3", "pass", "B5"],
+      "scoreLead": -51.2
+    },
+    {
+      "ply": 67,
+      "cp": -1000,
+      "mate": null,
+      "best": "J3",
+      "pv": ["J3", "pass", "B5", "pass"],
+      "scoreLead": -51.6
+    },
+    {
+      "ply": 68,
+      "cp": -1000,
+      "mate": null,
+      "best": "pass",
+      "pv": ["pass", "B5", "pass", "F4"],
+      "scoreLead": -51.1
+    }
+  ]
+}

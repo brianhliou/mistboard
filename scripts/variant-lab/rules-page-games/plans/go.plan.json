@@ -1,0 +1,592 @@
+{
+  "create": {
+    "owner": "mistboard",
+    "name": "Go 9x9: Level 7 versus Level 8, analysed",
+    "description": "KataGo at Level 7 (Black) against KataGo at Level 8 (White) on a 9x9 board, read by KataGo at every position for both players. From the Go rules page.",
+    "visibility": "public",
+    "chapter": {
+      "name": "KataGo Level 7 vs KataGo Level 8",
+      "variant": "go",
+      "orientation": "black",
+      "tree": {
+        "version": 1,
+        "rootFen": "9/9/9/9/9/9/9/9/9 b 0 0,0 7.5",
+        "root": {
+          "children": [
+            {
+              "uci": "F5",
+              "children": [
+                {
+                  "uci": "H9",
+                  "children": [
+                    {
+                      "uci": "D4",
+                      "children": [
+                        {
+                          "uci": "C6",
+                          "children": [
+                            {
+                              "uci": "D7",
+                              "children": [
+                                {
+                                  "uci": "C4",
+                                  "children": [
+                                    {
+                                      "uci": "A5",
+                                      "children": [
+                                        {
+                                          "uci": "D5",
+                                          "children": [
+                                            {
+                                              "uci": "C3",
+                                              "children": [
+                                                {
+                                                  "uci": "G1",
+                                                  "children": [
+                                                    {
+                                                      "uci": "B9",
+                                                      "children": [
+                                                        {
+                                                          "uci": "E4",
+                                                          "children": [
+                                                            {
+                                                              "uci": "D3",
+                                                              "children": [
+                                                                {
+                                                                  "uci": "E5",
+                                                                  "children": [
+                                                                    {
+                                                                      "uci": "H5",
+                                                                      "children": [
+                                                                        {
+                                                                          "uci": "D6",
+                                                                          "children": [
+                                                                            {
+                                                                              "uci": "F7",
+                                                                              "children": [
+                                                                                {
+                                                                                  "uci": "E3",
+                                                                                  "children": [
+                                                                                    {
+                                                                                      "uci": "A2",
+                                                                                      "children": [
+                                                                                        {
+                                                                                          "uci": "G2",
+                                                                                          "children": [
+                                                                                            {
+                                                                                              "uci": "G4",
+                                                                                              "children": [
+                                                                                                {
+                                                                                                  "uci": "B4",
+                                                                                                  "children": [
+                                                                                                    {
+                                                                                                      "uci": "G3",
+                                                                                                      "children": [
+                                                                                                        {
+                                                                                                          "uci": "A3",
+                                                                                                          "children": [
+                                                                                                            {
+                                                                                                              "uci": "F9",
+                                                                                                              "children": [
+                                                                                                                {
+                                                                                                                  "uci": "B3",
+                                                                                                                  "children": [
+                                                                                                                    {
+                                                                                                                      "uci": "F2",
+                                                                                                                      "children": [
+                                                                                                                        {
+                                                                                                                          "uci": "E2",
+                                                                                                                          "children": [
+                                                                                                                            {
+                                                                                                                              "uci": "H4",
+                                                                                                                              "children": [
+                                                                                                                                {
+                                                                                                                                  "uci": "C7",
+                                                                                                                                  "children": [
+                                                                                                                                    {
+                                                                                                                                      "uci": "D8",
+                                                                                                                                      "children": [
+                                                                                                                                        {
+                                                                                                                                          "uci": "C8",
+                                                                                                                                          "children": [
+                                                                                                                                            {
+                                                                                                                                              "uci": "J4",
+                                                                                                                                              "children": [
+                                                                                                                                                {
+                                                                                                                                                  "uci": "F1",
+                                                                                                                                                  "children": [
+                                                                                                                                                    {
+                                                                                                                                                      "uci": "C9",
+                                                                                                                                                      "children": [
+                                                                                                                                                        {
+                                                                                                                                                          "uci": "B8",
+                                                                                                                                                          "children": [
+                                                                                                                                                            {
+                                                                                                                                                              "uci": "G9",
+                                                                                                                                                              "children": [
+                                                                                                                                                                {
+                                                                                                                                                                  "uci": "F6",
+                                                                                                                                                                  "children": [
+                                                                                                                                                                    {
+                                                                                                                                                                      "uci": "B6",
+                                                                                                                                                                      "children": [
+                                                                                                                                                                        {
+                                                                                                                                                                          "uci": "G6",
+                                                                                                                                                                          "children": [
+                                                                                                                                                                            {
+                                                                                                                                                                              "uci": "A8",
+                                                                                                                                                                              "children": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "uci": "G7",
+                                                                                                                                                                                  "children": [
+                                                                                                                                                                                    {
+                                                                                                                                                                                      "uci": "G8",
+                                                                                                                                                                                      "children": [
+                                                                                                                                                                                        {
+                                                                                                                                                                                          "uci": "H3",
+                                                                                                                                                                                          "children": [
+                                                                                                                                                                                            {
+                                                                                                                                                                                              "uci": "H7",
+                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                {
+                                                                                                                                                                                                  "uci": "H6",
+                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                    {
+                                                                                                                                                                                                      "uci": "H8",
+                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                        {
+                                                                                                                                                                                                          "uci": "J6",
+                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                            {
+                                                                                                                                                                                                              "uci": "E7",
+                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                {
+                                                                                                                                                                                                                  "uci": "E6",
+                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                      "uci": "C1",
+                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                          "uci": "A7",
+                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                              "uci": "D9",
+                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                  "uci": "A9",
+                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                      "uci": "G5",
+                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                          "uci": "A8",
+                                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                              "uci": "J7",
+                                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                  "uci": "C2",
+                                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                      "uci": "H1",
+                                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                          "uci": "H2",
+                                                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                              "uci": "E9",
+                                                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                                  "uci": "D2",
+                                                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                                      "uci": "J9",
+                                                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                                          "uci": "B2",
+                                                                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                                              "uci": "J8",
+                                                                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                                                  "uci": "A1",
+                                                                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                                                      "uci": "pass",
+                                                                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                                                          "uci": "pass",
+                                                                                                                                                                                                                                                                                          "children": []
+                                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      ],
+                                                                                                                                                                                                                                      "annotations": {
+                                                                                                                                                                                                                                        "glyphs": [
+                                                                                                                                                                                                                                          6
+                                                                                                                                                                                                                                        ],
+                                                                                                                                                                                                                                        "comments": [
+                                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                                            "text": "This gave up 2.3 points. KataGo preferred H2."
+                                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      ],
+                                                                                                                                                                                                                      "annotations": {
+                                                                                                                                                                                                                        "glyphs": [
+                                                                                                                                                                                                                          2
+                                                                                                                                                                                                                        ],
+                                                                                                                                                                                                                        "comments": [
+                                                                                                                                                                                                                          {
+                                                                                                                                                                                                                            "text": "This gave up 7.3 points. KataGo preferred A6."
+                                                                                                                                                                                                                          }
+                                                                                                                                                                                                                        ]
+                                                                                                                                                                                                                      }
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                }
+                                                                                                                                                                                              ]
+                                                                                                                                                                                            }
+                                                                                                                                                                                          ],
+                                                                                                                                                                                          "annotations": {
+                                                                                                                                                                                            "glyphs": [
+                                                                                                                                                                                              4
+                                                                                                                                                                                            ],
+                                                                                                                                                                                            "comments": [
+                                                                                                                                                                                              {
+                                                                                                                                                                                                "text": "This gave up 22.4 points. KataGo preferred H8."
+                                                                                                                                                                                              }
+                                                                                                                                                                                            ]
+                                                                                                                                                                                          }
+                                                                                                                                                                                        }
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    }
+                                                                                                                                                                                  ]
+                                                                                                                                                                                }
+                                                                                                                                                                              ],
+                                                                                                                                                                              "annotations": {
+                                                                                                                                                                                "glyphs": [
+                                                                                                                                                                                  4
+                                                                                                                                                                                ],
+                                                                                                                                                                                "comments": [
+                                                                                                                                                                                  {
+                                                                                                                                                                                    "text": "This gave up 26.4 points. KataGo preferred H7."
+                                                                                                                                                                                  }
+                                                                                                                                                                                ]
+                                                                                                                                                                              }
+                                                                                                                                                                            }
+                                                                                                                                                                          ]
+                                                                                                                                                                        }
+                                                                                                                                                                      ],
+                                                                                                                                                                      "annotations": {
+                                                                                                                                                                        "glyphs": [
+                                                                                                                                                                          4
+                                                                                                                                                                        ],
+                                                                                                                                                                        "comments": [
+                                                                                                                                                                          {
+                                                                                                                                                                            "text": "This gave up 26.5 points. KataGo preferred E7."
+                                                                                                                                                                          }
+                                                                                                                                                                        ]
+                                                                                                                                                                      }
+                                                                                                                                                                    }
+                                                                                                                                                                  ]
+                                                                                                                                                                }
+                                                                                                                                                              ],
+                                                                                                                                                              "annotations": {
+                                                                                                                                                                "glyphs": [
+                                                                                                                                                                  6
+                                                                                                                                                                ],
+                                                                                                                                                                "comments": [
+                                                                                                                                                                  {
+                                                                                                                                                                    "text": "This gave up 4.4 points. KataGo preferred E6."
+                                                                                                                                                                  }
+                                                                                                                                                                ]
+                                                                                                                                                              }
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ],
+                                                                                                                                                  "annotations": {
+                                                                                                                                                    "glyphs": [
+                                                                                                                                                      6
+                                                                                                                                                    ],
+                                                                                                                                                    "comments": [
+                                                                                                                                                      {
+                                                                                                                                                        "text": "This gave up 4.3 points. KataGo preferred F6."
+                                                                                                                                                      }
+                                                                                                                                                    ]
+                                                                                                                                                  }
+                                                                                                                                                }
+                                                                                                                                              ],
+                                                                                                                                              "annotations": {
+                                                                                                                                                "glyphs": [
+                                                                                                                                                  2
+                                                                                                                                                ],
+                                                                                                                                                "comments": [
+                                                                                                                                                  {
+                                                                                                                                                    "text": "This gave up 7.6 points. KataGo preferred C9."
+                                                                                                                                                  }
+                                                                                                                                                ]
+                                                                                                                                              }
+                                                                                                                                            }
+                                                                                                                                          ]
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ],
+                                                                                                                              "annotations": {
+                                                                                                                                "glyphs": [
+                                                                                                                                  2
+                                                                                                                                ],
+                                                                                                                                "comments": [
+                                                                                                                                  {
+                                                                                                                                    "text": "This gave up 7.8 points. KataGo preferred C7."
+                                                                                                                                  }
+                                                                                                                                ]
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ],
+                                                                                                              "annotations": {
+                                                                                                                "glyphs": [
+                                                                                                                  2
+                                                                                                                ],
+                                                                                                                "comments": [
+                                                                                                                  {
+                                                                                                                    "text": "This gave up 9 points. KataGo preferred B3."
+                                                                                                                  }
+                                                                                                                ]
+                                                                                                              }
+                                                                                                            }
+                                                                                                          ],
+                                                                                                          "annotations": {
+                                                                                                            "glyphs": [
+                                                                                                              4
+                                                                                                            ],
+                                                                                                            "comments": [
+                                                                                                              {
+                                                                                                                "text": "This gave up 12 points. KataGo preferred E2."
+                                                                                                              }
+                                                                                                            ]
+                                                                                                          }
+                                                                                                        }
+                                                                                                      ],
+                                                                                                      "annotations": {
+                                                                                                        "glyphs": [
+                                                                                                          2
+                                                                                                        ],
+                                                                                                        "comments": [
+                                                                                                          {
+                                                                                                            "text": "This gave up 7.6 points. KataGo preferred B3."
+                                                                                                          }
+                                                                                                        ]
+                                                                                                      }
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ],
+                                                                                              "annotations": {
+                                                                                                "glyphs": [
+                                                                                                  6
+                                                                                                ],
+                                                                                                "comments": [
+                                                                                                  {
+                                                                                                    "text": "This gave up 3 points. KataGo preferred B4."
+                                                                                                  }
+                                                                                                ]
+                                                                                              }
+                                                                                            }
+                                                                                          ],
+                                                                                          "annotations": {
+                                                                                            "glyphs": [
+                                                                                              2
+                                                                                            ],
+                                                                                            "comments": [
+                                                                                              {
+                                                                                                "text": "This gave up 7.4 points. KataGo preferred G4."
+                                                                                              }
+                                                                                            ]
+                                                                                          }
+                                                                                        }
+                                                                                      ],
+                                                                                      "annotations": {
+                                                                                        "glyphs": [
+                                                                                          2
+                                                                                        ],
+                                                                                        "comments": [
+                                                                                          {
+                                                                                            "text": "This gave up 8 points. KataGo preferred B4."
+                                                                                          }
+                                                                                        ]
+                                                                                      }
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ],
+                                                                          "annotations": {
+                                                                            "glyphs": [2],
+                                                                            "comments": [
+                                                                              {
+                                                                                "text": "This gave up 7.2 points. KataGo preferred F6."
+                                                                              }
+                                                                            ]
+                                                                          }
+                                                                        }
+                                                                      ],
+                                                                      "annotations": {
+                                                                        "glyphs": [6],
+                                                                        "comments": [
+                                                                          {
+                                                                            "text": "This gave up 4.7 points. KataGo preferred F7."
+                                                                          }
+                                                                        ]
+                                                                      }
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ],
+                                                      "annotations": {
+                                                        "glyphs": [4],
+                                                        "comments": [
+                                                          {
+                                                            "text": "This gave up 15 points. KataGo preferred E4."
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  ],
+                                                  "annotations": {
+                                                    "glyphs": [4],
+                                                    "comments": [
+                                                      {
+                                                        "text": "This gave up 15.5 points. KataGo preferred E4."
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ],
+                                      "annotations": {
+                                        "glyphs": [2],
+                                        "comments": [
+                                          {
+                                            "text": "This gave up 9.4 points. KataGo preferred C3."
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "annotations": {
+                    "glyphs": [2],
+                    "comments": [
+                      {
+                        "text": "This gave up 8.8 points. KataGo preferred D5."
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "annotations": {
+            "comments": [
+              {
+                "text": "KataGo Level 7 (Black) against KataGo Level 8 (White) on a 9x9 board, 7.5 komi, area scoring. KataGo read every position at 250 visits. A move is marked ?! when it gave up 2 points or more, ? at 5 and ?? at 10."
+              }
+            ]
+          }
+        }
+      },
+      "tags": {
+        "black": "KataGo Level 7",
+        "white": "KataGo Level 8",
+        "result": "W+50.5",
+        "dead": "C1 H1 F2 G3 G4 H4 J4 A5 F5 G5 H5 B6",
+        "event": "KataGo Level 7 vs Level 8, Mistboard bot settings",
+        "date": "2026-11-24"
+      },
+      "scoreSeries": {
+        "side": "red",
+        "series": [
+          {
+            "name": "KataGo",
+            "color": "a",
+            "values": [
+              0.3617, 0.3711, 0.986, 0.9847, 0.9837, 0.9826, 0.972, 0.3389, 0.3244, 0.3485, 0.9898,
+              0.4032, 0.3977, 0.3975, 0.3895, 0.0951, 0.694, 0.7039, 0.7501, 0.1312, 0.7345, 0.4176,
+              0.4199, 0.024, 0.6747, 0.0395, 0.0165, 0.0197, 0.0083, 0.0016, 0.0013, 0.0012, 0.0012,
+              0.0011, 0.001, 0.001, 0.0009, 0.0009, 0.0009, 0.0015, 0.0014, 0.0026, 0.003, 0.0021,
+              0.0018, 0.0013, 0.0016, 0.0007, 0.0005, 0.0005, 0.0005, 0.0046, 0.0034, 0.0052,
+              0.0051, 0.0023, 0.0011, 0.0001, 0.0001, 0.002, 0.0001, 0, 0.0001, 0.0001, 0.0001,
+              0.0001, 0.0001, 0.0001, 0.0001
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "ops": []
+}

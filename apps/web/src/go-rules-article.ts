@@ -142,6 +142,21 @@ export const GO_RULES_ARTICLE: Article = {
         },
       ],
     },
+    {
+      heading: 'Level 7 against Level 8, analysed by KataGo',
+      blocks: [
+        // The study's own intro says how moves are graded (the page holds a
+        // 900-word cap). Built by scripts/variant-lab/rules-page-games/go.ts (play, analyse,
+        // build, store). The study id is from a local database; production needs
+        // the study created there and this path updated.
+        {
+          kind: 'embed',
+          path: '/embed/study/wjBfpVoh/q9M1DCnE',
+          title: 'Go: KataGo Level 7 against Level 8, analysed',
+          aspect: [702, 760],
+        },
+      ],
+    },
     playClosing({
       heading: 'Play a game',
       lead: 'Pick a level from 1 to 8 and play the computer.',
