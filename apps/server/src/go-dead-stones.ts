@@ -60,7 +60,17 @@ export async function readGoDeadStones(
   if (!provider) return null;
   const started = Date.now();
   try {
-    return await provider.deadStones(ended, deps.capMs ?? GO_DEAD_READ_CAP_MS);
+    const dead = await provider.deadStones(ended, deps.capMs ?? GO_DEAD_READ_CAP_MS);
+    // Logged on success too: without it a server with no engine and a server
+    // whose every read lands look the same, and the cap cannot be measured.
+    logger.info({
+      kind: 'go_katago_dead_read',
+      ply: ended.moves.length,
+      elapsed_ms: Date.now() - started,
+      dead: dead.length,
+      at: Date.now(),
+    });
+    return dead;
   } catch (error) {
     logger.warn({
       kind: 'go_katago_dead_fallback',
