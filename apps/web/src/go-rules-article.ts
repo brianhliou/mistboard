@@ -138,7 +138,7 @@ export const GO_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'You may resign at any time before the game ends, and your opponent wins. If your clock runs out, you lose. Computer levels 5 to 8 resign a game they judge to be lost.',
+          text: 'You may resign at any time before the game ends, and your opponent wins. If your clock runs out, you lose. The computer never resigns: it plays until both sides pass.',
         },
       ],
     },
@@ -151,7 +151,7 @@ export const GO_RULES_ARTICLE: Article = {
         // the study created there and this path updated.
         {
           kind: 'embed',
-          path: '/embed/study/wjBfpVoh/q9M1DCnE',
+          path: '/embed/study/hGuS10Uf/CFNQUJwp',
           title: 'Go: KataGo Level 7 against Level 8, analysed',
           aspect: [702, 760],
         },
