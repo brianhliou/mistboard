@@ -25,7 +25,8 @@ export function embedScoreSeatColors(
     return { red: flipSeatInk('red', firstColor)!, black: flipSeatInk('black', firstColor)! };
   }
   if (family === 'chess') return CHESS_SEAT_COLORS;
-  if (family === 'gomoku') return { red: 'black', black: 'white' };
+  // Black moves first in Gomoku and Go: the first seat's ink is black.
+  if (family === 'gomoku' || family === 'go') return { red: 'black', black: 'white' };
   return { red: 'red', black: 'black' };
 }
 

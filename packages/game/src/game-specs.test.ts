@@ -16,6 +16,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   GAME_SPECS,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   gameSpecForLegacyLiveRoom,
@@ -410,7 +411,7 @@ test('Xiangqi Mahjong is not played by correspondence, publicly or by allowlist'
 });
 
 test('admin-only study variants are study-eligible and not yet launched', () => {
-  assert.deepEqual(ADMIN_ONLY_STUDY_SPEC_IDS, []);
+  assert.deepEqual(ADMIN_ONLY_STUDY_SPEC_IDS, [GO_SPEC_ID]);
   for (const id of ADMIN_ONLY_STUDY_SPEC_IDS) {
     assert.equal(isStudyEligibleSpecId(id), true, `${id} is admin-only but has no study board`);
     // A launch flips publicSurface; this fails until the same change lets
@@ -433,6 +434,13 @@ test('Gomoku studies are public and position-rooted', () => {
   assert.equal(hasStartFen(GOMOKU_SPEC_ID), true);
   assert.equal(isPublicGameSpec(GOMOKU_SPEC_ID), true);
   assert.equal(isAdminOnlyStudySpecId(GOMOKU_SPEC_ID), false);
+});
+
+test('Go studies are admin-only until launch and position-rooted', () => {
+  assert.equal(isStudyEligibleSpecId(GO_SPEC_ID), true);
+  assert.equal(hasStartFen(GO_SPEC_ID), true);
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), false);
+  assert.equal(isAdminOnlyStudySpecId(GO_SPEC_ID), true);
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {

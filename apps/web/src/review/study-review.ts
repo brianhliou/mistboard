@@ -52,6 +52,8 @@ export type StudyReviewConfig = Omit<
    *  null or absent leaves the page exactly as it is without one: no analysis
    *  tab, no request button. */
   storedAnalysis?: Promise<GameAnalysis | null> | null;
+  /** A Go chapter's `dead` tag: the finished position's dead stones ("C3 D4"). */
+  goDead?: string;
 };
 
 export async function mountStudyReview(
@@ -59,7 +61,7 @@ export async function mountStudyReview(
   root: HTMLElement,
   config: StudyReviewConfig,
 ): Promise<TreeReviewHandle> {
-  const { rootFen, storedAnalysis, storedDecisions, ...rest } = config;
+  const { rootFen, storedAnalysis, storedDecisions, goDead, ...rest } = config;
   // Each case awaits this only after its own chunk import has started, so the
   // analysis fetch and the board chunk load side by side.
   const baseReady = Promise.resolve(storedAnalysis ?? null).then((analysis) => ({
@@ -276,6 +278,23 @@ export async function mountStudyReview(
       return mountGomokuReview(root, {
         ...(await baseReady),
         root: parsed?.ok ? { truth: parsed.state, fen: gomokuFen(parsed.state) } : undefined,
+      });
+    }
+    case 'go': {
+      // Admin-only while Go is unreleased: the server refuses every read of a
+      // Go chapter to anyone else, so this branch only ever runs for an admin.
+      const [{ mountGoReview }, { parseGoDeadTag }, { goPosition, parseGoPosition }] =
+        await Promise.all([
+          import('./go-review.js'),
+          import('./go-tree-adapter.js'),
+          import('@mistboard/game'),
+        ]);
+      const parsed = rootFen ? parseGoPosition(rootFen) : null;
+      const start = parsed?.ok ? parsed.state : undefined;
+      return mountGoReview(root, {
+        ...(await baseReady),
+        root: start ? { truth: start, fen: goPosition(start) } : undefined,
+        dead: parseGoDeadTag(goDead, start?.size ?? 9),
       });
     }
     case 'three-kingdoms-banqi': {

@@ -86,6 +86,8 @@
 // `dpxq-archive-harvest.mjs`, and should land the corpus somewhere durable
 // before spending the engine time.
 
+import { isGoAnalysisEngine } from './go-analysis.js';
+
 export type MoveJudgment = 'blunder' | 'mistake' | 'inaccuracy' | null;
 
 /** Normalize a side-to-move UCI score to Red's POV. `sign` is +1 when Red
@@ -190,7 +192,9 @@ export function winPercent(
   if (
     typeof engineIdOrK === 'string' &&
     (engineIdOrK === 'misty-three-kingdoms-banqi' ||
-      engineIdOrK.startsWith('misty-three-kingdoms-banqi-'))
+      engineIdOrK.startsWith('misty-three-kingdoms-banqi-') ||
+      // KataGo's Go winrate, stored the same way (go-analysis.ts).
+      isGoAnalysisEngine(engineIdOrK))
   ) {
     if (mate != null) return mate > 0 ? 100 : 0;
     return 50 + 50 * Math.max(-1, Math.min(1, (cp ?? 0) / 1000));

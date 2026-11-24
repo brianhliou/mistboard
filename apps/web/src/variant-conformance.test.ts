@@ -25,6 +25,9 @@ import { articles } from './articles-data.js';
 import { mountDevelopers } from './developers-page.js';
 import { EDITOR_VARIANT_IDS } from './editor/editor-catalog.js';
 import { EMBED_ANALYSIS_VARIANTS, embedAnalysisVariant } from './embed/embed-analysis.js';
+import { scoreChartSeatNames } from './embed/embed-score-chart.js';
+import { embedScoreSeatColors } from './embed/embed-score-seat-colors.js';
+import { CHAPTER_EMBED_VARIANTS } from './embed/embed-study-page.js';
 import { isFlipSeatVariant, seatInkForVariant } from './flip-seat-ink.js';
 import {
   firstMoverColorName,
@@ -624,7 +627,8 @@ describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
     expect(LANDING_BOT_GAME_SPEC_IDS).not.toContain(GO_SPEC_ID);
     expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
     expect(EDITOR_VARIANT_IDS).not.toContain(GO_SPEC_ID);
-    expect(STUDY_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
+    // Studies hold Go as an admin-only variant: see 'Go 9x9 study surface'.
+    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(true);
     expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain(GO_SPEC_ID);
     expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBeNull();
   });
@@ -683,6 +687,24 @@ describe('Xiangqi Mahjong deliberate exclusions', () => {
     expect(row?.miniId).toBe('xiangqi-mahjong');
     expect(leaderboardVariants.map((variant) => variant.gameSpecId).includes(XMJ)).toBe(launched);
     expect(profileRatingVariants.map((variant) => variant.gameSpecId).includes(XMJ)).toBe(launched);
+  });
+});
+
+// Go 9x9 studies (#1231) hold the rules-page example game: an admin-only study
+// variant with a review, an embed board and Black-first score-chart seats. The
+// public picker never offers it; the server refuses the study to anyone else.
+describe('Go 9x9 study surface', () => {
+  it('is an admin-only study variant with every study dispatch point joined', () => {
+    expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(GO_SPEC_ID);
+    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(true);
+    const offered = (admin: boolean) =>
+      [...buildStudyVariantSelect('variant', 'xiangqi', () => admin).options].map(
+        (option) => option.value,
+      );
+    expect(offered(false)).not.toContain(GO_SPEC_ID);
+    expect(CHAPTER_EMBED_VARIANTS.has(GO_SPEC_ID)).toBe(true);
+    expect(embedScoreSeatColors(GO_SPEC_ID)).toEqual({ red: 'black', black: 'white' });
+    expect(scoreChartSeatNames(GO_SPEC_ID)).toEqual({ red: 'Black', black: 'White' });
   });
 });
 

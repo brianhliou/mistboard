@@ -5,6 +5,9 @@
 import {
   accuracyPercent,
   gameAccuracy,
+  goMoveJudgment,
+  goPointsLost,
+  isGoAnalysisEngine,
   type MoveJudgment,
   moveJudgment,
   winPercent,
@@ -45,6 +48,10 @@ export type PlyEval = {
    *  mated). Tagged by the server sweep, or on the client from the moves for rows cached
    *  before the tag (xiangqiRuleMate). The move list shows the rule instead of "#1". */
   rule?: 'perpetual-check';
+  /** Go only (KataGo, engineId `katago-go…`): the first seat's score lead in points, same
+   *  POV as `cp`. When both plies around a move carry it, the move is graded on the points
+   *  the mover gave up (go-analysis.ts), not on its win-chance drop. */
+  scoreLead?: number;
 };
 
 export type XiangqiGameAnalysisResponse = {
@@ -186,6 +193,8 @@ export function computeGameAnalysis(
 ): GameAnalysis {
   const firstMover = opts?.firstMover ?? 'red';
   const evals = [...response.plies].sort((a, b) => a.ply - b.ply);
+  // Go counts in points: a KataGo record grades each move on the score lead it gave up.
+  const gradeByPoints = isGoAnalysisEngine(response.engineId);
   const moves: MoveAnalysis[] = [];
   // Stored scores use the analysing engine's own units: centipawns on an engine
   // curve, or expected score * 1000. The stored engineId selects the model.
@@ -248,7 +257,11 @@ export function computeGameAnalysis(
     const isUnstable = unstablePlies.has(ply) || rulePlies.has(ply);
     const isBestPlayed = bestPlayed.has(ply);
     const judgment =
-      isChance || isUnstable || isBestPlayed ? null : moveJudgment(winBefore, winAfter);
+      isChance || isUnstable || isBestPlayed
+        ? null
+        : gradeByPoints && before.scoreLead != null && after.scoreLead != null
+          ? goMoveJudgment(goPointsLost(before.scoreLead, after.scoreLead, mover === 'red'))
+          : moveJudgment(winBefore, winAfter);
     const accuracy = isBestPlayed ? 100 : accuracyPercent(winBefore, winAfter);
     moves.push({
       ply,

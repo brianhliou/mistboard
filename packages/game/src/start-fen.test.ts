@@ -59,6 +59,7 @@ test('every start-fen spec round-trips its own standard start', () => {
     'dark-chess': 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     chess: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     gomoku: `${Array(15).fill('15').join('/')} b`,
+    go: '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5',
     // Duck Xiangqi: the standard six fields plus a SEVENTH naming the duck's
     // point, '-' at the start because the duck enters on Red's first turn.
     'duck-xiangqi': duckXiangqiFen(createInitialDuckXiangqiState('t')),
@@ -104,6 +105,17 @@ test('Gomoku start FEN trims whitespace and preserves its explicit turn', () => 
   }
   assert.equal(normalizeStartFen('gomoku', `${rows.join('/')} r`).ok, false);
   assert.equal(normalizeStartFen('gomoku', 'anything').ok, false);
+});
+
+test('Go start position round-trips and refuses a group with no liberties', () => {
+  assert.equal(hasStartFen('go'), true);
+  assert.deepEqual(normalizeStartFen('go', '  9/9/9/9/9/9/9/9/9 b 0 0,0 7.5 '), {
+    ok: true,
+    fen: '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5',
+  });
+  // A black stone on A9 with white on B9 and A8 has no liberties.
+  assert.equal(normalizeStartFen('go', 'BW7/W8/9/9/9/9/9/9/9 b 0 0,0 7.5').ok, false);
+  assert.equal(normalizeStartFen('go', 'anything').ok, false);
 });
 
 test('standard chess keeps the rule fog drops: the side not to move may not be in check', () => {

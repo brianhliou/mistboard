@@ -18,6 +18,44 @@ const evals = (cps: (number | null)[]) => ({
 });
 
 describe('computeGameAnalysis', () => {
+  it('grades a KataGo Go record on points lost, not win chance', () => {
+    // Black (first seat) leads; White's move at ply 2 gives up 12 points while
+    // the winrate barely moves (a decided game). Ply 3 loses 3 points for Black,
+    // ply 4 loses 1 for White.
+    const leads = [6, 7, 19, 16, 17];
+    const winrates = [0.95, 0.96, 0.99, 0.985, 0.99];
+    const analysis = computeGameAnalysis({
+      engineId: 'katago-go9-analysis@b10c128',
+      depth: 400,
+      plies: leads.map((scoreLead, ply) => ({
+        ply,
+        cp: Math.round((2 * winrates[ply]! - 1) * 1000),
+        mate: null,
+        best: null,
+        scoreLead,
+      })),
+    });
+    expect(analysis.moves.map((move) => [move.mover, move.judgment])).toEqual([
+      ['red', null],
+      ['black', 'blunder'],
+      ['red', 'inaccuracy'],
+      ['black', null],
+    ]);
+    expect(analysis.black.blunders).toBe(1);
+    // The same winrates without score leads would grade nothing.
+    const byWin = computeGameAnalysis({
+      engineId: 'katago-go9-analysis@b10c128',
+      depth: 400,
+      plies: winrates.map((w, ply) => ({
+        ply,
+        cp: Math.round((2 * w - 1) * 1000),
+        mate: null,
+        best: null,
+      })),
+    });
+    expect(byWin.moves.every((move) => move.judgment === null)).toBe(true);
+  });
+
   it.each(['cp', 'mate'] as const)(
     'uses the first mover POV for aggregate accuracy with %s evaluations',
     (kind) => {

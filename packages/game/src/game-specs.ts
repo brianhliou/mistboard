@@ -347,6 +347,10 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
+  // Go 9x9 (#1231): a tree-review stack (review/go-review.ts) and a position
+  // string (goPosition) for its start. Unlaunched, so it sorts with the
+  // unlisted specs and its studies are admin-only (ADMIN_ONLY_STUDY_SPEC_IDS).
+  GO_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -372,7 +376,7 @@ export function isStudyEligibleSpecId(value: string): value is GameSpecId {
 // to an admin. A launch removes the id here in the same change that flips its
 // publicSurface: game-specs.test.ts fails while an id is both listed here and
 // public. The ids are plain [a-z0-9-] slugs, which the list queries rely on.
-export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
+export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [GO_SPEC_ID];
 
 export function isAdminOnlyStudySpecId(value: string): boolean {
   return (ADMIN_ONLY_STUDY_SPEC_IDS as readonly string[]).includes(value);

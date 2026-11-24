@@ -12,7 +12,14 @@
 // can.
 
 import type { BanqiGameState, BanqiMove, EmbedPov } from '@mistboard/game';
-import { createGomokuRoomState, parseGomokuFen } from '@mistboard/game';
+import {
+  createGomokuRoomState,
+  createGoState,
+  goResultString,
+  parseGomokuFen,
+  parseGoPosition,
+  scoreGo,
+} from '@mistboard/game';
 import '../app-base.css';
 import '../articles.css';
 import { mountAtomicXiangqiReplayBoard } from '../atomic-xiangqi-replay.js';
@@ -42,6 +49,7 @@ import {
   mountFortressXiangqiReplayBoard,
   replayFortressXiangqiLine,
 } from '../fortress-xiangqi-replay-board.js';
+import { mountGoReplayBoard, replayGoLine } from '../go-replay-board.js';
 import { mountGomokuReplayBoard, replayGomokuLine } from '../gomoku-replay-board.js';
 import { t } from '../i18n/catalog.js';
 import { mountJieqiReplayBoard, replayJieqiLine } from '../jieqi-replay-board.js';
@@ -53,6 +61,7 @@ import { replayStepperCopy } from '../replay-stepper-copy.js';
 import type { DecisionOverlay } from '../review/analysis-marks.js';
 import { createBanqiTablebasePanel } from '../review/banqi-tablebase-panel.js';
 import { reviewResultLabel } from '../review/game-review-meta.js';
+import { parseGoDeadTag } from '../review/go-tree-adapter.js';
 import { hoverArrowStyle } from '../review/hover-arrow.js';
 import { fetchStudyChapterDecisions } from '../review/study-decisions.js';
 import { chapterAnnotations } from '../study-chapter-annotations.js';
@@ -217,6 +226,9 @@ export const CHAPTER_EMBED_VARIANTS: ReadonlySet<string> = new Set([
   'chess',
   'dark-chess',
   'gomoku',
+  // Admin-only while Go is unreleased: the study API refuses a Go chapter to
+  // anyone else, so this card never receives one for them.
+  'go',
   'three-kingdoms-banqi',
   'ffq-banqi',
 ]);
@@ -279,6 +291,10 @@ export async function mountChapterEmbed(
   }
   if (variant === 'gomoku') {
     await mountGomokuEmbed(root, credit, chapter, options);
+    return;
+  }
+  if (variant === 'go') {
+    await mountGoEmbed(root, credit, chapter, options);
     return;
   }
   // Only these three share the xiangqi spec; a newly listed variant must
@@ -597,6 +613,66 @@ async function mountGomokuEmbed(
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
       mountGomokuReplayBoard(host, line, hooks, { glyphs, notes, lines, assessments, shapes }),
+  });
+  document.title = `${chapter.name ?? 'Study'} · Mistboard`;
+}
+
+/** A Go chapter: the game from its root (an empty 9x9 board when the chapter
+ *  has none), and on its final position, the area score with the chapter's
+ *  recorded dead stones. The result reads "Black wins (B+3.5)": the colour
+ *  line every card uses, then the score in the notation Go players read. */
+async function mountGoEmbed(
+  root: HTMLElement,
+  credit: EmbedCredit,
+  chapter: StudyChapterPayload,
+  options: ChapterEmbedOptions,
+): Promise<void> {
+  const rootFen = chapter.root?.rootFen;
+  const parsed =
+    rootFen === undefined
+      ? { ok: true as const, state: createGoState({ size: 9 }) }
+      : parseGoPosition(rootFen);
+  if (!parsed.ok) {
+    note(root, 'This chapter’s Go position is invalid.');
+    return;
+  }
+  const { moves, glyphs, notes, assessments } = chapterAnnotations(chapter);
+  const line = replayGoLine(parsed.state, moves);
+  const tags = chapter.tags ?? {};
+  const dead = parseGoDeadTag(tags.dead, parsed.state.size);
+  const final = line.states.at(-1)!;
+  const scored = final.phase === 'play' ? null : scoreGo(final, dead);
+  const score = scored?.ok ? scored.score : null;
+  const outcome =
+    tags.result === '1-0'
+      ? 'black-wins'
+      : tags.result === '0-1'
+        ? 'white-wins'
+        : tags.result === '1/2-1/2'
+          ? 'draw'
+          : score
+            ? score.winner === null
+              ? 'draw'
+              : (`${score.winner}-wins` as const)
+            : null;
+  const result = outcome
+    ? `${reviewResultLabel(outcome, 'go')}${score ? ` (${goResultString(score)})` : ''}`
+    : '';
+  await mountStudyEmbedCard(root, chapter, options, {
+    header: tags.event ? displayEventName(tags.event) : (chapter.name ?? 'Study'),
+    seats: {
+      first: { name: tags.black ?? t('setup.black'), ink: 'black' },
+      second: { name: tags.white ?? t('setup.white'), ink: 'white' },
+    },
+    inkFamily: seatInkFamily('go'),
+    result,
+    credit,
+    aspect: boardAspectForSpec('go'),
+    railWidthPx: embedRailWidthPx('go'),
+    startPly: options.startPly ?? 0,
+    ...solutionCardOptions(options),
+    mountBoard: async (host, hooks) =>
+      mountGoReplayBoard(host, line, hooks, { glyphs, notes, assessments }, dead),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
 }

@@ -1,0 +1,59 @@
+// Go move grades from KataGo's score lead. Every other variant grades a move on
+// the mover's win-chance drop (moveJudgment: 5 / 10 / 15 points), which on a
+// 9x9 board with komi reads badly: a won game stays at 95%+ while one side gives
+// away ten points, and a close one swings 20% on a one-point slip. Go players
+// count in points, and KataGo reports the score lead directly, so a Go move is
+// graded on the points the mover gave up instead.
+//
+// The analysis record is the one every variant stores (a PlyEval per position,
+// first-seat POV): `cp` carries the first seat's expected score as
+// (2 * winrate - 1) * 1000, the linear transport winPercent decodes for these
+// engine ids, and `scoreLead` carries the first seat's lead in points. Black
+// moves first in Go and sits in the first ('red') seat.
+
+import type { MoveJudgment } from './analysis.js';
+
+/** Engine ids written by the KataGo analysis of a Go game start with this. */
+export const GO_ANALYSIS_ENGINE_PREFIX = 'katago-go';
+
+export function isGoAnalysisEngine(engineId: string | null | undefined): boolean {
+  return engineId?.startsWith(GO_ANALYSIS_ENGINE_PREFIX) ?? false;
+}
+
+/**
+ * Points of score lead the mover gave up at which a move earns each grade.
+ * Two points is about one weak endgame move on 9x9, five a lost small group or
+ * a missed tesuji, ten a dead group or a lost semeai: on a 9x9 board with 7.5
+ * komi a ten-point swing usually decides the game.
+ */
+export const GO_POINTS_LOST_THRESHOLDS = { inaccuracy: 2, mistake: 5, blunder: 10 } as const;
+
+/** The grade for a move that cost the mover `pointsLost` points of score lead. */
+export function goMoveJudgment(pointsLost: number): MoveJudgment {
+  if (!Number.isFinite(pointsLost)) return null;
+  if (pointsLost >= GO_POINTS_LOST_THRESHOLDS.blunder) return 'blunder';
+  if (pointsLost >= GO_POINTS_LOST_THRESHOLDS.mistake) return 'mistake';
+  if (pointsLost >= GO_POINTS_LOST_THRESHOLDS.inaccuracy) return 'inaccuracy';
+  return null;
+}
+
+/**
+ * Points the mover gave up, from the first seat's lead before and after the
+ * move. Never negative: a move that gained on the engine's previous estimate
+ * lost nothing.
+ */
+export function goPointsLost(
+  firstSeatLeadBefore: number,
+  firstSeatLeadAfter: number,
+  moverIsFirstSeat: boolean,
+): number {
+  const before = moverIsFirstSeat ? firstSeatLeadBefore : -firstSeatLeadBefore;
+  const after = moverIsFirstSeat ? firstSeatLeadAfter : -firstSeatLeadAfter;
+  return Math.max(0, before - after);
+}
+
+/** KataGo's winrate for the first seat in [0, 1] as the stored `cp` transport. */
+export function goWinrateToCp(firstSeatWinrate: number): number {
+  const clamped = Math.min(1, Math.max(0, firstSeatWinrate));
+  return Math.round((2 * clamped - 1) * 1000);
+}

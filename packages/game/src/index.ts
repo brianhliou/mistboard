@@ -19,6 +19,7 @@ export * from './ffq-banqi-public-replay.js';
 export * from './flip-move-label.js';
 export * from './game-specs.js';
 export * from './games-search.js';
+export * from './go-analysis.js';
 export * from './go-bot.js';
 export * from './go-katago.js';
 export * from './go-room.js';

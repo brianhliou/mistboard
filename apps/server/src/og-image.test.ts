@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ARTICLE_META } from './article-meta.js';
-import { fitStudyTitleLines, positionCardBoard, studyChapterOgPieces } from './og-image.js';
+import {
+  fitStudyTitleLines,
+  positionCardBoard,
+  studyChapterOgPieces,
+  studyOgChapter,
+} from './og-image.js';
 
 // Golden Roc composition 1 ("The horse leaps Tan Creek"), taken from the live
 // study. A 排局 IS its diagram, so the card has to key off the chapter's own
@@ -999,4 +1004,17 @@ test('the Xiangqi Mahjong rules card renders wide only, at the card size', async
   assert.deepEqual(pngSize(res.body), { width: 2400, height: 1260 });
   const aspect = await getRoute('/og/article/xiangqi-mahjong-32.png?v=8&aspect=1x1');
   assert.equal(aspect.status, 404);
+});
+
+// Go is admin-only until its launch (#1231): its study has no share card, and
+// neither does any other chapter of a study that holds a Go chapter.
+test('a study with an admin-only chapter gets no share card', () => {
+  const xiangqi = { id: 'x', ordinal: 0, variant: 'xiangqi' };
+  const go = { id: 'g', ordinal: 1, variant: 'go' };
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi] })?.id, 'x');
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }, 'g'), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] }, 'x'), null);
+  assert.equal(studyOgChapter({ visibility: 'unlisted', chapters: [xiangqi] }), null);
+  assert.equal(studyOgChapter(null), null);
 });

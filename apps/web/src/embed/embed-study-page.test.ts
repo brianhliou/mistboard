@@ -1303,6 +1303,47 @@ describe('mountEmbedStudy', () => {
     expect(root.textContent).toContain('Misses the four.');
   });
 
+  it('draws a Go chapter: captures, passes, the scored final position and a Black-first chart', async () => {
+    // Black A2, White A1, Black B1 takes A1; White E5 (a blunder glyph), both
+    // pass. The dead tag marks E5, so Black owns all 81 points, less 7.5 komi.
+    const moves = ['A2', 'A1', 'B1', 'E5', 'pass', 'pass'];
+    const tree = chainTree(moves) as { children: { annotations?: unknown; children: unknown[] }[] };
+    let node = tree.children[0]!;
+    for (let i = 1; i < 4; i += 1) node = node.children[0] as typeof node;
+    node.annotations = { glyphs: [4], comments: [{ text: 'Best was C3, 12.0 points better.' }] };
+    const chapter = {
+      id: 'GoGame',
+      name: 'Example game',
+      orientation: 'black',
+      variant: 'go',
+      tags: { black: 'Go Bot Level 7', white: 'Go Bot Level 8', dead: 'E5' },
+      root: { root: tree },
+      scoreSeries: {
+        side: 'red',
+        series: [{ name: 'KataGo', color: 'a', values: [0.5, 0.55, 0.5, 0.6, 0.9, 0.9, 0.9] }],
+      },
+    };
+    stubFetch(200, { study: { id: 's' }, chapters: [chapter] });
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'GoGame' }, { startPly: 3 });
+
+    const board = root.querySelector<HTMLElement>('.go-replay-board');
+    expect(board?.dataset.ply).toBe('3');
+    // A1 was taken by B1.
+    expect(root.querySelector('[data-go-stone="0"]')).toBeNull();
+    expect(root.querySelector('[data-go-stone="1"]')?.classList).toContain('go-stone--black');
+    const chart = root.querySelector<HTMLElement>('.embed-score-chart');
+    expect(chart?.querySelector('.embed-score-chart__legend')?.textContent).toBe(
+      'KataGoWin chance for Black',
+    );
+    expect(root.textContent).toContain('Best was C3, 12.0 points better.');
+    expect(root.textContent).toContain('pass');
+    expect(root.textContent).toContain('Black wins (B+73.5)');
+    expect(root.textContent).toContain('Go Bot Level 7');
+  });
+
   it("shows a jieqi chapter's glyphs, comments, verdicts, sidelines and shapes, not the mainline alone", async () => {
     // The opening of prod game 18 (wd6c7qvG / AMY9DrPj) annotated the way the
     // study page shows a chapter: a ?! with a verdict and comment, a ?, a

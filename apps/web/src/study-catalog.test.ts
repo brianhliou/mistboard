@@ -50,6 +50,7 @@ describe('study catalog', () => {
     // Study-only chess (2026-09-20) is a catalog member; mahjong never was.
     expect(isStudyVariantId('chess')).toBe(true);
     expect(isStudyVariantId('gomoku')).toBe(true);
+    expect(isStudyVariantId('go')).toBe(true);
     expect(isStudyVariantId('mahjong')).toBe(false);
     expect(isStudyVariantId('')).toBe(false);
   });
@@ -121,6 +122,7 @@ describe('study board dispatch', () => {
       'ffq-banqi': './ffq-banqi-review.js',
       chess: './chess-review.js',
       gomoku: './gomoku-review.js',
+      go: './go-review.js',
     };
     for (const variant of STUDY_VARIANTS) {
       const module = expected[variant.id];
@@ -156,6 +158,16 @@ describe('create-study variant picker', () => {
     // Retired variants stay out for an admin too: admin-only is a list, not a
     // blanket "admins see everything".
     expect(offered(true)).not.toContain('fortress-xiangqi');
+  });
+
+  // Go is unreleased: offered to an admin only, never to a player.
+  it('offers Go studies to an admin only', () => {
+    const offered = (isAdmin: boolean) =>
+      [...buildStudyVariantSelect('variant', DEFAULT_STUDY_VARIANT, () => isAdmin).options].map(
+        (option) => option.value,
+      );
+    expect(offered(false)).not.toContain('go');
+    expect(offered(true)).toContain('go');
   });
 
   it('keeps the current selection listed, whichever variant it is', () => {

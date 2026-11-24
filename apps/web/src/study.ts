@@ -133,11 +133,15 @@ type ChapterDto = {
   tags?: {
     red?: string;
     black?: string;
+    /** The second seat where Black opens (Gomoku, Go). */
+    white?: string;
     result?: string;
     event?: string;
     date?: string;
     round?: string;
     site?: string;
+    /** A finished Go game's dead stones as scored ("C3 D4"). */
+    dead?: string;
   };
 };
 
@@ -1067,6 +1071,7 @@ function renderStudy(
       onPlyChange: (ply) => scoreChart?.setPly(ply),
       analysisExtra: scoreChart?.el,
       storedAnalysis,
+      ...(variant === 'go' && chapter.tags?.dead ? { goDead: chapter.tags.dead } : {}),
       storedDecisions: chapter.hasDecisions
         ? fetchStudyChapterDecisions(variant, study.id, chapter.id, chapter.root, mountedTree)
         : null,

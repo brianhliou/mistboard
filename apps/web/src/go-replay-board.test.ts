@@ -1,0 +1,98 @@
+import { createGoState } from '@mistboard/game';
+import { describe, expect, it } from 'vitest';
+import { mountGoReplayBoard, replayGoLine } from './go-replay-board.js';
+import { parseGoDeadTag } from './review/go-tree-adapter.js';
+
+// 9x9 points are row-major from the bottom left: A1 = 0, B1 = 1, A2 = 9, E5 = 40.
+const A1 = 0;
+const B1 = 1;
+const E5 = 40;
+
+// Black A2, White A1, Black B1 takes A1; White E5, then both pass. The dead
+// tag marks E5, so every empty point scores for Black.
+const MOVES = ['A2', 'A1', 'B1', 'E5', 'pass', 'pass'];
+
+function mount(dead = 'E5') {
+  const host = document.createElement('div');
+  const root = createGoState({ size: 9 });
+  const line = replayGoLine(root, MOVES);
+  const plies: number[] = [];
+  const handle = mountGoReplayBoard(
+    host,
+    line,
+    { onPlyChange: (ply) => plies.push(ply) },
+    { glyphs: { 4: '??' } },
+    parseGoDeadTag(dead, 9),
+  );
+  const stone = (point: number) => host.querySelector(`[data-go-stone="${point}"]`);
+  return { host, line, handle, plies, stone };
+}
+
+describe('Go replay board', () => {
+  it('replays the whole line and records each capture by ply', () => {
+    const { line } = mount();
+    expect(line.played).toHaveLength(6);
+    expect(line.states).toHaveLength(7);
+    expect(line.captured[2]).toEqual([]);
+    expect(line.captured[3]).toEqual([A1]);
+    expect(line.states.at(-1)!.phase).not.toBe('play');
+  });
+
+  it('stops at the last legal move', () => {
+    const line = replayGoLine(createGoState({ size: 9 }), ['A2', 'A2', 'B1']);
+    expect(line.played).toHaveLength(1);
+  });
+
+  it('steps through a capture: the taken stone leaves the board on that ply', () => {
+    const { handle, stone, host, plies } = mount();
+    expect(plies).toEqual([0]);
+    expect(host.querySelectorAll('.go-stone')).toHaveLength(0);
+    handle.jumpToPly(2);
+    expect(stone(A1)?.classList.contains('go-stone--white')).toBe(true);
+    handle.jumpToPly(3);
+    expect(stone(A1)).toBeNull();
+    expect(stone(B1)?.classList.contains('go-stone--black')).toBe(true);
+    expect(host.querySelector('.go-last')).not.toBeNull();
+    handle.jumpToPly(2);
+    expect(stone(A1)).not.toBeNull();
+  });
+
+  it('shows a pass with no last-move mark and lists it as a pass', () => {
+    const { handle, host } = mount();
+    handle.jumpToPly(5);
+    expect(host.querySelector('.go-last')).toBeNull();
+    expect(host.querySelector('.go-territory')).toBeNull();
+    expect(handle.moveEntries().map((entry) => entry.label)).toEqual(MOVES.map((m) => m));
+    expect(handle.moveEntries()[3]).toMatchObject({ suffix: '??' });
+  });
+
+  it('draws the final position scored, with the dead stone crossed and its area counted', () => {
+    const { handle, host, stone } = mount();
+    handle.jumpToPly(6);
+    expect(stone(E5)?.classList.contains('go-dead')).toBe(true);
+    expect(host.querySelector(`[data-go-dead="${E5}"]`)).not.toBeNull();
+    expect(host.querySelector(`[data-go-territory="${E5}"]`)?.classList).toContain(
+      'go-territory--black',
+    );
+    expect(host.querySelectorAll('.go-territory--white')).toHaveLength(0);
+  });
+
+  it('ignores a dead tag that does not fit the position', () => {
+    const { handle, host } = mount('J9');
+    handle.jumpToPly(6);
+    expect(host.querySelectorAll('.go-dead')).toHaveLength(0);
+  });
+
+  it('badges the glyph on its stone, not on a pass', () => {
+    const { handle, host } = mount();
+    handle.jumpToPly(4);
+    expect(host.querySelector('[data-go-glyph]')?.getAttribute('data-go-glyph')).toBe(String(E5));
+    handle.jumpToPly(5);
+    expect(host.querySelector('[data-go-glyph]')).toBeNull();
+  });
+
+  it('numbers the sheet from Black', () => {
+    const { handle } = mount();
+    expect(handle.moveNumbering?.()).toEqual({ firstMover: 'a', firstNumber: 1 });
+  });
+});
