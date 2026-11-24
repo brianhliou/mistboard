@@ -37,17 +37,27 @@ test('coordinates skip I and number from the bottom', () => {
   assert.equal(count(bare, /go-coordinate"/g), 0);
 });
 
-test('the compact frame keeps 9x9 labels clear of first-line stones', () => {
+test('both 9x9 frames keep labels clear of first-line stones and the edge', () => {
   const board = Array(81).fill('black');
-  const svg = renderGoBoardSvg({ size: 9, board }, { compact: true });
-  assert.match(svg, /viewBox="0 0 312 312"/);
-  const labels = [...svg.matchAll(/class="go-coordinate" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
-  assert.equal(labels.length, 18);
-  // Font 12: a digit is about 9 units tall and 7 wide; the first-line stone's
-  // rim is at 28 - 15 = 13 units from the edge.
-  for (const [, x, y, text] of labels) {
-    if (/^[0-9]$/.test(text)) assert.ok(Number(x) + 3.5 < 13, `row ${text} clear of the stone`);
-    else assert.ok(312 - Number(y) + 4.5 < 13, `column ${text} clear of the stone`);
+  // Full frame 34 (was 44), phone frame 24 (was 28); labels 9.5 (was 12).
+  for (const [compact, edge, pad] of [
+    [false, 324, 34],
+    [true, 304, 24],
+  ] as const) {
+    const svg = renderGoBoardSvg({ size: 9, board }, { compact });
+    assert.match(svg, new RegExp(`viewBox="0 0 ${edge} ${edge}"`));
+    assert.match(svg, /class="go-coordinates" font-size="9.5"/);
+    const labels = [...svg.matchAll(/class="go-coordinate" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
+    assert.equal(labels.length, 18);
+    // Font 9.5: a glyph is about 7 units tall and 6 wide; the first-line
+    // stone's rim is at pad - 15 units from the edge.
+    const rim = pad - 15;
+    for (const [, x, y, text] of labels) {
+      const inset = /^[0-9]$/.test(text) ? Number(x) : edge - Number(y);
+      const half = /^[0-9]$/.test(text) ? 3 : 3.5;
+      assert.ok(inset + half < rim, `${text} clear of the stone (${compact})`);
+      assert.ok(inset - half > 0, `${text} inside the board (${compact})`);
+    }
   }
 });
 
@@ -97,6 +107,11 @@ test('scoring dims dead stones and marks territory on empty and dead points only
   const { ownership, dead } = scored.score;
   const svg = renderGoBoardSvg({ size: 9, board: state.board, scoring: { ownership, dead } });
   assert.match(svg, /go-stone--black go-dead" data-go-stone="80"/);
+  // Each dead stone, and only a dead stone, is crossed out.
+  assert.deepEqual(
+    [...svg.matchAll(/data-go-dead="(\d+)"/g)].map((m) => Number(m[1])),
+    [80],
+  );
   const marked = [...svg.matchAll(/data-go-territory="(\d+)"/g)].map((m) => Number(m[1]));
   const expected = ownership
     .map((owner, point) => (owner && (!state.board[point] || dead.includes(point)) ? point : -1))
@@ -107,6 +122,20 @@ test('scoring dims dead stones and marks territory on empty and dead points only
   // Neutral points (between the walls, D to F) get no mark.
   assert.ok(ownership.some((owner) => owner === null));
   for (const point of marked) assert.ok(ownership[point] !== null);
+});
+
+test('an interactive board carries one hidden hover stone in the given colour', () => {
+  const board: (GoColor | null)[] = Array(81).fill(null);
+  const svg = renderGoBoardSvg({ size: 9, board, hover: 'white' }, { interactive: true });
+  assert.equal(count(svg, /data-go-hover/g), 1);
+  assert.match(svg, /go-stone--white go-ghost go-hover" data-go-hover="" [^>]*visibility="hidden"/);
+  // The hits stay on top, so the hover stone never takes a click.
+  assert.ok(svg.indexOf('data-go-hover') < svg.indexOf('class="go-hits"'));
+  assert.doesNotMatch(renderGoBoardSvg({ size: 9, board, hover: 'white' }), /data-go-hover/);
+  assert.doesNotMatch(
+    renderGoBoardSvg({ size: 9, board, hover: null }, { interactive: true }),
+    /data-go-hover/,
+  );
 });
 
 test('interactive board names every point and disables the rest', () => {

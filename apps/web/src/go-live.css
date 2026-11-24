@@ -1,6 +1,7 @@
-/* Go 9x9 live room (live-go.ts, #1231). The board is square like Gomoku's; the
-   pass, accept and resume controls sit under it, outside room-chrome's game
-   controls (which it rebuilds every render). */
+/* Go 9x9 live room (live-go.ts, #1231). The board is square like Gomoku's.
+   Pass sits in the right column's game controls beside Resign, and in scoring
+   one panel (mark dead stones, the score, Accept and Resume) takes that row;
+   nothing sits under the board. */
 .live-route--go {
   --uni-board-aspect: 1;
   --uni-board-max: 760px;
@@ -14,61 +15,100 @@
   border-radius: var(--board-corner-radius);
 }
 
-/* The centre column is a row by default; stack the controls under the board
-   (the Xiangqi Mahjong hands-under pattern). */
-.live-route--go .live-review__cluster .review-shell__center {
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-}
-
-.go-controls {
+.game-controls > .go-scoring-panel {
   display: flex;
+  flex: 1 1 100%;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   box-sizing: border-box;
-  width: var(--uni-board-width, 100%);
-  max-width: 100%;
+  min-width: 0;
+  padding: 10px 12px 12px;
 }
 
-.go-controls[hidden] {
-  display: none;
-}
-
-.go-controls__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.go-controls__hint,
-.go-controls__score {
+.go-scoring-panel__title {
   margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.go-controls__score {
+  font-size: 15px;
   font-weight: 600;
 }
 
-/* The board's block has a fixed height budget (review-shell.css), and the
-   controls under the board ran past it: on a phone they sat under the bottom
-   seat line, which took the taps meant for Pass, and on a desktop the scoring
-   row (hint, count, Accept count) fell below the first screen. live-go.ts
-   measures the controls into --go-controls-h; as board chrome the board gives
-   up that height, so the room stays one screen in every state. */
-.live-route--go .review-shell__cluster.live-review__cluster {
-  --uni-board-chrome-h: var(--go-controls-h, 0px);
+.go-scoring-panel__hint,
+.go-scoring-panel__status {
+  margin: 0;
+  color: var(--site-muted, inherit);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
-/* The buttons get the 40px the phone audit asks of a tap target. */
+.go-scoring-panel__score {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Side by side when both labels fit on one line (the desktop column is about
+   230px), else each takes the full width. */
+.go-scoring-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Beats `.game-controls button` (transparent icon buttons) and its hover. */
+.game-controls .go-scoring-panel__actions > button {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 40px;
+  padding: 0 10px;
+  white-space: nowrap;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__accept {
+  border: 0;
+  background: var(--site-accent);
+  color: var(--site-on-accent, #fff);
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__accept:hover:not(:disabled) {
+  background: var(--site-accent-strong, var(--site-accent));
+  color: var(--site-on-accent, #fff);
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__resume {
+  border: 1px solid var(--site-border, currentColor);
+  background: transparent;
+  color: inherit;
+}
+
+.game-controls .go-scoring-panel__actions > button:disabled {
+  opacity: 0.55;
+}
+
 @media (max-width: 600px) {
-  .live-route--go .go-controls {
-    padding-inline: 12px;
+  /* The panel is a line of its own above the move arrows, where a question
+     goes (live-review.css), styled as the room's bar. */
+  .live-review__cluster .game-controls > .go-scoring-panel {
+    order: 46;
+    flex: 1 1 100%;
+    border-top: 1px solid var(--site-border-soft);
+    background: var(--site-mobile-bar-bg, var(--site-panel));
   }
 
-  .live-route--go .go-controls button {
-    min-height: 40px;
+  /* The board's block has a fixed height budget; live-go.ts measures the panel
+     into --go-panel-h, and the board gives up that height while the panel is
+     mounted, so the room stays one screen. */
+  .review-shell__cluster.live-review__cluster:has(.go-scoring-panel) {
+    --phone-room-extra: var(--go-panel-h, 0px);
+  }
+
+  /* Cancel and Confirm (place then confirm) and the flag share the arrows'
+     line: three buttons fit beside them at 360px. */
+  .live-route--go .live-review__cluster .move-nav-bar {
+    min-width: 50%;
   }
 }

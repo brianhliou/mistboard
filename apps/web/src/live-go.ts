@@ -5,13 +5,18 @@
 // superko, suicide) is named in a bubble on the board, anchored to the point.
 //
 // Two passes open scoring inside the same "playing" status: both seats may
-// mark groups dead or alive, accept the count, or resume play. The clock is
+// mark groups dead or alive, accept the score, or resume play. The clock is
 // paused meanwhile (server side). There is no review page: a finished game
 // stays in its room, and Play again opens a fresh one.
+//
+// Pass and the scoring panel live in the right column's game controls (the
+// tenant's gameActions): Pass in the draw slot beside Resign, and in scoring a
+// panel that takes the whole row. Nothing sits under the board.
 
 import {
   createGoInputState,
   GO_BOARD_CSS,
+  GO_CELL,
   type GoForbiddenReason,
   type GoInputEvent,
   type GoInputMode,
@@ -34,6 +39,7 @@ import {
   isGoRoomMove,
   parseGoPoint,
 } from '@mistboard/game';
+import { GAME_ACTION_ICON_CHECK, GAME_ACTION_ICON_CROSS } from './game-action-icons.js';
 import { goOffered } from './go-access.js';
 import './go-live.css';
 import { GO_RULES_HREF } from './go-rules-route.js';
@@ -47,9 +53,11 @@ import {
   type TenantLiveEvent,
   type TenantMovePlayed,
 } from './variant-tenant/live-client.js';
-import type { WebVariantTenant } from './variant-tenant/room-chrome.js';
+import type { TenantGameActions, WebVariantTenant } from './variant-tenant/room-chrome.js';
 
 type GoView = GoPlayerView;
+
+const GO_CELL_HALF = GO_CELL / 2;
 
 let core: TenantLiveClientContext<GoColor, GoView> | null = null;
 let roomMode: 'pvp' | 'pve' = 'pvp';
@@ -60,7 +68,9 @@ let positionKey = '';
 // per position so a tap does not replay the whole game.
 let kernel: { key: string; game: GoState | null } | null = null;
 let bubble: { el: HTMLElement; point: number; timer: number } | null = null;
-let controls: HTMLElement | null = null;
+// The scoring panel is kept across renders (its contents are rebuilt), so the
+// phone height budget can watch one element.
+let panel: HTMLElement | null = null;
 
 function oppositeColor(color: GoColor): GoColor {
   return color === 'black' ? 'white' : 'black';
@@ -209,6 +219,8 @@ function boardHtml(view: GoView, enabled: boolean): string {
       lastMove,
       ghost:
         enabled && input.ghost !== null ? { point: input.ghost, color: view.perspective } : null,
+      // A mouse previews the stone on the mover's turn in play, never in scoring.
+      hover: enabled && !scoring ? view.perspective : null,
       forbidden: enabled ? input.forbidden : null,
       scoring:
         (scoring || finished) && view.score
@@ -220,7 +232,7 @@ function boardHtml(view: GoView, enabled: boolean): string {
       actionable,
       includeStyle: false,
       label: t('live.goBoard'),
-      // The narrow frame gives a phone 40px between points (36px otherwise).
+      // The narrow frame gives a phone 41px between points (38.5px otherwise).
       compact: phoneWidth(),
     },
   );
@@ -235,112 +247,144 @@ function button(label: string, onClick: () => void, className = ''): HTMLButtonE
   return el;
 }
 
-/**
- * The phone room sizes the board's block from a fixed height budget, so the
- * controls stacked under the board ran under the bottom seat line: the scoring
- * hint sat behind it and a tap on Pass landed on the seat line. The controls'
- * height (plus the column gap above them) goes to the room as `--go-controls-h`,
- * which go-live.css hands to that budget as board chrome.
- */
-export function goControlsHeight(el: HTMLElement): number {
-  const height = el.hidden ? 0 : el.getBoundingClientRect().height;
-  if (height <= 0) return 0;
-  const gap = Number.parseFloat(getComputedStyle(el.parentElement ?? el).rowGap) || 0;
-  return Math.ceil(height + gap);
+/** An icon button in the room's game-controls look (room-chrome's actionButton). */
+function iconButton(action: string, label: string, icon: string, onClick: () => void) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'game-controls__action';
+  el.dataset.gameAction = action;
+  el.title = label;
+  el.setAttribute('aria-label', label);
+  el.innerHTML = icon;
+  el.addEventListener('click', onClick);
+  return el;
 }
 
-function syncControlsHeight(el: HTMLElement): void {
-  el.closest<HTMLElement>('.review-shell__cluster')?.style.setProperty(
-    '--go-controls-h',
-    `${goControlsHeight(el)}px`,
-  );
+function colorWord(color: GoColor): string {
+  return t(color === 'black' ? 'setup.black' : 'setup.white');
 }
 
-let controlsObserver: ResizeObserver | null = null;
-
-function watchControlsHeight(el: HTMLElement): void {
-  controlsObserver?.disconnect();
-  controlsObserver = null;
-  syncControlsHeight(el);
-  if (typeof ResizeObserver !== 'function') return;
-  controlsObserver = new ResizeObserver(() => syncControlsHeight(el));
-  controlsObserver.observe(el);
-}
-
-function renderControls(refs: LiveRefs, view: GoView | null): void {
-  const shell = refs.board.closest<HTMLElement>('.board-shell');
-  if (!shell) return;
-  if (!controls?.isConnected) {
-    controls = document.createElement('div');
-    controls.className = 'go-controls';
-    controls.dataset.goControls = '';
-    shell.after(controls);
-    watchControlsHeight(controls);
-  }
+function seatedLiveView(): { view: GoView; seat: GoColor } | null {
+  const view = core?.state.view ?? null;
   const seat = core?.state.seat;
-  const live = core?.replay.isLive() ?? false;
-  if (!view || !isGoColor(seat) || !live || view.status.type !== 'playing' || view.spectator) {
-    controls.replaceChildren();
-    controls.hidden = true;
-    syncControlsHeight(controls);
-    return;
+  if (!view || !isGoColor(seat) || view.spectator || view.status.type !== 'playing') return null;
+  if (!(core?.replay.isLive() ?? false)) return null;
+  return { view, seat };
+}
+
+/**
+ * On a phone the panel takes a line of its own above the move arrows, and the
+ * room sizes the board from a fixed height budget. The panel's height goes to
+ * the room as `--go-panel-h`, which go-live.css hands to that budget, so the
+ * board gives up the room and the page stays one screen.
+ */
+export function goPanelHeight(el: HTMLElement): number {
+  if (!el.isConnected) return 0;
+  return Math.ceil(Math.max(0, el.getBoundingClientRect().height));
+}
+
+let panelObserver: ResizeObserver | null = null;
+
+function syncPanelHeight(): void {
+  const cluster = core?.refs.board.closest<HTMLElement>('.review-shell__cluster');
+  if (!cluster) return;
+  const height = panel?.isConnected ? goPanelHeight(panel) : 0;
+  cluster.style.setProperty('--go-panel-h', `${height}px`);
+}
+
+function scoringPanel(view: GoView, seat: GoColor): HTMLElement {
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.className = 'go-scoring-panel';
+    panel.dataset.goScoringPanel = '';
+    if (typeof ResizeObserver === 'function') {
+      panelObserver = new ResizeObserver(() => syncPanelHeight());
+      panelObserver.observe(panel);
+    }
   }
-  controls.hidden = false;
   const enabled = canActLive();
-  const children: HTMLElement[] = [];
-  if (inScoring(view)) {
-    const hint = document.createElement('p');
-    hint.className = 'go-controls__hint';
-    hint.textContent = t('live.goScoringHint');
-    children.push(hint);
-    if (view.score) {
-      const line = document.createElement('p');
-      line.className = 'go-controls__score';
-      line.dataset.goScore = '';
-      line.textContent = t('live.goScoreLine', {
-        black: String(view.score.black),
-        white: String(view.score.white),
-        komi: String(view.score.komi),
-      });
-      children.push(line);
-    }
-    const row = document.createElement('div');
-    row.className = 'go-controls__row';
-    if (hasAccepted(view, seat)) {
-      const waiting = document.createElement('p');
-      waiting.className = 'go-controls__hint';
-      waiting.textContent = t('live.goWaiting');
-      children.push(waiting);
-    } else {
-      const accept = button(t('live.goAccept'), () => sendAction('accept'), 'primary');
-      accept.dataset.goAccept = '';
-      accept.disabled = !enabled;
-      row.append(accept);
-    }
-    const resume = button(t('live.goResume'), () => sendAction('resume'));
-    resume.dataset.goResume = '';
-    resume.disabled = !enabled;
-    row.append(resume);
-    children.push(row);
-  } else {
-    const row = document.createElement('div');
-    row.className = 'go-controls__row';
-    const myTurn = enabled && view.status.turn === seat;
-    if (input.ghost !== null && myTurn) {
-      const confirm = button(t('live.goConfirm'), () => step({ type: 'confirm' }), 'primary');
-      confirm.dataset.goConfirm = '';
-      const cancel = button(t('live.goCancel'), () => step({ type: 'cancel' }));
-      cancel.dataset.goCancel = '';
-      row.append(confirm, cancel);
-    }
-    const pass = button(t('live.goPass'), () => sendAction('pass'));
-    pass.dataset.goPass = '';
-    pass.disabled = !myTurn;
-    row.append(pass);
-    children.push(row);
+  const heading = document.createElement('h3');
+  heading.className = 'go-scoring-panel__title';
+  heading.textContent = t('live.goScoringTitle');
+  const hint = document.createElement('p');
+  hint.className = 'go-scoring-panel__hint';
+  hint.textContent = t('live.goScoringHint');
+  const children: HTMLElement[] = [heading, hint];
+  if (view.score) {
+    const line = document.createElement('p');
+    line.className = 'go-scoring-panel__score';
+    line.dataset.goScore = '';
+    line.textContent = t('live.goScoreLine', {
+      black: String(view.score.black),
+      white: String(view.score.white),
+      komi: String(view.score.komi),
+    });
+    children.push(line);
   }
-  controls.replaceChildren(...children);
-  syncControlsHeight(controls);
+  const row = document.createElement('div');
+  row.className = 'go-scoring-panel__actions';
+  const mine = hasAccepted(view, seat);
+  if (!mine) {
+    const accept = button(
+      t('live.goAccept'),
+      () => sendAction('accept'),
+      'go-scoring-panel__accept',
+    );
+    accept.dataset.goAccept = '';
+    accept.disabled = !enabled;
+    row.append(accept);
+  }
+  const resume = button(t('live.goResume'), () => sendAction('resume'), 'go-scoring-panel__resume');
+  resume.dataset.goResume = '';
+  resume.disabled = !enabled;
+  row.append(resume);
+  children.push(row);
+  const other = oppositeColor(seat);
+  const status = mine
+    ? t('live.goYouAccepted', { color: colorWord(other) })
+    : hasAccepted(view, other)
+      ? t('live.goSeatAccepted', { color: colorWord(other) })
+      : null;
+  if (status) {
+    const line = document.createElement('p');
+    line.className = 'go-scoring-panel__status';
+    line.dataset.goAccepted = '';
+    line.setAttribute('role', 'status');
+    line.textContent = status;
+    children.push(line);
+  }
+  panel.replaceChildren(...children);
+  return panel;
+}
+
+/** Pass in the draw slot, or the scoring panel in place of the whole row. */
+function gameActions(): TenantGameActions | null {
+  const seated = seatedLiveView();
+  if (!seated) return null;
+  const { view, seat } = seated;
+  if (inScoring(view)) return { kind: 'panel', elements: [scoringPanel(view, seat)] };
+  const myTurn = canActLive() && view.status.type === 'playing' && view.status.turn === seat;
+  // The board resets the input on a new position after this row is built, so
+  // a ghost from an older position is not offered here.
+  if (input.ghost !== null && myTurn && positionKey === viewPositionKey(view)) {
+    // Place then confirm (phone): the pending stone's Cancel and Confirm take
+    // Pass's slot, as icons so the row still fits beside the move arrows.
+    const cancel = iconButton('go-cancel', t('live.goCancel'), GAME_ACTION_ICON_CROSS, () =>
+      step({ type: 'cancel' }),
+    );
+    cancel.dataset.goCancel = '';
+    const confirm = iconButton('go-confirm', t('live.goConfirm'), GAME_ACTION_ICON_CHECK, () =>
+      step({ type: 'confirm' }),
+    );
+    confirm.dataset.goConfirm = '';
+    return { kind: 'slot', elements: [cancel, confirm] };
+  }
+  const pass = button(t('live.goPass'), () => sendAction('pass'), 'go-pass');
+  pass.dataset.gameAction = 'pass';
+  pass.dataset.goPass = '';
+  pass.setAttribute('aria-label', t('live.goPass'));
+  pass.disabled = !myTurn;
+  return { kind: 'slot', elements: [pass] };
 }
 
 // ---- Tenant ----
@@ -376,6 +420,7 @@ const tenant: WebVariantTenant<GoColor> = {
   spectatorBody: 'live.spectatorFullBoard',
   selectInstruction: 'live.goPlace',
   drawOffers: false,
+  gameActions,
   // In scoring both seats act at once (mark, accept, resume); in play, turns alternate.
   seatMayAct: (view, seat) => {
     const go = view as GoView;
@@ -386,9 +431,15 @@ const tenant: WebVariantTenant<GoColor> = {
   finishedLine: (winner, reason) => {
     const score = core?.state.view?.score;
     if (winner && reason === 'score' && score) {
-      return t('result.goWinsByPoints', {
-        color: t(winner === 'black' ? 'setup.black' : 'setup.white'),
-        margin: String(score.margin),
+      // "Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)".
+      return t('result.goPointsBreakdown', {
+        line: t('result.goWinsByPoints', {
+          color: colorWord(winner),
+          margin: String(score.margin),
+        }),
+        black: String(score.black),
+        white: String(score.white),
+        komi: String(score.komi),
       });
     }
     const why = t(tenant.reasonPhrase(reason));
@@ -434,8 +485,12 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
     positionKey = '';
     kernel = null;
     clearBubble();
+    panelObserver?.disconnect();
+    panelObserver = null;
+    panel = null;
   },
-  renderExtras: (refs, view) => renderControls(refs, view),
+  // The chrome placed the scoring panel (or took it away) before this runs.
+  renderExtras: () => syncPanelHeight(),
   playAgainRequestBody: (state) => ({
     mode: roomMode,
     gameSpecId: GO_SPEC_ID,
@@ -480,6 +535,44 @@ const client = createTenantLiveClient<GoColor, GoView, GoRoomMove>({
       step({ type: 'tap', point });
     };
     ctx.refs.board.addEventListener('click', tap);
+    // Hover preview, as in Gomoku: a mouse or pen (not a finger, not a press)
+    // over a legal point shows the stone there. The board renders the hover
+    // stone only while the viewer may play (boardHtml), and the hit targets
+    // mark legal points with aria-disabled="false".
+    const clearHover = () => {
+      ctx.refs.board.querySelector('[data-go-hover]')?.setAttribute('visibility', 'hidden');
+    };
+    const hover = (event: PointerEvent) => {
+      const stone = ctx.refs.board.querySelector('[data-go-hover]');
+      if (!stone) return;
+      const hit =
+        event.target instanceof Element
+          ? event.target.closest<SVGGraphicsElement>('[data-go-point][aria-disabled="false"]')
+          : null;
+      const point = hit ? Number(hit.getAttribute('data-go-point')) : Number.NaN;
+      const view = ctx.state.view;
+      if (
+        (event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
+        event.buttons !== 0 ||
+        !hit ||
+        !canActLive() ||
+        !view ||
+        inScoring(view) ||
+        view.game.board[point] ||
+        input.ghost === point
+      ) {
+        clearHover();
+        return;
+      }
+      const half = GO_CELL_HALF;
+      stone.setAttribute('cx', String(Number(hit.getAttribute('x')) + half));
+      stone.setAttribute('cy', String(Number(hit.getAttribute('y')) + half));
+      stone.setAttribute('visibility', 'visible');
+    };
+    ctx.refs.board.addEventListener('pointerover', hover);
+    ctx.refs.board.addEventListener('pointermove', hover);
+    for (const type of ['pointerout', 'pointerleave', 'pointerdown', 'pointercancel'])
+      ctx.refs.board.addEventListener(type, clearHover);
     ctx.refs.board.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();

@@ -126,6 +126,12 @@ const tap = (point: number) =>
     ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 const press = (selector: string) => document.querySelector<HTMLButtonElement>(selector)?.click();
 const moves = () => socket.sent.filter((value) => (value as { type?: string }).type === 'move');
+const controls = () => document.querySelector<HTMLElement>('[data-game-controls]');
+const hoverStone = () => document.querySelector<SVGElement>('[data-go-hover]');
+const pointer = (point: number, type: string, pointerType = 'mouse', buttons = 0) =>
+  document
+    .querySelector(`[data-go-point="${point}"]`)
+    ?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, buttons }));
 const notice = () => document.querySelector<HTMLElement>('[data-go-forbidden-notice]');
 
 beforeEach(() => {
@@ -153,6 +159,13 @@ describe('Go live room', () => {
   it('places a stone with one tap on a wide screen, and passes', async () => {
     const { state, log } = play([]);
     await mount(state, log, 'black');
+    // Pass is in the right column's game controls, in the draw slot: Go has
+    // no draw, and the server takes no draw offer for it.
+    const pass = controls()?.querySelector<HTMLButtonElement>('[data-go-pass]');
+    expect(pass?.textContent).toBe('Pass');
+    expect(pass?.disabled).toBe(false);
+    expect(controls()?.querySelector('[data-game-action="draw"]')).toBeNull();
+    expect(document.querySelector('.board-shell ~ *')?.textContent ?? '').not.toContain('Pass');
     tap(E5);
     expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
     press('[data-go-pass]');
@@ -165,24 +178,63 @@ describe('Go live room', () => {
     await mount(state, log, 'black');
     tap(E5);
     expect(moves()).toEqual([]);
-    expect(document.querySelector('[data-go-confirm]')).not.toBeNull();
+    // Cancel and Confirm take Pass's slot in the game controls.
+    expect(controls()?.querySelector('[data-go-confirm]')).not.toBeNull();
+    expect(controls()?.querySelector('[data-go-cancel]')).not.toBeNull();
+    expect(controls()?.querySelector('[data-go-pass]')).toBeNull();
+    press('[data-go-cancel]');
+    expect(controls()?.querySelector('[data-go-pass]')).not.toBeNull();
+    tap(E5);
     press('[data-go-confirm]');
     expect(moves()).toEqual([{ type: 'move', to: 'E5' }]);
   });
 
-  it('narrows the board frame at phone width so points sit 40px apart at 390px', async () => {
+  it('previews a stone under a mouse on legal points only, on the mover turn', async () => {
+    const { state, log } = play([E5]);
+    await mount(state, log, 'white');
+    const stone = hoverStone();
+    expect(stone?.classList.contains('go-stone--white')).toBe(true);
+    expect(stone?.getAttribute('visibility')).toBe('hidden');
+    pointer(E6, 'pointermove');
+    expect(stone?.getAttribute('visibility')).toBe('visible');
+    const hit = document.querySelector(`[data-go-point="${E6}"]`);
+    expect(Number(stone?.getAttribute('cx'))).toBe(Number(hit?.getAttribute('x')) + 16);
+    pointer(E6, 'pointerleave');
+    expect(stone?.getAttribute('visibility')).toBe('hidden');
+    // A finger, a pressed button and an occupied point show nothing.
+    for (const [point, kind, buttons] of [
+      [E6, 'touch', 0],
+      [E6, 'mouse', 1],
+      [E5, 'mouse', 0],
+    ] as const) {
+      pointer(point, 'pointermove', kind, buttons);
+      expect(stone?.getAttribute('visibility')).toBe('hidden');
+    }
+  });
+
+  it('offers no hover stone off turn or in scoring', async () => {
+    const offTurn = play([E5]);
+    await mount(offTurn.state, offTurn.log, 'black');
+    expect(hoverStone()).toBeNull();
+    window.dispatchEvent(new Event('pagehide'));
+    const scoring = play([E5, B1, 'pass', 'pass']);
+    await mount(scoring.state, scoring.log, 'black');
+    expect(hoverStone()).toBeNull();
+  });
+
+  it('narrows the board frame at phone width so points sit 41px apart at 390px', async () => {
     const viewBox = () => document.querySelector('svg.go-board')?.getAttribute('viewBox');
     phone(false);
     const wide = play([]);
     await mount(wide.state, wide.log, 'black');
-    expect(viewBox()).toBe('0 0 344 344');
+    expect(viewBox()).toBe('0 0 324 324');
     document.body.innerHTML = '';
     phone(true);
     const narrow = play([]);
     await mount(narrow.state, narrow.log, 'black');
-    expect(viewBox()).toBe('0 0 312 312');
-    // 390px wide (the board fills the phone): 390 * 32 / 312.
-    expect((390 * 32) / 312).toBeGreaterThanOrEqual(40);
+    expect(viewBox()).toBe('0 0 304 304');
+    // 390px wide (the board fills the phone): 390 * 32 / 304.
+    expect((390 * 32) / 304).toBeGreaterThanOrEqual(41);
   });
 
   it('names a suicide point in a bubble on the board and sends nothing', async () => {
@@ -206,17 +258,52 @@ describe('Go live room', () => {
     expect(notice()?.textContent).toContain('Ko');
   });
 
-  it('marks a group dead and accepts the count after two passes', async () => {
+  it('marks a group dead and accepts the score in the right-column panel', async () => {
     const { state, log } = play([E5, B1, 'pass', 'pass']);
     expect(state.go.phase).toBe('scoring');
     await mount(state, log, 'black');
-    expect(document.querySelector('[data-go-score]')?.textContent).toMatch(/^Black /);
+    const panel = controls()?.querySelector<HTMLElement>('[data-go-scoring-panel]');
+    expect(panel).not.toBeNull();
+    // The panel replaces Pass and Resign while scoring.
+    expect(controls()?.querySelector('[data-go-pass]')).toBeNull();
+    expect(controls()?.querySelector('[data-game-action="resign"]')).toBeNull();
+    expect(panel?.querySelector('h3')?.textContent).toBe('Mark dead stones');
+    expect(panel?.textContent).toContain(
+      'Tap a group to mark it dead. The game ends when both players accept.',
+    );
+    expect(panel?.querySelector('[data-go-score]')?.textContent).toMatch(
+      /^Black \d+(\.\d+)? · White \d+(\.\d+)? \+ 7\.5 komi$/,
+    );
+    expect(panel?.querySelector('[data-go-accept]')?.textContent).toBe('Accept score');
+    expect(panel?.querySelector('[data-go-resume]')?.textContent).toBe('Resume play');
+    expect(panel?.querySelector('[data-go-accepted]')).toBeNull();
+    // Nothing about scoring under the board.
+    expect(document.querySelector('.board-shell')?.parentElement?.textContent ?? '').not.toMatch(
+      /Accept|Mark dead/,
+    );
     tap(B1);
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'toggle-dead', to: 'B1' });
     press('[data-go-accept]');
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'accept' });
     press('[data-go-resume]');
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'resume' });
+  });
+
+  it('says who accepted, and keeps the panel for one seat that has', async () => {
+    let { state, log } = play([E5, B1, 'pass', 'pass']);
+    const move = canonicalGoRoomMove(state, { type: 'accept' }, 'white');
+    if (!move) throw new Error('accept refused');
+    state = applyGoRoomMove(state, move);
+    log = [...log, { move, color: 'white' }];
+    await mount(state, log, 'black');
+    expect(document.querySelector('[data-go-accepted]')?.textContent).toBe('White accepted.');
+    window.dispatchEvent(new Event('pagehide'));
+    await mount(state, log, 'white');
+    expect(document.querySelector('[data-go-accepted]')?.textContent).toBe(
+      'You accepted. Waiting for Black.',
+    );
+    expect(document.querySelector('[data-go-accept]')).toBeNull();
+    expect(document.querySelector('[data-go-resume]')).not.toBeNull();
   });
 
   it('says who won on points once both accept', async () => {
@@ -229,19 +316,22 @@ describe('Go live room', () => {
     }
     expect(state.status.type).toBe('finished');
     await mount(state, log, 'black');
-    expect(document.body.textContent).toContain('Black wins by 73.5 points');
+    expect(document.body.textContent).toContain(
+      'Black wins by 73.5 points (Black 81, White 0 + 7.5 komi)',
+    );
     expect(document.querySelector('[data-go-pass]')).toBeNull();
+    expect(document.querySelector('[data-go-scoring-panel]')).toBeNull();
   });
 
-  // Phone, 390x844: the board block had a fixed height, so the controls under
-  // it ran under the bottom seat line, which took the taps meant for Pass and
-  // hid the scoring hint. Their height now reaches the phone budget as chrome.
-  it('hands the controls height to the phone board budget', async () => {
+  // Phone, 390x844: the scoring panel takes a line of its own above the move
+  // arrows, so its height reaches the board's phone budget and the room stays
+  // one screen.
+  it('hands the scoring panel height to the phone board budget', async () => {
     phone(true);
     const rect = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
-        const height = this.matches('[data-go-controls]') ? 98 : 0;
+        const height = this.matches('[data-go-scoring-panel]') ? 150 : 0;
         return {
           x: 0,
           y: 0,
@@ -257,28 +347,21 @@ describe('Go live room', () => {
       const { state, log } = play([E5, B1, 'pass', 'pass']);
       await mount(state, log, 'black');
       const cluster = document.querySelector<HTMLElement>('.review-shell__cluster');
-      const controls = document.querySelector<HTMLElement>('[data-go-controls]');
-      expect(controls?.closest('.review-shell__cluster')).toBe(cluster);
-      expect(cluster?.style.getPropertyValue('--go-controls-h')).toBe('98px');
+      expect(
+        document.querySelector('[data-go-scoring-panel]')?.closest('.review-shell__cluster'),
+      ).toBe(cluster);
+      expect(cluster?.style.getPropertyValue('--go-panel-h')).toBe('150px');
     } finally {
       rect.mockRestore();
     }
     const css = readFileSync(resolve(__dirname, 'go-live.css'), 'utf-8');
-    // At every width, not only on phones: on a desktop the scoring row (hint,
-    // count, Accept count) fell below the first screen at 1280x800 while the
-    // rule sat inside the phone media query.
-    const phoneAt = css.indexOf('@media (max-width: 600px)');
-    const phoneCss = css.slice(phoneAt);
-    expect(css.slice(0, phoneAt)).toMatch(
-      /\.live-route--go \.review-shell__cluster\.live-review__cluster \{\s*--uni-board-chrome-h: var\(--go-controls-h, 0px\);/,
+    const phoneCss = css.slice(css.indexOf('@media (max-width: 600px)'));
+    expect(phoneCss).toMatch(
+      /\.review-shell__cluster\.live-review__cluster:has\(\.go-scoring-panel\) \{\s*--phone-room-extra: var\(--go-panel-h, 0px\);/,
     );
-    expect(phoneCss).toMatch(/\.live-route--go \.go-controls button \{\s*min-height: 40px;/);
-    // The budget that variable feeds: the board block grows by it, and the
-    // board's height budget gives it up.
+    // The budget that variable feeds.
     const room = readFileSync(resolve(__dirname, 'live-review.css'), 'utf-8');
-    expect(room).toContain(
-      'height: calc(var(--phone-room-board-h) + var(--uni-board-chrome-h, 0px));',
-    );
+    expect(room).toMatch(/--uni-board-h-budget: calc\([^;]*var\(--phone-room-extra, 0px\)/);
   });
 
   // The shared game table carried a hard-coded "Pieces still face-down" label

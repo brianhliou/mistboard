@@ -154,14 +154,14 @@ test('a tap on the coordinate margin maps to no point', () => {
 
 test('spacing at 390px and the confirm default per size', () => {
   const spacing = GO_BOARD_SIZES.map((size) => Math.round(goPointSpacingPx(size, 390) * 10) / 10);
-  assert.deepEqual(spacing, [36.3, 26.4, 18.8]);
+  assert.deepEqual(spacing, [38.5, 27.6, 19.4]);
   assert.deepEqual(
     GO_BOARD_SIZES.map((size) => goConfirmDefault(size, 358)),
     [false, true, true],
   );
-  // The phone frame: 40px apart on a 9x9 board 390px wide; larger boards keep
+  // The phone frame: 41px apart on a 9x9 board 390px wide; larger boards keep
   // the full margin for their two-digit labels.
-  assert.equal(goPointSpacingPx(9, 390, true, true), 40);
+  assert.equal(Math.round(goPointSpacingPx(9, 390, true, true) * 10) / 10, 41.1);
   assert.equal(goPointSpacingPx(19, 390, true, true), goPointSpacingPx(19, 390));
   // On a desktop-sized board every size plays on the first tap.
   assert.deepEqual(

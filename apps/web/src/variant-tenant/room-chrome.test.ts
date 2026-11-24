@@ -1356,6 +1356,36 @@ describe('tenant room chrome action row', () => {
     expect(question(refs)).toBeNull();
   });
 
+  it("puts a tenant's slot controls where ½ sits, before the flag or Abort", () => {
+    const pass = document.createElement('button');
+    pass.setAttribute('aria-label', 'Pass');
+    const withSlot: WebVariantTenant<Color> = {
+      ...tenant,
+      drawOffers: false,
+      gameActions: () => ({ kind: 'slot', elements: [pass] }),
+    };
+    const later = chromeHarness({ view: afterMoveOne }, withSlot);
+    later.chrome.renderGameControls();
+    expect(labels(later.refs).map((b) => b.label)).toEqual(['Pass', 'Resign']);
+    const opening = chromeHarness({ view: playingView({ moveNumber: 1 }) }, withSlot);
+    opening.chrome.renderGameControls();
+    expect(labels(opening.refs).map((b) => b.label)).toEqual(['Pass', 'Abort']);
+  });
+
+  it("lets a tenant's panel replace the whole row, Resign included", () => {
+    const panel = document.createElement('div');
+    panel.dataset.testPanel = '';
+    const withPanel: WebVariantTenant<Color> = {
+      ...tenant,
+      gameActions: () => ({ kind: 'panel', elements: [panel] }),
+    };
+    const { chrome, refs } = chromeHarness({ view: afterMoveOne }, withPanel);
+    chrome.renderGameControls();
+    expect([...refs.gameControls.children]).toEqual([panel]);
+    expect(refs.gameControlsSection.hidden).toBe(false);
+    expect(refs.gameControls.querySelector('[data-game-action="resign"]')).toBeNull();
+  });
+
   it('shows the offerer a quiet pending line where ½ was, beside the flag', () => {
     const { chrome, refs } = chromeHarness({ view: afterMoveOne, drawOffer: 'white' });
     chrome.renderGameControls();

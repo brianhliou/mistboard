@@ -94,6 +94,12 @@ export type { TenantWebClock } from './clock-projection.js';
 export type TenantReasonKey = Extract<I18nKey, `result.${string}`>;
 export type TenantSeatKey = Extract<I18nKey, `setup.${string}` | `live.seat${string}`>;
 
+/** A tenant's own game controls (WebVariantTenant.gameActions). */
+export type TenantGameActions = {
+  readonly kind: 'slot' | 'panel';
+  readonly elements: readonly HTMLElement[];
+};
+
 export type WebVariantTenant<C extends string> = {
   // Variant name key ('variant.xiangqi.name').
   displayName: I18nKey;
@@ -128,6 +134,12 @@ export type WebVariantTenant<C extends string> = {
   // never does. The server test 'every two-seat tenant finishes a draw' names
   // the server-side exceptions, so the two stay in step.
   drawOffers?: false;
+  // Optional: the tenant's own controls in the game-controls row, asked on
+  // every render. A 'slot' takes the draw control's place, before Resign (and
+  // beside Abort before move two): Go's Pass. A 'panel' replaces the whole row
+  // while it applies, Resign included: Go's scoring panel, which carries its
+  // own Accept and Resume. Null leaves the row as it is.
+  gameActions?(): TenantGameActions | null;
   // Mirrors the server tenant's ratedPregameTimeoutForfeits: in a rated room the
   // first-move countdown is a loss for the seat that owes the move, not an abort.
   ratedPregameTimeoutForfeits?: true;
@@ -1302,6 +1314,15 @@ export function createTenantRoomChrome<C extends string>(
       return;
     }
 
+    const own = tenant.gameActions?.() ?? null;
+    if (own?.kind === 'panel') {
+      pendingConfirm = null;
+      refs.gameControls.replaceChildren(...own.elements);
+      refs.gameControlsSection.hidden = own.elements.length === 0;
+      return;
+    }
+    const slot = own?.kind === 'slot' ? own.elements : [];
+
     const children: HTMLElement[] = [];
     const isSideToMove = view.status.turn === ctx.seat();
     const abortPhase = view.moveNumber < 2 && tenant.userAbort !== false;
@@ -1353,6 +1374,7 @@ export function createTenantRoomChrome<C extends string>(
         }),
       );
     } else if (abortPhase) {
+      children.push(...slot);
       // Only the side to move may abort.
       if (isSideToMove) {
         children.push(
@@ -1360,6 +1382,7 @@ export function createTenantRoomChrome<C extends string>(
         );
       }
     } else {
+      children.push(...slot);
       const drawEl = drawControl(draw);
       if (drawEl) children.push(drawEl);
       children.push(
