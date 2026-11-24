@@ -1202,6 +1202,7 @@ export const EN_REVIEW = {
   'review.gradeCard.mistake': 'Mistake',
   'review.gradeCard.blunder': 'Blunder',
   'review.gradeCard.loss': 'Lost {points} points of win chance',
+  'review.gradeCard.scoreLoss': 'Lost {points} points',
   'review.gradeCard.best': 'Better was {move}',
 } as const;
 

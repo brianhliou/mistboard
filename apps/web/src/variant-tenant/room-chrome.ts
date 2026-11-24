@@ -145,8 +145,8 @@ export type WebVariantTenant<C extends string> = {
   ratedPregameTimeoutForfeits?: true;
   oppositeColor(color: C): C;
   enabled(): boolean;
-  // Null for a variant with no review page yet (Go 9x9): the finished room then
-  // offers no Review game link and no Analyse handoff.
+  // Null for a variant with no review page: the finished room then offers no
+  // Review game link and no Analyse handoff.
   reviewUrl(roomId: string): string | null;
   // The meta card's rules link for a variant whose rules page is not a listed
   // one (Go 9x9's admin-only page). Unset: the listed /rules page, if any.

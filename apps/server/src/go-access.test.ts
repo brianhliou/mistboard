@@ -389,8 +389,11 @@ test('listings: every list helper drops a Go game while its spec is hidden', asy
   assert.match(clause, /NOT IN \([^)]*'go'/, clause);
 });
 
-// No review page yet: the server links a finished Go game to its room too
-// (crosstable rows), in step with the web registry.
-test('a finished Go game is drawn by its own room', () => {
-  assert.equal(registration().finishedGameOpensRoom, true);
+// A finished Go game links to its review (crosstable rows), in step with the
+// web registry; the page and its API are admin only (go-http.test.ts), and
+// there is no share card while Go has no public surface.
+test('a finished Go game reviews at /go/game, with no share card', () => {
+  assert.equal(registration().finishedGameOpensRoom, undefined);
+  assert.equal(registration().reviewRouteBase, '/go/game');
+  assert.equal(registration().card, null);
 });

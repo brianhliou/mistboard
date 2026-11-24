@@ -42,6 +42,10 @@ describe('computeGameAnalysis', () => {
       ['black', null],
     ]);
     expect(analysis.black.blunders).toBe(1);
+    // A graded Go move carries the points it lost, never a win-chance drop.
+    expect(analysis.moves[1]).toMatchObject({ pointsLost: 12 });
+    expect(analysis.moves[2]).toMatchObject({ pointsLost: 3 });
+    expect(analysis.moves.every((move) => move.winLoss === undefined)).toBe(true);
     // The same winrates without score leads would grade nothing.
     const byWin = computeGameAnalysis({
       engineId: 'katago-go9-analysis@b10c128',

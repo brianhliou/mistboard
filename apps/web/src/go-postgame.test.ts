@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeDisplayPreference } from './display-preferences.js';
+import type { GoPostgameResponse } from './go-postgame.js';
+
+function memoryStorage(): void {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    },
+  });
+}
+
+const ROOM = 'go_review';
+const E5 = 40;
+const D5 = 39;
+
+// E5, D5, then both pass. Scored, D5 is the dead stone both players accepted.
+function fixture(ending: 'score' | 'resignation'): GoPostgameResponse {
+  const scored = ending === 'score';
+  const moves: GoPostgameResponse['go']['moves'] = scored
+    ? [
+        { type: 'place', point: E5, color: 'black' },
+        { type: 'place', point: D5, color: 'white' },
+        { type: 'pass', color: 'black' },
+        { type: 'pass', color: 'white' },
+      ]
+    : [
+        { type: 'place', point: E5, color: 'black' },
+        { type: 'place', point: D5, color: 'white' },
+      ];
+  return {
+    game: {
+      roomId: ROOM,
+      variant: 'go',
+      mode: 'pve',
+      result: 'black-wins',
+      termination: scored ? 'points' : 'resignation',
+      plyCount: moves.length,
+      rated: false,
+      initialMs: null,
+      incrementMs: null,
+      players: [
+        { color: 'black', name: 'Alice' },
+        { color: 'white', name: 'Go Bot Level 3' },
+      ],
+    },
+    state: { status: { type: 'finished' }, moveNumber: moves.length + 1 },
+    go: {
+      size: 9,
+      komi: 7.5,
+      moves,
+      reason: ending,
+      winner: 'black',
+      dead: scored ? [D5] : null,
+      score: scored
+        ? { black: 81, white: 0, neutral: 0, komi: 7.5, winner: 'black', margin: 73.5 }
+        : null,
+    },
+    history: {
+      truth: Array.from({ length: moves.length + 1 }, (_, ply) => ({ ply, at: 1000 + ply * 1000 })),
+    },
+    timeline: moves.map((move, index) => ({
+      type: 'move-played',
+      at: 2000 + index * 1000,
+      color: move.color,
+      move,
+      ply: index + 1,
+    })),
+  };
+}
+
+beforeEach(() => {
+  memoryStorage();
+  vi.stubEnv('VITE_GO_ENABLED', 'false');
+  window.history.replaceState(null, '', `/go/game/${ROOM}`);
+  document.body.innerHTML = '<div id="app"></div>';
+});
+
+afterEach(() => {
+  window.dispatchEvent(new Event('pagehide'));
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+async function mount(payload: unknown, admin: boolean, status = 200) {
+  vi.resetModules();
+  const { setResolvedAdmin, setResolvedSignedIn } = await import('./signed-in-state.js');
+  setResolvedAdmin(admin);
+  setResolvedSignedIn(true);
+  const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/analysis')) return new Response(null, { status: 204 });
+    return Response.json(url === `/api/go/games/${ROOM}` ? payload : {}, {
+      status: url === `/api/go/games/${ROOM}` ? status : 404,
+    });
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  const { currentLocale } = await import('./i18n/locale.js');
+  const { ensureLocaleCatalog } = await import('./i18n/catalog.js');
+  await ensureLocaleCatalog(currentLocale());
+  const { webVariantTenants } = await import('./variant-tenant/registry.js');
+  const tenant = webVariantTenants().find((entry) => entry.gameRouteBase === '/go/game')!;
+  const root = document.querySelector<HTMLDivElement>('#app')!;
+  await tenant.mountPostgame!(root, ROOM);
+  return { root, fetchSpy };
+}
+
+const toEnd = () =>
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+
+describe('Go postgame review', () => {
+  it('a visitor who is not an admin sees a missing game and the page asks for nothing', async () => {
+    const { root, fetchSpy } = await mount(fixture('score'), false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(root.querySelector('h1')?.textContent).toBe('Game not found');
+    expect(root.querySelector('[data-go-point]')).toBeNull();
+  });
+
+  it('a server 404 reads the same as a missing game', async () => {
+    const { root } = await mount({ error: 'not_found' }, true, 404);
+    expect(root.querySelector('h1')?.textContent).toBe('Game not found');
+  });
+
+  it("a scored game ends on the room's count and the dead stones both players accepted", async () => {
+    const { root, fetchSpy } = await mount(fixture('score'), true);
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/go/games/${ROOM}`);
+    expect(root.textContent).toContain(
+      'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)',
+    );
+    toEnd();
+    const dead = [...root.querySelectorAll('[data-go-dead]')].map((el) =>
+      Number(el.getAttribute('data-go-dead')),
+    );
+    expect(dead).toEqual([D5]);
+    expect(root.querySelectorAll('.go-territory--black').length).toBeGreaterThan(0);
+    expect(root.querySelector('.go-territory--white')).toBeNull();
+  });
+
+  it('a resigned game shows the recorded result and no count', async () => {
+    const { root } = await mount(fixture('resignation'), true);
+    expect(root.textContent).not.toContain('points');
+    toEnd();
+    expect(root.querySelector('[data-go-stone="40"]')).not.toBeNull();
+    expect(root.querySelector('[data-go-dead]')).toBeNull();
+    expect(root.querySelector('[data-go-territory]')).toBeNull();
+  });
+
+  it('a payload whose moves and snapshots disagree is refused', async () => {
+    const broken = fixture('score');
+    broken.history.truth.pop();
+    const { root } = await mount(broken, true);
+    expect(root.querySelector('[data-go-point]')).toBeNull();
+    expect(root.querySelector('h1')?.textContent).toBe('Postgame unavailable');
+  });
+
+  it('the review board follows the Coordinates setting, A to J without I', async () => {
+    const { root } = await mount(fixture('score'), true);
+    const labels = () =>
+      [...root.querySelectorAll('.go-coordinate')].map((el) => el.textContent).join('');
+    writeDisplayPreference('boardCoordinates', true);
+    expect(labels()).toBe('A1B2C3D4E5F6G7H8J9');
+    writeDisplayPreference('boardCoordinates', false);
+    expect(labels()).toBe('');
+  });
+});

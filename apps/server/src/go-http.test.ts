@@ -32,6 +32,9 @@ function reads(id: string): string[] {
     `/api/games/${id}/review`,
     `/api/games/${id}/artifacts?type=live-engine-decision`,
     `/api/go/games/${id}`,
+    `/api/go/games/${id}/analysis`,
+    `/api/go/games/${id}/decisions`,
+    `/api/go/games/${id}/analysis/jobs/job-1`,
     `/api/rooms/${id}`,
     `/api/chat/game/${id}`,
     `/api/watch/live?room=${id}`,
@@ -181,7 +184,14 @@ test('Go HTTP reads: an admin passes to the room reads, never to the share card 
     assert.equal(result.status, 404, path);
     assert.equal(result.body, CLOSED, path);
   }
-  for (const path of [`/api/games/${REAL}/events`, `/room/${REAL}`, `/api/chat/game/${REAL}`]) {
+  for (const path of [
+    `/api/games/${REAL}/events`,
+    `/room/${REAL}`,
+    `/api/chat/game/${REAL}`,
+    `/go/game/${REAL}`,
+    `/api/go/games/${REAL}`,
+    `/api/go/games/${REAL}/analysis`,
+  ]) {
     const headers = new Map<string, unknown>();
     const response = {
       setHeader: (key: string, value: unknown) => headers.set(key.toLowerCase(), value),

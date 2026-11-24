@@ -1,5 +1,6 @@
 import { createGoState } from '@mistboard/game';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { writeDisplayPreference } from './display-preferences.js';
 import { mountGoReplayBoard, replayGoLine } from './go-replay-board.js';
 import { parseGoDeadTag } from './review/go-tree-adapter.js';
 
@@ -27,6 +28,20 @@ function mount(dead = 'E5') {
   const stone = (point: number) => host.querySelector(`[data-go-stone="${point}"]`);
   return { host, line, handle, plies, stone };
 }
+
+function memoryStorage(): void {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    },
+  });
+}
+
+beforeEach(memoryStorage);
 
 describe('Go replay board', () => {
   it('replays the whole line and records each capture by ply', () => {
@@ -94,5 +109,41 @@ describe('Go replay board', () => {
   it('numbers the sheet from Black', () => {
     const { handle } = mount();
     expect(handle.moveNumbering?.()).toEqual({ firstMover: 'a', firstNumber: 1 });
+  });
+
+  it('draws A to J without I and 1 to 9 under the Coordinates setting, repainting as it changes', () => {
+    const { host, handle, plies } = mount();
+    const labels = () => [...host.querySelectorAll('.go-coordinate')].map((el) => el.textContent);
+    writeDisplayPreference('boardCoordinates', false);
+    expect(labels()).toEqual([]);
+    writeDisplayPreference('boardCoordinates', true);
+    expect(labels()).toHaveLength(18);
+    expect(new Set(labels())).toEqual(
+      new Set([
+        'A',
+        'B',
+        'C',
+        'D',
+        'E',
+        'F',
+        'G',
+        'H',
+        'J',
+        '1',
+        '2',
+        '3',
+        '4',
+        '5',
+        '6',
+        '7',
+        '8',
+        '9',
+      ]),
+    );
+    // A repaint is not a step: the ply hook heard only the mount.
+    expect(plies).toEqual([0]);
+    handle.destroy();
+    writeDisplayPreference('boardCoordinates', false);
+    expect(host.childElementCount).toBe(0);
   });
 });

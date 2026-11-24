@@ -615,6 +615,17 @@ describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
     expect(webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.offerInMenu()).toBe(true);
   });
 
+  // The page itself is the server's to refuse (routes/go-games.ts): a visitor
+  // who is not an admin gets the 404 an unknown game gets.
+  it('links a finished game to its review page, not back to the room', () => {
+    const tenant = webVariantTenantForSpecId(GO_SPEC_ID);
+    expect(tenant?.gameRouteBase).toBe('/go/game');
+    expect(tenant?.reviewRouteBase).toBe('/go/game');
+    expect(tenant?.mountPostgame).toBeDefined();
+    expect(tenant?.finishedGameOpensRoom).toBeUndefined();
+    expect(finishedGameHref('go_done', GO_SPEC_ID)).toBe('/go/game/go_done');
+  });
+
   it('names the bot once, as the server does, and leaves every public surface off', () => {
     const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
     expect(options.map((option) => option.name)).toEqual(
