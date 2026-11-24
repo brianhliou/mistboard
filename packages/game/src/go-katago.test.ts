@@ -75,6 +75,11 @@ test('every level sets every search key', () => {
   assert.deepEqual(Object.keys(GO_KATAGO_LEVELS), ['4', '5', '6', '7', '8']);
 });
 
+test('levels 7 and 8 never play a random move', () => {
+  assert.equal(GO_KATAGO_LEVELS[7]?.randomMove, 0);
+  assert.equal(GO_KATAGO_LEVELS[8]?.randomMove, 0);
+});
+
 test('a genmove reply is a kernel-legal move, a resign, or rejected', () => {
   const state = play(createGoState({ size: 9, komi: 7.5 }), 'E5');
   assert.deepEqual(parseGoKatagoGenmove(state, ' d4 '), {

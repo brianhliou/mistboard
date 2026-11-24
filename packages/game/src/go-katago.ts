@@ -44,10 +44,13 @@ export type GoKatagoLevelSpec = {
 // KataGo's own defaults are temperature 0.1 after the opening and 0.5 early.
 const SHARP = { chosenMoveTemperature: 0.1, chosenMoveTemperatureEarly: 0.5 } as const;
 
-/** Measured with scripts/go-katago-ladder.ts; the commit that set it carries the
- * table. Even the b6 net's raw policy is far above TypeScript level 3, so the
- * random-move share is the main dial (about 0.1 of it is 150-250 Elo here);
- * visits and the net separate 7 and 8 from 6. */
+/** Measured with scripts/go-katago-ladder.ts on an M-series Mac (2026-11-24).
+ * Each line is its own match: Elo margins from separate matches do not add up.
+ * Levels 4 to 6: even the b6 net's raw policy is far above TypeScript level 3,
+ * so a share of uniformly random moves is the dial. 6 beat 5 76-24 of 100
+ * (+200 Elo, 95% [+121, +279]); 5 beat 4 66-34 of 100 (+115 [+44, +187]).
+ * Levels 7 and 8 play no random move; visits and the b10 net carry them.
+ * 8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]). */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
   4: {
     net: 'small',
@@ -64,8 +67,8 @@ export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevel
     params: { maxVisits: 1, chosenMoveTemperature: 0.5, chosenMoveTemperatureEarly: 1 },
     randomMove: 0.5,
   },
-  7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0.4 },
-  8: { net: 'large', params: { maxVisits: 200, ...SHARP }, randomMove: 0.2 },
+  7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0 },
+  8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
 };
 
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {

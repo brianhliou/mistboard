@@ -32,7 +32,9 @@ import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 
 /** A reply never lands sooner than this, so a human sees their stone land first. */
 const BOT_MIN_REPLY_MS = 350;
-/** Wall-clock cap on one search; level 8 takes about 0.6 s on 9x9 on an M-series Mac. */
+/** Wall-clock cap on one search. Level 8 (400 visits) answers in a median of
+ * about 0.55 s on 9x9 on an M-series Mac; its slowest moves reach this cap,
+ * which then cuts the search short instead of the visit count. */
 const BOT_SEARCH_CAP_MS = 2_000;
 /** The fallback when the worker fails: a short search on the event loop. */
 const FALLBACK_CAP_MS = 250;
