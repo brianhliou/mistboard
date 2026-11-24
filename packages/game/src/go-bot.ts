@@ -576,6 +576,13 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
     } else {
       if (Math.abs(o) < 0.8) stonesSettled = false;
       if (v !== me && o * sign > 0) deadEnemyStanding = true;
+      // A group in atari is settled only by the move the playouts make first:
+      // the bot capturing it, or saving its own. Passing hands that move to
+      // the opponent, so the ownership read does not hold.
+      if (root.inAtari(root.head[p])) {
+        if (v !== me && allowed[root.atariLib(root.head[p])] === 1) stonesSettled = false;
+        if (v === me && o * sign > 0) stonesSettled = false;
+      }
     }
   }
   if (playouts >= 64 && stonesSettled && emptiesSettled && !(resumed && deadEnemyStanding)) {

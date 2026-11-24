@@ -179,3 +179,49 @@ test('wire parsing reads points and actions and nothing else', () => {
     type: 'accept',
   });
 });
+
+// A KataGo Level 7 versus Level 8 game (the rules page's sample, seed 1231)
+// that ends with a Black group living by two eyes on the edge: E8-F8 and the
+// edge point H9. KataGo's final read is White by about 51, all twelve
+// Black stones outside that group dead. The proposal once marked all 28 Black
+// stones dead (White by 88.5), because the playouts' eye test counted each
+// off-board diagonal as an enemy one and so filled every edge and corner eye.
+const EDGE_EYES_GAME =
+  'F5 H9 D4 C6 D7 C4 A5 D5 C3 G1 B9 E4 D3 E5 H5 D6 F7 E3 A2 G2 G4 B4 G3 A3 F9 B3 F2 E2 H4 C7 ' +
+  'D8 C8 J4 F1 C9 B8 G9 F6 B6 G6 A8 G7 G8 H3 H7 H6 H8 J6 E7 E6 C1 A7 D9 A9 G5 A8 J7 C2 H1 H2 ' +
+  'E9 D2 J9 B2 J8 A1 pass pass';
+const EDGE_EYES_LIVING_GROUP = 'D7 E7 F7 H7 J7 D8 G8 H8 J8 B9 C9 D9 E9 F9 G9 J9';
+const EDGE_EYES_DEAD = 'C1 H1 F2 G3 G4 H4 J4 A5 F5 G5 H5 B6';
+
+function edgeEyesFinal(): game.GoState {
+  let state = game.createGoState({ size: 9, komi: 7.5 });
+  for (const text of EDGE_EYES_GAME.split(' ')) {
+    const move = game.parseGoMove(text, 9);
+    assert.ok(move, text);
+    const played = game.playGoMove(state, move);
+    assert.ok(played.ok, text);
+    state = played.state;
+  }
+  assert.equal(state.phase, 'scoring');
+  return state;
+}
+
+const points = (names: string) =>
+  names
+    .split(' ')
+    .map((name) => game.parseGoPoint(name, 9) as number)
+    .sort((a, b) => a - b);
+
+test('the proposal keeps a group with two edge eyes alive and kills the rest (#1231)', () => {
+  const final = edgeEyesFinal();
+  const living = points(EDGE_EYES_LIVING_GROUP);
+  for (const id of ['go_a', 'go_b', 'go_c', 'go_d', 'go_e', 'go_f']) {
+    const dead = game.proposeGoDeadStones(id, final);
+    for (const point of living) assert.equal(dead.includes(point), false, `${id}: ${point}`);
+    assert.deepEqual(dead, points(EDGE_EYES_DEAD), id);
+    const scored = game.scoreGo(final, dead);
+    assert.ok(scored.ok);
+    assert.equal(scored.score.winner, 'white');
+    assert.equal(scored.score.margin, 50.5);
+  }
+});

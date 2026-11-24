@@ -216,3 +216,26 @@ test('isEyeish accepts a real eye and refuses a false one', () => {
   // A1: neighbours B1 (black) and A2 (white): not an eye for either.
   assert.equal(b.isEyeish(pad('A1'), BLACK), false);
 });
+
+test('isEyeish accepts edge and corner eyes, and refuses them with one enemy diagonal', () => {
+  // The border counts as one bad diagonal, however many diagonals are off the
+  // board. Counting each one made every edge and corner eye fillable.
+  const pos = (rows: string[]) => game.parseGoPosition(`${rows.join('/')} b 0 0,0 7.5`);
+  const parsed = pos(['9', '9', '9', '9', '9', '9', '9', 'BB1BBB3', '1B1B1B3']);
+  assert.ok(parsed.ok);
+  const b = GoPlayoutBoard.fromState(parsed.state);
+  const pad = (name: string) => b.geo.toPad[game.parseGoPoint(name, 9) as number];
+  // Corner eye at A1: three diagonals off the board, B2 black.
+  assert.equal(b.isEyeish(pad('A1'), BLACK), true);
+  // Edge eye at E1: two diagonals off the board, D2 and F2 black.
+  assert.equal(b.isEyeish(pad('E1'), BLACK), true);
+  assert.equal(b.isEyeish(pad('E1'), WHITE), false);
+
+  const falseEye = pos(['9', '9', '9', '9', '9', '9', '9', 'BW1BBW3', '1B1B1B3']);
+  assert.ok(falseEye.ok);
+  const f = GoPlayoutBoard.fromState(falseEye.state);
+  const fpad = (name: string) => f.geo.toPad[game.parseGoPoint(name, 9) as number];
+  // One white diagonal (B2, F2) on the edge or in the corner makes the eye false.
+  assert.equal(f.isEyeish(fpad('A1'), BLACK), false);
+  assert.equal(f.isEyeish(fpad('E1'), BLACK), false);
+});

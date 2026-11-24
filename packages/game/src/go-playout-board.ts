@@ -341,21 +341,24 @@ export class GoPlayoutBoard {
     }
     const o = 3 - c;
     let bad = 0;
+    let edge = 0;
     let v = cells[p - w - 1];
-    if (v === BORDER) bad += 1;
+    if (v === BORDER) edge = 1;
     else if (v === o) bad += 1;
     v = cells[p - w + 1];
-    if (v === BORDER) bad += 1;
+    if (v === BORDER) edge = 1;
     else if (v === o) bad += 1;
     v = cells[p + w - 1];
-    if (v === BORDER) bad += 1;
+    if (v === BORDER) edge = 1;
     else if (v === o) bad += 1;
     v = cells[p + w + 1];
-    if (v === BORDER) bad += 1;
+    if (v === BORDER) edge = 1;
     else if (v === o) bad += 1;
-    // Interior: one enemy diagonal allowed. Edge or corner: none (the border
-    // diagonals already count one).
-    return bad < 2;
+    // Interior: one enemy diagonal allowed. Edge or corner: none. The border
+    // counts as one bad diagonal however many of them are off the board (an
+    // edge point has two, a corner three); counting each one made every edge
+    // and corner eye fillable, so playouts filled them and killed living groups.
+    return bad + edge < 2;
   }
 
   /** Real liberties of the group `c` would form at empty `p`, counting the
