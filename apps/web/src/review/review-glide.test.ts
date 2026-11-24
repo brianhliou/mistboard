@@ -92,7 +92,7 @@ describe('tree review glides', () => {
 
 describe('review presentations that do not glide', () => {
   // Fog never glides (a path can imply a redacted square, #158), and Gomoku
-  // only places stones, so nothing travels. Any other presentation must glide
+  // and Go only place stones, so nothing travels. Any other presentation must glide
   // (Duck Xiangqi glides the piece then the duck); a new one copying a no-op is
   // the bug this guards.
   it('are only the fog boards and placement boards', () => {
@@ -103,6 +103,11 @@ describe('review presentations that do not glide', () => {
         /animateMove:\s*\(\)\s*=>\s*\{\s*\}/.test(readFileSync(resolve(dir, name), 'utf8')),
       )
       .sort();
-    expect(noop).toEqual(['dark-chess-review.ts', 'dark-xiangqi-review.ts', 'gomoku-review.ts']);
+    expect(noop).toEqual([
+      'dark-chess-review.ts',
+      'dark-xiangqi-review.ts',
+      'go-review.ts',
+      'gomoku-review.ts',
+    ]);
   });
 });
