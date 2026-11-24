@@ -1,4 +1,5 @@
 import { type GoColor, type GoMove, type GoState, goPosition, parseGoMove } from '@mistboard/game';
+import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import type { GoBoardMarker } from '../go-board-markers.js';
 import { t } from '../i18n/catalog.js';
 import type { NodeShape } from './game-tree.js';
@@ -56,6 +57,8 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     fen: goPosition,
     moveEvalVisible: (truth) => truth.phase === 'play',
     formatEval: (cp) => formatGoEval(cp),
+    // The site's Coordinates setting repaints the board as it changes.
+    appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
     formatBestMove: (best) => best,
     moveGlyphMarker: (move, glyph) =>
       move.type === 'place'

@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeDisplayPreference } from './display-preferences.js';
 import type { GoPostgameResponse } from './go-postgame.js';
+
+function memoryStorage(): void {
+  const store = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    },
+  });
+}
 
 const ROOM = 'go_review';
 const E5 = 40;
@@ -61,6 +74,7 @@ function fixture(ending: 'score' | 'resignation'): GoPostgameResponse {
 }
 
 beforeEach(() => {
+  memoryStorage();
   vi.stubEnv('VITE_GO_ENABLED', 'false');
   window.history.replaceState(null, '', `/go/game/${ROOM}`);
   document.body.innerHTML = '<div id="app"></div>';
@@ -142,5 +156,15 @@ describe('Go postgame review', () => {
     const { root } = await mount(broken, true);
     expect(root.querySelector('[data-go-point]')).toBeNull();
     expect(root.querySelector('h1')?.textContent).toBe('Postgame unavailable');
+  });
+
+  it('the review board follows the Coordinates setting, A to J without I', async () => {
+    const { root } = await mount(fixture('score'), true);
+    const labels = () =>
+      [...root.querySelectorAll('.go-coordinate')].map((el) => el.textContent).join('');
+    writeDisplayPreference('boardCoordinates', true);
+    expect(labels()).toBe('A1B2C3D4E5F6G7H8J9');
+    writeDisplayPreference('boardCoordinates', false);
+    expect(labels()).toBe('');
   });
 });

@@ -1,5 +1,8 @@
 import { formatGoMove, type GoMove, type GoState, parseGoMove, playGoMove } from '@mistboard/game';
-import { boardCoordinatesEnabled } from './display-preferences.js';
+import {
+  boardCoordinatesEnabled,
+  DISPLAY_PREFERENCES_CHANGE_EVENT,
+} from './display-preferences.js';
 import type { EmbedBoardHandle } from './embed/embed-card.js';
 import {
   type GoBoardMarker,
@@ -80,18 +83,27 @@ export function mountGoReplayBoard(
   const total = line.played.length;
   const size = line.states[0]!.size;
   let ply = 0;
-  const render = () => {
+  const paint = () => {
     frame.innerHTML = goBoardSvgWithMarkers(
       goReplayFrame(line, ply, dead),
       { coordinates: boardCoordinatesEnabled(), includeStyle: false, label: t('live.goBoard') },
       glyphMarker(ply > 0 ? line.played[ply - 1] : undefined, notes.glyphs?.[ply]),
     );
     frame.dataset.ply = String(ply);
+  };
+  const render = () => {
+    paint();
     hooks.onPlyChange(ply, total);
   };
   render();
+  // Coordinates follow the site setting, repainted the moment it changes.
+  const listeners = new AbortController();
+  window.addEventListener(DISPLAY_PREFERENCES_CHANGE_EVENT, paint, { signal: listeners.signal });
   return {
-    destroy: () => host.replaceChildren(),
+    destroy: () => {
+      listeners.abort();
+      host.replaceChildren();
+    },
     jumpToPly: (next) => {
       if (!Number.isFinite(next)) return;
       ply = Math.max(0, Math.min(total, Math.trunc(next)));
