@@ -7,6 +7,7 @@ import {
   getGoLegalPoints,
   parseGoMove,
   playGoMove,
+  resumeGoPlay,
   scoreGo,
 } from '@mistboard/game';
 import type { VariantTreeAdapter } from './game-tree.js';
@@ -46,14 +47,33 @@ export function goScoringView(
   return scored.ok ? { dead: scored.score.dead, ownership: scored.score.ownership } : null;
 }
 
-export function goReviewView(state: GoState, dead: readonly number[] = []): GoReviewView {
+/** Which positions carry a count. `'every'` (studies): any position both
+ *  players passed in. A number (a finished game's review): only the position
+ *  that many moves in, the room's final one, so a scoring phase that was
+ *  resumed shows no count. `'none'`: a game that ended by resignation or on
+ *  time, whose result is the room's and was never counted. */
+export type GoCountAt = 'every' | 'none' | number;
+
+export function goReviewView(
+  state: GoState,
+  dead: readonly number[] = [],
+  countAt: GoCountAt = 'every',
+): GoReviewView {
   const last = state.moves.at(-1);
+  const counted = countAt === 'every' || (countAt !== 'none' && state.moves.length === countAt);
   return {
     state,
     lastMove: last?.type === 'place' ? last.point : null,
     legalPoints: state.phase === 'play' ? getGoLegalPoints(state) : [],
-    scoring: goScoringView(state, dead),
+    scoring: counted ? goScoringView(state, dead) : null,
   };
+}
+
+/** A move after two passes resumes play first, as the room did and as
+ *  replayGoMoves does, so a resumed game replays to its real end. */
+function playResuming(state: GoState, move: GoMove) {
+  const resumed = state.phase === 'scoring' ? resumeGoPlay(state) : null;
+  return playGoMove(resumed?.ok ? resumed.state : state, move);
 }
 
 /** A chapter's parsed start is the root; tree ply zero is that position, never
@@ -62,19 +82,20 @@ export function goReviewView(state: GoState, dead: readonly number[] = []): GoRe
 export function makeGoTreeAdapter(
   root?: GoState,
   dead: readonly number[] = [],
+  countAt: GoCountAt = 'every',
 ): VariantTreeAdapter<GoMove, GoState, GoReviewView> {
   const start = root ?? createGoState({ size: 9 });
   const size = start.size;
   return {
     mode: 'perfect-info',
     initialTruth: () => start,
-    isLegal: (truth, move) => playGoMove(truth, move).ok,
+    isLegal: (truth, move) => playResuming(truth, move).ok,
     applyMove: (truth, move) => {
-      const played = playGoMove(truth, move);
+      const played = playResuming(truth, move);
       return played.ok ? played.state : truth;
     },
     project: (truth) => [
-      { key: 'truth', label: 'Board', tier: 'primary', view: goReviewView(truth, dead) },
+      { key: 'truth', label: 'Board', tier: 'primary', view: goReviewView(truth, dead, countAt) },
     ],
     moveLabel: (move) => formatGoMove(move, size),
     moveKey: (move) => formatGoMove(move, size),

@@ -3,7 +3,7 @@ import type { GoBoardMarker } from '../go-board-markers.js';
 import { t } from '../i18n/catalog.js';
 import type { NodeShape } from './game-tree.js';
 import { createGoReviewBoard } from './go-review-board.js';
-import { type GoReviewView, makeGoTreeAdapter } from './go-tree-adapter.js';
+import { type GoCountAt, type GoReviewView, makeGoTreeAdapter } from './go-tree-adapter.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -14,6 +14,9 @@ import {
 export type GoReviewConfig = TreeReviewConfig<GoMove, GoState> & {
   /** The finished position's dead stones, as points (a chapter's `dead` tag). */
   dead?: readonly number[];
+  /** Which positions show a count (go-tree-adapter.ts); studies count every
+   *  position both players passed in. */
+  countAt?: GoCountAt;
 };
 
 /** A stored Go eval is KataGo's Black win rate, written as linear cp
@@ -30,12 +33,12 @@ function pointOf(text: string, size: GoState['size']): number | null {
   return move?.type === 'place' ? move.point : null;
 }
 
-/** Capability only. A gated owner (the study page, behind the server's admin
- *  gate for Go) may mount it; no route, catalog offer or menu link is added. */
+/** Mounted by gated owners only: the study page and the finished-game review
+ *  (go-postgame.ts), both behind the server's admin gate for Go. */
 export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeReviewHandle {
-  const { dead = [], ...treeConfig } = config;
+  const { dead = [], countAt = 'every', ...treeConfig } = config;
   const chapterRoot = config.root?.truth;
-  const adapter = makeGoTreeAdapter(chapterRoot, dead);
+  const adapter = makeGoTreeAdapter(chapterRoot, dead, countAt);
   const size = adapter.initialTruth().size;
   const presentation: TreePresentation<
     GoMove,

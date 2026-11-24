@@ -80,6 +80,25 @@ function isGoMoveRecord(move: unknown, size: number): move is GoMoveRecord {
   );
 }
 
+type GoRecordedScore = NonNullable<GoPostgameResponse['go']['score']>;
+
+/** The room's count in the room's own words (live-go.ts finishedTitle), White's
+ *  komi already added in. */
+export function goScoredLine(score: GoRecordedScore): string {
+  const color = t(score.winner === 'black' ? 'setup.black' : 'setup.white');
+  const totals = t('live.goScoreLine', {
+    black: String(score.black),
+    white: String(score.white + score.komi),
+  });
+  const komi = score.komi
+    ? t('live.goScoreKomi', { white: String(score.white), komi: String(score.komi) })
+    : null;
+  return t('result.goPointsBreakdown', {
+    line: t('result.goWinsByPoints', { color, margin: String(score.margin) }),
+    count: komi ? `${totals} ${komi}` : totals,
+  });
+}
+
 export async function mountGoPostgame(root: HTMLElement, roomId: string): Promise<void> {
   const variant = variantDisplayLabel(GO_SPEC_ID);
   const message = (title: string, body?: string): void => {
@@ -134,11 +153,16 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
     const moves: GoMove[] = go.moves.map((move) =>
       move.type === 'pass' ? { type: 'pass' } : { type: 'place', point: move.point },
     );
-    const status = reviewOutcomeLine(
-      gameOutcome(postgame.game.result, GO_SPEC_ID),
-      postgame.game.termination,
-      GO_SPEC_ID,
-    );
+    // A scored game reads as the room's count ("Black wins by 11.5 points:
+    // Black 50, White 38.5 (31 + 7.5 komi)"); any other ending reads as the
+    // recorded result, with no count.
+    const status = go.score?.winner
+      ? goScoredLine(go.score)
+      : reviewOutcomeLine(
+          gameOutcome(postgame.game.result, GO_SPEC_ID),
+          postgame.game.termination,
+          GO_SPEC_ID,
+        );
     const { metaCard, details } = buildReviewMeta({
       gameSpecId: GO_SPEC_ID,
       variantName: variant,
@@ -198,7 +222,10 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
         black: white ? profileTargetFor(white) : null,
       },
       urlPly: true,
+      // The final position shows the dead stones both players accepted, and
+      // only when the game was scored; a resignation or timeout has no count.
       dead: go.dead ?? [],
+      countAt: go.reason === 'score' && go.dead ? lastPly : 'none',
       // The server analyses with KataGo on request; the page never runs an engine.
       analysis: {
         requestLabel: signedIn
