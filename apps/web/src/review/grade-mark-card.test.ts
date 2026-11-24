@@ -93,6 +93,28 @@ describe('the grade behind a mark', () => {
     );
     expect(text(gradeCardHtml({ judgment: 'inaccuracy' }))).toBe('Inaccuracy');
   });
+
+  it('a Go move is graded in points of score lead, never in win chance', () => {
+    // White gives up 9.96 points (a mistake, not quite a blunder) while the
+    // winrate barely moves; the card shows 9.9, never a rounded 10.
+    const go = computeGameAnalysis({
+      engineId: 'katago-go-analysis@1+net+v100+threads2',
+      depth: 0,
+      plies: [
+        { ply: 0, cp: 900, mate: null, best: 'E5', scoreLead: 6 },
+        { ply: 1, cp: 920, mate: null, best: 'C3', scoreLead: 7 },
+        { ply: 2, cp: 980, mate: null, best: 'D4', scoreLead: 16.96 },
+      ],
+    });
+    const grade = analysisMarks({
+      analysis: go,
+      decisions: null,
+      quoteEvalBestMove: true,
+      formatBestMove: (best) => best,
+    }).get(2)?.grade;
+    expect(grade).toEqual({ judgment: 'mistake', scoreLoss: 9.9, best: 'C3' });
+    expect(text(gradeCardHtml(grade!))).toBe('Mistake Lost 9.9 points Better was C3');
+  });
 });
 
 // ── Triggers, through the review itself ──

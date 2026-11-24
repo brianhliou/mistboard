@@ -81,6 +81,9 @@ export type MoveAnalysis = {
   /** Win-chance points the mover gave up, on a judged move only (the drop the judgment was
    *  graded on). Feeds the grade card ("lost 12 points"). */
   winLoss?: number;
+  /** Go only: points of score lead the mover gave up, on a move judged by points
+   *  (goMoveJudgment). The grade card then speaks in points, never in win chance. */
+  pointsLost?: number;
   praise?: MovePraise;
 };
 
@@ -256,11 +259,15 @@ export function computeGameAnalysis(
     const isChance = chancePlies.has(ply);
     const isUnstable = unstablePlies.has(ply) || rulePlies.has(ply);
     const isBestPlayed = bestPlayed.has(ply);
+    const pointsLost =
+      gradeByPoints && before.scoreLead != null && after.scoreLead != null
+        ? goPointsLost(before.scoreLead, after.scoreLead, mover === 'red')
+        : null;
     const judgment =
       isChance || isUnstable || isBestPlayed
         ? null
-        : gradeByPoints && before.scoreLead != null && after.scoreLead != null
-          ? goMoveJudgment(goPointsLost(before.scoreLead, after.scoreLead, mover === 'red'))
+        : pointsLost !== null
+          ? goMoveJudgment(pointsLost)
           : moveJudgment(winBefore, winAfter);
     const accuracy = isBestPlayed ? 100 : accuracyPercent(winBefore, winAfter);
     moves.push({
@@ -268,7 +275,11 @@ export function computeGameAnalysis(
       mover,
       judgment,
       accuracy,
-      ...(judgment ? { winLoss: Math.max(0, winBefore - winAfter) } : {}),
+      ...(judgment
+        ? pointsLost !== null
+          ? { pointsLost }
+          : { winLoss: Math.max(0, winBefore - winAfter) }
+        : {}),
     });
 
     // A chance move doesn't contribute to a player's mistake counts or ACPL — we can't say the
