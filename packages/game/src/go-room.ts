@@ -23,6 +23,7 @@ import {
   type GoScore,
   type GoState,
   getGoLegalPoints,
+  goResultString,
   parseGoPoint,
   parseGoPosition,
   playGoMove,
@@ -391,4 +392,19 @@ export function goGameFromWire(game: GoWireGame): GoState | null {
     consecutivePasses: game.consecutivePasses,
     result: game.result,
   };
+}
+
+/** A finished room's ending as SGF writes RE: `B+12.5` / `W+0.5` for the
+ *  score both seats accepted (the kernel's finalized result, never a fresh
+ *  count), `W+R` for a resignation, `B+T` on time, `W+F` for an abandonment
+ *  (SGF's forfeit), `0` for a drawn count. Null for a room still playing or
+ *  aborted, which has no result to record. */
+export function goRoomSgfResult(state: GoRoomState): string | null {
+  const { status } = state;
+  if (status.type !== 'finished') return null;
+  if (status.reason === 'score') return state.go.result ? goResultString(state.go.result) : null;
+  if (status.winner === null) return '0';
+  const winner = status.winner === 'black' ? 'B' : 'W';
+  const mark = status.reason === 'resignation' ? 'R' : status.reason === 'timeout' ? 'T' : 'F';
+  return `${winner}+${mark}`;
 }

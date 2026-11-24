@@ -6,10 +6,12 @@ import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
 import { GO_RULES_PAGE_META, guardGoHttpRead } from './go-http.js';
+import { goTenant } from './go-tenant.js';
 import { handleApiRequest } from './http-api.js';
 import { close, getPool, init } from './persistence-db.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { createHttpRequestHandler } from './server-http.js';
+import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 
 // A finished Go game between an admin and the bot (#1231). The handles stand in
 // for everything a stranger must not learn: who played, and that it happened.
@@ -17,6 +19,47 @@ const SECRET = 'GO-ADMIN-HANDLE-MUST-STAY-PRIVATE';
 const REAL = 'go_11111111-1111-4111-8111-111111111111';
 const MADE_UP = 'go_00000000-0000-4000-8000-000000000000';
 const FLAG = 'MISTBOARD_GO_ENABLED';
+
+/** The stored log of REAL: Black plays tengen, White answers, White resigns. */
+function finishedLog(): readonly unknown[] {
+  const created = createTenantRuntimeRoom(goTenant, REAL, {
+    now: 1_000,
+    timeControl: { initialMs: 60_000, incrementMs: 1_000 },
+  });
+  assert.ok(created.ok);
+  const live = created.room;
+  let at = 1_100;
+  for (const seat of goTenant.colors) {
+    appendTenantRuntimeEvent(goTenant, live, {
+      type: 'seat-assigned',
+      at: at++,
+      roomId: REAL,
+      seat,
+      clientId: `${seat}-player`,
+    });
+  }
+  for (const [color, point] of [
+    ['black', 40],
+    ['white', 30],
+  ] as const) {
+    const appended = appendTenantRuntimeEvent(goTenant, live, {
+      type: 'move-played',
+      at: at++,
+      roomId: REAL,
+      color,
+      move: { type: 'place', point },
+    });
+    assert.notEqual(appended, -1);
+  }
+  appendTenantRuntimeEvent(goTenant, live, {
+    type: 'seat-resigned',
+    at: at++,
+    roomId: REAL,
+    color: 'white',
+  });
+  assert.equal(live.projection.state.status.type, 'finished');
+  return live.events;
+}
 
 function reads(id: string): string[] {
   const embed = (link: string) => `/api/oembed?url=${encodeURIComponent(link)}`;
@@ -28,6 +71,7 @@ function reads(id: string): string[] {
     `/api/games/${id}/events`,
     `/api/games/${id}/export.json`,
     `/api/games/${id}/export.pgn`,
+    `/api/games/${id}/export.sgf`,
     `/api/games/${id}/crosstable`,
     `/api/games/${id}/review`,
     `/api/games/${id}/artifacts?type=live-engine-decision`,
@@ -112,6 +156,9 @@ async function fixture(t: TestContext, role: 'admin' | 'player' | null) {
       return { rows: role ? [{ id: 'fixture', handle: 'fixture', account_role: role }] : [] };
     }
     gameReads.push(sql);
+    if (sql.includes('FROM events WHERE room_id = $1') && params[0] === REAL) {
+      return { rows: finishedLog().map((payload) => ({ payload })) };
+    }
     if (sql.includes('SELECT games.room_id') && params[0] === REAL) {
       return {
         rows: [
@@ -119,14 +166,15 @@ async function fixture(t: TestContext, role: 'admin' | 'player' | null) {
             room_id: REAL,
             variant: 'go',
             mode: 'pve',
-            result: 'white-wins',
-            termination: 'score',
-            ply_count: 40,
+            result: 'black-wins',
+            termination: 'resignation',
+            ply_count: 2,
             started_at: new Date(0),
             ended_at: new Date(1),
             white_name: SECRET,
             black_name: SECRET,
             time_control: null,
+            visibility: 'public',
           },
         ],
       };
@@ -174,16 +222,24 @@ for (const role of [null, 'player'] as const) {
   });
 }
 
-test('Go HTTP reads: an admin passes to the room reads, never to the share card or embed', async (t) => {
+test('Go HTTP reads: an admin passes to the room reads and gets the card privately, never the embed', async (t) => {
   const { context, handler } = await fixture(t, 'admin');
-  for (const path of [
-    `/og/game/${REAL}.png`,
+  const embed = await invoke(
+    handler,
     `/api/oembed?url=${encodeURIComponent(`https://mistboard.com/room/${REAL}`)}`,
-  ]) {
-    const result = await invoke(handler, path, true);
-    assert.equal(result.status, 404, path);
-    assert.equal(result.body, CLOSED, path);
-  }
+    true,
+  );
+  assert.equal(embed.status, 404);
+  assert.equal(embed.body, CLOSED);
+  // The card is drawn for the admin, as the review page is, and no shared
+  // cache may keep it for the next visitor.
+  const card = await invoke(handler, `/og/game/${REAL}.png`, true);
+  assert.equal(card.status, 200, card.body.slice(0, 120));
+  assert.equal(card.headers['content-type'], 'image/png');
+  assert.equal(card.headers['cache-control'], 'private, no-store');
+  // An admin asking for a made-up id gets the default image, not a card.
+  const unknown = await invoke(handler, `/og/game/${MADE_UP}.png`, true);
+  assert.equal(unknown.status, 302);
   for (const path of [
     `/api/games/${REAL}/events`,
     `/room/${REAL}`,

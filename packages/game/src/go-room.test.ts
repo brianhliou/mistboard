@@ -291,3 +291,29 @@ test('a logged proposal that differs from the estimate replays to the logged lis
   assert.deepEqual(replayed.scoring?.dead, [at(6, 6)]);
   assert.notDeepEqual(game.proposeGoDeadStones(replayed.id, replayed.go), [at(6, 6)]);
 });
+
+test('a finished room writes its SGF result from the stored ending (#1231)', () => {
+  const room = play(game.createGoRoomState('go_sgf_result'), [place(4, 4, 'black')]).room;
+  const ended = (
+    winner: game.GoColor | null,
+    reason: 'score' | 'timeout' | 'resignation' | 'abandonment',
+  ): Room => ({ ...room, status: { type: 'finished', winner, reason } });
+  assert.equal(game.goRoomSgfResult(room), null, 'a game still in play has no result');
+  assert.equal(game.goRoomSgfResult(ended('white', 'resignation')), 'W+R');
+  assert.equal(game.goRoomSgfResult(ended('black', 'timeout')), 'B+T');
+  assert.equal(game.goRoomSgfResult(ended('white', 'abandonment')), 'W+F');
+  assert.equal(game.goRoomSgfResult(ended(null, 'timeout')), '0');
+  // A scored ending reads the kernel's finalized result, never a recount: the
+  // stored margin wins even over the board in front of it.
+  const scored = game.scoreGo(room.go, []);
+  assert.ok(scored.ok);
+  const stored: game.GoScore = {
+    ...scored.score,
+    winner: 'black',
+    margin: 12.5,
+  };
+  assert.equal(
+    game.goRoomSgfResult({ ...ended('black', 'score'), go: { ...room.go, result: stored } }),
+    'B+12.5',
+  );
+});

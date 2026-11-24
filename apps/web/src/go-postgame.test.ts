@@ -150,6 +150,20 @@ describe('Go postgame review', () => {
     expect(root.querySelector('[data-go-territory]')).toBeNull();
   });
 
+  it('Share & export offers the SGF, the JSON and the board image, and no embed', async () => {
+    const { root } = await mount(fixture('resignation'), true);
+    const downloads = [...root.querySelectorAll<HTMLAnchorElement>('.review-share__download')];
+    expect(downloads.map((link) => link.getAttribute('href'))).toEqual([
+      `/api/games/${ROOM}/export.sgf`,
+      `/api/games/${ROOM}/export.json`,
+      expect.stringMatching(new RegExp(`^/og/game/${ROOM}\\.png\\?v=\\d+$`)),
+    ]);
+    expect(downloads[0]?.getAttribute('download')).toBe(`mistboard-${ROOM}.sgf`);
+    // The embed would serve the game outside the admin gate while Go is hidden.
+    const fields = [...root.querySelectorAll<HTMLTextAreaElement>('textarea')];
+    expect(fields.some((field) => field.value.includes('<iframe'))).toBe(false);
+  });
+
   it('a payload whose moves and snapshots disagree is refused', async () => {
     const broken = fixture('score');
     broken.history.truth.pop();

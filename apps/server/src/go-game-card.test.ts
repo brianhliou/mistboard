@@ -1,0 +1,252 @@
+import assert from 'node:assert/strict';
+import type { ServerResponse } from 'node:http';
+import { after, before, test } from 'node:test';
+import * as game from '@mistboard/game';
+import { SGF_CONTENT_TYPE } from './game-export-shared.js';
+import { resolveGameExport } from './game-export-tenant.js';
+import './go-registration.js';
+import {
+  renderTenantGameCard,
+  serveTenantGameOgImage,
+  type TenantGameCardStore,
+  tenantGameCard,
+} from './og-game-tenant.js';
+import type { GameRecord } from './persistence.js';
+import { variantTenantForRoomId } from './variant-tenant/registry.js';
+
+// The share card and SGF export of a finished Go game (#1231). Both read the
+// stored log; the card is drawn only for a caller the Go gate admitted.
+const FLAG = 'MISTBOARD_GO_ENABLED';
+const original = process.env[FLAG];
+before(() => {
+  process.env[FLAG] = 'true';
+});
+after(() => {
+  if (original === undefined) delete process.env[FLAG];
+  else process.env[FLAG] = original;
+});
+
+type Step = [game.GoRoomMove, game.GoColor];
+const at = (x: number, y: number) => y * 9 + x;
+const place = (x: number, y: number, seat: game.GoColor): Step => [
+  { type: 'place', point: at(x, y) },
+  seat,
+];
+
+/** A stored log: the room's opening events, then each canonical move as the
+ *  runtime logs it. Returns the log and the room state the moves reach. */
+function storedLog(roomId: string, steps: readonly Step[], ending?: 'white-resigns') {
+  const events: Record<string, unknown>[] = [
+    { type: 'room-created', at: 1, roomId, gameSpecId: game.GO_SPEC_ID },
+    { type: 'seat-assigned', at: 2, roomId, seat: 'black', clientId: 'alice' },
+    { type: 'seat-assigned', at: 3, roomId, seat: 'white', clientId: 'bob' },
+  ];
+  let state = game.createGoRoomState(roomId);
+  for (const [move, seat] of steps) {
+    const canonical = game.canonicalGoRoomMove(state, move, seat);
+    assert.ok(canonical, `refused ${JSON.stringify(move)} for ${seat}`);
+    state = game.applyGoRoomMove(state, canonical);
+    events.push({
+      type: 'move-played',
+      at: events.length + 1,
+      roomId,
+      color: seat,
+      move: canonical,
+    });
+  }
+  if (ending === 'white-resigns')
+    events.push({ type: 'seat-resigned', at: events.length + 1, roomId, color: 'white' });
+  return events as unknown as readonly { type: string; roomId: string }[];
+}
+
+const SCORED_STEPS: readonly Step[] = [
+  place(2, 2, 'black'),
+  place(6, 6, 'white'),
+  place(2, 6, 'black'),
+  place(6, 2, 'white'),
+  place(4, 4, 'black'),
+  [{ type: 'pass' }, 'white'],
+  [{ type: 'pass' }, 'black'],
+  [{ type: 'accept' }, 'black'],
+  [{ type: 'accept' }, 'white'],
+];
+
+function record(roomId: string, overrides: Partial<GameRecord> = {}): GameRecord {
+  return {
+    roomId,
+    variant: game.GO_SPEC_ID,
+    mode: 'pvp',
+    result: 'white-wins',
+    termination: 'score',
+    plyCount: 0,
+    startedAt: new Date('2026-11-24T10:00:00Z'),
+    endedAt: new Date('2026-11-24T10:20:00Z'),
+    whiteName: null,
+    blackName: null,
+    corpusId: null,
+    rated: false,
+    visibility: 'public',
+    participants: (['black', 'white'] as const).map((color) => ({
+      color,
+      displayName: color === 'black' ? 'alice' : 'bob',
+      subjectType: 'user',
+      subjectId: color === 'black' ? 'alice' : 'bob',
+      visibility: 'public',
+    })),
+    ...overrides,
+  };
+}
+
+function storeFor(
+  roomId: string,
+  events: readonly { type: string; roomId: string }[],
+  overrides: Partial<GameRecord> = {},
+): TenantGameCardStore {
+  const summary = record(roomId, overrides);
+  return {
+    summary: async () => summary,
+    events: async () => events,
+    analysis: async () => assert.fail('Go has no stored analysis'),
+  };
+}
+
+function exportOf(roomId: string, events: readonly unknown[], overrides: Partial<GameRecord> = {}) {
+  return resolveGameExport({
+    roomId,
+    format: 'sgf',
+    summary: {
+      ...record(roomId, overrides),
+      jobId: null,
+      gameIndex: null,
+      whiteEngineId: null,
+      blackEngineId: null,
+      timeControl: null,
+      initialMs: 600_000,
+      incrementMs: 5_000,
+    },
+    events,
+  });
+}
+
+function finalRoom(events: readonly unknown[], roomId: string) {
+  const position = variantTenantForRoomId(roomId)?.card;
+  assert.ok(position && position.layout === 'go');
+  const final = position.finalPosition(events, roomId);
+  assert.ok(final, 'a finished Go log has a final position');
+  return final;
+}
+
+test('a scored game exports SGF with the stored result and only the stones and passes', () => {
+  const roomId = 'go_22222222-2222-4222-8222-222222222222';
+  const events = storedLog(roomId, SCORED_STEPS);
+  const resolved = exportOf(roomId, events);
+  assert.equal(resolved.status, 200);
+  if (resolved.status !== 200) return;
+  assert.equal(resolved.contentType, SGF_CONTENT_TYPE);
+  const sgf = resolved.body;
+  assert.match(sgf, /^\(;GM\[1\]FF\[4\]CA\[UTF-8\]SZ\[9\]KM\[7\.5\]RU\[Chinese\]/);
+  assert.match(sgf, /PB\[alice\]PW\[bob\]/);
+  // Five stones and two passes; the two accepts are scoring actions, not plies.
+  assert.equal((sgf.match(/;[BW]\[/g) ?? []).length, 7);
+  assert.ok(sgf.endsWith(';B[ee];W[];B[])'), sgf);
+
+  const parsed = game.parseGoSgf(sgf);
+  assert.ok(parsed.ok);
+  // The RE is the kernel's finalized score, the one both seats accepted.
+  let state = game.createGoRoomState(roomId);
+  for (const [move, seat] of SCORED_STEPS) {
+    const canonical = game.canonicalGoRoomMove(state, move, seat);
+    assert.ok(canonical);
+    state = game.applyGoRoomMove(state, canonical);
+  }
+  assert.equal(state.status.type, 'finished');
+  assert.ok(state.go.result);
+  assert.equal(parsed.declaredResult, game.goResultString(state.go.result));
+  assert.deepEqual(parsed.state.board, state.go.board);
+  assert.deepEqual(parsed.state.moves, state.go.moves);
+});
+
+test('a resignation exports the winner with R from the stored ending', () => {
+  const roomId = 'go_33333333-3333-4333-8333-333333333333';
+  const steps = [place(4, 4, 'black'), place(3, 3, 'white')];
+  const resigned = exportOf(roomId, storedLog(roomId, steps, 'white-resigns'), {
+    result: 'black-wins',
+    termination: 'resignation',
+  });
+  assert.equal(resigned.status, 200);
+  if (resigned.status !== 200) return;
+  // White resigned, so Black won: SGF writes the winner.
+  assert.match(resigned.body, /RE\[B\+R\]/);
+  assert.ok(resigned.body.endsWith(';B[ee];W[df])'), resigned.body);
+});
+
+test('an unfinished game has no SGF and no card', async () => {
+  const roomId = 'go_44444444-4444-4444-8444-444444444444';
+  const events = storedLog(roomId, [place(4, 4, 'black')]);
+  assert.equal(exportOf(roomId, events).status, 403);
+  assert.equal(await tenantGameCard(roomId, storeFor(roomId, events), { admitted: true }), null);
+});
+
+test('the card draws every stone of the final position and rings the last one', async () => {
+  const roomId = 'go_55555555-5555-4555-8555-555555555555';
+  const events = storedLog(roomId, SCORED_STEPS);
+  const store = storeFor(roomId, events);
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry, 'an admitted caller gets the finished Go card');
+  assert.equal(entry.card.layout, 'go');
+  const svg = await renderTenantGameCard(entry, store);
+  const final = finalRoom(events, roomId);
+  const stones = final.board.filter((cell) => cell !== null).length;
+  assert.equal(stones, 5);
+  assert.equal((svg.match(/class="go-stone /g) ?? []).length, stones);
+  assert.equal((svg.match(/class="go-stone go-stone--black"/g) ?? []).length, 3);
+  assert.equal((svg.match(/class="go-stone go-stone--white"/g) ?? []).length, 2);
+  // The last stone placed was Black's tengen; the passes after it ring nothing.
+  assert.equal(final.lastMove, at(4, 4));
+  assert.equal((svg.match(/class="go-last"/g) ?? []).length, 1);
+  assert.match(svg, />alice<\/text>/);
+  assert.match(svg, />bob<\/text>/);
+  assert.ok(final.result);
+  assert.ok(svg.includes(final.result), `caption carries ${final.result}`);
+});
+
+test('the card is refused without admission, the way the hidden game page is', async () => {
+  const roomId = 'go_66666666-6666-4666-8666-666666666666';
+  const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
+  assert.equal(await tenantGameCard(roomId, store), null);
+  assert.equal(await tenantGameCard(roomId, store, { admitted: false }), null);
+});
+
+function probe() {
+  const seen = { status: 0, headers: {} as Record<string, string>, bytes: 0 };
+  const response = {
+    writeHead(status: number, headers: Record<string, string> = {}) {
+      seen.status = status;
+      seen.headers = headers;
+    },
+    setHeader() {},
+    end(body?: Buffer) {
+      seen.bytes = body?.length ?? 0;
+    },
+  } as unknown as ServerResponse;
+  return { seen, response };
+}
+
+test('with the flag on, the served card stays private and a warmed one is no guest hit', async () => {
+  // The flag is on wherever admins play Go, so it cannot be what makes a card
+  // public: while Go is hidden, a CDN must never hold the PNG.
+  assert.equal(game.gameSpecForId(game.GO_SPEC_ID).publicSurface, 'hidden');
+  const roomId = 'go_88888888-8888-4888-8888-888888888888';
+  const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
+  const admin = probe();
+  await serveTenantGameOgImage(roomId, admin.response, store, undefined, { admitted: true });
+  assert.equal(admin.seen.status, 200);
+  assert.equal(admin.seen.headers['content-type'], 'image/png');
+  assert.equal(admin.seen.headers['cache-control'], 'private, no-store');
+  assert.ok(admin.seen.bytes > 0);
+  // The PNG is now in the in-memory cache; a caller the gate did not admit
+  // still gets the default card, never the cached one.
+  const guest = probe();
+  await serveTenantGameOgImage(roomId, guest.response, store);
+  assert.equal(guest.seen.status, 302);
+});

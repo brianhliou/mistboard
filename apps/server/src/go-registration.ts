@@ -1,12 +1,24 @@
 /**
  * Go 9x9 rooms against the bot (#1231). An admin playtest (go-access.ts):
  * casual, bot only. A finished game reviews at /go/game/:id, admin only
- * like the room (routes/go-games.ts). No lobby, no correspondence, no export,
- * no share card and no TV channel; each is its own later decision.
+ * like the room (routes/go-games.ts), and exports as SGF and JSON with a share
+ * card at /og/game/:id.png, both behind the same gate (go-http.ts). No lobby,
+ * no correspondence and no TV channel; each is its own later decision.
  */
-import { GO_SPEC_ID, type GoColor, type RoomTimeControl } from '@mistboard/game';
+import {
+  formatGoPoint,
+  GO_ROOM_SIZE,
+  GO_SPEC_ID,
+  type GoColor,
+  type GoRoomMove,
+  type GoRoomState,
+  goRoomSgfResult,
+  goToSgf,
+  type RoomTimeControl,
+} from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
 import { goEnabled } from './feature-flags.js';
+import { tenantExportBinding } from './game-export-tenant.js';
 import { goAdmits } from './go-access.js';
 import {
   type GoEvent,
@@ -31,7 +43,12 @@ import {
   createTenantRoomsRoute,
   type TenantRoomCreateBaseContext,
 } from './variant-tenant/rooms-route.js';
-import { countActiveTenantGames, tenantReplayCheck } from './variant-tenant/runtime.js';
+import {
+  countActiveTenantGames,
+  isTenantEventLog,
+  replayTenantEvents,
+  tenantReplayCheck,
+} from './variant-tenant/runtime.js';
 import {
   clearTenantRuntimeTimers,
   createTenantWsRuntime,
@@ -39,6 +56,43 @@ import {
 } from './variant-tenant/ws.js';
 
 export const goRooms = new Map<string, GoRuntimeRoom>();
+
+/** Stones and passes are the game's plies; marking dead stones, accepting the
+ *  count and resuming play are scoring actions that SGF does not record. */
+function isGoPly(move: GoRoomMove): boolean {
+  return move.type === 'place' || move.type === 'pass';
+}
+
+/** The SGF record of a finished room, its RE from the stored ending. */
+export function goRoomSgf(
+  state: GoRoomState,
+  players: Readonly<Record<string, string | null>>,
+): string {
+  return goToSgf(state.go, {
+    players: { black: players.black ?? null, white: players.white ?? null },
+    result: goRoomSgfResult(state),
+  });
+}
+
+/** The card's result line, read from the same stored ending as the SGF. */
+export function goCardResultLine(state: GoRoomState): string | null {
+  const result = goRoomSgfResult(state);
+  if (result === null) return null;
+  if (result === '0') return 'Drawn on points';
+  const winner = result.startsWith('B') ? 'Black' : 'White';
+  const how = result.slice(2);
+  if (how === 'R') return `${winner} won by resignation`;
+  if (how === 'T') return `${winner} won on time`;
+  if (how === 'F') return `${winner} won by abandonment`;
+  return `${winner} won by ${how} ${how === '1' ? 'point' : 'points'}`;
+}
+
+const goExport = tenantExportBinding(goTenant, {
+  gameRouteBase: '/go/game',
+  uci: (move) => (move.type === 'place' ? formatGoPoint(move.point, GO_ROOM_SIZE) : 'pass'),
+  isPly: isGoPly,
+  writeSgf: (state) => (players) => goRoomSgf(state, players),
+});
 export const goWs = createTenantWsRuntime(goTenant, {
   scheduleEngineMove: (ctx, room) => scheduleGoBotMove(ctx, room),
 });
@@ -119,10 +173,30 @@ registerVariantTenant({
   kind: goTenant.kind,
   gameSpecId: goTenant.gameSpecId,
   roomIdPrefix: goTenant.roomIdPrefix,
-  // Admin only, like the room: go-http.ts answers everyone else 404 first.
+  // Admin only, like the room: go-http.ts answers everyone else 404 first,
+  // for the review page, the export and the card alike.
   reviewRouteBase: '/go/game',
-  // No share card while Go has no public surface; a card is refused anyway.
-  card: null,
+  export: goExport,
+  card: {
+    layout: 'go',
+    variant: 'go',
+    label: 'Go',
+    finalPosition(events, roomId) {
+      if (!isTenantEventLog(goTenant, events, roomId)) return null;
+      const { state } = replayTenantEvents(goTenant, events);
+      if (state.status.type !== 'finished') return null;
+      const { go } = state;
+      let lastMove: number | null = null;
+      for (let index = go.moves.length - 1; index >= 0; index -= 1) {
+        const move = go.moves[index]!;
+        if (move.type === 'place') {
+          lastMove = move.point;
+          break;
+        }
+      }
+      return { size: go.size, board: go.board, lastMove, result: goCardResultLine(state) };
+    },
+  },
   isEngineClientId: isGoEngineClientId,
   engineDisplayName: (clientId) =>
     isGoEngineClientId(clientId) ? (goTenant.engine?.displayName(clientId) ?? null) : null,

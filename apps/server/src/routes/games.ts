@@ -563,7 +563,7 @@ export async function tryHandle(
     return true;
   }
 
-  const exportMatch = pathname.match(/^\/api\/games\/([^/]+)\/export\.(pgn|json)$/);
+  const exportMatch = pathname.match(/^\/api\/games\/([^/]+)\/export\.(pgn|json|sgf)$/);
   if (exportMatch) {
     if (!requireMethod(request, response, 'GET')) return true;
     const roomId = decodeURIComponent(exportMatch[1]!);

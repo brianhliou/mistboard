@@ -266,9 +266,10 @@ test('Go review analysis: without KataGo a request is refused and nothing runs',
   assert.equal(result.status, 503);
 });
 
-test('Go review: the tenant links a finished game to /go/game and has no share card', () => {
+test('Go review: the tenant links a finished game to /go/game, with its export and card', () => {
   const registration = variantTenantForSpecId(GO_SPEC_ID);
   assert.equal(registration?.reviewRouteBase, '/go/game');
   assert.equal(registration?.finishedGameOpensRoom, undefined);
-  assert.equal(registration?.card, null);
+  assert.equal(registration?.export?.gameRouteBase, '/go/game');
+  assert.equal(registration?.card?.layout, 'go');
 });

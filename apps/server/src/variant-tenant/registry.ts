@@ -187,9 +187,13 @@ export type TenantExportGame = {
   // two color-named player tags, Result, Variant, ...) and the result token;
   // returns the complete PGN text.
   writePgn?: (tags: Readonly<Record<string, string>>, result: TenantExportPgnResult) => string;
+  // Go only: the SGF record. Receives the seats' display names keyed by the
+  // tenant's color words (null where the export shows no name) and returns the
+  // complete SGF, its result read from the tenant's own stored ending.
+  writeSgf?: (players: Readonly<Record<string, string | null>>) => string;
 };
 
-// Export capability for `GET /api/games/:roomId/export.{pgn,json}`. Bound by
+// Export capability for `GET /api/games/:roomId/export.{pgn,json,sgf}`. Bound by
 // the registration because only the tenant can validate its event log, replay
 // it, and read its moves; the route and the builders never learn a variant's
 // Color/Move. `finishedGame` returns null unless the log is this tenant's AND
@@ -248,10 +252,31 @@ export type VariantTenantGomokuCard = {
   finalPosition(events: readonly unknown[], roomId: string): GomokuCardPosition | null;
 };
 
+/** A finished Go board for the share card: the kernel's points (row 0 is the
+ *  bottom line, as `formatGoPoint` counts) and the last stone placed, which the
+ *  card rings as the live board does. Null when the game ended on passes with
+ *  no stone, or no stone was ever placed. */
+export type GoCardPosition = {
+  size: number;
+  board: readonly ('black' | 'white' | null)[];
+  lastMove: number | null;
+  /** The ending in words, from the stored result ("Black won by 6.5 points",
+   *  "White won by resignation"); null when the room recorded none. */
+  result: string | null;
+};
+
+export type VariantTenantGoCard = {
+  layout: 'go';
+  variant: 'go';
+  label: string;
+  finalPosition(events: readonly unknown[], roomId: string): GoCardPosition | null;
+};
+
 export type VariantTenantCard =
   | VariantTenantBoardCard
   | VariantTenantMatchCard
-  | VariantTenantGomokuCard;
+  | VariantTenantGomokuCard
+  | VariantTenantGoCard;
 
 export type VariantTenantRegistration = {
   kind: string;

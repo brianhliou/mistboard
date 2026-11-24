@@ -41,6 +41,13 @@ export const TENANT_GAME_OG_IMAGE_VERSION = GAME_IMAGE_VERSION;
  *  position is the honest card. */
 export const CARD_PLY_MIN_SWING = 10;
 
+/** How a card request reached here. `admitted`: the caller already passed the
+ *  variant's own read gate (go-http.ts: an admin account while Go is admin
+ *  only), so a hidden playtest's card is drawn for it and sent uncached by any
+ *  shared cache. Every other caller gets a hidden spec's card only once its
+ *  runtime flag is on (cardEnabled). */
+export type CardAccess = { admitted?: boolean };
+
 const CACHE_ENTRIES = 500;
 const cache = createPngCache(CACHE_ENTRIES);
 
@@ -72,8 +79,12 @@ async function storedGameReplays(
   registration: VariantTenantRegistration,
   roomId: string,
   store: TenantGameCardStore,
+  admitted = false,
 ): Promise<boolean> {
   return isReplayableGame(roomId, {
+    // An admitted caller's card of a hidden playtest (Go) is the one gated card
+    // the discovery filter must not drop before checking its replay.
+    ...(admitted ? { includeFFQ: true } : {}),
     registrationForRoomId: () => registration,
     loadRoomsEvents: async () => {
       const events = await store.events(roomId);
@@ -105,16 +116,17 @@ export type TenantGameCard = {
 export async function tenantGameCard(
   roomId: string,
   store: TenantGameCardStore = liveStore,
+  access: CardAccess = {},
 ): Promise<TenantGameCard | null> {
   const registration = variantTenantForRoomId(roomId);
   const card = registration?.card;
   // The card's page: the export's game route, else a review page with no export
   // (gomoku while hidden), else the finished room.
   const gameRouteBase = registration?.export?.gameRouteBase ?? registration?.reviewRouteBase;
-  if (!registration || !card || !cardEnabled(registration)) return null;
+  if (!registration || !card || !(access.admitted || cardEnabled(registration))) return null;
   if (!gameRouteBase && !registration.finishedGameOpensRoom) return null;
   const label =
-    card.layout === 'match' || card.layout === 'gomoku'
+    card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'go'
       ? card.label
       : isPositionOgVariant(card.variant)
         ? positionOgVariantLabel(card.variant)
@@ -125,14 +137,14 @@ export async function tenantGameCard(
     return null;
   // A game whose stored log no longer replays has no card and no page meta
   // (replay-guard.ts): the page keeps its generic meta, the image its default.
-  if (!(await storedGameReplays(registration, roomId, store))) return null;
+  if (!(await storedGameReplays(registration, roomId, store, access.admitted))) return null;
   let scores: Record<string, number> | null = null;
   if (card.layout === 'match') {
     const events = await store.events(roomId);
     scores = events ? card.finalScores(events, roomId) : null;
     if (!scores) return null;
   }
-  if (card.layout === 'gomoku') {
+  if (card.layout === 'gomoku' || card.layout === 'go') {
     const events = await store.events(roomId);
     if (!events || !card.finalPosition(events, roomId)) return null;
   }
@@ -237,7 +249,8 @@ async function chosenPly(
   plyCount: number,
   store: TenantGameCardStore,
 ): Promise<number> {
-  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku') return plyCount;
+  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku' || entry.card.layout === 'go')
+    return plyCount;
   const { analysis } = entry.card;
   if (!analysis) return plyCount;
   try {
@@ -413,20 +426,31 @@ export async function serveTenantGameOgImage(
   response: ServerResponse,
   store: TenantGameCardStore = liveStore,
   staticDir?: string,
+  access: CardAccess = {},
 ): Promise<void> {
   const registration = variantTenantForRoomId(roomId);
-  // Check BEFORE the PNG cache: a warmed card must disappear with the flag.
-  if (!registration || !cardEnabled(registration)) {
+  // A hidden variant is enabled wherever its admins play it, so hidden, not
+  // the flag, decides whether a card is public.
+  const publicCard =
+    !!registration &&
+    cardEnabled(registration) &&
+    maybeGameSpecForId(registration.gameSpecId)?.publicSurface !== 'hidden';
+  // Check BEFORE the PNG cache: a warmed card must disappear with the flag,
+  // and one an admitted caller warmed is never a guest's cache hit.
+  if (!registration || !(access.admitted || publicCard)) {
     redirectToDefault(response);
     return;
   }
+  // A card drawn for an admitted caller of a hidden variant must not reach a
+  // CDN or browser cache a guest is later served from.
+  const caching = publicCard ? undefined : 'private, no-store';
   const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}`;
   const cached = cache.get(key);
   if (cached) {
-    writePng(response, cached, 'HIT');
+    writePng(response, cached, 'HIT', caching);
     return;
   }
-  const entry = await tenantGameCard(roomId, store);
+  const entry = await tenantGameCard(roomId, store, access);
   if (!entry) {
     redirectToDefault(response);
     return;
@@ -435,7 +459,7 @@ export async function serveTenantGameOgImage(
   const svg = await renderTenantGameCard(entry, store, art);
   const png = await svgToPng(svg);
   cache.set(key, png);
-  writePng(response, png, 'MISS');
+  writePng(response, png, 'MISS', caching);
 }
 
 /** The card SVG: the chosen position at full height, the pairing and the
@@ -450,9 +474,8 @@ export async function renderTenantGameCard(
 ): Promise<string> {
   if (entry.card.layout === 'match') return matchCard(entry);
   const events = await store.events(entry.game.roomId);
-  if (entry.card.layout === 'gomoku') {
-    const position = events ? entry.card.finalPosition(events, entry.game.roomId) : null;
-    if (!position) return pairingOnlyCard(entry);
+  if (entry.card.layout === 'gomoku' || entry.card.layout === 'go') {
+    const { card } = entry;
     const player = (color: 'black' | 'white') => {
       const index = entry.game.participants.findIndex((participant) => participant.color === color);
       return {
@@ -461,9 +484,17 @@ export async function renderTenantGameCard(
         score: seatScore(entry.game.result, color),
       };
     };
-    return renderBoardCard({ kind: 'gomoku', position }, art, {
-      players: { top: player('black'), bottom: player('white'), variant: entry.label },
-    });
+    const players = { top: player('black'), bottom: player('white'), variant: entry.label };
+    if (card.layout === 'go') {
+      const position = events ? card.finalPosition(events, entry.game.roomId) : null;
+      if (!position) return pairingOnlyCard(entry);
+      return renderBoardCard({ kind: 'go', position }, art, {
+        players: { ...players, ...(position.result ? { result: position.result } : {}) },
+      });
+    }
+    const position = events ? card.finalPosition(events, entry.game.roomId) : null;
+    if (!position) return pairingOnlyCard(entry);
+    return renderBoardCard({ kind: 'gomoku', position }, art, { players });
   }
   const plyCount = entry.game.plyCount;
   if (events) {

@@ -1,4 +1,5 @@
 import {
+  exportFormatsForVariant,
   GO_SPEC_ID,
   type GoColor,
   type GoMove,
@@ -16,12 +17,14 @@ import {
   type GameAnalysis,
   requestGameAnalysis,
 } from './review/game-analysis.js';
+import { gameExportLinks, gameImageLink } from './review/game-export-links.js';
 import {
   buildReviewMeta,
   type ReviewMetaPlayer,
   reviewOutcomeLine,
 } from './review/game-review-meta.js';
 import { mountGoReview } from './review/go-review.js';
+import { downloadRow } from './review/underboard-tabs.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 import { readTenantWebClock, type TenantWebClock } from './variant-tenant/clock-projection.js';
@@ -226,6 +229,15 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
       // only when the game was scored; a resignation or timeout has no count.
       dead: go.dead ?? [],
       countAt: go.reason === 'score' && go.dead ? lastPly : 'none',
+      // SGF, JSON and the board card, each behind the same admin gate as this
+      // page (go-http.ts). No embed row: embeds are for strangers, and Go's
+      // stay closed while the variant is hidden.
+      shareExtra: [
+        downloadRow([
+          ...gameExportLinks(roomId, exportFormatsForVariant(GO_SPEC_ID)),
+          gameImageLink(roomId),
+        ]),
+      ],
       // The server analyses with KataGo on request; the page never runs an engine.
       analysis: {
         requestLabel: signedIn

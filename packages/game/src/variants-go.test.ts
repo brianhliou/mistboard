@@ -514,6 +514,42 @@ test('Go SGF exports moves, passes and the result, and imports the main line', (
   assert.throws(() => game.goToSgf(setup(9, ['E5'], [])));
 });
 
+test('Go SGF points count from the top-left; kernel points from the bottom-left (#1231)', () => {
+  // The four corners and tengen, each through both directions.
+  for (const [name, point, letters] of [
+    ['A9', 72, 'aa'],
+    ['J9', 80, 'ia'],
+    ['A1', 0, 'ai'],
+    ['J1', 8, 'ii'],
+    ['E5', 40, 'ee'],
+  ] as const) {
+    assert.equal(pt(name), point, name);
+    assert.equal(game.goSgfPoint(point, 9), letters, name);
+    assert.equal(game.parseGoSgfPoint(letters, 9), point, name);
+  }
+  assert.throws(() => game.goSgfPoint(81, 9));
+  assert.throws(() => game.goSgfPoint(-1, 9));
+});
+
+test('Go SGF carries players, a pass as an empty move, and the result it is given (#1231)', () => {
+  const state = play(game.createGoState({ size: 9 }), 'A9', 'pass', 'J1');
+  const sgf = game.goToSgf(state, {
+    players: { black: 'Ann ]x', white: 'Bot\\2' },
+    result: 'W+R',
+  });
+  assert.equal(
+    sgf,
+    '(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7.5]RU[Chinese]PB[Ann \\]x]PW[Bot\\\\2]RE[W+R];B[aa];W[];B[ii])',
+  );
+  const parsed = game.parseGoSgf(sgf);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.declaredResult, 'W+R');
+  assert.deepEqual(parsed.state.moves, state.moves);
+  // A null result writes no RE; an unfinished game with no option has none either.
+  assert.ok(!game.goToSgf(state, { result: null }).includes('RE['));
+  assert.ok(!game.goToSgf(state).includes('RE['));
+});
+
 // ---- Differential test against a naive reference ----
 //
 // The reference shares no code with the kernel: its own top-left coordinates,

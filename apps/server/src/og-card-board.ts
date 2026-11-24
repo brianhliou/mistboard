@@ -39,12 +39,16 @@ import { resolve } from 'node:path';
 import {
   BROWN_PALETTE,
   boardCornerRadius,
+  goBoardGeometry,
+  intersectionStarPoints,
   PIECE_SVGS,
   renderBoardComposition,
   XIANGQI_GLYPH_PATHS,
 } from '@mistboard/board-render';
 import {
+  formatGoPoint,
   GOMOKU_BOARD_SIZE,
+  type GoBoardSize,
   JUNGLE_DENS,
   JUNGLE_HEIGHT,
   JUNGLE_WIDTH,
@@ -56,9 +60,12 @@ import {
 import type { PositionOgBoard } from './og-position.js';
 import { escapeXml, OG_FONT, OG_HEIGHT, OG_WIDTH } from './og-primitives.js';
 import { halvePng, OG_CARD_ZOOM, pngSize } from './og-raster.js';
-import type { GomokuCardPosition } from './variant-tenant/registry.js';
+import type { GoCardPosition, GomokuCardPosition } from './variant-tenant/registry.js';
 
-type CardBoard = PositionOgBoard | { kind: 'gomoku'; position: GomokuCardPosition };
+type CardBoard =
+  | PositionOgBoard
+  | { kind: 'gomoku'; position: GomokuCardPosition }
+  | { kind: 'go'; position: GoCardPosition };
 
 // ── Card frame ────────────────────────────────────────────────────────────────
 
@@ -306,6 +313,7 @@ function boardAspect(board: CardBoard): number {
       return JUNGLE_WIDTH / JUNGLE_HEIGHT;
     case 'chess':
     case 'gomoku':
+    case 'go':
       return 1;
     default: {
       const unreachable: never = board;
@@ -761,6 +769,63 @@ function renderGomokuBoard(position: GomokuCardPosition, size: number): string {
   return parts.join('');
 }
 
+// The live Go board's colours (board-render go-board.ts GO_BOARD_CSS), written
+// as attributes: the card rasteriser does not resolve CSS custom properties.
+const GO_CARD = {
+  wood: '#f5dca8',
+  ink: '#5a3a14',
+  black: '#1f1f1f',
+  blackEdge: '#050505',
+  white: '#faf7ee',
+  whiteEdge: '#7d735f',
+  last: '#d65330',
+} as const;
+
+/** Mirrors renderGoBoardSvg's geometry and marks for a finished position:
+ * lattice, heavier outer line, star points, coordinates (A to J without I,
+ * 1 at the bottom), stones, and the last stone ringed inside its disc. */
+function renderGoCardBoard(position: GoCardPosition, size: number): string {
+  const boardSize = position.size as GoBoardSize;
+  const geo = goBoardGeometry(boardSize, true);
+  const { edge, pad } = geo;
+  const far = edge - pad;
+  const stoneR = 15;
+  const font = boardSize === 19 ? 15 : boardSize === 13 ? 13.5 : 9.5;
+  const mid = (pad - stoneR) / 2;
+  const parts = [
+    `<svg width="${size}" height="${size}" viewBox="0 0 ${edge} ${edge}"><rect width="${edge}" height="${edge}" fill="${GO_CARD.wood}"/>`,
+  ];
+  for (let i = 0; i < boardSize; i += 1) {
+    const x = geo.x(i);
+    const y = geo.y(i);
+    parts.push(
+      `<path d="M${pad} ${y}H${far}M${x} ${pad}V${far}" fill="none" stroke="${GO_CARD.ink}" stroke-width="1"/>`,
+      `<text x="${x}" y="${edge - mid + font * 0.35}" fill="${GO_CARD.ink}" font-family="${OG_FONT}" font-size="${font}" font-weight="500" text-anchor="middle">${formatGoPoint(i, boardSize).slice(0, 1)}</text>`,
+      `<text x="${mid}" y="${y + font * 0.35}" fill="${GO_CARD.ink}" font-family="${OG_FONT}" font-size="${font}" font-weight="500" text-anchor="middle">${i + 1}</text>`,
+    );
+  }
+  parts.push(
+    `<rect x="${pad}" y="${pad}" width="${far - pad}" height="${far - pad}" fill="none" stroke="${GO_CARD.ink}" stroke-width="1.6"/>`,
+  );
+  for (const { col, row } of intersectionStarPoints(boardSize))
+    parts.push(`<circle cx="${geo.x(col)}" cy="${geo.y(row)}" r="3.4" fill="${GO_CARD.ink}"/>`);
+  for (const [point, color] of position.board.entries()) {
+    if (!color) continue;
+    const x = geo.x(point % boardSize);
+    const y = geo.y(Math.floor(point / boardSize));
+    parts.push(
+      `<circle data-go-stone="${point}" class="go-stone go-stone--${color}" cx="${x}" cy="${y}" r="${stoneR}" fill="${color === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${color === 'black' ? GO_CARD.blackEdge : GO_CARD.whiteEdge}" stroke-width="1.2"/>`,
+    );
+  }
+  const last = position.lastMove;
+  if (last !== null && position.board[last])
+    parts.push(
+      `<circle class="go-last" data-go-last="${last}" cx="${geo.x(last % boardSize)}" cy="${geo.y(Math.floor(last / boardSize))}" r="7.2" fill="none" stroke="${GO_CARD.last}" stroke-width="2.6"/>`,
+    );
+  parts.push('</svg>');
+  return parts.join('');
+}
+
 export type CardPlayer = {
   name: string;
   /** The seat's ink: red/black on the xiangqi family and jungle, white/black
@@ -788,6 +853,9 @@ export type CardCaption = {
     top: CardPlayer;
     bottom: CardPlayer;
     variant: string;
+    /** A muted line under the variant: how the game ended, where the seat
+     *  scores alone do not say it (Go's margin, "Black won by 6.5 points"). */
+    result?: string;
   };
 };
 
@@ -888,6 +956,7 @@ const SCORE_SIZE = 40;
 const TOKEN_SIZE = 56;
 const VARIANT_SIZE = 38;
 const VARIANT_MIN = 26;
+const RESULT_SIZE = 30;
 
 /** The seat's king piece, drawn the way the board draws it: the general on
  *  the xiangqi family, the lion on the jungle boards, the cburnett king on the
@@ -985,14 +1054,20 @@ function playerRows(
     ...variantLines.map((line) => fit(line, VARIANT_SIZE, VARIANT_MIN, variantWidth)),
   );
   const variantGap = variantSize * 1.15;
-  const variantY = midY - 6 - ((variantLines.length - 1) * variantGap) / 2;
+  const resultSize = players.result ? fit(players.result, RESULT_SIZE, VARIANT_MIN, width) : 0;
+  const resultGap = players.result ? resultSize * 1.35 : 0;
+  const variantY = midY - 6 - ((variantLines.length - 1) * variantGap + resultGap) / 2;
+  const variantFoot = variantY + (variantLines.length - 1) * variantGap;
   return [
     row(players.top, topLines, topY),
     ...variantLines.map(
       (line, index) =>
         `<text x="${x}" y="${variantY + index * variantGap}" fill="#c9cfc3" font-family="${OG_FONT}" font-size="${variantSize}" font-weight="600">${escapeXml(line)}</text>`,
     ),
-    brandLine(x, variantY + (variantLines.length - 1) * variantGap + VARIANT_SIZE * 1.3),
+    players.result
+      ? `<text x="${x}" y="${variantFoot + resultGap}" fill="#b8bfb3" font-family="${OG_FONT}" font-size="${resultSize}" font-weight="600">${escapeXml(players.result)}</text>`
+      : '',
+    brandLine(x, variantFoot + resultGap + VARIANT_SIZE * 1.3),
     row(players.bottom, bottomLines, bottomY),
   ];
 }
@@ -1010,6 +1085,8 @@ function renderBoardInner(
   switch (board.kind) {
     case 'gomoku':
       return renderGomokuBoard(board.position, height);
+    case 'go':
+      return renderGoCardBoard(board.position, height);
     case 'intersection':
       return renderIntersection(board, art, height, pieceSet);
     case 'grid':
@@ -1078,7 +1155,7 @@ export function renderBoardCard(
         height,
         jungleInk,
         board.kind === 'chess',
-        board.kind === 'gomoku',
+        board.kind === 'gomoku' || board.kind === 'go',
         pieceSet,
       ),
       `</svg>`,

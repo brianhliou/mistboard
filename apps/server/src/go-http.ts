@@ -8,7 +8,12 @@ import { GO_ROOM_ID_PREFIX, goAdmits } from './go-access.js';
 import { type HttpApiContext, writeJson } from './routes/lib.js';
 import { serveNotFoundShell, setRobotsMeta } from './server-static-pages.js';
 
-type ReadContext = Pick<HttpApiContext, 'rooms'>;
+type ReadContext = Pick<HttpApiContext, 'rooms'> & {
+  /** The web build the card's art is read from (server-http.ts passes it). */
+  staticDir?: string;
+};
+
+const GO_CARD_ROUTE = /^\/og\/game\/([^/]+)\.png$/;
 
 // Go's HTTP boundary (#1231), the FFQ shape: invoked BEFORE API route dispatch
 // and before page meta, OG and static handling, for every read that addresses a
@@ -39,12 +44,26 @@ export async function guardGoHttpRead(
     writeJson(response, 404, { error: 'not_found' });
     return true;
   };
-  // Share cards and embeds exist to be read by strangers (scrapers, other
-  // sites), so while Go has no public surface they are closed to everyone,
-  // admins included.
-  const card = url.pathname.startsWith('/og/') || url.pathname === '/api/oembed';
-  if (card && gameSpecForId(GO_SPEC_ID).publicSurface === 'hidden') return refuse();
-  if (!goAdmits(await currentAccountUser(request))) return refuse();
+  const hidden = gameSpecForId(GO_SPEC_ID).publicSurface === 'hidden';
+  // Embeds exist to be read by strangers (other sites), so while Go has no
+  // public surface the oEmbed is closed to everyone, admins included, and no
+  // page carries share meta pointing at a card (og-game-tenant.ts).
+  if (url.pathname === '/api/oembed' && hidden) return refuse();
+  const admitted = goAdmits(await currentAccountUser(request));
+  if (!admitted) return refuse();
+  // The share card itself is drawn for an admitted reader, as the review page
+  // is: served here, so the variant's hidden-surface flag does not redirect it
+  // to the default image, and sent no-store so no shared cache keeps it.
+  const card = GO_CARD_ROUTE.exec(url.pathname);
+  if (card && hidden) {
+    // Imported here: og-game-tenant pulls the card renderer and raster stack.
+    const { serveTenantGameOgImage } = await import('./og-game-tenant.js');
+    await serveTenantGameOgImage(decodeURIComponent(card[1]!), response, undefined, ctx.staticDir, {
+      admitted: true,
+    });
+    return true;
+  }
+  if (url.pathname.startsWith('/og/') && hidden) return refuse();
   return false;
 }
 

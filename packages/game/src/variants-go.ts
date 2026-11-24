@@ -650,10 +650,32 @@ export function parseGoMove(text: string, size: GoBoardSize): GoMove | null {
   return point === null ? null : { type: 'place', point };
 }
 
-function sgfPoint(point: number, size: number): string {
+/** A point as SGF writes it: column then row, each a letter from `a`, counted
+ *  from the TOP-left corner. Points here count rows from the bottom (A1 = 0),
+ *  so the row flips: on 9x9, A9 (point 72) is `aa` and J1 (point 8) is `ii`
+ *  (the corner table is in variants-go.test.ts). The one conversion both
+ *  goToSgf and parseGoSgf use. */
+export function goSgfPoint(point: number, size: GoBoardSize): string {
+  if (!Number.isInteger(point) || point < 0 || point >= size * size)
+    throw new Error(`Go point ${point} is off a ${size}x${size} board`);
   const x = point % size;
   const y = size - 1 - Math.floor(point / size);
   return String.fromCharCode(97 + x, 97 + y);
+}
+
+/** The inverse of goSgfPoint; null for anything that is not a point on the
+ *  board (a pass, `tt`, a letter past the edge). */
+export function parseGoSgfPoint(text: string, size: GoBoardSize): number | null {
+  if (text.length !== 2) return null;
+  const x = text.charCodeAt(0) - 97;
+  const y = text.charCodeAt(1) - 97;
+  if (x < 0 || x >= size || y < 0 || y >= size) return null;
+  return (size - 1 - y) * size + x;
+}
+
+/** An SGF text value: `]` and `\` are escaped, nothing else changes. */
+function sgfText(value: string): string {
+  return value.replace(/[\\\]]/g, (ch) => `\\${ch}`);
 }
 
 // ---- Position string ----
@@ -770,18 +792,37 @@ export function parseGoPosition(text: string): ParseGoPositionResult {
 
 // ---- SGF ----
 
+export type GoSgfOptions = {
+  /** PB / PW: the seats' display names. Absent or null writes no tag. */
+  readonly players?: { readonly black?: string | null; readonly white?: string | null };
+  /** RE as stored by whoever ended the game (a room's resignation or flag is
+   *  not in the kernel state). Absent: the kernel's own finalized score, if
+   *  any; null: no RE. */
+  readonly result?: string | null;
+};
+
 /** FF[4] main line from an empty board with Black to move. Passes are empty
- * values; RE is written once the game is finalized. Throws for a game that
- * started from a set-up position (no handicap or AB/AW support yet). */
-export function goToSgf(state: GoState): string {
+ * values; RE is written once the game is finalized, or as `options.result`.
+ * Throws for a game that started from a set-up position (no handicap or AB/AW
+ * support yet). */
+export function goToSgf(state: GoState, options: GoSgfOptions = {}): string {
   const empty = createGoState({ size: state.size, komi: state.rules.komi });
   if (state.root !== empty.root) throw new Error('Only games from an empty board export to SGF');
   let root = `GM[1]FF[4]CA[UTF-8]SZ[${state.size}]KM[${String(state.rules.komi)}]RU[Chinese]`;
-  if (state.phase === 'finished' && state.result) root += `RE[${goResultString(state.result)}]`;
+  const { black, white } = options.players ?? {};
+  if (black) root += `PB[${sgfText(black)}]`;
+  if (white) root += `PW[${sgfText(white)}]`;
+  const result =
+    options.result !== undefined
+      ? options.result
+      : state.phase === 'finished' && state.result
+        ? goResultString(state.result)
+        : null;
+  if (result) root += `RE[${sgfText(result)}]`;
   const moves = state.moves
     .map(
       (move) =>
-        `;${move.color === 'black' ? 'B' : 'W'}[${move.type === 'pass' ? '' : sgfPoint(move.point, state.size)}]`,
+        `;${move.color === 'black' ? 'B' : 'W'}[${move.type === 'pass' ? '' : goSgfPoint(move.point, state.size)}]`,
     )
     .join('');
   return `(;${root}${moves})`;
@@ -916,12 +957,9 @@ export function parseGoSgf(text: string): ParseGoSgfResult {
     let move: GoMove;
     if (raw === '' || raw === 'tt') move = { type: 'pass' };
     else {
-      const x = raw.charCodeAt(0) - 97;
-      const y = raw.charCodeAt(1) - 97;
-      if (raw.length !== 2 || x < 0 || x >= size || y < 0 || y >= size) {
-        return { ok: false, error: `Invalid SGF point ${raw} at node ${n}.` };
-      }
-      move = { type: 'place', point: (size - 1 - y) * size + x };
+      const point = parseGoSgfPoint(raw, size);
+      if (point === null) return { ok: false, error: `Invalid SGF point ${raw} at node ${n}.` };
+      move = { type: 'place', point };
     }
     if (state.phase === 'scoring') {
       const resumed = resumeGoPlay(state);

@@ -153,7 +153,8 @@ function finalBoardOf(
         ),
       };
     }
-    if (card.layout === 'match') return null;
+    // Go is an admin-only playtest: its games get no public profile board.
+    if (card.layout === 'match' || card.layout === 'go') return null;
     const plies = events.filter(
       (event) => (event as { type?: unknown } | null)?.type === 'move-played',
     ).length;

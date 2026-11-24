@@ -13,6 +13,8 @@ export const SITE_NAME = 'Mistboard';
 
 export const PGN_CONTENT_TYPE = 'application/x-chess-pgn; charset=utf-8';
 export const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+// The type Go programs and browsers register for .sgf (Sabaki, KaTrain, CGoban).
+export const SGF_CONTENT_TYPE = 'application/x-go-sgf; charset=utf-8';
 
 export type PublicationTimeControl = {
   initial_ms: number | null;
