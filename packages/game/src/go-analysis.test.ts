@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 import { winPercent } from './analysis.js';
 import {
   GO_POINTS_LOST_THRESHOLDS,
@@ -8,39 +9,38 @@ import {
   isGoAnalysisEngine,
 } from './go-analysis.js';
 
-describe('Go move grades by points lost', () => {
-  it('grades at 2 / 5 / 10 points and not below', () => {
-    expect(GO_POINTS_LOST_THRESHOLDS).toEqual({ inaccuracy: 2, mistake: 5, blunder: 10 });
-    expect(goMoveJudgment(0)).toBeNull();
-    expect(goMoveJudgment(1.99)).toBeNull();
-    expect(goMoveJudgment(2)).toBe('inaccuracy');
-    expect(goMoveJudgment(4.9)).toBe('inaccuracy');
-    expect(goMoveJudgment(5)).toBe('mistake');
-    expect(goMoveJudgment(9.9)).toBe('mistake');
-    expect(goMoveJudgment(10)).toBe('blunder');
-    expect(goMoveJudgment(40)).toBe('blunder');
-    expect(goMoveJudgment(Number.NaN)).toBeNull();
-  });
+test('Go grades at 2 / 5 / 10 points lost and not below', () => {
+  assert.deepEqual(GO_POINTS_LOST_THRESHOLDS, { inaccuracy: 2, mistake: 5, blunder: 10 });
+  assert.equal(goMoveJudgment(0), null);
+  assert.equal(goMoveJudgment(1.99), null);
+  assert.equal(goMoveJudgment(2), 'inaccuracy');
+  assert.equal(goMoveJudgment(4.9), 'inaccuracy');
+  assert.equal(goMoveJudgment(5), 'mistake');
+  assert.equal(goMoveJudgment(9.9), 'mistake');
+  assert.equal(goMoveJudgment(10), 'blunder');
+  assert.equal(goMoveJudgment(40), 'blunder');
+  assert.equal(goMoveJudgment(Number.NaN), null);
+});
 
-  it('measures the loss from the mover side, never negative', () => {
-    // Black (first seat) leads by 3, then by -9 after its move: lost 12.
-    expect(goPointsLost(3, -9, true)).toBe(12);
-    // White moves with Black at +1; Black is +8 after: White lost 7.
-    expect(goPointsLost(1, 8, false)).toBe(7);
-    // A move that gained on the previous estimate lost nothing.
-    expect(goPointsLost(1, 4, true)).toBe(0);
-    expect(goPointsLost(4, 1, false)).toBe(0);
-  });
+test('Go points lost are measured from the mover side, never negative', () => {
+  // Black (first seat) leads by 3, then by -9 after its move: lost 12.
+  assert.equal(goPointsLost(3, -9, true), 12);
+  // White moves with Black at +1; Black is +8 after: White lost 7.
+  assert.equal(goPointsLost(1, 8, false), 7);
+  // A move that gained on the previous estimate lost nothing.
+  assert.equal(goPointsLost(1, 4, true), 0);
+  assert.equal(goPointsLost(4, 1, false), 0);
+});
 
-  it('stores the winrate as linear cp that winPercent reads back', () => {
-    expect(isGoAnalysisEngine('katago-go9-analysis@b10c128')).toBe(true);
-    expect(isGoAnalysisEngine('pikafish')).toBe(false);
-    expect(isGoAnalysisEngine(undefined)).toBe(false);
-    for (const winrate of [0, 0.123, 0.5, 0.87, 1]) {
-      const cp = goWinrateToCp(winrate);
-      expect(winPercent(cp, null, 'katago-go9-analysis@b10c128')).toBeCloseTo(winrate * 100, 0);
-    }
-    expect(goWinrateToCp(1.4)).toBe(1000);
-    expect(goWinrateToCp(-0.2)).toBe(-1000);
-  });
+test('a Go winrate is stored as linear cp that winPercent reads back', () => {
+  assert.equal(isGoAnalysisEngine('katago-go9-analysis@b10c128'), true);
+  assert.equal(isGoAnalysisEngine('pikafish'), false);
+  assert.equal(isGoAnalysisEngine(undefined), false);
+  for (const winrate of [0, 0.123, 0.5, 0.87, 1]) {
+    const cp = goWinrateToCp(winrate);
+    const read = winPercent(cp, null, 'katago-go9-analysis@b10c128');
+    assert.ok(Math.abs(read - winrate * 100) < 0.5, `${winrate} read back as ${read}`);
+  }
+  assert.equal(goWinrateToCp(1.4), 1000);
+  assert.equal(goWinrateToCp(-0.2), -1000);
 });
