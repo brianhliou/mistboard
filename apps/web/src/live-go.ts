@@ -417,9 +417,8 @@ const tenant: WebVariantTenant<GoColor> = {
   // Admission is the server's (go-access.ts); a refused visitor gets the
   // generic room-not-active line, the same as an unknown room.
   enabled: () => true,
-  // No review page yet: the finished game stays readable in its room, and the
-  // room offers no Review game link (it only led back to the same room).
-  reviewUrl: () => null,
+  // The finished game's review (go-postgame.ts), admin-only like the room.
+  reviewUrl: (roomId) => `/go/game/${encodeURIComponent(roomId)}`,
   // The admin-only rules page (go-rules-route.ts); the room is server-gated,
   // so a viewer here is admitted, and the hint keeps the link off otherwise.
   rulesHref: () => (goOffered() ? GO_RULES_HREF : null),

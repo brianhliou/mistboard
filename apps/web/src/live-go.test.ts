@@ -399,10 +399,9 @@ describe('Go live room', () => {
     }
   });
 
-  // Go has no review page and no game between people: the finished room offers
-  // the rematch and a new bot game, and nothing that leads back to this room or
-  // to a two-player one.
-  it('ends a bot game with Rematch and New game only', async () => {
+  // Go has no game between people: the finished room offers the rematch, a new
+  // bot game and the review, and nothing that leads to a two-player game.
+  it('ends a bot game with Rematch, New game and the review', async () => {
     let { state, log } = play([E5, 'pass', 'pass']);
     for (const seat of ['black', 'white'] as const) {
       const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
@@ -414,15 +413,17 @@ describe('Go live room', () => {
     const actions = document.querySelector<HTMLElement>('.postgame-actions');
     expect(actions).not.toBeNull();
     const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
-    expect(labels).toHaveLength(2);
-    expect(labels[1]).toBe('New game');
-    expect(labels).not.toContain('Review game');
-    expect(labels).not.toContain('Challenge a friend');
+    expect(labels).toEqual(['Rematch', 'New game', 'Review game']);
     const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
       a.getAttribute('href'),
     );
     expect(hrefs).toContain('/?play=computer&variant=go');
-    expect(hrefs.filter((href) => href?.includes(ROOM))).toEqual([]);
+    // Review game opens the review; the replay's analyse link opens it on the
+    // position the room shows, the last pass.
+    expect(hrefs.filter((href) => href?.includes(ROOM)).sort()).toEqual([
+      `/go/game/${ROOM}`,
+      `/go/game/${ROOM}?ply=3`,
+    ]);
     expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
   });
 });
