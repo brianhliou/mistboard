@@ -71,6 +71,36 @@ const SCORED_STEPS: readonly Step[] = [
   [{ type: 'accept' }, 'white'],
 ];
 
+/** Black walls the D file and White the F file; then Black drops a stone into
+ *  White's side (H5) and White one into Black's (B5). After both pass, both
+ *  intruders are marked dead and both seats accept: Black 36, White 36 + 7.5.
+ *  The server's proposal depends on the room's seed, so only the stones it
+ *  left alive are toggled. */
+function deadSteps(roomId: string): Step[] {
+  const play: Step[] = [
+    ...Array.from({ length: 9 }, (_, y) => [place(3, y, 'black'), place(5, y, 'white')]).flat(),
+    place(7, 4, 'black'),
+    place(1, 4, 'white'),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+  ];
+  const proposed = new Set(finishedState(roomId, play).scoring?.dead ?? []);
+  const toggles = [at(1, 4), at(7, 4)]
+    .filter((point) => !proposed.has(point))
+    .map((point): Step => [{ type: 'toggle-dead', point }, 'black']);
+  return [...play, ...toggles, [{ type: 'accept' }, 'black'], [{ type: 'accept' }, 'white']];
+}
+
+function finishedState(roomId: string, steps: readonly Step[]): game.GoRoomState {
+  let state = game.createGoRoomState(roomId);
+  for (const [move, seat] of steps) {
+    const canonical = game.canonicalGoRoomMove(state, move, seat);
+    assert.ok(canonical);
+    state = game.applyGoRoomMove(state, canonical);
+  }
+  return state;
+}
+
 function record(roomId: string, overrides: Partial<GameRecord> = {}): GameRecord {
   return {
     roomId,
@@ -208,6 +238,63 @@ test('the card draws every stone of the final position and rings the last one', 
   assert.match(svg, />bob<\/text>/);
   assert.ok(final.result);
   assert.ok(svg.includes(final.result), `caption carries ${final.result}`);
+});
+
+test('a scored card crosses the accepted dead stones and shows each side its point total', async () => {
+  const roomId = 'go_77777777-7777-4777-8777-777777777777';
+  const steps = deadSteps(roomId);
+  const events = storedLog(roomId, steps);
+  const state = finishedState(roomId, steps);
+  assert.equal(state.status.type === 'finished' && state.status.reason, 'score');
+  const score = state.go.result;
+  assert.ok(score);
+  // The kernel's own count of the same position and dead set.
+  const recount = game.scoreGo(state.go, state.scoring?.dead ?? []);
+  assert.ok(recount.ok);
+  assert.deepEqual(score.dead, [at(1, 4), at(7, 4)]);
+  assert.deepEqual(recount.score.dead, score.dead);
+  assert.equal(score.black, 36);
+  assert.equal(score.white, 36);
+  assert.equal(score.komi, 7.5);
+
+  const final = finalRoom(events, roomId);
+  assert.deepEqual(final.dead, recount.score.dead);
+  assert.deepEqual(final.totals, { black: 36, white: 43.5 });
+
+  const store = storeFor(roomId, events);
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const svg = await renderTenantGameCard(entry, store);
+  // Every stone is still drawn; the two dead ones faded and crossed.
+  assert.equal((svg.match(/class="go-stone /g) ?? []).length, 20);
+  const crossed = [...svg.matchAll(/data-go-dead="(\d+)"/g)].map((match) => Number(match[1]));
+  assert.deepEqual(crossed, [at(1, 4), at(7, 4)]);
+  for (const point of crossed)
+    assert.match(svg, new RegExp(`data-go-stone="${point}" class="go-stone [^"]* go-dead"`));
+  // The last stone placed (B5) is dead, so it gets the cross, not the ring.
+  assert.equal(final.lastMove, at(1, 4));
+  assert.equal((svg.match(/class="go-last"/g) ?? []).length, 0);
+  // Totals beside the names, not match points; the result line is unchanged.
+  assert.match(svg, /font-size="40" font-weight="700">36<\/text>/);
+  assert.match(svg, /font-size="40" font-weight="700">43\.5<\/text>/);
+  assert.doesNotMatch(svg, /font-weight="700">[01]<\/text>/);
+  assert.ok(svg.includes('White won by 7.5 points'), 'the result line stays');
+});
+
+test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
+  const roomId = 'go_99999999-9999-4999-8999-999999999999';
+  const events = storedLog(roomId, [place(4, 4, 'black'), place(3, 3, 'white')], 'white-resigns');
+  const final = finalRoom(events, roomId);
+  assert.deepEqual(final.dead, []);
+  assert.equal(final.totals, null);
+  const store = storeFor(roomId, events, { result: 'black-wins', termination: 'resignation' });
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const svg = await renderTenantGameCard(entry, store);
+  assert.doesNotMatch(svg, /go-dead/);
+  assert.match(svg, /font-size="40" font-weight="700">1<\/text>/);
+  assert.match(svg, /font-size="40" font-weight="700">0<\/text>/);
+  assert.ok(svg.includes('Black won by resignation'));
 });
 
 test('the card is refused without admission, the way the hidden game page is', async () => {

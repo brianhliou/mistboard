@@ -809,16 +809,28 @@ function renderGoCardBoard(position: GoCardPosition, size: number): string {
   );
   for (const { col, row } of intersectionStarPoints(boardSize))
     parts.push(`<circle cx="${geo.x(col)}" cy="${geo.y(row)}" r="3.4" fill="${GO_CARD.ink}"/>`);
+  const dead = new Set(position.dead);
+  const crosses: string[] = [];
   for (const [point, color] of position.board.entries()) {
     if (!color) continue;
     const x = geo.x(point % boardSize);
     const y = geo.y(Math.floor(point / boardSize));
+    const isDead = dead.has(point);
     parts.push(
-      `<circle data-go-stone="${point}" class="go-stone go-stone--${color}" cx="${x}" cy="${y}" r="${stoneR}" fill="${color === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${color === 'black' ? GO_CARD.blackEdge : GO_CARD.whiteEdge}" stroke-width="1.2"/>`,
+      `<circle data-go-stone="${point}" class="go-stone go-stone--${color}${isDead ? ' go-dead' : ''}" cx="${x}" cy="${y}" r="${stoneR}" fill="${color === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${color === 'black' ? GO_CARD.blackEdge : GO_CARD.whiteEdge}" stroke-width="1.2"${isDead ? ' opacity="0.42"' : ''}/>`,
     );
+    // The accepted dead stones, faded and crossed as the live room draws them,
+    // so the picture agrees with the count.
+    if (isDead) {
+      const d = 8.5;
+      crosses.push(
+        `<path class="go-dead-mark" data-go-dead="${point}" d="M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}" fill="none" stroke="${GO_CARD.ink}" stroke-width="2" stroke-linecap="round"/>`,
+      );
+    }
   }
+  parts.push(...crosses);
   const last = position.lastMove;
-  if (last !== null && position.board[last])
+  if (last !== null && position.board[last] && !dead.has(last))
     parts.push(
       `<circle class="go-last" data-go-last="${last}" cx="${geo.x(last % boardSize)}" cy="${geo.y(Math.floor(last / boardSize))}" r="7.2" fill="none" stroke="${GO_CARD.last}" stroke-width="2.6"/>`,
     );
@@ -831,7 +843,8 @@ export type CardPlayer = {
   /** The seat's ink: red/black on the xiangqi family and jungle, white/black
    *  on the chess board. */
   ink: Ink | 'white';
-  /** The seat's score: "1", "0", "½". Absent on a card with no result. */
+  /** The seat's score: "1", "0", "½", or a scored Go game's point total
+   *  ("12.5"). Absent on a card with no result. */
   score?: string;
 };
 
@@ -1009,7 +1022,14 @@ function playerRows(
   const gap = 16;
   const nameX = x + TOKEN_SIZE + gap;
   const hasScore = Boolean(players.top.score || players.bottom.score);
-  const scoreW = hasScore ? SCORE_SIZE * 0.7 + 24 : 0;
+  // Room for the widest score: a Go total ("43.5") is wider than a "1".
+  const scoreW = hasScore
+    ? Math.max(
+        SCORE_SIZE * 0.7,
+        textWidth(players.top.score ?? '', SCORE_SIZE),
+        textWidth(players.bottom.score ?? '', SCORE_SIZE),
+      ) + 24
+    : 0;
   const nameW = width - (nameX - x) - scoreW;
   // A long name (an engine's) wraps before it shrinks; only a single word too
   // wide for the column shrinks, and never below NAME_MIN.

@@ -263,6 +263,12 @@ export type GoCardPosition = {
   /** The ending in words, from the stored result ("Black won by 6.5 points",
    *  "White won by resignation"); null when the room recorded none. */
   result: string | null;
+  /** The stones both seats accepted as dead, from the finalized score; empty
+   *  for a game that did not end by scoring (resignation, time, abandonment). */
+  dead: readonly number[];
+  /** Each side's point total for a scored game, White's with komi added (the
+   *  room's "Black 5, White 12.5"); null for any other ending. */
+  totals: { black: number; white: number } | null;
 };
 
 export type VariantTenantGoCard = {

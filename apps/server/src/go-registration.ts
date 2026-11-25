@@ -194,7 +194,17 @@ registerVariantTenant({
           break;
         }
       }
-      return { size: go.size, board: go.board, lastMove, result: goCardResultLine(state) };
+      // A scored game carries the kernel's finalized count, the one both seats
+      // accepted; any other ending has no dead set and no totals.
+      const scored = state.status.reason === 'score' ? go.result : null;
+      return {
+        size: go.size,
+        board: go.board,
+        lastMove,
+        result: goCardResultLine(state),
+        dead: scored ? [...scored.dead] : [],
+        totals: scored ? { black: scored.black, white: scored.white + scored.komi } : null,
+      };
     },
   },
   isEngineClientId: isGoEngineClientId,
