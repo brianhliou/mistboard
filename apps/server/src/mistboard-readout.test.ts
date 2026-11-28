@@ -96,6 +96,18 @@ test('site milestones cross once at 999 to 1,000, then stay quiet', () => {
   );
 });
 
+test('the first milestone is 100: crossing 10 stays quiet', () => {
+  const at9 = milestoneReport({ ratedGames: { total: 9, last30Days: 0 } });
+  const at10 = milestoneReport({ ratedGames: { total: 10, last30Days: 0 } }, at9);
+  assert.ok(!at10.actions.some((a) => a.code === 'site-milestone-crossed'));
+  const at99 = milestoneReport({ ratedGames: { total: 99, last30Days: 0 } }, at10);
+  const at100 = milestoneReport({ ratedGames: { total: 100, last30Days: 0 } }, at99);
+  assert.deepEqual(
+    at100.actions.filter((a) => a.code === 'site-milestone-crossed').map((a) => a.dedupeKey),
+    ['site-milestone-crossed:ratedGames:100'],
+  );
+});
+
 function milestoneReport(
   milestones: ReadoutMilestones,
   previousReport?: ReturnType<typeof reportWith>,
@@ -124,10 +136,10 @@ test('milestones bootstrap silently, persist totals, and emit only the highest p
 
 test('every fixed site total participates, with guest solve coverage stated in the action', () => {
   for (const metric of Object.keys(MILESTONE_METRICS)) {
-    const before = milestoneReport({ [metric]: { total: 9, last30Days: 0 } });
-    const crossed = milestoneReport({ [metric]: { total: 10, last30Days: 0 } }, before);
+    const before = milestoneReport({ [metric]: { total: 99, last30Days: 0 } });
+    const crossed = milestoneReport({ [metric]: { total: 100, last30Days: 0 } }, before);
     assert.equal(crossed.actions.length, 1, metric);
-    assert.equal(crossed.actions[0]?.dedupeKey, `site-milestone-crossed:${metric}:10`);
+    assert.equal(crossed.actions[0]?.dedupeKey, `site-milestone-crossed:${metric}:100`);
     if (metric === 'puzzlesSolved')
       assert.match(crossed.actions[0]!.text, /recorded guest browsers/);
   }
