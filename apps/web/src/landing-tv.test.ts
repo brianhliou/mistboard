@@ -336,7 +336,34 @@ test('a guest seat (null name on the live frame) is labelled Guest, matching the
     },
   };
   await tick();
-  expect(namesByRoomId.liveG).toEqual({ first: 'Misty Jungle Chess', second: 'Guest' });
+  expect(namesByRoomId.liveG).toEqual({ first: 'Misty', second: 'Guest' });
+  tv.destroy();
+});
+
+test('a Misty seat drops the variant from its name, as on the game cards, so the board does not cut it off', async () => {
+  const namesByRoomId: Record<string, { first: string; second: string }> = {};
+  const tv = await mountLandingTv(root, [entryA], {
+    isConnected: () => true,
+    loaderForId: async () => [],
+    metadataByRoomId: {},
+    namesByRoomId,
+  });
+  await flush();
+  featuredResponse = {
+    featured: {
+      roomId: 'liveTk',
+      gameSpecId: 'three-kingdoms-banqi',
+      ply: 3,
+      players: [
+        { color: 'red', isEngine: false, name: 'Ann' },
+        { color: 'black', isEngine: true, name: 'Misty Level 3', botId: 'misty' },
+      ],
+      payload: { marker: 'liveTk@3' },
+    },
+  };
+  await tick();
+  expect(Object.values(namesByRoomId.liveTk ?? {})).toContain('Misty Level 3');
+  expect(JSON.stringify(namesByRoomId.liveTk)).not.toContain('Three Kingdoms');
   tv.destroy();
 });
 
@@ -364,7 +391,7 @@ test('a member seat carries its title and flair to the board; bot and guest seat
   await tick();
   // Red moves first: the bot is `first` and has no decorations.
   expect(namesByRoomId.liveT).toEqual({
-    first: 'Misty Jungle Chess',
+    first: 'Misty',
     second: 'Ann',
     secondProfile: { kind: 'user', handle: 'ann', title: 'xgm', flair: 'x' },
   });

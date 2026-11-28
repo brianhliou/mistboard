@@ -74,6 +74,7 @@ import {
   profileRatingVariants,
   type RatingVariantId,
   variantMiniIdForRating,
+  variantMiniIdForRawVariant,
 } from './variants.js';
 
 type ProfileRatingVariant = RatingVariant;
@@ -2849,6 +2850,14 @@ export function appendProfilePuzzleRatings(
     const solved = document.createElement('span');
     solved.className = 'profile-puzzle-games';
     solved.textContent = t('profile.puzzleSolved', { count: entry.solved }, locale);
+
+    // The variant's own marker leads the row, as on its game row above and on
+    // the mode rows below, so every rail row opens on an icon (lichess rail).
+    const miniId = variantMiniIdForRawVariant(entry.variant);
+    if (miniId) {
+      row.classList.add('profile-puzzle-icon-row');
+      row.append(buildVariantThumb(miniId, 20, 'profile-puzzle-mode-icon', ''));
+    }
 
     row.append(name, value, solved);
     rail.append(row);

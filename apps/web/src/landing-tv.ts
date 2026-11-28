@@ -28,11 +28,13 @@
 
 import { type GameEvent, maybeGameSpecForId } from '@mistboard/game';
 import { reloadForChunkLoadError } from './chunk-load-recovery.js';
+import { cardSeatName } from './current-games-model.js';
 import type { FlairKey } from './flair.js';
 import {
   liveMatchupNames,
   liveMatchupPlayers,
   type SeatNames,
+  variantDisplayLabel,
   withSeatDecorations,
 } from './game-display.js';
 import { t } from './i18n/catalog.js';
@@ -319,8 +321,11 @@ export async function mountLandingTv(
     const names = liveMatchupNames(players, t('watch.guest'), featured.gameSpecId);
     const pair = liveMatchupPlayers(players, featured.gameSpecId);
     if (names && pair) {
+      // The board is narrow: "Misty Three Kingdoms Banqi Level 3" reads "Misty
+      // Level 3", as on the game cards (the variant is on the strip above).
+      const variant = variantDisplayLabel(featured.gameSpecId);
       options.namesByRoomId[featured.roomId] = withSeatDecorations(
-        names,
+        { first: cardSeatName(names.first, variant), second: cardSeatName(names.second, variant) },
         nameDecorationTarget(pair[0]),
         nameDecorationTarget(pair[1]),
       );

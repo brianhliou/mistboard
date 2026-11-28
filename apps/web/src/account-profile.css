@@ -1734,9 +1734,12 @@
 }
 
 /* Puzzle ratings: a second block inside the ratings card, one row per attempted
-   variant. Simpler than the game rows (no board thumb): variant name and solved
-   count stack on the left, the rating sits on the right. */
+   variant. The variant's marker leads, then name and solved count stack, and
+   the rating sits on the right. The rule above it sits 8px under the last game
+   row, so it splits the space between the two blocks instead of touching the
+   row above. */
 .profile-puzzle-ratings {
+  margin-top: 8px;
   border-top: 1px solid var(--site-border);
 }
 
@@ -1802,20 +1805,34 @@
 }
 
 /* Puzzle-mode rows (Storm, Streak, days in a row): an icon column ahead of
-   the same name / count / score layout as the variant rows. */
-.profile-puzzle-mode-row {
+   the same name / count / score layout as the variant rows. A variant row
+   with a marker (profile-puzzle-icon-row) takes the same columns. */
+.profile-puzzle-mode-row,
+.profile-puzzle-row.profile-puzzle-icon-row {
   grid-template-columns: 22px minmax(0, 1fr) auto;
+}
+
+.profile-puzzle-mode-row {
   color: inherit;
   text-decoration: none;
 }
 
 .profile-puzzle-mode-row .profile-puzzle-name,
-.profile-puzzle-mode-row .profile-puzzle-games {
+.profile-puzzle-mode-row .profile-puzzle-games,
+.profile-puzzle-icon-row .profile-puzzle-name,
+.profile-puzzle-icon-row .profile-puzzle-games {
   grid-column: 2;
 }
 
-.profile-puzzle-mode-row .profile-puzzle-value {
+.profile-puzzle-mode-row .profile-puzzle-value,
+.profile-puzzle-icon-row .profile-puzzle-value {
   grid-column: 3;
+}
+
+.profile-puzzle-icon-row .profile-puzzle-mode-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .profile-puzzle-mode-icon {
