@@ -1,9 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { hasAppTranslation, t } from './i18n/catalog.js';
+import { CRITICAL_SHELL_I18N_KEYS } from './i18n/catalogs/shell.js';
 import { buildLandingActivity } from './landing-activity.js';
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 
 // /api/live-stats reads are shared through a module cache; start each test cold.
 beforeEach(() => resetLiveStatsCacheForTests());
+
+describe('players online copy', () => {
+  const keys = ['home.playerOnline', 'home.playersOnline'] as const;
+
+  it('reads as a count phrase after the number in English, one and many', () => {
+    expect(t('home.playerOnline', {}, 'en')).toBe('player online');
+    expect(t('home.playersOnline', {}, 'en')).toBe('players online');
+  });
+
+  it.each(keys)('%s is critical shell copy', (key) => {
+    expect(CRITICAL_SHELL_I18N_KEYS).toContain(key);
+  });
+
+  // Chinese has no plural: both forms are one measure-word phrase.
+  it.each([
+    ['zh-Hans', '位玩家在线'],
+    ['zh-Hant', '位玩家在線'],
+  ] as const)('%s translates both forms', (locale, phrase) => {
+    for (const key of keys) {
+      expect(hasAppTranslation(locale, key)).toBe(true);
+      expect(t(key, {}, locale)).toBe(phrase);
+    }
+  });
+});
 
 describe('landing activity', () => {
   afterEach(() => {
@@ -42,8 +68,9 @@ describe('landing activity', () => {
     expect(activity.querySelector('.landing-activity-label')?.getAttribute('title')).toBe(
       'Completed games in the last 30 days',
     );
-    // Players-online is dropped; only games-in-play remains on the live line,
-    // and it links to the current-games page (the set it counts).
+    // `online` is the admin room-socket census, not the homepage figure: with
+    // no `playersOnline` only games-in-play is on the live line, and it links
+    // to the current-games page (the set it counts).
     expect(activity.querySelector('.landing-activity-live')?.textContent).toBe('3 games in play');
     expect(
       activity
@@ -89,6 +116,97 @@ describe('landing activity', () => {
     mission.remove();
     await vi.advanceTimersByTimeAsync(20);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('adds players online under games in play, linking to the page that lists them', async () => {
+    stubFetch({
+      '/api/live-stats': {
+        playing: 3,
+        online: 2,
+        playersOnline: 1204,
+        totalCompletedGames: 17040,
+        last30dCompletedGames: 10886,
+      },
+    });
+
+    const activity = buildLandingActivity();
+    document.body.append(activity);
+
+    await vi.waitFor(() => {
+      expect(activity.querySelectorAll('.landing-activity-live a')).toHaveLength(2);
+    });
+    const stats = [...activity.querySelectorAll<HTMLAnchorElement>('.landing-activity-live a')].map(
+      (link) => [link.textContent, link.getAttribute('href')],
+    );
+    expect(stats).toEqual([
+      ['3 games in play', '/games'],
+      ['1,204 players online', '/player'],
+    ]);
+    // The figure is playersOnline, never the `online` socket census beside it.
+    expect(
+      activity.querySelector('.landing-activity-live a[href="/player"] strong')?.textContent,
+    ).toBe('1,204');
+  });
+
+  it('singularises one player online and shows it with nothing in play', async () => {
+    stubFetch({
+      '/api/live-stats': {
+        playing: 0,
+        playersOnline: 1,
+        totalCompletedGames: 575,
+        last30dCompletedGames: 261,
+      },
+    });
+
+    const activity = buildLandingActivity();
+    document.body.append(activity);
+
+    await vi.waitFor(() => {
+      expect(activity.querySelector('.landing-activity-live')?.textContent).toBe('1 player online');
+    });
+    expect(activity.querySelector('.landing-activity-live a')?.getAttribute('href')).toBe(
+      '/player',
+    );
+  });
+
+  it('hides players online at zero, as games in play hides', async () => {
+    stubFetch({
+      '/api/live-stats': {
+        playing: 2,
+        playersOnline: 0,
+        totalCompletedGames: 575,
+        last30dCompletedGames: 261,
+      },
+    });
+
+    const activity = buildLandingActivity();
+    document.body.append(activity);
+
+    await vi.waitFor(() => {
+      expect(activity.querySelector('.landing-activity-live')?.textContent).toBe('2 games in play');
+    });
+    expect(activity.querySelector('a[href="/player"]')).toBeNull();
+  });
+
+  it('keeps the block for players online alone when totals are unavailable', async () => {
+    stubFetch({
+      '/api/live-stats': {
+        playing: 0,
+        playersOnline: 4,
+        totalCompletedGames: null,
+        last30dCompletedGames: null,
+      },
+    });
+
+    const activity = buildLandingActivity();
+    document.body.append(activity);
+
+    await vi.waitFor(() => {
+      expect(activity.querySelector('.landing-activity-live')?.textContent).toBe(
+        '4 players online',
+      );
+    });
+    expect(activity.isConnected).toBe(true);
   });
 
   it('singularises one game in play', async () => {

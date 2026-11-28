@@ -12,6 +12,7 @@ export const LIVE_STATS_MAX_AGE_MS = 15_000;
 export type LiveStatsPayload = {
   playing?: number;
   online?: number;
+  playersOnline?: number;
   playingBySpec?: Record<string, number>;
   totalCompletedGames?: number;
   last30dCompletedGames?: number;
