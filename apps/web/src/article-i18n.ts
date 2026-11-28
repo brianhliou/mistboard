@@ -6582,7 +6582,6 @@ const ZH_HANS: Record<string, string> = {
     '你赢。通常是敌子已经全被吃光；有时是最后几颗子被困住，走不动。',
   '60 plies (30 moves each) pass with no flip and no capture':
     '连续 60 步（双方各 30 步）没有翻子也没有吃子',
-  'Draw.': '和棋。',
   'The same position comes a third time, with the same player to move':
     '同一局面第三次出现，而且轮到同一方走',
   'Draw, unless a chase made the repetition (see below).': '和棋，除非重复是捉子造成的（见下文）。',
@@ -13978,7 +13977,6 @@ const ZH_HANT: Record<string, string> = {
     '你贏。通常是敵子已經全被吃光；有時是最後幾顆子被困住，走不動。',
   '60 plies (30 moves each) pass with no flip and no capture':
     '連續 60 步（雙方各 30 步）沒有翻子也沒有吃子',
-  'Draw.': '和棋。',
   'The same position comes a third time, with the same player to move':
     '同一局面第三次出現，而且輪到同一方走',
   'Draw, unless a chase made the repetition (see below).': '和棋，除非重複是捉子造成的（見下文）。',
