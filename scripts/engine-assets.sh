@@ -124,6 +124,12 @@ recipe_hash() {
 
 tag() { echo "engines-$(recipe_hash)"; }
 
+# fork <repo> <ref file>: our copy of an upstream engine, tagged
+# mistboard-<first 12 of the pin> at the exact commit the build fetches. The
+# build still clones upstream; a pin bump needs that tag pushed to the fork
+# first (scripts/engine-source-offers.test.mjs pins the tags that exist).
+fork() { echo "https://github.com/brianhliou/$1/tree/mistboard-$(pin "$2" | cut -c1-12)"; }
+
 # source_notice: SOURCE.md for this release, from the same pins the build reads.
 # The workflow tags the release at the commit it built, so links under
 # blob/<tag>/ are that commit's recipe and patches. A repo URL here must match
@@ -137,8 +143,10 @@ source_notice() {
 
 This archive is distributed as part of Mistboard (https://mistboard.com). Each
 program below is free software under the licence named for it, and comes with
-no warranty. Its Corresponding Source is the upstream commit named here, plus
-our patch where one is listed, built by the recipe at this release's tag:
+no warranty. Its Corresponding Source is the commit named here, plus our patch
+where one is listed, built by the recipe at this release's tag. For
+Fairy-Stockfish, Pikafish and Rapfi that commit is in our tagged copy of the
+upstream repository, with the upstream project named beside it. The recipe:
 $repo/scripts/engine-assets.sh
 
 Licence texts in this archive: \`COPYING\` (GNU GPL version 3, for every GPL
@@ -153,19 +161,23 @@ https://github.com/$RELEASE_REPO/tree/$t
 ## Programs
 
 - \`fairy-stockfish-xiangqi\`: Fairy-Stockfish, GPL-3.0.
-  Source: $fsf/tree/$(pin fairy-stockfish-xiangqi.ref) (unmodified).
+  Source: $(fork Fairy-Stockfish fairy-stockfish-xiangqi.ref) (unmodified).
+  Upstream: $fsf/tree/$(pin fairy-stockfish-xiangqi.ref)
 - \`fairy-stockfish-duck-xiangqi\`: Fairy-Stockfish, GPL-3.0.
-  Source: $fsf/tree/$(pin fairy-stockfish-duck-xiangqi.ref)
+  Source: $(fork Fairy-Stockfish fairy-stockfish-duck-xiangqi.ref)
   plus \`fairy-stockfish-duck-xiangqi.patch\`.
+  Upstream: $fsf/tree/$(pin fairy-stockfish-duck-xiangqi.ref)
 - \`fairy-stockfish-atomic-xiangqi\`: Fairy-Stockfish, GPL-3.0.
-  Source: $fsf/tree/$(pin fairy-stockfish-atomic-xiangqi.ref)
+  Source: $(fork Fairy-Stockfish fairy-stockfish-atomic-xiangqi.ref)
   plus \`fairy-stockfish-atomic-xiangqi.patch\`.
+  Upstream: $fsf/tree/$(pin fairy-stockfish-atomic-xiangqi.ref)
 - \`stockfish\`: Stockfish, GPL-3.0.
   Source: https://github.com/official-stockfish/Stockfish/tree/$(pin stockfish.ref) (unmodified;
   its makefile embeds the default network that commit names).
 - \`pikafish\`: Pikafish, GPL-3.0-or-later.
-  Source: https://github.com/official-pikafish/Pikafish/tree/$(pin pikafish.ref)
+  Source: $(fork pikafish-jieqi-wasm pikafish.ref)
   plus \`pikafish-cc0-net.patch\`.
+  Upstream: https://github.com/official-pikafish/Pikafish/tree/$(pin pikafish.ref)
   Its network is not in this archive: \`$PIKAFISH_NET\`, CC0 1.0, from
   $PIKAFISH_NET_URL
   (CC0 statement: https://github.com/official-pikafish/Networks/blob/a238f8da2df269c28fec0e2bd2ca0ffd241f83fe/README.md).
@@ -197,7 +209,8 @@ https://github.com/$RELEASE_REPO/tree/$t
   the network is \`engine/nets/$JQE_NET\` at that commit).
 - \`rapfi\` and its networks: Rapfi, GPL-3.0 (\`rapfi-GPL-3.0.txt\`); networks
   CC0 1.0 (\`rapfi-NETWORKS-CC0.txt\`).
-  Source: https://github.com/dotb1ue/rapfi/tree/$(pin rapfi.ref) (unmodified).
+  Source: $(fork rapfi rapfi.ref) (unmodified).
+  Upstream: https://github.com/dotb1ue/rapfi/tree/$(pin rapfi.ref)
 EOF
 }
 

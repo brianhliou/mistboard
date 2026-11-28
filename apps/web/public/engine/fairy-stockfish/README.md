@@ -40,7 +40,9 @@ and 20 where the kernel says 3 and 4), which is why the gate below exists.
 
 - source: https://github.com/fairy-stockfish/fairy-stockfish.wasm at
   `db432abaf83a1e7c265ff9c8554f83977d3441f5` (branch `nnue`, package version
-  1.1.12; upstream engine merge `226c7f18`), plus the patch
+  1.1.12; upstream engine merge `226c7f18`), plus the patch; our copy of that
+  commit is tag `mistboard-db432abaf83a` in
+  https://github.com/brianhliou/fairy-stockfish.wasm
 - toolchain: `emscripten/emsdk:2.0.26` through the repo's docker-compose,
   `make emscripten_build ARCH=wasm embedded_nnue=no` (the publish job's flags)
 - recipe: `scripts/engine-wasm/build-fairy-stockfish-wasm.sh`; gate:
@@ -64,7 +66,11 @@ these binaries are distributed under it. The license text is
 The corresponding source for `stockfish.js`, `stockfish.wasm` and
 `stockfish.worker.js` is three things, all public:
 
-1. [fairy-stockfish.wasm at `db432abaf83a1e7c265ff9c8554f83977d3441f5`](https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/db432abaf83a1e7c265ff9c8554f83977d3441f5)
+1. fairy-stockfish.wasm at `db432abaf83a1e7c265ff9c8554f83977d3441f5`, from
+   [our tagged copy](https://github.com/brianhliou/fairy-stockfish.wasm/tree/mistboard-db432abaf83a)
+   ([source archive](https://github.com/brianhliou/fairy-stockfish.wasm/archive/refs/tags/mistboard-db432abaf83a.tar.gz)).
+   The upstream project is
+   [fairy-stockfish/fairy-stockfish.wasm](https://github.com/fairy-stockfish/fairy-stockfish.wasm/tree/db432abaf83a1e7c265ff9c8554f83977d3441f5)
    ([source archive](https://github.com/fairy-stockfish/fairy-stockfish.wasm/archive/db432abaf83a1e7c265ff9c8554f83977d3441f5.tar.gz)).
 2. Our changes to it:
    [fairy-stockfish-atomic-xiangqi.patch](fairy-stockfish-atomic-xiangqi.patch),

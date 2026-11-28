@@ -306,6 +306,47 @@ describe('static pages', () => {
   );
 
   it.each([
+    ['/source', 'en', 'tagged copy'],
+    ['/zh-hans/source', 'zh-Hans', '标签'],
+    ['/zh-hant/source', 'zh-Hant', '標籤'],
+  ] as const)(
+    'gives our tagged copy as the exact source of each forked engine, beside its upstream, on %s',
+    async (path, locale, tagged) => {
+      await ensureLocaleCatalog(locale);
+      vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+      window.history.replaceState(null, '', path);
+      const root = document.createElement('main');
+      mountSource(root);
+      for (const [copy, upstream, name] of [
+        [
+          'https://github.com/brianhliou/Fairy-Stockfish/tree/mistboard-1b5bdd40499b',
+          'https://github.com/fairy-stockfish/Fairy-Stockfish',
+          'Fairy-Stockfish',
+        ],
+        [
+          'https://github.com/brianhliou/pikafish-jieqi-wasm/tree/mistboard-6a59ee2f7b10',
+          'https://github.com/official-pikafish/Pikafish',
+          locale === 'en' ? 'Pikafish' : locale === 'zh-Hans' ? '皮卡鱼' : '皮卡魚',
+        ],
+        [
+          'https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219',
+          'https://github.com/dotb1ue/rapfi',
+          'Rapfi',
+        ],
+      ] as const) {
+        const link = root.querySelector(`a[href="${copy}"]`);
+        expect(link, copy).not.toBeNull();
+        expect(link?.textContent).toContain(name);
+        expect(link?.textContent).toContain(tagged);
+        expect(link?.textContent).toContain('GPL-3.0');
+        expect(link?.textContent).not.toContain('—');
+        // The upstream project keeps its own credit link.
+        expect(root.querySelector(`a[href="${upstream}"]`), upstream).not.toBeNull();
+      }
+    },
+  );
+
+  it.each([
     ['/source', 'en', 'Gomoku', 'neural networks', 'browser build', 'eight'],
     ['/zh-hans/source', 'zh-Hans', '五子棋', '神经网络', '浏览器构建', '八个'],
     ['/zh-hant/source', 'zh-Hant', '五子棋', '神經網路', '瀏覽器建置', '八個'],

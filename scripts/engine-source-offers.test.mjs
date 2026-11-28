@@ -195,3 +195,104 @@ test('the CC0 citation check catches a branch link (planted)', () => {
     ],
   );
 });
+
+// Our tagged copies of four upstream engines (verified 2026-11-28 with
+// `git ls-remote`: each tag is the commit the build pins). Every source
+// direction for one of them names the tag as where to get the exact source,
+// beside the upstream credit. A pin bump fails the tag check below until the
+// fork carries a mistboard-<first 12> tag at the new commit and this table and
+// the directions move with it. Blind spot: offline, so it cannot see whether
+// the tag still exists on GitHub.
+const FORK_TAGS = [
+  {
+    url: 'https://github.com/brianhliou/Fairy-Stockfish/tree/mistboard-1b5bdd40499b',
+    pins: [
+      'fairy-stockfish-xiangqi.ref',
+      'fairy-stockfish-duck-xiangqi.ref',
+      'fairy-stockfish-atomic-xiangqi.ref',
+    ],
+    directions: ['SOURCE.md', 'apps/web/src/engine-credits.ts'],
+  },
+  {
+    url: 'https://github.com/brianhliou/fairy-stockfish.wasm/tree/mistboard-db432abaf83a',
+    pins: ['scripts/engine-wasm/build-fairy-stockfish-wasm.sh'],
+    directions: ['apps/web/public/engine/fairy-stockfish/README.md'],
+  },
+  {
+    url: 'https://github.com/brianhliou/pikafish-jieqi-wasm/tree/mistboard-6a59ee2f7b10',
+    pins: ['pikafish.ref'],
+    directions: [
+      'SOURCE.md',
+      'apps/web/public/engine/pikafish/README.md',
+      'apps/web/src/engine-credits.ts',
+    ],
+  },
+  {
+    url: 'https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219',
+    pins: ['rapfi.ref'],
+    directions: [
+      'SOURCE.md',
+      'apps/web/public/engine/rapfi/THIRD_PARTY.md',
+      'apps/web/src/engine-credits.ts',
+    ],
+  },
+];
+
+/** The commit a pin file names: a .ref's first line, or the wasm recipe's default COMMIT. */
+function pinnedCommit(file, text) {
+  if (file.endsWith('.ref')) return text.split('\n')[0].trim();
+  return text.match(/COMMIT=\$\{1:-([0-9a-f]{40})\}/)?.[1] ?? '';
+}
+
+/**
+ * The problems with the fork-tag directions. `read(path)` returns a file's text
+ * (SOURCE.md is the generated release notice); empty when complete.
+ */
+function forkTagProblems(read, forks = FORK_TAGS) {
+  const problems = [];
+  for (const fork of forks) {
+    const tag = fork.url.slice(fork.url.lastIndexOf('/') + 1);
+    for (const pin of fork.pins) {
+      const sha = pinnedCommit(pin, read(pin));
+      if (tag !== `mistboard-${sha.slice(0, 12)}`) {
+        problems.push(`${pin} pins ${sha}, not the commit ${tag} names`);
+      }
+    }
+    for (const direction of fork.directions) {
+      if (!read(direction).includes(fork.url))
+        problems.push(`${direction} does not name ${fork.url}`);
+    }
+  }
+  return problems;
+}
+
+const sourceNotice = () =>
+  execFileSync('sh', [join(root, 'scripts/engine-assets.sh'), 'notice'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+
+test('every source direction for a forked engine names our tag at the pinned commit', () => {
+  const notice = sourceNotice();
+  const read = (path) => (path === 'SOURCE.md' ? notice : readFileSync(join(root, path), 'utf8'));
+  assert.deepEqual(forkTagProblems(read), []);
+});
+
+test('the fork-tag check catches an upstream-only direction and a moved pin (planted)', () => {
+  const files = {
+    'SOURCE.md': `  Source: https://github.com/dotb1ue/rapfi/tree/1387d11312190ec66665d361ff07a7c70221b78a\n`,
+    'apps/web/public/engine/rapfi/THIRD_PARTY.md':
+      'Source: https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219\n',
+    'apps/web/src/engine-credits.ts': "'https://github.com/dotb1ue/rapfi'\n",
+    'rapfi.ref': 'ffffffffffff0ec66665d361ff07a7c70221b78a\n# moved\n',
+  };
+  const rapfi = FORK_TAGS.find((fork) => fork.pins.includes('rapfi.ref'));
+  assert.deepEqual(
+    forkTagProblems((path) => files[path], [rapfi]),
+    [
+      'rapfi.ref pins ffffffffffff0ec66665d361ff07a7c70221b78a, not the commit mistboard-1387d1131219 names',
+      `SOURCE.md does not name ${rapfi.url}`,
+      `apps/web/src/engine-credits.ts does not name ${rapfi.url}`,
+    ],
+  );
+});

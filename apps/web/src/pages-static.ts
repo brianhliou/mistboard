@@ -7,12 +7,15 @@ import { track } from './analytics.js';
 import { SITE_AUTHOR } from './articles/site-author.js';
 import { buildContact } from './contact.js';
 import {
+  FAIRY_STOCKFISH_SOURCE_URL,
   PIKAFISH_JIEQI_BUILD_URL,
   PIKAFISH_REPO_URL,
   PIKAFISH_SITE_URL,
+  PIKAFISH_SOURCE_URL,
   RAPFI_BUILD_URL,
   RAPFI_NETWORKS_LICENSE_URL,
   RAPFI_REPO_URL,
+  RAPFI_SOURCE_URL,
   XIANGQI_CC0_NET_URL,
 } from './engine-credits.js';
 import { gomokuEnabled, jqeEnabled } from './feature-flags.js';
@@ -684,6 +687,9 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     // its home page and the CC0 Fairy-Stockfish net it runs on here (not
     // Pikafish's own weights, which are not licensed for commercial use).
     pikafishCreditLine(locale),
+    // The exact source of the three engines we build from upstream: our copy,
+    // tagged at the pinned commit, beside each upstream credit (engine-credits.ts).
+    linkLine(t('source.pikafishCopy', {}, locale), PIKAFISH_SOURCE_URL),
     // The xiangqi ladder below Pikafish and the Duck Xiangqi and Crazyhouse Xiangqi
     // bots run upstream Fairy-Stockfish builds (fairy-stockfish-*.ref); uncredited
     // until 2026-10-17.
@@ -691,6 +697,7 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       t('source.fairyStockfish', {}, locale),
       'https://github.com/fairy-stockfish/Fairy-Stockfish',
     ),
+    linkLine(t('source.fairyStockfishCopy', {}, locale), FAIRY_STOCKFISH_SOURCE_URL),
     // The two patched GPL builds the browser runs for analysis: each README beside
     // the files carries the licence, the patch, the build recipe and the pinned
     // upstream commit, and /source is where a reader finds them (GPL-3.0 s6).
@@ -711,6 +718,7 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     ...(gomokuEnabled()
       ? [
           linkLine(t('source.rapfi', {}, locale), RAPFI_REPO_URL),
+          linkLine(t('source.rapfiCopy', {}, locale), RAPFI_SOURCE_URL),
           linkLine(t('source.rapfiNetworks', {}, locale), RAPFI_NETWORKS_LICENSE_URL),
           linkLine(t('source.rapfiBuild', {}, locale), RAPFI_BUILD_URL),
         ]

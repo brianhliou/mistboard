@@ -115,3 +115,14 @@ export function enabledEngineCredits(): readonly EngineCredit[] {
 export const PIKAFISH_REPO_URL = 'https://github.com/official-pikafish/Pikafish';
 export const PIKAFISH_SITE_URL = 'https://pikafish.com/';
 export const XIANGQI_CC0_NET_URL = 'https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE';
+
+// Our copies of three upstream engines, each tagged mistboard-<first 12 of the
+// pin> at the exact commit we build (fairy-stockfish-*.ref, pikafish.ref,
+// rapfi.ref). /source names them as where to get the exact source, beside the
+// upstream credit. A pin bump needs a new tag in the fork and a new URL here;
+// scripts/engine-source-offers.test.mjs fails until both move.
+export const FAIRY_STOCKFISH_SOURCE_URL =
+  'https://github.com/brianhliou/Fairy-Stockfish/tree/mistboard-1b5bdd40499b';
+export const PIKAFISH_SOURCE_URL =
+  'https://github.com/brianhliou/pikafish-jieqi-wasm/tree/mistboard-6a59ee2f7b10';
+export const RAPFI_SOURCE_URL = 'https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219';

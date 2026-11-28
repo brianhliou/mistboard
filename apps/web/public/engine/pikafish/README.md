@@ -7,6 +7,9 @@ Worker with pthreads, so the document must be cross-origin isolated.
 
 - Upstream: `official-pikafish/Pikafish`, commit
   `6a59ee2f7b105bff64d9efc2692591107787e2b1` (2026-09-19)
+- Source at that commit: our tagged copy,
+  https://github.com/brianhliou/pikafish-jieqi-wasm/tree/mistboard-6a59ee2f7b10
+  (upstream: https://github.com/official-pikafish/Pikafish/tree/6a59ee2f7b105bff64d9efc2692591107787e2b1)
 - Source changes: `source.patch` (browser entry points) and
   `pikafish-cc0-net.patch` (SF14 HalfKAv2_xq evaluation, default `NNUEScale=79`)
 - Build toolchain: `emscripten/emsdk:3.1.74`
