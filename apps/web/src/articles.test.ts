@@ -999,7 +999,7 @@ describe('rules variant sidebar', () => {
   });
 
   // Fortress and Atomic Xiangqi retired on 2026-10-11. Their rules pages stay
-  // readable by URL (no 410, no redirect; precedent /rules/shogi4) but nothing
+  // readable by URL (no 410, no redirect) but nothing
   // lists them and nothing offers a game the server would refuse.
   it('keeps retired rules pages readable, unlisted and without a play row', () => {
     const index = buildRulesIndex();

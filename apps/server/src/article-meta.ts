@@ -50,8 +50,8 @@ export function playtestRulesSlugs(isPublic: (id: GameSpecId) => boolean): strin
   });
 }
 
-// Reachable by URL, deliberately unlisted and unindexed: /rules/shogi4 is
-// linked from outside the site and stays up, but is not a Mistboard variant.
+// Reachable by URL, deliberately unlisted and unindexed. (/rules/shogi4, a
+// guest page, was here until 2026-11-28; it is now indexed but still unlisted.)
 // A hidden playtest spec's page stays here through playtestRulesSlugs above
 // until the variant goes public, and articles-meta-sync.test.ts fails if the
 // two disagree. /rules/mahjong stays through the same list since the variant
@@ -60,11 +60,10 @@ export function playtestRulesSlugs(isPublic: (id: GameSpecId) => boolean): strin
 // sets together (/rules/crazyhouse-xiangqi did, 2026-10-02). /rules/atomic-
 // xiangqi (unlisted 2026-10-06) and /rules/fortress-xiangqi are here because
 // both variants retired on 2026-10-11: closed to new games, rules pages kept up
-// by URL like /rules/shogi4 (web side `false` for both). A retired variant's
+// by URL (web side `false` for both). A retired variant's
 // rules page belongs here, not in RETIRED_RULES_SLUGS below, until its code is
 // deleted.
 const NON_INDEXED_ARTICLE_SLUGS = new Set([
-  'shogi4',
   'atomic-xiangqi',
   'fortress-xiangqi',
   // The Atomic Xiangqi launch post, served by URL only since the variant
