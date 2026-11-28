@@ -1734,9 +1734,12 @@
 }
 
 /* Puzzle ratings: a second block inside the ratings card, one row per attempted
-   variant. Simpler than the game rows (no board thumb): variant name and solved
-   count stack on the left, the rating sits on the right. */
+   variant. The variant's marker leads, then name and solved count stack, and
+   the rating sits on the right. The rule above it sits 8px under the last game
+   row, so it splits the space between the two blocks instead of touching the
+   row above. */
 .profile-puzzle-ratings {
+  margin-top: 8px;
   border-top: 1px solid var(--site-border);
 }
 
@@ -1759,22 +1762,57 @@
   flex-direction: column;
 }
 
+/* One puzzle row, the same shape as a game row above (lichess rail): a 32px
+   marker, the name over "rating, solved count", and a trailing chevron. Storm
+   and Streak take an accent icon in the marker column. */
 .profile-puzzle-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  column-gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--site-border-soft);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px 8px 12px;
+  border: 0;
+  border-radius: var(--site-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
 }
 
-.profile-puzzle-row:last-child {
-  border-bottom: none;
+.profile-puzzle-thumb {
+  flex: 0 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+}
+
+.profile-puzzle-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.profile-puzzle-mode-icon {
+  color: var(--site-accent);
+}
+
+.profile-puzzle-mode-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.profile-puzzle-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .profile-puzzle-name {
-  grid-column: 1;
-  grid-row: 1;
   color: var(--site-muted);
   font-size: 10px;
   font-weight: 750;
@@ -1782,84 +1820,83 @@
   text-transform: uppercase;
 }
 
-.profile-puzzle-games {
-  grid-column: 1;
-  grid-row: 2;
-  color: var(--site-muted);
-  font-size: 12px;
-  line-height: 1.2;
+@media (max-width: 600px) {
+  .profile-puzzle-name {
+    font-size: 11px;
+  }
+}
+
+.profile-puzzle-figures {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
 }
 
 .profile-puzzle-value {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  align-self: center;
-  justify-self: end;
   color: var(--site-heading);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
-/* Puzzle-mode rows (Storm, Streak, days in a row): an icon column ahead of
-   the same name / count / score layout as the variant rows. */
-.profile-puzzle-mode-row {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  color: inherit;
-  text-decoration: none;
+.profile-puzzle-games {
+  color: var(--site-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.profile-puzzle-mode-row .profile-puzzle-name,
-.profile-puzzle-mode-row .profile-puzzle-games {
-  grid-column: 2;
+/* An unplayed mode sits back with only its name, as an unplayed variant does
+   in the game rail. A touch screen keeps 44px. */
+.profile-puzzle-row-empty {
+  padding-block: 3px;
+  opacity: 0.5;
 }
 
-.profile-puzzle-mode-row .profile-puzzle-value {
-  grid-column: 3;
+.profile-puzzle-row-empty .profile-puzzle-thumb {
+  height: 26px;
 }
 
-.profile-puzzle-mode-icon {
-  grid-column: 1;
-  grid-row: 1 / 3;
-  align-self: center;
-  width: 20px;
-  height: 20px;
-  color: var(--site-accent);
+@media (pointer: coarse) {
+  .profile-puzzle-row-empty {
+    min-height: 44px;
+  }
 }
 
-a.profile-puzzle-mode-row:hover {
-  background: var(--site-hover);
-}
-
-a.profile-puzzle-mode-row:focus-visible {
-  outline: 2px solid var(--site-focus);
-  outline-offset: -2px;
-}
-
+a.profile-puzzle-row,
 button.profile-puzzle-row {
-  width: 100%;
-  border-top: 0;
-  border-right: 0;
-  border-left: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
   cursor: pointer;
 }
 
+a.profile-puzzle-row:hover,
 button.profile-puzzle-row:hover {
   background: var(--site-hover);
 }
 
+a.profile-puzzle-row:focus-visible,
 button.profile-puzzle-row:focus-visible {
   outline: 2px solid var(--site-focus);
   outline-offset: -2px;
 }
 
+a.profile-puzzle-row:hover .profile-rating-chevron,
+button.profile-puzzle-row:hover .profile-rating-chevron,
+button.profile-puzzle-row[aria-pressed="true"] .profile-rating-chevron {
+  color: var(--site-accent);
+}
+
 button.profile-puzzle-row[aria-pressed="true"] {
   background: color-mix(in srgb, var(--site-accent-soft) 62%, var(--site-panel));
   box-shadow: inset 3px 0 0 var(--site-accent);
+}
+
+/* A row that opens nothing keeps the column but shows no chevron. */
+div.profile-puzzle-row .profile-rating-chevron {
+  visibility: hidden;
 }
 
 .profile-puzzle-history-status {

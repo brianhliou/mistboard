@@ -2963,10 +2963,48 @@
    the setup dialog the buttons open picks variant, level and time. The new
    pieces (TV strip and tiles) are display:none above the breakpoint, so
    tablet and desktop paint what they did. */
-.landing-tv-strip,
 .landing-phone-tiles,
 .landing-phone-mission {
   display: none;
+}
+
+/* TV strip: one line over the TV board naming what it shows ("Live · Mistboard
+   TV · Xiangqi", or "Mistboard TV · Xiangqi" for the last finished game), at
+   every width; the board under it is the link. */
+.landing-tv-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 26px;
+  font-size: 13px;
+  line-height: 1.2;
+  color: var(--site-text);
+}
+
+.landing-tv-strip-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.landing-tv-strip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #c62828;
+}
+
+.landing-tv-strip-label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--site-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 600px) {
@@ -3086,43 +3124,6 @@
   .landing-demo .landing-forum-column,
   .landing-demo .landing-studies-column {
     display: none;
-  }
-
-  /* TV strip: what the board is showing, and a way to it. */
-  .landing-tv-strip {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-    height: 26px;
-    font-size: 13px;
-    line-height: 1.2;
-    color: var(--site-text);
-  }
-
-  .landing-tv-strip-live {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 8px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-  }
-
-  .landing-tv-strip-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #c62828;
-  }
-
-  .landing-tv-strip-label {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--site-muted);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .landing-board-column #landing-replay {

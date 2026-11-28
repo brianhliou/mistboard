@@ -74,6 +74,7 @@ import {
   profileRatingVariants,
   type RatingVariantId,
   variantMiniIdForRating,
+  variantMiniIdForRawVariant,
 } from './variants.js';
 
 type ProfileRatingVariant = RatingVariant;
@@ -2832,25 +2833,18 @@ export function appendProfilePuzzleRatings(
       row.addEventListener('click', () => onSelect?.(entry));
     }
 
-    const name = document.createElement('span');
-    name.className = 'profile-puzzle-name';
-    name.textContent = puzzleVariantLabel(entry.variant);
-
-    const value = document.createElement('span');
-    value.className = 'profile-puzzle-value';
-    value.textContent = String(entry.rating);
-    if (entry.provisional) {
-      const q = document.createElement('span');
-      q.className = 'profile-rating-q';
-      q.textContent = '?';
-      value.append(q);
-    }
-
-    const solved = document.createElement('span');
-    solved.className = 'profile-puzzle-games';
-    solved.textContent = t('profile.puzzleSolved', { count: entry.solved }, locale);
-
-    row.append(name, value, solved);
+    // Same shape as a game row above (lichess rail): the variant's marker,
+    // then the name over "rating, solved count", then the chevron.
+    const miniId = variantMiniIdForRawVariant(entry.variant);
+    const icon = miniId
+      ? buildVariantThumb(miniId, 32, 'profile-puzzle-thumb', '')
+      : document.createElement('span');
+    if (!miniId) icon.className = 'profile-puzzle-thumb';
+    appendPuzzleRowParts(row, icon, puzzleVariantLabel(entry.variant), {
+      score: String(entry.rating),
+      provisional: entry.provisional,
+      count: t('profile.puzzleSolved', { count: entry.solved }, locale),
+    });
     rail.append(row);
   }
 
@@ -2859,27 +2853,62 @@ export function appendProfilePuzzleRatings(
     row.className = 'profile-puzzle-row profile-puzzle-mode-row';
     row.dataset.puzzleMode = mode.id;
     if (row instanceof HTMLAnchorElement && mode.href) row.href = mode.href;
+    // An unplayed mode keeps its row, dimmed with only its name, as an
+    // unplayed variant does in the game rail above.
+    if (mode.score == null) row.classList.add('profile-puzzle-row-empty');
 
-    const icon = buildUiIcon(mode.icon, 'profile-puzzle-mode-icon');
-
-    const name = document.createElement('span');
-    name.className = 'profile-puzzle-name';
-    name.textContent = mode.name;
-
-    const value = document.createElement('span');
-    value.className = 'profile-puzzle-value';
-    value.textContent = String(mode.score);
-
-    const count = document.createElement('span');
-    count.className = 'profile-puzzle-games';
-    count.textContent = mode.count;
-
-    row.append(icon, name, value, count);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon(mode.icon, 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      mode.name,
+      mode.score == null ? null : { score: String(mode.score), count: mode.count },
+    );
     rail.append(row);
   }
 
   block.append(rail);
   section.append(block);
+}
+
+function appendPuzzleRowParts(
+  row: HTMLElement,
+  icon: HTMLElement | SVGElement,
+  label: string,
+  figures: { score: string; provisional?: boolean; count: string } | null,
+): void {
+  const meta = document.createElement('div');
+  meta.className = 'profile-puzzle-meta';
+
+  const name = document.createElement('span');
+  name.className = 'profile-puzzle-name';
+  name.textContent = label;
+  meta.append(name);
+
+  if (figures) {
+    const line = document.createElement('span');
+    line.className = 'profile-puzzle-figures';
+    const value = document.createElement('span');
+    value.className = 'profile-puzzle-value';
+    value.textContent = figures.score;
+    if (figures.provisional) {
+      const q = document.createElement('span');
+      q.className = 'profile-rating-q';
+      q.textContent = '?';
+      value.append(q);
+    }
+    const count = document.createElement('span');
+    count.className = 'profile-puzzle-games';
+    count.textContent = figures.count;
+    line.append(value, count);
+    meta.append(line);
+  }
+
+  const chevron = document.createElement('span');
+  chevron.className = 'profile-rating-chevron';
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.textContent = '›';
+
+  row.append(icon, meta, chevron);
 }
 
 export type ProfilePuzzleModes = {
@@ -2891,14 +2920,16 @@ export type ProfilePuzzleModeRow = {
   id: 'storm' | 'streak' | 'days';
   icon: UiIconName;
   name: string;
-  score: number;
+  /** null for a mode with no run yet: the row shows only its name, dimmed. */
+  score: number | null;
   count: string;
   href: string | null;
 };
 
 // The puzzle-mode rows a profile shows, in lichess order (Storm, Streak), then
-// the days-in-a-row streak. A row needs a real stored number: a mode with no
-// answered run, or a day streak that never started, is left out.
+// the days-in-a-row streak. Storm and Streak always have a row once the server
+// sends modes (an unplayed one has a null score and shows dimmed); the day
+// streak needs a real stored number, so one that never started is left out.
 export function profilePuzzleModeRows(
   modes: ProfilePuzzleModes | null,
   dayStreak: ProfileStreak | null,
@@ -2907,22 +2938,20 @@ export function profilePuzzleModeRows(
   const rows: ProfilePuzzleModeRow[] = [];
   const runs = (count: number) =>
     t(count === 1 ? 'profile.puzzleRunOne' : 'profile.puzzleRunMany', { count }, locale);
-  if (modes && modes.storm.runs > 0) {
+  if (modes) {
     rows.push({
       id: 'storm',
       icon: 'puzzle-storm',
       name: t('profile.puzzleStorm', {}, locale),
-      score: modes.storm.best,
+      score: modes.storm.runs > 0 ? modes.storm.best : null,
       count: runs(modes.storm.runs),
       href: localizedHref('/puzzles?mode=storm', locale),
     });
-  }
-  if (modes && modes.streak.runs > 0) {
     rows.push({
       id: 'streak',
       icon: 'puzzle-streak',
       name: t('profile.puzzleStreakMode', {}, locale),
-      score: modes.streak.best,
+      score: modes.streak.runs > 0 ? modes.streak.best : null,
       count: runs(modes.streak.runs),
       href: localizedHref('/puzzles?mode=streak', locale),
     });
