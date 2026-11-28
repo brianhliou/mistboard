@@ -585,7 +585,7 @@ describe('article public listing gates', () => {
   it('names the cannon blind shot as the rejected banqi house rule, in every language', () => {
     // The 09-17 copy listed Mistboard's own rules as the house rules it rejects.
     const en = buildArticlePage('banqi').textContent ?? '';
-    expect(en).toContain('no cannon firing at a face-down tile');
+    expect(en).toContain('no cannon shot at a face-down tile');
     expect(en).not.toContain('house rules are deliberately not used');
     expect(en).not.toContain('Taiwan Computer Game Association');
     expect(buildArticlePage('banqi', 'zh-Hans').textContent).toContain(
@@ -1220,16 +1220,20 @@ describe('rules variant sidebar', () => {
     expect(pageText).not.toContain('[VISUAL:');
     expect(pageText).not.toContain('What is the capture order in banqi?');
     expect(pageText).toContain(
-      'Strongest to weakest: general, advisor, elephant, chariot, horse, cannon, soldier',
+      'From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier',
     );
-    expect(pageText).toContain('60 plies (single moves) with no flip or capture');
+    expect(pageText).toContain('60 plies (30 moves each) pass with no flip and no capture');
     expect(pageText).toContain('keeps the 40-ply limit it began under');
-    expect(pageText).toContain('threefold repetition');
-    expect(pageText).toContain('Flip any face-down tile');
-    expect(pageText).toContain('Can you chain captures in banqi?');
-    expect(pageText).toContain('only the cannon captures differently, by jumping');
-    expect(pageText).toContain('jumping exactly one piece, the screen');
-    expect(pageText).toContain('Without a capture it moves one square like everything else.');
+    expect(pageText).toContain('The same position comes a third time');
+    expect(pageText).toContain('You flip one face-down tile, or move one of your face-up pieces.');
+    expect(pageText).toContain('One capture per turn');
+    expect(pageText).toContain(
+      'The cannon is the one piece that captures differently, by jumping.',
+    );
+    expect(pageText).toContain('The piece it jumps is called the screen.');
+    expect(pageText).toContain(
+      'When it does not capture, the cannon moves one square like every other piece.',
+    );
     expect(pageText).not.toContain('Rules used on Mistboard');
     expect(pageText).not.toContain('Names');
     expect(pageText).not.toContain('any revealed enemy piece except a soldier can capture it');
