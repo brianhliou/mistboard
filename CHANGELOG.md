@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Play a game can start a correspondence game with the site's author, casual at 2 days a move ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- The Play a game dialog fits a laptop screen without scrolling, and variant tiles centre their name ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- New Xiangqi Mahjong games score declaring ready as 1 tai, and the bots declare ready ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - The strongest Jungle bot now keeps its engine loaded between moves, so it no longer runs out of time at 1+1 ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - The Xiangqi Mahjong table is wider, its tiles are larger and the same size for both players, and the wall count reads as tiles left ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Xiangqi has a Bold piece set and two new board colours, Green and Pine ([1927fdc4](https://github.com/brianhliou/mistboard/commit/1927fdc4))
@@ -88,6 +91,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The jieqi rules page is rewritten as short lists beside before-and-after diagrams, with a short history of the game, in English and Chinese ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- The xiangqi rules page is rewritten in short sections beside before-and-after diagrams, in English and Chinese ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - The last puzzle of a lesson study now leads to the next study when its description links to one ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Profiles show Puzzle Storm, Puzzle Streak and days-in-a-row rows under the puzzle ratings ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - The Chess960 starting positions article now ends with a button to the Fog Chess rules ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
@@ -134,6 +139,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- Jieqi analysis in the browser runs AB-JChess, the engine that grades jieqi reviews, with PikaJieQi as the fallback, and the source page links its build and source ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Fanfanqi review draws the better move on the board and lets you open a quiet alternative as a branch ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Fanfanqi review loads its move grades sooner ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Fanfanqi review shows a larger board on desktop ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
@@ -259,6 +265,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Study and game embeds follow a change to the piece animation speed without a reload ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- Xiangqi Mahjong tile flights follow the piece animation speed, and None turns them off ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- Game embeds load again, room pages stay out of search, and the watch and jieqi analysis pages describe themselves to search engines ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- Broadcast event names in English now say Asian Games, Mind Sports Games, Indoor Games and North American instead of leaving those words in pinyin ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Xiangqi pieces on the homepage and analysis board now draw with their art instead of blank discs while the page loads ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - The homepage on a phone no longer opens in the desktop layout and rearranges while it loads ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - On phones the homepage viewer's loading box now matches a xiangqi-family board, and banqi, gomoku and jungle boards show at full size with no blank space ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
@@ -382,6 +392,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Accounts kept out of the site stats can play rated games against real people ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- Each analysis job records how long it waited and how long it ran ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
+- Relayed archive boards stay out of the games search and search engines, and archive and broadcast game data is rate limited per address ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Each game between two people records how the pair was made ([ae6c26bf](https://github.com/brianhliou/mistboard/commit/ae6c26bf))
 - links from the share and copy buttons carry a tag naming the button that made them ([ac1365f5](https://github.com/brianhliou/mistboard/commit/ac1365f5))
 - count a player's first move when the page reloads before showing it ([ac1365f5](https://github.com/brianhliou/mistboard/commit/ac1365f5))
