@@ -33,6 +33,10 @@ function run(...args) {
 
 const pikafishPatch = 'pikafish-cc0-net.patch';
 const notices = recipe.match(/^NOTICES="([^"]+)"$/m)[1].split(/\s+/);
+// The notices of the libraries KataGomo compiles in (all but its own LICENSE).
+const kataLibraryNotices = notices.filter(
+  (name) => name.startsWith('katago-jungle-') && name !== 'katago-jungle-LICENSE',
+);
 const patches = recipe.match(/^PATCHES="([^"]+)"$/m)[1].split(/\s+/);
 const pikafishPatchSha = '790609318c020e3aeeb71a76ee7e987ee346d66005bb5eb26675544b2182d10b';
 
@@ -786,12 +790,26 @@ test('every licence notice is copied by the build from the file upstream ships a
     'jieqi-net-LICENSE',
     'jqe-LICENSE',
     'katago-jungle-LICENSE',
+    ...kataLibraryNotices,
     'ab-jchess-LICENSE-jqe-MIT.txt',
     'ab-jchess-THIRD_PARTY_NOTICES.md',
   ]);
   assert.match(recipe, /cp "\$work\/pikafish\/Copying\.txt" "\$bin\/COPYING"/);
   assert.match(recipe, /cp "\$work\/jqe\/LICENSE" "\$bin\/jqe-LICENSE"/);
   assert.match(recipe, /cp "\$work\/katago-jungle\/LICENSE" "\$bin\/katago-jungle-LICENSE"/);
+  // KataGomo's bundled libraries, from the files at the pin (cpp/external, and
+  // core/sha2.cpp); the two with no licence file ship their source header.
+  for (const line of [
+    'cp "$kx/half-2.1.0/LICENSE.txt" "$bin/katago-jungle-half-LICENSE.txt"',
+    'cp "$kx/filesystem-1.5.8/LICENSE" "$bin/katago-jungle-filesystem-LICENSE"',
+    'licence_header "$kx/nlohmann_json/json.hpp" "$bin/katago-jungle-nlohmann-json-LICENSE"',
+    'cp "$kx/tclap-1.2.2/COPYING" "$bin/katago-jungle-tclap-COPYING"',
+    'cp "$kx/httplib/LICENSE" "$bin/katago-jungle-httplib-LICENSE"',
+    'licence_header "$work/katago-jungle/cpp/core/sha2.cpp" "$bin/katago-jungle-sha2-LICENSE"',
+  ]) {
+    assert.ok(recipe.includes(`  ${line}\n`), `build runs ${line}`);
+  }
+  assert.ok(recipe.includes('  kx="$work/katago-jungle/cpp/external"\n'));
   assert.match(
     recipe,
     /cp "\$work\/ab-jchess\/abjchess\/LICENSE-jqe-MIT\.txt" "\$bin\/ab-jchess-LICENSE-jqe-MIT\.txt"/,
@@ -804,6 +822,61 @@ test('every licence notice is copied by the build from the file upstream ships a
   for (const patch of patches) {
     assert.ok(recipeInputs().includes(patch), `${patch} is a recipe input`);
     assert.ok(existsSync(resolve(repoRoot, patch)), `${patch} exists`);
+  }
+});
+
+test('package refuses an archive missing a KataGomo library notice (planted)', () => {
+  assert.equal(
+    kataLibraryNotices.length,
+    6,
+    'half, filesystem, nlohmann json, tclap, httplib, sha2',
+  );
+  for (const missing of kataLibraryNotices) {
+    const root = mkdtempSync(resolve(tmpdir(), 'engine-kata-notice-missing-'));
+    try {
+      assert.throws(
+        () => packageFixture(root, { omit: [missing] }),
+        (error) => String(error.stderr).includes(`${missing} is missing`),
+        `package must fail without ${missing}`,
+      );
+      assert.ok(
+        !existsSync(resolve(root, 'dist/engines-x86-64-sse41-popcnt.tar.gz')),
+        'no archive is written',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("licence_header keeps a source file's licence comment and refuses one without a copyright (planted)", () => {
+  const fn = recipe.match(/^licence_header\(\) \{\n[\s\S]*?\n\}\n/m)[0];
+  const root = mkdtempSync(resolve(tmpdir(), 'engine-licence-header-'));
+  const extract = (source) => {
+    writeFileSync(resolve(root, 'src.cpp'), source);
+    execFileSync(
+      'sh',
+      [
+        '-c',
+        `die() { echo "$*" >&2; exit 1; }\n${fn}licence_header "$1" "$2"`,
+        'sh',
+        'src.cpp',
+        'out',
+      ],
+      { cwd: root, stdio: 'pipe' },
+    );
+    return readFileSync(resolve(root, 'out'), 'utf8');
+  };
+  try {
+    const header =
+      '/*\n * Copyright (c) 2000-2001, Aaron D. Gifford\n * Redistribution ... permitted\n */\n';
+    assert.equal(extract(`#include "sha2.h"\n\n${header}\nint x; /* later */\n`), header);
+    assert.throws(
+      () => extract('#include "x.h"\n/* no notice here */\nint x;\n'),
+      (error) => String(error.stderr).includes('no licence header with a copyright line'),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
   }
 });
 

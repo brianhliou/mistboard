@@ -72,8 +72,11 @@ BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-a
 # licence texts (GPL-3.0 sections 4 to 6, the MIT notice clause), our patches,
 # and SOURCE.md naming each binary's exact upstream commit (source_notice).
 # The build copies NOTICES beside the binaries; package refuses an archive that
-# lacks one. Rapfi's licence files come from rapfi-assets.mjs.
-NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
+# lacks one. Rapfi's licence files come from rapfi-assets.mjs. The
+# katago-jungle-<lib> notices are the libraries KataGomo compiles in from
+# cpp/external (and its core/sha2.cpp); nlohmann_json and sha2 ship no licence
+# file, so theirs is the licence header of the source file (licence_header).
+NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE katago-jungle-half-LICENSE.txt katago-jungle-filesystem-LICENSE katago-jungle-nlohmann-json-LICENSE katago-jungle-tclap-COPYING katago-jungle-httplib-LICENSE katago-jungle-sha2-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
 PATCHES="pikafish-cc0-net.patch fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.patch"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -81,6 +84,14 @@ JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
 log() { echo "engine-assets: $*"; }
 die() { echo "engine-assets: $*" >&2; exit 1; }
+
+# licence_header <source file> <dest>: the file's first /* ... */ comment, for a
+# bundled library whose licence lives only in its source. Refuses a block with
+# no copyright line, so a moved header cannot ship an empty notice.
+licence_header() {
+  awk '/^[[:space:]]*\/\*/ { f = 1 } f { print } f && /\*\// { exit }' "$1" > "$2"
+  grep -q 'Copyright' "$2" || die "$1: no licence header with a copyright line"
+}
 
 # First line of a .ref file, whitespace stripped (the rest of the file is comment).
 pin() { head -1 "$ROOT/$1" | tr -d '[:space:]'; }
@@ -131,7 +142,8 @@ our patch where one is listed, built by the recipe at this release's tag:
 $repo/scripts/engine-assets.sh
 
 Licence texts in this archive: \`COPYING\` (GNU GPL version 3, for every GPL
-program below), \`jieqi-net-LICENSE\`, \`jqe-LICENSE\`, \`katago-jungle-LICENSE\`,
+program below), \`jieqi-net-LICENSE\`, \`jqe-LICENSE\`, \`katago-jungle-LICENSE\`
+and the \`katago-jungle-<library>\` notices listed under it,
 \`ab-jchess-LICENSE-jqe-MIT.txt\`, \`ab-jchess-THIRD_PARTY_NOTICES.md\`,
 \`rapfi-GPL-3.0.txt\` and
 \`rapfi-NETWORKS-CC0.txt\`. Our patches are in this archive too, and at the
@@ -169,6 +181,16 @@ https://github.com/$RELEASE_REPO/tree/$t
 - \`katago-jungle\`: KataGomo (AnimalChess2025), built on KataGo, MIT
   (\`katago-jungle-LICENSE\`).
   Source: https://github.com/hzyhhzy/KataGomo/tree/$(pin katago-jungle.ref) (unmodified).
+  It compiles in these libraries, each under its own notice, from that commit:
+  half 2.1.0, MIT (\`katago-jungle-half-LICENSE.txt\`); filesystem 1.5.8, MIT
+  (\`katago-jungle-filesystem-LICENSE\`); nlohmann json 3.8.0, MIT
+  (\`katago-jungle-nlohmann-json-LICENSE\`, the licence header of
+  \`cpp/external/nlohmann_json/json.hpp\`, which has no licence file); TCLAP
+  1.2.2, MIT (\`katago-jungle-tclap-COPYING\`); cpp-httplib, MIT
+  (\`katago-jungle-httplib-LICENSE\`; linked only in distributed-training
+  builds, not this one); and Aaron D. Gifford's SHA-2, BSD-3-Clause
+  (\`katago-jungle-sha2-LICENSE\`, the licence header of \`cpp/core/sha2.cpp\`,
+  which has no licence file).
   Its network is not in this archive.
 - \`jqe\` and \`$JQE_NET\`: jqe, MIT (\`jqe-LICENSE\`).
   Source: https://github.com/devinokeefe/jieqi/tree/$(pin jqe.ref) (unmodified;
@@ -307,6 +329,16 @@ build() {
   cmake --build "$work/katago-jungle/build" -j"$JOBS" >/dev/null
   strip -o "$bin/katago-jungle" "$work/katago-jungle/build/katago"
   cp "$work/katago-jungle/LICENSE" "$bin/katago-jungle-LICENSE"
+  # The libraries it compiles in, each with its own notice (MIT, and BSD-3 for
+  # sha2). httplib is only linked with BUILD_DISTRIBUTED, which these flags
+  # leave off; its notice ships anyway so turning that on cannot drop it.
+  kx="$work/katago-jungle/cpp/external"
+  cp "$kx/half-2.1.0/LICENSE.txt" "$bin/katago-jungle-half-LICENSE.txt"
+  cp "$kx/filesystem-1.5.8/LICENSE" "$bin/katago-jungle-filesystem-LICENSE"
+  licence_header "$kx/nlohmann_json/json.hpp" "$bin/katago-jungle-nlohmann-json-LICENSE"
+  cp "$kx/tclap-1.2.2/COPYING" "$bin/katago-jungle-tclap-COPYING"
+  cp "$kx/httplib/LICENSE" "$bin/katago-jungle-httplib-LICENSE"
+  licence_header "$work/katago-jungle/cpp/core/sha2.cpp" "$bin/katago-jungle-sha2-LICENSE"
 
   # The binary and its net (MIT, packaged; jqe.ref). x86-64 only.
   ref=$(pin jqe.ref)
