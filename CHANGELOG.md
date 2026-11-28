@@ -91,6 +91,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The banqi rules page is rewritten as a reference, with diagrams first ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
+- Profiles always list Puzzle Storm and Puzzle Streak, in rows laid out like the game ratings ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - The jieqi rules page is rewritten as short lists beside before-and-after diagrams, with a short history of the game, in English and Chinese ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - The xiangqi rules page is rewritten in short sections beside before-and-after diagrams, in English and Chinese ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - The last puzzle of a lesson study now leads to the next study when its description links to one ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
@@ -190,6 +192,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- The lobby chat shows how many players are online ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - The leaderboard groups ladders by game and shows every rated time control, with a note when a pool has no players yet ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Player profiles show a Fanfanqi row with each player's games and results ([a3b1ea9d](https://github.com/brianhliou/mistboard/commit/a3b1ea9d))
 - A message left unread for 12 hours now sends you an email reminder, at most one a day, with a one-click unsubscribe ([b4af5df0](https://github.com/brianhliou/mistboard/commit/b4af5df0))
@@ -197,6 +200,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The Shogi4 rules page can now appear in search results ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
+- The homepage TV names what it is showing on desktop too, and bot names on it no longer clip ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - The source page names the bot each jieqi engine plays and the licence of each ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Emails come from Mistboard by name, sit in one centred card with the site icon, and no longer print long links under the button ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
 - Stats count a game between a site operator account and a guest player when the guest's browser has no tie to an operator account ([1927fdc4](https://github.com/brianhliou/mistboard/commit/1927fdc4))
@@ -265,6 +270,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Finished Duck Xiangqi games open in the same review page as the other variants, with move times, chat and Share & export ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - Study and game embeds follow a change to the piece animation speed without a reload ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Xiangqi Mahjong tile flights follow the piece animation speed, and None turns them off ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Game embeds load again, room pages stay out of search, and the watch and jieqi analysis pages describe themselves to search engines ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
@@ -392,6 +398,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- The engines download now carries every bundled program's licence and directions to its exact source ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - Accounts kept out of the site stats can play rated games against real people ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Each analysis job records how long it waited and how long it ran ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Relayed archive boards stay out of the games search and search engines, and archive and broadcast game data is rate limited per address ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
