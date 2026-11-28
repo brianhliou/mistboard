@@ -252,7 +252,7 @@ export const ZH_HANS_CONTENT = {
   'source.thirdParty': '第三方组件',
   'source.chessground': 'chessground：棋盘交互和棋子渲染，GPL-3.0-or-later。',
   'source.chessops': 'chessops：国际象棋规则基础组件，GPL-3.0-or-later。',
-  'source.stockfish': 'Stockfish：研究和引擎 worker 流程的可选引擎/运行时依赖，GPL 系列。',
+  'source.stockfish': 'Stockfish：研究和引擎 worker 流程的可选引擎/运行时依赖，GPL-3.0。',
   'source.abJchess':
     'AB-JChess，作者 Huorongrong 和 Laoxu（Kouza）：揭棋引擎，GPL-3.0；其神经网络经作者许可使用。',
   'source.jqe':
@@ -290,6 +290,10 @@ export const ZH_HANS_CONTENT = {
   'source.pikafishNet': 'CC0 神经网络',
   'source.fairyStockfish':
     'Fairy-Stockfish，作者 Fabian Fichter 及贡献者：皮卡鱼以下的各级象棋机器人和鸭子象棋机器人，GPL-3.0。',
+  'source.fairyStockfishBrowser':
+    'Fairy-Stockfish 浏览器构建：象棋变体和国际象棋所用的打过补丁的分析引擎，附补丁、构建脚本和许可证，GPL-3.0。',
+  'source.pikafishBrowser':
+    '皮卡鱼浏览器构建：打过补丁的象棋分析引擎，附补丁、构建脚本和许可证，GPL-3.0-or-later。',
   'source.pikafishJieqi':
     '皮卡鱼的揭棋 NNUE 分支：揭棋分级机器人和浏览器分析，GPL-3.0。其网络以 jqe 标注数据训练，采用 MIT 许可。复盘由 AB-JChess 评分。',
   'source.chessPieceSets':

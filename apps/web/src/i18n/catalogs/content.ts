@@ -314,9 +314,13 @@ export const EN_CONTENT = {
   'source.chessground': 'chessground: board interaction and piece rendering, GPL-3.0-or-later.',
   'source.chessops': 'chessops: chess rules primitives, GPL-3.0-or-later.',
   'source.stockfish':
-    'Stockfish: optional engine/runtime dependency for research and engine-worker flows, GPL family.',
+    'Stockfish: optional engine/runtime dependency for research and engine-worker flows, GPL-3.0.',
   'source.fairyStockfish':
     'Fairy-Stockfish by Fabian Fichter and contributors: the xiangqi bot levels below Pikafish and the Duck Xiangqi and Crazyhouse Xiangqi bots, GPL-3.0.',
+  'source.fairyStockfishBrowser':
+    'Fairy-Stockfish browser build: the patched analysis engine for the xiangqi variants and chess, with its patch, build recipe and license, GPL-3.0.',
+  'source.pikafishBrowser':
+    'Pikafish browser build: the patched xiangqi analysis engine, with its patches, build script and license, GPL-3.0-or-later.',
   'source.pikafishJieqi':
     "Pikafish's jieqi NNUE branch: jieqi Levels 1 to 8 (Level 8 is the Pikafish bot) and the in-browser jieqi analysis, GPL-3.0. Its net was trained on jqe labels and is MIT licensed.",
   'source.chessPieceSets':

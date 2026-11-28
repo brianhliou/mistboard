@@ -691,6 +691,11 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       t('source.fairyStockfish', {}, locale),
       'https://github.com/fairy-stockfish/Fairy-Stockfish',
     ),
+    // The two patched GPL builds the browser runs for analysis: each README beside
+    // the files carries the licence, the patch, the build recipe and the pinned
+    // upstream commit, and /source is where a reader finds them (GPL-3.0 s6).
+    linkLine(t('source.fairyStockfishBrowser', {}, locale), '/engine/fairy-stockfish/README.md'),
+    linkLine(t('source.pikafishBrowser', {}, locale), '/engine/pikafish/README.md'),
     // Its authors asked for a credit with a link (lxsgx23/AB-JChess#1).
     linkLine(t('source.abJchess', {}, locale), 'https://github.com/lxsgx23/AB-JChess'),
     // jqe (MIT, devinokeefe/jieqi), credited with a link like AB-JChess, in the same
@@ -718,7 +723,11 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     ),
     linkLine(t('source.katago', {}, locale), 'https://github.com/lightvector/KataGo'),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),
-    textLine(t('source.stockfish', {}, locale)),
+    // The chess bot's native build (stockfish.ref), unmodified upstream.
+    linkLine(
+      t('source.stockfish', {}, locale),
+      'https://github.com/official-stockfish/Stockfish/tree/cb3d4ee9b47d0c5aae855b12379378ea1439675c',
+    ),
     // The tablebase in the explorer pane and practice grading read chessdb.cn
     // (through our server); credited with a link like the engines.
     linkLine(t('source.chessdb', {}, locale), 'https://www.chessdb.cn/'),

@@ -36,7 +36,7 @@ export const PIKAFISH_JIEQI_BUILD_URL =
   'https://github.com/brianhliou/pikafish-jieqi-wasm/tree/jieqi-mistboard';
 export const PIKAFISH_JIEQI_NET_LICENSE_URL = '/engine/pikafish-jieqi/jieqi-net-LICENSE';
 
-export const RAPFI_REPO_URL = 'https://github.com/dhbloo/rapfi';
+export const RAPFI_REPO_URL = 'https://github.com/dotb1ue/rapfi';
 export const RAPFI_NETWORKS_LICENSE_URL = '/engine/rapfi/NETWORKS-CC0.txt';
 export const RAPFI_BUILD_URL = 'https://github.com/brianhliou/rapfi-wasm';
 

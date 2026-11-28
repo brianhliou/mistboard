@@ -160,3 +160,38 @@ test('no network file is committed under the served engine directory', () => {
     .filter((file) => /\.(nnue|bin|lz4|data|onnx)$/.test(file));
   assert.deepEqual(tracked, []);
 });
+
+// The CC0 grant for the xiangqi net is a statement in the Pikafish Networks
+// README; a link to a branch can change under us, a link to a commit cannot.
+const CC0_STATEMENT =
+  'https://github.com/official-pikafish/Networks/blob/a238f8da2df269c28fec0e2bd2ca0ffd241f83fe/README.md';
+
+function cc0CitationProblems(text) {
+  const problems = [];
+  if (!text.includes(CC0_STATEMENT)) problems.push('does not cite the CC0 statement at its commit');
+  for (const [link] of text.matchAll(
+    /https:\/\/github\.com\/[^\s)]+\/(?:blob|tree)\/(?:master|main)\/[^\s)]*/g,
+  )) {
+    problems.push(`links a branch: ${link}`);
+  }
+  return problems;
+}
+
+test('the xiangqi net notice cites its CC0 statement at a pinned commit', () => {
+  assert.deepEqual(
+    cc0CitationProblems(readFileSync(join(engines, 'pikafish/NNUE-License.md'), 'utf8')),
+    [],
+  );
+});
+
+test('the CC0 citation check catches a branch link (planted)', () => {
+  assert.deepEqual(
+    cc0CitationProblems(
+      'See https://github.com/official-pikafish/Networks/blob/master/README.md for the licence.',
+    ),
+    [
+      'does not cite the CC0 statement at its commit',
+      'links a branch: https://github.com/official-pikafish/Networks/blob/master/README.md',
+    ],
+  );
+});

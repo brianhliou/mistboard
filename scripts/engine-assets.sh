@@ -21,9 +21,10 @@
 #
 # Usage:
 #   scripts/engine-assets.sh tag                      print engines-<hash>
+#   scripts/engine-assets.sh notice                   print the release's SOURCE.md
 #   scripts/engine-assets.sh build <bindir>           compile every engine into <bindir>
 #   scripts/engine-assets.sh verify <bindir> <inidir> uci/perft/net gates against <bindir>
-#   scripts/engine-assets.sh package <bindir> <out>   tarball + SHA256SUMS + MANIFEST
+#   scripts/engine-assets.sh package <bindir> <out>   tarball + SHA256SUMS + MANIFEST + SOURCE.md
 #   scripts/engine-assets.sh fetch <bindir>           download + checksum + extract the release
 #   scripts/engine-assets.sh build-rapfi <bin> [source] [bundle]  isolated Rapfi build (offline with local inputs)
 #   scripts/engine-assets.sh verify-rapfi <bin>        checksum native inputs, load net and search
@@ -31,7 +32,7 @@ set -eu
 
 # Bump when the make flags, the packaged file set or the layout change; the
 # pins and patches are hashed on their own.
-RECIPE_VERSION=5
+RECIPE_VERSION=6
 # The ISA every server engine targets. Do not swap in avx2 without confirming
 # the container's CPU flags (stockfish.ref).
 ARCH=x86-64-sse41-popcnt
@@ -67,6 +68,13 @@ PIKAFISH_NET_SHA256=c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d5
 # fails if they drift apart.
 RECIPE_INPUTS="fairy-stockfish-xiangqi.ref fairy-stockfish-duck-xiangqi.ref fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.ref fairy-stockfish-atomic-xiangqi.patch stockfish.ref pikafish-jieqi.ref pikafish.ref pikafish-cc0-net.patch ab-jchess.ref katago-jungle.ref jqe.ref rapfi.ref scripts/rapfi-assets.mjs"
 BINARIES="fairy-stockfish-xiangqi fairy-stockfish-duck-xiangqi fairy-stockfish-atomic-xiangqi stockfish pikafish-jieqi pikafish ab-jchess katago-jungle jqe rapfi"
+# The release is public, so it is distribution: every archive carries the
+# licence texts (GPL-3.0 sections 4 to 6, the MIT notice clause), our patches,
+# and SOURCE.md naming each binary's exact upstream commit (source_notice).
+# The build copies NOTICES beside the binaries; package refuses an archive that
+# lacks one. Rapfi's licence files come from rapfi-assets.mjs.
+NOTICES="COPYING jieqi-net-LICENSE jqe-LICENSE katago-jungle-LICENSE ab-jchess-LICENSE-jqe-MIT.txt ab-jchess-THIRD_PARTY_NOTICES.md"
+PATCHES="pikafish-cc0-net.patch fairy-stockfish-duck-xiangqi.patch fairy-stockfish-atomic-xiangqi.patch"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
@@ -104,6 +112,72 @@ recipe_hash() {
 }
 
 tag() { echo "engines-$(recipe_hash)"; }
+
+# source_notice: SOURCE.md for this release, from the same pins the build reads.
+# The workflow tags the release at the commit it built, so links under
+# blob/<tag>/ are that commit's recipe and patches. A repo URL here must match
+# the build's fetch_source URL (scripts/engine-assets.test.mjs).
+source_notice() {
+  t=$(tag)
+  repo="https://github.com/$RELEASE_REPO/blob/$t"
+  fsf=https://github.com/fairy-stockfish/Fairy-Stockfish
+  cat <<EOF
+# Source for the engines in $t
+
+This archive is distributed as part of Mistboard (https://mistboard.com). Each
+program below is free software under the licence named for it, and comes with
+no warranty. Its Corresponding Source is the upstream commit named here, plus
+our patch where one is listed, built by the recipe at this release's tag:
+$repo/scripts/engine-assets.sh
+
+Licence texts in this archive: \`COPYING\` (GNU GPL version 3, for every GPL
+program below), \`jieqi-net-LICENSE\`, \`jqe-LICENSE\`, \`katago-jungle-LICENSE\`,
+\`ab-jchess-LICENSE-jqe-MIT.txt\`, \`ab-jchess-THIRD_PARTY_NOTICES.md\`,
+\`rapfi-GPL-3.0.txt\` and
+\`rapfi-NETWORKS-CC0.txt\`. Our patches are in this archive too, and at the
+root of the repository at this release's tag:
+https://github.com/$RELEASE_REPO/tree/$t
+
+## Programs
+
+- \`fairy-stockfish-xiangqi\`: Fairy-Stockfish, GPL-3.0.
+  Source: $fsf/tree/$(pin fairy-stockfish-xiangqi.ref) (unmodified).
+- \`fairy-stockfish-duck-xiangqi\`: Fairy-Stockfish, GPL-3.0.
+  Source: $fsf/tree/$(pin fairy-stockfish-duck-xiangqi.ref)
+  plus \`fairy-stockfish-duck-xiangqi.patch\`.
+- \`fairy-stockfish-atomic-xiangqi\`: Fairy-Stockfish, GPL-3.0.
+  Source: $fsf/tree/$(pin fairy-stockfish-atomic-xiangqi.ref)
+  plus \`fairy-stockfish-atomic-xiangqi.patch\`.
+- \`stockfish\`: Stockfish, GPL-3.0.
+  Source: https://github.com/official-stockfish/Stockfish/tree/$(pin stockfish.ref) (unmodified;
+  its makefile embeds the default network that commit names).
+- \`pikafish\`: Pikafish, GPL-3.0-or-later.
+  Source: https://github.com/official-pikafish/Pikafish/tree/$(pin pikafish.ref)
+  plus \`pikafish-cc0-net.patch\`.
+  Its network is not in this archive: \`$PIKAFISH_NET\`, CC0 1.0, from
+  $PIKAFISH_NET_URL
+  (CC0 statement: https://github.com/official-pikafish/Networks/blob/a238f8da2df269c28fec0e2bd2ca0ffd241f83fe/README.md).
+- \`pikafish-jieqi\`: Pikafish's jieqi branch, GPL-3.0-or-later, with an
+  embedded network under MIT (\`jieqi-net-LICENSE\`).
+  Source: https://github.com/brianhliou/pikafish-jieqi-wasm/tree/$(pin pikafish-jieqi.ref)
+  (source archives also at https://mistboard.com/engine/pikafish-jieqi/README.md).
+- \`ab-jchess\`: AB-JChess, GPL-3.0; it carries code from jqe under the MIT
+  licence (\`ab-jchess-LICENSE-jqe-MIT.txt\`), and its other third-party
+  notices are in \`ab-jchess-THIRD_PARTY_NOTICES.md\`.
+  Source: https://github.com/lxsgx23/AB-JChess/tree/$(pin ab-jchess.ref) (unmodified).
+  Its network is not in this archive.
+- \`katago-jungle\`: KataGomo (AnimalChess2025), built on KataGo, MIT
+  (\`katago-jungle-LICENSE\`).
+  Source: https://github.com/hzyhhzy/KataGomo/tree/$(pin katago-jungle.ref) (unmodified).
+  Its network is not in this archive.
+- \`jqe\` and \`$JQE_NET\`: jqe, MIT (\`jqe-LICENSE\`).
+  Source: https://github.com/devinokeefe/jieqi/tree/$(pin jqe.ref) (unmodified;
+  the network is \`engine/nets/$JQE_NET\` at that commit).
+- \`rapfi\` and its networks: Rapfi, GPL-3.0 (\`rapfi-GPL-3.0.txt\`); networks
+  CC0 1.0 (\`rapfi-NETWORKS-CC0.txt\`).
+  Source: https://github.com/dotb1ue/rapfi/tree/$(pin rapfi.ref) (unmodified).
+EOF
+}
 
 # fetch_source <dir> <repo url> <commit>: a depth-1 checkout of one commit.
 fetch_source() {
@@ -215,6 +289,12 @@ build() {
   fetch_source "$work/ab-jchess" https://github.com/lxsgx23/AB-JChess.git "$ref"
   (cd "$work/ab-jchess/abjchess" && CXX=g++ JOBS="$JOBS" bash src/isa/build_tier.sh "$ABJ_ARCH" "$work/ab-jchess/out") >/dev/null
   strip -o "$bin/ab-jchess" "$work/ab-jchess/out/abjchess-$ABJ_ARCH"
+  # GPL-3.0 like the other GPL engines (COPYING), but it carries jqe code whose
+  # MIT notice must travel with the binary.
+  cp "$work/ab-jchess/abjchess/LICENSE-jqe-MIT.txt" "$bin/ab-jchess-LICENSE-jqe-MIT.txt"
+  # Upstream's own notice file: the jqe, glibc and musl credits for the code it
+  # compiles in.
+  cp "$work/ab-jchess/THIRD_PARTY_NOTICES.md" "$bin/ab-jchess-THIRD_PARTY_NOTICES.md"
 
   # The binary only, stripped (74 MB of debug info otherwise): its net is fetched
   # from Kouza's Dandelion release by railpack.json and never packaged here
@@ -226,6 +306,7 @@ build() {
   cmake -S "$work/katago-jungle/cpp" -B "$work/katago-jungle/build" $KATA_CMAKE_FLAGS >/dev/null
   cmake --build "$work/katago-jungle/build" -j"$JOBS" >/dev/null
   strip -o "$bin/katago-jungle" "$work/katago-jungle/build/katago"
+  cp "$work/katago-jungle/LICENSE" "$bin/katago-jungle-LICENSE"
 
   # The binary and its net (MIT, packaged; jqe.ref). x86-64 only.
   ref=$(pin jqe.ref)
@@ -237,6 +318,7 @@ build() {
   strip -o "$bin/jqe" "$work/jqe/engine/build/jqe"
   cp "$work/jqe/engine/nets/$JQE_NET" "$bin/$JQE_NET"
   jqe_net_pinned "$bin/$JQE_NET"
+  cp "$work/jqe/LICENSE" "$bin/jqe-LICENSE"
 
   build_rapfi "$bin"
 
@@ -425,8 +507,14 @@ package() {
       esac
     done
   } > "$out/MANIFEST"
+  for notice in $NOTICES; do
+    test -s "$bin/$notice" || die "$bin/$notice is missing or empty: a public release ships every licence notice"
+  done
+  # In the archive and beside it, so the release page names the source without
+  # a 200 MB download.
+  source_notice > "$out/SOURCE.md"
   # shellcheck disable=SC2086
-  tar -C "$bin" -czf "$out/$ASSET" $BINARIES "$JQE_NET" $rapfi_files COPYING jieqi-net-LICENSE -C "$ROOT" pikafish-cc0-net.patch
+  tar -C "$bin" -czf "$out/$ASSET" $BINARIES "$JQE_NET" $rapfi_files $NOTICES -C "$ROOT" $PATCHES -C "$out" SOURCE.md
   # Ship the source pin and provenance beside the licence texts.
   cp "$ROOT/rapfi.ref" "$out/rapfi.ref"
   (cd "$out" && sha256 "$ASSET" > SHA256SUMS)
@@ -452,6 +540,7 @@ fetch() {
 
 case "${1:-}" in
   tag) tag ;;
+  notice) source_notice ;;
   hash) recipe_hash ;;
   build) build "${2:?bindir}" ;;
   build-rapfi) build_rapfi "${2:?bindir}" "${3:-}" "${4:-}" ;;

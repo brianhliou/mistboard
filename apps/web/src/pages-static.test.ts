@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
 import { hasSiteByline } from './articles/site-author.js';
@@ -253,6 +255,56 @@ describe('static pages', () => {
     }
   });
 
+  it('links the source offer of every patched GPL engine the browser runs, and the pinned Stockfish', () => {
+    window.history.replaceState(null, '', '/source');
+    const root = document.createElement('main');
+    mountSource(root);
+    for (const [href, text] of [
+      ['/engine/fairy-stockfish/README.md', 'Fairy-Stockfish browser build'],
+      ['/engine/pikafish/README.md', 'Pikafish browser build'],
+      [
+        'https://github.com/official-stockfish/Stockfish/tree/cb3d4ee9b47d0c5aae855b12379378ea1439675c',
+        'Stockfish',
+      ],
+    ] as const) {
+      const link = root.querySelector(`a[href="${href}"]`);
+      expect(link, href).not.toBeNull();
+      expect(link?.textContent).toContain(text);
+      expect(link?.textContent).toContain('GPL-3.0');
+      expect(link?.textContent).not.toContain('—');
+    }
+    expect(root.textContent).not.toContain('GPL family');
+    // The link names the commit the server builds; a pin bump moves both.
+    // import.meta.url is not a file: URL under the vite transform, so resolve
+    // from the working directory (the workspace root or the repo root).
+    const refPath = ['../../stockfish.ref', 'stockfish.ref']
+      .map((candidate) => resolve(process.cwd(), candidate))
+      .find((candidate) => existsSync(candidate));
+    const pin = readFileSync(refPath as string, 'utf8').split('\n')[0];
+    expect(
+      root.querySelector(`a[href="https://github.com/official-stockfish/Stockfish/tree/${pin}"]`),
+    ).not.toBeNull();
+  });
+
+  it.each([
+    ['/zh-hans/source', 'zh-Hans', '浏览器构建'],
+    ['/zh-hant/source', 'zh-Hant', '瀏覽器建置'],
+  ] as const)(
+    'links both patched browser builds in translation on %s',
+    async (path, locale, build) => {
+      await ensureLocaleCatalog(locale);
+      window.history.replaceState(null, '', path);
+      const root = document.createElement('main');
+      mountSource(root);
+      for (const href of ['/engine/fairy-stockfish/README.md', '/engine/pikafish/README.md']) {
+        const text = root.querySelector(`a[href="${href}"]`)?.textContent ?? '';
+        expect(text, href).toContain(build);
+        expect(text, href).toContain('GPL-3.0');
+        expect(text, href).not.toContain('browser build');
+      }
+    },
+  );
+
   it.each([
     ['/source', 'en', 'Gomoku', 'neural networks', 'browser build', 'eight'],
     ['/zh-hans/source', 'zh-Hans', '五子棋', '神经网络', '浏览器构建', '八个'],
@@ -265,7 +317,7 @@ describe('static pages', () => {
       window.history.replaceState(null, '', path);
       const root = document.createElement('main');
       mountSource(root);
-      const engine = root.querySelector('a[href="https://github.com/dhbloo/rapfi"]');
+      const engine = root.querySelector('a[href="https://github.com/dotb1ue/rapfi"]');
       expect(engine?.textContent).toContain('dhbloo');
       expect(engine?.textContent).toContain(game);
       expect(engine?.textContent).toContain(levels);

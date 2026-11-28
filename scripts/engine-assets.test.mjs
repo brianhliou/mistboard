@@ -32,6 +32,8 @@ function run(...args) {
 }
 
 const pikafishPatch = 'pikafish-cc0-net.patch';
+const notices = recipe.match(/^NOTICES="([^"]+)"$/m)[1].split(/\s+/);
+const patches = recipe.match(/^PATCHES="([^"]+)"$/m)[1].split(/\s+/);
 const pikafishPatchSha = '790609318c020e3aeeb71a76ee7e987ee346d66005bb5eb26675544b2182d10b';
 
 test('the unchanged upstream Pikafish pin applies the supplied CC0 patch before compiling', () => {
@@ -60,7 +62,7 @@ test('the Pikafish licence is copied from the file upstream ships at the pin', (
 });
 
 test('the CC0 patch is hashed and watched by the release workflow and all Railway services', () => {
-  assert.match(recipe, /^RECIPE_VERSION=5$/m);
+  assert.match(recipe, /^RECIPE_VERSION=6$/m);
   assert.ok(recipeInputs().includes(pikafishPatch));
   assert.ok(workflow.includes(`      - ${pikafishPatch}\n`));
   for (const file of railwayWatchConfigFiles(repoRoot)) {
@@ -321,8 +323,7 @@ test('Rapfi native data and licences enter the tarball and checksum manifest', a
       writeFileSync(resolve(bin, name), 'fixture binary', { mode: 0o755 });
     }
     writeFileSync(resolve(bin, 'pikafish.nnue'), 'fixture net');
-    writeFileSync(resolve(bin, 'COPYING'), 'fixture Pikafish licence');
-    writeFileSync(resolve(bin, 'jieqi-net-LICENSE'), 'fixture jieqi MIT net license');
+    for (const notice of notices) writeFileSync(resolve(bin, notice), `fixture ${notice}`);
     writeFileSync(resolve(bin, 'it014.jqn'), 'fixture net');
     const out = resolve(bin, 'dist');
     run('package', bin, out);
@@ -688,8 +689,7 @@ test('the actual archive file list excludes Pikafish even when the net is staged
       'pikafish.nnue',
       'xiangqi-c07e94a5c7cb.nnue',
       'fixture-rapfi.bin',
-      'COPYING',
-      'jieqi-net-LICENSE',
+      ...notices,
     ]) {
       writeFileSync(resolve(bin, file), 'fixture');
     }
@@ -719,9 +719,9 @@ if (process.argv[3] === 'files') console.log('fixture-rapfi.bin');
       ...binaries,
       'it014.jqn',
       'fixture-rapfi.bin',
-      'COPYING',
-      'jieqi-net-LICENSE',
-      pikafishPatch,
+      ...notices,
+      ...patches,
+      'SOURCE.md',
     ]);
     assert.ok(!files.includes('pikafish.nnue'));
     assert.ok(
@@ -748,6 +748,150 @@ if (process.argv[3] === 'files') console.log('fixture-rapfi.bin');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// A staged bin dir with every file package wants, minus `omit`, and the Rapfi
+// checksum gate stubbed as in the archive test above. Returns the dist dir.
+function packageFixture(root, { omit = [] } = {}) {
+  const bin = resolve(root, 'bin');
+  const tools = resolve(root, 'tools');
+  mkdirSync(bin);
+  mkdirSync(tools);
+  const binaries = recipe.match(/^BINARIES="([^"]+)"$/m)[1].split(/\s+/);
+  for (const file of [...binaries, 'it014.jqn', 'fixture-rapfi.bin', ...notices]) {
+    if (!omit.includes(file)) writeFileSync(resolve(bin, file), `fixture ${file}`);
+  }
+  writeFileSync(
+    resolve(tools, 'node'),
+    `#!${process.execPath}
+if (!process.argv[2].endsWith('/scripts/rapfi-assets.mjs')) process.exit(1);
+if (process.argv[3] === 'files') console.log('fixture-rapfi.bin');
+`,
+    { mode: 0o755 },
+  );
+  const out = resolve(root, 'dist');
+  execFileSync('sh', [script, 'package', bin, out], {
+    cwd: repoRoot,
+    env: { ...process.env, PATH: `${tools}:${process.env.PATH}` },
+    stdio: 'pipe',
+  });
+  return out;
+}
+
+test('every licence notice is copied by the build from the file upstream ships at the pin', () => {
+  // The public release is distribution: the GPL text, both MIT notices and the
+  // jqe notice AB-JChess carries must travel with the binaries.
+  assert.deepEqual(notices, [
+    'COPYING',
+    'jieqi-net-LICENSE',
+    'jqe-LICENSE',
+    'katago-jungle-LICENSE',
+    'ab-jchess-LICENSE-jqe-MIT.txt',
+    'ab-jchess-THIRD_PARTY_NOTICES.md',
+  ]);
+  assert.match(recipe, /cp "\$work\/pikafish\/Copying\.txt" "\$bin\/COPYING"/);
+  assert.match(recipe, /cp "\$work\/jqe\/LICENSE" "\$bin\/jqe-LICENSE"/);
+  assert.match(recipe, /cp "\$work\/katago-jungle\/LICENSE" "\$bin\/katago-jungle-LICENSE"/);
+  assert.match(
+    recipe,
+    /cp "\$work\/ab-jchess\/abjchess\/LICENSE-jqe-MIT\.txt" "\$bin\/ab-jchess-LICENSE-jqe-MIT\.txt"/,
+  );
+  assert.match(
+    recipe,
+    /cp "\$work\/ab-jchess\/THIRD_PARTY_NOTICES\.md" "\$bin\/ab-jchess-THIRD_PARTY_NOTICES\.md"/,
+  );
+  assert.match(recipe, /jieqi-net-LICENSE/);
+  for (const patch of patches) {
+    assert.ok(recipeInputs().includes(patch), `${patch} is a recipe input`);
+    assert.ok(existsSync(resolve(repoRoot, patch)), `${patch} exists`);
+  }
+});
+
+test('package refuses an archive that lacks a licence notice (planted)', () => {
+  for (const missing of notices) {
+    const root = mkdtempSync(resolve(tmpdir(), 'engine-notice-missing-'));
+    try {
+      assert.throws(
+        () => packageFixture(root, { omit: [missing] }),
+        (error) => String(error.stderr).includes(`${missing} is missing`),
+        `package must fail without ${missing}`,
+      );
+      assert.ok(
+        !existsSync(resolve(root, 'dist/engines-x86-64-sse41-popcnt.tar.gz')),
+        'no archive is written',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+// [ref file, repo URL without the suffix] for each fetch_source call in
+// build(), pairing each with the pin read just before it and resolving "$fsf".
+function buildFetches(text) {
+  const build = text.slice(text.indexOf('build() {'));
+  const fsf = build.match(/^\s*fsf=(\S+)\.git$/m)[1];
+  const out = [];
+  let ref;
+  for (const line of build.split('\n')) {
+    const pin = line.match(/ref=\$\(pin ([^)]+)\)/);
+    if (pin) ref = pin[1];
+    const fetch = line.match(/^\s*fetch_source \S+ (\S+) "\$ref"$/);
+    if (fetch) out.push([ref, fetch[1] === '"$fsf"' ? fsf : fetch[1].replace(/\.git$/, '')]);
+  }
+  return out;
+}
+
+test('SOURCE.md names every upstream repository and pin the build fetches, in and beside the archive', () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'engine-source-notice-'));
+  try {
+    const out = packageFixture(root);
+    const beside = readFileSync(resolve(out, 'SOURCE.md'), 'utf8');
+    const inside = execFileSync(
+      'tar',
+      ['-xOzf', resolve(out, 'engines-x86-64-sse41-popcnt.tar.gz'), 'SOURCE.md'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(inside, beside);
+    assert.equal(beside.trim(), run('notice'));
+    const tag = run('tag');
+    assert.ok(
+      beside.includes(
+        `https://github.com/brianhliou/mistboard/blob/${tag}/scripts/engine-assets.sh`,
+      ),
+    );
+    // Every fetch_source <repo>.git and the pin it is fed must appear as
+    // <repo>/tree/<sha>, so a new engine or a moved pin cannot skip the notice.
+    const fetches = buildFetches(recipe);
+    assert.equal(fetches.length, 9, 'every fetch_source call in build is read');
+    for (const [ref, url] of fetches) {
+      const sha = readFileSync(resolve(repoRoot, ref), 'utf8').split('\n')[0];
+      assert.ok(beside.includes(`${url}/tree/${sha}`), `SOURCE.md names ${url} at ${ref}`);
+    }
+    const rapfi = readFileSync(resolve(repoRoot, 'rapfi.ref'), 'utf8').split('\n')[0];
+    assert.ok(beside.includes(`https://github.com/dotb1ue/rapfi/tree/${rapfi}`));
+    for (const file of [...notices, ...patches, 'rapfi-GPL-3.0.txt', 'rapfi-NETWORKS-CC0.txt']) {
+      assert.ok(beside.includes(`\`${file}\``), `SOURCE.md names ${file}`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the SOURCE.md check catches a planted engine with no source line', () => {
+  const planted = `${recipe.slice(0, recipe.indexOf('build_rapfi "$bin"'))}
+  ref=$(pin jqe.ref)
+  fetch_source "$work/x" https://github.com/example/unlisted-engine.git "$ref"
+`;
+  const notice = run('notice');
+  const unlisted = buildFetches(planted).filter(([ref, url]) => {
+    const sha = readFileSync(resolve(repoRoot, ref), 'utf8').split('\n')[0];
+    return !notice.includes(`${url}/tree/${sha}`);
+  });
+  assert.deepEqual(
+    unlisted.map(([, url]) => url),
+    ['https://github.com/example/unlisted-engine'],
+  );
 });
 
 test('CI caches the CC0 browser net without credentials; private native nets retain their token', () => {
