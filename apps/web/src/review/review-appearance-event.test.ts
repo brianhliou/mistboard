@@ -36,9 +36,12 @@ describe('review boards follow the coordinates setting', () => {
     expect(missing).toEqual([]);
   });
 
-  it('the snapshot Duck Xiangqi review re-renders and re-fits on the setting', () => {
+  // The Duck Xiangqi postgame was a snapshot page with its own appearance
+  // wiring until 2026-11-28; it now mounts the duck tree review, which the
+  // check above covers.
+  it('the Duck Xiangqi postgame mounts the duck tree review', () => {
     const source = readFileSync(join(here, '..', 'duck-xiangqi-postgame.ts'), 'utf8');
-    expect(source).toMatch(/appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT/);
-    expect(source).toMatch(/resolveBoardAspect:/);
+    expect(source).toMatch(/mountDuckXiangqiReview\(/);
+    expect(treeReviewMounts()).toContain('duck-xiangqi-review.ts');
   });
 });

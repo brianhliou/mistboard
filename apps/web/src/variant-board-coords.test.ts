@@ -245,12 +245,15 @@ describe('Duck Xiangqi board aspect', () => {
       const root = document.createElement('div');
       mountDuckXiangqiPostgame(root, DUCK_ROOM);
       await flushPromises();
-      const host = root.querySelector<HTMLElement>('.duck-xiangqi-postgame__board');
+      // The tree review's board host; the layout sizes the board through the
+      // cluster's --uni-board-aspect (written to four decimals).
+      const host = root.querySelector<HTMLElement>('.dxq-postgame__board');
       expect(host).not.toBeNull();
       expectCoordinates(host!, on);
       const viewBox = boardSvg(host!).getAttribute('viewBox')!;
-      const [w, h = '1'] = host!.style.aspectRatio.split('/');
-      expect(Number(w) / Number(h)).toBeCloseTo(aspectOf(viewBox), 6);
+      const cluster = root.querySelector<HTMLElement>('.review-shell__cluster');
+      const aspect = Number(cluster?.style.getPropertyValue('--uni-board-aspect'));
+      expect(aspect).toBeCloseTo(aspectOf(viewBox), 3);
     });
   }
 });

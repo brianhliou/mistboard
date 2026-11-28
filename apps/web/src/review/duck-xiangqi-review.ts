@@ -28,11 +28,13 @@
 //    reason; it is the review's counterpart to `reconcileInteractionState` in
 //    live-duck-xiangqi.ts.
 //
-// 2. NO CLIENT ENGINE, SO `engine: null`. There is no Duck Xiangqi engine of any
-//    kind. The eval gauge, the engine panel and the Share tab's FEN row are
-//    omitted by the controller, and the branching board, move tree, annotations,
-//    control bar and replay all work - the same posture dark-xiangqi-review.ts
-//    and dark-chess-review.ts already take.
+// 2. NO CLIENT ENGINE, SO `engine: null`. The server's Fairy-Stockfish bot ladder
+//    plays Duck Xiangqi (apps/server/src/duck-xiangqi-fsf-engine.ts), but there
+//    is no browser engine (#601) and no eval API, so nothing here can evaluate a
+//    position. The eval gauge and the engine panel are omitted by the controller
+//    (the FEN row stays, from `fen` below), and the branching board, move tree,
+//    annotations, control bar and replay all work - the same posture
+//    dark-xiangqi-review.ts and dark-chess-review.ts already take.
 
 import {
   type DuckXiangqiColor,
