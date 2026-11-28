@@ -109,7 +109,7 @@ test('the classical tab serves the collections as full cards in reading order, p
     classics.map((study) => study.id),
   );
   assert.equal(body.hasMore, false);
-  // A full card, the same shape the All studies and Staff picks grids render.
+  // A full card, the same shape the All studies and Recommended grids render.
   const seven = body.studies[0]!;
   assert.deepEqual(seven.owner, { handle: 'teacher', displayName: 'teacher' });
   assert.equal(seven.likeCount, 2);
@@ -206,7 +206,7 @@ test('study decision reads omit disabled luck and preserve the stored row for re
   assert.deepEqual(await read(), enabled);
 });
 
-test('Staff picks curation rejects a non-admin before reading persistence', async () => {
+test('Recommended curation rejects a non-admin before reading persistence', async () => {
   const previousNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
   try {

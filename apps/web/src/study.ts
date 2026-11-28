@@ -1609,7 +1609,7 @@ function likeButton(study: StudyDto): HTMLButtonElement {
     button.setAttribute('aria-pressed', String(study.likedByViewer));
     // The heart is the reader's own like, and liked studies are their
     // Favorites tab on /study. The star in the rail is a different control
-    // (admin curation into Staff picks); the tooltip says which is which.
+    // (admin curation into Recommended); the tooltip says which is which.
     const label = study.likedByViewer ? t('study.unlike') : t('study.like');
     button.setAttribute('aria-label', label);
     button.title = label;

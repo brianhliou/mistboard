@@ -394,7 +394,7 @@ export async function tryHandle(
     return true;
   }
 
-  // ── Staff picks: curated public studies ──
+  // ── Recommended (formerly Staff picks): curated public studies ──
   if (pathname === '/api/studies/staff') {
     if (!requireMethod(request, response, 'GET')) return true;
     if (!requirePersistence(response)) return true;

@@ -28,7 +28,7 @@ describe('study index Classical collections tab', () => {
   });
   const elegant = card('elegant1', 'Elegant Pastime Manual, Vol. 1: 90 classical compositions');
 
-  it('lists five tabs in the rail, Classical collections after Staff picks', async () => {
+  it('lists five tabs in the rail, Classical collections after Recommended', async () => {
     window.history.replaceState({}, '', '/study');
     vi.stubGlobal(
       'fetch',
@@ -47,7 +47,7 @@ describe('study index Classical collections tab', () => {
       ['All studies', '/study'],
       ['My studies', '/study?tab=mine'],
       ['Favorites', '/study?tab=favorites'],
-      ['Staff picks', '/study?tab=staff'],
+      ['Recommended', '/study?tab=recommended'],
       ['Classical collections', '/study?tab=classical'],
     ]);
     // A phone shows the short label (CSS picks one); both are in the tab.
@@ -154,9 +154,9 @@ describe('study index Classical collections tab', () => {
   });
 });
 
-describe('study index Staff picks', () => {
+describe('study index Recommended', () => {
   it('loads the public curated collection without repeating badges on its cards', async () => {
-    window.history.replaceState({}, '', '/study?tab=staff');
+    window.history.replaceState({}, '', '/study?tab=recommended');
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       expect(input.toString()).toBe('/api/studies/staff?limit=30');
       return jsonResponse({
@@ -185,9 +185,9 @@ describe('study index Staff picks', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('.study-index__name')?.textContent).toBe('Secret in the Tangerine'),
     );
-    expect(root.querySelector('.study-index__rail [aria-current="page"]')?.textContent).toBe(
-      'Staff picks',
-    );
+    expect(
+      root.querySelector('.study-index__rail [aria-current="page"]')?.getAttribute('aria-label'),
+    ).toBe('Recommended');
     expect(root.querySelector('.study-index__staff-intro')?.textContent).toContain(
       'Curated by Mistboard',
     );
@@ -198,7 +198,7 @@ describe('study index Staff picks', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps Staff picks public when the curated collection is empty', async () => {
+  it('opens Recommended from an old ?tab=staff link, public when the collection is empty', async () => {
     window.history.replaceState({}, '', '/study?tab=staff');
     vi.stubGlobal(
       'fetch',
@@ -210,9 +210,190 @@ describe('study index Staff picks', () => {
     mountStudyIndex(root);
 
     await vi.waitFor(() =>
-      expect(root.querySelector('.study-index__empty')?.textContent).toBe('No staff picks yet.'),
+      expect(root.querySelector('.study-index__empty')?.textContent).toBe(
+        'No recommended studies yet.',
+      ),
     );
     expect(root.querySelector('.dxq-postgame__error')).toBeNull();
+    expect(
+      root.querySelector('.study-index__rail [aria-current="page"]')?.getAttribute('aria-label'),
+    ).toBe('Recommended');
+    expect(root.querySelector('.study-index__staff-intro')).not.toBeNull();
+  });
+});
+
+// Cards are one height: the title is clamped in CSS, and the chapter list never
+// takes more than four rows, the last one going to "+N more" when it overflows.
+describe('study index card rows', () => {
+  const study = (id: string, chapterCount: number) => ({
+    id,
+    name: `Study ${id}`,
+    description: '',
+    visibility: 'public',
+    chapterCount,
+    chapterPreview: Array.from({ length: Math.min(chapterCount, 4) }, (_, i) => ({
+      name: `Chapter ${i + 1}`,
+    })),
+    updatedAt: '2026-11-17T12:00:00.000Z',
+    owner: { handle: 'mistboard', displayName: 'mistboard' },
+    likeCount: 0,
+  });
+
+  it('shows up to four chapters, or three and a "+N more" row', async () => {
+    window.history.replaceState({}, '', '/study');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ studies: [study('two', 2), study('four', 4), study('five', 5)] }),
+      ),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+    await vi.waitFor(() => expect(root.querySelectorAll('.study-index__card')).toHaveLength(3));
+    const rows = [...root.querySelectorAll('.study-index__chapters')].map((list) =>
+      [...list.children].map((row) => row.textContent),
+    );
+    expect(rows).toEqual([
+      ['Chapter 1', 'Chapter 2'],
+      ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4'],
+      ['Chapter 1', 'Chapter 2', 'Chapter 3', '+2 more'],
+    ]);
+    expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study two');
+  });
+});
+
+// The rail used to be plain links, so every tab was a full page load that put up
+// the "Loading studies" notice until the list arrived: on a slow connection a
+// flash per click. It now stays on the page.
+describe('study index tab switching', () => {
+  const card = (id: string) => ({
+    id,
+    name: id,
+    description: '',
+    visibility: 'public',
+    chapterCount: 1,
+    chapterPreview: [{ name: 'One' }],
+    updatedAt: '2026-11-17T12:00:00.000Z',
+    owner: { handle: 'mistboard', displayName: 'mistboard' },
+    likeCount: 0,
+  });
+
+  type Pending = { url: string; resolve: (body: unknown) => void };
+
+  // Each fetch waits until the test answers it, in whatever order it likes.
+  function deferredFetch() {
+    const pending: Pending[] = [];
+    const fetcher = vi.fn(
+      (input: RequestInfo | URL) =>
+        new Promise<Response>((resolve) => {
+          pending.push({ url: input.toString(), resolve: (body) => resolve(jsonResponse(body)) });
+        }),
+    );
+    return { pending, fetcher };
+  }
+
+  function answer(pending: Pending[], url: string, body: unknown): void {
+    const index = pending.findIndex((entry) => entry.url === url);
+    if (index < 0) throw new Error(`no pending fetch for ${url}`);
+    const [entry] = pending.splice(index, 1);
+    entry!.resolve(body);
+  }
+
+  function railTab(root: HTMLElement, tab: string): HTMLAnchorElement {
+    return root.querySelector<HTMLAnchorElement>(`.study-index__rail-tab[data-tab="${tab}"]`)!;
+  }
+
+  const names = (root: HTMLElement) =>
+    [...root.querySelectorAll('.study-index__name')].map((n) => n.textContent);
+
+  it('keeps the cards up while the next tab loads, and a slow earlier answer cannot overwrite a later click', async () => {
+    window.history.replaceState({}, '', '/study');
+    const { pending, fetcher } = deferredFetch();
+    vi.stubGlobal('fetch', fetcher);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+
+    // First load with nothing on screen: the full notice.
+    expect(root.textContent).toContain('Loading studies');
+    answer(pending, '/api/studies/public?limit=30', { studies: [card('public-a')] });
+    await vi.waitFor(() => expect(names(root)).toEqual(['public-a']));
+
+    railTab(root, 'classical').click();
+    expect(window.location.search).toBe('?tab=classical');
+    // The old cards stay, dimmed; the pressed tab lights at once.
+    expect(root.textContent).not.toContain('Loading studies');
+    expect(names(root)).toEqual(['public-a']);
+    expect(root.querySelector('main.study-index')?.classList.contains('is-pending')).toBe(true);
+    expect(railTab(root, 'classical').getAttribute('aria-current')).toBe('page');
+
+    railTab(root, 'recommended').click();
+    expect(window.location.search).toBe('?tab=recommended');
+
+    // The later click answers first, then the slow earlier one lands.
+    answer(pending, '/api/studies/staff?limit=30', { studies: [card('pick-a')] });
+    await vi.waitFor(() => expect(names(root)).toEqual(['pick-a']));
+    answer(pending, '/api/studies/classical?limit=30', { studies: [card('classical-a')] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(names(root)).toEqual(['pick-a']);
+    expect(root.querySelector('main.study-index')?.classList.contains('is-pending')).toBe(false);
+    expect(
+      root.querySelector('.study-index__rail [aria-current="page"]')?.getAttribute('aria-label'),
+    ).toBe('Recommended');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('renders a tab already seen from memory at once, then refreshes it behind', async () => {
+    window.history.replaceState({}, '', '/study');
+    const { pending, fetcher } = deferredFetch();
+    vi.stubGlobal('fetch', fetcher);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+    answer(pending, '/api/studies/public?limit=30', { studies: [card('public-a')] });
+    await vi.waitFor(() => expect(names(root)).toEqual(['public-a']));
+
+    railTab(root, 'classical').click();
+    answer(pending, '/api/studies/classical?limit=30', { studies: [card('classical-a')] });
+    await vi.waitFor(() => expect(names(root)).toEqual(['classical-a']));
+
+    // Back to All studies: drawn from memory in the same tick, nothing pending.
+    railTab(root, 'all').click();
+    expect(window.location.search).toBe('');
+    expect(names(root)).toEqual(['public-a']);
+    expect(root.querySelector('main.study-index')?.classList.contains('is-pending')).toBe(false);
+    // The refresh is in flight behind it, and its answer replaces the list.
+    expect(pending.map((entry) => entry.url)).toEqual(['/api/studies/public?limit=30']);
+    answer(pending, '/api/studies/public?limit=30', {
+      studies: [card('public-b'), card('public-a')],
+    });
+    await vi.waitFor(() => expect(names(root)).toEqual(['public-b', 'public-a']));
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('follows the browser back button through the same memory', async () => {
+    window.history.replaceState({}, '', '/study');
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      jsonResponse({
+        studies: [card(input.toString().includes('classical') ? 'classical-a' : 'public-a')],
+      }),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+    await vi.waitFor(() => expect(names(root)).toEqual(['public-a']));
+    railTab(root, 'classical').click();
+    await vi.waitFor(() => expect(names(root)).toEqual(['classical-a']));
+
+    window.history.replaceState({}, '', '/study');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(names(root)).toEqual(['public-a']);
+    expect(root.querySelector('.study-index__rail [aria-current="page"]')?.textContent).toBe(
+      'All studies',
+    );
   });
 });
 
@@ -221,7 +402,7 @@ describe('study index Staff picks', () => {
 // reader got the English chapter list under a translated title.
 describe('study index chapter previews', () => {
   it('localizes chapter names from the preview overlay, per chapter', async () => {
-    window.history.replaceState({}, '', '/zh-hant/study?tab=staff');
+    window.history.replaceState({}, '', '/zh-hant/study?tab=recommended');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -268,7 +449,7 @@ describe('study index chapter previews', () => {
   });
 
   it('still renders names from a server that predates the preview overlay', async () => {
-    window.history.replaceState({}, '', '/study?tab=staff');
+    window.history.replaceState({}, '', '/study?tab=recommended');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
