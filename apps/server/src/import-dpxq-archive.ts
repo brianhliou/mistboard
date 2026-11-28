@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import {
   dpxqTourIdForTour,
+  replayXiangqiBroadcastBoard,
   XIANGQI_BROADCAST_SCHEMA,
   type XiangqiBroadcastBoard,
   type XiangqiBroadcastRound,
@@ -80,6 +81,8 @@ export type DpxqArchivePlan =
       undatedRounds: number;
       /** Boards published without a replayable record (`recordWithheld`). */
       withheldBoards: number;
+      /** Games whose record was repaired (DPXQ_ARCHIVE_REPAIRS) or cut short. */
+      repairs: Array<{ gameId: string; note: string }>;
     }
   | { ok: false; event: DpxqArchiveEvent; problems: string[] };
 
@@ -222,6 +225,7 @@ export function planDpxqArchiveEvent(
   const boards: XiangqiBroadcastBoard[] = [];
   const roundDrafts: Array<{ number: number; boards: XiangqiBroadcastBoard[] }> = [];
   let withheldBoards = 0;
+  const repairs: Array<{ gameId: string; note: string }> = [];
   for (const number of [...byRound.keys()].sort((a, b) => a - b)) {
     const roundRows = byRound.get(number)!;
     const roundId = `${event.slug}-r${pad2(number)}`;
@@ -246,7 +250,7 @@ export function planDpxqArchiveEvent(
         const sourceBoardId = byTable
           ? `r${pad2(number)}t${pad2(row.table!)}`
           : `r${pad2(number)}b${pad2(rank)}`;
-        const converted = convertArchivedGamePage(page, {
+        const converted = convertArchivedGamePage(page, id, {
           tourSlug: event.slug,
           tourName: event.nameZh,
           roundId,
@@ -260,6 +264,7 @@ export function planDpxqArchiveEvent(
           continue;
         }
         if (converted.board.recordWithheld) withheldBoards += 1;
+        if (converted.repair) repairs.push({ gameId: id, note: converted.repair });
         roundBoards.push(converted.board);
       }
     }
@@ -303,11 +308,101 @@ export function planDpxqArchiveEvent(
       ...(startsAt ? { startsAt } : {}),
     };
   });
-  return { ok: true, event, tour, rounds, boards, undatedRounds, withheldBoards };
+  return { ok: true, event, tour, rounds, boards, undatedRounds, withheldBoards, repairs };
+}
+
+/**
+ * A record dpxq published wrong, fixed by hand for one game id (decided
+ * 2026-11-28). `swap` puts two adjacent plies back in order; `result-only`
+ * keeps the players and the result and drops a record nothing can repair, the
+ * shape the poller writes for a pairing with no moves. Each applies only while
+ * the record as published fails to replay, and a swap only if the game then
+ * replays legal to the end; otherwise the event is refused.
+ */
+export type DpxqArchiveRepair =
+  | { kind: 'swap'; plies: readonly [number, number] }
+  | { kind: 'result-only' };
+
+export const DPXQ_ARCHIVE_REPAIRS: Readonly<Record<string, DpxqArchiveRepair>> = {
+  // 2013 Asian individual championship, men (dpxq event 1462).
+  '61297': { kind: 'swap', plies: [8, 9] },
+  '61387': { kind: 'swap', plies: [7, 8] },
+  // A chariot moved twice running at plies 16 and 17.
+  '61425': { kind: 'result-only' },
+  // Out of order in several places; no set of swaps gives one legal game.
+  '61411': { kind: 'result-only' },
+};
+
+type SettledRecord =
+  | { ok: true; board: XiangqiBroadcastBoard; repair?: string }
+  | { ok: false; message: string };
+
+const replayArchived = (board: XiangqiBroadcastBoard, moves: XiangqiBroadcastBoard['moves']) =>
+  replayXiangqiBroadcastBoard({ ...board, moves }, { continuePastAdjudicatedDraw: true });
+
+/**
+ * The record to import for one archived game: as published when it replays,
+ * else its repair, else the game stopped before an illegal final move, else
+ * nothing.
+ *
+ * The stop is narrow on purpose. dpxq closes some decided games on the
+ * loser's last move, entered after the fact, that leaves its own general in
+ * check (2017 World Championship 86161, 2023 Asian team 124877 and three
+ * more). When the illegal ply is one of the last two, the result is decisive
+ * and the side to move at that ply is the recorded loser, the game is kept up
+ * to the ply before it, with its result. Any other illegal move refuses: a
+ * truncation further back, or one by the winner, would publish a different
+ * game under the recorded result.
+ */
+function settleArchivedRecord(gameId: string, board: XiangqiBroadcastBoard): SettledRecord {
+  const recorded = replayArchived(board, board.moves);
+  const repair = DPXQ_ARCHIVE_REPAIRS[gameId];
+  if (repair) {
+    if (recorded.ok) {
+      return { ok: false, message: `the ${repair.kind} repair is stale: the record replays as is` };
+    }
+    if (repair.kind === 'result-only') {
+      if (board.status !== 'complete') {
+        return { ok: false, message: 'a result-only repair needs a recorded result' };
+      }
+      return {
+        ok: true,
+        board: { ...board, moves: [] },
+        repair: `result only (${recorded.reason})`,
+      };
+    }
+    const [a, b] = repair.plies;
+    if (b !== a + 1 || a < 1 || b > board.moves.length) {
+      return { ok: false, message: `cannot swap plies ${a} and ${b}` };
+    }
+    const moves = [...board.moves];
+    [moves[a - 1], moves[b - 1]] = [moves[b - 1]!, moves[a - 1]!];
+    const swapped = replayArchived(board, moves);
+    if (!swapped.ok) {
+      return { ok: false, message: `plies ${a} and ${b} swapped still fail: ${swapped.reason}` };
+    }
+    return { ok: true, board: { ...board, moves }, repair: `plies ${a} and ${b} swapped` };
+  }
+  if (recorded.ok) return { ok: true, board };
+  const total = board.moves.length;
+  const mover = recorded.ply % 2 === 1 ? 'red' : 'black';
+  const loser = board.result === '1-0' ? 'black' : board.result === '0-1' ? 'red' : null;
+  if (recorded.ply >= total - 1 && loser !== null && mover === loser) {
+    const moves = board.moves.slice(0, recorded.ply - 1);
+    // Every ply before the illegal one replayed; this only restates it.
+    if (!replayArchived(board, moves).ok) return { ok: false, message: recorded.reason };
+    return {
+      ok: true,
+      board: { ...board, moves },
+      repair: `stopped at ply ${moves.length} of ${total}, before the loser's ${recorded.reason}`,
+    };
+  }
+  return { ok: false, message: recorded.reason };
 }
 
 function convertArchivedGamePage(
   page: string,
+  gameId: string,
   options: {
     tourSlug: string;
     tourName: string;
@@ -317,7 +412,7 @@ function convertArchivedGamePage(
     sourceBoardId: string;
     sourceUrl: string;
   },
-): { ok: true; board: XiangqiBroadcastBoard } | { ok: false; message: string } {
+): { ok: true; board: XiangqiBroadcastBoard; repair?: string } | { ok: false; message: string } {
   let html = page;
   if (!page.includes('[DhtmlXQiFrame]')) {
     if (!looksLikeDpxqPage(page)) return { ok: false, message: 'not a dpxq game page' };
@@ -325,7 +420,8 @@ function convertArchivedGamePage(
     if (!normalized.ok) return { ok: false, message: `cannot normalize: ${normalized.reason}` };
     html = normalized.html;
   }
-  const result = convertWxfDhtmlXqPageToSnapshot(html, options);
+  // The replay is settleArchivedRecord's, which repairs the known records.
+  const result = convertWxfDhtmlXqPageToSnapshot(html, { ...options, replayCheck: false });
   if (!result.ok) {
     return { ok: false, message: result.issues.map((issue) => issue.message).join('; ') };
   }
@@ -338,7 +434,7 @@ function convertArchivedGamePage(
   if (board.moves.length === 0 && !board.recordWithheld) {
     return { ok: false, message: 'record has no moves' };
   }
-  return { ok: true, board };
+  return settleArchivedRecord(gameId, board);
 }
 
 /** Reads the archive copy on disk: gzipped pages, decoded the way a fetch is. */
@@ -600,6 +696,7 @@ export async function runDpxqArchiveImport(
     const extras = [
       plan.undatedRounds ? `undated rounds ${plan.undatedRounds}` : '',
       plan.withheldBoards ? `withheld ${plan.withheldBoards}` : '',
+      plan.repairs.length ? `repaired ${plan.repairs.length}` : '',
     ]
       .filter(Boolean)
       .join(', ');
@@ -609,6 +706,7 @@ export async function runDpxqArchiveImport(
         `rounds=${plan.rounds.length} boards=${plan.boards.length} new=${newBoards} ${span}` +
         `${extras ? ` (${extras})` : ''} "${event.nameEn}"`,
     );
+    for (const repair of plan.repairs) log(`  game ${repair.gameId}: ${repair.note}`);
     summary.boards += plan.boards.length;
     if (options.dryRun) {
       summary.wouldImport.push({

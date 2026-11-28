@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { XIANGQI_BROADCAST_SCHEMA } from '@mistboard/game';
 import {
+  replayXiangqiBroadcastBoard,
+  validateXiangqiBroadcastBoard,
+  XIANGQI_BROADCAST_SCHEMA,
+} from '@mistboard/game';
+import {
+  DPXQ_ARCHIVE_REPAIRS,
   type DpxqArchiveEvent,
   type DpxqArchiveReader,
   parseDpxqArchiveEventList,
@@ -140,6 +145,109 @@ test('an event with no game list on disk is refused', () => {
   assert.match(!plan.ok ? plan.problems.join(' ') : '', /movelist_1 not on disk/);
 });
 
+// One round per game, each at table 1, served from a list written here; the
+// pages are the real archive pages, trimmed. `pages` maps a game id to its
+// fixture, so a page can also be served under an id with no repair.
+function singleGameReader(pages: Record<string, string>): DpxqArchiveReader {
+  const rows = Object.keys(pages)
+    .map(
+      (id, index) =>
+        `<tr><td>第${index + 1}轮</td><td>1</td><td><a href="view_m_${id}.html">谱</a></td></tr>`,
+    )
+    .join('\n');
+  return {
+    gameList: (tourId) => (tourId === EVENT.dpxqId ? `<table>${rows}</table>` : null),
+    gamePage: (id) => (pages[id] ? fixture(pages[id]!) : null),
+  };
+}
+
+const ILLEGAL_PLY_114 = 'view_m_86161-world-2017-illegal-ply-114.html';
+const ILLEGAL_PLY_50_OF_51 = 'view_m_124972-asian-team-2023-illegal-ply-50.html';
+const PLIES_8_9_SWAPPED = 'view_m_61297-asian-2013-plies-8-9-swapped.html';
+const UNREPAIRABLE = 'view_m_61425-asian-2013-unrepairable.html';
+
+test("a decided game stops before the loser's illegal last move and keeps its result", () => {
+  const plan = planDpxqArchiveEvent(
+    EVENT,
+    singleGameReader({ '86161': ILLEGAL_PLY_114, '124972': ILLEGAL_PLY_50_OF_51 }),
+  );
+  assert.ok(plan.ok, JSON.stringify(!plan.ok && plan.problems));
+  // 86161: Black's ply 114 of 115 leaves its general in check; Red won.
+  // 124972: Black's ply 50 does the same and Red's ply 51 takes the general.
+  assert.deepEqual(
+    plan.boards.map((board) => [board.moves.length, board.result, board.status]),
+    [
+      [113, '1-0', 'complete'],
+      [49, '1-0', 'complete'],
+    ],
+  );
+  assert.deepEqual(
+    plan.repairs.map((repair) => repair.gameId),
+    ['86161', '124972'],
+  );
+  for (const board of plan.boards) {
+    assert.ok(replayXiangqiBroadcastBoard(board, { continuePastAdjudicatedDraw: true }).ok);
+  }
+});
+
+test('an illegal move further back than the last two plies still refuses the event', () => {
+  // 61297's page under an id with no repair: its illegal ply is 8 of 90.
+  const plan = planDpxqArchiveEvent(EVENT, singleGameReader({ '1': PLIES_8_9_SWAPPED }));
+  assert.equal(plan.ok, false);
+  assert.match(!plan.ok ? plan.problems.join(' ') : '', /game 1: illegal move at ply 8: b1a3/);
+});
+
+test('an illegal last move by the recorded winner refuses the event', () => {
+  // 86161 recorded as a Black win: the illegal ply 114 is then the winner's.
+  const page = fixture(ILLEGAL_PLY_114).replace(
+    '[DhtmlXQ_result]红胜[/DhtmlXQ_result]',
+    '[DhtmlXQ_result]黑胜[/DhtmlXQ_result]',
+  );
+  assert.notEqual(page, fixture(ILLEGAL_PLY_114));
+  const reader = singleGameReader({ '86161': ILLEGAL_PLY_114 });
+  const plan = planDpxqArchiveEvent(EVENT, { ...reader, gamePage: () => page });
+  assert.equal(plan.ok, false);
+  assert.match(!plan.ok ? plan.problems.join(' ') : '', /illegal move at ply 114/);
+});
+
+test('a game recorded with two plies out of order is put back by its repair', () => {
+  const plan = planDpxqArchiveEvent(EVENT, singleGameReader({ '61297': PLIES_8_9_SWAPPED }));
+  assert.ok(plan.ok, JSON.stringify(!plan.ok && plan.problems));
+  const board = plan.boards[0]!;
+  assert.equal(board.moves.length, 90);
+  assert.equal(board.result, '0-1');
+  assert.ok(replayXiangqiBroadcastBoard(board, { continuePastAdjudicatedDraw: true }).ok);
+  assert.deepEqual(plan.repairs, [{ gameId: '61297', note: 'plies 8 and 9 swapped' }]);
+  assert.deepEqual(DPXQ_ARCHIVE_REPAIRS['61387'], { kind: 'swap', plies: [7, 8] });
+});
+
+test('a repair whose record already replays refuses the event', () => {
+  // A legal game served under 61297's id: swapping its plies would corrupt it.
+  const plan = planDpxqArchiveEvent(
+    EVENT,
+    singleGameReader({ '61297': 'view_m_131470-asian-2024.html' }),
+  );
+  assert.equal(plan.ok, false);
+  assert.match(!plan.ok ? plan.problems.join(' ') : '', /game 61297: the swap repair is stale/);
+});
+
+test('an unrepairable record imports as its players and result, with no moves', () => {
+  const plan = planDpxqArchiveEvent(EVENT, singleGameReader({ '61425': UNREPAIRABLE }));
+  assert.ok(plan.ok, JSON.stringify(!plan.ok && plan.problems));
+  const board = plan.boards[0]!;
+  // The shape the poller writes for a pairing with no moves: a finished
+  // board, the result, the source page, and nothing to replay.
+  assert.deepEqual(board.moves, []);
+  assert.equal(board.status, 'complete');
+  assert.equal(board.result, '0-1');
+  assert.equal(board.recordWithheld, undefined);
+  assert.equal(board.sourceUrl, 'http://www.dpxq.com/hldcg/search/view_m_61425.html');
+  assert.equal(board.red.name, '张旺后');
+  assert.equal(board.black.name, '所司和晴');
+  assert.equal(validateXiangqiBroadcastBoard(board).ok, true);
+  assert.deepEqual(DPXQ_ARCHIVE_REPAIRS['61411'], { kind: 'result-only' });
+});
+
 async function tableCounts() {
   const { rows } = await getPool().query<{
     tours: number;
@@ -158,6 +266,33 @@ async function tableCounts() {
 const quiet = () => {};
 
 definePersistenceTests('dpxq archive import', () => {
+  test('a result-only and a cut-short game store as written and a second run changes nothing', async () => {
+    const reader = singleGameReader({ '61425': UNREPAIRABLE, '86161': ILLEGAL_PLY_114 });
+    const first = await runDpxqArchiveImport({
+      events: [EVENT],
+      reader,
+      dryRun: false,
+      log: quiet,
+    });
+    assert.deepEqual(first.imported[0]!.result.boards, { created: 2 });
+    const { rows } = await getPool().query<{ ply_count: number; result: string; status: string }>(
+      `SELECT ply_count, result, status FROM xiangqi_broadcast_boards
+        WHERE tour_slug = $1 ORDER BY round_id`,
+      [EVENT.slug],
+    );
+    assert.deepEqual(rows, [
+      { ply_count: 0, result: '0-1', status: 'complete' },
+      { ply_count: 113, result: '1-0', status: 'complete' },
+    ]);
+    const second = await runDpxqArchiveImport({
+      events: [EVENT],
+      reader,
+      dryRun: false,
+      log: quiet,
+    });
+    assert.deepEqual(second.imported[0]!.result.boards, { unchanged: 2 });
+  });
+
   test('a dry run writes nothing', async () => {
     const before = await tableCounts();
     const summary = await runDpxqArchiveImport({
