@@ -134,6 +134,7 @@ export const ZH_HANT_COMMUNITY = {
   'chat.reported': '已檢舉。謝謝。',
   'chat.reportedShort': '已檢舉',
   'chat.reportFailed': '檢舉失敗。請重試。',
+  'chat.online': '{count} 人在線上',
   'profile.loading': '正在載入個人資料',
   'profile.notFoundTitle': '找不到個人資料',
   'profile.notFoundBody': '這個個人資料是私密的，或不存在。',
