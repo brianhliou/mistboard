@@ -8,12 +8,15 @@ import { SITE_AUTHOR } from './articles/site-author.js';
 import { buildContact } from './contact.js';
 import {
   ABJCHESS_BROWSER_BUILD_URL,
+  FAIRY_STOCKFISH_SOURCE_URL,
   PIKAFISH_JIEQI_BUILD_URL,
   PIKAFISH_REPO_URL,
   PIKAFISH_SITE_URL,
+  PIKAFISH_SOURCE_URL,
   RAPFI_BUILD_URL,
   RAPFI_NETWORKS_LICENSE_URL,
   RAPFI_REPO_URL,
+  RAPFI_SOURCE_URL,
   XIANGQI_CC0_NET_URL,
 } from './engine-credits.js';
 import { gomokuEnabled, jqeEnabled } from './feature-flags.js';
@@ -685,6 +688,9 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     // its home page and the CC0 Fairy-Stockfish net it runs on here (not
     // Pikafish's own weights, which are not licensed for commercial use).
     pikafishCreditLine(locale),
+    // The exact source of the three engines we build from upstream: our copy,
+    // tagged at the pinned commit, beside each upstream credit (engine-credits.ts).
+    linkLine(t('source.pikafishCopy', {}, locale), PIKAFISH_SOURCE_URL),
     // The xiangqi ladder below Pikafish and the Duck Xiangqi and Crazyhouse Xiangqi
     // bots run upstream Fairy-Stockfish builds (fairy-stockfish-*.ref); uncredited
     // until 2026-10-17.
@@ -692,6 +698,12 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       t('source.fairyStockfish', {}, locale),
       'https://github.com/fairy-stockfish/Fairy-Stockfish',
     ),
+    linkLine(t('source.fairyStockfishCopy', {}, locale), FAIRY_STOCKFISH_SOURCE_URL),
+    // The two patched GPL builds the browser runs for analysis: each README beside
+    // the files carries the licence, the patch, the build recipe and the pinned
+    // upstream commit, and /source is where a reader finds them (GPL-3.0 s6).
+    linkLine(t('source.fairyStockfishBrowser', {}, locale), '/engine/fairy-stockfish/README.md'),
+    linkLine(t('source.pikafishBrowser', {}, locale), '/engine/pikafish/README.md'),
     // Its authors asked for a credit with a link (lxsgx23/AB-JChess#1).
     linkLine(t('source.abJchess', {}, locale), 'https://github.com/lxsgx23/AB-JChess'),
     // Its WebAssembly build and corresponding source (#800), the jieqi analysis
@@ -711,6 +723,7 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     ...(gomokuEnabled()
       ? [
           linkLine(t('source.rapfi', {}, locale), RAPFI_REPO_URL),
+          linkLine(t('source.rapfiCopy', {}, locale), RAPFI_SOURCE_URL),
           linkLine(t('source.rapfiNetworks', {}, locale), RAPFI_NETWORKS_LICENSE_URL),
           linkLine(t('source.rapfiBuild', {}, locale), RAPFI_BUILD_URL),
         ]
@@ -723,7 +736,11 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     ),
     linkLine(t('source.katago', {}, locale), 'https://github.com/lightvector/KataGo'),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),
-    textLine(t('source.stockfish', {}, locale)),
+    // The chess bot's native build (stockfish.ref), unmodified upstream.
+    linkLine(
+      t('source.stockfish', {}, locale),
+      'https://github.com/official-stockfish/Stockfish/tree/cb3d4ee9b47d0c5aae855b12379378ea1439675c',
+    ),
     // The tablebase in the explorer pane and practice grading read chessdb.cn
     // (through our server); credited with a link like the engines.
     linkLine(t('source.chessdb', {}, locale), 'https://www.chessdb.cn/'),

@@ -241,7 +241,7 @@ describe('bot pages', () => {
           Array.from(root.querySelectorAll('.bot-profile-credits a'), (link) =>
             link.getAttribute('href'),
           ),
-        ).toEqual(['https://github.com/dhbloo/rapfi', 'https://github.com/brianhliou/rapfi-wasm']);
+        ).toEqual(['https://github.com/dotb1ue/rapfi', 'https://github.com/brianhliou/rapfi-wasm']);
       }
     } finally {
       vi.unstubAllEnvs();
@@ -294,7 +294,7 @@ describe('bot pages', () => {
       expect(top.querySelector('.profile-summary-card-footer')?.textContent).toContain('8');
       expect(top.querySelector('.profile-summary-card-badge-callout')).toBeNull();
       expect(top.querySelector('.bot-card-credits a')?.getAttribute('href')).toBe(
-        'https://github.com/dhbloo/rapfi',
+        'https://github.com/dotb1ue/rapfi',
       );
       vi.mocked(fetch).mockResolvedValue(jsonResponse({ url: '/room/gmk_level_8' }));
       top.querySelector<HTMLButtonElement>('.profile-summary-card-action')!.click();
@@ -309,7 +309,7 @@ describe('bot pages', () => {
       vi.mocked(fetch).mockResolvedValue(jsonResponse({ bot: bots[7] }));
       await mountBotProfile(root, 'rapfi-level-8');
       expect(root.querySelector('.bot-profile-credits a')?.getAttribute('href')).toBe(
-        'https://github.com/dhbloo/rapfi',
+        'https://github.com/dotb1ue/rapfi',
       );
     },
   );
