@@ -282,12 +282,12 @@ test('serveArticlePage redirects an unpublished localized article to its English
 });
 
 // Fortress and Atomic Xiangqi retired on 2026-10-11: their rules pages stay up
-// by URL (200, never 410 or a redirect) like shogi4, but out of the index.
+// by URL (200, never 410 or a redirect), but out of the index.
 test('serveArticlePage marks an unlisted rules page as non-indexable', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
 
-  for (const slug of ['shogi4', 'fortress-xiangqi', 'atomic-xiangqi']) {
+  for (const slug of ['fortress-xiangqi', 'atomic-xiangqi']) {
     const response = captureResponse();
     await serveArticlePage({
       slug,
@@ -353,7 +353,7 @@ test('a noindex page carries one robots tag and no image-preview directive', asy
   assert.deepEqual(robotsTags(notFound.body), ['noindex, follow']);
   const heldRules = captureResponse();
   await serveArticlePage({
-    slug: 'shogi4',
+    slug: 'fortress-xiangqi',
     base: 'rules',
     response: heldRules,
     publicHost: 'https://mistboard.test',
@@ -418,7 +418,7 @@ test('the Chinese home pages and blog indexes are routed, advertised and titled'
   assert.equal(indexDescriptions.size, 2, 'the two Chinese blog indexes share a description');
 });
 
-test('serveSitemap omits unlisted and retired rules while retaining public articles', async () => {
+test('serveSitemap omits held and retired rules while retaining public and unlisted-indexed pages', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await mkdir(join(staticDir, 'rules'), { recursive: true });
   await mkdir(join(staticDir, 'zh-hans', 'rules'), { recursive: true });
@@ -471,7 +471,9 @@ test('serveSitemap omits unlisted and retired rules while retaining public artic
   assert.match(response.body, /https:\/\/mistboard\.test\/rules\/xiangqi/);
   assert.match(response.body, /https:\/\/mistboard\.test\/blog\/misty/);
   assert.match(response.body, /https:\/\/mistboard\.test\/rules\/crazyhouse-xiangqi/);
-  assert.doesNotMatch(response.body, /shogi4|kriegspiel/);
+  // Shogi4 is unlisted on the site but indexed (2026-11-28).
+  assert.match(response.body, /https:\/\/mistboard\.test\/rules\/shogi4/);
+  assert.doesNotMatch(response.body, /kriegspiel/);
   assert.doesNotMatch(response.body, /rules\/(fortress|atomic)-xiangqi/);
   assert.doesNotMatch(response.body, /atomic-xiangqi-build/);
 });
