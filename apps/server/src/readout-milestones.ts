@@ -1,5 +1,8 @@
 import type { MistboardReadoutAction } from './mistboard-readout.js';
 
+// The first milestone worth a post; 10 of anything is too small to announce.
+export const FIRST_MILESTONE = 100;
+
 export const MILESTONE_METRICS = {
   completedGames: 'Completed human games',
   players: 'Players (accounts plus guest browsers)',
@@ -31,7 +34,7 @@ export function milestoneActions(
     const previous = previousTotals?.[metric];
     // Bootstrap each metric independently; old snapshots predate these totals.
     if (!validMilestoneObservation(current) || previous === undefined) continue;
-    let milestone = 10;
+    let milestone = FIRST_MILESTONE;
     while (milestone <= current.total / 10) milestone *= 10;
     const label = MILESTONE_METRICS[metric];
     const formatted = () => milestone.toLocaleString('en-US');
