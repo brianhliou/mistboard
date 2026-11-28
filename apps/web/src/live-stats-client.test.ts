@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchLiveStats,
   LIVE_STATS_MAX_AGE_MS,
+  onLiveStats,
   resetLiveStatsCacheForTests,
 } from './live-stats-client.js';
 
@@ -85,5 +86,28 @@ describe('fetchLiveStats', () => {
     expect(await fetchLiveStats({ now: clock })).toBeNull();
     expect((await fetchLiveStats({ now: clock }))?.playing).toBe(2);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands each successful read to subscribers once, cache hits and failures never', async () => {
+    let now = 1_000;
+    const clock = () => now;
+    const seen: Array<number | undefined> = [];
+    const stop = onLiveStats((data) => seen.push(data.playing));
+    await fetchLiveStats({ now: clock });
+    await fetchLiveStats({ now: clock });
+    await Promise.resolve();
+    expect(seen).toEqual([2]);
+
+    fetchMock.mockImplementationOnce(async () => new Response('nope', { status: 503 }));
+    now += LIVE_STATS_MAX_AGE_MS;
+    await fetchLiveStats({ now: clock });
+    await Promise.resolve();
+    expect(seen).toEqual([2]);
+
+    stop();
+    now += LIVE_STATS_MAX_AGE_MS;
+    await fetchLiveStats({ now: clock });
+    await Promise.resolve();
+    expect(seen).toEqual([2]);
   });
 });

@@ -32,6 +32,16 @@
   align-items: center;
 }
 
+/* "N online" beside the toggle: the auto margin pushes it right, against the
+   toggle, so the title keeps its place. No display rule, so [hidden] holds. */
+.landing-chat-online {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 1.2;
+  color: var(--site-muted);
+  white-space: nowrap;
+}
+
 .landing-chat-toggle {
   flex: 0 0 auto;
   width: 17px;

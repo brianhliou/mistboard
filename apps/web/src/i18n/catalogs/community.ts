@@ -143,6 +143,7 @@ export const EN_COMMUNITY = {
   'chat.reported': 'Reported. Thank you.',
   'chat.reportedShort': 'reported',
   'chat.reportFailed': 'Could not report. Try again.',
+  'chat.online': '{count} online',
   'profile.loading': 'Loading profile',
   'profile.notFoundTitle': 'Profile not found',
   'profile.notFoundBody': 'This profile is private or does not exist.',
