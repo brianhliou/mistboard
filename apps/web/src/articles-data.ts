@@ -34,6 +34,7 @@ import { jqeArticle } from './articles/content/jqe.js';
 import { pikafishRevealBugArticle } from './articles/content/pikafish-reveal-bug.js';
 import { xiangqiNnueTrainingArticle } from './articles/content/xiangqi-nnue-training.js';
 import { chariotCannonRepetitionKeyArticle } from './articles/content/chariot-cannon-repetition-key.js';
+import { xiangqiPerpetualCheckAndChaseArticle } from './articles/content/xiangqi-perpetual-check-and-chase.js';
 import { flipJungleSkillCeilingArticle } from './articles/content/flip-jungle-skill-ceiling.js';
 import { katagoJungleArticle } from './articles/content/katago-jungle.js';
 import { duckXiangqiGameTreeArticle } from './articles/content/duck-xiangqi-game-tree.js';
@@ -113,6 +114,7 @@ export const articles: Article[] = [
   xiangqiEndgamesArticle,
   duckXiangqiGameTreeArticle,
   chariotCannonRepetitionKeyArticle,
+  xiangqiPerpetualCheckAndChaseArticle,
   solverAuditArticle,
   pikafishRevealBugArticle,
   xiangqiNnueTrainingArticle,

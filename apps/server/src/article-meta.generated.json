@@ -949,6 +949,14 @@
       "zh-hant": "為皮卡魚訓練我們自己的象棋網路"
     }
   },
+  "xiangqi-perpetual-check-and-chase": {
+    "title": "Perpetual check and perpetual chase in xiangqi",
+    "kind": "article",
+    "description": "When a repeated position in xiangqi is a draw and when it loses: the perpetual check and perpetual chase rules from the WXF 2018 and CXA 2011 rulebooks, with five WXF rulings on the board.",
+    "status": "draft",
+    "publishedAt": "2026-12-01",
+    "liveAt": 1796140800000
+  },
   "xiangqi-world-championship": {
     "title": "The Xiangqi World Championship",
     "kind": "article",

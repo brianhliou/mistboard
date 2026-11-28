@@ -257,6 +257,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The perpetual check and chase rules, a draft dated Tuesday 2026-12-01.
+      '/blog/xiangqi-perpetual-check-and-chase',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
       '/blog/rapfi-vs-katagomo',
       // The xiangqi own-net engineering post, a draft dated Tuesday 2026-11-24.
@@ -620,6 +622,7 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts are on neither.
     expect(hrefs).toEqual([
+      '/blog/xiangqi-perpetual-check-and-chase',
       '/blog/fog-future',
       '/blog/ten-thousand-games',
       '/blog/set-up-your-board',
