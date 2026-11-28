@@ -956,8 +956,6 @@ const ZH_HANS: Record<string, string> = {
     '一枚刻着「萬」字的圆形象棋棋子，旁边是数字 10,000，最后一个零处有一朵灰色小云。',
   'Finished games per week, rising from a handful in June to a peak of 2,670':
     '每周完成的对局数，从 6 月的寥寥几盘上升到最高 2,670 盘',
-  'Below, from a game on Mistboard, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth.':
-    '下面是 Mistboard 上的一盘棋：红士捉黑车，黑车只有一个空格可走，两颗子就在两格之间来回走。',
   'The advisor has chased three times. Its next chase would bring this position round a third time, so the rule removes it, and the cross marks the step it can no longer take. The dots mark the steps it still has, and the game goes on.':
     '士已经捉了三次。再捉一次，这个局面就会第三次出现，所以规则禁止这一步，叉号标出它不能再走的那一格。圆点标出它还能走的格子，棋局继续。',
   // Expanded jieqi rules (2026-11-05).
@@ -1141,8 +1139,6 @@ const ZH_HANS: Record<string, string> = {
   'Any piece takes any piece': '任何棋子都能吃任何棋子',
   'Take or trap every enemy piece': '吃光或困住所有敌子',
   'First to 100 points': '先得 100 分',
-  'The engine game is now Level 7 against Level 8 at the settings the site’s bots play, with a graph, move grades and the luck of each flip. The house rules section now links to Fanfanqi, the variant whose cannon shoots face-down pieces.':
-    '引擎对局换成了第 7 级对第 8 级，按本站机器人的实际设置对弈，附胜率图、着法评分和每次翻子的运气。家规一节现在链接到翻翻棋：炮可以打暗子的变体。',
   'Added an annotated engine game: Misty Level 8 against Level 7, with move grades, the luck of each flip and a graph of each level’s own estimate. The comparison table now includes Fanfanqi.':
     '新增一盘引擎对局：Misty 第 8 级对第 7 级，附着法评分、每次翻子的运气和一张图，画出两个级别各自的估计。对照表现在加入了翻翻棋。',
   Fanfanqi: '翻翻棋',
@@ -3986,50 +3982,10 @@ const ZH_HANS: Record<string, string> = {
     '炮隔着正好一颗子吃子，这时不看大小。',
   'One capture per turn, no chain captures. You win when your opponent cannot move.':
     '每回合只能吃一次，不能连吃。对手无子可走时，你就赢了。',
-  'Banqi, also called Chinese dark chess or blind chess, is a fast hidden-piece game played with [xiangqi](/rules/xiangqi) pieces on half a xiangqi board, and a separate game from xiangqi with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又称盲棋，是用[象棋](/rules/xiangqi)棋子在半张象棋盘上玩的快节奏翻子游戏。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
-  'How do you play banqi?': '暗棋怎么玩？',
-  'Shuffle the thirty-two xiangqi pieces face-down onto half a xiangqi board. The first tile flipped decides the colors. On each turn you either flip one tile or move one of your revealed pieces one square, and you capture by moving onto an enemy piece of equal or lower rank. You win when your opponent has no legal move left.':
-    '把三十二颗象棋棋子盖着洗乱，铺满半张象棋盘。第一颗翻开的棋子决定双方颜色。每回合你要么翻一颗暗子，要么把一颗已翻开的己方棋子走一格；走到同级或更小的敌子上，就把它吃掉。对手无子可走时，你就赢了。',
-  'You can [play a game against the computer](/?play=computer&gameSpecId=banqi) right now, no account needed.':
-    '现在就可以[和电脑下一盘](/?play=computer&gameSpecId=banqi)，不用注册。',
-  'How is banqi set up on half a xiangqi board?': '半盘象棋怎么摆？',
-  'The board is a **4 by 8 grid**, half a xiangqi board, and the thirty-two shuffled pieces fill its squares exactly, every one face-down. Colors are not assigned in advance: whatever color the first flip turns up belongs to the player who flipped it, and the opponent plays the other.':
-    '棋盘是 **4×8 的格子**，也就是半张象棋盘，三十二颗洗乱的棋子正好把格子铺满，全部盖着。颜色不是事先分配的：第一次翻出什么颜色，就归翻子的那一方，对手执另一色。',
-  'What can you do on your turn?': '轮到你可以做什么？',
-  '**Move** one of your revealed pieces one square up, down, left or right, onto an empty square or onto an enemy piece of equal or lower rank, which captures it. Every piece moves this way, the horse and the chariot included, and none moves diagonally; only the cannon captures differently, by jumping. Face-down tiles block the way and cannot be captured.':
-    '**走**一颗已翻开的己方棋子，向上、下、左、右走一格，走到空格，或走到同级或更小的敌子上把它吃掉。每种棋子都这样走，马和车也一样，都不能斜走；只有炮吃子的方式不同，要隔子吃。暗子会挡路，也不能被吃。',
-  'What is the piece order, and who captures whom?': '暗棋大小顺序：谁吃谁？',
-  'Strongest to weakest: general, advisor, elephant, chariot, horse, cannon, soldier. A piece captures an adjacent revealed enemy of **equal or lower rank**.':
-    '从大到小：将、士、象、车、马、炮、兵。一颗子可以吃相邻、已翻开、**同级或更小**的敌子。',
-  'Strongest at the left. Each piece takes its own rank and everything to its right, with two exceptions.':
-    '最大的在左边。每颗子都能吃同级和它右边的所有子，但有两个例外。',
-  'Two exceptions: the soldier and the cannon': '两个例外：兵与炮',
-  '**The soldier captures the general**, and the general cannot capture a soldier.':
-    '**兵可以吃将**，将却不能吃兵。',
-  '**The cannon captures by jumping** and ignores rank, as the next section shows. As a target it keeps its place in the order: the horse and every piece above it can take a cannon, and a soldier cannot.':
-    '**炮隔子吃子**，不看大小，下一节会详细说明。被吃的时候，炮仍按它在顺序中的位置算：马和比马大的子都可以吃炮，兵不能。',
-  'What can the cannon capture in banqi?': '暗棋的炮可以吃什么？',
-  'The cannon captures along a row or column by jumping exactly one piece, the screen, and taking the first piece beyond it if that piece is a revealed enemy, **whatever its rank**. Without a capture it moves one square like everything else.':
-    '炮沿着横线或直线隔正好一颗子（炮架）吃子，吃的是炮架后面的第一颗子，只要它是已翻开的敌子，**不论大小**。不吃子时，炮和其他子一样走一格。',
-  'Any piece can be the screen: friendly, enemy, or face-down. With nothing to jump, the cannon cannot capture at all, so a piece right beside it is safe from it.':
-    '任何子都可以当炮架：己方的、敌方的、暗子都行。没有子可以隔，炮就完全不能吃子，所以紧贴在炮旁边的子不怕炮。',
-  'Can you chain captures in banqi?': '暗棋可以连吃吗？',
-  'No. In standard banqi, the game played on Mistboard and in computer competition, a turn is one flip or one move, so a piece captures at most once per turn.':
-    '不行。在标准暗棋里，也就是 Mistboard 和电脑比赛采用的规则，一回合只能翻一次或走一步，所以一颗子每回合最多吃一次。',
   'Chain capture is a well-known house rule in Taiwan, offered as a separate table mode by many banqi apps and game sites. A piece that captures may keep capturing in the same turn, and some versions also let a piece attack a face-down tile, turning it over in the process. Mistboard plays only the standard game.':
     '连吃是台湾很常见的家规，许多暗棋 App 和游戏网站都把它做成独立的玩法。吃了子的棋子可以在同一回合继续吃，有些版本还允许攻击暗子，顺便把它翻开。Mistboard 只采用标准玩法。',
-  'How do you win at banqi, and when is it a draw?': '暗棋怎样算赢？什么时候和棋？',
-  'You win when your opponent has **no legal move**, usually because every enemy piece is captured, sometimes because they are boxed in. The general is not royal. Capturing it is progress, and play continues until one side is wiped out or stuck.':
-    '对手**无子可走**时你就赢了，通常是因为敌方棋子全被吃光，有时是因为被困住动不了。将不是王，吃掉它只是占了优势，对局会一直进行到一方被吃光或被困死。',
-  'Mistboard draws a game two ways: 60 plies (single moves) with no flip or capture, or threefold repetition, the same position three times. A flip or capture resets both counters because it changes the position irreversibly.':
-    'Mistboard 在两种情况下判和：连续 60 步（双方各走一步各算一步）没有翻子或吃子，或同一局面出现三次。翻子或吃子会把两个计数都归零，因为局面已经无法回到从前。',
-  'A **chase** is a quiet move, with no flip and no capture, that threatens to capture the enemy piece that just moved, protected or not. The chasing side may not repeat a position for the third time with a chase unless it has no other legal move, so a chase never ends in a repetition draw; a chase that drives the piece onto new squares is not limited. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.':
-    '**捉子**是指不翻子也不吃子、威胁要吃掉对方刚走的那颗子的一步，不论那颗子有没有保护。捉子的一方不能用捉子让同一局面第三次出现，除非没有别的合法着法，所以捉子永远不会形成重复和棋；如果追捉让对方的子一直走到新的格子，则不受限制。[这条规则为什么这样定](/blog/banqi-perpetual-chase)，附实战对局。',
   'The draw rules come from the competition rules of Chen, Shen and Hsu (ICGA Journal, 2010), which set the no-progress limit at 40 plies. Mistboard moved it to 60 in October 2026, because some won endings need more than 40 plies to force the next capture. A game started before 17 October 2026 keeps the 40-ply limit it began under.':
     '和棋规则出自 Chen、Shen 与 Hsu 的比赛规则（ICGA Journal，2010），原本的无进展上限是 40 步。Mistboard 在 2026 年 10 月改成 60 步，因为有些已经赢定的残局需要超过 40 步才能逼出下一次吃子。2026 年 10 月 17 日之前开始的对局，仍按开局时的 40 步上限计算。',
-  'Banqi is a folk game and the rules differ by region. Mistboard plays the **standard Taiwanese game**, the one used in computer competition and on the main banqi sites in Taiwan. If you learned a different ladder, the one on this page is the one the engine and every game on the site follow.':
-    '暗棋是民间游戏，各地规则不同。Mistboard 采用**台湾标准暗棋**，也就是电脑比赛和台湾主要暗棋网站使用的规则。如果你学的是另一种大小顺序，本站的引擎和每一盘棋都按本页的顺序进行。',
   Region: '地区',
   'How it plays': '玩法',
   Taiwan: '台湾',
@@ -4041,9 +3997,6 @@ const ZH_HANS: Record<string, string> = {
   'Mainland China': '中国大陆',
   'The cannon usually does not jump and captures adjacent pieces by rank like everything else':
     '炮通常不隔子，和其他子一样按大小吃相邻的子',
-  'Taiwan’s rules are the ones played on Mistboard.': 'Mistboard 采用的是台湾规则。',
-  'Mistboard plays none of the common house rules: no chain captures, no cannon firing at a face-down tile (a cannon only captures revealed enemy pieces), and no diagonal horse (every piece moves one square up, down, left or right). [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.':
-    'Mistboard 不采用任何常见家规：不能连吃，炮不能打暗子（炮只吃已翻开的敌子），马也不能斜走（每颗子都只能向上、下、左、右走一格）。[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的变体。',
   'No. A soldier captures only soldiers and the general. The cannon ranks just above the soldier, so the horse and every piece above it can take a cannon, and a soldier cannot.':
     '不行。兵只能吃兵和将。炮只比兵大一级，所以马和比马大的子都可以吃炮，兵不能。',
   'Can the horse move or capture diagonally in banqi?': '暗棋的马可以斜走或斜吃吗？',
@@ -6444,8 +6397,6 @@ const ZH_HANS: Record<string, string> = {
   'Any tips for jieqi?': '揭棋有什么技巧？',
   'A dark piece is a one-shot option: on a chariot point it is a chariot for exactly one move, then whatever it really is. Do not spend that move on a cheap job. Strong players push a soldier before flipping the cannon, race to reveal a real chariot, and stop flipping once three major pieces are out. None of it has been measured; the openings article on this site lays out the argument with sources.':
     '暗子是一次性的选择权：在车位上它只在这一步是车，之后就是它真正的身份。不要把这一步用在无足轻重的事上。高手会先挺兵再翻炮，抢着翻出真车，翻出三个大子之后就不再翻。这些都还没有被测量过；本站的开局文章把这场争论连同出处写了下来。',
-  // banqi rule variants (2026-09-17)
-  'Rule variants': '规则版本',
   // pikafish (2026-09-21, machine-drafted, not native-reviewed). Mainland wording on purpose: 在线, 网页版, 人机, 账号, 服务器 are the words the Bing corpus uses.
   'Pikafish on Mistboard': '皮卡鱼象棋：在线对弈与分析',
   'Added links to the easier levels and the analysis board at the top, and a section on downloading Pikafish and its licence.':
@@ -6608,17 +6559,99 @@ const ZH_HANS: Record<string, string> = {
   'move the lead last changed hands': '领先最后一次易手的回合',
   'MOVE 12: BLACK LEADS BY 4': '第 12 回合：黑方领先 4 分',
   'MOVE 13: THE SOLDIER TAKES THE GENERAL': '第 13 回合：兵吃将',
-  // banqi rules page re-cut 2026-09-21: real-board diagrams, shorter prose.
-  'Before the first flip. Nobody has a color yet.': '第一次翻子之前。谁都还没有颜色。',
-  'The horse may take the soldier or the other horse, not the chariot above it.':
-    '马可以吃兵或另一只马，不能吃排在它上面的车。',
-  'The lowest piece can take the highest.': '最小的子可以吃最大的。',
-  'A friendly piece is a screen too. The face-down tile beyond the elephant is not a target.':
-    '自己的子也能当炮架。象后面的暗子不是目标。',
-  'As a target, the cannon is below the horse: the horse may take it.':
-    '被吃的时候，炮排在马下面：马可以吃它。',
-  'A soldier cannot take a cannon. It can take the other soldier, or the general.':
-    '兵不能吃炮。它可以吃另一颗兵，或吃将。',
+  // banqi rules page re-cut 2026-11-28: lists beside the diagrams, a cannon
+  // capture before and after. Machine-drafted, not native-reviewed.
+  'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
+    '暗棋又称盲棋，用三十二颗[象棋](/rules/xiangqi)棋子全部盖着，放在半张象棋盘上来下。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
+  'Before the first flip.': '第一次翻子之前。',
+  'After the first flip. The tint marks the tile just turned over.':
+    '第一次翻子之后。底色标出刚翻开的那颗子。',
+  '**The board is half a xiangqi board**, 4 squares by 8, and the thirty-two pieces fill every square.':
+    '**棋盘是半张象棋盘**，4 格乘 8 格，三十二颗棋子正好把每一格填满。',
+  '**Every piece starts face-down and shuffled**, so neither player knows which piece is where.':
+    '**每颗子开局时都盖着，而且位置打乱**，所以双方都不知道哪颗子在哪里。',
+  '**The first flip decides the colors.** The player who makes it plays the color it turns up, and the opponent plays the other.':
+    '**第一次翻子决定颜色。**翻子的人执翻出来的那一色，对手执另一色。',
+  'Dots mark the squares the selected horse can move to.': '圆点标出选中的马可以走到的格子。',
+  '**You flip one face-down tile, or move one of your face-up pieces.** A flip shows the piece to both players, whatever its color, and ends your turn.':
+    '**翻开一颗暗子，或走一颗已翻开的己方棋子。**翻开的子双方都看得到，不论它是哪一色，翻完你这一回合就结束。',
+  '**Every piece moves one square up, down, left or right.** The horse and the chariot move this way too, and no piece moves diagonally.':
+    '**每颗子都只能向上、下、左、右走一格。**马和车也是这样走，没有任何子可以斜走。',
+  '**A piece captures by moving onto an enemy piece** of equal or lower rank. The cannon is the one piece that captures differently, by jumping.':
+    '**吃子就是走到敌子所在的格子上**，敌子必须和它同级或比它小。只有炮的吃法不同，要隔子吃。',
+  '**A face-down tile blocks the way.** No piece can move onto it or capture it, so this horse cannot step up.':
+    '**暗子会挡路。**任何子都不能走上去，也不能吃它，所以这匹马不能往上走。',
+  'Who captures whom': '谁吃谁',
+  'Strongest on the left.': '最大的在左边。',
+  '**A piece captures an enemy of equal or lower rank.** From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier.':
+    '**一颗子可以吃同级或更小的敌子。**由大到小依次是将、士、象、车、马、炮、兵。',
+  'Rings mark the pieces the selected horse can capture.': '圆圈标出选中的马可以吃的子。',
+  '**Equal ranks capture each other.** This horse can take the black horse or the soldier, but not the chariot above it.':
+    '**同级的子可以互吃。**这匹马可以吃黑马或兵，但吃不了上面的车。',
+  'The soldier and the general': '兵和将',
+  'The red soldier is selected.': '选中的是红兵。',
+  'The black general is selected.': '选中的是黑将。',
+  '**The soldier, the weakest piece, captures the general**, and the general cannot capture a soldier. The general can still take the advisor on its other side.':
+    '**最小的兵可以吃将**，而将不能吃兵。将仍然可以吃它另一边的士。',
+  'The cannon as a target': '炮作为被吃的子',
+  'The black horse is selected.': '选中的是黑马。',
+  'The black soldier is selected.': '选中的是黑兵。',
+  '**A cannon is captured by rank like any other piece.** The horse and every piece above it can take a cannon, and a soldier cannot.':
+    '**炮被吃时和其他子一样按大小算。**马和比马大的子都可以吃炮，兵不能。',
+  'The cannon': '炮',
+  'Before. The arrow is the capture.': '吃子前。箭头就是这步吃子。',
+  'After.': '吃子后。',
+  '**The cannon captures by jumping exactly one piece** along a row or column and taking the first piece beyond it. The piece it jumps is called the screen.':
+    '**炮沿着横线或直线隔正好一颗子吃子**，吃的是隔过去以后的第一颗子。被隔的那颗子叫炮架。',
+  '**Rank does not matter to the cannon.** It can capture any face-up enemy piece, the general included.':
+    '**炮吃子不看大小。**任何已翻开的敌子它都能吃，包括将。',
+  '**Any piece can be the screen:** your own, your opponent’s, or a face-down tile.':
+    '**任何子都可以当炮架：**己方的、对方的，或是暗子。',
+  '**The cannon cannot capture a face-down tile.** A tile or your own piece beyond the screen blocks the shot.':
+    '**炮不能打暗子。**炮架后面如果是暗子或己方的子，这一炮就打不出去。',
+  '**When it does not capture, the cannon moves one square** like every other piece.':
+    '**不吃子时，炮走一格**，和其他子一样。',
+  'A red soldier is the screen.': '红兵当炮架。',
+  'Nothing to jump.': '没有子可隔。',
+  '**With nothing to jump, the cannon cannot capture.** The chariot beside this cannon is safe from it, and so is the horse two squares up with nothing between them.':
+    '**没有子可隔，炮就不能吃子。**紧贴在这颗炮旁边的车不怕它，往上两格、中间没有子隔着的马也不怕。',
+  'One capture per turn': '每回合只吃一次',
+  '**A turn is one flip or one move, so a piece captures at most once per turn.** Mistboard plays standard banqi, the game used in computer competition, which has no chain captures.':
+    '**一回合只能翻一次或走一步，所以一颗子每回合最多吃一次。**Mistboard 采用标准暗棋，也就是电脑比赛使用的规则，没有连吃。',
+  'Your opponent has no legal move on their turn': '轮到对手时，对手无子可走',
+  'You win. Usually every enemy piece has been captured; sometimes the last ones are boxed in.':
+    '你赢。通常是敌子已经全被吃光；有时是最后几颗子被困住，走不动。',
+  '60 plies (30 moves each) pass with no flip and no capture':
+    '连续 60 步（双方各 30 步）没有翻子也没有吃子',
+  'Draw.': '和棋。',
+  'The same position comes a third time, with the same player to move':
+    '同一局面第三次出现，而且轮到同一方走',
+  'Draw, unless a chase made the repetition (see below).': '和棋，除非重复是捉子造成的（见下文）。',
+  '**The general is not royal.** Capturing it is a gain like any other, and play goes on until one side is wiped out or cannot move.':
+    '**将不是非保不可的王。**吃掉将和吃掉其他子一样，只是多得一子，棋局继续，直到一方被吃光或无子可走。',
+  '**A flip or a capture starts both counts again**, because neither can be undone.':
+    '**翻子或吃子会让两个计数都重新开始**，因为这两种步都无法还原。',
+  'From a game on Mistboard, 16 September 2026.':
+    '出自 Mistboard 上的一盘对局，2026 年 9 月 16 日。',
+  '**A chase is a quiet move that threatens to capture the enemy piece that just moved.** A quiet move has no flip and no capture, and it counts whether the target is protected or not.':
+    '**捉子是威胁要吃掉对方刚走那颗子的一步闲着。**闲着就是不翻子也不吃子的一步；不论目标有没有保护，都算捉子。',
+  '**A chase may not repeat a position for the third time**, unless the chasing player has no other legal move. So a chase never ends in a draw by repetition.':
+    '**捉子不能让同一局面第三次出现**，除非捉子的一方没有别的合法着法。所以捉子永远不会形成重复和棋。',
+  '**A chase that drives the piece onto new squares is not limited.**':
+    '**如果追捉让对方的子一直走到新的格子，则不受限制。**',
+  'In the game above, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.':
+    '上面这盘棋里，红士捉黑车，黑车只有一个空格可走，两颗子就在两格之间来回走。[这条规则为什么这样定](/blog/banqi-perpetual-chase)，附实战对局。',
+  'Regional rules': '各地规则',
+  'The highlighted row is the game played on Mistboard.':
+    '底色标出的那一行就是 Mistboard 采用的玩法。',
+  '**Banqi is a folk game, and the rules differ by region.** Mistboard plays the standard Taiwanese game, the one used in computer competition and on the main banqi sites in Taiwan, and every game on the site follows the order on this page.':
+    '**暗棋是民间游戏，各地规则不同。**Mistboard 采用台湾标准暗棋，也就是电脑比赛和台湾主要暗棋网站使用的规则，本站每一盘棋都按本页的大小顺序进行。',
+  '**Mistboard plays none of the common house rules.** It has no chain captures, no cannon shot at a face-down tile, and no diagonal horse. [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.':
+    '**Mistboard 不采用任何常见家规。**不能连吃，炮不能打暗子，马也不能斜走。[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的变体。',
+  'The rules are shorter, set out as lists beside the diagrams, with a new pair of boards showing a cannon capture before and after.':
+    '规则改写得更简短，改成列表放在图旁边，并新增一组棋盘，展示炮吃子前后的局面。',
+  'The Taiwan house rule': '台湾的家规',
+  'Changed October 2026': '2026 年 10 月修改',
   'An engine game': '一盘引擎对局',
   "Misty Level 8 (red) brings Level 7 (black) to zero HP. Step through with the arrows; seven moments have a note. The graph shows Red's winning chances, and the die beside a flip or a capture of a face-down piece shows whether it was lucky.":
     '用方向键逐步浏览这盘棋：Misty 第 8 级执红，把执黑的第 7 级的血打到零，其中七个时刻附有注解。图表显示红方的胜率；翻子或吃暗子旁的骰子表示那一步运气好不好。',
@@ -6641,18 +6674,6 @@ const ZH_HANS: Record<string, string> = {
   'Added an annotated engine game: Rapfi Level 8 against Level 7, with notes and a graph of each level’s own estimate of Black’s winning chances.':
     '新增一盘引擎对局：Rapfi 第 8 级对第 7 级，附注解和一张图，画出两个级别各自估计的黑方胜率。',
   'Banqi: an engine game under the competition rules': '暗棋：比赛规则下的一盘引擎对局',
-  'The first flip turned up red, so the player who flipped it is red.':
-    '第一次翻子翻到红，所以翻的人这盘是红方。',
-  '**Flip** any face-down tile. It turns over for both players to see, whichever color it turns out to be, and your turn is over.':
-    '**翻**任何一颗暗子。它翻开给双方看，不管翻出什么颜色，你这一回合就结束了。',
-  'The selected horse can move to the three marked squares. The face-down tile above it is not a destination.':
-    '选中的马可以走到三个标记的格子。它上面的暗子不能当目的地。',
-  'The general cannot take the soldier back; the advisor beside it, it can.':
-    '将不能回头吃兵；旁边的士，它可以吃。',
-  'One screen, then the target. Rank does not matter: the cannon takes the general.':
-    '一颗炮架，再来是目标。大小不重要：炮吃将。',
-  'No screen, no capture: the chariot beside it is safe, and so is the horse two squares up with nothing between.':
-    '没有炮架就不能吃：旁边的车是安全的，上面隔两格、中间没有子的马也是。',
   // Rules-page study embeds (2026-09-25): duck, jungle, fog chess.
   'Misty against itself at 30 seconds a move, shown with the whole board visible. Black wins White’s queen for a rook on move 10, but on move 27 White’s rook lands on e8 and Black’s king steps to d8 beside it. Fog chess has no check to warn it, and 28.Rxd8 captures the king.':
     'Misty 自我对弈，每步 30 秒，这里显示整个棋盘。第 10 回合黑方以一车换得白方的后，但第 27 回合白方的车落到 e8，黑方的王走到旁边的 d8。迷雾国际象棋没有将军来提醒它，28.Rxd8 吃掉了王。',
@@ -8316,8 +8337,6 @@ const ZH_HANT: Record<string, string> = {
     '一枚刻著「萬」字的圓形象棋棋子，旁邊是數字 10,000，最後一個零處有一朵灰色小雲。',
   'Finished games per week, rising from a handful in June to a peak of 2,670':
     '每週完成的對局數，從 6 月的寥寥幾盤上升到最高 2,670 盤',
-  'Below, from a game on Mistboard, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth.':
-    '下面是 Mistboard 上的一盤棋：紅士捉黑車，黑車只有一個空格可走，兩顆子就在兩格之間來回走。',
   'The advisor has chased three times. Its next chase would bring this position round a third time, so the rule removes it, and the cross marks the step it can no longer take. The dots mark the steps it still has, and the game goes on.':
     '士已經捉了三次。再捉一次，這個局面就會第三次出現，所以規則禁止這一步，叉號標出它不能再走的那一格。圓點標出它還能走的格子，棋局繼續。',
   // Expanded jieqi rules (2026-11-05). After the spread, or Simplified overwrites it.
@@ -8501,8 +8520,6 @@ const ZH_HANT: Record<string, string> = {
   'Any piece takes any piece': '任何棋子都能吃任何棋子',
   'Take or trap every enemy piece': '吃光或困住所有敵子',
   'First to 100 points': '先得 100 分',
-  'The engine game is now Level 7 against Level 8 at the settings the site’s bots play, with a graph, move grades and the luck of each flip. The house rules section now links to Fanfanqi, the variant whose cannon shoots face-down pieces.':
-    '引擎對局換成了第 7 級對第 8 級，按本站機器人的實際設定對弈，附勝率圖、著法評分和每次翻子的運氣。家規一節現在連結到翻翻棋：炮可以打暗子的變體。',
   'Added an annotated engine game: Misty Level 8 against Level 7, with move grades, the luck of each flip and a graph of each level’s own estimate. The comparison table now includes Fanfanqi.':
     '新增一盤引擎對局：Misty 第 8 級對第 7 級，附著法評分、每次翻子的運氣和一張圖，畫出兩個級別各自的估計。對照表現在加入了翻翻棋。',
   Fanfanqi: '翻翻棋',
@@ -11687,50 +11704,10 @@ const ZH_HANT: Record<string, string> = {
     '炮隔著正好一顆子吃子，這時不看大小。',
   'One capture per turn, no chain captures. You win when your opponent cannot move.':
     '每回合只能吃一次，不能連吃。對手無子可走時，你就贏了。',
-  'Banqi, also called Chinese dark chess or blind chess, is a fast hidden-piece game played with [xiangqi](/rules/xiangqi) pieces on half a xiangqi board, and a separate game from xiangqi with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又稱盲棋，是用[象棋](/rules/xiangqi)棋子在半張象棋盤上玩的快節奏翻子遊戲。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
-  'How do you play banqi?': '暗棋怎麼玩？',
-  'Shuffle the thirty-two xiangqi pieces face-down onto half a xiangqi board. The first tile flipped decides the colors. On each turn you either flip one tile or move one of your revealed pieces one square, and you capture by moving onto an enemy piece of equal or lower rank. You win when your opponent has no legal move left.':
-    '把三十二顆象棋棋子蓋著洗亂，鋪滿半張象棋盤。第一顆翻開的棋子決定雙方顏色。每回合你要嘛翻一顆暗子，要嘛把一顆已翻開的己方棋子走一格；走到同級或更小的敵子上，就把它吃掉。對手無子可走時，你就贏了。',
-  'You can [play a game against the computer](/?play=computer&gameSpecId=banqi) right now, no account needed.':
-    '現在就可以[和電腦下一盤](/?play=computer&gameSpecId=banqi)，不用註冊。',
-  'How is banqi set up on half a xiangqi board?': '半盤象棋怎麼擺？',
-  'The board is a **4 by 8 grid**, half a xiangqi board, and the thirty-two shuffled pieces fill its squares exactly, every one face-down. Colors are not assigned in advance: whatever color the first flip turns up belongs to the player who flipped it, and the opponent plays the other.':
-    '棋盤是 **4×8 的格子**，也就是半張象棋盤，三十二顆洗亂的棋子正好把格子鋪滿，全部蓋著。顏色不是事先分配的：第一次翻出什麼顏色，就歸翻子的那一方，對手執另一色。',
-  'What can you do on your turn?': '輪到你可以做什麼？',
-  '**Move** one of your revealed pieces one square up, down, left or right, onto an empty square or onto an enemy piece of equal or lower rank, which captures it. Every piece moves this way, the horse and the chariot included, and none moves diagonally; only the cannon captures differently, by jumping. Face-down tiles block the way and cannot be captured.':
-    '**走**一顆已翻開的己方棋子，向上、下、左、右走一格，走到空格，或走到同級或更小的敵子上把它吃掉。每種棋子都這樣走，馬和車也一樣，都不能斜走；只有炮吃子的方式不同，要隔子吃。暗子會擋路，也不能被吃。',
-  'What is the piece order, and who captures whom?': '暗棋大小順序：誰吃誰？',
-  'Strongest to weakest: general, advisor, elephant, chariot, horse, cannon, soldier. A piece captures an adjacent revealed enemy of **equal or lower rank**.':
-    '從大到小：將、士、象、車、馬、炮、兵。一顆子可以吃相鄰、已翻開、**同級或更小**的敵子。',
-  'Strongest at the left. Each piece takes its own rank and everything to its right, with two exceptions.':
-    '最大的在左邊。每顆子都能吃同級和它右邊的所有子，但有兩個例外。',
-  'Two exceptions: the soldier and the cannon': '兩個例外：兵與炮',
-  '**The soldier captures the general**, and the general cannot capture a soldier.':
-    '**兵可以吃將**，將卻不能吃兵。',
-  '**The cannon captures by jumping** and ignores rank, as the next section shows. As a target it keeps its place in the order: the horse and every piece above it can take a cannon, and a soldier cannot.':
-    '**炮隔子吃子**，不看大小，下一節會詳細說明。被吃的時候，炮仍按它在順序中的位置算：馬和比馬大的子都可以吃炮，兵不能。',
-  'What can the cannon capture in banqi?': '暗棋的炮可以吃什麼？',
-  'The cannon captures along a row or column by jumping exactly one piece, the screen, and taking the first piece beyond it if that piece is a revealed enemy, **whatever its rank**. Without a capture it moves one square like everything else.':
-    '炮沿著橫線或直線隔正好一顆子（炮架）吃子，吃的是炮架後面的第一顆子，只要它是已翻開的敵子，**不論大小**。不吃子時，炮和其他子一樣走一格。',
-  'Any piece can be the screen: friendly, enemy, or face-down. With nothing to jump, the cannon cannot capture at all, so a piece right beside it is safe from it.':
-    '任何子都可以當炮架：己方的、敵方的、暗子都行。沒有子可以隔，炮就完全不能吃子，所以緊貼在炮旁邊的子不怕炮。',
-  'Can you chain captures in banqi?': '暗棋可以連吃嗎？',
-  'No. In standard banqi, the game played on Mistboard and in computer competition, a turn is one flip or one move, so a piece captures at most once per turn.':
-    '不行。在標準暗棋裡，也就是 Mistboard 和電腦比賽採用的規則，一回合只能翻一次或走一步，所以一顆子每回合最多吃一次。',
   'Chain capture is a well-known house rule in Taiwan, offered as a separate table mode by many banqi apps and game sites. A piece that captures may keep capturing in the same turn, and some versions also let a piece attack a face-down tile, turning it over in the process. Mistboard plays only the standard game.':
     '連吃是台灣很常見的家規，許多暗棋 App 和遊戲網站都把它做成獨立的玩法。吃了子的棋子可以在同一回合繼續吃，有些版本還允許攻擊暗子，順便把它翻開。Mistboard 只採用標準玩法。',
-  'How do you win at banqi, and when is it a draw?': '暗棋怎樣算贏？什麼時候和棋？',
-  'You win when your opponent has **no legal move**, usually because every enemy piece is captured, sometimes because they are boxed in. The general is not royal. Capturing it is progress, and play continues until one side is wiped out or stuck.':
-    '對手**無子可走**時你就贏了，通常是因為敵方棋子全被吃光，有時是因為被困住動不了。將不是王，吃掉它只是佔了優勢，對局會一直進行到一方被吃光或被困死。',
-  'Mistboard draws a game two ways: 60 plies (single moves) with no flip or capture, or threefold repetition, the same position three times. A flip or capture resets both counters because it changes the position irreversibly.':
-    'Mistboard 在兩種情況下判和：連續 60 步（雙方各走一步各算一步）沒有翻子或吃子，或同一局面出現三次。翻子或吃子會把兩個計數都歸零，因為局面已經無法回到從前。',
-  'A **chase** is a quiet move, with no flip and no capture, that threatens to capture the enemy piece that just moved, protected or not. The chasing side may not repeat a position for the third time with a chase unless it has no other legal move, so a chase never ends in a repetition draw; a chase that drives the piece onto new squares is not limited. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.':
-    '**捉子**是指不翻子也不吃子、威脅要吃掉對方剛走的那顆子的一步，不論那顆子有沒有保護。捉子的一方不能用捉子讓同一局面第三次出現，除非沒有別的合法著法，所以捉子永遠不會形成重複和棋；如果追捉讓對方的子一直走到新的格子，則不受限制。[這條規則為什麼這樣定](/blog/banqi-perpetual-chase)，附實戰對局。',
   'The draw rules come from the competition rules of Chen, Shen and Hsu (ICGA Journal, 2010), which set the no-progress limit at 40 plies. Mistboard moved it to 60 in October 2026, because some won endings need more than 40 plies to force the next capture. A game started before 17 October 2026 keeps the 40-ply limit it began under.':
     '和棋規則出自 Chen、Shen 與 Hsu 的比賽規則（ICGA Journal，2010），原本的無進展上限是 40 步。Mistboard 在 2026 年 10 月改成 60 步，因為有些已經贏定的殘局需要超過 40 步才能逼出下一次吃子。2026 年 10 月 17 日之前開始的對局，仍按開局時的 40 步上限計算。',
-  'Banqi is a folk game and the rules differ by region. Mistboard plays the **standard Taiwanese game**, the one used in computer competition and on the main banqi sites in Taiwan. If you learned a different ladder, the one on this page is the one the engine and every game on the site follow.':
-    '暗棋是民間遊戲，各地規則不同。Mistboard 採用**台灣標準暗棋**，也就是電腦比賽和台灣主要暗棋網站使用的規則。如果你學的是另一種大小順序，本站的引擎和每一盤棋都按本頁的順序進行。',
   Region: '地區',
   'How it plays': '玩法',
   Taiwan: '台灣',
@@ -11742,9 +11719,6 @@ const ZH_HANT: Record<string, string> = {
   'Mainland China': '中國大陸',
   'The cannon usually does not jump and captures adjacent pieces by rank like everything else':
     '炮通常不隔子，和其他子一樣按大小吃相鄰的子',
-  'Taiwan’s rules are the ones played on Mistboard.': 'Mistboard 採用的是台灣規則。',
-  'Mistboard plays none of the common house rules: no chain captures, no cannon firing at a face-down tile (a cannon only captures revealed enemy pieces), and no diagonal horse (every piece moves one square up, down, left or right). [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.':
-    'Mistboard 不採用任何常見家規：不能連吃，炮不能打暗子（炮只吃已翻開的敵子），馬也不能斜走（每顆子都只能向上、下、左、右走一格）。[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的變體。',
   'No. A soldier captures only soldiers and the general. The cannon ranks just above the soldier, so the horse and every piece above it can take a cannon, and a soldier cannot.':
     '不行。兵只能吃兵和將。炮只比兵大一級，所以馬和比馬大的子都可以吃炮，兵不能。',
   'Can the horse move or capture diagonally in banqi?': '暗棋的馬可以斜走或斜吃嗎？',
@@ -13836,8 +13810,6 @@ const ZH_HANT: Record<string, string> = {
   'Any tips for jieqi?': '揭棋有什麼技巧？',
   'A dark piece is a one-shot option: on a chariot point it is a chariot for exactly one move, then whatever it really is. Do not spend that move on a cheap job. Strong players push a soldier before flipping the cannon, race to reveal a real chariot, and stop flipping once three major pieces are out. None of it has been measured; the openings article on this site lays out the argument with sources.':
     '暗子是一次性的選擇權：在車位上它只在這一步是車，之後就是它真正的身分。不要把這一步用在無足輕重的事上。高手會先挺兵再翻砲，搶著翻出真車，翻出三個大子之後就不再翻。這些都還沒有被測量過；本站的開局文章把這場爭論連同出處寫了下來。',
-  // banqi rule variants (2026-09-17)
-  'Rule variants': '規則版本',
   // pikafish: Taiwan forms (線上, 網頁, 帳號, 伺服器, 等級, 選單, 資料, 西洋棋, 建置).
   'Pikafish on Mistboard': '皮卡魚象棋：線上對弈與分析',
   'Added links to the easier levels and the analysis board at the top, and a section on downloading Pikafish and its licence.':
@@ -14000,17 +13972,99 @@ const ZH_HANT: Record<string, string> = {
   'move the lead last changed hands': '領先最後一次易手的回合',
   'MOVE 12: BLACK LEADS BY 4': '第 12 回合：黑方領先 4 分',
   'MOVE 13: THE SOLDIER TAKES THE GENERAL': '第 13 回合：兵吃將',
-  // banqi rules page re-cut 2026-09-21 (zh-Hant: 砲、暗子、砲架、大小順序).
-  'Before the first flip. Nobody has a color yet.': '第一次翻子之前。誰都還沒有顏色。',
-  'The horse may take the soldier or the other horse, not the chariot above it.':
-    '馬可以吃兵或另一隻馬，不能吃排在它上面的車。',
-  'The lowest piece can take the highest.': '最小的子可以吃最大的。',
-  'A friendly piece is a screen too. The face-down tile beyond the elephant is not a target.':
-    '自己的子也能當炮架。象後面的暗子不是目標。',
-  'As a target, the cannon is below the horse: the horse may take it.':
-    '被吃的時候，炮排在馬下面：馬可以吃它。',
-  'A soldier cannot take a cannon. It can take the other soldier, or the general.':
-    '兵不能吃炮。它可以吃另一顆兵，或吃將。',
+  // banqi rules page re-cut 2026-11-28 (zh-Hant: 炮、暗子、炮架、大小順序).
+  // Section headings keep their Taiwan search questions through ARTICLE_SCOPED_DICTS.
+  'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
+    '暗棋又稱盲棋，用三十二顆[象棋](/rules/xiangqi)棋子全部蓋著，放在半張象棋盤上來下。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
+  'Before the first flip.': '第一次翻子之前。',
+  'After the first flip. The tint marks the tile just turned over.':
+    '第一次翻子之後。底色標出剛翻開的那顆子。',
+  '**The board is half a xiangqi board**, 4 squares by 8, and the thirty-two pieces fill every square.':
+    '**棋盤是半張象棋盤**，4 格乘 8 格，三十二顆棋子正好把每一格填滿。',
+  '**Every piece starts face-down and shuffled**, so neither player knows which piece is where.':
+    '**每顆子開局時都蓋著，而且位置打亂**，所以雙方都不知道哪顆子在哪裡。',
+  '**The first flip decides the colors.** The player who makes it plays the color it turns up, and the opponent plays the other.':
+    '**第一次翻子決定顏色。**翻子的人執翻出來的那一色，對手執另一色。',
+  'Dots mark the squares the selected horse can move to.': '圓點標出選中的馬可以走到的格子。',
+  '**You flip one face-down tile, or move one of your face-up pieces.** A flip shows the piece to both players, whatever its color, and ends your turn.':
+    '**翻開一顆暗子，或走一顆已翻開的己方棋子。**翻開的子雙方都看得到，不論它是哪一色，翻完你這一回合就結束。',
+  '**Every piece moves one square up, down, left or right.** The horse and the chariot move this way too, and no piece moves diagonally.':
+    '**每顆子都只能向上、下、左、右走一格。**馬和車也是這樣走，沒有任何子可以斜走。',
+  '**A piece captures by moving onto an enemy piece** of equal or lower rank. The cannon is the one piece that captures differently, by jumping.':
+    '**吃子就是走到敵子所在的格子上**，敵子必須和它同級或比它小。只有炮的吃法不同，要隔子吃。',
+  '**A face-down tile blocks the way.** No piece can move onto it or capture it, so this horse cannot step up.':
+    '**暗子會擋路。**任何子都不能走上去，也不能吃它，所以這匹馬不能往上走。',
+  'Who captures whom': '誰吃誰',
+  'Strongest on the left.': '最大的在左邊。',
+  '**A piece captures an enemy of equal or lower rank.** From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier.':
+    '**一顆子可以吃同級或更小的敵子。**由大到小依次是將、士、象、車、馬、炮、兵。',
+  'Rings mark the pieces the selected horse can capture.': '圓圈標出選中的馬可以吃的子。',
+  '**Equal ranks capture each other.** This horse can take the black horse or the soldier, but not the chariot above it.':
+    '**同級的子可以互吃。**這匹馬可以吃黑馬或兵，但吃不了上面的車。',
+  'The soldier and the general': '兵和將',
+  'The red soldier is selected.': '選中的是紅兵。',
+  'The black general is selected.': '選中的是黑將。',
+  '**The soldier, the weakest piece, captures the general**, and the general cannot capture a soldier. The general can still take the advisor on its other side.':
+    '**最小的兵可以吃將**，而將不能吃兵。將仍然可以吃它另一邊的士。',
+  'The cannon as a target': '炮作為被吃的子',
+  'The black horse is selected.': '選中的是黑馬。',
+  'The black soldier is selected.': '選中的是黑兵。',
+  '**A cannon is captured by rank like any other piece.** The horse and every piece above it can take a cannon, and a soldier cannot.':
+    '**炮被吃時和其他子一樣按大小算。**馬和比馬大的子都可以吃炮，兵不能。',
+  'The cannon': '炮',
+  'Before. The arrow is the capture.': '吃子前。箭頭就是這步吃子。',
+  'After.': '吃子後。',
+  '**The cannon captures by jumping exactly one piece** along a row or column and taking the first piece beyond it. The piece it jumps is called the screen.':
+    '**炮沿著橫線或直線隔正好一顆子吃子**，吃的是隔過去以後的第一顆子。被隔的那顆子叫炮架。',
+  '**Rank does not matter to the cannon.** It can capture any face-up enemy piece, the general included.':
+    '**炮吃子不看大小。**任何已翻開的敵子它都能吃，包括將。',
+  '**Any piece can be the screen:** your own, your opponent’s, or a face-down tile.':
+    '**任何子都可以當炮架：**己方的、對方的，或是暗子。',
+  '**The cannon cannot capture a face-down tile.** A tile or your own piece beyond the screen blocks the shot.':
+    '**炮不能打暗子。**炮架後面如果是暗子或己方的子，這一炮就打不出去。',
+  '**When it does not capture, the cannon moves one square** like every other piece.':
+    '**不吃子時，炮走一格**，和其他子一樣。',
+  'A red soldier is the screen.': '紅兵當炮架。',
+  'Nothing to jump.': '沒有子可隔。',
+  '**With nothing to jump, the cannon cannot capture.** The chariot beside this cannon is safe from it, and so is the horse two squares up with nothing between them.':
+    '**沒有子可隔，炮就不能吃子。**緊貼在這顆炮旁邊的車不怕它，往上兩格、中間沒有子隔著的馬也不怕。',
+  'One capture per turn': '每回合只吃一次',
+  '**A turn is one flip or one move, so a piece captures at most once per turn.** Mistboard plays standard banqi, the game used in computer competition, which has no chain captures.':
+    '**一回合只能翻一次或走一步，所以一顆子每回合最多吃一次。**Mistboard 採用標準暗棋，也就是電腦比賽使用的規則，沒有連吃。',
+  'Your opponent has no legal move on their turn': '輪到對手時，對手無子可走',
+  'You win. Usually every enemy piece has been captured; sometimes the last ones are boxed in.':
+    '你贏。通常是敵子已經全被吃光；有時是最後幾顆子被困住，走不動。',
+  '60 plies (30 moves each) pass with no flip and no capture':
+    '連續 60 步（雙方各 30 步）沒有翻子也沒有吃子',
+  'Draw.': '和棋。',
+  'The same position comes a third time, with the same player to move':
+    '同一局面第三次出現，而且輪到同一方走',
+  'Draw, unless a chase made the repetition (see below).': '和棋，除非重複是捉子造成的（見下文）。',
+  '**The general is not royal.** Capturing it is a gain like any other, and play goes on until one side is wiped out or cannot move.':
+    '**將不是非保不可的王。**吃掉將和吃掉其他子一樣，只是多得一子，棋局繼續，直到一方被吃光或無子可走。',
+  '**A flip or a capture starts both counts again**, because neither can be undone.':
+    '**翻子或吃子會讓兩個計數都重新開始**，因為這兩種步都無法還原。',
+  'From a game on Mistboard, 16 September 2026.':
+    '出自 Mistboard 上的一盤對局，2026 年 9 月 16 日。',
+  '**A chase is a quiet move that threatens to capture the enemy piece that just moved.** A quiet move has no flip and no capture, and it counts whether the target is protected or not.':
+    '**捉子是威脅要吃掉對方剛走那顆子的一步閒著。**閒著就是不翻子也不吃子的一步；不論目標有沒有保護，都算捉子。',
+  '**A chase may not repeat a position for the third time**, unless the chasing player has no other legal move. So a chase never ends in a draw by repetition.':
+    '**捉子不能讓同一局面第三次出現**，除非捉子的一方沒有別的合法著法。所以捉子永遠不會形成重複和棋。',
+  '**A chase that drives the piece onto new squares is not limited.**':
+    '**如果追捉讓對方的子一直走到新的格子，則不受限制。**',
+  'In the game above, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.':
+    '上面這盤棋裡，紅士捉黑車，黑車只有一個空格可走，兩顆子就在兩格之間來回走。[這條規則為什麼這樣定](/blog/banqi-perpetual-chase)，附實戰對局。',
+  'Regional rules': '各地規則',
+  'The highlighted row is the game played on Mistboard.':
+    '底色標出的那一列就是 Mistboard 採用的玩法。',
+  '**Banqi is a folk game, and the rules differ by region.** Mistboard plays the standard Taiwanese game, the one used in computer competition and on the main banqi sites in Taiwan, and every game on the site follows the order on this page.':
+    '**暗棋是民間遊戲，各地規則不同。**Mistboard 採用台灣標準暗棋，也就是電腦比賽和台灣主要暗棋網站使用的規則，本站每一盤棋都按本頁的大小順序進行。',
+  '**Mistboard plays none of the common house rules.** It has no chain captures, no cannon shot at a face-down tile, and no diagonal horse. [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.':
+    '**Mistboard 不採用任何常見家規。**不能連吃，炮不能打暗子，馬也不能斜走。[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的變體。',
+  'The rules are shorter, set out as lists beside the diagrams, with a new pair of boards showing a cannon capture before and after.':
+    '規則改寫得更簡短，改成清單放在圖旁邊，並新增一組棋盤，展示炮吃子前後的局面。',
+  'The Taiwan house rule': '台灣的家規',
+  'Changed October 2026': '2026 年 10 月修改',
   'An engine game': '一盤引擎對局',
   "Misty Level 8 (red) brings Level 7 (black) to zero HP. Step through with the arrows; seven moments have a note. The graph shows Red's winning chances, and the die beside a flip or a capture of a face-down piece shows whether it was lucky.":
     '用方向鍵逐步瀏覽這盤棋：Misty 第 8 級執紅，把執黑的第 7 級的血打到零，其中七個時刻附有註解。圖表顯示紅方的勝率；翻子或吃暗子旁的骰子表示那一步運氣好不好。',
@@ -14033,18 +14087,6 @@ const ZH_HANT: Record<string, string> = {
   'Added an annotated engine game: Rapfi Level 8 against Level 7, with notes and a graph of each level’s own estimate of Black’s winning chances.':
     '新增一盤引擎對局：Rapfi 第 8 級對第 7 級，附註解和一張圖，畫出兩個級別各自估計的黑方勝率。',
   'Banqi: an engine game under the competition rules': '暗棋：比賽規則下的一盤引擎對局',
-  'The first flip turned up red, so the player who flipped it is red.':
-    '第一次翻子翻到紅，所以翻的人這盤是紅方。',
-  '**Flip** any face-down tile. It turns over for both players to see, whichever color it turns out to be, and your turn is over.':
-    '**翻**任何一顆暗子。它翻開給雙方看，不管翻出什麼顏色，你這一回合就結束了。',
-  'The selected horse can move to the three marked squares. The face-down tile above it is not a destination.':
-    '選中的馬可以走到三個標記的格子。它上面的暗子不能當目的地。',
-  'The general cannot take the soldier back; the advisor beside it, it can.':
-    '將不能回頭吃兵；旁邊的士，它可以吃。',
-  'One screen, then the target. Rank does not matter: the cannon takes the general.':
-    '一顆炮架，再來是目標。大小不重要：炮吃將。',
-  'No screen, no capture: the chariot beside it is safe, and so is the horse two squares up with nothing between.':
-    '沒有炮架就不能吃：旁邊的車是安全的，上面隔兩格、中間沒有子的馬也是。',
   // Rules-page study embeds (2026-09-25): duck, jungle, fog chess.
   'Misty against itself at 30 seconds a move, shown with the whole board visible. Black wins White’s queen for a rook on move 10, but on move 27 White’s rook lands on e8 and Black’s king steps to d8 beside it. Fog chess has no check to warn it, and 28.Rxd8 captures the king.':
     'Misty 自我對弈，每步 30 秒，這裡顯示整個棋盤。第 10 回合黑方以一車換得白方的后，但第 27 回合白方的車落到 e8，黑方的王走到旁邊的 d8。迷霧西洋棋沒有將軍來提醒它，28.Rxd8 吃掉了王。',
@@ -14928,7 +14970,19 @@ const ARTICLE_SCOPED_DICTS: Record<
   Readonly<Record<string, Readonly<Record<string, string>>>>
 > = {
   'zh-Hans': { 'set-up-your-board': { Pieces: '棋子' } },
-  'zh-Hant': { 'set-up-your-board': { Pieces: '棋子' } },
+  'zh-Hant': {
+    'set-up-your-board': { Pieces: '棋子' },
+    // The banqi rules page keeps the question headings Taiwan players search
+    // with; the short global labels stay for every other page.
+    banqi: {
+      'The board and setup': '半盤象棋怎麼擺？',
+      'Your turn': '輪到你可以做什麼？',
+      'Who captures whom': '暗棋大小順序：誰吃誰？',
+      'The cannon': '暗棋的炮可以吃什麼？',
+      'One capture per turn': '暗棋可以連吃嗎？',
+      'Winning and draws': '暗棋怎樣算贏？什麼時候和棋？',
+    },
+  },
 };
 
 function deepTranslate<T>(
