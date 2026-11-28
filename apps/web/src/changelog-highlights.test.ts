@@ -119,15 +119,17 @@ describe('monthly announcement highlights', () => {
     expect(entries).toEqual(original);
   });
 
-  it('uses the feed public-surface gate for unlisted and retired rules pages', () => {
-    const visible = entry('2026-10-01');
+  it('uses the feed public-surface gate for retired rules pages', () => {
+    // /rules/shogi4 left the hidden set on 2026-11-28 and now passes the gate.
+    const older = entry('2026-10-01');
+    const shogi4 = { ...entry('2026-10-02'), href: '/rules/shogi4' };
     vi.mocked(announcements).mockReturnValue([
-      entry('2026-10-01'),
-      { ...entry('2026-10-02'), href: '/rules/shogi4' },
+      older,
+      shogi4,
       { ...entry('2026-10-03'), href: '/rules/atomic-xiangqi' },
     ]);
 
-    expect(changelogHighlights('2026-10')).toEqual([visible]);
+    expect(changelogHighlights('2026-10')).toEqual([shogi4, older]);
   });
 
   it('uses the source publication clock at the exact live moment', () => {

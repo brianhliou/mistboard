@@ -67,12 +67,11 @@ const ALLOWED: Record<string, { sentence: string; count: number }[]> = {
     },
     { sentence: '翻翻棋與暗棋的區別', count: 1 },
     { sentence: '來下翻翻棋', count: 1 },
-    // Fanfanqi launch (2026-11-15): the banqi house-rules link, two update notes
-    // and the shared comparison table header.
+    // Fanfanqi launch (2026-11-15): the banqi house-rules link, an update note
+    // and the shared comparison table header. The banqi rewrite (2026-11-28)
+    // replaced the note that said the house-rules section links to Fanfanqi.
     { sentence: '[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的变体。', count: 1 },
     { sentence: '[翻翻棋](/rules/fanfanqi)就是炮可以打暗子的變體。', count: 1 },
-    { sentence: '家规一节现在链接到翻翻棋：炮可以打暗子的变体。', count: 1 },
-    { sentence: '家規一節現在連結到翻翻棋：炮可以打暗子的變體。', count: 1 },
     { sentence: '对照表现在加入了翻翻棋。', count: 1 },
     { sentence: '對照表現在加入了翻翻棋。', count: 1 },
     { sentence: "Fanfanqi: '翻翻棋',", count: 2 },
