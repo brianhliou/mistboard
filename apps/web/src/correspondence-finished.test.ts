@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type FinishedCorrespondenceGame, renderFinishedGames } from './correspondence.js';
+import {
+  FINISHED_SHOWN,
+  type FinishedCorrespondenceGame,
+  renderFinishedGames,
+} from './correspondence.js';
 
 // Brian, 2026-10-14: a correspondence game he lost vanished from
 // /correspondence, and only his profile said what happened. The page now lists
@@ -146,5 +150,42 @@ describe('correspondence: recently finished', () => {
   it('marks nothing seen when nothing is new', async () => {
     const { calls } = await render([finishedGame()]);
     expect(seenPosts(calls)).toHaveLength(0);
+  });
+
+  it('every game is between two people, so no card says "Human vs human"', async () => {
+    const { host } = await render([finishedGame()]);
+    expect(host.textContent).not.toContain('Human vs human');
+    expect(host.querySelector('.profile-game-details')?.textContent).toContain('41 plies');
+  });
+
+  it('shows the first few games and reveals the rest with Show more', async () => {
+    const games = Array.from({ length: FINISHED_SHOWN + 3 }, (_, i) =>
+      finishedGame({ roomId: `xq_${i}` }),
+    );
+    const { host } = await render(games);
+    // The count names every game, not just the ones showing.
+    expect(host.querySelector('.correspondence-count')?.textContent).toBe(String(games.length));
+    const items = () => [
+      ...host.querySelectorAll<HTMLElement>('.correspondence-finished-list > li'),
+    ];
+    expect(items()).toHaveLength(games.length);
+    expect(items().filter((li) => !li.hidden)).toHaveLength(FINISHED_SHOWN);
+    const more = host.querySelector<HTMLButtonElement>('.correspondence-finished-more');
+    expect(more?.hidden).toBe(false);
+    expect(more?.textContent).toBe('Show more');
+    more?.click();
+    expect(items().filter((li) => li.hidden)).toHaveLength(0);
+    expect(more?.hidden).toBe(true);
+  });
+
+  it('needs no Show more when every game fits', async () => {
+    const games = Array.from({ length: FINISHED_SHOWN }, (_, i) =>
+      finishedGame({ roomId: `xq_${i}` }),
+    );
+    const { host } = await render(games);
+    expect(host.querySelectorAll('.correspondence-finished-list > li[hidden]')).toHaveLength(0);
+    expect(host.querySelector<HTMLButtonElement>('.correspondence-finished-more')?.hidden).toBe(
+      true,
+    );
   });
 });

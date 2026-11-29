@@ -95,12 +95,49 @@
   font-size: 0.88rem;
 }
 
-/* Recently finished: the profile's own game rows (account-profile.css), in one
-   bordered panel like the profile Games tab. */
-.correspondence-finished-list {
-  overflow: hidden;
+/* Recently finished: the profile's own game rows (account-profile.css) folded
+   into compact cards, a grid like the card sections above it. A full-width row
+   ran 1,200px on a laptop with the date stranded at the far end. Each card is
+   the result and the date on one line, then the opponent and the pills. The
+   selectors carry the section class so they outrank the profile's row rules in
+   either bundle order. */
+.correspondence-finished .correspondence-finished-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 10px;
+}
+
+.correspondence-finished .correspondence-finished-list .profile-game-row {
+  box-sizing: border-box;
+  height: 100%;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-areas:
+    "outcome date"
+    "body body";
+  gap: 10px 12px;
+  align-items: center;
+  padding: 12px 14px;
   border: 1px solid var(--site-border);
   border-radius: 8px;
+}
+
+.correspondence-finished .correspondence-finished-list .profile-game-outcome {
+  grid-area: outcome;
+}
+
+.correspondence-finished .correspondence-finished-list .profile-game-body {
+  grid-area: body;
+  align-self: start;
+}
+
+.correspondence-finished .correspondence-finished-list .profile-game-date {
+  grid-area: date;
+  justify-self: end;
+  padding-top: 0;
+  text-align: right;
+}
+
+.correspondence-finished-more {
+  align-self: flex-start;
 }
 
 .correspondence-finished-foot a {
@@ -637,9 +674,11 @@
 
 /* ---- Recent opponents -------------------------------------------------------------- */
 
+/* Equal columns, so the names and Challenge buttons line up instead of running
+   as one ragged line of pills; a phone gets two a row. */
 .correspondence-recent-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -649,15 +688,16 @@
 .correspondence-recent-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding: 6px 6px 6px 12px;
+  padding: 6px 6px 6px 10px;
   border: 1px solid var(--site-border);
   border-radius: 8px;
   background: var(--site-panel);
 }
 
 .correspondence-recent-name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -666,7 +706,7 @@
 
 .correspondence-recent-challenge {
   flex: none;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--site-border);
   border-radius: 6px;
   background: transparent;

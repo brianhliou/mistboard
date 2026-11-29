@@ -1528,6 +1528,9 @@ export async function renderChallenges(
 
 export type FinishedCorrespondenceGame = FeaturedGame & { isNew?: boolean };
 
+/** Finished games shown before Show more: one row of cards on a laptop. */
+export const FINISHED_SHOWN = 4;
+
 export type FinishedCorrespondenceResponse = {
   games: FinishedCorrespondenceGame[];
   windowDays: number;
@@ -1557,11 +1560,29 @@ export async function renderFinishedGames(
     return;
   }
   const section = buildSection(t('correspondence.recentlyFinished'), games.length);
+  // A grid of compact cards rather than full-width rows: at desktop width a
+  // row ran 1,200px with the date stranded at the far end. The first few show;
+  // Show more reveals the rest in place (no fetch, the list is at most 10).
   const list = document.createElement('ol');
   list.className = 'profile-game-list correspondence-finished-list';
-  for (const game of games) {
-    list.append(buildProfileGameRow(game, { ending: true, isNew: game.isNew === true }));
-  }
+  const rows = games.map((game) =>
+    buildProfileGameRow(game, { ending: true, isNew: game.isNew === true, hideSource: true }),
+  );
+  rows.forEach((row, index) => {
+    // A game that ended since the last look always shows.
+    if (index >= FINISHED_SHOWN && games[index]?.isNew !== true) row.hidden = true;
+    list.append(row);
+  });
+  const extra = rows.filter((row) => row.hidden);
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'current-games-show-more correspondence-finished-more';
+  more.textContent = t('games.showMore');
+  more.hidden = extra.length === 0;
+  more.addEventListener('click', () => {
+    for (const row of extra) row.hidden = false;
+    more.hidden = true;
+  });
   const foot = document.createElement('p');
   foot.className = 'correspondence-quiet correspondence-finished-foot';
   const all = document.createElement('a');
@@ -1571,7 +1592,7 @@ export async function renderFinishedGames(
     document.createTextNode(`${t('correspondence.finishedWindow', { days: body.windowDays })} `),
     all,
   );
-  host.replaceChildren(...section.childNodes, list, foot);
+  host.replaceChildren(...section.childNodes, list, more, foot);
   if (games.some((game) => game.isNew === true)) {
     void fetch('/api/notifications/seen', {
       method: 'POST',

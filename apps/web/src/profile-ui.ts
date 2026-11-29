@@ -184,6 +184,10 @@ export function buildProfileGameRow(
     // `?boards=1` view). Every row gets the cell, empty when the game has no
     // board, so the columns line up.
     boards?: boolean;
+    // Leave out the "Human vs human" pill: a list where every game is between
+    // two people (the /correspondence "Recently finished" cards) says nothing
+    // with it.
+    hideSource?: boolean;
   } = {},
 ): HTMLElement {
   const locale = opts.locale ?? currentLocale();
@@ -314,10 +318,8 @@ export function buildProfileGameRow(
   // clockless games (engine self-play) simply omit it.
   const timeControl = timeControlLabelForGame(game);
   if (timeControl) details.append(buildGameDetail(timeControl, 'profile-game-tc'));
-  details.append(
-    buildGameDetail(sourceLabelForMode(game.mode, locale)),
-    buildGameDetail(t('watch.plyCount', { count: game.plyCount }, locale)),
-  );
+  if (!opts.hideSource) details.append(buildGameDetail(sourceLabelForMode(game.mode, locale)));
+  details.append(buildGameDetail(t('watch.plyCount', { count: game.plyCount }, locale)));
 
   body.append(topLine, details);
   // The overlay goes in FIRST so it sits under the row content in paint order;
