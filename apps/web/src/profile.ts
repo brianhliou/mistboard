@@ -2860,6 +2860,23 @@ export function appendProfilePuzzleRatings(
     rail.append(row);
   }
 
+  // No puzzle rating yet: the rated pool keeps a dimmed row with its name, a
+  // link to start, as Storm and Streak do below and an unplayed variant does
+  // in the game rail. Only when the server sent modes (a profile it knows).
+  if (visibleRatings.length === 0 && modeRows.length > 0) {
+    const row = document.createElement('a');
+    row.className = 'profile-puzzle-row profile-puzzle-row-empty';
+    row.dataset.puzzleVariant = PROFILE_PUZZLE_HISTORY_VARIANT;
+    row.href = localizedHref('/puzzles', locale);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      puzzleVariantLabel(PROFILE_PUZZLE_HISTORY_VARIANT),
+      null,
+    );
+    rail.append(row);
+  }
+
   for (const mode of modeRows) {
     const row = document.createElement(mode.href ? 'a' : 'div');
     row.className = 'profile-puzzle-row profile-puzzle-mode-row';

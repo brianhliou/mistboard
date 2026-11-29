@@ -2106,6 +2106,31 @@ describe('profile puzzle mode rows', () => {
     expect(rows.map((row) => row.dataset.puzzleMode)).toEqual(['storm', 'streak']);
     expect(rows.every((row) => row.classList.contains('profile-puzzle-row-empty'))).toBe(true);
     expect(section.querySelector('.profile-puzzle-value')).toBeNull();
+    // The rated pool keeps a dimmed row too, first, linking to the puzzles.
+    const rated = section.querySelector<HTMLAnchorElement>(
+      '.profile-puzzle-row:not(.profile-puzzle-mode-row)',
+    );
+    expect(rated?.classList.contains('profile-puzzle-row-empty')).toBe(true);
+    expect(rated?.querySelector('.profile-puzzle-name')?.textContent).toBe('Xiangqi');
+    expect(rated?.querySelector('.ui-icon-puzzle-rating')).not.toBeNull();
+    expect(rated?.getAttribute('href')).toBe('/puzzles');
+    expect(section.querySelector('.profile-puzzle-rail')?.firstElementChild).toBe(rated);
+  });
+
+  it('adds no empty rated row once the player has a puzzle rating', async () => {
+    const { appendProfilePuzzleRatings } = await import('./profile.js');
+    const section = document.createElement('section');
+    appendProfilePuzzleRatings(
+      section,
+      [{ variant: 'xiangqi', rating: 1512, provisional: false, solved: 8, attempts: 10 }],
+      null,
+      'en',
+      undefined,
+      { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
+    );
+    const rated = section.querySelectorAll('.profile-puzzle-row:not(.profile-puzzle-mode-row)');
+    expect(rated).toHaveLength(1);
+    expect(rated[0]?.classList.contains('profile-puzzle-row-empty')).toBe(false);
   });
 
   it('renders nothing when the profile carries no puzzle data at all', async () => {
