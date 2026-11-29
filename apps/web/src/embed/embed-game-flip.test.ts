@@ -79,6 +79,10 @@ const EMBEDDABLE = [
   'fog',
 ];
 
+/** Boards drawn one way up by design; their cards offer no flip (decided
+ *  2026-11-29). Kept apart from embedBoardFlips so the test checks it. */
+const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku']);
+
 function flipItem(root: HTMLElement): HTMLButtonElement | undefined {
   return [...root.querySelectorAll<HTMLButtonElement>('.embed-card-menu-item')].find(
     (item) => item.textContent === 'Flip board',
@@ -110,6 +114,10 @@ describe('Flip the board on every game embed', () => {
     const before = seatOrder(root);
     expect(before.at(-1)).toBe('first');
     const item = flipItem(root);
+    if (FIXED_BOARDS.has(variant)) {
+      expect(item, `${variant}: a fixed board offers "Flip board"`).toBeUndefined();
+      return;
+    }
     expect(item, `${variant}: no "Flip board" item in the card menu`).toBeDefined();
     item!.click();
     await vi.waitFor(() => expect(mounts).toHaveLength(2));

@@ -287,6 +287,7 @@ export async function mountEmbedGame(
       // (embed.css, .showcase-reserve), so the column is taller than the board.
       aspect: embedColumnAspect(specId),
       railWidthPx: embedRailWidthPx(specId),
+      specId: specId,
       startPly: options.startPly ?? null,
       inkFamily: seatInkFamily(game.variant),
       mountBoard: async (host, hooks) => {

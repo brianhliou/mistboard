@@ -339,6 +339,7 @@ export async function mountChapterEmbed(
     // The explicit guard above admits only these xiangqi renderers.
     aspect: boardAspectForSpec(isDuck ? 'duck-xiangqi' : 'xiangqi'),
     railWidthPx: embedRailWidthPx(isDuck ? 'duck-xiangqi' : 'xiangqi'),
+    specId: isDuck ? 'duck-xiangqi' : 'xiangqi',
     // Clamped by the card against the real ply count, so an out-of-range
     // deep link opens at the end rather than on nothing.
     startPly: options.startPly ?? 0,
@@ -413,6 +414,7 @@ async function mountFFQBanqiEmbed(
     // Two HP bands scale with the board width, 36px each at 568px.
     aspect: 568 / (312 + 72),
     railWidthPx: embedRailWidthPx('ffq-banqi'),
+    specId: 'ffq-banqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -459,6 +461,7 @@ async function mountThreeKingdomsBanqiEmbed(
     credit,
     aspect: boardAspectForSpec('three-kingdoms-banqi'),
     railWidthPx: embedRailWidthPx('three-kingdoms-banqi'),
+    specId: 'three-kingdoms-banqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -556,6 +559,7 @@ async function mountDarkXiangqiEmbed(
     credit,
     aspect: boardAspectForSpec('dark-xiangqi'),
     railWidthPx: embedRailWidthPx('dark-xiangqi'),
+    specId: 'dark-xiangqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) => {
@@ -618,6 +622,7 @@ async function mountGomokuEmbed(
     credit,
     aspect: boardAspectForSpec('gomoku'),
     railWidthPx: embedRailWidthPx('gomoku'),
+    specId: 'gomoku',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -717,6 +722,7 @@ async function mountBanqiEmbed(
     },
     aspect: boardAspectForSpec('banqi'),
     railWidthPx: embedRailWidthPx('banqi'),
+    specId: 'banqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     ...(tablebase ? { belowCard: tablebase.el } : {}),
@@ -845,6 +851,7 @@ async function mountJungleEmbed(
     },
     aspect: boardAspectForSpec('jungle'),
     railWidthPx: embedRailWidthPx('jungle'),
+    specId: 'jungle',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -924,6 +931,7 @@ async function mountFortressXiangqiEmbed(
     // the card sizes is taller than the board alone by both bands.
     aspect: embedColumnAspect('fortress-xiangqi'),
     railWidthPx: embedRailWidthPx('fortress-xiangqi'),
+    specId: 'fortress-xiangqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -965,6 +973,7 @@ async function mountCrazyhouseXiangqiEmbed(
     credit: { href: credit.href, text: credit.text },
     aspect: embedColumnAspect('crazyhouse-xiangqi'),
     railWidthPx: embedRailWidthPx('crazyhouse-xiangqi'),
+    specId: 'crazyhouse-xiangqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     // A study chapter's marks and comments, listed under their moves.
@@ -1015,6 +1024,7 @@ async function mountJieqiEmbed(
     credit: { href: credit.href, text: credit.text },
     aspect: boardAspectForSpec('jieqi'),
     railWidthPx: embedRailWidthPx('jieqi'),
+    specId: 'jieqi',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
@@ -1078,6 +1088,7 @@ async function mountJungleFlipEmbed(
     inkFamily: seatInkFamily('jungle-flip'),
     aspect: boardAspectForSpec('jungle-flip'),
     railWidthPx: embedRailWidthPx('jungle-flip'),
+    specId: 'jungle-flip',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) => {
@@ -1153,6 +1164,7 @@ async function mountChessEmbed(
     },
     aspect: boardAspectForSpec('chess'),
     railWidthPx: embedRailWidthPx('chess'),
+    specId: 'chess',
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) => {

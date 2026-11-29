@@ -130,7 +130,25 @@ export type EmbedBoardHandle = Pick<
   jumpToLine?: (atPly: number, cursor: number) => void;
 };
 
+/** Boards drawn one way up by design: a banqi or Three Kingdoms grid, the
+ *  flip jungle board and the gomoku goban have no side to turn toward, so
+ *  their cards offer no "Flip board" (#1258). Every other variant flips. */
+const EMBED_FIXED_BOARD_SPECS: ReadonlySet<string> = new Set([
+  'banqi',
+  'three-kingdoms-banqi',
+  'jungle-flip',
+  'gomoku',
+]);
+
+/** Whether a card for this variant offers "Flip board". */
+export function embedBoardFlips(specId: string): boolean {
+  return !EMBED_FIXED_BOARD_SPECS.has(specId);
+}
+
 export type EmbedCardOptions = {
+  /** The variant on the board. Required so no card can skip the decision
+   *  embedBoardFlips makes for it. */
+  specId: string;
   /** The line above the card: the event, or the variant and the clock. */
   header: string;
   /** A control beside the header line (a fog game's view picker). It sits in
@@ -769,13 +787,15 @@ export async function mountEmbedCard(
     });
     menu.append(item);
   };
-  // Every board the card frames gets the flip, whatever the variant: the card
-  // remounts it with `hooks.flipped` set (#1258) and reorders the seat rows
-  // from the new handle's bottomSeat, so no page builds a flip of its own.
-  menuItem(t('review.flipBoard'), () => {
-    flipped = !flipped;
-    void remountBoard();
-  });
+  // The card owns the flip for every variant whose board turns: it remounts
+  // the board with `hooks.flipped` set (#1258) and reorders the seat rows from
+  // the new handle's bottomSeat, so no page builds a flip of its own.
+  if (embedBoardFlips(options.specId)) {
+    menuItem(t('review.flipBoard'), () => {
+      flipped = !flipped;
+      void remountBoard();
+    });
+  }
   menuItem('Back to the start', () => jump(0));
   menuItem('Jump to the end', () => jump(maxPly));
   document.addEventListener('click', (event) => {

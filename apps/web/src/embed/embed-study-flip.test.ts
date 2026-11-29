@@ -96,8 +96,8 @@ const CHAPTERS: Record<string, Omit<StudyChapterPayload, 'id' | 'name'>> = {
 
 /** Boards whose renderer draws one orientation by design, as on /watch and in
  *  the room: a deal with no sides (banqi, Three Kingdoms banqi, flip jungle)
- *  and gomoku's a1-bottom-left grid. The flip swaps their seat rows. Every
- *  other board must draw differently once flipped. */
+ *  and gomoku's a1-bottom-left grid. Their cards offer no flip (decided
+ *  2026-11-29). Every other board must draw differently once flipped. */
 const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku']);
 
 afterEach(() => {
@@ -141,11 +141,14 @@ describe('Flip the board on every chapter embed', () => {
       const seats = seatOrder(root);
       const drawing = boardDrawing(root);
       const item = flipItem(root);
+      if (FIXED_BOARDS.has(variant)) {
+        expect(item, `${variant}: a fixed board offers "Flip board"`).toBeUndefined();
+        return;
+      }
       expect(item, `${variant}: no "Flip board" item in the card menu`).toBeDefined();
       item!.click();
       await vi.waitFor(() => expect(seatOrder(root)).toEqual([...seats].reverse()));
-      if (FIXED_BOARDS.has(variant)) expect(boardDrawing(root)).toBe(drawing);
-      else expect(boardDrawing(root), `${variant}: the board did not turn over`).not.toBe(drawing);
+      expect(boardDrawing(root), `${variant}: the board did not turn over`).not.toBe(drawing);
       // Flipping back restores the first drawing exactly.
       flipItem(root)!.click();
       await vi.waitFor(() => expect(seatOrder(root)).toEqual(seats));

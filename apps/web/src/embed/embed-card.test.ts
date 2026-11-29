@@ -82,6 +82,7 @@ describe('study note height budgeting', () => {
         return this.classList.contains('embed-card-current-note') && !this.hidden ? noteHeight : 0;
       });
       const card = await mountEmbedCard(document.createElement('div'), {
+        specId: 'xiangqi',
         header: 'Study',
         seats: { first: { name: 'Red', ink: 'red' }, second: { name: 'Black', ink: 'black' } },
         result: '',
@@ -114,6 +115,7 @@ describe('study note height budgeting', () => {
   it('restores the mainline note when a renderer suppresses a duplicate ply notification', async () => {
     let ply = -1;
     const card = await mountEmbedCard(document.createElement('div'), {
+      specId: 'xiangqi',
       header: 'Study',
       seats: { first: { name: 'Red', ink: 'red' }, second: { name: 'Black', ink: 'black' } },
       result: '',
@@ -176,6 +178,7 @@ describe('study note height budgeting', () => {
         const chart = document.createElement('div');
         chart.className = 'embed-score-chart';
         const card = await mountEmbedCard(document.createElement('div'), {
+          specId: 'xiangqi',
           header: 'Annotated study',
           seats: { first: { name: 'Red', ink: 'red' }, second: { name: 'Black', ink: 'black' } },
           result: '',
