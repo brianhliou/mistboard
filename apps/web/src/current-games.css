@@ -1119,20 +1119,22 @@
   text-overflow: ellipsis;
 }
 
-/* Just finished: a smaller grid of final positions, every card one cell. A
-   card is as tall as its board makes it, so cards are not stretched to their
-   row: a square chess card or a banqi strip ends above a xiangqi card. */
+/* Just finished: a smaller grid of final positions, every card one cell.
+   Every card is stretched to its row, so the cards of a row end on one line;
+   the row's tallest board sets its height (decided 2026-11-29). */
 .current-games-finished-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: 14px;
 }
 
 /* The board runs edge to edge between the two name rows, in a box of the
    board's own ratio (--finished-board-aspect, set from the board) that never
    grows: a box stretched to a taller neighbour's height pulled a square
-   chessground board to a xiangqi board's shape (2026-11-29). */
+   chessground board to a xiangqi board's shape (2026-11-29). The card's spare
+   height goes to the board's auto block margins, so a shorter board sits
+   centred with plain card background above and below it. */
 .current-game-finished {
   display: flex;
   flex-direction: column;
@@ -1154,6 +1156,8 @@
 
 .current-game-finished .current-game-board {
   flex: none;
+  width: 100%;
+  margin-block: auto;
   aspect-ratio: var(--finished-board-aspect, 1);
   border-radius: 0;
   background: var(--site-panel-soft);

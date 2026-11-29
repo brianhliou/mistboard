@@ -85,19 +85,22 @@ describe('buildFinishedTile', () => {
     ]);
   });
 
-  // The board box is exactly the board: it keeps its own ratio and never grows
-  // to a taller neighbour's height, so a card is as tall as its board makes it.
-  // A box stretched to its row (2026-10-30 to 11-29) pulled a square chess
+  // Cards of a grid row are stretched to one height, and the board box is
+  // exactly the board: full card width, its own ratio, never grown. The spare
+  // height goes to its auto block margins, plain card background above and
+  // below. A box grown to its row (2026-10-30 to 11-29) pulled a square chess
   // board to a xiangqi board's shape, and chessground's 8px floor left a band
   // beside it. happy-dom has no layout, so this pins the rules.
-  it("keeps the board box at its board's ratio: no stretch, no growth, chess filling it", () => {
+  it("stretches cards to their row and keeps each board box at its board's ratio, centred", () => {
     const css = readFileSync('src/current-games.css', 'utf8');
     const rule = (selector: string) =>
       css.match(new RegExp(`(?:^|\\n)${selector.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ??
       '';
-    expect(rule('.current-games-finished-grid')).toMatch(/align-items:\s*start/);
+    expect(rule('.current-games-finished-grid')).toMatch(/align-items:\s*stretch/);
     const board = rule('.current-game-finished .current-game-board');
     expect(board).toMatch(/flex:\s*none/);
+    expect(board).toMatch(/width:\s*100%/);
+    expect(board).toMatch(/margin-block:\s*auto/);
     expect(board).toMatch(/aspect-ratio:\s*var\(--finished-board-aspect/);
     expect(board).not.toMatch(/(?:flex|flex-grow):\s*[1-9]/);
     expect(rule('.current-game-finished-seat')).not.toMatch(/flex:\s*1/);
