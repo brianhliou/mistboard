@@ -1,7 +1,12 @@
 import {
   completesXiangqiMateGoal,
+  pikafishXiangqiMateOracle,
+  proveXiangqiLineMateMove,
   verifyXiangqiSolverTurn,
+  verifyXiangqiSolverTurnV4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  type XiangqiLineMateProof,
 } from './xiangqi-puzzle-verification.ts';
 // Standard-xiangqi (9x10) puzzle miner: lichess-style, mined from REAL games.
 //
@@ -134,6 +139,8 @@ export type XiangqiPuzzleMinerOptions = {
   winRateK: number;
   minPly: number;
   maxSolutionPlies: number;
+  /** v4 builder: a line without a mating key stops here (#1254). */
+  maxAdvantageSolutionPlies?: number;
   minSolutionPlies: number;
   /** #712: refuse a puzzle whose key move captures or checks. */
   quietKey?: boolean;
@@ -805,7 +812,11 @@ export async function judgeXiangqiMinerCandidates(
         ...candidateIdentity,
         verdict: 'reject',
         reason: built.reason,
-        evidence: { phase: 'gated-line', evals: built.evals },
+        evidence: {
+          phase: 'gated-line',
+          evals: built.evals,
+          ...(built.proofs ? { proofs: summarizeXiangqiLineMateProofs(built.proofs) } : {}),
+        },
         puzzle: null,
       });
       continue;
@@ -873,6 +884,7 @@ export async function judgeXiangqiMinerCandidates(
         verifyBestCp: built.verifyScore.scoreCp,
         verifySecondCp: built.secondScoreCp,
         solutionPlies: result.puzzle.solution.length,
+        ...(built.proofs ? { proofs: summarizeXiangqiLineMateProofs(built.proofs) } : {}),
       },
       puzzle: result.puzzle,
     });
@@ -905,8 +917,30 @@ export type GatedLineResult =
       verifyScore: XiangqiVerifyLine;
       secondScoreCp: number | null;
       evals: number;
+      /** v4: the board proof of each mating solver move. */
+      proofs?: XiangqiLineMateProof[];
     }
-  | { ok: false; reason: string; evals: number };
+  | { ok: false; reason: string; evals: number; proofs?: XiangqiLineMateProof[] };
+
+/** What a judgment record keeps of each proof: enough to audit the cost and
+ * the outcome without the whole receipt. */
+export function summarizeXiangqiLineMateProofs(proofs: readonly XiangqiLineMateProof[]) {
+  return proofs.map((p) => ({
+    move: p.move,
+    mateIn: p.mateIn,
+    method: p.method,
+    verdict: p.verdict,
+    reason: p.reason,
+    ...(p.defences
+      ? {
+          oracleCalls: p.defences.oracleCalls,
+          defenderNodes: p.defences.defenderNodes,
+          elapsedMs: Math.round(p.defences.elapsedMs),
+          failedAt: p.defences.failedAt,
+        }
+      : {}),
+  }));
+}
 
 // Extend a solution line from the post-blunder position, verifying uniqueness at
 // EVERY solver ply instead of trusting one PV. Each ply is judged by the shared
@@ -1030,6 +1064,147 @@ export async function buildGatedLine(
   if (firstScore.mate !== null && firstScore.mate > 0 && pv.length !== 2 * firstScore.mate - 1)
     return { ok: false, reason: 'mate-goal-length-mismatch', evals };
   return { ok: true, pv, verifyScore: firstScore, secondScoreCp: firstSecondCp, evals };
+}
+
+/**
+ * The v4 line (#1254, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`). Every solver
+ * turn is judged by the engine under the lichess rule, a mating key included;
+ * every mating solver move is then proved on the board against every defence
+ * (kernel to mate in 3, else the engine-witness proof). The shown line is the
+ * engine's moves with its best defence, and must run the full 2N-1 plies and
+ * end in the solver's board mate. A line with no mating key stops at
+ * `maxAdvantageSolutionPlies`, as before.
+ */
+export async function buildDefenceProvedLine(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> {
+  if (!xiangqiPuzzleHasStartingChoice(postBlunderState))
+    return { ok: false, reason: 'no-choice-at-root', evals: 0 };
+  const gate = {
+    winHi: opts.winHi,
+    winRateK: opts.winRateK,
+    minWinRateGap: opts.minWinRateGap,
+    mateInOneMaxWinRate: opts.mateInOneMaxWinRate,
+  };
+  if (opts.verifyNodes !== 25_000_000 || opts.verifyDepth !== 0)
+    return { ok: false, reason: 'verification-profile-mismatch', evals: 0 };
+  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  const replyLimits = {
+    nodes: profile.defenderReply.nodes,
+    movetimeMs: profile.defenderReply.movetimeMs,
+  };
+  const oracle = pikafishXiangqiMateOracle(engine, standardXiangqiEngineFen);
+  const advantageCap = Math.min(
+    opts.maxSolutionPlies,
+    opts.maxAdvantageSolutionPlies ?? opts.maxSolutionPlies,
+  );
+  const pv: XiangqiMove[] = [];
+  const proofs: XiangqiLineMateProof[] = [];
+  let cur: XiangqiGameState = makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id);
+  let firstScore: XiangqiVerifyLine | null = null;
+  let firstSecondCp: number | null = null;
+  let mateIn: number | null = null;
+  let searches = 0;
+  const evals = () => searches + oracle.calls();
+  const reject = (reason: string): GatedLineResult => ({
+    ok: false,
+    reason,
+    evals: evals(),
+    ...(proofs.length ? { proofs } : {}),
+  });
+  const cap = () => (mateIn === null ? advantageCap : opts.maxSolutionPlies);
+  while (pv.length < cap()) {
+    if (cur.status.type !== 'playing') break;
+    const firstSolverPly = pv.length === 0;
+    const mateGoal = mateIn === null ? undefined : { type: 'checkmate' as const };
+    // A move that mates at once ends the line; company is allowed there.
+    const mateMove = mateGoal
+      ? getStandardXiangqiLegalMoves(cur).find((move) =>
+          completesXiangqiMateGoal(cur, move, pv.length, mateGoal),
+        )
+      : undefined;
+    if (mateMove) {
+      pv.push(mateMove);
+      cur = applyStandardXiangqiMove(cur, mateMove);
+      break;
+    }
+    let turn: Awaited<ReturnType<typeof verifyXiangqiSolverTurnV4>>;
+    try {
+      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate);
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : 'search-error');
+    }
+    searches += turn.searches.length;
+    const ply = turn.searches.at(-1);
+    if (!ply) return reject('missing-best');
+    if (firstSolverPly) {
+      firstScore = ply.best ?? null;
+      firstSecondCp = ply.second?.scoreCp ?? null;
+      mateIn = turn.mateIn;
+      if (mateIn !== null && mateIn > profile.defenceProof.maxMateIn)
+        return reject('mate-goal-beyond-cap');
+    }
+    if (turn.judgment.verdict === 'unresolved') return reject(turn.judgment.reason);
+    if (turn.judgment.verdict !== 'pass') {
+      if (firstSolverPly)
+        return reject(ply.reason === 'insufficient-separation' ? 'near-tie' : turn.judgment.reason);
+      return reject('followup-not-unique');
+    }
+    const solverMove = turn.answer;
+    if (!solverMove) return reject('pv-parse');
+    if (!isStandardXiangqiLegalMove(cur, solverMove)) return reject('pv-illegal');
+    if (firstSolverPly && opts.quietKey && !isXiangqiQuietKeyMove(cur, solverMove))
+      return reject('loud-key');
+    if (mateIn !== null) {
+      const left = mateIn - pv.length / 2;
+      if (left < 1) return reject('mate-goal-length-mismatch');
+      const proof = await proveXiangqiLineMateMove(cur, solverMove, left, oracle);
+      proofs.push(proof);
+      if (proof.verdict !== 'pass') return reject(proof.reason);
+    }
+    pv.push(solverMove);
+    cur = applyStandardXiangqiMove(cur, solverMove);
+    if (cur.status.type !== 'playing') break;
+    if (pv.length >= cap()) break;
+    await engine.newGame();
+    const replyLines = await engine.analyzeFen(standardXiangqiEngineFen(cur), replyLimits, 1);
+    searches += 1;
+    const replyTok = replyLines[0]?.pvUci[0];
+    const rsq = replyTok ? pikafishUciToXiangqiSquares(replyTok) : null;
+    if (!rsq) break;
+    const replyMove: XiangqiMove = { from: rsq.from, to: rsq.to };
+    if (!isStandardXiangqiLegalMove(cur, replyMove)) break;
+    pv.push(replyMove);
+    cur = applyStandardXiangqiMove(cur, replyMove);
+    if (cur.status.type !== 'playing') {
+      pv.pop();
+      break;
+    }
+  }
+  if (pv.length % 2 === 0) pv.pop();
+  if (pv.length < 1 || !firstScore) return reject('too-short');
+  if (mateIn !== null) {
+    if (pv.length !== 2 * mateIn - 1) return reject('mate-goal-length-mismatch');
+    let end = makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id);
+    for (const move of pv) end = applyStandardXiangqiMove(end, move);
+    const solver = postBlunderState.status.type === 'playing' ? postBlunderState.status.turn : null;
+    if (
+      end.status.type !== 'finished' ||
+      end.status.winner !== solver ||
+      (end.status.reason !== 'checkmate' && end.status.reason !== 'stalemate')
+    )
+      return reject('mate-line-not-mate');
+  }
+  return {
+    ok: true,
+    pv,
+    verifyScore: firstScore,
+    secondScoreCp: firstSecondCp,
+    evals: evals(),
+    ...(proofs.length ? { proofs } : {}),
+  };
 }
 
 function bumpReject(metrics: XiangqiPuzzleMinerMetrics, reason: string): void {

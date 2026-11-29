@@ -284,6 +284,8 @@ export const ZH_HANT_PLAY = {
   'puzzle.tagDesc.matein3': '三步將死對方。',
   'puzzle.tagName.matein4': '四步殺',
   'puzzle.tagDesc.matein4': '四步將死對方。',
+  'puzzle.tagName.matein5': '五步以上殺',
+  'puzzle.tagDesc.matein5': '五步或更多步將死對方。',
   'puzzle.tagName.opening': '開局',
   'puzzle.tagDesc.opening': '對局前{count}回合內的戰術。',
   'puzzle.tagName.middlegame': '中局',

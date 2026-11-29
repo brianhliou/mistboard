@@ -1117,6 +1117,7 @@ describe('puzzles route', () => {
       matein2: 25,
       matein3: 9,
       matein4: 0,
+      matein5: 0,
       opening: 5,
       middlegame: 70,
       endgame: 30,

@@ -665,6 +665,7 @@ export const PUZZLE_THEME_LABEL_KEYS: Record<XiangqiPuzzleTheme | JunglePuzzleTh
   matein2: 'puzzle.tagName.matein2',
   matein3: 'puzzle.tagName.matein3',
   matein4: 'puzzle.tagName.matein4',
+  matein5: 'puzzle.tagName.matein5',
   winning: 'puzzle.tagName.winning',
   'winning-material': 'puzzle.themeName.winning-material',
   crushing: 'puzzle.themeName.crushing',

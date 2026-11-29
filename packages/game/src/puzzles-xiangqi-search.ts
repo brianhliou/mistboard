@@ -1,5 +1,7 @@
 // Pure search-evidence checks shared by the native miner and packet publisher.
 import type { XiangqiPuzzleSolverJudgment } from './puzzles-xiangqi-endpoint.js';
+import { XIANGQI_MATE_GOAL_PROFILE } from './puzzles-xiangqi-mate.js';
+import { XIANGQI_DEFENCE_MATE_PROFILE } from './puzzles-xiangqi-mate-defences.js';
 import {
   classifyXiangqiSolverMoveUniqueness,
   XIANGQI_SOLVER_GATE_DEFAULTS,
@@ -59,6 +61,53 @@ export const XIANGQI_PUZZLE_VERIFICATION_PROFILE = {
   minimumMultiPv: 3,
   hashMb: 64,
   threads: 1,
+} as const;
+
+/**
+ * Verification for mates past mate in 3 (#1254), set 2026-11-29. v3 let the
+ * kernel's uniqueness within N stand in for the engine's at a mating key, so a
+ * second move that also mated, more slowly, passed; and the kernel cannot
+ * prove a mate past three. v4 splits the two questions:
+ *
+ * - Uniqueness, by the lichess rule, from the engine at EVERY solver ply: a
+ *   ply whose runner-up also mates is rejected, except a ply that mates at
+ *   once. The search ladder is v3's (MultiPV 3 at 5M/30 s, then 25M/90 s,
+ *   25M matching lichess-puzzler's pair limit), and a key the engine scores as
+ *   mate always runs the 100M/180 s search on top, so the runner-up of a long
+ *   mate is read at four times lichess's budget.
+ * - Soundness, from a board proof of the move the engine chose: the kernel's
+ *   single-move proof up to mate in 3, else (or when it runs out) every
+ *   defence played against an engine witness (`XIANGQI_DEFENCE_MATE_PROFILE`).
+ *
+ * The defender's reply in the shown line is the engine's best at 25M/90 s,
+ * and a shown line shorter than the proved N is rejected, as in v3.
+ */
+export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4 = {
+  version: 'cc0-25m-mate-key-100m-defence-proof-v4',
+  baselineNodes: [5_000_000, 25_000_000],
+  baselineTimeMs: [30_000, 90_000],
+  escalationNodes: 100_000_000,
+  escalationTimeMs: 180_000,
+  /** A key whose baseline searches score a mate always escalates. */
+  mateKeyEscalation: true,
+  /** v3 judged later mating plies by the kernel alone. */
+  engineUniquenessEveryPly: true,
+  boundaryMargin: 0.03,
+  minimumFinalDepth: 22,
+  minimumMultiPv: 3,
+  hashMb: 64,
+  threads: 1,
+  defenderReply: { nodes: 25_000_000, movetimeMs: 90_000, multipv: 1 },
+  kernelProof: {
+    version: XIANGQI_MATE_GOAL_PROFILE.version,
+    maxMateIn: 3,
+    maxNodes: XIANGQI_MATE_GOAL_PROFILE.maxNodes,
+    maxTimeMs: XIANGQI_MATE_GOAL_PROFILE.maxTimeMs,
+  },
+  defenceProof: XIANGQI_DEFENCE_MATE_PROFILE,
+  /** The witness: one search per new position, hash cleared first, so an
+   * answer does not depend on the order the tree was walked. */
+  oracle: { nodes: 1_000_000, movetimeMs: 20_000, multipv: 1, clearHash: true },
 } as const;
 
 const unknown = new Set([

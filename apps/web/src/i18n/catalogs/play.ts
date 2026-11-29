@@ -533,6 +533,8 @@ export const EN_PLAY = {
   'puzzle.tagDesc.matein3': 'Deliver checkmate in three moves.',
   'puzzle.tagName.matein4': 'Mate in 4',
   'puzzle.tagDesc.matein4': 'Deliver checkmate in four moves.',
+  'puzzle.tagName.matein5': 'Mate in 5 or more',
+  'puzzle.tagDesc.matein5': 'Deliver checkmate in five or more moves.',
   'puzzle.tagName.opening': 'Opening',
   'puzzle.tagDesc.opening': 'A tactic within the first {count} moves of the game.',
   'puzzle.tagName.middlegame': 'Middlegame',

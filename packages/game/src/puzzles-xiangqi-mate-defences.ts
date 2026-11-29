@@ -26,8 +26,8 @@ export const XIANGQI_DEFENCE_MATE_PROFILE = {
   /** lichess-puzzler probes mates up to 15 moves (`mate_soon = Mate(15)`). */
   maxMateIn: 15,
   /** Solver turns with this many moves or fewer left are searched by the
-   * exhaustive kernel instead of the oracle: exact, and cheaper there. */
-  /** Measured 2026-11-29 on the xq-7c2dbfde mate in 6 (1M-node oracle, CPU
+   * exhaustive kernel instead of the oracle: exact, and cheaper there.
+   * Measured 2026-11-29 on the xq-7c2dbfde mate in 6 (1M-node oracle, CPU
    * shared with a mining run): a mate-in-2 leaf took 7.2 s, 94k kernel nodes
    * and 188 oracle calls; a mate-in-1 leaf 4.5 s, 85 nodes and 222 calls.
    * From two moves out the oracle is the cheaper search. */
@@ -41,6 +41,12 @@ export const XIANGQI_DEFENCE_MATE_PROFILE = {
   maxOracleCalls: 1_500,
   maxTimeMs: 180_000,
 } as const;
+
+/** The longest mate a puzzle may set: mate in 15 is 29 plies. */
+export const XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES =
+  2 * XIANGQI_DEFENCE_MATE_PROFILE.maxMateIn - 1;
+/** A winning-advantage line keeps the earlier cap. */
+export const XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES = 7;
 
 export type XiangqiDefenceMateLimits = {
   maxTreeNodes: number;

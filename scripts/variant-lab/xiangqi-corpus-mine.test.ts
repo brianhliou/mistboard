@@ -13,7 +13,11 @@ import {
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
 import {
+  cacheableVerdict,
   DPXQ_RESERVE_MINING_PROFILE,
+  DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
   toXiangqiPositionOnlyPuzzle,
@@ -21,11 +25,16 @@ import {
   XiangqiCorpusVerifyCache,
   xiangqiBroadcastBoardIndex,
   xiangqiCorpusCandidates,
+  xiangqiCorpusGatedLine,
+  xiangqiCorpusProfileFor,
   xiangqiCorpusProfileHash,
   xiangqiCorpusShard,
+  xiangqiCorpusVerifyPolicyHash,
 } from './xiangqi-corpus-mine.ts';
 import type { XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
 import {
+  buildDefenceProvedLine,
+  buildGatedLine,
   type GatedLineResult,
   loadDpxqJsonlGames,
   type MinedPuzzleRecord,
@@ -50,6 +59,59 @@ test('the DPXQ Reserve mining profile is frozen and its hash is pinned (#1251)',
   assert.throws(() => {
     (profile.verification as unknown as { baselineNodes: number[] }).baselineNodes.push(1);
   }, TypeError);
+});
+
+test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (#1254)', () => {
+  const reserve2 = DPXQ_RESERVE_MINING_PROFILE_V2;
+  const site2 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2;
+  assert.equal(reserve2.id, 'dpxq-reserve-2026-11-v2');
+  assert.equal(site2.id, 'dpxq-site-analysis-2026-11-v2');
+  assert.equal(
+    xiangqiCorpusProfileHash(reserve2),
+    '3312eb55e2a40fdc729159cdecd2d2bcb17a6d680b794ae2d147c0aa72690994',
+  );
+  assert.equal(
+    xiangqiCorpusProfileHash(site2),
+    '5f8d91ed07ae33eb87c29b44964e499aeeb32668d9e639deefdbb122711a20b8',
+  );
+  // A new verify policy: no v1 verdict is read under v2, and the two v2
+  // profiles share one cache as the v1 pair does.
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve2), 'fb3db41f6debcb27');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site2), 'fb3db41f6debcb27');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(profile), '4fa89ddd860ba987');
+  assert.equal(
+    xiangqiCorpusProfileHash(DPXQ_SITE_ANALYSIS_MINING_PROFILE),
+    'bf5c9e38ae8f220c67703d5c649d4b175a5583e109287f2b569d75511d438976',
+  );
+  // Only the solution, verification and admission change; the scan is v1's.
+  assert.deepEqual(reserve2.scan, profile.scan);
+  assert.deepEqual(reserve2.candidate, profile.candidate);
+  assert.equal(reserve2.solution.maxSolutionPlies, 29);
+  assert.equal(reserve2.solution.maxAdvantageSolutionPlies, 7);
+  assert.equal(reserve2.verification.version, 'cc0-25m-mate-key-100m-defence-proof-v4');
+  assert.equal(reserve2.admission.admissionVersion, 'admission-v2-long-mates');
+  assert.throws(() => {
+    (reserve2.solution as { maxSolutionPlies: number }).maxSolutionPlies = 7;
+  }, TypeError);
+  // The builder follows the profile, and v2 is what the CLI runs by default.
+  assert.equal(xiangqiCorpusGatedLine(reserve2), buildDefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(site2), buildDefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(profile), buildGatedLine);
+  assert.equal(xiangqiCorpusProfileFor('v2', false), reserve2);
+  assert.equal(xiangqiCorpusProfileFor('v2', true), site2);
+  assert.equal(xiangqiCorpusProfileFor('v1', false), profile);
+  assert.throws(() => xiangqiCorpusProfileFor('v3', false), /Unknown profile/);
+});
+
+test('a defence proof cut off by its clock or the run budget is not cached as a verdict', () => {
+  const reject = (reason: string) => ({ ok: false, reason, evals: 1 }) as GatedLineResult;
+  assert.equal(cacheableVerdict(reject('defence-time-cap')), false);
+  assert.equal(cacheableVerdict(reject('defence-run-budget')), false);
+  assert.equal(cacheableVerdict(reject('engine timed out')), false);
+  // A proof that found an escaping defence is a verdict on the position.
+  assert.equal(cacheableVerdict(reject('defence-escapes')), true);
+  assert.equal(cacheableVerdict(reject('defence-oracle-cap')), true);
+  assert.equal(cacheableVerdict(reject('mate-not-unique')), true);
 });
 
 // 炮二平五 then 馬8進7, in DhtmlXQ digits (h3->e3 = 7747, h10->g8 = 7062).

@@ -15,8 +15,10 @@
 //      already stored is refused.
 //   2. CANDIDATES. A pure function of a stored record and the frozen profile
 //      (`xiangqiCorpusCandidates`), so a threshold change costs no engine time.
-//   3. VERIFY. The shared 25M gate (`buildGatedLine`), cached by position,
-//      engine and verification policy under verify-cache/.
+//   3. VERIFY. The line builder the profile names, cached by position, engine
+//      and verification policy under verify-cache/: v2 profiles (the default
+//      from 2026-11-29, #1254) run `buildDefenceProvedLine`, which admits mates
+//      to mate in 15; `--profile v1` keeps the 25M gate (`buildGatedLine`).
 //   4. RUN. "Every selected game with no result for this engine and budget":
 //      the same command is the bulk run and the drip. It runs in shards
 //      (--shard i/n, by a hash of the game id) and resumes after a crash, since
@@ -56,7 +58,11 @@ import {
   positionRepetitionKey,
   readXiangqiPositionOnlyPuzzle,
   XIANGQI_PUZZLE_ADMISSION_PROFILE,
+  XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
+  XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES,
+  XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_SCORE_PROFILE,
   type XiangqiBlunderCandidate,
@@ -69,6 +75,7 @@ import {
 } from '../../packages/game/src/index.ts';
 import { PikafishEngine } from './xiangqi-pikafish-uci.ts';
 import {
+  buildDefenceProvedLine,
   buildGatedLine,
   type GatedLineResult,
   judgeXiangqiMinerCandidates,
@@ -116,8 +123,31 @@ export const DPXQ_RESERVE_MINING_PROFILE = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE,
 });
 
+/** Solution and gate for the v2 profiles (#1254, set 2026-11-29): mates to
+ * mate in 15 (29 plies), each proved against every defence and unique by the
+ * engine at every solver ply; a winning-advantage line keeps seven plies. */
+const LONG_MATE_SOLUTION = {
+  maxSolutionPlies: XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
+  maxAdvantageSolutionPlies: XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES,
+  minSolutionPlies: 3,
+  quietKey: false,
+  floorAfterTrim: true,
+};
+
+/** The Reserve profile with long mates (#1254). Never edit it; the test pins
+ * its hash. Its scan settings are v1's, so a v1 scan store is reusable. */
+export const DPXQ_RESERVE_MINING_PROFILE_V2 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE,
+  id: 'dpxq-reserve-2026-11-v2',
+  solution: LONG_MATE_SOLUTION,
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
+});
+
 /** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
-export type XiangqiCorpusScanProfile = typeof DPXQ_RESERVE_MINING_PROFILE;
+export type XiangqiCorpusScanProfile =
+  | typeof DPXQ_RESERVE_MINING_PROFILE
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V2;
 
 /** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
 export const XIANGQI_SITE_ANALYSIS = deepFreeze({
@@ -157,8 +187,20 @@ export const DPXQ_SITE_ANALYSIS_MINING_PROFILE = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE,
 });
 
+/** The site-analysis profile with long mates (#1254); shares the Reserve v2
+ * verify policy hash. Never edit it; the test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  id: 'dpxq-site-analysis-2026-11-v2',
+  solution: LONG_MATE_SOLUTION,
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
+});
+
 /** A profile whose plies come from stored site analysis, never a scan. */
-export type XiangqiCorpusSiteProfile = typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE;
+export type XiangqiCorpusSiteProfile =
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2;
 
 export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
 
@@ -166,6 +208,27 @@ export function isXiangqiCorpusScanProfile(
   profile: XiangqiCorpusMiningProfile,
 ): profile is XiangqiCorpusScanProfile {
   return 'scan' in profile;
+}
+
+/** The line builder a profile's verification names. */
+export function xiangqiCorpusGatedLine(
+  profile: XiangqiCorpusMiningProfile,
+): XiangqiGatedLineBuilder {
+  return profile.verification.version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
+    ? buildDefenceProvedLine
+    : buildGatedLine;
+}
+
+/** `--profile v1|v2` with or without `--analysis-export`. */
+export function xiangqiCorpusProfileFor(
+  version: string,
+  siteAnalysis: boolean,
+): XiangqiCorpusMiningProfile {
+  if (version === 'v1')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE : DPXQ_RESERVE_MINING_PROFILE;
+  if (version === 'v2')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 : DPXQ_RESERVE_MINING_PROFILE_V2;
+  throw new Error(`Unknown profile version ${version}; use v1 or v2`);
 }
 
 export function stableJson(value: unknown): string {
@@ -247,6 +310,9 @@ export function xiangqiCorpusMinerOptions(
     winRateK: XIANGQI_SOLVER_GATE_DEFAULTS.winRateK,
     minPly: profile.candidate.minPly,
     maxSolutionPlies: profile.solution.maxSolutionPlies,
+    ...('maxAdvantageSolutionPlies' in profile.solution
+      ? { maxAdvantageSolutionPlies: profile.solution.maxAdvantageSolutionPlies }
+      : {}),
     minSolutionPlies: profile.solution.minSolutionPlies,
     quietKey: profile.solution.quietKey,
     floorAfterTrim: profile.solution.floorAfterTrim,
@@ -690,9 +756,13 @@ export function xiangqiCorpusCandidates(
 
 // ── 3. Verify cache ─────────────────────────────────────────────────────────
 
-/** Errors from the engine process are not a verdict on the position. */
-function cacheableVerdict(result: GatedLineResult): boolean {
-  return result.ok || !/timed out|error|EPIPE|killed|exited/i.test(result.reason);
+/** Errors from the engine process are not a verdict on the position, and
+ * neither is a defence proof cut off by the clock or the run's shared budget. */
+export function cacheableVerdict(result: GatedLineResult): boolean {
+  return (
+    result.ok ||
+    !/timed out|error|EPIPE|killed|exited|^defence-(time-cap|run-budget)$/i.test(result.reason)
+  );
 }
 
 export class XiangqiCorpusVerifyCache {
@@ -952,7 +1022,7 @@ export async function runXiangqiCorpusMining(
     ? cache.wrap(async () => {
         throw new Error('no cached verdict (from-store run)');
       })
-    : cache.wrap();
+    : cache.wrap(xiangqiCorpusGatedLine(profile));
   const queue = [...input.games];
   const worker = async () => {
     let engine = await input.createEngine();
@@ -1107,6 +1177,7 @@ async function main(): Promise<void> {
       // profile, scanning nothing: the file is scripts/export-broadcast-analysis.mjs
       // output. Needs --broadcast-list to tie archive games to their boards.
       'analysis-export': { type: 'string' },
+      profile: { type: 'string' },
     },
   });
   const fromStore = values['from-store'] ? resolve(values['from-store']) : null;
@@ -1118,15 +1189,14 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v2|v1 (v2: long mates, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
   const started = Date.now();
   const analysisExport = values['analysis-export'] ? resolve(values['analysis-export']) : null;
-  const profile: XiangqiCorpusMiningProfile = analysisExport
-    ? DPXQ_SITE_ANALYSIS_MINING_PROFILE
-    : DPXQ_RESERVE_MINING_PROFILE;
+  // v2 (long mates, #1254) from 2026-11-29; v1 reads runs made before it.
+  const profile = xiangqiCorpusProfileFor(values.profile ?? 'v2', analysisExport !== null);
   let engineId: string;
   let binarySha: string;
   let engineFiles: { binary: string; net: string } | null = null;

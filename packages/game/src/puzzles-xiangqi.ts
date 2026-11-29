@@ -50,6 +50,8 @@ export const XIANGQI_PUZZLE_THEMES = [
   'matein2',
   'matein3',
   'matein4',
+  // Five or more, as lichess's mateIn5 (#1254).
+  'matein5',
   'winning',
   'winning-material',
   'crushing',

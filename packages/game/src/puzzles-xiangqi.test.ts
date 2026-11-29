@@ -284,6 +284,7 @@ const MINED_THEMES: ReadonlySet<string> = new Set([
   'matein2',
   'matein3',
   'matein4',
+  'matein5',
   'winning',
   'winning-material',
   'crushing',
