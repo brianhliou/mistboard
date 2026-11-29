@@ -51,6 +51,7 @@ import { parseArgs } from 'node:util';
 import { withXiangqiPositionSetup } from '../../apps/server/src/xiangqi-puzzle-setup-backfill.ts';
 import {
   detectXiangqiBlunderCandidates,
+  fsfUciToXiangqiSquares,
   makeXiangqiPuzzleInitial,
   positionRepetitionKey,
   readXiangqiPositionOnlyPuzzle,
@@ -60,8 +61,10 @@ import {
   XIANGQI_SOLVER_SCORE_PROFILE,
   type XiangqiBlunderCandidate,
   type XiangqiGameState,
+  type XiangqiMove,
   type XiangqiPuzzle,
   type XiangqiUciScore,
+  xiangqiMoveToPikafishUci,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
 import { PikafishEngine } from './xiangqi-pikafish-uci.ts';
@@ -113,7 +116,57 @@ export const DPXQ_RESERVE_MINING_PROFILE = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE,
 });
 
-export type XiangqiCorpusMiningProfile = typeof DPXQ_RESERVE_MINING_PROFILE;
+/** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
+export type XiangqiCorpusScanProfile = typeof DPXQ_RESERVE_MINING_PROFILE;
+
+/** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
+export const XIANGQI_SITE_ANALYSIS = deepFreeze({
+  // XIANGQI_ANALYSIS_ENGINE_ID and XIANGQI_ANALYSIS_REQUEST_DEPTH; the sweep
+  // runs XIANGQI_ANALYSIS_NODES with XIANGQI_ANALYSIS_MULTI_PV
+  // (apps/server/src/xiangqi-pikafish-engine.ts), from the start position
+  // with the game's history, Pikafish's default hash.
+  engineId: 'pikafish-xiangqi-analysis@6',
+  depth: 12,
+  nodes: 1_000_000,
+  multipv: 2,
+});
+
+/**
+ * The frozen profile for mining DPXQ games from the analysis the site already
+ * stored for their broadcast boards (#1253): no scan of its own. A game whose
+ * board has no stored analysis, or whose moves differ from the board's, is
+ * skipped and counted, never scanned at another budget, so one run's
+ * candidates all come from one grade of analysis. Candidate, solution,
+ * verification and admission are the Reserve profile's, so the verify policy
+ * hash (and the verify cache) is shared. The local verification engine runs
+ * the Reserve scan's hash and thread settings. Never edit it; the test pins
+ * its hash.
+ */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE = deepFreeze({
+  id: 'dpxq-site-analysis-2026-11-v1',
+  minerVersion: XIANGQI_CORPUS_MINER_VERSION,
+  source: 'dpxq',
+  set: 'reserve',
+  output: 'position-only-review',
+  networkSha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256,
+  analysis: { from: 'game_analysis-broadcast-export', ...XIANGQI_SITE_ANALYSIS },
+  verifyEngine: { hashMb: 64, threads: 1 },
+  candidate: { minPly: 8, swingCp: 199, winCp: 199, decidedCp: 635, perGame: 3 },
+  solution: { maxSolutionPlies: 7, minSolutionPlies: 3, quietKey: false, floorAfterTrim: true },
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  admission: XIANGQI_PUZZLE_ADMISSION_PROFILE,
+});
+
+/** A profile whose plies come from stored site analysis, never a scan. */
+export type XiangqiCorpusSiteProfile = typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE;
+
+export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
+
+export function isXiangqiCorpusScanProfile(
+  profile: XiangqiCorpusMiningProfile,
+): profile is XiangqiCorpusScanProfile {
+  return 'scan' in profile;
+}
 
 export function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
@@ -140,8 +193,20 @@ export function xiangqiCorpusEngineId(binarySha256: string, netSha256: string): 
   return `pikafish-${binarySha256.slice(0, 12)}-${netSha256.slice(0, 12)}`;
 }
 
-export function xiangqiCorpusScanBudget(profile: XiangqiCorpusMiningProfile): string {
+export function xiangqiCorpusScanBudget(profile: XiangqiCorpusScanProfile): string {
   return `scan-${profile.scan.nodes}n-mpv${profile.scan.multipv}-h${profile.scan.hashMb}`;
+}
+
+/** The budget a profile's plies were searched at: its scan, or the site's analysis. */
+export function xiangqiCorpusAnalysisBudget(profile: XiangqiCorpusMiningProfile): string {
+  if (isXiangqiCorpusScanProfile(profile)) return xiangqiCorpusScanBudget(profile);
+  const { nodes, multipv, depth } = profile.analysis;
+  return `site-${nodes}n-mpv${multipv}-d${depth}`;
+}
+
+/** Hash for the local engine that verifies (and, in a scan profile, scans). */
+export function xiangqiCorpusEngineHashMb(profile: XiangqiCorpusMiningProfile): number {
+  return isXiangqiCorpusScanProfile(profile) ? profile.scan.hashMb : profile.verifyEngine.hashMb;
 }
 
 /** The verification policy a cached gate verdict was reached under. */
@@ -169,7 +234,7 @@ export function xiangqiCorpusMinerOptions(
     offset: 0,
     seed: 0,
     concurrency: 1,
-    scanNodes: profile.scan.nodes,
+    scanNodes: isXiangqiCorpusScanProfile(profile) ? profile.scan.nodes : profile.analysis.nodes,
     verifyNodes: 25_000_000,
     verifyDepth: 0,
     swingCp: profile.candidate.swingCp,
@@ -218,6 +283,26 @@ export type XiangqiCorpusScanRecord = {
   createdAt: string;
 };
 
+/** What the candidate pass reads for one game, wherever it was searched. */
+export type XiangqiCorpusAnalysis = Pick<
+  XiangqiCorpusScanRecord,
+  'gameId' | 'engineId' | 'budget' | 'positions' | 'plies'
+>;
+
+/**
+ * Where a run gets a game's plies without scanning it. Every source names the
+ * one engine and budget it answers for, and a run refuses a source that does
+ * not match its profile, so analysis grades never mix within a run.
+ */
+export interface XiangqiCorpusAnalysisSource {
+  readonly name: string;
+  readonly engineId: string;
+  readonly budget: string;
+  analysisFor(game: XiangqiPuzzleMinerGame): XiangqiCorpusAnalysis | null;
+  /** Why `analysisFor` returned null for this game (a short code), when known. */
+  whyNot?(game: XiangqiPuzzleMinerGame): string | null;
+}
+
 const redPov = (score: XiangqiUciScore, turn: 'red' | 'black') =>
   turn === 'red'
     ? { cp: score.cp, mate: score.mate }
@@ -236,7 +321,7 @@ export type XiangqiScanEngine = Pick<PikafishEngine, 'newGame' | 'analyzeMoves'>
 export async function scanXiangqiCorpusGame(
   engine: XiangqiScanEngine,
   game: XiangqiPuzzleMinerGame,
-  profile: XiangqiCorpusMiningProfile,
+  profile: XiangqiCorpusScanProfile,
   identity: { source: string; engineId: string; budget: string },
 ): Promise<XiangqiCorpusScanRecord> {
   if (!game.contentHash) throw new Error(`${game.id} has no content hash`);
@@ -301,7 +386,8 @@ function readParts<T>(
  * first record for a key wins; `put` refuses a key already stored, so nothing
  * is ever overwritten.
  */
-export class XiangqiCorpusResultStore {
+export class XiangqiCorpusResultStore implements XiangqiCorpusAnalysisSource {
+  readonly name = 'engine-results';
   readonly dir: string;
   readonly #records = new Map<string, XiangqiCorpusScanRecord>();
   readonly #part: string;
@@ -346,6 +432,10 @@ export class XiangqiCorpusResultStore {
     return this.#records.get(storeKey(gameId, gameHash));
   }
 
+  analysisFor(game: XiangqiPuzzleMinerGame): XiangqiCorpusScanRecord | null {
+    return this.get(game.id, game.contentHash ?? '') ?? null;
+  }
+
   put(record: XiangqiCorpusScanRecord): void {
     if (
       record.source !== this.source ||
@@ -364,6 +454,212 @@ export class XiangqiCorpusResultStore {
   }
 }
 
+// ── 1b. Site analysis (game_analysis, exported) ─────────────────────────────
+
+/** One ply of a stored site analysis (`StoredPlyEval`, persistence-game-analysis.ts). */
+export type XiangqiSiteAnalysisPly = {
+  ply: number;
+  cp: number | null;
+  mate: number | null;
+  best: string | null;
+  second?: { move: string; cp: number | null; mate: number | null };
+  pv?: string[];
+  offerLine?: { capture: string; pv: string[] };
+  rule?: string;
+  unstable?: boolean;
+};
+
+/** One line of the broadcast analysis export (scripts/export-broadcast-analysis.mjs). */
+export type XiangqiBroadcastAnalysisExport = {
+  v: 1;
+  boardId: string;
+  engineId: string;
+  depth: number;
+  /** The board's own archive link, as stored on the board. */
+  sourceUrl: string | null;
+  /** The board's moves, the ones its analysis ran on. */
+  moves: XiangqiMove[];
+  plies: XiangqiSiteAnalysisPly[];
+  analysedAt: string | null;
+};
+
+/** Content hash of a move list, by squares only. */
+export function xiangqiMovesHash(moves: readonly Pick<XiangqiMove, 'from' | 'to'>[]): string {
+  return sha256(moves.map((m) => `${m.from}${m.to}`).join(' '));
+}
+
+/** The archive page a DPXQ game's credit links (`view_m_<n>`), or null. */
+export function dpxqArchiveUrl(game: Pick<XiangqiPuzzleMinerGame, 'meta'>): string | null {
+  const viewId = /^view_m_(\d+)$/.exec(game.meta?.sourceGameId ?? '')?.[1];
+  return viewId ? `http://www.dpxq.com/hldcg/search/view_m_${viewId}.html` : null;
+}
+
+/** Site moves are our squares (`h3e3`, `h10g8`); the miner stores Pikafish UCI (`h2e2`). */
+function siteMoveToPikafishUci(move: string | null | undefined): string | null {
+  const squares = move ? fsfUciToXiangqiSquares(move) : null;
+  return squares ? xiangqiMoveToPikafishUci(squares) : null;
+}
+
+const isScore = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
+
+export type XiangqiSiteAnalysisConversion =
+  | { ok: true; analysis: XiangqiCorpusAnalysis }
+  | { ok: false; reason: string; detail: string };
+
+/**
+ * A board's stored site analysis as the plies a scan would have stored, for a
+ * game that replays to `states`. The conversion, explicitly:
+ *   - Ply index: both formats mean "the position after `ply` moves", from ply
+ *     0. The site sweeps every recorded move (ply 0..moves.length, terminal
+ *     positions included); the miner keeps only playing positions of the legal
+ *     prefix, so plies at or past the replay's end, and at a finished
+ *     position, are dropped.
+ *   - Point of view: both are Red's. The site signs by ply parity (even is Red
+ *     to move), the miner by the replayed side to move; a ply where the two
+ *     disagree refuses the game. The site writes mate 0 as cp +-30000, which
+ *     only a finished position has, and those are dropped.
+ *   - Moves: the site stores `best` and `second.move` in our squares (ranks
+ *     1-10); the miner's are Pikafish UCI (ranks 0-9). A move that does not
+ *     parse becomes null (best) or drops `second`, as the site does.
+ *   - Dropped: `pv`, `offerLine`, `rule` (a perpetual-check verdict keeps its
+ *     mate score, as a scan's would), `unstable`.
+ * Fails closed: the game's moves must hash to the board's, and the plies must
+ * be exactly 0..moves.length.
+ */
+export function xiangqiCorpusAnalysisFromSite(
+  record: XiangqiBroadcastAnalysisExport,
+  game: XiangqiPuzzleMinerGame,
+  states: readonly XiangqiGameState[],
+  identity: { engineId: string; budget: string },
+): XiangqiSiteAnalysisConversion {
+  const refuse = (reason: string, detail: string): XiangqiSiteAnalysisConversion => ({
+    ok: false,
+    reason,
+    detail,
+  });
+  if (xiangqiMovesHash(game.moves) !== xiangqiMovesHash(record.moves))
+    return refuse(
+      'moves-differ',
+      `${game.id} has ${game.moves.length} moves, board ${record.boardId} ${record.moves.length}, not the same`,
+    );
+  const plies = record.plies;
+  if (!Array.isArray(plies) || plies.length !== record.moves.length + 1)
+    return refuse(
+      'ply-range',
+      `board ${record.boardId} has ${Array.isArray(plies) ? plies.length : 'no'} plies for ${record.moves.length} moves`,
+    );
+  const out: XiangqiCorpusScanPly[] = [];
+  for (const [i, p] of plies.entries()) {
+    if (p?.ply !== i) return refuse('ply-range', `board ${record.boardId} ply ${i} is ${p?.ply}`);
+    if (!isScore(p.cp) || !isScore(p.mate))
+      return refuse('malformed', `board ${record.boardId} ply ${i} score`);
+    if (i >= states.length) continue;
+    const turn = sideToMove(states[i] as XiangqiGameState);
+    if (!turn) continue;
+    if (turn !== (i % 2 === 0 ? 'red' : 'black'))
+      return refuse(
+        'pov',
+        `${game.id} ply ${i}: ${turn} to move on an ${i % 2 ? 'odd' : 'even'} ply`,
+      );
+    const secondMove = siteMoveToPikafishUci(p.second?.move);
+    out.push({
+      ply: i,
+      cp: p.cp,
+      mate: p.mate,
+      best: siteMoveToPikafishUci(p.best),
+      second:
+        p.second && secondMove
+          ? { move: secondMove, cp: p.second.cp ?? null, mate: p.second.mate ?? null }
+          : null,
+    });
+  }
+  return {
+    ok: true,
+    analysis: {
+      gameId: game.id,
+      engineId: identity.engineId,
+      budget: identity.budget,
+      positions: states.length,
+      plies: out,
+    },
+  };
+}
+
+/** Read the export's JSONL; a line that does not parse fails the load. */
+export function readXiangqiBroadcastAnalysisExport(file: string): XiangqiBroadcastAnalysisExport[] {
+  const rows: XiangqiBroadcastAnalysisExport[] = [];
+  for (const [n, line] of readFileSync(file, 'utf8').split('\n').entries()) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line) as XiangqiBroadcastAnalysisExport;
+    if (row?.v !== 1 || typeof row.boardId !== 'string' || !Array.isArray(row.moves))
+      throw new Error(`${file}:${n + 1} is not a broadcast analysis export line`);
+    rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * Site analysis for DPXQ games, by way of their broadcast boards: the game's
+ * archive link -> board id (`xiangqiBroadcastBoardIndex`) -> that board's
+ * exported analysis. The export's own link for the board must be the same
+ * archive page, and the game's moves the board's.
+ */
+export class XiangqiSiteAnalysisSource implements XiangqiCorpusAnalysisSource {
+  readonly name = 'site-analysis';
+  readonly engineId: string;
+  readonly budget: string;
+  readonly #byBoard = new Map<string, XiangqiBroadcastAnalysisExport>();
+
+  constructor(
+    records: readonly XiangqiBroadcastAnalysisExport[],
+    readonly boards: ReadonlyMap<string, string>,
+    profile: XiangqiCorpusSiteProfile = DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  ) {
+    this.engineId = profile.analysis.engineId;
+    this.budget = xiangqiCorpusAnalysisBudget(profile);
+    for (const record of records) {
+      if (record.engineId !== profile.analysis.engineId || record.depth !== profile.analysis.depth)
+        throw new Error(
+          `Board ${record.boardId} analysis is ${record.engineId} depth ${record.depth}; ${profile.id} reads ${profile.analysis.engineId} depth ${profile.analysis.depth}`,
+        );
+      if (this.#byBoard.has(record.boardId))
+        throw new Error(`Board ${record.boardId} is in the export twice`);
+      this.#byBoard.set(record.boardId, record);
+    }
+  }
+
+  get size(): number {
+    return this.#byBoard.size;
+  }
+
+  explain(game: XiangqiPuzzleMinerGame): XiangqiSiteAnalysisConversion {
+    const url = dpxqArchiveUrl(game);
+    if (!url) return { ok: false, reason: 'no-archive-link', detail: game.id };
+    const boardId = this.boards.get(url);
+    if (!boardId) return { ok: false, reason: 'no-broadcast-board', detail: url };
+    const record = this.#byBoard.get(boardId);
+    if (!record) return { ok: false, reason: 'no-site-analysis', detail: boardId };
+    if (record.sourceUrl !== url)
+      return {
+        ok: false,
+        reason: 'board-link-differs',
+        detail: `${boardId} links ${record.sourceUrl}, game is ${url}`,
+      };
+    const { states } = replayXiangqiMinerGame(game);
+    return xiangqiCorpusAnalysisFromSite(record, game, states, this);
+  }
+
+  analysisFor(game: XiangqiPuzzleMinerGame): XiangqiCorpusAnalysis | null {
+    const result = this.explain(game);
+    return result.ok ? result.analysis : null;
+  }
+
+  whyNot(game: XiangqiPuzzleMinerGame): string | null {
+    const result = this.explain(game);
+    return result.ok ? null : result.reason;
+  }
+}
+
 // ── 2. Candidates (pure) ────────────────────────────────────────────────────
 
 /**
@@ -372,9 +668,9 @@ export class XiangqiCorpusResultStore {
  * scan uses, so this returns exactly what the DB miner would have found.
  */
 export function xiangqiCorpusCandidates(
-  record: XiangqiCorpusScanRecord,
+  record: Pick<XiangqiCorpusAnalysis, 'gameId' | 'positions' | 'plies'>,
   states: readonly XiangqiGameState[],
-  profile: XiangqiCorpusMiningProfile,
+  profile: Pick<XiangqiCorpusMiningProfile, 'candidate'>,
 ): XiangqiBlunderCandidate[] {
   if (record.positions !== states.length)
     throw new Error(
@@ -512,9 +808,7 @@ export function toXiangqiPositionOnlyPuzzle(
     status,
     progressClockLimit: progressLimit(puzzle.initial),
   };
-  const sourceGameId = meta.sourceGameId ?? '';
-  const viewId = /^view_m_(\d+)$/.exec(sourceGameId)?.[1];
-  const url = viewId ? `http://www.dpxq.com/hldcg/search/view_m_${viewId}.html` : '';
+  const url = dpxqArchiveUrl(game) ?? '';
   const boardId = url ? boards.get(url) : undefined;
   const candidate = {
     id: puzzle.id,
@@ -553,6 +847,10 @@ export type XiangqiCorpusRunMetrics = XiangqiPuzzleMinerMetrics & {
   scansStoredBefore: number;
   scansRun: number;
   scansReused: number;
+  /** Games whose plies came from an analysis source, by source name. */
+  analysisSourced: Record<string, number>;
+  /** Games skipped for want of analysis (a profile that never scans), by reason. */
+  analysisMissing: Record<string, number>;
   verifyCacheHits: number;
   verifyCacheMisses: number;
   positionOnlyRefused: number;
@@ -565,14 +863,25 @@ export type XiangqiCorpusEngine = Pick<PikafishEngine, 'newGame' | 'analyzeMoves
 export type XiangqiCorpusRunInput = {
   games: readonly XiangqiPuzzleMinerGame[];
   profile: XiangqiCorpusMiningProfile;
-  store: XiangqiCorpusResultStore;
+  /** Scan store: read after `sources`, written by a scan. A scan profile needs one; a site profile takes none. */
+  store?: XiangqiCorpusResultStore;
+  /**
+   * Read before the store, in order; a game one answers is not scanned. Each
+   * must answer for the profile's engine and budget (the store's, for a scan
+   * profile). Under a profile that never scans, a game none answers is skipped.
+   */
+  sources?: readonly XiangqiCorpusAnalysisSource[];
   cache: XiangqiCorpusVerifyCache;
   concurrency: number;
   createEngine: () => Promise<
     XiangqiCorpusEngine & { quit?: () => void | Promise<void>; kill?: () => void }
   >;
   onJudgment?: (judgment: XiangqiPuzzleMinerJudgment) => void;
-  onGame?: (gameId: string, phase: 'scanned' | 'reused' | 'failed', error?: string) => void;
+  onGame?: (
+    gameId: string,
+    phase: 'scanned' | 'reused' | 'sourced' | 'skipped' | 'failed',
+    error?: string,
+  ) => void;
   /** Archive link -> broadcast board id (`xiangqiBroadcastBoardIndex`). */
   broadcastBoards?: ReadonlyMap<string, string>;
   /**
@@ -597,6 +906,21 @@ export async function runXiangqiCorpusMining(
   input: XiangqiCorpusRunInput,
 ): Promise<XiangqiCorpusRunResult> {
   const { profile, store, cache } = input;
+  const sources = input.sources ?? [];
+  const scanning = isXiangqiCorpusScanProfile(profile) ? profile : null;
+  if (scanning && !store)
+    throw new Error(`Profile ${profile.id} scans, so it needs a result store`);
+  if (!scanning && store)
+    throw new Error(`Profile ${profile.id} never scans; a scan store would mix analysis grades`);
+  const expected = isXiangqiCorpusScanProfile(profile)
+    ? { engineId: store?.engineId, budget: store?.budget }
+    : { engineId: profile.analysis.engineId, budget: xiangqiCorpusAnalysisBudget(profile) };
+  for (const source of sources) {
+    if (source.engineId !== expected.engineId || source.budget !== expected.budget)
+      throw new Error(
+        `Analysis source ${source.name} answers ${source.engineId} ${source.budget}; ${profile.id} reads ${expected.engineId} ${expected.budget}`,
+      );
+  }
   const opts = xiangqiCorpusMinerOptions(profile);
   const metrics: XiangqiCorpusRunResult['metrics'] = {
     gamesRequested: input.games.length,
@@ -610,9 +934,13 @@ export async function runXiangqiCorpusMining(
     verified: 0,
     rejects: {},
     themes: {},
-    scansStoredBefore: input.games.filter((g) => store.get(g.id, g.contentHash ?? '')).length,
+    scansStoredBefore: store
+      ? input.games.filter((g) => store.get(g.id, g.contentHash ?? '')).length
+      : 0,
     scansRun: 0,
     scansReused: 0,
+    analysisSourced: {},
+    analysisMissing: {},
     verifyCacheHits: 0,
     verifyCacheMisses: 0,
     positionOnlyRefused: 0,
@@ -633,23 +961,45 @@ export async function runXiangqiCorpusMining(
         try {
           const { states, illegal } = replayXiangqiMinerGame(game);
           if (illegal) metrics.gamesIllegalReplay += 1;
-          let record = store.get(game.id, game.contentHash ?? '');
-          if (record) {
-            metrics.scansReused += 1;
-            input.onGame?.(game.id, 'reused');
-          } else if (input.fromStore) {
-            throw new Error('no stored scan (from-store run)');
-          } else {
-            record = await scanXiangqiCorpusGame(engine, game, profile, {
+          let record: XiangqiCorpusAnalysis | null = null;
+          for (const source of sources) {
+            record = source.analysisFor(game);
+            if (record) {
+              metrics.analysisSourced[source.name] =
+                (metrics.analysisSourced[source.name] ?? 0) + 1;
+              input.onGame?.(game.id, 'sourced', source.name);
+              break;
+            }
+          }
+          if (!record && store) {
+            record = store.analysisFor(game);
+            if (record) {
+              metrics.scansReused += 1;
+              input.onGame?.(game.id, 'reused');
+            }
+          }
+          if (!record && !scanning) {
+            // A profile that never scans skips the game, in a from-store run too.
+            const reason =
+              sources.map((source) => source.whyNot?.(game)).find(Boolean) ?? 'no-analysis';
+            metrics.analysisMissing[reason] = (metrics.analysisMissing[reason] ?? 0) + 1;
+            input.onGame?.(game.id, 'skipped', reason);
+            continue;
+          }
+          if (!record && input.fromStore) throw new Error('no stored scan (from-store run)');
+          if (!record && scanning && store) {
+            const scanned = await scanXiangqiCorpusGame(engine, game, scanning, {
               source: store.source,
               engineId: store.engineId,
               budget: store.budget,
             });
-            store.put(record);
+            store.put(scanned);
             metrics.scansRun += 1;
-            metrics.positionsEvaluated += record.plies.length;
+            metrics.positionsEvaluated += scanned.plies.length;
             input.onGame?.(game.id, 'scanned');
+            record = scanned;
           }
+          if (!record) throw new Error('no analysis');
           const candidates = xiangqiCorpusCandidates(record, states, profile);
           metrics.candidates += candidates.length;
           const records = await judgeXiangqiMinerCandidates(
@@ -753,6 +1103,10 @@ async function main(): Promise<void> {
       // The broadcast import list: games of these events link their board.
       'broadcast-list': { type: 'string' },
       archive: { type: 'string' },
+      // Mine from the site's stored broadcast analysis (#1253) under the site
+      // profile, scanning nothing: the file is scripts/export-broadcast-analysis.mjs
+      // output. Needs --broadcast-list to tie archive games to their boards.
+      'analysis-export': { type: 'string' },
     },
   });
   const fromStore = values['from-store'] ? resolve(values['from-store']) : null;
@@ -760,15 +1114,19 @@ async function main(): Promise<void> {
     !values.games ||
     !values.classification ||
     !values.rungs ||
-    (!fromStore && (!values.binary || !values.net))
+    (!fromStore && (!values.binary || !values.net)) ||
+    (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
   const started = Date.now();
-  const profile = DPXQ_RESERVE_MINING_PROFILE;
+  const analysisExport = values['analysis-export'] ? resolve(values['analysis-export']) : null;
+  const profile: XiangqiCorpusMiningProfile = analysisExport
+    ? DPXQ_SITE_ANALYSIS_MINING_PROFILE
+    : DPXQ_RESERVE_MINING_PROFILE;
   let engineId: string;
   let binarySha: string;
   let engineFiles: { binary: string; net: string } | null = null;
@@ -792,7 +1150,7 @@ async function main(): Promise<void> {
     engineId = xiangqiCorpusEngineId(binarySha, netSha);
     engineFiles = { binary, net };
   }
-  const budget = xiangqiCorpusScanBudget(profile);
+  const budget = xiangqiCorpusAnalysisBudget(profile);
   const shard = parseShard(values.shard);
   const limit = Number(values.limit);
   const offset = Number(values.offset);
@@ -810,7 +1168,9 @@ async function main(): Promise<void> {
 
   const root = resolve(values.root);
   const worker = `${process.pid}-s${shard.index}of${shard.total}`;
-  const store = new XiangqiCorpusResultStore(root, profile.source, engineId, budget, worker);
+  const store = isXiangqiCorpusScanProfile(profile)
+    ? new XiangqiCorpusResultStore(root, profile.source, engineId, budget, worker)
+    : undefined;
   const cache = new XiangqiCorpusVerifyCache(
     root,
     engineId,
@@ -844,20 +1204,34 @@ async function main(): Promise<void> {
       `[corpus-mine] ${plans.filter((p) => p.ok).length}/${plans.length} broadcast events plan, ${broadcastBoards.size} boards linkable`,
     );
   }
+  const sources: XiangqiCorpusAnalysisSource[] = [];
+  if (analysisExport && broadcastBoards) {
+    const site = new XiangqiSiteAnalysisSource(
+      readXiangqiBroadcastAnalysisExport(analysisExport),
+      broadcastBoards,
+    );
+    console.error(`[corpus-mine] ${site.size} boards with site analysis in ${analysisExport}`);
+    sources.push(site);
+  }
   const judgments = join(out, 'judgments.jsonl');
   console.error(
-    `[corpus-mine] ${profile.id} engine ${engineId} budget ${budget} shard ${values.shard}: ${games.length} games (${store.size} scans stored, ${cache.size} verdicts cached) -> ${out}`,
+    `[corpus-mine] ${profile.id} engine ${engineId} budget ${budget} shard ${values.shard}: ${games.length} games (${store ? `${store.size} scans stored` : 'no scans'}, ${cache.size} verdicts cached) -> ${out}`,
   );
   const result = await runXiangqiCorpusMining({
     games,
     profile,
-    store,
+    ...(store ? { store } : {}),
+    sources,
     cache,
     // One worker in a re-derivation: duplicate positions resolve in game order.
     concurrency: fromStore ? 1 : Math.max(1, Number(values.concurrency) || 1),
     createEngine: async () => {
       if (!engineFiles) return noEngine;
-      const engine = new PikafishEngine(engineFiles.binary, engineFiles.net, profile.scan.hashMb);
+      const engine = new PikafishEngine(
+        engineFiles.binary,
+        engineFiles.net,
+        xiangqiCorpusEngineHashMb(profile),
+      );
       await engine.init();
       return engine;
     },
@@ -879,6 +1253,10 @@ async function main(): Promise<void> {
         profileHash: xiangqiCorpusProfileHash(profile),
         engineId,
         binarySha256: binarySha,
+        // Where the candidate plies came from, when not this engine's scan.
+        ...(isXiangqiCorpusScanProfile(profile)
+          ? {}
+          : { analysisEngineId: profile.analysis.engineId, analysisBudget: budget }),
         packets: result.puzzles.map(({ puzzle }) => ({
           kind: 'puzzle-review',
           publishable: false,
