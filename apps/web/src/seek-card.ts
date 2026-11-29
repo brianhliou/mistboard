@@ -24,6 +24,7 @@ import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { seatDiscEl } from './seat-disc.js';
 import type { SeatSide } from './seat-start-view.js';
 import { renderStartPositionSvg } from './start-position-board.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { seatInkFamily } from './variant-seat-label.js';
 
 export type SeekCardSeek = {
@@ -177,18 +178,32 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   placeholder.append(label);
   board.append(placeholder);
   if (accepter) board.dataset.perspective = accepter;
-  void renderStartPositionSvg(seek.gameSpecId, accepter ?? undefined)
-    .then((svg) => {
-      if (!svg || !board.isConnected) return;
-      const frame = document.createElement('div');
-      frame.className = 'current-game-start-board notranslate';
-      frame.setAttribute('translate', 'no');
-      frame.setAttribute('aria-hidden', 'true');
-      frame.innerHTML = svg;
-      frame.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-      board.replaceChildren(frame);
-    })
-    .catch((err) => console.warn('[seek-card] start board failed', err));
+  const drawStartBoard = () =>
+    renderStartPositionSvg(seek.gameSpecId, accepter ?? undefined)
+      .then((svg) => {
+        if (!svg || !board.isConnected) return;
+        const frame = document.createElement('div');
+        frame.className = 'current-game-start-board notranslate';
+        frame.setAttribute('translate', 'no');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.innerHTML = svg;
+        frame.querySelector('svg')?.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+        board.replaceChildren(frame);
+      })
+      .catch((err) => console.warn('[seek-card] start board failed', err));
+  void drawStartBoard();
+  // The board style and piece set (Lined or Square grid, the piece art) are
+  // read when the SVG is drawn, so a change in the appearance menu redraws it,
+  // as the game cards beside it do. A card that has left the page drops its
+  // listener the next time the event fires.
+  const redraw = () => {
+    if (!board.isConnected) {
+      window.removeEventListener(xiangqiAppearanceChangedEvent, redraw);
+      return;
+    }
+    void drawStartBoard();
+  };
+  window.addEventListener(xiangqiAppearanceChangedEvent, redraw);
 
   const seat = document.createElement('div');
   seat.className = 'current-game-seat';

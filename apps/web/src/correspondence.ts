@@ -1411,7 +1411,7 @@ function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek):
   // Accept in place (seek-accept.ts): signed in it goes straight to the room,
   // signed out it signs in and comes back to the seek's /challenge page.
   const accept = buildSeekAcceptAction({
-    className: 'correspondence-ghost',
+    className: 'correspondence-ghost is-accept',
     // A seek someone else took is gone; re-read the board.
     onGone: () => {
       void fetchOpenSeeks().then((feed) => {
@@ -1797,7 +1797,7 @@ export function buildIncomingChallengeCard(
     void refreshNotifications();
   };
   const accept = buildSeekAcceptAction({
-    className: 'correspondence-ghost',
+    className: 'correspondence-ghost is-accept',
     navigate: options.navigate,
     // Withdrawn, expired or already taken: it cannot be answered any more.
     onGone: removeCard,

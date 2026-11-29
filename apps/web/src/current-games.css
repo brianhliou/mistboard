@@ -461,6 +461,29 @@
   min-height: 40px;
 }
 
+/* The side you would play, big enough to read at a glance beside Accept. */
+.current-game-card .current-game-seek-slot > .current-game-seat-disc {
+  --seat-disc-size: 18px;
+}
+
+/* Accept is the card's one deliberate act: in the accent ink, and on a seek
+   card sized to its label at the end of the seat rather than a full-width bar.
+   Four classes, so it outranks the slot's flex: 1 1 auto above. */
+.current-game-card .current-game-seek-slot .correspondence-ghost.is-accept {
+  border-color: var(--site-accent);
+  color: var(--site-accent-strong);
+}
+
+.current-game-card .current-game-seek-slot .correspondence-ghost.is-accept:hover {
+  background: color-mix(in srgb, var(--site-accent) 14%, transparent);
+}
+
+.current-game-card .current-game-seek-slot > .correspondence-ghost.is-accept {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 0 20px;
+}
+
 /* One quiet line under the board, as on a game card (cardMetaText); it wraps
    where the card has room for it to (/correspondence) and is one line with an
    ellipsis in Playing now. */
