@@ -7,7 +7,6 @@
 import {
   Bell,
   Bot,
-  CalendarCheck,
   ChessKnight,
   Crown,
   createElement,
@@ -65,7 +64,7 @@ export type UiIconName =
   | 'play-engine'
   | 'play-game'
   | 'player-human'
-  | 'puzzle-days'
+  | 'puzzle-rating'
   | 'puzzle-storm'
   | 'puzzle-streak'
   | 'store'
@@ -107,9 +106,9 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   'play-engine': Bot,
   'play-game': Swords,
   'player-human': User,
-  // Puzzle modes on the profile rail, lichess style: a bolt for Storm, a
-  // flame for Streak, a checked calendar for the days-in-a-row count.
-  'puzzle-days': CalendarCheck,
+  // The profile's puzzle rail, lichess style: a puzzle piece for each
+  // variant's puzzle rating, a bolt for Storm, a flame for Streak.
+  'puzzle-rating': Puzzle,
   'puzzle-storm': Zap,
   'puzzle-streak': Flame,
   store: Store,

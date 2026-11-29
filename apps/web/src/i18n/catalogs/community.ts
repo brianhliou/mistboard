@@ -395,10 +395,8 @@ export const EN_COMMUNITY = {
   // the days-in-a-row streak that used to sit on the heading line.
   'profile.puzzleStorm': 'Puzzle Storm',
   'profile.puzzleStreakMode': 'Puzzle Streak',
-  'profile.puzzleDaysInARow': 'Days in a row',
   'profile.puzzleRunOne': '{count} run',
   'profile.puzzleRunMany': '{count} runs',
-  'profile.puzzleDaysBest': 'best {best}',
   'profile.games': 'Games',
   'profile.savedGames': 'Saved',
   'profile.noSavedGames': 'No saved games yet.',

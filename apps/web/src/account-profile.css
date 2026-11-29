@@ -1757,6 +1757,14 @@
   font-weight: 500;
 }
 
+/* The puzzle streak sits on the heading line, right-aligned and quiet. */
+.profile-puzzle-streak {
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+
 .profile-puzzle-rail {
   display: flex;
   flex-direction: column;

@@ -74,7 +74,6 @@ import {
   profileRatingVariants,
   type RatingVariantId,
   variantMiniIdForRating,
-  variantMiniIdForRawVariant,
 } from './variants.js';
 
 type ProfileRatingVariant = RatingVariant;
@@ -2791,9 +2790,9 @@ function puzzleVariantLabel(variant: string): string {
 // Append a "Puzzles" block to the ratings column: one row per variant the user
 // has attempted, showing the Glicko rating (with a "?" while provisional) and
 // the solved count, then one row per puzzle mode with a stored score, lichess
-// profile style: Puzzle Storm and Puzzle Streak bests with their run counts,
-// and the days-in-a-row streak (which used to ride on the heading line). A mode
-// the user has never played gets no row. No-op when there is nothing to show.
+// profile style: Puzzle Storm and Puzzle Streak bests with their run counts.
+// The days-in-a-row streak rides on the heading line, never as a row (memory
+// streaks_and_digest_settled). No-op when there is nothing to show.
 export function appendProfilePuzzleRatings(
   section: HTMLElement,
   puzzleRatings: ProfilePuzzleRating[],
@@ -2805,8 +2804,9 @@ export function appendProfilePuzzleRatings(
   const visibleRatings = puzzleRatings.filter(
     (entry) => !HIDDEN_PROFILE_PUZZLE_VARIANTS.has(entry.variant),
   );
-  const modeRows = profilePuzzleModeRows(puzzleModes, puzzleStreak, locale);
-  if (visibleRatings.length === 0 && modeRows.length === 0) return;
+  const modeRows = profilePuzzleModeRows(puzzleModes, locale);
+  const streak = puzzleStreak && puzzleStreak.best >= 1 ? puzzleStreak : null;
+  if (visibleRatings.length === 0 && modeRows.length === 0 && !streak) return;
 
   const block = document.createElement('div');
   block.className = 'profile-puzzle-ratings';
@@ -2815,6 +2815,21 @@ export function appendProfilePuzzleRatings(
   const title = document.createElement('span');
   title.textContent = t('nav.puzzles', {}, locale);
   heading.append(title);
+  // One fact about the whole surface, not a rating: right-aligned and quiet
+  // on the heading, with no row of its own in the rail.
+  if (streak) {
+    const line = document.createElement('span');
+    line.className = 'profile-puzzle-streak';
+    line.textContent =
+      streak.current > 0
+        ? t(
+            'profile.streakCurrent',
+            { days: streakDays(streak.current, locale), best: streakDays(streak.best, locale) },
+            locale,
+          )
+        : t('profile.streakLapsed', { best: streakDays(streak.best, locale) }, locale);
+    heading.append(line);
+  }
   block.append(heading);
 
   const rail = document.createElement('div');
@@ -2833,13 +2848,10 @@ export function appendProfilePuzzleRatings(
       row.addEventListener('click', () => onSelect?.(entry));
     }
 
-    // Same shape as a game row above (lichess rail): the variant's marker,
-    // then the name over "rating, solved count", then the chevron.
-    const miniId = variantMiniIdForRawVariant(entry.variant);
-    const icon = miniId
-      ? buildVariantThumb(miniId, 32, 'profile-puzzle-thumb', '')
-      : document.createElement('span');
-    if (!miniId) icon.className = 'profile-puzzle-thumb';
+    // Same shape as a game row above (lichess rail): a puzzle-piece glyph from
+    // the same line set as the Storm and Streak rows, then the name over
+    // "rating, solved count", then the chevron.
+    const icon = buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon');
     appendPuzzleRowParts(row, icon, puzzleVariantLabel(entry.variant), {
       score: String(entry.rating),
       provisional: entry.provisional,
@@ -2917,7 +2929,7 @@ export type ProfilePuzzleModes = {
 };
 
 export type ProfilePuzzleModeRow = {
-  id: 'storm' | 'streak' | 'days';
+  id: 'storm' | 'streak';
   icon: UiIconName;
   name: string;
   /** null for a mode with no run yet: the row shows only its name, dimmed. */
@@ -2926,13 +2938,11 @@ export type ProfilePuzzleModeRow = {
   href: string | null;
 };
 
-// The puzzle-mode rows a profile shows, in lichess order (Storm, Streak), then
-// the days-in-a-row streak. Storm and Streak always have a row once the server
-// sends modes (an unplayed one has a null score and shows dimmed); the day
-// streak needs a real stored number, so one that never started is left out.
+// The puzzle-mode rows a profile shows, in lichess order (Storm, Streak). Both
+// always have a row once the server sends modes (an unplayed one has a null
+// score and shows dimmed).
 export function profilePuzzleModeRows(
   modes: ProfilePuzzleModes | null,
-  dayStreak: ProfileStreak | null,
   locale: Locale,
 ): ProfilePuzzleModeRow[] {
   const rows: ProfilePuzzleModeRow[] = [];
@@ -2954,16 +2964,6 @@ export function profilePuzzleModeRows(
       score: modes.streak.runs > 0 ? modes.streak.best : null,
       count: runs(modes.streak.runs),
       href: localizedHref('/puzzles?mode=streak', locale),
-    });
-  }
-  if (dayStreak && dayStreak.best >= 1) {
-    rows.push({
-      id: 'days',
-      icon: 'puzzle-days',
-      name: t('profile.puzzleDaysInARow', {}, locale),
-      score: dayStreak.current,
-      count: t('profile.puzzleDaysBest', { best: streakDays(dayStreak.best, locale) }, locale),
-      href: null,
     });
   }
   return rows;
