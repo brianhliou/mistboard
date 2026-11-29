@@ -47,7 +47,6 @@ import {
   FINISHED_POOL_URL,
   type FinishedSeatScore,
   finishedBoardAspect,
-  finishedBoardBoxAspect,
   finishedBoardTenantPov,
   finishedPoolDue,
   finishedSeatScores,
@@ -1092,10 +1091,10 @@ export function buildFinishedTile(game: FeaturedGame): HTMLElement {
   return tile;
 }
 
-// The board box's width over height, read by its aspect-ratio.
+// The board box's width over height, read by its aspect-ratio: always the
+// board's own, so the box is exactly the board and its height follows its width.
 function setBoardAspect(board: HTMLElement, aspect: number): void {
-  const box = finishedBoardBoxAspect(aspect);
-  board.style.setProperty('--finished-board-aspect', String(Math.round(box * 10000) / 10000));
+  board.style.setProperty('--finished-board-aspect', String(Math.round(aspect * 10000) / 10000));
 }
 
 // The mounted renderer has the final word on its drawn ratio: the box takes
