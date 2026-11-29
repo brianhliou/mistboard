@@ -167,10 +167,16 @@ export type EmbedCardOptions = {
   /** A study's current note moves outside the sheet when stacked. Desktop
    *  keeps the inline notes. The root's comment has no move entry of its own. */
   mobileNotes?: { rootNote?: string };
-  mountBoard: (
-    host: HTMLElement,
-    hooks: { onPlyChange: (ply: number, maxPly: number) => void },
-  ) => Promise<EmbedBoardHandle>;
+  mountBoard: (host: HTMLElement, hooks: EmbedBoardHooks) => Promise<EmbedBoardHandle>;
+};
+
+/** What the card hands a board at every mount. */
+export type EmbedBoardHooks = {
+  onPlyChange: (ply: number, maxPly: number) => void;
+  /** The reader turned the board over with the menu's "Flip the board": mount
+   *  it oriented for the other side. Orientation only; a board whose view is
+   *  fixed at mount (a game's fog pane) keeps the view it was given. */
+  flipped: boolean;
 };
 
 export type EmbedCard = {
@@ -485,6 +491,8 @@ export async function mountEmbedCard(
   // inside a line moves its cursor; stepping back past its first move, or
   // clicking any mainline move, returns to the game.
   let line: { atPly: number; cursor: number; length: number } | null = null;
+  /** The menu's "Flip the board": every mount after it is told to turn over. */
+  let flipped = false;
   function renderCurrentNote(): void {
     if (!currentNote) return;
     const entry = annotateEntries(handle?.moveEntries?.() ?? [], annotations).find(
@@ -689,7 +697,7 @@ export async function mountEmbedCard(
     if (currentNote) new ResizeObserver(fitBoard).observe(currentNote);
   }
 
-  handle = await options.mountBoard(boardHost, { onPlyChange });
+  handle = await options.mountBoard(boardHost, { onPlyChange, flipped });
   if (measureAspect()) fitBoard();
   if (typeof ResizeObserver !== 'undefined') {
     // A renderer that paints after its mount resolves settles its height later.
@@ -761,6 +769,13 @@ export async function mountEmbedCard(
     });
     menu.append(item);
   };
+  // Every board the card frames gets the flip, whatever the variant: the card
+  // remounts it with `hooks.flipped` set (#1258) and reorders the seat rows
+  // from the new handle's bottomSeat, so no page builds a flip of its own.
+  menuItem(t('review.flipBoard'), () => {
+    flipped = !flipped;
+    void remountBoard();
+  });
   menuItem('Back to the start', () => jump(0));
   menuItem('Jump to the end', () => jump(maxPly));
   document.addEventListener('click', (event) => {
@@ -804,12 +819,15 @@ export async function mountEmbedCard(
   const remountBoard = (): Promise<void> => {
     remounting = remounting.then(async () => {
       const at = currentPly;
+      const inLine = line;
       handle?.destroy?.();
-      handle = await options.mountBoard(boardHost, { onPlyChange });
+      handle = await options.mountBoard(boardHost, { onPlyChange, flipped });
       rowsForBottom = null;
       if (handle.jumpToPly) jump(at);
       rebuildSheet();
       onPlyChange(at, maxPly);
+      // A flip from inside a sideline lands back on the same move of it.
+      if (inLine && handle.jumpToLine) jumpLine(inLine.atPly, inLine.cursor);
     });
     return remounting;
   };
@@ -817,7 +835,7 @@ export async function mountEmbedCard(
     remounting = remounting.then(async () => {
       handle?.destroy?.();
       line = null;
-      handle = await options.mountBoard(boardHost, { onPlyChange });
+      handle = await options.mountBoard(boardHost, { onPlyChange, flipped });
       rowsForBottom = null;
       maxPly = handle.plyCount?.() ?? sheetEntries().length;
       rebuildSheet();

@@ -68,7 +68,7 @@ export function replayJungleFlipLine(
 export function mountJungleFlipReplayBoard(
   host: HTMLElement,
   line: JungleFlipReplayLine,
-  hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
+  hooks: { onPlyChange?: (ply: number, maxPly: number) => void; flipped?: boolean } = {},
   annotations: {
     glyphs?: Readonly<Record<number, string>>;
     notes?: Readonly<Record<number, string>>;
@@ -162,7 +162,8 @@ export function mountJungleFlipReplayBoard(
           ...(luck ? { luck: Math.round(luck.luck) } : {}),
         };
       }),
-    // One fixed orientation, first mover's seat row under it.
-    bottomSeat: () => 'first',
+    // One fixed orientation (the deal has no sides), first mover's seat row
+    // under it; the embed card's flip swaps the seat rows, as /watch's does.
+    bottomSeat: () => (hooks.flipped ? 'second' : 'first'),
   };
 }

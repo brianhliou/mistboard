@@ -95,7 +95,10 @@ export async function mountGomokuWatchReplay(
   let roomId = initialRoomId;
   let payload: GomokuWatchPayload | null = null;
   let ply = 0;
-  let orientation: GomokuColor = options.pov === 'white' ? 'white' : 'black';
+  // The embed card's flip turns the board over from the side `pov` names.
+  const povColor = (pov: 'white' | 'truth' | 'black' | undefined): GomokuColor =>
+    (pov === 'white') !== (options.flipped === true) ? 'white' : 'black';
+  let orientation: GomokuColor = povColor(options.pov);
   let paused = true;
   let destroyed = false;
   let loadSeq = 0;
@@ -303,7 +306,7 @@ export async function mountGomokuWatchReplay(
     render();
   };
   const setPov = (pov: 'white' | 'truth' | 'black'): void => {
-    orientation = pov === 'white' ? 'white' : 'black';
+    orientation = povColor(pov);
     arrange();
     render();
   };

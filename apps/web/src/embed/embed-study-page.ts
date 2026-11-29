@@ -203,6 +203,15 @@ function solutionCardOptions(options: ChapterEmbedOptions): {
  *  by name: the old fallthrough drew it on the xiangqi board, which is how a
  *  jungle chapter once rendered as a xiangqi position with jungle squares
  *  ringed on it. */
+const XIANGQI_SIDES = ['red', 'black'] as const;
+
+/** The side a board is oriented for once the card's "Flip the board" is
+ *  applied: the other of the two when flipped, else `side` as it was. */
+function turnedSide<S extends string>(sides: readonly [S, S], side: S, flipped: boolean): S {
+  if (!flipped) return side;
+  return side === sides[0] ? sides[1] : sides[0];
+}
+
 export const CHAPTER_EMBED_VARIANTS: ReadonlySet<string> = new Set([
   'xiangqi',
   'dark-xiangqi',
@@ -348,6 +357,7 @@ export async function mountChapterEmbed(
               black: spec.black,
               event: spec.event,
               resultText: spec.resultText,
+              perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped),
             },
             hooks,
           )
@@ -360,10 +370,18 @@ export async function mountChapterEmbed(
                 black: spec.black,
                 event: spec.event,
                 resultText: spec.resultText,
+                perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped),
               },
               hooks,
             )
-          : mountXiangqiReplayBoard(host, spec, hooks),
+          : mountXiangqiReplayBoard(
+              host,
+              {
+                ...spec,
+                perspective: turnedSide(XIANGQI_SIDES, spec.perspective ?? 'red', hooks.flipped),
+              },
+              hooks,
+            ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
 }
@@ -403,7 +421,7 @@ async function mountFFQBanqiEmbed(
         line,
         options.hideSolution ? null : options.decisions,
         hooks,
-        chapter.orientation === 'black' ? 'black' : 'red',
+        turnedSide(XIANGQI_SIDES, chapter.orientation === 'black' ? 'black' : 'red', hooks.flipped),
       ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
@@ -449,7 +467,7 @@ async function mountThreeKingdomsBanqiEmbed(
         line,
         options.hideSolution ? null : options.decisions,
         hooks,
-        chapter.orientation === 'black' ? 'black' : 'red',
+        turnedSide(XIANGQI_SIDES, chapter.orientation === 'black' ? 'black' : 'red', hooks.flipped),
       ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
@@ -474,6 +492,7 @@ async function mountStudyEmbedCard(
           chart?.setPly(ply);
           hooks.onPlyChange(ply, maxPly);
         },
+        flipped: hooks.flipped,
       }),
   });
   const series = options.hideSolution
@@ -516,9 +535,15 @@ async function mountDarkXiangqiEmbed(
   const tags = chapter.tags ?? {};
   const token = tagResultToken(tags.result) ?? statusResultToken(line.states.at(-1)!.status);
   let board: ReturnType<typeof mountDarkXiangqiStudyReplay> | null = null;
-  const pov = options.pov ?? 'truth';
-  const picker = embedPovPicker(pov, { first: t('setup.red'), second: t('setup.black') }, (next) =>
-    board?.setPov(next),
+  // The picker's last choice, so a flip's remount keeps the view it showed.
+  let pov = options.pov ?? 'truth';
+  const picker = embedPovPicker(
+    pov,
+    { first: t('setup.red'), second: t('setup.black') },
+    (next) => {
+      pov = next;
+      board?.setPov(next);
+    },
   );
   await mountStudyEmbedCard(root, chapter, options, {
     header: tags.event ? displayEventName(tags.event) : (chapter.name ?? 'Study'),
@@ -701,7 +726,7 @@ async function mountBanqiEmbed(
         {
           rootFen,
           moves,
-          perspective: 'red',
+          perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped),
           lines: readerLines,
           glyphs,
           notes,
@@ -828,7 +853,11 @@ async function mountJungleEmbed(
         {
           rootFen,
           moves,
-          perspective: chapter.orientation === 'black' ? 'black' : 'red',
+          perspective: turnedSide(
+            XIANGQI_SIDES,
+            chapter.orientation === 'black' ? 'black' : 'red',
+            hooks.flipped,
+          ),
           glyphs,
           notes,
           lines,
@@ -898,7 +927,12 @@ async function mountFortressXiangqiEmbed(
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
-      mountFortressXiangqiReplayBoard(host, line, { perspective: 'red' }, hooks),
+      mountFortressXiangqiReplayBoard(
+        host,
+        line,
+        { perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped) },
+        hooks,
+      ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
 }
@@ -939,7 +973,7 @@ async function mountCrazyhouseXiangqiEmbed(
       return mountCrazyhouseXiangqiReplayBoard(
         host,
         line,
-        { perspective: 'red', glyphs, notes },
+        { perspective: turnedSide(XIANGQI_SIDES, 'red', hooks.flipped), glyphs, notes },
         hooks,
       );
     },
@@ -988,7 +1022,11 @@ async function mountJieqiEmbed(
         host,
         line,
         {
-          perspective: chapter.orientation === 'black' ? 'black' : 'red',
+          perspective: turnedSide(
+            XIANGQI_SIDES,
+            chapter.orientation === 'black' ? 'black' : 'red',
+            hooks.flipped,
+          ),
           luck: options.decisions?.byPly,
           glyphs,
           notes,
@@ -1092,12 +1130,14 @@ async function mountChessEmbed(
   // A fog chess chapter carries the White / Truth / Black picker the review
   // board has, so a reader can see what each side saw at any move.
   let board: ReturnType<typeof mountChessReplayBoard> | null = null;
-  const pov = spec.variant === 'dark-chess' ? (options.pov ?? 'truth') : 'truth';
+  // The picker's last choice, so a flip's remount keeps the view it showed.
+  let pov = spec.variant === 'dark-chess' ? (options.pov ?? 'truth') : 'truth';
   const picker =
     spec.variant === 'dark-chess'
-      ? embedPovPicker(pov, { first: t('setup.white'), second: t('setup.black') }, (next) =>
-          board?.setPov(next),
-        )
+      ? embedPovPicker(pov, { first: t('setup.white'), second: t('setup.black') }, (next) => {
+          pov = next;
+          board?.setPov(next);
+        })
       : null;
   await mountStudyEmbedCard(root, chapter, options, {
     header: event,

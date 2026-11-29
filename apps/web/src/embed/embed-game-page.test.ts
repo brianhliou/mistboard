@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { embedRailWidthPx, naturalBoxHeight } from './embed-card.js';
-import { embedGameHeader, fitBoardWidth, mountEmbedGame, seatDiscInk } from './embed-game-page.js';
+import {
+  embedGameHeader,
+  embedResultLabel,
+  fitBoardWidth,
+  mountEmbedGame,
+  seatDiscInk,
+} from './embed-game-page.js';
 import { embedGameRouteFromPath, embedPlyFromSearch, embedRouteFromPath } from './embed-route.js';
 
 // The chess replay is the heavy path; the pov test only needs to see what it
@@ -256,5 +262,40 @@ describe('the card chrome the game embed shares with the study embed', () => {
     expect(seatDiscInk(flip('black'), 'first')).toBe('black');
     expect(seatDiscInk(flip('black'), 'second')).toBe('red');
     expect(seatDiscInk(flip('red'), 'first')).toBe('red');
+  });
+});
+
+describe('the result line says how the game ended', () => {
+  const game = (extra: Record<string, unknown>) =>
+    ({ variant: 'xiangqi', result: 'red-wins', ...extra }) as never;
+
+  it('adds the end reason after the winner, from the labels /watch uses', () => {
+    expect(embedResultLabel(game({ termination: 'timeout' }))).toBe('Red wins by timeout');
+    expect(embedResultLabel(game({ termination: 'resignation' }))).toBe('Red wins by resignation');
+    expect(
+      embedResultLabel(game({ variant: 'chess', result: 'white-wins', termination: 'checkmate' })),
+    ).toBe('White wins by checkmate');
+  });
+
+  it('keeps the bare result when the record has no reason, or the reason is the draw itself', () => {
+    expect(embedResultLabel(game({}))).toBe('Red wins');
+    expect(embedResultLabel(game({ result: 'draw', termination: 'draw' }))).toBe('Draw');
+  });
+
+  it('reads in Chinese for a zh reader', async () => {
+    const { ensureLocaleCatalog } = await import('../i18n/catalog.js');
+    for (const [locale, path] of [
+      ['zh-Hans', '/zh-hans/embed/game/r'],
+      ['zh-Hant', '/zh-hant/embed/game/r'],
+    ] as const) {
+      await ensureLocaleCatalog(locale);
+      window.history.pushState(null, '', path);
+      try {
+        const line = embedResultLabel(game({ termination: 'timeout' }));
+        expect(line, locale).toMatch(/^[^A-Za-z]+（[^A-Za-z]+）$/);
+      } finally {
+        window.history.pushState(null, '', '/');
+      }
+    }
   });
 });
