@@ -323,9 +323,11 @@ export async function tryHandle(
         return true;
       }
     }
+    // Seat presence steers the election only; it never leaves the server.
+    const { absentSince: _absentSince, ...publicFeatured } = featured;
     writeJson(response, 200, {
       channel: channelId,
-      featured: { ...featured, kind: 'live', ...(payload ? { payload } : {}) },
+      featured: { ...publicFeatured, kind: 'live', ...(payload ? { payload } : {}) },
       now: now.toISOString(),
     });
     return true;
