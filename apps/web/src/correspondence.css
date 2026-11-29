@@ -540,6 +540,18 @@
   display: grid;
 }
 
+/* Play the host: the photo and pitch line up with the rows' left edge, with
+   room on the right for the close button. */
+.correspondence-seek > .correspondence-host-intro.landing-setup-header {
+  padding: 20px 54px 10px 24px;
+}
+
+.correspondence-host-days {
+  align-self: center;
+  color: var(--site-text);
+  font-weight: 600;
+}
+
 /* The dialog scrolls as a whole when it must; no scroller inside it. */
 .correspondence-seek.landing-setup-dialog--open .landing-setup-accordion {
   overflow: visible;

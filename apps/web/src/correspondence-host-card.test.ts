@@ -50,7 +50,12 @@ describe('correspondence host card', () => {
     const options = [...card.querySelectorAll('option')].map((option) => option.value);
     expect(options).toEqual(['jieqi']);
     // A single variant needs no picker.
-    expect(card.querySelector('select')?.closest('label')?.hidden).toBe(true);
+    expect(card.querySelector('select')?.closest('[hidden]')).not.toBeNull();
+    // The form is Post a seek's: the Play a game rows, tiles and side pieces.
+    expect(
+      card.querySelector('form.correspondence-seek-form .landing-setup-accordion'),
+    ).not.toBeNull();
+    expect(card.querySelector('button[type="submit"]')?.className).toBe('landing-setup-start');
   });
 
   it('posts the variant and side, then opens the game', async () => {
