@@ -36,13 +36,17 @@ export interface EnginePanel {
    *  position (e.g. a puzzle) with `movesUci` applied on top. `searchable`
    *  is false for a terminal position whose engine has no move to search.
    *  `noProgressLimit` is the game's no-progress draw limit, for engines that score it.
-   *  `jieqiRule` selects the public Jieqi rule; omit for standalone analysis. */
+   *  `jieqiRule` selects the public Jieqi rule; omit for standalone analysis.
+   *  `terminalWinner` names the side that has won a position whose side to move
+   *  has no legal move (on the panel's score axis, Red first): the bar fills for
+   *  it as a forced mate would, since no engine searches a finished position. */
   setPosition(
     movesUci: string[],
     initialFen?: string,
     searchable?: boolean,
     noProgressLimit?: number,
     jieqiRule?: CevalRequest['jieqiRule'],
+    terminalWinner?: Side | null,
   ): void;
   /** Drive the arrow toggle from outside the popover (the `a` shortcut), keeping
    *  the checkbox in sync. Fires onShowArrowsChange like a click would. */
@@ -89,6 +93,9 @@ type Side = 'red' | 'black';
 type ScorePerspective = 'bound' | 'first-player';
 
 const DEBOUNCE_MS = 150;
+/** The server's encoding of an already-decided position (mate 0), which
+ *  formatEval renders as '#' and the gauge fills completely. */
+const DECIDED_CP = 30000;
 
 // Switch-knob glyphs (✕ off / ✓ on), inline so the head renders without
 // icon-font or asset dependencies. Lucide paths (MIT). The settings gear is the
@@ -240,6 +247,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   let currentSearchable = true;
   let currentNoProgressLimit: number | undefined;
   let currentJieqiRule: CevalRequest['jieqiRule'];
+  let currentTerminalWinner: Side | null = null;
   // Side to move at the base position: startpos is Red, but an initialFen (a
   // mid-game puzzle position) may hand the engine a Black-to-move base. Read it
   // from the FEN's turn token so the eval normalises scores to the right POV.
@@ -271,6 +279,22 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     lines.replaceChildren();
     opts.evalBar?.reset();
     opts.onLines?.(null);
+  }
+
+  // A position with no search to run. One with no legal move has a winner the
+  // caller can name: fill the bar for it the way a forced mate does (the
+  // server's mate-0 score, which reads '#'), rather than leaving it level and dim.
+  function showGameOver(): void {
+    clearOutput();
+    sub.textContent = t('engine.gameOver');
+    if (!currentTerminalWinner) {
+      opts.evalBar?.setIdle(true);
+      return;
+    }
+    const cp = currentTerminalWinner === 'red' ? DECIDED_CP : -DECIDED_CP;
+    evalLabel.textContent = formatEval(cp, null);
+    opts.evalBar?.setEval(cp, null);
+    opts.evalBar?.setIdle(false);
   }
 
   function render(update: CevalUpdate, side: Side): void {
@@ -346,9 +370,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         // "no moves"). Say so instead of leaving "thinking…" up for good.
         if (generation !== searchGeneration || !on) return;
         if (final.lines.some((line) => line.pvUci.length > 0)) return;
-        clearOutput();
-        opts.evalBar?.setIdle(true);
-        sub.textContent = t('engine.gameOver');
+        showGameOver();
       })
       .catch((err: unknown) => {
         if (generation === searchGeneration && on)
@@ -364,8 +386,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     searchable: boolean = true,
     noProgressLimit?: number,
     jieqiRule?: CevalRequest['jieqiRule'],
+    terminalWinner: Side | null = null,
   ): void {
     currentMoves = [...movesUci];
+    currentTerminalWinner = terminalWinner;
     currentFen = initialFen;
     currentNoProgressLimit = noProgressLimit;
     currentJieqiRule = jieqiRule;
@@ -392,9 +416,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     if (!currentSearchable) {
       searchGeneration += 1;
       handle?.stop();
-      clearOutput();
-      opts.evalBar?.setIdle(true);
-      sub.textContent = t('engine.gameOver');
+      showGameOver();
       return;
     }
     opts.evalBar?.setIdle(false);
@@ -407,9 +429,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     opts.onToggle?.(true);
     syncToggle();
     if (!currentSearchable) {
-      clearOutput();
-      opts.evalBar?.setIdle(true);
-      sub.textContent = t('engine.gameOver');
+      showGameOver();
       return;
     }
     opts.evalBar?.setIdle(false);

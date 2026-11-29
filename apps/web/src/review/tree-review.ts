@@ -200,6 +200,11 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   /** Whether the local engine can search this truth. FEN-per-position engines
    *  expect at least one legal root move, so terminal positions are suppressed. */
   canEvaluatePosition?(truth: Truth): boolean;
+  /** The side that has won `truth` because its side to move has no legal move,
+   *  on the engine panel's score axis ('red' is the first ink), else null. Read
+   *  from the position, never the recorded result. Such a position is not
+   *  searched; the eval bar fills for the winner as a forced mate would. */
+  terminalWinner?(truth: Truth): 'red' | 'black' | null;
   /** The no-progress draw limit `truth` is played under, for a `'fen'` engine whose
    *  search scores that draw (banqi: 60, or 40 for a game created before 2026-10-17). */
   noProgressLimit?(truth: Truth): number;
@@ -953,18 +958,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         ? playerNameEl(shown, profile ?? null, 'review-seat__name')
         : playerNameEl(inkWord(ink, isFirstMover), null, 'review-seat__name');
       el.append(disc, label);
+      // The team sits with the name it qualifies; the captures follow it.
+      if (shown && detail) {
+        const muted = document.createElement('span');
+        muted.className = 'review-seat__detail';
+        muted.textContent = detail;
+        el.append(muted);
+      }
       if (presentation.seatCaptures) {
         const material = document.createElement('div');
         material.className = 'review-seat__material review-material-row';
         const owner = slot === 'top' ? bottomInk : topInk;
         if (view && rootView) presentation.seatCaptures(material, view, rootView, owner);
         el.append(material);
-      }
-      if (shown && detail) {
-        const muted = document.createElement('span');
-        muted.className = 'review-seat__detail';
-        muted.textContent = detail;
-        el.append(muted);
       }
       if (clocks) {
         const clock = document.createElement('span');
@@ -2379,7 +2385,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // `'fen'` engines (Misty and PikaJieQi) take a per-node FEN with no move list;
     // `'moves'` engines (Fairy-Stockfish) replay engine UCI from the start position.
     if (enginePanel) {
-      const searchable = presentation.engine?.canEvaluatePosition?.(node.truth) ?? true;
+      const terminalWinner = presentation.engine?.terminalWinner?.(node.truth) ?? null;
+      const searchable =
+        !terminalWinner && (presentation.engine?.canEvaluatePosition?.(node.truth) ?? true);
       if (presentation.engine?.positionMode === 'fen') {
         enginePanel.setPosition(
           [],
@@ -2387,6 +2395,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           searchable,
           presentation.engine.noProgressLimit?.(node.truth),
           presentation.engine.jieqiRule?.(node.truth),
+          terminalWinner,
         );
       } else {
         enginePanel.setPosition(
@@ -2395,6 +2404,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           searchable,
           undefined,
           presentation.engine?.jieqiRule?.(node.truth),
+          terminalWinner,
         );
       }
     }
