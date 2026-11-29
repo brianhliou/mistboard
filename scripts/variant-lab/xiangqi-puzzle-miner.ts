@@ -503,7 +503,14 @@ export function readDpxqLocalGame(value: unknown): XiangqiPuzzleMinerGame | { sk
   // The miner replays from the standard array; a custom start would need its
   // own setup in every downstream check, so it is counted, not mined.
   if (record.start !== 'standard') return { skip: 'custom-start' };
-  const imported = importXiangqiGame(record.moves, { format: 'dhtmlxq' });
+  let imported: ReturnType<typeof importXiangqiGame>;
+  try {
+    imported = importXiangqiGame(record.moves, { format: 'dhtmlxq' });
+  } catch {
+    // The rules library throws on a position it calls impossible (both
+    // generals in check after a recorded move); the game is unreadable.
+    return { skip: 'impossible-position' };
+  }
   if (imported.error || imported.moves.length === 0) return { skip: 'unreadable-moves' };
   const id = record.id as number;
   const textOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
