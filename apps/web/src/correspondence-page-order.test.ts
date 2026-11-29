@@ -92,7 +92,9 @@ async function settle(): Promise<void> {
 
 function headings(root: HTMLElement): string[] {
   return [
-    ...root.querySelectorAll<HTMLElement>('.correspondence-main > section:not([hidden]) h2'),
+    ...root.querySelectorAll<HTMLElement>(
+      ':is(.correspondence-main, .correspondence-start-row) > section:not([hidden]) h2',
+    ),
   ].map((h) => h.textContent?.trim() ?? '');
 }
 
@@ -117,28 +119,38 @@ describe('correspondence page order (#1058)', () => {
     expect(incoming).toBe(0);
     expect(at('Your move')).toBeGreaterThan(incoming);
     expect(at('Waiting on opponent')).toBeGreaterThan(at('Your move'));
-    expect(at('Waiting for an opponent')).toBeGreaterThan(at('Waiting on opponent'));
+    expect(at('Your open seeks')).toBeGreaterThan(at('Waiting on opponent'));
+    expect(at('Recent opponents')).toBeGreaterThan(at('Your open seeks'));
     expect(at('Recent opponents')).toBeGreaterThan(at('Waiting on opponent'));
 
-    // The create cards come after every list, inside the main column.
+    // The create cards come after every list, inside the main column, in one
+    // row with Recent opponents (side by side on a desktop, correspondence.css).
     const main = root.querySelector('.correspondence-main');
-    const launchers = main?.querySelector('.correspondence-launchers');
+    const row = main?.querySelector(':scope > .correspondence-start-row');
+    const recent = row?.querySelector(':scope > .correspondence-recent-opponents');
+    const launchers = row?.querySelector('.correspondence-launchers');
     const ownSeeks = main?.querySelector('.correspondence-own-seeks');
+    expect(row).not.toBeNull();
+    expect(recent).not.toBeNull();
     expect(launchers).not.toBeNull();
     expect(ownSeeks).not.toBeNull();
     const position = ownSeeks?.compareDocumentPosition(launchers as Node) ?? 0;
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const beside = recent?.compareDocumentPosition(launchers as Node) ?? 0;
+    expect(beside & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('says "Waiting for an opponent" once on a posted seek', async () => {
+  it('says "Your open seeks" once, as the heading, on a posted seek', async () => {
     stubFetch();
     const root = document.createElement('div');
     document.body.append(root);
     await mountCorrespondence(root);
     await settle();
     const seekCard = root.querySelector('.correspondence-own-seeks');
+    expect(seekCard?.querySelector('h2')?.textContent).toBe('Your open seeks');
     const text = seekCard?.textContent ?? '';
-    expect(text.split('Waiting for an opponent').length - 1).toBe(1);
+    expect(text.split('Your open seeks').length - 1).toBe(1);
+    expect(text).not.toContain('Waiting for an opponent');
     expect(text).toContain('Open seek');
   });
 

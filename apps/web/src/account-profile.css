@@ -2472,8 +2472,10 @@ div.profile-puzzle-row .profile-rating-chevron {
 
 /* "New" beside the opponent: a game that ended since the player last looked.
    Small and accent-tinted; never animated. Two classes deep to beat the
-   row's .profile-game-row span size. */
-.profile-game-topline .profile-game-new {
+   row's .profile-game-row span size. The /correspondence finished cards
+   carry the same tag in their footer line. */
+.profile-game-topline .profile-game-new,
+.correspondence-finished-meta .profile-game-new {
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 999px;

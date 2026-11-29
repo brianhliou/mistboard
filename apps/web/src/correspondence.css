@@ -95,45 +95,40 @@
   font-size: 0.88rem;
 }
 
-/* Recently finished: the profile's own game rows (account-profile.css) folded
-   into compact cards, a grid like the card sections above it. A full-width row
-   ran 1,200px on a laptop with the date stranded at the far end. Each card is
-   the result and the date on one line, then the opponent and the pills. The
-   selectors carry the section class so they outrank the profile's row rules in
-   either bundle order. */
-.correspondence-finished .correspondence-finished-list {
-  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
-  gap: 10px;
+/* Recently finished: the /games "Just finished" cards (current-games.css
+   .current-game-finished) in the page's card grid, so a row holds as many
+   cards as Your move above it, two on a phone. The shared grid drops its row
+   gap for the inbox cards' subgrid rows; these cards are one cell each, so the
+   gap comes back. Four classes to outrank that rule in either bundle order. */
+.correspondence-finished > .correspondence-finished-grid.current-games-grid.correspondence-grid {
+  row-gap: 14px;
 }
 
-.correspondence-finished .correspondence-finished-list .profile-game-row {
-  box-sizing: border-box;
-  height: 100%;
-  grid-template-columns: 64px minmax(0, 1fr);
-  grid-template-areas:
-    "outcome date"
-    "body body";
-  gap: 10px 12px;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--site-border);
-  border-radius: 8px;
+/* The footer under the lower name: the inbox cards' meta line, inset like the
+   name rows, at most two lines (result, variant and how it ended; rating and
+   date), each cut with an ellipsis rather than wrapping. */
+.current-game-finished > .correspondence-finished-meta {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 0 10px 8px;
 }
 
-.correspondence-finished .correspondence-finished-list .profile-game-outcome {
-  grid-area: outcome;
+.correspondence-finished-meta-line {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.correspondence-finished .correspondence-finished-list .profile-game-body {
-  grid-area: body;
-  align-self: start;
+.correspondence-finished-result {
+  font-weight: 600;
+  color: var(--site-heading);
 }
 
-.correspondence-finished .correspondence-finished-list .profile-game-date {
-  grid-area: date;
-  justify-self: end;
-  padding-top: 0;
-  text-align: right;
+.correspondence-finished-meta .profile-game-new {
+  margin-left: 6px;
 }
 
 .correspondence-finished-more {
@@ -384,6 +379,31 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 440px));
   gap: 16px;
+}
+
+/* Recent opponents and the create cards: stacked like the page's other
+   sections on a phone, side by side from a tablet up, each half the row.
+   Recent opponents is hidden while there are none, and the create cards then
+   keep their own widths across the row. */
+.correspondence-start-row {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+@media (min-width: 761px) {
+  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+  }
+
+  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden]))
+    .correspondence-launchers {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  }
 }
 
 .correspondence-launcher {
@@ -1098,6 +1118,10 @@
   .correspondence-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  .correspondence-finished > .correspondence-finished-grid.current-games-grid.correspondence-grid {
+    row-gap: 10px;
   }
 
   .correspondence-grid .current-game-card {

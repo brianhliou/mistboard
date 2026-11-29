@@ -621,7 +621,7 @@ export const ZH_HANS_PLAY = {
   'correspondence.accept': '接受',
   'correspondence.noOpenSeeks': '目前没有公开求战。发布一个，其他玩家来这里第一眼就能看到。',
   'correspondence.noOpenSeeksSignedOut': '目前没有公开求战。登录后发布第一个吧。',
-  'correspondence.waitingForOpponent': '等待对手',
+  'correspondence.yourOpenSeeks': '你的公开求战',
   'correspondence.yourChallenges': '你发出的邀请',
   'correspondence.challengesForYou': '给你的挑战',
   'correspondence.waitingForYou': '等你应战',

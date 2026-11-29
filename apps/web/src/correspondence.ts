@@ -6,14 +6,16 @@
 //         phone). A challenge to one player starts on their profile.
 //   main  "Challenges for you" (directed challenges sent to you, Accept /
 //         Decline; the bell's challenge row lands here, #incoming), then
-//         "Waiting for an opponent" (your own seeks, Copy link / Cancel),
-//         "Your move" cards (board, seats, time left on the seat to move, a
-//         deadline bar, Play your move), "Waiting on opponent" cards,
+//         "Your open seeks" (your own seeks, Copy link / Cancel), "Your move"
+//         cards (board, seats, time left on the seat to move, a deadline bar,
+//         Play your move), "Waiting on opponent" cards, "Recent opponents"
+//         beside the create cards (one row on a desktop, stacked on a phone),
 //         "Recently finished" (your games that ended in the last 14 days, as
-//         profile game rows: result, opponent, variant, how it ended, when,
-//         a "New" tag on one that ended since you last looked, and a link
-//         to your profile's full history), and "Open seeks" (other players',
-//         with Accept).
+//         the /games "Just finished" cards: final board, both seats and the
+//         score, then a footer with the result, variant, how it ended, your
+//         rating, the date and a "New" tag on one that ended since you last
+//         looked; four show, Show more builds the rest), and "Open seeks"
+//         (other players', with Accept).
 // Every list is a grid of the site's game cards (current-games.css).
 // Signed out: one line on what correspondence is, the open seeks read-only
 // (Accept goes through sign-in to the seek's /challenge page), and sign in /
@@ -33,7 +35,10 @@
 // open-information game already sees (for xiangqi, the same position either
 // seat sees) and never a hidden position: Fog Chess keeps the misty tile here
 // for its whole life (inboxTileKind fails closed). No new board payload exists
-// for this page.
+// for this page. A finished game's board is mounted by current-games.ts's
+// mountFinishedTileBoard, the /games "Just finished" path: the public event
+// stream (/api/games/:id/events, the same for every viewer) replayed to its
+// end, so the card shows exactly what /games shows (hidden pieces stay hidden).
 //
 // Pure logic (grouping, urgency, tiles, seek filter, request body) lives in
 // correspondence-model.ts. Browsing seeks also stays on the homepage lobby's
@@ -95,8 +100,10 @@ import {
   variantFactSpecIds,
 } from './correspondence-model.js';
 import {
+  buildFinishedTile,
   buildSeatRow,
   cardMetaText,
+  mountFinishedTileBoard,
   seatOrder,
   seatRowFrame,
   stampSeatInkFamily,
@@ -117,15 +124,18 @@ import {
   firstMoverColorName,
   matchupSeats,
   namesMatchupLabel,
+  participantForColor,
   secondMoverColorName,
+  terminationLabel,
+  terminationVariant,
   variantDisplayLabel,
 } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, localizedHref } from './i18n/locale.js';
+import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import type { DarkXiangqiWireView } from './live-dark-xiangqi.js';
 import { refreshNotifications } from './notification-nav.js';
 import { appendWithNameNode, playerNameEl, profileTargetFor } from './profile-link.js';
-import { buildProfileGameRow } from './profile-ui.js';
+import { profileGameUnavailableTag, profileResultTone } from './profile-ui.js';
 import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-flag.js';
 import type { ReplayHandle } from './replay.js';
 import {
@@ -281,18 +291,20 @@ function buildSignedIn(
   // Your own open seeks and challenges: hidden while you have none.
   main.append(challenges);
 
-  // People you have played, each one press from a new challenge. Hidden while
-  // there are none.
+  // People you have played, each one press from a new challenge, beside the
+  // create cards (Post a seek, Play Brian), which follow what is waiting on
+  // you: one row on a desktop, stacked on a phone (correspondence.css). Recent
+  // opponents is hidden while there are none, and the create cards take the row.
+  const startRow = document.createElement('div');
+  startRow.className = 'correspondence-start-row';
   const recent = document.createElement('section');
   recent.className = 'correspondence-section correspondence-recent-opponents';
   recent.hidden = true;
-  main.append(recent);
   void renderRecentOpponents(recent);
-
-  // The create cards (Post a seek, Play Brian) follow what is waiting on you.
   const launchers = document.createElement('div');
   launchers.className = 'correspondence-launchers-slot';
-  main.append(launchers);
+  startRow.append(recent, launchers);
+  main.append(startRow);
 
   // Games that ended leave the lists above the moment they end; this says how
   // they ended (Brian, 2026-10-14: a lost game simply vanished from the page).
@@ -310,10 +322,14 @@ function buildSignedIn(
   const syncEmpty = (): void => {
     if (empty) empty.hidden = ownCount + incomingCount + finishedCount > 0;
   };
-  void renderFinishedGames(finished, (count) => {
-    finishedCount = count;
-    syncEmpty();
-  });
+  void renderFinishedGames(
+    finished,
+    (count) => {
+      finishedCount = count;
+      syncEmpty();
+    },
+    { ctx },
+  );
   const refreshChallenges = (): void => {
     void renderChallenges(challenges, (count) => {
       ownCount = count;
@@ -1501,7 +1517,7 @@ export async function renderChallenges(
     host.replaceChildren();
     return;
   }
-  const section = buildSection(t('correspondence.waitingForOpponent'), seeks.length);
+  const section = buildSection(t('correspondence.yourOpenSeeks'), seeks.length);
   const children: Node[] = [...section.childNodes];
   {
     const grid = buildGrid('correspondence-own-grid');
@@ -1538,15 +1554,22 @@ export type FinishedCorrespondenceResponse = {
 };
 
 // Your correspondence games that ended in the last two weeks, newest first
-// (server: routes/correspondence-games.ts, at most 10), drawn as the profile's
-// own game rows plus how each ended. A finished room reveals everything, so a
-// fog game's row says only what its finished replay already shows. A game that
-// ended since you last opened the page (and not by your own resignation or
-// winning move) carries a "New" tag; the page then marks the list seen, so the
-// tag shows once. Hidden when there are none, and when the read fails.
+// (server: routes/correspondence-games.ts, at most 10), drawn as the /games
+// "Just finished" cards: the final position between the two players' names,
+// each name ending in its score, and the board mounted by the same function
+// /games uses (mountFinishedTileBoard), from the game's public event stream.
+// The footer line says the result in words, the variant, how it ended, the
+// rating change and the date. A game that ended since you last opened the page
+// (and not by your own resignation or winning move) carries a "New" tag; the
+// page then marks the list seen, so the tag shows once. Hidden when there are
+// none, and when the read fails.
 export async function renderFinishedGames(
   host: HTMLElement,
   onCount?: (count: number) => void,
+  options: {
+    ctx?: Pick<PageContext, 'isConnected' | 'handles'>;
+    mountBoard?: typeof mountFinishedTileBoard;
+  } = {},
 ): Promise<void> {
   const resp = await fetch('/api/correspondence/games/finished').catch(() => null);
   const body = resp?.ok
@@ -1559,28 +1582,38 @@ export async function renderFinishedGames(
     host.replaceChildren();
     return;
   }
+  const isLive = options.ctx?.isConnected ?? (() => host.isConnected);
+  const mountBoard = options.mountBoard ?? mountFinishedTileBoard;
   const section = buildSection(t('correspondence.recentlyFinished'), games.length);
-  // A grid of compact cards rather than full-width rows: at desktop width a
-  // row ran 1,200px with the date stranded at the far end. The first few show;
-  // Show more reveals the rest in place (no fetch, the list is at most 10).
-  const list = document.createElement('ol');
-  list.className = 'profile-game-list correspondence-finished-list';
-  const rows = games.map((game) =>
-    buildProfileGameRow(game, { ending: true, isNew: game.isNew === true, hideSource: true }),
-  );
-  rows.forEach((row, index) => {
-    // A game that ended since the last look always shows.
-    if (index >= FINISHED_SHOWN && games[index]?.isNew !== true) row.hidden = true;
-    list.append(row);
-  });
-  const extra = rows.filter((row) => row.hidden);
+  const grid = buildGrid('correspondence-finished-grid');
+  // The first row of cards shows (a game that ended since the last look
+  // always does); Show more builds the rest in place, no fetch: the list is at
+  // most 10. A card is built only when it shows, so its board loads then.
+  const tiles = new Map<string, HTMLElement>();
+  const place = (index: number): void => {
+    const game = games[index];
+    if (!game || tiles.has(game.roomId)) return;
+    const tile = buildFinishedCorrespondenceTile(game);
+    tiles.set(game.roomId, tile);
+    const next = games
+      .slice(index + 1)
+      .map((later) => tiles.get(later.roomId))
+      .find((el) => el !== undefined);
+    grid.insertBefore(tile, next ?? null);
+    const board = tile.querySelector<HTMLElement>('.current-game-board');
+    if (!board) return;
+    void mountBoard(board, game, isLive).then((handle) => {
+      if (handle) options.ctx?.handles.push(handle);
+    });
+  };
+  const shown = games.filter((game, index) => index < FINISHED_SHOWN || game.isNew === true);
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'current-games-show-more correspondence-finished-more';
   more.textContent = t('games.showMore');
-  more.hidden = extra.length === 0;
+  more.hidden = shown.length === games.length;
   more.addEventListener('click', () => {
-    for (const row of extra) row.hidden = false;
+    for (let index = 0; index < games.length; index += 1) place(index);
     more.hidden = true;
   });
   const foot = document.createElement('p');
@@ -1592,7 +1625,11 @@ export async function renderFinishedGames(
     document.createTextNode(`${t('correspondence.finishedWindow', { days: body.windowDays })} `),
     all,
   );
-  host.replaceChildren(...section.childNodes, list, more, foot);
+  host.replaceChildren(...section.childNodes, grid, more, foot);
+  // Placed once the grid is on the page, so each board mounts into a live host.
+  games.forEach((game, index) => {
+    if (shown.includes(game)) place(index);
+  });
   if (games.some((game) => game.isNew === true)) {
     void fetch('/api/notifications/seen', {
       method: 'POST',
@@ -1603,6 +1640,75 @@ export async function renderFinishedGames(
       .then(() => refreshNotifications())
       .catch(() => undefined);
   }
+}
+
+// A /games finished card (buildFinishedTile) with one footer line in the inbox
+// cards' meta style: the result in words, the variant and how it ended, then
+// your rating after the game and the date. A game the server marked
+// unopenable keeps its card but is not a link, and the footer says why.
+function buildFinishedCorrespondenceTile(game: FinishedCorrespondenceGame): HTMLElement {
+  const locale = currentLocale();
+  const tile = buildFinishedTile(game);
+  const unavailable = profileGameUnavailableTag(game, locale);
+  if (unavailable) {
+    tile.removeAttribute('href');
+    tile.setAttribute('aria-disabled', 'true');
+    tile.title = unavailable.title;
+  }
+  const tone = profileResultTone(game);
+  const meta = document.createElement('p');
+  meta.className = 'current-game-meta current-game-line correspondence-finished-meta';
+  const first = document.createElement('span');
+  first.className = 'correspondence-finished-meta-line';
+  const result = document.createElement('span');
+  result.className = 'correspondence-finished-result';
+  result.dataset.tone = tone;
+  result.textContent = t(
+    tone === 'win' ? 'result.win' : tone === 'loss' ? 'result.loss' : 'result.draw',
+  );
+  const ending = terminationLabel(game.termination, terminationVariant(game.variant), locale);
+  const rest = [variantDisplayLabel(game.variant), ending].filter((part) => part !== '');
+  first.append(result, document.createTextNode(` · ${rest.join(' · ')}`));
+  if (game.isNew === true) {
+    const tag = document.createElement('span');
+    tag.className = 'profile-game-new';
+    tag.textContent = t('correspondence.finishedNew');
+    first.append(tag);
+  }
+  const second = document.createElement('span');
+  second.className = 'correspondence-finished-meta-line';
+  second.textContent = [
+    finishedRatingLabel(game),
+    finishedDateLabel(game.endedAt, locale),
+    unavailable?.label ?? '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
+  meta.append(first);
+  if (second.textContent) meta.append(second);
+  tile.append(meta);
+  return tile;
+}
+
+// Your rating after a rated game and the change ("1523 (+12)", as the review
+// header writes it), "Rated" when the game carries no numbers; nothing for a
+// casual game.
+function finishedRatingLabel(game: FeaturedGame): string {
+  if (game.mode !== 'pvp' || game.rated !== true) return '';
+  const me = game.playerColor ? participantForColor(game, game.playerColor) : null;
+  if (me?.ratingBefore == null || me.ratingAfter == null) return t('games.rated');
+  const delta = me.ratingAfter - me.ratingBefore;
+  return `${me.ratingAfter} (${delta >= 0 ? '+' : ''}${delta})`;
+}
+
+function finishedDateLabel(value: string | undefined, locale: Locale): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
 }
 
 // ---------------------------------------------------------------------------

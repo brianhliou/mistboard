@@ -621,7 +621,7 @@ export const ZH_HANT_PLAY = {
   'correspondence.accept': '接受',
   'correspondence.noOpenSeeks': '目前沒有公開求戰。發布一個，其他玩家來這裡第一眼就能看到。',
   'correspondence.noOpenSeeksSignedOut': '目前沒有公開求戰。登入後發布第一個吧。',
-  'correspondence.waitingForOpponent': '等待對手',
+  'correspondence.yourOpenSeeks': '你的公開求戰',
   'correspondence.yourChallenges': '你發出的邀請',
   'correspondence.challengesForYou': '給你的挑戰',
   'correspondence.waitingForYou': '等你應戰',
