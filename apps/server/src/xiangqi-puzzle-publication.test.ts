@@ -328,8 +328,33 @@ test('publication takes a credited DPXQ position without a game link and refuses
   const served = ok.candidates[0]?.puzzle;
   assert.equal(served?.sourceGame, undefined);
   assert.equal(served?.credit?.red, 'Red Player');
+  assert.equal(served?.credit?.boardId, undefined);
 
+  // The broadcast form: the game's event is a broadcast here, so the credit
+  // also names its board, and keeps the archive link.
+  const boardId = 'world-championship-2019-world-championship-2019-r01-r01t02';
+  const onBoard = credited();
+  creditOf(onBoard).boardId = boardId;
+  const boardOk = await plan(onBoard, 'dpxq');
+  assert.equal(boardOk.candidates[0]?.puzzle.credit?.boardId, boardId);
+  assert.equal(
+    boardOk.candidates[0]?.puzzle.credit?.url,
+    'http://www.dpxq.com/hldcg/search/view_m_1.html',
+  );
+
+  const withBoard =
+    (mutate: (credit: Record<string, unknown>) => void) => (p: Record<string, unknown>) => {
+      creditOf(p).boardId = boardId;
+      mutate(creditOf(p));
+    };
   const planted: [string, (p: Record<string, unknown>) => void, RegExp][] = [
+    ['board, no archive link', withBoard((c) => delete c.url), /credit/],
+    ['board, no event', withBoard((c) => delete c.event), /credit/],
+    ['board, no black player', withBoard((c) => (c.black = '')), /credit/],
+    ['board id with a path', withBoard((c) => (c.boardId = '../admin')), /board/],
+    ['board id upper case', withBoard((c) => (c.boardId = 'World-Cup-r01')), /board/],
+    ['board id blank', withBoard((c) => (c.boardId = '')), /board/],
+    ['board id not text', withBoard((c) => (c.boardId = 7)), /board/],
     ['no red player', (p) => delete creditOf(p).red, /credit/],
     ['blank event', (p) => (creditOf(p).event = ''), /credit/],
     ['blank black player', (p) => (creditOf(p).black = ' '), /credit/],

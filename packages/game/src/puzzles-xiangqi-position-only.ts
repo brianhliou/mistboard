@@ -1,5 +1,7 @@
 import {
   validateStandardXiangqiPuzzle,
+  XIANGQI_BROADCAST_BOARD_ID,
+  XIANGQI_BROADCAST_BOARD_ID_MAX,
   XIANGQI_PUZZLE_THEMES,
   type XiangqiPuzzle,
 } from './puzzles-xiangqi.js';
@@ -117,7 +119,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
     } as XiangqiPuzzleSetupMove;
   }
   const credit = value.credit;
-  fields(credit, ['name', 'event', 'red', 'black', 'url'], 'credit');
+  fields(credit, ['name', 'event', 'red', 'black', 'url', 'boardId'], 'credit');
   if (
     !text(credit.name, 100) ||
     !text(credit.event, 512) ||
@@ -127,6 +129,12 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
     !/^http:\/\/www\.dpxq\.com\/hldcg\/search\/view_m_\d{1,12}\.html$/.test(credit.url)
   )
     throw new Error('Position-only credit needs event, both players and a canonical archive link');
+  if (
+    'boardId' in credit &&
+    (!text(credit.boardId, XIANGQI_BROADCAST_BOARD_ID_MAX) ||
+      !XIANGQI_BROADCAST_BOARD_ID.test(credit.boardId))
+  )
+    throw new Error('Position-only credit has a malformed broadcast board id');
   if (
     !Array.isArray(value.solution) ||
     value.solution.length < 3 ||
@@ -184,6 +192,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
       red: credit.red,
       black: credit.black,
       url: credit.url,
+      ...(typeof credit.boardId === 'string' ? { boardId: credit.boardId } : {}),
     },
     ...(setupMove ? { setupMove } : {}),
   } as XiangqiPuzzle;

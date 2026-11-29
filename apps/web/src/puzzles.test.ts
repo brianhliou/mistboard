@@ -3550,6 +3550,25 @@ describe('sourceGameLines locale', () => {
     expect(playerWithoutTeam('许银川')).toBe('许银川');
     expect(playerWithoutTeam('(Team)')).toBe('(Team)');
   });
+
+  it('strips the team from real DPXQ archive names and keeps the name whole (#1251)', () => {
+    // Every one of the archive's 10,973 distinct player strings carries a team,
+    // country or club; these are the shapes among them.
+    expect(playerWithoutTeam('印尼 简蕊蕊')).toBe('简蕊蕊');
+    expect(playerWithoutTeam('湖南 孙浩宇 (大师)')).toBe('孙浩宇');
+    expect(playerWithoutTeam('印度 茹蝶 (Jyoti Jude)')).toBe('茹蝶');
+    expect(playerWithoutTeam('陕西省(空港新城) 张会民')).toBe('张会民');
+    expect(playerWithoutTeam('德国2 Guido Freyer')).toBe('Guido Freyer');
+    expect(playerWithoutTeam('北约克-越南棋友 Nguyen Loi')).toBe('Nguyen Loi');
+    expect(playerWithoutTeam('北约克 - 达岸 方越')).toBe('方越');
+    expect(playerWithoutTeam('Katy 黎日光')).toBe('黎日光');
+    // The name itself is never cut: dotted, hyphenated or several Latin words.
+    expect(playerWithoutTeam('蒙古 根登.奥云奇米格')).toBe('根登.奥云奇米格');
+    expect(playerWithoutTeam('美西 Sam-Sloan')).toBe('Sam-Sloan');
+    expect(playerWithoutTeam('金州 Tam M Dang')).toBe('Tam M Dang');
+    // A Latin team word before a Latin name cannot be told from a first name.
+    expect(playerWithoutTeam('Katy Van Nguyen')).toBe('Katy Van Nguyen');
+  });
 });
 
 describe('puzzles prerender shell', () => {

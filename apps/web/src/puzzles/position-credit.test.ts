@@ -51,6 +51,32 @@ it('position-only source credit has players and archive link, with no hosted-gam
   expect(host.innerHTML).not.toContain('/historical-xiangqi/');
 });
 
+it('a credit whose event is a broadcast here links the game board and keeps the archive credit (#1251)', () => {
+  const boardId = 'world-championship-2019-world-championship-2019-r01-r01t02';
+  const host = document.createElement('div');
+  host.append(...sourceGameLines({ ...puzzle, credit: { ...credit, boardId } }));
+  const links = [...host.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+  const board = `/broadcast/xiangqi/board/${boardId}`;
+  expect(links).toEqual([board, board, credit.url]);
+  expect(host.firstElementChild?.textContent).toBe('From game');
+  expect(host.querySelector('.puzzle-source-event a')?.textContent).toBe(credit.event);
+  expect(host.querySelector('.puzzle-source-credit a')?.getAttribute('href')).toBe(credit.url);
+  expect(host.innerHTML).not.toContain('/historical-xiangqi/');
+});
+
+it('a credit player shows without its archive team, which stays in the tooltip (#1251)', () => {
+  const host = document.createElement('div');
+  host.append(
+    ...sourceGameLines({
+      ...puzzle,
+      credit: { ...credit, red: '印尼 简蕊蕊', black: '湖南 孙浩宇 (大师)' },
+    }),
+  );
+  const names = [...host.querySelectorAll<HTMLElement>('.puzzle-source-player-name')];
+  expect(names.map((n) => n.textContent)).toEqual(['简蕊蕊', '孙浩宇']);
+  expect(names.map((n) => n.title)).toEqual(['印尼 简蕊蕊', '湖南 孙浩宇 (大师)']);
+});
+
 it('detail credit reaches the selected queue summary and never another puzzle', () => {
   const summary = { ...puzzle, credit: undefined };
   expect(withSelectedSource(summary, puzzle)?.credit).toEqual(credit);

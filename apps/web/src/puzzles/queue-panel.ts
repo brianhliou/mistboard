@@ -374,9 +374,8 @@ export function sourceGameLines(
   if (puzzle.variant === XIANGQI_SPEC_ID && puzzle.credit) {
     const c = puzzle.credit;
     const event = sourceText(c.event, c.eventEn) ?? c.event;
-    const header = puzzleInfoLine(t('puzzle.fromGame'), 'puzzle-source-header');
-    const eventLine = puzzleInfoLine(event ?? '', 'puzzle-source-event');
-    eventLine.title = event ?? '';
+    const header = creditBoardLine(c.boardId, t('puzzle.fromGame'), 'puzzle-source-header');
+    const eventLine = creditBoardLine(c.boardId, event ?? '', 'puzzle-source-event');
     return [
       header,
       ...(event ? [eventLine] : []),
@@ -446,6 +445,26 @@ function sourceGameHeaderLine(
   link.href = `/historical-xiangqi/game/${encodeURIComponent(source.gameId)}?ply=${source.ply}`;
   link.textContent = header;
   link.title = `${header}\n${t('puzzle.openSourceGame')}`;
+  line.replaceChildren(link);
+  return line;
+}
+
+// A credit puzzle's "From game" and event lines link to the game's broadcast
+// board when its event was imported here (#1251); otherwise they are plain and
+// the archive link below is the only way to the game.
+function creditBoardLine(
+  boardId: string | undefined,
+  text: string,
+  className: string,
+): HTMLSpanElement {
+  const line = puzzleInfoLine(text, className);
+  line.title = text;
+  if (!boardId) return line;
+  const link = document.createElement('a');
+  link.className = 'puzzle-source-link';
+  link.href = `/broadcast/xiangqi/board/${encodeURIComponent(boardId)}`;
+  link.textContent = text;
+  link.title = `${text}\n${t('puzzle.openSourceGame')}`;
   line.replaceChildren(link);
   return line;
 }
@@ -542,19 +561,47 @@ function sourceGamePlayerLine(
   return line;
 }
 
-const CJK_TEAM_PREFIX = /^[\p{Script=Han}\u3000-\u303f\uff00-\uffef]+\s+(?=\S)/u;
+// One word of a team, country or club as the Chinese archive writes it in
+// front of the name: Chinese with its own brackets, digits or dashes
+// ("陕西省(空港新城)", "德国2", "北约克-越南棋友"), or a lone dash between two.
+const TEAM_WORD =
+  /^(?:(?=.*[\p{Script=Han}\uff00-\uffef])[\p{Script=Han}\u3000-\u303f\uff00-\uffef()0-9-]+|-)$/u;
+const CHINESE_NAME = /^[\p{Script=Han}\u00b7.]+$/u;
+
+/** Where a parenthetical that closes the string opens, or -1. */
+function trailingParenthetical(text: string): number {
+  if (!/[)）]$/u.test(text)) return -1;
+  let depth = 0;
+  for (let i = text.length - 1; i >= 0; i -= 1) {
+    const ch = text[i];
+    if (ch === ')' || ch === '）') depth += 1;
+    else if (ch === '(' || ch === '（') {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
 
 /** The player without the team the archive strings carry: the English form
  *  puts it in a trailing parenthetical ("Xu Wei (Xinjiang Production Team)" →
- *  "Xu Wei"), the Chinese original before the name ("四川 黎德玲" → "黎德玲").
- *  A name with no team, or one that is only a team, is returned as is. */
+ *  "Xu Wei"), the Chinese original before the name ("四川 黎德玲" → "黎德玲"),
+ *  sometimes with a title after it ("湖南 孙浩宇 (大师)" → "孙浩宇"). The
+ *  stored text keeps all of it; this is for display only. A name with no team,
+ *  a Latin team word before a Latin name (no way to tell it from a first
+ *  name), or a string that is only a parenthetical is returned as is. */
 export function playerWithoutTeam(name: string): string {
-  const trimmed = name.trim();
-  const open = trimmed.search(/\s*[(（]/u);
-  if (open > 0 && /[)）]$/u.test(trimmed)) return trimmed.slice(0, open);
-  const prefix = trimmed.match(CJK_TEAM_PREFIX);
-  if (prefix) return trimmed.slice(prefix[0].length);
-  return name;
+  let text = name.trim();
+  const open = trailingParenthetical(text);
+  if (open > 0) text = text.slice(0, open).trimEnd();
+  const words = text.split(/\s+/u);
+  if (words.length < 2) return open > 0 ? text : name;
+  let first = 0;
+  while (first < words.length - 1 && TEAM_WORD.test(words[first] ?? '')) first += 1;
+  // A Latin team word before a Chinese name ("Katy 黎日光").
+  if (first === 0 && words.length === 2 && CHINESE_NAME.test(words[1] ?? '')) first = 1;
+  if (first > 0) return words.slice(first).join(' ');
+  return open > 0 ? text : name;
 }
 
 function sourceGameResultGlyph(color: 'red' | 'black', result: string | undefined): string | null {

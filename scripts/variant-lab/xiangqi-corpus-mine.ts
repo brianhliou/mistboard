@@ -460,15 +460,49 @@ export class XiangqiCorpusVerifyCache {
 
 // ── Position-only review packet ─────────────────────────────────────────────
 
+/** What `xiangqiBroadcastBoardIndex` reads from one importer plan. */
+export type XiangqiBroadcastBoardPlan =
+  | {
+      ok: true;
+      boards: readonly { id: string; sourceUrl?: string; recordWithheld?: boolean }[];
+    }
+  | { ok: false };
+
 /**
- * A mined puzzle as the Reserve set publishes it: no game link, no history,
- * a text credit. Fails closed through the same readers the packet and the
- * publication gate use, so a game without its event or players never reaches
- * review.
+ * Archive game page -> broadcast board id, for the events imported as
+ * broadcasts. The plans come from the importer's own `planDpxqArchiveEvent`,
+ * so the ids are the ones it writes, and each board's `sourceUrl` is the same
+ * archive link a credit carries. A plan the importer refuses links nothing,
+ * and neither does a board it publishes without a record.
+ */
+export function xiangqiBroadcastBoardIndex(
+  plans: readonly XiangqiBroadcastBoardPlan[],
+): Map<string, string> {
+  const index = new Map<string, string>();
+  for (const plan of plans) {
+    if (!plan.ok) continue;
+    for (const board of plan.boards) {
+      if (!board.sourceUrl || board.recordWithheld) continue;
+      if (index.has(board.sourceUrl) && index.get(board.sourceUrl) !== board.id)
+        throw new Error(`${board.sourceUrl} is on two broadcast boards`);
+      index.set(board.sourceUrl, board.id);
+    }
+  }
+  return index;
+}
+
+/**
+ * A mined puzzle as the Reserve set publishes it: no hosted game, no history,
+ * a text credit. The credit always links the archive's page for the game; when
+ * the game's event is a broadcast here (`boards`, from
+ * `xiangqiBroadcastBoardIndex`) it also names the board. Fails closed through
+ * the same readers the packet and the publication gate use, so a game without
+ * its event or players never reaches review.
  */
 export function toXiangqiPositionOnlyPuzzle(
   record: MinedPuzzleRecord,
   game: Pick<XiangqiPuzzleMinerGame, 'id' | 'moves' | 'meta'>,
+  boards: ReadonlyMap<string, string> = new Map(),
 ): XiangqiPuzzle {
   const { puzzle } = record;
   const meta = game.meta ?? {};
@@ -480,6 +514,8 @@ export function toXiangqiPositionOnlyPuzzle(
   };
   const sourceGameId = meta.sourceGameId ?? '';
   const viewId = /^view_m_(\d+)$/.exec(sourceGameId)?.[1];
+  const url = viewId ? `http://www.dpxq.com/hldcg/search/view_m_${viewId}.html` : '';
+  const boardId = url ? boards.get(url) : undefined;
   const candidate = {
     id: puzzle.id,
     variant: 'xiangqi',
@@ -493,17 +529,13 @@ export function toXiangqiPositionOnlyPuzzle(
       event: meta.event ?? '',
       red: meta.redName ?? '',
       black: meta.blackName ?? '',
-      url: viewId ? `http://www.dpxq.com/hldcg/search/view_m_${viewId}.html` : '',
+      url,
+      ...(boardId ? { boardId } : {}),
     },
   };
   return withXiangqiPositionSetup(readXiangqiPositionOnlyPuzzle(candidate), [
     { id: game.id, moves: game.moves },
   ]);
-}
-
-/** One line of credit, as the plan words it: "<event>, <Red> vs <Black>, via DPXQ". */
-export function xiangqiReserveCreditLine(credit: NonNullable<XiangqiPuzzle['credit']>): string {
-  return `${credit.event}, ${credit.red} vs ${credit.black}, via DPXQ`;
 }
 
 // ── 4. Run ──────────────────────────────────────────────────────────────────
@@ -541,6 +573,14 @@ export type XiangqiCorpusRunInput = {
   >;
   onJudgment?: (judgment: XiangqiPuzzleMinerJudgment) => void;
   onGame?: (gameId: string, phase: 'scanned' | 'reused' | 'failed', error?: string) => void;
+  /** Archive link -> broadcast board id (`xiangqiBroadcastBoardIndex`). */
+  broadcastBoards?: ReadonlyMap<string, string>;
+  /**
+   * Re-derive from what is stored, with no engine: a game with no stored scan
+   * or a candidate with no cached verdict fails the run instead of reaching
+   * the engine, and nothing is written to the store or the cache.
+   */
+  fromStore?: boolean;
 };
 
 export type XiangqiCorpusRunResult = {
@@ -580,7 +620,11 @@ export async function runXiangqiCorpusMining(
   };
   const byGame = new Map<string, MinedPuzzleRecord[]>();
   const seenPositions = new Set<string>();
-  const gate = cache.wrap();
+  const gate = input.fromStore
+    ? cache.wrap(async () => {
+        throw new Error('no cached verdict (from-store run)');
+      })
+    : cache.wrap();
   const queue = [...input.games];
   const worker = async () => {
     let engine = await input.createEngine();
@@ -593,6 +637,8 @@ export async function runXiangqiCorpusMining(
           if (record) {
             metrics.scansReused += 1;
             input.onGame?.(game.id, 'reused');
+          } else if (input.fromStore) {
+            throw new Error('no stored scan (from-store run)');
           } else {
             record = await scanXiangqiCorpusGame(engine, game, profile, {
               source: store.source,
@@ -636,6 +682,10 @@ export async function runXiangqiCorpusMining(
   );
   metrics.verifyCacheHits = cache.hits;
   metrics.verifyCacheMisses = cache.misses;
+  if (input.fromStore && (metrics.gamesFailed > 0 || cache.misses > 0))
+    throw new Error(
+      `from-store run is incomplete: ${metrics.gamesFailed} games failed, ${cache.misses} verdicts not cached`,
+    );
 
   const puzzles: XiangqiCorpusRunResult['puzzles'] = [];
   const sourceGames: XiangqiPuzzleMinerGame[] = [];
@@ -644,7 +694,10 @@ export async function runXiangqiCorpusMining(
     let kept = false;
     for (const record of records) {
       try {
-        puzzles.push({ puzzle: toXiangqiPositionOnlyPuzzle(record, game), record });
+        puzzles.push({
+          puzzle: toXiangqiPositionOnlyPuzzle(record, game, input.broadcastBoards),
+          record,
+        });
         kept = true;
       } catch (error) {
         metrics.positionOnlyRefused += 1;
@@ -659,6 +712,16 @@ export async function runXiangqiCorpusMining(
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
+
+const refuseEngine = async (): Promise<never> => {
+  throw new Error('no engine in a from-store run');
+};
+/** The engine a from-store run hands the judge: any call fails the game. */
+const noEngine: XiangqiCorpusEngine = {
+  newGame: refuseEngine,
+  analyzeMoves: refuseEngine,
+  analyzeFen: refuseEngine,
+};
 
 const DEFAULT_ROOT = join(homedir(), 'projects', 'xiangqi-corpus');
 
@@ -684,23 +747,51 @@ async function main(): Promise<void> {
       out: { type: 'string' },
       binary: { type: 'string' },
       net: { type: 'string' },
+      // Re-derive a finished run with no engine: its review.json names the
+      // engine whose stored scans and cached verdicts are read.
+      'from-store': { type: 'string' },
+      // The broadcast import list: games of these events link their board.
+      'broadcast-list': { type: 'string' },
+      archive: { type: 'string' },
     },
   });
-  if (!values.games || !values.classification || !values.rungs || !values.binary || !values.net) {
+  const fromStore = values['from-store'] ? resolve(values['from-store']) : null;
+  if (
+    !values.games ||
+    !values.classification ||
+    !values.rungs ||
+    (!fromStore && (!values.binary || !values.net))
+  ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 --binary PIKAFISH --net CC0.nnue [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
   const started = Date.now();
   const profile = DPXQ_RESERVE_MINING_PROFILE;
-  const binary = resolve(values.binary);
-  const net = resolve(values.net);
-  const binarySha = sha256(readFileSync(binary));
-  const netSha = sha256(readFileSync(net));
-  if (netSha !== profile.networkSha256)
-    throw new Error(`Profile ${profile.id} requires network ${profile.networkSha256}`);
-  const engineId = xiangqiCorpusEngineId(binarySha, netSha);
+  let engineId: string;
+  let binarySha: string;
+  let engineFiles: { binary: string; net: string } | null = null;
+  if (fromStore) {
+    const prior = JSON.parse(readFileSync(join(fromStore, 'review.json'), 'utf-8')) as {
+      profileId?: string;
+      engineId?: string;
+      binarySha256?: string;
+    };
+    if (prior.profileId !== profile.id || !prior.engineId || !prior.binarySha256)
+      throw new Error(`${fromStore}/review.json is not a ${profile.id} run`);
+    engineId = prior.engineId;
+    binarySha = prior.binarySha256;
+  } else {
+    const binary = resolve(values.binary as string);
+    const net = resolve(values.net as string);
+    binarySha = sha256(readFileSync(binary));
+    const netSha = sha256(readFileSync(net));
+    if (netSha !== profile.networkSha256)
+      throw new Error(`Profile ${profile.id} requires network ${profile.networkSha256}`);
+    engineId = xiangqiCorpusEngineId(binarySha, netSha);
+    engineFiles = { binary, net };
+  }
   const budget = xiangqiCorpusScanBudget(profile);
   const shard = parseShard(values.shard);
   const limit = Number(values.limit);
@@ -730,7 +821,29 @@ async function main(): Promise<void> {
     values.out ??
       join(root, 'mining-runs', profile.id, new Date().toISOString().replace(/[:.]/g, '-')),
   );
+  if (fromStore && existsSync(join(out, 'review.json')))
+    throw new Error(`${out} already holds a run; a re-derivation writes a new directory`);
   mkdirSync(out, { recursive: true });
+  let broadcastBoards: Map<string, string> | undefined;
+  if (values['broadcast-list']) {
+    // Loaded only here: the importer pulls in the server's persistence module.
+    const importer = await import('../../apps/server/src/import-dpxq-archive.ts');
+    const events = importer.parseDpxqArchiveEventList(
+      readFileSync(resolve(values['broadcast-list']), 'utf-8'),
+    );
+    const reader = importer.fileDpxqArchiveReader(
+      values.archive ? resolve(values.archive) : undefined,
+    );
+    const plans = events.map((event) => importer.planDpxqArchiveEvent(event, reader));
+    for (const plan of plans) {
+      if (!plan.ok)
+        console.error(`[corpus-mine] broadcast ${plan.event.slug} refused: ${plan.problems[0]}`);
+    }
+    broadcastBoards = xiangqiBroadcastBoardIndex(plans);
+    console.error(
+      `[corpus-mine] ${plans.filter((p) => p.ok).length}/${plans.length} broadcast events plan, ${broadcastBoards.size} boards linkable`,
+    );
+  }
   const judgments = join(out, 'judgments.jsonl');
   console.error(
     `[corpus-mine] ${profile.id} engine ${engineId} budget ${budget} shard ${values.shard}: ${games.length} games (${store.size} scans stored, ${cache.size} verdicts cached) -> ${out}`,
@@ -740,12 +853,16 @@ async function main(): Promise<void> {
     profile,
     store,
     cache,
-    concurrency: Math.max(1, Number(values.concurrency) || 1),
+    // One worker in a re-derivation: duplicate positions resolve in game order.
+    concurrency: fromStore ? 1 : Math.max(1, Number(values.concurrency) || 1),
     createEngine: async () => {
-      const engine = new PikafishEngine(binary, net, profile.scan.hashMb);
+      if (!engineFiles) return noEngine;
+      const engine = new PikafishEngine(engineFiles.binary, engineFiles.net, profile.scan.hashMb);
       await engine.init();
       return engine;
     },
+    fromStore: fromStore !== null,
+    ...(broadcastBoards ? { broadcastBoards } : {}),
     onJudgment: (j) =>
       appendFileSync(
         judgments,

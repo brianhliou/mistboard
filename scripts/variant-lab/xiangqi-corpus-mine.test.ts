@@ -19,10 +19,10 @@ import {
   toXiangqiPositionOnlyPuzzle,
   XiangqiCorpusResultStore,
   XiangqiCorpusVerifyCache,
+  xiangqiBroadcastBoardIndex,
   xiangqiCorpusCandidates,
   xiangqiCorpusProfileHash,
   xiangqiCorpusShard,
-  xiangqiReserveCreditLine,
 } from './xiangqi-corpus-mine.ts';
 import type { XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
 import {
@@ -325,6 +325,35 @@ test('a second run resumes from stored scans and runs no scan search', async () 
   assert.equal(second.result.metrics.scansReused, 2);
   assert.equal(second.calls.analyzeMoves, 0);
   assert.equal(second.result.metrics.gamesFailed, 0);
+  // A from-store re-derivation over the same store scans nothing and calls no engine.
+  const fromStore = fakeEngine();
+  const rederived = await runXiangqiCorpusMining({
+    games,
+    profile,
+    store: new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test'),
+    cache: new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a'),
+    concurrency: 1,
+    createEngine: async () => fromStore.engine,
+    fromStore: true,
+  });
+  assert.equal(rederived.metrics.scansReused, 2);
+  assert.deepEqual(fromStore.calls, { analyzeMoves: 0, analyzeFen: 0 });
+  // Planted: a game with no stored scan fails the from-store run, and the store gains nothing.
+  const storedBefore = readdirSync(root, { recursive: true }).length;
+  await assert.rejects(
+    runXiangqiCorpusMining({
+      games: [...games, game('dpxq-13', 'h-13')],
+      profile,
+      store: new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test'),
+      cache: new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a'),
+      concurrency: 1,
+      createEngine: async () => fromStore.engine,
+      fromStore: true,
+    }),
+    /from-store run is incomplete: 1 games failed/,
+  );
+  assert.equal(readdirSync(root, { recursive: true }).length, storedBefore);
+  assert.deepEqual(fromStore.calls, { analyzeMoves: 0, analyzeFen: 0 });
   // Shards partition the games.
   const ids = Array.from({ length: 50 }, (_, i) => `dpxq-${i}`);
   const shards = [0, 1, 2].map((s) => ids.filter((id) => xiangqiCorpusShard(id, 3) === s));
@@ -395,10 +424,6 @@ test('a mined Reserve puzzle becomes position-only with its credit, and planted 
     to: 'h10',
     captured: { color: 'red', role: 'cannon' },
   });
-  assert.equal(
-    xiangqiReserveCreditLine(puzzle.credit as NonNullable<XiangqiPuzzle['credit']>),
-    'Fixture Cup, Red Player vs Black Player, via DPXQ',
-  );
   const planted: [string, Partial<NonNullable<XiangqiPuzzleMinerGame['meta']>>, RegExp][] = [
     ['no red player', { redName: null }, /credit/],
     ['blank event', { event: '' }, /credit/],
@@ -416,5 +441,50 @@ test('a mined Reserve puzzle becomes position-only with its credit, and planted 
   assert.throws(
     () => toXiangqiPositionOnlyPuzzle(record, { ...source, moves: source.moves.slice(0, 1) }),
     /Missing local setup source/,
+  );
+});
+
+test('a game whose event is a broadcast here names its board, beside the archive link (#1251)', () => {
+  const { record, game: source } = minedRecord();
+  const url = 'http://www.dpxq.com/hldcg/search/view_m_7.html';
+  const boards = xiangqiBroadcastBoardIndex([
+    {
+      ok: true,
+      boards: [
+        { id: 'fixture-cup-2019-fixture-cup-2019-r01-r01t01', sourceUrl: url },
+        {
+          id: 'fixture-cup-2019-fixture-cup-2019-r01-r01t02',
+          sourceUrl: 'http://www.dpxq.com/hldcg/search/view_m_8.html',
+          recordWithheld: true,
+        },
+      ],
+    },
+    { ok: false },
+  ]);
+  // A board published without its record links nothing; neither does a refused plan.
+  assert.deepEqual([...boards], [[url, 'fixture-cup-2019-fixture-cup-2019-r01-r01t01']]);
+  const linked = toXiangqiPositionOnlyPuzzle(record, source, boards);
+  assert.deepEqual(linked.credit, {
+    name: 'DPXQ',
+    event: 'Fixture Cup',
+    red: 'Red Player',
+    black: 'Black Player',
+    url,
+    boardId: 'fixture-cup-2019-fixture-cup-2019-r01-r01t01',
+  });
+  // Another archive game in no broadcast keeps only the archive link.
+  const other = toXiangqiPositionOnlyPuzzle(record, {
+    ...source,
+    meta: { ...source.meta, sourceGameId: 'view_m_9' },
+  } as XiangqiPuzzleMinerGame);
+  assert.equal(other.credit?.boardId, undefined);
+  // Planted: one archive game on two boards is refused, not guessed.
+  assert.throws(
+    () =>
+      xiangqiBroadcastBoardIndex([
+        { ok: true, boards: [{ id: 'a-r01-r01t01', sourceUrl: url }] },
+        { ok: true, boards: [{ id: 'b-r01-r01t01', sourceUrl: url }] },
+      ]),
+    /two broadcast boards/,
   );
 });
