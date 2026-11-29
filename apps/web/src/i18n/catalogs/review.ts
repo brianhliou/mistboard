@@ -802,7 +802,7 @@ export const EN_REVIEW = {
   'study.indexMine': 'My studies',
   'study.indexFavorites': 'Favorites',
   'study.indexStaff': 'Recommended',
-  'study.indexStaffShort': 'Picks',
+  'study.indexStaffShort': 'Featured',
   'study.loadingList': 'Loading studies',
   'study.loadingOne': 'Loading study',
   'study.signInFavorites': 'Sign in to see your favorites',
