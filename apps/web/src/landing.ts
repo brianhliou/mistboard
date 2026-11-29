@@ -5,6 +5,7 @@ import './hover-grammar.css';
 import './game-route.css';
 import type * as ArticlesModule from './articles.js';
 import type * as ArticlesDataModule from './articles-data.js';
+import { setCreateGameOpener } from './create-game-nav.js';
 import { cardSeatName } from './current-games-model.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import {
@@ -54,6 +55,7 @@ import {
   closeActiveLandingDialog,
   fallbackPlayableEngines,
   maybeOpenPlayDeepLink,
+  openCreateGameDialog,
   type PlayableEngine,
   setRoomNavigator,
 } from './landing-play.js';
@@ -287,6 +289,17 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
 
   const stage = buildLandingStage(fallbackPlayableEngines(), { prebuilt, contentAfter });
   root.replaceChildren(buildNav(), stage.el);
+  // The nav's Create a game opens the dialog here instead of reloading the page
+  // (create-game-nav.ts), with the roster the hero button has at that moment.
+  let playEngines = fallbackPlayableEngines();
+  const releaseCreateGameOpener = setCreateGameOpener(() => {
+    if (!stage.el.isConnected) {
+      releaseCreateGameOpener();
+      return false;
+    }
+    openCreateGameDialog(playEngines);
+    return true;
+  });
   void stage.content.then((content) => {
     if (!content || !stage.el.isConnected) return;
     content.mountArticleThumbnails(stage.el);
@@ -352,6 +365,7 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
   const applyRealEngines = (engines: PlayableEngine[]): void => {
     if (enginesLoaded || !stage.el.isConnected) return;
     enginesLoaded = true;
+    playEngines = engines;
     stage.applyEngines(engines);
     maybeOpenPlayDeepLink(engines);
   };

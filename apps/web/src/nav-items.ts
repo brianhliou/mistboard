@@ -24,6 +24,9 @@ export interface NavItem {
   // item is not rendered for viewers there (viewer-geo.ts reads the country the
   // server stamped). A link that hangs is worse than no link.
   blockedIn?: readonly string[];
+  // Handled in place when the page can (create-game-nav.ts): on the homepage,
+  // Create a game opens the setup dialog without following its href.
+  inPlace?: 'create-game';
 }
 
 // NO SURFACE LINKS THE DISCORD as of 2026-08-31 (nav, footer and forum home all
@@ -94,7 +97,12 @@ export function puzzleNavItems(): NavItem[] {
 // and the open seeks, which is how anyone finds out correspondence exists.
 export function playNavItems(): NavItem[] {
   return [
-    { label: 'Create a game', labelKey: 'nav.createGame', href: '/?play=lobby' },
+    {
+      label: 'Create a game',
+      labelKey: 'nav.createGame',
+      href: '/?play=lobby',
+      inPlace: 'create-game',
+    },
     {
       label: 'Correspondence',
       labelKey: 'nav.correspondence',

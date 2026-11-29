@@ -113,7 +113,7 @@ export type PlayableEngine = WebTenantEngineOption;
 // Which door opened the dialog, for the setup_dialog_opened event: the hero
 // button, a deep link (?play=...), the correspondence tab's create button, or
 // the dialog's own mode switcher. Absent means an internal reopen.
-type LandingSetupSource = 'hero' | 'deep-link' | 'correspondence' | 'mode-switch';
+type LandingSetupSource = 'hero' | 'deep-link' | 'nav' | 'correspondence' | 'mode-switch';
 
 export type LandingPlayChoice = {
   engineId?: string;
@@ -1690,18 +1690,12 @@ export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
     case 'lobby': {
       const correspondenceDays = deepLinkCorrespondenceDays(params);
       openLandingSetupDialog({
-        engineId: defaultEngineId,
-        engines: availableEngines,
+        ...lobbySetupChoice(availableEngines, locale, 'deep-link'),
         initialGameSpecId: deepLinkInitialVariant(
           params.get('gameSpecId') ?? params.get('variant'),
           'lobby',
         ),
-        locale,
-        source: 'deep-link',
-        mode: 'lobby',
-        modeSwitcher: true,
         ...initialSetup,
-        ratedDisabled: !isRatedModeEnabled(),
         ...(correspondenceDays !== null
           ? { initialTimeMode: 'correspondence', initialCorrespondenceDays: correspondenceDays }
           : {}),
@@ -1772,6 +1766,30 @@ export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
   const query = params.toString();
   const url = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
   window.history.replaceState(null, '', url);
+}
+
+// The Play a game dialog on the Anyone tab: what /?play=lobby opens, and what
+// the nav's Create a game item opens in place on the homepage (create-game-nav.ts).
+function lobbySetupChoice(
+  engines: PlayableEngine[],
+  locale: Locale,
+  source: LandingSetupSource,
+): LandingPlayChoice {
+  const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
+  return {
+    engineId: availableEngines[0]?.id,
+    engines: availableEngines,
+    locale,
+    source,
+    mode: 'lobby',
+    modeSwitcher: true,
+    ratedDisabled: !isRatedModeEnabled(),
+  };
+}
+
+/** The nav's Create a game, handled on the homepage without a reload. */
+export function openCreateGameDialog(engines: PlayableEngine[]): void {
+  openLandingSetupDialog(lobbySetupChoice(engines, currentLocale(), 'nav'));
 }
 
 // Whether a variant has a computer opponent in the play menu. PvP-first
