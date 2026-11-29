@@ -89,13 +89,31 @@ export function xiangqiSourceAttribution(input: {
  * Null when the puzzle satisfies its source's attribution policy, else why
  * not. Used by the publication gate: a puzzle from a requiring source cannot
  * go live without a credit whose link the policy accepts unchanged.
+ *
+ * A position-only puzzle from a requiring source (the DPXQ Reserve set, #1251)
+ * carries no game link, so its text credit stands in for it: the event, both
+ * players, the credit name and an archive link the policy accepts unchanged.
  */
 export function xiangqiPuzzleAttributionIssue(
-  puzzle: Pick<XiangqiPuzzle, 'id' | 'sourceGame'>,
+  puzzle: Pick<XiangqiPuzzle, 'id' | 'sourceGame' | 'credit'>,
   sourceSlug: string | null | undefined,
 ): string | null {
   const policy = sourceSlug ? XIANGQI_SOURCE_ATTRIBUTION_POLICIES[sourceSlug] : null;
   if (!policy) return null;
+  if (!puzzle.sourceGame && puzzle.credit) {
+    const credit = puzzle.credit;
+    const filled = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+    if (!filled(credit.event) || !filled(credit.red) || !filled(credit.black)) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} needs the event and both players in its credit`;
+    }
+    if (!filled(credit.name) || !filled(credit.url)) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} lacks the required source credit`;
+    }
+    if (policy.normalizeUrl(credit.url) !== credit.url) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} has a credit link the source does not accept: ${credit.url}`;
+    }
+    return null;
+  }
   const attribution = puzzle.sourceGame?.attribution;
   if (!attribution?.url || !attribution.name) {
     return `puzzle ${puzzle.id} from ${sourceSlug} lacks the required source credit`;

@@ -3,6 +3,7 @@ import test, { type TestContext } from 'node:test';
 import { XIANGQI_PUZZLE_ADMISSION_PROFILE, XIANGQI_SOLVER_SCORE_PROFILE } from '@mistboard/game';
 import { loadAllSeedPuzzles } from '@mistboard/game/puzzle-seed';
 import type pg from 'pg';
+import { positionPuzzleFixture } from './fixtures/xiangqi-position-packet.js';
 import { close, getPool, init } from './persistence-db.js';
 import {
   planXiangqiPuzzlePublication,
@@ -301,4 +302,51 @@ test('publication rejects old gate versions and stale profile judgments', async 
     /no starting choice/,
   );
   assert.equal((await plan(runRow())).eligibleCandidates, 1);
+});
+
+// #1251: a DPXQ Reserve puzzle has no game link and no history. Its credit
+// (event, both players, archive link) replaces the game link for that source
+// only; each planted defect below must stop the gate.
+test('publication takes a credited DPXQ position without a game link and refuses planted defects (#1251)', async () => {
+  const plan = (puzzle: unknown, sourceSlug: string | null) => {
+    const candidate = candidateRow(puzzle, {});
+    const db = {
+      async query(sql: string) {
+        if (sql.includes('SELECT run.status'))
+          return { rows: [{ ...runRow(), source_slug: sourceSlug }] };
+        if (sql.includes('SELECT candidate.*')) return { rows: [candidate] };
+        if (sql.includes('max(seq)')) return { rows: [{ count: 0, max_seq: null }] };
+        return { rows: [] };
+      },
+    };
+    return planXiangqiPuzzlePublication(db as unknown as pg.Pool, 'run');
+  };
+  const credited = () => structuredClone(positionPuzzleFixture()) as Record<string, unknown>;
+  const creditOf = (p: Record<string, unknown>) => p.credit as Record<string, unknown>;
+  const ok = await plan(credited(), 'dpxq');
+  assert.equal(ok.totalCandidates, 1);
+  const served = ok.candidates[0]?.puzzle;
+  assert.equal(served?.sourceGame, undefined);
+  assert.equal(served?.credit?.red, 'Red Player');
+
+  const planted: [string, (p: Record<string, unknown>) => void, RegExp][] = [
+    ['no red player', (p) => delete creditOf(p).red, /credit/],
+    ['blank event', (p) => (creditOf(p).event = ''), /credit/],
+    ['blank black player', (p) => (creditOf(p).black = ' '), /credit/],
+    [
+      'https link',
+      (p) => (creditOf(p).url = 'https://www.dpxq.com/hldcg/search/view_m_1.html'),
+      /credit/,
+    ],
+    ['no credit at all', (p) => delete p.credit, /lacks source provenance/],
+    ['planted move list', (p) => (p.history = [{ from: 'h3', to: 'e3' }]), /fields/],
+  ];
+  for (const [label, mutate, error] of planted) {
+    const bad = credited();
+    mutate(bad);
+    await assert.rejects(plan(bad, 'dpxq'), error, label);
+  }
+  // Any other source keeps the game-link rule: a credit cannot stand in.
+  await assert.rejects(plan(credited(), null), /lacks source provenance/);
+  await assert.rejects(plan(credited(), 'elephantchess'), /lacks source provenance/);
 });
