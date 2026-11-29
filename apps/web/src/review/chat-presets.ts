@@ -11,14 +11,22 @@ export const CHAT_PRESETS = [
   { text: 'Hi', key: 'live.chatPresetHi' },
   { text: 'Good luck', key: 'live.chatPresetGoodLuck' },
   { text: 'Good game', key: 'live.chatPresetGoodGame' },
-  { text: 'Well played', key: 'live.chatPresetWellPlayed' },
   { text: 'Thanks', key: 'live.chatPresetThanks' },
+] as const satisfies readonly { text: string; key: I18nKey }[];
+
+/**
+ * Presets that no longer have a button but were sent from one, so a line
+ * already in chat history, or from a client still on the old set, keeps
+ * reading in the viewer's language. "Well played" left on 2026-11-28.
+ */
+const RETIRED_CHAT_PRESETS = [
+  { text: 'Well played', key: 'live.chatPresetWellPlayed' },
 ] as const satisfies readonly { text: string; key: I18nKey }[];
 
 export type ChatPreset = (typeof CHAT_PRESETS)[number];
 
 const PRESET_KEY_BY_TEXT: ReadonlyMap<string, I18nKey> = new Map(
-  CHAT_PRESETS.map((preset) => [preset.text, preset.key]),
+  [...CHAT_PRESETS, ...RETIRED_CHAT_PRESETS].map((preset) => [preset.text, preset.key]),
 );
 
 /** The preset's label in the viewer's language. */
