@@ -249,7 +249,6 @@ describe('blog index engineering chip', () => {
       '/blog/jungle-den-term',
       '/blog/mistybanqi',
       '/blog/pikafish-reveal-bug',
-      '/blog/rapfi-vs-katagomo',
       '/blog/server-enforced-fog',
       '/blog/unstyled-first-paint',
       '/blog/xiangqi-nnue-training',
@@ -265,13 +264,14 @@ describe('homepage article rows and engineering posts', () => {
     );
   const ALL = { maxAgeDays: Number.POSITIVE_INFINITY };
 
-  it('keeps engineering posts out of the latest row, which holds the other player posts', () => {
+  it('puts engineering posts in the latest row by date, beside the other posts', () => {
     useFixture(2, 2, 2);
     const latest = slugs(buildHomeArticleCards(20, 'en', { ...ALL, row: 'latest' }));
-    expect(latest.filter((href) => href.includes('fixture-eng'))).toEqual([]);
     expect(latest.filter((href) => href.includes('fixture-'))).toEqual([
       '/blog/fixture-plain-1',
       '/blog/fixture-plain-0',
+      '/blog/fixture-eng-1',
+      '/blog/fixture-eng-0',
     ]);
   });
 

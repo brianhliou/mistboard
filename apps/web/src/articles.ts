@@ -749,8 +749,12 @@ export function buildHomeArticleCards(
   const row = options.row ?? 'latest';
   const articleItems = articles
     .filter((article) => isArticleListedInThisEnv(article) && article.kind !== 'rules')
-    .filter((article) => !isEngineeringArticle(article))
-    .filter((article) => (article.homeRow ?? 'latest') === row)
+    // Engineering posts join the latest row and never the deep-dives row
+    // (2026-11-29; they were off the homepage from 2026-10-21).
+    .filter(
+      (article) =>
+        (isEngineeringArticle(article) ? 'latest' : (article.homeRow ?? 'latest')) === row,
+    )
     // Newest first; on a shared publish date a HOME_ARTICLE_LEAD_ON_TIE slug leads.
     .sort(
       (a, b) =>
