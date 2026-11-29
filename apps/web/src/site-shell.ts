@@ -499,7 +499,13 @@ function toggleQuickPicker(button: HTMLButtonElement, kind: QuickPickerKind, loc
     },
   };
 
-  void buildQuickPickerAt(kind, { onPick: () => closeQuickPicker() })
+  // A language pick goes to the account too, as from the menu and the
+  // signed-in dropdown; unsaved, the account's old locale wins on any page
+  // without a locale prefix.
+  void buildQuickPickerAt(kind, {
+    onPick: () => closeQuickPicker(),
+    onLocaleSelect: (next) => menuLocaleSelectHandler?.(next),
+  })
     .then((picker) => {
       if (openQuickPickerState?.panel !== panel) return;
       panel.append(picker);
