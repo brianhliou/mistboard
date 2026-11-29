@@ -433,7 +433,7 @@ describe('correspondence move deadline at commitment', () => {
     });
   }
 
-  it('/correspondence open seeks carry one deadline line under the grid', async () => {
+  it('/correspondence says the deadline once, in the intro, not under the seeks', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -461,10 +461,10 @@ describe('correspondence move deadline at commitment', () => {
     const grid = root.querySelector('.correspondence-seek-grid');
     expect(grid?.querySelectorAll('.seek-card, article').length).toBeGreaterThan(0);
     expect(grid?.querySelector('.correspondence-deadline-notice')).toBeNull();
-    const lines = root.querySelectorAll('.correspondence-deadline-list');
-    expect(lines).toHaveLength(1);
-    expect(grid?.nextElementSibling).toBe(lines[0]);
-    expect(lines[0]?.textContent).toBe(listCopy.en);
+    expect(root.querySelectorAll('.correspondence-deadline-list')).toHaveLength(0);
+    const intro = root.querySelector('.correspondence-subtitle')?.textContent ?? '';
+    expect(intro.endsWith(` ${listCopy.en}`)).toBe(true);
+    expect(intro.split(listCopy.en)).toHaveLength(2);
   });
 
   // The pace chips name the days, so the setup hint only says what a miss costs, and it

@@ -262,11 +262,8 @@ describe('correspondence: recently finished', () => {
     );
     const { host } = await render(games);
     expect(cards(host).map((card) => card.dataset.roomId)).toEqual([
-      'xq_0',
-      'xq_1',
-      'xq_2',
-      'xq_3',
-      'xq_5',
+      ...games.slice(0, FINISHED_SHOWN).map((g) => g.roomId),
+      `xq_${FINISHED_SHOWN + 1}`,
     ]);
     host.querySelector<HTMLButtonElement>('.correspondence-finished-more')?.click();
     expect(cards(host).map((card) => card.dataset.roomId)).toEqual(games.map((g) => g.roomId));

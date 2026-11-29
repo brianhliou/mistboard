@@ -141,7 +141,6 @@ import type { ReplayHandle } from './replay.js';
 import {
   accepterColorLabel,
   buildCorrespondenceDeadlineNotice,
-  buildCorrespondenceListDeadlineNotice,
   buildSeekAcceptAction,
   withCorrespondenceDeadlineNotice,
 } from './seek-accept.js';
@@ -227,7 +226,13 @@ function buildSignedIn(
   seeksFeed: OpenSeeksFeed,
   hostInfo: HostInfo | null,
 ): HTMLElement {
-  const shell = buildShell(t('correspondence.subtitle'));
+  // The deadline rule is said once, in the intro, rather than under the seek
+  // list: it holds for every game on the page. Chinese runs sentences together.
+  const shell = buildShell(
+    [t('correspondence.subtitle'), t('correspondence.moveDeadlineList')].join(
+      currentLocale().startsWith('zh') ? '' : ' ',
+    ),
+  );
   // Start a game is a full-width bar under the header, and the card grids below
   // it get the whole width: as a side column the form took a third of the page
   // and left room for three cards a row at 2000px (Brian, 2026-10-08).
@@ -1401,7 +1406,7 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   // same frame as the games in progress, rather than a text row.
   const grid = buildGrid('correspondence-seek-grid');
   for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
-  host.append(grid, buildCorrespondenceListDeadlineNotice());
+  host.append(grid);
 }
 
 function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek): HTMLElement {
@@ -1544,8 +1549,9 @@ export async function renderChallenges(
 
 export type FinishedCorrespondenceGame = FeaturedGame & { isNew?: boolean };
 
-/** Finished games shown before Show more: one row of cards on a laptop. */
-export const FINISHED_SHOWN = 4;
+/** Finished games shown before Show more: one row of cards on a laptop (five
+ * columns at 1280px). */
+export const FINISHED_SHOWN = 5;
 
 export type FinishedCorrespondenceResponse = {
   games: FinishedCorrespondenceGame[];
