@@ -60,7 +60,6 @@ import { drawsCrossedSoldier } from './xiangqi-crossed-soldier.js';
 import {
   duckPieceMarks,
   type XiangqiPieceSet,
-  xiangqiPieceFrameOutline,
   xiangqiPieceSetShape,
   xiangqiPieceShapeForLayout,
 } from './xiangqi-piece-sets.js';
@@ -122,20 +121,17 @@ export type DuckXiangqiBoardState = {
 /**
  * The duck's box against a piece's. It was 1.1 (10% larger) while pieces spanned
  * 85% of the gap; since pieces reach 98% (2026-10-14) the duck is drawn in the
- * same box, because anything larger runs into the neighbouring pieces. Its thick
- * bright-gold ring is what makes it the first thing the eye finds now: at this
- * box its outer edge reaches 30.2 of the 30.6 between it and a neighbour's edge.
+ * same box, because anything larger runs into the neighbouring pieces.
  */
 export const DUCK_TOKEN_SCALE = 1;
 
-/** The duck's ring: a brighter, thicker gold than the variant accent it frames. */
-const DUCK_POP_RING = '#f2b705';
-
-/** The set's own duck frame plus the duck's ring, in the 100-unit piece box,
- *  in the outline the board's layout asks of this set. */
+/** The set's own duck frame in the 100-unit piece box, in the outline the
+ *  board's layout asks of this set. A thick bright-gold ring (#f2b705, 5.5
+ *  wide) was drawn over it until 2026-11-29; the duck now wears the same thin
+ *  edge as the pieces beside it, and its yellow art is what the eye finds. */
 function duckTokenMarks(set: XiangqiPieceSet, layout: XiangqiBoardLayout): string {
   const shape = xiangqiPieceSetShape(set, xiangqiPieceShapeForLayout(layout));
-  return `${duckPieceMarks(set, shape)}${xiangqiPieceFrameOutline(shape, 46, `class="dkx-duck-ring" fill="none" stroke="${DUCK_POP_RING}" stroke-width="5.5"`)}`;
+  return duckPieceMarks(set, shape);
 }
 
 const SQUARES = (() => {
@@ -175,10 +171,8 @@ function duckLayer(
   const resolved = pieceSet ?? readStoredXiangqiPieceSet();
   // Authored in the same 100-unit piece box as every disc on this board, so the
   // duck scales with the pieces instead of being sized on its own.
-  // On top of the set's own frame: a thick bright-gold ring, so the duck
-  // separates from the cream discs around it and from the cream board. No drop
-  // shadow: it was the board's only 3D effect and read as out of place beside
-  // the flat pieces (Brian, 2026-10-08).
+  // No drop shadow: it was the board's only 3D effect and read as out of place
+  // beside the flat pieces (2026-10-08).
   return [
     // A dragged duck stays put, faded, as a dragged piece does on the standard
     // board: Brian wants to see where it came from (2026-10-10).
