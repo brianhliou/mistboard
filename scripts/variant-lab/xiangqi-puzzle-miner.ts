@@ -104,7 +104,10 @@ import {
 import { PikafishEngine, XIANGQI_SOLVER_GATE_DEFAULTS } from './xiangqi-pikafish-uci.ts';
 
 export type XiangqiPuzzleMinerOptions = {
-  source: 'db' | 'dir' | 'json';
+  source: 'db' | 'dir' | 'json' | 'jsonl';
+  /** --source jsonl: the classification sidecar joined on id, and the rungs to mine. */
+  classificationFile?: string | null;
+  rungs?: string | null;
   dir: string | null;
   /** --source json: a file of { games: XiangqiPuzzleMinerGame[] } (the shape
    *  scripts/export-unmined-xiangqi-games.mjs writes). */
@@ -148,6 +151,8 @@ export type XiangqiPuzzleMinerGame = {
   id: string;
   // Optional stored rule stamp; old corpus inputs keep their original 60-ply rule.
   progressClockLimit?: number;
+  /** --source jsonl: the exporter's record hash; engine results bind to it. */
+  contentHash?: string;
   moves: XiangqiMove[];
   // Denormalized attribution (db mode only) — copied onto each puzzle's
   // sourceGame so the "From game" card renders without hosting the game.
@@ -222,6 +227,8 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
       source: { type: 'string', default: 'db' },
       dir: { type: 'string' },
       games: { type: 'string' },
+      classification: { type: 'string' },
+      rungs: { type: 'string' },
       'source-slug': { type: 'string' },
       'db-url': { type: 'string' },
       'ply-min': { type: 'string', default: '20' },
@@ -275,9 +282,18 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
   }
 
   const options: XiangqiPuzzleMinerOptions = {
-    source: values.source === 'dir' ? 'dir' : values.source === 'json' ? 'json' : 'db',
+    source:
+      values.source === 'dir'
+        ? 'dir'
+        : values.source === 'json'
+          ? 'json'
+          : values.source === 'jsonl'
+            ? 'jsonl'
+            : 'db',
     dir: values.dir ?? null,
     gamesFile: values.games ?? null,
+    classificationFile: values.classification ?? null,
+    rungs: values.rungs ?? null,
     sourceSlug: values['source-slug'] ?? null,
     dbUrl: values['db-url'] ?? process.env.DATABASE_URL ?? DEFAULT_DB_URL,
     plyMin: parseNonNegativeInt(values['ply-min'], 20),
@@ -322,6 +338,21 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
   }
   if (options.source === 'json' && !options.gamesFile) {
     console.error('--source json requires --games <file.json>');
+    process.exit(1);
+  }
+  if (
+    options.source === 'jsonl' &&
+    (!options.gamesFile || !options.classificationFile || !options.rungs)
+  ) {
+    console.error(
+      '--source jsonl requires --games <local-games.jsonl> --classification <game-classifications.jsonl> --rungs <1-3>',
+    );
+    process.exit(1);
+  }
+  if (options.source === 'jsonl' && (options.emitSeed || options.insertDb)) {
+    // Reserve games publish as position-only puzzles through the review packet,
+    // never as hosted-game puzzles in the seed or the puzzles table.
+    console.error('--source jsonl never writes the seed or the database');
     process.exit(1);
   }
 
@@ -440,6 +471,147 @@ export function loadJsonGames(
   return ordered.slice(opts.offset, opts.limit > 0 ? opts.offset + opts.limit : undefined);
 }
 
+// --source jsonl (#1251): the private DPXQ exporter's local game records, one
+// JSON object per line ({scope:'local-only', moveFormat:'dhtmlxq', id, start,
+// moves, event, red, black, date, result, sourceUrl, contentHash}). A
+// classification sidecar, joined on id, decides which games may be mined:
+// only games whose uses allow local mining AND a puzzle position, in the
+// requested rungs. A game with no classification line is never mined.
+export type DpxqJsonlSelection = {
+  gamesFile: string;
+  classificationFile: string;
+  rungs: ReadonlySet<number>;
+};
+
+export type DpxqJsonlLoad = {
+  games: XiangqiPuzzleMinerGame[];
+  skipped: Record<string, number>;
+};
+
+export function readDpxqLocalGame(value: unknown): XiangqiPuzzleMinerGame | { skip: string } {
+  const record = value as Record<string, unknown> | null;
+  if (
+    !record ||
+    record.scope !== 'local-only' ||
+    record.source !== 'dpxq' ||
+    record.moveFormat !== 'dhtmlxq' ||
+    !Number.isSafeInteger(record.id) ||
+    typeof record.moves !== 'string' ||
+    typeof record.contentHash !== 'string'
+  )
+    return { skip: 'malformed-record' };
+  // The miner replays from the standard array; a custom start would need its
+  // own setup in every downstream check, so it is counted, not mined.
+  if (record.start !== 'standard') return { skip: 'custom-start' };
+  const imported = importXiangqiGame(record.moves, { format: 'dhtmlxq' });
+  if (imported.error || imported.moves.length === 0) return { skip: 'unreadable-moves' };
+  const id = record.id as number;
+  const textOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const date = textOrNull(record.date);
+  return {
+    id: `dpxq-${id}`,
+    contentHash: record.contentHash,
+    moves: imported.moves,
+    meta: {
+      event: textOrNull(record.event),
+      playedOn: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+      // Every one of the 70,769 exported records says 红胜 (checked 2026-11-28),
+      // so the field is not trusted; a position-only puzzle never shows it.
+      result: null,
+      redName: textOrNull(record.red),
+      blackName: textOrNull(record.black),
+      sourceSlug: 'dpxq',
+      sourceUrl: textOrNull(record.sourceUrl),
+      sourceGameId: `view_m_${id}`,
+    },
+  };
+}
+
+export function loadDpxqJsonlGames(
+  selection: DpxqJsonlSelection,
+  opts: Pick<XiangqiPuzzleMinerOptions, 'plyMin' | 'seed' | 'offset' | 'limit'>,
+): DpxqJsonlLoad {
+  const allowed = new Map<number, number>();
+  for (const line of readFileSync(resolve(selection.classificationFile), 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line) as {
+      source?: string;
+      id?: number;
+      rung?: number;
+      uses?: { localMining?: boolean; puzzlePosition?: boolean };
+    };
+    if (
+      row.source === 'dpxq' &&
+      typeof row.id === 'number' &&
+      typeof row.rung === 'number' &&
+      row.uses?.localMining === true &&
+      row.uses.puzzlePosition === true
+    )
+      allowed.set(row.id, row.rung);
+  }
+  const skipped: Record<string, number> = {};
+  const skip = (reason: string) => {
+    skipped[reason] = (skipped[reason] ?? 0) + 1;
+  };
+  const games: XiangqiPuzzleMinerGame[] = [];
+  const seen = new Set<string>();
+  for (const line of readFileSync(resolve(selection.gamesFile), 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      skip('malformed-record');
+      continue;
+    }
+    const id = (value as { id?: unknown } | null)?.id;
+    const rung = typeof id === 'number' ? allowed.get(id) : undefined;
+    if (rung === undefined) {
+      skip('not-cleared-for-puzzles');
+      continue;
+    }
+    if (!selection.rungs.has(rung)) {
+      skip('outside-rungs');
+      continue;
+    }
+    const game = readDpxqLocalGame(value);
+    if ('skip' in game) {
+      skip(game.skip);
+      continue;
+    }
+    if (seen.has(game.id)) {
+      skip('duplicate-id');
+      continue;
+    }
+    if (game.moves.length < opts.plyMin) {
+      skip('too-few-plies');
+      continue;
+    }
+    seen.add(game.id);
+    games.push(game);
+  }
+  // Exporter order is the archive's; sort by numeric id so a run is stable.
+  games.sort((a, b) => Number(a.id.slice(5)) - Number(b.id.slice(5)));
+  const ordered = opts.seed > 0 ? seededShuffle(games, opts.seed) : games;
+  return {
+    games: ordered.slice(opts.offset, opts.limit > 0 ? opts.offset + opts.limit : undefined),
+    skipped,
+  };
+}
+
+export function parseRungs(value: string): Set<number> {
+  const rungs = new Set<number>();
+  for (const part of value.split(',')) {
+    const range = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
+    if (!range) throw new Error(`Invalid rung list: ${value}`);
+    const lo = Number(range[1]);
+    const hi = Number(range[2] ?? range[1]);
+    if (hi < lo) throw new Error(`Invalid rung range: ${part}`);
+    for (let r = lo; r <= hi; r += 1) rungs.add(r);
+  }
+  return rungs;
+}
+
 // DhtmlXQ files (the DPXQ archive) carry their own metadata as
 // [DhtmlXQ_<tag>]value[/DhtmlXQ_<tag>] pairs, including the game's page in
 // the archive, which the source's attribution policy needs.
@@ -524,23 +696,8 @@ export async function mineXiangqiPuzzleGame(
   hooks: XiangqiPuzzleMinerHooks = {},
 ): Promise<MinedPuzzleRecord[]> {
   await engine.newGame();
-
-  // Stop at the live kernel's ending, including adjudicated draws. The puzzle
-  // solver uses that same kernel and must not inherit an already drawn history.
-  // An illegal recorded move truncates the walk (the legal prefix still mines).
-  let state = createStandardXiangqiStateFromSetup(game.id, game);
-  const states: XiangqiGameState[] = [state];
-  const uciMoves: string[] = [];
-  for (const move of game.moves) {
-    if (state.status.type !== 'playing') break;
-    if (!isStandardXiangqiLegalMove(state, move)) {
-      metrics.gamesIllegalReplay += 1;
-      break;
-    }
-    uciMoves.push(xiangqiMoveToPikafishUci(move));
-    state = applyStandardXiangqiMove(state, move);
-    states.push(state);
-  }
+  const { states, uciMoves, illegal } = replayXiangqiMinerGame(game);
+  if (illegal) metrics.gamesIllegalReplay += 1;
   const moveCount = states.length - 1;
 
   // Phase 1: one cheap MultiPV(2) scan per position from --min-ply on.
@@ -559,8 +716,69 @@ export async function mineXiangqiPuzzleGame(
 
   const candidates = detectXiangqiBlunderCandidates(scans, moveCount, opts);
   metrics.candidates += candidates.length;
+  return judgeXiangqiMinerCandidates(
+    engine,
+    game,
+    states,
+    candidates,
+    opts,
+    metrics,
+    seenPositions,
+    hooks,
+  );
+}
 
-  // Phase 2: shared bounded verification; ambiguous later keys reject the candidate.
+/**
+ * Replay a game on the live kernel. Stop at the kernel's ending, including
+ * adjudicated draws: the puzzle solver uses that same kernel and must not
+ * inherit an already drawn history. An illegal recorded move truncates the
+ * walk (the legal prefix still mines). Pure: the corpus runner replays a game
+ * against its stored scan without touching the engine.
+ */
+export function replayXiangqiMinerGame(game: XiangqiPuzzleMinerGame): {
+  states: XiangqiGameState[];
+  uciMoves: string[];
+  illegal: boolean;
+} {
+  let state = createStandardXiangqiStateFromSetup(game.id, game);
+  const states: XiangqiGameState[] = [state];
+  const uciMoves: string[] = [];
+  let illegal = false;
+  for (const move of game.moves) {
+    if (state.status.type !== 'playing') break;
+    if (!isStandardXiangqiLegalMove(state, move)) {
+      illegal = true;
+      break;
+    }
+    uciMoves.push(xiangqiMoveToPikafishUci(move));
+    state = applyStandardXiangqiMove(state, move);
+    states.push(state);
+  }
+  return { states, uciMoves, illegal };
+}
+
+export type XiangqiGatedLineBuilder = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+) => Promise<GatedLineResult>;
+
+/**
+ * Phase 2: shared bounded verification of scan candidates; ambiguous later
+ * keys reject the candidate. `gatedLine` defaults to the engine gate; the
+ * corpus runner passes a cached wrapper of the same function (#1251).
+ */
+export async function judgeXiangqiMinerCandidates(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  game: XiangqiPuzzleMinerGame,
+  states: readonly XiangqiGameState[],
+  candidates: readonly XiangqiBlunderCandidate[],
+  opts: XiangqiPuzzleMinerOptions,
+  metrics: XiangqiPuzzleMinerMetrics,
+  seenPositions: Set<string>,
+  hooks: XiangqiPuzzleMinerHooks = {},
+  gatedLine: XiangqiGatedLineBuilder = buildGatedLine,
+): Promise<MinedPuzzleRecord[]> {
   const records: MinedPuzzleRecord[] = [];
   for (const candidate of candidates) {
     if (records.length >= opts.perGame) break;
@@ -572,7 +790,7 @@ export async function mineXiangqiPuzzleGame(
       scan: candidate,
     };
     await hooks.candidateScanned?.(candidateIdentity);
-    const built = await buildGatedLine(engine, postBlunderState, opts);
+    const built = await gatedLine(engine, postBlunderState, opts);
     metrics.verifyEvals += built.evals;
     if (!built.ok) {
       bumpReject(metrics, built.reason);
@@ -673,7 +891,7 @@ export async function mineXiangqiPuzzleGame(
   return records;
 }
 
-type GatedLineResult =
+export type GatedLineResult =
   | {
       ok: true;
       pv: XiangqiMove[];
@@ -938,7 +1156,16 @@ async function main(options: XiangqiPuzzleMinerOptions): Promise<void> {
       ? await loadDbGames(options)
       : options.source === 'json'
         ? loadJsonGames(options)
-        : loadDirGames(options);
+        : options.source === 'jsonl'
+          ? loadDpxqJsonlGames(
+              {
+                gamesFile: options.gamesFile as string,
+                classificationFile: options.classificationFile as string,
+                rungs: parseRungs(options.rungs as string),
+              },
+              options,
+            ).games
+          : loadDirGames(options);
   const metrics: XiangqiPuzzleMinerMetrics = {
     gamesRequested: options.limit,
     gamesLoaded: games.length,
@@ -1100,7 +1327,13 @@ function printUsage(): void {
 Mines lichess-style standard-xiangqi puzzles from real games with Pikafish.
 
 Corpus:
-  --source db|dir         db = historical_xiangqi_games via DATABASE_URL; dir = game files. Default: db.
+  --source db|dir|json|jsonl
+                          db = historical_xiangqi_games via DATABASE_URL; dir = game files;
+                          jsonl = the private DPXQ exporter's local-games.jsonl. Default: db.
+  --classification FILE   jsonl: game-classifications.jsonl joined on id; only uses.localMining
+                          and uses.puzzlePosition games in --rungs are mined.
+  --rungs LIST            jsonl: rungs to mine, e.g. 1-3 or 1,2,5.
+                          The resumable corpus run is scripts/variant-lab/xiangqi-corpus-mine.ts.
   --dir PATH              Directory of game files (dir mode). dpxq HTML or any importXiangqiGame notation.
   --db-url URL            Postgres URL. Default: $DATABASE_URL or the local dev database.
   --ply-min N             Minimum game plies. Default: 20.
