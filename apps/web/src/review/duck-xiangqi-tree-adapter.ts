@@ -48,10 +48,12 @@
 //      legal only for a general capture; anything else is rejected by `isLegal`
 //      at the tree boundary rather than being guessed at here.
 //
-// There is no Duck Xiangqi engine, so `toEngineUci` returns the node key: the
-// review's EnginePresentation is null (duck-xiangqi-review.ts), nothing consumes
-// the string, and it stays identical to the key so the two can never disagree if
-// an engine ever does arrive.
+// There is no browser Duck Xiangqi engine, so `toEngineUci` returns the node
+// key: the review's EnginePresentation is null (duck-xiangqi-review.ts), nothing
+// consumes the string, and it stays identical to the key so the two can never
+// disagree if an engine ever does arrive. The server's whole-game analysis
+// stores its best moves and lines in this same key (duck-xiangqi-analysis-pv.ts
+// on the server), so `fromUci` reads them too.
 
 import {
   applyDuckXiangqiTurn,
