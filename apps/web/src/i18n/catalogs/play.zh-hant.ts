@@ -605,7 +605,6 @@ export const ZH_HANT_PLAY = {
   'correspondence.playYourMove': '去走棋',
   'correspondence.dueAt': '{when} 到期',
   'correspondence.fogNote': '進入對局查看你這一方的視野',
-  'correspondence.noGamesYet': '還沒有對局。發布或接受一個求戰，對局就會出現在這裡。',
   'correspondence.allCaughtUp': '目前沒有需要你走棋的對局。',
   'correspondence.startGame': '開始對局',
   'correspondence.opponentLabel': '對手',

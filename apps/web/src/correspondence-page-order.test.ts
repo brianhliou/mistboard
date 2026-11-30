@@ -154,6 +154,44 @@ describe('correspondence page order (#1058)', () => {
     expect(text).toContain('Open seek');
   });
 
+  it('with no games, leads with the open seeks above the create cards and no empty line', async () => {
+    stubFetch({
+      '/api/correspondence/games': { games: [], yourMoveCount: 0 },
+      '/api/correspondence/seeks/incoming': { challenges: [] },
+      '/api/correspondence/seeks/mine': { limit: 6, seeks: [] },
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    expect(root.querySelector('.correspondence-empty')).toBeNull();
+    expect(root.textContent).not.toContain('No games yet');
+    const order = headings(root).map((text) => text.replace(/\d+$/, '').trim());
+    expect(order[0]).toBe('Open seeks');
+    const main = root.querySelector('.correspondence-main');
+    const seeks = [...(main?.children ?? [])].find((el) =>
+      el.querySelector('h2')?.textContent?.startsWith('Open seeks'),
+    );
+    const row = main?.querySelector(':scope > .correspondence-start-row');
+    expect(seeks?.nextElementSibling).toBe(row);
+  });
+
+  it('with games, keeps the open seeks below the create cards', async () => {
+    stubFetch();
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const main = root.querySelector('.correspondence-main');
+    const kids = [...(main?.children ?? [])];
+    const seeks = kids.findIndex((el) =>
+      el.querySelector('h2')?.textContent?.startsWith('Open seeks'),
+    );
+    expect(seeks).toBeGreaterThanOrEqual(0);
+    const row = kids.findIndex((el) => el.classList.contains('correspondence-start-row'));
+    expect(seeks).toBeGreaterThan(row);
+  });
+
   it('hides Recent opponents when there are none', async () => {
     stubFetch({ '/api/correspondence/opponents/recent': { opponents: [] } });
     const root = document.createElement('div');
