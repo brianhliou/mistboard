@@ -7739,7 +7739,7 @@ const ZH_HANS: Record<string, string> = {
   'Mistboard rules': 'Mistboard 规则说明',
   'Gamesofa’s app does not publish full edge-case rules for Three Kingdoms mode. The perpetual-chase limit, the 40-ply reset on flips and captures, no face-down captures and loss on no legal move are Mistboard’s own rules.':
     '神来也（Gamesofa）的 App 并未公开三国模式的全部细则。长捉限制、翻子与吃子重置 40 半回合计数、暗子不可被吃，以及无棋可走判负，均为 Mistboard 自定的规则。',
-  'About the game': '关于三国暗棋',
+  'About the game': '游戏背景',
   '**Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026**, pairing hidden banqi tiles with full xiangqi movement and a 100-point race.':
     '**神来也（Gamesofa）暗棋 App 于 2026 年 7 月推出三国暗棋**，把暗棋翻子与象棋走法、100 分竞速结合在一起。',
   '**Mistboard plays its own implementation** and is not affiliated with Gamesofa.':
@@ -15094,7 +15094,7 @@ const ZH_HANT: Record<string, string> = {
   'Mistboard rules': 'Mistboard 規則說明',
   'Gamesofa’s app does not publish full edge-case rules for Three Kingdoms mode. The perpetual-chase limit, the 40-ply reset on flips and captures, no face-down captures and loss on no legal move are Mistboard’s own rules.':
     '神來也（Gamesofa）的 App 並未公開三國模式的全部細則。長捉限制、翻子與吃子重置 40 半回合計數、暗子不可被吃，以及無棋可走判負，均為 Mistboard 自訂的規則。',
-  'About the game': '關於三國暗棋',
+  'About the game': '遊戲背景',
   '**Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026**, pairing hidden banqi tiles with full xiangqi movement and a 100-point race.':
     '**神來也（Gamesofa）暗棋 App 於 2026 年 7 月推出三國暗棋**，把暗棋翻子與象棋走法、100 分競速結合在一起。',
   '**Mistboard plays its own implementation** and is not affiliated with Gamesofa.':
