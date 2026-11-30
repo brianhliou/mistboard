@@ -99,3 +99,25 @@ test('the bots body is absent for other routes and when no bot loads', async () 
   assert.equal(await botsDirectoryBody('/player', roster), null);
   assert.equal(await botsDirectoryBody('/bots', async () => []), null);
 });
+
+test('the bots body localizes Level N bot names in Chinese locales', async () => {
+  const rapfi = bot({
+    id: 'rapfi-level-8',
+    displayName: 'Rapfi Level 8',
+    defaultGameSpecId: 'gomoku',
+    supportedGameSpecIds: ['gomoku'],
+    play: {
+      mode: 'pve',
+      gameSpecId: 'gomoku',
+      engineId: 'rapfi-level-8',
+      timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+      preferredColor: 'random',
+    },
+  });
+  const zhHans = await botsDirectoryBody('/zh-hans/bots', async () => [...(await roster()), rapfi]);
+  const zhHant = await botsDirectoryBody('/zh-hant/bots', async () => [...(await roster()), rapfi]);
+  assert.match(zhHans ?? '', />Rapfi 第 8 级<\/a>/);
+  assert.doesNotMatch(zhHans ?? '', /\bLevel \d+\b/);
+  assert.match(zhHant ?? '', />Rapfi 第 8 級<\/a>/);
+  assert.doesNotMatch(zhHant ?? '', /\bLevel \d+\b/);
+});

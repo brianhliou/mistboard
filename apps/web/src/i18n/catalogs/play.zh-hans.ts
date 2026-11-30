@@ -54,6 +54,8 @@ export const ZH_HANS_PLAY = {
   'play.checking': '检查中',
   'play.waitingCount': '{count} 个等待中',
   'play.waitingAge': '已等待 {age}',
+  'play.durationSeconds': '{value}秒',
+  'play.durationMinutes': '{count}分钟',
   'play.noOpenRequests': '现在没有公开请求。',
   'play.unavailable': '暂时不可用',
   'play.openRequestsLoadFailed': '公开请求无法加载。',

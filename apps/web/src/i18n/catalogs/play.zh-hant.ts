@@ -54,6 +54,8 @@ export const ZH_HANT_PLAY = {
   'play.checking': '檢查中',
   'play.waitingCount': '{count} 個等待中',
   'play.waitingAge': '已等待 {age}',
+  'play.durationSeconds': '{value}秒',
+  'play.durationMinutes': '{count}分鐘',
   'play.noOpenRequests': '目前沒有公開請求。',
   'play.unavailable': '暫時無法使用',
   'play.openRequestsLoadFailed': '公開請求無法載入。',

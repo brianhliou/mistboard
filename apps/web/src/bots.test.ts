@@ -710,7 +710,17 @@ describe('bot pages', () => {
     it('localizes system descriptions while preserving engine names and community biographies', async () => {
       for (const profile of [ladderBot(2), pikafish({ id: 'pikafish-level-2' })]) {
         const root = await mount(profile);
-        expect(root.querySelector('h1')?.textContent).toBe(profile.displayName);
+        const expectedHeading =
+          copy.locale === 'en'
+            ? String(profile.displayName)
+            : copy.locale === 'zh-Hans'
+              ? String(profile.displayName).replace('Level 2', '第 2 级')
+              : String(profile.displayName).replace('Level 2', '第 2 級');
+        expect(root.querySelector('h1')?.textContent).toBe(expectedHeading);
+        if (copy.locale !== 'en') {
+          expect(root.querySelector('h1')?.textContent).not.toMatch(/\bLevel \d+\b/);
+          expect(document.title).not.toMatch(/\bLevel \d+\b/);
+        }
         expect(root.querySelector('.profile-side-bio')?.textContent).toContain(copy.levelBio);
         expect(root.querySelector('.profile-side-bio')?.textContent).toContain(
           String(profile.id).startsWith('fairy') ? 'Fairy-Stockfish' : 'Pikafish',

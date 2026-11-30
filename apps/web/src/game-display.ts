@@ -139,6 +139,7 @@ export type FeaturedGame = {
 export function displayParticipantName(
   game: FeaturedGame,
   color: GameParticipant['color'],
+  locale?: Locale,
 ): string {
   const participant = participantForColor(game, color);
   if (participant) {
@@ -146,7 +147,7 @@ export function displayParticipantName(
     // it is a placeholder, not a name, so it goes through the catalog like the
     // live paths' fallback does.
     if (participant.subjectType === 'guest' && (participant.displayName ?? 'Guest') === 'Guest')
-      return t('watch.guest');
+      return t('watch.guest', {}, locale);
     return displayParticipant(
       participant.displayName,
       fallbackSeatName(game.variant, color, game.firstColor),
@@ -156,16 +157,23 @@ export function displayParticipantName(
         botId: participant.subjectType === 'bot' ? participant.subjectId : null,
         isEngine: participant.subjectType === 'bot' || participant.subjectType === 'engine-version',
       },
+      locale,
     );
   }
   const fallback = fallbackSeatName(game.variant, color, game.firstColor);
+  const legacyEngineId =
+    color === 'white' ? game.whiteEngineId : color === 'black' ? game.blackEngineId : null;
   const legacyName =
-    color === 'white'
-      ? (game.whiteEngineId ?? game.whiteName)
-      : color === 'black'
-        ? (game.blackEngineId ?? game.blackName)
-        : null;
-  return displayParticipant(legacyName, fallback, game.variant);
+    legacyEngineId ??
+    (color === 'white' ? game.whiteName : color === 'black' ? game.blackName : null);
+  return displayParticipant(
+    legacyName,
+    fallback,
+    game.variant,
+    undefined,
+    { isEngine: Boolean(legacyEngineId) },
+    locale,
+  );
 }
 
 export function participantForColor(
@@ -246,10 +254,11 @@ function displayParticipant(
   gameSpecId: string,
   subjectId?: string | null,
   seat: SeatIdentity = {},
+  locale?: Locale,
 ): string {
   const label = engineDisplayName(subjectId ?? name) ?? name;
   if (!label) return fallback;
-  return seatNameForGame(label, gameSpecId, seat);
+  return seatNameForGame(label, gameSpecId, seat, locale);
 }
 
 // Player-facing brand for a Misty build. Every Misty ships one brand: the
@@ -317,23 +326,25 @@ export function botNameForGame(
 }
 
 /** A seat name as a page about one game shows it: engine builds collapse to the
- *  brand, and Misty takes the game's name. */
+ *  brand, Misty takes the game's name, and a bot seat's "Level N" is localized
+ *  to the visitor's language (account names are never rewritten). */
 export function seatNameForGame(
   name: string,
   gameSpecId: string | null | undefined,
   seat: SeatIdentity = {},
+  locale?: Locale,
 ): string {
   const branded = brandedEngineName(name) ?? name;
   const botId = seatBotId(name, seat);
-  return botId ? botNameForGame(botId, branded, gameSpecId) : branded;
+  const named = botId ? botNameForGame(botId, branded, gameSpecId) : branded;
+  return botId || seat.isEngine ? localizedBotName(named, locale) : named;
 }
 
 /** A bot's name with its rung in the visitor's language: the engine's name
  *  stays as it is and only "Level N" is translated, with the term the bot pages
  *  publish (bots.levelName): "Pikafish Level 3" reads "Pikafish 第 3 級" under
  *  Traditional Chinese. A name without a rung comes back unchanged. Call it only
- *  on a seat already known to be a bot, so no account name is rewritten, and
- *  after any English-keyed shortening (cardSeatName). */
+ *  on a seat already known to be a bot, so no account name is rewritten. */
 export function localizedBotName(name: string, locale?: Locale): string {
   const match = /^(.*\S)\s+[Ll]evel\s+(\d+)$/.exec(name);
   if (!match) return name;
@@ -347,10 +358,11 @@ export function displayLiveName(
   name: string | null | undefined,
   fallback: string,
   game?: SeatIdentity & { gameSpecId?: string | null },
+  locale?: Locale,
 ): string {
   if (!name) return fallback;
   if (!game) return brandedEngineName(name) ?? name;
-  return seatNameForGame(name, game.gameSpecId, game);
+  return seatNameForGame(name, game.gameSpecId, game, locale);
 }
 
 // The seat that moves first in a live game: red (xiangqi family, jungle), white

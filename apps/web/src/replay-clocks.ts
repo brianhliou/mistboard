@@ -5,6 +5,8 @@ import {
   type GameEvent,
   type GameState,
 } from '@mistboard/game';
+import { t } from './i18n/catalog.js';
+import type { Locale } from './i18n/locale.js';
 import {
   type GameMeta,
   thinkingBudgetMsFromMeta,
@@ -216,16 +218,17 @@ function clocklessReplayTimeLabel(
   return formatThinkingRemaining(thinking.budgetMs - thinking.elapsedMs);
 }
 
-function formatThinkingRemaining(ms: number): string {
-  if (ms < 100) return '0.0s';
+export function formatThinkingRemaining(ms: number, locale?: Locale): string {
+  if (ms < 100) return t('play.durationSeconds', { value: '0.0' }, locale);
   const seconds = Math.max(0, ms) / 1000;
-  if (seconds < 10) return `${seconds.toFixed(1)}s`;
-  return `${Math.round(seconds)}s`;
+  if (seconds < 10) return t('play.durationSeconds', { value: seconds.toFixed(1) }, locale);
+  return t('play.durationSeconds', { value: Math.round(seconds) }, locale);
 }
 
-function formatThinkingBudget(ms: number): string {
+export function formatThinkingBudget(ms: number, locale?: Locale): string {
   const seconds = Math.max(0, ms) / 1000;
-  return Number.isInteger(seconds) ? `${seconds}s` : `${seconds.toFixed(1)}s`;
+  const value = Number.isInteger(seconds) ? seconds : seconds.toFixed(1);
+  return t('play.durationSeconds', { value }, locale);
 }
 
 export function replayClockDisplayAt(events: GameEvent[], state: GameState): number | null {
