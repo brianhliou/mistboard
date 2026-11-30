@@ -167,6 +167,7 @@ export const rapfiVsKatagomoArticle: Article = {
   slug: 'rapfi-vs-katagomo',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'gomoku',
   title: 'Rapfi wins the Gomoku title against KataGomo',
   cardTitle: 'Rapfi wins the Gomoku title',
   summary: `Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over ${E.games} games at ${SECONDS} seconds a move and is the first Gomoku champion.`,
@@ -179,7 +180,7 @@ export const rapfiVsKatagomoArticle: Article = {
   ],
   thumbnail: { kind: 'svg', svg: featuredThumbnail },
   audience: 'People who play Gomoku against the bots on Mistboard, and engine authors.',
-  readNext: ['gomoku', 'ab-jchess-vs-jqe', 'katago-jungle'],
+  readNext: ['ab-jchess-vs-jqe', 'katago-jungle', 'xiangqi-nnue-training'],
   tldr: [
     `Rapfi is Mistboard's first Gomoku champion. Given ${SECONDS} seconds a move each, it beat KataGomo over ${E.games} games: ${E.wins} wins, ${E.draws} draws and ${E.losses} losses, a score of ${pct(E.score)} (about ${signed(E.elo)} Elo).`,
     `Rapfi Level 8, the bot you play, searches ${commas(L8.nodes)} positions a move. In the title match Rapfi searched about ${LEVEL8_SHARE} times that.`,

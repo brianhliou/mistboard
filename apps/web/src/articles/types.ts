@@ -699,12 +699,18 @@ export type Article = ArticleBase &
         // rules, history, players, results). Drives the /blog?topic= chips
         // (ARTICLE_TOPICS in articles.ts), so a reader can keep one kind.
         topic?: 'engineering';
-        // The game a player post is about, when it is standard xiangqi (not a
-        // xiangqi variant such as jieqi, banqi, fog or duck). Read next keeps a
-        // xiangqi deep dive (`homeRow: 'deep-dives'`) among posts marked here,
-        // so an unmarked post never fills one's footer. Every deep dive must
-        // name its game (articles.test.ts); widen the union when a deep dive on
-        // another game needs the same footer.
-        game?: 'xiangqi';
+        // The game a post is about, when it belongs to one variant (not a
+        // cross-game or site-wide post). Read next ranks same-game posts ahead
+        // of other games within the same topic; a xiangqi deep dive
+        // (`homeRow: 'deep-dives'`) stays stricter and shows only xiangqi
+        // player posts. Every deep dive must name its game (articles.test.ts).
+        game?:
+          | 'xiangqi'
+          | 'jieqi'
+          | 'banqi'
+          | 'jungle'
+          | 'duck-xiangqi'
+          | 'gomoku'
+          | 'fog';
       }
   );

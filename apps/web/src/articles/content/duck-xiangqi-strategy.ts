@@ -11,6 +11,7 @@ export const duckXiangqiStrategyArticle: Article = {
   slug: 'duck-xiangqi-strategy',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'duck-xiangqi',
   boardFamily: 'xiangqi',
   title: 'Duck Xiangqi Strategy for Your First Game',
   cardTitle: 'Duck Xiangqi Strategy',

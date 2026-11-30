@@ -52,6 +52,7 @@ import {
   seekRequestBody,
 } from './correspondence-model.js';
 import { correspondenceEnabled } from './feature-flags.js';
+import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
@@ -95,11 +96,14 @@ import {
 } from './setup-panel-parts.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { navPhoneMediaQuery } from './site-shell.js';
+import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import { renderVariantMarker } from './variant-markers.js';
 import { variantSupportsPve } from './variant-public-surfaces.js';
 import {
   defaultTimePresetForSpec,
+  setJungleEngineOptions,
+  setJungleFlipEngineOptions,
   type WebTenantEngineOption,
   webVariantOfferedInMenu,
   webVariantTenantForSpecId,
@@ -1662,18 +1666,46 @@ function formatWaitAge(waitingMs: number): string {
   return `${Math.floor(seconds / 60)}m`;
 }
 
-// Deep link: `/?play=lobby` (also `friend` / `computer`) auto-opens the
-// matching play-setup modal on landing load, so article CTAs can drop a
-// visitor straight into "Find opponent". Consumed params are cleared from the
-// URL so a refresh doesn't reopen the modal or trigger the dev live shortcut.
-export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
+let inPlaceEnginesPromise: Promise<PlayableEngine[] | null> | null = null;
+
+function hydratePlayableEnginesInPlace(): void {
+  if (inPlaceEnginesPromise) return;
+  inPlaceEnginesPromise = (async () => {
+    try {
+      const resp = await fetch('/api/engines/playable');
+      if (!resp.ok) return null;
+      const data = (await resp.json()) as {
+        engines?: PlayableEngine[];
+        ffqBanqiEngines?: PlayableEngine[];
+        threeKingdomsBanqiEngines?: PlayableEngine[];
+        jungleEngines?: PlayableEngine[];
+        jungleFlipEngines?: PlayableEngine[];
+      };
+      setThreeKingdomsBanqiEngineOptions(data.threeKingdomsBanqiEngines ?? []);
+      setFFQBanqiEngineOptions(data.ffqBanqiEngines ?? []);
+      setJungleFlipEngineOptions(data.jungleFlipEngines ?? []);
+      setJungleEngineOptions(data.jungleEngines ?? []);
+      return data.engines && data.engines.length > 0 ? data.engines : null;
+    } catch {
+      return null;
+    }
+  })();
+}
+
+// Parse a `?play=...` search string (e.g. from a deep link or an article CTA)
+// and open the matching Play a game setup dialog. Returns true when a dialog
+// was opened.
+export function openPlayDeepLinkFromSearch(
+  search: string,
+  engines: PlayableEngine[] = [],
+): boolean {
   const locale = currentLocale();
-  const params = new URLSearchParams(window.location.search);
+  const params = new URLSearchParams(search);
   // A variant-only link opens friend setup on the named game as well.
   const play =
     params.get('play') ??
     (landingPlayDeepLinkAccepts(params.get('variant') ?? '') ? 'friend' : null);
-  if (!play) return;
+  if (!play) return false;
 
   const availableEngines = engines.length > 0 ? engines : fallbackPlayableEngines();
   const defaultEngineId = availableEngines[0]?.id;
@@ -1701,7 +1733,7 @@ export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
           : {}),
         ...(params.get('with') === 'host' ? { initialPlayWith: 'host' as const } : {}),
       });
-      break;
+      return true;
     }
     case 'friend': {
       const correspondenceDays = deepLinkCorrespondenceDays(params);
@@ -1723,7 +1755,7 @@ export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
           ? { initialTimeMode: 'correspondence', initialCorrespondenceDays: correspondenceDays }
           : {}),
       });
-      break;
+      return true;
     }
     case 'engine':
     case 'computer': {
@@ -1748,12 +1780,29 @@ export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
         mode: 'pve',
         modeSwitcher: true,
       });
-      break;
+      return true;
     }
     default:
-      return;
+      return false;
   }
+}
 
+// Open the Play a game setup dialog in place from a non-landing route (such as
+// an article CTA) without navigating away first. Hydrates runtime-gated engine
+// rosters in the background so the dialog opens immediately.
+export function openPlayDeepLinkInPlace(search: string): boolean {
+  hydratePlayableEnginesInPlace();
+  return openPlayDeepLinkFromSearch(search);
+}
+
+// Deep link: `/?play=lobby` (also `friend` / `computer`) auto-opens the
+// matching play-setup modal on landing load, so article CTAs can drop a
+// visitor straight into "Find opponent". Consumed params are cleared from the
+// URL so a refresh doesn't reopen the modal or trigger the dev live shortcut.
+export function maybeOpenPlayDeepLink(engines: PlayableEngine[]): void {
+  if (!openPlayDeepLinkFromSearch(window.location.search, engines)) return;
+
+  const params = new URLSearchParams(window.location.search);
   params.delete('play');
   params.delete('gameSpecId');
   params.delete('variant');

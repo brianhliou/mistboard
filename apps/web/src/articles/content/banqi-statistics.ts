@@ -30,6 +30,7 @@ export const banqiStatisticsArticle: Article = {
   slug: 'banqi-statistics',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'banqi',
   gameSpecId: 'banqi',
   boardFamily: 'xiangqi',
   playableOnMistboard: true,

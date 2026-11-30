@@ -1516,7 +1516,20 @@ function relatedArticles(article: BlogArticle): BlogArticle[] {
   }
   const sameTopic = ring.filter((candidate) => candidate.topic === article.topic);
   const otherTopic = ring.filter((candidate) => candidate.topic !== article.topic);
-  return [...chosen, ...sameTopic, ...otherTopic].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
+  if (!article.game) {
+    return [...chosen, ...sameTopic, ...otherTopic].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
+  }
+  const sameGameTopic = sameTopic.filter((candidate) => candidate.game === article.game);
+  const restSameTopic = sameTopic.filter((candidate) => candidate.game !== article.game);
+  const sameGameOtherTopic = otherTopic.filter((candidate) => candidate.game === article.game);
+  const restOtherTopic = otherTopic.filter((candidate) => candidate.game !== article.game);
+  return [
+    ...chosen,
+    ...sameGameTopic,
+    ...restSameTopic,
+    ...sameGameOtherTopic,
+    ...restOtherTopic,
+  ].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
 }
 
 function isXiangqiPlayerPost(article: BlogArticle): boolean {
@@ -1748,6 +1761,55 @@ export function mountArticleLightbox(root: HTMLElement): () => void {
     close();
     dialog.remove();
   };
+}
+
+const ARTICLE_PLAY_LINK_ROOT = /^(\/zh-han[st])?\/?$/;
+const ARTICLE_PLAY_MODES = new Set(['computer', 'engine', 'friend', 'lobby']);
+
+/**
+ * Intercepts unmodified primary clicks on `/?play=...` links inside an article
+ * and opens the shared Play a game setup dialog in place, keeping the link's
+ * real `href` intact for crawlers, prerendered HTML, and open-in-new-tab.
+ */
+export function mountArticlePlayLinks(root: HTMLElement): () => void {
+  const onClick = (event: MouseEvent): void => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = event.target;
+    const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
+    if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+    let url: URL;
+    try {
+      url = new URL(anchor.href, window.location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== window.location.origin) return;
+    if (!ARTICLE_PLAY_LINK_ROOT.test(url.pathname)) return;
+    const play = url.searchParams.get('play');
+    if (!play || !ARTICLE_PLAY_MODES.has(play)) return;
+    event.preventDefault();
+    void Promise.all([import('./landing-play.js'), import('./landing-play.css')]).then(
+      ([mod]) => {
+        if (!mod.openPlayDeepLinkInPlace(url.search)) {
+          window.location.assign(url.href);
+        }
+      },
+      () => {
+        window.location.assign(url.href);
+      },
+    );
+  };
+  root.addEventListener('click', onClick);
+  return () => root.removeEventListener('click', onClick);
 }
 
 export function mountArticleEnhancements(root: HTMLElement): () => void {
