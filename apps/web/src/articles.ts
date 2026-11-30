@@ -20,7 +20,12 @@ import { track } from './analytics.js';
 import { articleListable } from './articles/blog-listing.js';
 import { LANGUAGE_ENDONYMS, languagePartnersOf } from './articles/language-pairs.js';
 import { articleIsLive } from './articles/publish-time.js';
-import { articleMadeWithNote, hasSiteByline, SITE_AUTHOR } from './articles/site-author.js';
+import {
+  articleMadeWithNote,
+  hasSiteByline,
+  SITE_AUTHOR,
+  VI_DRAFTED_TRANSLATED,
+} from './articles/site-author.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
@@ -1191,11 +1196,16 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
     if (madeWith) {
       const note = document.createElement('span');
       note.className = 'article-meta-drafted';
-      note.textContent = t(
-        madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
-        {},
-        locale,
-      );
+      // A Vietnamese page has no interface locale, so its note is written here.
+      note.textContent =
+        base.sourceLang === 'vi'
+          ? VI_DRAFTED_TRANSLATED
+          : t(
+              madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
+              {},
+              locale,
+            );
+      if (base.sourceLang === 'vi') note.lang = 'vi';
       byline.append(' · ', note);
     }
     metaRow.append(byline);
