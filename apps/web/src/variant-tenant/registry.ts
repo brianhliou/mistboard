@@ -169,6 +169,9 @@ export type WebVariantTenant = {
         // Compact only: the side to show the game from (the game embed's
         // ?pov=). Absent, the showcase picks a side itself.
         pov?: 'white' | 'truth' | 'black';
+        // Compact only: turn the board over from the way `pov` orients it,
+        // keeping the view `pov` chose (the embed card's flip).
+        flipped?: boolean;
         onGameEnd?: () => void;
         // Player names for the compact seats (first = red/first-mover, second =
         // black), keyed by room id — the tenant postgames carry no names.
