@@ -41,6 +41,7 @@ export * from './puzzles-xiangqi-attribution.js';
 export * from './puzzles-xiangqi-difficulty.js';
 export * from './puzzles-xiangqi-endpoint.js';
 export * from './puzzles-xiangqi-mate.js';
+export * from './puzzles-xiangqi-mate-defences.js';
 export * from './puzzles-xiangqi-mining.js';
 export * from './puzzles-xiangqi-motifs.js';
 export * from './puzzles-xiangqi-position-only.js';

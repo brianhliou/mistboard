@@ -314,6 +314,56 @@ describe('/challenge page copy', () => {
     expect(notice.querySelector('a[href="/games"]')).toBeNull();
   });
 
+  // #1241: a taken offer whose game already finished or aborted says so and
+  // links to Review (finished) or open games (aborted), never "has started".
+  it('a 410 taken offer whose game finished links to Review instead of Watch', () => {
+    const stranger = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'dchx_9',
+      accepterName: 'Bo',
+      gameStatus: 'finished',
+      gameSpecId: 'dark-chess',
+    });
+    expect(stranger.querySelector('h1')?.textContent).toBe('Taken by Bo');
+    expect(stranger.textContent).toContain('The game has finished. You can review it.');
+    expect(stranger.textContent).not.toContain('has started');
+    expect(stranger.querySelector('a[href="/game/dchx_9"]')?.textContent).toBe('Review game');
+    expect(stranger.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
+
+    const player = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_42',
+      youPlay: true,
+      gameStatus: 'finished',
+      gameSpecId: 'xiangqi',
+    });
+    expect(player.querySelector('h1')?.textContent).toBe('This game has finished');
+    expect(player.querySelector('a[href="/xiangqi/game/xq_42"]')?.textContent).toBe('Review game');
+    expect(player.querySelector('a[href="/games"]')).toBeNull();
+  });
+
+  it('a 410 taken offer whose game was aborted links only to open games', () => {
+    const stranger = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_43',
+      accepterName: 'Bo',
+      gameStatus: 'aborted',
+    });
+    expect(stranger.querySelector('h1')?.textContent).toBe('Taken by Bo');
+    expect(stranger.textContent).toContain('aborted');
+    expect(stranger.querySelector('a[href*="/room/"]')).toBeNull();
+    expect(stranger.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
+
+    const player = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_43',
+      youPlay: true,
+      gameStatus: 'aborted',
+    });
+    expect(player.querySelector('h1')?.textContent).toBe('This game was aborted');
+    expect(player.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
+  });
+
   it('a 410 withdrawn, declined or expired offer says so and links to open games', () => {
     for (const [reason, title] of [
       ['withdrawn', 'Withdrawn'],

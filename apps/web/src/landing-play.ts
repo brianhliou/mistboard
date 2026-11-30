@@ -53,7 +53,7 @@ import {
 } from './correspondence-model.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
-import { variantNameKeyForSpecId } from './game-display.js';
+import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
@@ -689,9 +689,10 @@ function engineSeedRow(seed: LandingEngineSeed, locale: Locale): HTMLElement {
   row.dataset.gameSpec = seed.gameSpecId;
   const timeControl = TIME_CONTROLS.find((spec) => spec.id === seed.timeControlId);
   if (timeControl) row.dataset.timeClass = timeControl.timeClass;
+  const botDisplayName = localizedBotName(seed.botName, locale);
   row.setAttribute(
     'aria-label',
-    `${t('play.playEngine', {}, locale)}: ${seed.variantLabel}, ${seed.botName}`,
+    `${t('play.playEngine', {}, locale)}: ${seed.variantLabel}, ${botDisplayName}`,
   );
 
   const thumb = document.createElement('span');
@@ -707,7 +708,7 @@ function engineSeedRow(seed: LandingEngineSeed, locale: Locale): HTMLElement {
 
   const player = lobbyPlayerCell({
     kind: 'bot',
-    name: seed.botName,
+    name: botDisplayName,
     variantLabel: seed.variantLabel,
     locale,
   });
@@ -1595,7 +1596,7 @@ function lobbyRequestRow(request: OpenLobbyRequest, locale: Locale = currentLoca
   // doesn't orphan "· Casual" onto its own wrapped line.
   primary.textContent = `${formatTimeControl(request.timeControl)} ${formatLabel}`;
   const secondary = document.createElement('small');
-  secondary.textContent = `${ratedLabel} · ${t('play.waitingAge', { age: formatWaitAge(request.waitingMs) }, locale)}`;
+  secondary.textContent = `${ratedLabel} · ${t('play.waitingAge', { age: formatWaitAge(request.waitingMs, locale) }, locale)}`;
   details.append(primary, secondary);
 
   const join = document.createElement('button');
@@ -1660,10 +1661,10 @@ export function compactTimeControl(timeControl: OpenLobbyRequest['timeControl'])
   return formatTimeControl(timeControl).replace(/\s+/g, '');
 }
 
-function formatWaitAge(waitingMs: number): string {
+export function formatWaitAge(waitingMs: number, locale?: Locale): string {
   const seconds = Math.max(0, Math.floor(waitingMs / 1000));
-  if (seconds < 60) return `${seconds}s`;
-  return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 60) return t('play.durationSeconds', { value: seconds }, locale);
+  return t('play.durationMinutes', { count: Math.floor(seconds / 60) }, locale);
 }
 
 let inPlaceEnginesPromise: Promise<PlayableEngine[] | null> | null = null;
@@ -3101,11 +3102,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       webVariantTenantForSpecId(selectedGameSpecId)?.landing?.engineOptions ??
       (choice.engines && choice.engines.length > 0 ? choice.engines : fallbackPlayableEngines());
     const engineId = engineByGameSpec.get(selectedGameSpecId) ?? selectedEngineId;
-    return (
-      availableEngines.find((engine) => engine.id === engineId)?.name ??
-      availableEngines[0]?.name ??
-      'Misty'
-    );
+    const picked = availableEngines.find((engine) => engine.id === engineId) ?? availableEngines[0];
+    if (!picked) return 'Misty';
+    return picked.levelLabelKey
+      ? `${picked.familyName} ${t(picked.levelLabelKey, {}, locale)}`
+      : localizedBotName(picked.name, locale);
   };
   const colorSummary = () => {
     const color = choice.mode === 'lobby' ? hostColor : preferredColor;
@@ -3793,7 +3794,7 @@ function buildEngineSetupSection(
         name.className = 'landing-engine-single';
         // The family name, as the bot is known ("Misty", not "Misty 1.6");
         // the version lives on the bot's profile.
-        name.textContent = only.familyName ?? only.name;
+        name.textContent = localizedBotName(only.familyName ?? only.name, locale);
         body.append(name);
       }
       return;
@@ -3807,7 +3808,7 @@ function buildEngineSetupSection(
       option.value = engine.id;
       option.textContent = engine.levelLabelKey
         ? `${engine.familyName} ${t(engine.levelLabelKey, {}, locale)}`
-        : engine.name;
+        : localizedBotName(engine.name, locale);
       select.append(option);
     }
     select.value = selected;

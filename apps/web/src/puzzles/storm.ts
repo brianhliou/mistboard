@@ -1,5 +1,6 @@
 import { track } from '../analytics.js';
 import { t } from '../i18n/catalog.js';
+import type { Locale } from '../i18n/locale.js';
 import type { PuzzleSolverHandle, PuzzleSolverOptions } from '../puzzles.js';
 import { type PuzzleDetail, type PuzzleSession, puzzleSolvePrompt } from './adapter.js';
 import { fetchPuzzleDetail, type PuzzleAttempt, PuzzlePlayDisabledError } from './api.js';
@@ -28,6 +29,12 @@ type MountSolver = (puzzle: PuzzleDetail, options: PuzzleSolverOptions) => Puzzl
 type SavedRun = { runId: string; finished: boolean };
 const RUN_KEY = 'mistboard:puzzles:storm-run';
 const SEEN_KEY = 'mistboard:puzzles:storm-seen';
+
+export function stormTimeDeltaText(deltaMs: number, locale?: Locale): string {
+  if (!deltaMs) return '';
+  const value = `${deltaMs > 0 ? '+' : '−'}${Math.abs(deltaMs) / 1000}`;
+  return t('play.durationSeconds', { value }, locale);
+}
 
 // The server owns all scoring and timing. performance.now keeps the displayed
 // countdown independent of the phone's wall clock, including a clock change.
@@ -72,7 +79,7 @@ export async function mountPuzzleStorm(frame: Frame, mountSolver: MountSolver): 
     change = '';
     if (run && next.runId === run.runId && next.version > run.version && next.deadlineAt !== null) {
       const delta = next.deadlineAt - (run.deadlineAt ?? next.startedAt! + 180_000);
-      if (delta) change = `${delta > 0 ? '+' : '−'}${Math.abs(delta) / 1000}s`;
+      if (delta) change = stormTimeDeltaText(delta);
     }
     const completed = run !== null && !run.finished && next.finished;
     run = next;

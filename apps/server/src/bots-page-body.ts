@@ -110,6 +110,12 @@ const JIEQI_FIRST_GAME_LEVEL = 2;
 // The level a first-timer is given (web landing-bot-policy XIANGQI_FIRST_GAME_LEVEL).
 const FIRST_GAME_LEVEL = 2;
 
+function localizeBotDisplayName(name: string, levelLabel: (level: number) => string): string {
+  const match = /^(.*\S)\s+[Ll]evel\s+(\d+)$/.exec(name);
+  if (!match) return name;
+  return `${match[1]} ${levelLabel(Number(match[2]))}`;
+}
+
 export async function botsDirectoryBody(
   pathname: string,
   loadBots: () => Promise<BotDirectoryEntry[]> = loadPublicBots,
@@ -153,8 +159,9 @@ export async function botsDirectoryBody(
   });
   for (const bot of others.filter(playsXiangqi)) {
     const blurb = bot.id === 'pikafish' ? copy.pikafish : bot.bio;
+    const label = localizeBotDisplayName(bot.displayName, copy.level);
     rungs.push(
-      `<li><a href="${botHref(bot.id)}">${escapeHtml(bot.displayName)}</a> · ${escapeHtml(copy.strongest)}. ${escapeHtml(blurb)}</li>`,
+      `<li><a href="${botHref(bot.id)}">${escapeHtml(label)}</a> · ${escapeHtml(copy.strongest)}. ${escapeHtml(blurb)}</li>`,
     );
   }
   const jieqiRungs = jieqiLadder.map(({ bot, level }) => {
@@ -169,7 +176,8 @@ export async function botsDirectoryBody(
     tops.forEach((bot, index) => {
       const note = index === tops.length - 1 ? ` · ${escapeHtml(copy.strongest)}` : '';
       // Pikafish is Level 8 here, named like the rungs below it.
-      const label = bot.id === 'pikafish' ? copy.level(8) : bot.displayName;
+      const label =
+        bot.id === 'pikafish' ? copy.level(8) : localizeBotDisplayName(bot.displayName, copy.level);
       jieqiRungs.push(`<li><a href="${botHref(bot.id)}">${escapeHtml(label)}</a>${note}</li>`);
     });
   }
@@ -177,7 +185,8 @@ export async function botsDirectoryBody(
     .filter((bot) => !playsXiangqi(bot) && !playsGame(bot, 'jieqi'))
     .map((bot) => {
       const blurb = bot.id === 'misty' ? copy.misty : bot.id === 'katago' ? copy.katago : bot.bio;
-      return `<li><a href="${botHref(bot.id)}">${escapeHtml(bot.displayName)}</a>. ${escapeHtml(blurb)}</li>`;
+      const label = localizeBotDisplayName(bot.displayName, copy.level);
+      return `<li><a href="${botHref(bot.id)}">${escapeHtml(label)}</a>. ${escapeHtml(blurb)}</li>`;
     });
 
   const parts = [

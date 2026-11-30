@@ -79,17 +79,23 @@ export type CurrentGamesResponse = {
 // Misty takes the game's name on game pages ("Misty Three Kingdoms Banqi
 // Level 2"), which cut her level on these cards; here she is "Misty Level 2"
 // (decided 2026-11-14), since the board already shows which game it is.
+// Matches either the English " Level N" or a localized bots.levelName suffix
+// (" 第 N 级", " 第 N 級") so card shortening works whether the caller ran
+// localizedBotName before or after cardSeatName.
+const CARD_LEVEL_SUFFIX = /^ (?:[Ll]evel \d+|第 \d+ [级級])$/;
+const FSF_LEVEL_PREFIX = /^Fairy-Stockfish(?= (?:[Ll]evel \d+|第 \d+ [级級])$)/;
+
 export function cardSeatName(name: string, variantLabel?: string): string {
-  return cardMistyName(name, variantLabel).replace(/^Fairy-Stockfish(?= Level \d+$)/, 'FSF');
+  return cardMistyName(name, variantLabel).replace(FSF_LEVEL_PREFIX, 'FSF');
 }
 
-/** Misty without the game's name ("Misty Level 2"), for a card that already
- *  names the game. Any other name comes back unchanged. */
+/** Misty without the game's name ("Misty Level 2" / "Misty 第 2 级"), for a
+ *  card that already names the game. Any other name comes back unchanged. */
 export function cardMistyName(name: string, variantLabel?: string): string {
   const misty = variantLabel ? `Misty ${variantLabel}` : null;
   if (misty && name.startsWith(misty)) {
     const rest = name.slice(misty.length);
-    if (rest === '' || /^ Level \d+$/.test(rest)) return `Misty${rest}`;
+    if (rest === '' || CARD_LEVEL_SUFFIX.test(rest)) return `Misty${rest}`;
   }
   return name;
 }

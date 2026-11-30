@@ -171,10 +171,12 @@ describe('site author byline and drafted note', () => {
     expect(page.querySelector('.article-meta-drafted')).toBeNull();
   });
 
-  it('gives a Vietnamese page the byline but no drafted note', () => {
+  it('gives a Vietnamese page the byline and a Vietnamese drafted note', () => {
     const page = buildArticlePage('vi-piece');
     expect(page.querySelector('.article-meta-author-name')?.textContent).toBe('Brian H. Liou');
-    expect(page.querySelector('.article-meta-drafted')).toBeNull();
+    const note = page.querySelector('.article-meta-drafted');
+    expect(note?.textContent).toBe('Soạn cùng Claude · Dịch máy từ tiếng Anh');
+    expect(note?.getAttribute('lang')).toBe('vi');
   });
 
   it('keeps the guest byline and gives a guest piece no drafted note', () => {

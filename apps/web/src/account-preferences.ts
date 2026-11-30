@@ -9,6 +9,7 @@ export type AccountPreferences = {
   premoves: boolean;
   confirmGameActions: boolean;
   confirmCorrespondenceMoves: boolean;
+  confirmPuzzleHelp: boolean;
   inboxBell: boolean;
   inboxEmail: boolean;
   correspondenceBell: boolean;
@@ -28,6 +29,7 @@ export const defaultAccountPreferences: AccountPreferences = {
   premoves: true,
   confirmGameActions: true,
   confirmCorrespondenceMoves: true,
+  confirmPuzzleHelp: true,
   inboxBell: true,
   inboxEmail: true,
   correspondenceBell: true,
@@ -93,6 +95,10 @@ export function normalizeAccountPreferences(value: unknown): AccountPreferences 
     confirmCorrespondenceMoves: booleanOrDefault(
       parsed.confirmCorrespondenceMoves,
       defaultAccountPreferences.confirmCorrespondenceMoves,
+    ),
+    confirmPuzzleHelp: booleanOrDefault(
+      parsed.confirmPuzzleHelp,
+      defaultAccountPreferences.confirmPuzzleHelp,
     ),
     confirmGameActions: booleanOrDefault(
       parsed.confirmGameActions,

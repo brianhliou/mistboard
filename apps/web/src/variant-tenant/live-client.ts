@@ -30,7 +30,7 @@ import {
 } from '../analytics.js';
 import { holdBoardSettle } from '../board-anim.js';
 import { correspondencePreview, renderCorrespondenceRoom } from '../correspondence-room.js';
-import { brandedEngineName, seatNameForGame } from '../game-display.js';
+import { seatNameForGame } from '../game-display.js';
 import { isFlipShortcut, setReplayAnalysisHref, setReplayFlipHandler } from '../game-table.js';
 import { t } from '../i18n/catalog.js';
 import {
@@ -1231,16 +1231,13 @@ export function brandSeatDisplayNames<C extends string>(
   const branded: Partial<Record<C, string>> = {};
   for (const [color, name] of Object.entries(names) as [C, string | undefined][]) {
     if (name === undefined) continue;
-    branded[color] =
-      gameSpecId === undefined
-        ? (brandedEngineName(name) ?? name)
-        : seatNameForGame(name, gameSpecId, {
-            botId: profiles[color]?.botId ?? null,
-            // A seat with no member handle is a bot or a guest. Three Kingdoms
-            // engines have no bot profile, so their seats carry neither id;
-            // the Misty name pattern (engine seats only) still names them.
-            isEngine: !profiles[color]?.handle,
-          });
+    branded[color] = seatNameForGame(name, gameSpecId, {
+      botId: profiles[color]?.botId ?? null,
+      // A seat with no member handle is a bot or a guest. Three Kingdoms
+      // engines have no bot profile, so their seats carry neither id;
+      // the Misty name pattern (engine seats only) still names them.
+      isEngine: !profiles[color]?.handle,
+    });
   }
   return branded;
 }

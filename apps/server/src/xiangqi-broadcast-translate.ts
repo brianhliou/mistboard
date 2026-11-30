@@ -106,6 +106,7 @@ const FEDERATION_REGIONS: Array<[string, FederationRegion]> = [
   ['日本', 'JP'],
   ['泰国', 'TH'],
   ['文莱', 'BN'],
+  ['汶莱', 'BN'],
   ['澳大利亚', 'AU'],
   ['澳洲', 'AU'],
 ];
@@ -379,6 +380,31 @@ const PLACE_GLOSSARY: Array<[string, string]> = [
   ['芬兰', 'Finland'],
   ['瑞典', 'Sweden'],
   ['俄罗斯', 'Russia'],
+  ['罗马尼亚', 'Romania'],
+  ['奥地利', 'Austria'],
+  ['洪都拉斯', 'Honduras'],
+  // Sub-national federations at the world championships, which DPXQ writes
+  // as a prefix to the player ("加西 何成坚"). Unlisted, a two-character
+  // prefix read as a pairs partner ("Jia Xi / He Chengjian"). 汶莱 is the
+  // Malaysian and Singaporean spelling of 文莱.
+  ['汶莱', 'Brunei'],
+  ['美东', 'US East'],
+  ['美西', 'US West'],
+  ['加西', 'Western Canada'],
+  ['加东', 'Eastern Canada'],
+  ['高雄', 'Kaohsiung'],
+  // Malaysian states, entered as teams at the national and Asian events.
+  ['雪兰莪', 'Selangor'],
+  ['森美兰', 'Negeri Sembilan'],
+  ['吉打', 'Kedah'],
+  ['布城', 'Putrajaya'],
+  ['柔佛', 'Johor'],
+  ['槟城', 'Penang'],
+  ['霹雳', 'Perak'],
+  ['彭亨', 'Pahang'],
+  ['马六甲', 'Malacca'],
+  ['沙巴', 'Sabah'],
+  ['砂拉越', 'Sarawak'],
   ['大学', 'University'],
   ['济南', 'Jinan'],
   ['杭州', 'Hangzhou'],

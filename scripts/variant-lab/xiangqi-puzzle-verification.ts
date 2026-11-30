@@ -6,6 +6,12 @@ import {
   type XiangqiMateGoalEvidence,
 } from '../../packages/game/src/puzzles-xiangqi-mate.ts';
 import {
+  proveXiangqiMateAgainstEveryDefence,
+  type XiangqiDefenceMateEvidence,
+  type XiangqiDefenceProofRunBudget,
+  type XiangqiMateOracle,
+} from '../../packages/game/src/puzzles-xiangqi-mate-defences.ts';
+import {
   XIANGQI_SOLVER_GATE_DEFAULTS,
   type XiangqiSolverUniquenessOptions,
   xiangqiSolverLineWinRate,
@@ -26,12 +32,14 @@ export {
   judgeXiangqiSearchEvidence,
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 import {
   judgeXiangqiSearchEvidence,
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 const unknown = new Set([
@@ -246,4 +254,211 @@ export async function verifyXiangqiSolverTurn(
       ? { solutionPly, verdict: 'unresolved' as const, reason: 'search-time-cap' }
       : judgeXiangqiSearchEvidence(solutionPly, answer, searches),
   };
+}
+
+// ── v4 (#1254): engine uniqueness at every ply, board proof of the move ─────
+
+export type XiangqiSolverTurnV4 = {
+  searches: XiangqiSolverPlyAnalysis[];
+  budgets: number[];
+  escalationReasons: string[];
+  /** The deepest search's best move: the line's solver move. */
+  answer: XiangqiMove | null;
+  /** The mate the deepest search scores for it, when every search agrees the
+   * same move mates; null for a winning-advantage turn. */
+  mateIn: number | null;
+  judgment: XiangqiPuzzleSolverJudgment;
+};
+
+/**
+ * One solver turn under `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`: the v3
+ * search ladder and the lichess rule (`judgeXiangqiSearchEvidence`), with no
+ * kernel shortcut. A turn the engine scores as mate always takes the 100M
+ * search, so a runner-up that also mates is read at the deepest budget. The
+ * caller proves the returned move on the board.
+ */
+export async function verifyXiangqiSolverTurnV4(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'> &
+    Partial<Pick<PikafishEngine, 'lastSearch' | 'hashMb'>>,
+  state: XiangqiGameState,
+  solutionPly: number,
+  gate: XiangqiSolverUniquenessOptions = XIANGQI_SOLVER_GATE_DEFAULTS,
+): Promise<XiangqiSolverTurnV4> {
+  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  if (engine.hashMb !== undefined && engine.hashMb !== profile.hashMb)
+    throw new Error(`Puzzle verification requires engine hash ${profile.hashMb} MB`);
+  const searches: XiangqiSolverPlyAnalysis[] = [];
+  const budgets: number[] = [];
+  let timeCapped = false;
+  const search = async (nodes: number, movetimeMs: number) => {
+    const result = await analyzeXiangqiSolverPly(
+      engine,
+      state,
+      { nodes, movetimeMs },
+      gate,
+      profile.minimumMultiPv,
+    );
+    if (!verifyXiangqiSearchPvs(state, result)) throw new Error('illegal-engine-pv');
+    if (engine.lastSearch) {
+      const actualNodes = Math.max(
+        0,
+        ...engine.lastSearch.rawInfo.map((line) => Number(/\bnodes (\d+)/.exec(line)?.[1] ?? 0)),
+      );
+      if (actualNodes < nodes && engine.lastSearch.elapsedMs >= movetimeMs - 1000)
+        timeCapped = true;
+    }
+    searches.push(result);
+    budgets.push(nodes);
+  };
+  const done = (
+    answer: XiangqiMove | null,
+    mateIn: number | null,
+    escalationReasons: string[],
+    judgment: XiangqiPuzzleSolverJudgment,
+  ): XiangqiSolverTurnV4 => ({ searches, budgets, escalationReasons, answer, mateIn, judgment });
+  for (const [i, nodes] of profile.baselineNodes.entries())
+    await search(nodes, profile.baselineTimeMs[i]!);
+  const baselineToken = searches[1]?.lines[0]?.pvUci[0];
+  const baselineAnswer = baselineToken ? pikafishUciToXiangqiSquares(baselineToken) : null;
+  if (!baselineAnswer)
+    return done(null, null, ['missing-best'], {
+      solutionPly,
+      verdict: 'unresolved',
+      reason: 'incomplete-search-evidence',
+    });
+  const escalationReasons = xiangqiSearchEscalationReasons(
+    solutionPly,
+    baselineAnswer,
+    searches,
+    gate,
+  );
+  if (timeCapped) escalationReasons.push('search-time-cap');
+  if (profile.mateKeyEscalation && searches.some((s) => (s.best?.mate ?? 0) > 0))
+    escalationReasons.push('mate-score');
+  if (escalationReasons.length) await search(profile.escalationNodes, profile.escalationTimeMs);
+  const deep = searches.at(-1)!;
+  const token = deep.lines[0]?.pvUci[0];
+  const answer = token ? pikafishUciToXiangqiSquares(token) : null;
+  if (!answer)
+    return done(null, null, escalationReasons, {
+      solutionPly,
+      verdict: 'unresolved',
+      reason: 'incomplete-search-evidence',
+    });
+  const move = { from: answer.from, to: answer.to };
+  if (timeCapped)
+    return done(move, null, escalationReasons, {
+      solutionPly,
+      verdict: 'unresolved',
+      reason: 'search-time-cap',
+    });
+  const judgment = judgeXiangqiSearchEvidence(solutionPly, move, searches);
+  const deepMate = deep.best?.mate ?? null;
+  const sawMate = searches.some((s) => (s.best?.mate ?? 0) > 0);
+  if (deepMate === null || deepMate <= 0)
+    return done(
+      move,
+      null,
+      escalationReasons,
+      sawMate && judgment.verdict === 'pass'
+        ? { solutionPly, verdict: 'unresolved', reason: 'mate-goal-bound-unstable' }
+        : judgment,
+    );
+  // Every search must see a mate with the same move; the length is the
+  // deepest search's, since a deeper search may find a faster mate.
+  const stable = searches.every(
+    (s) => !unknown.has(s.reason) && (s.best?.mate ?? 0) > 0 && s.lines[0]?.pvUci[0] === token,
+  );
+  return done(
+    move,
+    deepMate,
+    escalationReasons,
+    !stable && judgment.verdict === 'pass'
+      ? { solutionPly, verdict: 'unresolved', reason: 'mate-goal-bound-unstable' }
+      : judgment,
+  );
+}
+
+export type XiangqiLineMateProof = {
+  move: XiangqiMove;
+  mateIn: number;
+  method: 'kernel' | 'defences';
+  verdict: 'pass' | 'fail' | 'unresolved';
+  reason: string;
+  kernel?: XiangqiMateGoalEvidence;
+  defences?: XiangqiDefenceMateEvidence;
+};
+
+/**
+ * Prove that `move` forces mate within `mateIn` against every defence. Up to
+ * mate in 3 the exhaustive kernel decides (and also rejects a second move that
+ * mates within N, which the engine may have missed); past it, or when the
+ * kernel runs out, every defence is played against the engine witness.
+ */
+export async function proveXiangqiLineMateMove(
+  state: XiangqiGameState,
+  move: XiangqiMove,
+  mateIn: number,
+  oracle: XiangqiMateOracle,
+  run?: XiangqiDefenceProofRunBudget,
+): Promise<XiangqiLineMateProof> {
+  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  let kernel: XiangqiMateGoalEvidence | undefined;
+  if (mateIn <= profile.kernelProof.maxMateIn) {
+    kernel = proveXiangqiMateGoalWithRetry(state, mateIn).proof;
+    const base = { move, mateIn, method: 'kernel' as const, kernel };
+    if (kernel.verdict === 'no-mate')
+      return { ...base, verdict: 'fail', reason: 'kernel-no-mate-within-goal' };
+    // The lichess exception: a ply that mates at once may have company.
+    if (
+      kernel.verdict === 'ambiguous' &&
+      mateIn === 1 &&
+      kernel.winningMoves.some((m) => coordinate(m) === coordinate(move))
+    )
+      return { ...base, verdict: 'pass', reason: 'mate-in-one-alternatives-allowed' };
+    if (kernel.verdict === 'ambiguous')
+      return { ...base, verdict: 'fail', reason: 'mate-not-unique' };
+    if (kernel.verdict === 'unique')
+      return coordinate(kernel.winningMoves[0]!) === coordinate(move)
+        ? { ...base, verdict: 'pass', reason: kernel.reason }
+        : { ...base, verdict: 'fail', reason: 'kernel-engine-key-mismatch' };
+  }
+  const defences = await proveXiangqiMateAgainstEveryDefence(state, move, mateIn, oracle, {}, run);
+  return {
+    move,
+    mateIn,
+    method: 'defences',
+    verdict: defences.verdict === 'proved' ? 'pass' : 'unresolved',
+    // One prefix, so a reject reads `defence-time-cap` and `defence-escapes`.
+    reason:
+      defences.verdict === 'proved' || defences.reason.startsWith('defence-')
+        ? defences.reason
+        : `defence-${defences.reason}`,
+    ...(kernel ? { kernel } : {}),
+    defences,
+  };
+}
+
+/** The engine witness for the defence proof: one MultiPV-1 search per new
+ * position at the v4 oracle budget, hash cleared first, memoised by FEN. The
+ * memo only saves engine time: the proof re-checks every answer on the board. */
+export function pikafishXiangqiMateOracle(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  fen: (state: XiangqiGameState) => string,
+): XiangqiMateOracle & { calls: () => number } {
+  const { nodes, movetimeMs, multipv } = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.oracle;
+  const memo = new Map<string, { move: XiangqiMove; mate: number | null } | null>();
+  let calls = 0;
+  const oracle = async (state: XiangqiGameState) => {
+    const key = fen(state);
+    if (memo.has(key)) return memo.get(key)!;
+    calls += 1;
+    await engine.newGame();
+    const [line] = await engine.analyzeFen(key, { nodes, movetimeMs }, multipv);
+    const move = line?.pvUci[0] ? pikafishUciToXiangqiSquares(line.pvUci[0]) : null;
+    const answer = move ? { move: { from: move.from, to: move.to }, mate: line!.score.mate } : null;
+    memo.set(key, answer);
+    return answer;
+  };
+  return Object.assign(oracle, { calls: () => calls });
 }

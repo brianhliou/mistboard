@@ -32,6 +32,11 @@ import {
 } from './puzzles-xiangqi-endpoint.js';
 import { XIANGQI_MATE_GOAL_PROFILE } from './puzzles-xiangqi-mate.js';
 import {
+  XIANGQI_DEFENCE_MATE_PROFILE,
+  XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES,
+  XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
+} from './puzzles-xiangqi-mate-defences.js';
+import {
   positionRepetitionKey,
   type XiangqiColor,
   type XiangqiGameState,
@@ -176,6 +181,19 @@ export const XIANGQI_PUZZLE_ADMISSION_PROFILE = {
   rootChoiceVersion: XIANGQI_PUZZLE_ROOT_CHOICE_VERSION,
   minimumRootLegalMoves: XIANGQI_PUZZLE_MINIMUM_ROOT_MOVES,
   ...XIANGQI_SOLVER_GATE_DEFAULTS,
+} as const;
+
+/** Admission for v4-verified lines (#1254): mates to mate in 15, proved
+ * against every defence, unique by the engine at every solver ply. The v1
+ * profile and its assert stay as they are for the corpus already published. */
+export const XIANGQI_PUZZLE_ADMISSION_PROFILE_V2 = {
+  ...XIANGQI_PUZZLE_ADMISSION_PROFILE,
+  admissionVersion: 'admission-v2-long-mates',
+  defenceMateVersion: XIANGQI_DEFENCE_MATE_PROFILE.version,
+  maxMateIn: XIANGQI_DEFENCE_MATE_PROFILE.maxMateIn,
+  maxMateSolutionPlies: XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
+  maxAdvantageSolutionPlies: XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES,
+  mateUniqueness: 'engine-multipv-every-solver-ply-lichess',
 } as const;
 
 export function assertXiangqiPuzzleAdmissionProfile(profile: Record<string, unknown>): void {
@@ -439,6 +457,7 @@ export function tagXiangqiPuzzleThemes(input: {
     else if (mateIn === 2) themes.push('matein2');
     else if (mateIn === 3) themes.push('matein3');
     else if (mateIn === 4) themes.push('matein4');
+    else if (mateIn >= 5) themes.push('matein5');
   } else {
     themes.push('winning');
   }

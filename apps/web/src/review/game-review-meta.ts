@@ -24,7 +24,6 @@ import type { GameSpecId } from '@mistboard/game';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
 import {
-  brandedEngineName,
   type GameOutcome,
   gameOutcome,
   outcomeLabel,
@@ -212,9 +211,7 @@ export function reviewMetaPlayers(
     const fullName =
       player.kind === 'guest' && player.name === 'Guest'
         ? t('watch.guest')
-        : gameSpecId === undefined
-          ? (brandedEngineName(player.name) ?? player.name)
-          : seatNameForGame(player.name, gameSpecId, { botId: player.botId ?? null, isEngine });
+        : seatNameForGame(player.name, gameSpecId, { botId: player.botId ?? null, isEngine });
     // The card's head already names the game, so Misty drops it here ("Misty
     // Level 4"), as on /watch; "Misty Three Kingdoms Banqi Level 4" was cut to
     // an ellipsis. The tooltip keeps the full name.

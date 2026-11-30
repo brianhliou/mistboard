@@ -21,6 +21,9 @@ export const CROSS_LANGUAGE_PAIRS: readonly CrossLanguagePair[] = [
   { en: 'jieqi', vi: 'luat-co-up' },
   { en: 'pikafish', vi: 'choi-co-tuong-voi-may' },
   { en: 'lai-ly-huynh', vi: 'lai-ly-huynh-co-tuong' },
+  { en: 'xiangqi', vi: 'luat-co-tuong' },
+  { en: 'xiangqi-endgames', vi: 'tan-cuoc-co-tuong' },
+  { en: 'meng-fanrui', vi: 'manh-phon-due-co-tuong' },
 ];
 
 /** Each language's own name for itself: the label a reader of that language

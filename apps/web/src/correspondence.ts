@@ -2112,8 +2112,8 @@ function buildHero(): HTMLElement {
 function showcaseMatchup(game: CurrentGame): string {
   const [first, second] = game.players;
   return namesMatchupLabel(
-    displayLiveName(first?.name, t('games.guest')),
-    displayLiveName(second?.name, t('games.guest')),
+    displayLiveName(first?.name, t('games.guest'), { ...first, gameSpecId: game.gameSpecId }),
+    displayLiveName(second?.name, t('games.guest'), { ...second, gameSpecId: game.gameSpecId }),
   );
 }
 

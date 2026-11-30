@@ -455,7 +455,8 @@ describe('landing play panel', () => {
     expect(shell.textContent).toContain('公開請求');
     expect(shell.textContent).toContain('1 個等待中');
     expect(shell.textContent).toContain('休閒');
-    expect(shell.textContent).toContain('已等待 1m');
+    expect(shell.textContent).toContain('已等待 1分鐘');
+    expect(shell.textContent).not.toMatch(/\d+[sm]\b/);
     expect(shell.querySelector('button')?.textContent).toBe('加入');
   });
 

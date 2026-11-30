@@ -830,6 +830,17 @@ definePersistenceTests('game lists', () => {
       unlocked.map((game) => game.roomId),
       ['watch-live-done'],
     );
+    // /games "Just finished" opts in to finished correspondence games (#1241);
+    // running games stay excluded.
+    const withCorrespondence = await listWatchUnlockedGames({
+      now,
+      variants: ['dark-chess'],
+      includeCorrespondence: true,
+    });
+    assert.deepEqual(withCorrespondence.map((game) => game.roomId).sort(), [
+      'watch-corr-done',
+      'watch-live-done',
+    ]);
     assert.equal(await countWatchSealedGames({ now, variants: ['dark-chess'] }), 1);
   });
 

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Puzzle board review · Mistboard</title>
+<link rel="stylesheet" href="style.css">
+<header class="topbar">
+  <div><span class="eyebrow">MISTBOARD · LOCAL REVIEW</span><h1>Puzzle quality review</h1></div>
+  <div class="header-actions"><span id="progress">Loading…</span><button type="button" id="export">Export notes</button></div>
+</header>
+<nav class="view-tabs" aria-label="Review views"><button type="button" id="summary-tab" aria-pressed="true">Decision summary</button><button type="button" id="evidence-tab" aria-pressed="false">Browse evidence</button><span class="quiet">No live puzzles have changed.</span></nav>
+<main id="decision-summary" class="decision-summary">
+  <section class="summary-intro"><span class="eyebrow">RECOMMENDATION · HOLD THE FILTER ROLLOUT</span><h2 id="summary-title">Review in progress</h2><p id="summary-recommendation"></p><p class="quiet">I reviewed the cases. You do not need to approve each puzzle.</p></section>
+  <section id="summary-counts" class="summary-counts" aria-label="Reviewed sample results"></section>
+  <p id="summary-scope" class="quiet"></p>
+  <h3 class="findings-heading">What needs to change</h3>
+  <section id="summary-findings" class="summary-findings" aria-label="Recurring findings"></section>
+  <section class="summary-next"><h3>My next steps</h3><ol id="summary-steps"></ol><p class="quiet">Individual boards and notes are available under Browse evidence if you want to inspect a claim.</p></section>
+</main>
+<div id="evidence-toolbar" class="toolbar" hidden><button type="button" id="browse">Browse puzzles</button><button type="button" id="previous">← Previous</button><span id="counter"></span><button type="button" id="next">Next →</button><span class="quiet">Review notes only. Nothing changes on the live site.</span></div>
+<main id="evidence-workspace" class="workspace" hidden>
+  <aside id="sidebar">
+    <label>Browse<select id="scope"><option value="sample">Review sample</option><option value="all">All 1,589 puzzles</option></select></label>
+    <label>Find a puzzle<input id="search" type="search" placeholder="Code, title, reason…"></label>
+    <label>Filter result<select id="filter"><option value="">All results</option><option value="withhold-candidate">Flagged by filter</option><option value="shorter-replacement">Shorter exercise</option><option value="keep">Passing controls</option><option value="needs-review">Uncertain search</option><option value="disagree">Assistant questions rejection</option></select></label>
+    <label>Sort<select id="sort"><option value="sample">Review group</option><option value="borderline">Borderline first</option><option value="alternative">Strongest alternative</option><option value="code">Puzzle code</option></select></label>
+    <nav id="case-list" aria-label="Puzzle list"></nav>
+  </aside>
+  <section class="board-panel">
+    <div class="case-heading"><div><span id="group" class="eyebrow"></span><h2><span id="code">Loading</span> <span id="title"></span></h2></div><a id="original" href="https://mistboard.com/puzzles" target="_blank" rel="noreferrer">Open on Mistboard ↗</a></div>
+    <div class="position-controls"><label>Position<select id="position"></select></label><label>Search<select id="budget"><option value="1">5M node cap</option><option value="0">1M node cap</option></select></label></div>
+    <div class="board-tools"><span id="position-label"></span><label><input type="checkbox" id="arrows" checked> Move arrows</label><button type="button" id="flip">Flip board</button></div>
+    <div id="board" role="img" aria-label="Xiangqi analysis board"></div>
+    <div id="line-label" class="line-label"></div>
+    <div class="playback"><button type="button" id="first" aria-label="Beginning of line">⏮</button><button type="button" id="back" aria-label="Previous move">←</button><button type="button" id="play" aria-label="Play line">▶ Play</button><button type="button" id="forward" aria-label="Next move">→</button><button type="button" id="last" aria-label="End of line">⏭</button><span id="ply-count"></span></div>
+    <input id="slider" type="range" min="0" max="0" value="0" aria-label="Move in selected line">
+    <div id="moves" class="move-list"></div>
+    <div class="stored"><button type="button" id="stored">Play stored solution</button><span id="stored-label"></span></div>
+    <p class="quiet shortcuts">← / → move through a line · Space to play · J / K change puzzle</p>
+    <details class="provenance"><summary>Search evidence and provenance</summary><pre id="provenance"></pre></details>
+  </section>
+  <section class="analysis-panel">
+    <article id="assistant-card" class="assessment"><div class="eyebrow">ASSISTANT ASSESSMENT</div><h3 id="assessment-title">Review pending</h3><p id="assessment-reason"></p><ul id="observations"></ul></article>
+    <div class="automatic"><b id="auto-label"></b><span id="auto-reason"></span></div>
+    <div class="choices-heading"><h3>Compare the choices</h3><span class="quiet">Click a choice to play its line.</span></div>
+    <div id="choices"></div>
+    <details class="your-review"><summary>Add your recommendation or note</summary><p class="quiet">Optional. I’m doing the audit; use this to flag anything you want me to revisit.</p><label>Your recommendation<select id="your-verdict"><option value="">No recommendation</option><option value="keep">Keep</option><option value="retire">Recommend retiring</option><option value="shorten">Shorter exercise</option><option value="deepen">More analysis</option><option value="curate">Useful tactic; review the rule</option></select></label><label>Your note<textarea id="your-note" rows="4" maxlength="5000"></textarea></label><button type="button" id="save">Save note</button><button type="button" id="clear-note">Clear my note</button><span id="save-status" role="status"></span></details>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</html>

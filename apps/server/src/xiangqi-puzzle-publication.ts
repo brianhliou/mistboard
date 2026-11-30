@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   assertXiangqiPuzzleAdmissionProfile,
   legacyPositionRepetitionKey,
+  readXiangqiPositionOnlyPuzzle,
   standardXiangqiPositionKey,
   validateStandardXiangqiPuzzle,
   XIANGQI_SOLVER_SCORE_PROFILE,
@@ -9,6 +10,7 @@ import {
   type XiangqiPuzzle,
   xiangqiPuzzleAttributionIssue,
   xiangqiPuzzleHasStartingChoice,
+  xiangqiSourceRequiresAttribution,
 } from '@mistboard/game';
 import type pg from 'pg';
 import { withTransaction } from './persistence-db.js';
@@ -78,8 +80,28 @@ function mateSpeedOnly(puzzle: XiangqiPuzzle, evidence: Record<string, unknown>)
     : null;
 }
 
-function validatedPuzzle(entry: XiangqiPuzzleEditorialCandidate): XiangqiPuzzle {
+function validatedPuzzle(
+  entry: XiangqiPuzzleEditorialCandidate,
+  sourceSlug: string | null | undefined,
+): XiangqiPuzzle {
   const value = entry.candidate.puzzleData;
+  // The DPXQ Reserve set (#1251) publishes positions, never games: no source
+  // game link and no history, so the text credit (event, both players, archive
+  // link) replaces the game link. Every other source keeps the game-link rule.
+  if (
+    isRecord(value) &&
+    !('sourceGame' in value) &&
+    'credit' in value &&
+    xiangqiSourceRequiresAttribution(sourceSlug)
+  ) {
+    try {
+      return readXiangqiPositionOnlyPuzzle(value);
+    } catch (error) {
+      throw new Error(
+        `candidate ${entry.candidate.id} credited puzzle refused: ${(error as Error).message}`,
+      );
+    }
+  }
   if (
     !isRecord(value) ||
     typeof value.id !== 'string' ||
@@ -219,7 +241,7 @@ export async function planXiangqiPuzzlePublication(
     ) {
       throw new Error(`candidate ${entry.candidate.id} lacks a publishable approval review`);
     }
-    const puzzle = validatedPuzzle(entry);
+    const puzzle = validatedPuzzle(entry, run.source_slug);
     // A source that lets us mine on condition of credit (DPXQ, #712) cannot
     // go live without it: the credit is part of the license, not decoration.
     const attributionIssue = xiangqiPuzzleAttributionIssue(puzzle, run.source_slug);

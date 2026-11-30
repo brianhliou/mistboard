@@ -37,11 +37,13 @@ function tags(
   });
 }
 
-test('mate in N follows the solver moves, through mate in 4 (seven plies)', () => {
+test('mate in N follows the solver moves, through mate in 4, then five or more', () => {
   assert.deepEqual(tags(1, 'checkmate'), ['matein1', 'endgame', 'checkmate', 'one-move']);
   assert.deepEqual(tags(3, 'checkmate'), ['matein2', 'endgame', 'checkmate', 'short']);
   assert.deepEqual(tags(5, 'checkmate'), ['matein3', 'endgame', 'checkmate', 'long']);
   assert.deepEqual(tags(7, 'checkmate'), ['matein4', 'endgame', 'checkmate', 'very-long']);
+  assert.deepEqual(tags(9, 'checkmate'), ['matein5', 'endgame', 'checkmate', 'very-long']);
+  assert.deepEqual(tags(29, 'checkmate'), ['matein5', 'endgame', 'checkmate', 'very-long']);
 });
 
 test('length buckets count player moves: one, short (2), long (3), very long (4+)', () => {

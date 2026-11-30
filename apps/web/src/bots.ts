@@ -28,7 +28,12 @@ import { buildCommunityLayout } from './community-rail.js';
 import { RAPFI_BUILD_URL, RAPFI_REPO_URL } from './engine-credits.js';
 import { threeKingdomsBanqiEnabled } from './feature-flags.js';
 import { ffqBanqiOffered, setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
-import { botNameForGame, type FeaturedGame, variantDisplayLabel } from './game-display.js';
+import {
+  botNameForGame,
+  type FeaturedGame,
+  localizedBotName,
+  variantDisplayLabel,
+} from './game-display.js';
 import {
   JIEQI_FIRST_GAME_LEVEL,
   type LandingBotRung,
@@ -267,7 +272,7 @@ export async function mountBotProfile(root: HTMLElement, botId: string): Promise
     return;
   }
 
-  document.title = t('bots.profileTitle', { name: bot.displayName });
+  document.title = t('bots.profileTitle', { name: localizedBotName(bot.displayName) });
 
   const options = playOptionsFor(bot);
   const params = new URL(window.location.href).searchParams;
@@ -645,7 +650,7 @@ function buildOpponentCard(
   const name =
     opponent.name === undefined
       ? undefined
-      : botNameForGame(opponent.members[0]?.bot.id, opponent.name, gameSpecId);
+      : localizedBotName(botNameForGame(opponent.members[0]?.bot.id, opponent.name, gameSpecId));
   const levelled = opponent.members.length > 1;
   const memberKey = (member: DirectoryMember): string => member.key ?? member.bot.id;
   let selected =
@@ -1134,7 +1139,7 @@ function buildBotIdentity(bot: BotProfile, gameSpecId: string): HTMLElement {
 
   const heading = document.createElement('h1');
   heading.className = 'profile-identity-handle';
-  heading.textContent = bot.displayName;
+  heading.textContent = localizedBotName(bot.displayName);
   identity.append(heading);
 
   const meta = document.createElement('p');
@@ -1204,7 +1209,10 @@ function buildBotPlayAction(
     const picker = document.createElement('select');
     picker.className = 'site-select bot-level-select';
     picker.dataset.gameSpecId = option.gameSpecId;
-    picker.setAttribute('aria-label', t('bots.levelPicker', { name: bot.displayName }));
+    picker.setAttribute(
+      'aria-label',
+      t('bots.levelPicker', { name: localizedBotName(bot.displayName) }),
+    );
     for (const member of [...junglePlay.members].reverse()) {
       const item = document.createElement('option');
       item.value = member.play?.engineId ?? '';
@@ -1289,7 +1297,7 @@ function buildBotRatingSpotlight(bot: BotProfile, gameSpecId: string): HTMLEleme
   const playTitle = document.createElement('span');
   playTitle.className = 'bot-rating-spotlight-title';
   playTitle.textContent = option?.playable
-    ? t('bots.playAgainst', { name: bot.displayName })
+    ? t('bots.playAgainst', { name: localizedBotName(bot.displayName) })
     : t('bots.offline');
   const clock = document.createElement('span');
   clock.className = 'bot-rating-spotlight-clock';

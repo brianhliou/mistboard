@@ -192,8 +192,10 @@ function applyFullFrame(message: StateFrame): void {
     // seat name is shown as sent.
     const names: typeof liveState.seatDisplayNames = {};
     for (const [seat, name] of Object.entries(message.seatDisplayNames) as [Color, string][]) {
+      const profile = liveState.seatProfiles[seat];
       names[seat] = seatNameForGame(name, liveState.gameSpecId, {
-        botId: liveState.seatProfiles[seat]?.botId ?? null,
+        botId: profile?.botId ?? null,
+        isEngine: Boolean(profile?.botId) || !profile?.handle,
       });
     }
     liveState.seatDisplayNames = names;
