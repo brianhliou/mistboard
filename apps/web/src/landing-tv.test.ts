@@ -51,6 +51,7 @@ import {
   type LandingTvMode,
   LIVE_POLL_MAX_FAILURES,
   LIVE_POLL_TIMEOUT_MS,
+  LIVE_TV_FINISH_HOLD_MS,
   mountLandingTv,
 } from './landing-tv.js';
 import type { ShowcaseEntry } from './showcase-cycler.js';
@@ -218,15 +219,16 @@ test('a jumpNow baseline refresh freezes on the new head instead of airing it', 
 
 // A followed game can leave the feed without ever becoming a retrievable
 // finished game: abandoned by both players and reaped, or lost to a restart.
-// Its last live frame is a dead position, so the hero goes back to the pool head
-// rather than parking the homepage on a game that went nowhere.
-test('a handoff whose finished-game load fails falls back to the pool head', async () => {
+// Its last live frame is a dead position, so the hero goes to a pool game it has
+// not already left rather than parking the homepage on a game that went nowhere.
+test('a handoff whose finished-game load fails falls back to a pool game the board has not left', async () => {
   featuredResponse = { featured: liveFeatured('deadGame', 2) };
-  const tv = await mountController([entryA]);
+  const tv = await mountController([entryA, { ...entryB, endedAt: iso(NOW - 60_000) }]);
   await flush();
 
-  // Boot froze on gameA, then the live game took the board.
+  // Boot froze on gameB (the newest), then the live game took the board.
   expect(mounts).toHaveLength(2);
+  expect(mounts[0]!.roomId).toBe('gameB');
   const live = mounts[1]!;
   expect(live.roomId).toBe('deadGame');
   expect(live.options.live).toBe(true);
@@ -238,10 +240,105 @@ test('a handoff whose finished-game load fails falls back to the pool head', asy
   featuredResponse = { featured: null };
   await tick();
 
+  // gameB was left for the live game, so the board falls back to gameA.
   expect(mounts).toHaveLength(3);
   expect(mounts[2]!.roomId).toBe('gameA');
   expect(mounts[2]!.options.live).toBeUndefined();
   expect(mounts[2]!.options.autoplay).toBe(false);
+  tv.destroy();
+});
+
+// Fault (c), 2026-11-29: the board flipped between a finished game's end and a
+// live game that kept dropping out of the feed. Once the board leaves a finished
+// game, nothing brings it back; with nothing else to show it keeps the last frame.
+test('the board never returns to a finished game it has left', async () => {
+  featuredResponse = { featured: liveFeatured('quietGame', 2) };
+  const tv = await mountController([entryA]);
+  await flush();
+  expect(mounts.map((m) => m.roomId)).toEqual(['gameA', 'quietGame']);
+  // quietGame is still being played, so its finished-game load fails every time.
+  const stillPlaying = (): void => {
+    for (const live of mounts.filter((m) => m.roomId === 'quietGame')) {
+      live.handle.loadGame.mockImplementation(async () => {
+        live.options.onLoadError?.();
+      });
+    }
+  };
+
+  // The live game drops out and back in, again and again.
+  for (let round = 0; round < 4; round += 1) {
+    stillPlaying();
+    featuredResponse = { featured: null };
+    await tick();
+    tv.updateCompletedPool([entryA], { jumpNow: round % 2 === 0 });
+    await flush();
+    featuredResponse = { featured: liveFeatured('quietGame', 2) };
+    await tick();
+  }
+  expect(mounts.some((m, i) => i > 0 && m.roomId === 'gameA')).toBe(false);
+
+  // A game the board has not shown still takes over a kept dead frame.
+  stillPlaying();
+  featuredResponse = { featured: null };
+  await tick();
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'quietGame' });
+  tv.updateCompletedPool([entryA, { ...entryB, endedAt: iso(NOW - 60_000) }]);
+  await tick();
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'gameB' });
+  tv.destroy();
+});
+
+// Fault (a), 2026-11-29: a poll that featured another game mounted it at once,
+// so the followed game's last move and result were never seen.
+test('a game that ends on the board holds its final position for the hold before the next one', async () => {
+  featuredResponse = { featured: liveFeatured('liveGame', 5) };
+  const tv = await mountController([]);
+  await flush();
+  expect(mounts).toHaveLength(1);
+  const live = mounts[0]!;
+
+  // liveGame ends and the feed features nextGame straight away.
+  live.handle.loadGame.mockClear();
+  featuredResponse = { featured: liveFeatured('nextGame', 1) };
+  await tick();
+  expect(mounts).toHaveLength(1);
+  expect(live.handle.loadGame).toHaveBeenCalledWith('liveGame');
+  expect(live.handle.jumpToPly).toHaveBeenCalled();
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'liveGame' });
+
+  // A pool update inside the hold changes nothing either.
+  tv.updateCompletedPool([entryA], { jumpNow: true });
+  await flush();
+  await vi.advanceTimersByTimeAsync(LIVE_TV_FINISH_HOLD_MS - 1);
+  await flush();
+  expect(mounts).toHaveLength(1);
+  expect(lastMode()).toEqual({ mode: 'frozen', roomId: 'liveGame' });
+
+  // The hold ends and the next poll puts nextGame on.
+  await vi.advanceTimersByTimeAsync(1);
+  await flush();
+  expect(mounts).toHaveLength(2);
+  expect(mounts[1]!.roomId).toBe('nextGame');
+  expect(mounts[1]!.options.live).toBe(true);
+  tv.destroy();
+});
+
+// The server passes a followed game over when a player leaves or it stalls; that
+// game is still playing, so its finished load fails and there is no end to hold.
+test('a followed game passed over while still playing hands the board over at once', async () => {
+  featuredResponse = { featured: liveFeatured('leftGame', 5) };
+  const tv = await mountController([]);
+  await flush();
+  const live = mounts[0]!;
+  live.handle.loadGame.mockImplementation(async () => {
+    live.options.onLoadError?.();
+  });
+
+  featuredResponse = { featured: liveFeatured('activeGame', 3) };
+  await tick();
+  expect(mounts).toHaveLength(2);
+  expect(mounts[1]!.roomId).toBe('activeGame');
+  expect(lastMode()).toEqual({ mode: 'live', roomId: 'activeGame' });
   tv.destroy();
 });
 
