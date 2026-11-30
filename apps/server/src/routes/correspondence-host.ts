@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { isRetiredGameSpec } from '@mistboard/game';
+import { FFQ_BANQI_SPEC_ID, isRetiredGameSpec } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import { correspondenceEnabled, correspondenceHostHandle } from './../feature-flags.js';
+import { ffqBanqiAdmits } from './../ffq-banqi-access.js';
 import { logger } from './../obs.js';
 import type { UserAccount } from './../persistence.js';
 import * as persistence from './../persistence.js';
@@ -49,8 +50,13 @@ export type HostDeps = {
   cancel: (host: UserAccount, seekId: string) => Promise<void>;
 };
 
-export function hostSpecIds(): string[] {
-  return [...CORRESPONDENCE_ELIGIBLE_SPECS].filter(
+export function hostSpecIds(admitsFFQ: () => boolean = () => ffqBanqiAdmits(null)): string[] {
+  // FFQ is never on the eligible list (its runtime flag is a kill switch, so it
+  // sits with the tenant-gated specs); the host plays it whenever any signed-in
+  // player may, which is when it is launched and its flag is on.
+  const ids = [...CORRESPONDENCE_ELIGIBLE_SPECS];
+  if (admitsFFQ()) ids.push(FFQ_BANQI_SPEC_ID);
+  return ids.filter(
     (specId) =>
       !isRetiredGameSpec(specId) && correspondenceTenantForSpecId(specId)?.enabled() === true,
   );

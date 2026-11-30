@@ -25,7 +25,7 @@ describe('correspondence: your open seeks', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows a Waiting for an opponent section with the seek and Cancel', async () => {
+  it('shows a Your open seeks section with the seek and Cancel', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => mineResponse([jieqiSeek])),
@@ -35,7 +35,7 @@ describe('correspondence: your open seeks', () => {
     const counts: number[] = [];
     await renderChallenges(host, (n) => counts.push(n));
     expect(host.hidden).toBe(false);
-    expect(host.querySelector('h2')?.textContent).toBe('Waiting for an opponent');
+    expect(host.querySelector('h2')?.textContent).toBe('Your open seeks');
     expect(host.querySelector('.correspondence-count')?.textContent).toBe('1');
     expect(host.querySelector('[data-seek-id="seek-1"]')?.textContent).toContain('Jieqi');
     expect(host.querySelector('[data-seek-id="seek-1"] button')?.textContent).toBe('Cancel');

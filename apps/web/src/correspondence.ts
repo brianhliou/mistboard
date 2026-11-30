@@ -6,14 +6,16 @@
 //         phone). A challenge to one player starts on their profile.
 //   main  "Challenges for you" (directed challenges sent to you, Accept /
 //         Decline; the bell's challenge row lands here, #incoming), then
-//         "Waiting for an opponent" (your own seeks, Copy link / Cancel),
-//         "Your move" cards (board, seats, time left on the seat to move, a
-//         deadline bar, Play your move), "Waiting on opponent" cards,
+//         "Your open seeks" (your own seeks, Copy link / Cancel), "Your move"
+//         cards (board, seats, time left on the seat to move, a deadline bar,
+//         Play your move), "Waiting on opponent" cards, "Recent opponents"
+//         beside the create cards (one row on a desktop, stacked on a phone),
 //         "Recently finished" (your games that ended in the last 14 days, as
-//         profile game rows: result, opponent, variant, how it ended, when,
-//         a "New" tag on one that ended since you last looked, and a link
-//         to your profile's full history), and "Open seeks" (other players',
-//         with Accept).
+//         the /games "Just finished" cards: final board, both seats and the
+//         score, then a footer with the result, variant, how it ended, your
+//         rating, the date and a "New" tag on one that ended since you last
+//         looked; four show, Show more builds the rest), and "Open seeks"
+//         (other players', with Accept).
 // Every list is a grid of the site's game cards (current-games.css).
 // Signed out: one line on what correspondence is, the open seeks read-only
 // (Accept goes through sign-in to the seek's /challenge page), and sign in /
@@ -33,7 +35,10 @@
 // open-information game already sees (for xiangqi, the same position either
 // seat sees) and never a hidden position: Fog Chess keeps the misty tile here
 // for its whole life (inboxTileKind fails closed). No new board payload exists
-// for this page.
+// for this page. A finished game's board is mounted by current-games.ts's
+// mountFinishedTileBoard, the /games "Just finished" path: the public event
+// stream (/api/games/:id/events, the same for every viewer) replayed to its
+// end, so the card shows exactly what /games shows (hidden pieces stay hidden).
 //
 // Pure logic (grouping, urgency, tiles, seek filter, request body) lives in
 // correspondence-model.ts. Browsing seeks also stays on the homepage lobby's
@@ -95,8 +100,10 @@ import {
   variantFactSpecIds,
 } from './correspondence-model.js';
 import {
+  buildFinishedTile,
   buildSeatRow,
   cardMetaText,
+  mountFinishedTileBoard,
   seatOrder,
   seatRowFrame,
   stampSeatInkFamily,
@@ -117,21 +124,23 @@ import {
   firstMoverColorName,
   matchupSeats,
   namesMatchupLabel,
+  participantForColor,
   secondMoverColorName,
+  terminationLabel,
+  terminationVariant,
   variantDisplayLabel,
 } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, localizedHref } from './i18n/locale.js';
+import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import type { DarkXiangqiWireView } from './live-dark-xiangqi.js';
 import { refreshNotifications } from './notification-nav.js';
 import { appendWithNameNode, playerNameEl, profileTargetFor } from './profile-link.js';
-import { buildProfileGameRow } from './profile-ui.js';
+import { profileGameUnavailableTag, profileResultTone } from './profile-ui.js';
 import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-flag.js';
 import type { ReplayHandle } from './replay.js';
 import {
   accepterColorLabel,
   buildCorrespondenceDeadlineNotice,
-  buildCorrespondenceListDeadlineNotice,
   buildSeekAcceptAction,
   withCorrespondenceDeadlineNotice,
 } from './seek-accept.js';
@@ -217,7 +226,13 @@ function buildSignedIn(
   seeksFeed: OpenSeeksFeed,
   hostInfo: HostInfo | null,
 ): HTMLElement {
-  const shell = buildShell(t('correspondence.subtitle'));
+  // The deadline rule is said once, in the intro, rather than under the seek
+  // list: it holds for every game on the page. Chinese runs sentences together.
+  const shell = buildShell(
+    [t('correspondence.subtitle'), t('correspondence.moveDeadlineList')].join(
+      currentLocale().startsWith('zh') ? '' : ' ',
+    ),
+  );
   // Start a game is a full-width bar under the header, and the card grids below
   // it get the whole width: as a side column the form took a third of the page
   // and left room for three cards a row at 2000px (Brian, 2026-10-08).
@@ -281,18 +296,20 @@ function buildSignedIn(
   // Your own open seeks and challenges: hidden while you have none.
   main.append(challenges);
 
-  // People you have played, each one press from a new challenge. Hidden while
-  // there are none.
+  // People you have played, each one press from a new challenge, beside the
+  // create cards (Post a seek, Play Brian), which follow what is waiting on
+  // you: one row on a desktop, stacked on a phone (correspondence.css). Recent
+  // opponents is hidden while there are none, and the create cards take the row.
+  const startRow = document.createElement('div');
+  startRow.className = 'correspondence-start-row';
   const recent = document.createElement('section');
   recent.className = 'correspondence-section correspondence-recent-opponents';
   recent.hidden = true;
-  main.append(recent);
   void renderRecentOpponents(recent);
-
-  // The create cards (Post a seek, Play Brian) follow what is waiting on you.
   const launchers = document.createElement('div');
   launchers.className = 'correspondence-launchers-slot';
-  main.append(launchers);
+  startRow.append(recent, launchers);
+  main.append(startRow);
 
   // Games that ended leave the lists above the moment they end; this says how
   // they ended (Brian, 2026-10-14: a lost game simply vanished from the page).
@@ -310,10 +327,14 @@ function buildSignedIn(
   const syncEmpty = (): void => {
     if (empty) empty.hidden = ownCount + incomingCount + finishedCount > 0;
   };
-  void renderFinishedGames(finished, (count) => {
-    finishedCount = count;
-    syncEmpty();
-  });
+  void renderFinishedGames(
+    finished,
+    (count) => {
+      finishedCount = count;
+      syncEmpty();
+    },
+    { ctx },
+  );
   const refreshChallenges = (): void => {
     void renderChallenges(challenges, (count) => {
       ownCount = count;
@@ -704,107 +725,6 @@ function startTicking(ctx: PageContext): void {
 // Start a game
 // ---------------------------------------------------------------------------
 
-type Segmented<T extends string> = {
-  root: HTMLElement;
-  value: () => T;
-  relabel: (labels: Partial<Record<T, string>>) => void;
-  // Select a value programmatically (no onChange), and disable one option.
-  select: (value: T) => void;
-  setDisabled: (value: T, disabled: boolean) => void;
-};
-
-function buildSegmented<T extends string>(
-  label: string,
-  options: readonly { value: T; label: string }[],
-  initial: T,
-  onChange?: (value: T) => void,
-): Segmented<T> {
-  const field = document.createElement('div');
-  field.className = 'correspondence-field';
-  const caption = document.createElement('span');
-  caption.className = 'correspondence-field-label';
-  caption.textContent = label;
-  const group = document.createElement('div');
-  group.className = 'correspondence-seg';
-  group.setAttribute('role', 'radiogroup');
-  group.setAttribute('aria-label', label);
-  let current = initial;
-  const buttons = new Map<T, HTMLButtonElement>();
-  const paint = (): void => {
-    for (const [value, button] of buttons) {
-      const on = value === current;
-      button.classList.toggle('is-on', on);
-      button.setAttribute('aria-checked', String(on));
-    }
-  };
-  for (const option of options) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.setAttribute('role', 'radio');
-    button.dataset.value = option.value;
-    button.textContent = option.label;
-    button.addEventListener('click', () => {
-      if (current === option.value) return;
-      current = option.value;
-      paint();
-      onChange?.(current);
-    });
-    buttons.set(option.value, button);
-    group.append(button);
-  }
-  paint();
-  field.append(caption, group);
-  return {
-    root: field,
-    value: () => current,
-    relabel: (labels) => {
-      for (const [value, text] of Object.entries(labels) as [T, string][]) {
-        const button = buttons.get(value);
-        if (button) button.textContent = text;
-      }
-    },
-    select: (value) => {
-      if (!buttons.has(value)) return;
-      current = value;
-      paint();
-    },
-    setDisabled: (value, disabled) => {
-      const button = buttons.get(value);
-      if (button) button.disabled = disabled;
-    },
-  };
-}
-
-// A labelled native select, for a choice too long for a segmented row (the
-// variant list). Native on purpose: a phone gets its own picker sheet.
-function buildSelect(
-  label: string,
-  options: readonly { value: string; label: string }[],
-  initial: string,
-  onChange?: (value: string) => void,
-): { root: HTMLElement; value: () => string } {
-  const field = document.createElement('label');
-  field.className = 'correspondence-field';
-  const caption = document.createElement('span');
-  caption.className = 'correspondence-field-label';
-  caption.textContent = label;
-  const wrap = document.createElement('span');
-  wrap.className = 'correspondence-select-wrap';
-  const select = document.createElement('select');
-  select.className = 'correspondence-input correspondence-select';
-  for (const option of options) {
-    const element = document.createElement('option');
-    element.value = option.value;
-    element.textContent = option.label;
-    select.append(element);
-  }
-  select.value = initial;
-  select.addEventListener('change', () => onChange?.(select.value));
-  wrap.append(select);
-  field.append(caption, wrap);
-  return { root: field, value: () => select.value };
-}
-
 // A choice drawn as one of the Play a game panel's option groups (landing-play.css):
 // a bordered track whose picked option is a green tint with a green ring.
 type OptionGroup<T extends string> = {
@@ -879,6 +799,111 @@ function seekSideLabel(preference: SeekPreferredColor, gameSpecId: string): stri
   return t('correspondence.sideRandom');
 }
 
+type SeekVariantPicker = { root: HTMLElement; value: () => string };
+
+// The variant, as Play a game picks it: a grid of its tiles, and for a phone one
+// row over a native select (its own picker sheet). Post a seek and Play the host
+// share it.
+function buildSeekVariantPicker(
+  specIds: readonly string[],
+  initial: string,
+  locale: Locale,
+  onChange: (specId: string) => void,
+): SeekVariantPicker {
+  let current = initial;
+  const section = document.createElement('div');
+  section.className = 'correspondence-seek-variant';
+  const grid = document.createElement('div');
+  grid.className = 'landing-variant-grid';
+  grid.setAttribute('role', 'radiogroup');
+  grid.setAttribute('aria-label', t('correspondence.variantLabel'));
+  const cards = new Map<string, HTMLButtonElement>();
+  const row = document.createElement('label');
+  row.className = 'landing-variant-row correspondence-seek-variant-row';
+  const rowThumb = document.createElement('span');
+  rowThumb.className = 'landing-variant-row-thumb';
+  rowThumb.setAttribute('aria-hidden', 'true');
+  const rowName = document.createElement('span');
+  rowName.className = 'landing-variant-row-name';
+  const rowChevron = document.createElement('span');
+  rowChevron.className = 'landing-variant-row-chevron';
+  rowChevron.setAttribute('aria-hidden', 'true');
+  rowChevron.textContent = '›';
+  const select = document.createElement('select');
+  select.className = 'correspondence-seek-variant-select';
+  select.setAttribute('aria-label', t('correspondence.variantLabel'));
+  const paint = (): void => {
+    for (const [specId, card] of cards) {
+      const on = specId === current;
+      card.classList.toggle('selected', on);
+      card.setAttribute('aria-checked', String(on));
+    }
+    const label = variantDisplayLabel(current);
+    rowName.textContent = label;
+    const miniId = variantMiniIdForGameSpec(current as GameSpecId);
+    rowThumb.innerHTML = miniId ? renderVariantMarker(miniId, { size: 100, label }) : '';
+  };
+  const set = (specId: string): void => {
+    if (!specIds.includes(specId) || specId === current) return;
+    current = specId;
+    select.value = specId;
+    paint();
+    onChange(specId);
+  };
+  for (const specId of specIds) {
+    const card = variantCardButton(specId as GameSpecId, variantDisplayLabel(specId), locale);
+    card.addEventListener('click', () => set(specId));
+    cards.set(specId, card);
+    grid.append(card);
+    const option = document.createElement('option');
+    option.value = specId;
+    option.textContent = variantDisplayLabel(specId);
+    select.append(option);
+  }
+  select.value = current;
+  select.addEventListener('change', () => set(select.value));
+  row.append(rowThumb, rowName, rowChevron, select);
+  section.append(grid, row);
+  paint();
+  return { root: section, value: () => current };
+}
+
+// The side, as Play a game asks it: buttons drawing the variant's own pieces,
+// first mover first. relabel() redraws them for a new variant.
+function buildSeekSidePicker(
+  initial: SeekPreferredColor,
+  variant: () => string,
+): OptionGroup<SeekPreferredColor> & { relabel: () => void } {
+  const choices: readonly SeekPreferredColor[] = ['first', 'random', 'second'];
+  const group = buildOptionGroup<SeekPreferredColor>(
+    'landing-start-options three',
+    t('setup.youPlay'),
+    choices.map((value) => ({
+      value,
+      button: colorOptionButton(
+        seekSideColor(value, variant()),
+        seekSideLabel(value, variant()),
+        false,
+      ),
+    })),
+    initial,
+  );
+  const relabel = (): void => {
+    for (const value of choices) {
+      const button = group.button(value);
+      if (!button) continue;
+      updateColorOptionButton(
+        button,
+        seekSideColor(value, variant()),
+        seekSideLabel(value, variant()),
+        variant() as GameSpecId,
+      );
+    }
+  };
+  relabel();
+  return { ...group, relabel };
+}
+
 // The Post a seek form, laid out as the homepage Play a game panel (its open
 // layout): the variant grid, then a row per choice with its label beside it,
 // and one full-width Post button. On a phone the grid is one row naming the
@@ -909,57 +934,11 @@ export function buildStartForm(
   );
   let currentVariant = prefill?.gameSpecId ?? specIds[0] ?? 'xiangqi';
   if (!specIds.includes(currentVariant)) currentVariant = specIds[0] ?? currentVariant;
-
-  // The variant: a grid of the Play a game tiles, and for a phone one row over a
-  // native select (its own picker sheet). The select holds the value.
-  const variantSection = document.createElement('div');
-  variantSection.className = 'correspondence-seek-variant';
-  const grid = document.createElement('div');
-  grid.className = 'landing-variant-grid';
-  grid.setAttribute('role', 'radiogroup');
-  grid.setAttribute('aria-label', t('correspondence.variantLabel'));
-  const cards = new Map<string, HTMLButtonElement>();
-  for (const specId of specIds) {
-    const card = variantCardButton(specId as GameSpecId, variantDisplayLabel(specId), locale);
-    card.addEventListener('click', () => setVariant(specId));
-    cards.set(specId, card);
-    grid.append(card);
-  }
-  const variantRow = document.createElement('label');
-  variantRow.className = 'landing-variant-row correspondence-seek-variant-row';
-  const rowThumb = document.createElement('span');
-  rowThumb.className = 'landing-variant-row-thumb';
-  rowThumb.setAttribute('aria-hidden', 'true');
-  const rowName = document.createElement('span');
-  rowName.className = 'landing-variant-row-name';
-  const rowChevron = document.createElement('span');
-  rowChevron.className = 'landing-variant-row-chevron';
-  rowChevron.setAttribute('aria-hidden', 'true');
-  rowChevron.textContent = '›';
-  const variantSelect = document.createElement('select');
-  variantSelect.className = 'correspondence-seek-variant-select';
-  variantSelect.setAttribute('aria-label', t('correspondence.variantLabel'));
-  for (const specId of specIds) {
-    const option = document.createElement('option');
-    option.value = specId;
-    option.textContent = variantDisplayLabel(specId);
-    variantSelect.append(option);
-  }
-  variantSelect.value = currentVariant;
-  variantSelect.addEventListener('change', () => setVariant(variantSelect.value));
-  variantRow.append(rowThumb, rowName, rowChevron, variantSelect);
-  variantSection.append(grid, variantRow);
-  const paintVariant = (): void => {
-    for (const [specId, card] of cards) {
-      const on = specId === currentVariant;
-      card.classList.toggle('selected', on);
-      card.setAttribute('aria-checked', String(on));
-    }
-    const label = variantDisplayLabel(currentVariant);
-    rowName.textContent = label;
-    const miniId = variantMiniIdForGameSpec(currentVariant as GameSpecId);
-    rowThumb.innerHTML = miniId ? renderVariantMarker(miniId, { size: 100, label }) : '';
-  };
+  const variant = buildSeekVariantPicker(specIds, currentVariant, locale, (specId) => {
+    currentVariant = specId;
+    side.relabel();
+    syncRated();
+  });
 
   // Days per move: bare numbers under a "days per move" hint, as Play a game
   // shows correspondence.
@@ -1010,36 +989,10 @@ export function buildStartForm(
     () => syncKind(),
   );
 
-  // The side buttons draw the variant's own pieces, first mover first, as Play a game.
-  const sideChoices: readonly SeekPreferredColor[] = ['first', 'random', 'second'];
-  const side = buildOptionGroup<SeekPreferredColor>(
-    'landing-start-options three',
-    t('setup.youPlay'),
-    sideChoices.map((value) => ({
-      value,
-      button: colorOptionButton(
-        seekSideColor(value, currentVariant),
-        seekSideLabel(value, currentVariant),
-        false,
-      ),
-    })),
-    prefill?.preferredColor ?? 'random',
-  );
-  const relabelSides = (): void => {
-    for (const value of sideChoices) {
-      const button = side.button(value);
-      if (!button) continue;
-      updateColorOptionButton(
-        button,
-        seekSideColor(value, currentVariant),
-        seekSideLabel(value, currentVariant),
-        currentVariant as GameSpecId,
-      );
-    }
-  };
+  const side = buildSeekSidePicker(prefill?.preferredColor ?? 'random', () => currentVariant);
 
   const rows = {
-    variant: buildSetupRowSection('variant', t('correspondence.variantLabel'), variantSection, () =>
+    variant: buildSetupRowSection('variant', t('correspondence.variantLabel'), variant.root, () =>
       variantDisplayLabel(currentVariant),
     ),
     opponent: buildSetupRowSection('opponent', t('correspondence.opponentLabel'), kind.root, () =>
@@ -1068,16 +1021,6 @@ export function buildStartForm(
     rated.select(available ? wantedGameType : 'casual');
   };
 
-  const setVariant = (specId: string): void => {
-    if (!specIds.includes(specId)) return;
-    currentVariant = specId;
-    variantSelect.value = specId;
-    paintVariant();
-    relabelSides();
-    syncRated();
-  };
-  paintVariant();
-  relabelSides();
   syncRated();
   onRatedModeChange(syncRated);
 
@@ -1244,10 +1187,15 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     return panel;
   }
 
-  // The server's list is what the host plays; keep the client's order and
-  // drop anything this build does not offer.
+  // The server's list is what the host plays; drop anything this build does not
+  // offer, in the canonical shelf order Post a seek and Play a game use.
   const offered = new Set(info.gameSpecIds);
-  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu).filter((id) => offered.has(id));
+  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu)
+    .filter((id) => offered.has(id))
+    .sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
   const status = document.createElement('p');
   status.className = 'correspondence-form-status';
   status.setAttribute('role', 'status');
@@ -1259,33 +1207,38 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   };
   if (specIds.length === 0) return panel;
 
+  // The form is Post a seek's (the Play a game panel's rows, tiles and side
+  // pieces), with the opponent and the days already set by the host.
+  panel.classList.add('correspondence-seek', 'landing-setup-dialog--open');
+  intro.classList.add('landing-setup-header');
   const form = document.createElement('form');
-  form.className = 'correspondence-start-form';
+  form.className = 'correspondence-seek-form';
   form.noValidate = true;
-  const defaultVariant = specIds[0] ?? 'xiangqi';
-  const variant = buildSelect(
-    t('correspondence.variantLabel'),
-    specIds.map((specId) => ({ value: specId, label: variantDisplayLabel(specId) })),
-    defaultVariant,
-    () =>
-      side.relabel({
-        first: firstMoverColorName(variant.value()),
-        second: secondMoverColorName(variant.value()),
-      }),
+  const variant = buildSeekVariantPicker(specIds, specIds[0] ?? 'xiangqi', currentLocale(), () =>
+    side.relabel(),
   );
-  variant.root.hidden = specIds.length < 2;
-  const side = buildSegmented<SeekPreferredColor>(
-    t('correspondence.yourSideLabel'),
-    [
-      { value: 'random', label: t('correspondence.sideRandom') },
-      { value: 'first', label: firstMoverColorName(defaultVariant) },
-      { value: 'second', label: secondMoverColorName(defaultVariant) },
-    ],
-    'random',
-  );
+  const side = buildSeekSidePicker('random', () => variant.value());
+  // The days are the host's: said as text where Post a seek asks, not a choice.
+  const daysText =
+    info.daysPerMove === 1
+      ? t('games.oneDayPerMove')
+      : t('games.daysPerMove', { count: info.daysPerMove });
+  const days = document.createElement('span');
+  days.className = 'correspondence-host-days';
+  days.textContent = daysText;
+  const rows = {
+    variant: buildSetupRowSection('variant', t('correspondence.variantLabel'), variant.root, () =>
+      variantDisplayLabel(variant.value()),
+    ),
+    days: buildSetupRowSection('time', t('setup.timeControl'), days, () => daysText),
+    side: buildSetupRowSection('side', t('setup.youPlay'), side.root, () =>
+      seekSideLabel(side.value(), variant.value()),
+    ),
+  };
+  rows.variant.wrapper.hidden = specIds.length < 2;
   const submit = document.createElement('button');
   submit.type = 'submit';
-  submit.className = 'correspondence-btn';
+  submit.className = 'landing-setup-start';
   submit.textContent = t('correspondence.hostPlay', { name });
   if (info.canPlay === false) {
     submit.disabled = true;
@@ -1319,13 +1272,13 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     );
   });
 
-  form.append(
-    variant.root,
-    side.root,
-    buildCorrespondenceDeadlineNotice(info.daysPerMove),
-    submit,
-    status,
-  );
+  const accordion = document.createElement('div');
+  accordion.className = 'landing-setup-accordion';
+  accordion.append(rows.variant.wrapper, rows.days.wrapper, rows.side.wrapper);
+  const actions = document.createElement('div');
+  actions.className = 'landing-setup-actions';
+  actions.append(buildCorrespondenceDeadlineNotice(info.daysPerMove), submit, status);
+  form.append(accordion, actions);
   panel.append(form);
   return panel;
 }
@@ -1385,7 +1338,7 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   // same frame as the games in progress, rather than a text row.
   const grid = buildGrid('correspondence-seek-grid');
   for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
-  host.append(grid, buildCorrespondenceListDeadlineNotice());
+  host.append(grid);
 }
 
 function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek): HTMLElement {
@@ -1395,7 +1348,7 @@ function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek):
   // Accept in place (seek-accept.ts): signed in it goes straight to the room,
   // signed out it signs in and comes back to the seek's /challenge page.
   const accept = buildSeekAcceptAction({
-    className: 'correspondence-ghost',
+    className: 'correspondence-ghost is-accept',
     // A seek someone else took is gone; re-read the board.
     onGone: () => {
       void fetchOpenSeeks().then((feed) => {
@@ -1501,7 +1454,7 @@ export async function renderChallenges(
     host.replaceChildren();
     return;
   }
-  const section = buildSection(t('correspondence.waitingForOpponent'), seeks.length);
+  const section = buildSection(t('correspondence.yourOpenSeeks'), seeks.length);
   const children: Node[] = [...section.childNodes];
   {
     const grid = buildGrid('correspondence-own-grid');
@@ -1528,6 +1481,10 @@ export async function renderChallenges(
 
 export type FinishedCorrespondenceGame = FeaturedGame & { isNew?: boolean };
 
+/** Finished games shown before Show more: one row of cards on a laptop (five
+ * columns at 1280px). */
+export const FINISHED_SHOWN = 5;
+
 export type FinishedCorrespondenceResponse = {
   games: FinishedCorrespondenceGame[];
   windowDays: number;
@@ -1535,15 +1492,22 @@ export type FinishedCorrespondenceResponse = {
 };
 
 // Your correspondence games that ended in the last two weeks, newest first
-// (server: routes/correspondence-games.ts, at most 10), drawn as the profile's
-// own game rows plus how each ended. A finished room reveals everything, so a
-// fog game's row says only what its finished replay already shows. A game that
-// ended since you last opened the page (and not by your own resignation or
-// winning move) carries a "New" tag; the page then marks the list seen, so the
-// tag shows once. Hidden when there are none, and when the read fails.
+// (server: routes/correspondence-games.ts, at most 10), drawn as the /games
+// "Just finished" cards: the final position between the two players' names,
+// each name ending in its score, and the board mounted by the same function
+// /games uses (mountFinishedTileBoard), from the game's public event stream.
+// The footer line says the result in words, the variant, how it ended, the
+// rating change and the date. A game that ended since you last opened the page
+// (and not by your own resignation or winning move) carries a "New" tag; the
+// page then marks the list seen, so the tag shows once. Hidden when there are
+// none, and when the read fails.
 export async function renderFinishedGames(
   host: HTMLElement,
   onCount?: (count: number) => void,
+  options: {
+    ctx?: Pick<PageContext, 'isConnected' | 'handles'>;
+    mountBoard?: typeof mountFinishedTileBoard;
+  } = {},
 ): Promise<void> {
   const resp = await fetch('/api/correspondence/games/finished').catch(() => null);
   const body = resp?.ok
@@ -1556,12 +1520,40 @@ export async function renderFinishedGames(
     host.replaceChildren();
     return;
   }
+  const isLive = options.ctx?.isConnected ?? (() => host.isConnected);
+  const mountBoard = options.mountBoard ?? mountFinishedTileBoard;
   const section = buildSection(t('correspondence.recentlyFinished'), games.length);
-  const list = document.createElement('ol');
-  list.className = 'profile-game-list correspondence-finished-list';
-  for (const game of games) {
-    list.append(buildProfileGameRow(game, { ending: true, isNew: game.isNew === true }));
-  }
+  const grid = buildGrid('correspondence-finished-grid');
+  // The first row of cards shows (a game that ended since the last look
+  // always does); Show more builds the rest in place, no fetch: the list is at
+  // most 10. A card is built only when it shows, so its board loads then.
+  const tiles = new Map<string, HTMLElement>();
+  const place = (index: number): void => {
+    const game = games[index];
+    if (!game || tiles.has(game.roomId)) return;
+    const tile = buildFinishedCorrespondenceTile(game);
+    tiles.set(game.roomId, tile);
+    const next = games
+      .slice(index + 1)
+      .map((later) => tiles.get(later.roomId))
+      .find((el) => el !== undefined);
+    grid.insertBefore(tile, next ?? null);
+    const board = tile.querySelector<HTMLElement>('.current-game-board');
+    if (!board) return;
+    void mountBoard(board, game, isLive).then((handle) => {
+      if (handle) options.ctx?.handles.push(handle);
+    });
+  };
+  const shown = games.filter((game, index) => index < FINISHED_SHOWN || game.isNew === true);
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'current-games-show-more correspondence-finished-more';
+  more.textContent = t('games.showMore');
+  more.hidden = shown.length === games.length;
+  more.addEventListener('click', () => {
+    for (let index = 0; index < games.length; index += 1) place(index);
+    more.hidden = true;
+  });
   const foot = document.createElement('p');
   foot.className = 'correspondence-quiet correspondence-finished-foot';
   const all = document.createElement('a');
@@ -1571,7 +1563,11 @@ export async function renderFinishedGames(
     document.createTextNode(`${t('correspondence.finishedWindow', { days: body.windowDays })} `),
     all,
   );
-  host.replaceChildren(...section.childNodes, list, foot);
+  host.replaceChildren(...section.childNodes, grid, more, foot);
+  // Placed once the grid is on the page, so each board mounts into a live host.
+  games.forEach((game, index) => {
+    if (shown.includes(game)) place(index);
+  });
   if (games.some((game) => game.isNew === true)) {
     void fetch('/api/notifications/seen', {
       method: 'POST',
@@ -1582,6 +1578,75 @@ export async function renderFinishedGames(
       .then(() => refreshNotifications())
       .catch(() => undefined);
   }
+}
+
+// A /games finished card (buildFinishedTile) with one footer line in the inbox
+// cards' meta style: the result in words, the variant and how it ended, then
+// your rating after the game and the date. A game the server marked
+// unopenable keeps its card but is not a link, and the footer says why.
+function buildFinishedCorrespondenceTile(game: FinishedCorrespondenceGame): HTMLElement {
+  const locale = currentLocale();
+  const tile = buildFinishedTile(game);
+  const unavailable = profileGameUnavailableTag(game, locale);
+  if (unavailable) {
+    tile.removeAttribute('href');
+    tile.setAttribute('aria-disabled', 'true');
+    tile.title = unavailable.title;
+  }
+  const tone = profileResultTone(game);
+  const meta = document.createElement('p');
+  meta.className = 'current-game-meta current-game-line correspondence-finished-meta';
+  const first = document.createElement('span');
+  first.className = 'correspondence-finished-meta-line';
+  const result = document.createElement('span');
+  result.className = 'correspondence-finished-result';
+  result.dataset.tone = tone;
+  result.textContent = t(
+    tone === 'win' ? 'result.win' : tone === 'loss' ? 'result.loss' : 'result.draw',
+  );
+  const ending = terminationLabel(game.termination, terminationVariant(game.variant), locale);
+  const rest = [variantDisplayLabel(game.variant), ending].filter((part) => part !== '');
+  first.append(result, document.createTextNode(` · ${rest.join(' · ')}`));
+  if (game.isNew === true) {
+    const tag = document.createElement('span');
+    tag.className = 'profile-game-new';
+    tag.textContent = t('correspondence.finishedNew');
+    first.append(tag);
+  }
+  const second = document.createElement('span');
+  second.className = 'correspondence-finished-meta-line';
+  second.textContent = [
+    finishedRatingLabel(game),
+    finishedDateLabel(game.endedAt, locale),
+    unavailable?.label ?? '',
+  ]
+    .filter((part) => part !== '')
+    .join(' · ');
+  meta.append(first);
+  if (second.textContent) meta.append(second);
+  tile.append(meta);
+  return tile;
+}
+
+// Your rating after a rated game and the change ("1523 (+12)", as the review
+// header writes it), "Rated" when the game carries no numbers; nothing for a
+// casual game.
+function finishedRatingLabel(game: FeaturedGame): string {
+  if (game.mode !== 'pvp' || game.rated !== true) return '';
+  const me = game.playerColor ? participantForColor(game, game.playerColor) : null;
+  if (me?.ratingBefore == null || me.ratingAfter == null) return t('games.rated');
+  const delta = me.ratingAfter - me.ratingBefore;
+  return `${me.ratingAfter} (${delta >= 0 ? '+' : ''}${delta})`;
+}
+
+function finishedDateLabel(value: string | undefined, locale: Locale): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, {
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
 }
 
 // ---------------------------------------------------------------------------
@@ -1670,7 +1735,7 @@ export function buildIncomingChallengeCard(
     void refreshNotifications();
   };
   const accept = buildSeekAcceptAction({
-    className: 'correspondence-ghost',
+    className: 'correspondence-ghost is-accept',
     navigate: options.navigate,
     // Withdrawn, expired or already taken: it cannot be answered any more.
     onGone: removeCard,
@@ -1962,6 +2027,7 @@ export function buildHostLauncher(info: HostInfo): Launcher {
     buttonLabel: t('correspondence.hostTileButton'),
     panel: buildHostCard(info),
     photo: true,
+    dialogClass: 'correspondence-dialog--setup',
     disabled: info.isHost === true || info.canPlay === false,
   });
 }

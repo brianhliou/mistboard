@@ -1,3 +1,4 @@
+import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildHostCard,
@@ -50,7 +51,12 @@ describe('correspondence host card', () => {
     const options = [...card.querySelectorAll('option')].map((option) => option.value);
     expect(options).toEqual(['jieqi']);
     // A single variant needs no picker.
-    expect(card.querySelector('select')?.closest('label')?.hidden).toBe(true);
+    expect(card.querySelector('select')?.closest('[hidden]')).not.toBeNull();
+    // The form is Post a seek's: the Play a game rows, tiles and side pieces.
+    expect(
+      card.querySelector('form.correspondence-seek-form .landing-setup-accordion'),
+    ).not.toBeNull();
+    expect(card.querySelector('button[type="submit"]')?.className).toBe('landing-setup-start');
   });
 
   it('posts the variant and side, then opens the game', async () => {
@@ -156,5 +162,20 @@ describe('correspondence host tile', () => {
       true,
     );
     expect(tile.textContent).toContain('This is you.');
+  });
+});
+
+describe('correspondence host card order', () => {
+  it('lists the host variants in the canonical shelf order, whatever order the server sends', () => {
+    const card = buildHostCard(
+      info({ gameSpecIds: ['dark-chess', 'duck-xiangqi', 'three-kingdoms-banqi', 'xiangqi'] }),
+    );
+    const options = [...card.querySelectorAll('option')].map((option) => option.value);
+    const sorted = [...options].sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
+    expect(options).toHaveLength(4);
+    expect(options).toEqual(sorted);
   });
 });

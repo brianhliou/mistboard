@@ -405,7 +405,7 @@ export const EN_PLAY = {
   'correspondence.noOpenSeeks':
     'No open seeks right now. Post one and it is the first thing other players see here.',
   'correspondence.noOpenSeeksSignedOut': 'No open seeks right now. Sign in and post the first one.',
-  'correspondence.waitingForOpponent': 'Waiting for an opponent',
+  'correspondence.yourOpenSeeks': 'Your open seeks',
   'correspondence.yourChallenges': 'Your challenges',
   'correspondence.challengesForYou': 'Challenges for you',
   'correspondence.waitingForYou': 'Waiting for you',
