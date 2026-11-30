@@ -18,6 +18,7 @@ import {
   navTabletMediaQuery,
   openSiteMenu,
   placeNavAccount,
+  registerMenuLocaleSelectHandler,
   syncAdminNavMenus,
   syncNavQuickPieces,
 } from './site-shell.js';
@@ -858,6 +859,28 @@ describe('site shell phone menu', () => {
     expect(nav.querySelector('.site-nav-quick-panel')).toBeNull();
     expect(language?.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(language);
+  });
+
+  // A signed-in pick from the phone bar must reach the account like the menu's
+  // and the dropdown's: unsaved, the account's old locale won on the next page
+  // without a locale prefix (/about), which loaded in the picked language and
+  // then reloaded in the old one.
+  it("hands a language picked from the bar to the account's locale handler", async () => {
+    const picked: string[] = [];
+    registerMenuLocaleSelectHandler((next) => picked.push(next));
+    try {
+      const { nav } = phoneNav();
+      nav.querySelector<HTMLButtonElement>('[data-site-nav-quick="language"]')?.click();
+      const panel = nav.querySelector<HTMLElement>('.site-nav-quick-panel');
+      await vi.waitFor(() =>
+        expect(panel?.querySelector('.appearance-language-option.selected')).not.toBeNull(),
+      );
+      // The selected option reloads in place rather than navigating away.
+      panel?.querySelector<HTMLButtonElement>('.appearance-language-option.selected')?.click();
+      expect(picked).toEqual(['en']);
+    } finally {
+      registerMenuLocaleSelectHandler(null);
+    }
   });
 
   it('closes the dropdown on an outside tap and on a second tap of its button', async () => {

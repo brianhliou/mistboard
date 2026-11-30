@@ -849,8 +849,11 @@ export function animalDuckHref(): string {
 // What DOES change per set is the FRAME. Each set has its own disc grammar and
 // the duck keeps it, so it sits in the board's furniture correctly: the Dobutsu
 // cream disc, the international disc (each a rounded square on the square grid),
-// and the glyph sets' disc. The ring ink is the variant's own gold in all of them, because
-// the board needs a way to say "no seat" and the duck has none.
+// and the glyph sets' disc. The international and Dobutsu sets ring both seats in
+// one thin dark edge, so the duck wears that edge too (2026-11-29; it wore the
+// variant's gold): it seats the duck with neither side and matches its
+// neighbours. The glyph sets ring each piece in its seat's ink, so there a dark
+// ring would seat the duck with Black, and the variant's gold says "no seat".
 //
 // SIZING. The master carries 15.7% padding on every side: the duck fills 79.6%
 // of its own PNG, and it is taller than it is wide, so the drawn art's radius
@@ -878,14 +881,18 @@ export function duckPieceMarks(set: XiangqiPieceSet, shapeAsked?: XiangqiPieceSh
     // 0.88 inside the disc: the set's animals run 62-70% of the square tall and
     // this master is 76.2%, so it is fitted down into the same band rather than
     // crowding the ring (physical-set MANIFEST, render scale).
-    return [animalDiscMark(shape), duckImageMark(88), animalRingOutline(DUCK_RING, shape)].join('');
+    return [
+      animalDiscMark(shape),
+      duckImageMark(88),
+      animalRingOutline(ANIMAL_RING_STROKE, shape),
+    ].join('');
   }
   if (set === 'international') {
     return [
       xiangqiPieceFrameOutline(
         shape,
         PIECE_EDGE,
-        `fill="#fef0d7" stroke="${DUCK_RING}" stroke-width="${IMAGE_RING}"`,
+        `fill="#fef0d7" stroke="${INTERNATIONAL_RING_STROKE}" stroke-width="${IMAGE_RING}"`,
       ),
       duckImageMark(84),
     ].join('');

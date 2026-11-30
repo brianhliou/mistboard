@@ -119,10 +119,15 @@ export function populateThemeControlPanel(
 // builders as the drill-in menu so the two never drift apart.
 export function buildQuickPicker(
   kind: QuickPickerKind,
-  options: { onPick?: () => void } = {},
+  options: { onPick?: () => void; onLocaleSelect?: (locale: Locale) => void } = {},
 ): HTMLElement {
   const locale = currentLocale();
-  if (kind === 'language') return createLanguageField(locale, () => options.onPick?.());
+  if (kind === 'language') {
+    return createLanguageField(locale, (next) => {
+      options.onLocaleSelect?.(next);
+      options.onPick?.();
+    });
+  }
   return createTileField(
     'xqpiece',
     t('prefs.pieces', {}, locale),

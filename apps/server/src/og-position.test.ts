@@ -332,6 +332,12 @@ test("duck-xiangqi: the duck is drawn on its point, in neither seat's ink", () =
   const group = withDuck.slice(withDuck.indexOf(`${geom.py(5) - s / 2}) scale(`));
   const duckGroup = group.slice(0, group.indexOf('</g>'));
   assert.ok(!duckGroup.includes('#b91c1c') && !duckGroup.includes('#1f2937'), 'no seat ink');
+  // On the international disc it wears the thin dark edge both seats' pieces
+  // share, as the live board draws it (2026-11-29; it was the variant's gold).
+  assert.ok(
+    duckGroup.includes('r="46" fill="#fef0d7" stroke="#202427" stroke-width="2.8"'),
+    "the international disc's own edge",
+  );
   // And the seventh field survives the round trip, so the card's cache key and
   // the og:image URL describe the position the duck is actually in.
   assert.equal(publicPositionFen('duck-xiangqi', DUCK_ON_BOARD), DUCK_ON_BOARD);

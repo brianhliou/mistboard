@@ -1757,6 +1757,14 @@
   font-weight: 500;
 }
 
+/* The puzzle streak sits on the heading line, right-aligned and quiet. */
+.profile-puzzle-streak {
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: right;
+}
+
 .profile-puzzle-rail {
   display: flex;
   flex-direction: column;
@@ -1797,6 +1805,18 @@
 
 .profile-puzzle-mode-icon {
   color: var(--site-accent);
+}
+
+/* The icon is the svg itself, so its height sets the glyph size (the square
+   viewBox centres inside the 32px column). One size for played and unplayed
+   rows alike; the puzzle piece fills its box edge to edge where the bolt and
+   flame are thin strokes, so it sits a little smaller to read the same. */
+.profile-puzzle-rail .profile-puzzle-thumb.profile-puzzle-mode-icon {
+  height: 24px;
+}
+
+.profile-puzzle-rail .profile-puzzle-thumb.ui-icon-puzzle-rating {
+  height: 21px;
 }
 
 .profile-puzzle-mode-icon svg {
@@ -1855,10 +1875,6 @@
 .profile-puzzle-row-empty {
   padding-block: 3px;
   opacity: 0.5;
-}
-
-.profile-puzzle-row-empty .profile-puzzle-thumb {
-  height: 26px;
 }
 
 @media (pointer: coarse) {
