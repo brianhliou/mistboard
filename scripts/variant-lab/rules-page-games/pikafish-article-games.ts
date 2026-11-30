@@ -8,7 +8,7 @@
 //
 // Usage (with local native binaries in ~/projects/tools):
 //   MISTBOARD_FSF_XIANGQI_PATH=~/projects/tools/fairy-stockfish/src/stockfish \
-//   MISTBOARD_PIKAFISH_XIANGQI_PATH=~/projects/tools/pikafish-6a59ee2f-cc0/src/pikafish \
+//   MISTBOARD_PIKAFISH_XIANGQI_PATH=~/projects/tools/pikafish-<pin>-cc0/src/pikafish \
 //   MISTBOARD_PIKAFISH_PATH=~/projects/tools/pikafish-jieqi-wt-pin/src/pikafish \
 //     npx tsx scripts/variant-lab/rules-page-games/pikafish-article-games.ts <mode>
 //
