@@ -45,6 +45,7 @@ export const SANDBOX_LAUNCH_MESSAGE = [
   'Do not retry in place, and do not report the smoke as skipped. Re-run the',
   'same command from somewhere that can actually launch a browser:',
   '  - Claude Code: its Bash tool launches Chromium fine (verified 2026-07-27)',
+  '  - Antigravity / Gemini: its standard sandbox launches Chromium fine (verified 2026-11-29)',
   '  - a plain terminal outside any agent harness',
   '',
   'Two things that look like fixes and are not. Passing --no-sandbox: it turns',
