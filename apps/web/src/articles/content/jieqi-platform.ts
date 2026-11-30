@@ -45,6 +45,7 @@ export const jieqiPlatformArticle: Article = {
   slug: 'jieqi-platform',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   boardFamily: 'xiangqi',
   title: 'Jieqi on Mistboard',
   seoTitle: 'Play Jieqi Online, with Engine Analysis',

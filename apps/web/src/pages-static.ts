@@ -333,6 +333,7 @@ export async function mountArticle(
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);
+  modules.articles.mountArticlePlayLinks(articlePage);
   const rail = articlePage.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
   // The variant rail carries board-kind thumbnails that mount like index cards.
   // It outlives a rail swap, so they mount once, outside the content teardown.

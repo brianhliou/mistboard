@@ -19,6 +19,7 @@ import {
   buildRulesArticleRailEntries,
   buildRulesIndex,
   HOME_ARTICLE_ROW_SIZE,
+  mountArticlePlayLinks,
   renderArticleThumbnail,
   renderBlock,
 } from './articles.js';
@@ -154,7 +155,7 @@ describe('Pikafish search intent', () => {
       expect(hrefs.filter((href) => href === '/analysis/xiangqi').length).toBeGreaterThanOrEqual(2);
       const ctas = [...page.querySelectorAll<HTMLAnchorElement>('.article-cta')];
       expect(ctas.slice(-2).map((a) => a.getAttribute('href'))).toEqual([
-        '/bot/pikafish',
+        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
         '/analysis/xiangqi',
       ]);
     });
@@ -163,7 +164,7 @@ describe('Pikafish search intent', () => {
       const intro = buildArticlePage('pikafish', lang).querySelector('.article-intro');
       const buttons = [...(intro?.querySelectorAll<HTMLAnchorElement>('.article-cta') ?? [])];
       expect(buttons.map((button) => button.getAttribute('href'))).toEqual([
-        '/bot/pikafish',
+        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
         '/analysis/xiangqi',
       ]);
       const official = intro?.querySelector<HTMLAnchorElement>(
@@ -1336,10 +1337,25 @@ describe('blog post read-next footer', () => {
     // DEV so the page renders while it is still scheduled.
     vi.stubEnv('DEV', true);
     expect(footerLinks('pikafish')).toEqual([
+      '/blog/xiangqi-nnue-training',
+      '/blog/pikafish-reveal-bug',
       '/blog/jieqi-platform',
-      '/blog/skill-vs-luck',
-      '/blog/jieqi-openings',
     ]);
+  });
+
+  // Every author-chosen readNext slug must resolve to an existing blog post
+  // (rules pages are excluded from relatedArticles, so naming one silently
+  // drops the slot).
+  it('only names blog articles in readNext lists', () => {
+    const blogSlugs = new Set(articles.filter((a) => a.kind === 'article').map((a) => a.slug));
+    const broken: string[] = [];
+    for (const a of articles) {
+      if (a.kind !== 'article' || !a.readNext) continue;
+      for (const target of a.readNext) {
+        if (!blogSlugs.has(target)) broken.push(`${a.slug} -> ${target}`);
+      }
+    }
+    expect(broken).toEqual([]);
   });
 
   // Engineering posts and player posts are two audiences; the footer keeps a
@@ -1426,15 +1442,20 @@ describe('blog post read-next footer', () => {
       }
     });
 
-    // Every other post keeps the plain date ring: general-blunder-challenge's
-    // next-older neighbours are a deep dive and a variant post, offered as before.
-    it('leaves posts that are not deep dives on the date ring', () => {
+    // Posts that name a game prefer other posts on the same game within the
+    // same topic before falling back to other games in the date ring.
+    it('prefers same-game posts on non-deep-dive posts that name a game', () => {
       vi.stubEnv('DEV', false);
-      expect(onwardSlugs('general-blunder-challenge')).toEqual([
-        'zuo-wenjing',
-        'fortress-and-atomic-xiangqi-on-hold',
-        'banqi-perpetual-chase',
-      ]);
+      const onward = onwardSlugs('general-blunder-challenge');
+      expect(onward).toHaveLength(3);
+      for (const slug of onward) {
+        expect(post(slug)?.game, slug).toBe('xiangqi');
+      }
+      const jieqiOnward = onwardSlugs('jieqi-openings');
+      expect(jieqiOnward).toHaveLength(3);
+      for (const slug of jieqiOnward) {
+        expect(post(slug)?.game, slug).toBe('jieqi');
+      }
     });
   });
 
@@ -1796,5 +1817,55 @@ describe('player article contact note', () => {
 
   it('stays off articles that are not about a person', () => {
     expect(buildArticlePage('pikafish').querySelector('.article-contact-note')).toBeNull();
+  });
+});
+
+describe('mountArticlePlayLinks', () => {
+  afterEach(() => {
+    for (const el of document.querySelectorAll('.landing-setup-overlay')) {
+      el.remove();
+    }
+  });
+
+  it('opens the Play a game dialog in place for unmodified play links', async () => {
+    const container = document.createElement('div');
+    const playLink = document.createElement('a');
+    playLink.href = '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8';
+    playLink.textContent = 'Play Pikafish';
+    const analysisLink = document.createElement('a');
+    analysisLink.href = '/analysis/xiangqi';
+    analysisLink.textContent = 'Analyze';
+    container.append(playLink, analysisLink);
+    document.body.append(container);
+
+    const stop = mountArticlePlayLinks(container);
+    try {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      playLink.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+
+      // Modified click (open in new tab) must fall through to native navigation.
+      const modClick = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        metaKey: true,
+      });
+      playLink.dispatchEvent(modClick);
+      expect(modClick.defaultPrevented).toBe(false);
+
+      // Non-play links are untouched.
+      const otherClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      analysisLink.dispatchEvent(otherClick);
+      expect(otherClick.defaultPrevented).toBe(false);
+
+      // Wait for the dynamic import of landing-play to open the shared dialog.
+      await vi.waitFor(() => {
+        expect(document.querySelector('.landing-setup-overlay')).not.toBeNull();
+      });
+    } finally {
+      stop();
+      container.remove();
+    }
   });
 });

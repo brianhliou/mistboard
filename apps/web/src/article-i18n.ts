@@ -6356,76 +6356,155 @@ const ZH_HANS: Record<string, string> = {
   'Any tips for jieqi?': '揭棋有什么技巧？',
   'A dark piece is a one-shot option: on a chariot point it is a chariot for exactly one move, then whatever it really is. Do not spend that move on a cheap job. Strong players push a soldier before flipping the cannon, race to reveal a real chariot, and stop flipping once three major pieces are out. None of it has been measured; the openings article on this site lays out the argument with sources.':
     '暗子是一次性的选择权：在车位上它只在这一步是车，之后就是它真正的身份。不要把这一步用在无足轻重的事上。高手会先挺兵再翻炮，抢着翻出真车，翻出三个大子之后就不再翻。这些都还没有被测量过；本站的开局文章把这场争论连同出处写了下来。',
-  // pikafish (2026-09-21, machine-drafted, not native-reviewed). Mainland wording on purpose: 在线, 网页版, 人机, 账号, 服务器 are the words the Bing corpus uses.
+  // pikafish (2026-09-21, updated 2026-11-29, machine-drafted, not native-reviewed). Mainland wording on purpose: 在线, 网页版, 人机, 账号, 服务器 are the words the Bing corpus uses.
   'Pikafish on Mistboard': '皮卡鱼象棋：在线对弈与分析',
-  'Added links to the easier levels and the analysis board at the top, and a section on downloading Pikafish and its licence.':
-    '在页首加入较容易级别和分析棋盘的链接，并新增皮卡鱼下载与许可证一节。',
+  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
+    '补充完整的 Fairy-Stockfish 与揭棋皮卡鱼等级分阶梯、双引擎评估对局示例、页内开局设置和更多常见问题。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
     '皮卡鱼象棋在线：免费人机对弈与局面分析',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     '皮卡鱼象棋在线免费对弈，不用注册、不用安装。摆好局面或导入棋谱，皮卡鱼就在浏览器里分析，给出评分和最佳着法；另有八个较容易的电脑级别。想下载引擎，页面附皮卡鱼官方项目链接。',
-  'For an easier game, start lower on the Fairy-Stockfish ladder: [level 1](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1), [level 4](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4) or [level 8](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8), or any level from the [play menu](/?play=computer&gameSpecId=xiangqi).':
-    '想下得轻松一点，就从 Fairy-Stockfish 阶梯的低级别开始：[一级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)、[四级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)或[八级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)，也可以在[对弈菜单](/?play=computer&gameSpecId=xiangqi)里选任意级别。',
-  "On the [analysis board](/analysis/xiangqi), paste a FEN or a game record, or set up a position in the [board editor](/editor/xiangqi), then switch on the engine to see Pikafish's evaluation and best lines.":
-    '在[分析棋盘](/analysis/xiangqi)里粘贴 FEN 或棋谱，或在[棋盘编辑器](/editor/xiangqi)里摆好局面，再开启引擎，就能看到皮卡鱼的评分和最佳着法。',
-  'Download and source': '下载与源代码',
-  'To run Pikafish on your own computer, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish), which also has the source code and setup instructions. Its home page is [pikafish.com](https://pikafish.com/).':
-    '想在自己的电脑上运行皮卡鱼，请从[皮卡鱼官方项目](https://github.com/official-pikafish/Pikafish)下载发布版本，那里也有源代码和安装说明。项目主页是 [pikafish.com](https://pikafish.com/)。',
-  'Pikafish is free software under GPL-3.0. Mistboard runs it with the CC0 xiangqi net from [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE), and the [source page](/source) credits each engine the site runs, with its licence and source code.':
-    '皮卡鱼是以 GPL-3.0 授权的自由软件。Mistboard 运行的皮卡鱼使用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE) 的 CC0 象棋神经网络；[源码页面](/source)列出网站运行的每个引擎，并附上许可证和源代码。',
+  'Play Pikafish (3M nodes) or eight Fairy-Stockfish levels (1637 to 2304) in your browser, free with no account.':
+    '在浏览器里免费与皮卡鱼（每步 300 万节点）或八级 Fairy-Stockfish（1637 至 2304 分）对弈，无需注册。',
+  'Analyze positions or custom endgames locally with browser Pikafish (11 MB net loaded once).':
+    '用浏览器里的皮卡鱼本地分析局面或自摆残局（11 MB 权重仅需加载一次）。',
+  'Play eight levels of PikaJieQi without hidden-piece leaks, plus post-game review that separates skill from luck.':
+    '畅玩八级无暗子泄露的 PikaJieQi 揭棋引擎，对局复盘把实力与运气分开评估。',
   'Xiangqi players looking for somewhere to play or analyze with Pikafish.':
     '想找地方与皮卡鱼对弈或用它分析的象棋棋手。',
-  'Pikafish is an open-source xiangqi engine built from Stockfish. Play against it or analyze a position in your browser, free and without an account.':
-    '皮卡鱼（Pikafish）是基于 Stockfish 的开源象棋引擎。在这里可以直接与它在线对弈，也可以用它分析局面，免费、免注册。',
-  'Want to download the engine? Visit the [official Pikafish project](https://github.com/official-pikafish/Pikafish) for releases, source code and setup instructions. Browser analysis loads an 11 MB net on first use.':
-    '想下载引擎本体？请到[皮卡鱼官方项目](https://github.com/official-pikafish/Pikafish)查看发布版本、源代码与安装说明。网页分析首次使用需加载 11 MB 权重。',
-  'Analyze with Pikafish': '用皮卡鱼分析',
-  'Can I analyze with Pikafish online?': '皮卡鱼象棋怎么在线分析？',
-  'Yes. Open the analysis board, enter a position or import a game, and switch on the engine. Pikafish runs in your browser; its 11 MB net loads on first use.':
-    '可以。打开分析棋盘，输入局面或导入棋谱，再开启引擎。皮卡鱼在浏览器里运行，首次使用会加载 11 MB 权重。',
+  'Pikafish is an open-source xiangqi engine built from Stockfish. Play it or analyze a position in your browser, free and without an account.':
+    '皮卡鱼（Pikafish）是基于 Stockfish 的开源象棋引擎。在浏览器里直接与它在线对弈或分析局面，免费、免注册。',
   'Play Pikafish': '与皮卡鱼对弈',
-  'Play Pikafish at jieqi': '与皮卡鱼下揭棋',
+  'Analyze with Pikafish': '用皮卡鱼分析',
+  'For an easier game, start on Fairy-Stockfish [level 1](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1), [level 4](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4) or [level 8](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8), or pick any level from the [play menu](/?play=computer&gameSpecId=xiangqi).':
+    '想下得轻松一点，可以从 Fairy-Stockfish [一级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)、[四级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)或[八级](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)开始，或在[对弈菜单](/?play=computer&gameSpecId=xiangqi)里选任意级别。',
+  'On the [analysis board](/analysis/xiangqi), paste a FEN or game record, or arrange a position in the [board editor](/editor/xiangqi). Browser analysis loads an 11 MB net once. For the standalone engine, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish).':
+    '在[分析棋盘](/analysis/xiangqi)粘贴 FEN 或棋谱，或在[棋盘编辑器](/editor/xiangqi)里摆好残局。网页分析首次使用需加载 11 MB 权重。想下载引擎本体，请到[皮卡鱼官方项目](https://github.com/official-pikafish/Pikafish)获取发布版本。',
   'Play against Pikafish': '人机对弈：挑战皮卡鱼',
-  'One click starts a game. You get a colour, a clock, and Pikafish on the other side, searching three million positions a move.':
-    '点一下就开局。系统给你分配颜色和时钟，对面是每步搜索三百万个局面的皮卡鱼。',
-  'Three million positions a move is a lot. Below Pikafish sits an eight-level ladder of Fairy-Stockfish bots, level 1 for someone who learned the moves this week, level 8 close to the top. Every level has a measured rating from playing the others, anchored at 1500 to an engine that picks random legal moves.':
-    '每步三百万个局面很强。皮卡鱼之下还有八级 Fairy-Stockfish 人机阶梯：一级适合这周刚学会走子的人，八级已接近顶端。每一级都有实测等级分，由各级互相对弈得出，并以一个随机走合法着法的引擎定为 1500 分作基准。',
+  'On the server, Pikafish searches three million positions a move. Below it sit eight Fairy-Stockfish levels, from 1637 at Level 1 up to 2304 at Level 8 (NNUE, one million nodes). Every rating comes from engine-versus-engine matches on Mistboard, anchored at 1500 to random legal moves.':
+    '在服务器上，皮卡鱼每步搜索三百万个局面。其下是八级 Fairy-Stockfish 人机阶梯，从 1637 分的一级一路升至 2304 分的八级（NNUE，每步一百万节点）。所有等级分均由 Mistboard 站内引擎互弈实测得出，以随机合法着法引擎 1500 分为基准。',
+  'Anchor: random legal = 1500': '基准：随机合法着法 = 1500',
+  'Teal bars: Fairy-Stockfish Levels 1 to 8. Amber bar: Pikafish. Whiskers mark rating uncertainty.':
+    '青色条：Fairy-Stockfish 一至八级。琥珀色条：皮卡鱼。误差线表示等级分不确定度。',
   Opponent: '对手',
-  'Rating on the ladder': '阶梯等级分',
-  'Fairy-Stockfish level 1': 'Fairy-Stockfish 一级',
-  'Fairy-Stockfish level 4': 'Fairy-Stockfish 四级',
-  'Fairy-Stockfish level 8': 'Fairy-Stockfish 八级',
+  'Fairy-Stockfish Level 1': 'Fairy-Stockfish 一级',
+  'Fairy-Stockfish Level 2': 'Fairy-Stockfish 二级',
+  'Fairy-Stockfish Level 3': 'Fairy-Stockfish 三级',
+  'Fairy-Stockfish Level 4': 'Fairy-Stockfish 四级',
+  'Fairy-Stockfish Level 5': 'Fairy-Stockfish 五级',
+  'Fairy-Stockfish Level 6': 'Fairy-Stockfish 六级',
+  'Fairy-Stockfish Level 7': 'Fairy-Stockfish 七级',
+  'Fairy-Stockfish Level 8': 'Fairy-Stockfish 八级',
   Pikafish: '皮卡鱼',
-  'Measured September 2026 from engine-versus-engine games on the site. Pikafish at three million positions a move, rated before it moved to the CC0 net in November.':
-    '2026 年 9 月由站内引擎互弈实测。皮卡鱼为每步三百万个局面，评分测于 11 月改用 CC0 神经网络之前。',
-  'Pick one from the [play menu](/?play=computer&gameSpecId=xiangqi), win a few games there, and move up.':
-    '在[对弈菜单](/?play=computer&gameSpecId=xiangqi)里选一个，赢几盘再往上爬。',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-2)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-2)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-3)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-3)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-5)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-5)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-6)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-6)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-7)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-7)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
+    '[对弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
+  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月实测（基准：随机合法着法 = 1500）。皮卡鱼以每步 300 万节点测得，测于 2026 年 11 月改用 CC0 神经网络之前。',
+  'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八级 vs. 皮卡鱼',
+  'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
+    '皮卡鱼（红方，300 万节点）对阵 Fairy-Stockfish 八级（黑方，100 万节点），按 Mistboard 在线配置、均使用 CC0 象棋神经网络，顺炮开局。黑方在第 21 回合失误，红方在第 111 步将死；两个引擎分别评估了每一个局面。',
+  'Xiangqi study: Pikafish vs Fairy-Stockfish Level 8': '象棋研究：皮卡鱼 vs Fairy-Stockfish 八级',
+  'Teal line: Fairy-Stockfish Level 8. Amber line: Pikafish.':
+    '青色曲线：Fairy-Stockfish 八级。琥珀色曲线：皮卡鱼。',
   'Pikafish at jieqi': '皮卡鱼下揭棋',
-  '[Jieqi](/rules/jieqi) is xiangqi with every piece face-down. The engine here is PikaJieQi, [our build of Pikafish for the hidden game](https://github.com/brianhliou/pikafish-jieqi-wasm), and it gets the same face-down board you do: a test fails the build if a piece identity ever leaks into what it is sent. [Jieqi on Mistboard](/blog/jieqi-platform) covers the rest.':
-    '[揭棋](/rules/jieqi)是把所有棋子翻面盖住的象棋。这里的引擎是 PikaJieQi，[我们为暗子棋局改造的皮卡鱼版本](https://github.com/brianhliou/pikafish-jieqi-wasm)。它看到的棋盘和你一样全是暗子：只要有任何棋子身份泄露给引擎，构建测试就会失败。其余细节见[Mistboard 上的揭棋](/blog/jieqi-platform)。',
-  'Game review, built for xiangqi and for flip games': '对局复盘：为象棋而建，也为翻子棋而建',
-  'Every finished xiangqi game on the site can be sent for review. Pikafish runs over it on the server, and the move list shows where the evaluation moved, what it preferred instead, and which moves lost the game. The post-game review chess players are used to, for xiangqi.':
-    '站内每一盘下完的象棋都可以提交复盘。皮卡鱼在服务器上把整盘棋跑一遍，着法列表会显示评估在哪里发生了变化、它更倾向的走法，以及哪几步输掉了棋。国际象棋玩家习惯的那种赛后复盘，现在象棋也有。',
-  'For banqi, jieqi and flip jungle the review does something no chess review needs: it prices every flip, so you see what you chose apart from what you drew. [Separating skill from luck](/blog/skill-vs-luck) explains how.':
-    '对暗棋、揭棋和翻翻兽棋，复盘还做了一件国际象棋复盘不需要做的事：给每一次翻子定价，让你把自己的选择和运气分开看。[把实力和运气分开](/blog/skill-vs-luck)一文解释了做法。',
-  'The [analysis board](/analysis/xiangqi) is for a position you set up yourself. It runs Pikafish in your browser, so nothing you analyze leaves your machine. The net is 11 MB and downloads once.':
-    '[分析棋盘](/analysis/xiangqi)用于你自己摆的局面。它在你的浏览器里运行皮卡鱼，你分析的内容不会离开你的电脑。权重 11 MB，只需下载一次。',
+  '[Jieqi](/rules/jieqi) is xiangqi with every piece except the generals placed face-down. Mistboard runs [PikaJieQi](https://github.com/brianhliou/pikafish-jieqi-wasm) across eight measured levels, with [jqe](/blog/jqe) and [AB-JChess](/blog/ab-jchess) above it. The engine receives only the public face-down board; a build test fails if a hidden piece ever leaks into its payload. [Jieqi on Mistboard](/blog/jieqi-platform) covers the rest.':
+    '[揭棋](/rules/jieqi)是除将帅外所有棋子背面朝上开局的象棋。Mistboard 运行八级实测的 [PikaJieQi](https://github.com/brianhliou/pikafish-jieqi-wasm) 阶梯，其上还有 [jqe](/blog/jqe) 与 [AB-JChess](/blog/ab-jchess)。引擎只接收公开的暗子棋盘；只要有暗子身份泄露给引擎，构建测试就会失败。其余内容见[Mistboard 上的揭棋](/blog/jieqi-platform)。',
+  'Teal bars: Pikafish Levels 1 to 7. Amber bar: Pikafish Level 8. Grey bars: jqe and AB-JChess. Whiskers mark rating uncertainty.':
+    '青色条：皮卡鱼一至七级。琥珀色条：皮卡鱼八级。灰色条：jqe 与 AB-JChess。误差线表示等级分不确定度。',
+  'Pikafish Level 1': '皮卡鱼一级',
+  'Pikafish Level 2': '皮卡鱼二级',
+  'Pikafish Level 3': '皮卡鱼三级',
+  'Pikafish Level 4': '皮卡鱼四级',
+  'Pikafish Level 5': '皮卡鱼五级',
+  'Pikafish Level 6': '皮卡鱼六级',
+  'Pikafish Level 7': '皮卡鱼七级',
+  'Pikafish Level 8': '皮卡鱼八级',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-1)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-1)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-2)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-2)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-3)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-3)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-4)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-4)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-5)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-5)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-6)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-6)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-7)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-7)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-strongest)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-strongest)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=jqe-jieqi)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=jqe-jieqi)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=ab-jchess-jieqi)':
+    '[对弈](/?play=computer&gameSpecId=jieqi&engineId=ab-jchess-jieqi)',
+  'Measured November 2026 (anchor: random legal moves = 1500).':
+    '2026 年 11 月实测（基准：随机合法着法 = 1500）。',
+  'Pikafish Level 7 (Red) against Pikafish Level 8 (Black), played and evaluated on public positions only. Level 7 builds an early edge before Level 8 takes over in the middlegame and mates on ply 62.':
+    '皮卡鱼七级（红方）对阵皮卡鱼八级（黑方），对弈与评估均只基于公开暗子局面。七级开局建立优势，八级中局反超并在第 62 步将死。',
+  'Jieqi study: Pikafish Level 7 vs Pikafish Level 8': '揭棋研究：皮卡鱼七级 vs 皮卡鱼八级',
+  'Teal line: Pikafish Level 7. Amber line: Pikafish Level 8. Dice marks show flip luck.':
+    '青色曲线：皮卡鱼七级。琥珀色曲线：皮卡鱼八级。骰子标记显示翻子运气。',
+  'Play Pikafish at jieqi': '与皮卡鱼下揭棋',
+  'Analysis, board editor and game review': '局面分析、摆棋与对局复盘',
+  'The [analysis board](/analysis/xiangqi) runs Pikafish in your browser via WebAssembly, so nothing you analyze leaves your device. Paste a FEN or move list, or set up an endgame point by point in the [board editor](/editor/xiangqi), then switch on the engine. The 11 MB net downloads once.':
+    '[分析棋盘](/analysis/xiangqi)通过 WebAssembly 在浏览器里运行皮卡鱼，所有分析内容都留在本地设备。粘贴 FEN 或棋谱，或在[棋盘编辑器](/editor/xiangqi)里逐点摆好残局，再开启引擎即可。11 MB 权重只需下载一次。',
+  'Every finished xiangqi game on the site can also be sent for server review: Pikafish flags mistakes, blunders and missed lines across the move list. In jieqi, banqi and flip jungle, review prices every flip so you see choices apart from luck ([Separating skill from luck](/blog/skill-vs-luck)).':
+    '站内每一盘下完的象棋都可以提交服务器复盘：皮卡鱼会在着法列表中标出失误、漏招和错过的变化。在揭棋、暗棋和翻翻兽棋中，复盘还会给每一次翻子定价，让你把选择和运气分开看（见[把实力和运气分开](/blog/skill-vs-luck)）。',
+  'Download and source': '下载与源代码',
+  'To run Pikafish on your own computer, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish), which hosts the source code and build instructions. Its home page is [pikafish.com](https://pikafish.com/).':
+    '想在自己的电脑上运行皮卡鱼，请从[皮卡鱼官方项目](https://github.com/official-pikafish/Pikafish)下载发布版本，那里提供源代码和编译说明。项目主页是 [pikafish.com](https://pikafish.com/)。',
+  'Pikafish is free software under GPL-3.0. Mistboard runs it with the CC0 xiangqi net from [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE). The [source page](/source) lists every engine on the site with its licence and source code.':
+    '皮卡鱼是以 GPL-3.0 授权的自由软件。Mistboard 运行的皮卡鱼使用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE) 的 CC0 象棋神经网络。[源码页面](/source)列出网站运行的每个引擎及其许可证和源代码。',
   Questions: '常见问题',
   'Can I play Pikafish online?': '皮卡鱼象棋在线怎么玩？',
-  'Yes. Open Play Pikafish to start a game in your browser. The play menu also offers eight easier Fairy-Stockfish levels.':
-    '打开与皮卡鱼对弈，即可在浏览器里开局。对弈菜单另有八个较容易的 Fairy-Stockfish 级别。',
+  'Yes. Select Play Pikafish to pick your side and clock and start a game in your browser. The same setup panel offers eight easier Fairy-Stockfish levels.':
+    '可以。点击与皮卡鱼对弈，选好红黑方和用时就能在浏览器里开局。同一个设置面板里还有八个较容易的 Fairy-Stockfish 级别。',
+  'Can I analyze with Pikafish online?': '皮卡鱼象棋怎么在线分析？',
+  'Yes. Open the analysis board, enter a position or import a game, and switch on the engine. Pikafish runs locally in your browser after loading an 11 MB net once.':
+    '可以。打开分析棋盘，输入局面或导入棋谱，再开启引擎。皮卡鱼在浏览器本地运行，首次使用加载一次 11 MB 权重。',
+  'Can I use Pikafish on iPhone, iPad or Android without an app?':
+    'iPhone、iPad 或 Android 手机不装 App 能用皮卡鱼吗？',
+  'Yes. Mistboard works in mobile browsers on iOS and Android with nothing to install. Bot games run on Mistboard servers so play stays fast on any phone.':
+    '可以。Mistboard 在 iOS 和 Android 手机浏览器里直接运行，不用安装应用。人机对弈由服务器计算，任何手机都能流畅下棋。',
+  'How do I set up a custom endgame and analyze it with Pikafish?':
+    '怎么自己摆残局并用皮卡鱼分析？',
+  'Open the xiangqi board editor, place each general, advisor, elephant, horse, chariot, cannon and soldier on the points you want, pick the side to move, and send the position straight to the analysis board.':
+    '打开象棋棋盘编辑器，把将帅、士仕、象相、马、车、炮、兵卒摆到对应交叉点，选好先走一方，再一键发送到皮卡鱼分析棋盘即可。',
   'Is it free?': '免费吗？',
-  'Yes. Playing, the ladder, jieqi, game review and the analysis board are all free. An account is optional.':
-    '免费。对弈、人机阶梯、揭棋、复盘和分析棋盘都免费。账号可选，不是必需。',
+  'Yes. Playing, the bot ladders, jieqi, game review, the board editor and the analysis board are all free, with no account required.':
+    '免费。人机对弈、电脑阶梯、揭棋、复盘、棋盘编辑器和分析棋盘全部免费，无需注册账号。',
+  'How strong is Pikafish compared to Fairy-Stockfish?':
+    '皮卡鱼有多强，和 Fairy-Stockfish 比怎么样？',
+  'On Mistboard, Pikafish searches three million positions a move and sits at 2334, ahead of Fairy-Stockfish Level 8 at 2304 (one million nodes). Levels 1 to 8 span from 1637 to 2304.':
+    '在 Mistboard 上，皮卡鱼每步搜索三百万个局面，实测等级分为 2334，高于 2304 分的 Fairy-Stockfish 八级（一百万节点）。一至八级横跨 1637 到 2304 分。',
   'Where can I download Pikafish?': '皮卡鱼象棋引擎怎么下载？',
-  "For the engine itself, use the official Pikafish project for releases, source code and setup instructions. The download includes Pikafish's own net, which is stronger than the free CC0 net Mistboard runs. To play or analyze on Mistboard, open your browser without installing an app.":
-    '引擎本体的发布版本、源代码与安装说明见皮卡鱼官方项目。官方下载附带皮卡鱼自己的神经网络，比 Mistboard 运行的免费 CC0 神经网络更强。在 Mistboard 对弈或分析只需打开浏览器，不必安装应用。',
-  'How strong is it?': '皮卡鱼有多强？',
-  'The Pikafish bot searches three million positions a move, about four seconds, on the server. That is beyond any human. The ladder above it goes down to a level a beginner can beat.':
-    '皮卡鱼机器人在服务器上每步搜索三百万个局面，约四秒。这已超出任何人类棋手。上面的阶梯一路降到初学者也能赢的级别。',
+  "Download releases and source from the official Pikafish project on GitHub. That package includes Pikafish's own net, which is stronger than the free CC0 net Mistboard runs.":
+    '请到 GitHub 上的皮卡鱼官方项目下载发布版本与源代码。官方包附带皮卡鱼自己的神经网络，比 Mistboard 运行的免费 CC0 神经网络更强。',
   'Does the jieqi engine see my hidden pieces?': '揭棋引擎能看到我的暗子吗？',
-  'No. It receives the same face-down board you see, and the deal is known to nobody, not you, not the engine, not your opponent.':
-    '不能。它收到的棋盘和你看到的一样全是暗子，而且暗子的分布没有任何一方知道：你不知道，引擎不知道，对手也不知道。',
+  'No. PikaJieQi receives only the public face-down board you see, enforced by build tests that fail if a hidden piece identity enters its payload.':
+    '不能。PikaJieQi 只接收你看到的公开暗子棋盘，且有构建测试把关：只要暗子身份进入请求数据，构建就会失败。',
+  'How does Pikafish at jieqi compare to AB-JChess and jqe?':
+    '皮卡鱼揭棋和 AB-JChess、jqe 比实力如何？',
+  'On our November 2026 jieqi ladder (random legal moves = 1500), Pikafish runs from Level 1 at 1760 to Level 8 at 2454, below jqe at 2468 and AB-JChess at 2592.':
+    '在 2026 年 11 月实测的揭棋阶梯（随机合法着法 = 1500）上，皮卡鱼从一级 1760 分升至八级 2454 分，低于 2468 分的 jqe 和 2592 分的 AB-JChess。',
   // banqi-statistics (2026-09-22): the banqi result post, 200 engine games. zh-Hant is the primary reader; this block is its simplified mirror.
   'Banqi by the Numbers': '用数字看暗棋',
   'Banqi Statistics: How Big a Lead Is Safe, and When a Game Is Decided':
@@ -13751,76 +13830,155 @@ const ZH_HANT: Record<string, string> = {
   'Any tips for jieqi?': '揭棋有什麼技巧？',
   'A dark piece is a one-shot option: on a chariot point it is a chariot for exactly one move, then whatever it really is. Do not spend that move on a cheap job. Strong players push a soldier before flipping the cannon, race to reveal a real chariot, and stop flipping once three major pieces are out. None of it has been measured; the openings article on this site lays out the argument with sources.':
     '暗子是一次性的選擇權：在車位上它只在這一步是車，之後就是它真正的身分。不要把這一步用在無足輕重的事上。高手會先挺兵再翻砲，搶著翻出真車，翻出三個大子之後就不再翻。這些都還沒有被測量過；本站的開局文章把這場爭論連同出處寫了下來。',
-  // pikafish: Taiwan forms (線上, 網頁, 帳號, 伺服器, 等級, 選單, 資料, 西洋棋, 建置).
+  // pikafish (updated 2026-11-29): Taiwan forms (線上, 網頁, 帳號, 伺服器, 等級, 選單, 資料, 覆盤, 建置, 專案, 原始碼).
   'Pikafish on Mistboard': '皮卡魚象棋：線上對弈與分析',
-  'Added links to the easier levels and the analysis board at the top, and a section on downloading Pikafish and its licence.':
-    '在頁首加入較容易等級和分析棋盤的連結，並新增皮卡魚下載與授權條款一節。',
+  'Added the full Fairy-Stockfish and jieqi rating ladders, dual-evaluated engine example games, in-place play setup and expanded questions.':
+    '補充完整的 Fairy-Stockfish 與揭棋皮卡魚等級分階梯、雙引擎評估對局示例、頁內開局設定和更多常見問題。',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
     '皮卡魚象棋線上：免費人機對弈與局面分析',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     '皮卡魚象棋線上免費對弈，不用註冊、不用安裝。擺好局面或匯入棋譜，皮卡魚就在瀏覽器裡分析，給出評分和最佳著法；另有八個較容易的電腦等級。想下載引擎，頁面附皮卡魚官方專案連結。',
-  'For an easier game, start lower on the Fairy-Stockfish ladder: [level 1](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1), [level 4](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4) or [level 8](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8), or any level from the [play menu](/?play=computer&gameSpecId=xiangqi).':
-    '想下得輕鬆一點，就從 Fairy-Stockfish 階梯的低等級開始：[一級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)、[四級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)或[八級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)，也可以在[對弈選單](/?play=computer&gameSpecId=xiangqi)裡選任意等級。',
-  "On the [analysis board](/analysis/xiangqi), paste a FEN or a game record, or set up a position in the [board editor](/editor/xiangqi), then switch on the engine to see Pikafish's evaluation and best lines.":
-    '在[分析棋盤](/analysis/xiangqi)裡貼上 FEN 或棋譜，或在[棋盤編輯器](/editor/xiangqi)裡擺好局面，再開啟引擎，就能看到皮卡魚的評分和最佳著法。',
-  'Download and source': '下載與原始碼',
-  'To run Pikafish on your own computer, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish), which also has the source code and setup instructions. Its home page is [pikafish.com](https://pikafish.com/).':
-    '想在自己的電腦上運行皮卡魚，請從[皮卡魚官方專案](https://github.com/official-pikafish/Pikafish)下載發布版本，那裡也有原始碼和安裝說明。專案首頁是 [pikafish.com](https://pikafish.com/)。',
-  'Pikafish is free software under GPL-3.0. Mistboard runs it with the CC0 xiangqi net from [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE), and the [source page](/source) credits each engine the site runs, with its licence and source code.':
-    '皮卡魚是以 GPL-3.0 授權的自由軟體。Mistboard 運行的皮卡魚使用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE) 的 CC0 象棋神經網路；[原始碼頁面](/source)列出網站運行的每個引擎，並附上授權條款和原始碼。',
+  'Play Pikafish (3M nodes) or eight Fairy-Stockfish levels (1637 to 2304) in your browser, free with no account.':
+    '在瀏覽器裡免費與皮卡魚（每步 300 萬節點）或八級 Fairy-Stockfish（1637 至 2304 分）對弈，無須註冊。',
+  'Analyze positions or custom endgames locally with browser Pikafish (11 MB net loaded once).':
+    '用瀏覽器裡的皮卡魚本機分析局面或自擺殘局（11 MB 權重僅需載入一次）。',
+  'Play eight levels of PikaJieQi without hidden-piece leaks, plus post-game review that separates skill from luck.':
+    '暢玩八級無暗子洩漏的 PikaJieQi 揭棋引擎，對局覆盤把實力與運氣分開評估。',
   'Xiangqi players looking for somewhere to play or analyze with Pikafish.':
     '想找地方與皮卡魚對弈或用它分析的象棋棋手。',
-  'Pikafish is an open-source xiangqi engine built from Stockfish. Play against it or analyze a position in your browser, free and without an account.':
-    '皮卡魚（Pikafish）是基於 Stockfish 的開源象棋引擎。在這裡可以直接與它線上對弈，也可以用它分析局面，免費、免註冊。',
-  'Want to download the engine? Visit the [official Pikafish project](https://github.com/official-pikafish/Pikafish) for releases, source code and setup instructions. Browser analysis loads an 11 MB net on first use.':
-    '想下載引擎本體？請到[皮卡魚官方專案](https://github.com/official-pikafish/Pikafish)查看發布版本、原始碼與安裝說明。網頁分析首次使用需載入 11 MB 權重。',
-  'Analyze with Pikafish': '用皮卡魚分析',
-  'Can I analyze with Pikafish online?': '皮卡魚象棋怎麼線上分析？',
-  'Yes. Open the analysis board, enter a position or import a game, and switch on the engine. Pikafish runs in your browser; its 11 MB net loads on first use.':
-    '可以。開啟分析棋盤，輸入局面或匯入棋譜，再開啟引擎。皮卡魚在瀏覽器裡運行，首次使用會載入 11 MB 權重。',
+  'Pikafish is an open-source xiangqi engine built from Stockfish. Play it or analyze a position in your browser, free and without an account.':
+    '皮卡魚（Pikafish）是基於 Stockfish 的開源象棋引擎。在瀏覽器裡直接與它線上對弈或分析局面，免費、免註冊。',
   'Play Pikafish': '與皮卡魚對弈',
-  'Play Pikafish at jieqi': '與皮卡魚下揭棋',
+  'Analyze with Pikafish': '用皮卡魚分析',
+  'For an easier game, start on Fairy-Stockfish [level 1](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1), [level 4](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4) or [level 8](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8), or pick any level from the [play menu](/?play=computer&gameSpecId=xiangqi).':
+    '想下得輕鬆一點，可以從 Fairy-Stockfish [一級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)、[四級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)或[八級](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)開始，或在[對弈選單](/?play=computer&gameSpecId=xiangqi)裡選任意等級。',
+  'On the [analysis board](/analysis/xiangqi), paste a FEN or game record, or arrange a position in the [board editor](/editor/xiangqi). Browser analysis loads an 11 MB net once. For the standalone engine, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish).':
+    '在[分析棋盤](/analysis/xiangqi)貼上 FEN 或棋譜，或在[棋盤編輯器](/editor/xiangqi)裡擺好殘局。網頁分析首次使用需載入 11 MB 權重。想下載引擎本體，請到[皮卡魚官方專案](https://github.com/official-pikafish/Pikafish)取得發布版本。',
   'Play against Pikafish': '人機對弈：挑戰皮卡魚',
-  'One click starts a game. You get a colour, a clock, and Pikafish on the other side, searching three million positions a move.':
-    '點一下就開局。系統給你分配顏色和時鐘，對面是每步搜尋三百萬個局面的皮卡魚。',
-  'Three million positions a move is a lot. Below Pikafish sits an eight-level ladder of Fairy-Stockfish bots, level 1 for someone who learned the moves this week, level 8 close to the top. Every level has a measured rating from playing the others, anchored at 1500 to an engine that picks random legal moves.':
-    '每步三百萬個局面很強。皮卡魚之下還有八級 Fairy-Stockfish 人機階梯：一級適合這週剛學會走子的人，八級已接近頂端。每一級都有實測等級分，由各級互相對弈得出，並以一個隨機走合法著法的引擎定為 1500 分作基準。',
+  'On the server, Pikafish searches three million positions a move. Below it sit eight Fairy-Stockfish levels, from 1637 at Level 1 up to 2304 at Level 8 (NNUE, one million nodes). Every rating comes from engine-versus-engine matches on Mistboard, anchored at 1500 to random legal moves.':
+    '在伺服器上，皮卡魚每步搜尋三百萬個局面。其下是八級 Fairy-Stockfish 人機階梯，從 1637 分的一級一路升至 2304 分的八級（NNUE，每步一百萬節點）。所有等級分均由 Mistboard 站內引擎互弈實測得出，以隨機合法著法引擎 1500 分為基準。',
+  'Anchor: random legal = 1500': '基準：隨機合法著法 = 1500',
+  'Teal bars: Fairy-Stockfish Levels 1 to 8. Amber bar: Pikafish. Whiskers mark rating uncertainty.':
+    '青色條：Fairy-Stockfish 一至八級。琥珀色條：皮卡魚。誤差線表示等級分不確定度。',
   Opponent: '對手',
-  'Rating on the ladder': '階梯等級分',
-  'Fairy-Stockfish level 1': 'Fairy-Stockfish 一級',
-  'Fairy-Stockfish level 4': 'Fairy-Stockfish 四級',
-  'Fairy-Stockfish level 8': 'Fairy-Stockfish 八級',
+  'Fairy-Stockfish Level 1': 'Fairy-Stockfish 一級',
+  'Fairy-Stockfish Level 2': 'Fairy-Stockfish 二級',
+  'Fairy-Stockfish Level 3': 'Fairy-Stockfish 三級',
+  'Fairy-Stockfish Level 4': 'Fairy-Stockfish 四級',
+  'Fairy-Stockfish Level 5': 'Fairy-Stockfish 五級',
+  'Fairy-Stockfish Level 6': 'Fairy-Stockfish 六級',
+  'Fairy-Stockfish Level 7': 'Fairy-Stockfish 七級',
+  'Fairy-Stockfish Level 8': 'Fairy-Stockfish 八級',
   Pikafish: '皮卡魚',
-  'Measured September 2026 from engine-versus-engine games on the site. Pikafish at three million positions a move, rated before it moved to the CC0 net in November.':
-    '2026 年 9 月由站內引擎互弈實測。皮卡魚為每步三百萬個局面，評分測於 11 月改用 CC0 神經網路之前。',
-  'Pick one from the [play menu](/?play=computer&gameSpecId=xiangqi), win a few games there, and move up.':
-    '在[對弈選單](/?play=computer&gameSpecId=xiangqi)裡選一個，贏幾盤再往上爬。',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-2)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-2)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-3)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-3)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-5)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-5)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-6)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-6)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-7)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-7)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8)',
+  '[Play](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)':
+    '[對弈](/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8)',
+  'Measured September 2026 (anchor: random legal moves = 1500). Pikafish was rated at 3M nodes before moving to the CC0 net in November 2026.':
+    '2026 年 9 月實測（基準：隨機合法著法 = 1500）。皮卡魚以每步 300 萬節點測得，測於 2026 年 11 月改用 CC0 神經網路之前。',
+  'Fairy-Stockfish Level 8 vs. Pikafish': 'Fairy-Stockfish 八級 vs. 皮卡魚',
+  'Pikafish (Red, 3M nodes) against Fairy-Stockfish Level 8 (Black, 1M nodes) at their live Mistboard settings, both on the CC0 xiangqi net, from a Same-Direction Cannon opening. Black slips on move 21 and Red mates on ply 111; both engines evaluated every position.':
+    '皮卡魚（紅方，300 萬節點）對陣 Fairy-Stockfish 八級（黑方，100 萬節點），按 Mistboard 線上設定、均使用 CC0 象棋神經網路，順砲開局。黑方在第 21 回合失誤，紅方在第 111 步將死；兩個引擎分別評估了每一個局面。',
+  'Xiangqi study: Pikafish vs Fairy-Stockfish Level 8': '象棋研究：皮卡魚 vs Fairy-Stockfish 八級',
+  'Teal line: Fairy-Stockfish Level 8. Amber line: Pikafish.':
+    '青色曲線：Fairy-Stockfish 八級。琥珀色曲線：皮卡魚。',
   'Pikafish at jieqi': '皮卡魚下揭棋',
-  '[Jieqi](/rules/jieqi) is xiangqi with every piece face-down. The engine here is PikaJieQi, [our build of Pikafish for the hidden game](https://github.com/brianhliou/pikafish-jieqi-wasm), and it gets the same face-down board you do: a test fails the build if a piece identity ever leaks into what it is sent. [Jieqi on Mistboard](/blog/jieqi-platform) covers the rest.':
-    '[揭棋](/rules/jieqi)是把所有棋子翻面蓋住的象棋。這裡的引擎是 PikaJieQi，[我們為暗子棋局改造的皮卡魚版本](https://github.com/brianhliou/pikafish-jieqi-wasm)。它看到的棋盤和你一樣全是暗子：只要有任何棋子身分洩漏給引擎，建置測試就會失敗。其餘細節見[Mistboard 上的揭棋](/blog/jieqi-platform)。',
-  'Game review, built for xiangqi and for flip games': '對局復盤：為象棋而建，也為翻子棋而建',
-  'Every finished xiangqi game on the site can be sent for review. Pikafish runs over it on the server, and the move list shows where the evaluation moved, what it preferred instead, and which moves lost the game. The post-game review chess players are used to, for xiangqi.':
-    '站內每一盤下完的象棋都可以提交復盤。皮卡魚在伺服器上把整盤棋跑一遍，著法列表會顯示評估在哪裡發生了變化、它更傾向的走法，以及哪幾步輸掉了棋。西洋棋玩家習慣的那種賽後復盤，現在象棋也有。',
-  'For banqi, jieqi and flip jungle the review does something no chess review needs: it prices every flip, so you see what you chose apart from what you drew. [Separating skill from luck](/blog/skill-vs-luck) explains how.':
-    '對暗棋、揭棋和翻翻獸棋，復盤還做了一件西洋棋復盤不需要做的事：給每一次翻子定價，讓你把自己的選擇和運氣分開看。[把實力和運氣分開](/blog/skill-vs-luck)一文解釋了做法。',
-  'The [analysis board](/analysis/xiangqi) is for a position you set up yourself. It runs Pikafish in your browser, so nothing you analyze leaves your machine. The net is 11 MB and downloads once.':
-    '[分析棋盤](/analysis/xiangqi)用於你自己擺的局面。它在你的瀏覽器裡運行皮卡魚，你分析的內容不會離開你的電腦。權重 11 MB，只需下載一次。',
+  '[Jieqi](/rules/jieqi) is xiangqi with every piece except the generals placed face-down. Mistboard runs [PikaJieQi](https://github.com/brianhliou/pikafish-jieqi-wasm) across eight measured levels, with [jqe](/blog/jqe) and [AB-JChess](/blog/ab-jchess) above it. The engine receives only the public face-down board; a build test fails if a hidden piece ever leaks into its payload. [Jieqi on Mistboard](/blog/jieqi-platform) covers the rest.':
+    '[揭棋](/rules/jieqi)是除將帥外所有棋子背面朝上開局的象棋。Mistboard 運行八級實測的 [PikaJieQi](https://github.com/brianhliou/pikafish-jieqi-wasm) 階梯，其上還有 [jqe](/blog/jqe) 與 [AB-JChess](/blog/ab-jchess)。引擎只接收公開的暗子棋盤；只要有暗子身分洩漏給引擎，建置測試就會失敗。其餘內容見[Mistboard 上的揭棋](/blog/jieqi-platform)。',
+  'Teal bars: Pikafish Levels 1 to 7. Amber bar: Pikafish Level 8. Grey bars: jqe and AB-JChess. Whiskers mark rating uncertainty.':
+    '青色條：皮卡魚一至七級。琥珀色條：皮卡魚八級。灰色條：jqe 與 AB-JChess。誤差線表示等級分不確定度。',
+  'Pikafish Level 1': '皮卡魚一級',
+  'Pikafish Level 2': '皮卡魚二級',
+  'Pikafish Level 3': '皮卡魚三級',
+  'Pikafish Level 4': '皮卡魚四級',
+  'Pikafish Level 5': '皮卡魚五級',
+  'Pikafish Level 6': '皮卡魚六級',
+  'Pikafish Level 7': '皮卡魚七級',
+  'Pikafish Level 8': '皮卡魚八級',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-1)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-1)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-2)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-2)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-3)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-3)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-4)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-4)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-5)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-5)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-6)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-6)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-7)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-level-7)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-strongest)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=pikafish-jieqi-strongest)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=jqe-jieqi)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=jqe-jieqi)',
+  '[Play](/?play=computer&gameSpecId=jieqi&engineId=ab-jchess-jieqi)':
+    '[對弈](/?play=computer&gameSpecId=jieqi&engineId=ab-jchess-jieqi)',
+  'Measured November 2026 (anchor: random legal moves = 1500).':
+    '2026 年 11 月實測（基準：隨機合法著法 = 1500）。',
+  'Pikafish Level 7 (Red) against Pikafish Level 8 (Black), played and evaluated on public positions only. Level 7 builds an early edge before Level 8 takes over in the middlegame and mates on ply 62.':
+    '皮卡魚七級（紅方）對陣皮卡魚八級（黑方），對弈與評估均只基於公開暗子局面。七級開局建立優勢，八級中局反超並在第 62 步將死。',
+  'Jieqi study: Pikafish Level 7 vs Pikafish Level 8': '揭棋研究：皮卡魚七級 vs 皮卡魚八級',
+  'Teal line: Pikafish Level 7. Amber line: Pikafish Level 8. Dice marks show flip luck.':
+    '青色曲線：皮卡魚七級。琥珀色曲線：皮卡魚八級。骰子標記顯示翻子運氣。',
+  'Play Pikafish at jieqi': '與皮卡魚下揭棋',
+  'Analysis, board editor and game review': '局面分析、擺棋與對局覆盤',
+  'The [analysis board](/analysis/xiangqi) runs Pikafish in your browser via WebAssembly, so nothing you analyze leaves your device. Paste a FEN or move list, or set up an endgame point by point in the [board editor](/editor/xiangqi), then switch on the engine. The 11 MB net downloads once.':
+    '[分析棋盤](/analysis/xiangqi)透過 WebAssembly 在瀏覽器裡運行皮卡魚，所有分析內容都留在本機裝置。貼上 FEN 或棋譜，或在[棋盤編輯器](/editor/xiangqi)裡逐點擺好殘局，再開啟引擎即可。11 MB 權重只需下載一次。',
+  'Every finished xiangqi game on the site can also be sent for server review: Pikafish flags mistakes, blunders and missed lines across the move list. In jieqi, banqi and flip jungle, review prices every flip so you see choices apart from luck ([Separating skill from luck](/blog/skill-vs-luck)).':
+    '站內每一盤下完的象棋都可以提交伺服器覆盤：皮卡魚會在著法列表中標出失誤、漏招和錯過的變化。在揭棋、暗棋和翻翻獸棋中，覆盤還會給每一次翻子定價，讓你把選擇和運氣分開看（見[把實力和運氣分開](/blog/skill-vs-luck)）。',
+  'Download and source': '下載與原始碼',
+  'To run Pikafish on your own computer, download a release from the [official Pikafish project](https://github.com/official-pikafish/Pikafish), which hosts the source code and build instructions. Its home page is [pikafish.com](https://pikafish.com/).':
+    '想在自己的電腦上運行皮卡魚，請從[皮卡魚官方專案](https://github.com/official-pikafish/Pikafish)下載發布版本，那裡提供原始碼和編譯說明。專案首頁是 [pikafish.com](https://pikafish.com/)。',
+  'Pikafish is free software under GPL-3.0. Mistboard runs it with the CC0 xiangqi net from [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE). The [source page](/source) lists every engine on the site with its licence and source code.':
+    '皮卡魚是以 GPL-3.0 授權的自由軟體。Mistboard 運行的皮卡魚使用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE) 的 CC0 象棋神經網路。[原始碼頁面](/source)列出網站運行的每個引擎及其授權條款和原始碼。',
   Questions: '常見問題',
   'Can I play Pikafish online?': '皮卡魚象棋線上怎麼玩？',
-  'Yes. Open Play Pikafish to start a game in your browser. The play menu also offers eight easier Fairy-Stockfish levels.':
-    '開啟與皮卡魚對弈，即可在瀏覽器裡開局。對弈選單另有八個較容易的 Fairy-Stockfish 等級。',
+  'Yes. Select Play Pikafish to pick your side and clock and start a game in your browser. The same setup panel offers eight easier Fairy-Stockfish levels.':
+    '可以。點擊與皮卡魚對弈，選好紅黑方和用時就能在瀏覽器裡開局。同一個設定面板裡還有八個較容易的 Fairy-Stockfish 等級。',
+  'Can I analyze with Pikafish online?': '皮卡魚象棋怎麼線上分析？',
+  'Yes. Open the analysis board, enter a position or import a game, and switch on the engine. Pikafish runs locally in your browser after loading an 11 MB net once.':
+    '可以。開啟分析棋盤，輸入局面或匯入棋譜，再開啟引擎。皮卡魚在瀏覽器本機運行，首次使用載入一次 11 MB 權重。',
+  'Can I use Pikafish on iPhone, iPad or Android without an app?':
+    'iPhone、iPad 或 Android 手機不裝 App 能用皮卡魚嗎？',
+  'Yes. Mistboard works in mobile browsers on iOS and Android with nothing to install. Bot games run on Mistboard servers so play stays fast on any phone.':
+    '可以。Mistboard 在 iOS 和 Android 手機瀏覽器裡直接運行，不用安裝應用程式。人機對弈由伺服器計算，任何手機都能流暢下棋。',
+  'How do I set up a custom endgame and analyze it with Pikafish?':
+    '怎麼自己擺殘局並用皮卡魚分析？',
+  'Open the xiangqi board editor, place each general, advisor, elephant, horse, chariot, cannon and soldier on the points you want, pick the side to move, and send the position straight to the analysis board.':
+    '開啟象棋棋盤編輯器，把將帥、士仕、象相、馬、車、砲、兵卒擺到對應交叉點，選好先走一方，再一鍵傳送到皮卡魚分析棋盤即可。',
   'Is it free?': '免費嗎？',
-  'Yes. Playing, the ladder, jieqi, game review and the analysis board are all free. An account is optional.':
-    '免費。對弈、人機階梯、揭棋、復盤和分析棋盤都免費。帳號可選，不是必需。',
+  'Yes. Playing, the bot ladders, jieqi, game review, the board editor and the analysis board are all free, with no account required.':
+    '免費。人機對弈、電腦階梯、揭棋、覆盤、棋盤編輯器和分析棋盤全部免費，無須註冊帳號。',
+  'How strong is Pikafish compared to Fairy-Stockfish?':
+    '皮卡魚有多強，和 Fairy-Stockfish 比怎麼樣？',
+  'On Mistboard, Pikafish searches three million positions a move and sits at 2334, ahead of Fairy-Stockfish Level 8 at 2304 (one million nodes). Levels 1 to 8 span from 1637 to 2304.':
+    '在 Mistboard 上，皮卡魚每步搜尋三百萬個局面，實測等級分為 2334，高於 2304 分的 Fairy-Stockfish 八級（一百萬節點）。一至八級橫跨 1637 到 2304 分。',
   'Where can I download Pikafish?': '皮卡魚象棋引擎怎麼下載？',
-  "For the engine itself, use the official Pikafish project for releases, source code and setup instructions. The download includes Pikafish's own net, which is stronger than the free CC0 net Mistboard runs. To play or analyze on Mistboard, open your browser without installing an app.":
-    '引擎本體的發布版本、原始碼與安裝說明見皮卡魚官方專案。官方下載附帶皮卡魚自己的神經網路，比 Mistboard 運行的免費 CC0 神經網路更強。在 Mistboard 對弈或分析只需打開瀏覽器，不必安裝應用。',
-  'How strong is it?': '皮卡魚有多強？',
-  'The Pikafish bot searches three million positions a move, about four seconds, on the server. That is beyond any human. The ladder above it goes down to a level a beginner can beat.':
-    '皮卡魚機器人在伺服器上每步搜尋三百萬個局面，約四秒。這已超出任何人類棋手。上面的階梯一路降到初學者也能贏的等級。',
+  "Download releases and source from the official Pikafish project on GitHub. That package includes Pikafish's own net, which is stronger than the free CC0 net Mistboard runs.":
+    '請到 GitHub 上的皮卡魚官方專案下載發布版本與原始碼。官方包附帶皮卡魚自己的神經網路，比 Mistboard 運行的免費 CC0 神經網路更強。',
   'Does the jieqi engine see my hidden pieces?': '揭棋引擎能看到我的暗子嗎？',
-  'No. It receives the same face-down board you see, and the deal is known to nobody, not you, not the engine, not your opponent.':
-    '不能。它收到的棋盤和你看到的一樣全是暗子，而且暗子的分布沒有任何一方知道：你不知道，引擎不知道，對手也不知道。',
+  'No. PikaJieQi receives only the public face-down board you see, enforced by build tests that fail if a hidden piece identity enters its payload.':
+    '不能。PikaJieQi 只接收你看到的公開暗子棋盤，且有建置測試把關：只要暗子身分進入請求資料，建置就會失敗。',
+  'How does Pikafish at jieqi compare to AB-JChess and jqe?':
+    '皮卡魚揭棋和 AB-JChess、jqe 比實力如何？',
+  'On our November 2026 jieqi ladder (random legal moves = 1500), Pikafish runs from Level 1 at 1760 to Level 8 at 2454, below jqe at 2468 and AB-JChess at 2592.':
+    '在 2026 年 11 月實測的揭棋階梯（隨機合法著法 = 1500）上，皮卡魚從一級 1760 分升至八級 2454 分，低於 2468 分的 jqe 和 2592 分的 AB-JChess。',
   // banqi-statistics (2026-09-22): Taiwanese reader; 砲 / 覆盤 / 回合 for a full move, 步 for a ply as on the rules page.
   'Banqi by the Numbers': '用數字看暗棋',
   'Banqi Statistics: How Big a Lead Is Safe, and When a Game Is Decided':
