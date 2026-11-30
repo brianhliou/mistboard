@@ -9,7 +9,7 @@ import {
 } from './dev-study-fallback.js';
 
 describe('publicStudyFallbackUrl', () => {
-  it('maps a study read to the public site, dropping the query', () => {
+  it('maps a study or chapter-decisions read to the public site, dropping the query', () => {
     expect(publicStudyFallbackUrl('GET', '/api/studies/5CdUHFsq')).toBe(
       'https://mistboard.com/api/studies/5CdUHFsq',
     );
@@ -19,14 +19,21 @@ describe('publicStudyFallbackUrl', () => {
     expect(publicStudyFallbackUrl('get', '/api/studies/a-b_c/', 'http://localhost:9/')).toBe(
       'http://localhost:9/api/studies/a-b_c',
     );
+    expect(
+      publicStudyFallbackUrl('GET', '/api/studies/fcx7JEzH/chapters/7lZCHESh/decisions?x=1'),
+    ).toBe('https://mistboard.com/api/studies/fcx7JEzH/chapters/7lZCHESh/decisions');
   });
 
-  it('leaves writes, sub-routes and every other path local', () => {
+  it('leaves writes, other sub-routes and every other path local', () => {
     expect(publicStudyFallbackUrl('POST', '/api/studies/5CdUHFsq')).toBeNull();
     expect(publicStudyFallbackUrl('DELETE', '/api/studies/5CdUHFsq')).toBeNull();
+    expect(
+      publicStudyFallbackUrl('POST', '/api/studies/fcx7JEzH/chapters/7lZCHESh/decisions'),
+    ).toBeNull();
     for (const url of [
       '/api/studies',
       '/api/studies/5CdUHFsq/chapters',
+      '/api/studies/5CdUHFsq/chapters/7lZCHESh',
       '/api/studies/5CdUHFsq/like',
       '/api/studies/../accounts/me',
       '/api/studies/a%2Fb',

@@ -1073,68 +1073,10 @@ const ZH_HANS: Record<string, string> = {
   'Three Kingdoms Banqi Rules: How to Play and Score': '三国暗棋规则：玩法与计分',
   'Three Kingdoms banqi is face-down banqi on a 9 by 5 board with xiangqi moves. Any piece can capture any piece, every capture scores points, and the first player to 100 wins.':
     '三国暗棋是在 9×5 棋盘上按象棋走法下的暗棋，棋子开局全部盖着。任何棋子都能吃任何棋子，每次吃子都得分，先到 100 分的一方获胜。',
-  'All thirty-two pieces start face-down. On your turn, flip one or move one of yours.':
-    '三十二颗棋子开局时全部盖着。轮到你时，翻开一颗暗子，或走一颗己方棋子。',
-  'Pieces move as in xiangqi with no palace and no river, and any piece can capture any face-up enemy piece.':
-    '棋子按象棋的走法走，但没有九宫，也没有河界，任何棋子都能吃任何已翻开的敌子。',
-  'Every capture scores points. The first player to 100 wins.':
-    '每次吃子都得分，先到 100 分的一方获胜。',
   'Banqi players who have met the Three Kingdoms mode in Gamesofa’s banqi app and want its rules written down, and xiangqi players curious about a scoring version of dark chess.':
     '在神来也（Gamesofa）的暗棋 App 里玩过三国模式、想看到成文规则的暗棋玩家，以及对计分版暗棋感兴趣的象棋棋手。',
-  'Banqi’s face-down luck with the long reach of [xiangqi](/rules/xiangqi) pieces: chariots sweep the board, cannons fire over hidden tiles, and a soldier can take the general. The game turns on what to flip, what to grab and what to leave hanging.':
-    '暗棋翻子的运气，加上[象棋](/rules/xiangqi)棋子的远程威力：车横扫全盘，炮隔着暗子开火，兵也可以吃将。一盘棋的关键在于该翻哪颗子、该吃哪颗子，以及哪些子可以暂时让对方有机会吃掉。',
-  'Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026. Mistboard plays its own version and is not affiliated with Gamesofa.':
-    '神来也（Gamesofa）的暗棋 App 在 2026 年 7 月推出了三国暗棋。Mistboard 采用自己的版本，与神来也没有任何关联。',
-  'The board is 9 points wide and 5 deep, with no river and no palace. Each color has the full xiangqi set: a general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers. All thirty-two pieces start shuffled face-down in four blocks of eight, with the middle row and column empty.':
-    '棋盘横向 9 个点、纵向 5 个点，没有河界，也没有九宫。每一方都有一整套象棋棋子：一将、二士、二象、二车、二马、二炮、五兵。三十二颗棋子开局时全部洗乱、盖着，分成四块，每块八颗，中间一行和中间一列空着。',
   'Your turn': '轮到你时',
-  'On your turn, **flip** a face-down piece or **move** one of your face-up pieces. The first flip of the game sets the colors: you play the color you turned up. After that you may flip any face-down piece, even one that turns out to be your opponent’s.':
-    '轮到你时，**翻开**一颗暗子，或**走**一颗已翻开的己方棋子。全局第一次翻子决定双方颜色：翻出什么颜色，你就执什么颜色。之后你可以翻任何一颗暗子，翻出来的也可能是对方的棋子。',
-  'Pieces move as in xiangqi, with three changes': '按象棋走法，但有三处不同',
-  '**No palace and no river.** Every piece can go anywhere on the board.':
-    '**没有九宫，也没有河界。**每种棋子都能走遍全盘。',
-  '**Nothing blocks a horse or an elephant.** They jump even when a piece stands next to them.':
-    '**马和象不会被中间的棋子挡住。**即使旁边有子，也能跳过去。',
-  '**The general slides like a chariot, and a soldier can step backward.**':
-    '**将像车一样直走，兵可以后退。**',
-  '**Any piece takes any piece.** There is no rank order, so a soldier can take a chariot. Only face-up enemy pieces can be captured: nothing moves onto a face-down piece, and it blocks a sliding piece like any other. The general is not royal. There is no check, and taking it scores 20 points.':
-    '**任何棋子都能吃任何棋子。**这里没有大小顺序，兵也可以吃车。只有已翻开的敌子才能被吃：任何棋子都不能走到暗子上，暗子也和其他棋子一样会挡住直走的子。将只是普通棋子，没有将军一说，吃掉它得 20 分。',
-  'Each piece': '各棋子的走法',
-  '*In the diagrams, dots are moves, rings are captures and blank tiles are face-down pieces.*':
-    '*图中的圆点表示可走的位置，圆环表示可吃的棋子，空白棋子是暗子。*',
-  '**Chariot:** slides any distance along a row or column. Here it can take the black horse, and the face-down tile blocks it.':
-    '**车：**沿横线或直线走任意距离。图中，它可以吃黑方的马，但会被暗子挡住。',
-  '**General:** moves exactly like the chariot. Here it can take the black cannon.':
-    '**将：**走法和车完全一样。图中，它可以吃黑方的炮。',
-  '**Cannon:** moves like the chariot, but captures by jumping exactly one piece of either color, face-up or face-down. Here it can take the general over the face-down tile, but not the soldier next to it.':
-    '**炮：**不吃子时和车一样走，吃子时要隔正好一颗子，这颗子已翻开或盖着都可以，哪一方的都行。图中，它可以隔着暗子吃将，但吃不到紧贴着它的兵。',
-  '**Horse:** one point straight, then one diagonally. Here all four neighbors are taken and it still reaches all eight points, including the black chariot.':
-    '**马：**走日字，先直走一点再斜走一点。图中，它上下左右相邻的四个点都有子，仍然能走到全部八个落点，其中包括吃掉黑方的车。',
-  '**Elephant:** two points diagonally, over any piece. Here it cannot land on the face-down tile at the bottom right.':
-    '**象：**走田字，沿斜线跳两点，中间有子也能跳过去。图中，它不能落在右下角的暗子上。',
-  '**Advisor:** one point diagonally. Here it can take the general, but not the face-down tile.':
-    '**士：**沿斜线走一点。图中，它可以吃将，但不能吃暗子。',
-  '**Soldier:** one point forward, backward or sideways. Here it can take the chariot in front of it.':
-    '**兵：**向前、向后或向左右走一点。图中，它可以吃前面的车。',
   Scoring: '计分',
-  'A capture scores the value of the piece taken: **5** for a soldier, advisor or elephant, **10** for a cannon or horse, **15** for a chariot and **20** for the general. The points go to whoever captures, no matter who flipped the piece.':
-    '每次吃子都得到被吃棋子的分值：兵、士、象 **5** 分，炮、马 **10** 分，车 **15** 分，将 **20** 分。不论棋子是谁翻开的，分数都归吃子的一方。',
-  'The first player to reach **100 points** wins at once, with pieces still on the board. One color’s sixteen pieces are worth 135, so a side is never wiped out first.':
-    '先得到 **100 分**的一方立即获胜，即使棋盘上还有棋子。每一方的十六颗棋子共值 135 分，所以还没被吃光，对局就已经结束了。',
-  'If 40 plies (single moves) pass with no flip and no capture, the game ends: more points wins, and equal points is a draw. A player with no legal move loses, which is rare: it takes nothing left to flip and every face-up piece boxed in.':
-    '如果连续 40 步（一方走一次算一步）没有翻子也没有吃子，对局结束，分数高的一方获胜，分数相同则为和棋。没有合法着法的一方判负，但这种情况很少见：必须已经没有可翻的暗子，而且所有已翻开的己方棋子都被困住。',
-  'Repeating a position is never a draw, unlike in [banqi](/rules/banqi); the 40-ply count settles it. The one limit is on chasing.':
-    '这里重复局面不会判和，这一点和[暗棋](/rules/banqi)不同；最后由 40 步的计数来决定。唯一的限制在捉子上。',
-  'A *chase* is a move with no flip and no capture, after which the piece you moved could capture the enemy piece that just moved.':
-    '*捉子*是指不翻子也不吃子的一步，走完之后，你走的那颗子可以吃掉对方刚走的那颗子。',
-  'You may not play a chase that brings about the same position, with the same player to move, for the third time.':
-    '如果一步捉子会让同一局面（且轮到同一方走）出现第三次，你就不能走这一步。',
-  'The chased piece may always run. A move that runs and threatens back is an ordinary move, and a chase onto new points never repeats.':
-    '被捉的子永远可以逃；既逃跑又反过来威胁的一步算普通着法；追捉走到新的交叉点时，局面就不会重复。',
-  'If forbidding the chase would leave you with no legal move, you may play it.':
-    '如果禁止这步捉子后你就没有其他合法着法，那么仍然可以走这一步。',
-  'A flip or a capture starts both counts again: the 40 plies and the chase repetitions.':
-    '翻子或吃子会让两个计数都重新开始：无翻子、无吃子的 40 步计数，以及捉子的重复局面计数。',
   'Compared with banqi': '与暗棋的比较',
   'Three Kingdoms banqi': '三国暗棋',
   '4 by 8 squares': '4×8 格',
@@ -1145,8 +1087,6 @@ const ZH_HANS: Record<string, string> = {
   'Any piece takes any piece': '任何棋子都能吃任何棋子',
   'Take or trap every enemy piece': '吃光或困住所有敌子',
   'First to 100 points': '先得 100 分',
-  'Added an annotated engine game: Misty Level 8 against Level 7, with move grades, the luck of each flip and a graph of each level’s own estimate. The comparison table now includes Fanfanqi.':
-    '新增一盘引擎对局：Misty 第 8 级对第 7 级，附着法评分、每次翻子的运气和一张图，画出两个级别各自的估计。对照表现在加入了翻翻棋。',
   Fanfanqi: '翻翻棋',
   'One square; the cannon only moves to capture': '每次走一格；炮只能吃子，不能平移',
   'By rank; the cannon can also take face-down pieces': '按大小吃子；炮还能打暗子',
@@ -7719,6 +7659,110 @@ const ZH_HANS: Record<string, string> = {
     '/article-thumbs/fog-xiangqi-legacy-badge.zh-hans.png',
   '/article-thumbs/fog-xiangqi-legacy-badge-dark.png':
     '/article-thumbs/fog-xiangqi-legacy-badge-dark.zh-hans.png',
+
+  // Three Kingdoms Banqi rules rewrite (2026-11-30)
+  'All thirty-two pieces start face-down on a 9 by 5 grid. On your turn, flip one tile or move one of your face-up pieces.':
+    '全部三十二枚棋子在 9×5 棋盘上背面朝上开局。轮到你时，翻开一枚暗子，或走动一枚自己的明子。',
+  'Pieces move as in xiangqi with no palace, no river and no blocking on horses or elephants, and any piece can capture any face-up enemy piece.':
+    '棋子按象棋走法行棋，没有九宫、没有楚河汉界，也不蹩马腿、不塞象眼；任何棋子都可以吃掉任何明着的敌子。',
+  'Every capture scores 5 to 20 points. The first player to reach 100 points wins at once.':
+    '每次吃子得 5 至 20 分。先拿到 100 分的一方立刻获胜。',
+  'Three Kingdoms banqi puts face-down [banqi](/rules/banqi) pieces on a 9 by 5 grid with [xiangqi](/rules/xiangqi) movement. Any piece can capture any face-up enemy piece, every capture scores points, and the first player to reach 100 wins.':
+    '三国暗棋把盖着的[暗棋](/rules/banqi)棋子摆在 9×5 棋盘上，按[象棋](/rules/xiangqi)走法对弈。任何棋子都能吃掉任何明着的敌子，每次吃子都计分，先拿到 100 分的一方获胜。',
+  'After the first flip. The ring marks the tile just turned over.':
+    '第一次翻子之后。圆环标出刚刚翻开的那枚棋子。',
+  '**The board is 9 points wide and 5 points deep**, with no river and no palace.':
+    '**棋盘横 9 点、纵 5 点**，没有河界，也没有九宫。',
+  '**All thirty-two xiangqi pieces start shuffled face-down** in four blocks of eight, leaving the middle row and middle column empty.':
+    '**三十二枚象棋棋子洗匀后全部背面朝上**，排成四块每块八枚，中间一行和中间一列留空。',
+  '**Each color has a full xiangqi set:** one general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers.':
+    '**每种颜色各有完整的一副象棋：**一将、二士、二象、二车、二马、二炮、五兵。',
+  '**The first flip decides the colors.** The player who flips first plays the color turned up, and the opponent plays the other.':
+    '**第一手翻子决定双方颜色。**先翻的人执翻出的颜色，对手执另一色。',
+  'Your turn and captures': '轮到你与吃子规则',
+  '**On your turn, flip one face-down tile or move one of your face-up pieces.** A flip reveals the piece to both players, even if it belongs to your opponent, and ends your turn.':
+    '**轮到你时，翻开一枚暗子，或走动一枚自己的明子。**翻子会向双方亮出这枚棋子（哪怕翻出的是对方的棋子），并结束你的回合。',
+  '**Any piece can capture any face-up enemy piece.** There is no rank order, so a soldier can capture a chariot or a general.':
+    '**任何棋子都能吃掉任何明着的敌子。**没有大小顺序，所以兵也能吃车或吃将。',
+  '**Face-down tiles cannot be captured.** No piece can land on a face-down tile, and a face-down tile blocks sliding pieces just like any other piece.':
+    '**暗子不能被吃。**任何棋子都不能落到暗子上，暗子也会像普通棋子一样挡住直线走子的路线。',
+  '**The general is not royal.** There is no check, and capturing the general simply scores 20 points.':
+    '**将不是王。**没有将军，吃掉对方的将只记 20 分。',
+  'How the pieces move': '棋子走法',
+  'Pieces borrow their movement from [xiangqi](/rules/xiangqi#the-pieces), with three changes: **no palace and no river**, **nothing blocks a horse or an elephant**, and **the general slides like a chariot while a soldier can step backward**. In the diagrams below, dots mark legal moves, rings mark captures and blank tiles are face-down pieces.':
+    '棋子沿用[象棋](/rules/xiangqi#the-pieces)的走法，但有三点不同：**没有九宫和河界**、**马和象不会被挡路**，以及**将像车一样直走，兵可以后退**。下图中，圆点表示可走的点，圆环表示可吃的子，空白圆片是暗子。',
+  'Chariot and general': '车与将',
+  'Chariot: slides along a line.': '车：沿直线任意行走。',
+  'General: slides like a chariot.': '将：走法与车相同。',
+  '**Both the chariot and the general slide any distance along a row or column.** They stop at the first piece in their path, can capture a face-up enemy piece, and are blocked by a face-down tile.':
+    '**车和将都能沿横线或竖线直走任意格数。**遇到路上的第一枚棋子即停，可以吃掉明着的敌子，但会被暗子挡住。',
+  'Before: jumps the face-down tile to take the general.': '走子前：跳过暗子吃掉对方的将。',
+  'After: +20 points.': '走子后：得 20 分。',
+  '**The cannon slides like a chariot to move, and jumps exactly one piece to capture.** Any piece of either color, face-up or face-down, can serve as the screen. Without a screen between them, the cannon cannot capture even an adjacent piece.':
+    '**炮不吃子时走法同车，吃子时必须隔恰好一枚棋子跳跃。**无论敌我、明暗，任何棋子都能当炮架。中间没有炮架时，哪怕敌子紧挨在身旁也不能吃。',
+  'Horse and elephant': '马与象',
+  'Horse: jumps over all four neighbors.': '马：跳过四周全部邻子。',
+  'Elephant: two points diagonally over any piece.': '象：斜走两点，越过任何棋子。',
+  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.':
+    '**马走一步直再一步斜，象斜走两点。**与象棋不同，邻近的棋子绝不会蹩马腿或塞象眼，象也可以走遍全盘。',
+  'Advisor and soldier': '士与兵',
+  'Advisor: one point diagonally.': '士：斜走一点。',
+  'Soldier: one point in any of four directions.': '兵：向前后左右走一点。',
+  '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
+    '**士在全盘任意位置斜走一点，兵可以向前、后、左、右走一点。**因为不计大小，士可以吃将，兵也可以吃车。',
+  'Points scored when you capture each piece.': '吃掉每种棋子得到的分数。',
+  '**Every capture scores the value of the piece taken:** **20** for a general, **15** for a chariot, **10** for a horse or cannon, and **5** for an elephant, advisor or soldier. Points always go to the player who makes the capture, no matter who flipped the piece.':
+    '**每次吃子按被吃棋子的分值计分：**将 **20** 分、车 **15** 分、马和炮各 **10** 分、象、士和兵各 **5** 分。无论这枚棋子是谁翻开的，分数都归吃子的一方。',
+  '**One side’s sixteen pieces total 135 points**, so a player always reaches 100 points before wiping out the opponent’s last piece.':
+    '**一方十六枚棋子的总分是 135 分**，所以一定会在吃光对方最后一子之前先达到 100 分。',
+  'Either player reaches 100 points': '任一方达到 100 分',
+  'That player wins at once, even with pieces still on the board.':
+    '该方立刻获胜，即便盘上还有棋子。',
+  '40 plies (20 moves each) pass with no flip and no capture':
+    '连续 40 半回合（双方各走 20 步）既无翻子也无吃子',
+  'The player with more points wins; equal points is a draw.': '分数高的一方获胜；同分则判和。',
+  'You have no legal move on your turn': '轮到你时无合法着法可走',
+  'You lose. This only happens when no tiles remain to flip and every face-up piece is boxed in.':
+    '判负。这只会在盘上已无暗子可翻、且所有明子都被困死时发生。',
+  '**Repeating a position is never a draw**, unlike in [banqi](/rules/banqi); ordinary repetitions run until the 40-ply count settles the game on score. Only perpetual chasing is restricted.':
+    '**重复局面本身不会判和**，这点与[暗棋](/rules/banqi)不同；普通重复会一直下到 40 半回合计数按分数结算。只有长捉会受限制。',
+  '**A chase is a quiet move that threatens the enemy piece that just moved.** A quiet move has no flip and no capture.':
+    '**捉子指不翻子、不吃子的一步静着，走完后直接威胁吃掉对方刚走的那枚棋子。**',
+  '**You may not play a chase that repeats the same position for the third time**, with the same player to move.':
+    '**你不能走一步会导致同一局面（且轮到同一方行棋）第三次出现的捉子着法。**',
+  '**The chased piece may always run**, a move that runs and threatens back counts as an ordinary move, and a chase onto new points never repeats.':
+    '**被捉的棋子随时可以逃跑**，逃跑同时反捉算作普通着法，把对方赶到新位置上的追击也不会形成重复。',
+  '**If forbidding the chase would leave you with no legal move, you may play it.**':
+    '**如果禁止这步捉子会让你无棋可走，则允许走这一步。**',
+  '**Every flip or capture resets both counts**, starting the 40-ply clock and the chase repetition history over from zero.':
+    '**每次翻子或吃子都会重置两项计数**，40 半回合计数和长捉重复记录都重新归零。',
+  'Mistboard rules': 'Mistboard 规则说明',
+  'Gamesofa’s app does not publish full edge-case rules for Three Kingdoms mode. The perpetual-chase limit, the 40-ply reset on flips and captures, no face-down captures and loss on no legal move are Mistboard’s own rules.':
+    '神来也（Gamesofa）的 App 并未公开三国模式的全部细则。长捉限制、翻子与吃子重置 40 半回合计数、暗子不可被吃，以及无棋可走判负，均为 Mistboard 自定的规则。',
+  'About the game': '关于三国暗棋',
+  '**Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026**, pairing hidden banqi tiles with full xiangqi movement and a 100-point race.':
+    '**神来也（Gamesofa）暗棋 App 于 2026 年 7 月推出三国暗棋**，把暗棋翻子与象棋走法、100 分竞速结合在一起。',
+  '**Mistboard plays its own implementation** and is not affiliated with Gamesofa.':
+    '**Mistboard 使用自行实现的版本**，与神来也（Gamesofa）无任何关联。',
+  'Can a soldier capture a general or a chariot?': '兵可以吃将或吃车吗？',
+  'Yes. Three Kingdoms banqi has no rank order, so any piece can capture any face-up enemy piece it can reach.':
+    '可以。三国暗棋不计大小，任何棋子只要走得到，就能吃掉任何明着的敌子。',
+  'Can a horse or an elephant be blocked?': '马会被蹩马腿、象会被塞象眼吗？',
+  'No. Adjacent pieces never block a horse’s leg or an elephant’s eye, even if the point beside them holds a face-down tile.':
+    '不会。即使旁边有明子或暗子，也不会蹩马腿或塞象眼。',
+  'Can a cannon capture a face-down piece?': '炮可以吃暗子吗？',
+  'No. A face-down tile can act as the cannon’s screen, but no piece can capture a face-down tile.':
+    '不可以。暗子可以当炮架，但任何棋子都不能吃掉暗子。',
+  'Does the game end if the general is captured?': '将或帅被吃掉就输了吗？',
+  'No. The general is not royal and there is no check. Capturing it scores 20 points and play continues until someone reaches 100.':
+    '不会。将不是王，也没有将军。吃掉对方将只得 20 分，对局继续，直到有人先到 100 分。',
+  'Is a threefold repetition a draw?': '三次重复局面算和棋吗？',
+  'No. Repeating a chase for a third time is illegal, while ordinary repetitions keep going until the 40-ply no-progress count decides the game on points.':
+    '不算。长捉导致第三次重复属于禁手；普通重复则继续进行，直到连续 40 半回合无翻子、无吃子时按分数分胜负。',
+  'Play Misty bots that never see hidden pieces, or challenge a friend with a link. No account needed.':
+    '与看不见暗子的 Misty 机器人对弈，或发链接邀请朋友下棋。无需注册账号。',
+  'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
+    '将规则页改写为图解参考版式，新增成对棋子走法图、炮吃子前后对比图、终局判定表和常见问题。',
 };
 
 const ZH_HANT: Record<string, string> = {
@@ -8503,68 +8547,10 @@ const ZH_HANT: Record<string, string> = {
   'Three Kingdoms Banqi Rules: How to Play and Score': '三國暗棋規則：玩法與計分',
   'Three Kingdoms banqi is face-down banqi on a 9 by 5 board with xiangqi moves. Any piece can capture any piece, every capture scores points, and the first player to 100 wins.':
     '三國暗棋是在 9×5 棋盤上按象棋走法下的暗棋，棋子開局全部蓋著。任何棋子都能吃任何棋子，每次吃子都得分，先到 100 分的一方獲勝。',
-  'All thirty-two pieces start face-down. On your turn, flip one or move one of yours.':
-    '三十二顆棋子開局時全部蓋著。輪到你時，翻開一顆暗子，或走一顆己方棋子。',
-  'Pieces move as in xiangqi with no palace and no river, and any piece can capture any face-up enemy piece.':
-    '棋子按象棋的走法走，但沒有九宮，也沒有河界，任何棋子都能吃任何已翻開的敵子。',
-  'Every capture scores points. The first player to 100 wins.':
-    '每次吃子都得分，先到 100 分的一方獲勝。',
   'Banqi players who have met the Three Kingdoms mode in Gamesofa’s banqi app and want its rules written down, and xiangqi players curious about a scoring version of dark chess.':
     '在神來也（Gamesofa）的暗棋 App 裡玩過三國模式、想看到成文規則的暗棋玩家，以及對計分版暗棋感興趣的象棋棋手。',
-  'Banqi’s face-down luck with the long reach of [xiangqi](/rules/xiangqi) pieces: chariots sweep the board, cannons fire over hidden tiles, and a soldier can take the general. The game turns on what to flip, what to grab and what to leave hanging.':
-    '暗棋翻子的運氣，加上[象棋](/rules/xiangqi)棋子的遠程威力：車橫掃全盤，炮隔著暗子開火，兵也可以吃將。一盤棋的關鍵在於該翻哪顆子、該吃哪顆子，以及哪些子可以暫時讓對方有機會吃掉。',
-  'Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026. Mistboard plays its own version and is not affiliated with Gamesofa.':
-    '神來也（Gamesofa）的暗棋 App 在 2026 年 7 月推出了三國暗棋。Mistboard 採用自己的版本，與神來也沒有任何關聯。',
-  'The board is 9 points wide and 5 deep, with no river and no palace. Each color has the full xiangqi set: a general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers. All thirty-two pieces start shuffled face-down in four blocks of eight, with the middle row and column empty.':
-    '棋盤橫向 9 個點、縱向 5 個點，沒有河界，也沒有九宮。每一方都有一整套象棋棋子：一將、二士、二象、二車、二馬、二炮、五兵。三十二顆棋子開局時全部洗亂、蓋著，分成四塊，每塊八顆，中間一行和中間一列空著。',
   'Your turn': '輪到你時',
-  'On your turn, **flip** a face-down piece or **move** one of your face-up pieces. The first flip of the game sets the colors: you play the color you turned up. After that you may flip any face-down piece, even one that turns out to be your opponent’s.':
-    '輪到你時，**翻開**一顆暗子，或**走**一顆已翻開的己方棋子。全局第一次翻子決定雙方顏色：翻出什麼顏色，你就執什麼顏色。之後你可以翻任何一顆暗子，翻出來的也可能是對方的棋子。',
-  'Pieces move as in xiangqi, with three changes': '按象棋走法，但有三處不同',
-  '**No palace and no river.** Every piece can go anywhere on the board.':
-    '**沒有九宮，也沒有河界。**每種棋子都能走遍全盤。',
-  '**Nothing blocks a horse or an elephant.** They jump even when a piece stands next to them.':
-    '**馬和象不會被中間的棋子擋住。**即使旁邊有子，也能跳過去。',
-  '**The general slides like a chariot, and a soldier can step backward.**':
-    '**將像車一樣直走，兵可以後退。**',
-  '**Any piece takes any piece.** There is no rank order, so a soldier can take a chariot. Only face-up enemy pieces can be captured: nothing moves onto a face-down piece, and it blocks a sliding piece like any other. The general is not royal. There is no check, and taking it scores 20 points.':
-    '**任何棋子都能吃任何棋子。**這裡沒有大小順序，兵也可以吃車。只有已翻開的敵子才能被吃：任何棋子都不能走到暗子上，暗子也和其他棋子一樣會擋住直走的子。將只是普通棋子，沒有將軍一說，吃掉它得 20 分。',
-  'Each piece': '各棋子的走法',
-  '*In the diagrams, dots are moves, rings are captures and blank tiles are face-down pieces.*':
-    '*圖中的圓點表示可走的位置，圓環表示可吃的棋子，空白棋子是暗子。*',
-  '**Chariot:** slides any distance along a row or column. Here it can take the black horse, and the face-down tile blocks it.':
-    '**車：**沿橫線或直線走任意距離。圖中，它可以吃黑方的馬，但會被暗子擋住。',
-  '**General:** moves exactly like the chariot. Here it can take the black cannon.':
-    '**將：**走法和車完全一樣。圖中，它可以吃黑方的炮。',
-  '**Cannon:** moves like the chariot, but captures by jumping exactly one piece of either color, face-up or face-down. Here it can take the general over the face-down tile, but not the soldier next to it.':
-    '**炮：**不吃子時和車一樣走，吃子時要隔正好一顆子，這顆子已翻開或蓋著都可以，哪一方的都行。圖中，它可以隔著暗子吃將，但吃不到緊貼著它的兵。',
-  '**Horse:** one point straight, then one diagonally. Here all four neighbors are taken and it still reaches all eight points, including the black chariot.':
-    '**馬：**走日字，先直走一點再斜走一點。圖中，它上下左右相鄰的四個點都有子，仍然能走到全部八個落點，其中包括吃掉黑方的車。',
-  '**Elephant:** two points diagonally, over any piece. Here it cannot land on the face-down tile at the bottom right.':
-    '**象：**走田字，沿斜線跳兩點，中間有子也能跳過去。圖中，它不能落在右下角的暗子上。',
-  '**Advisor:** one point diagonally. Here it can take the general, but not the face-down tile.':
-    '**士：**沿斜線走一點。圖中，它可以吃將，但不能吃暗子。',
-  '**Soldier:** one point forward, backward or sideways. Here it can take the chariot in front of it.':
-    '**兵：**向前、向後或向左右走一點。圖中，它可以吃前面的車。',
   Scoring: '計分',
-  'A capture scores the value of the piece taken: **5** for a soldier, advisor or elephant, **10** for a cannon or horse, **15** for a chariot and **20** for the general. The points go to whoever captures, no matter who flipped the piece.':
-    '每次吃子都得到被吃棋子的分值：兵、士、象 **5** 分，炮、馬 **10** 分，車 **15** 分，將 **20** 分。不論棋子是誰翻開的，分數都歸吃子的一方。',
-  'The first player to reach **100 points** wins at once, with pieces still on the board. One color’s sixteen pieces are worth 135, so a side is never wiped out first.':
-    '先得到 **100 分**的一方立即獲勝，即使棋盤上還有棋子。每一方的十六顆棋子共值 135 分，所以還沒被吃光，對局就已經結束了。',
-  'If 40 plies (single moves) pass with no flip and no capture, the game ends: more points wins, and equal points is a draw. A player with no legal move loses, which is rare: it takes nothing left to flip and every face-up piece boxed in.':
-    '如果連續 40 步（一方走一次算一步）沒有翻子也沒有吃子，對局結束，分數高的一方獲勝，分數相同則為和棋。沒有合法著法的一方判負，但這種情況很少見：必須已經沒有可翻的暗子，而且所有已翻開的己方棋子都被困住。',
-  'Repeating a position is never a draw, unlike in [banqi](/rules/banqi); the 40-ply count settles it. The one limit is on chasing.':
-    '這裡重複局面不會判和，這一點和[暗棋](/rules/banqi)不同；最後由 40 步的計數來決定。唯一的限制在捉子上。',
-  'A *chase* is a move with no flip and no capture, after which the piece you moved could capture the enemy piece that just moved.':
-    '*捉子*是指不翻子也不吃子的一步，走完之後，你走的那顆子可以吃掉對方剛走的那顆子。',
-  'You may not play a chase that brings about the same position, with the same player to move, for the third time.':
-    '如果一步捉子會讓同一局面（且輪到同一方走）出現第三次，你就不能走這一步。',
-  'The chased piece may always run. A move that runs and threatens back is an ordinary move, and a chase onto new points never repeats.':
-    '被捉的子永遠可以逃；既逃跑又反過來威脅的一步算普通著法；追捉走到新的交叉點時，局面就不會重複。',
-  'If forbidding the chase would leave you with no legal move, you may play it.':
-    '如果禁止這步捉子後你就沒有其他合法著法，那麼仍然可以走這一步。',
-  'A flip or a capture starts both counts again: the 40 plies and the chase repetitions.':
-    '翻子或吃子會讓兩個計數都重新開始：無翻子、無吃子的 40 步計數，以及捉子的重複局面計數。',
   'Compared with banqi': '與暗棋的比較',
   'Three Kingdoms banqi': '三國暗棋',
   '4 by 8 squares': '4×8 格',
@@ -8575,8 +8561,6 @@ const ZH_HANT: Record<string, string> = {
   'Any piece takes any piece': '任何棋子都能吃任何棋子',
   'Take or trap every enemy piece': '吃光或困住所有敵子',
   'First to 100 points': '先得 100 分',
-  'Added an annotated engine game: Misty Level 8 against Level 7, with move grades, the luck of each flip and a graph of each level’s own estimate. The comparison table now includes Fanfanqi.':
-    '新增一盤引擎對局：Misty 第 8 級對第 7 級，附著法評分、每次翻子的運氣和一張圖，畫出兩個級別各自的估計。對照表現在加入了翻翻棋。',
   Fanfanqi: '翻翻棋',
   'One square; the cannon only moves to capture': '每次走一格；炮只能吃子，不能平移',
   'By rank; the cannon can also take face-down pieces': '按大小吃子；炮還能打暗子',
@@ -15030,6 +15014,110 @@ const ZH_HANT: Record<string, string> = {
     '/article-thumbs/fog-xiangqi-legacy-badge.zh-hant.png',
   '/article-thumbs/fog-xiangqi-legacy-badge-dark.png':
     '/article-thumbs/fog-xiangqi-legacy-badge-dark.zh-hant.png',
+
+  // Three Kingdoms Banqi rules rewrite (2026-11-30)
+  'All thirty-two pieces start face-down on a 9 by 5 grid. On your turn, flip one tile or move one of your face-up pieces.':
+    '全部三十二枚棋子在 9×5 棋盤上背面朝上開局。輪到你時，翻開一枚暗子，或走動一枚自己的明子。',
+  'Pieces move as in xiangqi with no palace, no river and no blocking on horses or elephants, and any piece can capture any face-up enemy piece.':
+    '棋子按象棋走法行棋，沒有九宮、沒有楚河漢界，也不拐馬腳、不塞象眼；任何棋子都可以吃掉任何翻開的敵子。',
+  'Every capture scores 5 to 20 points. The first player to reach 100 points wins at once.':
+    '每次吃子得 5 至 20 分。先拿到 100 分的一方立刻獲勝。',
+  'Three Kingdoms banqi puts face-down [banqi](/rules/banqi) pieces on a 9 by 5 grid with [xiangqi](/rules/xiangqi) movement. Any piece can capture any face-up enemy piece, every capture scores points, and the first player to reach 100 wins.':
+    '三國暗棋把蓋著的[暗棋](/rules/banqi)棋子擺在 9×5 棋盤上，按[象棋](/rules/xiangqi)走法對弈。任何棋子都能吃掉任何翻開的敵子，每次吃子都計分，先拿到 100 分的一方獲勝。',
+  'After the first flip. The ring marks the tile just turned over.':
+    '第一次翻子之後。圓環標出剛剛翻開的那枚棋子。',
+  '**The board is 9 points wide and 5 points deep**, with no river and no palace.':
+    '**棋盤橫 9 點、縱 5 點**，沒有河界，也沒有九宮。',
+  '**All thirty-two xiangqi pieces start shuffled face-down** in four blocks of eight, leaving the middle row and middle column empty.':
+    '**三十二枚象棋棋子洗勻後全部背面朝上**，排成四塊每塊八枚，中間一行和中間一列留空。',
+  '**Each color has a full xiangqi set:** one general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers.':
+    '**每種顏色各有完整的一副象棋：**一將、二士、二象、二車、二馬、二炮、五兵。',
+  '**The first flip decides the colors.** The player who flips first plays the color turned up, and the opponent plays the other.':
+    '**第一手翻子決定雙方顏色。**先翻的人執翻出的顏色，對手執另一色。',
+  'Your turn and captures': '輪到你與吃子規則',
+  '**On your turn, flip one face-down tile or move one of your face-up pieces.** A flip reveals the piece to both players, even if it belongs to your opponent, and ends your turn.':
+    '**輪到你時，翻開一枚暗子，或走動一枚自己的明子。**翻子會向雙方亮出這枚棋子（就算翻出的是對方的棋子也一樣），並結束你的回合。',
+  '**Any piece can capture any face-up enemy piece.** There is no rank order, so a soldier can capture a chariot or a general.':
+    '**任何棋子都能吃掉任何翻開的敵子。**沒有大小順序，所以兵也能吃車或吃將。',
+  '**Face-down tiles cannot be captured.** No piece can land on a face-down tile, and a face-down tile blocks sliding pieces just like any other piece.':
+    '**暗子不能被吃。**任何棋子都不能落到暗子上，暗子也會像普通棋子一樣擋住直線走子的路線。',
+  '**The general is not royal.** There is no check, and capturing the general simply scores 20 points.':
+    '**將不是王。**沒有將軍，吃掉對方的將只記 20 分。',
+  'How the pieces move': '棋子走法',
+  'Pieces borrow their movement from [xiangqi](/rules/xiangqi#the-pieces), with three changes: **no palace and no river**, **nothing blocks a horse or an elephant**, and **the general slides like a chariot while a soldier can step backward**. In the diagrams below, dots mark legal moves, rings mark captures and blank tiles are face-down pieces.':
+    '棋子沿用[象棋](/rules/xiangqi#the-pieces)的走法，但有三點不同：**沒有九宮和河界**、**馬和象不會被擋路**，以及**將像車一樣直走，兵可以後退**。下圖中，圓點表示可走的點，圓環表示可吃的子，空白圓片是暗子。',
+  'Chariot and general': '車與將',
+  'Chariot: slides along a line.': '車：沿直線任意行走。',
+  'General: slides like a chariot.': '將：走法與車相同。',
+  '**Both the chariot and the general slide any distance along a row or column.** They stop at the first piece in their path, can capture a face-up enemy piece, and are blocked by a face-down tile.':
+    '**車和將都能沿橫線或直線行走任意點數。**遇到路上的第一枚棋子即停，可以吃掉翻開的敵子，但會被暗子擋住。',
+  'Before: jumps the face-down tile to take the general.': '走子前：跳過暗子吃掉對方的將。',
+  'After: +20 points.': '走子後：得 20 分。',
+  '**The cannon slides like a chariot to move, and jumps exactly one piece to capture.** Any piece of either color, face-up or face-down, can serve as the screen. Without a screen between them, the cannon cannot capture even an adjacent piece.':
+    '**炮不吃子時走法同車，吃子時必須隔恰好一枚棋子跳躍。**無論敵我、明暗，任何棋子都能當炮架。中間沒有炮架時，就算敵子緊挨在身旁也不能吃。',
+  'Horse and elephant': '馬與象',
+  'Horse: jumps over all four neighbors.': '馬：跳過四周全部鄰子。',
+  'Elephant: two points diagonally over any piece.': '象：斜走兩點，越過任何棋子。',
+  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.':
+    '**馬走一步直再一步斜，象斜走兩點。**與象棋不同，鄰近的棋子絕不會拐馬腳或塞象眼，象也可以走遍全盤。',
+  'Advisor and soldier': '士與兵',
+  'Advisor: one point diagonally.': '士：斜走一點。',
+  'Soldier: one point in any of four directions.': '兵：向前後左右走一點。',
+  '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
+    '**士在全盤任意位置斜走一點，兵可以向前、後、左、右走一點。**因為不計大小，士可以吃將，兵也可以吃車。',
+  'Points scored when you capture each piece.': '吃掉每種棋子得到的分數。',
+  '**Every capture scores the value of the piece taken:** **20** for a general, **15** for a chariot, **10** for a horse or cannon, and **5** for an elephant, advisor or soldier. Points always go to the player who makes the capture, no matter who flipped the piece.':
+    '**每次吃子依被吃棋子的分值計分：**將 **20** 分、車 **15** 分、馬和炮各 **10** 分、象、士和兵各 **5** 分。無論這枚棋子是誰翻開的，分數都歸吃子的一方。',
+  '**One side’s sixteen pieces total 135 points**, so a player always reaches 100 points before wiping out the opponent’s last piece.':
+    '**一方十六枚棋子的總分是 135 分**，所以一定會在吃光對方最後一子之前先達到 100 分。',
+  'Either player reaches 100 points': '任一方達到 100 分',
+  'That player wins at once, even with pieces still on the board.':
+    '該方立刻獲勝，即使盤上還有棋子。',
+  '40 plies (20 moves each) pass with no flip and no capture':
+    '連續 40 半回合（雙方各走 20 步）既無翻子也無吃子',
+  'The player with more points wins; equal points is a draw.': '分數高的一方獲勝；同分則判和。',
+  'You have no legal move on your turn': '輪到你時無合法著法可走',
+  'You lose. This only happens when no tiles remain to flip and every face-up piece is boxed in.':
+    '判負。這只會在盤上已無暗子可翻、且所有明子都被困死時發生。',
+  '**Repeating a position is never a draw**, unlike in [banqi](/rules/banqi); ordinary repetitions run until the 40-ply count settles the game on score. Only perpetual chasing is restricted.':
+    '**重複局面本身不會判和**，這點與[暗棋](/rules/banqi)不同；普通重複會一直下到 40 半回合無進展計數依分數結算。只有長捉會受限制。',
+  '**A chase is a quiet move that threatens the enemy piece that just moved.** A quiet move has no flip and no capture.':
+    '**捉子指不翻子、不吃子的一步靜著，走完後直接威脅吃掉對方剛走的那枚棋子。**',
+  '**You may not play a chase that repeats the same position for the third time**, with the same player to move.':
+    '**你不能走一步會導致同一局面（且輪到同一方行棋）第三次出現的捉子著法。**',
+  '**The chased piece may always run**, a move that runs and threatens back counts as an ordinary move, and a chase onto new points never repeats.':
+    '**被捉的棋子隨時可以逃跑**，逃跑同時反捉算作普通著法，把對方趕到新位置上的追擊也不會形成重複。',
+  '**If forbidding the chase would leave you with no legal move, you may play it.**':
+    '**如果禁止這步捉子會讓你無棋可走，則允許走這一步。**',
+  '**Every flip or capture resets both counts**, starting the 40-ply clock and the chase repetition history over from zero.':
+    '**每次翻子或吃子都會重置兩項計數**，40 半回合無進展計數與長捉重複紀錄都會重新歸零。',
+  'Mistboard rules': 'Mistboard 規則說明',
+  'Gamesofa’s app does not publish full edge-case rules for Three Kingdoms mode. The perpetual-chase limit, the 40-ply reset on flips and captures, no face-down captures and loss on no legal move are Mistboard’s own rules.':
+    '神來也（Gamesofa）的 App 並未公開三國模式的全部細則。長捉限制、翻子與吃子重置 40 半回合計數、暗子不可被吃，以及無棋可走判負，均為 Mistboard 自訂的規則。',
+  'About the game': '關於三國暗棋',
+  '**Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026**, pairing hidden banqi tiles with full xiangqi movement and a 100-point race.':
+    '**神來也（Gamesofa）暗棋 App 於 2026 年 7 月推出三國暗棋**，把暗棋翻子與象棋走法、100 分競速結合在一起。',
+  '**Mistboard plays its own implementation** and is not affiliated with Gamesofa.':
+    '**Mistboard 使用自行實作的版本**，與神來也（Gamesofa）無任何關聯。',
+  'Can a soldier capture a general or a chariot?': '兵可以吃將或吃車嗎？',
+  'Yes. Three Kingdoms banqi has no rank order, so any piece can capture any face-up enemy piece it can reach.':
+    '可以。三國暗棋不計大小，任何棋子只要走得到，就能吃掉任何翻開的敵子。',
+  'Can a horse or an elephant be blocked?': '馬會被拐馬腳、象會被塞象眼嗎？',
+  'No. Adjacent pieces never block a horse’s leg or an elephant’s eye, even if the point beside them holds a face-down tile.':
+    '不會。即使旁邊有明子或暗子，也不會拐馬腳或塞象眼。',
+  'Can a cannon capture a face-down piece?': '炮可以吃暗子嗎？',
+  'No. A face-down tile can act as the cannon’s screen, but no piece can capture a face-down tile.':
+    '不可以。暗子可以當炮架，但任何棋子都不能吃掉暗子。',
+  'Does the game end if the general is captured?': '將或帥被吃掉就輸了嗎？',
+  'No. The general is not royal and there is no check. Capturing it scores 20 points and play continues until someone reaches 100.':
+    '不會。將不是王，也沒有將軍。吃掉對方將只得 20 分，對局繼續，直到有人先到 100 分。',
+  'Is a threefold repetition a draw?': '三次重複局面算和棋嗎？',
+  'No. Repeating a chase for a third time is illegal, while ordinary repetitions keep going until the 40-ply no-progress count decides the game on points.':
+    '不算。長捉導致第三次重複屬於禁手；普通重複則繼續進行，直到連續 40 半回合無翻子、無吃子時依分數分勝負。',
+  'Play Misty bots that never see hidden pieces, or challenge a friend with a link. No account needed.':
+    '與看不見暗子的 Misty 機器人對弈，或傳連結邀請朋友下棋。免註冊帳號。',
+  'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
+    '將規則頁改寫為圖解參考版式，新增成對棋子走法圖、炮吃子前後對照圖、終局判定表與常見問題。',
 };
 
 const ARTICLE_DICTS: Record<ArticleLang, Record<string, string>> = {
