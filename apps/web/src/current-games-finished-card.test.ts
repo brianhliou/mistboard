@@ -60,7 +60,7 @@ describe('buildFinishedTile', () => {
     expect(tile.querySelector('.current-game-fog')).not.toBeNull();
   });
 
-  it("sizes the board box to the board's own ratio, banqi in a xiangqi-shaped box", () => {
+  it("sizes every board box to the board's own ratio, whatever its shape", () => {
     const aspect = (variant: string) =>
       Number(
         board(buildFinishedTile(finishedGame({ variant }))).style.getPropertyValue(
@@ -68,10 +68,12 @@ describe('buildFinishedTile', () => {
         ),
       );
     expect(aspect('xiangqi')).toBeCloseTo(552 / 612, 3);
-    expect(aspect('banqi')).toBeCloseTo(552 / 612, 3);
+    expect(aspect('jungle')).toBeCloseTo(336 / 432, 3);
+    expect(aspect('banqi')).toBeCloseTo(568 / 312, 3);
     // FFQ banqi's 4x8 board draws as the same strip; it was 0.5 before mount.
-    expect(aspect('ffq-banqi')).toBeCloseTo(552 / 612, 3);
+    expect(aspect('ffq-banqi')).toBeCloseTo(568 / 312, 3);
     expect(aspect('chess')).toBe(1);
+    expect(aspect('fog')).toBe(1);
   });
 
   it('is a seat, the board and a seat, and nothing else', () => {
@@ -83,19 +85,28 @@ describe('buildFinishedTile', () => {
     ]);
   });
 
-  // Cards of one grid row end on one line whatever their board's shape: the
-  // row stretches every card and the board box takes the extra height, so the
-  // bottom name row is the card's last line and no band opens between rows.
-  it('stretches each card to its row and grows the board box, not a text row', () => {
+  // Cards of a grid row are stretched to one height, and the board box is
+  // exactly the board: full card width, its own ratio, never grown. The spare
+  // height goes to its auto block margins, plain card background above and
+  // below. A box grown to its row (2026-10-30 to 11-29) pulled a square chess
+  // board to a xiangqi board's shape, and chessground's 8px floor left a band
+  // beside it. happy-dom has no layout, so this pins the rules.
+  it("stretches cards to their row and keeps each board box at its board's ratio, centred", () => {
     const css = readFileSync('src/current-games.css', 'utf8');
     const rule = (selector: string) =>
       css.match(new RegExp(`(?:^|\\n)${selector.replace(/\./g, '\\.')}\\s*\\{([^}]*)\\}`))?.[1] ??
       '';
     expect(rule('.current-games-finished-grid')).toMatch(/align-items:\s*stretch/);
     const board = rule('.current-game-finished .current-game-board');
-    expect(board).toMatch(/flex:\s*1 0 auto/);
-    expect(board).toMatch(/background:\s*var\(--site-panel-soft\)/);
+    expect(board).toMatch(/flex:\s*none/);
+    expect(board).toMatch(/width:\s*100%/);
+    expect(board).toMatch(/margin-block:\s*auto/);
+    expect(board).toMatch(/aspect-ratio:\s*var\(--finished-board-aspect/);
+    expect(board).not.toMatch(/(?:flex|flex-grow):\s*[1-9]/);
     expect(rule('.current-game-finished-seat')).not.toMatch(/flex:\s*1/);
+    const chess = rule('.current-game-finished .current-game-board cg-container');
+    expect(chess).toMatch(/width:\s*100%\s*!important/);
+    expect(chess).toMatch(/height:\s*100%\s*!important/);
   });
 
   it('keeps a banqi card one cell, the same size as the rest', () => {
