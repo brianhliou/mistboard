@@ -22,23 +22,46 @@ import { hasOwnKey } from '@mistboard/game';
 import { articleCardLabels, articleDiagramLabels, SVG_FIELDS, substituteSvgText } from './svg-labels.js';
 import type { Article } from './types.js';
 
+function rewritePracticeBackLink(href: string, sourceSlug: string, targetSlug: string): string {
+  const qIndex = href.indexOf('?');
+  if (qIndex === -1) return href;
+  const params = new URLSearchParams(href.slice(qIndex + 1));
+  const from = params.get('from');
+  if (!from) return href;
+  const [path, anchor] = from.split('#');
+  let nextPath: string | null = null;
+  if (path === `/blog/${sourceSlug}`) nextPath = `/blog/${targetSlug}`;
+  else if (path === `/rules/${sourceSlug}`) nextPath = `/rules/${targetSlug}`;
+  if (!nextPath) return href;
+  params.set('from', anchor ? `${nextPath}#${anchor}` : nextPath);
+  return `${href.slice(0, qIndex)}?${params.toString()}`;
+}
+
 // A figure's `svg` is markup or a render thunk, and its labels sit inside <text>
 // nodes, so a whole-string lookup never reaches them: until 2026-10-01 every
 // diagram on a derived page rendered its labels in English. Wrapping the thunk
 // keeps it re-runnable for the piece-set repaint.
-function deepSubstitute<T>(value: T, dict: Record<string, string>, key?: string): T {
+function deepSubstitute<T>(
+  value: T,
+  dict: Record<string, string>,
+  slugMap: { from: string; to: string },
+  key?: string,
+): T {
   if (typeof value === 'string') {
     if (hasOwnKey(dict, value)) return dict[value] as T;
+    if (key === 'href' && value.startsWith('/practice/position?')) {
+      return rewritePracticeBackLink(value, slugMap.from, slugMap.to) as T;
+    }
     return (key !== undefined && SVG_FIELDS.has(key) ? substituteSvgText(value, dict) : value) as T;
   }
   if (typeof value === 'function' && key !== undefined && SVG_FIELDS.has(key)) {
     const render = value as (...args: unknown[]) => string;
     return ((...args: unknown[]) => substituteSvgText(render(...args), dict)) as T;
   }
-  if (Array.isArray(value)) return value.map((v) => deepSubstitute(v, dict)) as T;
+  if (Array.isArray(value)) return value.map((v) => deepSubstitute(v, dict, slugMap)) as T;
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) out[k] = deepSubstitute(v, dict, k);
+    for (const [k, v] of Object.entries(value)) out[k] = deepSubstitute(v, dict, slugMap, k);
     return out as T;
   }
   return value;
@@ -114,7 +137,7 @@ export function deriveTranslation(
   source: Article,
   { slug, sourceLang, dict, overrides }: DerivedTranslationOptions,
 ): Article {
-  const translated = deepSubstitute(source, dict);
+  const translated = deepSubstitute(source, dict, { from: source.slug, to: slug });
   // A card thunk takes the interface locale, and a reader whose saved interface
   // is zh would get the zh card (hanzi lead) under Vietnamese words. The
   // dictionary translates the English card, so that is the one to draw.
