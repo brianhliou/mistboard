@@ -51,10 +51,13 @@ MINER = "scripts/variant-lab/xiangqi-corpus-mine.ts"
 LAUNCHER = "scripts/modal/xiangqi_corpus_mine.py"
 PROFILE = "v2"
 SOURCE = "dpxq"
-# The miner's engine id and v2 scan budget for the pinned Linux build. Scans
-# stored under another binary (a Mac build) are a different engine id and are
-# not reused; the miner keys its store on the binary's hash.
-ENGINE_ID = f"pikafish-{BINARY_SHA[:12]}-{NET_SHA[:12]}"
+# The engine id the store is keyed on, and the v2 scan budget. The pinned Linux
+# build and the Mac build that made the stored scans are different compiles of
+# one source with the same bench signature (BENCH_NODES, checked in the
+# container and measured on the Mac 2026-11-29), so the Linux build reads and
+# writes the Mac build's store via the miner's --engine-id-as.
+BUILD_ENGINE_ID = f"pikafish-{BINARY_SHA[:12]}-{NET_SHA[:12]}"
+ENGINE_ID = f"pikafish-e5c4810e9889-{NET_SHA[:12]}"
 BUDGET = "scan-60000n-mpv2-h64"
 DEFAULT_CLASSIFICATION = "~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl"
 DEFAULT_STORE_ROOT = "~/projects/xiangqi-corpus"
@@ -648,7 +651,7 @@ def run_shard_body(*, base: Path, inputs: dict, total: int, rungs: str, budget_s
     cmd = [*miner_cmd, "--games", str(input_dir / "games.jsonl"),
            "--classification", str(input_dir / "classification.jsonl"), "--rungs", rungs,
            "--profile", PROFILE, "--shard", f"{index}/{total}", "--concurrency", "1",
-           "--binary", binary, "--net", net, "--root", str(base / "root"), "--out", str(out / "out")]
+           "--binary", binary, "--net", net, "--engine-id-as", ENGINE_ID, "--root", str(base / "root"), "--out", str(out / "out")]
     with (out / "miner.log").open("w") as log, (out / "stdout.txt").open("w") as stdout:
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=stdout, stderr=log)
         while proc.poll() is None:
@@ -692,6 +695,14 @@ def read_finished(base: Path) -> dict:
             "usage": usage}
 
 
+def repo_root(script: Path) -> Path:
+    """The repo two levels above this script. In the container the file is
+    /root/xiangqi_corpus_mine.py with no repo above it, and the container body
+    reads only REMOTE, so it gets "/" instead of an IndexError at import."""
+    parents = script.resolve().parents
+    return parents[2] if len(parents) > 2 else Path("/")
+
+
 # ------------------------------------------------------------------- Modal --
 
 if modal is not None and modal.is_local():
@@ -720,7 +731,7 @@ if modal is not None and modal.is_local():
         if not name.startswith(GAME_DIR + "/"):
             image = image.add_local_file(ROOT / name, str(REMOTE / name), copy=True)
 else:
-    ROOT = Path(__file__).resolve().parents[2]
+    ROOT = repo_root(Path(__file__))
     COPIED = []
     image = modal.Image.debian_slim(python_version="3.12") if modal is not None else None
 

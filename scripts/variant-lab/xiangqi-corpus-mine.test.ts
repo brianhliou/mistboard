@@ -18,6 +18,7 @@ import {
   DPXQ_RESERVE_MINING_PROFILE_V2,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  longestMatePerLine,
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
   toXiangqiPositionOnlyPuzzle,
@@ -68,16 +69,16 @@ test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (
   assert.equal(site2.id, 'dpxq-site-analysis-2026-11-v2');
   assert.equal(
     xiangqiCorpusProfileHash(reserve2),
-    '3312eb55e2a40fdc729159cdecd2d2bcb17a6d680b794ae2d147c0aa72690994',
+    '36345c746f3efbcd6f7d04961520b8c6111cb568dbb5bae13260feb181ec6f04',
   );
   assert.equal(
     xiangqiCorpusProfileHash(site2),
-    '5f8d91ed07ae33eb87c29b44964e499aeeb32668d9e639deefdbb122711a20b8',
+    'c8b9e2c68d893395c048c16b6ea299585dbc2bc3f8d40c0e4253820039f06b12',
   );
   // A new verify policy: no v1 verdict is read under v2, and the two v2
   // profiles share one cache as the v1 pair does.
-  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve2), 'fb3db41f6debcb27');
-  assert.equal(xiangqiCorpusVerifyPolicyHash(site2), 'fb3db41f6debcb27');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve2), '97b7233c1b02fcdf');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site2), '97b7233c1b02fcdf');
   assert.equal(xiangqiCorpusVerifyPolicyHash(profile), '4fa89ddd860ba987');
   assert.equal(
     xiangqiCorpusProfileHash(DPXQ_SITE_ANALYSIS_MINING_PROFILE),
@@ -88,7 +89,7 @@ test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (
   assert.deepEqual(reserve2.candidate, profile.candidate);
   assert.equal(reserve2.solution.maxSolutionPlies, 29);
   assert.equal(reserve2.solution.maxAdvantageSolutionPlies, 7);
-  assert.equal(reserve2.verification.version, 'cc0-25m-mate-key-100m-defence-proof-v4');
+  assert.equal(reserve2.verification.version, 'cc0-25m-mate-key-100m-defence-proof-goal-rule-v4');
   assert.equal(reserve2.admission.admissionVersion, 'admission-v2-long-mates');
   assert.throws(() => {
     (reserve2.solution as { maxSolutionPlies: number }).maxSolutionPlies = 7;
@@ -548,5 +549,42 @@ test('a game whose event is a broadcast here names its board, beside the archive
         { ok: true, boards: [{ id: 'b-r01-r01t01', sourceUrl: url }] },
       ]),
     /two broadcast boards/,
+  );
+});
+
+// The three same-game pairs from the 2026-11-29 sample (dpxq-123581, 36418, 72522).
+const mateRecord = (ply: number, plies: number, type = 'checkmate') =>
+  ({
+    gameId: 'g',
+    blunderPly: ply,
+    swingCp: 0,
+    verifyBestCp: 0,
+    verifySecondCp: null,
+    puzzle: {
+      id: `p-${ply}`,
+      goal: { type },
+      solution: Array.from({ length: plies }, () => 'a1a2'),
+    },
+  }) as unknown as Parameters<typeof longestMatePerLine>[0][number];
+
+test('one mate puzzle per forced line: overlapping mates keep the longest (#1254)', () => {
+  const ids = (rs: { puzzle: { id: string } }[]) => rs.map((r) => r.puzzle.id);
+  // The same mate in 2 repeated two plies later, after the attacker slipped.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(83, 3), mateRecord(85, 3)]).kept), ['p-83']);
+  // A mate in 3 entered inside a mate in 8 that started four plies earlier.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(55, 15), mateRecord(59, 5)]).kept), ['p-55']);
+  // A mate in 2 twenty plies after a mate in 5 ended is its own chance.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(53, 9), mateRecord(73, 3)]).kept), [
+    'p-53',
+    'p-73',
+  ]);
+  // Planted: the shorter mate comes first; the longer one that overlaps it wins.
+  const late = longestMatePerLine([mateRecord(40, 3), mateRecord(41, 9)]);
+  assert.deepEqual(ids(late.kept), ['p-41']);
+  assert.deepEqual(ids(late.dropped), ['p-40']);
+  // Advantage puzzles are never grouped, even when they overlap a mate.
+  assert.deepEqual(
+    ids(longestMatePerLine([mateRecord(10, 9), mateRecord(12, 5, 'winning-advantage')]).kept),
+    ['p-10', 'p-12'],
   );
 });

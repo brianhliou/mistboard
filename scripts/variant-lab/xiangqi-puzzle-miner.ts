@@ -1066,10 +1066,19 @@ export async function buildGatedLine(
   return { ok: true, pv, verifyScore: firstScore, secondScoreCp: firstSecondCp, evals };
 }
 
+/** Separation verdicts that do not apply to a mating turn under #1039. */
+const MATE_GOAL_WAIVED_REASONS = new Set([
+  'mate-not-unique',
+  'insufficient-separation',
+  'runner-up-mates',
+]);
+
 /**
- * The v4 line (#1254, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`). Every solver
- * turn is judged by the engine under the lichess rule, a mating key included;
- * every mating solver move is then proved on the board against every defence
+ * The v4 line (#1254, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`). A turn with
+ * no mate is judged by the engine under the strict separation rule. A mating
+ * turn follows #1039's goal rule: its move must be the only one that mates
+ * within the moves left, and slower mates elsewhere are allowed. Every mating
+ * solver move is then proved on the board against every defence
  * (kernel to mate in 3, else the engine-witness proof). The shown line is the
  * engine's moves with its best defence, and must run the full 2N-1 plies and
  * end in the solver's board mate. A line with no mating key stops at
@@ -1146,8 +1155,17 @@ export async function buildDefenceProvedLine(
       if (mateIn !== null && mateIn > profile.defenceProof.maxMateIn)
         return reject('mate-goal-beyond-cap');
     }
-    if (turn.judgment.verdict === 'unresolved') return reject(turn.judgment.reason);
-    if (turn.judgment.verdict !== 'pass') {
+    // #1039's goal rule: a mating turn needs the only move that mates within
+    // the moves left. A runner-up that mates slower, or wins material, does
+    // not count against it, so the separation verdict is waived here and
+    // uniqueness is judged within N below (engine runner-up, then the kernel).
+    const goalOnly =
+      mateIn !== null &&
+      (turn.judgment.verdict === 'fail'
+        ? MATE_GOAL_WAIVED_REASONS.has(turn.judgment.reason)
+        : turn.judgment.verdict === 'unresolved' && turn.judgment.reason === 'separation-unstable');
+    if (turn.judgment.verdict === 'unresolved' && !goalOnly) return reject(turn.judgment.reason);
+    if (turn.judgment.verdict !== 'pass' && !goalOnly) {
       if (firstSolverPly)
         return reject(ply.reason === 'insufficient-separation' ? 'near-tie' : turn.judgment.reason);
       return reject('followup-not-unique');
@@ -1160,6 +1178,12 @@ export async function buildDefenceProvedLine(
     if (mateIn !== null) {
       const left = mateIn - pv.length / 2;
       if (left < 1) return reject('mate-goal-length-mismatch');
+      // A mate in one may have company (the grader takes any mate). Past
+      // that, an engine runner-up that mates within the moves left is a
+      // second answer; the kernel re-checks every move up to mate in 3.
+      const runnerUp = ply.second?.mate ?? null;
+      if (left > 1 && runnerUp !== null && runnerUp > 0 && runnerUp <= left)
+        return reject(firstSolverPly ? 'mate-not-unique' : 'followup-not-unique');
       const proof = await proveXiangqiLineMateMove(cur, solverMove, left, oracle);
       proofs.push(proof);
       if (proof.verdict !== 'pass') return reject(proof.reason);

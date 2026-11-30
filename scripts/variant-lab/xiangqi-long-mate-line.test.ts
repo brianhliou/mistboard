@@ -125,7 +125,8 @@ test('the v4 builder proves i5-h7 against every defence, then refuses the line: 
   // Found 2026-11-29 building #1254: the game's own mate in 6 is not a
   // lichess-unique puzzle. Along the longest defences, with three moves left,
   // f2-f10 mates as well as the shown h7-g9, so the rule rejects the line
-  // after the defence proof has passed at 6, 5 and 4.
+  // after the defence proof has passed at 6, 5 and 4. That holds under #1039's
+  // goal rule too: both mate within the three moves left.
   const engine = scriptedEngine();
   const result = await buildDefenceProvedLine(engine, gameAt52(), opts);
   assert.equal(result.ok, false);
@@ -151,18 +152,39 @@ test('the v4 builder proves i5-h7 against every defence, then refuses the line: 
   assert.ok(deep.every((c) => c.ranks === 3));
 });
 
-test('planted: a runner-up that also mates rejects the key (the lichess rule)', async () => {
-  const engine = scriptedEngine({
+const atRoot = (second: XiangqiScoredLine['score']) =>
+  scriptedEngine({
     solverLines: (fen, honest) =>
-      fen === rootFen
-        ? [honest[0]!, { ...honest[1]!, score: { cp: null, mate: 8 } }, honest[2]!]
-        : honest,
+      fen === rootFen ? [honest[0]!, { ...honest[1]!, score: second }, honest[2]!] : honest,
   });
-  const result = await buildDefenceProvedLine(engine, gameAt52(), opts);
+
+test('planted: a runner-up that also mates within the goal rejects the key before any proof (#1039)', async () => {
+  const result = await buildDefenceProvedLine(atRoot({ cp: null, mate: 6 }), gameAt52(), opts);
   assert.equal(result.ok, false);
-  assert.ok(!result.ok && /mate|unique/.test(result.reason), !result.ok ? result.reason : '');
+  assert.equal(!result.ok && result.reason, 'mate-not-unique');
   assert.equal(result.ok || result.proofs, undefined, 'rejected before any proof ran');
 });
+
+for (const [name, second] of [
+  ['mates slower (mate in 8 against a mate in 6)', { cp: null, mate: 8 }],
+  ['wins outright without a mate', { cp: 2900, mate: null }],
+] as const)
+  test(`planted: a runner-up that ${name} does not reject the key (#1039)`, async () => {
+    // The old any-second-mate and win-gap rules rejected this at the root.
+    // Under the goal rule the key is proved, and the line fails only where a
+    // second move mates within the moves left (three left, as above).
+    const result = await buildDefenceProvedLine(atRoot(second), gameAt52(), opts);
+    assert.equal(!result.ok && result.reason, 'mate-not-unique');
+    assert.deepEqual(
+      (result.proofs ?? []).map((p) => [p.mateIn, p.verdict]),
+      [
+        [6, 'pass'],
+        [5, 'pass'],
+        [4, 'pass'],
+        [3, 'fail'],
+      ],
+    );
+  });
 
 test('planted: a runner-up that mates later in the line is followup-not-unique', async () => {
   const later = [...tree.solver.entries()].find(([, v]) => v.mate === 4)?.[0];

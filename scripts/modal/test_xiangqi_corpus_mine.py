@@ -62,7 +62,7 @@ def test_inputs_carry_only_the_shards_own_scans_and_classifications(tmp_path):
     folder.mkdir(parents=True)
     scan = {"v": 1, "source": "dpxq", "engineId": m.ENGINE_ID, "budget": m.BUDGET, "gameHash": "h",
             "positions": 2, "plies": []}
-    other_engine = {**scan, "engineId": "pikafish-e5c4810e9889-c07e94a5c7cb"}
+    other_engine = {**scan, "engineId": "pikafish-000000000000-c07e94a5c7cb"}
     rows = [{**scan, "gameId": "dpxq-1"}, {**scan, "gameId": "dpxq-1", "positions": 9},
             {**scan, "gameId": "dpxq-2"}, {**scan, "gameId": "dpxq-99"},
             {**other_engine, "gameId": "dpxq-3"}]
@@ -334,7 +334,7 @@ def test_turn_is_part_of_the_position(tmp_path):
 def test_merge_refuses_shards_from_another_engine(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     write_shard(a, [], metrics(), [])
-    write_shard(b, [], metrics(engineId="pikafish-e5c4810e9889-c07e94a5c7cb"), [])
+    write_shard(b, [], metrics(engineId="pikafish-000000000000-c07e94a5c7cb"), [])
     with pytest.raises(RuntimeError, match="engineId"):
         m.merge_shards([a, b], tmp_path / "out")
 
@@ -399,3 +399,23 @@ def test_container_body_refuses_past_its_attempts(tmp_path):
     with pytest.raises(RuntimeError, match="budget spent"):
         m.run_shard_body(base=base, inputs={"shard": 0}, total=1, rungs="1-3", budget_seconds=7200,
                          miner_cmd=["false"], binary="", net="", cwd=tmp_path)
+
+
+def test_store_is_keyed_on_the_mac_build_and_the_miner_is_told():
+    # The stored scans were made by the Mac build; the Linux build shares its
+    # bench signature, so it reads and writes that store under its id.
+    assert m.ENGINE_ID == "pikafish-e5c4810e9889-c07e94a5c7cb"
+    assert m.BUILD_ENGINE_ID != m.ENGINE_ID
+    source = open(m.__file__).read()
+    assert '"--engine-id-as", ENGINE_ID' in source
+
+
+def test_repo_root_survives_the_container_path():
+    # Modal mounts the launcher at /root/xiangqi_corpus_mine.py; parents[2]
+    # raised IndexError there and every container crashed at startup (2026-11-29).
+    import pytest
+    with pytest.raises(IndexError):
+        Path("/root/xiangqi_corpus_mine.py").resolve().parents[2]
+    assert m.repo_root(Path("/root/xiangqi_corpus_mine.py")) == Path("/")
+    here = Path(m.__file__)
+    assert m.repo_root(here) == here.resolve().parents[2]

@@ -1110,7 +1110,9 @@ export async function runXiangqiCorpusMining(
   const puzzles: XiangqiCorpusRunResult['puzzles'] = [];
   const sourceGames: XiangqiPuzzleMinerGame[] = [];
   for (const game of input.games) {
-    const records = byGame.get(game.id) ?? [];
+    const { kept: records, dropped } = longestMatePerLine(byGame.get(game.id) ?? []);
+    if (dropped.length)
+      metrics.rejects['same-mate-line'] = (metrics.rejects['same-mate-line'] ?? 0) + dropped.length;
     let kept = false;
     for (const record of records) {
       try {
@@ -1129,6 +1131,42 @@ export async function runXiangqiCorpusMining(
   }
   metrics.reviewPackets = puzzles.length;
   return { metrics, puzzles, sourceGames };
+}
+
+/** One mate puzzle per forced line (#1254). Within a game, mate puzzles whose
+ * solution spans overlap (a later start before the earlier line's last ply)
+ * are one line: the same mate entered later, or repeated after the attacker
+ * slipped. Keep the longest mate of each group, the earliest on a tie.
+ * Non-mate puzzles are untouched; `perGame` already bounds them. */
+export function longestMatePerLine(records: readonly MinedPuzzleRecord[]): {
+  kept: MinedPuzzleRecord[];
+  dropped: MinedPuzzleRecord[];
+} {
+  const isMate = (r: MinedPuzzleRecord) => r.puzzle.goal.type === 'checkmate';
+  const mates = records.filter(isMate).sort((a, b) => a.blunderPly - b.blunderPly);
+  const dropped = new Set<MinedPuzzleRecord>();
+  let group: MinedPuzzleRecord[] = [];
+  let groupEnd = -1;
+  const close = () => {
+    if (group.length < 2) return;
+    const best = group.reduce((a, b) =>
+      b.puzzle.solution.length > a.puzzle.solution.length ? b : a,
+    );
+    for (const r of group) if (r !== best) dropped.add(r);
+  };
+  for (const r of mates) {
+    if (r.blunderPly >= groupEnd) {
+      close();
+      group = [];
+    }
+    group.push(r);
+    groupEnd = Math.max(groupEnd, r.blunderPly + r.puzzle.solution.length);
+  }
+  close();
+  return {
+    kept: records.filter((r) => !dropped.has(r)),
+    dropped: records.filter((r) => dropped.has(r)),
+  };
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────
@@ -1167,6 +1205,10 @@ async function main(): Promise<void> {
       out: { type: 'string' },
       binary: { type: 'string' },
       net: { type: 'string' },
+      // File scans and verdicts under another build's engine id. Only for a
+      // build whose bench signature matches it (same search, different
+      // compile: the Modal Linux binary reading the Mac build's store).
+      'engine-id-as': { type: 'string' },
       // Re-derive a finished run with no engine: its review.json names the
       // engine whose stored scans and cached verdicts are read.
       'from-store': { type: 'string' },
@@ -1189,7 +1231,7 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v2|v1 (v2: long mates, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v2|v1 (v2: long mates, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
@@ -1200,6 +1242,9 @@ async function main(): Promise<void> {
   let engineId: string;
   let binarySha: string;
   let engineFiles: { binary: string; net: string } | null = null;
+  let buildEngineId: string | null = null;
+  if (fromStore && values['engine-id-as'])
+    throw new Error('--engine-id-as needs --binary, not --from-store');
   if (fromStore) {
     const prior = JSON.parse(readFileSync(join(fromStore, 'review.json'), 'utf-8')) as {
       profileId?: string;
@@ -1219,6 +1264,15 @@ async function main(): Promise<void> {
       throw new Error(`Profile ${profile.id} requires network ${profile.networkSha256}`);
     engineId = xiangqiCorpusEngineId(binarySha, netSha);
     engineFiles = { binary, net };
+    const alias = values['engine-id-as'];
+    if (alias) {
+      if (!alias.endsWith(`-${netSha.slice(0, 12)}`))
+        throw new Error(
+          `--engine-id-as ${alias} names another network than ${netSha.slice(0, 12)}`,
+        );
+      buildEngineId = engineId;
+      engineId = alias;
+    }
   }
   const budget = xiangqiCorpusAnalysisBudget(profile);
   const shard = parseShard(values.shard);
@@ -1323,6 +1377,7 @@ async function main(): Promise<void> {
         profileHash: xiangqiCorpusProfileHash(profile),
         engineId,
         binarySha256: binarySha,
+        ...(buildEngineId ? { buildEngineId } : {}),
         // Where the candidate plies came from, when not this engine's scan.
         ...(isXiangqiCorpusScanProfile(profile)
           ? {}

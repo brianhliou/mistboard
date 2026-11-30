@@ -83,7 +83,7 @@ export const XIANGQI_PUZZLE_VERIFICATION_PROFILE = {
  * and a shown line shorter than the proved N is rejected, as in v3.
  */
 export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4 = {
-  version: 'cc0-25m-mate-key-100m-defence-proof-v4',
+  version: 'cc0-25m-mate-key-100m-defence-proof-goal-rule-v4',
   baselineNodes: [5_000_000, 25_000_000],
   baselineTimeMs: [30_000, 90_000],
   escalationNodes: 100_000_000,
