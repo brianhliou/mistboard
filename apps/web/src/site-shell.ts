@@ -1,6 +1,7 @@
 import './site-shell.css';
 import './hover-grammar.css';
 import type { AccountPreferences } from './account-preferences.js';
+import { openCreateGameInPlace } from './create-game-nav.js';
 import { t } from './i18n/catalog.js';
 import {
   currentLocale,
@@ -632,6 +633,13 @@ function navLink(item: NavItem, locale: Locale): HTMLAnchorElement {
     link.classList.add('active');
     link.setAttribute('aria-current', 'page');
   }
+  if (item.inPlace === 'create-game') {
+    // Close the dropdown first, so focus leaves it and the panel does not
+    // reappear when the dialog hands focus back.
+    link.addEventListener('click', (event) => {
+      openCreateGameInPlace(event, () => closeNavMenusExcept(null));
+    });
+  }
   return link;
 }
 
@@ -994,6 +1002,12 @@ function siteMenuLink(item: NavItem, locale: Locale, path: string): HTMLAnchorEl
     dot.className = 'site-menu-dot';
     dot.setAttribute('aria-hidden', 'true');
     link.append(dot);
+  }
+  if (item.inPlace === 'create-game') {
+    // The menu covers the page; close it before the dialog opens over it.
+    link.addEventListener('click', (event) => {
+      openCreateGameInPlace(event, () => closeSiteMenu({ restoreFocus: false }));
+    });
   }
   return link;
 }

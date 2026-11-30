@@ -781,6 +781,7 @@ Run with `MISTBOARD_ALLOW_IN_MEMORY_PERSISTENCE=true npm run test:integration --
 | `web-utils.ts` | `escapeHtml`, `isColor`, `formatClock`, `oppositeColor`, file/rank helpers |
 | `captures.ts` | Captured-piece list derivation |
 | `nav-items.ts` | Nav item definitions (shared between top-nav and footer) |
+| `create-game-nav.ts` | The Play menu's Create a game on the homepage: the landing registers its setup-dialog opener while mounted, and the nav item calls it on a plain click at `/` instead of reloading to `/?play=lobby`. Tested in `site-shell.test.ts` |
 | `viewer-geo.ts` | Client side of the viewer country: `viewerCountry()` reads the `mb_cc` cookie synchronously, `isBlockedForViewer(blockedIn)` gates `NavItem.blockedIn` items (Discord in mainland China) in the nav, footer, and forum; no cookie means show everything |
 | `announcements.ts` | The News entries (landing News box, `/feed`, `/feed.xml`, home article row). Scheduled: an entry goes live at the article publish moment of its `date` (`articles/publish-time.ts`), so one announcing a scheduled post ships with it; `announcements()` is what a reader may see (dev shows all), `allAnnouncements()` everything, and the prerender lists what is still ahead in `article-schedule.json` |
 | `announcements.test.ts` | The schedule gate: live at the publish moment not midnight, malformed date is live, production hides a future entry from the rail and `/feed`, dev shows it |
