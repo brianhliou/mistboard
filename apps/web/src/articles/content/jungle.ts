@@ -1,8 +1,9 @@
 import {
   JUNGLE_DEN_ENTRY,
+  JUNGLE_DEN_ENTRY_AFTER,
   JUNGLE_ELEPHANT_STUCK,
-  JUNGLE_LION_LEAP_ACROSS,
   JUNGLE_LION_LEAP_CAPTURE,
+  JUNGLE_LION_LEAP_CAPTURE_AFTER,
   JUNGLE_NO_WATER,
   JUNGLE_OWN_TRAP,
   JUNGLE_RANK_LADDER,
@@ -12,58 +13,64 @@ import {
   JUNGLE_RAT_SHORELINE,
   JUNGLE_START_BOARD,
   JUNGLE_STEP,
-  JUNGLE_TIGER_LEAP,
   JUNGLE_TIGER_LEAP_ACROSS,
   JUNGLE_TRAP,
   playClosing,
 } from '../diagrams.js';
 import type { Article, ArticleBlock } from '../types.js';
 
+// Reference pass, 2026-11-30 (following the jieqi, xiangqi and banqi rules-page
+// shape): diagrams first in every section, bold-led full sentences beneath them,
+// lists only for three or more parallel rules, captions naming only the position
+// or marks, a before-and-after river-leap capture played through the kernel, an
+// endings table fixing the 200-ply draw limit to match variants-jungle.ts, and a
+// sourced About section.
 export const jungleArticle: Article = {
   slug: 'jungle',
+  gameSpecId: 'jungle',
   kind: 'rules',
   title: 'Jungle Chess Rules (Dou Shou Qi, Animal Chess)',
+  seoTitle: 'Jungle Chess Rules: How to Play Dou Shou Qi (Animal Chess)',
   tagline: 'Ranked animals race to enter the enemy den.',
   summary:
-    "Jungle Chess, also called Dou Shou Qi or Animal Chess, puts eight ranked animals on a 7 by 9 board, and the first to walk into the other's den wins. The rat, the lowest rank, can take the elephant, the highest.",
+    "How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.",
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-06-30',
-  updatedAt: '2026-11-15',
-  updateNote: 'Added a short summary at the top.',
+  updatedAt: '2026-11-30',
+  updateNote:
+    'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.',
   playableOnMistboard: true,
   tldr: [
     'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.',
-    'Animals capture equal or lower ranks. A rat on land can capture an elephant, but an elephant cannot capture a rat.',
-    'Only rats swim. Lions and tigers jump rivers unless a rat blocks the path; enemy traps strip an animal of its rank.',
+    'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.',
+    'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.',
   ],
   audience:
-    'Experienced Jungle Chess players who want a clear reference, plus chess and xiangqi players meeting it for the first time.',
+    'Players learning Jungle Chess (Dou Shou Qi / Animal Chess) and experienced players checking the exact Mistboard rules.',
   intro: [
     {
       kind: 'paragraph',
-      text: 'Jungle Chess is a two-player strategy game about rank and terrain. Each side commands eight animals and tries to reach the enemy den or eliminate the enemy army.',
-    },
-    {
-      kind: 'paragraph',
-      text: 'Jungle has been played online for years, mostly in apps and on Chinese game portals. Rated games, a post-game review, and an engine that tells you where it went wrong have not come with it. The serious Jungle engine work sits in academic papers and endgame tablebases, nowhere you can actually play. Mistboard puts all three in one place.',
-    },
-    {
-      kind: 'paragraph',
-      text: 'Three rules give the game its character: the rat captures the elephant, only the rat can swim, and the lion and tiger leap the rivers.',
+      text: 'Jungle Chess, also called Dou Shou Qi or Animal Chess, is a two-player game of eight ranked animals on a 7 by 9 board. Red moves first. You win by walking any animal into the enemy den or leaving your opponent with no legal move.',
     },
   ],
   sections: [
     {
-      heading: 'Board and setup',
+      heading: 'The board and setup',
       blocks: [
-        {
-          kind: 'paragraph',
-          text: 'The board is seven files wide and nine ranks deep. Your den sits at the center of your back rank, ringed by three trap squares. Two rivers, each a 2×3 block of water, split the middle of the board. Red moves first from the fixed starting position below.',
-        },
         {
           kind: 'raw-svg',
           svg: JUNGLE_START_BOARD,
+          caption: 'Starting position. Red starts at the bottom and moves first.',
+        },
+        {
+          kind: 'list',
+          items: [
+            '**The board is 7 squares wide and 9 squares deep**, with fixed starting squares for all 16 animals.',
+            '**Each side has a den** at the center of its back rank, ringed by three trap squares.',
+            '**Two rivers split the middle of the board**, each a 2 by 3 block of water with land lanes on the sides and between them.',
+            '**Each side commands eight animals**, ranked from elephant down to rat.',
+          ],
         },
       ],
     },
@@ -71,70 +78,59 @@ export const jungleArticle: Article = {
       heading: 'How the animals move',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'Every animal moves one square up, down, left, or right. Animals never move diagonally. Most animals stay on land, so they cannot enter a river. The rat, lion, and tiger are the three movement exceptions.',
-        },
-        {
           kind: 'svg-row',
           items: [
-            { svg: JUNGLE_STEP, caption: 'One square, four directions.' },
-            { svg: JUNGLE_NO_WATER, caption: 'The river is not a move for a land animal.' },
+            { svg: JUNGLE_STEP, caption: 'Dots mark the squares the wolf can step to.' },
+            { svg: JUNGLE_NO_WATER, caption: 'The elephant stands on the center land lane.' },
           ],
+        },
+        {
+          kind: 'paragraph',
+          text: '**Every animal moves one square up, down, left or right**, never diagonally. Most animals stay on land and cannot enter a river; only the rat, lion and tiger break this rule.',
         },
         { kind: 'sub-heading', text: 'Rat' },
         {
-          kind: 'paragraph',
-          text: 'The rat is the only animal that can enter water. A rat in a river can move and capture another rat there, but no piece can capture across the shoreline: a land rat cannot capture into water, and a water rat cannot capture onto land.',
+          kind: 'svg-row',
+          items: [
+            { svg: JUNGLE_RAT_ENTERS_WATER, caption: 'The rat stands on the left bank.' },
+            { svg: JUNGLE_RAT_SHORELINE, caption: 'The rat is in the river; the wolf is on land.' },
+          ],
+        },
+        {
+          kind: 'list',
+          items: [
+            '**The rat is the only animal that can enter water**, stepping into and out of a river one square at a time.',
+            '**No piece can capture across the shoreline.** A land animal cannot capture a rat in water, and a swimming rat cannot capture onto land.',
+            '**Two rats in the water can capture each other** as usual.',
+          ],
+        },
+        { kind: 'sub-heading', text: 'Lions and tigers' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: JUNGLE_LION_LEAP_CAPTURE, caption: 'Before. The arrow is the river leap.' },
+            { svg: JUNGLE_LION_LEAP_CAPTURE_AFTER, caption: 'After.' },
+          ],
+        },
+        {
+          kind: 'list',
+          items: [
+            '**Lions and tigers leap straight across a river** lengthwise or sideways, landing on the first square past the water.',
+            '**A leap can capture an enemy animal** on the landing square if rank allows.',
+            '**Any rat in the water blocks the leap**, whether it belongs to you or your opponent.',
+          ],
         },
         {
           kind: 'svg-row',
           items: [
-            {
-              svg: JUNGLE_RAT_ENTERS_WATER,
-              caption: 'The rat can step off the bank into the river.',
-            },
-            {
-              svg: JUNGLE_RAT_SHORELINE,
-              caption:
-                'In the water it is safe: the wolf is not a target, and it cannot reach the rat either.',
-            },
-          ],
-        },
-        { kind: 'sub-heading', text: 'Lion' },
-        {
-          kind: 'paragraph',
-          text: 'The lion can move one land square normally, or leap straight across a river horizontally or vertically. It lands on the first square beyond the water and may capture an animal there if rank allows.',
-        },
-        {
-          kind: 'svg-row',
-          items: [
-            { svg: JUNGLE_LION_LEAP_ACROSS, caption: 'The lion clears either river sideways.' },
-            {
-              svg: JUNGLE_LION_LEAP_CAPTURE,
-              caption: 'The same jump lengthwise, landing on the wolf and taking it.',
-            },
-          ],
-        },
-        { kind: 'sub-heading', text: 'Tiger' },
-        {
-          kind: 'paragraph',
-          text: 'The tiger moves exactly like the lion: one land square, or a leap straight across a river lengthwise or sideways, landing on the first square past the water. A rat of either color on any water square in the path blocks either animal’s jump.',
-        },
-        {
-          kind: 'svg-row',
-          items: [
-            { svg: JUNGLE_TIGER_LEAP, caption: 'The tiger clears the river the long way.' },
-            {
-              svg: JUNGLE_TIGER_LEAP_ACROSS,
-              caption: 'The tiger on the lion’s square: the same leaps sideways.',
-            },
+            { svg: JUNGLE_TIGER_LEAP_ACROSS, caption: 'The tiger on the center lane.' },
+            { svg: JUNGLE_RAT_BLOCKS, caption: 'A black rat sits in the river path.' },
           ],
         },
         {
-          kind: 'raw-svg',
-          svg: JUNGLE_RAT_BLOCKS,
-          className: 'jungle-figure-compact',
-          caption: 'A rat in the river blocks the leap.',
+          kind: 'note',
+          label: 'Sideways tiger leaps',
+          text: 'Some English rule sets let only the lion leap sideways. Mistboard follows the Chinese rule sets, where both the lion and the tiger leap sideways and lengthwise. Games started before 21 September 2026 keep the lengthwise-only tiger rule they began under.',
         },
       ],
     },
@@ -142,27 +138,29 @@ export const jungleArticle: Article = {
       heading: 'Ranks and captures',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'Each side has the same eight animals. Strongest to weakest: elephant, lion, tiger, leopard, wolf, dog, cat, rat. A piece captures an adjacent enemy of equal or lower rank.',
-        },
-        {
           kind: 'raw-svg',
           svg: JUNGLE_RANK_LADDER,
-          caption: 'Strongest at the left, weakest at the right.',
+          caption: 'Strongest on the left.',
         },
         {
           kind: 'paragraph',
-          text: 'The rank exception connects the ends of the ladder: a rat on land can capture an elephant, while an elephant cannot capture a rat.',
+          text: '**An animal captures an adjacent enemy of equal or lower rank.** From strongest to weakest the order is elephant, lion, tiger, leopard, wolf, dog, cat and rat, and equal ranks capture each other.',
         },
         {
           kind: 'svg-row',
           items: [
-            {
-              svg: JUNGLE_RAT_ELEPHANT,
-              caption: 'On land, the lowest-ranked rat can capture the highest-ranked elephant.',
-            },
-            { svg: JUNGLE_ELEPHANT_STUCK, caption: 'The elephant cannot take the rat back.' },
+            { svg: JUNGLE_RAT_ELEPHANT, caption: 'The red rat is selected.' },
+            { svg: JUNGLE_ELEPHANT_STUCK, caption: 'The red elephant is selected.' },
           ],
+        },
+        {
+          kind: 'paragraph',
+          text: '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.',
+        },
+        {
+          kind: 'note',
+          label: 'Wolf and dog order',
+          text: 'Some Chinese and academic rule sets swap dog and wolf, ranking the dog above the wolf. Mistboard ranks the wolf above the dog.',
         },
       ],
     },
@@ -170,18 +168,15 @@ export const jungleArticle: Article = {
       heading: 'Traps',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'Step a piece onto one of your opponent’s three trap squares and it loses all rank while it stands there, so any defending piece can take it, down to a rat capturing a trapped elephant. Only an enemy’s traps do this: a piece can sit on one of its own traps and keeps its full rank.',
-        },
-        {
           kind: 'svg-row',
           items: [
-            { svg: JUNGLE_TRAP, caption: 'On red’s trap the lion is rank 0, so a cat takes it.' },
-            {
-              svg: JUNGLE_OWN_TRAP,
-              caption: 'Red’s own trap costs red nothing: the cat still cannot touch the elephant.',
-            },
+            { svg: JUNGLE_TRAP, caption: 'Black’s lion stands on a red trap.' },
+            { svg: JUNGLE_OWN_TRAP, caption: 'Red’s elephant stands on a red trap.' },
           ],
+        },
+        {
+          kind: 'paragraph',
+          text: '**An animal standing on an enemy trap drops to rank 0 when attacked**, so any defending piece can capture it, even a cat taking a lion or a rat taking an elephant. On its own turn it can still step off the trap and capture normally. **Your own traps do nothing to your own animals**, so a piece on its own trap keeps its full rank.',
         },
       ],
     },
@@ -189,19 +184,42 @@ export const jungleArticle: Article = {
       heading: 'Winning and draws',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'You win immediately by moving any piece into the enemy den, capturing every enemy piece, or leaving your opponent with no legal move. You cannot move into your own den.',
+          kind: 'svg-row',
+          items: [
+            { svg: JUNGLE_DEN_ENTRY, caption: 'Before. Red’s wolf is one step from Black’s den.' },
+            { svg: JUNGLE_DEN_ENTRY_AFTER, caption: 'After.' },
+          ],
         },
         {
-          kind: 'raw-svg',
-          svg: JUNGLE_DEN_ENTRY,
-          className: 'jungle-figure-compact',
-          caption:
-            'One step into the den ends the game. Rank does not matter, and neither does the trap square.',
+          kind: 'table',
+          wrap: true,
+          headers: ['When', 'Result'],
+          rows: [
+            ['You move any animal into the enemy den', 'You win immediately, regardless of rank.'],
+            [
+              'You capture every enemy animal, or leave your opponent with no legal move',
+              'You win.',
+            ],
+            ['The same position comes a third time, with the same side to move', 'Draw.'],
+            ['200 plies (100 moves each) pass with no capture', 'Draw.'],
+          ],
         },
         {
           kind: 'paragraph',
-          text: 'Games draw on threefold repetition, or when 100 half-moves (50 by each player) pass with no capture.',
+          text: '**You can never move into your own den.**',
+        },
+      ],
+    },
+    {
+      heading: 'About Jungle Chess',
+      blocks: [
+        {
+          kind: 'list',
+          items: [
+            '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.',
+            '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.',
+            '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.',
+          ],
         },
       ],
     },
@@ -210,7 +228,7 @@ export const jungleArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'An engine game from a 200-game match between KataGo-AnimalChess (Red) and Mistboard’s own engine (Blue), and it uses nearly every rule on this page. Blue’s tiger jumps the left river sideways on move 11, and its lion jumps the right one on move 13. On move 38 Red’s lion jumps the river lengthwise, and on move 40 Red’s rat, standing on land, takes Blue’s elephant. Three moves later a wolf takes a tiger standing in Red’s own trap, where it has no rank left, and on move 47 Red walks into Blue’s den.',
+          text: 'KataGo-AnimalChess (Red) against MistyJungle (Blue), from their 200-game match. Blue’s tiger leaps the left river sideways on move 11 and its lion leaps the right on move 13; Red’s lion leaps lengthwise on move 38 and Red’s rat takes Blue’s elephant on land on move 40. Three moves later a wolf takes a trapped tiger, and on move 47 Red walks into Blue’s den.',
         },
         {
           kind: 'embed',
@@ -237,37 +255,37 @@ export const jungleArticle: Article = {
             {
               question: 'What is the rank order in Jungle Chess?',
               answer:
-                'Elephant > lion > tiger > leopard > wolf > dog > cat > rat. An animal captures an adjacent enemy of equal or lower rank. The one exception: a rat on land can capture the elephant, and the elephant can never capture a rat.',
+                'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.',
             },
             {
               question: 'Can the elephant capture the rat?',
               answer:
-                'No, never. The rat is the only piece that can capture the elephant, and only from a land square. A rat in the river cannot capture onto land.',
+                'No, never. The rat is the only animal that can capture the elephant, and only from a land square.',
             },
             {
               question: 'Which animals can jump the river?',
               answer:
-                'The lion and the tiger both jump a river sideways or lengthwise, land on the first square past the water, and may capture there. A rat of either color on any water square in the path blocks the jump. Some English rule sets let only the lion jump sideways; Mistboard follows the Chinese rule sets, where both animals do. Until 21 September 2026 the tiger on Mistboard jumped lengthwise only, so games and puzzles from before then were played under that rule.',
+                'Both the lion and the tiger jump a river sideways or lengthwise, landing on the first square past the water. Any rat in the water path blocks the jump.',
             },
             {
               question: 'How do the traps work?',
               answer:
-                'An animal standing on one of the three trap squares around the enemy den loses all rank, so any defender can capture it, even a rat taking an elephant. Your own traps do nothing to your own animals.',
+                'An animal on one of the three traps around the enemy den drops to rank 0, so any defender can capture it. Your own traps never weaken your own pieces.',
             },
             {
               question: 'How do you win Jungle Chess?',
               answer:
-                'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. You cannot enter your own den. The game draws on threefold repetition or 100 half-moves without a capture.',
+                'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. Games draw on threefold repetition or 200 plies (100 moves each) without a capture.',
             },
             {
               question: 'Is there a winning strategy for Jungle Chess?',
               answer:
-                'No forced win is known. Dou Shou Qi is unsolved: the largest published endgame tablebase covers positions with up to four pieces, against sixteen at the start. In practice the strong ideas are to keep the rat alive as your answer to the elephant, keep the lion and tiger near the rivers where their jumps threaten, and never leave the squares around your den unguarded.',
+                'No forced win is known. Keep your rat alive as an answer to the enemy elephant, post your lion and tiger beside the rivers, and guard the squares around your den.',
             },
             {
               question: 'What other names does Jungle Chess have?',
               answer:
-                'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou shou qi is the Chinese name, literally fighting-animal chess, and it is the same name in Taiwan, Hong Kong, and the mainland.',
+                'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou Shou Qi is the Chinese name, literally fighting-animal chess.',
             },
           ],
         },
@@ -275,12 +293,13 @@ export const jungleArticle: Article = {
     },
     playClosing({
       heading: 'Play on Mistboard',
-      lead: 'A rat on land can take the elephant, and the elephant can never take a rat. No account needed.',
-      playLabel: 'Play vs computer',
+      lead: 'Play against [KataGo-AnimalChess](/blog/katago-jungle), [MistyJungle](/blog/dou-shou-qi-engine), or a friend, with post-game engine review on every finished game. No account needed.',
+      playLabel: 'Play a bot',
       playHref: '/?play=computer&gameSpecId=jungle',
+      layout: 'single-row',
       secondary: [
         {
-          label: 'Challenge a friend',
+          label: 'Play a friend',
           href: '/?play=friend&gameSpecId=jungle',
           emphasis: 'secondary',
         },
