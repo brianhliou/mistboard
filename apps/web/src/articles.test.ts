@@ -1567,10 +1567,11 @@ describe('blog post read-next footer', () => {
         article?.kind === 'article' &&
         article.homeRow === 'deep-dives' &&
         article.game === 'xiangqi';
+      // Live, like the footer itself: a sibling dated ahead is not yet a link.
       const pool = articles.filter(
         (a) =>
           a.kind === 'article' &&
-          a.status === 'published' &&
+          articleIsLive(a) &&
           a.publisher === 'mistboard' &&
           a.sourceLang === article?.sourceLang &&
           a.slug !== slug &&

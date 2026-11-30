@@ -268,6 +268,9 @@ export const UNTRANSLATED_ARTICLE_SLUGS: Readonly<Record<string, string>> = {
   'co-up': 'Vietnamese copy of jieqi-platform, whose zh pages exist.',
   'khai-cuoc-co-up': 'Vietnamese copy of jieqi-openings, whose zh pages exist.',
   'lai-ly-huynh-co-tuong': 'Vietnamese copy of lai-ly-huynh, whose zh pages exist.',
+  'luat-co-tuong': 'Vietnamese copy of xiangqi, whose zh pages exist.',
+  'manh-phon-due-co-tuong': 'Vietnamese copy of meng-fanrui, whose zh pages exist.',
+  'tan-cuoc-co-tuong': 'Vietnamese copy of xiangqi-endgames, whose zh pages exist.',
 };
 
 const TRANSLATED_ARTICLE_SLUG_SET = new Set<string>(TRANSLATED_ARTICLE_SLUGS);
