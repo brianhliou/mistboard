@@ -97,6 +97,7 @@ import {
   renderPuzzleThemesIndex,
   savePuzzleTheme,
 } from './puzzles/themes.js';
+import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 import { setBoardFamily, xiangqiAppearanceChangedEvent } from './theme.js';
 
@@ -1463,14 +1464,20 @@ async function submitMove(
 }
 
 // A hint or the solution books a failed rated attempt, so ask first: only while
-// it would still cost something (rated, not yet missed) and the player has not
-// turned the check off in their settings.
+// it would still cost something (signed in, rated, not yet missed) and the
+// player has not turned the check off in their settings. A signed-out visitor
+// has no puzzle rating to lose, so the hint opens without asking.
 function confirmPuzzleHelp(
   session: PuzzleSession,
   kind: 'hint' | 'solution',
   proceed: () => void,
 ): void {
-  if (!getPuzzleRatedPref() || session.failed || !readAccountPreferences().confirmPuzzleHelp) {
+  if (
+    !isLikelySignedIn() ||
+    !getPuzzleRatedPref() ||
+    session.failed ||
+    !readAccountPreferences().confirmPuzzleHelp
+  ) {
     proceed();
     return;
   }

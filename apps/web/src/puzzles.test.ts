@@ -39,6 +39,7 @@ import {
   sourceGameLines,
   withCampaignParams,
 } from './puzzles.js';
+import { writeSignedInHint } from './signed-in-state.js';
 import {
   setBoardCoordinatesPreference,
   setXiangqiBoardChoicePreference,
@@ -59,6 +60,11 @@ function confirmPuzzleHelpDialog(): void {
   );
   if (!confirm) throw new Error('expected the puzzle help confirm dialog');
   confirm.click();
+}
+
+// The confirm guards a signed-in player's rating; a guest has none to lose.
+function signInForPuzzleHelp(): void {
+  writeSignedInHint(true);
 }
 
 vi.mock('./live-sound.js', async (importOriginal) => {
@@ -192,6 +198,17 @@ describe('puzzles route', () => {
     expect(fetchSpy).toHaveBeenCalledWith('/api/puzzles?player=fixture-player');
   });
 
+  it('opens a hint for a signed-out visitor without asking, since a guest has no rating', async () => {
+    playerPuzzleApi();
+    window.history.replaceState(null, '', `/puzzles/${RED_MATE.id}?player=fixture-player`);
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountPuzzles(root, RED_MATE.id);
+    root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!.click();
+    expect(document.querySelector('dialog[data-confirm-dialog]')).toBeNull();
+    await vi.waitFor(() => expect(root.querySelector('[data-puzzle-skip]')).not.toBeNull());
+  });
+
   it('keeps player scope in the API, Next and browser history across player sets', async () => {
     const { puzzles, fetchSpy } = playerPuzzleApi();
     window.history.replaceState(
@@ -204,6 +221,7 @@ describe('puzzles route', () => {
     await mountPuzzles(root, RED_MATE.id);
     expect(fetchSpy).toHaveBeenCalledWith('/api/puzzles?player=fixture-player');
     expect(root.textContent).toContain('0 solved of 2');
+    signInForPuzzleHelp();
     // A player who turned the check off in their settings goes straight to the hint.
     window.localStorage.setItem(
       accountPreferencesStorageKey,
@@ -970,6 +988,7 @@ describe('puzzles route', () => {
     );
     const firstPath = window.location.pathname;
     // Rated by default: the hint's cost is asked about before it is paid.
+    signInForPuzzleHelp();
     const hint = root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!;
     hint.click();
     const dialog = document.querySelector('dialog[data-confirm-dialog]');
@@ -2796,6 +2815,7 @@ describe('standard xiangqi puzzles', () => {
   });
 
   it('marks the revealed moves and records the reveal as a miss', async () => {
+    signInForPuzzleHelp();
     const puzzle = minedByPlyCount(3);
     const base = xiangqiFetchMock([puzzle]);
     vi.stubGlobal(
@@ -2829,6 +2849,7 @@ describe('standard xiangqi puzzles', () => {
   });
 
   it('a solution still playing back stops once the same puzzle is reopened', async () => {
+    signInForPuzzleHelp();
     // 10-31 CI: the reveal playback only checked the board's puzzle id, so after
     // the same puzzle was opened again it kept stepping its old session onto the
     // board, and the new session's reply bailed as not painted: no move ever
