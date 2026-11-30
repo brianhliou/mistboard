@@ -35,8 +35,8 @@
 //     --games ~/projects/xiangqi-corpus/dpxq-local-games-1111/local-games.jsonl \
 //     --classification ~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl \
 //     --rungs 1-3 --limit 20 --concurrency 8 \
-//     --binary ~/projects/tools/pikafish-6a59ee2f-cc0/src/pikafish \
-//     --net ~/projects/tools/pikafish-6a59ee2f-cc0/src/xiangqi-c07e94a5c7cb.nnue
+//     --binary ~/projects/tools/pikafish-<pin>-cc0/src/pikafish \
+//     --net ~/projects/tools/pikafish-<pin>-cc0/src/xiangqi-c07e94a5c7cb.nnue
 
 import { createHash } from 'node:crypto';
 import {
