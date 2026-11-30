@@ -235,7 +235,7 @@ describe('normalized rules closing destinations (#1149)', () => {
       ...cta.buttons.slice(1).map(() => 'secondary'),
     ]);
     expect(blocks.slice(0, -1).map((block) => block.kind)).toEqual(
-      slug === 'gomoku' || slug === 'three-kingdoms-banqi' ? [] : ['paragraph'],
+      slug === 'gomoku' ? [] : ['paragraph'],
     );
   });
 

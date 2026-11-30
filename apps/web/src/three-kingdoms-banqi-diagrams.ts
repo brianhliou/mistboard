@@ -15,10 +15,12 @@
 
 import {
   ALL_THREE_KINGDOMS_BANQI_SQUARES,
+  applyThreeKingdomsBanqiMove,
   type BanqiPieceRole,
   getThreeKingdomsBanqiLegalMoves,
   THREE_KINGDOMS_BANQI_POINTS,
   THREE_KINGDOMS_BANQI_SETUP_SQUARES,
+  type ThreeKingdomsBanqiMove,
   type ThreeKingdomsBanqiSquare,
   type ThreeKingdomsBanqiState,
 } from '@mistboard/game';
@@ -127,10 +129,37 @@ function renderBoard(
   board: TkDiagramBoard,
   selected?: Square,
   targets: readonly Square[] = [],
+  opts: {
+    arrow?: TkBoardArrow;
+    lastMove?: { from: Square; to: Square };
+    lastMoveInk?: 'red' | 'black';
+  } = {},
 ): string {
   // 3D tiles (the reader's setting, on by default): the same tile as the room's,
   // disc and rim centred on the point and sized to the gap.
   const tile3d = banqiTile3dEnabled();
+  const flip = opts.lastMove !== undefined && opts.lastMove.from === opts.lastMove.to;
+  const ink = opts.lastMove ? (opts.lastMoveInk ?? null) : null;
+  const markPiece = tile3d
+    ? tile3dMarkPiece()
+    : boardLastMovePiece(PIECE_SIZE, activeXiangqiPieceSet);
+  const marks = (layer: 'under' | 'over'): string => {
+    if (!opts.lastMove) return '';
+    const svg = boardLastMoveMarkersSvg(
+      { from: flip ? null : point(opts.lastMove.from), to: point(opts.lastMove.to) },
+      PIECE_SIZE,
+      layer,
+      markPiece,
+    );
+    return ink
+      ? svg.replace(/class="xq-live-lastmove-ring( xq-live-lastmove-edge)?"/, (whole, edge = '') =>
+          flip || edge
+            ? `class="xq-live-lastmove-ring${edge} tk-flip-ring tk-flip-ring--${ink}"`
+            : whole,
+        )
+      : svg;
+  };
+  const marksOver = marks('over');
   const pieces = ALL_THREE_KINGDOMS_BANQI_SQUARES.map((square) => {
     const entry = board[square];
     if (!entry) return '';
@@ -163,10 +192,13 @@ function renderBoard(
         : `<circle class="banqi-hint" cx="${x}" cy="${y}" r="${HINT_DOT_R}"/>`;
     })
     .join('');
+  const arrowOverlay = opts.arrow
+    ? `<g class="xq-live-arrows" aria-hidden="true" pointer-events="none">${tkArrowSvg(opts.arrow)}</g>`
+    : '';
   const svg = `<svg data-tk-banqi-diagram="${id}" class="banqi-board" viewBox="0 0 ${WIDTH} ${HEIGHT}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Three Kingdoms banqi board">
     <rect class="banqi-board-bg" x="0" y="0" width="${WIDTH}" height="${HEIGHT}" rx="${boardCornerRadius(WIDTH)}"/>
     <g class="banqi-grid">${gridLines()}</g>
-    ${selection}${pieces}${hints}
+    ${marks('under')}${selection}${pieces}${marksOver ? `<g ${BOARD_LASTMOVE_OVER_GROUP_ATTRS}>${marksOver}</g>` : ''}${hints}${arrowOverlay}
   </svg>`;
   return responsive(svg, WIDTH);
 }
@@ -214,6 +246,7 @@ export function tkMoveDiagram(opts: {
   board: TkDiagramBoard;
   from: Square;
   expect: readonly Square[];
+  arrowTo?: Square;
 }): () => string {
   return () => {
     const piece = opts.board[opts.from];
@@ -230,7 +263,53 @@ export function tkMoveDiagram(opts: {
         `three kingdoms diagram ${opts.id}: kernel allows ${opts.from} -> [${targets.join(' ')}], diagram expects [${expected.join(' ')}]`,
       );
     }
-    return renderBoard(opts.id, opts.board, opts.from, targets);
+    return renderBoard(opts.id, opts.board, opts.from, targets, {
+      arrow: opts.arrowTo ? { from: opts.from, to: opts.arrowTo } : undefined,
+    });
+  };
+}
+
+/** Play one legal move through the kernel and return the resulting state. */
+export function tkRulesAfterState(
+  board: TkDiagramBoard,
+  move: ThreeKingdomsBanqiMove,
+): ThreeKingdomsBanqiState {
+  const piece = board[move.from];
+  if (!piece || piece === 'down') {
+    throw new Error(`three kingdoms after-move diagram: nothing face-up on ${move.from}`);
+  }
+  const before = diagramState(board, piece.color);
+  const after = applyThreeKingdomsBanqiMove(before, move);
+  if (after === before) {
+    throw new Error(
+      `three kingdoms after-move diagram: kernel rejected ${move.from} -> ${move.to}`,
+    );
+  }
+  return after;
+}
+
+/** The board after playing `move` through the kernel, with live last-move marks. */
+export function tkAfterMoveDiagram(opts: {
+  id: string;
+  board: TkDiagramBoard;
+  move: ThreeKingdomsBanqiMove;
+}): () => string {
+  return () => {
+    const piece = opts.board[opts.move.from];
+    if (!piece || piece === 'down') {
+      throw new Error(`three kingdoms diagram ${opts.id}: nothing face-up on ${opts.move.from}`);
+    }
+    const after = tkRulesAfterState(opts.board, opts.move);
+    const afterBoard: TkDiagramBoard = {};
+    for (const square of ALL_THREE_KINGDOMS_BANQI_SQUARES) {
+      const entry = after.board[square];
+      if (!entry) continue;
+      afterBoard[square] = entry.faceDown ? 'down' : { color: entry.color, role: entry.role };
+    }
+    return renderBoard(opts.id, afterBoard, undefined, [], {
+      lastMove: opts.move,
+      lastMoveInk: piece.color,
+    });
   };
 }
 
@@ -242,6 +321,20 @@ const down = (squares: readonly Square[]): TkDiagramBoard =>
 /** The deal: four face-down blocks of eight, middle column and row empty. */
 export const TK_SETUP = (): string =>
   renderBoard('setup', down(THREE_KINGDOMS_BANQI_SETUP_SQUARES));
+
+/** The first flip: one tile turned up red, binding the first player to red,
+ *  marked with the live room's flip ring. */
+export const TK_FIRST_FLIP = (): string =>
+  renderBoard(
+    'first-flip',
+    {
+      ...down(THREE_KINGDOMS_BANQI_SETUP_SQUARES.filter((s) => s !== 'c2')),
+      c2: { color: 'red', role: 'horse' },
+    },
+    undefined,
+    [],
+    { lastMove: { from: 'c2', to: 'c2' }, lastMoveInk: 'red' },
+  );
 
 /** Card art: the deal with one tile turned up, like banqi's card. */
 export const TK_THUMBNAIL = (): string =>
@@ -322,17 +415,29 @@ export const TK_GENERAL = tkMoveDiagram({
 });
 
 // The cannon jumps exactly one piece to capture, and a face-down tile is a
-// screen like any other.
-export const TK_CANNON = tkMoveDiagram({
-  id: 'cannon',
+// screen like any other. Before and after pair: cannon b3 jumps e3 to take the
+// black general on h3 for 20 points.
+export const TK_CANNON_CAPTURE_EXAMPLE = {
   board: {
     b3: { color: 'red', role: 'cannon' },
     ...down(['e3']),
     h3: { color: 'black', role: 'general' },
     b4: { color: 'black', role: 'soldier' },
-  },
-  from: 'b3',
+  } satisfies TkDiagramBoard,
+  move: { from: 'b3', to: 'h3' } satisfies ThreeKingdomsBanqiMove,
+};
+
+export const TK_CANNON = tkMoveDiagram({
+  id: 'cannon',
+  board: TK_CANNON_CAPTURE_EXAMPLE.board,
+  from: TK_CANNON_CAPTURE_EXAMPLE.move.from,
   expect: ['a3', 'c3', 'd3', 'h3', 'b1', 'b2'],
+  arrowTo: TK_CANNON_CAPTURE_EXAMPLE.move.to,
+});
+
+export const TK_CANNON_AFTER = tkAfterMoveDiagram({
+  id: 'cannon-after',
+  ...TK_CANNON_CAPTURE_EXAMPLE,
 });
 
 // The horse is never blocked: every leg point is occupied, and it still
