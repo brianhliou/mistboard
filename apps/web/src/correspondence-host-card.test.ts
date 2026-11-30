@@ -1,3 +1,4 @@
+import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildHostCard,
@@ -161,5 +162,20 @@ describe('correspondence host tile', () => {
       true,
     );
     expect(tile.textContent).toContain('This is you.');
+  });
+});
+
+describe('correspondence host card order', () => {
+  it('lists the host variants in the canonical shelf order, whatever order the server sends', () => {
+    const card = buildHostCard(
+      info({ gameSpecIds: ['dark-chess', 'duck-xiangqi', 'three-kingdoms-banqi', 'xiangqi'] }),
+    );
+    const options = [...card.querySelectorAll('option')].map((option) => option.value);
+    const sorted = [...options].sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
+    expect(options).toHaveLength(4);
+    expect(options).toEqual(sorted);
   });
 });

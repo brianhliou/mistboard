@@ -229,6 +229,15 @@ describe('seek card styles', () => {
     expect(px(body('.current-game-seek-accept'), 'min-height')).toBeGreaterThanOrEqual(40);
   });
 
+  it('draws both seats of a seek with one disc size', () => {
+    // The poster's disc sat at the default 12px against the slot's 18px.
+    expect(css).not.toContain('.current-game-seek-slot > .current-game-seat-disc {');
+    const seek = body('.current-game-card.is-seek .current-game-seat-disc');
+    expect(px(seek, '--seat-disc-size')).toBeGreaterThan(
+      px(body('\n.current-game-seat-disc'), '--seat-disc-size'),
+    );
+  });
+
   it('gives game and seek cards in Playing now and /correspondence one seat height that holds Accept', () => {
     const seat = body(
       ':is(.current-games-section[data-section="playing"], .correspondence-grid)\n  .current-game-card:is(.is-slim, .is-seek)\n  > .current-game-seat',

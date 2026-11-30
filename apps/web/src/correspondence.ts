@@ -1187,10 +1187,15 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     return panel;
   }
 
-  // The server's list is what the host plays; keep the client's order and
-  // drop anything this build does not offer.
+  // The server's list is what the host plays; drop anything this build does not
+  // offer, in the canonical shelf order Post a seek and Play a game use.
   const offered = new Set(info.gameSpecIds);
-  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu).filter((id) => offered.has(id));
+  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu)
+    .filter((id) => offered.has(id))
+    .sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
   const status = document.createElement('p');
   status.className = 'correspondence-form-status';
   status.setAttribute('role', 'status');

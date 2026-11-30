@@ -461,8 +461,10 @@
   min-height: 40px;
 }
 
-/* The side you would play, big enough to read at a glance beside Accept. */
-.current-game-card .current-game-seek-slot > .current-game-seat-disc {
+/* On a seek both seats' discs are big enough to read at a glance: the side
+   you would play beside Accept, and the poster's above the board at the same
+   size (it was 12px against 18px). */
+.current-game-card.is-seek .current-game-seat-disc {
   --seat-disc-size: 18px;
 }
 
