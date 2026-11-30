@@ -22,6 +22,7 @@
 
 import {
   ALL_JUNGLE_FLIP_SQUARES,
+  applyJungleMove,
   createInitialJungleBoard,
   getJungleFlipLegalMovesFrom,
   getJungleLegalMovesFrom,
@@ -30,6 +31,7 @@ import {
   type JungleFlipGameState,
   type JungleFlipSquare,
   type JungleGameState,
+  type JungleMove,
   type JunglePieceRole,
   type JungleSquare,
   jungleCoordOf,
@@ -61,8 +63,7 @@ function responsive(svg: string, maxWidth: number): string {
 // game. Re-pin here if that default ever moves.
 const DIAGRAM_SKIN = { boardSkin: 'bare', pieceSkin: 'animals' } as const;
 
-// Wide enough to read alone in the column; the pairs get their own cap.
-const FULL_WIDTH = 420;
+// Side-by-side pairs cap at 330px each inside the 702px column.
 const PAIR_WIDTH = 330;
 
 // Leaps read in the same green as the reachable-square dots — one "you may go
@@ -140,6 +141,42 @@ function jungleMoveDiagram(opts: {
   );
 }
 
+/**
+ * The position after `move`, played by the kernel from `board`. Throws when the
+ * kernel refuses the move, so an after board can only show a legal result.
+ */
+export function jungleRulesAfterState(board: JungleBoard, move: JungleMove): JungleGameState {
+  const before = diagramState(board, move.from);
+  const after = applyJungleMove(before, move);
+  if (after === before) {
+    throw new Error(`jungle rules move: illegal ${move.from}${move.to}`);
+  }
+  return after;
+}
+
+/**
+ * The board after a move, with the live board's last-move marks on both squares:
+ * the second half of a before-and-after pair.
+ */
+function jungleAfterMoveDiagram(opts: {
+  id: string;
+  board: JungleBoard;
+  move: JungleMove;
+  maxWidth?: number;
+}): string {
+  const after = jungleRulesAfterState(opts.board, opts.move);
+  return responsive(
+    renderJungleBoardSvg(after.board, {
+      cueBadges: false,
+      ...DIAGRAM_SKIN,
+      idSuffix: opts.id,
+      perspective: 'red',
+      lastMove: opts.move,
+    }),
+    opts.maxWidth ?? PAIR_WIDTH,
+  );
+}
+
 // ── Vanilla Jungle (7×9) ─────────────────────────────────────────────────────
 
 export const JUNGLE_START_BOARD = responsive(
@@ -199,13 +236,24 @@ export const JUNGLE_LION_LEAP_ACROSS = jungleMoveDiagram({
 
 // Along, and into a capture: the lion clears the west lake end to end and takes
 // the wolf standing on the landing square.
-export const JUNGLE_LION_LEAP_CAPTURE = jungleMoveDiagram({
-  id: '-lion-capture',
+export const JUNGLE_LION_LEAP_CAPTURE_EXAMPLE: { board: JungleBoard; move: JungleMove } = {
   board: {
     b3: { color: 'red', role: 'lion' },
     b7: { color: 'black', role: 'wolf' },
   },
-  from: 'b3',
+  move: { from: 'b3', to: 'b7' },
+};
+
+export const JUNGLE_LION_LEAP_CAPTURE = jungleMoveDiagram({
+  id: '-lion-capture',
+  board: JUNGLE_LION_LEAP_CAPTURE_EXAMPLE.board,
+  from: JUNGLE_LION_LEAP_CAPTURE_EXAMPLE.move.from,
+});
+
+export const JUNGLE_LION_LEAP_CAPTURE_AFTER = jungleAfterMoveDiagram({
+  id: '-lion-capture-after',
+  board: JUNGLE_LION_LEAP_CAPTURE_EXAMPLE.board,
+  move: JUNGLE_LION_LEAP_CAPTURE_EXAMPLE.move,
 });
 
 // The tiger's leap along the lake: the same vertical clearance as the lion.
@@ -281,13 +329,23 @@ export const JUNGLE_OWN_TRAP = jungleMoveDiagram({
 });
 
 // The win: any piece entering the enemy den ends the game, whatever its rank and
-// whatever it is standing on (d8 is one of black's traps).
+// whatever it is standing on (d8 is one of black's traps). Shown as a before/after
+// pair so the winning step into the den reads without a cramped one-square arrow.
+export const JUNGLE_DEN_ENTRY_EXAMPLE: { board: JungleBoard; move: JungleMove } = {
+  board: { d8: { color: 'red', role: 'wolf' } },
+  move: { from: 'd8', to: 'd9' },
+};
+
 export const JUNGLE_DEN_ENTRY = jungleMoveDiagram({
   id: '-den',
-  board: { d8: { color: 'red', role: 'wolf' } },
-  from: 'd8',
-  arrowTo: 'd9',
-  maxWidth: FULL_WIDTH,
+  board: JUNGLE_DEN_ENTRY_EXAMPLE.board,
+  from: JUNGLE_DEN_ENTRY_EXAMPLE.move.from,
+});
+
+export const JUNGLE_DEN_ENTRY_AFTER = jungleAfterMoveDiagram({
+  id: '-den-after',
+  board: JUNGLE_DEN_ENTRY_EXAMPLE.board,
+  move: JUNGLE_DEN_ENTRY_EXAMPLE.move,
 });
 
 // ── Rank ladder (shared by both articles) ────────────────────────────────────

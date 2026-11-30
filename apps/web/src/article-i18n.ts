@@ -329,10 +329,6 @@ const ZH_HANS: Record<string, string> = {
     '将死对方即获胜，无合法着法的一方判负。士、象和宝打入时仍受各自活动范围限制。',
   'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.':
     '进入对方兽穴、吃光对方所有动物，或使对方无合法着法，即获胜。',
-  'Animals capture equal or lower ranks. A rat on land can capture an elephant, but an elephant cannot capture a rat.':
-    '动物能吃同级或更低级的动物。陆地上的鼠能吃象，但象不能吃鼠。',
-  'Only rats swim. Lions and tigers jump rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
-    '只有鼠能下水。狮和虎可以跳河，但水路上有鼠就不能跳；动物进入对方陷阱后失去等级。',
   'Sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
     '十六枚动物棋子在四乘四棋盘上全部盖放。第一枚翻开的棋子决定先手的颜色。',
   'Each turn, flip a tile or move a revealed animal one square along a row or column.':
@@ -3898,35 +3894,11 @@ const ZH_HANS: Record<string, string> = {
   'Repetition and chases': '重复局面与捉子',
   'Play MistyBanqi': '对战 MistyBanqi',
   'Challenge a friend': '挑战好友',
-  'Three rules give the game its character: the rat captures the elephant, only the rat can swim, and the lion and tiger leap the rivers.':
-    '三条规则构成了这种棋的特色：老鼠能吃大象，只有老鼠能下水，狮和虎能跳过河。',
   'Strongest at the left, weakest at the right.': '最强在左，最弱在右。',
-  'One square, four directions.': '一格，四个方向。',
-  'The river is not a move for a land animal.': '对陆地动物来说，河格不是可走的一步。',
-  'The rat can step off the bank into the river.': '鼠可以从岸上走进河里。',
-  'In the water it is safe: the wolf is not a target, and it cannot reach the rat either.':
-    '在水中它很安全：狼不是它可吃的目标，狼也吃不到它。',
-  'The lion clears either river sideways.': '狮可以横向跳过任意一条河。',
-  'The same jump lengthwise, landing on the wolf and taking it.':
-    '同样的跳跃沿河的长边进行，落在狼所在格并把它吃掉。',
-  'The tiger clears the river the long way.': '虎沿河的长边跳过整条河。',
-  'The tiger on the lion’s square: the same leaps sideways.': '同一格换成虎：同样可以横向跳河。',
   'The rat takes the elephant.': '鼠吃掉象。',
   'The elephant cannot take the rat back.': '象无法反过来吃掉鼠。',
   'A revealed animal steps one square.': '已翻开的动物走一格。',
   Traps: '陷阱',
-  'On red’s trap the lion is rank 0, so a cat takes it.':
-    '站在红方陷阱上的狮等级归零，因此连猫也能吃掉它。',
-  'Red’s own trap costs red nothing: the cat still cannot touch the elephant.':
-    '红方停在自己的陷阱上毫无损失：猫依然吃不到象。',
-  'One step into the den ends the game. Rank does not matter, and neither does the trap square.':
-    '走进兽穴一步即可结束对局。等级无关紧要，脚下是不是陷阱格也无关紧要。',
-  'Step a piece onto one of your opponent’s three trap squares and it loses all rank while it stands there, so any defending piece can take it, down to a rat capturing a trapped elephant. Only an enemy’s traps do this: a piece can sit on one of its own traps and keeps its full rank.':
-    '把一枚棋子走进对方三个陷阱格之一，它在停留期间会丧失全部等级，因此任何防守方棋子都能吃掉它，哪怕是老鼠吃掉落入陷阱的大象。只有敌方的陷阱才有此效果：棋子可以停在自己的陷阱上，并保持全部等级。',
-  'You win immediately by moving any piece into the enemy den, capturing every enemy piece, or leaving your opponent with no legal move. You cannot move into your own den.':
-    '任何一枚棋子走进敌方兽穴、吃光敌方所有棋子，或让对手无合法着法，你都立即获胜。棋子不能走进己方兽穴。',
-  'Games draw on threefold repetition, or when 100 half-moves (50 by each player) pass with no capture.':
-    '若同一局面出现三次，或连续 100 个半回合（每方 50 步）无吃子，则判和。',
   'One of each animal in two colors is shuffled and placed face-down on the sixteen squares. Nobody knows what is under a tile until it is flipped. The first tile the first player flips sets that player’s color; the other player takes the other color.':
     '两种颜色各一套八种动物，洗匀后背面朝上放在十六个格子里。在翻开之前，谁也不知道棋子下面是什么。先行者翻开的第一枚棋子决定其颜色，另一位玩家执另一色。',
   'On your turn, do one thing: flip one face-down tile, or move one of your revealed animals one square up, down, left, or right. Face-down tiles block movement and cannot be captured. You cannot pass.':
@@ -4020,12 +3992,6 @@ const ZH_HANS: Record<string, string> = {
     '来玩 Misty 的迷雾国际象棋，或阅读面向玩家的规则文章，了解同一套视野模型。',
   'Read Fog Chess Rules': '阅读迷雾国际象棋规则',
   'Jungle Chess Rules (Dou Shou Qi, Animal Chess)': '斗兽棋规则：玩法详解与免费在线对弈',
-  "Jungle Chess, also called Dou Shou Qi or Animal Chess, puts eight ranked animals on a 7 by 9 board, and the first to walk into the other's den wins. The rat, the lowest rank, can take the elephant, the highest.":
-    '斗兽棋又称动物棋，在 7×9 棋盘上摆着八种按等级排列的动物，先走进对方兽穴的一方获胜。等级最低的老鼠可以吃掉等级最高的大象。',
-  'Jungle has been played online for years, mostly in apps and on Chinese game portals. Rated games, a post-game review, and an engine that tells you where it went wrong have not come with it. The serious Jungle engine work sits in academic papers and endgame tablebases, nowhere you can actually play. Mistboard puts all three in one place.':
-    '斗兽棋在网上已经玩了很多年，大多在手机应用和国内游戏平台上。但等级分对局、赛后复盘，以及一台能告诉你哪一步走错的引擎，一直没有跟上。真正认真的斗兽棋引擎研究留在学术论文和残局库里，没有落在任何能实际对弈的地方。Mistboard 把这三件事放在了一起。',
-  'Jungle Chess is a two-player strategy game about rank and terrain. Each side commands eight animals and tries to reach the enemy den or eliminate the enemy army.':
-    '斗兽棋是一种围绕等级与地形展开的双人策略游戏。双方各指挥八种动物，目标是进入敌方兽穴或消灭敌方全部棋子。',
   'Flip Jungle Rules (Flip Dou Shou Qi)': '翻翻兽棋规则：玩法详解与免费在线对弈',
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '斗兽棋的 4×4 翻面版本，又称翻翻兽棋。所有动物开局均背面朝上。每回合翻开一枚或走动一枚，等级相同的双方同归于尽、一起离场。',
@@ -4036,28 +4002,11 @@ const ZH_HANS: Record<string, string> = {
     '暗棋怎么玩？三十二颗象棋棋子盖着铺满半张棋盘，轮到你就翻一颗或走一格。大小顺序是将、士、象、车、马、兵，兵能吃将，炮隔一子吃子不看大小。可以连吃吗？看图解答。采用台湾标准暗棋，免注册直接在线对弈。',
   "MistyBanqi is the bot you play in [Banqi](/rules/banqi) on Mistboard. It's a classical engine: it searches ahead and scores positions with a hand-written evaluation, no neural network, and it's open source. It will outplay most people. It also has a few honest blind spots, and the one worth knowing is that it can draw a game it has completely won.":
     'MistyBanqi 是你在 Mistboard 上对弈[暗棋](/rules/banqi)时面对的机器人。它是一个经典引擎：向前搜索，用手写评估为局面打分，没有神经网络，而且开源。它能赢过大多数人，但也有几个需要坦白说明的盲点，其中最值得了解的是：它会把已经完全赢定的棋下成和棋。',
-  'The board is seven files wide and nine ranks deep. Your den sits at the center of your back rank, ringed by three trap squares. Two rivers, each a 2×3 block of water, split the middle of the board. Red moves first from the fixed starting position below.':
-    '棋盘宽七列、深九行。你的兽穴位于底线中央，周围有三个陷阱格。两条河流各占 2×3 格，分开棋盘中部。红方从下方的固定初始局面先行。',
   'Ranks and captures': '等级与吃子',
-  'Each side has the same eight animals. Strongest to weakest: elephant, lion, tiger, leopard, wolf, dog, cat, rat. A piece captures an adjacent enemy of equal or lower rank.':
-    '双方各有相同的八种动物。从强到弱是：象、狮、虎、豹、狼、狗、猫、鼠。棋子可吃相邻的同级或低级敌子。',
-  'The rank exception connects the ends of the ladder: a rat on land can capture an elephant, while an elephant cannot capture a rat.':
-    '等级例外连接序列两端：陆地上的鼠可以吃象，象不能吃鼠。',
-  'On land, the lowest-ranked rat can capture the highest-ranked elephant.':
-    '在陆地上，等级最低的鼠可以吃等级最高的象。',
   'How the animals move': '动物如何移动',
-  'Every animal moves one square up, down, left, or right. Animals never move diagonally. Most animals stay on land, so they cannot enter a river. The rat, lion, and tiger are the three movement exceptions.':
-    '每种动物都向上、下、左或右移动一格，不能斜走。大多数动物只能留在陆地，不能进入河流。鼠、狮和虎是三个移动例外。',
   Rat: '鼠',
-  'The rat is the only animal that can enter water. A rat in a river can move and capture another rat there, but no piece can capture across the shoreline: a land rat cannot capture into water, and a water rat cannot capture onto land.':
-    '鼠是唯一能进入水中的动物。河中的鼠可以移动，也可吃掉另一只河中的鼠，但任何棋子都不能隔着水岸吃子：陆地上的鼠不能吃进水中，水中的鼠也不能吃上陆地。',
   Lion: '狮',
-  'The lion can move one land square normally, or leap straight across a river horizontally or vertically. It lands on the first square beyond the water and may capture an animal there if rank allows.':
-    '狮可以在陆地上正常移动一格，也可水平或垂直跳过整条河。它落在水面另一侧的第一格，等级允许时可吃掉那里的动物。',
   Tiger: '虎',
-  'The tiger moves exactly like the lion: one land square, or a leap straight across a river lengthwise or sideways, landing on the first square past the water. A rat of either color on any water square in the path blocks either animal’s jump.':
-    '虎的走法与狮完全相同：在陆地上走一格，或者纵向、横向直线跳过河流，落在河对岸的第一格。路径上任何水格里只要有一只任意颜色的鼠，就会阻止两种动物跳跃。',
-  'A rat in the river blocks the leap.': '河中的鼠会挡住跳跃。',
   'Flip Jungle is a compact hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals begin face-down on a 4×4 board. There are no rivers, dens, or traps: reveal tiles, move your animals, and eliminate the other color.':
     '翻翻兽棋是[斗兽棋](/rules/jungle)的紧凑型隐藏棋子变体。十六枚动物棋子全部背面朝上放在 4×4 棋盘上。这里没有河流、兽穴或陷阱：翻开棋子、移动动物，并消灭另一种颜色。',
   'A lion captures a lower-ranked wolf.': '狮吃掉等级较低的狼。',
@@ -4070,8 +4019,6 @@ const ZH_HANS: Record<string, string> = {
   // of TRANSLATED_ARTICLE_SLUGS); not native-reviewed.
   'Every xiangqi champion since 1956': '1956年以来的每一位全国象棋冠军',
   'Find an opponent': '寻找对手',
-  'A rat on land can take the elephant, and the elephant can never take a rat. No account needed.':
-    '陆地上的老鼠可以吃大象，大象却永远不能吃老鼠。无需账户。',
   'When an animal takes an enemy of the same rank, both leave the board. No account needed.':
     '动物吃同等级的敌子时，两枚棋子一起离开棋盘。无需账户。',
   'The generals may face each other here. A general that sees the other down a clear file can capture it. No account needed.':
@@ -6313,26 +6260,12 @@ const ZH_HANS: Record<string, string> = {
   'No. The chariot outranks the horse. A horse captures horses, cannons, and soldiers.':
     '不行，车比马高一级。马能吃马、炮、兵。',
   'What is the rank order in Jungle Chess?': '斗兽棋的大小顺序是什么？',
-  'Elephant > lion > tiger > leopard > wolf > dog > cat > rat. An animal captures an adjacent enemy of equal or lower rank. The one exception: a rat on land can capture the elephant, and the elephant can never capture a rat.':
-    '象 > 狮 > 虎 > 豹 > 狼 > 狗 > 猫 > 鼠。动物可以吃相邻的同等级或更低等级的敌方动物。唯一的例外：在陆地上的鼠可以吃象，而象永远不能吃鼠。',
   'Can the elephant capture the rat?': '斗兽棋的象可以吃鼠吗？',
-  'No, never. The rat is the only piece that can capture the elephant, and only from a land square. A rat in the river cannot capture onto land.':
-    '不行，永远不行。鼠是唯一能吃象的棋子，而且只能从陆地格吃。河里的鼠不能吃岸上的棋子。',
   'Which animals can jump the river?': '斗兽棋哪些动物可以跳河？',
-  'The lion and the tiger both jump a river sideways or lengthwise, land on the first square past the water, and may capture there. A rat of either color on any water square in the path blocks the jump. Some English rule sets let only the lion jump sideways; Mistboard follows the Chinese rule sets, where both animals do. Until 21 September 2026 the tiger on Mistboard jumped lengthwise only, so games and puzzles from before then were played under that rule.':
-    '狮和虎都可以横跳或直跳过河，落在河对岸的第一格，落点若有敌子且等级允许就可以吃。跳跃路线上的任一水格若有任何一方的鼠，就不能跳。部分英文规则只允许狮横跳；Mistboard 采用中文规则，狮和虎都可以。2026 年 9 月 21 日之前，Mistboard 上的虎只能直跳，此前的对局和残局都是按那条规则进行的。',
   'How do the traps work?': '斗兽棋的陷阱怎么用？',
-  'An animal standing on one of the three trap squares around the enemy den loses all rank, so any defender can capture it, even a rat taking an elephant. Your own traps do nothing to your own animals.':
-    '动物站在敌方兽穴旁的三个陷阱格上时会失去所有等级，任何防守的棋子都能吃它，连鼠都能吃掉陷阱里的象。自己的陷阱对自己的动物没有影响。',
   'How do you win Jungle Chess?': '斗兽棋怎么算赢？',
-  'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. You cannot enter your own den. The game draws on threefold repetition or 100 half-moves without a capture.':
-    '任何一只动物走进敌方兽穴、吃光敌方八只动物，或让对手无棋可走，都立刻获胜。不能走进自己的兽穴。三次重复局面，或 100 个半回合没有吃子，判和。',
   'Is there a winning strategy for Jungle Chess?': '斗兽棋有必胜法吗？',
-  'No forced win is known. Dou Shou Qi is unsolved: the largest published endgame tablebase covers positions with up to four pieces, against sixteen at the start. In practice the strong ideas are to keep the rat alive as your answer to the elephant, keep the lion and tiger near the rivers where their jumps threaten, and never leave the squares around your den unguarded.':
-    '目前没有已知的必胜法。斗兽棋尚未被解开：已发表的最大残局库只涵盖盘面最多四枚棋子的局面，而开局有十六枚。实战上有用的想法是：留住鼠当作对付象的答案，让狮和虎待在河边发挥跳河的威胁，并且不要让自己兽穴周围的格子无人防守。',
   'What other names does Jungle Chess have?': '斗兽棋的英文怎么说？',
-  'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou shou qi is the Chinese name, literally fighting-animal chess, and it is the same name in Taiwan, Hong Kong, and the mainland.':
-    '英文叫 Jungle Chess、Dou Shou Qi、Animal Chess，也有人叫 Jungle 或 Animal Checkers。中文在中国大陆写作斗兽棋，台湾和香港写作鬥獸棋。',
   // xiangqi piece table + FAQ, jieqi FAQ (2026-09-17)
   Moves: '走法',
   Limits: '限制',
@@ -6721,8 +6654,6 @@ const ZH_HANS: Record<string, string> = {
     '迷雾国际象棋：Misty 自我对弈，白方第 28 回合吃王',
   'The [companion study](/study/MbaW80XR) has eleven of these games, and shows each side’s fogged view move by move.':
     '[配套研究](/study/MbaW80XR)收录了十一盘这样的对局，并逐步显示双方各自在迷雾中看到的局面。',
-  'An engine game from a 200-game match between KataGo-AnimalChess (Red) and Mistboard’s own engine (Blue), and it uses nearly every rule on this page. Blue’s tiger jumps the left river sideways on move 11, and its lion jumps the right one on move 13. On move 38 Red’s lion jumps the river lengthwise, and on move 40 Red’s rat, standing on land, takes Blue’s elephant. Three moves later a wolf takes a tiger standing in Red’s own trap, where it has no rank left, and on move 47 Red walks into Blue’s den.':
-    '这盘引擎对局出自 KataGo-AnimalChess（红方）与 Mistboard 自家引擎（蓝方）的 200 盘对抗赛，几乎用到了本页的所有规则。第 11 回合蓝方的老虎横跳过左边的河，第 13 回合它的狮子跳过右边的河。第 38 回合红方的狮子纵跳过河，第 40 回合红方站在陆地上的老鼠吃掉了蓝方的大象。三回合后，一只狼吃掉了站在红方陷阱里、已失去全部等级的老虎；第 47 回合红方走进蓝方兽穴。',
   'Jungle: an engine game with river jumps, a rat taking the elephant, and a den entry':
     '斗兽棋：一盘有跳河、鼠吃象和入穴的引擎对局',
   'All 200 games are in the [companion study](/study/0t8xpyv6), with the sideways tiger jumps and the shortest and longest wins picked out first.':
@@ -7722,6 +7653,101 @@ const ZH_HANS: Record<string, string> = {
     '/article-thumbs/fog-xiangqi-legacy-badge.zh-hans.png',
   '/article-thumbs/fog-xiangqi-legacy-badge-dark.png':
     '/article-thumbs/fog-xiangqi-legacy-badge-dark.zh-hans.png',
+
+  // Jungle rules rewrite (2026-11-30)
+  'Jungle Chess Rules: How to Play Dou Shou Qi (Animal Chess)':
+    '斗兽棋规则：玩法详解与免费在线对弈',
+  'How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.':
+    '斗兽棋完整规则详解：7×9 棋盘布局、象狮虎豹狼狗猫鼠八种动物大小顺序、鼠吃象规则、狮虎跳河、敌方陷阱与进入兽穴获胜条件。无需注册，即可在 Mistboard 免费在线对弈斗兽棋。',
+  'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.':
+    '精简了规则正文并按配图排版，新增狮虎跳河吃子前后对比图，并将无吃子判和上限修正为与实盘一致的 200 半回合。',
+  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.':
+    '棋子可吃掉同级或低级敌子。陆地上的鼠可以吃象，象永远不能吃鼠。',
+  'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
+    '只有鼠能下水。狮和虎可以跳河，但水中有鼠时不能跳；踏入敌方陷阱的棋子会失去等级。',
+  'Jungle Chess, also called Dou Shou Qi or Animal Chess, is a two-player game of eight ranked animals on a 7 by 9 board. Red moves first. You win by walking any animal into the enemy den or leaving your opponent with no legal move.':
+    '斗兽棋又称动物棋，是在 7×9 棋盘上进行的双人对弈，双方各有八种按等级排列的动物，红方先行。任意一枚棋子走进对方兽穴，或让对手无子可走，即获胜。',
+  'Starting position. Red starts at the bottom and moves first.': '开局位置。红方在下，红方先行。',
+  '**The board is 7 squares wide and 9 squares deep**, with fixed starting squares for all 16 animals.':
+    '**棋盘宽 7 格、深 9 格**，双方共 16 枚棋子的初始位置固定。',
+  '**Each side has a den** at the center of its back rank, ringed by three trap squares.':
+    '**双方各有兽穴**，位于各自底线中央，周围环绕三格陷阱。',
+  '**Two rivers split the middle of the board**, each a 2 by 3 block of water with land lanes on the sides and between them.':
+    '**棋盘中央有两条河**，各占 2×3 格水域，两侧与中间留有陆地通道。',
+  '**Each side commands eight animals**, ranked from elephant down to rat.':
+    '**双方各执八种动物**，按等级从大象排到老鼠。',
+  'Dots mark the squares the wolf can step to.': '圆点标出狼可以走到的格子。',
+  'The elephant stands on the center land lane.': '大象站在中间的陆地通道上。',
+  '**Every animal moves one square up, down, left or right**, never diagonally. Most animals stay on land and cannot enter a river; only the rat, lion and tiger break this rule.':
+    '**每种动物每次上下左右走一格**，不能斜走。大多数动物只能在陆地行动、不能进入河中；只有鼠、狮、虎例外。',
+  'The rat stands on the left bank.': '鼠站在左岸边。',
+  'The rat is in the river; the wolf is on land.': '鼠在河中，狼在岸上。',
+  '**The rat is the only animal that can enter water**, stepping into and out of a river one square at a time.':
+    '**鼠是唯一能下水的动物**，可以每次一格进出河道。',
+  '**No piece can capture across the shoreline.** A land animal cannot capture a rat in water, and a swimming rat cannot capture onto land.':
+    '**任何棋子都不能隔岸吃子。**岸上的动物不能吃水里的鼠，水里的鼠也不能吃岸上的动物。',
+  '**Two rats in the water can capture each other** as usual.': '**水中的两只鼠可以照常互吃。**',
+  'Lions and tigers': '狮与虎',
+  'Before. The arrow is the river leap.': '跳河前。箭头标出跳河路线。',
+  '**Lions and tigers leap straight across a river** lengthwise or sideways, landing on the first square past the water.':
+    '**狮和虎可以直线跳河**，无论纵向还是横向，直接落到对岸第一格。',
+  '**A leap can capture an enemy animal** on the landing square if rank allows.':
+    '**跳河落点有敌子时可以直接吃掉**，只要等级允许。',
+  '**Any rat in the water blocks the leap**, whether it belongs to you or your opponent.':
+    '**水路上有任何鼠都会挡住跳河**，不论己方还是敌方的鼠。',
+  'The tiger on the center lane.': '虎站在中间陆地通道上。',
+  'A black rat sits in the river path.': '一只蓝方鼠停在跳河水路上。',
+  'Sideways tiger leaps': '虎能否横跳',
+  'Some English rule sets let only the lion leap sideways. Mistboard follows the Chinese rule sets, where both the lion and the tiger leap sideways and lengthwise. Games started before 21 September 2026 keep the lengthwise-only tiger rule they began under.':
+    '部分英文规则只允许狮横跳。Mistboard 采用中文通行规则，狮和虎都可以横向与纵向跳河。2026 年 9 月 21 日之前开始的对局沿用当时虎只能纵跳的旧规。',
+  '**An animal captures an adjacent enemy of equal or lower rank.** From strongest to weakest the order is elephant, lion, tiger, leopard, wolf, dog, cat and rat, and equal ranks capture each other.':
+    '**棋子可以吃掉相邻的同级或低级敌子。**从大到小依次为象、狮、虎、豹、狼、狗、猫、鼠，同级可以互吃。',
+  'The red rat is selected.': '选中红方鼠。',
+  'The red elephant is selected.': '选中红方象。',
+  '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.':
+    '**等级最小的鼠可以吃象**，而象永远不能吃鼠。鼠必须在陆地上才能吃象，因为不能隔岸吃子。',
+  'Wolf and dog order': '狼与狗的大小',
+  'Some Chinese and academic rule sets swap dog and wolf, ranking the dog above the wolf. Mistboard ranks the wolf above the dog.':
+    '部分中文地区和学术规则把狗排在狼前面。Mistboard 采用狼大于狗的顺序。',
+  'Black’s lion stands on a red trap.': '蓝方的狮站在红方陷阱上。',
+  'Red’s elephant stands on a red trap.': '红方的象站在红方自己的陷阱上。',
+  '**An animal standing on an enemy trap drops to rank 0 when attacked**, so any defending piece can capture it, even a cat taking a lion or a rat taking an elephant. On its own turn it can still step off the trap and capture normally. **Your own traps do nothing to your own animals**, so a piece on its own trap keeps its full rank.':
+    '**棋子踏入敌方陷阱时，在被攻击时等级降为 0**，任何守方棋子都能吃掉它，哪怕是猫吃狮或鼠吃象。轮到己方走棋时，它仍可走出陷阱并按原有等级正常吃子。**己方陷阱对己方棋子没有影响**，站在自家陷阱上的棋子保留原本等级。',
+  'Before. Red’s wolf is one step from Black’s den.': '走棋前。红方的狼离蓝方兽穴只差一步。',
+  'You move any animal into the enemy den': '己方任意棋子走入敌方兽穴',
+  'You win immediately, regardless of rank.': '立即获胜，不论棋子等级。',
+  'You capture every enemy animal, or leave your opponent with no legal move':
+    '吃光对方所有棋子，或令对方无合法着法可走',
+  'You win.': '你获胜。',
+  'The same position comes a third time, with the same side to move':
+    '同一局面第三次出现，且轮到同一方走棋',
+  '200 plies (100 moves each) pass with no capture': '连续 200 个半回合（双方各走 100 步）没有吃子',
+  '**You can never move into your own den.**': '**任何时候都不能走入己方兽穴。**',
+  'About Jungle Chess': '关于斗兽棋',
+  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
+    '**斗兽棋源于二十世纪初的中国**，中国大陆、台湾和香港都称为斗兽棋（繁体写作鬥獸棋），创作者已不可考；英文常称 Animal Chess 或 Jungle。',
+  '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.':
+    '**完整斗兽棋尚未被求解。**[莱顿大学](https://liacs.leidenuniv.nl/~visjk/doushouqi/)的 Jan van Rijn 与 Jonathan Vis 于 2013 年构建了最多四子的精确残局库，而开局共有十六枚棋子。',
+  '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.':
+    '**如今已有强力引擎下斗兽棋。**在 Mistboard 的 200 局对抗赛中，[KataGo-AnimalChess](/blog/katago-jungle) 以 82 胜 0 负 118 和击败了我们的经典引擎 [MistyJungle](/blog/dou-shou-qi-engine)。',
+  'KataGo-AnimalChess (Red) against MistyJungle (Blue), from their 200-game match. Blue’s tiger leaps the left river sideways on move 11 and its lion leaps the right on move 13; Red’s lion leaps lengthwise on move 38 and Red’s rat takes Blue’s elephant on land on move 40. Three moves later a wolf takes a trapped tiger, and on move 47 Red walks into Blue’s den.':
+    'KataGo-AnimalChess（红方）对阵 MistyJungle（蓝方），选自双方 200 局对抗赛。第 11 回合蓝方虎横跳左河，第 13 回合蓝方狮横跳右河；第 38 回合红方狮纵跳渡河，第 40 回合红方鼠在岸上吃掉蓝方象。三回合后狼吃掉陷入陷阱的虎，第 47 回合红方走入蓝方兽穴获胜。',
+  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.':
+    '从强到弱依次是象、狮、虎、豹、狼、狗、猫、鼠。棋子可以吃掉相邻的同级或低级敌子，唯一例外是陆地上的鼠可以吃象，而象永远不能吃鼠。',
+  'No, never. The rat is the only animal that can capture the elephant, and only from a land square.':
+    '不能，永远不能。鼠是唯一能吃象的动物，而且只能在陆地上吃。',
+  'Both the lion and the tiger jump a river sideways or lengthwise, landing on the first square past the water. Any rat in the water path blocks the jump.':
+    '狮和虎都可以横向或纵向跳河，落到对岸第一格。水路上有任何鼠都会挡住跳河。',
+  'An animal on one of the three traps around the enemy den drops to rank 0, so any defender can capture it. Your own traps never weaken your own pieces.':
+    '踏入敌方兽穴周围三格陷阱的棋子等级降为 0，任何守方棋子都可以吃掉它。己方陷阱不会削弱己方棋子。',
+  'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. Games draw on threefold repetition or 200 plies (100 moves each) without a capture.':
+    '任意一枚棋子进入敌方兽穴、吃光对方全部八枚棋子，或令对方无合法着法可走即获胜。局面三次重复，或连续 200 个半回合（双方各 100 步）无吃子判和。',
+  'No forced win is known. Keep your rat alive as an answer to the enemy elephant, post your lion and tiger beside the rivers, and guard the squares around your den.':
+    '目前没有已知必胜法。实战中注意保住老鼠以牵制对方大象，让狮虎守在河岸附近发挥跳河威胁，并看护好兽穴周围的格子。',
+  'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou Shou Qi is the Chinese name, literally fighting-animal chess.':
+    '英文常叫 Dou Shou Qi、Animal Chess、Jungle 或 Animal Checkers。中文名称为斗兽棋（繁体写作鬥獸棋）。',
+  'Play against [KataGo-AnimalChess](/blog/katago-jungle), [MistyJungle](/blog/dou-shou-qi-engine), or a friend, with post-game engine review on every finished game. No account needed.':
+    '免注册即可对弈 [KataGo-AnimalChess](/blog/katago-jungle)、[MistyJungle](/blog/dou-shou-qi-engine) 或邀请好友，每盘结束后都有引擎复盘。',
 };
 
 const ZH_HANT: Record<string, string> = {
@@ -7759,10 +7785,6 @@ const ZH_HANT: Record<string, string> = {
     '將死對方即獲勝，無合法著法的一方判負。士、象和寶打入時仍受各自活動範圍限制。',
   'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.':
     '進入對方獸穴、吃光對方所有動物，或使對方無合法著法，即獲勝。',
-  'Animals capture equal or lower ranks. A rat on land can capture an elephant, but an elephant cannot capture a rat.':
-    '動物能吃同級或更低級的動物。陸地上的鼠能吃象，但象不能吃鼠。',
-  'Only rats swim. Lions and tigers jump rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
-    '只有鼠能下水。獅和虎可以跳河，但水路上有鼠就不能跳；動物進入對方陷阱後失去等級。',
   'Sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
     '十六枚動物棋子在四乘四棋盤上全部蓋放。第一枚翻開的棋子決定先手的顏色。',
   'Each turn, flip a tile or move a revealed animal one square along a row or column.':
@@ -11700,16 +11722,8 @@ const ZH_HANT: Record<string, string> = {
   'Repetition and chases': '重複局面與捉子',
   'Play MistyBanqi': '對戰 MistyBanqi',
   'Challenge a friend': '挑戰好友',
-  'Three rules give the game its character: the rat captures the elephant, only the rat can swim, and the lion and tiger leap the rivers.':
-    '三條規則構成了這種棋的特色：老鼠能吃大象，只有老鼠能下水，獅和虎能跳過河。',
   'Strongest at the left, weakest at the right.': '最強在左，最弱在右。',
   Traps: '陷阱',
-  'Step a piece onto one of your opponent’s three trap squares and it loses all rank while it stands there, so any defending piece can take it, down to a rat capturing a trapped elephant. Only an enemy’s traps do this: a piece can sit on one of its own traps and keeps its full rank.':
-    '把一枚棋子走進對方三個陷阱格之一，它在停留期間會喪失全部等級，因此任何防守方棋子都能吃掉它，哪怕是老鼠吃掉落入陷阱的大象。只有敵方的陷阱才有此效果：棋子可以停在自己的陷阱上，並保持全部等級。',
-  'You win immediately by moving any piece into the enemy den, capturing every enemy piece, or leaving your opponent with no legal move. You cannot move into your own den.':
-    '任何一枚棋子走進敵方獸穴、吃光敵方所有棋子，或讓對手無合法著法，你都立即獲勝。棋子不能走進己方獸穴。',
-  'Games draw on threefold repetition, or when 100 half-moves (50 by each player) pass with no capture.':
-    '若同一局面出現三次，或連續 100 個半回合（每方 50 步）無吃子，則判和。',
   'One of each animal in two colors is shuffled and placed face-down on the sixteen squares. Nobody knows what is under a tile until it is flipped. The first tile the first player flips sets that player’s color; the other player takes the other color.':
     '兩種顏色各一套八種動物，洗勻後背面朝上放在十六個格子裡。在翻開之前，誰也不知道棋子下面是什麼。先行者翻開的第一枚棋子決定其顏色，另一位玩家執另一色。',
   'On your turn, do one thing: flip one face-down tile, or move one of your revealed animals one square up, down, left, or right. Face-down tiles block movement and cannot be captured. You cannot pass.':
@@ -11803,49 +11817,17 @@ const ZH_HANT: Record<string, string> = {
     '來玩 Misty 的迷霧西洋棋，或閱讀面向玩家的規則文章，了解同一套視野模型。',
   'Read Fog Chess Rules': '閱讀迷霧西洋棋規則',
   'Jungle Chess Rules (Dou Shou Qi, Animal Chess)': '鬥獸棋規則：玩法詳解與免費線上對弈',
-  "Jungle Chess, also called Dou Shou Qi or Animal Chess, puts eight ranked animals on a 7 by 9 board, and the first to walk into the other's den wins. The rat, the lowest rank, can take the elephant, the highest.":
-    '鬥獸棋又稱動物棋，在 7×9 棋盤上擺著八種按等級排列的動物，先走進對方獸穴的一方獲勝。等級最低的老鼠可以吃掉等級最高的大象。',
-  'Jungle has been played online for years, mostly in apps and on Chinese game portals. Rated games, a post-game review, and an engine that tells you where it went wrong have not come with it. The serious Jungle engine work sits in academic papers and endgame tablebases, nowhere you can actually play. Mistboard puts all three in one place.':
-    '鬥獸棋在網上已經玩了很多年，大多在手機應用程式和中文遊戲平台上。但等級分對局、賽後覆盤，以及一台能告訴你哪一步走錯的引擎，一直沒有跟上。真正認真的鬥獸棋引擎研究留在學術論文和殘局庫裡，沒有落在任何能實際對弈的地方。Mistboard 把這三件事放在了一起。',
-  'Jungle Chess is a two-player strategy game about rank and terrain. Each side commands eight animals and tries to reach the enemy den or eliminate the enemy army.':
-    '鬥獸棋是一種圍繞等級與地形展開的雙人策略遊戲。雙方各指揮八種動物，目標是進入敵方獸穴或消滅敵方全部棋子。',
   'Flip Jungle Rules (Flip Dou Shou Qi)': '翻翻獸棋規則：玩法詳解與免費線上對弈',
   'The 4×4 flip version of Jungle Chess, also called flip Dou Shou Qi or flip animal chess. Every animal starts face-down. Each turn you flip one or move one, and equal ranks trade off the board.':
     '鬥獸棋的 4×4 翻面版本，又稱翻翻獸棋。所有動物開局均背面朝上。每回合翻開一枚或走動一枚，等級相同的雙方同歸於盡、一起離場。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋規則：玩法詳解與免費線上對弈',
   'Ranks and captures': '等級與吃子',
-  'Each side has the same eight animals. Strongest to weakest: elephant, lion, tiger, leopard, wolf, dog, cat, rat. A piece captures an adjacent enemy of equal or lower rank.':
-    '雙方各有相同的八種動物。從強到弱是：象、獅、虎、豹、狼、狗、貓、鼠。棋子可吃相鄰的同級或低級敵子。',
-  'The rank exception connects the ends of the ladder: a rat on land can capture an elephant, while an elephant cannot capture a rat.':
-    '等級例外連接序列兩端：陸地上的鼠可以吃象，象不能吃鼠。',
-  'On land, the lowest-ranked rat can capture the highest-ranked elephant.':
-    '在陸地上，等級最低的鼠可以吃等級最高的象。',
-  'One square, four directions.': '一格，四個方向。',
-  'The river is not a move for a land animal.': '對陸地動物來說，河格不是可走的一步。',
-  'The rat can step off the bank into the river.': '鼠可以從岸上走進河裡。',
-  'In the water it is safe: the wolf is not a target, and it cannot reach the rat either.':
-    '在水中它很安全：狼不是它可吃的目標，狼也吃不到它。',
-  'The lion clears either river sideways.': '獅可以橫向跳過任意一條河。',
-  'The same jump lengthwise, landing on the wolf and taking it.':
-    '同樣的跳躍沿河的長邊進行，落在狼所在格並把它吃掉。',
-  'The tiger clears the river the long way.': '虎沿河的長邊跳過整條河。',
-  'The tiger on the lion’s square: the same leaps sideways.': '同一格換成虎：同樣可以橫向跳河。',
   'The elephant cannot take the rat back.': '象無法反過來吃掉鼠。',
   'A revealed animal steps one square.': '已翻開的動物走一格。',
-  'On red’s trap the lion is rank 0, so a cat takes it.':
-    '站在紅方陷阱上的獅等級歸零，因此連貓也能吃掉它。',
-  'Red’s own trap costs red nothing: the cat still cannot touch the elephant.':
-    '紅方停在自己的陷阱上毫無損失：貓依然吃不到象。',
-  'One step into the den ends the game. Rank does not matter, and neither does the trap square.':
-    '走進獸穴一步即可結束對局。等級無關緊要，腳下是不是陷阱格也無關緊要。',
   'How the animals move': '動物如何移動',
   Rat: '鼠',
-  'The rat is the only animal that can enter water. A rat in a river can move and capture another rat there, but no piece can capture across the shoreline: a land rat cannot capture into water, and a water rat cannot capture onto land.':
-    '鼠是唯一能進入水中的動物。河中的鼠可以移動，也可吃掉另一隻河中的鼠，但任何棋子都不能隔著水岸吃子：陸地上的鼠不能吃進水中，水中的鼠也不能吃上陸地。',
   Lion: '獅',
   Tiger: '虎',
-  'The tiger moves exactly like the lion: one land square, or a leap straight across a river lengthwise or sideways, landing on the first square past the water. A rat of either color on any water square in the path blocks either animal’s jump.':
-    '虎的走法與獅完全相同：在陸地上走一格，或者縱向、橫向直線跳過河流，落在河對岸的第一格。路徑上任何水格裡只要有一隻任意顏色的鼠，就會阻止兩種動物跳躍。',
   'Flip Jungle is a compact hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals begin face-down on a 4×4 board. There are no rivers, dens, or traps: reveal tiles, move your animals, and eliminate the other color.':
     '翻翻獸棋是[鬥獸棋](/rules/jungle)的緊湊型隱藏棋子變體。十六枚動物棋子全部背面朝上放在 4×4 棋盤上。這裡沒有河流、獸穴或陷阱：翻開棋子、移動動物，並消滅另一種顏色。',
   'CAPTURED PIECE KNOWLEDGE': '被吃暗子資訊',
@@ -13740,26 +13722,12 @@ const ZH_HANT: Record<string, string> = {
   'No. The chariot outranks the horse. A horse captures horses, cannons, and soldiers.':
     '不行，車比馬大。馬能吃馬、炮、兵。',
   'What is the rank order in Jungle Chess?': '鬥獸棋的大小順序是什麼？',
-  'Elephant > lion > tiger > leopard > wolf > dog > cat > rat. An animal captures an adjacent enemy of equal or lower rank. The one exception: a rat on land can capture the elephant, and the elephant can never capture a rat.':
-    '象 > 獅 > 虎 > 豹 > 狼 > 狗 > 貓 > 鼠。動物可以吃相鄰的同等級或更低等級的敵方動物。唯一的例外：在陸地上的鼠可以吃象，而象永遠不能吃鼠。',
   'Can the elephant capture the rat?': '鬥獸棋的象可以吃鼠嗎？',
-  'No, never. The rat is the only piece that can capture the elephant, and only from a land square. A rat in the river cannot capture onto land.':
-    '不行，永遠不行。鼠是唯一能吃象的棋子，而且只能從陸地格吃。河裡的鼠不能吃岸上的棋子。',
   'Which animals can jump the river?': '鬥獸棋哪些動物可以跳河？',
-  'The lion and the tiger both jump a river sideways or lengthwise, land on the first square past the water, and may capture there. A rat of either color on any water square in the path blocks the jump. Some English rule sets let only the lion jump sideways; Mistboard follows the Chinese rule sets, where both animals do. Until 21 September 2026 the tiger on Mistboard jumped lengthwise only, so games and puzzles from before then were played under that rule.':
-    '獅和虎都可以橫跳或直跳過河，落在河對岸的第一格，落點若有敵子且等級允許就可以吃。跳躍路線上的任一水格若有任何一方的鼠，就不能跳。部分英文規則只允許獅橫跳；Mistboard 採用中文規則，獅和虎都可以。2026 年 9 月 21 日之前，Mistboard 上的虎只能直跳，此前的對局和殘局都是按那條規則進行的。',
   'How do the traps work?': '鬥獸棋的陷阱怎麼用？',
-  'An animal standing on one of the three trap squares around the enemy den loses all rank, so any defender can capture it, even a rat taking an elephant. Your own traps do nothing to your own animals.':
-    '動物站在敵方獸穴旁的三個陷阱格上時會失去所有等級，任何防守的棋子都能吃它，連鼠都能吃掉陷阱裡的象。自己的陷阱對自己的動物沒有影響。',
   'How do you win Jungle Chess?': '鬥獸棋怎麼算贏？',
-  'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. You cannot enter your own den. The game draws on threefold repetition or 100 half-moves without a capture.':
-    '任何一隻動物走進敵方獸穴、吃光敵方八隻動物，或讓對手無棋可走，都立刻獲勝。不能走進自己的獸穴。三次重複局面，或 100 個半回合沒有吃子，判和。',
   'Is there a winning strategy for Jungle Chess?': '鬥獸棋有必勝法嗎？',
-  'No forced win is known. Dou Shou Qi is unsolved: the largest published endgame tablebase covers positions with up to four pieces, against sixteen at the start. In practice the strong ideas are to keep the rat alive as your answer to the elephant, keep the lion and tiger near the rivers where their jumps threaten, and never leave the squares around your den unguarded.':
-    '目前沒有已知的必勝法。鬥獸棋尚未被解開：已發表的最大殘局庫只涵蓋盤面最多四枚棋子的局面，而開局有十六枚。實戰上有用的想法是：留住鼠當作對付象的答案，讓獅和虎待在河邊發揮跳河的威脅，並且不要讓自己獸穴周圍的格子無人防守。',
   'What other names does Jungle Chess have?': '鬥獸棋的英文怎麼說？',
-  'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou shou qi is the Chinese name, literally fighting-animal chess, and it is the same name in Taiwan, Hong Kong, and the mainland.':
-    '英文叫 Jungle Chess、Dou Shou Qi、Animal Chess，也有人叫 Jungle 或 Animal Checkers。中文在台灣和香港寫作鬥獸棋，中國大陸寫作斗兽棋。',
   // Overrides for every zh-Hans key that fell through to Simplified on the zh-Hant pages (2026-09-17). OpenCC s2twp, then 炮→砲 and 機器人→電腦 to match the rest of this table; prose re-read by hand.
   'The rat takes the elephant.': '鼠吃掉象。',
   'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
@@ -13768,13 +13736,6 @@ const ZH_HANT: Record<string, string> = {
     '暗棋規則一次看懂：大小順序是將、士、象、車、馬、炮、兵，只能吃同級或更小的子；兵能吃將，將卻不能吃兵；炮隔一子可吃任何翻開的敵子。標準暗棋不能連吃，台灣常見的連吃玩法另有說明。免註冊，直接和電腦對弈。',
   "MistyBanqi is the bot you play in [Banqi](/rules/banqi) on Mistboard. It's a classical engine: it searches ahead and scores positions with a hand-written evaluation, no neural network, and it's open source. It will outplay most people. It also has a few honest blind spots, and the one worth knowing is that it can draw a game it has completely won.":
     'MistyBanqi 是你在 Mistboard 上對弈[暗棋](/rules/banqi)時面對的電腦。它是一個經典引擎：向前搜尋，用手寫評估為局面打分，沒有神經網路，而且開源。它能贏過大多數人，但也有幾個需要坦白說明的盲點，其中最值得了解的是：它會把已經完全贏定的棋下成和棋。',
-  'The board is seven files wide and nine ranks deep. Your den sits at the center of your back rank, ringed by three trap squares. Two rivers, each a 2×3 block of water, split the middle of the board. Red moves first from the fixed starting position below.':
-    '棋盤寬七列、深九行。你的獸穴位於底線中央，周圍有三個陷阱格。兩條河流各佔 2×3 格，分開棋盤中部。紅方從下方的固定初始局面先行。',
-  'Every animal moves one square up, down, left, or right. Animals never move diagonally. Most animals stay on land, so they cannot enter a river. The rat, lion, and tiger are the three movement exceptions.':
-    '每種動物都向上、下、左或右移動一格，不能斜走。大多數動物只能留在陸地，不能進入河流。鼠、獅和虎是三個移動例外。',
-  'The lion can move one land square normally, or leap straight across a river horizontally or vertically. It lands on the first square beyond the water and may capture an animal there if rank allows.':
-    '獅可以在陸地上正常移動一格，也可水平或垂直跳過整條河。它落在水面另一側的第一格，等級允許時可吃掉那裡的動物。',
-  'A rat in the river blocks the leap.': '河中的鼠會擋住跳躍。',
   'A lion captures a lower-ranked wolf.': '獅吃掉等級較低的狼。',
   'Equal ranks work differently. When an animal captures an enemy of its own rank, both pieces leave the board, and neither side keeps the square.':
     '同等級的處理方式不同。當動物吃與自己同等級的敵子時，兩枚棋子都離開棋盤，雙方都不佔據該格。',
@@ -13783,8 +13744,6 @@ const ZH_HANT: Record<string, string> = {
   'Play vs computer': '對戰電腦',
   'Every xiangqi champion since 1956': '1956年以來的每一位全國象棋冠軍',
   'Find an opponent': '尋找對手',
-  'A rat on land can take the elephant, and the elephant can never take a rat. No account needed.':
-    '陸地上的老鼠可以吃大象，大象卻永遠不能吃老鼠。無需帳號。',
   'When an animal takes an enemy of the same rank, both leave the board. No account needed.':
     '動物吃同等級的敵子時，兩枚棋子一起離開棋盤。無需帳號。',
   'The generals may face each other here. A general that sees the other down a clear file can capture it. No account needed.':
@@ -14195,8 +14154,6 @@ const ZH_HANT: Record<string, string> = {
     '迷霧西洋棋：Misty 自我對弈，白方第 28 回合吃王',
   'The [companion study](/study/MbaW80XR) has eleven of these games, and shows each side’s fogged view move by move.':
     '[配套研究](/study/MbaW80XR)收錄了十一盤這樣的對局，並逐步顯示雙方各自在迷霧中看到的局面。',
-  'An engine game from a 200-game match between KataGo-AnimalChess (Red) and Mistboard’s own engine (Blue), and it uses nearly every rule on this page. Blue’s tiger jumps the left river sideways on move 11, and its lion jumps the right one on move 13. On move 38 Red’s lion jumps the river lengthwise, and on move 40 Red’s rat, standing on land, takes Blue’s elephant. Three moves later a wolf takes a tiger standing in Red’s own trap, where it has no rank left, and on move 47 Red walks into Blue’s den.':
-    '這盤引擎對局出自 KataGo-AnimalChess（紅方）與 Mistboard 自家引擎（藍方）的 200 盤對抗賽，幾乎用到了本頁的所有規則。第 11 回合藍方的老虎橫跳過左邊的河，第 13 回合它的獅子跳過右邊的河。第 38 回合紅方的獅子縱跳過河，第 40 回合紅方站在陸地上的老鼠吃掉了藍方的大象。三回合後，一隻狼吃掉了站在紅方陷阱裡、已失去全部等級的老虎；第 47 回合紅方走進藍方獸穴。',
   'Jungle: an engine game with river jumps, a rat taking the elephant, and a den entry':
     '鬥獸棋：一盤有跳河、鼠吃象和入穴的引擎對局',
   'All 200 games are in the [companion study](/study/0t8xpyv6), with the sideways tiger jumps and the shortest and longest wins picked out first.':
@@ -15033,6 +14990,101 @@ const ZH_HANT: Record<string, string> = {
     '/article-thumbs/fog-xiangqi-legacy-badge.zh-hant.png',
   '/article-thumbs/fog-xiangqi-legacy-badge-dark.png':
     '/article-thumbs/fog-xiangqi-legacy-badge-dark.zh-hant.png',
+
+  // Jungle rules rewrite (2026-11-30)
+  'Jungle Chess Rules: How to Play Dou Shou Qi (Animal Chess)':
+    '鬥獸棋規則：玩法詳解與免費線上對弈',
+  'How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.':
+    '鬥獸棋完整規則詳解：7×9 棋盤布局、象獅虎豹狼狗貓鼠八種動物大小順序、鼠吃象規則、獅虎跳河、敵方陷阱與進入獸穴獲勝條件。免註冊，即可在 Mistboard 免費線上對弈鬥獸棋。',
+  'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.':
+    '精簡了規則正文並依配圖排版，新增獅虎跳河吃子前後對照圖，並將無吃子判和上限修正為與實盤一致的 200 半回合。',
+  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.':
+    '棋子可吃掉同級或低級敵子。陸地上的鼠可以吃象，象永遠不能吃鼠。',
+  'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
+    '只有鼠能下水。獅和虎可以跳河，但水中有鼠時不能跳；踏入敵方陷阱的棋子會失去等級。',
+  'Jungle Chess, also called Dou Shou Qi or Animal Chess, is a two-player game of eight ranked animals on a 7 by 9 board. Red moves first. You win by walking any animal into the enemy den or leaving your opponent with no legal move.':
+    '鬥獸棋又稱動物棋，是在 7×9 棋盤上進行的雙人對弈，雙方各有八種按等級排列的動物，紅方先行。任意一枚棋子走進對方獸穴，或讓對手無子可走，即獲勝。',
+  'Starting position. Red starts at the bottom and moves first.': '開局位置。紅方在下，紅方先行。',
+  '**The board is 7 squares wide and 9 squares deep**, with fixed starting squares for all 16 animals.':
+    '**棋盤寬 7 格、深 9 格**，雙方共 16 枚棋子的初始位置固定。',
+  '**Each side has a den** at the center of its back rank, ringed by three trap squares.':
+    '**雙方各有獸穴**，位於各自底線中央，周圍環繞三格陷阱。',
+  '**Two rivers split the middle of the board**, each a 2 by 3 block of water with land lanes on the sides and between them.':
+    '**棋盤中央有兩條河**，各占 2×3 格水域，兩側與中間留有陸地通道。',
+  '**Each side commands eight animals**, ranked from elephant down to rat.':
+    '**雙方各執八種動物**，按等級從大象排到老鼠。',
+  'Dots mark the squares the wolf can step to.': '圓點標出狼可以走到的格子。',
+  'The elephant stands on the center land lane.': '大象站在中間的陸地通道上。',
+  '**Every animal moves one square up, down, left or right**, never diagonally. Most animals stay on land and cannot enter a river; only the rat, lion and tiger break this rule.':
+    '**每種動物每次上下左右走一格**，不能斜走。大多數動物只能在陸地行動、不能進入河中；只有鼠、獅、虎例外。',
+  'The rat stands on the left bank.': '鼠站在左岸邊。',
+  'The rat is in the river; the wolf is on land.': '鼠在河中，狼在岸上。',
+  '**The rat is the only animal that can enter water**, stepping into and out of a river one square at a time.':
+    '**鼠是唯一能下水的動物**，可以每次一格進出河道。',
+  '**No piece can capture across the shoreline.** A land animal cannot capture a rat in water, and a swimming rat cannot capture onto land.':
+    '**任何棋子都不能隔岸吃子。**岸上的動物不能吃水裡的鼠，水裡的鼠也不能吃岸上的動物。',
+  '**Two rats in the water can capture each other** as usual.': '**水中的兩隻鼠可以照常互吃。**',
+  'Lions and tigers': '獅與虎',
+  'Before. The arrow is the river leap.': '跳河前。箭頭標出跳河路線。',
+  '**Lions and tigers leap straight across a river** lengthwise or sideways, landing on the first square past the water.':
+    '**獅和虎可以直線跳河**，無論縱向還是橫向，直接落到對岸第一格。',
+  '**A leap can capture an enemy animal** on the landing square if rank allows.':
+    '**跳河落點有敵子時可以直接吃掉**，只要等級允許。',
+  '**Any rat in the water blocks the leap**, whether it belongs to you or your opponent.':
+    '**水路上有任何鼠都會擋住跳河**，不論己方還是敵方的鼠。',
+  'The tiger on the center lane.': '虎站在中間陸地通道上。',
+  'A black rat sits in the river path.': '一隻藍方鼠停在跳河水路上。',
+  'Sideways tiger leaps': '虎能否橫跳',
+  'Some English rule sets let only the lion leap sideways. Mistboard follows the Chinese rule sets, where both the lion and the tiger leap sideways and lengthwise. Games started before 21 September 2026 keep the lengthwise-only tiger rule they began under.':
+    '部分英文規則只允許獅橫跳。Mistboard 採用中文通行規則，獅和虎都可以橫向與縱向跳河。2026 年 9 月 21 日之前開始的對局沿用當時虎只能縱跳的舊規。',
+  '**An animal captures an adjacent enemy of equal or lower rank.** From strongest to weakest the order is elephant, lion, tiger, leopard, wolf, dog, cat and rat, and equal ranks capture each other.':
+    '**棋子可以吃掉相鄰的同級或低級敵子。**從大到小依序為象、獅、虎、豹、狼、狗、貓、鼠，同級可以互吃。',
+  'The red rat is selected.': '選中紅方鼠。',
+  'The red elephant is selected.': '選中紅方象。',
+  '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.':
+    '**等級最小的鼠可以吃象**，而象永遠不能吃鼠。鼠必須在陸地上才能吃象，因為不能隔岸吃子。',
+  'Wolf and dog order': '狼與狗的大小',
+  'Some Chinese and academic rule sets swap dog and wolf, ranking the dog above the wolf. Mistboard ranks the wolf above the dog.':
+    '部分中文地區與學術規則把狗排在狼前面。Mistboard 採用狼大於狗的順序。',
+  'Black’s lion stands on a red trap.': '藍方的獅站在紅方陷阱上。',
+  'Red’s elephant stands on a red trap.': '紅方的象站在紅方自己的陷阱上。',
+  '**An animal standing on an enemy trap drops to rank 0 when attacked**, so any defending piece can capture it, even a cat taking a lion or a rat taking an elephant. On its own turn it can still step off the trap and capture normally. **Your own traps do nothing to your own animals**, so a piece on its own trap keeps its full rank.':
+    '**棋子踏入敵方陷阱時，在被攻擊時等級降為 0**，任何守方棋子都能吃掉它，哪怕是貓吃獅或鼠吃象。輪到己方走棋時，它仍可走出陷阱並按原有等級正常吃子。**己方陷阱對己方棋子沒有影響**，站在自家陷阱上的棋子保留原本等級。',
+  'Before. Red’s wolf is one step from Black’s den.': '走棋前。紅方的狼離藍方獸穴只差一步。',
+  'You move any animal into the enemy den': '己方任意棋子走入敵方獸穴',
+  'You win immediately, regardless of rank.': '立即獲勝，不論棋子等級。',
+  'You capture every enemy animal, or leave your opponent with no legal move':
+    '吃光對方所有棋子，或令對方無合法著法可走',
+  'You win.': '你獲勝。',
+  'The same position comes a third time, with the same side to move':
+    '同一局面第三次出現，且輪到同一方走棋',
+  '200 plies (100 moves each) pass with no capture': '連續 200 個半回合（雙方各走 100 步）沒有吃子',
+  '**You can never move into your own den.**': '**任何時候都不能走入己方獸穴。**',
+  'About Jungle Chess': '關於鬥獸棋',
+  '**The game comes from early twentieth-century China**, where it is called Dou Shou Qi (literally fighting-animal chess) across the mainland, Taiwan and Hong Kong. Its inventor is unrecorded; English sets also call it Animal Chess or Jungle.':
+    '**鬥獸棋源於二十世紀初的中國**，台灣、香港與中國大陸都稱為鬥獸棋（簡體寫作斗兽棋），創作者已不可考；英文常稱 Animal Chess 或 Jungle。',
+  '**The full game is unsolved.** Jan van Rijn and Jonathan Vis at [Leiden University](https://liacs.leidenuniv.nl/~visjk/doushouqi/) built exact endgame tablebases up to four pieces in 2013, against sixteen at the start.':
+    '**完整鬥獸棋尚未被求解。**[萊頓大學](https://liacs.leidenuniv.nl/~visjk/doushouqi/)的 Jan van Rijn 與 Jonathan Vis 於 2013 年建構了最多四子的精確殘局庫，而開局共有十六枚棋子。',
+  '**Strong engines play it today.** In a 200-game match on Mistboard, [KataGo-AnimalChess](/blog/katago-jungle) beat our classical engine [MistyJungle](/blog/dou-shou-qi-engine) 82 wins to 0 with 118 draws.':
+    '**如今已有強力引擎下鬥獸棋。**在 Mistboard 的 200 局對抗賽中，[KataGo-AnimalChess](/blog/katago-jungle) 以 82 勝 0 負 118 和擊敗了我們的經典引擎 [MistyJungle](/blog/dou-shou-qi-engine)。',
+  'KataGo-AnimalChess (Red) against MistyJungle (Blue), from their 200-game match. Blue’s tiger leaps the left river sideways on move 11 and its lion leaps the right on move 13; Red’s lion leaps lengthwise on move 38 and Red’s rat takes Blue’s elephant on land on move 40. Three moves later a wolf takes a trapped tiger, and on move 47 Red walks into Blue’s den.':
+    'KataGo-AnimalChess（紅方）對陣 MistyJungle（藍方），選自雙方 200 局對抗賽。第 11 回合藍方虎橫跳左河，第 13 回合藍方獅橫跳右河；第 38 回合紅方獅縱跳渡河，第 40 回合紅方鼠在岸上吃掉藍方象。三回合後狼吃掉陷入陷阱的虎，第 47 回合紅方走入藍方獸穴獲勝。',
+  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.':
+    '從強到弱依序是象、獅、虎、豹、狼、狗、貓、鼠。棋子可以吃掉相鄰的同級或低級敵子，唯一例外是陸地上的鼠可以吃象，而象永遠不能吃鼠。',
+  'No, never. The rat is the only animal that can capture the elephant, and only from a land square.':
+    '不能，永遠不能。鼠是唯一能吃象的動物，而且只能在陸地上吃。',
+  'Both the lion and the tiger jump a river sideways or lengthwise, landing on the first square past the water. Any rat in the water path blocks the jump.':
+    '獅和虎都可以橫向或縱向跳河，落到對岸第一格。水路上有任何鼠都會擋住跳河。',
+  'An animal on one of the three traps around the enemy den drops to rank 0, so any defender can capture it. Your own traps never weaken your own pieces.':
+    '踏入敵方獸穴周圍三格陷阱的棋子等級降為 0，任何守方棋子都可以吃掉它。己方陷阱不會削弱己方棋子。',
+  'Move any animal into the enemy den, capture all eight enemy animals, or leave your opponent with no legal move. Games draw on threefold repetition or 200 plies (100 moves each) without a capture.':
+    '任意一枚棋子進入敵方獸穴、吃光對方全部八枚棋子，或令對方無合法著法可走即獲勝。局面三次重複，或連續 200 個半回合（雙方各 100 步）無吃子判和。',
+  'No forced win is known. Keep your rat alive as an answer to the enemy elephant, post your lion and tiger beside the rivers, and guard the squares around your den.':
+    '目前沒有已知必勝法。實戰中注意保住老鼠以牽制對方大象，讓獅虎守在河岸附近發揮跳河威脅，並看護好獸穴周圍的格子。',
+  'Dou Shou Qi, Animal Chess, Jungle, and Animal Checkers in English. Dou Shou Qi is the Chinese name, literally fighting-animal chess.':
+    '英文常叫 Dou Shou Qi、Animal Chess、Jungle 或 Animal Checkers。中文名稱為鬥獸棋（簡體寫作斗兽棋）。',
+  'Play against [KataGo-AnimalChess](/blog/katago-jungle), [MistyJungle](/blog/dou-shou-qi-engine), or a friend, with post-game engine review on every finished game. No account needed.':
+    '免註冊即可對弈 [KataGo-AnimalChess](/blog/katago-jungle)、[MistyJungle](/blog/dou-shou-qi-engine) 或邀請好友，每盤結束後都有引擎覆盤。',
 };
 
 const ARTICLE_DICTS: Record<ArticleLang, Record<string, string>> = {
