@@ -388,7 +388,6 @@ export const EN_PLAY = {
   'correspondence.playYourMove': 'Play your move',
   'correspondence.dueAt': 'due {when}',
   'correspondence.fogNote': 'Open the game to see your side of the fog',
-  'correspondence.noGamesYet': 'No games yet. Post a seek or accept one, and it shows up here.',
   'correspondence.allCaughtUp': 'Nothing needs your move right now.',
   'correspondence.startGame': 'Start a game',
   'correspondence.opponentLabel': 'Opponent',

@@ -259,15 +259,10 @@ function buildSignedIn(
   challenges.hidden = true;
 
   const { yourMove, waiting } = splitInbox(data.games);
-  let empty: HTMLElement | null = null;
-  if (data.games.length === 0) {
-    empty = document.createElement('section');
-    empty.className = 'correspondence-panel correspondence-empty';
-    const line = document.createElement('p');
-    line.textContent = t('correspondence.noGamesYet');
-    empty.append(line);
-    main.append(empty);
-  } else {
+  // With no games there is nothing waiting on you, so the open seeks lead:
+  // a game someone already offered is the quickest way in (2026-11-29; a
+  // "No games yet" line used to sit here and said nothing you could act on).
+  if (data.games.length > 0) {
     const moveSection = buildSection(t('correspondence.yourMove'), yourMove.length);
     if (yourMove.length === 0) {
       const line = document.createElement('p');
@@ -319,32 +314,11 @@ function buildSignedIn(
   finished.hidden = true;
   main.append(finished);
 
-  // "No games yet" says nothing new under a seek that is waiting, a challenge
-  // to answer or a game that just finished.
-  let ownCount = 0;
-  let incomingCount = 0;
-  let finishedCount = 0;
-  const syncEmpty = (): void => {
-    if (empty) empty.hidden = ownCount + incomingCount + finishedCount > 0;
-  };
-  void renderFinishedGames(
-    finished,
-    (count) => {
-      finishedCount = count;
-      syncEmpty();
-    },
-    { ctx },
-  );
+  void renderFinishedGames(finished, () => {}, { ctx });
   const refreshChallenges = (): void => {
-    void renderChallenges(challenges, (count) => {
-      ownCount = count;
-      syncEmpty();
-    });
+    void renderChallenges(challenges, () => {});
   };
-  void renderIncomingChallenges(incoming, (count) => {
-    incomingCount = count;
-    syncEmpty();
-  }).then(() => {
+  void renderIncomingChallenges(incoming, () => {}).then(() => {
     // The bell links to /correspondence#incoming; the section is drawn after
     // the page loads, so the browser's own jump to the anchor found nothing.
     if (location.hash === `#${INCOMING_ANCHOR}` && !incoming.hidden && incoming.isConnected) {
@@ -389,8 +363,9 @@ function buildSignedIn(
     tiles.append(seekLauncher.tile);
     if (hostInfo) tiles.append(buildHostLauncher(hostInfo).tile);
     launchers.append(tiles);
-    // Open seeks follow your own games.
-    main.append(seekHost);
+    // Open seeks follow your own games, or with none lead the start cards.
+    if (data.games.length > 0) main.append(seekHost);
+    else startRow.before(seekHost);
     refreshChallenges();
     if (prefill) {
       requestAnimationFrame(() => {
