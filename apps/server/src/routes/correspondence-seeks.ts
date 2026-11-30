@@ -207,6 +207,8 @@ export function challengeViewModel(
 /** Why a /challenge/<id> link no longer opens, as the landing page shows it. */
 export type SeekGoneReason = 'taken' | 'withdrawn' | 'declined' | 'expired';
 
+export type SeekGoneGameStatus = 'playing' | 'finished' | 'aborted';
+
 export type SeekGoneView = {
   reason: SeekGoneReason;
   // Taken only: the game the accept created, and who took it.
@@ -215,6 +217,12 @@ export type SeekGoneView = {
   // Taken only: the viewer plays in that game (creator or accepter), so the page
   // offers "Open game" rather than "Watch".
   youPlay?: boolean;
+  // Taken only: present when the game has already ended so the landing links to
+  // Review (finished) or open games (aborted) rather than saying it started (#1241).
+  gameStatus?: SeekGoneGameStatus;
+  // Taken + finished only: resolved variant spec so the client picks the right
+  // postgame review route even for legacy room ids without a tenant prefix.
+  gameSpecId?: string;
 };
 
 /**
@@ -234,7 +242,8 @@ export function seekGoneView(
     | 'roomId'
     | 'accepterUserId'
     | 'accepterName'
-  >,
+  > &
+    Partial<Pick<CorrespondenceSeekOutcome, 'gameStatus' | 'gameSpecId' | 'gameVariant'>>,
   viewerUserId: string,
 ): SeekGoneView | null {
   const isPublic = outcome.visibility === 'public' && outcome.targetUserId === null;
@@ -242,14 +251,27 @@ export function seekGoneView(
   const involved = youPlay || viewerUserId === outcome.targetUserId;
   if (!isPublic && !involved) return null;
   switch (outcome.outcome) {
-    case 'taken':
+    case 'taken': {
       if (!outcome.roomId) return null;
+      const gameStatus: SeekGoneGameStatus | undefined =
+        outcome.gameStatus === 'completed'
+          ? 'finished'
+          : outcome.gameStatus === 'aborted'
+            ? 'aborted'
+            : undefined;
+      const gameSpecId =
+        gameStatus === 'finished'
+          ? (outcome.gameSpecId ?? outcome.gameVariant ?? undefined)
+          : undefined;
       return {
         reason: 'taken',
         roomId: outcome.roomId,
         accepterName: outcome.accepterName,
         youPlay,
+        ...(gameStatus ? { gameStatus } : {}),
+        ...(gameSpecId ? { gameSpecId } : {}),
       };
+    }
     case 'cancelled':
       return { reason: 'withdrawn' };
     case 'declined':

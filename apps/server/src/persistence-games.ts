@@ -206,6 +206,10 @@ export type WatchUnlockedGameOptions = {
   // passes it: per-variant channels stay the full "seal until finished" feed,
   // because at Mistboard's liquidity the bar would empty the thin ones.
   curated?: boolean;
+  // Include finished correspondence games (days-per-move). False by default so
+  // /watch and the rail stay on timed games; /games "Just finished" (curated=0)
+  // sets this true so finished correspondence games appear there too (#1241).
+  includeCorrespondence?: boolean;
   limit?: number;
   modes?: readonly GameMode[];
   now?: Date;
@@ -875,6 +879,7 @@ export async function listWatchUnlockedGames(
     values.push(CURATED_MIN_PLY);
     curatedClause = `AND games.ply_count >= $${values.length}`;
   }
+  const correspondenceClause = options.includeCorrespondence ? '' : `AND ${NOT_CORRESPONDENCE_SQL}`;
   // The last event is looked up per candidate game (a LATERAL walk down the
   // events primary key), so Postgres reads games newest-first and stops at
   // the limit. A DISTINCT ON over every completed game's events read the whole
@@ -903,9 +908,9 @@ export async function listWatchUnlockedGames(
        AND ${notFFQBanqiGame()}
        ${modeClause}
        ${curatedClause}
-       -- Watch is a live TV surface; a days-per-move game replays as frozen
-       -- 00:00 clocks there (Brian, 2026-10-14), so it stays in its room.
-       AND ${NOT_CORRESPONDENCE_SQL}
+       -- Watch is a live TV surface where days-per-move games replay with frozen
+       -- 00:00 clocks, so they stay excluded unless includeCorrespondence is set.
+       ${correspondenceClause}
        AND games.ended_at <= $2
        AND (
          -- A move-decided ending always closes on a move-played event, whatever the

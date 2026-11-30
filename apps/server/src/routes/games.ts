@@ -342,7 +342,7 @@ export async function tryHandle(
       return true;
     }
     const now = new Date();
-    const loadChannel = async (candidate: WatchChannel) => {
+    const loadChannel = async (candidate: WatchChannel, includeCorrespondence = false) => {
       const [sealedCount, unlocked] = await Promise.all([
         persistence.countWatchSealedGames({
           activeWindowMs: WATCH_SEALED_ACTIVITY_WINDOW_MS,
@@ -353,6 +353,7 @@ export async function tryHandle(
         persistence.listWatchUnlockedGames({
           // Featured only: the curated cut that matches the homepage board.
           curated: candidate.curated,
+          includeCorrespondence,
           limit: WATCH_REPLAY_LIMIT,
           modes: candidate.modes,
           now,
@@ -386,12 +387,17 @@ export async function tryHandle(
     // pattern this surface is for.
     // The active channel's list is what the client opens: drop games whose
     // stored log no longer replays (replayable-games.ts) before anything reads it.
-    // `curated=0` lists the channel's full feed without the curation bar: /games
-    // "Just finished", where a game that leaves the live wall has to land
-    // however short it was. That list is not the channel's rail row, so it never
-    // writes the rail; the rail is then built (or read) as for any other channel.
+    // `curated=0` lists the channel's full feed without the curation bar (and
+    // includes finished correspondence games, #1241): /games "Just finished",
+    // where a game that leaves the live wall or finishes by correspondence has
+    // to land however short it was. That list is not the channel's rail row, so
+    // it never writes the rail; the rail is then built (or read) as for any
+    // other channel.
     const uncurated = parsedUrl.searchParams.get('curated') === '0';
-    const loadedActive = await loadChannel(uncurated ? { ...channel, curated: false } : channel);
+    const loadedActive = await loadChannel(
+      uncurated ? { ...channel, curated: false } : channel,
+      uncurated,
+    );
     const activeUnlocked = await filterReplayableGames(loadedActive.unlocked);
     const active = {
       ...loadedActive,
@@ -406,7 +412,7 @@ export async function tryHandle(
       const others = await Promise.all(
         listWatchChannels()
           .filter((candidate) => uncurated || candidate.id !== channel.id)
-          .map(loadChannel),
+          .map((candidate) => loadChannel(candidate)),
       );
       // Rebuilt in canonical rail order, not completion order.
       const byId = new Map(

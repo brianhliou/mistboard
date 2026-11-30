@@ -14,6 +14,7 @@
  */
 
 import { logger } from './obs.js';
+import { variantName } from './player-email.js';
 import {
   type SendTransactionalEmailResult,
   sendTransactionalEmail,
@@ -57,13 +58,15 @@ export function seekAlertMessage(
 ): TransactionalEmail {
   const url = seekAcceptUrl(notice.seekId, options.host ?? publicHost);
   const who = notice.creatorName ?? 'Someone';
+  const variant = variantName(notice.gameSpecId, 'en', true);
   const pace = notice.daysPerMove === 1 ? '1 day per move' : `${notice.daysPerMove} days per move`;
+  const details = notice.source === 'quick-pair' ? `${pace}, from quick pair` : pace;
   return {
     from: options.from,
     to: [options.to],
-    subject: `New ${notice.gameSpecId} correspondence seek from ${who}`,
+    subject: `New ${variant} correspondence seek from ${who}`,
     text:
-      `${who} posted a public ${notice.gameSpecId} correspondence seek (${pace}, via ${notice.source}).\n\n` +
+      `${who} posted a public ${variant} correspondence seek (${details}).\n\n` +
       `Accept it: ${url}\n`,
   };
 }
