@@ -229,7 +229,7 @@ export const jungleFlipArticle: Article = {
             {
               question: 'How much of Flip Jungle is luck versus skill?',
               answer:
-                'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games. See [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling) for the full measurements.',
+                'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games.',
             },
             {
               question: 'How is Flip Jungle different from banqi?',

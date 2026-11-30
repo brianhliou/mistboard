@@ -7828,8 +7828,8 @@ const ZH_HANS: Record<string, string> = {
   'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
     '没有。翻翻兽棋在没有任何地形的 4×4 棋盘上进行，每种动物每次都向上、下、左、右移动一格。',
   'How much of Flip Jungle is luck versus skill?': '翻翻兽棋里运气和实力各占多少？',
-  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games. See [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling) for the full measurements.':
-    '实力接近的对局里翻子运气影响很大，但面对新手时实力仍占绝对优势：基本搜索对随机走法的胜率约 99%，而 512 倍搜索量可提升约 242 Elo，但仍有 23% 会输掉。完整数据见[翻翻兽棋的棋力上限](/blog/flip-jungle-skill-ceiling)。',
+  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games.':
+    '实力接近的对局里翻子运气影响很大，但面对新手时实力仍占绝对优势：基本搜索对随机走法的胜率约 99%，而 512 倍搜索量可提升约 242 Elo，但仍有 23% 会输掉。',
   'How is Flip Jungle different from banqi?': '翻翻兽棋和暗棋有什么区别？',
   'Flip Jungle uses 16 animals on a 4 by 4 board instead of 32 xiangqi pieces on 4 by 8, has no jumping cannon, and removes both pieces whenever equal ranks capture each other.':
     '翻翻兽棋在 4×4 棋盘上用 16 枚动物棋子，而不是暗棋在 4×8 棋盘上的 32 枚象棋棋子；没有隔子打的炮，而且同级互吃时双方同归于尽。',
@@ -15250,8 +15250,8 @@ const ZH_HANT: Record<string, string> = {
   'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
     '沒有。翻翻獸棋在沒有任何地形的 4×4 棋盤上進行，每種動物每次都向上、下、左、右移動一格。',
   'How much of Flip Jungle is luck versus skill?': '翻翻獸棋裡運氣和實力各佔多少？',
-  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games. See [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling) for the full measurements.':
-    '實力接近的對局裡翻子運氣影響很大，但面對新手時實力仍佔絕對優勢：基本搜尋對隨機走法的勝率約 99%，而 512 倍搜尋量可提升約 242 Elo，但仍有 23% 會輸掉。完整數據見[翻翻獸棋的棋力上限](/blog/flip-jungle-skill-ceiling)。',
+  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games.':
+    '實力接近的對局裡翻子運氣影響很大，但面對新手時實力仍佔絕對優勢：基本搜尋對隨機走法的勝率約 99%，而 512 倍搜尋量可提升約 242 Elo，但仍有 23% 會輸掉。',
   'How is Flip Jungle different from banqi?': '翻翻獸棋和暗棋有什麼差別？',
   'Flip Jungle uses 16 animals on a 4 by 4 board instead of 32 xiangqi pieces on 4 by 8, has no jumping cannon, and removes both pieces whenever equal ranks capture each other.':
     '翻翻獸棋在 4×4 棋盤上用 16 枚動物棋子，而不是暗棋在 4×8 棋盤上的 32 枚象棋棋子；沒有隔子打的炮，而且同級互吃時雙方同歸於盡。',
