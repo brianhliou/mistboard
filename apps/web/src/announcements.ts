@@ -75,7 +75,7 @@ const baseAnnouncements: Announcement[] = [
     date: '2026-11-26',
     kind: 'update',
     headline: 'Quick chat now reads in your own language.',
-    body: "The quick chat buttons in a game now send Hi, Good luck, Good game, Well played and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.",
+    body: "The quick chat buttons in a game now send Hi, Good luck, Good game and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.",
     href: '/?play=lobby',
     cta: 'Find an opponent',
   },

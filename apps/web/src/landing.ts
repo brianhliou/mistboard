@@ -5,6 +5,8 @@ import './hover-grammar.css';
 import './game-route.css';
 import type * as ArticlesModule from './articles.js';
 import type * as ArticlesDataModule from './articles-data.js';
+import { setCreateGameOpener } from './create-game-nav.js';
+import { cardSeatName } from './current-games-model.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import {
   displayParticipantName,
@@ -53,6 +55,7 @@ import {
   closeActiveLandingDialog,
   fallbackPlayableEngines,
   maybeOpenPlayDeepLink,
+  openCreateGameDialog,
   type PlayableEngine,
   setRoomNavigator,
 } from './landing-play.js';
@@ -238,10 +241,13 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
     const pov = povByRoomId[game.roomId] ?? pickHeroPovForGame(game);
     povByRoomId[game.roomId] = pov;
     const [firstSeat, secondSeat] = matchupSeats(game);
+    // Bot names shortened as on the game cards: "Misty Level 3", not "Misty
+    // Three Kingdoms Banqi Level 3", which the narrow board cut off.
+    const variant = variantDisplayLabel(specIdForShowcaseVariant(game.variant));
     namesByRoomId[game.roomId] ??= withSeatDecorations(
       {
-        first: displayParticipantName(game, firstSeat),
-        second: displayParticipantName(game, secondSeat),
+        first: cardSeatName(displayParticipantName(game, firstSeat), variant),
+        second: cardSeatName(displayParticipantName(game, secondSeat), variant),
       },
       participantNameDecoration(participantForColor(game, firstSeat)),
       participantNameDecoration(participantForColor(game, secondSeat)),
@@ -283,6 +289,17 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
 
   const stage = buildLandingStage(fallbackPlayableEngines(), { prebuilt, contentAfter });
   root.replaceChildren(buildNav(), stage.el);
+  // The nav's Create a game opens the dialog here instead of reloading the page
+  // (create-game-nav.ts), with the roster the hero button has at that moment.
+  let playEngines = fallbackPlayableEngines();
+  const releaseCreateGameOpener = setCreateGameOpener(() => {
+    if (!stage.el.isConnected) {
+      releaseCreateGameOpener();
+      return false;
+    }
+    openCreateGameDialog(playEngines);
+    return true;
+  });
   void stage.content.then((content) => {
     if (!content || !stage.el.isConnected) return;
     content.mountArticleThumbnails(stage.el);
@@ -348,6 +365,7 @@ export async function mountLanding(root: HTMLElement): Promise<void> {
   const applyRealEngines = (engines: PlayableEngine[]): void => {
     if (enginesLoaded || !stage.el.isConnected) return;
     enginesLoaded = true;
+    playEngines = engines;
     stage.applyEngines(engines);
     maybeOpenPlayDeepLink(engines);
   };

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildSeekCard, type SeekCardSeek } from './seek-card.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 
 const seek: SeekCardSeek = {
   id: 'seek_1',
@@ -182,6 +183,27 @@ describe('buildSeekCard', () => {
       'status',
     ]);
   });
+
+  it('redraws its start board when the board style changes', async () => {
+    const card = buildSeekCard(seek, { action: accept(), href: null });
+    document.body.append(card);
+    const frame = async () => {
+      for (let i = 0; i < 100; i++) {
+        const el = card.querySelector('.current-game-start-board');
+        if (el) return el;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      return null;
+    };
+    const first = await frame();
+    expect(first).not.toBeNull();
+    window.dispatchEvent(new Event(xiangqiAppearanceChangedEvent));
+    for (let i = 0; i < 100 && card.querySelector('.current-game-start-board') === first; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(card.querySelector('.current-game-start-board')).not.toBe(first);
+    card.remove();
+  });
 });
 
 describe('seek card styles', () => {
@@ -205,6 +227,15 @@ describe('seek card styles', () => {
       px(body('.current-game-card .current-game-seek-slot .correspondence-ghost'), 'min-height'),
     ).toBeGreaterThanOrEqual(40);
     expect(px(body('.current-game-seek-accept'), 'min-height')).toBeGreaterThanOrEqual(40);
+  });
+
+  it('draws both seats of a seek with one disc size', () => {
+    // The poster's disc sat at the default 12px against the slot's 18px.
+    expect(css).not.toContain('.current-game-seek-slot > .current-game-seat-disc {');
+    const seek = body('.current-game-card.is-seek .current-game-seat-disc');
+    expect(px(seek, '--seat-disc-size')).toBeGreaterThan(
+      px(body('\n.current-game-seat-disc'), '--seat-disc-size'),
+    );
   });
 
   it('gives game and seek cards in Playing now and /correspondence one seat height that holds Accept', () => {

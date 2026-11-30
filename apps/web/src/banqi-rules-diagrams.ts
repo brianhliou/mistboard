@@ -8,6 +8,7 @@
 
 import {
   ALL_BANQI_SQUARES,
+  applyBanqiMove,
   type BanqiGameState,
   type BanqiMove,
   type BanqiPieceRole,
@@ -110,6 +111,35 @@ export function banqiMoveDiagram(opts: {
         ? [{ from: opts.from, to: opts.arrowTo, color: '#1f6f5b', opacity: 0.88, width: 9 }]
         : [],
     });
+    return responsive(withStyle(svg, opts.id), opts.maxWidth ?? FULL_WIDTH);
+  };
+}
+
+/** The position after `move`, played by the kernel from `board`. Throws when the
+ *  kernel refuses the move, so an after board can only show a legal result. */
+export function banqiRulesAfterState(board: BanqiDiagramBoard, move: BanqiMove): BanqiGameState {
+  const piece = board[move.from];
+  if (!piece || piece === 'down')
+    throw new Error(`banqi rules move: nothing to move on ${move.from}`);
+  const before = diagramState(board, piece.color);
+  const after = applyBanqiMove(before, move);
+  if (after === before) throw new Error(`banqi rules move: illegal ${move.from}${move.to}`);
+  return after;
+}
+
+/** The board after a move, with the room's last-move tint on both squares: the
+ *  second half of a before-and-after pair. Face-down tiles stay face-down. */
+export function banqiAfterMoveDiagram(opts: {
+  id: string;
+  board: BanqiDiagramBoard;
+  move: BanqiMove;
+  maxWidth?: number;
+}): () => string {
+  return () => {
+    const after = banqiRulesAfterState(opts.board, opts.move);
+    const mover = opts.board[opts.move.from] as Exclude<BanqiDiagramEntry, 'down'>;
+    const view = getBanqiPlayerView(after, mover.color);
+    const svg = renderBanqiBoardSvg(view, mover.color, { pieceSet: activeXiangqiPieceSet });
     return responsive(withStyle(svg, opts.id), opts.maxWidth ?? FULL_WIDTH);
   };
 }
@@ -249,16 +279,28 @@ export const BANQI_GENERAL_CANNOT_TAKE_SOLDIER = banqiMoveDiagram({
 
 // The cannon: a screen one square away, the target beyond it. It can also
 // step to the empty squares beside it like any piece.
-export const BANQI_CANNON_SCREEN = banqiMoveDiagram({
-  id: 'cannon-screen',
+export const BANQI_CANNON_CAPTURE_EXAMPLE = {
   board: {
     b2: { color: 'red', role: 'cannon' },
     ...down(['d2']),
     g2: { color: 'black', role: 'general' },
-  },
+  } satisfies BanqiDiagramBoard,
+  move: { from: 'b2', to: 'g2' } satisfies BanqiMove,
+};
+
+export const BANQI_CANNON_SCREEN = banqiMoveDiagram({
+  id: 'cannon-screen',
+  board: BANQI_CANNON_CAPTURE_EXAMPLE.board,
   from: 'b2',
   expect: ['g2', 'a2', 'c2', 'b1', 'b3'],
-  arrowTo: 'g2',
+  arrowTo: BANQI_CANNON_CAPTURE_EXAMPLE.move.to,
+});
+
+// The same board after the capture: the cannon on g2, the tile it jumped still
+// face-down, both squares tinted as the room marks a last move.
+export const BANQI_CANNON_SCREEN_AFTER = banqiAfterMoveDiagram({
+  id: 'cannon-screen-after',
+  ...BANQI_CANNON_CAPTURE_EXAMPLE,
 });
 
 // No screen, no capture: the adjacent black chariot is not a target, and

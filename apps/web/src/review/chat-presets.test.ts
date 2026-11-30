@@ -4,19 +4,26 @@ import type { Locale } from '../i18n/locale.js';
 import { CHAT_PRESETS, chatPresetLabel, displayChatText } from './chat-presets.js';
 
 const LABELS: Record<Locale, readonly string[]> = {
-  en: ['Hi', 'Good luck', 'Good game', 'Well played', 'Thanks'],
-  'zh-Hans': ['你好', '请多指教', '好棋', '下得好', '谢谢'],
-  'zh-Hant': ['你好', '請多指教', '好棋', '下得好', '謝謝'],
+  en: ['Hi', 'Good luck', 'Good game', 'Thanks'],
+  'zh-Hans': ['你好', '请多指教', '好棋', '谢谢'],
+  'zh-Hant': ['你好', '請多指教', '好棋', '謝謝'],
 };
 
 describe('chat presets', () => {
-  it('sends the five canonical English phrases, in order, and nothing else', () => {
+  it('sends the four canonical English phrases, in order, and nothing else', () => {
     expect(CHAT_PRESETS.map((preset) => preset.text)).toEqual(LABELS.en);
   });
 
-  it('drops the old abbreviations', () => {
+  it('drops the old abbreviations and Well played', () => {
     const texts: readonly string[] = CHAT_PRESETS.map((preset) => preset.text);
-    for (const gone of ['GG', 'WP', 'TY', 'GTG', 'BYE']) expect(texts).not.toContain(gone);
+    for (const gone of ['GG', 'WP', 'TY', 'GTG', 'BYE', 'Well played'])
+      expect(texts).not.toContain(gone);
+  });
+
+  it('still shows a Well played already sent in the viewer language', () => {
+    expect(displayChatText('Well played', 'zh-Hans')).toBe('下得好');
+    expect(displayChatText('Well played', 'zh-Hant')).toBe('下得好');
+    expect(displayChatText('Well played', 'en')).toBe('Well played');
   });
 
   it.each(Object.entries(LABELS))('labels the buttons in %s', (locale, labels) => {

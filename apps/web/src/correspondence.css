@@ -95,12 +95,44 @@
   font-size: 0.88rem;
 }
 
-/* Recently finished: the profile's own game rows (account-profile.css), in one
-   bordered panel like the profile Games tab. */
-.correspondence-finished-list {
+/* Recently finished: the /games "Just finished" cards (current-games.css
+   .current-game-finished) in the page's card grid, so a row holds as many
+   cards as Your move above it, two on a phone. The shared grid drops its row
+   gap for the inbox cards' subgrid rows; these cards are one cell each, so the
+   gap comes back. Four classes to outrank that rule in either bundle order. */
+.correspondence-finished > .correspondence-finished-grid.current-games-grid.correspondence-grid {
+  row-gap: 14px;
+}
+
+/* The footer under the lower name: the inbox cards' meta line, inset like the
+   name rows, at most two lines (result, variant and how it ended; rating and
+   date), each cut with an ellipsis rather than wrapping. */
+.current-game-finished > .correspondence-finished-meta {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
+  padding: 0 10px 8px;
+}
+
+.correspondence-finished-meta-line {
+  min-width: 0;
+  white-space: nowrap;
   overflow: hidden;
-  border: 1px solid var(--site-border);
-  border-radius: 8px;
+  text-overflow: ellipsis;
+}
+
+.correspondence-finished-result {
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
+.correspondence-finished-meta .profile-game-new {
+  margin-left: 6px;
+}
+
+.correspondence-finished-more {
+  align-self: flex-start;
 }
 
 .correspondence-finished-foot a {
@@ -349,6 +381,31 @@
   gap: 16px;
 }
 
+/* Recent opponents and the create cards: stacked like the page's other
+   sections on a phone, side by side from a tablet up, each half the row.
+   Recent opponents is hidden while there are none, and the create cards then
+   keep their own widths across the row. */
+.correspondence-start-row {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+@media (min-width: 761px) {
+  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+  }
+
+  .correspondence-start-row:has(> .correspondence-recent-opponents:not([hidden]))
+    .correspondence-launchers {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  }
+}
+
 .correspondence-launcher {
   padding: 14px 16px;
   display: flex;
@@ -481,6 +538,18 @@
 
 .correspondence-seek-form {
   display: grid;
+}
+
+/* Play the host: the photo and pitch line up with the rows' left edge, with
+   room on the right for the close button. */
+.correspondence-seek > .correspondence-host-intro.landing-setup-header {
+  padding: 20px 54px 10px 24px;
+}
+
+.correspondence-host-days {
+  align-self: center;
+  color: var(--site-text);
+  font-weight: 600;
 }
 
 /* The dialog scrolls as a whole when it must; no scroller inside it. */
@@ -637,9 +706,11 @@
 
 /* ---- Recent opponents -------------------------------------------------------------- */
 
+/* Equal columns, so the names and Challenge buttons line up instead of running
+   as one ragged line of pills; a phone gets two a row. */
 .correspondence-recent-list {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -649,15 +720,16 @@
 .correspondence-recent-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding: 6px 6px 6px 12px;
+  padding: 6px 6px 6px 10px;
   border: 1px solid var(--site-border);
   border-radius: 8px;
   background: var(--site-panel);
 }
 
 .correspondence-recent-name {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -666,7 +738,7 @@
 
 .correspondence-recent-challenge {
   flex: none;
-  padding: 4px 10px;
+  padding: 4px 8px;
   border: 1px solid var(--site-border);
   border-radius: 6px;
   background: transparent;
@@ -1058,6 +1130,10 @@
   .correspondence-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+
+  .correspondence-finished > .correspondence-finished-grid.current-games-grid.correspondence-grid {
+    row-gap: 10px;
   }
 
   .correspondence-grid .current-game-card {

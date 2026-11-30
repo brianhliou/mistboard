@@ -242,7 +242,7 @@ describe('/champions', () => {
     ]);
     // The challenger has no slot on the card: Rapfi's code and its browser build only.
     expect(credits(hero('gomoku'))).toEqual([
-      'Code: Rapfi https://github.com/dhbloo/rapfi, Rapfi WASM https://github.com/brianhliou/rapfi-wasm',
+      'Code: Rapfi https://github.com/dotb1ue/rapfi, Rapfi WASM https://github.com/brianhliou/rapfi-wasm',
     ]);
     expect(credits(hero('xiangqi'))).toEqual([
       'Code: Pikafish https://github.com/official-pikafish/Pikafish',

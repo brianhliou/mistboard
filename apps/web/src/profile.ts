@@ -2790,9 +2790,9 @@ function puzzleVariantLabel(variant: string): string {
 // Append a "Puzzles" block to the ratings column: one row per variant the user
 // has attempted, showing the Glicko rating (with a "?" while provisional) and
 // the solved count, then one row per puzzle mode with a stored score, lichess
-// profile style: Puzzle Storm and Puzzle Streak bests with their run counts,
-// and the days-in-a-row streak (which used to ride on the heading line). A mode
-// the user has never played gets no row. No-op when there is nothing to show.
+// profile style: Puzzle Storm and Puzzle Streak bests with their run counts.
+// The days-in-a-row streak rides on the heading line, never as a row (memory
+// streaks_and_digest_settled). No-op when there is nothing to show.
 export function appendProfilePuzzleRatings(
   section: HTMLElement,
   puzzleRatings: ProfilePuzzleRating[],
@@ -2804,8 +2804,9 @@ export function appendProfilePuzzleRatings(
   const visibleRatings = puzzleRatings.filter(
     (entry) => !HIDDEN_PROFILE_PUZZLE_VARIANTS.has(entry.variant),
   );
-  const modeRows = profilePuzzleModeRows(puzzleModes, puzzleStreak, locale);
-  if (visibleRatings.length === 0 && modeRows.length === 0) return;
+  const modeRows = profilePuzzleModeRows(puzzleModes, locale);
+  const streak = puzzleStreak && puzzleStreak.best >= 1 ? puzzleStreak : null;
+  if (visibleRatings.length === 0 && modeRows.length === 0 && !streak) return;
 
   const block = document.createElement('div');
   block.className = 'profile-puzzle-ratings';
@@ -2814,6 +2815,21 @@ export function appendProfilePuzzleRatings(
   const title = document.createElement('span');
   title.textContent = t('nav.puzzles', {}, locale);
   heading.append(title);
+  // One fact about the whole surface, not a rating: right-aligned and quiet
+  // on the heading, with no row of its own in the rail.
+  if (streak) {
+    const line = document.createElement('span');
+    line.className = 'profile-puzzle-streak';
+    line.textContent =
+      streak.current > 0
+        ? t(
+            'profile.streakCurrent',
+            { days: streakDays(streak.current, locale), best: streakDays(streak.best, locale) },
+            locale,
+          )
+        : t('profile.streakLapsed', { best: streakDays(streak.best, locale) }, locale);
+    heading.append(line);
+  }
   block.append(heading);
 
   const rail = document.createElement('div');
@@ -2832,25 +2848,32 @@ export function appendProfilePuzzleRatings(
       row.addEventListener('click', () => onSelect?.(entry));
     }
 
-    const name = document.createElement('span');
-    name.className = 'profile-puzzle-name';
-    name.textContent = puzzleVariantLabel(entry.variant);
+    // Same shape as a game row above (lichess rail): a puzzle-piece glyph from
+    // the same line set as the Storm and Streak rows, then the name over
+    // "rating, solved count", then the chevron.
+    const icon = buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon');
+    appendPuzzleRowParts(row, icon, puzzleVariantLabel(entry.variant), {
+      score: String(entry.rating),
+      provisional: entry.provisional,
+      count: t('profile.puzzleSolved', { count: entry.solved }, locale),
+    });
+    rail.append(row);
+  }
 
-    const value = document.createElement('span');
-    value.className = 'profile-puzzle-value';
-    value.textContent = String(entry.rating);
-    if (entry.provisional) {
-      const q = document.createElement('span');
-      q.className = 'profile-rating-q';
-      q.textContent = '?';
-      value.append(q);
-    }
-
-    const solved = document.createElement('span');
-    solved.className = 'profile-puzzle-games';
-    solved.textContent = t('profile.puzzleSolved', { count: entry.solved }, locale);
-
-    row.append(name, value, solved);
+  // No puzzle rating yet: the rated pool keeps a dimmed row with its name, a
+  // link to start, as Storm and Streak do below and an unplayed variant does
+  // in the game rail. Only when the server sent modes (a profile it knows).
+  if (visibleRatings.length === 0 && modeRows.length > 0) {
+    const row = document.createElement('a');
+    row.className = 'profile-puzzle-row profile-puzzle-row-empty';
+    row.dataset.puzzleVariant = PROFILE_PUZZLE_HISTORY_VARIANT;
+    row.href = localizedHref('/puzzles', locale);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      puzzleVariantLabel(PROFILE_PUZZLE_HISTORY_VARIANT),
+      null,
+    );
     rail.append(row);
   }
 
@@ -2859,27 +2882,62 @@ export function appendProfilePuzzleRatings(
     row.className = 'profile-puzzle-row profile-puzzle-mode-row';
     row.dataset.puzzleMode = mode.id;
     if (row instanceof HTMLAnchorElement && mode.href) row.href = mode.href;
+    // An unplayed mode keeps its row, dimmed with only its name, as an
+    // unplayed variant does in the game rail above.
+    if (mode.score == null) row.classList.add('profile-puzzle-row-empty');
 
-    const icon = buildUiIcon(mode.icon, 'profile-puzzle-mode-icon');
-
-    const name = document.createElement('span');
-    name.className = 'profile-puzzle-name';
-    name.textContent = mode.name;
-
-    const value = document.createElement('span');
-    value.className = 'profile-puzzle-value';
-    value.textContent = String(mode.score);
-
-    const count = document.createElement('span');
-    count.className = 'profile-puzzle-games';
-    count.textContent = mode.count;
-
-    row.append(icon, name, value, count);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon(mode.icon, 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      mode.name,
+      mode.score == null ? null : { score: String(mode.score), count: mode.count },
+    );
     rail.append(row);
   }
 
   block.append(rail);
   section.append(block);
+}
+
+function appendPuzzleRowParts(
+  row: HTMLElement,
+  icon: HTMLElement | SVGElement,
+  label: string,
+  figures: { score: string; provisional?: boolean; count: string } | null,
+): void {
+  const meta = document.createElement('div');
+  meta.className = 'profile-puzzle-meta';
+
+  const name = document.createElement('span');
+  name.className = 'profile-puzzle-name';
+  name.textContent = label;
+  meta.append(name);
+
+  if (figures) {
+    const line = document.createElement('span');
+    line.className = 'profile-puzzle-figures';
+    const value = document.createElement('span');
+    value.className = 'profile-puzzle-value';
+    value.textContent = figures.score;
+    if (figures.provisional) {
+      const q = document.createElement('span');
+      q.className = 'profile-rating-q';
+      q.textContent = '?';
+      value.append(q);
+    }
+    const count = document.createElement('span');
+    count.className = 'profile-puzzle-games';
+    count.textContent = figures.count;
+    line.append(value, count);
+    meta.append(line);
+  }
+
+  const chevron = document.createElement('span');
+  chevron.className = 'profile-rating-chevron';
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.textContent = '›';
+
+  row.append(icon, meta, chevron);
 }
 
 export type ProfilePuzzleModes = {
@@ -2888,53 +2946,41 @@ export type ProfilePuzzleModes = {
 };
 
 export type ProfilePuzzleModeRow = {
-  id: 'storm' | 'streak' | 'days';
+  id: 'storm' | 'streak';
   icon: UiIconName;
   name: string;
-  score: number;
+  /** null for a mode with no run yet: the row shows only its name, dimmed. */
+  score: number | null;
   count: string;
   href: string | null;
 };
 
-// The puzzle-mode rows a profile shows, in lichess order (Storm, Streak), then
-// the days-in-a-row streak. A row needs a real stored number: a mode with no
-// answered run, or a day streak that never started, is left out.
+// The puzzle-mode rows a profile shows, in lichess order (Storm, Streak). Both
+// always have a row once the server sends modes (an unplayed one has a null
+// score and shows dimmed).
 export function profilePuzzleModeRows(
   modes: ProfilePuzzleModes | null,
-  dayStreak: ProfileStreak | null,
   locale: Locale,
 ): ProfilePuzzleModeRow[] {
   const rows: ProfilePuzzleModeRow[] = [];
   const runs = (count: number) =>
     t(count === 1 ? 'profile.puzzleRunOne' : 'profile.puzzleRunMany', { count }, locale);
-  if (modes && modes.storm.runs > 0) {
+  if (modes) {
     rows.push({
       id: 'storm',
       icon: 'puzzle-storm',
       name: t('profile.puzzleStorm', {}, locale),
-      score: modes.storm.best,
+      score: modes.storm.runs > 0 ? modes.storm.best : null,
       count: runs(modes.storm.runs),
       href: localizedHref('/puzzles?mode=storm', locale),
     });
-  }
-  if (modes && modes.streak.runs > 0) {
     rows.push({
       id: 'streak',
       icon: 'puzzle-streak',
       name: t('profile.puzzleStreakMode', {}, locale),
-      score: modes.streak.best,
+      score: modes.streak.runs > 0 ? modes.streak.best : null,
       count: runs(modes.streak.runs),
       href: localizedHref('/puzzles?mode=streak', locale),
-    });
-  }
-  if (dayStreak && dayStreak.best >= 1) {
-    rows.push({
-      id: 'days',
-      icon: 'puzzle-days',
-      name: t('profile.puzzleDaysInARow', {}, locale),
-      score: dayStreak.current,
-      count: t('profile.puzzleDaysBest', { best: streakDays(dayStreak.best, locale) }, locale),
-      href: null,
     });
   }
   return rows;

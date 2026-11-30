@@ -201,10 +201,12 @@ export function finishedHandsUrl(roomId: string): string {
 
 // A finished card's board box takes its board's own width-to-height ratio, so
 // the board fills the card edge to edge with no band above, below or beside
-// it. These are the compact renderers' drawn ratios (their SVG viewBox); the
-// box is corrected from the mounted SVG (current-games.ts), and an unlisted
-// board falls back to its files over ranks. The hands card keeps a xiangqi
-// board's ratio so it sits level with the boards beside it.
+// it, and the card's height follows from its width: a square chess board makes
+// a shorter card than a xiangqi board, a banqi strip a shorter one still. These
+// are the compact renderers' drawn ratios (their SVG viewBox); the box is
+// corrected from the mounted SVG (current-games.ts), and an unlisted board
+// falls back to its files over ranks. The hands card keeps a xiangqi board's
+// ratio.
 const XIANGQI_BOARD_ASPECT = 552 / 612;
 const BOARD_ASPECT: Readonly<Record<string, number>> = {
   'xiangqi-9x10': XIANGQI_BOARD_ASPECT,
@@ -225,13 +227,6 @@ export function finishedBoardAspect(variant: string): number {
   const dims = /-(\d+)x(\d+)$/.exec(spec.board);
   if (!dims) return 1;
   return Number(dims[1]) / Number(dims[2]);
-}
-
-// The card's board box: a board much wider than tall (banqi's 8x4) sits small
-// and centred in a box of a xiangqi board's shape, blank above and below, so
-// every card in the grid is one size (decided 2026-10-30).
-export function finishedBoardBoxAspect(boardAspect: number): number {
-  return boardAspect >= 1.4 ? XIANGQI_BOARD_ASPECT : boardAspect;
 }
 
 // The winning seat's colour in a finished game's result ('red-wins' -> 'red',

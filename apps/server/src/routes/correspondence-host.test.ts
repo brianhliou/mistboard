@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { UserAccount } from '../persistence.js';
+import '../variant-tenant/register-tenants.js';
 import {
   HOST_DAYS_PER_MOVE,
   HOST_MAX_ACTIVE_GAMES,
@@ -9,6 +10,7 @@ import {
   type HostDeps,
   hostChallengeResult,
   hostInfoResult,
+  hostSpecIds,
 } from './correspondence-host.js';
 
 const brian = { id: 'u-brian', handle: 'brian', displayName: 'Brian' } as UserAccount;
@@ -201,4 +203,19 @@ test('a refused accept withdraws the host seek so it never stands', async () => 
   const result = await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps);
   assert.deepEqual(result, { status: 503, body: { error: 'server_draining' } });
   assert.deepEqual(calls.cancels, ['seek_1']);
+});
+
+test('the host plays FFQ once players may, and never while its flag is off', () => {
+  const before = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+  try {
+    process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
+    assert.ok(hostSpecIds().includes('ffq-banqi'));
+    assert.ok(!hostSpecIds(() => false).includes('ffq-banqi'));
+    process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'false';
+    assert.ok(!hostSpecIds().includes('ffq-banqi'));
+    assert.ok(!hostSpecIds(() => true).includes('ffq-banqi'), 'the tenant flag still gates it');
+  } finally {
+    if (before === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = before;
+  }
 });

@@ -109,6 +109,15 @@ describe('accept error copy', () => {
     );
     expect(seekAcceptErrorText('boom', 'public', 'en')).toBe('Could not accept. Try again.');
   });
+
+  // Two accounts excluded from stats never play each other rated (2026-11-26).
+  it('says why a rated seek between two stats-excluded accounts is refused', () => {
+    for (const kind of ['public', 'private'] as const) {
+      expect(seekAcceptErrorText('opponent_rated_requires_counted_account', kind, 'en')).toBe(
+        'Rated games are not played between two accounts excluded from stats.',
+      );
+    }
+  });
 });
 
 describe('/games seek card', () => {
@@ -424,7 +433,7 @@ describe('correspondence move deadline at commitment', () => {
     });
   }
 
-  it('/correspondence open seeks carry one deadline line under the grid', async () => {
+  it('/correspondence says the deadline once, in the intro, not under the seeks', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -452,13 +461,15 @@ describe('correspondence move deadline at commitment', () => {
     const grid = root.querySelector('.correspondence-seek-grid');
     expect(grid?.querySelectorAll('.seek-card, article').length).toBeGreaterThan(0);
     expect(grid?.querySelector('.correspondence-deadline-notice')).toBeNull();
-    const lines = root.querySelectorAll('.correspondence-deadline-list');
-    expect(lines).toHaveLength(1);
-    expect(grid?.nextElementSibling).toBe(lines[0]);
-    expect(lines[0]?.textContent).toBe(listCopy.en);
+    expect(root.querySelectorAll('.correspondence-deadline-list')).toHaveLength(0);
+    const intro = root.querySelector('.correspondence-subtitle')?.textContent ?? '';
+    expect(intro.endsWith(` ${listCopy.en}`)).toBe(true);
+    expect(intro.split(listCopy.en)).toHaveLength(2);
   });
 
-  it('updates the setup deadline when days change and hides it for live play', () => {
+  // The pace chips name the days, so the setup hint only says what a miss costs, and it
+  // sits under Time so the dialog keeps one height in both paces.
+  it('puts the short setup deadline under Time across day changes, and units for live play', () => {
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
     setResolvedSignedIn(true);
     openLandingSetupDialog({
@@ -468,20 +479,23 @@ describe('correspondence move deadline at commitment', () => {
       initialCorrespondenceDays: 1,
       locale: 'en',
     });
+    expect(
+      document.querySelector('.landing-setup-actions .correspondence-deadline-notice'),
+    ).toBeNull();
     const notice = document.querySelector<HTMLElement>(
-      '.landing-setup-actions .correspondence-deadline-notice',
+      '[data-setup-section="time"] .landing-setup-row-hint',
     );
-    expect(notice?.hidden).toBe(false);
-    expect(notice?.textContent).toBe(locales[0][2](1));
+    expect(notice?.textContent).toBe('Miss a move and you lose.');
     const seven = [
       ...document.querySelectorAll<HTMLButtonElement>('.landing-correspondence-presets button'),
     ].find((button) => button.textContent?.includes('7'));
+    expect(seven).toBeDefined();
     seven?.click();
-    expect(notice?.textContent).toBe(locales[0][2](7));
+    expect(notice?.textContent).toBe('Miss a move and you lose.');
     const live = document.querySelector<HTMLButtonElement>('.landing-time-mode button');
     expect(live).not.toBeNull();
     live?.click();
-    expect(notice?.hidden).toBe(true);
+    expect(notice?.textContent).toBe('minutes + seconds per move');
   });
 
   it('does not warn on your own seek or an expired challenge without an accept control', () => {

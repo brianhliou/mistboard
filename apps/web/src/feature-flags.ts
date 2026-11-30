@@ -57,6 +57,21 @@ export function jqeEnabled(): boolean {
   return import.meta.env.VITE_JQE_ENABLED === 'true';
 }
 
+// AB-JChess as the browser's jieqi analysis engine (#800), on by default since
+// 2026-11-27, with PikaJieQi as the fallback when it cannot start. A build with
+// VITE_ABJCHESS_CEVAL_ENABLED=false puts PikaJieQi back for everyone;
+// `?engine=pikajieqi` does it for one page and `?engine=abjchess` forces it on.
+export function abjchessCevalEnabled(search: string = pageSearch()): boolean {
+  const engine = new URLSearchParams(search).get('engine');
+  if (engine === 'abjchess') return true;
+  if (engine === 'pikajieqi') return false;
+  return import.meta.env.VITE_ABJCHESS_CEVAL_ENABLED !== 'false';
+}
+
+function pageSearch(): string {
+  return typeof location === 'undefined' ? '' : location.search;
+}
+
 // Crazyhouse Xiangqi renderer. Launched: always on, like fortress and atomic
 // (the server MISTBOARD_CRAZYHOUSE_XIANGQI_ENABLED flag remains the runtime
 // kill-switch for room creation).

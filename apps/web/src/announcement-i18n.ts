@@ -47,8 +47,8 @@ const ZH_HANS: Record<string, string> = {
   'Fanfanqi now has correspondence games: one, two, three or seven days a move, and we email you when it is your move. Correspondence Fanfanqi games are casual. Sign in to start one or join an open game.':
     '翻翻棋现在可以下通信对局：每步一天、两天、三天或七天，轮到你走时我们会发邮件提醒你。翻翻棋通信对局都是休闲对局。登录后即可发起一盘，或加入一盘公开对局。',
   'Quick chat now reads in your own language.': '快捷聊天现在用你的语言显示。',
-  "The quick chat buttons in a game now send Hi, Good luck, Good game, Well played and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.":
-    '对局中的快捷聊天按钮现在发送“你好”“请多指教”“好棋”“下得好”和“谢谢”。每一句都按读者的语言显示：英文玩家发出的 Good luck，中文读者看到的是“请多指教”，反过来也一样。你自己输入的文字按原样显示。',
+  "The quick chat buttons in a game now send Hi, Good luck, Good game and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.":
+    '对局中的快捷聊天按钮现在发送“你好”“请多指教”“好棋”和“谢谢”。每一句都按读者的语言显示：英文玩家发出的 Good luck，中文读者看到的是“请多指教”，反过来也一样。你自己输入的文字按原样显示。',
   // ── 2026-11-15 (real-time challenges) ── 好友 / 选择棋手 / 当前在线 / 实时 follow the play and account catalogs.
   'Challenge someone you follow to a game right now.': '邀请你关注的棋手立即对局。',
   'Open Play, choose Friend, then Pick a player. The list shows the people you follow and the people who follow you, and which of them are online. Your invitation reaches them on whatever page they are on, and they have a minute to accept. Then you are both in the game. Sign in to play. You can turn off incoming invitations in settings.':
@@ -636,8 +636,8 @@ const ZH_HANT: Record<string, string> = {
   'Fanfanqi now has correspondence games: one, two, three or seven days a move, and we email you when it is your move. Correspondence Fanfanqi games are casual. Sign in to start one or join an open game.':
     '翻翻棋現在可以下通信對局：每步一天、兩天、三天或七天，輪到你走時我們會寄信提醒你。翻翻棋通信對局都是休閒對局。登入後即可發起一盤，或加入一盤公開對局。',
   'Quick chat now reads in your own language.': '快捷聊天現在用你的語言顯示。',
-  "The quick chat buttons in a game now send Hi, Good luck, Good game, Well played and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.":
-    '對局中的快捷聊天按鈕現在發送「你好」「請多指教」「好棋」「下得好」和「謝謝」。每一句都按讀者的語言顯示：英文玩家發出的 Good luck，中文讀者看到的是「請多指教」，反過來也一樣。你自己輸入的文字按原樣顯示。',
+  "The quick chat buttons in a game now send Hi, Good luck, Good game and Thanks. Each one shows in the reader's language, so an English player's Good luck reaches a Chinese reader in Chinese, and the other way round. Anything you type yourself shows as you wrote it.":
+    '對局中的快捷聊天按鈕現在發送「你好」「請多指教」「好棋」和「謝謝」。每一句都按讀者的語言顯示：英文玩家發出的 Good luck，中文讀者看到的是「請多指教」，反過來也一樣。你自己輸入的文字按原樣顯示。',
   // ── 2026-11-15 (real-time challenges) ── 好友 / 選擇棋手 / 目前在線 / 即時 follow the play and account catalogs.
   'Challenge someone you follow to a game right now.': '邀請你關注的棋手立即對局。',
   'Open Play, choose Friend, then Pick a player. The list shows the people you follow and the people who follow you, and which of them are online. Your invitation reaches them on whatever page they are on, and they have a minute to accept. Then you are both in the game. Sign in to play. You can turn off incoming invitations in settings.':

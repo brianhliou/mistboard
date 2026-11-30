@@ -314,9 +314,17 @@ export const EN_CONTENT = {
   'source.chessground': 'chessground: board interaction and piece rendering, GPL-3.0-or-later.',
   'source.chessops': 'chessops: chess rules primitives, GPL-3.0-or-later.',
   'source.stockfish':
-    'Stockfish: optional engine/runtime dependency for research and engine-worker flows, GPL family.',
+    'Stockfish: optional engine/runtime dependency for research and engine-worker flows, GPL-3.0.',
   'source.fairyStockfish':
     'Fairy-Stockfish by Fabian Fichter and contributors: the xiangqi bot levels below Pikafish and the Duck Xiangqi and Crazyhouse Xiangqi bots, GPL-3.0.',
+  'source.fairyStockfishBrowser':
+    'Fairy-Stockfish browser build: the patched analysis engine for the xiangqi variants and chess, with its patch, build recipe and license, GPL-3.0.',
+  'source.fairyStockfishCopy':
+    'Fairy-Stockfish source at the exact commit our bots build from: our tagged copy of the upstream project, GPL-3.0.',
+  'source.pikafishBrowser':
+    'Pikafish browser build: the patched xiangqi analysis engine, with its patches, build script and license, GPL-3.0-or-later.',
+  'source.pikafishCopy':
+    'Pikafish source at the exact commit our bot and browser build start from: our tagged copy of the upstream project, GPL-3.0-or-later.',
   'source.pikafishJieqi':
     "Pikafish's jieqi NNUE branch: jieqi Levels 1 to 8 (Level 8 is the Pikafish bot) and the in-browser jieqi analysis, GPL-3.0. Its net was trained on jqe labels and is MIT licensed.",
   'source.chessPieceSets':
@@ -327,6 +335,8 @@ export const EN_CONTENT = {
     'Fonts: Noto Sans and Noto Sans CJK, SIL Open Font License 1.1; Roboto, Apache 2.0.',
   'source.abJchess':
     "AB-JChess by Huorongrong and Laoxu (Kouza): a jieqi engine, GPL-3.0, played here as the AB-JChess bot and used to grade jieqi reviews; its neural network is used with the authors' permission.",
+  'source.abJchessBrowser':
+    "AB-JChess by Huorongrong and Laoxu (Kouza), browser build: the engine compiled to WebAssembly for the jieqi analysis board, with its corresponding source, GPL-3.0; its neural network is served with the authors' permission.",
   'source.jqe':
     "jqe by Devin O'Keefe: a jieqi engine with its own neural network, MIT, played here as the jqe bot with the author's permission. The current AB-JChess release is built on its code.",
   'source.katagomo':
@@ -335,6 +345,8 @@ export const EN_CONTENT = {
   'source.rapfi':
     'Rapfi by dhbloo and contributors: the Gomoku opponent and eight bot levels, GPL-3.0.',
   'source.rapfiNetworks': 'Rapfi neural networks by the Rapfi project, CC0 1.0.',
+  'source.rapfiCopy':
+    'Rapfi source at the exact commit our Gomoku bot and browser build run: our tagged copy of the upstream project, GPL-3.0.',
   'source.rapfiBuild':
     'rapfi-wasm by Brian H. Liou: the reproducible Rapfi browser build behind the Gomoku review analysis, GPL-3.0.',
   'source.dandelion':

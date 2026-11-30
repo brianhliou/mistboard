@@ -15,6 +15,7 @@
 import './landing-chat.css';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
+import { fetchLiveStats, type LiveStatsPayload, onLiveStats } from './live-stats-client.js';
 import { buildSiteBox } from './site-box.js';
 
 export type ChatLine = { id: string; handle: string | null; text: string; createdAt: string };
@@ -124,7 +125,7 @@ async function hydrateChat(mount: HTMLElement, mode: LandingChatMode): Promise<v
     className: 'landing-chat',
   });
   const top = box.querySelector('.site-box-top');
-  top?.append(buildChatToggle(box, body, mount, mode, locale));
+  top?.append(buildChatOnlineCount(locale), buildChatToggle(box, body, mount, mode, locale));
 
   // Honor a persisted mute: render the box + toggle in the muted state (no feed,
   // no pollers) so a muted viewer's preference survives reload. The toggle
@@ -144,6 +145,47 @@ async function hydrateChat(mount: HTMLElement, mode: LandingChatMode): Promise<v
     renderRoom(body, state, locale, mode, mount);
   }
   mount.replaceChildren(box);
+}
+
+// "N online" in the header, beside the mute toggle, so a visitor sees the room
+// is not empty before typing. The number is /api/live-stats `online` (distinct
+// humans connected to a game room), the read the homepage activity block
+// already polls: the label takes the shared read once (cached, so normally no
+// request) and then rides every later one through onLiveStats, with no timer
+// of its own. It sits in the header row, so showing or hiding it never moves
+// the feed or the composer. Hidden while the count is unknown or zero: an
+// empty room is what the label exists to rule out, and "0 online" says the
+// opposite. Mock mode (the dev homepage) fakes the chat lines only; the count
+// is the dev server's real one.
+export function buildChatOnlineCount(locale: Locale): HTMLElement {
+  const label = document.createElement('span');
+  label.className = 'landing-chat-online';
+  label.hidden = true;
+  let attached = false;
+  const apply = (data: LiveStatsPayload | null): void => {
+    // A re-render (mute toggle, quiet swap) builds a new header; the old
+    // label lets go of the subscription the first read after it left the page.
+    if (label.isConnected) attached = true;
+    else if (attached) {
+      unsubscribe();
+      return;
+    }
+    if (data) setChatOnlineCount(label, data.online, locale);
+  };
+  const unsubscribe = onLiveStats(apply);
+  void fetchLiveStats().then(apply);
+  return label;
+}
+
+export function setChatOnlineCount(label: HTMLElement, count: unknown, locale: Locale): void {
+  if (typeof count !== 'number' || !Number.isFinite(count) || count < 1) {
+    label.hidden = true;
+    label.textContent = '';
+    return;
+  }
+  const formatted = new Intl.NumberFormat(locale).format(Math.floor(count));
+  label.textContent = t('chat.online', { count: formatted }, locale);
+  label.hidden = false;
 }
 
 function buildChatToggle(

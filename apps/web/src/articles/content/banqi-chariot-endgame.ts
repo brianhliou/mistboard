@@ -31,6 +31,7 @@ export const banqiChariotEndgameArticle: Article = {
   slug: 'banqi-chariot-endgame',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'banqi',
   boardFamily: 'xiangqi',
   title: 'A Solved Banqi Endgame: Chariot and Horse Against Chariot, Horse and Soldier',
   cardTitle: 'A Solved Banqi Endgame',
@@ -42,7 +43,7 @@ export const banqiChariotEndgameArticle: Article = {
   publishedAt: '2026-10-30',
   audience: 'Banqi players who reach endgames, and anyone curious how a solved endgame reads.',
   thumbnail: { kind: 'svg', svg: BANQI_ENDGAME_THUMBNAIL },
-  readNext: ['banqi', 'banqi-perpetual-chase', 'mistybanqi'],
+  readNext: ['banqi-perpetual-chase', 'banqi-statistics', 'mistybanqi'],
   tldr: [
     'A player told us our 40-move draw rule was too short for this ending, and the tablebase agreed: red wins in 67 moves with best play, but nothing is captured until move 44, so the old rule drew the game. Banqi on Mistboard now draws after 60 moves without a capture or a flip.',
     'The study plays the win with the tablebase beside the board: every legal move in every position, and whether it wins, draws or loses.',

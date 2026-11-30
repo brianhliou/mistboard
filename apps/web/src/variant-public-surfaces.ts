@@ -25,14 +25,16 @@ import { webVariantTenantForRoomId, webVariantTenantForSpecId } from './variant-
 // entry). Xiangqi Mahjong launched for search on 2026-10-25.
 
 const gameSpecIds = new Set<string>(GAME_SPECS.map((spec) => spec.id));
-// Reachable by URL, unlisted and unindexed: /rules/shogi4 is linked from
-// outside the site and stays up, but is not a Mistboard variant. The server's
+// Reachable by URL, unlisted and unindexed. The server's
 // NON_INDEXED_ARTICLE_SLUGS carries the same slugs (articles-meta-sync.test.ts
-// holds the two together). /rules/crazyhouse-xiangqi was held here for polish
+// holds the two together). /rules/shogi4 (a guest page, not a Mistboard
+// variant) left on 2026-11-28: indexed and in the sitemap, still unlisted
+// through `showInIndex: false`, as a test of whether an unlisted rules page for
+// an obscure game earns search impressions. /rules/crazyhouse-xiangqi was held here for polish
 // on 2026-10-02 and went public the same day (Brian).
 // The Xiangqi Mahjong rules page follows its spec's launch switch through
 // RULES_GAME_SPEC_BY_SLUG: unlisted and unindexed while the spec is hidden.
-const HIDDEN_RULES_SLUGS = new Set(['shogi4']);
+const HIDDEN_RULES_SLUGS = new Set<string>([]);
 // Rules pages whose slug is not the spec id. variant-conformance.test.ts holds
 // every variant's rules link to a rules page that exists.
 const RULES_GAME_SPEC_BY_SLUG: Record<string, GameSpecId> = {

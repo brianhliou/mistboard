@@ -973,13 +973,15 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   font-size: 16px;
 }
 
-.article-paragraph a {
+.article-paragraph a,
+.article-table a {
   color: var(--site-link);
   text-decoration: none;
   text-underline-offset: 2px;
 }
 
-.article-paragraph a:hover {
+.article-paragraph a:hover,
+.article-table a:hover {
   text-decoration: underline;
 }
 

@@ -2004,74 +2004,150 @@ describe('profile puzzle mode rows', () => {
     document.body.innerHTML = '';
   });
 
-  it('adds a row only for a mode with stored numbers', async () => {
+  it('always lists Storm and Streak, with numbers only once a mode is played', async () => {
     const { profilePuzzleModeRows } = await import('./profile.js');
-    expect(profilePuzzleModeRows(null, null, 'en')).toEqual([]);
+    expect(profilePuzzleModeRows(null, 'en')).toEqual([]);
+    // Never played: both rows stay, with no score, as an unplayed variant does.
     expect(
       profilePuzzleModeRows(
         { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
-        { current: 0, best: 0 },
         'en',
-      ),
-    ).toEqual([]);
+      ).map((row) => [row.id, row.score]),
+    ).toEqual([
+      ['storm', null],
+      ['streak', null],
+    ]);
     const rows = profilePuzzleModeRows(
       { storm: { best: 14, runs: 3 }, streak: { best: 5, runs: 1 } },
-      { current: 2, best: 7 },
       'en',
     );
     expect(rows.map((row) => [row.id, row.name, row.score, row.count, row.href])).toEqual([
       ['storm', 'Puzzle Storm', 14, '3 runs', '/puzzles?mode=storm'],
       ['streak', 'Puzzle Streak', 5, '1 run', '/puzzles?mode=streak'],
-      ['days', 'Days in a row', 2, 'best 7 days', null],
     ]);
-    // Storm played, Streak never: only the Storm row.
+    // Storm played, Streak never: Streak keeps its row with no score.
     expect(
       profilePuzzleModeRows(
         { storm: { best: 4, runs: 1 }, streak: { best: 0, runs: 0 } },
-        null,
         'en',
-      ).map((row) => row.id),
-    ).toEqual(['storm']);
+      ).map((row) => [row.id, row.score]),
+    ).toEqual([
+      ['storm', 4],
+      ['streak', null],
+    ]);
   });
 
-  it('shows the day streak as a row, not on the Puzzles heading line', async () => {
+  // The day streak is one quiet fact on the heading line, never a rail row
+  // (memory streaks_and_digest_settled; the row added 2026-11-25 came out).
+  it('shows the day streak on the Puzzles heading line, not as a row', async () => {
     const { appendProfilePuzzleRatings } = await import('./profile.js');
     const section = document.createElement('section');
     appendProfilePuzzleRatings(section, [], { current: 3, best: 9 }, 'en', undefined, {
       storm: { best: 21, runs: 2 },
       streak: { best: 0, runs: 0 },
     });
-    expect(section.querySelector('.profile-puzzle-ratings h2')?.textContent).toBe('Puzzles');
-    expect(section.querySelector('.profile-puzzle-streak')).toBeNull();
+    const heading = section.querySelector('.profile-puzzle-ratings h2');
+    expect(heading?.querySelector('.profile-puzzle-streak')?.textContent).toBe(
+      '3 days streak · best 9 days',
+    );
+    expect(section.querySelector('[data-puzzle-mode="days"]')).toBeNull();
+    expect(section.textContent).not.toContain('Days in a row');
     const rows = [...section.querySelectorAll<HTMLElement>('.profile-puzzle-mode-row')];
-    expect(rows.map((row) => row.dataset.puzzleMode)).toEqual(['storm', 'days']);
+    expect(rows.map((row) => row.dataset.puzzleMode)).toEqual(['storm', 'streak']);
     expect(rows[0]?.getAttribute('href')).toBe('/puzzles?mode=storm');
     expect(rows[0]?.querySelector('.ui-icon-puzzle-storm')).not.toBeNull();
     expect(rows[0]?.querySelector('.profile-puzzle-value')?.textContent).toBe('21');
-    expect(rows[1]?.querySelector('.profile-puzzle-value')?.textContent).toBe('3');
-    expect(rows[1]?.querySelector('.profile-puzzle-games')?.textContent).toBe('best 9 days');
-    // Exactly one streak figure on the block: no duplicate on the heading.
+    // Unplayed Streak: dimmed, name only, still a link to start one.
+    expect(rows[1]?.classList.contains('profile-puzzle-row-empty')).toBe(true);
+    expect(rows[1]?.querySelector('.profile-puzzle-value')).toBeNull();
+    expect(rows[1]?.getAttribute('href')).toBe('/puzzles?mode=streak');
+    // Exactly one streak figure on the block.
     expect(section.textContent?.match(/9 days/g)).toHaveLength(1);
   });
 
-  it('renders nothing for a player with no puzzle history', async () => {
+  it('says a lapsed day streak on the heading as its best only', async () => {
+    const { appendProfilePuzzleRatings } = await import('./profile.js');
+    const section = document.createElement('section');
+    appendProfilePuzzleRatings(section, [], { current: 0, best: 4 }, 'en', undefined, null);
+    expect(section.querySelector('.profile-puzzle-streak')?.textContent).toBe('best streak 4 days');
+  });
+
+  // The variant rows lead with the same Lucide line glyph family as Storm and
+  // Streak (a puzzle piece), not the variant's board marker.
+  it('marks a variant puzzle row with the puzzle-piece icon, not the variant marker', async () => {
+    const { appendProfilePuzzleRatings } = await import('./profile.js');
+    const section = document.createElement('section');
+    appendProfilePuzzleRatings(
+      section,
+      [{ variant: 'xiangqi', rating: 1512, provisional: false, solved: 8, attempts: 10 }],
+      null,
+      'en',
+      undefined,
+      { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
+    );
+    const row = section.querySelector<HTMLElement>(
+      '.profile-puzzle-row:not(.profile-puzzle-mode-row)',
+    );
+    const icon = row?.firstElementChild;
+    expect(icon?.classList.contains('ui-icon-puzzle-rating')).toBe(true);
+    expect(icon?.classList.contains('profile-puzzle-mode-icon')).toBe(true);
+    expect(row?.querySelector('img')).toBeNull();
+    expect(row?.querySelector('.profile-puzzle-value')?.textContent).toBe('1512');
+  });
+
+  it('shows dimmed Storm and Streak rows to a player with no puzzle history', async () => {
     const { appendProfilePuzzleRatings } = await import('./profile.js');
     const section = document.createElement('section');
     appendProfilePuzzleRatings(section, [], { current: 0, best: 0 }, 'en', undefined, {
       storm: { best: 0, runs: 0 },
       streak: { best: 0, runs: 0 },
     });
+    const rows = [...section.querySelectorAll<HTMLElement>('.profile-puzzle-mode-row')];
+    expect(rows.map((row) => row.dataset.puzzleMode)).toEqual(['storm', 'streak']);
+    expect(rows.every((row) => row.classList.contains('profile-puzzle-row-empty'))).toBe(true);
+    expect(section.querySelector('.profile-puzzle-value')).toBeNull();
+    // The rated pool keeps a dimmed row too, first, linking to the puzzles.
+    const rated = section.querySelector<HTMLAnchorElement>(
+      '.profile-puzzle-row:not(.profile-puzzle-mode-row)',
+    );
+    expect(rated?.classList.contains('profile-puzzle-row-empty')).toBe(true);
+    expect(rated?.querySelector('.profile-puzzle-name')?.textContent).toBe('Xiangqi');
+    expect(rated?.querySelector('.ui-icon-puzzle-rating')).not.toBeNull();
+    expect(rated?.getAttribute('href')).toBe('/puzzles');
+    expect(section.querySelector('.profile-puzzle-rail')?.firstElementChild).toBe(rated);
+  });
+
+  it('adds no empty rated row once the player has a puzzle rating', async () => {
+    const { appendProfilePuzzleRatings } = await import('./profile.js');
+    const section = document.createElement('section');
+    appendProfilePuzzleRatings(
+      section,
+      [{ variant: 'xiangqi', rating: 1512, provisional: false, solved: 8, attempts: 10 }],
+      null,
+      'en',
+      undefined,
+      { storm: { best: 0, runs: 0 }, streak: { best: 0, runs: 0 } },
+    );
+    const rated = section.querySelectorAll('.profile-puzzle-row:not(.profile-puzzle-mode-row)');
+    expect(rated).toHaveLength(1);
+    expect(rated[0]?.classList.contains('profile-puzzle-row-empty')).toBe(false);
+  });
+
+  it('renders nothing when the profile carries no puzzle data at all', async () => {
+    const { appendProfilePuzzleRatings } = await import('./profile.js');
+    const section = document.createElement('section');
+    appendProfilePuzzleRatings(section, [], null, 'en', undefined, null);
     expect(section.children).toHaveLength(0);
   });
 
   it('localizes the mode rows in Simplified and Traditional Chinese', async () => {
     const { profilePuzzleModeRows } = await import('./profile.js');
     const modes = { storm: { best: 3, runs: 2 }, streak: { best: 4, runs: 1 } };
-    expect(profilePuzzleModeRows(modes, null, 'zh-Hans').map((row) => row.name)).toEqual([
+    expect(profilePuzzleModeRows(modes, 'zh-Hans').map((row) => row.name)).toEqual([
       '限时解题',
       '连续解题',
     ]);
-    expect(profilePuzzleModeRows(modes, null, 'zh-Hant').map((row) => row.name)).toEqual([
+    expect(profilePuzzleModeRows(modes, 'zh-Hant').map((row) => row.name)).toEqual([
       '限時解題',
       '連續解題',
     ]);

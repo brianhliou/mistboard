@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setCreateGameOpener } from './create-game-nav.js';
 import {
   PIECE_SET_FIRST_PAINT_STYLE_ID,
   PIECE_SET_PENDING_ATTRIBUTE,
@@ -18,6 +19,7 @@ import {
   navTabletMediaQuery,
   openSiteMenu,
   placeNavAccount,
+  registerMenuLocaleSelectHandler,
   syncAdminNavMenus,
   syncNavQuickPieces,
 } from './site-shell.js';
@@ -476,6 +478,111 @@ describe('site shell nav dropdowns open one at a time', () => {
   });
 });
 
+// Create a game links to /?play=lobby; on the homepage it must open the
+// dialog in place instead of reloading the page to open it (create-game-nav.ts).
+describe('site shell Create a game in place', () => {
+  let release: (() => void) | null = null;
+  afterEach(() => {
+    release?.();
+    release = null;
+    closeSiteMenu({ restoreFocus: false });
+    document.body.innerHTML = '';
+    window.matchMedia = originalMatchMedia;
+    window.history.replaceState(null, '', '/');
+  });
+
+  function registerOpener(result = true) {
+    const opener = vi.fn(() => result);
+    release = setCreateGameOpener(opener);
+    return opener;
+  }
+  function createGameLink(): HTMLAnchorElement {
+    const nav = buildNav();
+    document.body.append(nav);
+    const link = nav.querySelector<HTMLAnchorElement>(
+      '.site-nav-menu-panel a[href$="?play=lobby"]',
+    );
+    if (!link) throw new Error('missing Create a game');
+    return link;
+  }
+  function click(link: HTMLElement, init: MouseEventInit = {}): MouseEvent {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });
+    link.dispatchEvent(event);
+    return event;
+  }
+
+  it.each(['/', '/zh-hans', '/zh-hant/'])('opens the dialog with no navigation on %s', (path) => {
+    window.history.replaceState(null, '', path);
+    const opener = registerOpener();
+    const link = createGameLink();
+    const event = click(link);
+    expect(event.defaultPrevented).toBe(true);
+    expect(opener).toHaveBeenCalledTimes(1);
+    // Still a real link, so middle-click and open-in-new-tab work.
+    expect(link.getAttribute('href')).toMatch(/\/\?play=lobby$/);
+  });
+
+  it('follows the link on any other page', () => {
+    window.history.replaceState(null, '', '/puzzles');
+    const opener = registerOpener();
+    const event = click(createGameLink());
+    expect(event.defaultPrevented).toBe(false);
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ctrl', { ctrlKey: true }],
+    ['meta', { metaKey: true }],
+    ['shift', { shiftKey: true }],
+    ['middle', { button: 1 }],
+  ] as const)('leaves a %s click to the browser', (_name, init) => {
+    const opener = registerOpener();
+    const event = click(createGameLink(), init);
+    expect(event.defaultPrevented).toBe(false);
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it('follows the link when no homepage opener is registered, or it is gone', () => {
+    expect(click(createGameLink()).defaultPrevented).toBe(false);
+    document.body.innerHTML = '';
+    const opener = registerOpener(false);
+    expect(click(createGameLink()).defaultPrevented).toBe(false);
+    expect(opener).toHaveBeenCalledTimes(1);
+    // A stale opener is dropped after it declines once.
+    expect(click(createGameLink()).defaultPrevented).toBe(false);
+    expect(opener).toHaveBeenCalledTimes(1);
+  });
+
+  it('only touches the Create a game item', () => {
+    const opener = registerOpener();
+    const nav = buildNav();
+    document.body.append(nav);
+    const correspondence = nav.querySelector<HTMLAnchorElement>(
+      '.site-nav-menu-panel a[href="/correspondence"]',
+    );
+    expect(correspondence).not.toBeNull();
+    expect(click(correspondence as HTMLAnchorElement).defaultPrevented).toBe(false);
+    expect(opener).not.toHaveBeenCalled();
+  });
+
+  it('closes the phone menu and opens the dialog in place', () => {
+    stubViewport('phone');
+    const opener = registerOpener();
+    const nav = buildNav();
+    document.body.append(nav);
+    nav.querySelector<HTMLButtonElement>('.site-nav-toggle')?.click();
+    expect(isSiteMenuOpen()).toBe(true);
+    const link = document.querySelector<HTMLAnchorElement>(
+      '.site-menu-section a.site-menu-link[href$="?play=lobby"]',
+    );
+    if (!link) throw new Error('missing phone Create a game');
+    const event = click(link);
+    expect(event.defaultPrevented).toBe(true);
+    expect(opener).toHaveBeenCalledTimes(1);
+    expect(isSiteMenuOpen()).toBe(false);
+  });
+});
+
 describe('site shell footer', () => {
   // The footer is the way into the /about rail: four links and the identity
   // line, the same on every width, so no phone-only hide rule.
@@ -858,6 +965,28 @@ describe('site shell phone menu', () => {
     expect(nav.querySelector('.site-nav-quick-panel')).toBeNull();
     expect(language?.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(language);
+  });
+
+  // A signed-in pick from the phone bar must reach the account like the menu's
+  // and the dropdown's: unsaved, the account's old locale won on the next page
+  // without a locale prefix (/about), which loaded in the picked language and
+  // then reloaded in the old one.
+  it("hands a language picked from the bar to the account's locale handler", async () => {
+    const picked: string[] = [];
+    registerMenuLocaleSelectHandler((next) => picked.push(next));
+    try {
+      const { nav } = phoneNav();
+      nav.querySelector<HTMLButtonElement>('[data-site-nav-quick="language"]')?.click();
+      const panel = nav.querySelector<HTMLElement>('.site-nav-quick-panel');
+      await vi.waitFor(() =>
+        expect(panel?.querySelector('.appearance-language-option.selected')).not.toBeNull(),
+      );
+      // The selected option reloads in place rather than navigating away.
+      panel?.querySelector<HTMLButtonElement>('.appearance-language-option.selected')?.click();
+      expect(picked).toEqual(['en']);
+    } finally {
+      registerMenuLocaleSelectHandler(null);
+    }
   });
 
   it('closes the dropdown on an outside tap and on a second tap of its button', async () => {

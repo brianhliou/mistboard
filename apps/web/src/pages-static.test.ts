@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
 import { hasSiteByline } from './articles/site-author.js';
 import { articles } from './articles-data.js';
 import { mountCreators } from './creators-page.js';
+import { ABJCHESS_BROWSER_BUILD_URL } from './engine-credits.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import {
   ARTICLE_ROUTE_CLASS,
@@ -253,6 +256,97 @@ describe('static pages', () => {
     }
   });
 
+  it('links the source offer of every patched GPL engine the browser runs, and the pinned Stockfish', () => {
+    window.history.replaceState(null, '', '/source');
+    const root = document.createElement('main');
+    mountSource(root);
+    for (const [href, text] of [
+      ['/engine/fairy-stockfish/README.md', 'Fairy-Stockfish browser build'],
+      ['/engine/pikafish/README.md', 'Pikafish browser build'],
+      [
+        'https://github.com/official-stockfish/Stockfish/tree/cb3d4ee9b47d0c5aae855b12379378ea1439675c',
+        'Stockfish',
+      ],
+    ] as const) {
+      const link = root.querySelector(`a[href="${href}"]`);
+      expect(link, href).not.toBeNull();
+      expect(link?.textContent).toContain(text);
+      expect(link?.textContent).toContain('GPL-3.0');
+      expect(link?.textContent).not.toContain('—');
+    }
+    expect(root.textContent).not.toContain('GPL family');
+    // The link names the commit the server builds; a pin bump moves both.
+    // import.meta.url is not a file: URL under the vite transform, so resolve
+    // from the working directory (the workspace root or the repo root).
+    const refPath = ['../../stockfish.ref', 'stockfish.ref']
+      .map((candidate) => resolve(process.cwd(), candidate))
+      .find((candidate) => existsSync(candidate));
+    const pin = readFileSync(refPath as string, 'utf8').split('\n')[0];
+    expect(
+      root.querySelector(`a[href="https://github.com/official-stockfish/Stockfish/tree/${pin}"]`),
+    ).not.toBeNull();
+  });
+
+  it.each([
+    ['/zh-hans/source', 'zh-Hans', '浏览器构建'],
+    ['/zh-hant/source', 'zh-Hant', '瀏覽器建置'],
+  ] as const)(
+    'links both patched browser builds in translation on %s',
+    async (path, locale, build) => {
+      await ensureLocaleCatalog(locale);
+      window.history.replaceState(null, '', path);
+      const root = document.createElement('main');
+      mountSource(root);
+      for (const href of ['/engine/fairy-stockfish/README.md', '/engine/pikafish/README.md']) {
+        const text = root.querySelector(`a[href="${href}"]`)?.textContent ?? '';
+        expect(text, href).toContain(build);
+        expect(text, href).toContain('GPL-3.0');
+        expect(text, href).not.toContain('browser build');
+      }
+    },
+  );
+
+  it.each([
+    ['/source', 'en', 'tagged copy'],
+    ['/zh-hans/source', 'zh-Hans', '标签'],
+    ['/zh-hant/source', 'zh-Hant', '標籤'],
+  ] as const)(
+    'gives our tagged copy as the exact source of each forked engine, beside its upstream, on %s',
+    async (path, locale, tagged) => {
+      await ensureLocaleCatalog(locale);
+      vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+      window.history.replaceState(null, '', path);
+      const root = document.createElement('main');
+      mountSource(root);
+      for (const [copy, upstream, name] of [
+        [
+          'https://github.com/brianhliou/Fairy-Stockfish/tree/mistboard-1b5bdd40499b',
+          'https://github.com/fairy-stockfish/Fairy-Stockfish',
+          'Fairy-Stockfish',
+        ],
+        [
+          'https://github.com/brianhliou/pikafish-jieqi-wasm/tree/mistboard-6a59ee2f7b10',
+          'https://github.com/official-pikafish/Pikafish',
+          locale === 'en' ? 'Pikafish' : locale === 'zh-Hans' ? '皮卡鱼' : '皮卡魚',
+        ],
+        [
+          'https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219',
+          'https://github.com/dotb1ue/rapfi',
+          'Rapfi',
+        ],
+      ] as const) {
+        const link = root.querySelector(`a[href="${copy}"]`);
+        expect(link, copy).not.toBeNull();
+        expect(link?.textContent).toContain(name);
+        expect(link?.textContent).toContain(tagged);
+        expect(link?.textContent).toContain('GPL-3.0');
+        expect(link?.textContent).not.toContain('—');
+        // The upstream project keeps its own credit link.
+        expect(root.querySelector(`a[href="${upstream}"]`), upstream).not.toBeNull();
+      }
+    },
+  );
+
   it.each([
     ['/source', 'en', 'Gomoku', 'neural networks', 'browser build', 'eight'],
     ['/zh-hans/source', 'zh-Hans', '五子棋', '神经网络', '浏览器构建', '八个'],
@@ -265,7 +359,7 @@ describe('static pages', () => {
       window.history.replaceState(null, '', path);
       const root = document.createElement('main');
       mountSource(root);
-      const engine = root.querySelector('a[href="https://github.com/dhbloo/rapfi"]');
+      const engine = root.querySelector('a[href="https://github.com/dotb1ue/rapfi"]');
       expect(engine?.textContent).toContain('dhbloo');
       expect(engine?.textContent).toContain(game);
       expect(engine?.textContent).toContain(levels);
@@ -296,6 +390,26 @@ describe('static pages', () => {
         expect(root.querySelector('.source-credit-pikafish')).not.toBeNull();
       }
     }
+  });
+
+  it('credits the AB-JChess browser build and its source with the flag on or off (#800)', () => {
+    // `?engine=abjchess` runs the GPL build in any bundle, so its source offer
+    // cannot depend on the build flag.
+    for (const flag of [undefined, 'false', 'true']) {
+      vi.stubEnv('VITE_ABJCHESS_CEVAL_ENABLED', flag);
+      window.history.replaceState(null, '', '/source');
+      const root = document.createElement('main');
+      mountSource(root);
+      const link = root.querySelector(`a[href="${ABJCHESS_BROWSER_BUILD_URL}"]`);
+      expect(link?.textContent, String(flag)).toContain(
+        'AB-JChess by Huorongrong and Laoxu (Kouza)',
+      );
+      expect(link?.textContent).toContain('corresponding source');
+      expect(link?.textContent).toContain('GPL-3.0');
+      expect(link?.textContent).not.toContain('—');
+      expect(root.querySelector('a[href="https://github.com/lxsgx23/AB-JChess"]')).not.toBeNull();
+    }
+    expect(ABJCHESS_BROWSER_BUILD_URL).toMatch(/^\/engine\/ab-jchess\/README\.md\?v=/);
   });
 
   it('names the bot each jieqi engine plays, with its source link, and ranks none of them', () => {

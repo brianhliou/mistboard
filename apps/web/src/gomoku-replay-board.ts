@@ -66,7 +66,7 @@ function glyphMarker(move: GomokuMove | undefined, glyph: string | undefined): G
 export function mountGomokuReplayBoard(
   host: HTMLElement,
   line: ReturnType<typeof replayGomokuLine>,
-  hooks: { onPlyChange: (ply: number, maxPly: number) => void },
+  hooks: { onPlyChange: (ply: number, maxPly: number) => void; flipped?: boolean },
   notes: GomokuReplayAnnotations = {},
 ): EmbedBoardHandle &
   Required<Pick<EmbedBoardHandle, 'jumpToPly' | 'moveEntries'>> & {
@@ -158,6 +158,8 @@ export function mountGomokuReplayBoard(
           : 'a',
       firstNumber: 1,
     }),
-    bottomSeat: () => 'first',
+    // The board never turns (a1 stays bottom left, gomoku-board.ts); the
+    // embed card's flip swaps which seat sits under it, as /watch's does.
+    bottomSeat: () => (hooks.flipped ? 'second' : 'first'),
   };
 }

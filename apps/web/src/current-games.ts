@@ -47,7 +47,6 @@ import {
   FINISHED_POOL_URL,
   type FinishedSeatScore,
   finishedBoardAspect,
-  finishedBoardBoxAspect,
   finishedBoardTenantPov,
   finishedPoolDue,
   finishedSeatScores,
@@ -556,93 +555,14 @@ export async function mountCurrentGames(root: HTMLElement): Promise<void> {
   // A tile replaced while its board loaded (a pool refresh) is off the page by
   // the time the mount resolves; its handle is destroyed rather than kept.
   async function mountFinishedBoard(host: HTMLElement, game: FeaturedGame): Promise<void> {
-    if (finishedTileKind(game.variant) === 'hands') {
-      await mountFinishedHands(host, game);
+    const handle = await mountFinishedTileBoard(host, game, isConnected);
+    if (!handle) return;
+    const entry = finishedTiles.get(game.roomId);
+    if (!entry?.tile.contains(host)) {
+      handle.destroy();
       return;
     }
-    try {
-      const { mountShowcaseBoard } = await import('./showcase-board.js');
-      if (!isConnected() || !host.isConnected) return;
-      const [first, second] = matchupSeats(game);
-      const tenantPov = finishedBoardTenantPov(game.variant);
-      host.replaceChildren();
-      const handle = await mountShowcaseBoard(
-        host,
-        specIdForShowcaseVariant(game.variant),
-        game.roomId,
-        {
-          autoplay: false,
-          followEnd: true,
-          hideReserve: true,
-          loaderForId: apiEventLoader,
-          metadataByRoomId: { [game.roomId]: gameMetaForGame(game) },
-          namesByRoomId: {
-            [game.roomId]: {
-              first: finishedSeatName(game, first, displayParticipantName(game, first)),
-              second: finishedSeatName(game, second, displayParticipantName(game, second)),
-            },
-          },
-          onLoadError: () => true,
-          pov: FINISHED_BOARD_POV,
-          revealOnFinish: true,
-          // A finished fog game is open to spectators: draw it with the fog off
-          // (Fog Xiangqi; Fog Chess reveals through revealOnFinish).
-          ...(tenantPov ? { tenantPov } : {}),
-        },
-      );
-      if (!isConnected() || !host.isConnected) {
-        handle.destroy();
-        return;
-      }
-      const entry = finishedTiles.get(game.roomId);
-      if (!entry?.tile.contains(host)) {
-        handle.destroy();
-        return;
-      }
-      entry.handle = handle;
-      fitFinishedBoard(host);
-      // The names were placed for the expected orientation; the mounted board
-      // has the final word.
-      placeFinishedSeats(entry.tile, handle.bottomSeat?.() ?? FINISHED_BOARD_BOTTOM_SEAT);
-    } catch (err) {
-      console.warn('[current-games] finished board failed', err);
-      host.replaceChildren(buildFogTile(game.variant, null));
-    }
-  }
-
-  // Xiangqi Mahjong: both final hands and the match score from the
-  // finished-match read, with how the match ended on the centre line (a played
-  // out match's `tie` reads as the site's Draw). A match the server will not
-  // show (or a failed read) keeps a plain felt with the variant's name, never
-  // the misty tile: nothing about it is fog.
-  async function mountFinishedHands(host: HTMLElement, game: FeaturedGame): Promise<void> {
-    let drawn = false;
-    try {
-      const [{ loadXmjFinal, xmjFinalHandsSvg }, { readStoredXiangqiPieceSet }] = await Promise.all(
-        [import('./current-games-xmj-card.js'), import('./xiangqi-appearance-storage.js')],
-      );
-      const final = await loadXmjFinal(game.roomId);
-      if (!isConnected() || !host.isConnected) return;
-      if (final) {
-        const winner = finishedWinnerColor(game.result);
-        host.innerHTML = xmjFinalHandsSvg(
-          final.view,
-          finishedBottomSeatColor(game) === 'west' ? 'west' : 'east',
-          winner === 'east' || winner === 'west' ? winner : null,
-          readStoredXiangqiPieceSet(),
-          t('games.finalHands'),
-          terminationLabel(
-            final.reason === 'tie' ? 'draw' : final.reason,
-            XIANGQI_MAHJONG_SPEC_ID,
-          ) || null,
-        );
-        drawn = true;
-      }
-    } catch (err) {
-      console.warn('[current-games] finished hands failed', err);
-    }
-    host.classList.remove('is-loading');
-    if (!drawn && host.isConnected) host.replaceChildren(buildHandsFallback(game.variant));
+    entry.handle = handle;
   }
 
   // ---- clocks -----------------------------------------------------------
@@ -1045,6 +965,108 @@ async function apiEventLoader(roomId: string): Promise<GameEvent[]> {
   return data.events;
 }
 
+// The final position on a finished card (buildFinishedTile), drawn from the
+// game's public event stream the same way for every viewer: /games "Just
+// finished" and the correspondence page's Recently finished both mount it
+// here. A fog-kind tile keeps its misty face and mounts nothing. Returns the
+// board's handle, or null when nothing was mounted or the page went away
+// (`isLive` false) while it loaded.
+export async function mountFinishedTileBoard(
+  host: HTMLElement,
+  game: FeaturedGame,
+  isLive: () => boolean,
+): Promise<ReplayHandle | null> {
+  const kind = finishedTileKind(game.variant);
+  if (kind === 'fog') return null;
+  if (kind === 'hands') {
+    await mountFinishedHands(host, game, isLive);
+    return null;
+  }
+  try {
+    const { mountShowcaseBoard } = await import('./showcase-board.js');
+    if (!isLive() || !host.isConnected) return null;
+    const [first, second] = matchupSeats(game);
+    const tenantPov = finishedBoardTenantPov(game.variant);
+    host.replaceChildren();
+    const handle = await mountShowcaseBoard(
+      host,
+      specIdForShowcaseVariant(game.variant),
+      game.roomId,
+      {
+        autoplay: false,
+        followEnd: true,
+        hideReserve: true,
+        loaderForId: apiEventLoader,
+        metadataByRoomId: { [game.roomId]: gameMetaForGame(game) },
+        namesByRoomId: {
+          [game.roomId]: {
+            first: finishedSeatName(game, first, displayParticipantName(game, first)),
+            second: finishedSeatName(game, second, displayParticipantName(game, second)),
+          },
+        },
+        onLoadError: () => true,
+        pov: FINISHED_BOARD_POV,
+        revealOnFinish: true,
+        // A finished fog game is open to spectators: draw it with the fog off
+        // (Fog Xiangqi; Fog Chess reveals through revealOnFinish).
+        ...(tenantPov ? { tenantPov } : {}),
+      },
+    );
+    if (!isLive() || !host.isConnected) {
+      handle.destroy();
+      return null;
+    }
+    fitFinishedBoard(host);
+    // The names were placed for the expected orientation; the mounted board
+    // has the final word.
+    const tile = host.closest<HTMLElement>('.current-game-finished');
+    if (tile) placeFinishedSeats(tile, handle.bottomSeat?.() ?? FINISHED_BOARD_BOTTOM_SEAT);
+    return handle;
+  } catch (err) {
+    console.warn('[current-games] finished board failed', err);
+    host.replaceChildren(buildFogTile(game.variant, null));
+    return null;
+  }
+}
+
+// Xiangqi Mahjong: both final hands and the match score from the
+// finished-match read, with how the match ended on the centre line (a played
+// out match's `tie` reads as the site's Draw). A match the server will not
+// show (or a failed read) keeps a plain felt with the variant's name, never
+// the misty tile: nothing about it is fog.
+async function mountFinishedHands(
+  host: HTMLElement,
+  game: FeaturedGame,
+  isLive: () => boolean,
+): Promise<void> {
+  let drawn = false;
+  try {
+    const [{ loadXmjFinal, xmjFinalHandsSvg }, { readStoredXiangqiPieceSet }] = await Promise.all([
+      import('./current-games-xmj-card.js'),
+      import('./xiangqi-appearance-storage.js'),
+    ]);
+    const final = await loadXmjFinal(game.roomId);
+    if (!isLive() || !host.isConnected) return;
+    if (final) {
+      const winner = finishedWinnerColor(game.result);
+      host.innerHTML = xmjFinalHandsSvg(
+        final.view,
+        finishedBottomSeatColor(game) === 'west' ? 'west' : 'east',
+        winner === 'east' || winner === 'west' ? winner : null,
+        readStoredXiangqiPieceSet(),
+        t('games.finalHands'),
+        terminationLabel(final.reason === 'tie' ? 'draw' : final.reason, XIANGQI_MAHJONG_SPEC_ID) ||
+          null,
+      );
+      drawn = true;
+    }
+  } catch (err) {
+    console.warn('[current-games] finished hands failed', err);
+  }
+  host.classList.remove('is-loading');
+  if (!drawn && host.isConnected) host.replaceChildren(buildHandsFallback(game.variant));
+}
+
 // A finished card: the player names above and below the final position, each
 // on the side of the board their pieces start from, so a long name gets the
 // card's full width, and each ending in that player's score.
@@ -1092,10 +1114,10 @@ export function buildFinishedTile(game: FeaturedGame): HTMLElement {
   return tile;
 }
 
-// The board box's width over height, read by its aspect-ratio.
+// The board box's width over height, read by its aspect-ratio: always the
+// board's own, so the box is exactly the board and its height follows its width.
 function setBoardAspect(board: HTMLElement, aspect: number): void {
-  const box = finishedBoardBoxAspect(aspect);
-  board.style.setProperty('--finished-board-aspect', String(Math.round(box * 10000) / 10000));
+  board.style.setProperty('--finished-board-aspect', String(Math.round(aspect * 10000) / 10000));
 }
 
 // The mounted renderer has the final word on its drawn ratio: the box takes

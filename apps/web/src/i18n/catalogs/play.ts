@@ -41,6 +41,10 @@ export const EN_PLAY = {
   'setup.challengePlayersFailed': 'Could not load players. Try again.',
   'setup.noPlayersFound': 'No matching players.',
   'setup.sendChallengeTo': 'Send challenge to @{handle}',
+  'setup.playWith': 'Play',
+  'setup.playAnyone': 'Anyone',
+  'setup.hostPlayerLimitShort': 'You have {limit} games going',
+  'setup.hostFullShort': 'Full, try again in a few days',
   'setup.correspondenceAccountExplanation':
     "We save correspondence games to your account and email you when it's your move.",
   'play.findOpponent': 'Find opponent',
@@ -126,7 +130,6 @@ export const EN_PLAY = {
   'setup.ratedComingSoon': 'Rated (coming soon)',
   'setup.ratedSwitchedToLobby': 'Rated games are against people, so we switched to Find opponent.',
   'setup.ratedSignIn': 'Rated (sign in)',
-  'setup.ratedNotCounted': 'Rated (not available on this account)',
   'setup.ratedUnavailable': 'Rated (not for this variant)',
   'setup.createRoom': 'Create room',
   'setup.startGame': 'Start game',
@@ -225,7 +228,7 @@ export const EN_PLAY = {
   'live.rejectedRatedAccount':
     'This is a rated game. Rated games move both ratings, so both players need an account. Sign in and you will return here to take your seat.',
   'live.rejectedRatedCountedAccount':
-    'This is a rated game, and this account plays casual games only.',
+    'Rated games are not played between two accounts excluded from stats.',
   'live.rejectedCorrespondenceAccount':
     'This is a correspondence game. Both players need an account so the game can find you across devices and remind you when it is your move. Sign in and you will return here to take your seat.',
   'live.rejectedOrigin': 'This browser origin is not allowed to open the room.',
@@ -307,6 +310,8 @@ export const EN_PLAY = {
   'correspondence.moveDeadlineDays':
     "You'll have {days} days for each move. Miss one and you lose the game.",
   'correspondence.moveDeadlineList': 'Every move has a deadline. Miss one and you lose the game.',
+  // Play a game dialog: the pace chips beside it already name the days.
+  'correspondence.moveDeadlineShort': 'Miss a move and you lose.',
   'correspondence.confirmMove': 'Confirm',
   'correspondence.cancelMove': 'Cancel',
   'correspondence.pendingTitle': 'Confirm your move',
@@ -383,7 +388,6 @@ export const EN_PLAY = {
   'correspondence.playYourMove': 'Play your move',
   'correspondence.dueAt': 'due {when}',
   'correspondence.fogNote': 'Open the game to see your side of the fog',
-  'correspondence.noGamesYet': 'No games yet. Post a seek or accept one, and it shows up here.',
   'correspondence.allCaughtUp': 'Nothing needs your move right now.',
   'correspondence.startGame': 'Start a game',
   'correspondence.opponentLabel': 'Opponent',
@@ -400,7 +404,7 @@ export const EN_PLAY = {
   'correspondence.noOpenSeeks':
     'No open seeks right now. Post one and it is the first thing other players see here.',
   'correspondence.noOpenSeeksSignedOut': 'No open seeks right now. Sign in and post the first one.',
-  'correspondence.waitingForOpponent': 'Waiting for an opponent',
+  'correspondence.yourOpenSeeks': 'Your open seeks',
   'correspondence.yourChallenges': 'Your challenges',
   'correspondence.challengesForYou': 'Challenges for you',
   'correspondence.waitingForYou': 'Waiting for you',
@@ -998,7 +1002,6 @@ export const EN_PLAY = {
   'lobby.panelRatedNote': 'Rated: {clocks}.',
   'lobby.panelRatedCorrespondenceCasual': 'Correspondence is casual for now.',
   'lobby.panelRatedSignIn': 'Sign in to play rated games.',
-  'lobby.ratedCasualOnlyAccount': 'This account plays casual games only.',
   'lobby.panelOpenGames': 'Open games',
   'lobby.panelStartOne': 'Start one',
   'lobby.panelVersus': '{variant} vs {opponent}',
@@ -1022,6 +1025,7 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'correspondence.moveDeadlineDay',
   'correspondence.moveDeadlineDays',
   'correspondence.moveDeadlineList',
+  'correspondence.moveDeadlineShort',
   'play.startPlaying',
   'play.playGame',
   'play.opponentLabel',

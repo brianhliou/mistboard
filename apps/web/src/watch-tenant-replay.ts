@@ -215,6 +215,13 @@ export type TenantWatchReplayOptions = {
    */
   pov?: 'white' | 'truth' | 'black';
   /**
+   * Compact only: turn the board over from the way `pov` (or the random pick)
+   * orients it. Orientation only: the view shown stays the one `pov` chose, so
+   * a fog pane is never swapped for the other side's (the embed card's "Flip
+   * the board", #1258).
+   */
+  flipped?: boolean;
+  /**
    * Compact only: suppress the flanking reserve strips for drop/reserve variants
    * (fortress-xiangqi), rendering just the bare board. The "Previously on" queue
    * thumbnails use this — at thumbnail scale the hands are unreadable clutter, so
@@ -948,9 +955,16 @@ export async function mountTenantWatchReplay<
     return { key: choice.key, orientation: choice.side === 'second' ? 'black' : 'red' };
   };
 
+  // The embed card's "Flip the board" turns the board over and keeps the view:
+  // a fog seat's pane stays that seat's, only drawn from the other side.
+  const compactTargetFor = (postgame: Postgame): { key: ViewKey; orientation: 'red' | 'black' } => {
+    const target = compactViewFor(postgame);
+    if (!options.flipped) return target;
+    return { key: target.key, orientation: target.orientation === 'red' ? 'black' : 'red' };
+  };
   // The random pick, unless the caller named a side: then that side's own view
   // when the game carries one, and otherwise the picked view turned their way.
-  const compactTargetFor = (postgame: Postgame): { key: ViewKey; orientation: 'red' | 'black' } => {
+  const compactViewFor = (postgame: Postgame): { key: ViewKey; orientation: 'red' | 'black' } => {
     const picked = pickCompactTarget(postgame);
     const pov = options.pov;
     if (!pov) return picked;

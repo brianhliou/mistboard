@@ -461,6 +461,31 @@
   min-height: 40px;
 }
 
+/* On a seek both seats' discs are big enough to read at a glance: the side
+   you would play beside Accept, and the poster's above the board at the same
+   size (it was 12px against 18px). */
+.current-game-card.is-seek .current-game-seat-disc {
+  --seat-disc-size: 18px;
+}
+
+/* Accept is the card's one deliberate act: in the accent ink, and on a seek
+   card sized to its label at the end of the seat rather than a full-width bar.
+   Four classes, so it outranks the slot's flex: 1 1 auto above. */
+.current-game-card .current-game-seek-slot .correspondence-ghost.is-accept {
+  border-color: var(--site-accent);
+  color: var(--site-accent-strong);
+}
+
+.current-game-card .current-game-seek-slot .correspondence-ghost.is-accept:hover {
+  background: color-mix(in srgb, var(--site-accent) 14%, transparent);
+}
+
+.current-game-card .current-game-seek-slot > .correspondence-ghost.is-accept {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  padding: 0 20px;
+}
+
 /* One quiet line under the board, as on a game card (cardMetaText); it wraps
    where the card has room for it to (/correspondence) and is one line with an
    ellipsis in Playing now. */
@@ -1119,8 +1144,9 @@
   text-overflow: ellipsis;
 }
 
-/* Just finished: a smaller grid of final positions, every card one cell (a
-   banqi board is a short strip in its card; decided 2026-10-30). */
+/* Just finished: a smaller grid of final positions, every card one cell.
+   Every card is stretched to its row, so the cards of a row end on one line;
+   the row's tallest board sets its height (decided 2026-11-29). */
 .current-games-finished-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr));
@@ -1128,11 +1154,12 @@
   gap: 14px;
 }
 
-/* The board runs edge to edge between the two name rows. Every card in a grid
-   row is stretched to the row's height and the board box takes the extra: a
-   shorter board (Jungle, gomoku, a square chess board) sits centred on the soft
-   panel, as the banqi strip does, so the bottom name row ends every card of the
-   row on one line and no blank band opens between the text rows. */
+/* The board runs edge to edge between the two name rows, in a box of the
+   board's own ratio (--finished-board-aspect, set from the board) that never
+   grows: a box stretched to a taller neighbour's height pulled a square
+   chessground board to a xiangqi board's shape (2026-11-29). The card's spare
+   height goes to the board's auto block margins, so a shorter board sits
+   centred with plain card background above and below it. */
 .current-game-finished {
   display: flex;
   flex-direction: column;
@@ -1153,10 +1180,25 @@
 }
 
 .current-game-finished .current-game-board {
-  flex: 1 0 auto;
+  flex: none;
+  width: 100%;
+  margin-block: auto;
   aspect-ratio: var(--finished-board-aspect, 1);
   border-radius: 0;
   background: var(--site-panel-soft);
+}
+
+/* Chessground floors its cg-container to a multiple of 8 physical px and pins
+   it top-left (inline width/height), which left a 1-2px band right of and below
+   a chess board. The card is a link, never played on, so the container fills
+   the box; pieces are placed from cg-board's own bounds and stay on their
+   squares. */
+.current-game-finished .current-game-board cg-container {
+  /* biome-ignore lint/complexity/noImportantStyles: chessground writes the
+     floored size inline on every resize, and only !important beats it. */
+  width: 100% !important;
+  /* biome-ignore lint/complexity/noImportantStyles: as above, for the height. */
+  height: 100% !important;
 }
 
 .current-game-finished .current-game-fog {

@@ -15,7 +15,7 @@
 //     board sizing costs nothing.
 
 import { maybeGameSpecForId } from '@mistboard/game';
-import { readDisplayPreferences } from './display-preferences.js';
+import { displayPreferenceStorageKey, readDisplayPreferences } from './display-preferences.js';
 import { readStoredBanqiTile3d } from './xiangqi-appearance-storage.js';
 
 const DISPLAY_PREFERENCES_CHANGE_EVENT = 'mistboard:display-preferences-change';
@@ -43,6 +43,15 @@ function subscribeToPreferenceChanges(): void {
   if (subscribed || typeof window === 'undefined') return;
   subscribed = true;
   window.addEventListener(DISPLAY_PREFERENCES_CHANGE_EVENT, invalidateCache);
+  // The change event fires only in the document that wrote the setting. An
+  // embed is its own document: the article or forum page around it, the
+  // account page in another tab, or the gear on the host page changes the
+  // speed without telling it, and its boards kept gliding at the speed they
+  // loaded with. Every other same-origin document hears the write as a
+  // `storage` event (key null is a clear).
+  window.addEventListener('storage', (event) => {
+    if (event.key === null || event.key === displayPreferenceStorageKey) invalidateCache();
+  });
 }
 
 function prefersReducedMotion(): boolean {
@@ -75,6 +84,16 @@ export function pieceAnimationDurationMs(opts?: { fog?: boolean }): number {
   subscribeToPreferenceChanges();
   if (cachedDurationMs === null) cachedDurationMs = computeDurationMs();
   return cachedDurationMs;
+}
+
+/**
+ * A motion tuned at the 'normal' piece speed, scaled to the player's current
+ * piece-animation pref: `baseMs` at normal, longer at slow, shorter at fast,
+ * and 0 (skip the motion) for 'none' or reduced motion. For animations that
+ * are not piece glides (tile flights) but should keep pace with them.
+ */
+export function scaledPieceAnimationMs(baseMs: number): number {
+  return Math.round((baseMs * pieceAnimationDurationMs()) / PIECE_ANIMATION_DURATION_MS.normal!);
 }
 
 /**

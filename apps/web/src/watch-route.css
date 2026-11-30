@@ -1278,11 +1278,14 @@
     display: none;
   }
 
+  /* The captures take the room the seat name does not need (the name ellipsizes),
+     at a 24px piece: a 25vw cap cut a chess pool to three of its six pieces. */
   .watch-game-table .captures-strip {
+    --capture-piece-size: 24px;
     display: flex;
     flex-wrap: nowrap;
     align-items: center;
-    max-width: 25vw;
+    max-width: 60vw;
     overflow-x: auto;
     overflow-y: hidden;
   }

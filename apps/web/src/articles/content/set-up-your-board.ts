@@ -109,7 +109,7 @@ export const setUpYourBoardArticle: Article = {
     src: '/article-thumbs/board-looks/thumbnail.jpg',
     alt: 'Xiangqi pieces drawn in 3D on the lined board',
   },
-  readNext: ['jieqi', 'banqi', 'jungle-flip'],
+  readNext: ['pikafish', 'jieqi-platform', 'banqi-statistics'],
   tldr: [
     'Mistboard has nine piece sets: pictures, Chinese characters, cartoon animals, and five art sets in traditional styles. Pick one under Pieces in Settings.',
     'Pieces are flat until you switch them to 3D under Pieces in Settings. 3D works on xiangqi, jieqi, banqi and Flip Jungle, and a Thick edge makes the rim deeper.',

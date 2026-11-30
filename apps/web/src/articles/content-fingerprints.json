@@ -20,8 +20,8 @@
     "updatedAt": null
   },
   "banqi": {
-    "hash": "a95b9c7b6e4635d9",
-    "updatedAt": "2026-11-15"
+    "hash": "fa328d338e8a5cd2",
+    "updatedAt": "2026-11-28"
   },
   "banqi-chariot-endgame": {
     "hash": "82fb17bd22906b81",
@@ -128,8 +128,8 @@
     "updatedAt": "2026-10-28"
   },
   "jieqi": {
-    "hash": "c4d7bcc8343abef8",
-    "updatedAt": "2026-11-12"
+    "hash": "f8e11754a41da470",
+    "updatedAt": "2026-11-27"
   },
   "jieqi-bot-wins": {
     "hash": "9afdcafc6219f322",
@@ -208,8 +208,8 @@
     "updatedAt": null
   },
   "pikafish": {
-    "hash": "862cce710bd59d04",
-    "updatedAt": "2026-11-22"
+    "hash": "b83a1aba11a3f404",
+    "updatedAt": "2026-11-29"
   },
   "pikafish-reveal-bug": {
     "hash": "611ed71001653cb3",
@@ -276,8 +276,8 @@
     "updatedAt": null
   },
   "xiangqi": {
-    "hash": "a122fed02035354b",
-    "updatedAt": "2026-11-15"
+    "hash": "dd5f81c2ef76d6f4",
+    "updatedAt": "2026-11-27"
   },
   "xiangqi-champions": {
     "hash": "3705491016d9f9f4",
@@ -288,8 +288,8 @@
     "updatedAt": null
   },
   "xiangqi-mahjong-32": {
-    "hash": "da29b7d33f15564b",
-    "updatedAt": "2026-11-06"
+    "hash": "96eb9ac66c382cf0",
+    "updatedAt": "2026-11-26"
   },
   "xiangqi-match-fixing": {
     "hash": "f55a00f41e970dc6",

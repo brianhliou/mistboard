@@ -53,7 +53,7 @@ describe('live room chat', () => {
       Array.from(panel.querySelectorAll<HTMLButtonElement>('.review-spectator-chat__quick-button'))
         .map((button) => button.textContent)
         .join(','),
-    ).toBe('Hi,Good luck,Good game,Well played,Thanks');
+    ).toBe('Hi,Good luck,Good game,Thanks');
 
     panel.querySelector<HTMLButtonElement>('.review-spectator-chat__quick-button')?.click();
     await flushPromises();
@@ -106,12 +106,12 @@ describe('live room chat', () => {
         '你好',
         '请多指教',
         '好棋',
-        '下得好',
         '谢谢',
       ]);
+      // A Well played sent before the button left still reads in Chinese.
       expect(lineTexts(panel)).toEqual(['好棋', 'Good game everyone', 'GG', 'thanks', '下得好']);
 
-      buttons[4]?.click();
+      buttons[3]?.click();
       await flushPromises();
       expect(fetchSpy).toHaveBeenLastCalledWith('/api/chat/player/zh_room', {
         method: 'POST',
