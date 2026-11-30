@@ -559,10 +559,10 @@ describe('article public listing gates', () => {
       '更多文章',
     );
     expect(home?.querySelector('a[href="/zh-hant/blog/misty"]')).not.toBeNull();
-    // An engineering post stays off the homepage in every language (MistyBanqi
-    // is one since 2026-10-28: it shows its Rust).
-    expect(home?.querySelector('a[href="/zh-hant/blog/mistybanqi"]')).toBeNull();
-    expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).toBeNull();
+    // Engineering posts show on the homepage's latest row in every language
+    // (since 2026-11-29; MistyBanqi is one since 2026-10-28).
+    expect(home?.querySelector('a[href="/zh-hant/blog/mistybanqi"]')).not.toBeNull();
+    expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).not.toBeNull();
 
     const page = buildArticlePage('banqi', 'zh-Hant');
     expect(page.querySelector('.article-breadcrumb')).toBeNull();
@@ -622,8 +622,10 @@ describe('article public listing gates', () => {
     // Rules reference pages are excluded from this row; every listed editorial
     // (blog/concept) article without a homeRow appears, newest first, with no
     // curated list. Deep dives have their own row (next test); engineering
-    // posts are on neither.
+    // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      '/blog/rapfi-vs-katagomo',
+      '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
       '/blog/ten-thousand-games',
       '/blog/set-up-your-board',
@@ -631,6 +633,7 @@ describe('article public listing gates', () => {
       '/blog/shortest-stalemate-xiangqi',
       '/blog/banqi-chariot-endgame',
       '/blog/jqe',
+      '/blog/unstyled-first-paint',
       '/blog/helpmates-in-xiangqi',
       '/blog/general-blunder-challenge',
       '/blog/fortress-and-atomic-xiangqi-on-hold',
@@ -639,9 +642,11 @@ describe('article public listing gates', () => {
       '/blog/longest-forced-mates-xiangqi',
       '/blog/benedict-xiangqi',
       '/blog/xiangqi-endgames',
+      '/blog/chariot-cannon-repetition-key',
       '/blog/duck-xiangqi-game-tree',
       '/blog/solver-audit',
       '/blog/katago-jungle',
+      '/blog/pikafish-reveal-bug',
       '/blog/ab-jchess',
       '/blog/jieqi-bot-wins',
       '/blog/one-thousand-games',
@@ -651,10 +656,13 @@ describe('article public listing gates', () => {
       '/blog/lichess-analysis-accuracy',
       '/blog/horde-xiangqi',
       '/blog/anti-xiangqi',
+      '/blog/en-passant-under-fog',
       '/blog/duck-xiangqi-strategy',
       '/blog/puzzles-with-more-than-one-solution',
       '/blog/jieqi-openings',
       '/blog/jieqi-platform',
+      '/blog/how-puzzle-mining-works',
+      '/blog/jungle-den-term',
       '/blog/titled-players',
       '/blog/riverbank-cannon',
       '/blog/skill-vs-luck',
@@ -663,6 +671,8 @@ describe('article public listing gates', () => {
       // Moved from brianhliou.com (2026-06-27) on 2026-10-16.
       '/blog/dou-shou-qi-engine',
       '/blog/misty',
+      '/blog/mistybanqi',
+      '/blog/server-enforced-fog',
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
       '/blog/fog-chess-concepts',
@@ -740,10 +750,14 @@ describe('article public listing gates', () => {
     ).not.toBeNull();
 
     // ...while the MistyBanqi card keeps the full-board thumbnail on /blog
-    // (above). It is an engineering post since 2026-10-28, so it is off the
-    // homepage row.
+    // (above) and on the homepage's latest row, where engineering posts show
+    // since 2026-11-29.
     const home = buildHomeArticleCards(50, undefined, NO_AGE_CUT);
-    expect(home?.querySelector('.landing-article-card[href="/blog/mistybanqi"]')).toBeNull();
+    expect(
+      home?.querySelector(
+        '.landing-article-card[href="/blog/mistybanqi"] svg g[data-banqi-thumbnail-layout="engine-full-board"]',
+      ),
+    ).not.toBeNull();
   });
 
   it('renders Misty with the generated thumbnail', () => {

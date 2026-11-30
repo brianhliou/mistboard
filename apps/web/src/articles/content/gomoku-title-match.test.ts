@@ -21,6 +21,7 @@ import {
   FIRST,
   FIRST_BIN_STONES,
   featuredGameState,
+  featuredThumbnail,
   KATAGOMO_SCORE,
   LEVEL8_SHARE,
   ORACLE_SHARE,
@@ -133,6 +134,24 @@ describe('gomoku title match record', () => {
       state = next;
     }
     expect(state.status).toMatchObject({ type: 'finished', winner, reason: 'five' });
+  });
+});
+
+describe('rapfi-vs-katagomo thumbnail', () => {
+  it('crops the board to the 16:10 card and keeps every stone inside it', () => {
+    expect(rapfiVsKatagomoArticle.thumbnail?.kind).toBe('svg');
+    const svg = featuredThumbnail();
+    const box = /viewBox="0 ([\d.]+) 512 ([\d.]+)"/.exec(svg);
+    expect(box, 'the thumbnail keeps the board width').not.toBeNull();
+    const top = Number(box![1]);
+    const height = Number(box![2]);
+    expect(512 / height).toBeCloseTo(16 / 10);
+    const stones = [...svg.matchAll(/class="gomoku-stone[^"]*"[^>]*?\bcy="([\d.]+)" r="([\d.]+)"/g)];
+    expect(stones.length).toBe(featuredGameState().board.filter(Boolean).length);
+    for (const [, cy, r] of stones) {
+      expect(Number(cy) - Number(r)).toBeGreaterThanOrEqual(top);
+      expect(Number(cy) + Number(r)).toBeLessThanOrEqual(top + height);
+    }
   });
 });
 

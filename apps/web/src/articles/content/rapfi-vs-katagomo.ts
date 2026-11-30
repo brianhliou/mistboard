@@ -120,6 +120,20 @@ export const FEATURED_LAST = F.moves.at(-1) as string;
 
 const featuredBoard = (): string => gomokuRulesBoard(featuredGameState());
 
+/** The card thumbnail is 16:10 and the board square, so a square board loses
+ *  its bottom rows to the card. Keep the full width and crop to the 16:10 band
+ *  centred on the stones, which holds every stone of the final position. */
+const THUMBNAIL_BAND = (512 * 10) / 16;
+export const featuredThumbnail = (): string => {
+  const svg = featuredBoard();
+  const ys = [...svg.matchAll(/class="gomoku-stone[^"]*"[^>]*?\bcy="([\d.]+)"/g)].map((m) =>
+    Number(m[1]),
+  );
+  const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const top = Math.round(Math.max(0, Math.min(512 - THUMBNAIL_BAND, mid - THUMBNAIL_BAND / 2)));
+  return svg.replace('viewBox="0 0 512 512"', `viewBox="0 ${top} 512 ${THUMBNAIL_BAND}"`);
+};
+
 /** The match study (scripts/variant-lab/gomoku-title-study.ts): a chapter per
  *  game, both engines' win chance graphed under the board. These are the prod
  *  study's ids (created 2026-11-23 from the local study, chapter for chapter). */
@@ -153,7 +167,6 @@ export const rapfiVsKatagomoArticle: Article = {
   slug: 'rapfi-vs-katagomo',
   kind: 'article',
   publisher: 'mistboard',
-  topic: 'engineering',
   title: 'Rapfi wins the Gomoku title against KataGomo',
   cardTitle: 'Rapfi wins the Gomoku title',
   summary: `Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over ${E.games} games at ${SECONDS} seconds a move and is the first Gomoku champion.`,
@@ -164,7 +177,7 @@ export const rapfiVsKatagomoArticle: Article = {
     `${E.games} counted games from ${match.equal.played / 2} dealt openings, each played twice with colours swapped, at ${SECONDS} seconds a move for both engines; one game voided.`,
     `Elo ranges: 95% paired bootstrap over the opening pairs (${commas(100_000)} resamples).`,
   ],
-  thumbnail: { kind: 'svg', svg: featuredBoard },
+  thumbnail: { kind: 'svg', svg: featuredThumbnail },
   audience: 'People who play Gomoku against the bots on Mistboard, and engine authors.',
   readNext: ['gomoku', 'ab-jchess-vs-jqe', 'katago-jungle'],
   tldr: [
