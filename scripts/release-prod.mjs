@@ -36,6 +36,7 @@ import { describeDrainToken } from './lib/drain-token.mjs';
 import { formatEnginePin, readEngineHead } from './lib/engine-head.mjs';
 import { withGateLock } from './lib/gate-lock.mjs';
 import { captureGateStamp, readGateStamp, writeGateStamp } from './lib/gate-stamp.mjs';
+import { deleteRemoteCandidateBranch } from './lib/release-branch-cleanup.mjs';
 import { formatHeldLines, heldSummary, postFailureDrainAction } from './lib/release-drain.mjs';
 import {
   acquireReleaseLock,
@@ -449,6 +450,14 @@ try {
     enterPostPushWorkdir();
   } else {
     console.log('skip: git push (pass --push to publish the current commit)');
+  }
+
+  if (release.pushCompleted && release.candidateBranch) {
+    deleteRemoteCandidateBranch({
+      remote: options.remote,
+      branch: release.candidateBranch,
+      cwd: workdir,
+    });
   }
 
   if (release.deployRequired) {
