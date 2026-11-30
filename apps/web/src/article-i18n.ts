@@ -329,12 +329,6 @@ const ZH_HANS: Record<string, string> = {
     '将死对方即获胜，无合法着法的一方判负。士、象和宝打入时仍受各自活动范围限制。',
   'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.':
     '进入对方兽穴、吃光对方所有动物，或使对方无合法着法，即获胜。',
-  'Sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
-    '十六枚动物棋子在四乘四棋盘上全部盖放。第一枚翻开的棋子决定先手的颜色。',
-  'Each turn, flip a tile or move a revealed animal one square along a row or column.':
-    '每回合翻开一枚盖子，或把一枚已翻开的己方动物横向或纵向走一格。',
-  'Higher ranks capture lower ones; equal ranks remove each other. A rat can capture an elephant, but an elephant cannot capture a rat.':
-    '高级吃低级，同级相吃时双方同时移除。鼠能吃象，但象不能吃鼠。',
   'Win by eliminating the other color or leaving your opponent with no legal flip or move.':
     '吃光对方颜色的动物，或使对方既无法翻子也无法走子，即获胜。',
   'Draw and discard to build four sets and a pair. A complete hand must score at least three faan to win at this table.':
@@ -3830,32 +3824,11 @@ const ZH_HANS: Record<string, string> = {
     '[打开原始对局](/dark-xiangqi/game/dxq_ef889df8-a1eb-4d0a-bd0a-ffd7e8bc30f4)。',
   // -- Jieqi (rules) --
   'Captured dark pieces': '被吃掉的暗子',
-  Turns: '回合',
   'Repetition and chases': '重复局面与捉子',
   'Play MistyBanqi': '对战 MistyBanqi',
   'Challenge a friend': '挑战好友',
-  'Strongest at the left, weakest at the right.': '最强在左，最弱在右。',
   'The rat takes the elephant.': '鼠吃掉象。',
-  'The elephant cannot take the rat back.': '象无法反过来吃掉鼠。',
-  'A revealed animal steps one square.': '已翻开的动物走一格。',
   Traps: '陷阱',
-  'One of each animal in two colors is shuffled and placed face-down on the sixteen squares. Nobody knows what is under a tile until it is flipped. The first tile the first player flips sets that player’s color; the other player takes the other color.':
-    '两种颜色各一套八种动物，洗匀后背面朝上放在十六个格子里。在翻开之前，谁也不知道棋子下面是什么。先行者翻开的第一枚棋子决定其颜色，另一位玩家执另一色。',
-  'On your turn, do one thing: flip one face-down tile, or move one of your revealed animals one square up, down, left, or right. Face-down tiles block movement and cannot be captured. You cannot pass.':
-    '轮到你时只能做一件事：翻开一枚背面朝上的棋子，或把己方一枚已翻开的动物上下左右走一格。暗子会阻挡移动，也不能被吃。不能跳过回合。',
-  'A flip reveals both the animal and its color to both players.':
-    '翻开后，双方都能看到该动物及其颜色。',
-  'Captures and trades': '吃子与兑子',
-  'Both colors use the same ladder. Strongest to weakest: elephant, lion, tiger, leopard, wolf, dog, cat, rat. A higher-ranked animal captures a lower-ranked enemy by moving onto its square. A weaker animal cannot capture a stronger one.':
-    '两种颜色使用同一等级顺序。从强到弱是：象、狮、虎、豹、狼、狗、猫、鼠。高等级动物可以走到相邻低等级敌子所在格将其吃掉，低等级动物不能吃高等级动物。',
-  'The rat and elephant reverse the usual order: a rat can capture an elephant, while an elephant cannot capture a rat.':
-    '鼠和象颠倒通常的等级关系：鼠可以吃象，象不能吃鼠。',
-  'You win when your opponent has no animals left, or starts a turn with no legal flip or move. If the last animal of each color is removed in an equal-rank trade, the game is drawn.':
-    '当对手没有动物剩下，或回合开始时既不能翻棋也不能走棋，你获胜。若双方最后一只动物在同级兑子中一同离场，则判和。',
-  'Games draw on threefold repetition, or when 40 half-moves (20 by each player) pass with no flip, capture, or trade.':
-    '若同一局面出现三次，或连续 40 个半回合（每方 20 步）没有翻棋、吃子或同归于尽，则判和。',
-  'Mistboard also ends a fully revealed, one-animal-each position when neither side can force a win. Equal ranks are always dead because any meeting removes both; some unequal-rank chases are also unwinnable. These positions are drawn immediately.':
-    '当棋子全部翻开、双方各剩一只动物且谁也无法强制获胜时，Mistboard 也会结束对局。同级棋子必为死局，因为相遇会双双离场；某些不同等级的追逐也无法取胜。这些局面立即判和。',
   'Can the bot see the face-down tiles?': '电脑能看到背面朝上的棋子吗？',
   'No. The engine gets the same board you do. Every face-down tile is sent to it as unknown, along with the count of what is still hidden, and it learns what a tile is at the moment it flips, the same moment you do.':
     '不能。引擎拿到的棋盘和你一样：每个背面朝上的棋子都以未知的形式发给它，并附带尚未翻开的棋子数量；它和你在同一时刻，也就是翻开的那一刻，才知道那是什么棋子。',
@@ -3947,12 +3920,6 @@ const ZH_HANS: Record<string, string> = {
   Rat: '鼠',
   Lion: '狮',
   Tiger: '虎',
-  'Flip Jungle is a compact hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals begin face-down on a 4×4 board. There are no rivers, dens, or traps: reveal tiles, move your animals, and eliminate the other color.':
-    '翻翻兽棋是[斗兽棋](/rules/jungle)的紧凑型隐藏棋子变体。十六枚动物棋子全部背面朝上放在 4×4 棋盘上。这里没有河流、兽穴或陷阱：翻开棋子、移动动物，并消灭另一种颜色。',
-  'A lion captures a lower-ranked wolf.': '狮吃掉等级较低的狼。',
-  'Equal ranks work differently. When an animal captures an enemy of its own rank, both pieces leave the board, and neither side keeps the square.':
-    '同等级的处理方式不同。当动物吃与自己同等级的敌子时，两枚棋子都离开棋盘，双方都不占据该格。',
-  'Equal animals remove each other.': '同等级动物会一起离场。',
   'Play on Mistboard': '在 Mistboard 上对弈',
   'Play vs computer': '对战电脑',
   // Machine-drafted like the rest of this dictionary (see the note at the top
@@ -6610,8 +6577,6 @@ const ZH_HANS: Record<string, string> = {
   'MistyJungleFlip against itself at three times the strength the site’s bot plays at. The first flip turns up red, so the first player is Red. The cats meet and trade off on move 10, a red rat takes Blue’s elephant on move 24, and on move 28 the two lions trade off too, which leaves Blue with no move. Red wins.':
     'MistyJungleFlip 以本站电脑三倍的强度自我对弈。第一次翻出的是红子，所以先手执红。第 10 回合双方的猫相遇并同归于尽，第 24 回合红方的老鼠吃掉了蓝方的大象，第 28 回合双方的狮子也同归于尽，蓝方随即无子可走。红方获胜。',
   'Flip Jungle: an engine game, Red wins on move 28': '翻翻兽棋：一盘引擎对局，红方第 28 回合获胜',
-  'The [companion study](/study/uKxJ60mN) has all twenty games from the run, each opening into its own deal, with a note on how it went.':
-    '[配套研究](/study/uKxJ60mN)收录了这一批全部二十盘对局，每盘都从各自的初始布局开始，并附有对局经过的说明。',
   // -- fortress-and-atomic-xiangqi-on-hold, machine-drafted 2026-10-14, not native-reviewed. Terms follow the
   // Fortress and Atomic rules pages (宝, 持子, 打入, 长将) and the site's variant names. --
   'Back to the drawing board: Fortress and Atomic Xiangqi': '推倒重来：堡垒象棋与原子象棋',
@@ -7791,6 +7756,83 @@ const ZH_HANS: Record<string, string> = {
     '与看不见暗子的 Misty 机器人对弈，或发链接邀请朋友下棋。无需注册账号。',
   'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
     '将规则页改写为图解参考版式，新增成对棋子走法图、炮吃子前后对比图、终局判定表和常见问题。',
+  // Flip Jungle rules rewrite (2026-11-30)
+  'Rewrote the rules in a visual reference layout with before-and-after capture and equal-rank trade diagrams, an endings table, background on the game and expanded common questions.':
+    '将规则页改写为图解参考版式，新增吃子与同级互换前后对比图、终局判定表、游戏背景介绍与更多常见问题。',
+  'All sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
+    '全部十六枚动物在 4×4 棋盘上背面朝上开局。第一手翻子决定先手的颜色。',
+  'On your turn, flip one face-down tile or move one of your revealed animals one square along a row or column.':
+    '轮到你时，翻开一枚暗子，或将自己一枚明子沿横线或竖线移动一格。',
+  'Higher ranks capture lower ones, equal ranks remove each other, and a rat captures an elephant while an elephant cannot capture a rat.':
+    '大吃小，同级同归于尽；鼠可以吃象，但象不能吃鼠。',
+  'Flip Jungle is the 4×4 hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals start face-down on a bare grid with no rivers, dens or traps: reveal tiles, move your animals, and eliminate the other color.':
+    '翻翻兽棋是[斗兽棋](/rules/jungle)的 4×4 暗子变体。十六枚动物全部盖在光板棋盘上，没有河、兽穴或陷阱：翻开棋子、移动动物、消灭对方全部棋子。',
+  'After the first flip. The first player takes the color turned up.':
+    '第一次翻子之后。先手执翻出的颜色。',
+  '**The board is 4 squares by 4**, with no rivers, dens or traps.':
+    '**棋盘为 4×4 共十六格**，没有河流、兽穴或陷阱。',
+  '**All sixteen animals start shuffled face-down**, one of each animal in Red and Blue, filling every square.':
+    '**全部十六枚动物洗匀后背面朝上**，红蓝双方各执八种动物，摆满全部棋格。',
+  'Dots mark the squares the selected wolf can step to.': '圆点标出选中的狼可以走到的格子。',
+  '**On your turn, flip one face-down tile or move one of your revealed animals.** You cannot pass.':
+    '**轮到你时，翻开一枚暗子，或移动自己的一枚明子。**不能跳过回合。',
+  '**A flip reveals the animal and its color to both players** and ends your turn, even if it belongs to your opponent.':
+    '**翻子会向双方亮出动物种类与颜色**并结束你的回合，即便翻出的是对手的棋子也一样。',
+  '**Every revealed animal steps one square up, down, left or right.** No animal moves diagonally or jumps.':
+    '**每枚明子每次向上、下、左、右走一格。**不能斜走，也不能跳跃。',
+  '**Face-down tiles block the way.** No animal can move onto a face-down tile or capture it.':
+    '**暗子会挡路。**任何动物都不能走上暗子，也不能吃掉暗子。',
+  'Captures and equal-rank trades': '吃子与同级互换',
+  '**Both colors use the same eight-animal rank ladder:** elephant, lion, tiger, leopard, wolf, dog, cat, rat. A stronger animal captures a weaker enemy on an adjacent square, and a weaker animal cannot capture a stronger one.':
+    '**双方使用相同的八兽等级顺序：**象、狮、虎、豹、狼、狗、猫、鼠。等级高的动物可以吃掉相邻的低级敌子，等级低的不能吃等级高的。',
+  'Higher captures lower': '大吃小',
+  'Before: the lion attacks the wolf.': '走子前：狮攻击相邻的狼。',
+  'After: the lion takes the square.': '走子后：狮占领该格。',
+  '**When a stronger animal captures a weaker enemy, it takes that square** and the captured animal leaves the board.':
+    '**较强的一方吃掉较弱的敌子后，会占领对方所在的格子**，被吃的动物离盘。',
+  'Equal ranks trade off': '同级同归于尽',
+  'Before: both wolves are equal rank.': '走子前：双方都是狼，等级相同。',
+  'After: both wolves leave the board.': '走子后：两只狼一起离盘。',
+  '**When an animal attacks an enemy of the same rank, both pieces are removed** and neither side keeps the square. Unlike standard Jungle Chess, equal ranks never leave a survivor.':
+    '**一方攻击同级敌子时，双方棋子一起离盘**，两格都变空。与普通斗兽棋不同，同级相遇不会留下吃子方。',
+  'The rat and the elephant': '鼠与象',
+  'The elephant cannot take the rat.': '象不能吃鼠。',
+  '**The rat captures the elephant, and the elephant can never capture a rat.** That is the only exception to the rank ladder.':
+    '**鼠可以吃象，而象永远不能吃鼠。**这是等级顺序唯一的例外。',
+  'Your opponent has no animals left, or starts a turn with no legal flip or move':
+    '对方已无动物，或轮到对方时既无暗子可翻也无合法走法',
+  'The last animal of each color trades off in an equal-rank capture':
+    '双方仅剩的最后一枚动物在同级互换中一同离盘',
+  '40 plies (20 moves each) pass with no flip, capture or trade':
+    '连续 40 半回合（双方各走 20 步）无翻子、无吃子、无同级互换',
+  'The same position repeats a third time': '同一局面第三次重复出现',
+  'Only one revealed animal per side remains and neither side can force a win':
+    '双方各剩一枚明子，且谁都无法强行取胜',
+  'Immediate draw.': '立即判和。',
+  'Dead positions': '死和局面',
+  'When only one revealed animal per side is left, equal ranks can only trade off and certain unequal-rank chases on the 4×4 board can never corner the weaker animal. Mistboard draws these provably unwinnable positions immediately instead of making players shuffle to a repetition.':
+    '双方各只剩一枚明子时，同级相遇只会同归于尽，而在 4×4 棋盘上部分不等级追逐也永远困不住较弱的一方。Mistboard 会直接将这些可证明无法分出胜负的局面判和，不必来回空走凑三次重复。',
+  '**Flip Jungle is the hidden-piece folk cousin of [Jungle Chess](/rules/jungle)**, played across China on hand-drawn 4×4 grids and pocket tile sets under names like Flip Dou Shou Qi and Flip Animal Chess.':
+    '**翻翻兽棋是[斗兽棋](/rules/jungle)的民间暗子玩法**，在中国各地常画在 4×4 格子上或用便携棋牌游玩，也常被称为暗兽棋或翻翻动物棋。',
+  '**It blends Jungle Chess and [banqi](/rules/banqi):** all sixteen animals start face-down as in banqi, while captures keep Jungle’s eight-animal ladder and rat-beats-elephant wrap, plus mutual destruction on equal ranks.':
+    '**它融合了斗兽棋与[暗棋](/rules/banqi)的特点：**十六枚动物像暗棋一样背面朝上开局，吃子则沿用斗兽棋的八兽等级与鼠吃象循环，并加入同级同归于尽的规则。',
+  '**Skill still matters, up to a ceiling.** In Mistboard’s [skill-ceiling tests](/blog/flip-jungle-skill-ceiling), any search beats random moves about 99% of the time, while 512 times more search adds about 242 Elo and still loses 23% of games to the flips.':
+    '**实力依然关键，但存在上限。**在 Mistboard 的[棋力上限测试](/blog/flip-jungle-skill-ceiling)中，只要有基本搜索，对随机走法的胜率就高达约 99%；但把搜索量提高 512 倍也只多出约 242 Elo，仍有 23% 的对局会因翻子运气落败。',
+  'What happens when two animals of the same rank meet?': '两枚同级动物相遇会怎样？',
+  'Both animals leave the board and neither side keeps the square. If those were the last two animals on the board, the game is a draw.':
+    '两枚动物一起离盘，双方都不占领该格。如果这就是盘上最后两枚动物，对局判和。',
+  'Can the elephant capture the rat in Flip Jungle?': '翻翻兽棋里象能吃鼠吗？',
+  'No. Just like in standard Jungle Chess, the rat captures the elephant and the elephant can never capture a rat.':
+    '不能。和普通斗兽棋一样，鼠可以吃象，而象永远不能吃鼠。',
+  'Are there rivers, traps or dens in Flip Jungle?': '翻翻兽棋有河、陷阱或兽穴吗？',
+  'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
+    '没有。翻翻兽棋在没有任何地形的 4×4 棋盘上进行，每种动物每次都向上、下、左、右移动一格。',
+  'How much of Flip Jungle is luck versus skill?': '翻翻兽棋里运气和实力各占多少？',
+  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games. See [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling) for the full measurements.':
+    '实力接近的对局里翻子运气影响很大，但面对新手时实力仍占绝对优势：基本搜索对随机走法的胜率约 99%，而 512 倍搜索量可提升约 242 Elo，但仍有 23% 会输掉。完整数据见[翻翻兽棋的棋力上限](/blog/flip-jungle-skill-ceiling)。',
+  'How is Flip Jungle different from banqi?': '翻翻兽棋和暗棋有什么区别？',
+  'Flip Jungle uses 16 animals on a 4 by 4 board instead of 32 xiangqi pieces on 4 by 8, has no jumping cannon, and removes both pieces whenever equal ranks capture each other.':
+    '翻翻兽棋在 4×4 棋盘上用 16 枚动物棋子，而不是暗棋在 4×8 棋盘上的 32 枚象棋棋子；没有隔子打的炮，而且同级互吃时双方同归于尽。',
 };
 
 const ZH_HANT: Record<string, string> = {
@@ -7828,12 +7870,6 @@ const ZH_HANT: Record<string, string> = {
     '將死對方即獲勝，無合法著法的一方判負。士、象和寶打入時仍受各自活動範圍限制。',
   'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.':
     '進入對方獸穴、吃光對方所有動物，或使對方無合法著法，即獲勝。',
-  'Sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
-    '十六枚動物棋子在四乘四棋盤上全部蓋放。第一枚翻開的棋子決定先手的顏色。',
-  'Each turn, flip a tile or move a revealed animal one square along a row or column.':
-    '每回合翻開一枚蓋子，或把一枚已翻開的己方動物橫向或縱向走一格。',
-  'Higher ranks capture lower ones; equal ranks remove each other. A rat can capture an elephant, but an elephant cannot capture a rat.':
-    '高級吃低級，同級相吃時雙方同時移除。鼠能吃象，但象不能吃鼠。',
   'Win by eliminating the other color or leaving your opponent with no legal flip or move.':
     '吃光對方顏色的動物，或使對方既無法翻子也無法走子，即獲勝。',
   'Draw and discard to build four sets and a pair. A complete hand must score at least three faan to win at this table.':
@@ -11701,29 +11737,10 @@ const ZH_HANT: Record<string, string> = {
     '[開啟原始對局](/dark-xiangqi/game/dxq_ef889df8-a1eb-4d0a-bd0a-ffd7e8bc30f4)。',
   // -- Jieqi (rules) --
   'Captured dark pieces': '被吃掉的暗子',
-  Turns: '回合',
   'Repetition and chases': '重複局面與捉子',
   'Play MistyBanqi': '對戰 MistyBanqi',
   'Challenge a friend': '挑戰好友',
-  'Strongest at the left, weakest at the right.': '最強在左，最弱在右。',
   Traps: '陷阱',
-  'One of each animal in two colors is shuffled and placed face-down on the sixteen squares. Nobody knows what is under a tile until it is flipped. The first tile the first player flips sets that player’s color; the other player takes the other color.':
-    '兩種顏色各一套八種動物，洗勻後背面朝上放在十六個格子裡。在翻開之前，誰也不知道棋子下面是什麼。先行者翻開的第一枚棋子決定其顏色，另一位玩家執另一色。',
-  'On your turn, do one thing: flip one face-down tile, or move one of your revealed animals one square up, down, left, or right. Face-down tiles block movement and cannot be captured. You cannot pass.':
-    '輪到你時只能做一件事：翻開一枚背面朝上的棋子，或把己方一枚已翻開的動物上下左右走一格。暗子會阻擋移動，也不能被吃。不能跳過回合。',
-  'A flip reveals both the animal and its color to both players.':
-    '翻開後，雙方都能看到該動物及其顏色。',
-  'Captures and trades': '吃子與兌子',
-  'Both colors use the same ladder. Strongest to weakest: elephant, lion, tiger, leopard, wolf, dog, cat, rat. A higher-ranked animal captures a lower-ranked enemy by moving onto its square. A weaker animal cannot capture a stronger one.':
-    '兩種顏色使用同一等級順序。從強到弱是：象、獅、虎、豹、狼、狗、貓、鼠。高等級動物可以走到相鄰低等級敵子所在格將其吃掉，低等級動物不能吃高等級動物。',
-  'The rat and elephant reverse the usual order: a rat can capture an elephant, while an elephant cannot capture a rat.':
-    '鼠和象顛倒通常的等級關係：鼠可以吃象，象不能吃鼠。',
-  'You win when your opponent has no animals left, or starts a turn with no legal flip or move. If the last animal of each color is removed in an equal-rank trade, the game is drawn.':
-    '當對手沒有動物剩下，或回合開始時既不能翻棋也不能走棋，你獲勝。若雙方最後一隻動物在同級兌子中一同離場，則判和。',
-  'Games draw on threefold repetition, or when 40 half-moves (20 by each player) pass with no flip, capture, or trade.':
-    '若同一局面出現三次，或連續 40 個半回合（每方 20 步）沒有翻棋、吃子或同歸於盡，則判和。',
-  'Mistboard also ends a fully revealed, one-animal-each position when neither side can force a win. Equal ranks are always dead because any meeting removes both; some unequal-rank chases are also unwinnable. These positions are drawn immediately.':
-    '當棋子全部翻開、雙方各剩一隻動物且誰也無法強制獲勝時，Mistboard 也會結束對局。同級棋子必為死局，因為相遇會雙雙離場；某些不同等級的追逐也無法取勝。這些局面立即判和。',
   'Can the bot see the face-down tiles?': '電腦能看到背面朝上的棋子嗎？',
   'No. The engine gets the same board you do. Every face-down tile is sent to it as unknown, along with the count of what is still hidden, and it learns what a tile is at the moment it flips, the same moment you do.':
     '不能。引擎拿到的棋盤和你一樣：每個背面朝上的棋子都以未知的形式發給它，並附帶尚未翻開的棋子數量；它和你在同一時刻，也就是翻開的那一刻，才知道那是什麼棋子。',
@@ -11805,14 +11822,10 @@ const ZH_HANT: Record<string, string> = {
     '鬥獸棋的 4×4 翻面版本，又稱翻翻獸棋。所有動物開局均背面朝上。每回合翻開一枚或走動一枚，等級相同的雙方同歸於盡、一起離場。',
   'Jieqi Rules (Reveal Xiangqi)': '揭棋規則：玩法詳解與免費線上對弈',
   'Ranks and captures': '等級與吃子',
-  'The elephant cannot take the rat back.': '象無法反過來吃掉鼠。',
-  'A revealed animal steps one square.': '已翻開的動物走一格。',
   'How the animals move': '動物如何移動',
   Rat: '鼠',
   Lion: '獅',
   Tiger: '虎',
-  'Flip Jungle is a compact hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals begin face-down on a 4×4 board. There are no rivers, dens, or traps: reveal tiles, move your animals, and eliminate the other color.':
-    '翻翻獸棋是[鬥獸棋](/rules/jungle)的緊湊型隱藏棋子變體。十六枚動物棋子全部背面朝上放在 4×4 棋盤上。這裡沒有河流、獸穴或陷阱：翻開棋子、移動動物，並消滅另一種顏色。',
   'CAPTURED PIECE KNOWLEDGE': '被吃暗子資訊',
   General: '將',
   Advisor: '士',
@@ -13719,10 +13732,6 @@ const ZH_HANT: Record<string, string> = {
     '暗棋規則一次看懂：大小順序是將、士、象、車、馬、炮、兵，只能吃同級或更小的子；兵能吃將，將卻不能吃兵；炮隔一子可吃任何翻開的敵子。標準暗棋不能連吃，台灣常見的連吃玩法另有說明。免註冊，直接和電腦對弈。',
   "MistyBanqi is the bot you play in [Banqi](/rules/banqi) on Mistboard. It's a classical engine: it searches ahead and scores positions with a hand-written evaluation, no neural network, and it's open source. It will outplay most people. It also has a few honest blind spots, and the one worth knowing is that it can draw a game it has completely won.":
     'MistyBanqi 是你在 Mistboard 上對弈[暗棋](/rules/banqi)時面對的電腦。它是一個經典引擎：向前搜尋，用手寫評估為局面打分，沒有神經網路，而且開源。它能贏過大多數人，但也有幾個需要坦白說明的盲點，其中最值得了解的是：它會把已經完全贏定的棋下成和棋。',
-  'A lion captures a lower-ranked wolf.': '獅吃掉等級較低的狼。',
-  'Equal ranks work differently. When an animal captures an enemy of its own rank, both pieces leave the board, and neither side keeps the square.':
-    '同等級的處理方式不同。當動物吃與自己同等級的敵子時，兩枚棋子都離開棋盤，雙方都不佔據該格。',
-  'Equal animals remove each other.': '同等級動物會一起離場。',
   'Play on Mistboard': '在 Mistboard 上對弈',
   'Play vs computer': '對戰電腦',
   'Every xiangqi champion since 1956': '1956年以來的每一位全國象棋冠軍',
@@ -14153,8 +14162,6 @@ const ZH_HANT: Record<string, string> = {
   'MistyJungleFlip against itself at three times the strength the site’s bot plays at. The first flip turns up red, so the first player is Red. The cats meet and trade off on move 10, a red rat takes Blue’s elephant on move 24, and on move 28 the two lions trade off too, which leaves Blue with no move. Red wins.':
     'MistyJungleFlip 以本站電腦三倍的強度自我對弈。第一次翻出的是紅子，所以先手執紅。第 10 回合雙方的貓相遇並同歸於盡，第 24 回合紅方的老鼠吃掉了藍方的大象，第 28 回合雙方的獅子也同歸於盡，藍方隨即無子可走。紅方獲勝。',
   'Flip Jungle: an engine game, Red wins on move 28': '翻翻獸棋：一盤引擎對局，紅方第 28 回合獲勝',
-  'The [companion study](/study/uKxJ60mN) has all twenty games from the run, each opening into its own deal, with a note on how it went.':
-    '[配套研究](/study/uKxJ60mN)收錄了這一批全部二十盤對局，每盤都從各自的初始佈局開始，並附有對局經過的說明。',
   // -- fortress-and-atomic-xiangqi-on-hold, machine-drafted 2026-10-14, not native-reviewed. Terms follow the
   // Fortress and Atomic rules pages (寶, 持子, 打入, 長將) and the site's variant names. --
   'Back to the drawing board: Fortress and Atomic Xiangqi': '推倒重來：堡壘象棋與原子象棋',
@@ -15171,6 +15178,83 @@ const ZH_HANT: Record<string, string> = {
     '與看不見暗子的 Misty 機器人對弈，或傳連結邀請朋友下棋。免註冊帳號。',
   'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
     '將規則頁改寫為圖解參考版式，新增成對棋子走法圖、炮吃子前後對照圖、終局判定表與常見問題。',
+  // Flip Jungle rules rewrite (2026-11-30)
+  'Rewrote the rules in a visual reference layout with before-and-after capture and equal-rank trade diagrams, an endings table, background on the game and expanded common questions.':
+    '將規則頁改寫為圖解參考版式，新增吃子與同級互換前後對照圖、終局判定表、遊戲背景介紹與更多常見問題。',
+  'All sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
+    '全部十六枚動物在 4×4 棋盤上背面朝上開局。第一手翻子決定先手的顏色。',
+  'On your turn, flip one face-down tile or move one of your revealed animals one square along a row or column.':
+    '輪到你時，翻開一枚暗子，或將自己一枚明子沿橫線或直線移動一格。',
+  'Higher ranks capture lower ones, equal ranks remove each other, and a rat captures an elephant while an elephant cannot capture a rat.':
+    '大吃小，同級同歸於盡；鼠可以吃象，但象不能吃鼠。',
+  'Flip Jungle is the 4×4 hidden-piece relative of [Jungle Chess](/rules/jungle). All sixteen animals start face-down on a bare grid with no rivers, dens or traps: reveal tiles, move your animals, and eliminate the other color.':
+    '翻翻獸棋是[鬥獸棋](/rules/jungle)的 4×4 暗子變體。十六枚動物全部蓋在純格棋盤上，沒有河、獸穴或陷阱：翻開棋子、移動動物、消滅對方全部棋子。',
+  'After the first flip. The first player takes the color turned up.':
+    '第一次翻子之後。先手執翻出的顏色。',
+  '**The board is 4 squares by 4**, with no rivers, dens or traps.':
+    '**棋盤為 4×4 共十六格**，沒有河流、獸穴或陷阱。',
+  '**All sixteen animals start shuffled face-down**, one of each animal in Red and Blue, filling every square.':
+    '**全部十六枚動物洗勻後背面朝上**，紅藍雙方各執八種動物，擺滿全部棋格。',
+  'Dots mark the squares the selected wolf can step to.': '圓點標出選中的狼可以走到的格子。',
+  '**On your turn, flip one face-down tile or move one of your revealed animals.** You cannot pass.':
+    '**輪到你時，翻開一枚暗子，或移動自己的一枚明子。**不能跳過回合。',
+  '**A flip reveals the animal and its color to both players** and ends your turn, even if it belongs to your opponent.':
+    '**翻子會向雙方亮出動物種類與顏色**並結束你的回合，即使翻出的是對手的棋子也一樣。',
+  '**Every revealed animal steps one square up, down, left or right.** No animal moves diagonally or jumps.':
+    '**每枚明子每次向上、下、左、右走一格。**不能斜走，也不能跳躍。',
+  '**Face-down tiles block the way.** No animal can move onto a face-down tile or capture it.':
+    '**暗子會擋路。**任何動物都不能走上暗子，也不能吃掉暗子。',
+  'Captures and equal-rank trades': '吃子與同級互換',
+  '**Both colors use the same eight-animal rank ladder:** elephant, lion, tiger, leopard, wolf, dog, cat, rat. A stronger animal captures a weaker enemy on an adjacent square, and a weaker animal cannot capture a stronger one.':
+    '**雙方使用相同的八獸等級順序：**象、獅、虎、豹、狼、狗、貓、鼠。等級高的動物可以吃掉相鄰的低級敵子，等級低的不能吃等級高的。',
+  'Higher captures lower': '大吃小',
+  'Before: the lion attacks the wolf.': '走子前：獅攻擊相鄰的狼。',
+  'After: the lion takes the square.': '走子後：獅佔領該格。',
+  '**When a stronger animal captures a weaker enemy, it takes that square** and the captured animal leaves the board.':
+    '**較強的一方吃掉較弱的敵子後，會佔領對方所在的格子**，被吃的動物離盤。',
+  'Equal ranks trade off': '同級同歸於盡',
+  'Before: both wolves are equal rank.': '走子前：雙方都是狼，等級相同。',
+  'After: both wolves leave the board.': '走子後：兩隻狼一起離盤。',
+  '**When an animal attacks an enemy of the same rank, both pieces are removed** and neither side keeps the square. Unlike standard Jungle Chess, equal ranks never leave a survivor.':
+    '**一方攻擊同級敵子時，雙方棋子一起離盤**，兩格都變空。與普通鬥獸棋不同，同級相遇不會留下吃子方。',
+  'The rat and the elephant': '鼠與象',
+  'The elephant cannot take the rat.': '象不能吃鼠。',
+  '**The rat captures the elephant, and the elephant can never capture a rat.** That is the only exception to the rank ladder.':
+    '**鼠可以吃象，而象永遠不能吃鼠。**這是等級順序唯一的例外。',
+  'Your opponent has no animals left, or starts a turn with no legal flip or move':
+    '對方已無動物，或輪到對方時既無暗子可翻也無合法走法',
+  'The last animal of each color trades off in an equal-rank capture':
+    '雙方僅剩的最後一枚動物在同級互換中一同離盤',
+  '40 plies (20 moves each) pass with no flip, capture or trade':
+    '連續 40 半回合（雙方各走 20 步）無翻子、無吃子、無同級互換',
+  'The same position repeats a third time': '同一局面第三次重複出現',
+  'Only one revealed animal per side remains and neither side can force a win':
+    '雙方各剩一枚明子，且誰都無法強行取勝',
+  'Immediate draw.': '立即判和。',
+  'Dead positions': '死和局面',
+  'When only one revealed animal per side is left, equal ranks can only trade off and certain unequal-rank chases on the 4×4 board can never corner the weaker animal. Mistboard draws these provably unwinnable positions immediately instead of making players shuffle to a repetition.':
+    '雙方各只剩一枚明子時，同級相遇只會同歸於盡，而在 4×4 棋盤上部分不等級追逐也永遠困不住較弱的一方。Mistboard 會直接將這些可證明無法分出勝負的局面判和，不必來回空走湊三次重複。',
+  '**Flip Jungle is the hidden-piece folk cousin of [Jungle Chess](/rules/jungle)**, played across China on hand-drawn 4×4 grids and pocket tile sets under names like Flip Dou Shou Qi and Flip Animal Chess.':
+    '**翻翻獸棋是[鬥獸棋](/rules/jungle)的民間暗子玩法**，常見於手繪 4×4 格子與袖珍棋具，也常被稱為暗獸棋或翻翻動物棋。',
+  '**It blends Jungle Chess and [banqi](/rules/banqi):** all sixteen animals start face-down as in banqi, while captures keep Jungle’s eight-animal ladder and rat-beats-elephant wrap, plus mutual destruction on equal ranks.':
+    '**它融合了鬥獸棋與[暗棋](/rules/banqi)的特點：**十六枚動物像暗棋一樣背面朝上開局，吃子則沿用鬥獸棋的八獸等級與鼠吃象循環，並加入同級同歸於盡的規則。',
+  '**Skill still matters, up to a ceiling.** In Mistboard’s [skill-ceiling tests](/blog/flip-jungle-skill-ceiling), any search beats random moves about 99% of the time, while 512 times more search adds about 242 Elo and still loses 23% of games to the flips.':
+    '**實力依然關鍵，但存在上限。**在 Mistboard 的[棋力上限測試](/blog/flip-jungle-skill-ceiling)中，只要有基本搜尋，對隨機走法的勝率就高達約 99%；但把搜尋量提高 512 倍也只多出約 242 Elo，仍有 23% 的對局會因翻子運氣落敗。',
+  'What happens when two animals of the same rank meet?': '兩枚同級動物相遇會怎樣？',
+  'Both animals leave the board and neither side keeps the square. If those were the last two animals on the board, the game is a draw.':
+    '兩枚動物一起離盤，雙方都不佔領該格。如果這就是盤上最後兩枚動物，對局判和。',
+  'Can the elephant capture the rat in Flip Jungle?': '翻翻獸棋裡象能吃鼠嗎？',
+  'No. Just like in standard Jungle Chess, the rat captures the elephant and the elephant can never capture a rat.':
+    '不能。和普通鬥獸棋一樣，鼠可以吃象，而象永遠不能吃鼠。',
+  'Are there rivers, traps or dens in Flip Jungle?': '翻翻獸棋有河、陷阱或獸穴嗎？',
+  'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
+    '沒有。翻翻獸棋在沒有任何地形的 4×4 棋盤上進行，每種動物每次都向上、下、左、右移動一格。',
+  'How much of Flip Jungle is luck versus skill?': '翻翻獸棋裡運氣和實力各佔多少？',
+  'Flips decide a noticeable share of close games, but skill dominates beginners: a basic search beats random play about 99% of the time, while 512 times more search gains around 242 Elo and still loses 23% of games. See [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling) for the full measurements.':
+    '實力接近的對局裡翻子運氣影響很大，但面對新手時實力仍佔絕對優勢：基本搜尋對隨機走法的勝率約 99%，而 512 倍搜尋量可提升約 242 Elo，但仍有 23% 會輸掉。完整數據見[翻翻獸棋的棋力上限](/blog/flip-jungle-skill-ceiling)。',
+  'How is Flip Jungle different from banqi?': '翻翻獸棋和暗棋有什麼差別？',
+  'Flip Jungle uses 16 animals on a 4 by 4 board instead of 32 xiangqi pieces on 4 by 8, has no jumping cannon, and removes both pieces whenever equal ranks capture each other.':
+    '翻翻獸棋在 4×4 棋盤上用 16 枚動物棋子，而不是暗棋在 4×8 棋盤上的 32 枚象棋棋子；沒有隔子打的炮，而且同級互吃時雙方同歸於盡。',
 };
 
 const ARTICLE_DICTS: Record<ArticleLang, Record<string, string>> = {
