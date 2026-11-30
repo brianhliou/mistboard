@@ -59,6 +59,7 @@ import {
   type DuckXiangqiBoardPhase,
   duckXiangqiBoardSvg,
   duckXiangqiClickResult,
+  duckXiangqiGhostSvg,
   installDuckXiangqiDrag,
 } from '../duck-xiangqi-board.js';
 import { duckXiangqiTurnLabel } from '../duck-xiangqi-turn-label.js';
@@ -133,6 +134,21 @@ type DuckBoardHandle = TreeBoardHandle<
  * and every rule it applies comes from the kernel or from
  * `duckXiangqiClickResult`.
  */
+/** A half-weight duck on each point the stored best turn sends the duck to (the
+ *  `engine-marker--best` rings); empty when no best turn moves the duck. */
+export function bestDuckGhostSvg(
+  markers: readonly XiangqiBoardMarker[],
+  perspective: DuckXiangqiColor,
+  layout: XiangqiBoardLayout,
+): string {
+  return markers
+    .filter((marker) => marker.kind === 'circle' && marker.className === 'engine-marker--best')
+    .map((marker) =>
+      duckXiangqiGhostSvg(marker.square as DuckXiangqiSquare, perspective, layout, undefined),
+    )
+    .join('');
+}
+
 export function createDuckXiangqiInteractiveBoard(
   opts: TreeBoardFactoryOptions<DuckXiangqiTurn, DuckXiangqiPlayerView, DuckXiangqiColor>,
 ): DuckBoardHandle {
@@ -174,6 +190,14 @@ export function createDuckXiangqiInteractiveBoard(
       markers,
       lifted,
     });
+    paintBestDuckGhost();
+  }
+
+  // The stored best turn's duck point gets the duck itself at half weight inside
+  // its ring, so the hint reads as "the duck goes here" rather than a bare circle.
+  function paintBestDuckGhost(): void {
+    const layer = opts.board.querySelector('.dkx-duck-ghost');
+    if (layer) layer.innerHTML = bestDuckGhostSvg(markers, perspective, duckBoardLayout());
   }
 
   function render(next: DuckXiangqiPlayerView | null, nextPerspective: DuckXiangqiColor): void {
@@ -216,6 +240,7 @@ export function createDuckXiangqiInteractiveBoard(
         .map((marker) => xiangqiMarkerSvg(marker, perspective, duckBoardLayout()))
         .join('');
     }
+    paintBestDuckGhost();
   }
 
   function handleClick(square: DuckXiangqiSquare): void {
