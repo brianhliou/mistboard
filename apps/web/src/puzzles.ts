@@ -12,6 +12,8 @@
  */
 
 import { PUZZLE_NEW_PLAYER_RATING, resolvePuzzleShortCode, XIANGQI_SPEC_ID } from '@mistboard/game';
+import { readAccountPreferences } from './account-preferences.js';
+import { openConfirmDialog } from './confirm-dialog.js';
 import './puzzles.css';
 import {
   type PuzzleAttemptMode,
@@ -818,8 +820,14 @@ function renderPuzzleDetail(
         navigation,
         renderSession,
         {
-          onHint: () => void requestHint(session, renderSession),
-          onReveal: () => void revealSolution(session, renderSession),
+          onHint: () =>
+            confirmPuzzleHelp(session, 'hint', () => void requestHint(session, renderSession)),
+          onReveal: () =>
+            confirmPuzzleHelp(
+              session,
+              'solution',
+              () => void revealSolution(session, renderSession),
+            ),
           onVote: (vote) => {
             void sendPuzzleQualityEvent(
               session.puzzle.id,
@@ -1452,6 +1460,27 @@ async function submitMove(
     });
   }
   opts.onAttempt?.(attempt);
+}
+
+// A hint or the solution books a failed rated attempt, so ask first: only while
+// it would still cost something (rated, not yet missed) and the player has not
+// turned the check off in their settings.
+function confirmPuzzleHelp(
+  session: PuzzleSession,
+  kind: 'hint' | 'solution',
+  proceed: () => void,
+): void {
+  if (!getPuzzleRatedPref() || session.failed || !readAccountPreferences().confirmPuzzleHelp) {
+    proceed();
+    return;
+  }
+  openConfirmDialog({
+    title: t(kind === 'hint' ? 'puzzle.confirmHintTitle' : 'puzzle.confirmSolutionTitle'),
+    body: t('puzzle.confirmHelpBody'),
+    confirmLabel: t(kind === 'hint' ? 'puzzle.getHint' : 'puzzle.viewSolution'),
+    cancelLabel: t('puzzle.keepSolving'),
+    onConfirm: proceed,
+  });
 }
 
 // Highlight the correct piece to move for the current ply (lichess "get a hint").

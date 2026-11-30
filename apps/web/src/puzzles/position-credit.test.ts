@@ -38,7 +38,7 @@ it('the unsolved prompt states the mate bound without relying on the title', () 
 
 it('position-only source credit has players and archive link, with no hosted-game link', () => {
   const host = document.createElement('div');
-  host.append(...sourceGameLines(puzzle));
+  host.append(...sourceGameLines(puzzle, true));
   expect(host.firstElementChild?.textContent).toBe('From game');
   expect(host.children[1]?.className).toBe('puzzle-source-event');
   expect(host.children[1]?.textContent).toBe(credit.event);
@@ -51,26 +51,39 @@ it('position-only source credit has players and archive link, with no hosted-gam
   expect(host.innerHTML).not.toContain('/historical-xiangqi/');
 });
 
-it('a credit whose event is a broadcast here links the game board and keeps the archive credit (#1251)', () => {
+it('a credit whose event is a broadcast here has one Review game link and no archive credit (#1251)', () => {
   const boardId = 'world-championship-2019-world-championship-2019-r01-r01t02';
   const host = document.createElement('div');
-  host.append(...sourceGameLines({ ...puzzle, credit: { ...credit, boardId } }));
-  const links = [...host.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-  const board = `/broadcast/xiangqi/board/${boardId}`;
-  expect(links).toEqual([board, board, credit.url]);
+  host.append(...sourceGameLines({ ...puzzle, credit: { ...credit, boardId } }, true));
+  const links = [...host.querySelectorAll('a')];
+  expect(links.map((a) => a.getAttribute('href'))).toEqual([`/broadcast/xiangqi/board/${boardId}`]);
+  expect(links[0]?.textContent).toBe('Review game');
+  expect(links[0]?.closest('.puzzle-source-review')).not.toBeNull();
   expect(host.firstElementChild?.textContent).toBe('From game');
-  expect(host.querySelector('.puzzle-source-event a')?.textContent).toBe(credit.event);
-  expect(host.querySelector('.puzzle-source-credit a')?.getAttribute('href')).toBe(credit.url);
+  expect(host.querySelector('.puzzle-source-event')?.textContent).toBe(credit.event);
+  expect(host.querySelector('.puzzle-source-credit')).toBeNull();
   expect(host.innerHTML).not.toContain('/historical-xiangqi/');
+});
+
+it('a credit with no game page here makes the whole archive credit line one off-site link', () => {
+  const host = document.createElement('div');
+  host.append(...sourceGameLines(puzzle, true));
+  const link = host.querySelector<HTMLAnchorElement>('.puzzle-source-credit a');
+  expect(link?.textContent).toBe(`Game courtesy of ${credit.name}`);
+  expect(link?.target).toBe('_blank');
+  expect(host.querySelector('.puzzle-source-review')).toBeNull();
 });
 
 it('a credit player shows without its archive team, which stays in the tooltip (#1251)', () => {
   const host = document.createElement('div');
   host.append(
-    ...sourceGameLines({
-      ...puzzle,
-      credit: { ...credit, red: '印尼 简蕊蕊', black: '湖南 孙浩宇 (大师)' },
-    }),
+    ...sourceGameLines(
+      {
+        ...puzzle,
+        credit: { ...credit, red: '印尼 简蕊蕊', black: '湖南 孙浩宇 (大师)' },
+      },
+      true,
+    ),
   );
   const names = [...host.querySelectorAll<HTMLElement>('.puzzle-source-player-name')];
   expect(names.map((n) => n.textContent)).toEqual(['简蕊蕊', '孙浩宇']);
@@ -83,7 +96,7 @@ it('detail credit reaches the selected queue summary and never another puzzle', 
   expect(withSelectedSource({ ...summary, id: 'other' }, puzzle)?.credit).toBeUndefined();
 });
 
-it('the phone summary states the unsolved mate objective and includes source credit', () => {
+it('the phone summary states the unsolved mate objective and source credit, linked once solved', () => {
   const props = {
     queue: [puzzle],
     selectedId: puzzle.id,
@@ -102,6 +115,49 @@ it('the phone summary states the unsolved mate objective and includes source cre
   const summary = puzzlePhoneMenuHead(props);
   expect(summary?.textContent).toContain('Mate in 3');
   expect(summary?.textContent).toContain('DPXQ');
-  expect(summary?.querySelector('a')?.getAttribute('href')).toBe(credit.url);
+  expect(summary?.querySelector('a')).toBeNull();
   expect(summary?.querySelector('.puzzle-pm-head__source--position-only')).not.toBeNull();
+  // Solved, the credit links out.
+  const solved = puzzlePhoneMenuHead({ ...props, solvedIds: new Set([puzzle.id]) });
+  expect(solved?.querySelector('a')?.getAttribute('href')).toBe(credit.url);
+});
+
+it('before the puzzle is over no credit line links out, and Review game says when it opens', () => {
+  const boardId = 'world-championship-2019-world-championship-2019-r01-r01t02';
+  const showcase = document.createElement('div');
+  showcase.append(...sourceGameLines({ ...puzzle, credit: { ...credit, boardId } }, false));
+  expect(showcase.querySelectorAll('a')).toHaveLength(0);
+  expect(showcase.querySelector('.puzzle-source-action--locked')?.textContent).toBe(
+    'Review game after solving',
+  );
+  const reserve = document.createElement('div');
+  reserve.append(...sourceGameLines(puzzle, false));
+  expect(reserve.querySelectorAll('a')).toHaveLength(0);
+  expect(reserve.querySelector('.puzzle-source-credit')?.textContent).toBe(
+    `Game courtesy of ${credit.name}`,
+  );
+});
+
+it('a hosted source game is not linked before the puzzle is over', () => {
+  const host = document.createElement('div');
+  host.append(
+    ...sourceGameLines(
+      {
+        variant: puzzle.variant,
+        sourceGame: { gameId: 'g1', ply: 12, hosted: true, event: 'Final' },
+      },
+      false,
+    ),
+  );
+  expect(host.querySelectorAll('a')).toHaveLength(0);
+  host.replaceChildren(
+    ...sourceGameLines(
+      {
+        variant: puzzle.variant,
+        sourceGame: { gameId: 'g1', ply: 12, hosted: true, event: 'Final' },
+      },
+      true,
+    ),
+  );
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('/historical-xiangqi/game/g1?ply=12');
 });

@@ -37,6 +37,7 @@ export type AccountPreferenceKey =
   | 'premoves'
   | 'confirmGameActions'
   | 'confirmCorrespondenceMoves'
+  | 'confirmPuzzleHelp'
   | 'inboxBell'
   | 'inboxEmail'
   | 'correspondenceBell'
@@ -54,6 +55,8 @@ export type AccountPreferences = {
   premoves: boolean;
   confirmGameActions: boolean;
   confirmCorrespondenceMoves: boolean;
+  // Ask before a hint or the solution books a failed rated puzzle attempt.
+  confirmPuzzleHelp: boolean;
   inboxBell: boolean;
   inboxEmail: boolean;
   correspondenceBell: boolean;
@@ -83,6 +86,7 @@ export const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
   premoves: true,
   confirmGameActions: true,
   confirmCorrespondenceMoves: true,
+  confirmPuzzleHelp: true,
   inboxBell: true,
   inboxEmail: true,
   correspondenceBell: true,
@@ -429,6 +433,10 @@ function accountPreferencesFromJson(value: unknown): AccountPreferences {
     confirmCorrespondenceMoves: booleanOrDefault(
       parsed.confirmCorrespondenceMoves,
       DEFAULT_ACCOUNT_PREFERENCES.confirmCorrespondenceMoves,
+    ),
+    confirmPuzzleHelp: booleanOrDefault(
+      parsed.confirmPuzzleHelp,
+      DEFAULT_ACCOUNT_PREFERENCES.confirmPuzzleHelp,
     ),
     confirmGameActions: booleanOrDefault(
       parsed.confirmGameActions,

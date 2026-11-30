@@ -281,7 +281,7 @@ export function puzzleInfoCard(
         // Mined xiangqi puzzles carry attribution for the real game they came
         // from: show a lichess-style "From game" header instead of "From set",
         // linked to the game's page where the server serves it.
-        ...sourceGameLines(puzzle),
+        ...sourceGameLines(puzzle, opts.goalRevealed),
         puzzleInfoLine(
           opts.goalRevealed
             ? t('puzzle.goalToMove', {
@@ -368,25 +368,31 @@ function puzzleInfoLine(text: string, className?: string): HTMLSpanElement {
 // The "From X" header lines for the info card. Mined xiangqi puzzles that carry
 // source-game attribution get a lichess-style "From game" header with the event
 // and both players; everything else falls back to "From set <variant>".
+// `open` is whether the puzzle is over (solved, or its solution shown). Until
+// then no line links out: the game page and the archive both show the moves
+// that solve it, so every link is plain text and "Review game" says when it
+// opens.
 export function sourceGameLines(
   puzzle: Pick<PuzzleSummary, 'variant' | 'sourceGame' | 'credit'>,
+  open: boolean,
 ): HTMLElement[] {
   if (puzzle.variant === XIANGQI_SPEC_ID && puzzle.credit) {
     const c = puzzle.credit;
     const event = sourceText(c.event, c.eventEn) ?? c.event;
-    const header = creditBoardLine(c.boardId, t('puzzle.fromGame'), 'puzzle-source-header');
-    const eventLine = creditBoardLine(c.boardId, event ?? '', 'puzzle-source-event');
+    const header = puzzleInfoLine(t('puzzle.fromGame'), 'puzzle-source-header');
+    const eventLine = puzzleInfoLine(event ?? '', 'puzzle-source-event');
+    eventLine.title = event ?? '';
     return [
       header,
       ...(event ? [eventLine] : []),
       sourceGamePlayerLine('red', sourceText(c.red, c.redEn) ?? c.red, undefined),
       sourceGamePlayerLine('black', sourceText(c.black, c.blackEn) ?? c.black, undefined),
-      sourceCreditLine(c),
+      c.boardId ? reviewGameLine(c.boardId, open) : sourceCreditLine(c, open),
     ];
   }
   const source = puzzle.sourceGame;
   if (puzzle.variant === XIANGQI_SPEC_ID && source?.online) {
-    return [sourceGameHeaderLine(source, onlineGameHeader(source.gameId))];
+    return [sourceGameHeaderLine(source, onlineGameHeader(source.gameId), open)];
   }
   const hasAttribution =
     puzzle.variant === XIANGQI_SPEC_ID &&
@@ -399,8 +405,8 @@ export function sourceGameLines(
     return [puzzleInfoLine(t('puzzle.fromSet', { variant: variantLabel(puzzle.variant) }))];
   }
   const { label, event } = sourceGameHeader(source);
-  const lines: HTMLElement[] = [sourceGameHeaderLine(source, label)];
-  if (event) lines.push(sourceGameHeaderLine(source, event, 'puzzle-source-event'));
+  const lines: HTMLElement[] = [sourceGameHeaderLine(source, label, open)];
+  if (event) lines.push(sourceGameHeaderLine(source, event, open, 'puzzle-source-event'));
   if (source.redName !== undefined || source.blackName !== undefined) {
     lines.push(
       sourceGamePlayerLine('red', sourceText(source.redName, source.redNameEn), source.result),
@@ -411,7 +417,7 @@ export function sourceGameLines(
       ),
     );
   }
-  if (source.attribution) lines.push(sourceCreditLine(source.attribution));
+  if (source.attribution) lines.push(sourceCreditLine(source.attribution, open));
   return lines;
 }
 
@@ -435,11 +441,12 @@ export function withSelectedSource(
 function sourceGameHeaderLine(
   source: NonNullable<PuzzleSummary['sourceGame']>,
   header: string,
+  open: boolean,
   className = 'puzzle-source-header',
 ): HTMLElement {
   const line = puzzleInfoLine(header, className);
   line.title = header;
-  if (!source.hosted) return line;
+  if (!source.hosted || !open) return line;
   const link = document.createElement('a');
   link.className = 'puzzle-source-link';
   link.href = `/historical-xiangqi/game/${encodeURIComponent(source.gameId)}?ply=${source.ply}`;
@@ -449,37 +456,44 @@ function sourceGameHeaderLine(
   return line;
 }
 
-// A credit puzzle's "From game" and event lines link to the game's broadcast
-// board when its event was imported here (#1251); otherwise they are plain and
-// the archive link below is the only way to the game.
-function creditBoardLine(
-  boardId: string | undefined,
-  text: string,
-  className: string,
-): HTMLSpanElement {
-  const line = puzzleInfoLine(text, className);
-  line.title = text;
-  if (!boardId) return line;
+// A credit puzzle whose event was imported here (#1251) has one way out: a
+// "Review game" link to its broadcast board, which carries the archive's own
+// link. The card then drops the archive credit; the board page shows it.
+function reviewGameLine(boardId: string, open: boolean): HTMLSpanElement {
+  const line = document.createElement('span');
+  line.className = 'puzzle-source-action puzzle-source-review';
+  if (!open) {
+    line.classList.add('puzzle-source-action--locked');
+    line.textContent = t('puzzle.reviewGameAfterSolve');
+    return line;
+  }
   const link = document.createElement('a');
-  link.className = 'puzzle-source-link';
   link.href = `/broadcast/xiangqi/board/${encodeURIComponent(boardId)}`;
-  link.textContent = text;
-  link.title = `${text}\n${t('puzzle.openSourceGame')}`;
-  line.replaceChildren(link);
+  link.textContent = t('live.reviewGame');
+  line.append(link);
   return line;
 }
 
 // The credit a source requires (#712; DPXQ asks for a link back to the
-// original game, over http). Rendered wherever the "From game" lines are.
-function sourceCreditLine(attribution: { name: string; url: string }): HTMLSpanElement {
+// original game, over http). Shown when the game has no page here.
+function sourceCreditLine(
+  attribution: { name: string; url: string },
+  open: boolean,
+): HTMLSpanElement {
   const line = document.createElement('span');
-  line.className = 'puzzle-source-credit';
+  line.className = 'puzzle-source-action puzzle-source-credit';
+  if (!open) {
+    line.textContent = `${t('puzzle.sourceCredit')}${attribution.name}`;
+    return line;
+  }
   const link = document.createElement('a');
   link.href = attribution.url;
   link.target = '_blank';
   link.rel = 'noopener';
-  link.textContent = attribution.name;
-  line.append(t('puzzle.sourceCredit'), link);
+  // The whole line is the link (an off-site arrow follows it in CSS), so the
+  // credit reads as one deliberate target, not a word hidden in a sentence.
+  link.textContent = `${t('puzzle.sourceCredit')}${attribution.name}`;
+  line.append(link);
   return line;
 }
 

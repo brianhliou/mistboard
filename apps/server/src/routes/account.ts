@@ -31,6 +31,7 @@ const booleanAccountPreferenceKeys = new Set<persistence.AccountPreferenceKey>([
   'premoves',
   'confirmGameActions',
   'confirmCorrespondenceMoves',
+  'confirmPuzzleHelp',
   'inboxBell',
   'inboxEmail',
   'correspondenceBell',

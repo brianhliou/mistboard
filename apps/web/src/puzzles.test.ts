@@ -19,6 +19,7 @@ import {
   xiangqiPuzzlePreSetupState,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { accountPreferencesStorageKey } from './account-preferences.js';
 import { setPostHogInstance } from './analytics.js';
 import { displayPreferenceStorageKey } from './display-preferences.js';
 import { LOCALE_STORAGE_KEY } from './i18n/locale.js';
@@ -50,6 +51,15 @@ import {
   writeStoredXiangqiPieceSet,
 } from './xiangqi-appearance-storage.js';
 import { pinXiangqiNotation } from './xiangqi-notation.js';
+
+// Rated puzzles ask before a hint or the solution counts as a miss.
+function confirmPuzzleHelpDialog(): void {
+  const confirm = document.querySelector<HTMLButtonElement>(
+    'dialog[data-confirm-dialog] .confirm-dialog-confirm',
+  );
+  if (!confirm) throw new Error('expected the puzzle help confirm dialog');
+  confirm.click();
+}
 
 vi.mock('./live-sound.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./live-sound.js')>();
@@ -194,7 +204,13 @@ describe('puzzles route', () => {
     await mountPuzzles(root, RED_MATE.id);
     expect(fetchSpy).toHaveBeenCalledWith('/api/puzzles?player=fixture-player');
     expect(root.textContent).toContain('0 solved of 2');
+    // A player who turned the check off in their settings goes straight to the hint.
+    window.localStorage.setItem(
+      accountPreferencesStorageKey,
+      JSON.stringify({ confirmPuzzleHelp: false }),
+    );
     root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!.click();
+    expect(document.querySelector('dialog[data-confirm-dialog]')).toBeNull();
     await vi.waitFor(() => expect(root.querySelector('[data-puzzle-skip]')).not.toBeNull());
     root.querySelector<HTMLButtonElement>('[data-puzzle-skip]')!.click();
     await vi.waitFor(() => expect(window.location.pathname).toBe(`/puzzles/${BLACK_MATE.id}`));
@@ -953,7 +969,19 @@ describe('puzzles route', () => {
       expect(new URL(window.location.href).searchParams.get('theme')).toBe('ma-hou-pao'),
     );
     const firstPath = window.location.pathname;
-    root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!.click();
+    // Rated by default: the hint's cost is asked about before it is paid.
+    const hint = root.querySelector<HTMLButtonElement>('[data-puzzle-hint]')!;
+    hint.click();
+    const dialog = document.querySelector('dialog[data-confirm-dialog]');
+    expect(dialog?.textContent).toContain('Use a hint?');
+    expect(dialog?.textContent).toContain(
+      'This puzzle will count as a miss in your puzzle rating.',
+    );
+    dialog!.querySelector<HTMLButtonElement>('.confirm-dialog-cancel')!.click();
+    expect(document.querySelector('dialog[data-confirm-dialog]')).toBeNull();
+    expect(root.querySelector('[data-puzzle-skip]')).toBeNull();
+    hint.click();
+    confirmPuzzleHelpDialog();
     await vi.waitFor(() => expect(root.querySelector('[data-puzzle-skip]')).not.toBeNull());
     const next = root.querySelector<HTMLButtonElement>('[data-puzzle-skip]');
     expect(next).not.toBeNull();
@@ -1549,6 +1577,7 @@ describe('puzzles route', () => {
         const url = String(input);
         if (url === '/api/puzzles') return json({ puzzles: [publicSummary(mini)] });
         if (url === `/api/puzzles/${mini.id}`) return json({ puzzle: publicDetail(mini) });
+        if (url === `/api/puzzles/${mini.id}/reveal`) return json({ solution: mini.solution });
         return json({ error: 'not_found' }, 404);
       }),
     );
@@ -1562,6 +1591,12 @@ describe('puzzles route', () => {
     expect(ratingCard?.textContent).toContain('Rated');
     expect(ratingCard?.textContent).toContain('Your puzzle rating will not change.');
     expect(ratingCard?.textContent).not.toContain('0 solved of 1');
+    // Practice costs nothing, so the solution opens without asking.
+    root.querySelector<HTMLButtonElement>('[data-puzzle-reveal]')!.click();
+    expect(document.querySelector('dialog[data-confirm-dialog]')).toBeNull();
+    await vi.waitFor(() =>
+      expect(root.querySelector('.puzzle-move-cell--revealed')).not.toBeNull(),
+    );
   });
 
   it('plays a puzzle line and advances to the solved state', async () => {
@@ -2776,6 +2811,7 @@ describe('standard xiangqi puzzles', () => {
 
     await mountPuzzles(root, puzzle.id);
     root.querySelector<HTMLButtonElement>('[data-puzzle-reveal]')?.click();
+    confirmPuzzleHelpDialog();
 
     await vi.waitFor(() =>
       expect(root.querySelectorAll('.puzzle-move-cell--revealed')).toHaveLength(
@@ -2812,6 +2848,7 @@ describe('standard xiangqi puzzles', () => {
     document.body.append(revealed);
     await mountPuzzles(revealed, puzzle.id);
     revealed.querySelector<HTMLButtonElement>('[data-puzzle-reveal]')?.click();
+    confirmPuzzleHelpDialog();
     await vi.waitFor(() =>
       expect(revealed.querySelector('.puzzle-move-cell--revealed')).not.toBeNull(),
     );
@@ -3210,8 +3247,18 @@ describe('standard xiangqi puzzles', () => {
       await vi.waitFor(() => expect(root.textContent).toContain('Correct.'));
     });
 
-    it('links the info card to the game page at the puzzle move', async () => {
+    it('links the info card to the game page at the puzzle move once solved', async () => {
       const { root } = await mountWithoutGlide();
+      // The game page shows the solving moves, so no link before the solve.
+      expect(root.querySelector('.puzzle-source-link')).toBeNull();
+      await clickMove(root, GAME[4]!);
+      await vi.waitFor(() =>
+        expect(root.querySelector('.puzzle-move-cell--active')?.textContent).toContain(
+          `${GAME[5]!.from}-${GAME[5]!.to}`,
+        ),
+      );
+      await clickMove(root, GAME[6]!);
+      await vi.waitFor(() => expect(root.querySelector('.puzzle-source-link')).not.toBeNull());
       const link = root.querySelector<HTMLAnchorElement>('.puzzle-source-link');
       expect(link?.getAttribute('href')).toBe('/historical-xiangqi/game/hxq_src?ply=4');
       expect(link?.textContent).toContain('From game');
@@ -3324,10 +3371,13 @@ describe('puzzleMoveRowNumber', () => {
 describe('sourceGameLines', () => {
   it.each([false, true])('puts a long event below From game (hosted: %s)', (hosted) => {
     const event = '2025 8th Yidaiyilu Jinjiangbei World Xiangqi Championship';
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: { gameId: 'view_m_138334', ply: 53, event, hosted },
-    });
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: { gameId: 'view_m_138334', ply: 53, event, hosted },
+      },
+      true,
+    );
     expect(lines[0]?.textContent).toBe('From game');
     expect(lines[1]?.className).toBe('puzzle-source-event');
     expect(lines[1]?.textContent).toBe(event);
@@ -3342,18 +3392,21 @@ describe('sourceGameLines', () => {
   });
 
   it('renders a "From game" header with both players when a xiangqi puzzle carries attribution', () => {
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: {
-        gameId: 'hxq_test',
-        ply: 12,
-        event: '2026 Team Championship',
-        playedOn: '2026-04-02',
-        result: '1/2-1/2',
-        redName: 'Red Player',
-        blackName: 'Black Player',
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: {
+          gameId: 'hxq_test',
+          ply: 12,
+          event: '2026 Team Championship',
+          playedOn: '2026-04-02',
+          result: '1/2-1/2',
+          redName: 'Red Player',
+          blackName: 'Black Player',
+        },
       },
-    });
+      true,
+    );
     expect(lines).toHaveLength(4);
     // The event already names its year, so the year is not added again.
     expect(lines[0]?.textContent).toBe('From game');
@@ -3366,20 +3419,26 @@ describe('sourceGameLines', () => {
   });
 
   it('marks only the winner on a decisive result', () => {
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: { gameId: 'g', ply: 1, redName: 'R', blackName: 'B', result: '1-0' },
-    });
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: { gameId: 'g', ply: 1, redName: 'R', blackName: 'B', result: '1-0' },
+      },
+      true,
+    );
     expect(lines[1]?.querySelector('.puzzle-source-result')?.textContent).toBe('1');
     expect(lines[2]?.querySelector('.puzzle-source-result')).toBeNull();
   });
 
   it('adds the year only to an event name that does not say it', () => {
     const header = (event: string | undefined) =>
-      sourceGameLines({
-        variant: XIANGQI_SPEC_ID,
-        sourceGame: { gameId: 'g', ply: 1, event, playedOn: '2025-11-08', redName: 'R' },
-      })
+      sourceGameLines(
+        {
+          variant: XIANGQI_SPEC_ID,
+          sourceGame: { gameId: 'g', ply: 1, event, playedOn: '2025-11-08', redName: 'R' },
+        },
+        true,
+      )
         .filter((line) => line.matches('.puzzle-source-header, .puzzle-source-event'))
         .map((line) => line.textContent);
     expect(header('Guangdong Ten Tigers Match')).toEqual([
@@ -3396,16 +3455,19 @@ describe('sourceGameLines', () => {
   });
 
   it('shows the player without the team, the full string in the tooltip', () => {
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: {
-        gameId: 'g',
-        ply: 1,
-        redName: 'Li Xiaolong (Shaanxi Sports Bureau)',
-        blackName: 'Xu Tengfei',
-        result: '1-0',
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: {
+          gameId: 'g',
+          ply: 1,
+          redName: 'Li Xiaolong (Shaanxi Sports Bureau)',
+          blackName: 'Xu Tengfei',
+          result: '1-0',
+        },
       },
-    });
+      true,
+    );
     const names = lines.map((line) =>
       line.querySelector<HTMLElement>('.puzzle-source-player-name'),
     );
@@ -3418,26 +3480,32 @@ describe('sourceGameLines', () => {
 
   it('names an online platform game only by a short id of our copy', () => {
     const online = { gameId: 'hxq_0b6935dc88a8de427fc12816', ply: 4, online: true };
-    const [plain] = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: { ...online, playedOn: '2026-03-14' },
-    });
+    const [plain] = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: { ...online, playedOn: '2026-03-14' },
+      },
+      true,
+    );
     expect(plain!.textContent).toBe('From game #0b6935dc');
     // Not hosted: plain text, no link.
     expect(plain!.querySelector('a')).toBeNull();
   });
 
   it("links a hosted online game to its review page at the puzzle's move", () => {
-    const [line] = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: {
-        gameId: 'hxq_0b6935dc88a8de427fc12816',
-        ply: 22,
-        playedOn: '2026-03-26',
-        online: true,
-        hosted: true,
+    const [line] = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: {
+          gameId: 'hxq_0b6935dc88a8de427fc12816',
+          ply: 22,
+          playedOn: '2026-03-26',
+          online: true,
+          hosted: true,
+        },
       },
-    });
+      true,
+    );
     const link = line!.querySelector<HTMLAnchorElement>('a.puzzle-source-link');
     expect(link?.getAttribute('href')).toBe(
       '/historical-xiangqi/game/hxq_0b6935dc88a8de427fc12816?ply=22',
@@ -3447,45 +3515,51 @@ describe('sourceGameLines', () => {
   });
 
   it('falls back to "From set <variant>" without attribution', () => {
-    expect(sourceGameLines({ variant: 'jungle' }).map((l) => l.textContent)).toEqual([
+    expect(sourceGameLines({ variant: 'jungle' }, true).map((l) => l.textContent)).toEqual([
       'From set Jungle Chess',
     ]);
     // A xiangqi puzzle with only {gameId, ply} and no names/event is not enough.
     expect(
-      sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: { gameId: 'g', ply: 1 } }).map(
+      sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: { gameId: 'g', ply: 1 } }, true).map(
         (l) => l.textContent,
       ),
     ).toEqual(['From set Xiangqi']);
   });
 
   it('credits a source that requires it with a link back to the original game (#712)', () => {
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: {
-        gameId: 'view_m_140041',
-        ply: 41,
-        redName: 'R',
-        blackName: 'B',
-        attribution: {
-          name: '东萍象棋网 (DPXQ)',
-          url: 'http://www.dpxq.com/hldcg/search/view_m_140041.html',
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: {
+          gameId: 'view_m_140041',
+          ply: 41,
+          redName: 'R',
+          blackName: 'B',
+          attribution: {
+            name: '东萍象棋网 (DPXQ)',
+            url: 'http://www.dpxq.com/hldcg/search/view_m_140041.html',
+          },
         },
       },
-    });
+      true,
+    );
     expect(lines).toHaveLength(4);
     const link = lines[3]?.querySelector('a');
     expect(link?.getAttribute('href')).toBe('http://www.dpxq.com/hldcg/search/view_m_140041.html');
-    expect(link?.textContent).toBe('东萍象棋网 (DPXQ)');
+    expect(link?.textContent).toBe('Game courtesy of 东萍象棋网 (DPXQ)');
     expect(lines[3]?.textContent).toBe('Game courtesy of 东萍象棋网 (DPXQ)');
     // A credit alone still renders the "From game" card, so the link shows.
-    const bare = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: {
-        gameId: 'g',
-        ply: 1,
-        attribution: { name: 'DPXQ', url: 'http://www.dpxq.com/a.html' },
+    const bare = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: {
+          gameId: 'g',
+          ply: 1,
+          attribution: { name: 'DPXQ', url: 'http://www.dpxq.com/a.html' },
+        },
       },
-    });
+      true,
+    );
     expect(bare.map((l) => l.textContent)).toEqual(['From game', 'Game courtesy of DPXQ']);
   });
 });
@@ -3510,7 +3584,7 @@ describe('sourceGameLines locale', () => {
 
   it('shows no Chinese in the players and event lines on an English page', () => {
     window.history.replaceState(null, '', '/puzzles');
-    const lines = sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: source });
+    const lines = sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: source }, true);
     const text = lines.map((line) => line.textContent ?? '');
     expect(text[0]).toBe('From game');
     expect(text[1]).toBe('2026 National Xiangqi Team Championship');
@@ -3522,16 +3596,19 @@ describe('sourceGameLines locale', () => {
 
   it('leaves out a Chinese string with no English form on an English page', () => {
     window.history.replaceState(null, '', '/puzzles');
-    const lines = sourceGameLines({
-      variant: XIANGQI_SPEC_ID,
-      sourceGame: { gameId: 'g', ply: 1, event: '某某杯', redName: '张三', blackName: 'Li Si' },
-    });
+    const lines = sourceGameLines(
+      {
+        variant: XIANGQI_SPEC_ID,
+        sourceGame: { gameId: 'g', ply: 1, event: '某某杯', redName: '张三', blackName: 'Li Si' },
+      },
+      true,
+    );
     expect(lines.map((line) => line.textContent ?? '')).toEqual(['From game', 'Red', 'Li Si']);
   });
 
   it('keeps the original Chinese on a Chinese page', () => {
     window.history.replaceState(null, '', '/zh-hans/puzzles');
-    const lines = sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: source });
+    const lines = sourceGameLines({ variant: XIANGQI_SPEC_ID, sourceGame: source }, true);
     expect(lines[1]?.textContent).toContain('2026年全国象棋团体赛');
     // The Chinese original puts the team first; the name shows, the team is
     // in the tooltip.

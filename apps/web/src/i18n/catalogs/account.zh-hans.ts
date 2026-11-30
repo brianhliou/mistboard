@@ -84,6 +84,8 @@ export const ZH_HANS_ACCOUNT = {
     '预览通信对局的每步着法，确认后再发送。计时对局立即发送。',
   'account.confirmGameActions': '确认认输和中止',
   'account.confirmGameActionsHelp': '通过对局操作结束对局前先询问确认。',
+  'account.confirmPuzzleHelp': '确认解题提示',
+  'account.confirmPuzzleHelpHelp': '计分解题时，使用提示或看答案会算作失败，使用前先询问确认。',
   'account.forumAutoTranslate': '论坛帖子显示为译文',
   'account.forumAutoTranslateHelp':
     '用其他语言撰写的论坛话题和帖子，在已有译文时直接以译文打开。任何帖子都可以切换回原文。',

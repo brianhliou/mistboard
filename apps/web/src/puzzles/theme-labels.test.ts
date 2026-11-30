@@ -38,10 +38,10 @@ describe('puzzle theme labels', () => {
 
   it('flags a planted theme with no label', () => {
     // The check must fail an id the miner could add without a catalogue entry.
-    expect(unlabeledThemes(['matein5'])).toEqual([
-      'en:matein5',
-      'zh-hans:matein5',
-      'zh-hant:matein5',
+    expect(unlabeledThemes(['matein6'])).toEqual([
+      'en:matein6',
+      'zh-hans:matein6',
+      'zh-hant:matein6',
     ]);
   });
 

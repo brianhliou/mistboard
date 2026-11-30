@@ -794,6 +794,13 @@ function buildGameBehaviorSettings(user: AuthUser, locale: Locale = currentLocal
       t('account.confirmGameActionsHelp', {}, locale),
       locale,
     ),
+    buildBooleanAccountPreference(
+      user,
+      'confirmPuzzleHelp',
+      t('account.confirmPuzzleHelp', {}, locale),
+      t('account.confirmPuzzleHelpHelp', {}, locale),
+      locale,
+    ),
   );
   panel.append(list);
   return panel;
@@ -807,6 +814,7 @@ function buildBooleanAccountPreference(
     | 'premoves'
     | 'confirmGameActions'
     | 'confirmCorrespondenceMoves'
+    | 'confirmPuzzleHelp'
     | 'forumAutoTranslate'
     | 'liveInvites'
   >,
