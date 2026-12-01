@@ -45,6 +45,7 @@ import {
 } from './tree-review.js';
 import { xiangqiGamePhases } from './xiangqi-phases.js';
 import { createXiangqiTablebasePanel } from './xiangqi-tablebase-panel.js';
+import { xiangqiNoMoveWinner } from './xiangqi-terminal.js';
 import { xiangqiRecordTreeAdapter, xiangqiTreeAdapter } from './xiangqi-tree-adapter.js';
 
 /** Whole-game analysis source (variant-neutral; re-exported for the callers). */
@@ -83,6 +84,8 @@ const xiangqiPresentation: TreePresentation<
   engine: {
     panelVariant: 'xiangqi',
     fen: standardXiangqiEngineFen,
+    // Mate or stalemate: no search, and the bar fills for the side that moved.
+    terminalWinner: xiangqiNoMoveWinner,
     formatPvMove: formatXiangqiEngineMove,
     engineArrowsFromLines,
     bestMoveArrow,
