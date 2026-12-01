@@ -374,9 +374,11 @@ describe('restricted banqi correspondence picker', () => {
       expect(correspondenceSpecIdsFor((id) => id === specId)).toContain(specId);
       expect(correspondenceRatedAvailable(specId, true)).toBe(false);
     }
-    // Three Kingdoms launched: offered to everyone, still casual only.
+    // Three Kingdoms launched: offered to everyone, rated by correspondence since 2026-12-01.
     expect(correspondenceSpecIdsFor()).toContain('three-kingdoms-banqi');
-    expect(correspondenceRatedAvailable('three-kingdoms-banqi', true)).toBe(false);
+    expect(correspondenceRatedAvailable('three-kingdoms-banqi', true)).toBe(true);
+    expect(correspondenceRatedAvailable('three-kingdoms-banqi', false)).toBe(false);
+    expect(correspondenceRatedAvailable('gomoku', true)).toBe(true);
     expect(correspondenceSpecIdsFor(() => true)).not.toContain('unknown-banqi');
   });
 });

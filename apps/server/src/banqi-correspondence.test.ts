@@ -38,8 +38,10 @@ import './variant-tenant/register-tenants.js';
 
 type Room = TenantRuntimeRoom<string, string, unknown, TenantGameStateLike<string>, string>;
 const specs = ['ffq-banqi', 'three-kingdoms-banqi'] as const;
-// FFQ correspondence uses its runtime room gate; both variants stay casual-only.
+// FFQ correspondence uses its runtime room gate and stays casual-only; Three Kingdoms
+// Banqi rates correspondence in its own pool since 2026-12-01.
 const restricted = ['ffq-banqi'] as const;
+const ratesCorrespondence = (spec: (typeof specs)[number]) => spec === 'three-kingdoms-banqi';
 const admin = { id: 'admin', accountRole: 'admin' } as UserAccount;
 const player = { id: 'player', accountRole: 'player' } as UserAccount;
 const ctx = { refusesCreate: () => false, drainDeadlineMs: () => null };
@@ -58,10 +60,11 @@ function flags(t: TestContext, enabled: boolean) {
 test('restricted correspondence membership is derived, casual and fail-closed', () => {
   assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, restricted);
   for (const spec of specs) {
-    assert.equal(isCorrespondenceRatedSpec(spec), false);
+    assert.equal(isCorrespondenceRatedSpec(spec), ratesCorrespondence(spec), spec);
     assert.equal(
       ratedSeekError(spec, correspondenceTimeControl(3), true),
-      'rated_unsupported_spec',
+      ratesCorrespondence(spec) ? null : 'rated_unsupported_spec',
+      spec,
     );
     const registration = correspondenceTenantForSpecId(spec)!;
     assert.equal(typeof registration.createCorrespondenceGameForSeek, 'function');
@@ -107,7 +110,7 @@ test('picker/seek access follows the FFQ room door', async (t) => {
   );
 });
 
-test('three-kingdoms-banqi: launched correspondence is casual and follows the kill switch', async (t) => {
+test('three-kingdoms-banqi: launched correspondence follows the kill switch', async (t) => {
   const spec = 'three-kingdoms-banqi';
   flags(t, false);
   assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(spec), false);
@@ -213,7 +216,13 @@ for (const spec of specs) {
       rated: true,
     });
     assert.ok(created.ok);
-    assert.equal(created.room.rated, false, 'even an internal caller cannot rate the playtest');
+    assert.equal(
+      created.room.rated,
+      ratesCorrespondence(spec),
+      ratesCorrespondence(spec)
+        ? 'a rated seek seats a rated room'
+        : 'even an internal caller cannot rate the playtest',
+    );
     const room = registration.rooms.get(created.room.id) as unknown as Room;
     for (let ply = 0; ply < 2; ply++) {
       assert.notEqual(

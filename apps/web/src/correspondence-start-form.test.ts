@@ -89,8 +89,12 @@ describe('correspondence Start a game: Casual/Rated', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(postedBody(again, fetchMock).rated).toBe(true);
 
-    // Gomoku cannot rate: it opens on Casual, and that does not overwrite the pick.
-    expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'gomoku' }))).toBe('Casual');
+    // Gomoku rates by correspondence since 2026-12-01, so it opens on the pick too.
+    expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'gomoku' }))).toBe('Rated');
+    // FFQ banqi has no rating pool: it opens on Casual, and that does not overwrite the pick.
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+    expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'ffq-banqi' }))).toBe('Casual');
+    vi.unstubAllEnvs();
     expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'xiangqi' }))).toBe('Rated');
 
     pick(
@@ -100,24 +104,29 @@ describe('correspondence Start a game: Casual/Rated', () => {
     expect(opensOn(buildStartForm(() => {}, { gameSpecId: 'jieqi' }))).toBe('Casual');
   });
 
-  it('offers Gomoku with Black/White sides and keeps it casual when rated correspondence is on', () => {
+  it('offers Gomoku with Black/White sides, Casual by default and Rated on request (2026-12-01)', () => {
     setRatedModeEnabled(true, true);
-    const panel = buildStartForm(() => {}, { gameSpecId: 'gomoku', rated: true });
+    const panel = buildStartForm(() => {}, { gameSpecId: 'gomoku' });
     const picker = panel.querySelector<HTMLSelectElement>('select');
     expect([...picker!.options].some((option) => option.value === 'gomoku')).toBe(true);
     expect(picker?.value).toBe('gomoku');
     const ratedButton = [...gameTypeField(panel)!.querySelectorAll('button')].find(
       (button) => button.textContent === 'Rated',
     );
-    expect(ratedButton?.disabled).toBe(true);
+    expect(ratedButton?.disabled).toBe(false);
+    expect(gameTypeField(panel)?.querySelector('button.selected')?.textContent).toBe('Casual');
     expect([...panel.querySelectorAll('button')].map((button) => button.textContent)).toEqual(
       expect.arrayContaining(['Black', 'White']),
     );
-    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
-    vi.stubGlobal('fetch', fetchMock);
-    const body = postedBody(panel, fetchMock);
-    expect(body).toMatchObject({ gameSpecId: 'gomoku' });
-    expect(body.rated).not.toBe(true);
+    const casualFetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', casualFetch);
+    const casual = postedBody(panel, casualFetch);
+    expect(casual).toMatchObject({ gameSpecId: 'gomoku' });
+    expect(casual.rated).not.toBe(true);
+    ratedButton?.click();
+    const ratedFetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', ratedFetch);
+    expect(postedBody(panel, ratedFetch)).toMatchObject({ gameSpecId: 'gomoku', rated: true });
   });
 });
 
@@ -204,7 +213,7 @@ describe('correspondence Start a game: restricted banqi', () => {
     vi.unstubAllGlobals();
   });
 
-  it('uses each tenant room gate for picker visibility and posts only casual', () => {
+  it('uses each tenant room gate for picker visibility; FFQ posts only casual, Three Kingdoms only when picked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
     vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
@@ -227,8 +236,22 @@ describe('correspondence Start a game: restricted banqi', () => {
       vi.stubGlobal('fetch', fetchMock);
       const body = postedBody(panel, fetchMock);
       expect(body).toMatchObject({ gameSpecId });
-      expect(body.rated).not.toBe(true);
+      // A link that asks for rated gets it on Three Kingdoms (2026-12-01); FFQ has no pool.
+      if (gameSpecId === 'ffq-banqi') expect(body.rated).not.toBe(true);
+      else expect(body.rated).toBe(true);
     }
+    const tk = buildStartForm(() => {}, { gameSpecId: 'three-kingdoms-banqi' });
+    const tkRated = [...gameTypeField(tk)!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Rated',
+    );
+    expect(tkRated?.disabled).toBe(false);
+    tkRated?.click();
+    const tkFetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', tkFetch);
+    expect(postedBody(tk, tkFetch)).toMatchObject({
+      gameSpecId: 'three-kingdoms-banqi',
+      rated: true,
+    });
   });
 });
 

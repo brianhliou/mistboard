@@ -1,8 +1,8 @@
 /**
- * Three Kingdoms Banqi (三國暗棋, #628): public casual play, always unrated.
+ * Three Kingdoms Banqi (三國暗棋, #628): public play, rated or casual between people.
  * Runtime admission follows the flag, with an admin fallback when it is off.
- * The registration supplies lobby, TV, finished export and card capabilities.
- * Correspondence remains unavailable.
+ * The registration supplies lobby, TV, finished export, card and correspondence
+ * capabilities.
  *
  * Same hidden-information shape as banqi (banqi-tenant.ts): every occupied square
  * is public, so the masked board is the same for both seats; the one secret is

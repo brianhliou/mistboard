@@ -102,7 +102,8 @@ test('Gomoku is a public casual, rated freestyle placement game', () => {
   assert.equal(CANONICAL_VARIANT_ORDER.includes(spec.id), true);
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(spec.id), true);
   assert.equal(isCorrespondenceAllowlistedSpec(spec.id), false);
-  assert.equal(isCorrespondenceRatedSpec(spec.id), false);
+  // Rated correspondence since 2026-12-01.
+  assert.equal(isCorrespondenceRatedSpec(spec.id), true);
   assert.equal(isStudyEligibleSpecId(spec.id), true);
 });
 
@@ -313,10 +314,10 @@ test('RATED_POOL_BASES derives from the rated flag and matches the RatingVariant
   assert.deepEqual(Object.keys(unionMembers).sort(), [...RATED_POOL_BASES].sort());
 });
 
-test('Three Kingdoms Banqi has its own live rating pool and casual-only correspondence', () => {
+test('Three Kingdoms Banqi has its own rating pool, live and correspondence (2026-12-01)', () => {
   assert.equal(ratingPoolForSpec(THREE_KINGDOMS_BANQI_SPEC_ID), 'three_kingdoms_banqi');
   assert.equal(isRatedPoolBase('three_kingdoms_banqi'), true);
-  assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), true);
 });
 
 test('ratingPoolForSpec is rated for launched pools and null for casual-only specs', () => {
@@ -379,20 +380,18 @@ test('retired specs: Fortress, Atomic Xiangqi and Mahjong, hidden but still reso
   assert.equal(isRetiredGameSpec('no-such-spec'), false);
 });
 
-test('rated correspondence requires eligibility and an active pool, with Gomoku and TK casual-only', () => {
+test('rated correspondence requires eligibility and an active pool, with no per-variant exception', () => {
   // The one predicate the seek route, the rating bucket and the web Rated toggle share.
-  // Gomoku keeps its live pool without admitting rated correspondence.
+  // Gomoku and Three Kingdoms Banqi joined on 2026-12-01: nothing is carved out by id.
   for (const spec of GAME_SPECS) {
     const expected =
-      CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(spec.id) &&
-      ratingPoolForSpec(spec.id) !== null &&
-      spec.id !== GOMOKU_SPEC_ID &&
-      spec.id !== THREE_KINGDOMS_BANQI_SPEC_ID;
+      CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(spec.id) && ratingPoolForSpec(spec.id) !== null;
     assert.equal(isCorrespondenceRatedSpec(spec.id), expected, spec.id);
   }
   assert.equal(isCorrespondenceRatedSpec(XIANGQI_SPEC_ID), true);
   assert.equal(isCorrespondenceRatedSpec(DARK_CHESS_SPEC_ID), true);
-  assert.equal(isCorrespondenceRatedSpec(GOMOKU_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(GOMOKU_SPEC_ID), true);
+  assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), true);
   // A live-rated spec that is not correspondence-eligible is not rated by correspondence.
   if (!CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(JIEQI_SPEC_ID)) {
     assert.equal(isCorrespondenceRatedSpec(JIEQI_SPEC_ID), false);
@@ -444,7 +443,7 @@ test('hidden banqi correspondence derives a restricted set, separate from grants
   }
   assert.ok(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(THREE_KINGDOMS_BANQI_SPEC_ID));
   assert.equal(isCorrespondenceAllowlistedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), false);
-  assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(THREE_KINGDOMS_BANQI_SPEC_ID), true);
   // Exercise the pre-launch policy independently of TK's current public state.
   const hidden = deriveLaunchLists((id) =>
     id === THREE_KINGDOMS_BANQI_SPEC_ID ? false : isPublicGameSpec(id),

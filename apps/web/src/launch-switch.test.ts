@@ -168,13 +168,13 @@ async function gomokuListedOnWeb() {
   };
 }
 
-it('Gomoku is public with rated live play and casual-only correspondence', async () => {
+it('Gomoku is public with rated live play and rated or casual correspondence', async () => {
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('gomoku')).toMatchObject({ publicSurface: 'casual', rated: true });
   const listed = await gomokuListedOnWeb();
   expect(listed).toEqual(everyValue(listed, true));
   expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('gomoku');
-  expect(game.isCorrespondenceRatedSpec('gomoku')).toBe(false);
+  expect(game.isCorrespondenceRatedSpec('gomoku')).toBe(true);
 });
 
 it('a hidden Gomoku switch removes every public listing again', async () => {
@@ -202,15 +202,15 @@ async function threeKingdomsListedOnWeb() {
   };
 }
 
-it('Three Kingdoms Banqi is launched and live-rated, with casual-only correspondence', async () => {
+it('Three Kingdoms Banqi is launched and rated, live and by correspondence', async () => {
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('three-kingdoms-banqi')).toMatchObject({ publicSurface: 'casual' });
   expect(game.gameSpecForId('three-kingdoms-banqi').rated).toBe(true);
   expect(game.ratingPoolForSpec('three-kingdoms-banqi')).toBe('three_kingdoms_banqi');
-  expect(game.isCorrespondenceRatedSpec('three-kingdoms-banqi')).toBe(false);
+  expect(game.isCorrespondenceRatedSpec('three-kingdoms-banqi')).toBe(true);
   const listed = await threeKingdomsListedOnWeb();
   expect(listed).toEqual(everyValue(listed, true));
-  // Correspondence follows launch (#1002 built it), casual only.
+  // Correspondence follows launch (#1002 built it), rated or casual since 2026-12-01.
   expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('three-kingdoms-banqi');
 });
 
