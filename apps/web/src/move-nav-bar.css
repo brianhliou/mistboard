@@ -123,9 +123,15 @@
 
 .move-nav-menu__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   padding: 6px;
+}
+
+/* One visible row (the live room's Review from this move once a game ends):
+   it spans the panel instead of sitting in the left half. */
+.move-nav-menu__grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .move-nav-menu__item {
@@ -162,6 +168,12 @@
   display: inline-flex;
   flex: 0 0 auto;
   color: var(--site-muted);
+}
+
+/* A label longer than its column wraps inside it, never past the panel edge. */
+.move-nav-menu__item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .move-nav-menu__item-icon svg {

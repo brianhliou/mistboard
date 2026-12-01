@@ -132,6 +132,36 @@ describe('move-nav bar', () => {
     expect(bar.menuButton?.disabled).toBe(false);
   });
 
+  it('lays a lone visible row across the whole panel, and two rows in two columns', () => {
+    const bar = createMoveNavBar({
+      menuItems: [
+        { label: 'Flip board', icon: '<svg></svg>', dataset: { replayFlip: '' }, hidden: true },
+        {
+          label: 'Review from this move',
+          icon: '<svg></svg>',
+          href: '',
+          dataset: { replayAnalysis: '' },
+          hidden: true,
+        },
+      ],
+    });
+    const grid = bar.menu?.querySelector<HTMLElement>('.move-nav-menu__grid');
+    const flip = bar.el.querySelector<HTMLElement>('[data-replay-flip]');
+    const review = bar.el.querySelector<HTMLElement>('[data-replay-analysis]');
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(false);
+    if (review) review.hidden = false;
+    syncMoveNavMenu(review);
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(true);
+    if (flip) flip.hidden = false;
+    syncMoveNavMenu(flip);
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(false);
+
+    const css = readFileSync('src/move-nav-bar.css', 'utf8');
+    expect(css).toMatch(
+      /\.move-nav-menu__grid--single \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+  });
+
   it('drops the menu column when asked (TV)', () => {
     const bar = createMoveNavBar({ menu: false });
     expect(bar.menuButton).toBeNull();
