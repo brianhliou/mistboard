@@ -1,4 +1,4 @@
--- 210_chinese_checkers_blue_seat.sql
+-- 212_chinese_checkers_blue_seat.sql
 -- Let a seat, a participant and a winner be blue.
 --
 -- Two-player Chinese checkers (#1232) seats red and blue. The three seat-shaped
