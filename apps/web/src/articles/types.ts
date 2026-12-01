@@ -699,6 +699,11 @@ export type Article = ArticleBase &
         // rules, history, players, results). Drives the /blog?topic= chips
         // (ARTICLE_TOPICS in articles.ts), so a reader can keep one kind.
         topic?: 'engineering';
+        // Shown in the Featured row above the dated list on the unfiltered
+        // /blog, in ascending order of this number. For evergreen posts that
+        // search keeps sending readers to; the post still lists by date below.
+        // Unset on every post means no Featured row.
+        pinned?: number;
         // The game a post is about, when it belongs to one variant (not a
         // cross-game or site-wide post). Read next ranks same-game posts ahead
         // of other games within the same topic; a xiangqi deep dive

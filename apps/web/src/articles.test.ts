@@ -253,8 +253,11 @@ describe('article public listing gates', () => {
   it('orders the articles page by publish date newest first', () => {
     vi.stubEnv('DEV', true);
 
+    // The dated list only; the Featured row above it is in pinned order.
     const hrefs = [
-      ...buildArticlesIndex().querySelectorAll<HTMLAnchorElement>('.articles-index-card'),
+      ...buildArticlesIndex().querySelectorAll<HTMLAnchorElement>(
+        '.articles-index-list .articles-index-card',
+      ),
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
