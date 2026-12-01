@@ -390,10 +390,11 @@ test('listings: every list helper drops a Go game while its spec is hidden', asy
 });
 
 // A finished Go game links to its review (crosstable rows), in step with the
-// web registry; the page and its API are admin only (go-http.test.ts), and
-// there is no share card while Go has no public surface.
-test('a finished Go game reviews at /go/game, with no share card', () => {
+// web registry; the page and its API are admin only (go-http.test.ts). Its
+// share card is served only behind the same gate, never public while Go is
+// hidden (go-game-card.test.ts).
+test('a finished Go game reviews at /go/game, with a gated share card', () => {
   assert.equal(registration().finishedGameOpensRoom, undefined);
   assert.equal(registration().reviewRouteBase, '/go/game');
-  assert.equal(registration().card, null);
+  assert.equal(registration().card?.layout, 'go');
 });

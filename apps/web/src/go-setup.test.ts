@@ -77,11 +77,11 @@ describe('Go 9x9 setup: no rules link', () => {
   });
 });
 
-// Go has no review page yet, so its finished room is the page. Without this a
-// finished game's link from the profile or the bell went to /game/go_..., the
-// chess shell, which read as Page not found.
+// A finished Go game links to its review page (admin only, like the room).
+// Without a route of its own a finished game's link from the profile or the
+// bell went to /game/go_..., the chess shell, which read as Page not found.
 describe('Go 9x9: a finished game', () => {
-  it('links to its own room', () => {
-    expect(finishedGameHref('go_finished1', GO_SPEC_ID)).toBe('/room/go_finished1');
+  it('links to its review page', () => {
+    expect(finishedGameHref('go_finished1', GO_SPEC_ID)).toBe('/go/game/go_finished1');
   });
 });

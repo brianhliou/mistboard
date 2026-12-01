@@ -413,7 +413,7 @@ describe('Go live room', () => {
     const actions = document.querySelector<HTMLElement>('.postgame-actions');
     expect(actions).not.toBeNull();
     const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
-    expect(labels).toEqual(['Rematch', 'New game', 'Review game']);
+    expect(labels).toEqual(['Rematch', 'Review game', 'New game']);
     const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
       a.getAttribute('href'),
     );
