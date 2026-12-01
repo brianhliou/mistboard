@@ -643,11 +643,13 @@ async function createStudy(
 // preview list of the first few chapters. Flair emoji were dropped 2026-07-21
 // (derived glyphs read as noise); restore only as a user-picked field.
 //
-// Every card is the same height (2026-11-28): the title holds two lines, the
-// meta line two, and the chapter list exactly CHAPTER_PREVIEW_ROWS rows,
-// reserved in CSS even when a study has fewer. A study with more chapters
-// than rows gives its last row to "+N more", so the tail never adds a row.
-const CHAPTER_PREVIEW_ROWS = 4;
+// The chapter names flow inline and wrap (study-index.css), so short names
+// share a line and the list is only as tall as its names. A card names up to
+// CHAPTER_PREVIEW_NAMES chapters, the slice the server sends (CHAPTER_PREVIEW
+// in apps/server/src/persistence-studies.ts, LIMIT 4), and a study with more
+// adds "+N more" after them inline. Cards in a desktop grid row still share
+// the row's height, through subgrid in CSS, not a reserved row count.
+const CHAPTER_PREVIEW_NAMES = 4;
 
 const VISIBILITY_KEYS: Record<StudyVisibility, I18nKey> = {
   private: 'study.visibilityPrivate',
@@ -725,11 +727,9 @@ function chapterPreview(study: StudySummary): HTMLElement {
   // before it shipped) still sends bare names, which localize to themselves.
   const chapters =
     study.chapterPreview ?? (study.chapterNames ?? []).map((name) => ({ name, i18n: undefined }));
-  // All of them when they fit the rows; otherwise one row fewer, and the last
-  // row says how many are left. Fall back to the count alone when an older
-  // server sent no names at all.
-  const overflows = Math.max(study.chapterCount, chapters.length) > CHAPTER_PREVIEW_ROWS;
-  const named = chapters.slice(0, overflows ? CHAPTER_PREVIEW_ROWS - 1 : CHAPTER_PREVIEW_ROWS);
+  // Up to the cap; "+N more" counts the rest. Fall back to the count alone
+  // when an older server sent no names at all.
+  const named = chapters.slice(0, CHAPTER_PREVIEW_NAMES);
   for (const chapter of named) {
     const row = document.createElement('li');
     row.className = 'study-index__chapter';
