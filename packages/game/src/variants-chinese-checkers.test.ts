@@ -276,6 +276,54 @@ test('a three-hop chain turns twice, and a chain that returns to the origin is n
   assert.equal(game.chineseCheckersMovePath(state, { from: hole('i9'), to: hole('l9') }), null);
 });
 
+// The client animates a move along this path (#1232), so which kind of move
+// reached a hole must be unambiguous. A hop lands two holes along a direction,
+// so every hop landing sits at an even offset (both cube coordinates) from the
+// origin, and every neighbour at an odd one: a step and a hop chain can never
+// reach the same hole, and a neighbour's path is always the one slide.
+test('a step and a hop never reach the same hole; a neighbour is always one slide', () => {
+  const evenOffset = (from: number, to: number) =>
+    (HOLES[to]!.q - HOLES[from]!.q) % 2 === 0 && (HOLES[to]!.r - HOLES[from]!.r) % 2 === 0;
+  const check = (state: State, from: number) => {
+    const neighbours = game.chineseCheckersNeighbors(from);
+    for (const to of game.getChineseCheckersDestinations(state, from)) {
+      const path = game.chineseCheckersMovePath(state, { from, to })!;
+      if (neighbours.includes(to)) {
+        assert.deepEqual(path, [from, to], `${HOLES[from]!.name}-${HOLES[to]!.name}`);
+        assert.equal(evenOffset(from, to), false);
+        continue;
+      }
+      assert.deepEqual([path[0], path.at(-1)], [from, to]);
+      for (let i = 1; i < path.length; i += 1) {
+        const [a, b] = [HOLES[path[i - 1]!]!, HOLES[path[i]!]!];
+        const distance = Math.max(Math.abs(a.q - b.q), Math.abs(a.r - b.r), Math.abs(a.s - b.s));
+        assert.equal(distance, 2, 'every leg of a chain is one hop');
+        assert.ok(evenOffset(from, b.id), 'a hop landing is at an even offset');
+        assert.ok(!neighbours.includes(b.id), 'no landing next to the origin');
+      }
+    }
+  };
+  // i9 with three neighbours open for steps and three filled to hop over, and
+  // a chain that circles round the origin (over j9, k10, j11, h10).
+  const ring = setup(['i9', 'h9'], ['j9', 'k10', 'j11', 'h10', 'e17']);
+  const reach = destinations(ring, 'i9');
+  for (const name of ['i10', 'i8', 'j8', 'k9', 'k11', 'i11', 'g11'])
+    assert.ok(reach.includes(name));
+  check(ring, hole('i9'));
+  // And from every Red piece of 300 random boards, ten pieces a side, none
+  // standing in a neutral corner (a position the parser refuses).
+  const random = rng(1232);
+  for (let n = 0; n < 300; n += 1) {
+    const ids = [...HOLES.keys()]
+      .filter((id) => !NEUTRAL[id])
+      .sort(() => random() - 0.5)
+      .slice(0, 20);
+    const named = ids.map((id) => HOLES[id]!.name);
+    const state = setup(named.slice(0, 10), named.slice(10));
+    for (const from of ids) check(state, from);
+  }
+});
+
 test('no hop over two pieces, over a gap, or with a step', () => {
   const two = setup(['i9'], ['j9', 'k9', 'e17']);
   assert.ok(!destinations(two, 'i9').includes('l9'));
