@@ -274,6 +274,10 @@ export type GoCardPosition = {
   /** Each side's point total for a scored game, White's with komi added (the
    *  room's "Black 5, White 12.5"); null for any other ending. */
   totals: { black: number; white: number } | null;
+  /** The same totals as the card writes them in its language: points in
+   *  English ("43.5"), 子 in the zh scripts ("21又3/4", one 子 two points) so
+   *  they agree with a result line counted in 子; null exactly when `totals` is. */
+  totalLabels: { black: string; white: string } | null;
 };
 
 /** The languages a Go card is drawn in: English, the absent `?lang=`, and the

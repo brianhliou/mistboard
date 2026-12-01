@@ -88,11 +88,12 @@ type GoCardText = {
   points: (winner: string, margin: string) => string;
 };
 
-/** A margin in points as Chinese rules state it, in 子 (one 子 is two
- *  points), with the fraction written the way Chinese results and komi are
- *  (黑贴3又3/4子): 7.5 -> "3又3/4", 1.5 -> "3/4", 2 -> "1", 3 -> "1又1/2".
- *  Points come in steps of 0.5, so the 子 count is a whole number of quarters. */
-export function goMarginInZi(points: number): string {
+/** A count in points (a margin or a side's total) as Chinese rules state it,
+ *  in 子 (one 子 is two points), with the fraction written the way Chinese
+ *  results and komi are (黑贴3又3/4子): 7.5 -> "3又3/4", 1.5 -> "3/4",
+ *  2 -> "1", 43.5 -> "21又3/4". Points come in steps of 0.5, so the 子 count
+ *  is a whole number of quarters. */
+export function goPointsInZi(points: number): string {
   const quarters = Math.round(points * 2);
   const whole = Math.floor(quarters / 4);
   const rest = quarters % 4;
@@ -123,7 +124,7 @@ const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
     resignation: (winner) => `${winner}中盘胜`,
     time: (winner) => `${winner}超时胜`,
     abandonment: (winner) => `对方弃局，${winner}胜`,
-    points: (winner, margin) => `${winner}胜${goMarginInZi(Number(margin))}子`,
+    points: (winner, margin) => `${winner}胜${goPointsInZi(Number(margin))}子`,
   },
   'zh-hant': {
     black: '黑方',
@@ -132,9 +133,17 @@ const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
     resignation: (winner) => `${winner}中盤勝`,
     time: (winner) => `${winner}逾時勝`,
     abandonment: (winner) => `對方棄局，${winner}勝`,
-    points: (winner, margin) => `${winner}勝${goMarginInZi(Number(margin))}子`,
+    points: (winner, margin) => `${winner}勝${goPointsInZi(Number(margin))}子`,
   },
 };
+
+/** A side's total as the card writes it beside the name: points in English,
+ *  子 in the zh scripts, so the two totals differ by the result line's margin
+ *  (decided 2026-12-01). No 子 suffix: the slot sits at the name row's edge,
+ *  and the 又a/4 form and the result line already say the unit. */
+export function goCardTotal(points: number, lang: CardLang = 'en'): string {
+  return lang === 'en' ? String(points) : goPointsInZi(points);
+}
 
 /** The card's result line in `lang`, read from the same stored ending as the
  *  SGF. */
@@ -255,6 +264,7 @@ registerVariantTenant({
       // A scored game carries the kernel's finalized count, the one both seats
       // accepted; any other ending has no dead set and no totals.
       const scored = state.status.reason === 'score' ? go.result : null;
+      const totals = scored ? { black: scored.black, white: scored.white + scored.komi } : null;
       return {
         size: go.size,
         board: go.board,
@@ -262,7 +272,10 @@ registerVariantTenant({
         result: goCardResultLine(state, lang),
         dead: scored ? [...scored.dead] : [],
         ownership: scored ? [...scored.ownership] : null,
-        totals: scored ? { black: scored.black, white: scored.white + scored.komi } : null,
+        totals,
+        totalLabels: totals
+          ? { black: goCardTotal(totals.black, lang), white: goCardTotal(totals.white, lang) }
+          : null,
       };
     },
   },

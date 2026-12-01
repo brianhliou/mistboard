@@ -492,14 +492,15 @@ export async function renderTenantGameCard(
   const events = await store.events(entry.game.roomId);
   if (entry.card.layout === 'gomoku' || entry.card.layout === 'go') {
     const { card } = entry;
-    const player = (color: 'black' | 'white', totals?: { black: number; white: number } | null) => {
+    const player = (color: 'black' | 'white', totals?: { black: string; white: string } | null) => {
       const index = entry.game.participants.findIndex((participant) => participant.color === color);
       return {
         name: entry.players[index] ?? 'Player',
         ink: color,
-        // A scored Go game shows each side's point total, as the room's result
-        // line does; any other ending keeps the 1 and 0.
-        score: totals ? String(totals[color]) : seatScore(entry.game.result, color),
+        // A scored Go game shows each side's total in the card's language
+        // (points, or 子 in zh), as its result line counts; any other ending
+        // keeps the 1 and 0.
+        score: totals ? totals[color] : seatScore(entry.game.result, color),
       };
     };
     if (card.layout === 'go') {
@@ -507,8 +508,8 @@ export async function renderTenantGameCard(
       if (!position) return pairingOnlyCard(entry);
       return renderBoardCard({ kind: 'go', position }, art, {
         players: {
-          top: player('black', position.totals),
-          bottom: player('white', position.totals),
+          top: player('black', position.totalLabels),
+          bottom: player('white', position.totalLabels),
           variant: lang === 'en' ? entry.label : card.labels[lang],
           ...(position.result ? { result: position.result } : {}),
         },

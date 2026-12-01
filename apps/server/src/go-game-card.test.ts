@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import * as game from '@mistboard/game';
 import { SGF_CONTENT_TYPE } from './game-export-shared.js';
 import { resolveGameExport } from './game-export-tenant.js';
-import { goMarginInZi } from './go-registration.js';
+import { goCardTotal, goPointsInZi } from './go-registration.js';
 import {
   renderTenantGameCard,
   serveTenantGameOgImage,
@@ -159,10 +159,14 @@ function exportOf(roomId: string, events: readonly unknown[], overrides: Partial
   });
 }
 
-function finalRoom(events: readonly unknown[], roomId: string) {
+function finalRoom(
+  events: readonly unknown[],
+  roomId: string,
+  lang?: 'en' | 'zh-hans' | 'zh-hant',
+) {
   const position = variantTenantForRoomId(roomId)?.card;
   assert.ok(position && position.layout === 'go');
-  const final = position.finalPosition(events, roomId);
+  const final = position.finalPosition(events, roomId, lang);
   assert.ok(final, 'a finished Go log has a final position');
   return final;
 }
@@ -261,6 +265,7 @@ test('a scored card crosses the accepted dead stones and shows each side its poi
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.dead, recount.score.dead);
   assert.deepEqual(final.totals, { black: 36, white: 43.5 });
+  assert.deepEqual(final.totalLabels, { black: '36', white: '43.5' });
 
   const store = storeFor(roomId, events);
   const entry = await tenantGameCard(roomId, store, { admitted: true });
@@ -324,6 +329,8 @@ test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.dead, []);
   assert.equal(final.totals, null);
+  assert.equal(final.totalLabels, null);
+  assert.equal(finalRoom(events, roomId, 'zh-hant').totalLabels, null);
   assert.equal(final.ownership, null);
   const store = storeFor(roomId, events, { result: 'black-wins', termination: 'resignation' });
   const entry = await tenantGameCard(roomId, store, { admitted: true });
@@ -353,8 +360,26 @@ test('a card asked for in a zh script writes its result line and name in that sc
   assert.ok(scoredHans.includes('>白方胜3又3/4子</text>'), 'the zh-hans margin line');
   const scoredEn = await renderTenantGameCard(scoredEntry, scored);
   assert.ok(scoredEn.includes('>White won by 7.5 points</text>'), 'English stays in points');
-  // The totals and the board are the same picture in any language.
-  assert.match(hant, /font-weight="700">43\.5<\/text>/);
+  // The zh totals are in 子 too (36 points is 18, 43.5 is 21又3/4), so they
+  // differ by the 3又3/4 the line states; English keeps 36 and 43.5.
+  const totalsIn = (svg: string) =>
+    [
+      ...svg.matchAll(/text-anchor="end"[^>]*font-size="40" font-weight="700">([^<]+)<\/text>/g),
+    ].map((m) => m[1]);
+  for (const svg of [hant, scoredHans]) {
+    assert.deepEqual(totalsIn(svg), ['18', '21又3/4']);
+    assert.doesNotMatch(svg, /font-weight="700">(36|43\.5)<\/text>/);
+  }
+  assert.deepEqual(totalsIn(scoredEn), ['36', '43.5']);
+  // Totals minus each other equal the stated margin, in either unit.
+  const zhTotals = finalRoom(scoredEvents, scoredId, 'zh-hant');
+  assert.ok(zhTotals.totals);
+  assert.deepEqual(zhTotals.totalLabels, { black: '18', white: '21又3/4' });
+  const margin = zhTotals.totals.white - zhTotals.totals.black;
+  assert.equal(margin, 7.5);
+  assert.ok(hant.includes(`>白方勝${goPointsInZi(margin)}子</text>`));
+  assert.ok(scoredEn.includes(`>White won by ${margin} points</text>`));
+  // The board is the same picture in any language.
   assert.equal((hant.match(/data-go-territory=/g) ?? []).length, 54);
 
   const resignedId = 'go_9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
@@ -380,15 +405,65 @@ test('a card asked for in a zh script writes its result line and name in that sc
 });
 
 test('a points margin reads in 子 as Chinese rules write it, quarters and halves included', () => {
-  assert.equal(goMarginInZi(7.5), '3又3/4');
-  assert.equal(goMarginInZi(0.5), '1/4');
-  assert.equal(goMarginInZi(1.5), '3/4');
-  assert.equal(goMarginInZi(2.5), '1又1/4');
+  assert.equal(goPointsInZi(7.5), '3又3/4');
+  assert.equal(goPointsInZi(0.5), '1/4');
+  assert.equal(goPointsInZi(1.5), '3/4');
+  assert.equal(goPointsInZi(2.5), '1又1/4');
   // Whole-number komi (a parsed position or SGF) gives halves and whole 子.
-  assert.equal(goMarginInZi(1), '1/2');
-  assert.equal(goMarginInZi(3), '1又1/2');
-  assert.equal(goMarginInZi(2), '1');
-  assert.equal(goMarginInZi(12), '6');
+  assert.equal(goPointsInZi(1), '1/2');
+  assert.equal(goPointsInZi(3), '1又1/2');
+  assert.equal(goPointsInZi(2), '1');
+  assert.equal(goPointsInZi(12), '6');
+});
+
+test('a side total reads in points in English and in 子 in the zh scripts', () => {
+  assert.equal(goCardTotal(43.5), '43.5');
+  assert.equal(goCardTotal(36, 'en'), '36');
+  assert.equal(goCardTotal(36, 'zh-hant'), '18');
+  assert.equal(goCardTotal(43.5, 'zh-hans'), '21又3/4');
+  // The widest 9x9 total: 81 points plus 7.5 komi is 44又1/4 子.
+  assert.equal(goCardTotal(88.5, 'zh-hant'), '44又1/4');
+  assert.equal(goCardTotal(0, 'zh-hant'), '0');
+});
+
+test('the widest zh total fits its slot without running into a long name', async () => {
+  // 81.5 points (40又3/4) for White, beside the bot's name and a long one.
+  const roomId = 'go_7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c';
+  const events = storedLog(roomId, deadSteps(roomId));
+  const store = storeFor(roomId, events);
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const wide = {
+    ...entry,
+    players: ['Go Bot Level 8', 'Stone Garden Player'] as [string, string],
+    card: {
+      ...entry.card,
+      finalPosition: (log: readonly unknown[], id: string, lang?: 'en' | 'zh-hans' | 'zh-hant') => {
+        assert.ok(entry.card.layout === 'go');
+        const final = entry.card.finalPosition(log, id, lang);
+        return final && { ...final, totalLabels: { black: '18', white: '40又3/4' } };
+      },
+    },
+  } as typeof entry;
+  const svg = await renderTenantGameCard(wide, store, new Map(), 'zh-hant');
+  const score = svg.match(/<text x="(\d+(?:\.\d+)?)"[^>]*text-anchor="end"[^>]*>40又3\/4<\/text>/);
+  assert.ok(score, 'the wide total is drawn right-aligned');
+  // Every name line ends before the score's left edge (og-card-board's
+  // textWidth estimate: a CJK glyph 1em, anything else 0.56em). The shared
+  // layout narrows the name column by the widest score and wraps at spaces;
+  // a single word it cannot wrap shrinks only to 30px, so in zh a one-word
+  // name past about 13 characters runs into the total (about 17 in English).
+  const scoreLeft = Number(score[1]) - (5 * 0.56 + 1) * 40;
+  const names = [
+    ...svg.matchAll(
+      /<text x="(\d+(?:\.\d+)?)" y="[^"]*" fill="#f3f4f6"[^>]*font-size="(\d+)"[^>]*>([^<]+)<\/text>/g,
+    ),
+  ].filter((match) => /Go|Bot|Level|Stone|Garden|Player|8/.test(match[3]!));
+  assert.ok(names.length >= 2, 'the names are drawn');
+  for (const [, x, size, line] of names) {
+    const width = [...line!].length * 0.56 * Number(size);
+    assert.ok(Number(x) + width <= scoreLeft, `"${line}" ends before the total`);
+  }
 });
 
 test('the card is refused without admission, the way the hidden game page is', async () => {
