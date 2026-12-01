@@ -7,6 +7,7 @@ import {
   type ChineseCheckersSide,
   chineseCheckersEngineLevel,
   chineseCheckersKernelState,
+  getChineseCheckersLegalMoves,
 } from '@mistboard/game';
 import { chineseCheckersBotSearchWorker } from './chinese-checkers-bot-worker.js';
 import {
@@ -14,7 +15,13 @@ import {
   chineseCheckersTenant,
   isChineseCheckersEngineClientId,
 } from './chinese-checkers-tenant.js';
-import { createReplyTurn } from './engine-reply-pacing.js';
+import {
+  createReplyTurn,
+  PACING,
+  pacingClockReserveMs,
+  type ReplyPaceInput,
+  replyPace,
+} from './engine-reply-pacing.js';
 import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
@@ -34,8 +41,38 @@ export type ChineseCheckersEngineContext = TenantLifecycleContext<
 >;
 type EngineRoom = ChineseCheckersRuntimeRoom & { stopping?: boolean };
 
-/** A fast reply still waits this long, so the bot's move reads as a move. */
-export const CHINESE_CHECKERS_MIN_REPLY_MS = 350;
+/**
+ * The bot's reply waits on the shared pacing every first-party bot uses
+ * (engine-reply-pacing.ts, #389/#1062): a short beat, a thinking pause scaled
+ * by the clock and the number of legal moves, none on a short clock, and none
+ * in correspondence or between two engines. With shared pacing switched off
+ * (MISTBOARD_BOT_PACING), a reply still waits this beat, so the player sees
+ * their own marble land before the bot's moves; it shrinks with the bot's
+ * clock below `FALLBACK_FULL_CLOCK_MS` and is gone under the pacing low-clock
+ * line.
+ */
+export const CHINESE_CHECKERS_FALLBACK_BEAT_MS = 800;
+const FALLBACK_FULL_CLOCK_MS = 60_000;
+
+export type ChineseCheckersReplyPaceInput = Omit<ReplyPaceInput, 'variant' | 'cp' | 'mate'>;
+export type ChineseCheckersReplyPacer = (input: ChineseCheckersReplyPaceInput) => number;
+
+/** How long a found move is held before it goes out, in ms. Pure: the clock is the input. */
+export const chineseCheckersReplyWaitMs: ChineseCheckersReplyPacer = (input) => {
+  // The search reports a heuristic score, not centipawns, so the eval-based
+  // rules (decided game, level game) read no eval.
+  const pace = replyPace({ ...input, variant: 'chinese-checkers', cp: null, mate: null });
+  if (pace.reason !== 'off') return pace.waitMs;
+  let beatMs = CHINESE_CHECKERS_FALLBACK_BEAT_MS;
+  let usableMs = Number.POSITIVE_INFINITY;
+  if (input.remainingMs !== null) {
+    const leftMs = input.remainingMs - input.computeMs;
+    if (leftMs < PACING.lowClockMs) return 0;
+    beatMs *= Math.min(1, leftMs / FALLBACK_FULL_CLOCK_MS);
+    usableMs = Math.max(0, leftMs - pacingClockReserveMs(input.initialMs));
+  }
+  return Math.round(Math.max(0, Math.min(beatMs - input.computeMs, usableMs)));
+};
 
 export const workerMoveProvider: ChineseCheckersMoveProvider = async (state, level, seed) =>
   (await chineseCheckersBotSearchWorker.search(chineseCheckersKernelState(state), level, seed))
@@ -75,12 +112,13 @@ export function scheduleChineseCheckersEngineMove(
   ctx: ChineseCheckersEngineContext,
   room: ChineseCheckersRuntimeRoom,
   provider: ChineseCheckersMoveProvider = workerMoveProvider,
+  pacer: ChineseCheckersReplyPacer = chineseCheckersReplyWaitMs,
 ): void {
   const seat = engineSeat(room);
   if (room.engineTimer || thinking.has(room) || seat === null || !engineToMove(room, seat)) return;
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
-    void playChineseCheckersEngineMoveIfReady(ctx, room, provider).catch((error: Error) => {
+    void playChineseCheckersEngineMoveIfReady(ctx, room, provider, pacer).catch((error: Error) => {
       logger.error(
         { kind: 'chinese_checkers_engine_move_failure', room_id: room.id, error: error.message },
         'Chinese checkers engine move failure',
@@ -102,6 +140,7 @@ export async function playChineseCheckersEngineMoveIfReady(
   ctx: ChineseCheckersEngineContext,
   room: ChineseCheckersRuntimeRoom,
   provider: ChineseCheckersMoveProvider = workerMoveProvider,
+  pacer: ChineseCheckersReplyPacer = chineseCheckersReplyWaitMs,
 ): Promise<void> {
   const seat = engineSeat(room);
   if (thinking.has(room) || seat === null || !engineToMove(room, seat)) return;
@@ -119,6 +158,20 @@ export async function playChineseCheckersEngineMoveIfReady(
     samePosition,
   );
   const startedAt = Date.now();
+  const clock = room.projection.clock;
+  const paceInput = {
+    initialMs: clock?.initialMs,
+    correspondence: room.projection.timeControl?.daysPerMove !== undefined,
+    roomId: room.id,
+    ply: state.ply,
+    legalCount: getChineseCheckersLegalMoves(chineseCheckersKernelState(state)).length,
+    // The bot's clock when its turn started; the hold below runs on it.
+    remainingMs: clock ? tenantClockRemainingMs(clock, seat, startedAt) : null,
+    incrementMs: clock?.incrementMs ?? 0,
+    engineVsEngine: chineseCheckersTenant.colors.every((color) =>
+      isChineseCheckersEngineClientId(room.projection.seats[color]),
+    ),
+  };
   thinking.add(room);
   try {
     let move: ChineseCheckersMove | null = null;
@@ -144,7 +197,9 @@ export async function playChineseCheckersEngineMoveIfReady(
     }
     await drainWrites(room);
     if (!turn.current()) return;
-    if (!(await turn.wait(CHINESE_CHECKERS_MIN_REPLY_MS - (Date.now() - startedAt)))) return;
+    // A forfeit goes out at once; a move waits out its pace.
+    const waitMs = move ? pacer({ ...paceInput, computeMs: Date.now() - startedAt }) : 0;
+    if (!(await turn.wait(waitMs))) return;
     await drainWrites(room);
     if (!turn.current()) return;
     // An engine that cannot answer forfeits through the engine-failure path
@@ -156,6 +211,6 @@ export async function playChineseCheckersEngineMoveIfReady(
     if (seq >= 0) ctx.broadcastEventAppended(room, event, seq);
   } finally {
     thinking.delete(room);
-    if (!turn.cancelled()) scheduleChineseCheckersEngineMove(ctx, room, provider);
+    if (!turn.cancelled()) scheduleChineseCheckersEngineMove(ctx, room, provider, pacer);
   }
 }

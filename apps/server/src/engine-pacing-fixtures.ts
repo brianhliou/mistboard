@@ -1,11 +1,15 @@
 /** Deterministic calibration fixtures, never player data. See docs/engine-pacing.md. */
 import { createHash } from 'node:crypto';
 import {
+  type ChineseCheckersRoomState,
+  chineseCheckersKernelState,
   createFFQBanqiSetup,
   createThreeKingdomsBanqiSetup,
+  getChineseCheckersLegalMoves,
   getFFQBanqiLegalMoves,
   getThreeKingdomsBanqiLegalMoves,
 } from '@mistboard/game';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { PACING_LEGAL_MEDIANS } from './engine-reply-pacing.js';
 import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { threeKingdomsBanqiTenant } from './three-kingdoms-banqi-tenant.js';
@@ -32,6 +36,12 @@ export function pacingCalibrationFixtures() {
       tenant: ffqBanqiTenant,
       enumerate: getFFQBanqiLegalMoves,
       makeSetup: createFFQBanqiSetup,
+    },
+    // One fixed starting position, no deal: only the random self-play varies.
+    {
+      tenant: chineseCheckersTenant,
+      enumerate: (state: ChineseCheckersRoomState) =>
+        getChineseCheckersLegalMoves(chineseCheckersKernelState(state)),
     },
   ];
   return specs.map((spec) => {

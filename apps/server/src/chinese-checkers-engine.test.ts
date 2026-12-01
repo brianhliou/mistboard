@@ -10,7 +10,10 @@ import {
 } from '@mistboard/game';
 import { chineseCheckersBotSearchWorker } from './chinese-checkers-bot-worker.js';
 import {
+  CHINESE_CHECKERS_FALLBACK_BEAT_MS,
   type ChineseCheckersEngineContext,
+  type ChineseCheckersReplyPaceInput,
+  chineseCheckersReplyWaitMs,
   playChineseCheckersEngineMoveIfReady,
   workerMoveProvider,
 } from './chinese-checkers-engine.js';
@@ -59,10 +62,89 @@ function fixture(botSeat: ChineseCheckersSide = 'red', level = 1) {
 test('the bot plays a legal reply and hands the turn back', async () => {
   const { room, ctx, broadcasts } = fixture('red');
   const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state))[0]!;
-  await playChineseCheckersEngineMoveIfReady(ctx, room, async () => legal);
+  // The pacer is injected so the test never sleeps; it sees the turn's inputs.
+  const paced: ChineseCheckersReplyPaceInput[] = [];
+  await playChineseCheckersEngineMoveIfReady(
+    ctx,
+    room,
+    async () => legal,
+    (input) => {
+      paced.push(input);
+      return 0;
+    },
+  );
   assert.deepEqual(broadcasts, ['move-played']);
   assert.equal(room.projection.state.ply, 1);
   assert.deepEqual(room.projection.state.status, { type: 'playing', turn: 'blue' });
+  assert.equal(paced.length, 1);
+  assert.equal(paced[0]!.roomId, room.id);
+  assert.equal(paced[0]!.ply, 0);
+  assert.equal(paced[0]!.engineVsEngine, false);
+  assert.equal(paced[0]!.correspondence, false);
+  assert.equal(
+    paced[0]!.legalCount,
+    getChineseCheckersLegalMoves(chineseCheckersKernelState(createChineseCheckersRoomState('x')))
+      .length,
+  );
+  assert.ok(paced[0]!.computeMs >= 0 && paced[0]!.computeMs < 1_000);
+});
+
+// Every number below is an input, so no test waits on a real timer. The wait
+// in the loop itself runs on createReplyTurn's unref'd timer.
+const PACE_BASE: ChineseCheckersReplyPaceInput = {
+  roomId: 'ccp_pace',
+  ply: 10,
+  legalCount: 67,
+  remainingMs: null,
+  incrementMs: 0,
+  computeMs: 0,
+};
+
+test('with shared pacing on, the reply follows the shared formula', () => {
+  const on = { ...PACE_BASE, enabled: true };
+  // Untimed: the shared paced target (0.7 s to 12 s), less the search time.
+  const untimed = chineseCheckersReplyWaitMs(on);
+  assert.ok(untimed >= 700 && untimed <= 12_000, String(untimed));
+  assert.equal(chineseCheckersReplyWaitMs({ ...on, computeMs: 200 }), untimed - 200);
+  // One legal move keeps only the short beat (about 0.45 to 0.95 s).
+  const single = chineseCheckersReplyWaitMs({ ...on, legalCount: 1 });
+  assert.ok(single >= 450 && single <= 950, String(single));
+  // A short bot clock, correspondence and engine-vs-engine never wait.
+  assert.equal(chineseCheckersReplyWaitMs({ ...on, remainingMs: 9_000, initialMs: 60_000 }), 0);
+  assert.equal(chineseCheckersReplyWaitMs({ ...on, correspondence: true }), 0);
+  assert.equal(chineseCheckersReplyWaitMs({ ...on, engineVsEngine: true }), 0);
+});
+
+test('with shared pacing off, a reply still waits a beat that shrinks with the clock', () => {
+  const off = { ...PACE_BASE, enabled: false };
+  assert.equal(chineseCheckersReplyWaitMs(off), CHINESE_CHECKERS_FALLBACK_BEAT_MS);
+  // The search time counts toward the beat; a long search adds nothing.
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...off, computeMs: 300 }),
+    CHINESE_CHECKERS_FALLBACK_BEAT_MS - 300,
+  );
+  assert.equal(chineseCheckersReplyWaitMs({ ...off, computeMs: 2_000 }), 0);
+  // A full minute or more on the bot's clock keeps the whole beat; half a
+  // minute halves it; under ten seconds there is none.
+  const timed = { ...off, initialMs: 180_000, incrementMs: 2_000 };
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...timed, remainingMs: 120_000 }),
+    CHINESE_CHECKERS_FALLBACK_BEAT_MS,
+  );
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...timed, remainingMs: 30_000 }),
+    CHINESE_CHECKERS_FALLBACK_BEAT_MS / 2,
+  );
+  assert.equal(chineseCheckersReplyWaitMs({ ...timed, remainingMs: 9_999 }), 0);
+  // The hold never takes the clock into the shared reserve (5 s here; 10% of
+  // a long starting clock).
+  assert.equal(
+    chineseCheckersReplyWaitMs({ ...off, initialMs: 600_000, remainingMs: 60_200 }),
+    200,
+  );
+  // Correspondence and engine-vs-engine still never wait.
+  assert.equal(chineseCheckersReplyWaitMs({ ...off, correspondence: true }), 0);
+  assert.equal(chineseCheckersReplyWaitMs({ ...off, engineVsEngine: true }), 0);
 });
 
 // Planted failure: the referee checks every bot reply. A searcher that returns

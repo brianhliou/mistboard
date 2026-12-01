@@ -10,10 +10,10 @@ time is subtracted from the target; the hold consumes real bot clock time.
 `MISTBOARD_BOT_PACING=true` is the master switch.
 `MISTBOARD_BOT_PACING_VARIANTS` is a comma-separated list of exact variant ids.
 Unset paces every variant with a median; an empty list enables none. Unknown ids fail closed.
-The policy supports eleven calibrated variants. Live loops are integrated for
+The policy supports twelve calibrated variants. Live loops are integrated for
 xiangqi, jieqi, Banqi, Jungle and Flip Jungle (#1063), plus Duck Xiangqi,
-Crazyhouse Xiangqi, Three Kingdoms Banqi and Gomoku (#1064), and Fanfanqi
-banqi (`ffq-banqi`). Fortress has a
+Crazyhouse Xiangqi, Three Kingdoms Banqi and Gomoku (#1064), Fanfanqi
+banqi (`ffq-banqi`) and Chinese checkers (#1232). Fortress has a
 median but is not wired into pacing. Fog/dark chess, Fog Xiangqi and
 xiangqi-mahjong have no median and are never paced.
 Correspondence and engine-vs-engine turns never receive a hold or pacing reserve.
@@ -24,7 +24,8 @@ Correspondence and engine-vs-engine turns never receive a hold or pacing reserve
 corpus using the existing `variant-postgame-fixtures.ts` legal random-self-play
 generator at base revision `385d23599`. These are kernel fixtures, not measured
 human games or engine-quality positions. The Three Kingdoms Banqi and Fanfanqi
-fixtures add their kernel enumerators and seeded setups to the same generator. Gomoku uses the
+fixtures add their kernel enumerators and seeded setups to the same generator. Chinese
+checkers adds its kernel enumerator from its one fixed starting position. Gomoku uses the
 generator's seeded public dealt openings and legal empty-point placements.
 
 Seeds are the explicitly listed integers 7–22, in order, with an 80-ply cap per
@@ -49,8 +50,9 @@ from the pinned seeds during tests; no network, database or native engine is use
 | three-kingdoms-banqi | 200 | 31 |
 | gomoku | 200 | 187 |
 | ffq-banqi | 200 | 18 |
+| chinese-checkers | 200 | 67 |
 
-The calibration test regenerates and deduplicates the corpus, checks all eleven
+The calibration test regenerates and deduplicates the corpus, checks all twelve
 medians exactly, and checks reply-time variation. Duck counts full legal turns
 (piece move plus duck placement), matching the enumerator's decision unit.
 
