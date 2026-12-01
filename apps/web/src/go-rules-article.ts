@@ -23,7 +23,7 @@ export const GO_RULES_ARTICLE: Article = {
   title: 'How to play Go (9x9)',
   tagline: 'Surround more of the board than your opponent.',
   summary:
-    'The rules of Go as this site plays them on a 9x9 board: captures, ko, passing, dead stones and area scoring with komi.',
+    'The rules of Go as this site plays them on a 9x9 board, under Chinese rules: captures, ko, passing, dead stones and area scoring with komi.',
   showSummaryOnPage: false,
   status: 'published',
   noindex: true,
@@ -33,6 +33,10 @@ export const GO_RULES_ARTICLE: Article = {
     {
       kind: 'paragraph',
       text: 'Go has two players, Black and White, who take turns placing stones on the intersections of a grid. Here it is played on a 9x9 board, 81 points in all. A stone never moves once it is placed; it leaves the board only when it is captured. The game ends after two passes in a row, and whoever holds more of the board wins.',
+    },
+    {
+      kind: 'paragraph',
+      text: 'Games here follow the Chinese rules of Go.',
     },
   ],
   sections: [
@@ -89,7 +93,7 @@ export const GO_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'Here the rule covers the whole game: no stone may recreate any earlier board position, whoever is to move. Many rule sets forbid only the immediate retake; the wider rule also stops the rare longer cycles. If you tap a forbidden point, the board tells you which rule stops it.',
+          text: 'Under Chinese rules this covers the whole game: no stone may recreate any earlier board position, whoever is to move. Many rule sets forbid only the immediate retake; the wider rule also stops the rare longer cycles. If you tap a forbidden point, the board tells you which rule stops it.',
         },
       ],
     },
@@ -120,7 +124,7 @@ export const GO_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Once the dead stones are removed, each player scores their stones on the board plus the empty points surrounded only by their stones. An empty region that touches both colors counts for no one, and captured stones add nothing. White also receives komi, 7.5 points given for moving second; the half point means a game cannot end in a draw. This is area scoring, as in Chinese rules; Japanese rules count surrounded points and captures instead, so a margin can differ by a point or so.',
+          text: 'Once the dead stones are removed, each player scores their stones on the board plus the empty points surrounded only by their stones. An empty region that touches both colors counts for no one, and captured stones add nothing. White also receives komi, 7.5 points given for moving second; the half point means a game cannot end in a draw. This is the area scoring of Chinese rules; Japanese rules count surrounded points and captures instead, so a margin can differ by a point or so.',
         },
         {
           kind: 'paragraph',

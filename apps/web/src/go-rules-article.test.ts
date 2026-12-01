@@ -1,5 +1,11 @@
 import { classifyGoRepetition } from '@mistboard/board-render';
-import { checkGoMove, playGoMove, resumeGoPlay } from '@mistboard/game';
+import {
+  checkGoMove,
+  createGoState,
+  GO_DEFAULT_KOMI,
+  playGoMove,
+  resumeGoPlay,
+} from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Article } from './articles/types.js';
 import { findArticle } from './articles-data.js';
@@ -133,6 +139,20 @@ describe('Go rules page copy', () => {
     expect(prose).not.toContain('—');
     expect(prose).not.toMatch(/square/i);
     expect(prose).not.toMatch(/[぀-ヿ㐀-鿿가-힯]/);
+  });
+
+  it('says near the top that the games follow Chinese rules, with the kernel’s komi', () => {
+    // Decided 2026-12-01: Mistboard's Go follows Chinese rules and says so.
+    expect(createGoState({ size: 9 }).rules).toEqual({ ruleset: 'chinese', komi: GO_DEFAULT_KOMI });
+    const intro = (GO_RULES_ARTICLE.intro ?? [])
+      .map((block) =>
+        typeof block === 'string' ? block : block.kind === 'paragraph' ? block.text : '',
+      )
+      .join('\n');
+    expect(intro).toContain('Chinese rules of Go');
+    expect(prose).toContain(`White also receives komi, ${GO_DEFAULT_KOMI} points`);
+    expect(GO_RULES_ARTICLE.summary).toContain('under Chinese rules');
+    expect(prose).toContain('This is the area scoring of Chinese rules');
   });
 
   it('ends on the play closing', () => {
