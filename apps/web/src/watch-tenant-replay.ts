@@ -471,6 +471,8 @@ export function tenantPlayedMoves(
 
 const NO_OVERLAY: ReplayBoardOverlay = { arrows: [], glyphs: [] };
 
+const otherSide = (side: 'red' | 'black'): 'red' | 'black' => (side === 'red' ? 'black' : 'red');
+
 function controlButton(symbol: string, aria: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
@@ -538,6 +540,8 @@ export async function mountTenantWatchReplay<
   // of the same room so only a newly arrived single move glides.
   let lastSyncedPly: number | null = null;
   let boardOrientation: 'red' | 'black' = 'red';
+  // Compact: the card's "Flip the board" (options.flipped, then setFlipped).
+  let flipped = options.flipped === true;
   let activePostgame: Postgame | null = null;
   // Default to the as-played (hidden) board when the tenant supports reveal.
   let revealed = false;
@@ -959,8 +963,8 @@ export async function mountTenantWatchReplay<
   // a fog seat's pane stays that seat's, only drawn from the other side.
   const compactTargetFor = (postgame: Postgame): { key: ViewKey; orientation: 'red' | 'black' } => {
     const target = compactViewFor(postgame);
-    if (!options.flipped) return target;
-    return { key: target.key, orientation: target.orientation === 'red' ? 'black' : 'red' };
+    if (!flipped) return target;
+    return { key: target.key, orientation: otherSide(target.orientation) };
   };
   // The random pick, unless the caller named a side: then that side's own view
   // when the game carries one, and otherwise the picked view turned their way.
@@ -1410,10 +1414,31 @@ export async function mountTenantWatchReplay<
       const target = povTarget(kind);
       if (!target || boardTargets.length === 0) return;
       boardTargets[0]!.key = target.key;
-      boardOrientation = target.orientation;
+      boardOrientation = flipped ? otherSide(target.orientation) : target.orientation;
       sync();
     },
     bottomSeat: () => (boardOrientation === 'red' ? 'first' : 'second'),
+    // Turn the board over in place: the same view and ply, drawn from the other
+    // side, with the seat rows (and a seat's reserve strip) swapped to follow.
+    // Nothing reloads, so the flip is instant and later games keep it.
+    setFlipped: (next: boolean) => {
+      if (next === flipped) return;
+      flipped = next;
+      boardOrientation = otherSide(boardOrientation);
+      if (compactSeats) {
+        const { top, bottom } = compactSeats;
+        compactSeats = { top: bottom, bottom: top };
+        const layout = top.row.parentElement;
+        layout?.append(top.row);
+        layout?.prepend(bottom.row);
+        if (compactSideStrips?.left.parentElement === top.row) {
+          // Reserves in the seats: the opponent's hand rides the top row.
+          bottom.row.insertBefore(compactSideStrips.left, bottom.clockEl);
+          top.row.insertBefore(compactSideStrips.right, top.clockEl);
+        }
+      }
+      sync();
+    },
     // A repaint at the same ply: sync() only glides on a one-ply step and only
     // notifies on a ply change, so this redraws the board with the new arrows and
     // nothing else moves.

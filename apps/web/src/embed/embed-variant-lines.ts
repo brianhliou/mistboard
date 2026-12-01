@@ -143,8 +143,11 @@ export async function loadStoredAlternatives(
   roomId: string,
   bestMoves: ReadonlyMap<number, string>,
   pov: EmbedPov | null,
+  orientedTo: () => EmbedPov | null = () => pov,
 ): Promise<Map<number, RenderedAlternative>> {
-  const perspective = pov === 'black' ? 'black' : 'red';
+  // Read at each mount, so a board flipped in place draws its next branch the
+  // same way up. Orientation only: `pov` alone picks a fog view.
+  const side = (): 'red' | 'black' => (orientedTo() === 'black' ? 'black' : 'red');
   // Explicitly supported dispatch only; unlisted/unknown variants get no branches.
   switch (specId) {
     case 'xiangqi': {
@@ -152,7 +155,7 @@ export async function loadStoredAlternatives(
       return record
         ? svgLines(
             storedAlternativeViews(xiangqiTreeAdapter, record.timeline, bestMoves),
-            (view, host) => svgBoard(host, renderXiangqiBoardSvg(view, perspective)),
+            (view, host) => svgBoard(host, renderXiangqiBoardSvg(view, side())),
           )
         : new Map();
     }
@@ -164,7 +167,7 @@ export async function loadStoredAlternatives(
             (view, host) =>
               svgBoard(
                 host,
-                renderXiangqiBoardSvg(view, perspective, {
+                renderXiangqiBoardSvg(view, side(), {
                   markers: atomicXiangqiBlastMarkers(view, { fresh: false }),
                 }),
               ),
@@ -177,6 +180,7 @@ export async function loadStoredAlternatives(
         ? svgLines(
             storedAlternativeViews(fortressXiangqiTreeAdapter, record.timeline, bestMoves),
             (view, host) => {
+              const perspective = side();
               const frame = document.createElement('div');
               frame.className = 'fxq-embed-board';
               for (const owner of [perspective === 'red' ? 'black' : 'red', perspective] as const) {
@@ -205,7 +209,7 @@ export async function loadStoredAlternatives(
               svgBoard(
                 host,
                 renderJungleBoardSvg(view.board, {
-                  perspective,
+                  perspective: side(),
                   lastMove: view.lastMove ?? null,
                 }),
               ),
@@ -226,7 +230,7 @@ export async function loadStoredAlternatives(
           parse: engineUciToBanqiMove,
           canReplay: (move) => move.from !== move.to || known.has(move.from),
         }),
-        (view, host) => svgBoard(host, renderBanqiBoardSvg(view, perspective)),
+        (view, host) => svgBoard(host, renderBanqiBoardSvg(view, side())),
       );
     }
     case 'jungle-flip': {
@@ -274,7 +278,7 @@ export async function loadStoredAlternatives(
               board.className = 'board replay-board';
               pane.append(board);
               host.append(pane);
-              const orientation = pov === 'black' ? 'black' : 'white';
+              const orientation = orientedTo() === 'black' ? 'black' : 'white';
               const api = createBoard(board, orientation);
               setBoardFromView(api, view, orientation, false);
               return () => api.destroy();

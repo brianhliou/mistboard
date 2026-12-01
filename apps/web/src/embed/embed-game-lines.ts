@@ -22,7 +22,13 @@ export async function installEmbedGameLines(
     destroyed = true;
     destroy();
   };
-  const lines = await loadStoredAlternatives(specId, roomId, bestMoves, pov);
+  // The branch boards turn with the main one: a board flipped in place says
+  // which seat it now draws at the bottom, and the next paint follows it.
+  const orientedTo = (): EmbedPov | null => {
+    const seat = handle.bottomSeat?.();
+    return seat === undefined ? pov : seat === 'second' ? 'black' : 'white';
+  };
+  const lines = await loadStoredAlternatives(specId, roomId, bestMoves, pov, orientedTo);
   if (destroyed || !lines.size) return;
   const main = document.createElement('div');
   main.append(...host.childNodes);
@@ -40,6 +46,13 @@ export async function installEmbedGameLines(
     cleanup = lines.get(selected)?.mount(branch);
   };
   window.addEventListener(xiangqiAppearanceChangedEvent, paint);
+  const setFlipped = handle.setFlipped?.bind(handle);
+  if (setFlipped) {
+    handle.setFlipped = (flipped) => {
+      setFlipped(flipped);
+      paint();
+    };
+  }
   handle.moveEntries = () =>
     (entries?.() ?? []).map((entry) => {
       const alternative = lines.get(entry.ply);
