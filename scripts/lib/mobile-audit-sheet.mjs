@@ -4,8 +4,25 @@
 // The page is self-contained apart from its images (shots/<file>), so the
 // whole audit directory can be published as one artifact and republished to
 // the same URL after the next run.
+//
+// A compared sheet (--before) shows changed screens as before/after pairs.
+// An unchanged screen with no fail or warn gets no card, only a name in one
+// "Unchanged, not shown" line under the summary; an unchanged screen with
+// findings keeps a card with just its after shot. showUnchanged
+// (--show-unchanged) restores a full pair for every screen.
 
 const SEVERITY_ORDER = { fail: 0, warn: 1 };
+
+const hasFindings = (r) =>
+  (r.findings ?? []).some((f) => f.severity === 'fail' || f.severity === 'warn') ||
+  r.verdict === 'fail' ||
+  r.verdict === 'warn';
+
+// Only a screen the fingerprint matched, with a shot and nothing to read, is
+// left off the sheet. Anything unknown (no shot, an error) keeps its card.
+export function isHiddenUnchanged(r) {
+  return Boolean(r.unchanged && r.shotFile && !r.skipped && !r.error && !hasFindings(r));
+}
 
 function esc(s) {
   return String(s ?? '')
@@ -28,8 +45,9 @@ function shotBlock(r, label) {
 }
 
 // before: the same page and device on the baseline build, when the sheet
-// compares two builds. The findings listed are the branch's.
-function card(r, notes, before) {
+// compares two builds. The findings listed are the branch's. afterOnly: an
+// unchanged screen shown for its findings, so the after shot alone.
+function card(r, notes, before, afterOnly = false) {
   const badge = before
     ? r.unchanged
       ? ' <span class="badge same">unchanged</span>'
@@ -51,9 +69,11 @@ function card(r, notes, before) {
     : r.verdict === 'shot'
       ? ''
       : '<p class="ok">No rule findings.</p>';
-  const shots = before
-    ? `<div class="pair">${shotBlock(before, 'Before')}${shotBlock(r, 'After')}</div>`
-    : shotBlock(r, '');
+  const shots = afterOnly
+    ? `<p class="why">Unchanged from before.</p>${shotBlock(r, 'After')}`
+    : before
+      ? `<div class="pair">${shotBlock(before, 'Before')}${shotBlock(r, 'After')}</div>`
+      : shotBlock(r, '');
   const wide = (r.viewportWidth ?? 0) > 800 ? ' wide' : '';
   return `<article class="card ${esc(r.verdict ?? '')}${wide}">${head}${
     note ? `<p class="note">${esc(note)}</p>` : ''
@@ -70,6 +90,7 @@ export function renderSheet({
   notes = {},
   beforeBase = null,
   beforeResults = null,
+  showUnchanged = false,
 }) {
   const inDevice = (r) => !device || r.device === device;
   const before = beforeResults
@@ -100,6 +121,15 @@ export function renderSheet({
       : anyWide
         ? 'Screens'
         : 'Phone screens';
+  // Counts above cover every row; only the cards below are trimmed.
+  const collapse = Boolean(before) && !showUnchanged;
+  const hidden = collapse ? rows.filter(isHiddenUnchanged) : [];
+  const shown = collapse ? rows.filter((r) => !isHiddenUnchanged(r)) : rows;
+  const hiddenLine = hidden.length
+    ? `<p class="hidden-list">Unchanged, not shown: ${hidden
+        .map((r) => `${esc(r.page)} (${esc(r.device ?? '')})`)
+        .join(', ')}</p>`
+    : '';
   const fails = rows.filter((r) => r.verdict === 'fail').length;
   const warns = rows.filter((r) => r.verdict === 'warn').length;
   return `<!doctype html>
@@ -139,15 +169,16 @@ figcaption{font-size:12px;color:var(--muted);margin:0 0 4px;text-transform:upper
 .badge{font-size:11px;font-weight:600;padding:1px 6px;border-radius:999px;vertical-align:middle;border:1px solid currentColor}
 .badge.diff{color:var(--warn)}
 .badge.same{color:var(--muted)}
+header p.hidden-list{font-size:13px;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <header>
 <h1>${title}</h1>
 <p>${before ? `Before: ${esc(beforeBase)} · After: ${esc(base)}` : esc(base)} · ${esc(startedAt)}${device ? ` · ${esc(device)}` : ''} · ${rows.length} pages${before ? `, ${changed} changed` : ''}, ${fails} fail, ${warns} warn. Dashed line: the bottom of the first screen.</p>
-</header>
+${hiddenLine}</header>
 <main class="${before ? 'paired' : ''}">
-${rows.map((r) => card(r, notes, pairOf(r))).join('\n')}
+${shown.map((r) => card(r, notes, pairOf(r), collapse && Boolean(r.unchanged))).join('\n')}
 </main>
 </body>
 </html>
