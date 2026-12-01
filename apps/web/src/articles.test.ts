@@ -392,6 +392,8 @@ describe('article public listing gates', () => {
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
       '/blog/fog-chess-concepts',
+      // A draft with no date (Meng Fanrui's 2026 national title), listed last in DEV.
+      '/blog/meng-fanrui-2026-national-title',
     ]);
   });
 
@@ -700,6 +702,8 @@ describe('article public listing gates', () => {
       '/blog/xiangqi-match-fixing',
       '/blog/xiangqi-world-championship',
       '/blog/xiangqi-champions',
+      // Undated draft, last in DEV.
+      '/blog/meng-fanrui-2026-national-title',
     ]);
   });
 
