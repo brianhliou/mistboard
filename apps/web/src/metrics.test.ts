@@ -54,32 +54,6 @@ const publicStats = {
     { date: '2026-07-19', completedGames: 3, cumulativeGames: 679 },
     { date: '2026-07-20', completedGames: 3, cumulativeGames: 682 },
   ],
-  variantDaily: [
-    {
-      variant: 'xiangqi',
-      total: 402,
-      days: [
-        { date: '2026-07-19', completedGames: 2, cumulativeGames: 400 },
-        { date: '2026-07-20', completedGames: 2, cumulativeGames: 402 },
-      ],
-    },
-    {
-      variant: 'dark-xiangqi',
-      total: 180,
-      days: [
-        { date: '2026-07-19', completedGames: 1, cumulativeGames: 179 },
-        { date: '2026-07-20', completedGames: 1, cumulativeGames: 180 },
-      ],
-    },
-    {
-      variant: 'mini-xiangqi',
-      total: 25,
-      days: [
-        { date: '2026-07-19', completedGames: 0, cumulativeGames: 25 },
-        { date: '2026-07-20', completedGames: 0, cumulativeGames: 25 },
-      ],
-    },
-  ],
 };
 
 const week = (weekStart: string, overrides: Record<string, number> = {}) => ({

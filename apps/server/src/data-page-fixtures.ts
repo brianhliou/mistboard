@@ -31,7 +31,6 @@ export const DATA_STATS_FIXTURE: PublicSiteStats = {
     { variant: 'jieqi', count: 400 },
   ],
   dailyCompletedGames: [],
-  variantDaily: [],
 };
 export const DATA_DOWNLOAD_FIXTURE: DataListing = {
   license: 'CC-BY-4.0',
