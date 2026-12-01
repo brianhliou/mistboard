@@ -3,6 +3,7 @@ import { FFQ_BANQI_SPEC_ID } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import { ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
+import { goAdmits } from '../go-access.js';
 import * as persistence from './../persistence.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
 import {
@@ -25,9 +26,12 @@ async function profileGameRows<T extends { roomId: string; variant: string }>(
   games: readonly T[],
   parsedUrl: URL,
   includeFFQ: boolean,
+  goAdmitted: boolean,
 ) {
   const marked = await markUnavailableGames(games, undefined, includeFFQ);
-  return parsedUrl.searchParams.get('boards') === '1' ? attachProfileBoards(marked) : marked;
+  return parsedUrl.searchParams.get('boards') === '1'
+    ? attachProfileBoards(marked, undefined, { goAdmitted })
+    : marked;
 }
 
 export async function tryHandle(
@@ -72,7 +76,12 @@ export async function tryHandle(
         ...profile,
         user: roleVisible ? profile.user : { ...profile.user, accountRole: 'player' as const },
         // The first page of the Games tab: same marking as the pager below.
-        games: await profileGameRows(profile.games, parsedUrl, ffqBanqiInsider(viewer)),
+        games: await profileGameRows(
+          profile.games,
+          parsedUrl,
+          ffqBanqiInsider(viewer),
+          goAdmits(viewer),
+        ),
         isViewer,
         relation: relation ? { following: relation.following, blocked: relation.blocked } : null,
       },
@@ -138,7 +147,12 @@ export async function tryHandle(
     // stays in the owner's history, marked, rather than vanishing from it
     // (replayable-games.ts markUnavailableGames).
     writeJson(response, 200, {
-      games: await profileGameRows(page.games, parsedUrl, ffqBanqiInsider(viewer)),
+      games: await profileGameRows(
+        page.games,
+        parsedUrl,
+        ffqBanqiInsider(viewer),
+        goAdmits(viewer),
+      ),
       total: page.total,
     });
     return true;

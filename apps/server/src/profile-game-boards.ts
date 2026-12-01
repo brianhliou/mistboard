@@ -17,6 +17,7 @@ import { boardToPieces } from '@mistboard/board-render';
 import {
   applyGameEvent,
   type GameEvent,
+  GO_ROOM_SIZE,
   GOMOKU_BOARD_SIZE,
   initialGameProjection,
   JUNGLE_HEIGHT,
@@ -65,6 +66,10 @@ export type ProfileBoardDeps = {
   loadRoomsEvents: (roomIds: readonly string[]) => Promise<ReadonlyMap<string, readonly unknown[]>>;
 };
 
+/** Who is asking, for the boards a hidden variant draws only for its insiders:
+ *  Go (#1231) for the accounts go-access.ts admits. */
+export type ProfileBoardAccess = { goAdmitted?: boolean };
+
 const liveDeps: ProfileBoardDeps = {
   cardForRoomId: (roomId) => variantTenantForRoomId(roomId)?.card ?? null,
   loadRoomsEvents: (roomIds) => persistence.loadRoomsEvents(roomIds),
@@ -97,11 +102,19 @@ function remember(roomId: string, board: ProfileBoardThumb | null): void {
 export async function attachProfileBoards<T extends { roomId: string; variant: string }>(
   rows: readonly T[],
   deps: ProfileBoardDeps = liveDeps,
+  access: ProfileBoardAccess = {},
 ): Promise<Array<T & { finalBoard: ProfileBoardThumb | null }>> {
   // A disabled playtest neither loads its event log nor serves a warmed
-  // thumbnail. Do not cache a flag denial as a missing final position.
-  const canDraw = (roomId: string) =>
-    gomokuEnabled() || deps.cardForRoomId(roomId)?.layout !== 'gomoku';
+  // thumbnail. Do not cache a flag denial as a missing final position. A Go
+  // row reaches here only for an insider (markUnavailableGames drops it for
+  // everyone else); the board is gated again on the caller, so a row that
+  // slipped through still carries no position.
+  const canDraw = (roomId: string) => {
+    const layout = deps.cardForRoomId(roomId)?.layout;
+    if (layout === 'gomoku') return gomokuEnabled();
+    if (layout === 'go') return access.goAdmitted === true;
+    return true;
+  };
   const wanted = rows.filter(
     (row) =>
       canDraw(row.roomId) &&
@@ -153,8 +166,24 @@ function finalBoardOf(
         ),
       };
     }
-    // Go is an admin-only playtest: its games get no public profile board.
-    if (card.layout === 'match' || card.layout === 'go') return null;
+    // Go draws its final stones the same way, ink only, on the 9x9 lines.
+    // Stones marked dead at the count stay on, as they stood when play ended;
+    // the territory is the share card's to draw, not a thumbnail's.
+    if (card.layout === 'go') {
+      const position = card.finalPosition(events, roomId);
+      if (!position || position.size !== GO_ROOM_SIZE) return null;
+      return {
+        shape: 'intersection',
+        files: GO_ROOM_SIZE,
+        ranks: GO_ROOM_SIZE,
+        river: null,
+        palaces: [],
+        pieces: position.board.flatMap((ink, index): ProfileBoardPiece[] =>
+          ink ? [[index % GO_ROOM_SIZE, Math.floor(index / GO_ROOM_SIZE) + 1, ink]] : [],
+        ),
+      };
+    }
+    if (card.layout === 'match') return null;
     const plies = events.filter(
       (event) => (event as { type?: unknown } | null)?.type === 'move-played',
     ).length;

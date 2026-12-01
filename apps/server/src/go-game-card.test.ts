@@ -12,6 +12,7 @@ import {
   tenantGameCard,
 } from './og-game-tenant.js';
 import type { GameRecord } from './persistence.js';
+import { attachProfileBoards, resetProfileBoardCache } from './profile-game-boards.js';
 import { variantTenantForRoomId } from './variant-tenant/registry.js';
 
 // The share card and SGF export of a finished Go game (#1231). Both read the
@@ -441,4 +442,46 @@ test('each language is its own cached card, and still never a guest hit', async 
   const guest = probe();
   await serveTenantGameOgImage(roomId, guest.response, store, undefined, { lang: 'zh-hans' });
   assert.equal(guest.seen.status, 302);
+});
+
+test('a Go profile row draws its final stones, and only for a caller the Go gate admits', async () => {
+  const roomId = 'go_5c5c5c5c-5c5c-4c5c-8c5c-5c5c5c5c5c5c';
+  const events = storedLog(roomId, deadSteps(roomId));
+  const loads: string[][] = [];
+  const deps = {
+    cardForRoomId: (id: string) => variantTenantForRoomId(id)?.card ?? null,
+    loadRoomsEvents: async (ids: readonly string[]) => {
+      loads.push([...ids]);
+      return new Map([[roomId, events as readonly unknown[]]]);
+    },
+  };
+  const rows = [{ roomId, variant: game.GO_SPEC_ID }];
+  resetProfileBoardCache();
+  try {
+    // Not admitted: no board and no log read, cold or warm.
+    assert.equal((await attachProfileBoards(rows, deps))[0]?.finalBoard, null);
+    assert.equal(
+      (await attachProfileBoards(rows, deps, { goAdmitted: false }))[0]?.finalBoard,
+      null,
+    );
+    assert.deepEqual(loads, [], 'a refused Go row read its log');
+
+    const board = (await attachProfileBoards(rows, deps, { goAdmitted: true }))[0]?.finalBoard;
+    assert.ok(board && board.shape === 'intersection');
+    assert.deepEqual([board.files, board.ranks, board.river, board.palaces], [9, 9, null, []]);
+    // Both walls and both dead intruders, as they stood: 9 + 9 + 2 stones.
+    assert.equal(board.pieces.length, 20);
+    assert.ok(board.pieces.every(([, , ink]) => ink === 'black' || ink === 'white'));
+    // Point (x, y) is file x, rank y + 1, as the Go board and the card label it.
+    assert.ok(board.pieces.some(([f, r, ink]) => f === 3 && r === 1 && ink === 'black'));
+    assert.ok(board.pieces.some(([f, r, ink]) => f === 5 && r === 9 && ink === 'white'));
+    assert.ok(board.pieces.some(([f, r, ink]) => f === 7 && r === 5 && ink === 'black'));
+    assert.ok(board.pieces.some(([f, r, ink]) => f === 1 && r === 5 && ink === 'white'));
+
+    // Warm now, and still nothing for a caller who is not admitted.
+    assert.equal((await attachProfileBoards(rows, deps))[0]?.finalBoard, null);
+    assert.equal(loads.length, 1);
+  } finally {
+    resetProfileBoardCache();
+  }
 });
