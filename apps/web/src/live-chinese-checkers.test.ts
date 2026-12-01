@@ -98,8 +98,15 @@ function resigned(plies: number) {
   };
 }
 
-/** Mounts the room as red; `people` makes it an invite room against a person. */
-async function mount(state: ChineseCheckersRoomState, log: readonly Logged[], people = false) {
+/** Mounts the room as red, or as a third browser watching (`as: 'spectator'`,
+ *  sent the view the server sends a spectator); `people` makes it an invite
+ *  room against a person. */
+async function mount(
+  state: ChineseCheckersRoomState,
+  log: readonly Logged[],
+  people = false,
+  as: 'red' | 'spectator' = 'red',
+) {
   document.body.innerHTML = '<div id="app"></div>';
   window.history.replaceState(null, '', `/room/${ROOM}`);
   socket.sent = [];
@@ -111,9 +118,11 @@ async function mount(state: ChineseCheckersRoomState, log: readonly Logged[], pe
   if (!options) throw new Error('no socket');
   options.applyHello({
     type: 'hello',
-    seat: 'red',
+    seat: as,
     seats: { red: 'red-player', blue: 'blue-player' },
-    state: getChineseCheckersPlayerView(state, 'red'),
+    seatDisplayNames: { red: 'Ann', blue: 'Bob' },
+    seatProfiles: { red: { handle: 'ann' }, blue: { handle: 'bob' } },
+    state: getChineseCheckersPlayerView(state, 'red', as === 'spectator'),
     events: [
       { type: 'room-created', roomId: ROOM, gameSpecId: 'chinese-checkers', at: 0 },
       ...log.map((entry, index) => ({
@@ -253,6 +262,68 @@ describe('Chinese checkers live room', () => {
     for (const disc of document.querySelectorAll('.seat-disc')) {
       expect(disc.closest(scope)).not.toBeNull();
     }
+  });
+
+  // A third browser on the invite link watches (#1232): the whole board with
+  // every marble of both sides, both clocks, both names, and nothing to press.
+  // The tap is refused twice over (canActNow, and a board drawn not actionable
+  // drops any selection), so the check fails only if both give way.
+  it('shows a spectator the full board, both clocks and names, and no seat controls', async () => {
+    const { state, log } = play(4);
+    await mount(state, log, true, 'spectator');
+    const perSide = state.rules.piecesPerSide;
+    expect(document.querySelectorAll('.cc-piece--red')).toHaveLength(perSide);
+    expect(document.querySelectorAll('.cc-piece--blue')).toHaveLength(perSide);
+    // The board on the page is the room's board, hole for hole.
+    const drawn = [...document.querySelectorAll('.cc-piece')]
+      .map((piece) => Number(piece.getAttribute('data-piece-hole')))
+      .sort((a, b) => a - b);
+    const occupied = chineseCheckersKernelState(state)
+      .board.flatMap((side, hole) => (side ? [hole] : []))
+      .sort((a, b) => a - b);
+    expect(drawn).toEqual(occupied);
+    expect(document.querySelectorAll('.cc-last-path, .cc-last-to').length).toBeGreaterThan(0);
+
+    for (const slot of ['[data-clock-top]', '[data-clock-bottom]']) {
+      expect(document.querySelector(slot)?.textContent, slot).toMatch(/\d:\d\d/);
+    }
+    const said = document.body.textContent ?? '';
+    expect(said).toContain('Ann');
+    expect(said).toContain('Bob');
+
+    // Nothing to press: no hole is focusable, no resign or draw control, and
+    // a tap on a marble of the side to move neither selects it nor sends.
+    expect(document.querySelectorAll('.cc-hit[tabindex]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-game-action]')).toHaveLength(0);
+    const movable = getChineseCheckersLegalMoves(chineseCheckersKernelState(state))[0]!.from;
+    document
+      .querySelector(`[data-hole="${movable}"]`)
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.querySelector('.cc-selected')).toBeNull();
+    expect(document.querySelectorAll('.cc-hint')).toHaveLength(0);
+    expect(socket.sent.filter((sent) => (sent as { type?: string }).type === 'move')).toEqual([]);
+  });
+
+  // After the finish the spectator gets the review link and nothing that
+  // plays: no Rematch (that is the two players' offer) and no New game.
+  // Planted 2026-12-01: with both seat guards removed (room-chrome's `seated`
+  // and tenant-rematch's null seat) the label check fails on 'Rematch'.
+  it('ends a watched game with no Rematch and no New game for the spectator', async () => {
+    const { state, log } = resigned(4);
+    await mount(state, log, true, 'spectator');
+    const actions = document.querySelector<HTMLElement>('.postgame-actions');
+    const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
+    expect(labels).not.toContain('Rematch');
+    expect(labels).not.toContain('New game');
+    for (const button of document.querySelectorAll<HTMLButtonElement>('button')) {
+      expect(button.textContent?.trim(), 'a rematch button').not.toBe('Rematch');
+    }
+    const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(hrefs).toContain(`/chinese-checkers/game/${ROOM}`);
+    expect(hrefs).not.toContain('/?play=computer&variant=chinese-checkers');
+    expect(document.querySelectorAll('.cc-piece')).toHaveLength(2 * state.rules.piecesPerSide);
   });
 
   // Nothing is ever face down or captured in Chinese checkers, so no state of

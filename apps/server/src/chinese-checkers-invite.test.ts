@@ -160,6 +160,77 @@ test('two people join by link, play a recorded game to a finish, and the log rep
   assert.equal(tenantRoomOffersRematch(chineseCheckersTenant, room), true);
 });
 
+// The third browser on the link watches: it is sent the whole board, the
+// clocks and both seats, and nothing it sends plays. Planted failures: its own
+// move must not reach the log, and its rematch offer after the finish must not
+// register as either player's.
+test('a third browser watches the full board and clocks, and cannot move or offer a rematch', async () => {
+  process.env[FLAG] = 'true';
+  const created = await createChineseCheckersRoom(TC, 'random');
+  assert.ok(created.ok);
+  const room = chineseCheckersRooms.get(created.room.id)!;
+  const host = await openLink(room, 'host-browser');
+  const friend = await openLink(room, 'friend-browser');
+  const bySeat = { [host.seat]: host, [friend.seat]: friend } as Record<
+    'red' | 'blue',
+    typeof host
+  >;
+  for (let ply = 0; ply < 2; ply += 1) {
+    const [move] = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state));
+    bySeat[ply % 2 === 0 ? 'red' : 'blue'].socket.receive({
+      type: 'move',
+      from: move!.from,
+      to: move!.to,
+    });
+    await settle();
+  }
+
+  const watcher = await openLink(room, 'third-browser');
+  assert.equal(watcher.seat, 'spectator');
+  const hello = watcher.socket.ofType('hello')[0]!;
+  const view = hello.state as { board: unknown[]; legalMoves: unknown[]; ply: number };
+  assert.deepEqual(view.board, room.projection.state.board, 'every marble of both sides');
+  assert.equal(view.ply, 2);
+  assert.deepEqual(view.legalMoves, [], 'a spectator is offered no move');
+  assert.deepEqual(hello.timeControl, TC);
+  assert.ok(hello.clock, 'the clocks ride the hello');
+  const seats = hello.seats as Record<string, unknown>;
+  assert.ok(seats.red && seats.blue, 'both seats are named as taken');
+
+  // Red to move; the watcher tries Red's legal move, and the log does not move.
+  const before = room.events.length;
+  const [move] = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state));
+  watcher.socket.receive({ type: 'move', from: move!.from, to: move!.to });
+  watcher.socket.receive({ type: 'resign' });
+  await settle();
+  assert.equal(
+    room.events.slice(before).some((event) => event.type === 'move-played'),
+    false,
+    "a spectator's move is not played",
+  );
+  assert.equal(room.projection.state.status.type, 'playing', "a spectator's resign ends nothing");
+
+  bySeat.blue.socket.receive({ type: 'resign' });
+  await settle();
+  assert.equal(room.projection.state.status.type, 'finished');
+  const offered = (socket: FakeSocket) =>
+    socket
+      .ofType('rematch:state')
+      .some((payload) => Object.values(payload.offers as Record<string, boolean>).some(Boolean));
+  watcher.socket.receive({ type: 'rematch:offer' });
+  await settle();
+  assert.equal(offered(host.socket) || offered(friend.socket), false, 'nobody has offered');
+  assert.deepEqual(
+    Object.keys((room as unknown as { rematch: { offers: object } }).rematch.offers),
+    [],
+    "a spectator's rematch offer is nobody's",
+  );
+  // The same channel carries a player's offer, so the check above is not vacuous.
+  host.socket.receive({ type: 'rematch:offer' });
+  await settle();
+  assert.equal(offered(friend.socket), true, "a player's offer reaches the other player");
+});
+
 test('flag off: a link to a live or persisted invite room is refused before the room is read', async () => {
   process.env[FLAG] = 'true';
   const created = await createChineseCheckersRoom(TC, 'random');
