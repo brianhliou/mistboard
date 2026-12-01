@@ -249,10 +249,26 @@ export type VariantTenantGomokuCard = {
   finalPosition(events: readonly unknown[], roomId: string): GomokuCardPosition | null;
 };
 
+/** Chinese checkers has hole occupancy rather than FEN (#1232). Only the
+ * finished public board, its home size and the last move's path cross here. */
+export type ChineseCheckersCardPosition = {
+  board: readonly ('red' | 'blue' | null)[];
+  piecesPerSide: 10 | 15;
+  lastMovePath: readonly number[] | null;
+};
+
+export type VariantTenantChineseCheckersCard = {
+  layout: 'chinese-checkers';
+  variant: 'chinese-checkers';
+  label: string;
+  finalPosition(events: readonly unknown[], roomId: string): ChineseCheckersCardPosition | null;
+};
+
 export type VariantTenantCard =
   | VariantTenantBoardCard
   | VariantTenantMatchCard
-  | VariantTenantGomokuCard;
+  | VariantTenantGomokuCard
+  | VariantTenantChineseCheckersCard;
 
 export type VariantTenantRegistration = {
   kind: string;

@@ -2,15 +2,17 @@
 // the bot, and casual games between two people started from an invite link
 // (the room URL; the second visitor takes the open seat). A finished game has a
 // review page (/chinese-checkers/game/:id) and a JSON export, both refused
-// while the flag is off. No lobby, correspondence, TV channel or share card is
-// registered, so none of those surfaces can reach it, and the hidden spec keeps
-// every game off the lists.
+// while the flag is off. A finished game has a share card (/og/game/:id.png),
+// drawn by the review board's renderer and also refused while the flag is off.
+// No lobby, correspondence or TV channel is registered, so none of those
+// surfaces can reach it, and the hidden spec keeps every game off the lists.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
   formatChineseCheckersMove,
+  gameSpecForId,
   type RoomTimeControl,
 } from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
@@ -38,7 +40,12 @@ import {
   createTenantRoomsRoute,
   type TenantRoomCreateBaseContext,
 } from './variant-tenant/rooms-route.js';
-import { countActiveTenantGames, tenantReplayCheck } from './variant-tenant/runtime.js';
+import {
+  countActiveTenantGames,
+  isTenantEventLog,
+  replayTenantEvents,
+  tenantReplayCheck,
+} from './variant-tenant/runtime.js';
 import {
   clearTenantRuntimeTimers,
   createTenantWsRuntime,
@@ -156,9 +163,26 @@ registerVariantTenant({
     finishedGame: (events, roomId) =>
       chineseCheckersEnabled() ? chineseCheckersExport.finishedGame(events, roomId) : null,
   },
-  // No share card: no position renderer draws this board, and a card would be
-  // a scrapeable image of a game the hidden spec keeps off every list.
-  card: null,
+  // The share card draws the final position. Flag off, it has no position, and
+  // the PNG route redirects without loading the game (cardEnabled), never
+  // serving a PNG cached while the flag was on.
+  card: {
+    layout: 'chinese-checkers',
+    variant: CHINESE_CHECKERS_SPEC_ID,
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    finalPosition: (events, roomId) => {
+      if (!chineseCheckersEnabled() || !isTenantEventLog(chineseCheckersTenant, events, roomId))
+        return null;
+      // The card route checks the stored log replays (storedGameReplays) first.
+      const { state } = replayTenantEvents(chineseCheckersTenant, events);
+      if (state.status.type !== 'finished') return null;
+      return {
+        board: state.board,
+        piecesPerSide: state.rules.piecesPerSide,
+        lastMovePath: state.lastMove?.path ?? null,
+      };
+    },
+  },
   isEngineClientId: isChineseCheckersEngineClientId,
   engineDisplayName: (clientId) =>
     isChineseCheckersEngineClientId(clientId)

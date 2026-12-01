@@ -39,8 +39,10 @@ import { resolve } from 'node:path';
 import {
   BROWN_PALETTE,
   boardCornerRadius,
+  CHINESE_CHECKERS_VIEWBOX,
   PIECE_SVGS,
   renderBoardComposition,
+  renderChineseCheckersBoardSvg,
   XIANGQI_GLYPH_PATHS,
 } from '@mistboard/board-render';
 import {
@@ -56,9 +58,12 @@ import {
 import type { PositionOgBoard } from './og-position.js';
 import { escapeXml, OG_FONT, OG_HEIGHT, OG_WIDTH } from './og-primitives.js';
 import { halvePng, OG_CARD_ZOOM, pngSize } from './og-raster.js';
-import type { GomokuCardPosition } from './variant-tenant/registry.js';
+import type { ChineseCheckersCardPosition, GomokuCardPosition } from './variant-tenant/registry.js';
 
-type CardBoard = PositionOgBoard | { kind: 'gomoku'; position: GomokuCardPosition };
+type CardBoard =
+  | PositionOgBoard
+  | { kind: 'gomoku'; position: GomokuCardPosition }
+  | { kind: 'chinese-checkers'; position: ChineseCheckersCardPosition };
 
 // ── Card frame ────────────────────────────────────────────────────────────────
 
@@ -307,6 +312,8 @@ function boardAspect(board: CardBoard): number {
     case 'chess':
     case 'gomoku':
       return 1;
+    case 'chinese-checkers':
+      return CHINESE_CHECKERS_VIEWBOX.width / CHINESE_CHECKERS_VIEWBOX.height;
     default: {
       const unreachable: never = board;
       throw new Error(`card board: unhandled ${String(unreachable)}`);
@@ -762,11 +769,38 @@ function renderGomokuBoard(position: GomokuCardPosition, size: number): string {
   return parts.join('');
 }
 
+/** The review board's own renderer (board-render chinese-checkers-board.ts),
+ * one geometry for page and card, with literal colours for resvg. Red's home
+ * at the bottom, as the unflipped live board is drawn. */
+function renderChineseCheckersCardBoard(
+  position: ChineseCheckersCardPosition,
+  width: number,
+  height: number,
+): string {
+  return renderChineseCheckersBoardSvg({
+    board: position.board,
+    piecesPerSide: position.piecesPerSide,
+    lastMovePath: position.lastMovePath,
+    staticColors: true,
+  }).replace(/^<svg /, `<svg width="${width}" height="${height}" `);
+}
+
+/** Chinese checkers piece colours, matching the static board palette. */
+const CHINESE_CHECKERS_DISC = {
+  red: { fill: '#c2362b', stroke: '#6b1e18' },
+  blue: { fill: '#2b5fa8', stroke: '#18345c' },
+} as const;
+
+function seatDisc(ink: 'red' | 'blue', cx: number, cy: number): string {
+  const disc = CHINESE_CHECKERS_DISC[ink];
+  return `<circle cx="${cx}" cy="${cy}" r="${TOKEN_SIZE * 0.4}" fill="${disc.fill}" stroke="${disc.stroke}" stroke-width="2"/>`;
+}
+
 export type CardPlayer = {
   name: string;
   /** The seat's ink: red/black on the xiangqi family and jungle, white/black
-   *  on the chess board. */
-  ink: Ink | 'white';
+   *  on the chess board, red/blue on the Chinese checkers star. */
+  ink: Ink | 'white' | 'blue';
   /** The seat's score: "1", "0", "½". Absent on a card with no result. */
   score?: string;
 };
@@ -902,6 +936,7 @@ function seatToken(
   pieceSet: CardPieceSet,
 ): string {
   if (ink === 'white') return chessKing('white', cx, cy);
+  if (ink === 'blue') return seatDisc('blue', cx, cy);
   if (jungle) return jungleToken(art, cx, cy, TOKEN_SIZE, ink, 'lion');
   return piece(
     cx,
@@ -936,6 +971,7 @@ function playerRows(
   jungleInk: boolean,
   chess: boolean,
   stones: boolean,
+  discs: boolean,
   pieceSet: CardPieceSet,
 ): string[] {
   const gap = 16;
@@ -955,11 +991,13 @@ function playerRows(
   const row = (player: CardPlayer, nameLines: string[], firstBaseline: number) => {
     const cx = x + TOKEN_SIZE / 2;
     const cy = firstBaseline - size * 0.36;
-    const token = stones
-      ? `<circle cx="${cx}" cy="${cy}" r="${TOKEN_SIZE * 0.44}" fill="${player.ink === 'black' ? '#222' : '#faf7ee'}" stroke="${player.ink === 'black' ? '#080808' : '#8a806d'}" stroke-width="2"/>`
-      : chess
-        ? chessKing(player.ink === 'white' ? 'white' : 'black', cx, cy)
-        : seatToken(art, player.ink, cx, cy, jungleInk, pieceSet);
+    const token = discs
+      ? seatDisc(player.ink === 'blue' ? 'blue' : 'red', cx, cy)
+      : stones
+        ? `<circle cx="${cx}" cy="${cy}" r="${TOKEN_SIZE * 0.44}" fill="${player.ink === 'black' ? '#222' : '#faf7ee'}" stroke="${player.ink === 'black' ? '#080808' : '#8a806d'}" stroke-width="2"/>`
+        : chess
+          ? chessKing(player.ink === 'white' ? 'white' : 'black', cx, cy)
+          : seatToken(art, player.ink, cx, cy, jungleInk, pieceSet);
     const score = player.score
       ? `<text x="${x + width}" y="${firstBaseline}" text-anchor="end" fill="#e5e9df" font-family="${OG_FONT}" font-size="${SCORE_SIZE}" font-weight="700">${escapeXml(player.score)}</text>`
       : '';
@@ -1011,6 +1049,8 @@ function renderBoardInner(
   switch (board.kind) {
     case 'gomoku':
       return renderGomokuBoard(board.position, height);
+    case 'chinese-checkers':
+      return renderChineseCheckersCardBoard(board.position, width, height);
     case 'intersection':
       return renderIntersection(board, art, height, pieceSet);
     case 'grid':
@@ -1080,6 +1120,7 @@ export function renderBoardCard(
         jungleInk,
         board.kind === 'chess',
         board.kind === 'gomoku',
+        board.kind === 'chinese-checkers',
         pieceSet,
       ),
       `</svg>`,

@@ -25,7 +25,8 @@ export const MISTBOARD_ENGINE_MISTY_NAME = 'Misty 1.6';
 export type GameParticipant = {
   champions?: Championship[];
   // east/west: xiangqi mahjong, whose seats are winds, not colours (variant-seat-label.ts SEAT_NAMING).
-  color: 'white' | 'black' | 'red' | 'east' | 'west';
+  // blue: Chinese checkers' second seat (#1232), Red against Blue.
+  color: 'white' | 'black' | 'red' | 'blue' | 'east' | 'west';
   displayName: string;
   subjectType: 'guest' | 'user' | 'bot' | 'engine-version' | 'manual' | 'imported';
   subjectId: string | null;
@@ -198,12 +199,14 @@ export function matchupSeats(game: FeaturedGame): MatchupSeatPair {
   const colors = new Set((game.participants ?? []).map((participant) => participant.color));
   if (colors.size >= 2) {
     if (colors.has('east') && colors.has('west')) return ['east', 'west'];
+    if (colors.has('red') && colors.has('blue')) return ['red', 'blue'];
     if (!colors.has('red')) return ['white', 'black'];
     return colors.has('white') ? ['white', 'red'] : ['red', 'black'];
   }
   const family = maybeGameSpecForId(game.variant)?.family;
   if (family === 'xiangqi' || family === 'jungle') return ['red', 'black'];
   if (family === 'mahjong') return ['east', 'west'];
+  if (family === 'chinese-checkers') return ['red', 'blue'];
   return ['white', 'black'];
 }
 

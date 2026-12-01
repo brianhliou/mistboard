@@ -15,6 +15,7 @@ import test, { beforeEach } from 'node:test';
 import {
   CHINESE_CHECKERS_SPEC_ID,
   chineseCheckersKernelState,
+  FFQ_BANQI_SPEC_ID,
   gameSpecForId,
   getChineseCheckersLegalMoves,
 } from '@mistboard/game';
@@ -24,8 +25,10 @@ import { collectCurrentGames } from './current-games.js';
 import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { profileListedHiddenSpecs } from './persistence-profiles.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
 import type { HttpApiContext } from './routes/lib.js';
+import { profileHiddenAccess } from './routes/users.js';
 import './variant-tenant/register-tenants.js';
 import {
   appendTenantRuntimeEvent,
@@ -153,6 +156,61 @@ test('chinese checkers listing: every list helper drops a live or finished game'
   // SQL lists (recent games, profiles, search, facets, the database) share one clause.
   const clause = notFFQBanqiGame('g');
   assert.match(clause, /NOT IN \([^)]*'chinese-checkers'/, clause);
+});
+
+// The owner's own profile (#1232): with the flag on, a signed-in player sees
+// their own Chinese checkers games in their Games list, and nobody else does.
+// Planted: the owner's lift is what lists the row, so the same row for another
+// viewer, an FFQ insider reading someone else's profile, a signed-out visitor
+// or the flag off stays dropped by the same helpers.
+test('chinese checkers listing: only the owner, with the flag on, lists their own games', async () => {
+  const finished = { roomId: 'ccp_own', variant: CHINESE_CHECKERS_SPEC_ID };
+  const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
+  const deps = {
+    registrationForRoomId: () => null,
+    loadRoomsEvents: async () => new Map(),
+    gamePageUrl: () => '/game/x',
+  };
+  const signedIn = { id: 'user-ada', handle: 'ada', accountRole: 'player' } as never;
+  const listedFor = async (viewer: unknown, isOwner: boolean, flagOn = true) => {
+    const access = profileHiddenAccess(viewer as never, () => flagOn);
+    const lifted = profileListedHiddenSpecs(access.filters, isOwner);
+    return {
+      sql: notFFQBanqiGame('games', lifted),
+      rows: (await markUnavailableGames([finished, xiangqi], deps, lifted)).map(
+        (row) => row.roomId,
+      ),
+      noStore: access.personal,
+    };
+  };
+
+  const owner = await listedFor(signedIn, true);
+  assert.deepEqual(owner.rows, ['ccp_own', 'xq_listed'], 'the owner lists their own game');
+  assert.doesNotMatch(owner.sql, /'chinese-checkers'/, owner.sql);
+  assert.equal(owner.noStore, true, 'a list with a hidden game is never cached');
+
+  for (const [label, viewer, isOwner, flagOn] of [
+    ['another viewer', signedIn, false, true],
+    ['a signed-out visitor', null, false, true],
+    ['the owner with the flag off', signedIn, true, false],
+  ] as const) {
+    const listed = await listedFor(viewer, isOwner, flagOn);
+    assert.deepEqual(listed.rows, ['xq_listed'], label);
+    assert.match(listed.sql, /NOT IN \([^)]*'chinese-checkers'/, label);
+  }
+
+  // An FFQ insider reading another profile: the FFQ lift never lifts Chinese
+  // checkers (before #1232's owner rows, includeFFQ dropped the whole clause).
+  const insiderLift = profileListedHiddenSpecs(
+    { includeFFQ: true, ownChineseCheckers: true },
+    false,
+  );
+  assert.deepEqual(insiderLift, [FFQ_BANQI_SPEC_ID]);
+  assert.deepEqual(
+    (await markUnavailableGames([finished, xiangqi], deps, insiderLift)).map((row) => row.roomId),
+    ['xq_listed'],
+  );
+  assert.match(notFFQBanqiGame('games', insiderLift), /NOT IN \([^)]*'chinese-checkers'/);
 });
 
 test('chinese checkers listing: an export of its own puts no game in the monthly data files', () => {

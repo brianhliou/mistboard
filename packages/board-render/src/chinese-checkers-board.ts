@@ -18,7 +18,8 @@
 // --board-highlight, --board-move-hint) with the light-theme values as
 // fallbacks, so the board reads the same on a light or dark page and follows
 // any board tone that rebinds them. --cc-red and --cc-blue override the piece
-// inks. Nothing animates.
+// inks. `staticColors` swaps in the same values as literals for the share
+// card's rasteriser, which reads no CSS. Nothing animates.
 
 import {
   CHINESE_CHECKERS_HOLE_COUNT,
@@ -186,16 +187,64 @@ export type ChineseCheckersBoardOptions = {
   /** Accessible name of the whole board. */
   readonly title?: string;
   readonly className?: string;
+  /** Literal colours instead of the site's CSS tokens, for a rasteriser that
+   * reads no stylesheet (the share card). The page board leaves it off. */
+  readonly staticColors?: boolean;
 };
 
-const INK = 'var(--xq-live-ink, #5a3a14)';
-const BOARD_BG = 'var(--xq-live-board-bg, #f5dca8)';
-const RED = 'var(--cc-red, #c2362b)';
-const BLUE = 'var(--cc-blue, #2b5fa8)';
-const HIGHLIGHT = 'var(--board-highlight, #d6af4e)';
-const HINT = 'var(--board-move-hint, rgba(31, 111, 91, 0.72))';
-const mix = (color: string, percent: number, base: string) =>
-  `color-mix(in srgb, ${color} ${percent}%, ${base})`;
+type Palette = {
+  readonly ink: string;
+  readonly boardBg: string;
+  readonly red: string;
+  readonly blue: string;
+  readonly highlight: string;
+  readonly hint: string;
+  readonly mix: (color: string, percent: number, base: string) => string;
+};
+
+// The page board: the site's tokens, light-theme values as fallbacks.
+const TOKEN_PALETTE: Palette = {
+  ink: 'var(--xq-live-ink, #5a3a14)',
+  boardBg: 'var(--xq-live-board-bg, #f5dca8)',
+  red: 'var(--cc-red, #c2362b)',
+  blue: 'var(--cc-blue, #2b5fa8)',
+  highlight: 'var(--board-highlight, #d6af4e)',
+  hint: 'var(--board-move-hint, rgba(31, 111, 91, 0.72))',
+  mix: (color, percent, base) => `color-mix(in srgb, ${color} ${percent}%, ${base})`,
+};
+
+function hexChannels(hex: string): [number, number, number] {
+  const digits = hex.slice(1);
+  const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits;
+  const value = Number.parseInt(full, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+/** color-mix in srgb on two #rrggbb colours, worked out here. */
+function mixHex(color: string, percent: number, base: string): string {
+  const a = hexChannels(color);
+  const b = hexChannels(base);
+  const t = percent / 100;
+  return `#${a
+    .map((channel, index) =>
+      Math.round(channel * t + b[index]! * (1 - t))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}
+
+// A rasteriser with no CSS (the share card's resvg): the same light-theme
+// values as literals, mixes precomputed.
+const STATIC_PALETTE: Palette = {
+  ink: '#5a3a14',
+  boardBg: '#f5dca8',
+  red: '#c2362b',
+  blue: '#2b5fa8',
+  highlight: '#d6af4e',
+  hint: 'rgba(31, 111, 91, 0.72)',
+  mix: mixHex,
+};
 
 const escapeXml = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -246,6 +295,15 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
   const lastFrom = path.length >= 2 ? path[0]! : null;
   const lastTo = path.length >= 2 ? path[path.length - 1]! : null;
   const actionable = new Set(options.actionable ?? []);
+  const {
+    ink: INK,
+    boardBg: BOARD_BG,
+    red: RED,
+    blue: BLUE,
+    highlight: HIGHLIGHT,
+    hint: HINT,
+    mix,
+  } = options.staticColors ? STATIC_PALETTE : TOKEN_PALETTE;
 
   const out: string[] = [
     `<svg class="cc-board${options.className ? ` ${escapeXml(options.className)}` : ''}" viewBox="${minX} ${minY} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${escapeXml(options.title ?? 'Chinese checkers board')}" data-flip="${flip}">`,

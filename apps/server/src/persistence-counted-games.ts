@@ -212,10 +212,12 @@ export function offPublicGameSpecIds(
 
 // Exclude hidden playtests before pagination: FFQ banqi and Chinese checkers
 // (#1232). Once public, live and correspondence games follow each listing's
-// existing visibility clauses.
-export function notFFQBanqiGame(gamesAlias = 'games'): string {
+// existing visibility clauses. `lifted` names the hidden specs an authorized
+// caller may list (FFQ banqi for its insiders, a player's own Chinese checkers
+// games while its flag is on); every other hidden spec stays excluded.
+export function notFFQBanqiGame(gamesAlias = 'games', lifted: readonly string[] = []): string {
   const hidden = [FFQ_BANQI_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
-    (id) => !isPublicGameSpec(id),
+    (id) => !isPublicGameSpec(id) && !lifted.includes(id),
   );
   return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
 }

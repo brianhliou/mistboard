@@ -74,6 +74,10 @@ async function storedGameReplays(
   store: TenantGameCardStore,
 ): Promise<boolean> {
   return isReplayableGame(roomId, {
+    // A replay check, not a list: a hidden playtest's card (Chinese checkers)
+    // was already admitted by cardEnabled, so the unlisted-game filter is not
+    // what decides it here.
+    includeFFQ: true,
     registrationForRoomId: () => registration,
     loadRoomsEvents: async () => {
       const events = await store.events(roomId);
@@ -114,7 +118,7 @@ export async function tenantGameCard(
   if (!registration || !card || !cardEnabled(registration)) return null;
   if (!gameRouteBase && !registration.finishedGameOpensRoom) return null;
   const label =
-    card.layout === 'match' || card.layout === 'gomoku'
+    card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'chinese-checkers'
       ? card.label
       : isPositionOgVariant(card.variant)
         ? positionOgVariantLabel(card.variant)
@@ -132,7 +136,7 @@ export async function tenantGameCard(
     scores = events ? card.finalScores(events, roomId) : null;
     if (!scores) return null;
   }
-  if (card.layout === 'gomoku') {
+  if (card.layout === 'gomoku' || card.layout === 'chinese-checkers') {
     const events = await store.events(roomId);
     if (!events || !card.finalPosition(events, roomId)) return null;
   }
@@ -237,7 +241,12 @@ async function chosenPly(
   plyCount: number,
   store: TenantGameCardStore,
 ): Promise<number> {
-  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku') return plyCount;
+  if (
+    entry.card.layout === 'match' ||
+    entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'chinese-checkers'
+  )
+    return plyCount;
   const { analysis } = entry.card;
   if (!analysis) return plyCount;
   try {
@@ -470,6 +479,22 @@ export async function renderTenantGameCard(
     };
     return renderBoardCard({ kind: 'gomoku', position }, art, {
       players: { top: player('black'), bottom: player('white'), variant: entry.label },
+    });
+  }
+  if (entry.card.layout === 'chinese-checkers') {
+    const position = events ? entry.card.finalPosition(events, entry.game.roomId) : null;
+    if (!position) return pairingOnlyCard(entry);
+    // Blue's home is at the top of the board as drawn, Red's at the bottom.
+    const player = (color: 'red' | 'blue') => {
+      const index = entry.game.participants.findIndex((participant) => participant.color === color);
+      return {
+        name: entry.players[index] ?? 'Player',
+        ink: color,
+        score: seatScore(entry.game.result, color),
+      };
+    };
+    return renderBoardCard({ kind: 'chinese-checkers', position }, art, {
+      players: { top: player('blue'), bottom: player('red'), variant: entry.label },
     });
   }
   const plyCount = entry.game.plyCount;

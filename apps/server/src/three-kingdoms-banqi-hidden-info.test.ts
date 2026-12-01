@@ -286,7 +286,12 @@ test('the whole final-position card is byte-identical under a covered-deal swap'
       { type: 'seat-resigned', at: 9999, roomId: ROOM, color: 'red' },
     ];
     const card = variantTenantForRoomId(ROOM)?.card;
-    assert.ok(card && card.layout !== 'gomoku' && card.layout !== 'match');
+    assert.ok(
+      card &&
+        card.layout !== 'gomoku' &&
+        card.layout !== 'match' &&
+        card.layout !== 'chinese-checkers',
+    );
     const fen = card.fenAtPly(finished, ROOM, moveEventCount);
     assert.ok(fen);
     const position = resolvePositionOg('three-kingdoms-banqi', fen);

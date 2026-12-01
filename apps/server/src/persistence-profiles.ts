@@ -4,7 +4,7 @@
 // these share the loadProfileUser + profileVisibilityClause privacy gate.
 // Split out of persistence-accounts.ts; the shared users-row plumbing
 // (USER_COLUMNS, userFromRow) stays there.
-import { FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
+import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
 import type { FlairKey } from './flair.js';
 import type { GamePageCursor } from './game-page-cursor.js';
 import { PROVISIONAL_RD } from './glicko.js';
@@ -452,6 +452,9 @@ export function isProfileGameResultFilter(value: unknown): value is ProfileGameR
 export type ProfileGameFilters = {
   /** Server-only authorization, never read from query parameters. */
   includeFFQ?: boolean;
+  /** Server-only: the Chinese checkers flag is on (#1232). Lists the profile
+   *  owner's own games, and only when the viewer is that owner. */
+  ownChineseCheckers?: boolean;
   /** Rating pool (the rail's variant), legacy variant strings included. */
   ratingVariant?: RatingVariant | null;
   /** Casual-only activity, independent of the rating-pool vocabulary. */
@@ -542,6 +545,23 @@ function profileGameFilterSql(
   return { sql: clauses.join('\n       '), params };
 }
 
+/**
+ * The hidden playtest specs a profile Games list may show: FFQ banqi to its
+ * insiders, and a player's own Chinese checkers games to that player while the
+ * flag is on (#1232). Each lift is its own: an FFQ insider reading someone
+ * else's profile still gets no Chinese checkers game. Exported for the route's
+ * in-memory filter (markUnavailableGames), which must agree.
+ */
+export function profileListedHiddenSpecs(
+  filters: Pick<ProfileGameFilters, 'includeFFQ' | 'ownChineseCheckers'>,
+  isViewer: boolean,
+): string[] {
+  const lifted: string[] = [];
+  if (filters.includeFFQ) lifted.push(FFQ_BANQI_SPEC_ID);
+  if (filters.ownChineseCheckers && isViewer) lifted.push(CHINESE_CHECKERS_SPEC_ID);
+  return lifted;
+}
+
 // One page of a user's completed games, newest first. total_count is a window
 // aggregate (COUNT(*) OVER()) so the caller learns the full match count in the
 // same round-trip, before the cursor is applied, for the Games tab count.
@@ -590,7 +610,7 @@ async function queryUserGames(
      WHERE game_participants.subject_type = 'user'
        AND game_participants.subject_id = $1
        AND games.status = 'completed'
-       ${filters.includeFFQ ? '' : `AND ${notFFQBanqiGame()}`}
+       AND ${notFFQBanqiGame('games', profileListedHiddenSpecs(filters, isViewer))}
        ${filterSql.sql}
        ${profileVisibilityClause(isViewer)}
      )
@@ -691,7 +711,7 @@ export async function listRecentOpponents(
 export async function getUserProfileByHandle(
   handle: string,
   viewerUserId: string | null,
-  options: { timeZone?: string | null; includeFFQ?: boolean } = {},
+  options: { timeZone?: string | null; includeFFQ?: boolean; ownChineseCheckers?: boolean } = {},
 ): Promise<UserProfile | null> {
   const user = await loadProfileUser(handle);
   if (!user) return null;
@@ -704,7 +724,7 @@ export async function getUserProfileByHandle(
     isViewer,
     0,
     PROFILE_GAMES_PAGE,
-    { includeFFQ: options.includeFFQ },
+    { includeFFQ: options.includeFFQ, ownChineseCheckers: options.ownChineseCheckers },
   );
 
   const visibilityClause = profileVisibilityClause(isViewer);

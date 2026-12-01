@@ -233,3 +233,24 @@ test('selection shows only empty destinations, and interactive holes are buttons
   });
   assert.equal(countOf(none, /class="cc-hint"/g), 0);
 });
+
+test('static colours: the same board with no CSS token or color-mix left in it', () => {
+  const state = createChineseCheckersGame({ piecesPerSide: 15 });
+  const [move] = getChineseCheckersLegalMoves(state);
+  const options = {
+    board: state.board,
+    piecesPerSide: 15 as const,
+    lastMovePath: chineseCheckersMovePath(state, move!),
+  };
+  const page = renderChineseCheckersBoardSvg(options);
+  const card = renderChineseCheckersBoardSvg({ ...options, staticColors: true });
+  // Planted: the page board rides the tokens, so the check below can fail.
+  assert.match(page, /var\(--cc-red|color-mix\(/);
+  assert.doesNotMatch(card, /var\(|color-mix\(/);
+  // Same geometry and marks: only colour values differ.
+  const shape = (svg: string) => svg.replace(/style="[^"]*"/g, '');
+  assert.equal(shape(card), shape(page));
+  // The precomputed mixes: a red home tint is 22% red over the board colour.
+  assert.match(card, /cc-home--red" points="[^"]*" style="fill:#eab78d/);
+  assert.match(card, /cc-piece--red"[^>]*style="fill:#c2362b;stroke:#6b1e18/);
+});

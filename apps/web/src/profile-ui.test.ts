@@ -284,6 +284,55 @@ describe('profile game rows', () => {
     expect(seats('west-wins', 'west').textContent).toContain('vs brianhliou');
   });
 
+  // #1232: Red against Blue. Before this a Blue seat was scored on white-wins (so
+  // every Blue win read as a loss), labelled White, and paired against a
+  // non-existent Black seat, so its opponent read "vs Black".
+  it('scores, names and links a Chinese checkers row by its Red and Blue seats', () => {
+    const row = (result: string, playerColor: 'red' | 'blue') =>
+      buildProfileGameRow(
+        game({
+          roomId: 'ccp_profile',
+          variant: 'chinese-checkers',
+          result,
+          playerColor,
+          participants: [
+            {
+              color: 'red',
+              displayName: 'Ada',
+              subjectType: 'user',
+              subjectId: 'u_ada',
+              visibility: 'public',
+            },
+            {
+              color: 'blue',
+              displayName: 'Bea',
+              subjectType: 'user',
+              subjectId: 'u_bea',
+              visibility: 'public',
+            },
+          ],
+        }),
+      );
+    const blueWon = row('blue-wins', 'blue');
+    expect(blueWon.querySelector('.profile-game-outcome')?.textContent).toBe('Win');
+    expect(blueWon.querySelector('.profile-game-side')?.textContent).toBe('Blue');
+    expect(blueWon.textContent).toContain('vs Ada');
+    expect(blueWon.querySelector('.profile-game-variant')?.textContent).toBe('Chinese Checkers');
+    expect(blueWon.querySelector('.profile-game-row-open')?.getAttribute('href')).toBe(
+      '/chinese-checkers/game/ccp_profile',
+    );
+    const redLost = row('blue-wins', 'red');
+    expect(redLost.querySelector('.profile-game-outcome')?.textContent).toBe('Loss');
+    expect(redLost.querySelector('.profile-game-side')?.textContent).toBe('Red');
+    expect(redLost.textContent).toContain('vs Bea');
+    expect(row('red-wins', 'red').querySelector('.profile-game-outcome')?.textContent).toBe('Win');
+    // Planted: a Blue seat on a Red win is a loss, not a draw or a win.
+    expect(row('red-wins', 'blue').querySelector('.profile-game-outcome')?.textContent).toBe(
+      'Loss',
+    );
+    expect(blueWon.textContent).not.toMatch(/White|Black/);
+  });
+
   it('draws a game played under earlier rules as a tagged row with no link', () => {
     const base = game();
     const row = buildProfileGameRow(
