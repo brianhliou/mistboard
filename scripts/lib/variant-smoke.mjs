@@ -72,21 +72,7 @@ async function createRoom(config, baseUrl, timeoutMs) {
   const response = await fetchWithTimeout(new URL('/api/rooms', baseUrl), timeoutMs, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      gameSpecId: config.gameSpecId,
-      mode: 'pve',
-      // Human black makes the engine red, so the smoke proves the opening
-      // engine move and can still clean up with a pregame abort.
-      preferredColor: 'black',
-      // Only the top-bot rows name an engine; the variant rows smoke whatever a
-      // bare create resolves to.
-      ...(config.engineId ? { engineId: config.engineId } : {}),
-      // No pace named on purpose. The smoke cares that the engine moves, not
-      // about the clock, and the server owns which pace an engine may play:
-      // pinned variants resolve to their pin (the fog engines cannot honor the
-      // house 3+2, #283) and the rest take the room factory default. Naming a
-      // pace here is what red-ed this smoke the moment the first pin landed.
-    }),
+    body: JSON.stringify(roomCreateBody(config)),
   });
   const body = await parseJsonResponse(response);
   // The variant is feature-flagged per environment. When the flag is off, the
@@ -100,6 +86,30 @@ async function createRoom(config, baseUrl, timeoutMs) {
     throw new Error(roomCreationFailure(config, response.status, body));
   }
   return body;
+}
+
+// The PvE create request. Exported for tests.
+export function roomCreateBody(config) {
+  return {
+    gameSpecId: config.gameSpecId,
+    mode: 'pve',
+    // Human black makes the engine red, so the smoke proves the opening engine
+    // move and can still clean up with a pregame abort. Go's black moves first,
+    // so its row seats the human on white (`humanColor`) for the same reason.
+    preferredColor: humanColorFor(config),
+    // Only the top-bot rows name an engine; the variant rows smoke whatever a
+    // bare create resolves to.
+    ...(config.engineId ? { engineId: config.engineId } : {}),
+    // No pace named on purpose. The smoke cares that the engine moves, not
+    // about the clock, and the server owns which pace an engine may play:
+    // pinned variants resolve to their pin (the fog engines cannot honor the
+    // house 3+2, #283) and the rest take the room factory default. Naming a
+    // pace here is what red-ed this smoke the moment the first pin landed.
+  };
+}
+
+function humanColorFor(config) {
+  return config.humanColor ?? 'black';
 }
 
 // A top-bot row whose engine the box cannot run gets `invalid_engine` (the slot
@@ -125,10 +135,14 @@ export function roomCreationFailure(config, status, body) {
 export function evaluateSmokeMessage(config, context, message) {
   const effects = [];
 
+  const humanColor = humanColorFor(config);
   if (message.type === 'hello') {
-    if (message.seat !== 'black') {
+    if (message.seat !== humanColor) {
       return [
-        { kind: 'failure', message: `expected black seat, got ${message.seat ?? 'missing'}` },
+        {
+          kind: 'failure',
+          message: `expected ${humanColor} seat, got ${message.seat ?? 'missing'}`,
+        },
       ];
     }
     if (typeof message.seatToken === 'string') {
@@ -182,7 +196,7 @@ export function evaluateSmokeMessage(config, context, message) {
   if (
     !context.sentAbort &&
     state.status?.type === 'playing' &&
-    state.status.turn === 'black' &&
+    state.status.turn === humanColor &&
     state.moveNumber === 1 &&
     (!config.dealtOpening ||
       (state.opening?.turn === config.engineColor &&
@@ -307,7 +321,7 @@ async function smokeRoom(config, baseUrl, created, timeoutMs) {
             mode: created.mode,
             gameSpecId: created.gameSpecId,
             elapsedMs: Date.now() - startedAt,
-            seat: 'black',
+            seat: humanColorFor(config),
             hadSeatToken: typeof capturedSeatToken === 'string',
             engineReplyState,
             finalStatus: effect.finalStatus,
