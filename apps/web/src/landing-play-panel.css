@@ -10,7 +10,6 @@
 
 .pp-board {
   --pp-gold: #d6a03c;
-  --pp-row-height-count: 50px;
   --pp-gold-text: #b07a17;
   --pp-gold-soft: color-mix(in srgb, var(--pp-gold) 14%, transparent);
   --pp-pad: 14px;
@@ -179,7 +178,7 @@
    fallback 1.45, and 1.2 cut the g of "1 playing" (#543). */
 .pp-name-label {
   overflow: hidden;
-  line-height: 1.5;
+  line-height: 1.45;
   text-overflow: ellipsis;
 }
 
@@ -204,19 +203,13 @@
 
 .pp-playing {
   color: var(--pp-gold-text);
-  font-size: 12px;
+  font-size: 10.5px;
   font-style: normal;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .pp-playing:empty {
   display: none;
-}
-
-/* A row showing "N playing" has two lines of text: it gets room above and
-   below them instead of filling the row edge to edge. */
-.pp-row-bot:has(.pp-playing:not(:empty)) {
-  min-height: var(--pp-row-height-count);
 }
 
 /* ── Stepper ── */
@@ -803,6 +796,11 @@
   .landing-demo .pp-board {
     --pp-icon: 34px;
     --pp-row-height: 40px;
+    /* Every row is this tall whether or not it shows "N playing": the name
+       (15px) and the count (10.5px) at 1.45 are 37px, so a counted row never
+       grows and the list never shifts (decided 2026-12-01). Nine rows still
+       fit the card's ten-row floor above. */
+    --pp-row-min: 44px;
     --pp-min-rows: 10;
     --pp-card-border-width: 1px;
   }
@@ -819,14 +817,7 @@
 
   .landing-demo .pp-view-computer .pp-row {
     flex: 0 0 auto;
-    min-height: var(--pp-row-height);
-  }
-
-  /* A name with its "N playing" line needs 40.5px (two line boxes at 1.5),
-     more than a 40px row holds, and the two lines ran edge to edge. A row
-     showing a count is taller instead (decided 2026-12-01). */
-  .landing-demo .pp-view-computer .pp-row-bot:has(.pp-playing:not(:empty)) {
-    min-height: var(--pp-row-height-count);
+    min-height: var(--pp-row-min);
   }
 
   .landing-demo .pp-feature {

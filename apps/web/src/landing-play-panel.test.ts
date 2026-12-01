@@ -914,7 +914,7 @@ describe('homepage play panel', () => {
       /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-height\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
     );
     expect(desktop).toMatch(
-      /\.landing-demo \.pp-view-computer \.pp-row \{\s*flex: 0 0 auto;\s*min-height: var\(--pp-row-height\);/,
+      /\.landing-demo \.pp-view-computer \.pp-row \{\s*flex: 0 0 auto;\s*min-height: var\(--pp-row-min\);/,
     );
     // No minimum leaks into the two-column or stacked layouts.
     expect(css.replace(desktop, '')).not.toContain('--pp-min-rows');
@@ -968,33 +968,27 @@ describe('homepage play panel', () => {
     }
   });
 
-  // A name with its "N playing" line is two line boxes (40.5px): in a 40px
-  // or 46px row they ran edge to edge, so a row showing a count is taller.
-  it('gives a row with a playing count room around its two lines', () => {
+  // A name with its "N playing" line was two 1.5 line boxes (40.5px) in a
+  // 40px row. Rows never grow for a count: every row is tall enough for both.
+  it('fits a playing count inside a row of the usual height', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    const rule = (selector: string, source = css) =>
-      source.match(
-        new RegExp(`^\\s*${selector.replace(/[.>():]/g, '\\$&')} \\{([^}]*)\\}`, 'm'),
-      )?.[1] ?? '';
+    const rule = (selector: string) =>
+      css.match(new RegExp(`^${selector.replace(/[.>():]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ??
+      '';
     const px = (block: string, prop: string) =>
       Number(block.match(new RegExp(`(?:^|\\s)${prop}: (-?[\\d.]+)(?:px)?;`))?.[1] ?? 0);
     const desktop = css.match(/@media \(min-width: 1241px\) \{([\s\S]*?)^\}/m)?.[1] ?? '';
-    const countHeight = px(rule('.pp-board'), '--pp-row-height-count');
+    const rowMin = Number(desktop.match(/--pp-row-min: (\d+)px;/)?.[1]);
     const rowBorder = Number(rule('.pp-row').match(/border-bottom: (\d+)px/)?.[1]);
     const playing = rule('.pp-playing');
     const nameLines =
       px(rule('.pp-name'), 'font-size') * px(rule('.pp-name-label'), 'line-height') +
       px(playing, 'font-size') * px(playing, 'line-height');
-    const counted = '.pp-row-bot:has(.pp-playing:not(:empty))';
-    expect(rule(counted)).toContain('min-height: var(--pp-row-height-count);');
-    // The hero's 40px floor is a three-class rule, so the counted row needs
-    // its own rule there to win.
-    expect(rule(`.landing-demo .pp-view-computer ${counted}`, desktop)).toContain(
-      'min-height: var(--pp-row-height-count);',
-    );
+    // No rule makes a counted row taller, and nothing overhangs the row.
+    expect(css).not.toMatch(/:has\(\.pp-playing/);
     expect(desktop).not.toMatch(/margin-block: -/);
-    // At least 4px clear above and below the two lines.
-    expect(countHeight - rowBorder - nameLines).toBeGreaterThanOrEqual(8);
+    // At least 3px clear above and below the two lines in the shortest row.
+    expect(rowMin - rowBorder - nameLines).toBeGreaterThanOrEqual(6);
   });
 
   it('covers the bot list on the person tab instead of removing it', () => {
