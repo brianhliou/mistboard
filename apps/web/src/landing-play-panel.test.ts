@@ -174,35 +174,6 @@ describe('homepage play panel', () => {
     expect(specsOf(returning, '.pp-row-bot')).toEqual([last, ...bots.filter((id) => id !== last)]);
   });
 
-  it('tags only the lifted row of each list as Last played', () => {
-    const tagged = (board: HTMLElement, selector: string) =>
-      [...board.querySelectorAll<HTMLElement>(selector)]
-        .filter((el) => el.querySelector('.pp-last-played'))
-        .map((el) => el.dataset.gameSpec);
-    const fresh = buildPlayPanel('en', { hydrate: false });
-    expect(fresh.querySelectorAll('.pp-last-played')).toHaveLength(0);
-    const bots = [...fresh.querySelectorAll<HTMLElement>('.pp-row-bot')].map(
-      (el) => el.dataset.gameSpec,
-    );
-    // Mid-list, and the first row: a canonical leader still gets the tag.
-    for (const last of [bots[2], bots[0]]) {
-      window.localStorage.setItem('mistboard:last-played-variant', String(last));
-      const board = buildPlayPanel('en', { hydrate: false });
-      for (const selector of ['.pp-row-bot', '.pp-person-rows .pp-tile']) {
-        expect(tagged(board, selector), selector).toEqual([last]);
-        const first = board.querySelector<HTMLElement>(selector)!;
-        expect(first.dataset.gameSpec).toBe(last);
-        const tag = first.querySelector('.pp-step-tag.pp-last-played');
-        expect(tag?.textContent).toBe('Last played');
-        expect(first.querySelector('.pp-name-label')?.textContent).not.toContain('Last played');
-      }
-    }
-    window.localStorage.setItem('mistboard:last-played-variant', String(bots[2]));
-    expect(
-      buildPlayPanel('zh-Hant', { hydrate: false }).querySelector('.pp-last-played')?.textContent,
-    ).toBe('上次玩過');
-  });
-
   it('keeps the computer list in order when the last game has no bot', () => {
     const specsOf = (board: HTMLElement, selector: string) =>
       [...board.querySelectorAll<HTMLElement>(selector)].map((el) => el.dataset.gameSpec);
@@ -211,9 +182,7 @@ describe('homepage play panel', () => {
     const noBot = specsOf(fresh, '.pp-person-rows .pp-tile').find((id) => !bots.includes(id));
     if (!noBot) return;
     window.localStorage.setItem('mistboard:last-played-variant', String(noBot));
-    const board = buildPlayPanel('en', { hydrate: false });
-    expect(specsOf(board, '.pp-row-bot')).toEqual(bots);
-    expect(board.querySelector('.pp-view-computer .pp-last-played')).toBeNull();
+    expect(specsOf(buildPlayPanel('en', { hydrate: false }), '.pp-row-bot')).toEqual(bots);
   });
 
   it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(

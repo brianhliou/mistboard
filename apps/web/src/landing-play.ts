@@ -73,7 +73,7 @@ import {
   landingHostRowVisible,
 } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
-import { lastPlayedTag, lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
+import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
 import { rememberBotRoomRequest, rememberedPveEngine } from './pve-memory.js';
@@ -878,10 +878,9 @@ function buildQuickPairPools(locale: Locale): QuickPairPools {
   head.append(headCell(t('play.opponentEngine', {}, locale)));
   wrap.append(head);
 
-  const lastPlayed = lastPlayedVariant();
   const specs = withLastPlayedFirst(
     enabledLandingVariantGameSpecs('pvp', locale),
-    lastPlayed,
+    lastPlayedVariant(),
   ).slice(0, QUICK_PAIR_ROW_COUNT);
   for (const { gameSpecId, label } of specs) {
     const row = document.createElement('div');
@@ -897,16 +896,7 @@ function buildQuickPairPools(locale: Locale): QuickPairPools {
     }
     const name = document.createElement('span');
     name.className = 'landing-quickpair-variant';
-    if (gameSpecId === lastPlayed) {
-      // The lifted row says why it leads (2026-12-01).
-      const text = document.createElement('span');
-      text.className = 'landing-quickpair-variant-label';
-      text.textContent = label;
-      name.classList.add('is-last-played');
-      name.append(text, lastPlayedTag(locale));
-    } else {
-      name.textContent = label;
-    }
+    name.textContent = label;
     row.append(thumb, name);
 
     // The pool chips on this row pair humans; the Computer chip below is PvE and

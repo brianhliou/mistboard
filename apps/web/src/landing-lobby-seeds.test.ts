@@ -305,10 +305,6 @@ describe('landing lobby bot seeks', () => {
     const panel = buildLobbyPanel('en', { hydrate: false });
     const rows = [...panel.querySelectorAll<HTMLElement>('.landing-quickpair-row[data-game-spec]')];
     expect(rows[0]?.dataset.gameSpec).toBe('jungle-flip');
-    expect(rows.filter((row) => row.querySelector('.pp-last-played'))).toEqual([rows[0]]);
-    expect(rows[0]?.querySelector('.landing-quickpair-variant')?.textContent).toBe(
-      'Flip JungleLast played',
-    );
     expect(rows.slice(1).map((row) => row.dataset.gameSpec)).toEqual(
       [...canonical.querySelectorAll<HTMLElement>('.landing-quickpair-row[data-game-spec]')]
         .map((row) => row.dataset.gameSpec)
@@ -326,7 +322,6 @@ describe('landing lobby bot seeks', () => {
         ...panel.querySelectorAll<HTMLElement>('.landing-quickpair-row[data-game-spec]'),
       ].map((row) => row.dataset.gameSpec);
 
-      expect(panel.querySelector('.pp-last-played')).toBeNull();
       expect(specs).toEqual([
         'xiangqi',
         'jieqi',
