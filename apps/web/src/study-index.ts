@@ -650,6 +650,19 @@ async function createStudy(
 // adds "+N more" after them inline. Cards in a desktop grid row still share
 // the row's height, through subgrid in CSS, not a reserved row count.
 const CHAPTER_PREVIEW_NAMES = 6;
+// A name wider than this takes a line of its own (and is cut with an ellipsis
+// past the card's width), so six of them made a card twice the height of its
+// row neighbours. A card names at most this many long chapters; short names
+// still run to the full six, three to a line.
+const CHAPTER_PREVIEW_LONG_NAMES = 3;
+const CHAPTER_PREVIEW_LONG_WIDTH = 16;
+
+// Rough rendered width in Latin letters: a CJK character counts as two.
+function previewNameWidth(name: string): number {
+  let width = 0;
+  for (const char of name) width += /[\u2e80-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(char) ? 2 : 1;
+  return width;
+}
 
 const VISIBILITY_KEYS: Record<StudyVisibility, I18nKey> = {
   private: 'study.visibilityPrivate',
@@ -729,16 +742,23 @@ function chapterPreview(study: StudySummary): HTMLElement {
     study.chapterPreview ?? (study.chapterNames ?? []).map((name) => ({ name, i18n: undefined }));
   // Up to the cap; "+N more" counts the rest. Fall back to the count alone
   // when an older server sent no names at all.
-  const named = chapters.slice(0, CHAPTER_PREVIEW_NAMES);
-  for (const chapter of named) {
+  let shown = 0;
+  let long = 0;
+  for (const chapter of chapters.slice(0, CHAPTER_PREVIEW_NAMES)) {
+    const text = localizedStudyName(chapter.name, chapter.i18n);
+    if (previewNameWidth(text) > CHAPTER_PREVIEW_LONG_WIDTH) {
+      if (long === CHAPTER_PREVIEW_LONG_NAMES) break;
+      long += 1;
+    }
     const row = document.createElement('li');
     row.className = 'study-index__chapter';
-    row.textContent = localizedStudyName(chapter.name, chapter.i18n);
-    row.title = row.textContent;
+    row.textContent = text;
+    row.title = text;
     list.append(row);
+    shown += 1;
   }
 
-  const remaining = study.chapterCount - named.length;
+  const remaining = study.chapterCount - shown;
   if (remaining > 0) {
     const more = document.createElement('li');
     more.className = 'study-index__chapter study-index__chapter--more';

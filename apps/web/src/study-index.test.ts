@@ -267,6 +267,39 @@ describe('study index card chapter previews', () => {
     expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study one');
   });
 
+  it('names at most three long chapters, so a card of long names stays short', async () => {
+    window.history.replaceState({}, '', '/study');
+    const long = (id: string, names: string[], chapterCount: number) => ({
+      ...study(id, chapterCount),
+      chapterPreview: names.map((name) => ({ name })),
+    });
+    const games = [1, 2, 3, 4, 5, 6].map((n) => `Game ${n}: Pikafish vs Fairy-Stockfish, 1-0`);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          studies: [
+            long('long', games, 38),
+            long('mixed', ['Intro', games[0], 'Notes', games[1], games[2], games[3]], 6),
+            long('cjk', ['一九五六年全国象棋个人赛', '二', '三', '四', '五', '六'], 6),
+          ],
+        }),
+      ),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    mountStudyIndex(root);
+    await vi.waitFor(() => expect(root.querySelectorAll('.study-index__card')).toHaveLength(3));
+    const rows = [...root.querySelectorAll('.study-index__chapters')].map((list) =>
+      [...list.children].map((row) => row.textContent),
+    );
+    expect(rows).toEqual([
+      [games[0], games[1], games[2], '+35 more'],
+      ['Intro', games[0], 'Notes', games[1], games[2], '+1 more'],
+      ['一九五六年全国象棋个人赛', '二', '三', '四', '五', '六'],
+    ]);
+  });
+
   // The 2026-11-28 cards reserved two title lines, two meta lines and four
   // chapter rows in every card, which left a one-chapter study on a phone with a
   // blank block. Height now comes from the content, equalised only across a
