@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- finished correspondence games appear under Just finished on the Games page, and closed seek links now point to game review or open games when the game has already ended ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
 - Quick chat has four buttons: Hi, Good luck, Good game and Thanks ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - The correspondence page says the move deadline in its intro, shows finished games as board cards, and leads with open seeks when you have no games ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - Play the host on the correspondence page opens the same setup as Post a seek, with games in shelf order ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
@@ -95,6 +96,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- Vietnamese guides to the xiangqi rules, xiangqi endgames and Meng Fanrui, and every Vietnamese page says it was drafted with Claude and machine-translated ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
+- Puzzles include longer forced mates, the source game link appears once a puzzle is over, and a signed-in player is asked before a hint or the solution counts as a miss ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
+- visual-first rules rewrites with before-and-after diagrams and expanded common questions for Jungle Chess, Three Kingdoms Banqi and Flip Jungle, in English and Chinese ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
 - The Pikafish guide lists every Fairy-Stockfish and jieqi Pikafish bot level with its rating, and walks through an engine game of each as a study ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - The banqi rules page is rewritten as a reference, with diagrams first ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
 - Profiles always list Puzzle Storm and Puzzle Streak, in rows laid out like the game ratings ([22d3754d](https://github.com/brianhliou/mistboard/commit/22d3754d))
@@ -146,6 +150,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- finished Duck Xiangqi games get whole-game computer analysis, and the best duck point shows a shadow duck inside its ring ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
 - The homepage TV holds a finished game, never returns to one it left, and moves on when a player leaves ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - Jieqi analysis in the browser runs AB-JChess, the engine that grades jieqi reviews, with PikaJieQi as the fallback, and the source page links its build and source ([9fc41773](https://github.com/brianhliou/mistboard/commit/9fc41773))
 - Fanfanqi review draws the better move on the board and lets you open a quiet alternative as a branch ([d4b2e4b6](https://github.com/brianhliou/mistboard/commit/d4b2e4b6))
@@ -280,6 +285,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- puzzle credits read DPXQ region prefixes as places, so a name reads He Chengjian (Western Canada) rather than as a pairs team ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
+- Chinese pages now localize bot level names and short clock or wait durations outside the Games page ([c824c03a](https://github.com/brianhliou/mistboard/commit/c824c03a))
 - Finished game cards on /games draw each board at its own shape and keep even heights ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - Create a game in the Play menu opens the game setup on the homepage without reloading the page ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
 - Seek cards draw both seat discs at one size and redraw when the board style changes ([47e41873](https://github.com/brianhliou/mistboard/commit/47e41873))
