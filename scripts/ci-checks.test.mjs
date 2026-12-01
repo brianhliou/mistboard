@@ -274,8 +274,28 @@ test('the shared browser planner preserves its hosted CLI outputs', () => {
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /run_browser_smoke=true/);
+  assert.match(result.stdout, /run_perft_deep=false/);
   assert.match(readFileSync(output, 'utf8'), /reason=browser_smoke_pattern_match/);
+  assert.match(readFileSync(output, 'utf8'), /run_perft_deep=false/);
   assert.match(readFileSync(summary, 'utf8'), /Browser smoke: \*\*run\*\*/);
+  assert.match(readFileSync(summary, 'utf8'), /Deep perft: \*\*skip\*\*/);
+
+  const perftOut = path.join(dir, 'perft-output.txt');
+  const perftResult = spawnSync(
+    process.execPath,
+    [
+      'scripts/ci-browser-smoke-plan.mjs',
+      '--file',
+      'packages/game/src/variants-benedict-xiangqi.ts',
+      '--github-output',
+      perftOut,
+    ],
+    { cwd: ROOT, encoding: 'utf8' },
+  );
+  assert.equal(perftResult.status, 0, perftResult.stderr);
+  assert.match(perftResult.stdout, /run_browser_smoke=false/);
+  assert.match(perftResult.stdout, /run_perft_deep=true/);
+  assert.match(readFileSync(perftOut, 'utf8'), /run_perft_deep=true/);
 });
 
 test('a web and a server unit failure are both reported in one run', () => {
