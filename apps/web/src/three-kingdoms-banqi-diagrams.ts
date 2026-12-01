@@ -36,6 +36,7 @@ import {
 } from './board-lastmove.js';
 import { animateMoveGlyphsOnLanding } from './review/move-glyph.js';
 import './board-lastmove.css';
+import { type LuckMarkSpec, svgBoardLuckMark } from './board-luck-mark.js';
 import { boardCornerRadius } from './board-metrics.js';
 import './live-banqi-board.css';
 import './three-kingdoms-banqi-board.css';
@@ -554,10 +555,11 @@ export interface TkBoardArrow extends SvgBoardArrowStyle {
   to: Square;
 }
 
-/** A study's drawn circle, or a move's judgment badge, on one point. */
+/** A study's drawn circle, a move's judgment badge, or a flip's luck die, on one point. */
 export interface TkBoardMarker extends SvgBoardMarkerStyle {
   square: Square;
-  kind: 'circle' | 'glyph';
+  kind: 'circle' | 'glyph' | 'luck';
+  luck?: LuckMarkSpec;
   /** Badge label for kind 'glyph' (e.g. '??'). Ignored by 'circle'. */
   text?: string;
 }
@@ -573,6 +575,15 @@ export function tkArrowSvg(arrow: TkBoardArrow): string {
 
 export function tkMarkerSvg(marker: TkBoardMarker): string {
   const center = point(marker.square);
+  if (marker.kind === 'luck')
+    return marker.luck
+      ? svgBoardLuckMark(marker.luck, center, { piece: PIECE_SIZE, cell: CELL }, marker.square, {
+          minX: 0,
+          minY: 0,
+          maxX: WIDTH,
+          maxY: HEIGHT,
+        })
+      : '';
   if (marker.kind === 'glyph') {
     return svgBoardGlyphMarker(
       marker,
