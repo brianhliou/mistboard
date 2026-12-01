@@ -336,6 +336,42 @@ test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
   assert.ok(svg.includes('Black won by resignation'));
 });
 
+test('a card asked for in a zh script writes its result line and name in that script', async () => {
+  const scoredId = 'go_7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
+  const scoredEvents = storedLog(scoredId, deadSteps(scoredId));
+  const scored = storeFor(scoredId, scoredEvents);
+  const scoredEntry = await tenantGameCard(scoredId, scored, { admitted: true });
+  assert.ok(scoredEntry);
+  const hant = await renderTenantGameCard(scoredEntry, scored, new Map(), 'zh-hant');
+  assert.ok(hant.includes('>白方勝7.5目</text>'), 'the zh-hant margin line');
+  assert.ok(hant.includes('>圍棋</text>'), 'the zh-hant name');
+  assert.ok(!hant.includes('White won'), 'no English result line left');
+  // The totals and the board are the same picture in any language.
+  assert.match(hant, /font-weight="700">43\.5<\/text>/);
+  assert.equal((hant.match(/data-go-territory=/g) ?? []).length, 54);
+
+  const resignedId = 'go_9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
+  const resignedEvents = storedLog(
+    resignedId,
+    [place(4, 4, 'black'), place(3, 3, 'white')],
+    'white-resigns',
+  );
+  const resigned = storeFor(resignedId, resignedEvents, {
+    result: 'black-wins',
+    termination: 'resignation',
+  });
+  const resignedEntry = await tenantGameCard(resignedId, resigned, { admitted: true });
+  assert.ok(resignedEntry);
+  const hans = await renderTenantGameCard(resignedEntry, resigned, new Map(), 'zh-hans');
+  assert.ok(hans.includes('>黑方中盘胜</text>'), 'the zh-hans resignation line');
+  assert.ok(hans.includes('>围棋</text>'), 'the zh-hans name');
+  assert.ok(!hans.includes('Black won'));
+  // English stays the default and is unchanged.
+  const en = await renderTenantGameCard(resignedEntry, resigned);
+  assert.ok(en.includes('>Black won by resignation</text>'));
+  assert.ok(en.includes('>Go</text>'));
+});
+
 test('the card is refused without admission, the way the hidden game page is', async () => {
   const roomId = 'go_66666666-6666-4666-8666-666666666666';
   const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
@@ -344,7 +380,12 @@ test('the card is refused without admission, the way the hidden game page is', a
 });
 
 function probe() {
-  const seen = { status: 0, headers: {} as Record<string, string>, bytes: 0 };
+  const seen = {
+    status: 0,
+    headers: {} as Record<string, string>,
+    bytes: 0,
+    body: undefined as Buffer | undefined,
+  };
   const response = {
     writeHead(status: number, headers: Record<string, string> = {}) {
       seen.status = status;
@@ -353,6 +394,7 @@ function probe() {
     setHeader() {},
     end(body?: Buffer) {
       seen.bytes = body?.length ?? 0;
+      seen.body = body;
     },
   } as unknown as ServerResponse;
   return { seen, response };
@@ -374,5 +416,29 @@ test('with the flag on, the served card stays private and a warmed one is no gue
   // still gets the default card, never the cached one.
   const guest = probe();
   await serveTenantGameOgImage(roomId, guest.response, store);
+  assert.equal(guest.seen.status, 302);
+});
+
+test('each language is its own cached card, and still never a guest hit', async () => {
+  const roomId = 'go_8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b';
+  const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
+  const served: Buffer[] = [];
+  for (const lang of [undefined, 'zh-hans', 'zh-hant'] as const) {
+    const admin = probe();
+    await serveTenantGameOgImage(roomId, admin.response, store, undefined, {
+      admitted: true,
+      ...(lang ? { lang } : {}),
+    });
+    assert.equal(admin.seen.status, 200, lang);
+    assert.equal(admin.seen.headers['cache-control'], 'private, no-store', lang);
+    assert.ok(admin.seen.body, lang);
+    served.push(admin.seen.body);
+  }
+  // A warmed English card is not what a zh request gets back, nor one zh
+  // script the other's.
+  const [en, hans, hant] = served as [Buffer, Buffer, Buffer];
+  assert.ok(!en.equals(hans) && !en.equals(hant) && !hans.equals(hant));
+  const guest = probe();
+  await serveTenantGameOgImage(roomId, guest.response, store, undefined, { lang: 'zh-hans' });
   assert.equal(guest.seen.status, 302);
 });

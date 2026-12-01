@@ -10,6 +10,7 @@ import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
 import { goOffered } from './go-access.js';
 import { t } from './i18n/catalog.js';
+import { currentLocale } from './i18n/locale.js';
 import { profileTargetFor } from './profile-link.js';
 import {
   computeGameAnalysis,
@@ -234,7 +235,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
       shareExtra: [
         downloadRow([
           ...gameExportLinks(roomId, exportFormatsForVariant(GO_SPEC_ID)),
-          gameImageLink(roomId),
+          // The card's result line and name follow the page's language.
+          gameImageLink(roomId, currentLocale()),
         ]),
       ],
       // The server analyses with KataGo on request; the page never runs an engine.

@@ -25,6 +25,7 @@ import type { StoredPlyEval } from './persistence-game-analysis.js';
 import { isReplayableGame } from './replayable-games.js';
 import { postgamePlayers } from './routes/lib.js';
 import {
+  type CardLang,
   type TenantManagedRoom,
   type VariantTenantCard,
   type VariantTenantRegistration,
@@ -47,6 +48,11 @@ export const CARD_PLY_MIN_SWING = 10;
  *  shared cache. Every other caller gets a hidden spec's card only once its
  *  runtime flag is on (cardEnabled). */
 export type CardAccess = { admitted?: boolean };
+
+/** A card request: its access, and the language a card that has words of its
+ *  own is drawn in (Go's result line and name; go-http.ts reads `?lang=`).
+ *  Every other card ignores `lang` and stays English. */
+export type CardRequest = CardAccess & { lang?: CardLang };
 
 const CACHE_ENTRIES = 500;
 const cache = createPngCache(CACHE_ENTRIES);
@@ -433,9 +439,11 @@ export async function serveTenantGameOgImage(
   response: ServerResponse,
   store: TenantGameCardStore = liveStore,
   staticDir?: string,
-  access: CardAccess = {},
+  access: CardRequest = {},
 ): Promise<void> {
   const registration = variantTenantForRoomId(roomId);
+  // Only a card with words of its own has a version per language.
+  const lang = registration?.card?.layout === 'go' ? (access.lang ?? 'en') : 'en';
   // A hidden variant is enabled wherever its admins play it, so hidden, not
   // the flag, decides whether a card is public.
   const publicCard =
@@ -451,7 +459,7 @@ export async function serveTenantGameOgImage(
   // A card drawn for an admitted caller of a hidden variant must not reach a
   // CDN or browser cache a guest is later served from.
   const caching = publicCard ? undefined : 'private, no-store';
-  const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}`;
+  const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}:${lang}`;
   const cached = cache.get(key);
   if (cached) {
     writePng(response, cached, 'HIT', caching);
@@ -463,7 +471,7 @@ export async function serveTenantGameOgImage(
     return;
   }
   const art = staticDir ? await loadCardArt(staticDir) : new Map();
-  const svg = await renderTenantGameCard(entry, store, art);
+  const svg = await renderTenantGameCard(entry, store, art, lang);
   const png = await svgToPng(svg);
   cache.set(key, png);
   writePng(response, png, 'MISS', caching);
@@ -478,6 +486,7 @@ export async function renderTenantGameCard(
   entry: TenantGameCard,
   store: TenantGameCardStore = liveStore,
   art: CardArt = new Map(),
+  lang: CardLang = 'en',
 ): Promise<string> {
   if (entry.card.layout === 'match') return matchCard(entry);
   const events = await store.events(entry.game.roomId);
@@ -494,13 +503,13 @@ export async function renderTenantGameCard(
       };
     };
     if (card.layout === 'go') {
-      const position = events ? card.finalPosition(events, entry.game.roomId) : null;
+      const position = events ? card.finalPosition(events, entry.game.roomId, lang) : null;
       if (!position) return pairingOnlyCard(entry);
       return renderBoardCard({ kind: 'go', position }, art, {
         players: {
           top: player('black', position.totals),
           bottom: player('white', position.totals),
-          variant: entry.label,
+          variant: lang === 'en' ? entry.label : card.labels[lang],
           ...(position.result ? { result: position.result } : {}),
         },
       });

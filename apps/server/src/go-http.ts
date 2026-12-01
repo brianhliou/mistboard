@@ -56,10 +56,24 @@ export async function guardGoHttpRead(
   // to the default image, and sent no-store so no shared cache keeps it.
   const card = GO_CARD_ROUTE.exec(url.pathname);
   if (card && hidden) {
+    // ?lang=zh-hans|zh-hant draws the result line and name in that script, as
+    // the article cards take it; English is the absent parameter, and any
+    // other value is a 400 rather than the nearest language. Read only after
+    // admission, so a refused caller learns nothing from the status.
+    // (og-image.ts ARTICLE_OG_LANGS, spelled out so this module does not load
+    // the raster stack for every Go read.)
+    const asked = url.searchParams.get('lang');
+    const lang = asked === 'zh-hans' || asked === 'zh-hant' ? asked : null;
+    if (asked !== null && !lang) {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('lang must be zh-hans or zh-hant');
+      return true;
+    }
     // Imported here: og-game-tenant pulls the card renderer and raster stack.
     const { serveTenantGameOgImage } = await import('./og-game-tenant.js');
     await serveTenantGameOgImage(decodeURIComponent(card[1]!), response, undefined, ctx.staticDir, {
       admitted: true,
+      ...(lang ? { lang } : {}),
     });
     return true;
   }

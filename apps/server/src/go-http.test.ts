@@ -67,6 +67,10 @@ function reads(id: string): string[] {
     // The two that served a stranger the players and result before the guard.
     embed(`https://mistboard.com/room/${id}`),
     `/og/game/${id}.png`,
+    // A language, good or bad, is read only after admission: a refused caller
+    // gets the same 404 and never the 400 that would say the room exists.
+    `/og/game/${id}.png?lang=zh-hant`,
+    `/og/game/${id}.png?lang=fr`,
     `/api/games/${id}`,
     `/api/games/${id}/events`,
     `/api/games/${id}/export.json`,
@@ -237,6 +241,19 @@ test('Go HTTP reads: an admin passes to the room reads and gets the card private
   assert.equal(card.status, 200, card.body.slice(0, 120));
   assert.equal(card.headers['content-type'], 'image/png');
   assert.equal(card.headers['cache-control'], 'private, no-store');
+  // The card in each zh script, the way the web link asks for it, and a 400
+  // for a language the card is not drawn in, as the article cards answer.
+  for (const lang of ['zh-hans', 'zh-hant']) {
+    const localized = await invoke(handler, `/og/game/${REAL}.png?v=1&lang=${lang}`, true);
+    assert.equal(localized.status, 200, `${lang}: ${localized.body.slice(0, 120)}`);
+    assert.equal(localized.headers['content-type'], 'image/png', lang);
+    assert.equal(localized.headers['cache-control'], 'private, no-store', lang);
+  }
+  for (const lang of ['fr', 'zh', 'en', '']) {
+    const refused = await invoke(handler, `/og/game/${REAL}.png?lang=${lang}`, true);
+    assert.equal(refused.status, 400, lang);
+    assert.equal(refused.body, 'lang must be zh-hans or zh-hant', lang);
+  }
   // An admin asking for a made-up id gets the default image, not a card.
   const unknown = await invoke(handler, `/og/game/${MADE_UP}.png`, true);
   assert.equal(unknown.status, 302);

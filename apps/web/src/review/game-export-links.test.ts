@@ -1,6 +1,6 @@
 import { EMBED_DEFAULT_HEIGHT, EMBED_DEFAULT_WIDTH, GAME_IMAGE_VERSION } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
-import { gameExportShareExtra } from './game-export-links.js';
+import { gameExportShareExtra, gameImageLink } from './game-export-links.js';
 
 function rows(variant: string, roomId: string) {
   const { shareExtra } = gameExportShareExtra(variant, roomId, 'https://mistboard.com');
@@ -58,5 +58,16 @@ describe('the finished game share rows', () => {
     const { links, embed } = rows('xiangqi', 'a b');
     expect(links[0]?.[1]).toBe('/api/games/a%20b/export.pgn');
     expect(embed).toContain('/embed/game/a%20b"');
+  });
+
+  // Go's card (#1231) is drawn in the page's zh script; English is the absent
+  // parameter, which is also what every other variant's row keeps asking for.
+  it('asks for the board image in a zh page language, and English with no lang', () => {
+    const base = `/og/game/go_1.png?v=${GAME_IMAGE_VERSION}`;
+    expect(gameImageLink('go_1').href).toBe(base);
+    expect(gameImageLink('go_1', 'en').href).toBe(base);
+    expect(gameImageLink('go_1', 'zh-Hans').href).toBe(`${base}&lang=zh-hans`);
+    expect(gameImageLink('go_1', 'zh-Hant').href).toBe(`${base}&lang=zh-hant`);
+    expect(gameImageLink('go_1', 'zh-Hant').filename).toBe('mistboard-go_1.png');
   });
 });

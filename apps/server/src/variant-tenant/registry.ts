@@ -276,11 +276,19 @@ export type GoCardPosition = {
   totals: { black: number; white: number } | null;
 };
 
+/** The languages a Go card is drawn in: English, the absent `?lang=`, and the
+ *  two zh page languages the article cards already take (og-image.ts
+ *  ARTICLE_OG_LANGS). */
+export type CardLang = 'en' | 'zh-hans' | 'zh-hant';
+
 export type VariantTenantGoCard = {
   layout: 'go';
   variant: 'go';
+  /** The English name; `labels` holds it per zh language for the caption. */
   label: string;
-  finalPosition(events: readonly unknown[], roomId: string): GoCardPosition | null;
+  labels: Readonly<Record<Exclude<CardLang, 'en'>, string>>;
+  /** The final position, its result line written in `lang` (default English). */
+  finalPosition(events: readonly unknown[], roomId: string, lang?: CardLang): GoCardPosition | null;
 };
 
 export type VariantTenantCard =

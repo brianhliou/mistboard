@@ -37,6 +37,7 @@ import { recordTenantPersistenceError } from './variant-tenant/events.js';
 import { getOrLoadTenantRoom } from './variant-tenant/hydration.js';
 import { pauseTenantRoomsOnShutdown } from './variant-tenant/lifecycle.js';
 import {
+  type CardLang,
   registerVariantTenant,
   type TenantManagedRoom,
   variantTenantRoomIdTaken,
@@ -77,17 +78,62 @@ export function goRoomSgf(
   });
 }
 
-/** The card's result line, read from the same stored ending as the SGF. */
-export function goCardResultLine(state: GoRoomState): string | null {
+type GoCardText = {
+  black: string;
+  white: string;
+  draw: string;
+  resignation: (winner: string) => string;
+  time: (winner: string) => string;
+  abandonment: (winner: string) => string;
+  points: (winner: string, margin: string) => string;
+};
+
+/** The card's words per language. The zh lines use the site's colour words
+ *  (setup.black / setup.white, 黑方 and 白方) and the usual Go phrasing: 中盘胜
+ *  for a resignation, a margin counted in 目. */
+const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
+  en: {
+    black: 'Black',
+    white: 'White',
+    draw: 'Drawn on points',
+    resignation: (winner) => `${winner} won by resignation`,
+    time: (winner) => `${winner} won on time`,
+    abandonment: (winner) => `${winner} won by abandonment`,
+    points: (winner, margin) => `${winner} won by ${margin} ${margin === '1' ? 'point' : 'points'}`,
+  },
+  'zh-hans': {
+    black: '黑方',
+    white: '白方',
+    draw: '数子和棋',
+    resignation: (winner) => `${winner}中盘胜`,
+    time: (winner) => `${winner}超时胜`,
+    abandonment: (winner) => `对方弃局，${winner}胜`,
+    points: (winner, margin) => `${winner}胜${margin}目`,
+  },
+  'zh-hant': {
+    black: '黑方',
+    white: '白方',
+    draw: '數子和棋',
+    resignation: (winner) => `${winner}中盤勝`,
+    time: (winner) => `${winner}逾時勝`,
+    abandonment: (winner) => `對方棄局，${winner}勝`,
+    points: (winner, margin) => `${winner}勝${margin}目`,
+  },
+};
+
+/** The card's result line in `lang`, read from the same stored ending as the
+ *  SGF. */
+export function goCardResultLine(state: GoRoomState, lang: CardLang = 'en'): string | null {
   const result = goRoomSgfResult(state);
   if (result === null) return null;
-  if (result === '0') return 'Drawn on points';
-  const winner = result.startsWith('B') ? 'Black' : 'White';
+  const text = GO_CARD_TEXT[lang];
+  if (result === '0') return text.draw;
+  const winner = result.startsWith('B') ? text.black : text.white;
   const how = result.slice(2);
-  if (how === 'R') return `${winner} won by resignation`;
-  if (how === 'T') return `${winner} won on time`;
-  if (how === 'F') return `${winner} won by abandonment`;
-  return `${winner} won by ${how} ${how === '1' ? 'point' : 'points'}`;
+  if (how === 'R') return text.resignation(winner);
+  if (how === 'T') return text.time(winner);
+  if (how === 'F') return text.abandonment(winner);
+  return text.points(winner, how);
 }
 
 const goExport = tenantExportBinding(goTenant, {
@@ -176,7 +222,9 @@ registerVariantTenant({
     layout: 'go',
     variant: 'go',
     label: 'Go',
-    finalPosition(events, roomId) {
+    // The play catalogs' variant.go.name in each zh script.
+    labels: { 'zh-hans': '围棋', 'zh-hant': '圍棋' },
+    finalPosition(events, roomId, lang = 'en') {
       if (!isTenantEventLog(goTenant, events, roomId)) return null;
       const { state } = replayTenantEvents(goTenant, events);
       if (state.status.type !== 'finished') return null;
@@ -196,7 +244,7 @@ registerVariantTenant({
         size: go.size,
         board: go.board,
         lastMove,
-        result: goCardResultLine(state),
+        result: goCardResultLine(state, lang),
         dead: scored ? [...scored.dead] : [],
         ownership: scored ? [...scored.ownership] : null,
         totals: scored ? { black: scored.black, white: scored.white + scored.komi } : null,
