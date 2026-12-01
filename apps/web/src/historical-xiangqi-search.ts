@@ -13,9 +13,11 @@ import './current-games.css';
 import './seat-disc-ink.css';
 import './historical-xiangqi-search.css';
 import {
+  CANONICAL_VARIANT_ORDER,
   exportFormatsForVariant,
   GAMES_SEARCH_DEFAULT_MIN_PLIES,
   isPublicGameSpec,
+  isRetiredGameSpec,
   maybeGameSpecForId,
   XIANGQI_SPEC_ID,
 } from '@mistboard/game';
@@ -91,6 +93,13 @@ export type GamesSearchFilters = {
 type Filters = GamesSearchFilters;
 
 const DEFAULT_LIMIT = 50;
+
+// The rail before the server has answered: the public shelf in its canonical
+// order, which is what the search route offers (searchableVariants) unless a
+// server-side launch flag is off.
+const PROVISIONAL_RAIL_VARIANTS: readonly string[] = CANONICAL_VARIANT_ORDER.filter(
+  (id) => !isRetiredGameSpec(id),
+);
 
 // Min plies as the form shows it with nothing chosen: the floor the server
 // applies to games played here when the search sets none. It stays out of the
@@ -185,8 +194,11 @@ export async function mountHistoricalXiangqiSearch(root: HTMLElement): Promise<v
   root.append(shell);
 
   let filters = readFilters();
-  // Known after the first response; until then the rail offers "All variants".
-  let variants: readonly string[] = [];
+  // The rail is drawn from the public shelf on first paint and corrected by the
+  // server's list when the first response arrives (the same list in prod, so
+  // nothing redraws). Waiting for the response left the column one entry tall
+  // for the length of the search and then popped it to full height.
+  let variants: readonly string[] = PROVISIONAL_RAIL_VARIANTS;
 
   const render = (): void => {
     heading.textContent = filters.variant
