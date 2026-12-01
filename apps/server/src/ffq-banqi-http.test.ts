@@ -19,6 +19,7 @@ import { close, getPool, init } from './persistence-db.js';
 import { clearPresence } from './presence.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { createHttpRequestHandler } from './server-http.js';
+import { isSharedRoomSurfaceRequest } from './variant-room-surfaces.js';
 
 const FLAG = 'MISTBOARD_FFQ_BANQI_ENABLED';
 const SECRET = 'CANONICAL-FFQ-SETUP-MUST-STAY-SERVER-SECRET';
@@ -74,6 +75,7 @@ function reads(id: string): Array<[string, string]> {
     paths.push(['POST', `/api/${prefix}games/${id}/decisions`]);
     paths.push(['POST', `/api/${prefix}games/${id}/decisions/jobs/job`]);
     paths.push(['POST', `/api/${prefix}games/${id}/favorite`]);
+    paths.push(['PUT', `/api/${prefix}games/${id}/favorite`]);
     paths.push(['DELETE', `/api/${prefix}games/${id}/favorite`]);
     paths.push(['GET', `/${prefix}game/${id}`]);
     paths.push(['GET', `/${prefix}room/${id}`]);
@@ -99,7 +101,10 @@ function reads(id: string): Array<[string, string]> {
     paths.push(['GET', path]);
   paths.push(['POST', `/api/rooms/${id}/abandon`]);
   paths.push(['POST', `/api/chat/game/${id}`]);
+  paths.push(['POST', `/api/chat/player/${id}`]);
+  paths.push(['POST', `/api/chat/player/${id}/report`]);
   paths.push(['POST', `/api/chat/player/${id}/hide`]);
+  paths.push(['GET', `/api/chat/player/${id}/hide`]);
   paths.push(['HEAD', `/api/games/${id}/events`]);
   return paths;
 }
@@ -274,7 +279,8 @@ for (const { surface, flag } of launches) {
             (method === 'GET' || method === 'POST') &&
             (path === `/api/ffq-banqi/games/${id}/analysis` ||
               path === `/api/ffq-banqi/games/${id}/decisions`);
-          if (admitted && (ownedRead || ownedAnalysis)) {
+          const sharedRoomSurface = isSharedRoomSurfaceRequest(method, url.pathname);
+          if (admitted && (ownedRead || ownedAnalysis || sharedRoomSurface)) {
             const headers = new Map();
             const response = {
               setHeader: (key: string, value: unknown) => headers.set(key.toLowerCase(), value),
@@ -612,6 +618,15 @@ test('non-admin FFQ HTTP reads admit public live and correspondence, never priva
             ['GET', '/api/ffq-banqi/games/ffq_boundary'],
             ['GET', '/room/ffq_boundary'],
             ['GET', '/ffq-banqi/game/ffq_boundary'],
+            ['GET', '/api/chat/player/ffq_boundary'],
+            ['POST', '/api/chat/player/ffq_boundary'],
+            ['POST', '/api/chat/player/ffq_boundary/report'],
+            ['GET', '/api/chat/game/ffq_boundary'],
+            ['POST', '/api/chat/game/ffq_boundary'],
+            ['GET', '/api/games/ffq_boundary/favorite'],
+            ['PUT', '/api/games/ffq_boundary/favorite'],
+            ['DELETE', '/api/games/ffq_boundary/favorite'],
+            ['GET', '/api/games/ffq_boundary/crosstable'],
             ...['analysis', 'decisions'].flatMap((kind) => [
               ['GET', `/api/ffq-banqi/games/ffq_boundary/${kind}`],
               ['POST', `/api/ffq-banqi/games/ffq_boundary/${kind}`],

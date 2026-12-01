@@ -4,6 +4,7 @@ import { currentAccountUser } from './account-session.js';
 import { FFQ_BANQI_ROOM_ID_PREFIX, ffqBanqiAdmits, ffqBanqiInsider } from './ffq-banqi-access.js';
 import * as persistence from './persistence.js';
 import { type HttpApiContext, writeJson } from './routes/lib.js';
+import { isSharedRoomSurfaceRequest } from './variant-room-surfaces.js';
 
 type ReadContext = Pick<HttpApiContext, 'rooms' | 'inMemoryGameSummary'>;
 type Target = { roomId: string; summary: boolean; shell: boolean; ffqPath: boolean };
@@ -90,6 +91,7 @@ export async function guardFFQBanqiHttpRead(
     writeJson(response, 404, { error: 'not_found' });
     return true;
   };
+  if (!roomId) return refuse();
   const path = url.pathname;
   const review = /^\/ffq-banqi\/game\/[^/]+\/?$/.test(path);
   const replay = /^\/api\/ffq-banqi\/games\/[^/]+$/.test(path);
@@ -104,7 +106,8 @@ export async function guardFFQBanqiHttpRead(
     (target.summary || target.shell || review || replay || analysisPoll || gameExport) &&
     request.method === 'GET';
   const allowedAnalysis = analysis && (request.method === 'GET' || request.method === 'POST');
-  if (!allowedRead && !allowedAnalysis) return refuse();
+  const sharedRoomSurface = isSharedRoomSurfaceRequest(request.method, path);
+  if (!allowedRead && !allowedAnalysis && !sharedRoomSurface) return refuse();
   const account = await currentAccountUser(request);
   if (!ffqBanqiAdmits(account)) return refuse();
   const readGame = async () =>
@@ -123,9 +126,10 @@ export async function guardFFQBanqiHttpRead(
   const publicGame = ffqBanqiInsider(account) ? null : await readGame();
   // Public correspondence uses the same masked reads as public live games.
   if (publicGame?.visibility === 'private') return refuse();
-  // Only these owned serializers may run after the gate. Aliases, raw events,
-  // artifacts, embeds and all other descendants remain closed.
-  if (review || replay || analysis || analysisPoll) return false;
+  // Only these owned serializers and shared non-board-state room surfaces may
+  // run after the gate. Aliases, raw events, artifacts, embeds and all other
+  // descendants remain closed.
+  if (review || replay || analysis || analysisPoll || sharedRoomSurface) return false;
   // Continue through the normal static shell only AFTER authorization, keeping
   // the private cache/robots headers. Other alias pages remain closed.
   if (target.shell) return false;
