@@ -88,9 +88,24 @@ type GoCardText = {
   points: (winner: string, margin: string) => string;
 };
 
+/** A margin in points as Chinese rules state it, in 子 (one 子 is two
+ *  points), with the fraction written the way Chinese results and komi are
+ *  (黑贴3又3/4子): 7.5 -> "3又3/4", 1.5 -> "3/4", 2 -> "1", 3 -> "1又1/2".
+ *  Points come in steps of 0.5, so the 子 count is a whole number of quarters. */
+export function goMarginInZi(points: number): string {
+  const quarters = Math.round(points * 2);
+  const whole = Math.floor(quarters / 4);
+  const rest = quarters % 4;
+  if (rest === 0) return String(whole);
+  const fraction = rest === 2 ? '1/2' : `${rest}/4`;
+  return whole === 0 ? fraction : `${whole}又${fraction}`;
+}
+
 /** The card's words per language. The zh lines use the site's colour words
  *  (setup.black / setup.white, 黑方 and 白方) and the usual Go phrasing: 中盘胜
- *  for a resignation, a margin counted in 目. */
+ *  for a resignation, and a margin counted in 子 as Chinese rules count it
+ *  (decided 2026-12-01: Mistboard's Go follows Chinese rules). English keeps
+ *  points. */
 const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
   en: {
     black: 'Black',
@@ -108,7 +123,7 @@ const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
     resignation: (winner) => `${winner}中盘胜`,
     time: (winner) => `${winner}超时胜`,
     abandonment: (winner) => `对方弃局，${winner}胜`,
-    points: (winner, margin) => `${winner}胜${margin}目`,
+    points: (winner, margin) => `${winner}胜${goMarginInZi(Number(margin))}子`,
   },
   'zh-hant': {
     black: '黑方',
@@ -117,7 +132,7 @@ const GO_CARD_TEXT: Readonly<Record<CardLang, GoCardText>> = {
     resignation: (winner) => `${winner}中盤勝`,
     time: (winner) => `${winner}逾時勝`,
     abandonment: (winner) => `對方棄局，${winner}勝`,
-    points: (winner, margin) => `${winner}勝${margin}目`,
+    points: (winner, margin) => `${winner}勝${goMarginInZi(Number(margin))}子`,
   },
 };
 

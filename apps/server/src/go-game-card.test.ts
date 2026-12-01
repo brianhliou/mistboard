@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import * as game from '@mistboard/game';
 import { SGF_CONTENT_TYPE } from './game-export-shared.js';
 import { resolveGameExport } from './game-export-tenant.js';
-import './go-registration.js';
+import { goMarginInZi } from './go-registration.js';
 import {
   renderTenantGameCard,
   serveTenantGameOgImage,
@@ -344,9 +344,15 @@ test('a card asked for in a zh script writes its result line and name in that sc
   const scoredEntry = await tenantGameCard(scoredId, scored, { admitted: true });
   assert.ok(scoredEntry);
   const hant = await renderTenantGameCard(scoredEntry, scored, new Map(), 'zh-hant');
-  assert.ok(hant.includes('>白方勝7.5目</text>'), 'the zh-hant margin line');
+  // Chinese rules count the margin in 子, two points each: 7.5 points is 3¾子.
+  assert.ok(hant.includes('>白方勝3又3/4子</text>'), 'the zh-hant margin line');
+  assert.ok(!hant.includes('目'), 'no Japanese-style 目 margin');
   assert.ok(hant.includes('>圍棋</text>'), 'the zh-hant name');
   assert.ok(!hant.includes('White won'), 'no English result line left');
+  const scoredHans = await renderTenantGameCard(scoredEntry, scored, new Map(), 'zh-hans');
+  assert.ok(scoredHans.includes('>白方胜3又3/4子</text>'), 'the zh-hans margin line');
+  const scoredEn = await renderTenantGameCard(scoredEntry, scored);
+  assert.ok(scoredEn.includes('>White won by 7.5 points</text>'), 'English stays in points');
   // The totals and the board are the same picture in any language.
   assert.match(hant, /font-weight="700">43\.5<\/text>/);
   assert.equal((hant.match(/data-go-territory=/g) ?? []).length, 54);
@@ -371,6 +377,18 @@ test('a card asked for in a zh script writes its result line and name in that sc
   const en = await renderTenantGameCard(resignedEntry, resigned);
   assert.ok(en.includes('>Black won by resignation</text>'));
   assert.ok(en.includes('>Go</text>'));
+});
+
+test('a points margin reads in 子 as Chinese rules write it, quarters and halves included', () => {
+  assert.equal(goMarginInZi(7.5), '3又3/4');
+  assert.equal(goMarginInZi(0.5), '1/4');
+  assert.equal(goMarginInZi(1.5), '3/4');
+  assert.equal(goMarginInZi(2.5), '1又1/4');
+  // Whole-number komi (a parsed position or SGF) gives halves and whole 子.
+  assert.equal(goMarginInZi(1), '1/2');
+  assert.equal(goMarginInZi(3), '1又1/2');
+  assert.equal(goMarginInZi(2), '1');
+  assert.equal(goMarginInZi(12), '6');
 });
 
 test('the card is refused without admission, the way the hidden game page is', async () => {
