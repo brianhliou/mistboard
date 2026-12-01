@@ -428,6 +428,8 @@ describe('finished-game review conformance', () => {
     [MAHJONG_SPEC_ID]: 'Hong Kong mahjong has no finished-game page (flagged off)',
     [XIANGQI_MAHJONG_SPEC_ID]:
       'a match of hands, not a move tree: its own match review, reached from the room',
+    [CHINESE_CHECKERS_SPEC_ID]:
+      'unlaunched bot-only playtest (#1232): a finished game stays in the room, no review page yet',
   };
   const srcDir = dirname(fileURLToPath(import.meta.url));
 
