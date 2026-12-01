@@ -236,6 +236,7 @@ export async function mountPuzzles(
   let autoNextTimer: number | null = null;
   let loadToken = 0;
   let ratingToken = 0;
+  let prefetchedDetail: { id: string; promise: Promise<PuzzleDetail | null> } | null = null;
   setPuzzleRatedPref(ratedEnabled);
 
   // Like the variant picker, theme selection preserves this visit's frozen
@@ -479,7 +480,10 @@ export async function mountPuzzles(
     renderControls();
     renderPendingBoard(detail, t('puzzle.loading'));
     const token = ++loadToken;
-    const puzzle = await fetchPuzzleDetail(id);
+    // The puzzle a link named was asked for beside the list; use that answer once.
+    const prefetched = prefetchedDetail?.id === id ? prefetchedDetail.promise : null;
+    prefetchedDetail = null;
+    const puzzle = await (prefetched ?? fetchPuzzleDetail(id));
     if (token !== loadToken) return;
     if (!puzzle) {
       session = null;
@@ -544,6 +548,21 @@ export async function mountPuzzles(
 
   renderStatus(controls, t('puzzle.loading'));
   renderPendingBoard(detail, t('puzzle.loading'));
+  // First load needs the list, the player's rating (it orders the queue) and
+  // the first puzzle. The rating and a linked puzzle do not depend on the list,
+  // so they are asked for beside it rather than one round trip after another.
+  const firstRatings = new Map(
+    PUZZLE_VARIANT_FILTERS.map((variant) => [variant, fetchUserPuzzleRating(variant)] as const),
+  );
+  // Read once per page load, so it is taken here and used below.
+  const firstMountReload = selectedId ? isFirstMountReload() : false;
+  // Not when the link can still be turned away: a player set only opens its own
+  // puzzles, and a reload past a puzzle finished here opens the next one.
+  if (initialPuzzleId && !playerFilter && !(firstMountReload && solvedIds.has(initialPuzzleId))) {
+    const promise = fetchPuzzleDetail(initialPuzzleId);
+    promise.catch(() => {});
+    prefetchedDetail = { id: initialPuzzleId, promise };
+  }
   const puzzleList = await fetchPuzzleListWithAttempts(playerFilter);
   summaries = puzzleList.puzzles;
   themes = { motifs: puzzleList.themes, tagCounts: puzzleList.tagCounts };
@@ -560,7 +579,7 @@ export async function mountPuzzles(
   // back first. A reload past a finished puzzle starts at the head of the
   // fresh queue instead. A link opened from anywhere else is not a reload and
   // still opens the puzzle it names, finished or not.
-  if (selectedId && isFirstMountReload()) {
+  if (selectedId && firstMountReload) {
     const fullId = resolveToFullPuzzleId(selectedId, summaries);
     if (solvedIds.has(fullId) || puzzleList.attemptedIds.includes(fullId)) {
       selectedId = null;
@@ -568,7 +587,12 @@ export async function mountPuzzles(
   }
   await Promise.all(
     [...new Set(summaries.map((puzzle) => puzzle.variant))].map(async (variant) => {
-      const rating = await fetchUserPuzzleRating(variant);
+      let pending = firstRatings.get(variant as PuzzleVariantFilter);
+      if (!pending) {
+        pending = fetchUserPuzzleRating(variant);
+        firstRatings.set(variant as PuzzleVariantFilter, pending);
+      }
+      const rating = await pending;
       targetRatings.set(variant, rating?.rating ?? PUZZLE_NEW_PLAYER_RATING);
     }),
   );
@@ -590,8 +614,11 @@ export async function mountPuzzles(
     themeFilter = null;
     savePuzzleTheme(null);
   }
+  // The rating asked for above is this visit's; asking again cost a round trip.
+  const firstRating = firstRatings.get(variantFilter);
+  if (firstRating) userRating = await firstRating;
   renderControls();
-  void refreshUserRating();
+  if (!firstRating) void refreshUserRating();
 
   const queue = queueSummaries();
   const firstId =

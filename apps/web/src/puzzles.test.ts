@@ -2592,6 +2592,38 @@ describe('standard xiangqi puzzles', () => {
     expect(window.location.pathname).toBe(`/puzzles/${done.id}`);
   });
 
+  it('asks for the rating and a linked puzzle beside the list on first load, once each', async () => {
+    const [linked, other] = [XIANGQI_PUZZLES[0]!, XIANGQI_PUZZLES[1]!];
+    resetPuzzleReloadCheckForTest();
+    window.history.replaceState(null, '', `/puzzles/${linked.id}`);
+    const base = xiangqiFetchMock([linked, other]);
+    let releaseList!: () => void;
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/puzzles/rating')) return json({ rating: null });
+      if (url === '/api/puzzles') await listHeld;
+      return base(input, init);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const urls = () => fetchSpy.mock.calls.map(([input]) => String(input));
+
+    const mounted = mountPuzzles(document.createElement('div'), linked.id);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The list is still out; the rating and the linked puzzle are already asked for.
+    expect(urls()).toContain('/api/puzzles');
+    expect(urls().some((url) => url.startsWith('/api/puzzles/rating'))).toBe(true);
+    expect(urls()).toContain(`/api/puzzles/${linked.id}`);
+
+    releaseList();
+    await mounted;
+    expect(urls().filter((url) => url.startsWith('/api/puzzles/rating'))).toHaveLength(1);
+    expect(urls().filter((url) => url === `/api/puzzles/${linked.id}`)).toHaveLength(1);
+    expect(window.location.pathname).toBe(`/puzzles/${linked.id}`);
+  });
+
   it('paints a standard puzzle with the saved xiangqi piece set', async () => {
     stubWindowLocalStorage(
       memoryStorage({
