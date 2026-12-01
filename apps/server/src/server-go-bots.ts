@@ -1,5 +1,6 @@
 /**
- * The bot seat at a Go table (#1231).
+ * The bot seat at a Go table (#1231), and the dead-stone read at a table
+ * between two people.
  *
  * The bot is chooseGoMove in @mistboard/game, run on a worker thread
  * (go-bot-search-worker.ts) so the event loop never waits on a search; levels
@@ -28,7 +29,7 @@ import {
   proposeGoDeadStones,
   scoreGo,
 } from '@mistboard/game';
-import { prepareGoDeadRead, takeGoDeadRead } from './go-dead-stones.js';
+import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
 import { type GoKatagoProvider, searchGoBotMove } from './go-katago-engine.js';
 import { type GoEvent, type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
 import { logger } from './obs.js';
@@ -156,22 +157,34 @@ async function decide(
 // Re-scheduling, even for the same state object, invalidates an in-flight job.
 const scheduledSearches = new WeakMap<GoBotRoom, object>();
 
-/** Schedule the bot's next action for a room; re-armed by the event writer after every event. */
-export function scheduleGoBotMove(ctx: GoBotContext, room: GoBotRoom): void {
+/** Schedule the bot's next action for a room; re-armed by the event writer
+ * after every event. A room between people has no bot: once one of them has
+ * passed it starts KataGo's read for the pass back instead. `deps` is for tests. */
+export function scheduleGoBotMove(
+  ctx: GoBotContext,
+  room: GoBotRoom,
+  deps: { provider?: GoKatagoProvider | null } = {},
+): Promise<void> | null {
   if (room.engineTimer) clearTimeout(room.engineTimer);
   room.engineTimer = null;
   const ticket = {};
   scheduledSearches.set(room, ticket);
-  if (room.stopping || room.projection.paused) return;
+  if (room.stopping || room.projection.paused) return null;
   const state = room.projection.state;
-  if (state.status.type !== 'playing') return;
+  if (state.status.type !== 'playing') return null;
   const bot = botSeat(room);
-  if (!bot) return;
+  if (!bot) {
+    // Between people: after a first pass, read the position a pass back would
+    // close, so that pass stamps the engine's dead stones. The promise is
+    // returned only so a test can wait on the read; the runtime ignores it.
+    if (!room.projection.seats.black || !room.projection.seats.white) return null;
+    return prepareGoPassBackRead(room.id, state.go, deps);
+  }
   const { seat, level } = bot;
   // The human must be seated: a fresh room accepts no move before both seats fill.
-  if (!room.projection.seats.black || !room.projection.seats.white) return;
-  if (!goRoomSeatMayAct(state, seat)) return;
-  if (state.go.phase === 'scoring' && state.scoring?.accepted[seat]) return;
+  if (!room.projection.seats.black || !room.projection.seats.white) return null;
+  if (!goRoomSeatMayAct(state, seat)) return null;
+  if (state.go.phase === 'scoring' && state.scoring?.accepted[seat]) return null;
 
   const proposal = state.go.phase === 'scoring' ? goStampedProposal(room.events) : null;
   const decision = decide(state, seat, level, proposal).then(
@@ -224,4 +237,5 @@ export function scheduleGoBotMove(ctx: GoBotContext, room: GoBotRoom): void {
     });
   }, BOT_MIN_REPLY_MS);
   room.engineTimer.unref();
+  return null;
 }

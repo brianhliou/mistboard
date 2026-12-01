@@ -2071,6 +2071,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let variantPickerOpen = false;
   let playerPickerOpen = false;
   let setPlayerPickerOpen = (_open: boolean) => {};
+  // Naming a player sends a live friend challenge, which needs the variant's
+  // lobby. Go has none (#1231): its room between people is shared by link.
+  const challengeOffered = (): boolean =>
+    choice.mode === 'pvp' && !isGuest() && selectedGameSpecId !== GO_SPEC_ID;
   const challengePlayer = buildLandingChallengePlayer({
     locale,
     onChange: () => syncSetupAccordion(),
@@ -2508,7 +2512,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         locale,
       );
     }
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     challengePlayer.setRealtime(!corrActive);
 
     const allowed = allowedTimePresetIds(selectedGameSpecId, rated, choice.mode);
@@ -2960,7 +2964,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   ratingSection.section.append(ratedAccountNotice);
   syncAccountRequirement = () => {
     correspondenceAccountNotice.hidden = !correspondenceNeedsAccount();
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
       startButton.textContent = hostActive()
         ? t('correspondence.hostPlay', { name: HOST_NAME }, locale)

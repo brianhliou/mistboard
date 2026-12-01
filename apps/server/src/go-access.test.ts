@@ -160,7 +160,7 @@ test('create: a guest and a non-admin are refused with the disabled 404 and no r
   });
 });
 
-test('create: an admin gets a bot room with the flag off; a room between people stays closed', async () => {
+test('create: an admin gets a bot room or a casual room between people, never a rated one', async () => {
   await withFlag(undefined, async () => {
     const result = await create(ADMIN);
     assert.equal(result.status, 201, result.body);
@@ -171,9 +171,26 @@ test('create: an admin gets a bot room with the flag off; a room between people 
     goRooms.delete(created.roomId);
 
     const pvp = await create(ADMIN, { mode: 'pvp', engineId: undefined });
-    assert.equal(pvp.status, 501, pvp.body);
-    assert.deepEqual(JSON.parse(pvp.body), { error: 'go_unsupported_surface' });
-    assert.equal(pvp.roomsAdded, 0);
+    assert.equal(pvp.status, 201, pvp.body);
+    const people = JSON.parse(pvp.body) as { roomId: string; mode?: string };
+    assert.ok(people.roomId.startsWith(goTenant.roomIdPrefix), people.roomId);
+    assert.equal(pvp.roomsAdded, 1);
+    const room = goRooms.get(people.roomId);
+    assert.ok(room, 'the room between people is live');
+    assert.equal(room.rated, false, 'casual');
+    assert.equal(
+      room.events[0]?.type === 'room-created' && room.events[0].internalEngineTest,
+      undefined,
+    );
+    assert.deepEqual(room.projection.seats, {}, 'no seat taken yet, and no bot seat');
+    clearTenantRuntimeTimers(room as never);
+    goRooms.delete(people.roomId);
+
+    // No lobby offers rated Go, so the rated door refuses before any room.
+    const rated = await create(ADMIN, { mode: 'pvp', engineId: undefined, rated: true });
+    assert.equal(rated.status, 501, rated.body);
+    assert.deepEqual(JSON.parse(rated.body), { error: 'go_unsupported_surface' });
+    assert.equal(rated.roomsAdded, 0);
   });
 });
 
@@ -305,9 +322,10 @@ test('websocket: a persisted Go room id hydrates for an admin only', async () =>
   });
 });
 
-// Go is a bot game only. The seek and challenge doors stay shut even for an
-// admin, and even with the dev flag on: a lobby seek, a live friend challenge
-// and a correspondence seek or challenge each refuse it with no ticket made.
+// Go has no lobby: a room between people is shared by its invite link only.
+// The seek and challenge doors stay shut even for an admin, and even with the
+// dev flag on: a lobby seek, a live friend challenge and a correspondence seek
+// or challenge each refuse it with no ticket made.
 async function postLobby(body: Record<string, unknown>): Promise<{ status: number; body: string }> {
   const request = Readable.from([JSON.stringify(body)]) as unknown as IncomingMessage;
   request.method = 'POST';

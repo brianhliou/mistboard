@@ -1,4 +1,4 @@
-// KataGo's dead stones for the pass that ends a Go game against the bot (#1231).
+// KataGo's dead stones for the pass that ends a Go game (#1231).
 //
 // The pass that ends play carries the dead-stone proposal, and the move log
 // keeps it, so a replay applies the logged list and never reads again. Where
@@ -6,15 +6,18 @@
 // at every bot level, the TypeScript levels 1 to 3 included; the playout
 // estimate (proposeGoDeadStones) stays the fallback for anything else: no
 // engine, a timeout, a crash, a reply naming a point off the board or with no
-// stone, a restart, a game between two people.
+// stone, a restart, a pass back that lands before the read does.
 //
-// The read is only ever taken while the bot is about to pass, before its pass
-// goes out, and held here for the position play then ends in:
+// Against the bot, the read is taken while the bot is about to pass, before
+// its pass goes out, and held here for the position play then ends in:
 //   - the bot's pass ends play: the read is taken and stamped on that pass;
 //   - the bot passes first: the read is taken for the position after the
 //     human passes back, and held. The human's pass looks it up synchronously
 //     (go-tenant.ts canonicalMove) and never waits on the engine; any other
 //     reply leaves a key that no longer matches.
+// Between two people, the read starts as soon as one side passes (the event
+// writer re-arms server-go-bots.ts after every event) and is held for the
+// other side's pass back, which looks it up the same way and never waits.
 // A resume keeps the moves, so a later ending is a new key and a new read.
 
 import { formatGoMove, type GoState, goKatagoPositionEligible, playGoMove } from '@mistboard/game';
@@ -29,6 +32,9 @@ const MAX_HELD_READS = 256;
 
 type HeldRead = { readonly key: string; readonly dead: readonly number[] };
 const held = new Map<string, HeldRead>();
+/** The read in flight for each room. Only the latest one asked may hold its
+ *  answer, so a slow read for an older position never replaces a newer one. */
+const asked = new Map<string, { readonly key: string; readonly ticket: object }>();
 
 function positionKey(go: GoState): string {
   const moves = go.moves.map((move) => `${move.color[0]}${formatGoMove(move, go.size)}`);
@@ -105,6 +111,7 @@ export function takeGoDeadRead(roomId: string, ended: GoState): readonly number[
 
 export function forgetGoDeadRead(roomId: string): void {
   held.delete(roomId);
+  asked.delete(roomId);
 }
 
 /**
@@ -120,6 +127,30 @@ export async function prepareGoDeadRead(
   forgetGoDeadRead(roomId);
   const ended = goPositionClosedByPasses(go);
   if (!ended) return;
+  const ticket = {};
+  asked.set(roomId, { key: positionKey(ended), ticket });
   const dead = await readGoDeadStones(ended, deps);
+  if (asked.get(roomId)?.ticket !== ticket) return;
+  asked.delete(roomId);
   if (dead) holdGoDeadRead(roomId, ended, dead);
+}
+
+/**
+ * Between two people, after one side's pass: read the position the other
+ * side's pass back would end play in, and hold it for that pass. Null when
+ * there is nothing to read (no pass on the table, or the read for this exact
+ * position is already in flight or held, as when a reconnect re-arms the
+ * scheduler), else the read, which never rejects.
+ */
+export function prepareGoPassBackRead(
+  roomId: string,
+  go: GoState,
+  deps: { provider?: GoKatagoProvider | null; capMs?: number } = {},
+): Promise<void> | null {
+  if (go.phase !== 'play' || go.consecutivePasses !== 1) return null;
+  const ended = goPositionClosedByPasses(go);
+  if (!ended) return null;
+  const key = positionKey(ended);
+  if (asked.get(roomId)?.key === key || held.get(roomId)?.key === key) return null;
+  return prepareGoDeadRead(roomId, go, deps);
 }

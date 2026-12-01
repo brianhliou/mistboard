@@ -1,4 +1,4 @@
-// Go 9x9 against the bot (#1231), unlaunched. The live room on the shared
+// Go 9x9 (#1231), unlaunched: against the bot, or between two people by invite link. The live room on the shared
 // tenant client: the board comes from board-render's Go renderer, the input
 // state machine (direct tap, or place then confirm on a phone) from its
 // go-input module, and the server owns every rule. A refused point (ko,
@@ -6,8 +6,8 @@
 //
 // Two passes open scoring inside the same "playing" status: both seats may
 // mark groups dead or alive, accept the score, or resume play. The clock is
-// paused meanwhile (server side). There is no review page: a finished game
-// stays in its room, and Play again opens a fresh one.
+// paused meanwhile (server side). A finished game reviews at /go/game/:id, and
+// Play again opens a fresh room: against the same bot, or a new invite link.
 //
 // Pass and the scoring panel live in the right column's game controls (the
 // tenant's gameActions): Pass in the draw slot beside Resign, and in scoring a

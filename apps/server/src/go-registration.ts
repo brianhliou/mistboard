@@ -1,6 +1,8 @@
 /**
- * Go 9x9 rooms against the bot (#1231). An admin playtest (go-access.ts):
- * casual, bot only. A finished game reviews at /go/game/:id, admin only
+ * Go 9x9 rooms (#1231), against the bot or between two people by invite link.
+ * An admin playtest (go-access.ts): casual only, real-time clocks only. A room
+ * between people is made by the creator and joined through its /room link;
+ * there is no seek and no friend challenge (both need a lobby). A finished game reviews at /go/game/:id, admin only
  * like the room (routes/go-games.ts), and exports as SGF and JSON with a share
  * card at /og/game/:id.png, both behind the same gate (go-http.ts). No lobby,
  * no correspondence and no TV channel; each is its own later decision.
@@ -28,7 +30,6 @@ import {
   isGoEngineClientId,
 } from './go-tenant.js';
 import * as persistence from './persistence.js';
-import { writeJson } from './routes/lib.js';
 import { scheduleGoBotMove } from './server-go-bots.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
 import { getOrLoadTenantRoom } from './variant-tenant/hydration.js';
@@ -107,9 +108,9 @@ type LiveRoom = TenantLiveRoom<
 export async function createGoRoom(
   timeControl: RoomTimeControl | undefined,
   creatorPreference: GoColor | 'random' | undefined,
-  engine: TenantRoomEngineSeat<GoColor>,
+  engine?: TenantRoomEngineSeat<GoColor>,
 ) {
-  if (!isGoEngineClientId(engine.engineId) || !goTenant.rules.isColor(engine.seat))
+  if (engine && (!isGoEngineClientId(engine.engineId) || !goTenant.rules.isColor(engine.seat)))
     throw new Error('go: invalid engine seat');
   const created = await createTenantLiveRoom(
     goTenant,
@@ -125,7 +126,9 @@ export async function createGoRoom(
     {
       timeControl,
       creatorPreference,
-      engine: { engineId: engine.engineId, seat: engine.seat },
+      engine: engine ? { engineId: engine.engineId, seat: engine.seat } : undefined,
+      // Casual at every table: Go has no rating pool, and the route refuses a
+      // rated request before here (no lobby offers one).
       rated: false,
     },
   );
@@ -150,24 +153,14 @@ const route = createTenantRoomsRoute<
     isEngineClientId: isGoEngineClientId,
     seats: ['black', 'white'],
   },
-  createRoom: (ctx, { timeControl, preferredColor, engine }) => {
-    // The seated route admits PvP too; handleGoCreate refuses it before here.
-    if (!engine) throw new Error('go: a room needs the bot seat');
-    return ctx.createGoRoom(timeControl, preferredColor, engine);
-  },
+  createRoom: (ctx, { timeControl, preferredColor, engine }) =>
+    ctx.createGoRoom(timeControl, preferredColor, engine),
 });
 
-/** Bot play only: a room between people is a later surface, refused for now. */
-export async function handleGoCreate(...args: Parameters<typeof route.handleCreate>) {
-  const [, response, body, accountUser] = args;
-  // Only an admitted account learns the surface is missing; anyone else gets
-  // the disabled answer from the route, like any unknown room request.
-  if (goAdmits(accountUser ?? null) && body.mode !== 'pve') {
-    writeJson(response, 501, { error: 'go_unsupported_surface' });
-    return;
-  }
-  return route.handleCreate(...args);
-}
+/** A bot room or a casual room between people. The route refuses a rated
+ *  request (no lobby offers one) and its clock parser keeps no days per move,
+ *  so every Go room is casual and real-time. */
+export const handleGoCreate = route.handleCreate;
 
 registerVariantTenant({
   kind: goTenant.kind,

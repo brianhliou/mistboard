@@ -106,8 +106,10 @@ export const goTenant: VariantTenant<
   // flag off; who may start or join one is decided at the doors (go-access.ts).
   enabled: () => true,
   oppositeColor: (color) => (color === 'black' ? 'white' : 'black'),
-  // Bot only: the client's Play again opens a fresh room against the bot.
-  rematch: { optOut: 'bot only (#1231): Play again creates a fresh room' },
+  // A rematch between people opens through the registration's lobby factory,
+  // and Go has no lobby: Play again opens a fresh room (against the same bot,
+  // or a new invite link between people).
+  rematch: { optOut: 'no lobby (#1231): Play again creates a fresh room' },
   // In scoring both seats may toggle, accept or resume, and nobody's clock runs.
   clockOwner: goRoomClockOwner,
   rules: {
@@ -118,9 +120,10 @@ export const goTenant: VariantTenant<
       return next;
     },
     isLegalMove: (state, move) => applyGoRoomMove(state, move) !== state,
-    // A pass that ends play against the bot stamps the KataGo read the bot's
-    // own pass left for that position (go-dead-stones.ts), never waiting on
-    // the engine here; with none held, the estimate.
+    // A pass that ends play stamps the KataGo read held for that position
+    // (go-dead-stones.ts: taken before the bot's own pass, or after the first
+    // pass between people), never waiting on the engine here; with none held,
+    // the estimate.
     canonicalMove: (state, move, seat) =>
       canonicalGoRoomMove(state, move, seat, {
         engineDead: (ended) => takeGoDeadRead(state.id, ended),

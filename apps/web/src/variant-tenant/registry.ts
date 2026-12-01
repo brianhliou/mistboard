@@ -479,8 +479,9 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Go 9x9 against the bot (#1231), an admin playtest. Casual, bot only. A
-    // finished game reviews at /go/game/:id (go-postgame.ts), which the server
+    // Go 9x9 (#1231), an admin playtest: casual, against the bot or between
+    // two people by invite link (no lobby, so no seek and no named
+    // challenge). A finished game reviews at /go/game/:id (go-postgame.ts), which the server
     // serves to admins only. Offered to admins (go-access.ts), or to everyone
     // on a dev pair with VITE_GO_ENABLED; the server makes the same call on
     // the real account.
@@ -508,7 +509,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsTimeControl: true,
       },
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
-      modes: ['pve'],
+      modes: ['pvp', 'pve'],
       // The bot runs on the server (a worker thread beside the room).
       engineOptions: GO_BOT_LEVELS.map((level) => ({
         id: `go-bot-level-${level}`,
