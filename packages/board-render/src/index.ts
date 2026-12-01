@@ -26,6 +26,11 @@ export {
   chineseCheckersHoleFromClient,
   renderChineseCheckersBoardSvg,
 } from './chinese-checkers-board.js';
+export type { ChineseCheckersBoardLook } from './chinese-checkers-board-looks.js';
+export {
+  CHINESE_CHECKERS_BOARD_LOOKS,
+  parseChineseCheckersBoardLook,
+} from './chinese-checkers-board-looks.js';
 export type {
   ChineseCheckersInputContext,
   ChineseCheckersSelection,

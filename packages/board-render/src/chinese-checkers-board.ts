@@ -27,6 +27,12 @@ import {
   type ChineseCheckersSide,
   chineseCheckersHomeHoles,
 } from '@mistboard/game';
+import {
+  type ChineseCheckersBoardLook,
+  chineseCheckersLookHintRadius,
+  chineseCheckersLookPieceStyle,
+  renderChineseCheckersLookBackground,
+} from './chinese-checkers-board-looks.js';
 
 /** Distance between neighbouring hole centres, in viewBox units. */
 export const CHINESE_CHECKERS_SPACING = 40;
@@ -190,6 +196,9 @@ export type ChineseCheckersBoardOptions = {
   /** Literal colours instead of the site's CSS tokens, for a rasteriser that
    * reads no stylesheet (the share card). The page board leaves it off. */
   readonly staticColors?: boolean;
+  /** A trial look (chinese-checkers-board-looks.ts); absent or null draws the
+   * original plate, tints and wells. */
+  readonly look?: ChineseCheckersBoardLook | null;
 };
 
 type Palette = {
@@ -309,46 +318,62 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     `<svg class="cc-board${options.className ? ` ${escapeXml(options.className)}` : ''}" viewBox="${minX} ${minY} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${escapeXml(options.title ?? 'Chinese checkers board')}" data-flip="${flip}">`,
   ];
 
-  // Plate: the two triangles stroked wide with round joins, so the star's
-  // edge sits MARGIN beyond the tip holes with rounded points. An ink pass
-  // one unit wider, then the fill pass over it, leaves a hairline outline on
-  // the union only.
-  const plateWidth = 2 * MARGIN;
-  const star = STAR.map(pointsAttr);
-  out.push(
-    `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
-    ...star.map(
-      (points) =>
-        `<polygon points="${points}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
-    ),
-    ...star.map(
-      (points) =>
-        `<polygon points="${points}" style="fill:${BOARD_BG};stroke:${BOARD_BG}" stroke-width="${plateWidth}"/>`,
-    ),
-    '</g>',
-  );
-
-  // Home triangles, tinted with the owner's ink (one side's home is the
-  // other's target). Opaque mixes, so the round-join stroke that grows the
-  // triangle past its holes does not double the tint at the edges.
-  const tintWidth = 0.84 * CHINESE_CHECKERS_SPACING;
-  out.push(`<g class="cc-homes" stroke-linejoin="round" aria-hidden="true">`);
-  for (const side of ['red', 'blue'] as const) {
-    const tint = mix(side === 'red' ? RED : BLUE, 22, BOARD_BG);
-    const corners = triangleCorners(chineseCheckersHomeHoles(side, options.piecesPerSide), flip);
+  const look = options.look ?? null;
+  if (look) {
     out.push(
-      `<polygon class="cc-home cc-home--${side}" points="${pointsAttr(corners)}" style="fill:${tint};stroke:${tint}" stroke-width="${tintWidth}"/>`,
+      renderChineseCheckersLookBackground(
+        {
+          look,
+          flip,
+          piecesPerSide: options.piecesPerSide,
+          spacing: CHINESE_CHECKERS_SPACING,
+          palette: { ink: INK, boardBg: BOARD_BG, red: RED, blue: BLUE, mix },
+        },
+        at,
+      ),
     );
-  }
-  out.push('</g>');
+  } else {
+    // Plate: the two triangles stroked wide with round joins, so the star's
+    // edge sits MARGIN beyond the tip holes with rounded points. An ink pass
+    // one unit wider, then the fill pass over it, leaves a hairline outline on
+    // the union only.
+    const plateWidth = 2 * MARGIN;
+    const star = STAR.map(pointsAttr);
+    out.push(
+      `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
+      ...star.map(
+        (points) =>
+          `<polygon points="${points}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
+      ),
+      ...star.map(
+        (points) =>
+          `<polygon points="${points}" style="fill:${BOARD_BG};stroke:${BOARD_BG}" stroke-width="${plateWidth}"/>`,
+      ),
+      '</g>',
+    );
 
-  // Hole wells.
-  out.push(`<g class="cc-wells" style="fill:${mix(INK, 40, BOARD_BG)}" aria-hidden="true">`);
-  for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
-    const { x, y } = at(id);
-    out.push(`<circle cx="${x}" cy="${y}" r="${R.well}"/>`);
+    // Home triangles, tinted with the owner's ink (one side's home is the
+    // other's target). Opaque mixes, so the round-join stroke that grows the
+    // triangle past its holes does not double the tint at the edges.
+    const tintWidth = 0.84 * CHINESE_CHECKERS_SPACING;
+    out.push(`<g class="cc-homes" stroke-linejoin="round" aria-hidden="true">`);
+    for (const side of ['red', 'blue'] as const) {
+      const tint = mix(side === 'red' ? RED : BLUE, 22, BOARD_BG);
+      const corners = triangleCorners(chineseCheckersHomeHoles(side, options.piecesPerSide), flip);
+      out.push(
+        `<polygon class="cc-home cc-home--${side}" points="${pointsAttr(corners)}" style="fill:${tint};stroke:${tint}" stroke-width="${tintWidth}"/>`,
+      );
+    }
+    out.push('</g>');
+
+    // Hole wells.
+    out.push(`<g class="cc-wells" style="fill:${mix(INK, 40, BOARD_BG)}" aria-hidden="true">`);
+    for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
+      const { x, y } = at(id);
+      out.push(`<circle cx="${x}" cy="${y}" r="${R.well}"/>`);
+    }
+    out.push('</g>');
   }
-  out.push('</g>');
 
   // Last move, under the pieces.
   if (lastFrom !== null && lastTo !== null) {
@@ -388,8 +413,17 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     if (!side) continue;
     const { x, y } = at(id);
     const ink = side === 'red' ? RED : BLUE;
+    const paint = look
+      ? chineseCheckersLookPieceStyle(look, side, {
+          ink: INK,
+          boardBg: BOARD_BG,
+          red: RED,
+          blue: BLUE,
+          mix,
+        })
+      : { style: `fill:${ink};stroke:${mix(ink, 55, '#000')}`, strokeWidth: R.pieceStroke };
     out.push(
-      `<circle class="cc-piece cc-piece--${side}" data-piece-hole="${id}" cx="${x}" cy="${y}" r="${R.piece}" style="fill:${ink};stroke:${mix(ink, 55, '#000')}" stroke-width="${R.pieceStroke}"/>`,
+      `<circle class="cc-piece cc-piece--${side}" data-piece-hole="${id}" cx="${x}" cy="${y}" r="${R.piece}" style="${paint.style}" stroke-width="${paint.strokeWidth}"/>`,
     );
   }
   out.push('</g>');
@@ -398,7 +432,10 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     out.push(`<g class="cc-hints" pointer-events="none" aria-hidden="true">`);
     for (const id of destinations) {
       const { x, y } = at(id);
-      out.push(`<circle class="cc-hint" cx="${x}" cy="${y}" r="${R.hint}" style="fill:${HINT}"/>`);
+      const hint = look
+        ? round2(chineseCheckersLookHintRadius(look) * CHINESE_CHECKERS_SPACING)
+        : R.hint;
+      out.push(`<circle class="cc-hint" cx="${x}" cy="${y}" r="${hint}" style="fill:${HINT}"/>`);
     }
     out.push('</g>');
   }
