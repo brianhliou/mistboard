@@ -2,11 +2,19 @@
 //   • All studies (default) — the newest public studies
 //   • My studies (?tab=mine) — the signed-in owner's studies (/api/studies/mine)
 //   • Favorites (?tab=favorites) — public studies liked by the signed-in viewer
-//   • Staff picks (?tab=staff) — Mistboard-curated public studies
+//   • Recommended (?tab=recommended; ?tab=staff, from when it was called Staff
+//     picks, still opens it) — Mistboard-curated public studies
 //   • Classical collections (?tab=classical) — the classical manuals and game
 //     collections in a fixed reading order (/api/studies/classical)
 // New studies are created through a metadata dialog (name + visibility) that then
 // opens the fresh study.
+//
+// Switching lists (a rail tab or a search) stays on the page: the URL moves by
+// pushState, the cards on screen stay up, dimmed, until the next list arrives,
+// and a list already seen this visit renders at once from memory and refreshes
+// behind. The full "Loading studies" notice is only for a first load with
+// nothing on screen; the full-page reload it replaced flashed that notice on
+// every click over a slow connection.
 
 import './game-shell.css';
 import { localizedStudyName } from './study-i18n.js';
@@ -57,7 +65,7 @@ type StudySummary = {
   likeCount?: number;
 };
 
-type StudyTab = 'all' | 'mine' | 'favorites' | 'staff' | 'classical';
+type StudyTab = 'all' | 'mine' | 'favorites' | 'recommended' | 'classical';
 
 // The left rail mirrors lichess /study. Every tab is backed by a real query.
 // shortKey: the label on a phone, where five tabs share one row.
@@ -65,7 +73,7 @@ const RAIL_TABS: { labelKey: I18nKey; shortKey?: I18nKey; tab: StudyTab }[] = [
   { labelKey: 'study.indexAll', tab: 'all' },
   { labelKey: 'study.indexMine', tab: 'mine' },
   { labelKey: 'study.indexFavorites', tab: 'favorites' },
-  { labelKey: 'study.indexStaff', tab: 'staff' },
+  { labelKey: 'study.indexStaff', shortKey: 'study.indexStaffShort', tab: 'recommended' },
   { labelKey: 'study.indexClassical', shortKey: 'study.indexClassicalShort', tab: 'classical' },
 ];
 
@@ -73,13 +81,16 @@ const TAB_NEEDS_AUTH: Record<StudyTab, boolean> = {
   all: false,
   mine: true,
   favorites: true,
-  staff: false,
+  recommended: false,
   classical: false,
 };
 
 function activeTab(): StudyTab {
   const tab = new URLSearchParams(window.location.search).get('tab');
-  return tab === 'mine' || tab === 'favorites' || tab === 'staff' || tab === 'classical'
+  // `staff` is the tab's URL from when it was called Staff picks; old links
+  // and bookmarks keep opening it.
+  if (tab === 'staff') return 'recommended';
+  return tab === 'mine' || tab === 'favorites' || tab === 'recommended' || tab === 'classical'
     ? tab
     : 'all';
 }
@@ -104,7 +115,7 @@ function endpointFor(tab: StudyTab, q: string, offset = 0): string {
       ? '/api/studies/mine'
       : tab === 'favorites'
         ? '/api/studies/favorites'
-        : tab === 'staff'
+        : tab === 'recommended'
           ? '/api/studies/staff'
           : tab === 'classical'
             ? '/api/studies/classical'
@@ -113,14 +124,74 @@ function endpointFor(tab: StudyTab, q: string, offset = 0): string {
   return suffix ? `${base}?${suffix}` : base;
 }
 
+type StudyListBody = { studies: StudySummary[]; hasMore?: boolean };
+
+type StudyListResult =
+  | { kind: 'ok'; body: StudyListBody; raw: string }
+  | { kind: 'signed-out' }
+  | { kind: 'error' };
+
+async function fetchStudyList(tab: StudyTab, url: string): Promise<StudyListResult> {
+  try {
+    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    if (TAB_NEEDS_AUTH[tab] && response.status === 401) return { kind: 'signed-out' };
+    if (!response.ok) return { kind: 'error' };
+    // The raw text doubles as the cache's change check: a background refresh
+    // that brings back the same list leaves the cards (and any page the reader
+    // appended) alone.
+    const raw = await response.text();
+    return { kind: 'ok', body: JSON.parse(raw) as StudyListBody, raw };
+  } catch {
+    return { kind: 'error' };
+  }
+}
+
+/** Moves the page to `href` (a /study URL) without a reload. */
+type StudyIndexNavigate = (href: string) => void;
+
 export function mountStudyIndex(root: HTMLElement): void {
   root.classList.add('landing-page');
-  const tab = activeTab();
-  const q = searchQuery();
-  root.replaceChildren(buildNav(), notice(t('study.loadingList')));
-  void fetch(endpointFor(tab, q), { headers: { accept: 'application/json' } })
-    .then(async (response) => {
-      if (TAB_NEEDS_AUTH[tab] && response.status === 401) {
+  // One visit's lists, keyed by the request URL (tab + search). Lives as long
+  // as this mount: a reload starts clean.
+  const cache = new Map<string, { body: StudyListBody; raw: string }>();
+  // Each load takes a number; only the newest may draw. A slow answer to an
+  // earlier click arrives after the reader has moved on and is dropped.
+  let latest = 0;
+
+  const navigate: StudyIndexNavigate = (href) => {
+    const target = new URL(href, window.location.href);
+    const here = `${window.location.pathname}${window.location.search}`;
+    const there = `${target.pathname}${target.search}`;
+    if (there === here) window.history.replaceState(window.history.state, '', there);
+    else window.history.pushState({ studyIndex: true }, '', there);
+    load();
+  };
+
+  const load = (): void => {
+    const tab = activeTab();
+    const q = searchQuery();
+    const url = endpointFor(tab, q);
+    const request = ++latest;
+    const cached = cache.get(url);
+    const shown = root.querySelector<HTMLElement>('main.study-index');
+    if (cached) {
+      renderList(root, tab, q, cached.body, navigate);
+    } else if (shown) {
+      showPending(shown, tab);
+    } else {
+      root.replaceChildren(buildNav(), notice(t('study.loadingList')));
+    }
+    void fetchStudyList(tab, url).then((result) => {
+      if (request !== latest) return;
+      if (result.kind === 'ok') {
+        cache.set(url, { body: result.body, raw: result.raw });
+        if (cached?.raw === result.raw) return;
+        renderList(root, tab, q, result.body, navigate);
+        return;
+      }
+      // A failed refresh behind a list already drawn from memory keeps it.
+      if (cached) return;
+      if (result.kind === 'signed-out') {
         renderMessage(
           root,
           tab === 'favorites' ? t('study.signInFavorites') : t('study.signInMine'),
@@ -128,36 +199,84 @@ export function mountStudyIndex(root: HTMLElement): void {
         );
         return;
       }
-      if (!response.ok) {
-        renderMessage(root, t('study.unavailable'), t('study.unavailableBody'));
-        return;
-      }
-      const body = (await response.json()) as { studies: StudySummary[]; hasMore?: boolean };
-      renderList(root, tab, q, body.studies, body.hasMore === true);
-    })
-    .catch(() => renderMessage(root, t('study.unavailable'), t('study.unavailableBody')));
+      renderMessage(root, t('study.unavailable'), t('study.unavailableBody'));
+    });
+  };
+
+  const onPopState = (): void => {
+    if (!root.isConnected) {
+      window.removeEventListener('popstate', onPopState);
+      return;
+    }
+    load();
+  };
+  window.addEventListener('popstate', onPopState);
+  load();
 }
 
 const TAB_TITLE_KEYS: Record<StudyTab, I18nKey> = {
   all: 'study.indexAll',
   mine: 'study.indexMine',
   favorites: 'study.indexFavorites',
-  staff: 'study.indexStaff',
+  recommended: 'study.indexStaff',
   classical: 'study.indexClassical',
 };
 
+// Draws a list. When the page already shows one, only the panel is swapped and
+// the rail is updated in place, so the site nav is not rebuilt and keyboard
+// focus stays on the tab the reader pressed.
 function renderList(
   root: HTMLElement,
   tab: StudyTab,
   q: string,
-  studies: StudySummary[],
-  hasMore: boolean,
+  body: StudyListBody,
+  navigate: StudyIndexNavigate,
 ): void {
+  const content = buildContent(tab, q, body.studies, body.hasMore === true, navigate);
+  const shown = root.querySelector<HTMLElement>('main.study-index');
+  const shownRail = shown?.querySelector<HTMLElement>('.study-index__rail');
+  const shownContent = shown?.querySelector<HTMLElement>('.study-index__content');
+  if (shown && shownRail && shownContent) {
+    shown.classList.remove('is-pending');
+    markActiveTab(shownRail, tab);
+    shownContent.replaceWith(content);
+    return;
+  }
   const main = document.createElement('main');
   main.className = 'study-index';
-
-  main.append(buildRail(tab), buildContent(tab, q, studies, hasMore));
+  main.append(buildRail(tab, navigate), content);
   root.replaceChildren(buildNav(), main);
+}
+
+// Waiting on a list not seen yet: the pressed tab lights at once and the cards
+// already up stay, dimmed under a thin progress bar, until the answer lands.
+function showPending(shown: HTMLElement, tab: StudyTab): void {
+  const rail = shown.querySelector<HTMLElement>('.study-index__rail');
+  if (rail) markActiveTab(rail, tab);
+  shown.classList.add('is-pending');
+  shown.querySelector('.study-index__content')?.setAttribute('aria-busy', 'true');
+}
+
+function markActiveTab(rail: HTMLElement, active: StudyTab): void {
+  for (const link of rail.querySelectorAll<HTMLAnchorElement>('.study-index__rail-tab')) {
+    const isActive = link.dataset.tab === active;
+    link.classList.toggle('is-active', isActive);
+    if (isActive) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+// A plain left click stays on the page; a modified click (new tab, new
+// window) keeps the browser's own handling of the real href.
+function isPlainClick(event: MouseEvent): boolean {
+  return (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.shiftKey &&
+    !event.altKey
+  );
 }
 
 // Switching tabs starts a fresh browse (drops any active search query).
@@ -165,7 +284,7 @@ function tabHref(tab: StudyTab): string {
   return localizedHref(tab === 'all' ? '/study' : `/study?tab=${tab}`);
 }
 
-function buildRail(active: StudyTab): HTMLElement {
+function buildRail(active: StudyTab, navigate: StudyIndexNavigate): HTMLElement {
   const rail = document.createElement('aside');
   rail.className = 'study-index__rail';
 
@@ -189,14 +308,17 @@ function buildRail(active: StudyTab): HTMLElement {
       link.append(full, short);
     } else link.textContent = label;
     link.href = tabHref(tab.tab);
-    if (tab.tab === active) {
-      link.classList.add('is-active');
-      link.setAttribute('aria-current', 'page');
-    }
+    link.dataset.tab = tab.tab;
+    link.addEventListener('click', (event) => {
+      if (!isPlainClick(event)) return;
+      event.preventDefault();
+      navigate(link.href);
+    });
     item.append(link);
     list.append(item);
   }
   rail.append(list);
+  markActiveTab(rail, active);
 
   return rail;
 }
@@ -206,6 +328,7 @@ function buildContent(
   q: string,
   studies: StudySummary[],
   hasMore: boolean,
+  navigate: StudyIndexNavigate,
 ): HTMLElement {
   const content = document.createElement('section');
   content.className = 'study-index__content';
@@ -214,9 +337,9 @@ function buildContent(
   // list) + the green create button. Sort control (Hot/New) is deferred.
   const toolbar = document.createElement('header');
   toolbar.className = 'study-index__toolbar';
-  toolbar.append(searchForm(tab, q), newStudyButton());
+  toolbar.append(searchForm(tab, q, navigate), newStudyButton());
   content.append(toolbar);
-  if (tab === 'staff') content.append(staffPicksIntro());
+  if (tab === 'recommended') content.append(recommendedIntro());
 
   if (studies.length === 0) {
     const empty = document.createElement('p');
@@ -278,11 +401,11 @@ function emptyMessage(tab: StudyTab, q: string): string {
     return t('study.emptyMine');
   }
   if (tab === 'favorites') return t('study.emptyFavorites');
-  if (tab === 'staff') return t('study.emptyStaff');
+  if (tab === 'recommended') return t('study.emptyStaff');
   return t('study.emptyPublic');
 }
 
-function staffPicksIntro(): HTMLElement {
+function recommendedIntro(): HTMLElement {
   const intro = document.createElement('div');
   intro.className = 'study-index__staff-intro';
   const title = document.createElement('strong');
@@ -302,7 +425,7 @@ const SEARCH_ICON =
   '<line x1="16.5" y1="16.5" x2="21" y2="21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
   '</svg>';
 
-function searchForm(tab: StudyTab, q: string): HTMLElement {
+function searchForm(tab: StudyTab, q: string, navigate: StudyIndexNavigate): HTMLElement {
   const form = document.createElement('form');
   form.className = 'study-index__search';
   form.setAttribute('role', 'search');
@@ -329,7 +452,7 @@ function searchForm(tab: StudyTab, q: string): HTMLElement {
     const term = input.value.trim();
     if (term) params.set('q', term);
     const query = params.toString();
-    window.location.href = localizedHref(query ? `/study?${query}` : '/study');
+    navigate(localizedHref(query ? `/study?${query}` : '/study'));
   });
   return form;
 }
@@ -517,10 +640,14 @@ async function createStudy(
 }
 
 // Cards mirror the lichess /study anatomy: a header (title + meta) over a
-// preview list of the first few chapters, with a "+N more" tail when the study
-// has more chapters than the preview slice. Flair emoji were dropped 2026-07-21
+// preview list of the first few chapters. Flair emoji were dropped 2026-07-21
 // (derived glyphs read as noise); restore only as a user-picked field.
-const CHAPTER_PREVIEW_MAX = 4;
+//
+// Every card is the same height (2026-11-28): the title holds two lines, the
+// meta line two, and the chapter list exactly CHAPTER_PREVIEW_ROWS rows,
+// reserved in CSS even when a study has fewer. A study with more chapters
+// than rows gives its last row to "+N more", so the tail never adds a row.
+const CHAPTER_PREVIEW_ROWS = 4;
 
 const VISIBILITY_KEYS: Record<StudyVisibility, I18nKey> = {
   private: 'study.visibilityPrivate',
@@ -555,6 +682,8 @@ function cardHead(study: StudySummary): HTMLElement {
   const name = document.createElement('span');
   name.className = 'study-index__name';
   name.textContent = localizedStudyName(study.name, study.i18n);
+  // The title is clamped to two lines; the full name stays a hover away.
+  name.title = name.textContent;
 
   const meta = document.createElement('span');
   meta.className = 'study-index__meta';
@@ -596,17 +725,20 @@ function chapterPreview(study: StudySummary): HTMLElement {
   // before it shipped) still sends bare names, which localize to themselves.
   const chapters =
     study.chapterPreview ?? (study.chapterNames ?? []).map((name) => ({ name, i18n: undefined }));
-  for (const chapter of chapters.slice(0, CHAPTER_PREVIEW_MAX)) {
+  // All of them when they fit the rows; otherwise one row fewer, and the last
+  // row says how many are left. Fall back to the count alone when an older
+  // server sent no names at all.
+  const overflows = Math.max(study.chapterCount, chapters.length) > CHAPTER_PREVIEW_ROWS;
+  const named = chapters.slice(0, overflows ? CHAPTER_PREVIEW_ROWS - 1 : CHAPTER_PREVIEW_ROWS);
+  for (const chapter of named) {
     const row = document.createElement('li');
     row.className = 'study-index__chapter';
     row.textContent = localizedStudyName(chapter.name, chapter.i18n);
+    row.title = row.textContent;
     list.append(row);
   }
 
-  // "+N more" when the study has more chapters than we previewed. Fall back to the
-  // count alone when an older server sent no names at all.
-  const shown = Math.min(chapters.length, CHAPTER_PREVIEW_MAX);
-  const remaining = study.chapterCount - shown;
+  const remaining = study.chapterCount - named.length;
   if (remaining > 0) {
     const more = document.createElement('li');
     more.className = 'study-index__chapter study-index__chapter--more';
