@@ -5,6 +5,7 @@ import {
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
+  chineseCheckersMovePath,
   createChineseCheckersRoomState,
   getChineseCheckersLegalMoves,
   getChineseCheckersPlayerView,
@@ -342,5 +343,202 @@ describe('Chinese checkers live room', () => {
       expect(said).not.toMatch(/face[- ]down|captur|hidden pool/i);
       window.dispatchEvent(new Event('pagehide'));
     }
+  });
+});
+
+type AnimateCall = { hole: string | null; frames: Keyframe[]; duration: number };
+
+/** Every animate() call a run makes on a marble, with its hole and keyframes. */
+function recordMarbleAnimations(): { calls: AnimateCall[]; restore: () => void } {
+  const calls: AnimateCall[] = [];
+  const proto = Element.prototype as unknown as { animate?: unknown };
+  const original = proto.animate;
+  proto.animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+    if (this.classList.contains('cc-piece')) {
+      calls.push({
+        hole: this.getAttribute('data-piece-hole'),
+        frames,
+        duration: Number(options.duration),
+      });
+    }
+    return { cancel: () => {}, addEventListener: () => {} };
+  };
+  return {
+    calls,
+    restore: () => {
+      if (original === undefined) delete proto.animate;
+      else proto.animate = original;
+    },
+  };
+}
+
+function stubReducedMotion(reduce: boolean): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reduce && query.includes('reduce'),
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+  window.dispatchEvent(new Event('mistboard:display-preferences-change'));
+}
+
+/** The side to move's legal move with the longest path (a hop chain if any). */
+function longestMove(state: ChineseCheckersRoomState): ChineseCheckersMove {
+  const kernel = chineseCheckersKernelState(state);
+  const moves = getChineseCheckersLegalMoves(kernel);
+  const length = (move: ChineseCheckersMove) => chineseCheckersMovePath(kernel, move)!.length;
+  return moves.reduce((best, move) => (length(move) > length(best) ? move : best));
+}
+
+function moveFrame(state: ChineseCheckersRoomState, move: ChineseCheckersMove, ply: number) {
+  const color = state.turn;
+  const next = applyChineseCheckersRoomMove(state, move);
+  if (!next.ok) throw new Error(next.reason);
+  return {
+    next: next.state,
+    frame: {
+      type: 'event-appended',
+      seat: 'red',
+      state: getChineseCheckersPlayerView(next.state, 'red'),
+      event: { type: 'move-played', color, move, at: ply, ply },
+    } as unknown as TenantSocketFrame,
+  };
+}
+
+/** Where every marble stands on screen, by hole. */
+function marblesOnScreen(): Record<string, string | null> {
+  return Object.fromEntries(
+    [...document.querySelectorAll('.cc-piece')].map((el) => [
+      el.getAttribute('data-piece-hole'),
+      [...el.classList].find((name) => name.startsWith('cc-piece--')) ?? null,
+    ]),
+  );
+}
+
+function marblesOf(state: ChineseCheckersRoomState): Record<string, string | null> {
+  return Object.fromEntries(
+    state.board.flatMap((side, hole) => (side ? [[String(hole), `cc-piece--${side}`]] : [])),
+  );
+}
+
+// Moves play out on the board (#1232, decided 2026-12-01): a live move, the
+// player's own and the bot's alike, glides or hops along its kernel path, and
+// the reply that lands mid-chain waits for it. Nothing moves on a reconnect,
+// on a step through the move list, or under reduced motion, and the board is
+// always the final position.
+describe('Chinese checkers move animation', () => {
+  let recorder: ReturnType<typeof recordMarbleAnimations>;
+  beforeEach(() => {
+    stubReducedMotion(false);
+    recorder = recordMarbleAnimations();
+  });
+  afterEach(() => {
+    recorder.restore();
+    vi.useRealTimers();
+  });
+
+  it("hops the player's own move along its path and holds the bot's reply until it lands", async () => {
+    vi.useFakeTimers();
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    expect(recorder.calls).toEqual([]);
+    const own = longestMove(state);
+    const path = chineseCheckersMovePath(chineseCheckersKernelState(state), own)!;
+    expect(path.length).toBeGreaterThan(2);
+    const first = moveFrame(state, own, 3);
+    options.applyEvent(first.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    const [call] = recorder.calls;
+    expect(call!.hole).toBe(String(own.to));
+    // One rise and one landing per hop, from the origin to rest.
+    expect(call!.frames).toHaveLength(2 * (path.length - 1) + 1);
+    expect(String(call!.frames[0]!.transform)).not.toMatch(/translate\(0px, 0px\)/);
+    expect(String(call!.frames.at(-1)!.transform)).toBe('translate(0px, 0px) scale(1)');
+    expect(call!.duration).toBe(Math.min(220 * (path.length - 1), 1200));
+    expect(marblesOnScreen()).toEqual(marblesOf(first.next));
+
+    // The bot replies at once: its marble waits for the first one to land.
+    const reply = moveFrame(
+      first.next,
+      getChineseCheckersLegalMoves(chineseCheckersKernelState(first.next))[0]!,
+      4,
+    );
+    options.applyEvent(reply.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(first.next));
+    vi.advanceTimersByTime(call!.duration);
+    expect(recorder.calls).toHaveLength(2);
+    expect(recorder.calls[1]!.hole).toBe(String(reply.next.lastMove?.to));
+    expect(marblesOnScreen()).toEqual(marblesOf(reply.next));
+  });
+
+  it('leaves the final position when a move arrives mid-animation and the board redraws', async () => {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const first = moveFrame(state, longestMove(state), 3);
+    options.applyEvent(first.frame);
+    options.render();
+    const second = moveFrame(first.next, longestMove(first.next), 4);
+    options.applyEvent(second.frame);
+    options.render();
+    // The reply is held while the first marble travels; the board still shows
+    // the first move's position whole.
+    expect(marblesOnScreen()).toEqual(marblesOf(first.next));
+    // A tap redraws at once, mid-chain: the board is the final position (each
+    // glide is only an offset over a marble already drawn where it ends).
+    const empty = second.next.board.indexOf(null);
+    document
+      .querySelector(`[data-hole="${empty}"]`)
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(marblesOnScreen()).toEqual(marblesOf(second.next));
+  });
+
+  it('draws a reconnect and a step through the move list without motion', async () => {
+    const { state, log } = play(4);
+    const options = await mount(state, log);
+    expect(recorder.calls).toEqual([]);
+    // Reconnect: the same room sent whole again.
+    options.applyHello({
+      type: 'hello',
+      seat: 'red',
+      seats: { red: 'red-player', blue: 'blue-player' },
+      state: getChineseCheckersPlayerView(state, 'red'),
+      events: [
+        { type: 'room-created', roomId: ROOM, gameSpecId: 'chinese-checkers', at: 0 },
+        ...log.map((entry, index) => ({
+          type: 'move-played',
+          ...entry,
+          at: index + 1,
+          ply: index + 1,
+        })),
+      ],
+    } as unknown as TenantSocketFrame);
+    options.render();
+    expect(recorder.calls).toEqual([]);
+    // Step back one move, then forward again, through the move list.
+    const cells = () =>
+      [...document.querySelectorAll<HTMLElement>('.xiangqi-move-row__move')].filter(
+        (cell) => cell.textContent !== '',
+      );
+    expect(cells()).toHaveLength(4);
+    cells()[2]!.click();
+    expect(marblesOnScreen()).toEqual(marblesOf(play(3).state));
+    cells()[3]!.click();
+    expect(marblesOnScreen()).toEqual(marblesOf(state));
+    expect(recorder.calls).toEqual([]);
+  });
+
+  it('moves nothing under prefers-reduced-motion and still shows the move', async () => {
+    stubReducedMotion(true);
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const first = moveFrame(state, longestMove(state), 3);
+    options.applyEvent(first.frame);
+    options.render();
+    expect(recorder.calls).toEqual([]);
+    expect(marblesOnScreen()).toEqual(marblesOf(first.next));
+    expect(document.querySelector('.cc-last-to')).not.toBeNull();
   });
 });

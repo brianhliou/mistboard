@@ -26,6 +26,10 @@ import {
   getChineseCheckersPlayerView,
   isChineseCheckersSide,
 } from '@mistboard/game';
+import {
+  animateChineseCheckersMove,
+  chineseCheckersAnimationPath,
+} from './chinese-checkers-anim.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import './live-chinese-checkers.css';
@@ -255,6 +259,22 @@ const client = createTenantLiveClient<
     refs.board.innerHTML = view
       ? boardSvg(view, (core?.canActNow() ?? false) && core?.connection() === 'connected')
       : '';
+  },
+  // Every move played live slides or hops along its path, the player's own as
+  // it comes back from the server and the opponent's or bot's alike. Stepping
+  // through the move list and reconnecting draw the position at once (the
+  // channel gives no live move for them). The returned time holds a reply that
+  // lands mid-chain until this marble has arrived.
+  animateBoard: (liveRefs, view, takePendingAnimation) => {
+    const pending = takePendingAnimation();
+    if (!view || !pending || pending.kind !== 'live') return 0;
+    const { move, color } = pending;
+    // Only on the position this move made (not an older ply being viewed).
+    if (view.lastMove?.from !== move.from || view.lastMove.to !== move.to) return 0;
+    const path = chineseCheckersAnimationPath(viewKernel(view), move, color, view.lastMove);
+    if (!path) return 0;
+    const flip = chineseCheckersFlipFor(core?.orientation() ?? view.perspective);
+    return animateChineseCheckersMove(liveRefs.board, path, flip);
   },
   setup: (ctx) => {
     core = ctx;
