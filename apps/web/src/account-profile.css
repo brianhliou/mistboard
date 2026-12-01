@@ -2751,10 +2751,13 @@ div.profile-puzzle-row .profile-rating-chevron {
 
 /* Twin headings (Online players | Leaderboard) over an unboxed online column
    and the ladder wall, playstrategy-style. Grid areas keep the two heading
-   baselines on one row even though the right cell also carries the intro. */
+   baselines on one row even though the right cell also carries the intro.
+   The online column is as wide as its content (usually the heading), capped
+   at 240px, where a long name ellipsizes; the ladder wall takes the rest. A
+   fixed 300px left most of the column blank beside short handles. */
 .leaderboard-body {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: fit-content(240px) minmax(0, 1fr);
   grid-template-areas:
     "online-heading heading"
     ". sub"
@@ -2892,6 +2895,9 @@ div.profile-puzzle-row .profile-rating-chevron {
 /* Online players column (unboxed) */
 .leaderboard-online-body {
   grid-area: online;
+  /* Without this the column's floor is the longest name's full width and the
+     240px cap on the track never applies. */
+  min-width: 0;
   padding-top: 12px;
 }
 
