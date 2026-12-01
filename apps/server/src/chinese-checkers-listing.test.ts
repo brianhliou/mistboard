@@ -21,6 +21,7 @@ import {
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
 import { type ChineseCheckersEvent, chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { collectCurrentGames } from './current-games.js';
+import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
@@ -153,4 +154,17 @@ test('chinese checkers listing: every list helper drops a live or finished game'
   // SQL lists (recent games, profiles, search, facets, the database) share one clause.
   const clause = notFFQBanqiGame('g');
   assert.match(clause, /NOT IN \([^)]*'chinese-checkers'/, clause);
+});
+
+test('chinese checkers listing: an export of its own puts no game in the monthly data files', () => {
+  // The single-game JSON export (#1232) adds the variant to the export table,
+  // which the monthly dumps are cut from; the hidden spec keeps it out of them.
+  assert.equal(isDataVariantKey(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(DATA_VARIANTS.includes(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(
+    DATA_UNAVAILABLE_VARIANTS.some((entry) => entry.variant === CHINESE_CHECKERS_SPEC_ID),
+    false,
+    'not named on /data either',
+  );
+  assert.equal(isDataVariantKey('xiangqi'), true, 'planted: a public variant is offered');
 });

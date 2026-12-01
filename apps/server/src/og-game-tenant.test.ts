@@ -692,6 +692,12 @@ test('tenants with review URLs bind cards except Fanfanqi, which exports without
       assert.ok(!entry.card, `${entry.kind}: a card needs the export's review URL`);
       continue;
     }
+    if (entry.gameSpecId === 'chinese-checkers') {
+      // A hidden playtest (#1232): a review page and a JSON export, no card.
+      assert.equal(entry.export.gameRouteBase, '/chinese-checkers/game');
+      assert.equal(entry.card, null, 'no position renderer and no public card');
+      continue;
+    }
     if (entry.gameSpecId === 'ffq-banqi') {
       assert.equal(entry.export.gameRouteBase, '/ffq-banqi/game');
       assert.equal(entry.card, null, 'masked exports do not enable a share card');

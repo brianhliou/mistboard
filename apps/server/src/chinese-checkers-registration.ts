@@ -1,11 +1,14 @@
 // Flag-gated, unlaunched Chinese checkers rooms (#1232): casual games against
-// the bot only. No lobby, correspondence, export, review page, TV channel or
-// share card is registered, so none of those surfaces can reach it.
+// the bot only. A finished game has a review page (/chinese-checkers/game/:id)
+// and a JSON export, both refused while the flag is off. No lobby,
+// correspondence, TV channel or share card is registered, so none of those
+// surfaces can reach it, and the hidden spec keeps every game off the lists.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
+  formatChineseCheckersMove,
   type RoomTimeControl,
 } from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
@@ -17,6 +20,7 @@ import {
   isChineseCheckersEngineClientId,
 } from './chinese-checkers-tenant.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
+import { tenantExportBinding } from './game-export-tenant.js';
 import * as persistence from './persistence.js';
 import { writeJson } from './routes/lib.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
@@ -128,12 +132,26 @@ export async function handleChineseCheckersCreate(...args: Parameters<typeof rou
   return route.handleCreate(...args);
 }
 
+// No notation standard exists for the game: a ply is its two hole names.
+const chineseCheckersExport = tenantExportBinding(chineseCheckersTenant, {
+  gameRouteBase: '/chinese-checkers/game',
+  uci: (move) => formatChineseCheckersMove(move),
+});
+
 registerVariantTenant({
   kind: chineseCheckersTenant.kind,
   gameSpecId: chineseCheckersTenant.gameSpecId,
   roomIdPrefix: chineseCheckersTenant.roomIdPrefix,
-  // No review page: a finished game is drawn by its own room.
-  finishedGameOpensRoom: true,
+  reviewRouteBase: '/chinese-checkers/game',
+  export: {
+    gameRouteBase: chineseCheckersExport.gameRouteBase,
+    // Flag off: the export route answers game_not_public, as Gomoku's does.
+    finishedGame: (events, roomId) =>
+      chineseCheckersEnabled() ? chineseCheckersExport.finishedGame(events, roomId) : null,
+  },
+  // No share card: no position renderer draws this board, and a card would be
+  // a scrapeable image of a game the hidden spec keeps off every list.
+  card: null,
   isEngineClientId: isChineseCheckersEngineClientId,
   engineDisplayName: (clientId) =>
     isChineseCheckersEngineClientId(clientId)
