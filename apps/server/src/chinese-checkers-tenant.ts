@@ -15,6 +15,7 @@ import {
   isChineseCheckersSide,
   parseChineseCheckersMove,
 } from '@mistboard/game';
+import { CHINESE_CHECKERS_ROOM_ID_PREFIX } from './chinese-checkers-access.js';
 import type { GameTermination } from './persistence.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';
@@ -72,7 +73,7 @@ export const chineseCheckersTenant: VariantTenant<
 > = {
   kind: 'chinese-checkers',
   gameSpecId: CHINESE_CHECKERS_SPEC_ID,
-  roomIdPrefix: 'ccp_',
+  roomIdPrefix: CHINESE_CHECKERS_ROOM_ID_PREFIX,
   colors: ['red', 'blue'],
   firstMover: () => 'red',
   // The create and socket doors enforce the flag (chinese-checkers-registration.ts);

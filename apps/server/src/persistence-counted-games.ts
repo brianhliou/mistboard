@@ -32,6 +32,7 @@
 // 2026-09-12. Set 2026-09-12.
 
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   DAY_MS,
   DAYS_PER_MOVE_OPTIONS,
   FFQ_BANQI_SPEC_ID,
@@ -209,12 +210,14 @@ export function offPublicGameSpecIds(
   );
 }
 
-// Exclude hidden playtests before pagination. Once public, live and
-// correspondence games follow each listing's existing visibility clauses.
+// Exclude hidden playtests before pagination: FFQ banqi and Chinese checkers
+// (#1232). Once public, live and correspondence games follow each listing's
+// existing visibility clauses.
 export function notFFQBanqiGame(gamesAlias = 'games'): string {
-  if (!isPublicGameSpec(FFQ_BANQI_SPEC_ID))
-    return notRetiredVariant(gamesAlias, [FFQ_BANQI_SPEC_ID]);
-  return 'TRUE';
+  const hidden = [FFQ_BANQI_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
+    (id) => !isPublicGameSpec(id),
+  );
+  return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
 }
 
 export const OFF_PUBLIC_GAME_SPEC_IDS: readonly string[] = offPublicGameSpecIds();
