@@ -294,6 +294,9 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
+  // Go 9x9 (#1231): casual only, and restricted while its spec is hidden, so
+  // only admin accounts are offered it (correspondence-access.ts goAdmits).
+  GO_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
   // binding and its tests, so opening it again is adding XIANGQI_MAHJONG_SPEC_ID here.

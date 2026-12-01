@@ -232,6 +232,37 @@ describe('correspondence Start a game: restricted banqi', () => {
   });
 });
 
+describe('correspondence Start a game: Go 9x9 (#1231)', () => {
+  afterEach(() => {
+    setResolvedAdmin(undefined);
+    setRatedModeEnabled(false);
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('offers Go only to an admin while its flag is off, and posts it casual', () => {
+    const offered = () =>
+      [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
+    setResolvedAdmin(false);
+    expect(offered()).not.toContain('go');
+    // A go deep link from a non-admin falls back to the default variant.
+    expect(buildStartForm(() => {}, { gameSpecId: 'go' }).querySelector('select')?.value).not.toBe(
+      'go',
+    );
+    setResolvedAdmin(true);
+    expect(offered()).toContain('go');
+    setRatedModeEnabled(true, true);
+    const panel = buildStartForm(() => {}, { gameSpecId: 'go', rated: true });
+    expect(panel.querySelector('select')?.value).toBe('go');
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = postedBody(panel, fetchMock);
+    expect(body).toMatchObject({ gameSpecId: 'go' });
+    expect(body.rated).not.toBe(true);
+  });
+});
+
 // The test DOM has no browser storage; give each test an empty one.
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

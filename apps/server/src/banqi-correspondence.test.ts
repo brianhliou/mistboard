@@ -56,7 +56,8 @@ function flags(t: TestContext, enabled: boolean) {
 }
 
 test('restricted correspondence membership is derived, casual and fail-closed', () => {
-  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, restricted);
+  // Go 9x9 (#1231) is the other restricted spec, covered in go-correspondence.test.ts.
+  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [...restricted, 'go']);
   for (const spec of specs) {
     assert.equal(isCorrespondenceRatedSpec(spec), false);
     assert.equal(

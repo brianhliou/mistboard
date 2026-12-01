@@ -13,14 +13,21 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
-import { GO_SPEC_ID, type GoRoomMove, gameSpecForId } from '@mistboard/game';
+import {
+  correspondenceTimeControl,
+  GO_SPEC_ID,
+  type GoRoomMove,
+  gameSpecForId,
+} from '@mistboard/game';
 import { collectCurrentGames } from './current-games.js';
 import { goRooms } from './go-registration.js';
 import { type GoEvent, goTenant } from './go-tenant.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { onlineFollowingRows } from './online-following.js';
+import type { UserAccount } from './persistence.js';
 import { close, getPool, init } from './persistence-db.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
+import { seeksVisibleTo } from './routes/correspondence-seeks.js';
 import { clearWatchInitialReplayCache, tryHandle } from './routes/games.js';
 import type { HttpApiContext } from './routes/lib.js';
 import './variant-tenant/register-tenants.js';
@@ -35,10 +42,15 @@ const now = 1_800_000_000_000;
 const ctx = { rooms: new Map() } as unknown as HttpApiContext;
 const LIVE = 'go_people_live';
 const DONE = 'go_people_done';
+const CORR = 'go_people_corr';
 const at = (x: number, y: number) => y * 9 + x;
 const GO_PATTERN = /go_people|"go"/;
 
-function goRoom(roomId: string, finished: boolean) {
+function goRoom(
+  roomId: string,
+  finished: boolean,
+  timeControl: Record<string, number> = { initialMs: 300_000, incrementMs: 5_000 },
+) {
   const moves: GoRoomMove[] = [
     { type: 'place', point: at(2, 2) },
     { type: 'place', point: at(6, 6) },
@@ -51,8 +63,8 @@ function goRoom(roomId: string, finished: boolean) {
       at: now - 60_000,
       roomId,
       gameSpecId: GO_SPEC_ID,
-      timeControl: { initialMs: 300_000, incrementMs: 5_000 },
-    },
+      timeControl,
+    } as GoEvent,
     { type: 'seat-assigned', at: now - 59_000, roomId, clientId: 'b', seat: 'black' },
     { type: 'seat-assigned', at: now - 58_000, roomId, clientId: 'w', seat: 'white' },
     ...moves.map(
@@ -273,4 +285,44 @@ test('a finished Go game between people stays off replay, profile and recent lis
     const payload = JSON.parse(body);
     assert.deepEqual(payload.unlocked ?? payload.games, [], url);
   }
+});
+
+// Casual correspondence Go (#1231): a days-per-move room between two admins and
+// an open Go seek stay off the same lists. The room lists once the spec is
+// public; the seek list shows the seek to an admin, so a list that dropped
+// every seek fails here too.
+test('a Go correspondence game and an open Go seek stay off public lists', async (t) => {
+  withFlagOn(t);
+  const rooms = goRooms as unknown as Map<string, TenantManagedRoom>;
+  const corr = goRoom(CORR, false, correspondenceTimeControl(3));
+  assert.equal(corr.projection.timeControl?.daysPerMove, 3);
+  rooms.set(CORR, corr as unknown as TenantManagedRoom);
+  t.after(() => rooms.delete(CORR));
+  const stats = collectLiveRoomStats(ctx, now);
+  const serialized = JSON.stringify({
+    games: collectCurrentGames(ctx, now),
+    candidates: collectLiveTvCandidates(ctx, now),
+    channels: listWatchChannels(),
+    playing: stats.playing,
+    playingBySpec: stats.playingBySpec,
+    playingRoomByUserId: [...stats.playingRoomByUserId],
+  });
+  assert.doesNotMatch(serialized, GO_PATTERN, serialized);
+  launchedWhile(() => {
+    const listed = collectCurrentGames(ctx, now).map((game) => game.roomId);
+    assert.ok(
+      listed.includes(CORR),
+      `planted: the room lists once public ${JSON.stringify(listed)}`,
+    );
+  });
+
+  // Open seeks: the /correspondence board, the lobby rail and the signed-out
+  // challenge page all read seeksVisibleTo. The dev flag is off here, as on prod.
+  process.env[FLAG] = 'false';
+  const seeks = [{ gameSpecId: GO_SPEC_ID }, { gameSpecId: 'xiangqi' }];
+  const player = { id: 'p', accountRole: 'player' } as UserAccount;
+  const admin = { id: 'a', accountRole: 'admin' } as UserAccount;
+  assert.deepEqual(await seeksVisibleTo(seeks, null), [{ gameSpecId: 'xiangqi' }], 'guest');
+  assert.deepEqual(await seeksVisibleTo(seeks, player), [{ gameSpecId: 'xiangqi' }], 'non-admin');
+  assert.deepEqual(await seeksVisibleTo(seeks, admin), seeks, 'planted: an admin sees the Go seek');
 });

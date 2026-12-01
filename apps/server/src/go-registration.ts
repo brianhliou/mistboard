@@ -1,11 +1,12 @@
 /**
  * Go 9x9 rooms (#1231), against the bot or between two people by invite link.
- * An admin playtest (go-access.ts): casual only, real-time clocks only. A room
- * between people is made by the creator and joined through its /room link;
- * there is no seek and no friend challenge (both need a lobby). A finished game reviews at /go/game/:id, admin only
- * like the room (routes/go-games.ts), and exports as SGF and JSON with a share
- * card at /og/game/:id.png, both behind the same gate (go-http.ts). No lobby,
- * no correspondence and no TV channel; each is its own later decision.
+ * An admin playtest (go-access.ts): casual only. A real-time room between
+ * people is made by the creator and joined through its /room link; there is no
+ * real-time seek (that needs a lobby). Casual correspondence runs through the
+ * shared seek and challenge routes, which admit only accounts goAdmits passes
+ * (correspondence-access.ts). A finished game reviews at /go/game/:id, admin
+ * only like the room (routes/go-games.ts), and exports as SGF and JSON with a
+ * share card at /og/game/:id.png, both behind the same gate (go-http.ts).
  */
 import {
   formatGoPoint,
@@ -31,6 +32,7 @@ import {
 } from './go-tenant.js';
 import * as persistence from './persistence.js';
 import { scheduleGoBotMove } from './server-go-bots.js';
+import { tenantCorrespondenceBinding } from './variant-tenant/correspondence.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
 import { getOrLoadTenantRoom } from './variant-tenant/hydration.js';
 import { pauseTenantRoomsOnShutdown } from './variant-tenant/lifecycle.js';
@@ -231,6 +233,19 @@ registerVariantTenant({
       ),
   },
   lobby: null,
-  sweepDueDeadline: null,
-  createCorrespondenceGameForSeek: null,
+  // Casual correspondence (#1231): the seek routes refuse a rated Go seek
+  // (isCorrespondenceRatedSpec) and casualOnly pins rated off here as well.
+  ...tenantCorrespondenceBinding(goTenant, {
+    factoryContext: () => ({
+      rooms: goRooms,
+      isRoomIdTaken: (roomId) => variantTenantRoomIdTaken(roomId, goTenant.kind),
+      appendRoomEvent: persistence.appendRoomEvent,
+      isPersistenceEnabled: persistence.isInitialized,
+      recordPersistenceError: (roomId, seq, eventType, err) =>
+        recordTenantPersistenceError(goTenant, roomId, seq, eventType, err),
+    }),
+    getOrLoadRoom: (roomId) => getOrLoadTenantRoom(goTenant, goRooms, roomId),
+    lifecycleCtx: goWs.lifecycleCtx,
+    casualOnly: true,
+  }),
 });

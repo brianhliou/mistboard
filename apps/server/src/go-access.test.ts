@@ -140,7 +140,8 @@ test('the spec stays hidden and the request gate refuses it like a disabled vari
     // Every listing surface (TV, current games, bot profiles) reads this.
     assert.equal(reg.enabled(), false);
     assert.equal(reg.lobby, null);
-    assert.equal(reg.createCorrespondenceGameForSeek, null);
+    // Casual correspondence is open to admins (go-correspondence.test.ts).
+    assert.equal(typeof reg.createCorrespondenceGameForSeek, 'function');
   });
 });
 
@@ -322,10 +323,11 @@ test('websocket: a persisted Go room id hydrates for an admin only', async () =>
   });
 });
 
-// Go has no lobby: a room between people is shared by its invite link only.
-// The seek and challenge doors stay shut even for an admin, and even with the
-// dev flag on: a lobby seek, a live friend challenge and a correspondence seek
-// or challenge each refuse it with no ticket made.
+// Go has no lobby: a real-time room between people is shared by its invite
+// link only. The real-time seek and challenge doors stay shut even for an
+// admin, and even with the dev flag on: a lobby seek and a live friend
+// challenge each refuse it with no ticket made. Correspondence is the one
+// exception, casual and admin only (go-correspondence.test.ts).
 async function postLobby(body: Record<string, unknown>): Promise<{ status: number; body: string }> {
   const request = Readable.from([JSON.stringify(body)]) as unknown as IncomingMessage;
   request.method = 'POST';
@@ -336,7 +338,7 @@ async function postLobby(body: Record<string, unknown>): Promise<{ status: numbe
   return { status: response.status ?? 0, body: response.body };
 }
 
-test('seeks and challenges: Go is refused at every two-player door, admin included', async (t) => {
+test('real-time seeks and challenges: Go is refused at every two-player door, admin included', async (t) => {
   const session = mockSessions(t);
   session.role = 'admin';
   const seek = { gameSpecId: GO_SPEC_ID, timeControl: BLITZ };
@@ -366,9 +368,10 @@ test('seeks and challenges: Go is refused at every two-player door, admin includ
       );
     }
   });
-  // A correspondence seek and a correspondence friend challenge share this check.
+  // A correspondence seek and a correspondence friend challenge share this
+  // check: Go is restricted (role gated), never on the public eligible list.
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPECS.has(GO_SPEC_ID), false);
-  assert.equal(CORRESPONDENCE_RESTRICTED_SPECS.has(GO_SPEC_ID), false);
+  assert.equal(CORRESPONDENCE_RESTRICTED_SPECS.has(GO_SPEC_ID), true);
   assert.equal(
     CORRESPONDENCE_ELIGIBLE_SPECS.has('xiangqi'),
     true,

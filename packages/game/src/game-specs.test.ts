@@ -444,7 +444,8 @@ test('Go studies are admin-only until launch and position-rooted', () => {
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {
-  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [FFQ_BANQI_SPEC_ID]);
+  // Go 9x9 (#1231) joins as an admin-only, casual-only restricted spec.
+  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [FFQ_BANQI_SPEC_ID, GO_SPEC_ID]);
   for (const id of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), false);
     assert.equal(isCorrespondenceRatedSpec(id), false);

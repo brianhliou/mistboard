@@ -417,8 +417,14 @@ export function liveMatchupNames(
 // family seats east and west, and east deals first.
 const WHITE_FIRST_SPECS: ReadonlySet<string> = new Set(['dark-chess', 'chess']);
 
+// Gomoku and Go both seat Black first, then White.
+function blackMovesFirst(gameSpecId: string): boolean {
+  const family = maybeGameSpecForId(gameSpecId)?.family;
+  return family === 'gomoku' || family === 'go';
+}
+
 export function firstMoverColorName(gameSpecId: string): string {
-  if (maybeGameSpecForId(gameSpecId)?.family === 'gomoku') return t('setup.black');
+  if (blackMovesFirst(gameSpecId)) return t('setup.black');
   if (isFlipSeatVariant(gameSpecId)) return t('setup.first');
   if (maybeGameSpecForId(gameSpecId)?.family === 'mahjong') return t('live.seatEast');
   if (WHITE_FIRST_SPECS.has(gameSpecId) || !maybeGameSpecForId(gameSpecId)) {
@@ -428,7 +434,7 @@ export function firstMoverColorName(gameSpecId: string): string {
 }
 
 export function secondMoverColorName(gameSpecId: string): string {
-  if (maybeGameSpecForId(gameSpecId)?.family === 'gomoku') return t('setup.white');
+  if (blackMovesFirst(gameSpecId)) return t('setup.white');
   if (maybeGameSpecForId(gameSpecId)?.family === 'mahjong') return t('live.seatWest');
   return isFlipSeatVariant(gameSpecId) ? t('setup.second') : seatColorWord(gameSpecId, 'black');
 }

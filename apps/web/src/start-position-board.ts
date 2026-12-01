@@ -35,6 +35,15 @@ export async function renderStartPositionSvg(
       const view = game.getGomokuPlayerView(game.createGomokuRoomState(id), 'black');
       return render.gomokuBoardSvg(view, false);
     }
+    case 'go': {
+      // An empty 9x9 board (#1231). Go seeks are offered only to admins.
+      const [game, render] = await Promise.all([
+        import('@mistboard/game'),
+        import('@mistboard/board-render'),
+      ]);
+      const { go } = game.createGoRoomState(id);
+      return render.renderGoBoardSvg({ size: go.size, board: go.board }, { coordinates: false });
+    }
     case 'xiangqi':
     case 'atomic-xiangqi':
     case 'duck-xiangqi':

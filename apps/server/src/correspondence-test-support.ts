@@ -7,12 +7,15 @@
  */
 
 import {
+  type GoRoomMove,
+  type GoRoomState,
   getAtomicXiangqiLegalMoves,
   getBanqiLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
   getDuckXiangqiLegalTurns,
   getFFQBanqiLegalMoves,
   getFortressXiangqiLegalMoves,
+  getGoLegalMoves,
   getGomokuLegalMoves,
   getJieqiLegalMoves,
   getJungleFlipLegalMoves,
@@ -30,6 +33,7 @@ import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -91,6 +95,11 @@ export const CORRESPONDENCE_TEST_TENANTS: Record<
     moves: getJungleFlipLegalMoves,
   },
   gomoku: { tenant: gomokuTenant as unknown as AnyTenant, moves: getGomokuLegalMoves },
+  // Placements first, then pass; the scoring phase has no move for one seat.
+  go: {
+    tenant: goTenant as unknown as AnyTenant,
+    moves: (state: GoRoomState): GoRoomMove[] => getGoLegalMoves(state.go),
+  },
   'xiangqi-mahjong': {
     tenant: xiangqiMahjongTenant as unknown as AnyTenant,
     // A reply is a pass then a discard, rather than a single board move.
@@ -127,6 +136,7 @@ export function enableCorrespondenceVariantFlags(): void {
     'MISTBOARD_JUNGLE_ENABLED',
     'MISTBOARD_JUNGLE_FLIP_ENABLED',
     'MISTBOARD_GOMOKU_ENABLED',
+    'MISTBOARD_GO_ENABLED',
     'MISTBOARD_XIANGQI_MAHJONG_ENABLED',
   ]) {
     process.env[name] = 'true';

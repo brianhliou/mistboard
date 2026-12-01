@@ -392,6 +392,8 @@ describe('correspondence side names', () => {
     // and goes by its catalog name, so zh readers see 象棋麻将, not the English.
     expect(variantNameKeyForSpecId('xiangqi-mahjong')).toBe('variant.xiangqiMahjong.name');
     expect(firstMoverColorName('no-such-spec')).toBe('White');
+    // Go (#1231), restricted to admins: Black moves first.
+    expect(`${firstMoverColorName('go')}/${secondMoverColorName('go')}`).toBe('Black/White');
   });
 });
 
