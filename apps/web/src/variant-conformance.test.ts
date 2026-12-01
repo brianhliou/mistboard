@@ -428,8 +428,6 @@ describe('finished-game review conformance', () => {
     [MAHJONG_SPEC_ID]: 'Hong Kong mahjong has no finished-game page (flagged off)',
     [XIANGQI_MAHJONG_SPEC_ID]:
       'a match of hands, not a move tree: its own match review, reached from the room',
-    [CHINESE_CHECKERS_SPEC_ID]:
-      'unlaunched bot-only playtest (#1232): a finished game stays in the room, no review page yet',
   };
   const srcDir = dirname(fileURLToPath(import.meta.url));
 
@@ -660,6 +658,25 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
 // (server xiangqi-mahjong-listing.test.ts). Adding it to any of these is a
 // product decision: change the pin with it. Its homepage bot (Misty) and its web rating-grid row are in, each behind
 // the same gate as the variant itself; pinned below.
+// Chinese checkers (#1232) is unlaunched: its finished game links its own
+// review page, and the census above checks that page is a tree review.
+describe('Chinese checkers finished-game link', () => {
+  it('links a finished game to its review page, not the room', () => {
+    const tenant = webVariantTenants().find((each) => each.gameSpecId === CHINESE_CHECKERS_SPEC_ID);
+    expect(tenant?.gameRouteBase).toBe('/chinese-checkers/game');
+    expect(tenant?.reviewRouteBase).toBe('/chinese-checkers/game');
+    expect(tenant?.mountPostgame).toBeDefined();
+    expect(tenant?.finishedGameOpensRoom).toBeUndefined();
+    expect(finishedGameHref('ccp_done', CHINESE_CHECKERS_SPEC_ID)).toBe(
+      '/chinese-checkers/game/ccp_done',
+    );
+    // An escaped id stays one path segment.
+    expect(finishedGameHref('ccp_a/b', CHINESE_CHECKERS_SPEC_ID)).toBe(
+      '/chinese-checkers/game/ccp_a%2Fb',
+    );
+  });
+});
+
 describe('Xiangqi Mahjong deliberate exclusions', () => {
   const XMJ = 'xiangqi-mahjong';
 

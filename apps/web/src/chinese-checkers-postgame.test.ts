@@ -1,0 +1,219 @@
+// The finished-game review at /chinese-checkers/game/:id (#1232). The pure
+// model and the tree adapter must step a recorded game from the start position
+// to every recorded snapshot and the final board; the mounted page must show
+// that same board at each step; flag off, it reads nothing.
+//
+// Planted failure: a record whose timeline drops a move must be refused, not
+// reviewed as a shorter game.
+
+import {
+  applyChineseCheckersRoomMove,
+  type ChineseCheckersRoomState,
+  chineseCheckersKernelState,
+  createChineseCheckersRoomState,
+  formatChineseCheckersMove,
+  getChineseCheckersLegalMoves,
+  getChineseCheckersPlayerView,
+} from '@mistboard/game';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type ChineseCheckersPostgameResponse,
+  chineseCheckersPostgameModel,
+} from './chinese-checkers-postgame.js';
+import { makeChineseCheckersTreeAdapter } from './review/chinese-checkers-tree-adapter.js';
+import { createGameTree } from './review/game-tree.js';
+
+const ROOM = 'ccp_review';
+const PLIES = 6;
+
+/** Six moves (the last legal move each time), then Blue resigns. */
+function fixture(): ChineseCheckersPostgameResponse {
+  let state: ChineseCheckersRoomState = createChineseCheckersRoomState(ROOM);
+  const view = (s: ChineseCheckersRoomState) => getChineseCheckersPlayerView(s, 'red', true);
+  const history: ChineseCheckersPostgameResponse['history']['truth'] = [
+    { ply: 0, at: 1_000, view: view(state) },
+  ];
+  const timeline: ChineseCheckersPostgameResponse['timeline'] = [
+    { type: 'room-created', at: 1_000 },
+  ];
+  for (let ply = 1; ply <= PLIES; ply += 1) {
+    const color = state.status.type === 'playing' ? state.status.turn : 'red';
+    const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(state));
+    const move = legal[legal.length - 1]!;
+    const next = applyChineseCheckersRoomMove(state, move);
+    if (!next.ok) throw new Error(next.reason);
+    state = next.state;
+    const at = 1_000 + ply * 2_000;
+    timeline.push({ type: 'move-played', at, color, move });
+    history.push({ ply, at, view: view(state) });
+  }
+  const finished: ChineseCheckersRoomState = {
+    ...state,
+    status: { type: 'finished', winner: 'red', reason: 'resignation' },
+  } as ChineseCheckersRoomState;
+  history[PLIES] = { ...history[PLIES]!, view: view(finished) };
+  timeline.push({ type: 'seat-resigned', at: 20_000, color: 'blue' });
+  return {
+    game: {
+      roomId: ROOM,
+      variant: 'chinese-checkers',
+      mode: 'pve',
+      result: 'red-wins',
+      termination: 'resignation',
+      plyCount: PLIES,
+      rated: false,
+      initialMs: 300_000,
+      incrementMs: 5_000,
+      players: [
+        { color: 'red', name: 'Alice' },
+        { color: 'blue', name: 'Bot Level 3' },
+      ],
+    },
+    view: view(finished),
+    history: { truth: history },
+    timeline,
+  };
+}
+
+const occupied = (board: readonly unknown[]) =>
+  board.flatMap((cell, hole) => (cell ? [String(hole)] : [])).sort();
+
+describe('Chinese checkers postgame model', () => {
+  it('steps the recorded moves from the start position to every snapshot and the final board', () => {
+    const payload = fixture();
+    const model = chineseCheckersPostgameModel(payload, ROOM);
+    expect(model.moves).toHaveLength(PLIES);
+    expect(model.moveTimes).toEqual(Array(PLIES).fill(2_000));
+    expect(model.outcome).toEqual({ winner: 'Red' });
+    expect(model.red?.name).toBe('Alice');
+    expect(model.blue?.name).toBe('Bot Level 3');
+    const adapter = makeChineseCheckersTreeAdapter();
+    const tree = createGameTree(adapter, model.moves);
+    const mainline = tree.mainlinePath();
+    expect(mainline).toHaveLength(PLIES);
+    for (let ply = 0; ply <= PLIES; ply += 1) {
+      const node = tree.nodeAt(mainline.slice(0, ply))!;
+      const shown = adapter.project(node.truth)[0]!.view;
+      expect(shown.board, `ply ${ply}`).toEqual(payload.history.truth[ply]!.view.board);
+    }
+    expect(tree.nodeAt(mainline)!.truth.board).toEqual(payload.view.board);
+    // Labels are the plain from-to hole names the export writes.
+    expect(model.moves.map((move) => adapter.moveLabel(move, tree.root.truth))).toEqual(
+      model.moves.map(formatChineseCheckersMove),
+    );
+    expect(adapter.moveLabel(model.moves[0]!, tree.root.truth)).toMatch(
+      /^[a-q]\d{1,2}-[a-q]\d{1,2}$/,
+    );
+  });
+
+  it('names a Blue win and reads the recorded clocks', () => {
+    const payload = fixture();
+    payload.game.result = 'blue-wins';
+    payload.history.truth = payload.history.truth.map((snapshot, ply) => ({
+      ...snapshot,
+      clock: {
+        remainingMs: { red: 300_000 - ply * 1_000, blue: 300_000 - ply * 500 },
+        activeColor: null,
+        lastUpdatedAt: snapshot.at,
+      } as never,
+    }));
+    const model = chineseCheckersPostgameModel(payload, ROOM);
+    expect(model.outcome).toEqual({ winner: 'Blue' });
+    expect(model.moveClocks?.[PLIES]).toEqual({
+      first: 300_000 - PLIES * 1_000,
+      second: 300_000 - PLIES * 500,
+    });
+  });
+
+  it('refuses a record that is unfinished, mislabelled, or missing a move', () => {
+    const dropped = fixture();
+    dropped.timeline = dropped.timeline.filter((_entry, index) => index !== 2);
+    expect(() => chineseCheckersPostgameModel(dropped, ROOM)).toThrow('mainline');
+    expect(() => chineseCheckersPostgameModel(fixture(), 'ccp_other')).toThrow();
+    const live = fixture();
+    live.view = { ...live.view, status: { type: 'playing', turn: 'red' } } as never;
+    expect(() => chineseCheckersPostgameModel(live, ROOM)).toThrow();
+  });
+});
+
+describe('Chinese checkers finished-game page', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    window.history.replaceState(null, '', `/chinese-checkers/game/${ROOM}`);
+    document.body.innerHTML = '<div id="app"></div>';
+  });
+  afterEach(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  async function mount(payload: unknown) {
+    vi.resetModules();
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const ours = String(input).startsWith('/api/chinese-checkers/games/');
+      return new Response(JSON.stringify(ours ? payload : {}), {
+        status: ours ? 200 : 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const { currentLocale } = await import('./i18n/locale.js');
+    const { ensureLocaleCatalog } = await import('./i18n/catalog.js');
+    await ensureLocaleCatalog(currentLocale());
+    const { webVariantTenants } = await import('./variant-tenant/registry.js');
+    const tenant = webVariantTenants().find(
+      (entry) => entry.gameRouteBase === '/chinese-checkers/game',
+    )!;
+    const root = document.querySelector<HTMLDivElement>('#app')!;
+    await tenant.mountPostgame!(root, ROOM);
+    await vi.advanceTimersByTimeAsync(0);
+    return { root, fetchSpy };
+  }
+
+  const arrowKey = (name: string) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+    );
+  const shownHoles = (root: HTMLElement) =>
+    [...root.querySelectorAll('.cc-piece[data-piece-hole]')]
+      .map((piece) => piece.getAttribute('data-piece-hole')!)
+      .sort();
+
+  it('shows the final board, steps back and forward through the record, and offers JSON', async () => {
+    const payload = fixture();
+    const { root } = await mount(payload);
+    expect(root.querySelector('.cc-live-board svg.cc-board')).not.toBeNull();
+    expect(shownHoles(root)).toEqual(occupied(payload.view.board));
+    arrowKey('Home');
+    expect(shownHoles(root)).toEqual(occupied(payload.history.truth[0]!.view.board));
+    expect(root.querySelector('.cc-last-path')).toBeNull();
+    for (let ply = 1; ply <= PLIES; ply += 1) {
+      arrowKey('ArrowRight');
+      expect(shownHoles(root), `ply ${ply}`).toEqual(
+        occupied(payload.history.truth[ply]!.view.board),
+      );
+      expect(root.querySelector('.cc-last-path')).not.toBeNull();
+    }
+    arrowKey('ArrowLeft');
+    expect(shownHoles(root)).toEqual(occupied(payload.history.truth[PLIES - 1]!.view.board));
+    expect(root.textContent).toContain('Alice');
+    expect(root.textContent).toContain('Red');
+    const download = root.querySelector<HTMLAnchorElement>('a[download]');
+    expect(download?.getAttribute('href')).toContain(`/api/games/${ROOM}/export.json`);
+    expect(root.querySelectorAll('a[download]')).toHaveLength(1);
+  });
+
+  it('flag off: reads nothing and shows no board', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+    const { root, fetchSpy } = await mount(fixture());
+    expect(
+      fetchSpy.mock.calls.filter(([input]) => String(input).startsWith('/api/chinese-checkers/')),
+    ).toEqual([]);
+    expect(root.querySelector('.cc-board')).toBeNull();
+  });
+});

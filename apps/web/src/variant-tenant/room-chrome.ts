@@ -133,8 +133,8 @@ export type WebVariantTenant<C extends string> = {
   ratedPregameTimeoutForfeits?: true;
   oppositeColor(color: C): C;
   enabled(): boolean;
-  // null: the variant has no review page (Chinese checkers), so the finished
-  // room offers no Review or analysis link.
+  // null: the variant has no review page, so the finished room offers no
+  // Review or analysis link.
   reviewUrl(roomId: string): string | null;
   // The wire's termination reason as an in-sentence phrase key. Total by
   // construction: a tenant's default branch returns 'result.gameRules'.

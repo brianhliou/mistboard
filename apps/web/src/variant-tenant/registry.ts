@@ -479,14 +479,20 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     // Chinese checkers (#1232), unlaunched and bot-only: casual rooms against
     // the server's bot, behind MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
-    // No review route, watch, postgame page or menu row: a finished game stays
-    // in its room, and only the ?play deep link reaches the setup.
+    // A finished game opens its review at /chinese-checkers/game/:id (no engine,
+    // no grades); no watch or menu row, and only the ?play deep link reaches
+    // the setup.
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     roomIdPrefix: 'ccp_',
     enabled: chineseCheckersEnabled,
     liveRoomServerGated: true,
-    finishedGameOpensRoom: true,
+    gameRouteBase: '/chinese-checkers/game',
+    reviewRouteBase: '/chinese-checkers/game',
     pageTitleKey: 'live.chineseCheckersTitle',
+    mountPostgame: (root, roomId) =>
+      import('../chinese-checkers-postgame.js').then(({ mountChineseCheckersPostgame }) =>
+        mountChineseCheckersPostgame(root, roomId),
+      ),
     loadLiveRoomClient: () =>
       import('../live-chinese-checkers.js').then(
         ({ bootstrapChineseCheckersLiveRoom }) => bootstrapChineseCheckersLiveRoom,

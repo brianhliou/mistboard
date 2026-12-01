@@ -1,0 +1,45 @@
+import {
+  applyChineseCheckersRoomMove,
+  type ChineseCheckersMove,
+  type ChineseCheckersPlayerView,
+  type ChineseCheckersRoomState,
+  createChineseCheckersRoomState,
+  formatChineseCheckersMove,
+  getChineseCheckersPlayerView,
+  parseChineseCheckersMove,
+} from '@mistboard/game';
+import type { VariantTreeAdapter } from './game-tree.js';
+
+/** The finished-game review's rules seam (#1232): perfect information, one view,
+ *  every game from the one 15-piece setup. A move's label and key are its two
+ *  hole names ("m4-k8"), the same text the JSON export writes; there is no
+ *  notation standard for the game to follow instead. */
+export function makeChineseCheckersTreeAdapter(): VariantTreeAdapter<
+  ChineseCheckersMove,
+  ChineseCheckersRoomState,
+  ChineseCheckersPlayerView
+> {
+  return {
+    mode: 'perfect-info',
+    initialTruth: () => createChineseCheckersRoomState('review'),
+    isLegal: (truth, move) => applyChineseCheckersRoomMove(truth, move).ok,
+    applyMove: (truth, move) => {
+      const next = applyChineseCheckersRoomMove(truth, move);
+      return next.ok ? next.state : truth;
+    },
+    project: (truth) => [
+      {
+        key: 'truth',
+        label: 'Board',
+        tier: 'primary',
+        // A spectator view: the review board plays no moves, so it needs no
+        // legal-move list, and the board is public either way.
+        view: getChineseCheckersPlayerView(truth, 'red', true),
+      },
+    ],
+    moveLabel: formatChineseCheckersMove,
+    moveKey: formatChineseCheckersMove,
+    toEngineUci: formatChineseCheckersMove,
+    fromUci: parseChineseCheckersMove,
+  };
+}

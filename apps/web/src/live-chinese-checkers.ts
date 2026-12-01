@@ -146,8 +146,8 @@ const tenant: WebVariantTenant<ChineseCheckersSide> = {
   oppositeColor: (color) => (color === 'red' ? 'blue' : 'red'),
   // Admission is the server's (MISTBOARD_CHINESE_CHECKERS_ENABLED).
   enabled: () => true,
-  // No review page yet: the finished room is the record.
-  reviewUrl: () => null,
+  // The finished game's review page (#1232), behind the same flag as the room.
+  reviewUrl: (roomId) => `/chinese-checkers/game/${encodeURIComponent(roomId)}`,
   reasonPhrase: (reason) => {
     switch (reason) {
       case 'home':

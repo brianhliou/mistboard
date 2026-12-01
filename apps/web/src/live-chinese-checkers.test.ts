@@ -129,21 +129,25 @@ afterEach(() => {
 });
 
 describe('Chinese checkers live room', () => {
-  // The game has no review page and no game between people: the finished room
-  // offers the rematch and a new bot game, and nothing that leads back to this
-  // room or to a two-player one.
-  it('ends a bot game with Rematch and New game only', async () => {
+  // No game between people yet: the finished room offers the rematch, a new
+  // bot game and the finished game's review page, and nothing that leads back
+  // to this room or to a two-player one.
+  it('ends a bot game with Rematch, New game and a link to its review page', async () => {
     const { state, log } = resigned(3);
     await mount(state, log);
     const actions = document.querySelector<HTMLElement>('.postgame-actions');
     expect(actions).not.toBeNull();
     const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
-    expect(labels).toEqual(['Rematch', 'New game']);
+    expect(labels).toEqual(['Rematch', 'Review game', 'New game']);
     const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
       a.getAttribute('href'),
     );
     expect(hrefs).toContain('/?play=computer&variant=chinese-checkers');
-    expect(hrefs.filter((href) => href?.includes(ROOM))).toEqual([]);
+    // The move menu's "Review from this move" opens the same page at its ply.
+    expect(hrefs.filter((href) => href?.includes(ROOM)).sort()).toEqual([
+      `/chinese-checkers/game/${ROOM}`,
+      `/chinese-checkers/game/${ROOM}?ply=3`,
+    ]);
     expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
   });
 
