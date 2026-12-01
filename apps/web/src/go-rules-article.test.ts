@@ -136,9 +136,39 @@ describe('Go rules page copy', () => {
   });
 
   it('keeps the copy rules: no em dash, no squares, no CJK', () => {
-    expect(prose).not.toContain('—');
-    expect(prose).not.toMatch(/square/i);
-    expect(prose).not.toMatch(/[぀-ヿ㐀-鿿가-힯]/);
+    // Every English string on the page, headings, captions and the summary included.
+    const tagline = GO_RULES_ARTICLE.kind === 'rules' ? (GO_RULES_ARTICLE.tagline ?? '') : '';
+    const english = [prose, GO_RULES_ARTICLE.summary, tagline].join('\n');
+    expect(english).not.toContain('—');
+    expect(english).not.toMatch(/square/i);
+    const cjk = /[぀-ヿ㐀-鿿가-힯豈-﫿＀-￯]/;
+    // Planted cases the check must catch: simplified, traditional, kana, a full-width comma.
+    for (const planted of ['围棋', '圍棋', 'ご', '，']) expect(planted).toMatch(cjk);
+    expect(english).not.toMatch(cjk);
+  });
+
+  it('has the five rule sections in a newcomer’s order, then the example game and the play closing', () => {
+    expect(GO_RULES_ARTICLE.sections.map((s) => s.heading)).toEqual([
+      'Placing and capturing stones',
+      'Two moves you may not play',
+      'Two passes in a row end play',
+      'Counting the score',
+      'Level 7 against Level 8',
+      'Play a game',
+    ]);
+  });
+
+  it('defines each Go term in plain words where it first appears', () => {
+    for (const definition of [
+      'you may pass: you skip your turn',
+      'liberties are the empty points right next to it',
+      'An eye is an empty point that one group surrounds',
+      'This is the ko rule',
+      'Dead stones are stones that would surely be captured',
+      'Those surrounded points are your territory',
+      'extra points, called komi',
+    ])
+      expect(prose).toContain(definition);
   });
 
   it('says near the top that the games follow Chinese rules, with the kernel’s komi', () => {
@@ -150,9 +180,9 @@ describe('Go rules page copy', () => {
       )
       .join('\n');
     expect(intro).toContain('Chinese rules of Go');
-    expect(prose).toContain(`White also receives komi, ${GO_DEFAULT_KOMI} points`);
+    expect(prose).toContain(`White gets ${GO_DEFAULT_KOMI} extra points, called komi`);
     expect(GO_RULES_ARTICLE.summary).toContain('under Chinese rules');
-    expect(prose).toContain('This is the area scoring of Chinese rules');
+    expect(prose).toContain('it is how the Chinese rules count');
   });
 
   it('ends on the play closing', () => {

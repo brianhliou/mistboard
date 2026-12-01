@@ -1,3 +1,4 @@
+import { GO_DEFAULT_KOMI } from '@mistboard/game';
 import { playClosing } from './articles/diagrams.js';
 import type { Article } from './articles/types.js';
 import {
@@ -23,7 +24,7 @@ export const GO_RULES_ARTICLE: Article = {
   title: 'How to play Go (9x9)',
   tagline: 'Surround more of the board than your opponent.',
   summary:
-    'The rules of Go as this site plays them on a 9x9 board, under Chinese rules: captures, ko, passing, dead stones and area scoring with komi.',
+    'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.',
   showSummaryOnPage: false,
   status: 'published',
   noindex: true,
@@ -32,68 +33,57 @@ export const GO_RULES_ARTICLE: Article = {
   intro: [
     {
       kind: 'paragraph',
-      text: 'Go has two players, Black and White, who take turns placing stones on the intersections of a grid. Here it is played on a 9x9 board, 81 points in all. A stone never moves once it is placed; it leaves the board only when it is captured. The game ends after two passes in a row, and whoever holds more of the board wins.',
+      text: 'Go is a game for two players, Black and White. They take turns placing stones on the points where the lines of the board cross. Here the board is 9 by 9, with 81 points. A stone never moves once it is placed. It leaves the board only if it is captured.',
     },
     {
       kind: 'paragraph',
-      text: 'Games here follow the Chinese rules of Go.',
+      text: 'The aim is to surround more of the board than your opponent. At the end, each side counts its stones plus the empty points they surround, and the higher score wins. Games here follow the Chinese rules of Go.',
     },
   ],
   sections: [
     {
-      heading: 'Black moves first on an empty board',
+      heading: 'Placing and capturing stones',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Every game starts from an empty board. Black places the first stone, then the players alternate, one stone per turn, on any empty point. Instead of placing a stone, you may pass.',
+          text: '**Black plays first, on an empty board.** Then the players take turns, one stone per turn, on any empty point. The letters and numbers along the edges name the points: E4 is column E, row 4. Instead of placing a stone, you may pass: you skip your turn and the board stays as it is.',
         },
-      ],
-    },
-    {
-      heading: 'A group with no liberties is captured',
-      blocks: [
         {
           kind: 'paragraph',
-          text: 'Stones of one color that touch along a line form a group, and the empty points touching a group are its liberties. Diagonal neighbors do not connect and are not liberties. A move that takes the last liberty of an opposing group captures every stone in it. Below, White’s stones on E5 and E6 have one liberty left, E4; Black plays there and takes both.',
+          text: '**A stone’s liberties are the empty points right next to it**, above, below, left and right. Diagonal points do not count. Stones of one color that touch along a line form a group, and the group shares its liberties.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**A group that loses its last liberty is captured**, and all its stones come off the board. Below, the two white stones on E5 and E6 have one liberty left, at E4. Black plays there and takes both.',
         },
         { kind: 'raw-svg', svg: GO_CAPTURE_BEFORE_SVG, caption: 'Black about to play E4.' },
         { kind: 'raw-svg', svg: GO_CAPTURE_AFTER_SVG, caption: 'After Black E4.' },
       ],
     },
     {
-      heading: 'A stone with no liberties is illegal unless it captures',
+      heading: 'Two moves you may not play',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'You may not place a stone that would leave it, or the group it joins, with no liberties. The one exception is a move that captures: the opposing stones are removed first, and the points they leave give your stone its liberties.',
+          text: '**You may not place a stone that would have no liberties**, alone or as part of its group. The one exception is a stone that captures. The captured stones come off first, and the points they leave give your stone its liberties.',
         },
-      ],
-    },
-    {
-      heading: 'Two eyes keep a group alive',
-      blocks: [
         {
           kind: 'paragraph',
-          text: 'An eye is an empty point surrounded by a single group. The opponent can only play into an eye if that stone captures, because a stone there has no liberties of its own. In the diagram, the black corner group’s only liberties are A1 and C1. A white stone on either point would have no liberties and capture nothing, since Black keeps the other eye. However much White surrounds it, this group can never be captured. A group with a single eye is different: once its outside liberties are filled, a stone in the eye captures the whole group.',
+          text: 'This rule is why a group with two eyes can never be captured. An eye is an empty point that one group surrounds. In the diagram, the black group’s only liberties are its two eyes, A1 and C1. A white stone on either point would have no liberties and capture nothing, because Black still has the other eye. A group with only one eye can be captured: once its outside liberties are filled, a stone in the eye takes the whole group.',
         },
         { kind: 'raw-svg', svg: GO_TWO_EYES_SVG, caption: 'A black group with eyes at A1 and C1.' },
-      ],
-    },
-    {
-      heading: 'No move may repeat an earlier board',
-      blocks: [
         {
           kind: 'paragraph',
-          text: 'When one stone captures one stone, the capturing stone can sometimes be taken straight back, and the players could retake forever. That shape is called a ko. In the diagram, White has just played E5 and captured the black stone on F5. Black may not retake at F5 at once, because that would bring back the board from one move earlier. Black must first play elsewhere, usually a threat White has to answer; then the retake is legal.',
+          text: '**You may not play a stone that makes the board look exactly as it did at any earlier point in the game.** This is the ko rule. Most often it comes up right after a single stone is captured: you cannot capture straight back, because that would repeat the position. You have to play somewhere else first. So a game can never go round in a loop. If you tap a point that either rule forbids, the board tells you which rule stops it.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'In the diagram, White has just played E5 and captured the black stone on F5. Black may not take back at F5 yet. Once each side has played somewhere else, Black may.',
         },
         {
           kind: 'raw-svg',
           svg: GO_KO_SVG,
           caption: 'White has just captured at E5; the X marks F5.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'Under Chinese rules this covers the whole game: no stone may recreate any earlier board position, whoever is to move. Many rule sets forbid only the immediate retake; the wider rule also stops the rare longer cycles. If you tap a forbidden point, the board tells you which rule stops it.',
         },
       ],
     },
@@ -102,33 +92,40 @@ export const GO_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'A pass changes nothing on the board. When both players pass one after the other, play stops and the game moves to counting. A stone played between two passes keeps the game going.',
+          text: '**When both players pass, one after the other, play stops.** A stone placed between two passes keeps the game going. Players pass when no useful move is left.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**Next, both players agree which stones are dead.** Dead stones are stones that would surely be captured if play went on, such as a lone stone deep inside the other player’s area. You mark them instead of playing the captures out, and they come off before counting. The site suggests a marking first. Either player can tap a group to mark it dead or alive; the whole group changes at once. Any change cancels both players’ acceptance.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**The game ends when both players press Accept score.** No clock runs while you count.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and it takes two more passes in a row to count again. The computer accepts a marking that is no worse for it than its own estimate. Otherwise it resumes play, so a living group marked dead gets played out.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'You may also resign at any time. If your clock runs out, you lose.',
         },
       ],
     },
     {
-      heading: 'Both players agree which stones are dead',
+      heading: 'Counting the score',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Some stones could never escape capture, such as a lone stone deep in the other player’s area. They are dead, and instead of playing the captures out, the players mark them. During counting, either player taps a group to mark it dead or alive; the whole group changes at once, and any change clears both players’ acceptance. The count is final when both players have pressed Accept count. No clock runs while you count.',
+          text: '**You score one point for each of your stones on the board, and one for each empty point that only your stones surround.** Those surrounded points are your territory. An empty area that touches both colors counts for no one, and captured stones add nothing. This is called area scoring, and it is how the Chinese rules count.',
         },
         {
           kind: 'paragraph',
-          text: 'If you disagree with the marking, press Resume play. The game continues on the same board, the player who did not pass last moves first, and two more passes in a row are needed to count again. The computer accepts a count no worse for it than its own estimate and otherwise resumes play, so a living group marked dead gets played out.',
-        },
-      ],
-    },
-    {
-      heading: 'Area scoring with komi decides the winner',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'Once the dead stones are removed, each player scores their stones on the board plus the empty points surrounded only by their stones. An empty region that touches both colors counts for no one, and captured stones add nothing. White also receives komi, 7.5 points given for moving second; the half point means a game cannot end in a draw. This is the area scoring of Chinese rules; Japanese rules count surrounded points and captures instead, so a margin can differ by a point or so.',
+          text: `**White gets ${GO_DEFAULT_KOMI} extra points, called komi**, to make up for Black moving first. The half point means a game can never end in a tie.`,
         },
         {
           kind: 'paragraph',
-          text: 'Here White’s B3 is dead and comes off; the small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47.5 against Black’s 41, so White wins by 6.5 points.',
+          text: 'Here White’s stone on B3 is dead and comes off. The small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47.5 against Black’s 41, so White wins by 6.5 points.',
         },
         {
           kind: 'raw-svg',
@@ -138,17 +135,12 @@ export const GO_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'You can resign, and running out of time loses',
+      heading: 'Level 7 against Level 8',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'You may resign at any time before the game ends, and your opponent wins. If your clock runs out, you lose. The computer never resigns: it plays until both sides pass.',
+          text: 'The computer’s two strongest levels play each other, and the study grades their moves.',
         },
-      ],
-    },
-    {
-      heading: 'Level 7 against Level 8, analysed by KataGo',
-      blocks: [
         // The study's own intro says how moves are graded (the page holds a
         // 900-word cap). Built by scripts/variant-lab/rules-page-games/go.ts (play, analyse,
         // build, store). The study id is from a local database; production needs
