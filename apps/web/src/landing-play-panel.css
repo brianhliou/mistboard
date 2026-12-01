@@ -10,6 +10,7 @@
 
 .pp-board {
   --pp-gold: #d6a03c;
+  --pp-row-height-count: 50px;
   --pp-gold-text: #b07a17;
   --pp-gold-soft: color-mix(in srgb, var(--pp-gold) 14%, transparent);
   --pp-pad: 14px;
@@ -210,6 +211,12 @@
 
 .pp-playing:empty {
   display: none;
+}
+
+/* A row showing "N playing" has two lines of text: it gets room above and
+   below them instead of filling the row edge to edge. */
+.pp-row-bot:has(.pp-playing:not(:empty)) {
+  min-height: var(--pp-row-height-count);
 }
 
 /* ── Stepper ── */
@@ -816,12 +823,10 @@
   }
 
   /* A name with its "N playing" line needs 40.5px (two line boxes at 1.5),
-     more than the 39px inside a 40px row's bottom border, so those rows stood
-     1.5px taller than the rest. The excess is line spacing, never glyph
-     (#543 keeps the line boxes), so the name overhangs the row edge by it
-     instead of growing the row. */
-  .landing-demo .pp-view-computer .pp-row-bot > .pp-name {
-    margin-block: -1px;
+     more than a 40px row holds, and the two lines ran edge to edge. A row
+     showing a count is taller instead (decided 2026-12-01). */
+  .landing-demo .pp-view-computer .pp-row-bot:has(.pp-playing:not(:empty)) {
+    min-height: var(--pp-row-height-count);
   }
 
   .landing-demo .pp-feature {

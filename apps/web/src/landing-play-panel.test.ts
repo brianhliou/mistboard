@@ -968,30 +968,33 @@ describe('homepage play panel', () => {
     }
   });
 
-  // A row showing "N playing" stood 41.5px beside 40px rows in the
-  // three-column hero: the name's two line boxes outgrew the row.
-  it('keeps a row with a playing count as tall as the rows without one', () => {
+  // A name with its "N playing" line is two line boxes (40.5px): in a 40px
+  // or 46px row they ran edge to edge, so a row showing a count is taller.
+  it('gives a row with a playing count room around its two lines', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
     const rule = (selector: string, source = css) =>
       source.match(
-        new RegExp(`^\\s*${selector.replace(/[.>]/g, '\\$&')} \\{([^}]*)\\}`, 'm'),
+        new RegExp(`^\\s*${selector.replace(/[.>():]/g, '\\$&')} \\{([^}]*)\\}`, 'm'),
       )?.[1] ?? '';
     const px = (block: string, prop: string) =>
       Number(block.match(new RegExp(`(?:^|\\s)${prop}: (-?[\\d.]+)(?:px)?;`))?.[1] ?? 0);
     const desktop = css.match(/@media \(min-width: 1241px\) \{([\s\S]*?)^\}/m)?.[1] ?? '';
-    const rowHeight = px(desktop, '--pp-row-height');
+    const countHeight = px(rule('.pp-board'), '--pp-row-height-count');
     const rowBorder = Number(rule('.pp-row').match(/border-bottom: (\d+)px/)?.[1]);
-    const labelFont = px(rule('.pp-name'), 'font-size');
     const playing = rule('.pp-playing');
     const nameLines =
-      labelFont * px(rule('.pp-name-label'), 'line-height') +
+      px(rule('.pp-name'), 'font-size') * px(rule('.pp-name-label'), 'line-height') +
       px(playing, 'font-size') * px(playing, 'line-height');
-    const margin = px(
-      rule('.landing-demo .pp-view-computer .pp-row-bot > .pp-name', desktop),
-      'margin-block',
+    const counted = '.pp-row-bot:has(.pp-playing:not(:empty))';
+    expect(rule(counted)).toContain('min-height: var(--pp-row-height-count);');
+    // The hero's 40px floor is a three-class rule, so the counted row needs
+    // its own rule there to win.
+    expect(rule(`.landing-demo .pp-view-computer ${counted}`, desktop)).toContain(
+      'min-height: var(--pp-row-height-count);',
     );
-    expect(rowHeight).toBe(40);
-    expect(nameLines + 2 * margin).toBeLessThanOrEqual(rowHeight - rowBorder);
+    expect(desktop).not.toMatch(/margin-block: -/);
+    // At least 4px clear above and below the two lines.
+    expect(countHeight - rowBorder - nameLines).toBeGreaterThanOrEqual(8);
   });
 
   it('covers the bot list on the person tab instead of removing it', () => {
