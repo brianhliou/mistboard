@@ -219,6 +219,13 @@
     .review-shell__right {
     height: auto;
   }
+  /* The rail takes its content height here, so the chat (flex-basis 0) would
+     shrink to its tab and input with no room for messages. */
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-spectator-chat {
+    min-height: 260px;
+  }
 }
 
 /* col3: the side rail returns to its own left column; one viewport-fill row. */
