@@ -18,6 +18,10 @@ export const FINAL_VARIANT_MARKERS = {
   gomoku: {
     path: '/variant-markers/final/gomoku.png',
   },
+  // A corner position: three solid stones and two ring stones on a 5x5 grid.
+  go: {
+    path: '/variant-markers/final/go.png',
+  },
   xiangqi: {
     path: '/variant-markers/final/elephant-chess.png',
   },

@@ -10,6 +10,7 @@
 
 export type VariantMiniId =
   | 'gomoku'
+  | 'go'
   | 'dark-chess'
   | 'xiangqi'
   | 'dark-xiangqi'
@@ -25,7 +26,7 @@ export type VariantMiniId =
   | 'jungle-flip'
   | 'xiangqi-mahjong';
 
-export type VariantMiniFamily = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku';
+export type VariantMiniFamily = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku' | 'go';
 
 export interface VariantMiniDef {
   id: VariantMiniId;
@@ -45,6 +46,16 @@ export const VARIANT_MINIS: readonly VariantMiniDef[] = [
     accent: '#8b5a24',
     blurb: 'Five stones in a row on the intersections of a 15x15 board.',
     family: 'gomoku',
+  },
+  // Admin-only playtest (#1231). An id here is metadata only: no list is built
+  // from VARIANT_MINIS, so this entry puts Go on no surface by itself.
+  {
+    id: 'go',
+    label: 'Go',
+    shortLabel: 'GO',
+    accent: '#8b5a24',
+    blurb: 'Surround territory with stones on the points of a 9x9 board.',
+    family: 'go',
   },
   {
     id: 'dark-chess',

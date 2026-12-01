@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
+import { FLAIR_KEYS } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import {
   FINAL_VARIANT_MARKERS,
@@ -12,7 +13,15 @@ import {
   variantMarkerPath,
 } from './variant-markers.js';
 import { VARIANT_MINIS, type VariantMiniId } from './variant-mini-boards.js';
-import { VARIANT_MINI_BY_GAME_SPEC, VARIANTS, variantMiniIdForGameSpec } from './variants.js';
+import {
+  enabledVariants,
+  leaderboardVariants,
+  profileActivityVariants,
+  profileRatingVariants,
+  VARIANT_MINI_BY_GAME_SPEC,
+  VARIANTS,
+  variantMiniIdForGameSpec,
+} from './variants.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
 
 // Variant markers fail closed: no fallback picture exists, so a variant with no
@@ -29,11 +38,32 @@ const SMALL_MARKER_PX = 128;
 // Game specs that are deliberately not variants anywhere a marker is shown.
 // Adding to this list is a product decision, not a way to get a test green.
 // HK mahjong is an allowlisted playtest with no public surface to mark.
-// Go 9x9 (#1231) is an admin-only playtest; it leaves this list when its
-// marker art is made, before any public launch.
-const SPECS_WITHOUT_MARKER = ['chess', 'go', 'mahjong'];
+const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
+  // Go 9x9 (#1231) is admin-only. Its marker art exists so the surfaces an
+  // admin sees draw it, but having a marker must not add Go to any list a
+  // visitor reads: each list below is built apart from the marker table.
+  it('gives Go its marker without a rating, lobby, TV, profile or flair row', () => {
+    const id = 'go';
+    expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
+    expect(isVariantMarkerId(id)).toBe(true);
+    expect(renderVariantMarker(id)).toContain("url('/variant-markers/final/128/go.png')");
+    expect(renderVariantMarker(id, { size: 100 })).toContain(
+      "url('/variant-markers/final/go.png')",
+    );
+    expect(isPublicGameSpec(id)).toBe(false);
+    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(VARIANTS.map((variant) => variant.miniId)).not.toContain(id);
+    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(enabledVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(profileActivityVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(Object.keys(WATCH_CHANNEL_MINI_IDS)).not.toContain(id);
+    expect(Object.values(WATCH_CHANNEL_MINI_IDS)).not.toContain(id);
+    expect(FLAIR_KEYS).not.toContain(`variant-${id}`);
+  });
+
   it('gives FFQ its own marker without a public variant row', () => {
     const id = 'ffq-banqi';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
