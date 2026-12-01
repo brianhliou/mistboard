@@ -1,5 +1,5 @@
-// Chinese checkers (#1232) is an unlaunched bot-only playtest: reachable by deep
-// link behind its flag, listed nowhere. A live or finished game must stay off
+// Chinese checkers (#1232) is an unlaunched playtest, against the bot or between
+// two people by invite link: reachable by deep link behind its flag, listed nowhere. A live or finished game must stay off
 // every public list the hidden-playtest filters feed: TV and the live election,
 // /games current games, live stats and presence links, replayable recent and
 // profile rows, and the SQL clause behind recent games, profiles, search and the
@@ -43,33 +43,32 @@ process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
 
 const ROOM_ID = 'ccp_listing-1';
 
-/** A live 5+5 room, a signed-in player against the bot, a move each side. */
-function liveRoom(lastAt: number) {
+/**
+ * A live 5+5 room with a move each side: by default a signed-in player against
+ * the bot; with `people`, an invite room between two signed-in players.
+ */
+function liveRoom(lastAt: number, roomId = ROOM_ID, people = false) {
+  const blue = people ? 'c-blue' : 'chinese-checkers-level-3';
   const events: ChineseCheckersEvent[] = [
     {
       type: 'room-created',
       at: lastAt - 60_000,
-      roomId: ROOM_ID,
+      roomId,
       gameSpecId: CHINESE_CHECKERS_SPEC_ID,
       creatorPreference: 'red',
       rated: false,
-      pveBotId: 'chinese-checkers-level-3',
+      ...(people ? {} : { pveBotId: 'chinese-checkers-level-3' }),
       timeControl: { initialMs: 300_000, incrementMs: 5_000 },
     },
-    { type: 'seat-assigned', at: lastAt - 59_000, roomId: ROOM_ID, clientId: 'c-red', seat: 'red' },
-    {
-      type: 'seat-assigned',
-      at: lastAt - 58_000,
-      roomId: ROOM_ID,
-      clientId: 'chinese-checkers-level-3',
-      seat: 'blue',
-    },
+    { type: 'seat-assigned', at: lastAt - 59_000, roomId, clientId: 'c-red', seat: 'red' },
+    { type: 'seat-assigned', at: lastAt - 58_000, roomId, clientId: blue, seat: 'blue' },
   ];
   const created = createTenantRuntimeRoomFromEvents(chineseCheckersTenant, events);
   assert.ok(created.ok);
   const room = created.room;
   room.seatTokens = {
     red: { userDisplayName: 'Ada', userHandle: 'ada', userId: 'user-ada' },
+    ...(people ? { blue: { userDisplayName: 'Bea', userHandle: 'bea', userId: 'user-bea' } } : {}),
   } as unknown as typeof room.seatTokens;
   let at = lastAt - 3_000;
   for (const color of ['red', 'blue'] as const) {
@@ -78,7 +77,7 @@ function liveRoom(lastAt: number) {
     appendTenantRuntimeEvent(chineseCheckersTenant, room, {
       type: 'move-played',
       at,
-      roomId: ROOM_ID,
+      roomId,
       color,
       move,
     });
@@ -167,4 +166,61 @@ test('chinese checkers listing: an export of its own puts no game in the monthly
     'not named on /data either',
   );
   assert.equal(isDataVariantKey('xiangqi'), true, 'planted: a public variant is offered');
+});
+
+// Invite rooms (#1232): a live and a finished game between two people stay off
+// the same lists. Planted: the same two rooms, with the spec briefly treated as
+// public, are listed, so the hidden-spec filter is what keeps them off. Removing
+// Chinese checkers from the public-surface gate or the unlisted-game predicate
+// fails the first half.
+test('chinese checkers listing: a live and a finished game between people are listed nowhere', async () => {
+  chineseCheckersRooms.clear();
+  const live = liveRoom(now - 1_000, 'ccp_people-live', true);
+  const finished = liveRoom(now - 1_000, 'ccp_people-done', true);
+  appendTenantRuntimeEvent(chineseCheckersTenant, finished, {
+    type: 'seat-resigned',
+    at: now - 500,
+    roomId: finished.id,
+    color: 'blue',
+  });
+  assert.equal(finished.projection.state.status.type, 'finished');
+  chineseCheckersRooms.set(live.id, live);
+  chineseCheckersRooms.set(finished.id, finished);
+  const rows = [
+    { roomId: live.id, variant: CHINESE_CHECKERS_SPEC_ID },
+    { roomId: finished.id, variant: CHINESE_CHECKERS_SPEC_ID },
+  ];
+  const deps = {
+    registrationForRoomId: () => null,
+    loadRoomsEvents: async () => new Map(),
+    gamePageUrl: () => '/game/x',
+  };
+  const listed = async () => ({
+    tv: collectLiveTvCandidates(ctx, now).map((candidate) => candidate.roomId),
+    current: collectCurrentGames(ctx, now).map((game) => game.roomId),
+    playing: collectLiveRoomStats(ctx, now).playing,
+    replayable: (await filterReplayableGames(rows, deps)).map((row) => row.roomId),
+    profile: (await markUnavailableGames(rows, deps)).map((row) => row.roomId),
+  });
+
+  assert.deepEqual(await listed(), {
+    tv: [],
+    current: [],
+    playing: 0,
+    replayable: [],
+    profile: [],
+  });
+
+  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
+  const surface = spec.publicSurface;
+  spec.publicSurface = 'casual';
+  try {
+    const planted = await listed();
+    assert.deepEqual(planted.current, [live.id], 'planted: a public spec lists the live game');
+    assert.ok(planted.playing > 0, 'planted: a public spec counts the live game');
+    assert.deepEqual(planted.replayable, [live.id, finished.id]);
+    assert.deepEqual(planted.profile, [live.id, finished.id]);
+  } finally {
+    spec.publicSurface = surface;
+  }
 });

@@ -188,7 +188,7 @@ export function listedOnSurface(gameSpecId: string): boolean {
 
 // Live and correspondence listings share the public launch gate. TV enforces
 // its own all-variant correspondence exclusion independently. Chinese checkers
-// (#1232) is a hidden bot-only playtest under the same rule: its games are
+// (#1232) is a hidden playtest under the same rule: its games are
 // listed nowhere until its spec goes public.
 export function isUnlistedFFQBanqiGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {

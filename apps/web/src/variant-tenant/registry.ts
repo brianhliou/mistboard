@@ -476,8 +476,9 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Chinese checkers (#1232), unlaunched and bot-only: casual rooms against
-    // the server's bot, behind MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
+    // Chinese checkers (#1232), unlaunched: casual rooms against the server's
+    // bot, or between two people by invite link (?play=friend), behind
+    // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
     // A finished game opens its review at /chinese-checkers/game/:id (no engine,
     // no grades); no watch or menu row, and only the ?play deep link reaches
@@ -512,7 +513,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsTimeControl: true,
       },
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
-      modes: ['pve'],
+      // No lobby seek: people meet by invite link only.
+      modes: ['pve', 'pvp'],
       hideColorPicker: true,
       engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
         id: `chinese-checkers-level-${level}`,

@@ -203,10 +203,11 @@ test('game spec gate answers the deleted Draft960 ids as unknown', () => {
   }
 });
 
-// Unlaunched (#1232): the flag is the only door, and behind it the only room
-// is a casual game against the bot. A PvP, rated or correspondence request is
-// refused rather than opened, and a legacy selector never reaches the chess stack.
-test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual bot game', async () => {
+// Unlaunched (#1232): the flag is the only door, and behind it the only rooms
+// are casual: against the bot, or an invite room between two people. A rated
+// or correspondence request is refused rather than opened, and a legacy
+// selector never reaches the chess stack.
+test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual game', async () => {
   const name = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
   const before = process.env[name];
   const post = async (body: Record<string, unknown>) => {
@@ -269,8 +270,31 @@ test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual bot g
       } else {
         assert.deepEqual(bot, { status: 404, data: { error: 'chinese_checkers_disabled' } });
       }
+      // An invite room between two people: casual, its URL the link to send.
+      const invite = await post({
+        gameSpecId: 'chinese-checkers',
+        mode: 'pvp',
+        preferredColor: 'random',
+        timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+      });
+      if (enabled) {
+        assert.equal(invite.status, 201, JSON.stringify(invite.data));
+        assert.match(String(invite.data.roomId), /^ccp_/);
+        assert.equal(invite.data.url, `/room/${invite.data.roomId}`);
+        assert.equal(invite.data.mode, 'pvp');
+        assert.equal(invite.data.rated, false);
+        const room = chineseCheckersRooms.get(String(invite.data.roomId));
+        assert.ok(room, 'the invite room is live');
+        assert.equal(
+          room.events.some((event) => event.type === 'seat-assigned'),
+          false,
+          'no bot takes the second seat of an invite room',
+        );
+      } else {
+        assert.deepEqual(invite, { status: 404, data: { error: 'chinese_checkers_disabled' } });
+      }
       for (const refused of [
-        { gameSpecId: 'chinese-checkers', mode: 'pvp' },
+        { gameSpecId: 'chinese-checkers', mode: 'pvp', rated: true },
         { gameSpecId: 'chinese-checkers', mode: 'pve', rated: true },
         { gameSpecId: 'chinese-checkers', mode: 'pvp', daysPerMove: 3 },
       ]) {

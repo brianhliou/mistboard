@@ -238,12 +238,15 @@ const client = createTenantLiveClient<
     core.refs.capturesBottom.removeAttribute('aria-label');
     if (core.refs.board.isConnected) positionBubble(core.refs.board);
   },
+  // New game: a bot game opens another bot room at the same level; a game
+  // between people opens a fresh invite room (their mutual rematch is the
+  // server's, through the room's rematch offer).
   playAgainRequestBody: (state) => ({
-    mode: 'pve',
+    mode: roomMode,
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     preferredColor: isChineseCheckersSide(state.seat) ? state.seat : 'random',
     rated: false,
-    ...(pveEngineId ? { engineId: pveEngineId } : {}),
+    ...(roomMode === 'pve' && pveEngineId ? { engineId: pveEngineId } : {}),
     ...(state.timeControl ? { timeControl: state.timeControl } : {}),
   }),
   renderBoard: (refs: LiveRefs, view) => {

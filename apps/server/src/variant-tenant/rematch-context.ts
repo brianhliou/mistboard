@@ -54,15 +54,23 @@ export function registeredTenantRematchContext<
   send: (client: Client, payload: unknown) => void,
 ): TenantRematchContext<Kind, C, M, State, Spec, Client> | null {
   const registration = variantTenantForRoomId(roomId);
-  const lobby = registration?.lobby;
-  if (!registration || !lobby) return null;
+  if (!registration) return null;
+  const lobby = registration.lobby;
+  // The lobby factory, else the invite-only tenant's own (always casual).
+  const roomFactory = lobby
+    ? (timeControl: RoomTimeControl | undefined, rated: boolean) =>
+        lobby.createRoom(timeControl, rematchStaysRated(rated, lobby.supportsRated, timeControl))
+    : registration.rematchRoom
+      ? (timeControl: RoomTimeControl | undefined) =>
+          registration.rematchRoom!.createRoom(timeControl)
+      : null;
+  if (!roomFactory) return null;
   type Room = TenantRuntimeRoom<Kind, C, M, State, Spec>;
   return {
     send,
     createRoom: async (timeControl, rated) => {
-      const stillRated = rematchStaysRated(rated, lobby.supportsRated, timeControl);
       try {
-        const created = await lobby.createRoom(timeControl, stillRated);
+        const created = await roomFactory(timeControl, rated);
         const room = registration.rooms.get(created.id);
         if (!room) return { ok: false, error: 'room_not_live' };
         return { ok: true, room: room as unknown as Room };

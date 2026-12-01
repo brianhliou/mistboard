@@ -98,7 +98,8 @@ function resigned(plies: number) {
   };
 }
 
-async function mount(state: ChineseCheckersRoomState, log: readonly Logged[]) {
+/** Mounts the room as red; `people` makes it an invite room against a person. */
+async function mount(state: ChineseCheckersRoomState, log: readonly Logged[], people = false) {
   document.body.innerHTML = '<div id="app"></div>';
   window.history.replaceState(null, '', `/room/${ROOM}`);
   socket.sent = [];
@@ -124,9 +125,10 @@ async function mount(state: ChineseCheckersRoomState, log: readonly Logged[]) {
       })),
     ],
     timeControl: { initialMs: 300_000, incrementMs: 5_000 },
-    roomMode: 'pve',
-    pveEngineId: 'chinese-checkers-level-1',
-  } as TenantSocketFrame);
+    ...(people
+      ? { roomMode: 'pvp', rematch: { offers: {}, finalizedRoomId: null } }
+      : { roomMode: 'pve', pveEngineId: 'chinese-checkers-level-1' }),
+  } as unknown as TenantSocketFrame);
   options.render();
   return options;
 }
@@ -152,16 +154,18 @@ afterEach(() => {
 });
 
 describe('Chinese checkers live room', () => {
-  // No game between people yet: the finished room offers the rematch, a new
-  // bot game and the finished game's review page, and nothing that leads back
-  // to this room or to a two-player one.
+  // A finished bot room offers the rematch, a new bot game, the finished
+  // game's review page and the shared invite row, and nothing that leads back
+  // to this room.
   it('ends a bot game with Rematch, New game and a link to its review page', async () => {
     const { state, log } = resigned(3);
     await mount(state, log);
     const actions = document.querySelector<HTMLElement>('.postgame-actions');
     expect(actions).not.toBeNull();
     const labels = [...(actions?.children ?? [])].map((child) => child.textContent?.trim());
-    expect(labels).toEqual(['Rematch', 'Review game', 'New game']);
+    // Challenge a friend is the shared post-game invite row, open now that
+    // the game has invite rooms (#1232).
+    expect(labels).toEqual(['Rematch', 'Review game', 'New game', 'Challenge a friend']);
     const hrefs = [...document.querySelectorAll<HTMLAnchorElement>('a[href]')].map((a) =>
       a.getAttribute('href'),
     );
@@ -171,7 +175,28 @@ describe('Chinese checkers live room', () => {
       `/chinese-checkers/game/${ROOM}`,
       `/chinese-checkers/game/${ROOM}?ply=3`,
     ]);
-    expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([]);
+    expect(hrefs.filter((href) => href?.includes('play=friend'))).toEqual([
+      '/?play=friend&variant=chinese-checkers&side=random',
+    ]);
+  });
+
+  // An invite room between people (#1232) ends with the mutual rematch offer,
+  // the same block Gomoku's friend rooms have: Rematch sends an offer over the
+  // room's socket, and no bot room is created.
+  it('ends a game between people with a Rematch offer sent over the socket', async () => {
+    const { state, log } = resigned(3);
+    await mount(state, log, true);
+    const actions = document.querySelector<HTMLElement>('.postgame-actions');
+    expect(actions).not.toBeNull();
+    const rematch = [...(actions?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+      (button) => button.textContent?.trim() === 'Rematch',
+    );
+    expect(rematch).toBeDefined();
+    const fetchSpy = vi.mocked(fetch);
+    fetchSpy.mockClear();
+    rematch!.click();
+    expect(socket.sent).toContainEqual({ type: 'rematch:offer' });
+    expect(fetchSpy.mock.calls.some(([input]) => String(input) === '/api/rooms')).toBe(false);
   });
 
   // A bot game aborted before the first move still offers a way to play: the

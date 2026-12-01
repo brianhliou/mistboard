@@ -376,6 +376,12 @@ export type VariantTenantRegistration = {
       rated: boolean,
     ): Promise<{ id: string; region: string }>;
   } | null;
+  // Rematch room factory for a tenant with no lobby, whose games between people
+  // start from an invite link only (Chinese checkers, #1232). Unused when
+  // `lobby` is set; a rematch made here is always casual.
+  rematchRoom?: {
+    createRoom(timeControl: RoomTimeControl | undefined): Promise<{ id: string }>;
+  };
   // Correspondence capability; null = the tenant hosts no days-per-move
   // rooms. Implementations hydrate the room, re-derive its deadline from the
   // event log (never trusting the room_deadlines row), and when actually due

@@ -1,8 +1,10 @@
 // Flag-gated, unlaunched Chinese checkers rooms (#1232): casual games against
-// the bot only. A finished game has a review page (/chinese-checkers/game/:id)
-// and a JSON export, both refused while the flag is off. No lobby,
-// correspondence, TV channel or share card is registered, so none of those
-// surfaces can reach it, and the hidden spec keeps every game off the lists.
+// the bot, and casual games between two people started from an invite link
+// (the room URL; the second visitor takes the open seat). A finished game has a
+// review page (/chinese-checkers/game/:id) and a JSON export, both refused
+// while the flag is off. No lobby, correspondence, TV channel or share card is
+// registered, so none of those surfaces can reach it, and the hidden spec keeps
+// every game off the lists.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -67,11 +69,11 @@ export async function createChineseCheckersRoom(
 ) {
   if (!chineseCheckersEnabled())
     return { ok: false as const, error: 'chinese_checkers_disabled' as const };
-  // Bot games only: a room without a bot seat has no way to be filled.
+  // No engine: an invite room, whose second seat the friend takes by link.
   if (
-    !engine ||
-    !isChineseCheckersEngineClientId(engine.engineId) ||
-    !chineseCheckersTenant.rules.isColor(engine.seat)
+    engine &&
+    (!isChineseCheckersEngineClientId(engine.engineId) ||
+      !chineseCheckersTenant.rules.isColor(engine.seat))
   )
     throw new Error('chinese-checkers: invalid engine seat');
   const created = await createTenantLiveRoom(
@@ -88,7 +90,8 @@ export async function createChineseCheckersRoom(
     {
       timeControl,
       creatorPreference,
-      engine: { engineId: engine.engineId, seat: engine.seat },
+      engine: engine ? { engineId: engine.engineId, seat: engine.seat } : undefined,
+      // Never rated, against the bot or between people.
       rated: false,
     },
   );
@@ -119,9 +122,13 @@ const route = createTenantRoomsRoute<
 
 export async function handleChineseCheckersCreate(...args: Parameters<typeof route.handleCreate>) {
   const [, response, body] = args;
-  // Casual games against the bot are the whole surface: no PvP room, no rated
-  // game, no correspondence and no rules options.
-  if (body.mode !== 'pve' || body.rated === true || body.daysPerMove !== undefined) {
+  // Casual real-time games are the whole surface, against the bot or by invite:
+  // no rated game, no correspondence and no rules options.
+  if (
+    (body.mode !== 'pve' && body.mode !== 'pvp') ||
+    body.rated === true ||
+    body.daysPerMove !== undefined
+  ) {
     writeJson(response, chineseCheckersEnabled() ? 501 : 404, {
       error: chineseCheckersEnabled()
         ? 'chinese_checkers_unsupported_surface'
@@ -182,8 +189,17 @@ registerVariantTenant({
       at,
     ),
   clearRooms: () => chineseCheckersRooms.clear(),
-  // Casual bot games only: no Find opponent, no days-per-move rooms, no seeks.
+  // No Find opponent, no days-per-move rooms, no seeks: people meet by link.
   lobby: null,
+  // A rematch between two people opens a fresh invite room (casual, random
+  // seats; the rematch swaps them anyway).
+  rematchRoom: {
+    createRoom: async (timeControl) => {
+      const created = await createChineseCheckersRoom(timeControl, 'random');
+      if (!created.ok) throw new Error(`chinese_checkers_room_create_failed:${created.error}`);
+      return { id: created.room.id };
+    },
+  },
   sweepDueDeadline: null,
   createCorrespondenceGameForSeek: null,
   http: {

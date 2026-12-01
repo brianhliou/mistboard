@@ -80,8 +80,9 @@ export const chineseCheckersTenant: VariantTenant<
   // the runtime itself ships in every build, like Gomoku.
   enabled: () => true,
   oppositeColor: (color) => (color === 'red' ? 'blue' : 'red'),
-  // Bot only, no lobby: the client's Rematch opens a fresh room against the bot.
-  rematch: { optOut: 'bot only (#1232): Rematch creates a fresh room' },
+  // Rematch is on: a bot game never offers (the client's Rematch opens a fresh
+  // bot room), and two people rematch into a fresh invite room through the
+  // registration's rematchRoom factory, as there is no lobby.
   rules: {
     createInitialState: (id) => createChineseCheckersRoomState(id),
     applyMove: (state, move) => {

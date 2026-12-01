@@ -4,11 +4,13 @@ import {
   enabledLandingVariantGameSpecs,
   landingPlayDeepLinkAccepts,
   maybeOpenPlayDeepLink,
+  setRoomNavigator,
 } from './landing-play.js';
 
-// Chinese checkers (#1232) is unlaunched: no picker lists it, and its one door
-// is the ?play=computer deep link, open only while the flag is on. It has no
-// game between people, so Online and Friend never offer it.
+// Chinese checkers (#1232) is unlaunched: no picker lists it, and its doors are
+// the ?play=computer and ?play=friend deep links, open only while the flag is
+// on. A game between people starts from an invite room (casual, real time);
+// there is no lobby seek, so Online never offers it.
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -31,7 +33,14 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  setRoomNavigator(null);
 });
+
+async function flushPromises(): Promise<void> {
+  await Promise.resolve();
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
 
 const dialogs = () => document.querySelectorAll('.landing-setup-dialog');
 const offersChineseCheckers = (): boolean =>
@@ -41,13 +50,13 @@ function openLink(play: 'computer' | 'lobby' | 'friend'): void {
   maybeOpenPlayDeepLink([]);
 }
 
-describe('Chinese checkers setup, flag on: Computer only', () => {
+describe('Chinese checkers setup, flag on: Computer and Friend', () => {
   beforeEach(() => vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true'));
 
-  it('accepts a Computer link and refuses Online and Friend ones', () => {
+  it('accepts Computer and Friend links and refuses an Online one', () => {
     expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'pve')).toBe(true);
     expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'lobby')).toBe(false);
-    expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'pvp')).toBe(false);
+    expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'pvp')).toBe(true);
   });
 
   it('is listed in no picker, Computer included, while unlaunched', () => {
@@ -64,7 +73,8 @@ describe('Chinese checkers setup, flag on: Computer only', () => {
     expect(offersChineseCheckers()).toBe(true);
   });
 
-  it.each(['lobby', 'pvp'] as const)('switching from Computer to %s drops it', (mode) => {
+  it('switching from Computer to Online drops it', () => {
+    const mode = 'lobby';
     openLink('computer');
     expect(offersChineseCheckers()).toBe(true);
     document
@@ -74,10 +84,47 @@ describe('Chinese checkers setup, flag on: Computer only', () => {
     expect(offersChineseCheckers()).toBe(false);
   });
 
-  it.each(['lobby', 'friend'] as const)('a %s link does not open on it', (play) => {
-    openLink(play);
+  it('a lobby link does not open on it', () => {
+    openLink('lobby');
     expect(dialogs()).toHaveLength(1);
     expect(offersChineseCheckers()).toBe(false);
+  });
+
+  it('the post-game Challenge a friend link opens Friend setup on it', () => {
+    window.history.replaceState(null, '', '/?play=friend&variant=chinese-checkers&side=random');
+    maybeOpenPlayDeepLink([]);
+    expect(dialogs()).toHaveLength(1);
+    expect(offersChineseCheckers()).toBe(true);
+  });
+
+  it('a Friend link opens a casual real-time invite room and goes to its URL', async () => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) =>
+      String(input) === '/api/rooms'
+        ? new Response(JSON.stringify({ url: '/room/ccp_invite' }), { status: 201 })
+        : new Response('{}', { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    const navigated: string[] = [];
+    setRoomNavigator((url) => navigated.push(url));
+    openLink('friend');
+    expect(dialogs()).toHaveLength(1);
+    expect(offersChineseCheckers()).toBe(true);
+    // No correspondence pace: the server refuses one for this game.
+    expect(
+      document.querySelector<HTMLElement>('.landing-setup-dialog .landing-time-mode')?.hidden,
+    ).toBe(true);
+    [...document.querySelectorAll<HTMLButtonElement>('.landing-setup-dialog button')]
+      .find((button) => button.textContent === 'Create room')!
+      .click();
+    await flushPromises();
+    const call = fetchSpy.mock.calls.find(([input]) => String(input) === '/api/rooms');
+    expect(call).toBeDefined();
+    const body = JSON.parse(String(call?.[1]?.body));
+    expect(body).toMatchObject({ mode: 'pvp', gameSpecId: CHINESE_CHECKERS_SPEC_ID, rated: false });
+    expect(body.timeControl).toBeDefined();
+    expect(body).not.toHaveProperty('daysPerMove');
+    expect(body).not.toHaveProperty('engineId');
+    expect(navigated).toEqual(['/room/ccp_invite']);
   });
 });
 
