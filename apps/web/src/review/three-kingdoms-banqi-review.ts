@@ -31,7 +31,9 @@ import {
 import { tkPoints } from '../three-kingdoms-banqi-score.js';
 import { fillCapturedPoolWith } from './captured-pool.js';
 import { withFaceDownReview } from './face-down-faces.js';
+import { type FlipLuckDetail, flipLuckPieceSvg, publicFlipLuckDetail } from './flip-luck.js';
 import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
+import { attachLuckMarkCard } from './luck-mark-card.js';
 import {
   makeThreeKingdomsBanqiReplayTreeAdapter,
   makeThreeKingdomsBanqiTreeAdapter,
@@ -135,13 +137,52 @@ const presentation: TreePresentation<
   }),
 };
 
+/** The luck die on a scored flip's tile, with banqi's hover card. The detail
+ *  is read from the masked views the board shows before and after the flip,
+ *  so it names only the piece the flip turned up. */
+function boardLuck<Move extends { from: string; to: string }, Truth>(
+  adapter: Pick<
+    VariantTreeAdapter<Move, Truth, ThreeKingdomsBanqiPlayerView>,
+    'applyMove' | 'project'
+  >,
+) {
+  let current: FlipLuckDetail | null = null;
+  const pieceSvg = (role: Parameters<typeof flipLuckPieceSvg>[1], color: BanqiColor) =>
+    flipLuckPieceSvg('banqi', role, color);
+  return {
+    createBoard: (opts: Parameters<typeof presentation.createBoard>[0]) => {
+      const board = presentation.createBoard(opts);
+      const detach = attachLuckMarkCard(opts.board, () => current, pieceSvg);
+      opts.signal?.addEventListener('abort', detach, { once: true });
+      return board;
+    },
+    moveLuckMarker: (move: Move, info: { luck: number; before: Truth }): TkBoardMarker | null => {
+      const before = adapter.project(info.before)[0]?.view;
+      const after = before ? adapter.project(adapter.applyMove(info.before, move))[0]?.view : null;
+      const drawn = after?.board[move.to as TkBoardMarker['square']];
+      current =
+        before && drawn && !drawn.faceDown
+          ? publicFlipLuckDetail('banqi', move, info.luck, before, drawn)
+          : null;
+      return current
+        ? { square: move.to as TkBoardMarker['square'], kind: 'luck', luck: { luck: info.luck } }
+        : null;
+    },
+  };
+}
+
 export function mountThreeKingdomsBanqiReview(
   root: HTMLElement,
   config: ThreeKingdomsBanqiReviewConfig,
 ): TreeReviewHandle {
   if (!config.root) throw new Error('three kingdoms banqi review needs a dealt root position');
   const faceDown = withFaceDownReview(presentation.adapter, config);
-  return mountTreeReview(root, { ...presentation, adapter: faceDown.adapter }, faceDown.config);
+  return mountTreeReview(
+    root,
+    // The die reads the plain masked views, never the face-down ghost faces.
+    { ...presentation, ...boardLuck(presentation.adapter), adapter: faceDown.adapter },
+    faceDown.config,
+  );
 }
 
 /** Study replay over public occupancy and recorded outcomes. No dealt root,
@@ -165,11 +206,13 @@ export function mountThreeKingdomsBanqiPublicReplayReview(
     material: _material,
     ...boardPresentation
   } = presentation;
+  const replayAdapter = makeThreeKingdomsBanqiReplayTreeAdapter();
   return mountTreeReview(
     root,
     {
       ...boardPresentation,
-      adapter: makeThreeKingdomsBanqiReplayTreeAdapter(),
+      ...boardLuck(replayAdapter),
+      adapter: replayAdapter,
       engine: null,
     },
     config,
@@ -227,6 +270,7 @@ export function mountThreeKingdomsBanqiRecordedReview(
     root,
     {
       ...boardPresentation,
+      ...boardLuck(recorded),
       adapter: recorded,
       engine: null,
       seatFor: () => null,
