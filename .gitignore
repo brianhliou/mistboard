@@ -53,14 +53,17 @@ research/python-fow-lab/tournaments/
 # Private founder/operator notes. Public docs should be contributor-safe.
 docs-private/
 .claude/
+.agents/
 
 # Agent-instruction layer is local-only as of 2026-06-01. Keeping CLAUDE.md
-# (Claude Code) and AGENTS.md (Codex) unpublished frees them from the
-# public-safe constraint so they can hold real operating detail. Both still
-# load from disk every session; only publication stops. Anchored to repo root
-# so the docs-private/ draft and any nested copies are unaffected.
+# (Claude Code), AGENTS.md (Codex), and GEMINI.md (Gemini / Antigravity)
+# unpublished frees them from the public-safe constraint so they can hold real
+# operating detail. All still load from disk every session; only publication
+# stops. Anchored to repo root so the docs-private/ draft and any nested copies
+# are unaffected.
 /CLAUDE.md
 /AGENTS.md
+/GEMINI.md
 
 # Repo uses npm, not pnpm. Stray pnpm-lock files are accidental artifacts.
 pnpm-lock.yaml
@@ -111,6 +114,10 @@ scripts/.benedict-diagrams.mjs
 # The pinned CC0 Pikafish net is fetched and verified before dev/build.
 # Also ignore any stale network left in a prepared worktree.
 apps/web/public/engine/pikafish/*.nnue
+
+# The AB-JChess jieqi net is fetched from the authors' release and verified
+# before dev/build (fetch-abjchess-browser-net.mjs); it is never committed.
+apps/web/public/engine/ab-jchess/*.nnue
 
 # Rapfi preloaded CC0 networks, verified by fetch-rapfi-net.mjs before dev.
 apps/web/public/engine/rapfi/rapfi-single-simd128.data

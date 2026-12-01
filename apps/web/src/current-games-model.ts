@@ -9,6 +9,8 @@ import {
   XIANGQI_MAHJONG_SPEC_ID,
 } from '@mistboard/game';
 import { clockEmergencyMs } from './clock-emphasis.js';
+import type { FlairKey } from './flair.js';
+import type { PlayerTitle } from './player-titles.js';
 
 export type CurrentGamePlayer = {
   color: string;
@@ -18,6 +20,9 @@ export type CurrentGamePlayer = {
   // versions, neither of which has a public page.
   handle: string | null;
   botId?: string | null;
+  // The account's title and flair, present only beside `handle` (#1083).
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
   isEngine: boolean;
 };
 
@@ -74,17 +79,23 @@ export type CurrentGamesResponse = {
 // Misty takes the game's name on game pages ("Misty Three Kingdoms Banqi
 // Level 2"), which cut her level on these cards; here she is "Misty Level 2"
 // (decided 2026-11-14), since the board already shows which game it is.
+// Matches either the English " Level N" or a localized bots.levelName suffix
+// (" 第 N 级", " 第 N 級") so card shortening works whether the caller ran
+// localizedBotName before or after cardSeatName.
+const CARD_LEVEL_SUFFIX = /^ (?:[Ll]evel \d+|第 \d+ [级級])$/;
+const FSF_LEVEL_PREFIX = /^Fairy-Stockfish(?= (?:[Ll]evel \d+|第 \d+ [级級])$)/;
+
 export function cardSeatName(name: string, variantLabel?: string): string {
-  return cardMistyName(name, variantLabel).replace(/^Fairy-Stockfish(?= Level \d+$)/, 'FSF');
+  return cardMistyName(name, variantLabel).replace(FSF_LEVEL_PREFIX, 'FSF');
 }
 
-/** Misty without the game's name ("Misty Level 2"), for a card that already
- *  names the game. Any other name comes back unchanged. */
+/** Misty without the game's name ("Misty Level 2" / "Misty 第 2 级"), for a
+ *  card that already names the game. Any other name comes back unchanged. */
 export function cardMistyName(name: string, variantLabel?: string): string {
   const misty = variantLabel ? `Misty ${variantLabel}` : null;
   if (misty && name.startsWith(misty)) {
     const rest = name.slice(misty.length);
-    if (rest === '' || /^ Level \d+$/.test(rest)) return `Misty${rest}`;
+    if (rest === '' || CARD_LEVEL_SUFFIX.test(rest)) return `Misty${rest}`;
   }
   return name;
 }
@@ -196,14 +207,19 @@ export function finishedHandsUrl(roomId: string): string {
 
 // A finished card's board box takes its board's own width-to-height ratio, so
 // the board fills the card edge to edge with no band above, below or beside
-// it. These are the compact renderers' drawn ratios (their SVG viewBox); the
-// box is corrected from the mounted SVG (current-games.ts), and an unlisted
-// board falls back to its files over ranks. The hands card keeps a xiangqi
-// board's ratio so it sits level with the boards beside it.
+// it, and the card's height follows from its width: a square chess board makes
+// a shorter card than a xiangqi board, a banqi strip a shorter one still. These
+// are the compact renderers' drawn ratios (their SVG viewBox); the box is
+// corrected from the mounted SVG (current-games.ts), and an unlisted board
+// falls back to its files over ranks. The hands card keeps a xiangqi board's
+// ratio.
 const XIANGQI_BOARD_ASPECT = 552 / 612;
 const BOARD_ASPECT: Readonly<Record<string, number>> = {
   'xiangqi-9x10': XIANGQI_BOARD_ASPECT,
   'banqi-8x4': 568 / 312,
+  // FFQ banqi is a 4x8 board drawn as the same wide strip; its files-over-ranks
+  // guess (0.5) made a tall box that shrank by half once the board mounted.
+  'banqi-4x8': 568 / 312,
   'jungle-7x9': 336 / 432,
   'jungle-flip-4x4': 1,
   'chess-8x8': 1,
@@ -219,19 +235,44 @@ export function finishedBoardAspect(variant: string): number {
   return Number(dims[1]) / Number(dims[2]);
 }
 
-// The card's board box: a board much wider than tall (banqi's 8x4) sits small
-// and centred in a box of a xiangqi board's shape, blank above and below, so
-// every card in the grid is one size (Brian, 2026-10-30).
-export function finishedBoardBoxAspect(boardAspect: number): number {
-  return boardAspect >= 1.4 ? XIANGQI_BOARD_ASPECT : boardAspect;
-}
-
 // The winning seat's colour in a finished game's result ('red-wins' -> 'red',
 // 'east-wins' -> 'east'), matched against each seat row's colour so the
 // winner's name reads first; null for a draw or anything else.
 export function finishedWinnerColor(result: string): string | null {
   const match = /^([a-z]+)-wins$/.exec(result);
   return match ? (match[1] ?? null) : null;
+}
+
+// The score each seat row ends with: 1 and 0 for a win, ½ each for a draw.
+// A game with neither (no recorded result, or a winner that is neither seat)
+// scores nothing, so neither row claims a result the game does not have.
+export type FinishedSeatScore = '1' | '0' | '½';
+
+export function finishedSeatScores(
+  result: string,
+  first: string,
+  second: string,
+): Map<string, FinishedSeatScore> {
+  if (result === 'draw') {
+    return new Map([
+      [first, '½'],
+      [second, '½'],
+    ]);
+  }
+  const winner = finishedWinnerColor(result);
+  if (winner === first) {
+    return new Map([
+      [first, '1'],
+      [second, '0'],
+    ]);
+  }
+  if (winner === second) {
+    return new Map([
+      [first, '0'],
+      [second, '1'],
+    ]);
+  }
+  return new Map();
 }
 
 // How every "Just finished" thumbnail mounts (current-games.ts

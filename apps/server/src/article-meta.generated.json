@@ -68,7 +68,7 @@
     "liveAt": 1781539200000,
     "zhTitles": {
       "zh-hans": "暗棋规则：玩法详解与免费在线对弈",
-      "zh-hant": "暗棋規則：怎麼玩、大小順序與連吃"
+      "zh-hant": "暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃"
     }
   },
   "banqi-chariot-endgame": {
@@ -170,7 +170,7 @@
   "choi-co-tuong-voi-may": {
     "title": "Chơi cờ tướng với máy: Pikafish trên Mistboard",
     "kind": "article",
-    "description": "Chơi cờ tướng với máy ngay trên trình duyệt, đối thủ là Pikafish, engine cờ tướng mã nguồn mở phát triển từ Stockfish. Miễn phí, không cần tài khoản, không cần tải về. Chọn cấp độ, chơi cờ úp, và xem lại ván đấu bằng engine.",
+    "description": "Chơi cờ tướng với máy miễn phí ngay trên trình duyệt, đối thủ là Pikafish, không cần tài khoản, không cần cài đặt. Bày thế cờ hoặc nhập ván đấu, Pikafish sẽ cho điểm đánh giá và nước đi tốt nhất. Bên dưới có tám cấp dễ hơn, và trang có liên kết tới dự án chính thức để tải engine.",
     "status": "published",
     "publishedAt": "2026-09-22",
     "liveAt": 1790092800000
@@ -488,7 +488,7 @@
   "jungle": {
     "title": "Jungle Chess Rules (Dou Shou Qi, Animal Chess)",
     "kind": "rules",
-    "description": "Jungle Chess, also called Dou Shou Qi or Animal Chess, puts eight ranked animals on a 7 by 9 board, and the first to walk into the other's den wins. The rat, the lowest rank, can take the elephant, the highest.",
+    "description": "How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.",
     "status": "published",
     "publishedAt": "2026-06-30",
     "liveAt": 1782835200000,
@@ -585,6 +585,14 @@
       "zh-hant": "象棋最長的必勝殺局"
     }
   },
+  "luat-co-tuong": {
+    "title": "Luật cờ tướng",
+    "kind": "article",
+    "description": "Luật cờ tướng đầy đủ cho người mới học: bàn cờ, cung và sông, cách đi của từng quân, pháo ăn qua ngòi, lộ mặt tướng, chiếu mãi, cách ghi nước đi, và một ván cờ nổi tiếng để xem lại. Chơi được trên Mistboard với engine Pikafish hoặc với bạn bè.",
+    "status": "published",
+    "publishedAt": "2026-12-01",
+    "liveAt": 1796140800000
+  },
   "luat-co-up": {
     "title": "Luật cờ úp",
     "kind": "article",
@@ -600,6 +608,14 @@
     "status": "published",
     "publishedAt": "2026-09-13",
     "liveAt": 1789315200000
+  },
+  "manh-phon-due-co-tuong": {
+    "title": "Mạnh Phồn Duệ",
+    "kind": "article",
+    "description": "Nhà vô địch chung kết cuối năm 2025 của Hiệp hội Cờ tướng Trung Quốc và kỳ thủ nam dẫn đầu bảng điểm thi đấu. Ba ván thắng năm 2026 của anh được xem trọn vẹn, có cả một ván cờ nhanh phân định 5+3, với các biến ứng viên của engine rẽ nhánh ở mỗi bước ngoặt.",
+    "status": "published",
+    "publishedAt": "2026-12-04",
+    "liveAt": 1796400000000
   },
   "meng-fanrui": {
     "title": "Meng Fanrui 孟繁睿",
@@ -676,7 +692,7 @@
   "pikafish": {
     "title": "Pikafish on Mistboard",
     "kind": "article",
-    "description": "Play Pikafish, the open-source xiangqi engine built from Stockfish, in your browser. Free, no account, no download. Choose a level, play it at jieqi, and review your games with it.",
+    "description": "Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.",
     "status": "published",
     "publishedAt": "2026-09-22",
     "liveAt": 1790092800000,
@@ -804,6 +820,14 @@
       "zh-hans": "求解器在古谱里发现了什么",
       "zh-hant": "求解器在古譜裡發現了什麼"
     }
+  },
+  "tan-cuoc-co-tuong": {
+    "title": "Tàn cuộc cờ tướng cơ bản: thế nào thắng, thế nào hòa",
+    "kind": "article",
+    "description": "Tàn cuộc cờ tướng cơ bản, thế nào thắng và thế nào hòa: bảng 35 thế tàn cuộc thường gặp, kèm kết quả và ý chính của từng thế, mọi kết quả đều được đối chiếu với cơ sở dữ liệu tàn cuộc chessdb.cn, và mọi thế cờ đều có thể luyện ngay với máy.",
+    "status": "published",
+    "publishedAt": "2026-12-02",
+    "liveAt": 1796227200000
   },
   "tang-dan": {
     "title": "Tang Dan 唐丹",

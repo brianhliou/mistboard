@@ -814,6 +814,48 @@ a.puzzle-streak-chip:focus-visible {
   text-decoration-color: currentColor;
 }
 
+/* The card's one way to the game: "Review game" to our board page, or the
+   archive credit off-site. One line, no underline until hovered, and an arrow
+   that says where it goes (right: stays here; up-right: leaves the site). The
+   arrows are CSS content with empty alt text, so link text and screen readers
+   read only the words. */
+.puzzle-source-action {
+  margin-top: 4px;
+}
+
+.puzzle-source-action a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.puzzle-source-review a {
+  color: var(--site-heading);
+  font-weight: 500;
+}
+
+.puzzle-source-review a::after {
+  content: "\2192" / "";
+}
+
+.puzzle-source-credit a::after {
+  content: "\2197" / "";
+  font-size: 0.9em;
+}
+
+.puzzle-source-review.puzzle-source-action--locked {
+  color: var(--site-muted);
+}
+
+.puzzle-source-action a:hover,
+.puzzle-source-action a:focus-visible {
+  color: var(--site-link);
+  text-decoration: underline;
+}
+
 /* "From game" attribution: one row per player, a color disc + name, with a
    result glyph pushed to the trailing edge on the side that won. */
 .puzzle-source-player {
@@ -2308,7 +2350,7 @@ a.puzzle-tag--link:hover {
   }
 
   .puzzles-shell .puzzle-pm-head__source > .puzzle-source-header,
-  .puzzles-shell .puzzle-pm-head__source > .puzzle-source-credit,
+  .puzzles-shell .puzzle-pm-head__source > .puzzle-source-action,
   .puzzles-shell .puzzle-pm-head__source > :only-child {
     grid-column: 1 / -1;
   }

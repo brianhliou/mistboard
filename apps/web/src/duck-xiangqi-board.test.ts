@@ -181,16 +181,26 @@ describe('duckXiangqiBoardSvg', () => {
         pieceSet,
       });
       expect(svg, pieceSet).toContain('/piece-sets/xiangqi/animal-dobutsu/duck.png');
-      // Wherever the set draws a ring, that ring is the DUCK's own gold
-      // (#b8860b, the variant's accent), never a seat's red or black: it is how
-      // this board says "no seat", and the duck has none. It was a neutral grey
-      // until 2026-09-11, which said the same thing by being absent and read as
-      // a missing ring at board size. Asserted positively only:
-      // the SVG is the WHOLE board, so a "never red" check would trip on the
-      // red pieces standing next to the duck.
-      if (!ringless.has(pieceSet)) {
-        expect(svg, pieceSet).toContain('#b8860b');
+      const start = svg.indexOf('<g class="dkx-duck');
+      const duck = svg.slice(start, svg.indexOf('</g></g>', start) + 8);
+      // The international and Dobutsu sets ring both seats' pieces in one thin
+      // dark edge, so the duck wears that same edge: it says no seat there and
+      // matches the pieces around it (2026-11-29; it wore the variant's gold).
+      // The glyph sets ring each piece in its seat's ink, so a dark ring would
+      // seat the duck with Black; there it keeps the variant's gold (#b8860b),
+      // never a seat's red or black.
+      if (pieceSet === 'international') {
+        expect(duck, pieceSet).toContain('stroke="#202427" stroke-width="2.8"');
+        expect(duck, pieceSet).not.toContain('#b8860b');
+      } else if (pieceSet === 'animal-dobutsu') {
+        expect(duck, pieceSet).toContain('stroke="#283a47" stroke-width="2.8"');
+        expect(duck, pieceSet).not.toContain('#b8860b');
+      } else if (!ringless.has(pieceSet)) {
+        expect(duck, pieceSet).toContain('#b8860b');
       }
+      // No set draws the thick bright-gold pop ring over the duck any more.
+      expect(duck, pieceSet).not.toContain('dkx-duck-ring');
+      expect(duck, pieceSet).not.toContain('#f2b705');
     }
   });
 
@@ -284,7 +294,7 @@ describe('the duck token', () => {
     return svg.slice(start, svg.indexOf('</g></g>', start) + 8);
   };
 
-  it('is drawn the size of a piece, with the gold ring and no shadow', () => {
+  it('is drawn the size of a piece, with the thin edge its set gives pieces and no shadow', () => {
     const svg = duckXiangqiBoardSvg(view(), 'red', {
       interactive: true,
       phase: PIECE_PHASE(null),
@@ -293,13 +303,16 @@ describe('the duck token', () => {
     });
     const duck = duckGroup(svg);
     // Pieces reach 98% of the gap since 2026-10-14, so a larger duck would run
-    // into its neighbours; the ring is what makes it pop.
+    // into its neighbours.
     expect(DUCK_TOKEN_SCALE).toBe(1);
     expect(duck).toContain(`scale(${(XIANGQI_LIVE_PIECE_SIZE * DUCK_TOKEN_SCALE) / 100})`);
-    expect(duck).toContain('class="dkx-duck-ring"');
-    expect(duck).toContain('stroke="#f2b705"');
-    // Flat like every piece on the board (Brian, 2026-10-08): the ring and
-    // size make it pop; a shadow was the board's only 3D effect.
+    // The thin dark edge every international piece has, not the thick
+    // bright-gold ring drawn over it until 2026-11-29.
+    expect(duck).toContain('stroke="#202427" stroke-width="2.8"');
+    expect(duck).not.toContain('dkx-duck-ring');
+    expect(duck).not.toContain('#f2b705');
+    // Flat like every piece on the board (2026-10-08): a shadow was the
+    // board's only 3D effect.
     expect(svg).not.toContain('dkx-duck-shadow');
     expect(duck).not.toContain('filter=');
     // The spike's dark outer rim stays out.
@@ -317,9 +330,10 @@ describe('the duck token', () => {
     );
   });
 
-  it('previews at the same size and ring as the real duck', () => {
+  it('previews at the same size and edge as the real duck', () => {
     const ghost = duckXiangqiGhostSvg('e5', 'red', 'intersection', 'international');
     expect(ghost).toContain(`scale(${(XIANGQI_LIVE_PIECE_SIZE * DUCK_TOKEN_SCALE) / 100})`);
-    expect(ghost).toContain('class="dkx-duck-ring"');
+    expect(ghost).toContain('stroke="#202427" stroke-width="2.8"');
+    expect(ghost).not.toContain('dkx-duck-ring');
   });
 });

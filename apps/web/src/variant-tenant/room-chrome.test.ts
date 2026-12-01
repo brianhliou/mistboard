@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeAccountPreference } from '../account-preferences.js';
+import { FLAIR_KEYS } from '../flair.js';
 import type { LiveRefs } from '../live-state.js';
 import type { ProfileIdentity } from '../profile-link.js';
 import { lastBotGame } from '../pve-memory.js';
@@ -602,8 +603,27 @@ describe('tenant room chrome player names', () => {
   it('names an anonymous opponent Guest on the meta card too', () => {
     const { chrome, refs } = chromeHarness({});
     chrome.renderMeta();
+    const names = [...refs.gameInfo.querySelectorAll('.game-meta-card__name')].map(
+      (el) => el.textContent,
+    );
+    // The disc beside each name shows the colour, so the name does not repeat
+    // it (2026-11-24: "Guest (Red)" beside a red disc); screen readers, which
+    // skip the aria-hidden disc, still get it from a visually hidden span.
+    expect(names.sort()).toEqual(['Guest', 'You']);
+    expect(refs.gameInfo.querySelectorAll('.game-meta-card__disc')).toHaveLength(2);
+    const spoken = [...refs.gameInfo.querySelectorAll('.game-meta-card__seat-color')].map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(spoken.sort()).toEqual(['(Red)', '(White)']);
+  });
+
+  it('keeps the colour in the visible name for seats with no disc', () => {
+    const { chrome, refs } = chromeHarness({ gameSpecId: 'mahjong' });
+    chrome.renderMeta();
+    expect(refs.gameInfo.querySelector('.game-meta-card__disc')).toBeNull();
     expect(refs.gameInfo.textContent).toContain('Guest (Red)');
     expect(refs.gameInfo.textContent).toContain('You (White)');
+    expect(refs.gameInfo.querySelector('.game-meta-card__seat-color')).toBeNull();
   });
 
   it('gives the pregame (unarmed) rows the same seat identity as the armed rows', () => {
@@ -879,6 +899,26 @@ describe('tenant room chrome meta and invite emphasis', () => {
     bot.chrome.renderRoomActions();
     expect(bot.refs.roomActions.textContent).not.toContain('Copy invite');
   });
+
+  it('offers New game, and nothing else, after a bot game aborted before its first move', () => {
+    const view = playingView({ status: { type: 'aborted', reason: 'no-first-move' } });
+    const bot = chromeHarness({
+      roomMode: 'pve',
+      view,
+      seats: { white: 'c-white', red: 'engine' },
+      playAgainRequestBody: { gameSpecId: 'xiangqi' },
+    });
+    bot.chrome.renderRoomActions();
+    const actions = [...bot.refs.roomActions.querySelectorAll('.postgame-actions > *')];
+    expect(actions.map((el) => el.textContent)).toEqual(['New game']);
+    expect(actions[0]?.getAttribute('href')).toContain('play=computer');
+
+    // Between two people an abort still offers nothing: an instant new room
+    // there is a solo room the mover could play in before anyone joins.
+    const people = chromeHarness({ view, playAgainRequestBody: { gameSpecId: 'xiangqi' } });
+    people.chrome.renderRoomActions();
+    expect(people.refs.roomActions.childElementCount).toBe(0);
+  });
 });
 
 describe('tenant room chrome bot rematch', () => {
@@ -911,7 +951,7 @@ describe('tenant room chrome bot rematch', () => {
       expect(sheet?.open).toBe(true);
       expect(
         [...sheet!.querySelectorAll('.postgame-actions > *')].map((el) => el.textContent),
-      ).toEqual(['Rematch', 'New game', 'Review game', 'Challenge a friend']);
+      ).toEqual(['Rematch', 'Review game', 'New game', 'Challenge a friend']);
       sheet?.querySelector<HTMLButtonElement>('.postgame-sheet__close')?.click();
       chrome.renderRoomActions();
       expect(console.querySelector('dialog')).toBe(sheet);
@@ -1219,6 +1259,25 @@ describe('tenant room chrome meta card names', () => {
     const links = [...refs.gameInfo.querySelectorAll('a.player-name-link')];
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/@/scene-1174']);
     expect(links[0]?.textContent).toBe('scene-1174');
+  });
+
+  it('shows a spectator the seat title badge before the name and the flair after it', () => {
+    const { chrome, refs } = chromeHarness({
+      seat: 'spectator',
+      seatDisplayNames: { red: 'Ann', white: 'Bob' },
+      seatProfiles: { red: { handle: 'ann', title: 'xgm', flair: FLAIR_KEYS[0]! }, white: {} },
+    });
+    chrome.renderMeta();
+    const link = refs.gameInfo.querySelector<HTMLElement>('a.player-name-link');
+    expect(link?.getAttribute('href')).toBe('/@/ann');
+    expect([...(link?.children ?? [])].map((child) => child.className.split(' ')[0])).toEqual([
+      'title-badge',
+      'player-name-text',
+      'flair',
+    ]);
+    expect(link?.querySelector('.player-name-text')?.textContent).toBe('Ann');
+    // The seat with no profile stays plain text with no badge.
+    expect(refs.gameInfo.querySelectorAll('.title-badge')).toHaveLength(1);
   });
 });
 

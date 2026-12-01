@@ -1,7 +1,12 @@
 import {
   completesXiangqiMateGoal,
+  pikafishXiangqiMateOracle,
+  proveXiangqiLineMateMove,
   verifyXiangqiSolverTurn,
+  verifyXiangqiSolverTurnV4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  type XiangqiLineMateProof,
 } from './xiangqi-puzzle-verification.ts';
 // Standard-xiangqi (9x10) puzzle miner: lichess-style, mined from REAL games.
 //
@@ -104,7 +109,10 @@ import {
 import { PikafishEngine, XIANGQI_SOLVER_GATE_DEFAULTS } from './xiangqi-pikafish-uci.ts';
 
 export type XiangqiPuzzleMinerOptions = {
-  source: 'db' | 'dir' | 'json';
+  source: 'db' | 'dir' | 'json' | 'jsonl';
+  /** --source jsonl: the classification sidecar joined on id, and the rungs to mine. */
+  classificationFile?: string | null;
+  rungs?: string | null;
   dir: string | null;
   /** --source json: a file of { games: XiangqiPuzzleMinerGame[] } (the shape
    *  scripts/export-unmined-xiangqi-games.mjs writes). */
@@ -131,6 +139,8 @@ export type XiangqiPuzzleMinerOptions = {
   winRateK: number;
   minPly: number;
   maxSolutionPlies: number;
+  /** v4 builder: a line without a mating key stops here (#1254). */
+  maxAdvantageSolutionPlies?: number;
   minSolutionPlies: number;
   /** #712: refuse a puzzle whose key move captures or checks. */
   quietKey?: boolean;
@@ -148,6 +158,8 @@ export type XiangqiPuzzleMinerGame = {
   id: string;
   // Optional stored rule stamp; old corpus inputs keep their original 60-ply rule.
   progressClockLimit?: number;
+  /** --source jsonl: the exporter's record hash; engine results bind to it. */
+  contentHash?: string;
   moves: XiangqiMove[];
   // Denormalized attribution (db mode only) — copied onto each puzzle's
   // sourceGame so the "From game" card renders without hosting the game.
@@ -222,6 +234,8 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
       source: { type: 'string', default: 'db' },
       dir: { type: 'string' },
       games: { type: 'string' },
+      classification: { type: 'string' },
+      rungs: { type: 'string' },
       'source-slug': { type: 'string' },
       'db-url': { type: 'string' },
       'ply-min': { type: 'string', default: '20' },
@@ -275,9 +289,18 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
   }
 
   const options: XiangqiPuzzleMinerOptions = {
-    source: values.source === 'dir' ? 'dir' : values.source === 'json' ? 'json' : 'db',
+    source:
+      values.source === 'dir'
+        ? 'dir'
+        : values.source === 'json'
+          ? 'json'
+          : values.source === 'jsonl'
+            ? 'jsonl'
+            : 'db',
     dir: values.dir ?? null,
     gamesFile: values.games ?? null,
+    classificationFile: values.classification ?? null,
+    rungs: values.rungs ?? null,
     sourceSlug: values['source-slug'] ?? null,
     dbUrl: values['db-url'] ?? process.env.DATABASE_URL ?? DEFAULT_DB_URL,
     plyMin: parseNonNegativeInt(values['ply-min'], 20),
@@ -322,6 +345,21 @@ function parseCliOptions(): XiangqiPuzzleMinerOptions {
   }
   if (options.source === 'json' && !options.gamesFile) {
     console.error('--source json requires --games <file.json>');
+    process.exit(1);
+  }
+  if (
+    options.source === 'jsonl' &&
+    (!options.gamesFile || !options.classificationFile || !options.rungs)
+  ) {
+    console.error(
+      '--source jsonl requires --games <local-games.jsonl> --classification <game-classifications.jsonl> --rungs <1-3>',
+    );
+    process.exit(1);
+  }
+  if (options.source === 'jsonl' && (options.emitSeed || options.insertDb)) {
+    // Reserve games publish as position-only puzzles through the review packet,
+    // never as hosted-game puzzles in the seed or the puzzles table.
+    console.error('--source jsonl never writes the seed or the database');
     process.exit(1);
   }
 
@@ -440,6 +478,154 @@ export function loadJsonGames(
   return ordered.slice(opts.offset, opts.limit > 0 ? opts.offset + opts.limit : undefined);
 }
 
+// --source jsonl (#1251): the private DPXQ exporter's local game records, one
+// JSON object per line ({scope:'local-only', moveFormat:'dhtmlxq', id, start,
+// moves, event, red, black, date, result, sourceUrl, contentHash}). A
+// classification sidecar, joined on id, decides which games may be mined:
+// only games whose uses allow local mining AND a puzzle position, in the
+// requested rungs. A game with no classification line is never mined.
+export type DpxqJsonlSelection = {
+  gamesFile: string;
+  classificationFile: string;
+  rungs: ReadonlySet<number>;
+};
+
+export type DpxqJsonlLoad = {
+  games: XiangqiPuzzleMinerGame[];
+  skipped: Record<string, number>;
+};
+
+export function readDpxqLocalGame(value: unknown): XiangqiPuzzleMinerGame | { skip: string } {
+  const record = value as Record<string, unknown> | null;
+  if (
+    !record ||
+    record.scope !== 'local-only' ||
+    record.source !== 'dpxq' ||
+    record.moveFormat !== 'dhtmlxq' ||
+    !Number.isSafeInteger(record.id) ||
+    typeof record.moves !== 'string' ||
+    typeof record.contentHash !== 'string'
+  )
+    return { skip: 'malformed-record' };
+  // The miner replays from the standard array; a custom start would need its
+  // own setup in every downstream check, so it is counted, not mined.
+  if (record.start !== 'standard') return { skip: 'custom-start' };
+  let imported: ReturnType<typeof importXiangqiGame>;
+  try {
+    imported = importXiangqiGame(record.moves, { format: 'dhtmlxq' });
+  } catch {
+    // The rules library throws on a position it calls impossible (both
+    // generals in check after a recorded move); the game is unreadable.
+    return { skip: 'impossible-position' };
+  }
+  if (imported.error || imported.moves.length === 0) return { skip: 'unreadable-moves' };
+  const id = record.id as number;
+  const textOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const date = textOrNull(record.date);
+  return {
+    id: `dpxq-${id}`,
+    contentHash: record.contentHash,
+    moves: imported.moves,
+    meta: {
+      event: textOrNull(record.event),
+      playedOn: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+      // Every one of the 70,769 exported records says 红胜 (checked 2026-11-28),
+      // so the field is not trusted; a position-only puzzle never shows it.
+      result: null,
+      redName: textOrNull(record.red),
+      blackName: textOrNull(record.black),
+      sourceSlug: 'dpxq',
+      sourceUrl: textOrNull(record.sourceUrl),
+      sourceGameId: `view_m_${id}`,
+    },
+  };
+}
+
+export function loadDpxqJsonlGames(
+  selection: DpxqJsonlSelection,
+  opts: Pick<XiangqiPuzzleMinerOptions, 'plyMin' | 'seed' | 'offset' | 'limit'>,
+): DpxqJsonlLoad {
+  const allowed = new Map<number, number>();
+  for (const line of readFileSync(resolve(selection.classificationFile), 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line) as {
+      source?: string;
+      id?: number;
+      rung?: number;
+      uses?: { localMining?: boolean; puzzlePosition?: boolean };
+    };
+    if (
+      row.source === 'dpxq' &&
+      typeof row.id === 'number' &&
+      typeof row.rung === 'number' &&
+      row.uses?.localMining === true &&
+      row.uses.puzzlePosition === true
+    )
+      allowed.set(row.id, row.rung);
+  }
+  const skipped: Record<string, number> = {};
+  const skip = (reason: string) => {
+    skipped[reason] = (skipped[reason] ?? 0) + 1;
+  };
+  const games: XiangqiPuzzleMinerGame[] = [];
+  const seen = new Set<string>();
+  for (const line of readFileSync(resolve(selection.gamesFile), 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch {
+      skip('malformed-record');
+      continue;
+    }
+    const id = (value as { id?: unknown } | null)?.id;
+    const rung = typeof id === 'number' ? allowed.get(id) : undefined;
+    if (rung === undefined) {
+      skip('not-cleared-for-puzzles');
+      continue;
+    }
+    if (!selection.rungs.has(rung)) {
+      skip('outside-rungs');
+      continue;
+    }
+    const game = readDpxqLocalGame(value);
+    if ('skip' in game) {
+      skip(game.skip);
+      continue;
+    }
+    if (seen.has(game.id)) {
+      skip('duplicate-id');
+      continue;
+    }
+    if (game.moves.length < opts.plyMin) {
+      skip('too-few-plies');
+      continue;
+    }
+    seen.add(game.id);
+    games.push(game);
+  }
+  // Exporter order is the archive's; sort by numeric id so a run is stable.
+  games.sort((a, b) => Number(a.id.slice(5)) - Number(b.id.slice(5)));
+  const ordered = opts.seed > 0 ? seededShuffle(games, opts.seed) : games;
+  return {
+    games: ordered.slice(opts.offset, opts.limit > 0 ? opts.offset + opts.limit : undefined),
+    skipped,
+  };
+}
+
+export function parseRungs(value: string): Set<number> {
+  const rungs = new Set<number>();
+  for (const part of value.split(',')) {
+    const range = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
+    if (!range) throw new Error(`Invalid rung list: ${value}`);
+    const lo = Number(range[1]);
+    const hi = Number(range[2] ?? range[1]);
+    if (hi < lo) throw new Error(`Invalid rung range: ${part}`);
+    for (let r = lo; r <= hi; r += 1) rungs.add(r);
+  }
+  return rungs;
+}
+
 // DhtmlXQ files (the DPXQ archive) carry their own metadata as
 // [DhtmlXQ_<tag>]value[/DhtmlXQ_<tag>] pairs, including the game's page in
 // the archive, which the source's attribution policy needs.
@@ -524,23 +710,8 @@ export async function mineXiangqiPuzzleGame(
   hooks: XiangqiPuzzleMinerHooks = {},
 ): Promise<MinedPuzzleRecord[]> {
   await engine.newGame();
-
-  // Stop at the live kernel's ending, including adjudicated draws. The puzzle
-  // solver uses that same kernel and must not inherit an already drawn history.
-  // An illegal recorded move truncates the walk (the legal prefix still mines).
-  let state = createStandardXiangqiStateFromSetup(game.id, game);
-  const states: XiangqiGameState[] = [state];
-  const uciMoves: string[] = [];
-  for (const move of game.moves) {
-    if (state.status.type !== 'playing') break;
-    if (!isStandardXiangqiLegalMove(state, move)) {
-      metrics.gamesIllegalReplay += 1;
-      break;
-    }
-    uciMoves.push(xiangqiMoveToPikafishUci(move));
-    state = applyStandardXiangqiMove(state, move);
-    states.push(state);
-  }
+  const { states, uciMoves, illegal } = replayXiangqiMinerGame(game);
+  if (illegal) metrics.gamesIllegalReplay += 1;
   const moveCount = states.length - 1;
 
   // Phase 1: one cheap MultiPV(2) scan per position from --min-ply on.
@@ -559,8 +730,69 @@ export async function mineXiangqiPuzzleGame(
 
   const candidates = detectXiangqiBlunderCandidates(scans, moveCount, opts);
   metrics.candidates += candidates.length;
+  return judgeXiangqiMinerCandidates(
+    engine,
+    game,
+    states,
+    candidates,
+    opts,
+    metrics,
+    seenPositions,
+    hooks,
+  );
+}
 
-  // Phase 2: shared bounded verification; ambiguous later keys reject the candidate.
+/**
+ * Replay a game on the live kernel. Stop at the kernel's ending, including
+ * adjudicated draws: the puzzle solver uses that same kernel and must not
+ * inherit an already drawn history. An illegal recorded move truncates the
+ * walk (the legal prefix still mines). Pure: the corpus runner replays a game
+ * against its stored scan without touching the engine.
+ */
+export function replayXiangqiMinerGame(game: XiangqiPuzzleMinerGame): {
+  states: XiangqiGameState[];
+  uciMoves: string[];
+  illegal: boolean;
+} {
+  let state = createStandardXiangqiStateFromSetup(game.id, game);
+  const states: XiangqiGameState[] = [state];
+  const uciMoves: string[] = [];
+  let illegal = false;
+  for (const move of game.moves) {
+    if (state.status.type !== 'playing') break;
+    if (!isStandardXiangqiLegalMove(state, move)) {
+      illegal = true;
+      break;
+    }
+    uciMoves.push(xiangqiMoveToPikafishUci(move));
+    state = applyStandardXiangqiMove(state, move);
+    states.push(state);
+  }
+  return { states, uciMoves, illegal };
+}
+
+export type XiangqiGatedLineBuilder = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+) => Promise<GatedLineResult>;
+
+/**
+ * Phase 2: shared bounded verification of scan candidates; ambiguous later
+ * keys reject the candidate. `gatedLine` defaults to the engine gate; the
+ * corpus runner passes a cached wrapper of the same function (#1251).
+ */
+export async function judgeXiangqiMinerCandidates(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  game: XiangqiPuzzleMinerGame,
+  states: readonly XiangqiGameState[],
+  candidates: readonly XiangqiBlunderCandidate[],
+  opts: XiangqiPuzzleMinerOptions,
+  metrics: XiangqiPuzzleMinerMetrics,
+  seenPositions: Set<string>,
+  hooks: XiangqiPuzzleMinerHooks = {},
+  gatedLine: XiangqiGatedLineBuilder = buildGatedLine,
+): Promise<MinedPuzzleRecord[]> {
   const records: MinedPuzzleRecord[] = [];
   for (const candidate of candidates) {
     if (records.length >= opts.perGame) break;
@@ -572,7 +804,7 @@ export async function mineXiangqiPuzzleGame(
       scan: candidate,
     };
     await hooks.candidateScanned?.(candidateIdentity);
-    const built = await buildGatedLine(engine, postBlunderState, opts);
+    const built = await gatedLine(engine, postBlunderState, opts);
     metrics.verifyEvals += built.evals;
     if (!built.ok) {
       bumpReject(metrics, built.reason);
@@ -580,7 +812,11 @@ export async function mineXiangqiPuzzleGame(
         ...candidateIdentity,
         verdict: 'reject',
         reason: built.reason,
-        evidence: { phase: 'gated-line', evals: built.evals },
+        evidence: {
+          phase: 'gated-line',
+          evals: built.evals,
+          ...(built.proofs ? { proofs: summarizeXiangqiLineMateProofs(built.proofs) } : {}),
+        },
         puzzle: null,
       });
       continue;
@@ -648,6 +884,7 @@ export async function mineXiangqiPuzzleGame(
         verifyBestCp: built.verifyScore.scoreCp,
         verifySecondCp: built.secondScoreCp,
         solutionPlies: result.puzzle.solution.length,
+        ...(built.proofs ? { proofs: summarizeXiangqiLineMateProofs(built.proofs) } : {}),
       },
       puzzle: result.puzzle,
     });
@@ -673,15 +910,37 @@ export async function mineXiangqiPuzzleGame(
   return records;
 }
 
-type GatedLineResult =
+export type GatedLineResult =
   | {
       ok: true;
       pv: XiangqiMove[];
       verifyScore: XiangqiVerifyLine;
       secondScoreCp: number | null;
       evals: number;
+      /** v4: the board proof of each mating solver move. */
+      proofs?: XiangqiLineMateProof[];
     }
-  | { ok: false; reason: string; evals: number };
+  | { ok: false; reason: string; evals: number; proofs?: XiangqiLineMateProof[] };
+
+/** What a judgment record keeps of each proof: enough to audit the cost and
+ * the outcome without the whole receipt. */
+export function summarizeXiangqiLineMateProofs(proofs: readonly XiangqiLineMateProof[]) {
+  return proofs.map((p) => ({
+    move: p.move,
+    mateIn: p.mateIn,
+    method: p.method,
+    verdict: p.verdict,
+    reason: p.reason,
+    ...(p.defences
+      ? {
+          oracleCalls: p.defences.oracleCalls,
+          defenderNodes: p.defences.defenderNodes,
+          elapsedMs: Math.round(p.defences.elapsedMs),
+          failedAt: p.defences.failedAt,
+        }
+      : {}),
+  }));
+}
 
 // Extend a solution line from the post-blunder position, verifying uniqueness at
 // EVERY solver ply instead of trusting one PV. Each ply is judged by the shared
@@ -805,6 +1064,171 @@ export async function buildGatedLine(
   if (firstScore.mate !== null && firstScore.mate > 0 && pv.length !== 2 * firstScore.mate - 1)
     return { ok: false, reason: 'mate-goal-length-mismatch', evals };
   return { ok: true, pv, verifyScore: firstScore, secondScoreCp: firstSecondCp, evals };
+}
+
+/** Separation verdicts that do not apply to a mating turn under #1039. */
+const MATE_GOAL_WAIVED_REASONS = new Set([
+  'mate-not-unique',
+  'insufficient-separation',
+  'runner-up-mates',
+]);
+
+/**
+ * The v4 line (#1254, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`). A turn with
+ * no mate is judged by the engine under the strict separation rule. A mating
+ * turn follows #1039's goal rule: its move must be the only one that mates
+ * within the moves left, and slower mates elsewhere are allowed. Every mating
+ * solver move is then proved on the board against every defence
+ * (kernel to mate in 3, else the engine-witness proof). The shown line is the
+ * engine's moves with its best defence, and must run the full 2N-1 plies and
+ * end in the solver's board mate. A line with no mating key stops at
+ * `maxAdvantageSolutionPlies`, as before.
+ */
+export async function buildDefenceProvedLine(
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> {
+  if (!xiangqiPuzzleHasStartingChoice(postBlunderState))
+    return { ok: false, reason: 'no-choice-at-root', evals: 0 };
+  const gate = {
+    winHi: opts.winHi,
+    winRateK: opts.winRateK,
+    minWinRateGap: opts.minWinRateGap,
+    mateInOneMaxWinRate: opts.mateInOneMaxWinRate,
+  };
+  if (opts.verifyNodes !== 25_000_000 || opts.verifyDepth !== 0)
+    return { ok: false, reason: 'verification-profile-mismatch', evals: 0 };
+  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  const replyLimits = {
+    nodes: profile.defenderReply.nodes,
+    movetimeMs: profile.defenderReply.movetimeMs,
+  };
+  const oracle = pikafishXiangqiMateOracle(engine, standardXiangqiEngineFen);
+  const advantageCap = Math.min(
+    opts.maxSolutionPlies,
+    opts.maxAdvantageSolutionPlies ?? opts.maxSolutionPlies,
+  );
+  const pv: XiangqiMove[] = [];
+  const proofs: XiangqiLineMateProof[] = [];
+  let cur: XiangqiGameState = makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id);
+  let firstScore: XiangqiVerifyLine | null = null;
+  let firstSecondCp: number | null = null;
+  let mateIn: number | null = null;
+  let searches = 0;
+  const evals = () => searches + oracle.calls();
+  const reject = (reason: string): GatedLineResult => ({
+    ok: false,
+    reason,
+    evals: evals(),
+    ...(proofs.length ? { proofs } : {}),
+  });
+  const cap = () => (mateIn === null ? advantageCap : opts.maxSolutionPlies);
+  while (pv.length < cap()) {
+    if (cur.status.type !== 'playing') break;
+    const firstSolverPly = pv.length === 0;
+    const mateGoal = mateIn === null ? undefined : { type: 'checkmate' as const };
+    // A move that mates at once ends the line; company is allowed there.
+    const mateMove = mateGoal
+      ? getStandardXiangqiLegalMoves(cur).find((move) =>
+          completesXiangqiMateGoal(cur, move, pv.length, mateGoal),
+        )
+      : undefined;
+    if (mateMove) {
+      pv.push(mateMove);
+      cur = applyStandardXiangqiMove(cur, mateMove);
+      break;
+    }
+    let turn: Awaited<ReturnType<typeof verifyXiangqiSolverTurnV4>>;
+    try {
+      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate);
+    } catch (error) {
+      return reject(error instanceof Error ? error.message : 'search-error');
+    }
+    searches += turn.searches.length;
+    const ply = turn.searches.at(-1);
+    if (!ply) return reject('missing-best');
+    if (firstSolverPly) {
+      firstScore = ply.best ?? null;
+      firstSecondCp = ply.second?.scoreCp ?? null;
+      mateIn = turn.mateIn;
+      if (mateIn !== null && mateIn > profile.defenceProof.maxMateIn)
+        return reject('mate-goal-beyond-cap');
+    }
+    // #1039's goal rule: a mating turn needs the only move that mates within
+    // the moves left. A runner-up that mates slower, or wins material, does
+    // not count against it, so the separation verdict is waived here and
+    // uniqueness is judged within N below (engine runner-up, then the kernel).
+    const goalOnly =
+      mateIn !== null &&
+      (turn.judgment.verdict === 'fail'
+        ? MATE_GOAL_WAIVED_REASONS.has(turn.judgment.reason)
+        : turn.judgment.verdict === 'unresolved' && turn.judgment.reason === 'separation-unstable');
+    if (turn.judgment.verdict === 'unresolved' && !goalOnly) return reject(turn.judgment.reason);
+    if (turn.judgment.verdict !== 'pass' && !goalOnly) {
+      if (firstSolverPly)
+        return reject(ply.reason === 'insufficient-separation' ? 'near-tie' : turn.judgment.reason);
+      return reject('followup-not-unique');
+    }
+    const solverMove = turn.answer;
+    if (!solverMove) return reject('pv-parse');
+    if (!isStandardXiangqiLegalMove(cur, solverMove)) return reject('pv-illegal');
+    if (firstSolverPly && opts.quietKey && !isXiangqiQuietKeyMove(cur, solverMove))
+      return reject('loud-key');
+    if (mateIn !== null) {
+      const left = mateIn - pv.length / 2;
+      if (left < 1) return reject('mate-goal-length-mismatch');
+      // A mate in one may have company (the grader takes any mate). Past
+      // that, an engine runner-up that mates within the moves left is a
+      // second answer; the kernel re-checks every move up to mate in 3.
+      const runnerUp = ply.second?.mate ?? null;
+      if (left > 1 && runnerUp !== null && runnerUp > 0 && runnerUp <= left)
+        return reject(firstSolverPly ? 'mate-not-unique' : 'followup-not-unique');
+      const proof = await proveXiangqiLineMateMove(cur, solverMove, left, oracle);
+      proofs.push(proof);
+      if (proof.verdict !== 'pass') return reject(proof.reason);
+    }
+    pv.push(solverMove);
+    cur = applyStandardXiangqiMove(cur, solverMove);
+    if (cur.status.type !== 'playing') break;
+    if (pv.length >= cap()) break;
+    await engine.newGame();
+    const replyLines = await engine.analyzeFen(standardXiangqiEngineFen(cur), replyLimits, 1);
+    searches += 1;
+    const replyTok = replyLines[0]?.pvUci[0];
+    const rsq = replyTok ? pikafishUciToXiangqiSquares(replyTok) : null;
+    if (!rsq) break;
+    const replyMove: XiangqiMove = { from: rsq.from, to: rsq.to };
+    if (!isStandardXiangqiLegalMove(cur, replyMove)) break;
+    pv.push(replyMove);
+    cur = applyStandardXiangqiMove(cur, replyMove);
+    if (cur.status.type !== 'playing') {
+      pv.pop();
+      break;
+    }
+  }
+  if (pv.length % 2 === 0) pv.pop();
+  if (pv.length < 1 || !firstScore) return reject('too-short');
+  if (mateIn !== null) {
+    if (pv.length !== 2 * mateIn - 1) return reject('mate-goal-length-mismatch');
+    let end = makeXiangqiPuzzleInitial(postBlunderState, postBlunderState.id);
+    for (const move of pv) end = applyStandardXiangqiMove(end, move);
+    const solver = postBlunderState.status.type === 'playing' ? postBlunderState.status.turn : null;
+    if (
+      end.status.type !== 'finished' ||
+      end.status.winner !== solver ||
+      (end.status.reason !== 'checkmate' && end.status.reason !== 'stalemate')
+    )
+      return reject('mate-line-not-mate');
+  }
+  return {
+    ok: true,
+    pv,
+    verifyScore: firstScore,
+    secondScoreCp: firstSecondCp,
+    evals: evals(),
+    ...(proofs.length ? { proofs } : {}),
+  };
 }
 
 function bumpReject(metrics: XiangqiPuzzleMinerMetrics, reason: string): void {
@@ -938,7 +1362,16 @@ async function main(options: XiangqiPuzzleMinerOptions): Promise<void> {
       ? await loadDbGames(options)
       : options.source === 'json'
         ? loadJsonGames(options)
-        : loadDirGames(options);
+        : options.source === 'jsonl'
+          ? loadDpxqJsonlGames(
+              {
+                gamesFile: options.gamesFile as string,
+                classificationFile: options.classificationFile as string,
+                rungs: parseRungs(options.rungs as string),
+              },
+              options,
+            ).games
+          : loadDirGames(options);
   const metrics: XiangqiPuzzleMinerMetrics = {
     gamesRequested: options.limit,
     gamesLoaded: games.length,
@@ -1100,7 +1533,13 @@ function printUsage(): void {
 Mines lichess-style standard-xiangqi puzzles from real games with Pikafish.
 
 Corpus:
-  --source db|dir         db = historical_xiangqi_games via DATABASE_URL; dir = game files. Default: db.
+  --source db|dir|json|jsonl
+                          db = historical_xiangqi_games via DATABASE_URL; dir = game files;
+                          jsonl = the private DPXQ exporter's local-games.jsonl. Default: db.
+  --classification FILE   jsonl: game-classifications.jsonl joined on id; only uses.localMining
+                          and uses.puzzlePosition games in --rungs are mined.
+  --rungs LIST            jsonl: rungs to mine, e.g. 1-3 or 1,2,5.
+                          The resumable corpus run is scripts/variant-lab/xiangqi-corpus-mine.ts.
   --dir PATH              Directory of game files (dir mode). dpxq HTML or any importXiangqiGame notation.
   --db-url URL            Postgres URL. Default: $DATABASE_URL or the local dev database.
   --ply-min N             Minimum game plies. Default: 20.

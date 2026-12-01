@@ -13,10 +13,12 @@ import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
+import { closeKatagoJungleSession } from './jungle-katago-engine.js';
 import { runMigrations } from './migrate.js';
 import { logger, observeHttpHandler } from './obs.js';
 import { type PatronExpirySweeper, startPatronExpirySweeper } from './patron-expiry-sweeper.js';
 import * as persistence from './persistence.js';
+import { lookupStatsExcluded } from './rated-stats-excluded.js';
 import type { RematchOrchestrator } from './rematch.js';
 import { recordRoomLifecycleAuditSafe } from './room-lifecycle-audit.js';
 import {
@@ -27,6 +29,7 @@ import {
   persistSeatToken,
   type RoomManagerContext,
 } from './room-manager.js';
+import { seatDecorationsOf } from './seat-decorations.js';
 import { loadServerRuntimeConfig, serverConfig } from './server-config.js';
 import { createDrainController } from './server-drain.js';
 import { type CrawlerPageSources, createHttpRequestHandler } from './server-http.js';
@@ -165,8 +168,8 @@ const rematchOrch: RematchOrchestrator = {
   send,
   buildRoomUrl: (roomId) => `/?room=${encodeURIComponent(roomId)}`,
   accountMayRate: async (userId) =>
-    !persistence.isInitialized() ||
-    (!(await persistence.isUserIdStatsExcluded(userId)) && !(await isUserIdFairPlayMarked(userId))),
+    !persistence.isInitialized() || !(await isUserIdFairPlayMarked(userId)),
+  accountStatsExcluded: lookupStatsExcluded,
   createRoom: (spec) =>
     roomLifecycle.createRoom(
       spec.mode,
@@ -189,6 +192,7 @@ const rematchOrch: RematchOrchestrator = {
       userId: identity.userId,
       userHandle: identity.userHandle,
       userDisplayName: identity.userDisplayName,
+      ...seatDecorationsOf(identity),
       issuedAt: now,
       lastSeenAt: now,
       revokedAt: null,
@@ -422,6 +426,7 @@ export async function stopServer(): Promise<void> {
     }
   }
   closeBanqiAnalysisQueries();
+  closeKatagoJungleSession();
   await releaseEngineSeatsForShutdown();
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();
@@ -658,6 +663,7 @@ async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
     }
   }
   closeBanqiAnalysisQueries();
+  closeKatagoJungleSession();
   await releaseEngineSeatsForShutdown();
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();

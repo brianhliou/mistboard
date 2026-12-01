@@ -39,6 +39,7 @@ export const banqiPerpetualChaseArticle: Article = {
   slug: 'banqi-perpetual-chase',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'banqi',
   boardFamily: 'xiangqi',
   title: 'The Perpetual Chase Rule in Banqi',
   cardTitle: 'Perpetual Chase in Banqi',
@@ -51,7 +52,7 @@ export const banqiPerpetualChaseArticle: Article = {
   audience:
     'Banqi players, and anyone who runs a banqi site, app, club or tournament and has to rule on perpetual chases.',
   thumbnail: { kind: 'svg', svg: BANQI_CHASE_THUMBNAIL },
-  readNext: ['banqi', 'banqi-statistics', 'mistybanqi'],
+  readNext: ['banqi-statistics', 'banqi-chariot-endgame', 'mistybanqi'],
   tldr: [
     'In a perpetual chase one piece attacks another move after move. In banqi the runner often has one safe square, so the two go back and forth until the position repeats.',
     'The runner can’t stay put without being taken, so under plain threefold repetition the chaser alone decides whether the game is drawn.',

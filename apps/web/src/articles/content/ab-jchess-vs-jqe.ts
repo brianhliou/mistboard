@@ -408,6 +408,7 @@ export const abJchessVsJqeArticle: Article = {
   slug: 'ab-jchess-vs-jqe',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   title: 'AB-JChess takes the jieqi title back from jqe',
   cardTitle: 'AB-JChess retakes the jieqi title',
   summary: `A new release of AB-JChess, built on jqe's open-source code, beat jqe over ${T.games} games and is the top jieqi bot on Mistboard again. Five games read move by move by both engines, the two engines' chase rules, and how their play differs.`,

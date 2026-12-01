@@ -25,6 +25,7 @@ export const duckXiangqiGameTreeArticle: Article = {
   slug: 'duck-xiangqi-game-tree',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'duck-xiangqi',
   boardFamily: 'xiangqi',
   title: 'One Duck Xiangqi move is worth two xiangqi moves',
   cardTitle: 'Duck Xiangqi’s game tree',
@@ -41,7 +42,7 @@ export const duckXiangqiGameTreeArticle: Article = {
   publishedAt: '2026-10-07',
   audience: 'Xiangqi and Duck Xiangqi players curious how much the duck adds, and anyone who writes game engines.',
   thumbnail: { kind: 'svg', svg: duckTreeThumbnailSvg },
-  readNext: ['duck-xiangqi-strategy', 'duck-xiangqi'],
+  readNext: ['duck-xiangqi-strategy', 'pikafish', 'skill-vs-luck'],
   intro: [
     {
       kind: 'paragraph',

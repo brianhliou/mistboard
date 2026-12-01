@@ -21,11 +21,9 @@
 // room) is plain envelope data and lives here so it can't drift between variants.
 
 import type { GameSpecId } from '@mistboard/game';
-import { reviewCorrespondenceAgainSlot } from '../correspondence-again.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
 import {
-  brandedEngineName,
   type GameOutcome,
   gameOutcome,
   outcomeLabel,
@@ -106,10 +104,6 @@ export type ReviewMetaConfig = {
   seatColors?: ReviewSeatColors;
   /** Private playtests can close the spectator-chat endpoint. */
   spectatorChat?: boolean;
-  /** The persisted seat colour that moved first, for a variant where that is
-   *  not red or white (Gomoku: its opening decides). Read by "Play again by
-   *  correspondence" to swap sides; without it Gomoku offers none. */
-  firstMoverColor?: string;
 };
 
 export type ReviewMeta = {
@@ -137,18 +131,6 @@ export function buildReviewMeta(config: ReviewMetaConfig): ReviewMeta {
     status: config.status,
   });
   if (game.origin) card.el.append(reviewOriginBlock(game.origin));
-  // "Play again by correspondence" (#606): shown only once the signed-in
-  // account turns out to be one of this game's two players.
-  if (game.mode !== 'imported' && !game.origin) {
-    card.el.append(
-      reviewCorrespondenceAgainSlot({
-        gameSpecId: config.gameSpecId,
-        game,
-        firstMoverColor: config.firstMoverColor,
-        roomId: game.roomId,
-      }),
-    );
-  }
   return {
     metaCard: card.el,
     details:
@@ -229,9 +211,7 @@ export function reviewMetaPlayers(
     const fullName =
       player.kind === 'guest' && player.name === 'Guest'
         ? t('watch.guest')
-        : gameSpecId === undefined
-          ? (brandedEngineName(player.name) ?? player.name)
-          : seatNameForGame(player.name, gameSpecId, { botId: player.botId ?? null, isEngine });
+        : seatNameForGame(player.name, gameSpecId, { botId: player.botId ?? null, isEngine });
     // The card's head already names the game, so Misty drops it here ("Misty
     // Level 4"), as on /watch; "Misty Three Kingdoms Banqi Level 4" was cut to
     // an ellipsis. The tooltip keeps the full name.

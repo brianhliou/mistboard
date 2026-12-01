@@ -668,70 +668,6 @@
   }
 }
 
-.confirm-dialog {
-  border: 1px solid var(--site-border);
-  border-radius: var(--site-radius);
-  background: var(--site-panel);
-  color: var(--site-text);
-  padding: 22px 22px 18px;
-  max-width: 360px;
-  width: calc(100vw - 32px);
-  box-shadow: 0 18px 48px rgba(15, 30, 24, 0.22);
-  font: inherit;
-}
-
-.confirm-dialog::backdrop {
-  background: rgba(15, 30, 24, 0.42);
-}
-
-.confirm-dialog-title {
-  color: var(--site-heading);
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin: 0 0 8px;
-}
-
-.confirm-dialog-body {
-  font-size: 0.92rem;
-  line-height: 1.45;
-  margin: 0 0 18px;
-  color: var(--site-muted);
-}
-
-.confirm-dialog-actions {
-  display: flex;
-  gap: 10px;
-  justify-content: flex-end;
-}
-
-.confirm-dialog-actions button {
-  min-height: 36px;
-  padding: 6px 14px;
-  border: 1px solid var(--site-border);
-  border-radius: var(--site-radius-sm);
-  background: var(--site-panel);
-  color: var(--site-text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.confirm-dialog-actions button:hover:not(:disabled),
-.confirm-dialog-actions button:focus-visible {
-  border-color: var(--site-accent);
-  outline: 3px solid var(--site-focus);
-}
-
-.confirm-dialog-actions button.danger {
-  border-color: #c79898;
-  color: #7a2f2f;
-}
-
-.confirm-dialog-actions button.danger:hover:not(:disabled),
-.confirm-dialog-actions button.danger:focus-visible {
-  border-color: #b94a4a;
-  outline-color: rgba(185, 74, 74, 0.18);
-}
-
 .clocks strong {
   font-variant-numeric: tabular-nums;
   /* Lichess scale: the digits fill the tab instead of floating in it, and a
@@ -1402,14 +1338,53 @@ a.clock-name.player-name-link {
   color: var(--clock-emerg-text);
   box-shadow: inset 0 0 0 1px var(--clock-emerg-border);
 }
+
+/* Review game: second, under the rematch and as tall, an outline in the brand
+   colour with no fill, so the rematch stays the one filled button (#1235).
+   One class more than the link rules above, so it wins wherever they land. */
+.round-table__box .room-actions .postgame-actions > a.postgame-actions__review {
+  min-height: 52px;
+  margin-bottom: 4px;
+  color: var(--site-accent);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1.5px var(--site-accent);
+}
+
+.round-table__box .room-actions .postgame-actions > a.postgame-actions__review:hover,
+.round-table__box .room-actions .postgame-actions > a.postgame-actions__review:focus-visible {
+  background: color-mix(in srgb, var(--site-accent) 10%, transparent);
+  color: var(--site-accent-strong);
+}
+/* Its own row of the table, ruled off from the move list above like the
+   finished game's actions, with even room above and below the buttons. */
 .correspondence-room {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 10px;
+  border-top: 1px solid var(--site-border-soft);
 }
 
-.correspondence-room p {
-  margin: 0;
+/* A move waiting for Confirm reads like the "Your move" / "Waiting on"
+   notice it replaces: centred bold title over a muted line. */
+.correspondence-room__notice {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  text-align: center;
+  color: var(--site-muted);
+  padding: 2px 10px 0;
+}
+
+.correspondence-room__notice strong {
+  color: var(--site-heading);
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.correspondence-room__notice span {
+  font-size: 13px;
+  line-height: 1.4;
 }
 
 .correspondence-room__actions {

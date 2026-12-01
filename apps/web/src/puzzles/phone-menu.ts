@@ -67,7 +67,9 @@ export function puzzlePhoneMenuHead(props: QueuePanelProps): HTMLElement | null 
   source.className = 'puzzle-pm-head__line puzzle-pm-head__source';
   if (current.credit) source.classList.add('puzzle-pm-head__source--position-only');
   // The player lines show the name only, the team in the tooltip (sourceGameLines).
-  source.append(...sourceGameLines(current));
+  // Links out open only once the puzzle is over (the same test as the queue card).
+  const over = solved || (props.selectedComplete === true && current.id === props.selectedId);
+  source.append(...sourceGameLines(current, over));
 
   head.append(top, goal, source);
   return head;

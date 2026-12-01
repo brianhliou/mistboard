@@ -10,6 +10,7 @@ import {
   classifyTimeControl,
   createGameLifecycleTracker,
   gameSpecAnalyticsProps,
+  pairingAnalyticsProps,
   roomModeAnalyticsProps,
 } from './analytics.js';
 import { chessgroundAnimation } from './board-anim.js';
@@ -213,6 +214,7 @@ function trackGameLifecycle(view: PlayerView | null): void {
     ...gameSpecAnalyticsProps({ variant: view.variant }),
     rated: liveState.rated,
     ...roomModeAnalyticsProps(liveState.roomMode),
+    ...pairingAnalyticsProps(liveState.roomMode, liveState.pairing),
     initialMs: view.clock?.initialMs ?? null,
     incrementMs: view.clock?.incrementMs ?? null,
     time_class: analyticsTimeClass(view.clock, {
@@ -399,11 +401,11 @@ function renderGameInfo(view: PlayerView | null): void {
     subline,
     players: seats.map((color, index) => {
       const colorName = color === 'white' ? t('setup.white') : t('setup.black');
-      return {
-        color,
-        name: liveState.seat === color ? t('live.youAre', { color: colorName }) : colorName,
-        score: scores[index] ?? null,
-      };
+      // The disc beside the name shows the colour, so the viewer's own seat
+      // reads "You", with the colour word kept for screen readers.
+      return liveState.seat === color
+        ? { color, name: t('live.you'), colorLabel: colorName, score: scores[index] ?? null }
+        : { color, name: colorName, score: scores[index] ?? null };
     }),
     status: statusLine,
   });

@@ -16,6 +16,7 @@ import {
   PROMPT_KEY_VERSION,
   TRANSLATION_LOCALES,
   type TranslationLocale,
+  translationIsStale,
   translationNeeded,
 } from './../forum-translation.js';
 import { createForumWriteLimits } from './../forum-write-limits.js';
@@ -118,10 +119,12 @@ async function translationOverlay(
     targetLocale: locale,
     promptVersion: PROMPT_KEY_VERSION,
   });
+  // A row a glossary rule has made stale is left out, as the Translate route
+  // treats it as a miss: the reader sees the source until it is re-translated.
   const overlay = new Map<string, string>();
-  for (const [hash, translated] of found) {
+  for (const [hash, row] of found) {
     const text = textByHash.get(hash);
-    if (text) overlay.set(text, translated);
+    if (text && !translationIsStale(text, row)) overlay.set(text, row.translatedText);
   }
   // Only a miss tries the fixed legacy v2 recipe; v1 output is never eligible.
   const legacyTextByHash = new Map<string, string>();
@@ -135,9 +138,11 @@ async function translationOverlay(
       targetLocale: locale,
       promptVersion: PROMPT_KEY_VERSION,
     });
-    for (const [hash, translated] of legacy) {
+    for (const [hash, row] of legacy) {
       const text = legacyTextByHash.get(hash);
-      if (text) overlay.set(text, translated);
+      if (text && !translationIsStale(text, row, { legacyRecipe: true })) {
+        overlay.set(text, row.translatedText);
+      }
     }
   }
   return overlay;

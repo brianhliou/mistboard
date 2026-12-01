@@ -26,6 +26,18 @@ declare global {
 
 let cached: { at: number; promise: Promise<LiveStatsPayload | null> } | null = null;
 
+// Widgets that only display a number from a read some other widget paces (the
+// lobby chat's "N online") subscribe instead of polling: each successful read
+// is handed to every listener once, so they add no requests of their own.
+const listeners = new Set<(data: LiveStatsPayload) => void>();
+
+export function onLiveStats(listener: (data: LiveStatsPayload) => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 // index.html starts the homepage's first read in the page head, ahead of this
 // bundle. The first caller takes it instead of fetching again; it is used once.
 function takeEarlyRead(): Promise<LiveStatsPayload | null> | null {
@@ -56,11 +68,16 @@ export function fetchLiveStats(
   const entry = { at, promise };
   cached = entry;
   void promise.then((data) => {
-    if (data === null && cached === entry) cached = null;
+    if (data === null) {
+      if (cached === entry) cached = null;
+      return;
+    }
+    for (const listener of [...listeners]) listener(data);
   });
   return promise;
 }
 
 export function resetLiveStatsCacheForTests(): void {
   cached = null;
+  listeners.clear();
 }

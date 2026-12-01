@@ -163,7 +163,8 @@ describe('rules page sample games', () => {
     expect(kingdoms.querySelector('iframe')?.getAttribute('src')).toContain(kingdomsGame);
     expect(kingdoms.textContent).toContain('Level 7 wins 100 to 45');
     const headings = [...kingdoms.querySelectorAll('h2')].map((heading) => heading.textContent);
-    expect(headings.indexOf('An engine game')).toBe(headings.indexOf('Play on Mistboard') - 1);
+    expect(headings.indexOf('An engine game')).toBe(headings.indexOf('Common questions') - 1);
+    expect(headings.indexOf('Common questions')).toBe(headings.indexOf('Play on Mistboard') - 1);
   });
 
   it('fanfanqi: embeds the annotated engine game in its own section before Play', () => {

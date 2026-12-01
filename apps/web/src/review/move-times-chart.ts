@@ -13,6 +13,7 @@
 // move, its think time and both clocks, and a click that jumps the board there.
 import '../seat-disc-ink.css';
 import { t } from '../i18n/catalog.js';
+import type { Locale } from '../i18n/locale.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
 import { formatClock } from '../web-utils.js';
 import { attachChartScrub, createChartTip, showChartTip } from './chart-scrub.js';
@@ -255,9 +256,9 @@ function svgEl(tag: string, attrs: Record<string, string>): SVGElement {
   return node;
 }
 
-export function formatDuration(ms: number): string {
+export function formatDuration(ms: number, locale?: Locale): string {
   const totalSeconds = Math.round(ms / 1000);
-  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 60) return t('play.durationSeconds', { value: totalSeconds }, locale);
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;

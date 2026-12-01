@@ -1,8 +1,14 @@
 import {
   validateStandardXiangqiPuzzle,
+  XIANGQI_BROADCAST_BOARD_ID,
+  XIANGQI_BROADCAST_BOARD_ID_MAX,
   XIANGQI_PUZZLE_THEMES,
   type XiangqiPuzzle,
 } from './puzzles-xiangqi.js';
+import {
+  XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES,
+  XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
+} from './puzzles-xiangqi-mate-defences.js';
 import { xiangqiPuzzleHasStartingChoice, xiangqiPuzzleTitle } from './puzzles-xiangqi-mining.js';
 import {
   type XiangqiPuzzleSetupMove,
@@ -117,7 +123,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
     } as XiangqiPuzzleSetupMove;
   }
   const credit = value.credit;
-  fields(credit, ['name', 'event', 'red', 'black', 'url'], 'credit');
+  fields(credit, ['name', 'event', 'red', 'black', 'url', 'boardId'], 'credit');
   if (
     !text(credit.name, 100) ||
     !text(credit.event, 512) ||
@@ -128,12 +134,23 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
   )
     throw new Error('Position-only credit needs event, both players and a canonical archive link');
   if (
+    'boardId' in credit &&
+    (!text(credit.boardId, XIANGQI_BROADCAST_BOARD_ID_MAX) ||
+      !XIANGQI_BROADCAST_BOARD_ID.test(credit.boardId))
+  )
+    throw new Error('Position-only credit has a malformed broadcast board id');
+  // A mate may run to mate in 15 (#1254); any other goal keeps seven plies.
+  const maxPlies =
+    record(value.goal) && value.goal.type === 'checkmate'
+      ? XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES
+      : XIANGQI_PUZZLE_MAX_ADVANTAGE_SOLUTION_PLIES;
+  if (
     !Array.isArray(value.solution) ||
     value.solution.length < 3 ||
-    value.solution.length > 7 ||
+    value.solution.length > maxPlies ||
     value.solution.length % 2 !== 1
   )
-    throw new Error('Position-only solution must have three to seven plies');
+    throw new Error(`Position-only solution must have three to ${maxPlies} plies`);
   for (const move of value.solution) {
     fields(move, ['from', 'to'], 'move');
     if (
@@ -184,6 +201,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
       red: credit.red,
       black: credit.black,
       url: credit.url,
+      ...(typeof credit.boardId === 'string' ? { boardId: credit.boardId } : {}),
     },
     ...(setupMove ? { setupMove } : {}),
   } as XiangqiPuzzle;

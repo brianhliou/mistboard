@@ -99,6 +99,8 @@ export type PuzzleSummary = {
     red: string;
     black: string;
     url: string;
+    /** The game's board on the site, when its event is a broadcast here. */
+    boardId?: string;
     eventEn?: string;
     redEn?: string;
     blackEn?: string;

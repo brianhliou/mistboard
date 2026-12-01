@@ -1,9 +1,12 @@
 import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
 import type { Championship } from './champion-crowns.js';
+import type { FlairKey } from './flair.js';
 import { isFlipSeatVariant, seatInkForVariant } from './flip-seat-ink.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
+import type { PlayerTitle } from './player-titles.js';
 import type { ProfileBoardThumb } from './profile-game-board.js';
+import type { ProfileTarget } from './profile-link.js';
 import { seatColorWord, seatsNamePlayers } from './variant-seat-label.js';
 
 export const MISTBOARD_ENGINE_SNAPSHOT_ID = 'engine-v2-2026-05-24';
@@ -32,6 +35,9 @@ export type GameParticipant = {
   // an internal user id that /@/:handle cannot address, so this is the ONLY
   // field that may build a member profile href — see profile-link.ts.
   handle?: string | null;
+  // The account's title and flair, sent under the same gate as `handle`.
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
   ratingBefore?: number | null;
   ratingAfter?: number | null;
 };
@@ -52,7 +58,34 @@ export type PostgamePlayerRow = {
   // surfaces hand-build partial rows; absent means "no page", same as null.
   handle?: string | null;
   botId?: string | null;
+  // Title and flair, only beside a linkable handle (#1083).
+  title?: PlayerTitle | null;
+  flair?: FlairKey | null;
 };
+
+// The first/second-mover names a compact showcase board frames itself with
+// (namesByRoomId). The optional profiles carry a seat's title and flair for the
+// board to draw beside the name; absent means a bare name, as before (#1083).
+export type SeatNames = {
+  first: string;
+  second: string;
+  firstProfile?: ProfileTarget | null;
+  secondProfile?: ProfileTarget | null;
+};
+
+/** The names with each seat's decoration attached, leaving out an absent one so
+ *  an undecorated pair keeps the plain { first, second } shape. */
+export function withSeatDecorations(
+  names: { first: string; second: string },
+  firstProfile: ProfileTarget | null,
+  secondProfile: ProfileTarget | null,
+): SeatNames {
+  return {
+    ...names,
+    ...(firstProfile ? { firstProfile } : {}),
+    ...(secondProfile ? { secondProfile } : {}),
+  };
+}
 
 // 'old-rules': played under rules the variant has since changed, so the stored
 // game no longer replays. 'unsupported-variant': no page mounts the variant.
@@ -106,6 +139,7 @@ export type FeaturedGame = {
 export function displayParticipantName(
   game: FeaturedGame,
   color: GameParticipant['color'],
+  locale?: Locale,
 ): string {
   const participant = participantForColor(game, color);
   if (participant) {
@@ -113,7 +147,7 @@ export function displayParticipantName(
     // it is a placeholder, not a name, so it goes through the catalog like the
     // live paths' fallback does.
     if (participant.subjectType === 'guest' && (participant.displayName ?? 'Guest') === 'Guest')
-      return t('watch.guest');
+      return t('watch.guest', {}, locale);
     return displayParticipant(
       participant.displayName,
       fallbackSeatName(game.variant, color, game.firstColor),
@@ -123,16 +157,23 @@ export function displayParticipantName(
         botId: participant.subjectType === 'bot' ? participant.subjectId : null,
         isEngine: participant.subjectType === 'bot' || participant.subjectType === 'engine-version',
       },
+      locale,
     );
   }
   const fallback = fallbackSeatName(game.variant, color, game.firstColor);
+  const legacyEngineId =
+    color === 'white' ? game.whiteEngineId : color === 'black' ? game.blackEngineId : null;
   const legacyName =
-    color === 'white'
-      ? (game.whiteEngineId ?? game.whiteName)
-      : color === 'black'
-        ? (game.blackEngineId ?? game.blackName)
-        : null;
-  return displayParticipant(legacyName, fallback, game.variant);
+    legacyEngineId ??
+    (color === 'white' ? game.whiteName : color === 'black' ? game.blackName : null);
+  return displayParticipant(
+    legacyName,
+    fallback,
+    game.variant,
+    undefined,
+    { isEngine: Boolean(legacyEngineId) },
+    locale,
+  );
 }
 
 export function participantForColor(
@@ -213,10 +254,11 @@ function displayParticipant(
   gameSpecId: string,
   subjectId?: string | null,
   seat: SeatIdentity = {},
+  locale?: Locale,
 ): string {
   const label = engineDisplayName(subjectId ?? name) ?? name;
   if (!label) return fallback;
-  return seatNameForGame(label, gameSpecId, seat);
+  return seatNameForGame(label, gameSpecId, seat, locale);
 }
 
 // Player-facing brand for a Misty build. Every Misty ships one brand: the
@@ -284,15 +326,29 @@ export function botNameForGame(
 }
 
 /** A seat name as a page about one game shows it: engine builds collapse to the
- *  brand, and Misty takes the game's name. */
+ *  brand, Misty takes the game's name, and a bot seat's "Level N" is localized
+ *  to the visitor's language (account names are never rewritten). */
 export function seatNameForGame(
   name: string,
   gameSpecId: string | null | undefined,
   seat: SeatIdentity = {},
+  locale?: Locale,
 ): string {
   const branded = brandedEngineName(name) ?? name;
   const botId = seatBotId(name, seat);
-  return botId ? botNameForGame(botId, branded, gameSpecId) : branded;
+  const named = botId ? botNameForGame(botId, branded, gameSpecId) : branded;
+  return botId || seat.isEngine ? localizedBotName(named, locale) : named;
+}
+
+/** A bot's name with its rung in the visitor's language: the engine's name
+ *  stays as it is and only "Level N" is translated, with the term the bot pages
+ *  publish (bots.levelName): "Pikafish Level 3" reads "Pikafish 第 3 級" under
+ *  Traditional Chinese. A name without a rung comes back unchanged. Call it only
+ *  on a seat already known to be a bot, so no account name is rewritten. */
+export function localizedBotName(name: string, locale?: Locale): string {
+  const match = /^(.*\S)\s+[Ll]evel\s+(\d+)$/.exec(name);
+  if (!match) return name;
+  return `${match[1]} ${t('bots.levelName', { level: Number(match[2]) }, locale)}`;
 }
 
 /** A live payload's seat name as a page should show it. The finished-game feeds
@@ -302,10 +358,11 @@ export function displayLiveName(
   name: string | null | undefined,
   fallback: string,
   game?: SeatIdentity & { gameSpecId?: string | null },
+  locale?: Locale,
 ): string {
   if (!name) return fallback;
   if (!game) return brandedEngineName(name) ?? name;
-  return seatNameForGame(name, game.gameSpecId, game);
+  return seatNameForGame(name, game.gameSpecId, game, locale);
 }
 
 // The seat that moves first in a live game: red (xiangqi family, jungle), white
@@ -323,6 +380,17 @@ export function liveFirstMover<T extends { color: string }>(
   return players.find((player) => FIRST_MOVER_COLORS.has(player.color)) ?? players[0];
 }
 
+/** The first and second mover of a live featured game, or null without two seats. */
+export function liveMatchupPlayers<T extends { color: string }>(
+  players: readonly T[],
+  gameSpecId: string,
+): [T, T] | null {
+  if (players.length < 2) return null;
+  const first = liveFirstMover(players, gameSpecId)!;
+  const second = players.find((player) => player !== first) ?? players[1]!;
+  return [first, second];
+}
+
 /** First/second-mover names for a live featured game, or null without two
  *  seats. A null name is a guest seat. */
 export function liveMatchupNames(
@@ -330,9 +398,9 @@ export function liveMatchupNames(
   guest: string,
   gameSpecId: string,
 ): { first: string; second: string } | null {
-  if (players.length < 2) return null;
-  const first = liveFirstMover(players, gameSpecId)!;
-  const second = players.find((player) => player !== first) ?? players[1]!;
+  const pair = liveMatchupPlayers(players, gameSpecId);
+  if (!pair) return null;
+  const [first, second] = pair;
   return {
     first: displayLiveName(first.name, guest, { ...first, gameSpecId }),
     second: displayLiveName(second.name, guest, { ...second, gameSpecId }),
@@ -510,30 +578,60 @@ export function terminationVariant(variant: string | null | undefined): GameSpec
   return variant ? (maybeGameSpecForId(variant)?.id ?? null) : null;
 }
 
+// The persisted `points` code is shared as well: Three Kingdoms banqi and
+// xiangqi mahjong win on points, but Fanfanqi stores its HP ending (a side at
+// zero HP) as `points`, and its room calls that ending "HP depletion"
+// (`result.hp`). Fanfanqi's label is the room's term, never "On points".
+const POINTS_TERMINATION_KEYS = new Map<GameSpecId, I18nKey>([['ffq-banqi', 'replay.endHp']]);
+
+// Labels that open with an initialism keep their case mid-sentence ("by HP
+// depletion", not "by hp depletion").
+const CASED_TERMINATION_KEYS = new Set<I18nKey>(['replay.endHp']);
+
+function terminationKey(termination: string, variant: GameSpecId | null): I18nKey | null {
+  if (termination === 'race') {
+    if (variant === null) return null;
+    const key = RACE_TERMINATION_KEYS.get(variant);
+    if (!key) throw new Error(`Unsupported race termination for ${variant}`);
+    return key;
+  }
+  if (termination === 'points' && variant !== null) {
+    const key = POINTS_TERMINATION_KEYS.get(variant);
+    if (key) return key;
+  }
+  return TERMINATION_KEYS[termination] ?? null;
+}
+
+/** True when the variant names this persisted code in its own words rather
+ *  than the shared label (Fanfanqi's `points` is its HP ending). */
+export function hasVariantTerminationLabel(
+  termination: string,
+  variant: GameSpecId | null,
+): boolean {
+  return termination === 'points' && variant !== null && POINTS_TERMINATION_KEYS.has(variant);
+}
+
 export function terminationLabel(
   termination: string,
   variant: GameSpecId | null,
   locale?: Locale,
 ): string {
   if (!termination) return '';
-  if (termination === 'race') {
-    if (variant === null) return humanizeToken(termination);
-    const key = RACE_TERMINATION_KEYS.get(variant);
-    if (!key) throw new Error(`Unsupported race termination for ${variant}`);
-    return t(key, {}, locale);
-  }
-  const key = TERMINATION_KEYS[termination];
+  const key = terminationKey(termination, variant);
   if (key) return t(key, {}, locale);
   return humanizeToken(termination);
 }
 
-/** The ending as it reads mid-sentence ("Red wins by timeout"): the label lowercased. */
+/** The ending as it reads mid-sentence ("Red wins by timeout"): the label
+ *  lowercased, except a label that opens with an initialism ("HP depletion"). */
 export function terminationReason(
   termination: string,
   variant: GameSpecId | null,
   locale?: Locale,
 ): string {
-  return terminationLabel(termination, variant, locale).toLowerCase();
+  const label = terminationLabel(termination, variant, locale);
+  const key = termination ? terminationKey(termination, variant) : null;
+  return key && CASED_TERMINATION_KEYS.has(key) ? label : label.toLowerCase();
 }
 
 // A watch/games rail channel's name in the page locale. The server's `label` is

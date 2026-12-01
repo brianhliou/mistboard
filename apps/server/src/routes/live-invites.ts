@@ -22,6 +22,8 @@ import {
   leaveLiveInvites,
   liveInviteReachable,
 } from '../presence.js';
+import { createWithPairing } from '../room-pairing.js';
+import { seatDecorationsForAccount } from '../seat-decorations.js';
 import { registeredVariantTenants, variantTenantForSpecId } from '../variant-tenant/registry.js';
 import {
   type HttpApiContext,
@@ -94,7 +96,8 @@ export async function liveInviteTermsError(
     if (spec.id !== 'dark-chess' && !tenant?.lobby?.supportsRated)
       return 'rated_unsupported_surface';
     if (!isAllowedRatedTimeControl(terms.timeControl)) return 'rated_time_control_unsupported';
-    if (persistence.isStatsExcluded(sender) || persistence.isStatsExcluded(target))
+    // Two stats-excluded accounts never form a rated game (2026-11-26).
+    if (persistence.isStatsExcluded(sender) && persistence.isStatsExcluded(target))
       return 'rated_requires_counted_account';
     if (isFairPlayMarked(sender) || isFairPlayMarked(target)) return 'rated_account_marked';
   }
@@ -478,23 +481,26 @@ export function createLiveInviteHandler(
             userId: account.id,
             userHandle: account.handle,
             userDisplayName: account.displayName,
+            ...seatDecorationsForAccount(account),
           });
           const tenant = variantTenantForSpecId(invite.gameSpecId);
           const terms = invite;
           const created = await createWithAccountSeats(
             identity(senderFirst ? accounts.sender : accounts.target),
             identity(senderFirst ? accounts.target : accounts.sender),
-            () => {
-              if (tenant?.lobby) return tenant.lobby.createRoom(terms.timeControl, terms.rated);
-              if (terms.gameSpecId !== 'dark-chess') throw new Error('unsupported invite spec');
-              return ctx.createRoom(
-                'pvp',
-                'dark-chess',
-                ctx.pveBuiltinEngineClientId,
-                terms.timeControl,
-                terms.rated,
-              );
-            },
+            // An accepted live challenge (#1229 pairing tag).
+            () =>
+              createWithPairing('live-challenge', async () => {
+                if (tenant?.lobby) return tenant.lobby.createRoom(terms.timeControl, terms.rated);
+                if (terms.gameSpecId !== 'dark-chess') throw new Error('unsupported invite spec');
+                return ctx.createRoom(
+                  'pvp',
+                  'dark-chess',
+                  ctx.pveBuiltinEngineClientId,
+                  terms.timeControl,
+                  terms.rated,
+                );
+              }),
           );
           store.accept(
             id,

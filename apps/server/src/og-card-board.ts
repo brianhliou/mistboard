@@ -433,7 +433,8 @@ function duckInner(art: CardArt, size: number, pieceSet: CardPieceSet): string {
   if (pieceSet === 'traditional') {
     return `<circle cx="50" cy="50" r="46" fill="#f3e6c4" stroke="${DUCK_RING}" stroke-width="2.5"/><circle cx="50" cy="50" r="38" fill="none" stroke="${DUCK_RING}" stroke-width="1.5"/>${image}`;
   }
-  return `<circle cx="50" cy="50" r="46" fill="${DISC_FACE}" stroke="${DUCK_RING}" stroke-width="2.8"/>${image}`;
+  // The international disc's own dark edge, as on the live board (2026-11-29).
+  return `<circle cx="50" cy="50" r="46" fill="${DISC_FACE}" stroke="${DISC_RING}" stroke-width="2.8"/>${image}`;
 }
 
 // ── Boards ────────────────────────────────────────────────────────────────────

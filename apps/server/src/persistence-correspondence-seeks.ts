@@ -474,6 +474,10 @@ export type CorrespondenceSeekOutcome = {
   accepterUserId: string | null;
   // The accepter's display name (handle when unset); null unless taken.
   accepterName: string | null;
+  // Taken only: the resulting game's status and variant from `games`, when a
+  // row exists, so the closed-seek landing reflects finished or aborted games (#1241).
+  gameStatus: string | null;
+  gameVariant: string | null;
   at: Date;
 };
 
@@ -552,13 +556,17 @@ export async function getCorrespondenceSeekOutcome(
     room_id: string | null;
     accepter_user_id: string | null;
     accepter_name: string | null;
+    game_status: string | null;
+    game_variant: string | null;
     at: Date;
   }>(
     `SELECT o.seek_id, o.game_spec_id, o.outcome, o.creator_user_id, o.target_user_id, o.visibility,
             o.room_id, o.accepter_user_id, COALESCE(a.display_name, a.handle) AS accepter_name,
+            g.status AS game_status, g.variant AS game_variant,
             o.at
      FROM correspondence_seek_outcomes o
      LEFT JOIN users a ON a.id = o.accepter_user_id
+     LEFT JOIN games g ON g.room_id = o.room_id
      WHERE o.seek_id = $1`,
     [seekId],
   );
@@ -574,6 +582,8 @@ export async function getCorrespondenceSeekOutcome(
     roomId: row.room_id,
     accepterUserId: row.accepter_user_id,
     accepterName: row.accepter_name,
+    gameStatus: row.game_status ?? null,
+    gameVariant: row.game_variant ?? null,
     at: row.at,
   };
 }

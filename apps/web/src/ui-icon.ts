@@ -10,6 +10,7 @@ import {
   ChessKnight,
   Crown,
   createElement,
+  Flame,
   Handshake,
   Heart,
   type IconNode,
@@ -30,6 +31,7 @@ import {
   Trophy,
   User,
   Users,
+  Zap,
 } from 'lucide';
 import './ui-icon.css';
 import type { AnnouncementKind } from './announcements.js';
@@ -62,6 +64,9 @@ export type UiIconName =
   | 'play-engine'
   | 'play-game'
   | 'player-human'
+  | 'puzzle-rating'
+  | 'puzzle-storm'
+  | 'puzzle-streak'
   | 'store'
   | 'support'
   | 'title-champion';
@@ -101,6 +106,11 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   'play-engine': Bot,
   'play-game': Swords,
   'player-human': User,
+  // The profile's puzzle rail, lichess style: a puzzle piece for each
+  // variant's puzzle rating, a bolt for Storm, a flame for Streak.
+  'puzzle-rating': Puzzle,
+  'puzzle-storm': Zap,
+  'puzzle-streak': Flame,
   store: Store,
   support: Heart,
   'title-champion': Crown,

@@ -5,41 +5,35 @@ import type {
   DuckXiangqiTurn,
 } from '@mistboard/game';
 import { DUCK_XIANGQI_SPEC_ID } from '@mistboard/game';
-import { DISPLAY_PREFERENCES_CHANGE_EVENT } from './display-preferences.js';
-import { animateDuckXiangqiTurn, duckXiangqiBoardSvg } from './duck-xiangqi-board.js';
-import { duckXiangqiTurnLabel } from './duck-xiangqi-turn-label.js';
-// The xiangqi surface stylesheets, IN THIS ORDER. `live-xiangqi.css` carries the
-// board ground, grid, palace and river; `duck-xiangqi.css` only adds the duck and
-// the target marks. Without the first, every one of those is drawn and invisible:
-// the markup is correct and the page looks broken. This exact defect has already
-// cost a session once.
-import './live-xiangqi.css';
-import './duck-xiangqi.css';
+// The board stylesheets (live-xiangqi.css, then duck-xiangqi.css, in that
+// order) come with the review bundle, which imports them itself.
 import './landing.css';
 import './game-route.css';
+import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { duckXiangqiEnabled } from './feature-flags.js';
 import { gameOutcome, variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
+import { reviewSeatProfiles } from './profile-link.js';
+import { crosstableConfig } from './review/crosstable.js';
+import { mountDuckXiangqiReview } from './review/duck-xiangqi-review.js';
+import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-analysis.js';
 import { gameExportShareExtra } from './review/game-export-links.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
-import { createMoveList, type MoveListEntry } from './review/move-list.js';
-import { mountReviewLayout } from './review/review-layout.js';
-import { underboardPanel } from './review/underboard-tabs.js';
+import { reviewMoveClocks } from './review/move-clocks.js';
+import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 import { setBoardFamily } from './theme.js';
-import { LIVE_BOARD_GEO } from './xiangqi-board.js';
-import { xiangqiBoardAspect } from './xiangqi-board-aspect.js';
 
-// Postgame review for Duck Xiangqi. Perfect information (9x10 xiangqi plus one
-// shared blocker), so there is a SINGLE board and no per-seat POV split: the
-// server sends one `truth` stream and both seats plus spectators see it.
+// Postgame review for Duck Xiangqi: the duck tree review (branching board with
+// the two-phase turn, move tree, variations, annotations, share and export)
+// over the game's turns, the surface every other board variant's finished game
+// has. Perfect information (9x10 xiangqi plus one shared blocker), so there is a
+// single board and no per-seat POV split.
 //
-// Unlike the Fortress postgame this replays the server's per-ply snapshots
-// instead of reconstructing positions client-side from the move list. That is
-// deliberate and it is what makes the duck correct: the duck is not derivable
-// from `from`/`to`, it is the third field of the turn, and ply 0 has no duck at
-// all (`duck: undefined`). Reading the square off each snapshot means the board
-// cannot disagree with the server about where the blocker stood.
+// Until 2026-11-28 this page replayed the server's per-ply snapshots into a
+// flat move list (no tree, clocks or crosstable). The tree reconstructs each
+// position from the full turn {from, to, duckTo} through the kernel, so the duck
+// is where the server put it on every ply, and absent at ply 0.
 
 type DuckXiangqiViewKey = 'truth';
 
@@ -140,28 +134,32 @@ export function duckXiangqiPostgameApiUrl(roomId: string): string {
 }
 
 function renderPostgame(root: HTMLElement, postgame: DuckXiangqiPostgameResponse): void {
-  const boardHost = document.createElement('div');
-  boardHost.className = 'duck-xiangqi-postgame__board review-board-host';
-  boardHost.setAttribute('aria-label', 'Duck Xiangqi board');
-  boardHost.style.width = '100%';
-  // Derived from the renderer's own geometry, for the reader's layout and
-  // coordinates preference: the board reserves the label gutter exactly as a
-  // xiangqi board does, and the host clips, so a fixed 552/612 ate the outer
-  // rank of every reader with coordinates on (or the square grid).
-  const boardAspect = xiangqiBoardAspect(LIVE_BOARD_GEO);
-  boardHost.style.aspectRatio = `${boardAspect} / 1`;
+  // Perfect information: the tree reconstructs every position from the move
+  // list client-side through the duck kernel (duck-xiangqi-tree-adapter.ts), so
+  // the duck's square on each ply comes from the same rules the server applied.
+  // The server per-ply snapshots are used only by the watch adapter
+  // (postgameViewAtPly below).
+  const moveEvents = postgame.timeline.filter(
+    (entry) => entry.type === 'move-played' && entry.move,
+  );
+  const moves = moveEvents.map((entry) => entry.move as DuckXiangqiTurn);
 
-  const entries = moveEntries(postgame);
-  const moveList = createMoveList(entries, { title: t('replay.moves') });
-  // Share & export only: a snapshot replay has no analysis, times or tree, but
-  // its game still downloads, embeds and has an image like every other.
-  const shareMoves = document.createElement('textarea');
-  shareMoves.value = entries.map((entry) => entry.label).join(' ');
-  const underboard = underboardPanel(document.createElement('div'), {
-    shareMovesInput: shareMoves,
-    gameUrl: window.location.href,
-    ...gameExportShareExtra(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId),
+  // Per-ply elapsed time from consecutive event timestamps (the server persists
+  // no per-move clock, so the first ply's delta is measured from the earliest
+  // event).
+  let prevAt = postgame.timeline[0]?.at ?? moveEvents[0]?.at ?? 0;
+  const moveTimes = moveEvents.map((entry) => {
+    const delta = Math.max(0, entry.at - prevAt);
+    prevAt = entry.at;
+    return delta;
   });
+  const hasMoveTimes = moveTimes.some((ms) => ms > 0);
+
+  const gamePlayers = postgame.game.players ?? [];
+  const playerNames = {
+    red: gamePlayers.find((p) => p.color === 'red')?.name,
+    black: gamePlayers.find((p) => p.color === 'black')?.name,
+  };
 
   const status = reviewOutcomeLine(
     gameOutcome(postgame.game.result),
@@ -175,70 +173,44 @@ function renderPostgame(root: HTMLElement, postgame: DuckXiangqiPostgameResponse
     status,
   });
 
-  let lastRendered: { ply: number; flipped: boolean } | null = null;
   root.replaceChildren(buildNav());
-  mountReviewLayout(root, {
+  mountDuckXiangqiReview(root, {
     pageClassName: 'duck-xiangqi-review',
     ariaLabel: 'Duck Xiangqi postgame',
     title: 'Duck Xiangqi',
     summary: `${status} · ${postgame.game.plyCount} plies`,
     metaCard,
     details,
-    moves: moveList.el,
-    underboard,
-    underboardOverflows: true,
-    boards: [{ key: 'truth', el: boardHost, tier: 'primary' }],
-    boardAspect,
-    // The coordinates setting adds or removes the label gutter, so a toggle
-    // re-renders and re-fits the board.
-    appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
-    resolveBoardAspect: () => {
-      const next = xiangqiBoardAspect(LIVE_BOARD_GEO);
-      boardHost.style.aspectRatio = `${next} / 1`;
-      return next;
-    },
-    boardCols: 9,
-    maxPly: postgameReplayMaxPly(postgame),
-    renderBoards({ ply, flipped }) {
-      const perspective: DuckXiangqiColor = flipped ? 'black' : 'red';
-      const view = postgameViewAtPly(postgame, 'truth', ply) ?? postgame.view;
-      // Non-interactive: no click layer, no targets, and the piece phase with
-      // nothing selected. The duck layer is unconditional, so it draws wherever
-      // this ply's snapshot puts the duck and draws nothing at ply 0.
-      boardHost.innerHTML = duckXiangqiBoardSvg(view, perspective, {
-        interactive: false,
-        phase: { kind: 'piece', selected: null },
-        targets: [],
-      });
-      const previous = lastRendered;
-      lastRendered = { ply, flipped };
-      if (previous && previous.flipped === flipped && Math.abs(ply - previous.ply) === 1) {
-        // The higher ply carries the turn in both directions; the lower ply
-        // supplies the duck's origin, including its absence before turn one.
-        const before = postgameViewAtPly(postgame, 'truth', Math.min(previous.ply, ply));
-        const after = postgameViewAtPly(postgame, 'truth', Math.max(previous.ply, ply));
-        if (before && after) {
-          animateDuckXiangqiTurn(boardHost, before, after, perspective, {
-            reverse: ply < previous.ply,
-          });
-        }
-      }
-    },
-    // Jump-to-ply routes through the layout's own `go`, the same path the
-    // control bar and the keyboard use.
-    renderMoves({ ply }, jump) {
-      moveList.update(ply, jump);
+    moves,
+    moveTimes: hasMoveTimes ? moveTimes : undefined,
+    moveClocks: hasMoveTimes ? reviewMoveClocks(postgame) : undefined,
+    // Name the seats at the board. The meta card carries the pairing too, but
+    // it sits below the fold on a normal viewport, so without these a reader
+    // sees a board and has to scroll past it to learn who is playing.
+    seatLabels: true,
+    players: playerNames,
+    playerProfiles: reviewSeatProfiles(gamePlayers),
+    ...crosstableConfig(postgame.game.roomId, postgame.game.players),
+    // Share and export (download, embed, image), plus the position hand-offs:
+    // continue this node on /analysis, or open it in the editor.
+    ...gameExportShareExtra(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId),
+    // Server whole-game Fairy-Stockfish analysis, DB-cached: an already-analysed
+    // game loads from cache on open (a GET that never computes). Requesting a
+    // fresh compute is account-gated (the server rejects anon POSTs), so a
+    // signed-out visitor gets a sign-in CTA instead of a request that would 401.
+    // The server stores each ply's best move and line as the tree's turn key
+    // (`b3e3@h9`), so there is no browser engine and no FSF dialect here.
+    analysis: {
+      requestLabel: isLikelySignedIn()
+        ? t('replay.requestComputerAnalysis')
+        : t('replay.signInToRequestAnalysis'),
+      requestHref: isLikelySignedIn() ? undefined : loginHrefForCurrentPage(),
+      fetchCached: (options) =>
+        fetchCachedGameAnalysis(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId, options),
+      run: (_progress, signal, onStatus) =>
+        requestGameAnalysis(DUCK_XIANGQI_SPEC_ID, postgame.game.roomId, { signal, onStatus }),
     },
   });
-}
-
-function moveEntries(postgame: DuckXiangqiPostgameResponse): MoveListEntry[] {
-  return postgame.timeline
-    .filter(
-      (entry): entry is typeof entry & { move: DuckXiangqiTurn; ply: number } =>
-        entry.type === 'move-played' && !!entry.move && typeof entry.ply === 'number',
-    )
-    .map((entry) => ({ ply: entry.ply, label: duckXiangqiTurnLabel(entry.move) }));
 }
 
 export function postgameReplayMaxPly(postgame: DuckXiangqiPostgameResponse): number {

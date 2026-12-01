@@ -32,13 +32,13 @@ describe('thanks page', () => {
       expect(row?.textContent).toContain(build);
       expect(row?.textContent).toContain(levels);
       expect(row?.querySelector('.thanks-engine-by a')?.getAttribute('href')).toBe(
-        'https://github.com/dhbloo/rapfi',
+        'https://github.com/dotb1ue/rapfi',
       );
       expect(
         row?.querySelector('a[href="https://github.com/brianhliou/rapfi-wasm"]'),
       ).not.toBeNull();
       expect(row?.querySelector('.thanks-engine-name a')?.getAttribute('href')).toBe(
-        'https://github.com/dhbloo/rapfi',
+        'https://github.com/dotb1ue/rapfi',
       );
     },
   );

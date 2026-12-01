@@ -189,6 +189,29 @@ test('seekGoneView: a public seek tells anyone who took it, and links the game',
   // The two players get "Open game" rather than "Watch".
   assert.equal(seekGoneView(taken, 'creator')?.youPlay, true);
   assert.equal(seekGoneView(taken, 'accepter')?.youPlay, true);
+  // Running games omit gameStatus; completed and aborted games report their end state (#1241).
+  assert.equal(
+    seekGoneView({ ...taken, gameStatus: 'running' }, 'stranger')?.gameStatus,
+    undefined,
+  );
+  assert.deepEqual(
+    seekGoneView({ ...taken, gameStatus: 'completed', gameSpecId: 'dark-chess' }, 'stranger'),
+    {
+      reason: 'taken',
+      roomId: 'room_1',
+      accepterName: 'Ann',
+      youPlay: false,
+      gameStatus: 'finished',
+      gameSpecId: 'dark-chess',
+    },
+  );
+  assert.deepEqual(seekGoneView({ ...taken, gameStatus: 'aborted' }, 'creator'), {
+    reason: 'taken',
+    roomId: 'room_1',
+    accepterName: 'Ann',
+    youPlay: true,
+    gameStatus: 'aborted',
+  });
 });
 
 test('seekGoneView: withdrawn, declined and expired map to their reasons', () => {

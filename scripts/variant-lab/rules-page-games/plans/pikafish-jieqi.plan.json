@@ -1,0 +1,467 @@
+{
+  "create": {
+    "owner": "mistboard",
+    "name": "Jieqi: Pikafish Level 7 vs Level 8",
+    "description": "A full jieqi game between Pikafish Level 7 and Pikafish Level 8 at Mistboard server settings, evaluated on public positions by both levels. From mistboard.com/blog/pikafish.",
+    "visibility": "public",
+    "chapter": {
+      "name": "Pikafish Level 7 vs Pikafish Level 8",
+      "variant": "jieqi",
+      "orientation": "black",
+      "tree": {
+        "version": 1,
+        "rootFen": "xxxxkxxxx/9/1x5x1/x1x1x1x1x/9/9/X1X1X1X1X/1X5X1/9/XXXXKXXXX w R2A2C2P5N2B2r2a2c2p5n2b2 0 1 rrbbc??ppppnaanBCPPR?A?PBPRPAN",
+        "root": {
+          "children": [
+            {
+              "uci": "g4g5",
+              "children": [
+                {
+                  "uci": "i7i6",
+                  "children": [
+                    {
+                      "uci": "e4e5",
+                      "children": [
+                        {
+                          "uci": "a7a6",
+                          "children": [
+                            {
+                              "uci": "c4c5",
+                              "children": [
+                                {
+                                  "uci": "c10e8",
+                                  "children": [
+                                    {
+                                      "uci": "i4i5",
+                                      "children": [
+                                        {
+                                          "uci": "c7c6",
+                                          "children": [
+                                            {
+                                              "uci": "h3h10",
+                                              "children": [
+                                                {
+                                                  "uci": "c6e5",
+                                                  "children": [
+                                                    {
+                                                      "uci": "b1c3",
+                                                      "children": [
+                                                        {
+                                                          "uci": "b8b4",
+                                                          "children": [
+                                                            {
+                                                              "uci": "g1e3",
+                                                              "children": [
+                                                                {
+                                                                  "uci": "b4b3",
+                                                                  "children": [
+                                                                    {
+                                                                      "uci": "f1e2",
+                                                                      "children": [
+                                                                        {
+                                                                          "uci": "d10e9",
+                                                                          "children": [
+                                                                            {
+                                                                              "uci": "h10g9",
+                                                                              "children": [
+                                                                                {
+                                                                                  "uci": "e7e6",
+                                                                                  "children": [
+                                                                                    {
+                                                                                      "uci": "e3e4",
+                                                                                      "children": [
+                                                                                        {
+                                                                                          "uci": "e5g4",
+                                                                                          "children": [
+                                                                                            {
+                                                                                              "uci": "i5h5",
+                                                                                              "children": [
+                                                                                                {
+                                                                                                  "uci": "h8g8",
+                                                                                                  "children": [
+                                                                                                    {
+                                                                                                      "uci": "e4e5",
+                                                                                                      "children": [
+                                                                                                        {
+                                                                                                          "uci": "e9c7",
+                                                                                                          "children": [
+                                                                                                            {
+                                                                                                              "uci": "e5e6",
+                                                                                                              "children": [
+                                                                                                                {
+                                                                                                                  "uci": "f10e9",
+                                                                                                                  "children": [
+                                                                                                                    {
+                                                                                                                      "uci": "e2g2",
+                                                                                                                      "children": [
+                                                                                                                        {
+                                                                                                                          "uci": "g4e5",
+                                                                                                                          "children": [
+                                                                                                                            {
+                                                                                                                              "uci": "g2d2",
+                                                                                                                              "children": [
+                                                                                                                                {
+                                                                                                                                  "uci": "e9e6",
+                                                                                                                                  "children": [
+                                                                                                                                    {
+                                                                                                                                      "uci": "e1f1",
+                                                                                                                                      "children": [
+                                                                                                                                        {
+                                                                                                                                          "uci": "a10a9",
+                                                                                                                                          "children": [
+                                                                                                                                            {
+                                                                                                                                              "uci": "i1i6",
+                                                                                                                                              "children": [
+                                                                                                                                                {
+                                                                                                                                                  "uci": "a9f9",
+                                                                                                                                                  "children": [
+                                                                                                                                                    {
+                                                                                                                                                      "uci": "d2f2",
+                                                                                                                                                      "children": [
+                                                                                                                                                        {
+                                                                                                                                                          "uci": "e6f6",
+                                                                                                                                                          "children": [
+                                                                                                                                                            {
+                                                                                                                                                              "uci": "f1e1",
+                                                                                                                                                              "children": [
+                                                                                                                                                                {
+                                                                                                                                                                  "uci": "i10i6",
+                                                                                                                                                                  "children": [
+                                                                                                                                                                    {
+                                                                                                                                                                      "uci": "c1e3",
+                                                                                                                                                                      "children": [
+                                                                                                                                                                        {
+                                                                                                                                                                          "uci": "e5f3",
+                                                                                                                                                                          "children": [
+                                                                                                                                                                            {
+                                                                                                                                                                              "uci": "c5e5",
+                                                                                                                                                                              "children": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "uci": "f3e5",
+                                                                                                                                                                                  "children": [
+                                                                                                                                                                                    {
+                                                                                                                                                                                      "uci": "h5h4",
+                                                                                                                                                                                      "children": [
+                                                                                                                                                                                        {
+                                                                                                                                                                                          "uci": "b10d9",
+                                                                                                                                                                                          "children": [
+                                                                                                                                                                                            {
+                                                                                                                                                                                              "uci": "h4h6",
+                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                {
+                                                                                                                                                                                                  "uci": "e5d3",
+                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                    {
+                                                                                                                                                                                                      "uci": "f2d2",
+                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                        {
+                                                                                                                                                                                                          "uci": "g7g6",
+                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                            {
+                                                                                                                                                                                                              "uci": "h6h4",
+                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                {
+                                                                                                                                                                                                                  "uci": "f6d6",
+                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                      "uci": "h4h10",
+                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                          "uci": "f9g9",
+                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                              "uci": "d2d3",
+                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                  "uci": "d6e6",
+                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                      "uci": "d1e2",
+                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                          "uci": "d9d3",
+                                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                              "uci": "h1i3",
+                                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                  "uci": "d3e3",
+                                                                                                                                                                                                                                                  "children": [
+                                                                                                                                                                                                                                                    {
+                                                                                                                                                                                                                                                      "uci": "a4a5",
+                                                                                                                                                                                                                                                      "children": [
+                                                                                                                                                                                                                                                        {
+                                                                                                                                                                                                                                                          "uci": "e3i3",
+                                                                                                                                                                                                                                                          "children": [
+                                                                                                                                                                                                                                                            {
+                                                                                                                                                                                                                                                              "uci": "e1d1",
+                                                                                                                                                                                                                                                              "children": [
+                                                                                                                                                                                                                                                                {
+                                                                                                                                                                                                                                                                  "uci": "g9d9",
+                                                                                                                                                                                                                                                                  "children": []
+                                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                                }
+                                                                                                                                                                                                                              ]
+                                                                                                                                                                                                                            }
+                                                                                                                                                                                                                          ]
+                                                                                                                                                                                                                        }
+                                                                                                                                                                                                                      ]
+                                                                                                                                                                                                                    }
+                                                                                                                                                                                                                  ]
+                                                                                                                                                                                                                }
+                                                                                                                                                                                                              ]
+                                                                                                                                                                                                            }
+                                                                                                                                                                                                          ]
+                                                                                                                                                                                                        }
+                                                                                                                                                                                                      ]
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                  ]
+                                                                                                                                                                                                }
+                                                                                                                                                                                              ],
+                                                                                                                                                                                              "annotations": {
+                                                                                                                                                                                                "glyphs": [
+                                                                                                                                                                                                  6
+                                                                                                                                                                                                ]
+                                                                                                                                                                                              }
+                                                                                                                                                                                            }
+                                                                                                                                                                                          ],
+                                                                                                                                                                                          "annotations": {
+                                                                                                                                                                                            "shapes": [
+                                                                                                                                                                                              {
+                                                                                                                                                                                                "kind": "arrow",
+                                                                                                                                                                                                "brush": "green",
+                                                                                                                                                                                                "orig": "d1",
+                                                                                                                                                                                                "dest": "e2"
+                                                                                                                                                                                              }
+                                                                                                                                                                                            ]
+                                                                                                                                                                                          }
+                                                                                                                                                                                        }
+                                                                                                                                                                                      ]
+                                                                                                                                                                                    }
+                                                                                                                                                                                  ]
+                                                                                                                                                                                }
+                                                                                                                                                                              ],
+                                                                                                                                                                              "annotations": {
+                                                                                                                                                                                "glyphs": [
+                                                                                                                                                                                  6
+                                                                                                                                                                                ]
+                                                                                                                                                                              }
+                                                                                                                                                                            },
+                                                                                                                                                                            {
+                                                                                                                                                                              "uci": "c5f5",
+                                                                                                                                                                              "children": [
+                                                                                                                                                                                {
+                                                                                                                                                                                  "uci": "f6e6",
+                                                                                                                                                                                  "children": [],
+                                                                                                                                                                                  "annotations": {
+                                                                                                                                                                                    "glyphs": [
+                                                                                                                                                                                      10
+                                                                                                                                                                                    ]
+                                                                                                                                                                                  }
+                                                                                                                                                                                }
+                                                                                                                                                                              ]
+                                                                                                                                                                            }
+                                                                                                                                                                          ],
+                                                                                                                                                                          "annotations": {
+                                                                                                                                                                            "shapes": [
+                                                                                                                                                                              {
+                                                                                                                                                                                "kind": "arrow",
+                                                                                                                                                                                "brush": "green",
+                                                                                                                                                                                "orig": "c5",
+                                                                                                                                                                                "dest": "f5"
+                                                                                                                                                                              }
+                                                                                                                                                                            ]
+                                                                                                                                                                          }
+                                                                                                                                                                        }
+                                                                                                                                                                      ]
+                                                                                                                                                                    }
+                                                                                                                                                                  ]
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ],
+                                                                                                                                              "annotations": {
+                                                                                                                                                "glyphs": [
+                                                                                                                                                  6
+                                                                                                                                                ]
+                                                                                                                                              }
+                                                                                                                                            },
+                                                                                                                                            {
+                                                                                                                                              "uci": "d2f2",
+                                                                                                                                              "children": [
+                                                                                                                                                {
+                                                                                                                                                  "uci": "a9g9",
+                                                                                                                                                  "children": [
+                                                                                                                                                    {
+                                                                                                                                                      "uci": "f2f10",
+                                                                                                                                                      "children": [
+                                                                                                                                                        {
+                                                                                                                                                          "uci": "e10e9",
+                                                                                                                                                          "children": [
+                                                                                                                                                            {
+                                                                                                                                                              "uci": "f10f6",
+                                                                                                                                                              "children": [
+                                                                                                                                                                {
+                                                                                                                                                                  "uci": "i6g5",
+                                                                                                                                                                  "children": [],
+                                                                                                                                                                  "annotations": {
+                                                                                                                                                                    "glyphs": [
+                                                                                                                                                                      14
+                                                                                                                                                                    ]
+                                                                                                                                                                  }
+                                                                                                                                                                }
+                                                                                                                                                              ]
+                                                                                                                                                            }
+                                                                                                                                                          ]
+                                                                                                                                                        }
+                                                                                                                                                      ]
+                                                                                                                                                    }
+                                                                                                                                                  ]
+                                                                                                                                                }
+                                                                                                                                              ]
+                                                                                                                                            }
+                                                                                                                                          ],
+                                                                                                                                          "annotations": {
+                                                                                                                                            "shapes": [
+                                                                                                                                              {
+                                                                                                                                                "kind": "arrow",
+                                                                                                                                                "brush": "green",
+                                                                                                                                                "orig": "d2",
+                                                                                                                                                "dest": "f2"
+                                                                                                                                              }
+                                                                                                                                            ]
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      ]
+                                                                                                                                    }
+                                                                                                                                  ]
+                                                                                                                                }
+                                                                                                                              ]
+                                                                                                                            }
+                                                                                                                          ]
+                                                                                                                        }
+                                                                                                                      ]
+                                                                                                                    }
+                                                                                                                  ]
+                                                                                                                }
+                                                                                                              ]
+                                                                                                            }
+                                                                                                          ]
+                                                                                                        }
+                                                                                                      ]
+                                                                                                    }
+                                                                                                  ]
+                                                                                                }
+                                                                                              ]
+                                                                                            }
+                                                                                          ]
+                                                                                        }
+                                                                                      ]
+                                                                                    }
+                                                                                  ]
+                                                                                }
+                                                                              ]
+                                                                            }
+                                                                          ]
+                                                                        }
+                                                                      ]
+                                                                    }
+                                                                  ]
+                                                                }
+                                                              ]
+                                                            }
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  ]
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "annotations": {
+            "comments": [
+              {
+                "text": "Pikafish Level 7 (Red) against Pikafish Level 8 (Black), played at their served Mistboard jieqi settings with both engines reading only the public face-down board. The graph compares Level 7's and Level 8's evaluation of every position."
+              }
+            ]
+          }
+        }
+      },
+      "tags": {
+        "red": "Pikafish Level 7",
+        "black": "Pikafish Level 8",
+        "result": "0-1",
+        "event": "Mistboard jieqi bot match, served settings",
+        "date": "2026-11-29"
+      },
+      "scoreSeries": {
+        "side": "red",
+        "series": [
+          {
+            "name": "Pikafish Level 7",
+            "color": "a",
+            "values": [
+              0.512, 0.5, 0.4926, 0.4834, 0.4908, 0.5009, 0.4991, 0.5221, 0.5184, 0.5212, 0.5202,
+              0.5083, 0.5046, 0.4908, 0.4816, 0.5505, 0.5686, 0.5668, 0.574, 0.5875, 0.5758, 0.6157,
+              0.6566, 0.6432, 0.627, 0.6449, 0.6507, 0.6499, 0.6113, 0.6061, 0.6457, 0.6507, 0.5857,
+              0.5, 0.4963, 0.5221, 0.4788, 0.4798, 0.5413, 0.5101, 0.5138, 0.5, 0.4486, 0.4028,
+              0.2461, 0.1761, 0.1515, 0.1927, 0.1272, 0.12, 0.0562, 0.0545, 0.0416, 0.0543, 0.0484,
+              0.0442, 0.0263, 0.0246, 0.0013, 0.0009, 0.0006, 0.0006, 0
+            ]
+          },
+          {
+            "name": "Pikafish Level 8",
+            "color": "b",
+            "values": [
+              0.512, 0.5, 0.4936, 0.4816, 0.4917, 0.4972, 0.5028, 0.523, 0.5193, 0.5147, 0.5221,
+              0.5101, 0.5083, 0.4871, 0.4936, 0.5432, 0.5722, 0.5677, 0.6052, 0.5794, 0.6122,
+              0.6105, 0.6778, 0.6398, 0.6457, 0.6389, 0.6398, 0.6209, 0.6122, 0.6034, 0.6524,
+              0.6524, 0.574, 0.4825, 0.4945, 0.4807, 0.4798, 0.4788, 0.5322, 0.5, 0.5166, 0.4468,
+              0.4459, 0.4395, 0.2192, 0.1445, 0.1454, 0.1387, 0.122, 0.1081, 0.0793, 0.0501, 0.0501,
+              0.0476, 0.0491, 0.0267, 0.0246, 0.0028, 0.0019, 0.0009, 0.0006, 0.0006, 0
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "ops": []
+}

@@ -50,6 +50,8 @@ export const XIANGQI_PUZZLE_THEMES = [
   'matein2',
   'matein3',
   'matein4',
+  // Five or more, as lichess's mateIn5 (#1254).
+  'matein5',
   'winning',
   'winning-material',
   'crushing',
@@ -124,8 +126,18 @@ export type XiangqiPuzzleCredit = {
   event: string;
   red: string;
   black: string;
+  /** The archive's own page for the game: the credit the source requires. */
   url: string;
+  /**
+   * The game's board on Mistboard when its event was imported as a broadcast
+   * (`/broadcast/xiangqi/board/<id>`); absent when only the archive has it.
+   */
+  boardId?: string;
 };
+
+/** A broadcast board id as the importer writes it: lowercase slug words. */
+export const XIANGQI_BROADCAST_BOARD_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const XIANGQI_BROADCAST_BOARD_ID_MAX = 200;
 
 export type XiangqiPuzzleValidationIssueCode =
   | 'empty-solution'

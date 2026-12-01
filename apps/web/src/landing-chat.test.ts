@@ -9,8 +9,10 @@ import {
   createLandingChatFeed,
   type LobbyChatNotice,
   readStoredChatMuted,
+  setChatOnlineCount,
   visibleChatWindow,
 } from './landing-chat.js';
+import { fetchLiveStats, resetLiveStatsCacheForTests } from './live-stats-client.js';
 
 const T0 = Date.UTC(2026, 6, 10, 12, 0, 0);
 
@@ -773,5 +775,84 @@ describe('drain notice', () => {
       await vi.advanceTimersByTimeAsync(106_000);
       expect(noticeRows(mount)).toHaveLength(0);
     });
+  });
+});
+
+describe('chat online count', () => {
+  beforeEach(() => {
+    resetLiveStatsCacheForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetLiveStatsCacheForTests();
+    document.body.replaceChildren();
+  });
+
+  function jsonResponse(payload: unknown): Response {
+    return { ok: true, status: 200, json: async () => payload } as Response;
+  }
+
+  it('renders the count in the reader language', () => {
+    const label = document.createElement('span');
+    setChatOnlineCount(label, 12, 'en');
+    expect(label.hidden).toBe(false);
+    expect(label.textContent).toBe('12 online');
+    setChatOnlineCount(label, 1234, 'en');
+    expect(label.textContent).toBe('1,234 online');
+    setChatOnlineCount(label, 12, 'zh-Hans');
+    expect(label.textContent).toBe('12 人在线');
+    setChatOnlineCount(label, 12, 'zh-Hant');
+    expect(label.textContent).toBe('12 人在線上');
+  });
+
+  it('hides at zero and when the count is unknown', () => {
+    const label = document.createElement('span');
+    setChatOnlineCount(label, 5, 'en');
+    for (const unknown of [0, undefined, null, Number.NaN, -1, '7']) {
+      setChatOnlineCount(label, 5, 'en');
+      setChatOnlineCount(label, unknown, 'en');
+      expect(label.hidden).toBe(true);
+      expect(label.textContent).toBe('');
+    }
+  });
+
+  it('shows in the chat header from the shared live-stats read and follows later reads', async () => {
+    let online: number | undefined = 3;
+    const fetchMock = vi.fn(async (input: unknown) => {
+      if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online });
+      return jsonResponse({
+        lines: [],
+        canPost: false,
+        canReport: false,
+        viewerHandle: null,
+        isAdmin: false,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const mount = buildLandingChat();
+    document.body.append(mount);
+    const label = await vi.waitFor(() => {
+      const el = mount.querySelector<HTMLElement>('.site-box-top .landing-chat-online');
+      expect(el?.hidden).toBe(false);
+      return el as HTMLElement;
+    });
+    expect(label.textContent).toBe('3 online');
+    // Beside the toggle, in the header: not in the body with the composer.
+    expect(label.nextElementSibling?.classList.contains('landing-chat-toggle')).toBe(true);
+    const liveStatsCalls = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url) === '/api/live-stats').length;
+    expect(liveStatsCalls()).toBe(1);
+
+    // A read paced by another widget (the activity block) updates the label;
+    // the chat itself asks for nothing more.
+    online = 0;
+    await fetchLiveStats({ maxAgeMs: 0 });
+    await vi.waitFor(() => expect(label.hidden).toBe(true));
+    online = 9;
+    await fetchLiveStats({ maxAgeMs: 0 });
+    await vi.waitFor(() => expect(label.textContent).toBe('9 online'));
+    expect(liveStatsCalls()).toBe(3);
   });
 });

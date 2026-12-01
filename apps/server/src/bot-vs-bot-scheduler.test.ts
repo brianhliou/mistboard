@@ -100,6 +100,21 @@ test('enqueues one game per eligible tick', async () => {
   assert.equal(enqueued[0]?.anchorEngineId, 'random-legal-xiangqi');
 });
 
+test('the deal seed comes from the CSPRNG, never the enqueue time', async () => {
+  const a = harness({ active: 0 });
+  const b = harness({ active: 0 });
+  await createBotVsBotScheduler(a.deps).tick();
+  await createBotVsBotScheduler(b.deps).tick();
+  const seeds = [a.enqueued[0]?.seed, b.enqueued[0]?.seed];
+  for (const seed of seeds) {
+    assert.match(seed ?? '', /^\d+$/);
+    assert.notEqual(seed, `${NOW}`);
+    assert.ok(BigInt(seed ?? '0') < 1n << 63n);
+  }
+  // Same clock, two ticks: a time-derived seed would repeat.
+  assert.notEqual(seeds[0], seeds[1]);
+});
+
 test('does nothing when already at or above the concurrency target', async () => {
   const { deps, enqueued } = harness({ active: 3 });
   await createBotVsBotScheduler(deps).tick();

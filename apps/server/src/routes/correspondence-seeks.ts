@@ -6,6 +6,7 @@ import {
   isCorrespondenceRatedSpec,
   isOfficialCorrespondenceTimeControl,
   isRetiredGameSpec,
+  type RoomPairing,
   type RoomTimeControl,
 } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
@@ -33,6 +34,7 @@ import type {
   UserAccount,
 } from './../persistence.js';
 import * as persistence from './../persistence.js';
+import { createWithPairing } from './../room-pairing.js';
 import { notifySeekPosted, type SeekAlertNotice } from './../seek-alert-email.js';
 import {
   correspondenceTenantForSpecId,
@@ -205,6 +207,8 @@ export function challengeViewModel(
 /** Why a /challenge/<id> link no longer opens, as the landing page shows it. */
 export type SeekGoneReason = 'taken' | 'withdrawn' | 'declined' | 'expired';
 
+export type SeekGoneGameStatus = 'playing' | 'finished' | 'aborted';
+
 export type SeekGoneView = {
   reason: SeekGoneReason;
   // Taken only: the game the accept created, and who took it.
@@ -213,6 +217,12 @@ export type SeekGoneView = {
   // Taken only: the viewer plays in that game (creator or accepter), so the page
   // offers "Open game" rather than "Watch".
   youPlay?: boolean;
+  // Taken only: present when the game has already ended so the landing links to
+  // Review (finished) or open games (aborted) rather than saying it started (#1241).
+  gameStatus?: SeekGoneGameStatus;
+  // Taken + finished only: resolved variant spec so the client picks the right
+  // postgame review route even for legacy room ids without a tenant prefix.
+  gameSpecId?: string;
 };
 
 /**
@@ -232,7 +242,8 @@ export function seekGoneView(
     | 'roomId'
     | 'accepterUserId'
     | 'accepterName'
-  >,
+  > &
+    Partial<Pick<CorrespondenceSeekOutcome, 'gameStatus' | 'gameSpecId' | 'gameVariant'>>,
   viewerUserId: string,
 ): SeekGoneView | null {
   const isPublic = outcome.visibility === 'public' && outcome.targetUserId === null;
@@ -240,14 +251,27 @@ export function seekGoneView(
   const involved = youPlay || viewerUserId === outcome.targetUserId;
   if (!isPublic && !involved) return null;
   switch (outcome.outcome) {
-    case 'taken':
+    case 'taken': {
       if (!outcome.roomId) return null;
+      const gameStatus: SeekGoneGameStatus | undefined =
+        outcome.gameStatus === 'completed'
+          ? 'finished'
+          : outcome.gameStatus === 'aborted'
+            ? 'aborted'
+            : undefined;
+      const gameSpecId =
+        gameStatus === 'finished'
+          ? (outcome.gameSpecId ?? outcome.gameVariant ?? undefined)
+          : undefined;
       return {
         reason: 'taken',
         roomId: outcome.roomId,
         accepterName: outcome.accepterName,
         youPlay,
+        ...(gameStatus ? { gameStatus } : {}),
+        ...(gameSpecId ? { gameSpecId } : {}),
       };
+    }
     case 'cancelled':
       return { reason: 'withdrawn' };
     case 'declined':
@@ -510,7 +534,32 @@ export type AcceptSeekOptions = {
   // Play the host: the host and the player get the host template and the
   // player's receipt instead of the generic start emails (#1057).
   hostGame?: boolean;
+  // Accepted by the homepage quick-pair (#1229 pairing tag), not off the board.
+  quickPair?: boolean;
 };
+
+/**
+ * How an accepted seek paired its two people (#1229). Every seek shape names
+ * its own value; the switch is exhaustive over SeekVisibility, so a new
+ * visibility fails the typecheck here instead of borrowing another's value.
+ */
+export function correspondenceSeekPairing(
+  seek: { visibility: SeekVisibility; targetUserId: string | null },
+  options: AcceptSeekOptions,
+): RoomPairing {
+  if (options.hostGame) return 'correspondence-host';
+  if (seek.targetUserId !== null) return 'correspondence-challenge';
+  switch (seek.visibility) {
+    case 'public':
+      return options.quickPair ? 'correspondence-quick-pair' : 'correspondence-board';
+    case 'private':
+      return 'correspondence-link';
+    default: {
+      const unhandled: never = seek.visibility;
+      throw new Error(`unhandled seek visibility ${String(unhandled)}`);
+    }
+  }
+}
 
 export async function createSeekResult(
   ctx: Pick<HttpApiContext, 'refusesCreate' | 'drainDeadlineMs'>,
@@ -561,10 +610,8 @@ export async function createSeekResult(
     if (ratedError) {
       return { status: ratedSeekErrorStatus(ratedError), body: { error: ratedError } };
     }
-    // A stats-excluded account (operator, QA) is not counted, so it never rates.
-    if (persistence.isStatsExcluded(user)) {
-      return { status: 403, body: { error: 'rated_requires_counted_account' } };
-    }
+    // A stats-excluded account posts a rated seek like anyone (2026-11-26); a
+    // second excluded account is refused at the accept below.
   }
 
   // Challenge dimensions. A target forces a private, directed seek; otherwise
@@ -605,8 +652,13 @@ export async function createSeekResult(
     if (rated && (await isUserIdFairPlayMarked(targetUserId))) {
       return { status: 403, body: { error: 'rated_account_marked' } };
     }
-    // A rated challenge to an uncounted account could never become a rated game.
-    if (rated && (await persistence.isUserIdStatsExcluded(targetUserId))) {
+    // Two stats-excluded accounts never form a rated game, so a rated challenge
+    // from one to another could never be accepted.
+    if (
+      rated &&
+      persistence.isStatsExcluded(user) &&
+      (await persistence.isUserIdStatsExcluded(targetUserId))
+    ) {
       return { status: 403, body: { error: 'target_rated_requires_counted_account' } };
     }
   }
@@ -825,11 +877,13 @@ export async function acceptSeekResult(
     if (await persistence.isUserIdPlayDisabled(seek.creatorUserId)) {
       return { status: 409, body: { error: 'opponent_play_disabled' } };
     }
-    // Neither side of a rated game may be a stats-excluded (uncounted) account.
-    if (persistence.isStatsExcluded(user)) {
-      return { status: 403, body: { error: 'rated_requires_counted_account' } };
-    }
-    if (await persistence.isUserIdStatsExcluded(seek.creatorUserId)) {
+    // A rated game is never formed between two stats-excluded accounts: the
+    // second one is refused here. Against anyone else an excluded account
+    // accepts like any signed-in account.
+    if (
+      persistence.isStatsExcluded(user) &&
+      (await persistence.isUserIdStatsExcluded(seek.creatorUserId))
+    ) {
       return { status: 409, body: { error: 'opponent_rated_requires_counted_account' } };
     }
   }
@@ -858,12 +912,14 @@ export async function acceptSeekResult(
         : 'second'
       : seek.preferredColor;
   const accepterSide = creatorSide === 'first' ? 'second' : 'first';
-  const created = await createGame({
-    timeControl,
-    first: { userId: creatorSide === 'first' ? seek.creatorUserId : user.id },
-    second: { userId: creatorSide === 'second' ? seek.creatorUserId : user.id },
-    rated: seek.rated === true,
-  });
+  const created = await createWithPairing(correspondenceSeekPairing(seek, options), () =>
+    createGame({
+      timeControl,
+      first: { userId: creatorSide === 'first' ? seek.creatorUserId : user.id },
+      second: { userId: creatorSide === 'second' ? seek.creatorUserId : user.id },
+      rated: seek.rated === true,
+    }),
+  );
   if (!created.ok) {
     // The seek row is already deleted, so a failure here is a rare persistence
     // error rather than a lost race — surface it; the creator can re-post.
@@ -978,7 +1034,7 @@ function defaultQuickPairDeps(ctx: HttpApiContext): QuickPairDeps {
       correspondenceTenantForSpecId(gameSpecId)?.enabled() === true,
     listOwnSeeks: (userId) => persistence.listOutgoingSeeksForUser(userId),
     listBoardSeeks: () => persistence.listOpenCorrespondenceSeeks(),
-    accept: (user, seekId) => acceptSeekResult(ctx, user, seekId),
+    accept: (user, seekId) => acceptSeekResult(ctx, user, seekId, { quickPair: true }),
     post: (user, body) => createSeekResult(ctx, user, body, 'quick-pair'),
     firstMoveOwed: firstMoveOwedResult,
   };

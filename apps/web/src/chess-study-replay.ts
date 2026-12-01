@@ -171,7 +171,7 @@ function fogSeatView(state: GameState, seat: 'white' | 'black') {
 export function mountChessReplayBoard(
   host: HTMLElement,
   spec: ChessReplaySpec,
-  hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
+  hooks: { onPlyChange?: (ply: number, maxPly: number) => void; flipped?: boolean } = {},
 ): {
   destroy: () => void;
   jumpToPly: (ply: number) => void;
@@ -193,7 +193,11 @@ export function mountChessReplayBoard(
 } {
   // The chapter's own orientation; a seat's fogged view turns the board to
   // that seat, as the game embed and the review board do.
-  const chapterPerspective = spec.perspective ?? 'white';
+  // The embed card's flip turns every orientation over, the seat views too;
+  // the view itself (truth or a seat's fog) stays the one setPov chose.
+  const turn = (side: 'white' | 'black'): 'white' | 'black' =>
+    hooks.flipped ? (side === 'white' ? 'black' : 'white') : side;
+  const chapterPerspective = turn(spec.perspective ?? 'white');
   let perspective = chapterPerspective;
   const { states, labels } = replayChess(spec);
   const total = labels.length;
@@ -258,7 +262,7 @@ export function mountChessReplayBoard(
     setPov: (next: ChessReplayPov) => {
       if (spec.variant !== 'dark-chess' || next === pov) return;
       pov = next;
-      perspective = next === 'truth' ? chapterPerspective : next;
+      perspective = next === 'truth' ? chapterPerspective : turn(next);
       render();
     },
     jumpToPly: (ply: number) => {

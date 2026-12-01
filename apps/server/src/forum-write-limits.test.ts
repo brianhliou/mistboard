@@ -34,7 +34,10 @@ function editablePost(initial: string) {
     },
     async getCached(key) {
       const hit = cache.get(`${key.contentHash}:${key.targetLocale}`);
-      return hit ? { translatedText: hit, createdAt: new Date(0) } : null;
+      // Every row here was stored by this service, under its own prompt.
+      return hit
+        ? { translatedText: hit, createdAt: new Date(0), promptVersion: key.promptVersion }
+        : null;
     },
     async store(input) {
       cache.set(`${input.contentHash}:${input.targetLocale}`, input.translatedText);

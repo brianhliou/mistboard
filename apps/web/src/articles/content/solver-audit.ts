@@ -74,6 +74,11 @@ export const solverAuditArticle: Article = {
     'Added a faster-mate example, three audits that were wrong and the helpmate bug.',
   audience:
     'Xiangqi players who know the classical manuals, and chess problemists who want to know what a 450-year-old composition tradition looks like under a solver.',
+  readNext: [
+    'helpmates-in-xiangqi',
+    'longest-forced-mates-xiangqi',
+    'shortest-stalemate-xiangqi',
+  ],
   intro: [
     {
       kind: 'paragraph',

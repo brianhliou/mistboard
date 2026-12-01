@@ -43,6 +43,53 @@ describe('banqi rules diagrams', () => {
     const screen = diagrams.BANQI_CANNON_SCREEN();
     expect(screen.match(/<circle class="banqi-hint-capture"/g)?.length).toBe(1);
   });
+
+  it('the cannon capture pair: the after board is the kernel playing the arrowed move', () => {
+    const { board, move } = diagrams.BANQI_CANNON_CAPTURE_EXAMPLE;
+    const after = diagrams.banqiRulesAfterState(board, move);
+    // The cannon jumped the face-down tile on d2 and took the general on g2,
+    // three squares past the screen: rank does not matter to a cannon.
+    expect(after.board.g2).toEqual({ color: 'red', role: 'cannon', faceDown: false });
+    expect(after.board.b2).toBeUndefined();
+    expect(after.board.d2?.faceDown).toBe(true);
+    expect(after.captures).toEqual([{ owner: 'black', role: 'general' }]);
+    expect(after.lastMove).toEqual(move);
+    const svg = diagrams.BANQI_CANNON_SCREEN_AFTER();
+    // The jumped tile is drawn face-down, and both ends of the move are tinted.
+    expect(svg).toContain('banqi-back');
+    expect(svg).toContain('banqi-lastmove-from');
+    expect(svg).toContain('banqi-lastmove-to');
+  });
+
+  it('refuses an after board for a move the kernel does not allow', () => {
+    // A cannon with no screen cannot take the chariot beside it.
+    expect(() =>
+      diagrams.banqiRulesAfterState(
+        { b2: { color: 'red', role: 'cannon' }, c2: { color: 'black', role: 'chariot' } },
+        { from: 'b2', to: 'c2' },
+      ),
+    ).toThrow(/illegal b2c2/);
+  });
+
+  it('renders every rules figure on the page', async () => {
+    const { banqiArticle } = await import('./articles/content/banqi.js');
+    let figures = 0;
+    for (const section of banqiArticle.sections) {
+      for (const block of section.blocks ?? []) {
+        const svgs =
+          block.kind === 'raw-svg'
+            ? [block.svg]
+            : block.kind === 'svg-row'
+              ? block.items.map((item) => item.svg)
+              : [];
+        for (const svg of svgs) {
+          expect(typeof svg === 'function' ? svg() : svg).toContain('<svg');
+          figures += 1;
+        }
+      }
+    }
+    expect(figures).toBeGreaterThanOrEqual(13);
+  });
 });
 
 describe('banqi replay board (the study embed)', () => {

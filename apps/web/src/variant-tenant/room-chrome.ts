@@ -21,7 +21,6 @@ import {
 } from '../account-preferences.js';
 import { loginHrefForCurrentPage } from '../auth-redirect.js';
 import { applyClockEmphasis, setClockFace } from '../clock-emphasis.js';
-import { finishedGameCorrespondenceOffer } from '../correspondence-again.js';
 import { cardMistyName } from '../current-games-model.js';
 import { variantSeatsHaveInk } from '../flip-seat-ink.js';
 import {
@@ -34,6 +33,7 @@ import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
 import {
+  abortedGameActions,
   clearPostGameSheet,
   renderGameResult,
   renderPostGameActions,
@@ -80,8 +80,8 @@ import {
   type TenantWebClock,
 } from './clock-projection.js';
 
-// Server seat gate (apps/server variant-tenant/seat-session.ts): an account
-// excluded from stats takes no seat in a rated room, and signing in will not help.
+// Server seat gate (apps/server variant-tenant/seat-session.ts): a rated room
+// refuses a second account excluded from stats, and signing in will not help.
 const RATED_COUNTED_REASON = 'rated requires counted account';
 
 export type { TenantWebClock } from './clock-projection.js';
@@ -791,6 +791,23 @@ export function createTenantRoomChrome<C extends string>(
           ctx.seatProfiles()[color]?.handle
             ? serverName
             : cardMistyName(serverName, variantDisplayLabel(ctx.gameSpecId));
+        const noDisc = !variantSeatsHaveInk(ctx.gameSpecId);
+        // Beside a disc the colour is already drawn, so an anonymous seat reads
+        // "You" or "Guest", not "Guest (Red)" (2026-11-24); the colour word goes
+        // to screen readers through colorLabel, since the disc is aria-hidden.
+        // With no disc the colour stays in the visible name.
+        const anonymousName =
+          color === seat
+            ? noDisc
+              ? t('live.youAre', { color: seatName(color) })
+              : t('live.you')
+            : ctx.seats()[color]
+              ? noDisc
+                ? t('live.guestAre', { color: seatName(color) })
+                : t('watch.guest')
+              : seatName(color);
+        const name =
+          cardName ?? (tenant.seatPlayerName ? tenant.seatPlayerName(color) : anonymousName);
         return {
           score: scores[index] ?? null,
           // The disc wants the INK, not the seat. When a server display name exists it
@@ -798,19 +815,16 @@ export function createTenantRoomChrome<C extends string>(
           // left on the row — a raw seat here is silently wrong for half of all flip
           // games rather than merely inconsistent.
           color: tenant.seatInk ? tenant.seatInk(color) : color,
-          noDisc: !variantSeatsHaveInk(ctx.gameSpecId),
+          noDisc,
+          // A tenant that names its own seats (Xiangqi Mahjong) has no colour word,
+          // and an empty seat's name already is the colour.
+          ...(tenant.seatPlayerName || name === seatName(color)
+            ? {}
+            : { colorLabel: seatName(color) }),
           // Same rule as the clock rows: only a server-supplied name links.
           profile: serverName ? profileTargetFor(ctx.seatProfiles()[color]) : null,
           ...(cardName !== serverName && serverName ? { fullName: serverName } : {}),
-          name:
-            cardName ??
-            (tenant.seatPlayerName
-              ? tenant.seatPlayerName(color)
-              : color === seat
-                ? t('live.youAre', { color: seatName(color) })
-                : ctx.seats()[color]
-                  ? t('live.guestAre', { color: seatName(color) })
-                  : seatName(color)),
+          name,
         };
       }),
       status: statusLine,
@@ -900,9 +914,7 @@ export function createTenantRoomChrome<C extends string>(
         mode,
         seated,
         rematch,
-        correspondence: ctx.timeControl()?.daysPerMove !== undefined,
         reviewHref: tenant.reviewUrl(ctx.room()),
-        correspondenceAgain: correspondenceAgain(),
       });
       return;
     }
@@ -911,8 +923,14 @@ export function createTenantRoomChrome<C extends string>(
     // Aborted games offer NO play-again: an instant new room after an abort
     // creates a fresh solo room where the mover can play before the opponent
     // joins. No Home button either (lichess parity): the site nav is the way
-    // out, and the empty host collapses its row.
-    if (view?.status.type === 'aborted') return;
+    // out, and the empty host collapses its row. A seated player in a bot game
+    // gets New game, the link to the setup dialog the finished panel offers.
+    if (view?.status.type === 'aborted') {
+      const again =
+        seatColor() !== null ? abortedGameActions(tenantSpecId(), ctx.roomMode()) : null;
+      if (again) refs.roomActions.append(again);
+      return;
+    }
     // A guest who opened a correspondence invite (#1059) is asked to sign in
     // once the friend has sat: the game now runs for days, and only an account
     // gets an email when it is their move. The sign-in returns here and the
@@ -936,28 +954,6 @@ export function createTenantRoomChrome<C extends string>(
   // the tenant already builds (tenants key it 'gameSpecId'; the chess-shell
   // shape uses 'variant'). Unknown shapes yield undefined, which fails closed
   // into no invite button.
-  // "Play again by correspondence" (#606) for a seated player. Move order is the
-  // tenant's colour order (Gomoku's follows its opening), the same order the
-  // server seats a challenge's 'first' and 'second' by (tenantTurnOrder).
-  function correspondenceAgain() {
-    const seat = seatColor();
-    if (seat === null) return null;
-    const colors: readonly C[] = tenant.colors;
-    if (colors.length !== 2) return null;
-    const order = colors.indexOf(seat);
-    const profiles = ctx.seatProfiles();
-    const offer = finishedGameCorrespondenceOffer({
-      seated: true,
-      mode: ctx.roomMode(),
-      gameSpecId: tenantSpecId(),
-      viewerHandle: profiles[seat]?.handle,
-      opponent: profiles[tenant.oppositeColor(seat)],
-      viewerMovedFirst: order === 0 ? true : order === 1 ? false : null,
-      daysPerMove: ctx.timeControl()?.daysPerMove,
-    });
-    return offer ? { offer, roomId: ctx.room() } : null;
-  }
-
   function tenantSpecId(): string | undefined {
     const body = ctx.playAgainRequestBody();
     if (typeof body.gameSpecId === 'string') return body.gameSpecId;
@@ -1278,7 +1274,8 @@ export function createTenantRoomChrome<C extends string>(
       const gated = accountGatedRejection();
       if (gated === 'rated') return t('live.rejectedRatedAccount');
       if (gated === 'correspondence') return t('live.rejectedCorrespondenceAccount');
-      // A stats-excluded account: signing in will not help, so no CTA.
+      // Both seats would be stats-excluded accounts: signing in will not help,
+      // so no CTA.
       if (ctx.closeReason() === RATED_COUNTED_REASON) return t('live.rejectedRatedCountedAccount');
       if (liveGameRejection())
         return t(tenant.liveGameRejectedBody ?? 'live.roomLiveGameSeatedOnly');

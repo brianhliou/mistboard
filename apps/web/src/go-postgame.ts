@@ -171,7 +171,6 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
       variantName: variant,
       game: postgame.game,
       status,
-      firstMoverColor: 'black',
     });
     const black = postgame.game.players?.find((player) => player.color === 'black');
     const white = postgame.game.players?.find((player) => player.color === 'white');

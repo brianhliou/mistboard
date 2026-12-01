@@ -28,8 +28,18 @@
 
 import { type GameEvent, maybeGameSpecForId } from '@mistboard/game';
 import { reloadForChunkLoadError } from './chunk-load-recovery.js';
-import { liveMatchupNames } from './game-display.js';
+import { cardSeatName } from './current-games-model.js';
+import type { FlairKey } from './flair.js';
+import {
+  liveMatchupNames,
+  liveMatchupPlayers,
+  type SeatNames,
+  variantDisplayLabel,
+  withSeatDecorations,
+} from './game-display.js';
 import { t } from './i18n/catalog.js';
+import type { PlayerTitle } from './player-titles.js';
+import { nameDecorationTarget } from './profile-link.js';
 import type { GameMeta, ReplayHandle } from './replay.js';
 import { renderWatchReplayFailure } from './replay-skeleton.js';
 import { mountShowcaseBoard } from './showcase-board.js';
@@ -47,6 +57,11 @@ export const LIVE_POLL_TIMEOUT_MS = 8_000;
 // followed live game is treated as gone and handed off, as if the feed had
 // answered featured:null. One failure is a blip; three is ~20 s of no answer.
 export const LIVE_POLL_MAX_FAILURES = 3;
+// A live game that ends on the board keeps its final position (last move and
+// result) at least this long before anything else goes on. Until 2026-11-29 a
+// poll that featured another game mounted it at once, so the finishing move
+// and the result were never seen.
+export const LIVE_TV_FINISH_HOLD_MS = 5_000;
 
 // A delayed air: `entry` goes on at `startMs` (when it ended) and stays on until
 // `endMs` (as long again as the game lasted).
@@ -87,13 +102,22 @@ type LiveFeatured = {
   roomId: string;
   gameSpecId: string;
   ply: number;
-  players?: Array<{ color: string; name: string | null; isEngine: boolean }>;
+  // handle/title/flair: a member seat's linkable identity and its decorations,
+  // all three sent only under the server's linkable-handle gate (#1083).
+  players?: Array<{
+    color: string;
+    name: string | null;
+    isEngine: boolean;
+    handle?: string | null;
+    title?: PlayerTitle | null;
+    flair?: FlairKey | null;
+  }>;
   payload?: Record<string, unknown>;
 };
 
 export type LandingTvOptions = {
   metadataByRoomId: Record<string, GameMeta>;
-  namesByRoomId: Record<string, { first: string; second: string }>;
+  namesByRoomId: Record<string, SeatNames>;
   loaderForId: (roomId: string) => Promise<GameEvent[]>;
   // Fired when the board commits to a game/mode, so the caller can update the
   // out-of-board caption ("Xiangqi · live" / "recent · 2h ago").
@@ -117,6 +141,8 @@ export type LandingTvController = {
   // fallback): whatever the fallback put on the board gives way. A live game is
   // never cut by pool updates.
   updateCompletedPool(entries: ShowcaseEntry[], opts?: { jumpNow?: boolean }): void;
+  /** Settles once a game is first on the board, or the first tune-in failed; never rejects. */
+  firstBoard: Promise<void>;
   destroy(): void;
 };
 
@@ -145,6 +171,14 @@ export async function mountLandingTv(
   // Airs whose game failed to load: skipped for the rest of the session so a broken
   // payload cannot re-mount every poll.
   const failedAirRoomIds = new Set<string>();
+  // Games the board has moved away from. A finished game never comes back once
+  // the board left it (the pool fallback and airs skip these), so the board
+  // cannot flip between a finished game's end and a live game that went quiet.
+  // A live game may still return through the feed: the server decides that.
+  const leftRoomIds = new Set<string>();
+  // The just-ended live game holds the board until then (LIVE_TV_FINISH_HOLD_MS).
+  let finishHoldUntilMs = Number.NEGATIVE_INFINITY;
+  const holdingFinish = (): boolean => Date.now() < finishHoldUntilMs;
   // Latest live payload per featured room; the loadPostgameOverride below reads
   // it, and clearing it makes the override fall back to the real finished-game
   // endpoint (the live→finished handoff).
@@ -171,7 +205,16 @@ export async function mountLandingTv(
       });
   };
 
+  // Settles when the first game is on the board (every notify follows a mount)
+  // or the first tune-in failed.
+  let boardShown: () => void = () => undefined;
+  const firstBoard = new Promise<void>((settle) => {
+    boardShown = settle;
+  });
+
   const notify = (roomId: string, specId: string, nextMode: LandingTvMode): void => {
+    boardShown();
+    if (currentRoomId !== null && currentRoomId !== roomId) leftRoomIds.add(currentRoomId);
     mode = nextMode;
     currentRoomId = roomId;
     currentSpecId = specId;
@@ -235,6 +278,7 @@ export async function mountLandingTv(
         metadataByRoomId: options.metadataByRoomId,
         seatDiscs: true,
         reservesInSeats: true,
+        seatScores: true,
         namesByRoomId: options.namesByRoomId,
         loaderForId: options.loaderForId,
         pov: entry.pov,
@@ -283,11 +327,23 @@ export async function mountLandingTv(
   // First/second seat names from the featured players (first mover by seat
   // colour, else seat order: liveMatchupNames). A null name is
   // a guest seat (live frames carry no privacy redaction), so it reads "Guest",
-  // matching what the finished record will say.
+  // matching what the finished record will say. A member seat's title and flair
+  // ride beside its name, in the same first/second order.
   const registerLiveNames = (featured: LiveFeatured): void => {
     if (options.namesByRoomId[featured.roomId]) return;
-    const names = liveMatchupNames(featured.players ?? [], t('watch.guest'), featured.gameSpecId);
-    if (names) options.namesByRoomId[featured.roomId] = names;
+    const players = featured.players ?? [];
+    const names = liveMatchupNames(players, t('watch.guest'), featured.gameSpecId);
+    const pair = liveMatchupPlayers(players, featured.gameSpecId);
+    if (names && pair) {
+      // The board is narrow: "Misty Three Kingdoms Banqi Level 3" reads "Misty
+      // Level 3", as on the game cards (the variant is on the strip above).
+      const variant = variantDisplayLabel(featured.gameSpecId);
+      options.namesByRoomId[featured.roomId] = withSeatDecorations(
+        { first: cardSeatName(names.first, variant), second: cardSeatName(names.second, variant) },
+        nameDecorationTarget(pair[0]),
+        nameDecorationTarget(pair[1]),
+      );
+    }
   };
 
   const showLive = async (featured: LiveFeatured): Promise<void> => {
@@ -330,8 +386,13 @@ export async function mountLandingTv(
   // A failed load means the game never became a retrievable finished game, so
   // its last live frame is a dead position and the hero hands back to the pool.
   // Keeping that frame is only right when there is no completed game to fall
-  // back to.
-  const finishLiveHandoff = async (): Promise<void> => {
+  // back to that the board has not already left.
+  //
+  // `next` is the live game the feed now features instead. The ended game still
+  // gets its final position first, held LIVE_TV_FINISH_HOLD_MS before `next`
+  // goes on. A failed load means the followed game is still playing (the server
+  // passed it over as inactive), so `next` goes on at once.
+  const finishLiveHandoff = async (next?: LiveFeatured): Promise<void> => {
     const roomId = currentRoomId;
     const specId = currentSpecId;
     if (!roomId || !specId) return;
@@ -346,16 +407,39 @@ export async function mountLandingTv(
     }
     liveLoadFailed = false;
     await handle.loadGame(roomId);
-    if (liveLoadFailed && completedPool.length > 0) {
+    if (liveLoadFailed && next) {
+      await showLive(next);
+      return;
+    }
+    if (liveLoadFailed && newestFinished()) {
       mode = 'frozen';
       await syncChannel({ rebaseline: true });
       return;
     }
     jumpToEnd();
     // It just ended, so nothing in the pool is newer; the next poll's sync decides
-    // whether an air goes on instead.
-    shownFinishedAtMs = Date.now();
+    // whether an air goes on instead. A dead frame (the load failed and no pool
+    // game is left to show) gives way to the first new game the pool gets.
+    shownFinishedAtMs = liveLoadFailed ? Number.NEGATIVE_INFINITY : Date.now();
+    if (!liveLoadFailed) {
+      finishHoldUntilMs = shownFinishedAtMs + LIVE_TV_FINISH_HOLD_MS;
+      // The next poll lands as the hold ends, so the next game is not a full
+      // poll interval late.
+      if (pollTimer !== null) schedulePoll(LIVE_TV_FINISH_HOLD_MS);
+    }
     notify(roomId, specId, 'frozen');
+  };
+
+  // A featured live game from the poll. Following one game while the feed
+  // features another hands the followed one off first (its final position, then
+  // the hold); a hold in progress keeps the board.
+  const onFeatured = async (featured: LiveFeatured): Promise<void> => {
+    if (mode === 'live' && currentRoomId !== null && currentRoomId !== featured.roomId) {
+      await finishLiveHandoff(featured);
+      return;
+    }
+    if (holdingFinish()) return;
+    await showLive(featured);
   };
 
   // When a pool entry finished; entries without endedAt (bundled demos) sort last.
@@ -369,6 +453,7 @@ export async function mountLandingTv(
   const newestFinished = (): ShowcaseEntry | null => {
     let best: ShowcaseEntry | null = null;
     for (const entry of completedPool) {
+      if (leftRoomIds.has(entry.roomId)) continue;
       if (!best || finishedAtMs(entry) > finishedAtMs(best)) best = entry;
     }
     return best;
@@ -382,7 +467,7 @@ export async function mountLandingTv(
     }
     let best: AirWindow | null = null;
     for (const entry of completedPool) {
-      if (failedAirRoomIds.has(entry.roomId)) continue;
+      if (failedAirRoomIds.has(entry.roomId) || leftRoomIds.has(entry.roomId)) continue;
       const window = airWindowFor(entry);
       if (!window || now < window.startMs || now >= window.endMs) continue;
       if (!best || window.startMs > best.startMs) best = window;
@@ -459,7 +544,7 @@ export async function mountLandingTv(
 
   // "What is on now?" for everything but the live game, which the poll decides.
   const syncChannel = async (opts: { rebaseline?: boolean } = {}): Promise<void> => {
-    if (destroyed || mode === 'live') return;
+    if (destroyed || mode === 'live' || holdingFinish()) return;
     const air = onAirNow(Date.now());
     if (air) {
       // Already airing it: the renderer is wall-anchored, nothing to re-mount.
@@ -477,10 +562,10 @@ export async function mountLandingTv(
     }
   };
 
-  const schedulePoll = (): void => {
+  const schedulePoll = (delayMs = LIVE_POLL_MS): void => {
     if (destroyed) return;
     stopPolling();
-    pollTimer = window.setTimeout(() => void pollLive(), LIVE_POLL_MS);
+    pollTimer = window.setTimeout(() => void pollLive(), delayMs);
   };
 
   const fetchLive = async (url: string): Promise<Response> => {
@@ -518,9 +603,9 @@ export async function mountLandingTv(
         // A featured game this board may not show reads as no live game.
         const featured = data.featured && admits(data.featured.gameSpecId) ? data.featured : null;
         if (featured) {
-          enqueue(() => showLive(featured));
+          enqueue(() => onFeatured(featured));
         } else if (mode === 'live') {
-          enqueue(finishLiveHandoff);
+          enqueue(() => finishLiveHandoff());
         } else {
           enqueue(() => syncChannel());
         }
@@ -540,10 +625,10 @@ export async function mountLandingTv(
       // answer runs, so its clock stops counting down.
       if (failedPolls >= LIVE_POLL_MAX_FAILURES && mode === 'live') {
         failedPolls = 0;
-        enqueue(finishLiveHandoff);
+        enqueue(() => finishLiveHandoff());
       }
     }
-    schedulePoll();
+    schedulePoll(holdingFinish() ? finishHoldUntilMs - Date.now() : LIVE_POLL_MS);
   };
 
   // Hidden tabs skip the fetch (see pollLive), so poll immediately when the
@@ -563,12 +648,14 @@ export async function mountLandingTv(
       await syncChannel();
     } catch (err) {
       renderWatchReplayFailure(root);
+      boardShown();
       throw err;
     }
   });
   void pollLive();
 
   return {
+    firstBoard,
     updateCompletedPool: (entries, opts) => {
       if (destroyed) return;
       completedPool = entries.filter((entry) => admits(entry.specId));

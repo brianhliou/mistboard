@@ -6,6 +6,7 @@ import {
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
   hasOwnKey,
+  isCorrespondenceRatedSpec,
   JUNGLE_SPEC_ID,
   type RatingVariant,
 } from '@mistboard/game';
@@ -63,6 +64,7 @@ import {
 } from './profile-ui.js';
 import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-flag.js';
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
+import { buildUiIcon, type UiIconName } from './ui-icon.js';
 import { attachUserCard } from './user-card.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
@@ -156,6 +158,9 @@ type UserProfile = {
   // Consecutive days with a puzzle solved, on the viewer's calendar; absent
   // from older payloads.
   puzzleStreak?: { current: number; best: number };
+  // Puzzle Storm and Puzzle Streak bests with their answered-run counts;
+  // absent from older payloads.
+  puzzleModes?: ProfilePuzzleModes;
   // Earned achievements, oldest first; absent from older payloads.
   achievements?: ProfileAchievement[];
   games: FeaturedGame[];
@@ -346,6 +351,7 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
     profile.puzzleStreak ?? null,
     locale,
     selectPuzzle,
+    profile.puzzleModes ?? null,
   );
   // With no rated game there is no game rating to graph, so every visitor
   // opens on the player's puzzle rating. A variant in the URL still wins.
@@ -433,39 +439,128 @@ export function renderLeaderboardShellForPrerender(): string {
 
 type PaceLadders = { timeClass: ProfileRatingTimeClass; summary: LeaderboardSummary };
 
-// The ladders that have players, grouped under one heading per pace, lichess
-// /player style: no pace pills to click through, and no "No rated games yet"
-// panel for every variant x pace that nobody has played. Inside a pace the
-// panels keep the canonical variant order (#137).
-function renderPaceSections(
+// The rated pools a variant's leaderboard section lists: bullet, blitz and
+// rapid for every rated variant (all four live presets rate), plus
+// correspondence once rated correspondence is on and the variant's
+// correspondence rates (not Gomoku or Three Kingdoms Banqi).
+export function leaderboardPoolsForVariant(
+  gameSpecId: GameSpecId,
+  correspondenceShown: boolean,
+): ProfileRatingTimeClass[] {
+  return LEADERBOARD_TIME_CLASSES.map((pace) => pace.id).filter(
+    (id) =>
+      id !== 'correspondence' || (correspondenceShown && isCorrespondenceRatedSpec(gameSpecId)),
+  );
+}
+
+export type LeaderboardVariantGroup = {
+  variant: ProfileRatingVariant;
+  miniId: VariantMiniId;
+  // `entries` is null when that pace's summary failed to load.
+  pools: { timeClass: ProfileRatingTimeClass; entries: LeaderboardEntry[] | null }[];
+};
+
+// One group per launched leaderboard variant, in the canonical variant order
+// (#137), each holding every rated pool it supports, empty pools included.
+export function groupLeaderboardByVariant(
+  paces: readonly PaceLadders[],
+  correspondenceShown: boolean,
+): LeaderboardVariantGroup[] {
+  const byPace = new Map(
+    paces.map(({ timeClass, summary }) => [
+      timeClass,
+      summary
+        ? new Map(summary.ladders.map((ladder) => [ladder.variant, ladder.leaderboard]))
+        : null,
+    ]),
+  );
+  return LEADERBOARD_BUCKETS.map((bucket) => ({
+    variant: bucket.variant,
+    miniId: bucket.miniId,
+    pools: leaderboardPoolsForVariant(bucket.gameSpecId, correspondenceShown)
+      .filter((timeClass) => byPace.has(timeClass))
+      .map((timeClass) => {
+        const ladders = byPace.get(timeClass);
+        return { timeClass, entries: ladders ? (ladders.get(bucket.variant) ?? []) : null };
+      }),
+  }));
+}
+
+// A variant whose every pool loaded and holds no player. A pool that failed to
+// load is unknown, not empty, so it keeps the variant's panels.
+export function isLeaderboardGroupEmpty(group: LeaderboardVariantGroup): boolean {
+  return group.pools.every((pool) => pool.entries !== null && pool.entries.length === 0);
+}
+
+// One section per launched variant, lichess /player style but grouped by
+// variant: a variant heading over a panel per rated pool, so bullet, blitz,
+// rapid and correspondence sit side by side. An empty pool says so instead of
+// disappearing; a variant with no player in any pool collapses to one line in
+// its place. Only when no pool anywhere has a player does the wall collapse
+// to the single "be the first" line.
+function renderVariantSections(
   container: HTMLElement,
   paces: readonly PaceLadders[],
   onlineHandles: Set<string>,
   locale: Locale,
 ): void {
+  const groups = groupLeaderboardByVariant(paces, isCorrespondenceRatedModeEnabled());
+  const anyPlayers = groups.some((group) =>
+    group.pools.some((pool) => (pool.entries?.length ?? 0) > 0),
+  );
+  if (!anyPlayers) {
+    if (paces.some((pace) => !pace.summary)) {
+      const failed = document.createElement('p');
+      failed.className = 'leaderboard-awaiting';
+      failed.textContent = t('profile.ratingsLoadFailed', {}, locale);
+      container.replaceChildren(failed);
+      return;
+    }
+    container.replaceChildren(buildLeaderboardAwaitingRatedGames(locale));
+    return;
+  }
   const sections: HTMLElement[] = [];
-  let anyFailed = false;
-  for (const { timeClass, summary } of paces) {
-    if (!summary) {
-      anyFailed = true;
+  for (const group of groups) {
+    if (group.pools.length === 0) continue;
+    const variantLabel = profileVariantLabel(group.variant, locale);
+    const section = document.createElement('section');
+    section.className = 'leaderboard-variant-section';
+    section.dataset.variant = group.variant;
+    const heading = document.createElement('h2');
+    heading.className = 'leaderboard-variant-heading';
+    heading.append(
+      buildVariantThumb(
+        group.miniId,
+        22,
+        'leaderboard-variant-thumb',
+        t('profile.variantBoard', { variant: variantLabel }, locale),
+      ),
+    );
+    const name = document.createElement('span');
+    name.textContent = variantLabel;
+    heading.append(name);
+    if (isLeaderboardGroupEmpty(group)) {
+      section.classList.add('leaderboard-variant-section-empty');
+      const empty = document.createElement('p');
+      empty.className = 'leaderboard-variant-empty';
+      empty.textContent = t('profile.leaderboardNoPlayers', {}, locale);
+      section.append(heading, empty);
+      sections.push(section);
       continue;
     }
-    const byVariant = new Map(
-      summary.ladders.map((ladder) => [ladder.variant, ladder.leaderboard]),
-    );
     const grid = document.createElement('div');
     grid.className = 'leaderboard-grid';
-    for (const bucket of LEADERBOARD_BUCKETS) {
-      const entries = byVariant.get(bucket.variant) ?? [];
-      if (entries.length === 0) continue;
+    for (const pool of group.pools) {
+      const label = LEADERBOARD_TIME_CLASSES.find((pace) => pace.id === pool.timeClass)?.label;
       const panelShell = buildLeaderboardPanelShell(
-        profileVariantLabel(bucket.variant, locale),
-        bucket.miniId,
+        label ? t(label, {}, locale) : pool.timeClass,
+        null,
         locale,
       );
+      panelShell.panel.dataset.timeClass = pool.timeClass;
       renderLeaderboardPanelBody(
         panelShell.body,
-        entries.map((entry) => ({
+        pool.entries?.map((entry) => ({
           rank: entry.rank,
           handle: entry.handle,
           displayName: entry.displayName,
@@ -473,36 +568,17 @@ function renderPaceSections(
           champions: entry.champions,
           value: entry.eloRating,
           provisional: entry.provisional,
-        })),
+        })) ?? null,
         onlineHandles,
-        'profile.noRatedGames',
+        'profile.leaderboardNoPlayers',
         locale,
       );
       grid.append(panelShell.panel);
     }
-    if (grid.childElementCount === 0) continue;
-    const section = document.createElement('section');
-    section.className = 'leaderboard-pace-section';
-    section.dataset.timeClass = timeClass;
-    const heading = document.createElement('h2');
-    heading.className = 'leaderboard-pace-heading';
-    const label = LEADERBOARD_TIME_CLASSES.find((pace) => pace.id === timeClass)?.label;
-    heading.textContent = label ? t(label, {}, locale) : timeClass;
     section.append(heading, grid);
     sections.push(section);
   }
-  if (sections.length > 0) {
-    container.replaceChildren(...sections);
-    return;
-  }
-  if (anyFailed) {
-    const failed = document.createElement('p');
-    failed.className = 'leaderboard-awaiting';
-    failed.textContent = t('profile.ratingsLoadFailed', {}, locale);
-    container.replaceChildren(failed);
-    return;
-  }
-  container.replaceChildren(buildLeaderboardAwaitingRatedGames(locale));
+  container.replaceChildren(...sections);
 }
 
 // The paces with a public ladder: the live three, plus correspondence once
@@ -541,7 +617,7 @@ export async function mountLeaderboard(root: HTMLElement): Promise<void> {
     (onlinePlayers?.players ?? []).map((player) => player.handle.toLowerCase()),
   );
 
-  renderPaceSections(ladders, paceLadders, onlineHandles, locale);
+  renderVariantSections(ladders, paceLadders, onlineHandles, locale);
   renderOnlinePlayers(onlineBody, onlinePlayers, locale);
 
   // The rated switch lands with /api/server-status, before, during or after the
@@ -555,7 +631,7 @@ export async function mountLeaderboard(root: HTMLElement): Promise<void> {
     renderedPaces = paces.join(',');
     void loadPaces(paces).then((next) => {
       if (renderedPaces !== paces.join(',')) return;
-      renderPaceSections(ladders, next, onlineHandles, locale);
+      renderVariantSections(ladders, next, onlineHandles, locale);
     });
   };
   onRatedModeChange(syncPaces);
@@ -970,7 +1046,7 @@ function renderLeaderboardPanelBody(
   body: HTMLElement,
   rows: LeaderboardTableRow[] | null,
   onlineHandles: Set<string>,
-  emptyKey: 'profile.noRatedGames' | 'profile.noGamesYet',
+  emptyKey: 'profile.noRatedGames' | 'profile.noGamesYet' | 'profile.leaderboardNoPlayers',
   locale: Locale = currentLocale(),
 ): void {
   if (rows && rows.length > 0) {
@@ -2713,21 +2789,24 @@ function puzzleVariantLabel(variant: string): string {
 
 // Append a "Puzzles" block to the ratings column: one row per variant the user
 // has attempted, showing the Glicko rating (with a "?" while provisional) and
-// the solved count, then a streak row (consecutive days with a solve) once one
-// has ever started. No-op when the user has no puzzle history, so the block
-// only appears once there is something to show.
-function appendProfilePuzzleRatings(
+// the solved count, then one row per puzzle mode with a stored score, lichess
+// profile style: Puzzle Storm and Puzzle Streak bests with their run counts.
+// The days-in-a-row streak rides on the heading line, never as a row (memory
+// streaks_and_digest_settled). No-op when there is nothing to show.
+export function appendProfilePuzzleRatings(
   section: HTMLElement,
   puzzleRatings: ProfilePuzzleRating[],
   puzzleStreak: ProfileStreak | null,
   locale: Locale,
   onSelect?: (entry: ProfilePuzzleRating) => void,
+  puzzleModes: ProfilePuzzleModes | null = null,
 ): void {
   const visibleRatings = puzzleRatings.filter(
     (entry) => !HIDDEN_PROFILE_PUZZLE_VARIANTS.has(entry.variant),
   );
+  const modeRows = profilePuzzleModeRows(puzzleModes, locale);
   const streak = puzzleStreak && puzzleStreak.best >= 1 ? puzzleStreak : null;
-  if (visibleRatings.length === 0 && !streak) return;
+  if (visibleRatings.length === 0 && modeRows.length === 0 && !streak) return;
 
   const block = document.createElement('div');
   block.className = 'profile-puzzle-ratings';
@@ -2736,8 +2815,8 @@ function appendProfilePuzzleRatings(
   const title = document.createElement('span');
   title.textContent = t('nav.puzzles', {}, locale);
   heading.append(title);
-  // The streak rides on the heading line rather than as a row of its own: one
-  // fact about the whole surface, not a rating, and no extra rule in the rail.
+  // One fact about the whole surface, not a rating: right-aligned and quiet
+  // on the heading, with no row of its own in the rail.
   if (streak) {
     const line = document.createElement('span');
     line.className = 'profile-puzzle-streak';
@@ -2769,30 +2848,142 @@ function appendProfilePuzzleRatings(
       row.addEventListener('click', () => onSelect?.(entry));
     }
 
-    const name = document.createElement('span');
-    name.className = 'profile-puzzle-name';
-    name.textContent = puzzleVariantLabel(entry.variant);
+    // Same shape as a game row above (lichess rail): a puzzle-piece glyph from
+    // the same line set as the Storm and Streak rows, then the name over
+    // "rating, solved count", then the chevron.
+    const icon = buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon');
+    appendPuzzleRowParts(row, icon, puzzleVariantLabel(entry.variant), {
+      score: String(entry.rating),
+      provisional: entry.provisional,
+      count: t('profile.puzzleSolved', { count: entry.solved }, locale),
+    });
+    rail.append(row);
+  }
 
-    const value = document.createElement('span');
-    value.className = 'profile-puzzle-value';
-    value.textContent = String(entry.rating);
-    if (entry.provisional) {
-      const q = document.createElement('span');
-      q.className = 'profile-rating-q';
-      q.textContent = '?';
-      value.append(q);
-    }
+  // No puzzle rating yet: the rated pool keeps a dimmed row with its name, a
+  // link to start, as Storm and Streak do below and an unplayed variant does
+  // in the game rail. Only when the server sent modes (a profile it knows).
+  if (visibleRatings.length === 0 && modeRows.length > 0) {
+    const row = document.createElement('a');
+    row.className = 'profile-puzzle-row profile-puzzle-row-empty';
+    row.dataset.puzzleVariant = PROFILE_PUZZLE_HISTORY_VARIANT;
+    row.href = localizedHref('/puzzles', locale);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon('puzzle-rating', 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      puzzleVariantLabel(PROFILE_PUZZLE_HISTORY_VARIANT),
+      null,
+    );
+    rail.append(row);
+  }
 
-    const solved = document.createElement('span');
-    solved.className = 'profile-puzzle-games';
-    solved.textContent = t('profile.puzzleSolved', { count: entry.solved }, locale);
+  for (const mode of modeRows) {
+    const row = document.createElement(mode.href ? 'a' : 'div');
+    row.className = 'profile-puzzle-row profile-puzzle-mode-row';
+    row.dataset.puzzleMode = mode.id;
+    if (row instanceof HTMLAnchorElement && mode.href) row.href = mode.href;
+    // An unplayed mode keeps its row, dimmed with only its name, as an
+    // unplayed variant does in the game rail above.
+    if (mode.score == null) row.classList.add('profile-puzzle-row-empty');
 
-    row.append(name, value, solved);
+    appendPuzzleRowParts(
+      row,
+      buildUiIcon(mode.icon, 'profile-puzzle-thumb profile-puzzle-mode-icon'),
+      mode.name,
+      mode.score == null ? null : { score: String(mode.score), count: mode.count },
+    );
     rail.append(row);
   }
 
   block.append(rail);
   section.append(block);
+}
+
+function appendPuzzleRowParts(
+  row: HTMLElement,
+  icon: HTMLElement | SVGElement,
+  label: string,
+  figures: { score: string; provisional?: boolean; count: string } | null,
+): void {
+  const meta = document.createElement('div');
+  meta.className = 'profile-puzzle-meta';
+
+  const name = document.createElement('span');
+  name.className = 'profile-puzzle-name';
+  name.textContent = label;
+  meta.append(name);
+
+  if (figures) {
+    const line = document.createElement('span');
+    line.className = 'profile-puzzle-figures';
+    const value = document.createElement('span');
+    value.className = 'profile-puzzle-value';
+    value.textContent = figures.score;
+    if (figures.provisional) {
+      const q = document.createElement('span');
+      q.className = 'profile-rating-q';
+      q.textContent = '?';
+      value.append(q);
+    }
+    const count = document.createElement('span');
+    count.className = 'profile-puzzle-games';
+    count.textContent = figures.count;
+    line.append(value, count);
+    meta.append(line);
+  }
+
+  const chevron = document.createElement('span');
+  chevron.className = 'profile-rating-chevron';
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.textContent = '›';
+
+  row.append(icon, meta, chevron);
+}
+
+export type ProfilePuzzleModes = {
+  storm: { best: number; runs: number };
+  streak: { best: number; runs: number };
+};
+
+export type ProfilePuzzleModeRow = {
+  id: 'storm' | 'streak';
+  icon: UiIconName;
+  name: string;
+  /** null for a mode with no run yet: the row shows only its name, dimmed. */
+  score: number | null;
+  count: string;
+  href: string | null;
+};
+
+// The puzzle-mode rows a profile shows, in lichess order (Storm, Streak). Both
+// always have a row once the server sends modes (an unplayed one has a null
+// score and shows dimmed).
+export function profilePuzzleModeRows(
+  modes: ProfilePuzzleModes | null,
+  locale: Locale,
+): ProfilePuzzleModeRow[] {
+  const rows: ProfilePuzzleModeRow[] = [];
+  const runs = (count: number) =>
+    t(count === 1 ? 'profile.puzzleRunOne' : 'profile.puzzleRunMany', { count }, locale);
+  if (modes) {
+    rows.push({
+      id: 'storm',
+      icon: 'puzzle-storm',
+      name: t('profile.puzzleStorm', {}, locale),
+      score: modes.storm.runs > 0 ? modes.storm.best : null,
+      count: runs(modes.storm.runs),
+      href: localizedHref('/puzzles?mode=storm', locale),
+    });
+    rows.push({
+      id: 'streak',
+      icon: 'puzzle-streak',
+      name: t('profile.puzzleStreakMode', {}, locale),
+      score: modes.streak.runs > 0 ? modes.streak.best : null,
+      count: runs(modes.streak.runs),
+      href: localizedHref('/puzzles?mode=streak', locale),
+    });
+  }
+  return rows;
 }
 
 type ProfileStreak = { current: number; best: number };

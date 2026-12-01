@@ -21,13 +21,14 @@ import type { WebSocket } from 'ws';
 import { createJieqiRoom, jieqiRooms } from './jieqi-registration.js';
 import type { JieqiEvent, JieqiRuntimeRoom } from './jieqi-runtime.js';
 import { jieqiTenant } from './jieqi-tenant.js';
+import { currentRoomPairing } from './room-pairing.js';
 import { handleJieqiWebSocketConnection, type JieqiLiveRoom } from './server-ws-jieqi.js';
 import {
   finalizeTenantRematchIfReady,
   type TenantRematchContext,
 } from './variant-tenant/rematch.js';
 import { registeredTenantRematchContext } from './variant-tenant/rematch-context.js';
-import { createTenantRuntimeRoomFromEvents } from './variant-tenant/runtime.js';
+import { createTenantRuntimeRoomFromEvents, tenantRoomPairing } from './variant-tenant/runtime.js';
 import { mintTenantSeatToken } from './variant-tenant/seat-session.js';
 
 process.env.MISTBOARD_JIEQI_ENABLED = 'true';
@@ -290,6 +291,26 @@ test('jieqi rematch: a rated game rematches rated only between two accounts', as
   assert.deepEqual(c.calls, [{ rated: false }]);
 });
 
+test('jieqi rematch: the new room is created in the rematch pairing scope and carries it (#1229)', async () => {
+  const room = finishedHydratedRoom(false, { red: 'u-red', black: 'u-black' });
+  const pairings: (string | undefined)[] = [];
+  const created: JieqiRuntimeRoom[] = [];
+  const { ctx } = stubContext({
+    createRoom: async (timeControl, rated) => {
+      pairings.push(currentRoomPairing());
+      const made = await createJieqiRoom(timeControl, 'random', undefined, rated);
+      assert.ok(made.ok);
+      created.push(made.room as unknown as JieqiRuntimeRoom);
+      return { ok: true, room: made.room as unknown as JieqiRuntimeRoom };
+    },
+  });
+  await finalizeTenantRematchIfReady(jieqiTenant, ctx, room);
+  assert.deepEqual(pairings, ['rematch']);
+  assert.equal(currentRoomPairing(), undefined);
+  assert.equal(created.length, 1);
+  assert.equal(tenantRoomPairing(created[0] as never), 'rematch');
+});
+
 test('jieqi rematch context: rated carries over only while the rated switch and pace allow it', async () => {
   const prior = process.env.MISTBOARD_RATED_ENABLED;
   // The default context every tenant gets (rematch-context.ts), found by room id.
@@ -333,12 +354,19 @@ test('jieqi rematch context: rated carries over only while the rated switch and 
   }
 });
 
-test('jieqi rematch: a rated game with a stats-excluded seat rematches casual', async () => {
-  const room = finishedHydratedRoom(true, { red: 'u-red', black: 'u-excluded' });
-  const { ctx, calls } = stubContext({ accountMayRate: async (userId) => userId !== 'u-excluded' });
-  const result = await finalizeTenantRematchIfReady(jieqiTenant, ctx, room);
-  assert.ok(result, 'the rematch still opens');
-  assert.deepEqual(calls, [{ rated: false }], 'an uncounted account never rates');
+// A rated game is never formed between two stats-excluded accounts; one of
+// them against a counted player stays rated (2026-11-26).
+test('jieqi rematch: one stats-excluded seat rematches rated, two rematch casual', async () => {
+  const accountStatsExcluded = async (userId: string) => userId.startsWith('u-excluded');
+  const one = finishedHydratedRoom(true, { red: 'u-red', black: 'u-excluded' });
+  const a = stubContext({ accountStatsExcluded });
+  assert.ok(await finalizeTenantRematchIfReady(jieqiTenant, a.ctx, one));
+  assert.deepEqual(a.calls, [{ rated: true }], 'an excluded account rates against a counted one');
+
+  const two = finishedHydratedRoom(true, { red: 'u-excluded-1', black: 'u-excluded-2' });
+  const b = stubContext({ accountStatsExcluded });
+  assert.ok(await finalizeTenantRematchIfReady(jieqiTenant, b.ctx, two), 'the rematch still opens');
+  assert.deepEqual(b.calls, [{ rated: false }], 'two excluded accounts never rate each other');
 });
 
 test('jieqi rematch: a play-locked account cancels the rematch', async () => {

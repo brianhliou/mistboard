@@ -1,6 +1,7 @@
 import './site-shell.css';
 import './hover-grammar.css';
 import type { AccountPreferences } from './account-preferences.js';
+import { openCreateGameInPlace } from './create-game-nav.js';
 import { t } from './i18n/catalog.js';
 import {
   currentLocale,
@@ -24,6 +25,10 @@ import {
   toolsNavItems,
   watchNavItems,
 } from './nav-items.js';
+import {
+  PIECE_SET_FIRST_PAINT_STYLE_ID,
+  PIECE_SET_PENDING_ATTRIBUTE,
+} from './piece-set-first-paint.js';
 import { isLikelyAdmin, isLikelySignedIn } from './signed-in-state.js';
 import {
   buildAppearanceMenuAt,
@@ -82,7 +87,7 @@ export function buildNav(locale: Locale = currentLocale()): HTMLElement {
   brand.href = '/';
   const brandLogo = document.createElement('img');
   brandLogo.className = 'site-nav-logo';
-  brandLogo.src = '/logo-mark.png';
+  brandLogo.src = '/logo-mark-96.png';
   brandLogo.alt = '';
   brandLogo.width = 28;
   brandLogo.height = 28;
@@ -495,7 +500,13 @@ function toggleQuickPicker(button: HTMLButtonElement, kind: QuickPickerKind, loc
     },
   };
 
-  void buildQuickPickerAt(kind, { onPick: () => closeQuickPicker() })
+  // A language pick goes to the account too, as from the menu and the
+  // signed-in dropdown; unsaved, the account's old locale wins on any page
+  // without a locale prefix.
+  void buildQuickPickerAt(kind, {
+    onPick: () => closeQuickPicker(),
+    onLocaleSelect: (next) => menuLocaleSelectHandler?.(next),
+  })
     .then((picker) => {
       if (openQuickPickerState?.panel !== panel) return;
       panel.append(picker);
@@ -531,6 +542,17 @@ export function closeQuickPicker({ restoreFocus = true }: { restoreFocus?: boole
   if (restoreFocus) state.button.focus();
 }
 
+/** Redraws every pieces button from the reader's stored set and ends the
+ *  first-paint hide (piece-set-first-paint.ts). main.ts calls it at boot, so a
+ *  prerendered page's baked icon is replaced before any route chunk loads; a
+ *  nav built later reads the stored set itself and needs nothing more. */
+export function syncNavQuickPieces(): void {
+  for (const slot of document.querySelectorAll<HTMLElement>('.site-nav-quick-piece'))
+    renderQuickPiece(slot);
+  document.documentElement.removeAttribute(PIECE_SET_PENDING_ATTRIBUTE);
+  document.getElementById(PIECE_SET_FIRST_PAINT_STYLE_ID)?.remove();
+}
+
 function renderQuickPiece(slot: HTMLElement): void {
   const set: XiangqiPieceSet = readStoredXiangqiPieceSet();
   if (slot.dataset.pieceSet === set) return;
@@ -551,10 +573,7 @@ let navQuickSyncBound = false;
 function ensureNavQuickSync(): void {
   if (navQuickSyncBound || typeof window === 'undefined') return;
   navQuickSyncBound = true;
-  window.addEventListener(xiangqiAppearanceChangedEvent, () => {
-    for (const slot of document.querySelectorAll<HTMLElement>('.site-nav-quick-piece'))
-      renderQuickPiece(slot);
-  });
+  window.addEventListener(xiangqiAppearanceChangedEvent, syncNavQuickPieces);
   window.addEventListener(siteThemeChangedEvent, () => {
     for (const button of document.querySelectorAll<HTMLElement>('[data-site-nav-quick="dark"]'))
       syncQuickDark(button);
@@ -613,6 +632,13 @@ function navLink(item: NavItem, locale: Locale): HTMLAnchorElement {
   if (pathMatchesNavItem(path, item.href)) {
     link.classList.add('active');
     link.setAttribute('aria-current', 'page');
+  }
+  if (item.inPlace === 'create-game') {
+    // Close the dropdown first, so focus leaves it and the panel does not
+    // reappear when the dialog hands focus back.
+    link.addEventListener('click', (event) => {
+      openCreateGameInPlace(event, () => closeNavMenusExcept(null));
+    });
   }
   return link;
 }
@@ -882,7 +908,7 @@ function buildSiteMenu(locale: Locale): {
   brand.className = 'site-menu-brand';
   brand.href = '/';
   const logo = document.createElement('img');
-  logo.src = '/logo-mark.png';
+  logo.src = '/logo-mark-96.png';
   logo.alt = '';
   logo.width = 28;
   logo.height = 28;
@@ -976,6 +1002,12 @@ function siteMenuLink(item: NavItem, locale: Locale, path: string): HTMLAnchorEl
     dot.className = 'site-menu-dot';
     dot.setAttribute('aria-hidden', 'true');
     link.append(dot);
+  }
+  if (item.inPlace === 'create-game') {
+    // The menu covers the page; close it before the dialog opens over it.
+    link.addEventListener('click', (event) => {
+      openCreateGameInPlace(event, () => closeSiteMenu({ restoreFocus: false }));
+    });
   }
   return link;
 }

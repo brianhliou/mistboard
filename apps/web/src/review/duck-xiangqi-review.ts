@@ -28,11 +28,16 @@
 //    reason; it is the review's counterpart to `reconcileInteractionState` in
 //    live-duck-xiangqi.ts.
 //
-// 2. NO CLIENT ENGINE, SO `engine: null`. There is no Duck Xiangqi engine of any
-//    kind. The eval gauge, the engine panel and the Share tab's FEN row are
-//    omitted by the controller, and the branching board, move tree, annotations,
-//    control bar and replay all work - the same posture dark-xiangqi-review.ts
-//    and dark-chess-review.ts already take.
+// 2. NO CLIENT ENGINE, SO `engine: null`; THE ANALYSIS IS THE SERVER'S. There is
+//    no browser engine (#601), so nothing here evaluates a position: the eval
+//    gauge and the engine panel are omitted by the controller (the FEN row stays,
+//    from `fen` below). A finished game's whole-game analysis comes from the
+//    server's Fairy-Stockfish (apps/server/src/routes/duck-xiangqi-games.ts),
+//    which stores each ply's best move and line as the tree's own turn key
+//    (`b3e3@h9`), never FSF's `b3e3,e3h9`. So the adapter's `fromUci` reads it,
+//    the best-played regrade compares it with no decoder, and `storedBest` /
+//    `formatBestMove` below draw and word it: the piece's arrow plus a ring on
+//    the duck's point, and "b3-e3@h9 was best" in the move list's grammar.
 
 import {
   type DuckXiangqiColor,
@@ -54,8 +59,10 @@ import {
   type DuckXiangqiBoardPhase,
   duckXiangqiBoardSvg,
   duckXiangqiClickResult,
+  duckXiangqiGhostSvg,
   installDuckXiangqiDrag,
 } from '../duck-xiangqi-board.js';
+import { duckXiangqiTurnLabel } from '../duck-xiangqi-turn-label.js';
 import { xiangqiAppearanceChangedEvent } from '../theme.js';
 import { installBoardDraw } from '../variant-tenant/board-drag.js';
 import { installSelectionClickAway } from '../variant-tenant/selection-click-away.js';
@@ -72,7 +79,8 @@ import {
 } from '../xiangqi-board.js';
 import { xiangqiBoardAspect } from '../xiangqi-board-aspect.js';
 import { xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
-import { duckXiangqiTreeAdapter } from './duck-xiangqi-tree-adapter.js';
+import { duckXiangqiTreeAdapter, parseDuckXiangqiTurnToken } from './duck-xiangqi-tree-adapter.js';
+import { bestMoveArrowWithParser, bestMoveMarkerWithParser } from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -126,6 +134,21 @@ type DuckBoardHandle = TreeBoardHandle<
  * and every rule it applies comes from the kernel or from
  * `duckXiangqiClickResult`.
  */
+/** A half-weight duck on each point the stored best turn sends the duck to (the
+ *  `engine-marker--best` rings); empty when no best turn moves the duck. */
+export function bestDuckGhostSvg(
+  markers: readonly XiangqiBoardMarker[],
+  perspective: DuckXiangqiColor,
+  layout: XiangqiBoardLayout,
+): string {
+  return markers
+    .filter((marker) => marker.kind === 'circle' && marker.className === 'engine-marker--best')
+    .map((marker) =>
+      duckXiangqiGhostSvg(marker.square as DuckXiangqiSquare, perspective, layout, undefined),
+    )
+    .join('');
+}
+
 export function createDuckXiangqiInteractiveBoard(
   opts: TreeBoardFactoryOptions<DuckXiangqiTurn, DuckXiangqiPlayerView, DuckXiangqiColor>,
 ): DuckBoardHandle {
@@ -167,6 +190,14 @@ export function createDuckXiangqiInteractiveBoard(
       markers,
       lifted,
     });
+    paintBestDuckGhost();
+  }
+
+  // The stored best turn's duck point gets the duck itself at half weight inside
+  // its ring, so the hint reads as "the duck goes here" rather than a bare circle.
+  function paintBestDuckGhost(): void {
+    const layer = opts.board.querySelector('.dkx-duck-ghost');
+    if (layer) layer.innerHTML = bestDuckGhostSvg(markers, perspective, duckBoardLayout());
   }
 
   function render(next: DuckXiangqiPlayerView | null, nextPerspective: DuckXiangqiColor): void {
@@ -209,6 +240,7 @@ export function createDuckXiangqiInteractiveBoard(
         .map((marker) => xiangqiMarkerSvg(marker, perspective, duckBoardLayout()))
         .join('');
     }
+    paintBestDuckGhost();
   }
 
   function handleClick(square: DuckXiangqiSquare): void {
@@ -304,6 +336,25 @@ const duckXiangqiPresentation: TreePresentation<
 > = {
   adapter: duckXiangqiTreeAdapter,
   engine: null,
+  // The stored analysis's better move on the position it was missed from: the
+  // piece's arrow, and a ring where the duck goes (none for a general capture,
+  // which ends the game before the duck moves).
+  storedBest: {
+    bestMoveArrow: (best) =>
+      bestMoveArrowWithParser<DuckXiangqiSquare>(best, (key) => {
+        const turn = parseDuckXiangqiTurnToken(key);
+        return turn ? { from: turn.from, to: turn.to } : null;
+      }),
+    bestMoveMarker: (best) =>
+      bestMoveMarkerWithParser<DuckXiangqiSquare>(best, (key) => {
+        const duckTo = parseDuckXiangqiTurnToken(key)?.duckTo;
+        return duckTo ? { to: duckTo } : null;
+      }),
+  },
+  formatBestMove: (key) => {
+    const turn = parseDuckXiangqiTurnToken(key);
+    return turn ? duckXiangqiTurnLabel(turn) : key;
+  },
   // No engine, but the position still has a FEN: the kernel's own codec, whose
   // seventh field carries the duck ('-' while it is off the board). Without this
   // the analysis board's FEN box stays empty and positions can only be pasted

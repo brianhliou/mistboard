@@ -109,6 +109,15 @@ describe('accept error copy', () => {
     );
     expect(seekAcceptErrorText('boom', 'public', 'en')).toBe('Could not accept. Try again.');
   });
+
+  // Two accounts excluded from stats never play each other rated (2026-11-26).
+  it('says why a rated seek between two stats-excluded accounts is refused', () => {
+    for (const kind of ['public', 'private'] as const) {
+      expect(seekAcceptErrorText('opponent_rated_requires_counted_account', kind, 'en')).toBe(
+        'Rated games are not played between two accounts excluded from stats.',
+      );
+    }
+  });
 });
 
 describe('/games seek card', () => {
@@ -154,22 +163,31 @@ describe('/games seek card', () => {
     expect(navigate).toHaveBeenCalledWith('/account?tab=login&referrer=%2Fchallenge%2Fseek_9');
   });
 
-  it('says which side the accepter plays, or that colours are random', () => {
-    const meta = (preferredColor: string) =>
-      buildGamesSeekCard({ ...seek, preferredColor }, { signedIn: true }).textContent ?? '';
+  it("marks Accept with the accepter's colour, or random colours, and keeps the line to the terms", () => {
+    const view = (preferredColor: string) => {
+      const card = buildGamesSeekCard({ ...seek, preferredColor }, { signedIn: true });
+      return {
+        disc: card
+          .querySelector('.current-game-seek-slot .current-game-seat-disc')
+          ?.getAttribute('aria-label'),
+        line: card.querySelector('.current-game-line')?.textContent,
+      };
+    };
     // The poster moves first, so the accepter plays the second mover.
-    expect(meta('first')).toContain('you play Black');
-    expect(meta('second')).toContain('you play Red');
-    expect(meta('random')).toContain('random colors');
+    expect(view('first')).toEqual({ disc: 'Black', line: 'Jieqi · 3 days per move' });
+    expect(view('second')).toEqual({ disc: 'Red', line: 'Jieqi · 3 days per move' });
+    expect(view('random')).toEqual({ disc: 'Random colors', line: 'Jieqi · 3 days per move' });
   });
 
-  it("puts Accept in its own bottom row, not beside the poster's name", () => {
+  it("puts Accept in the empty seat under the board, not beside the poster's name", () => {
     const card = buildGamesSeekCard({ ...seek, preferredColor: 'random' }, { signedIn: true });
     const accept = card.querySelector('.current-game-seek-accept');
-    expect(accept?.closest('.current-game-seat')).toBeNull();
-    const row = accept?.closest('.current-game-seek-actions');
-    expect(row?.parentElement).toBe(card);
-    expect(row?.previousElementSibling?.classList.contains('current-game-meta')).toBe(true);
+    const slot = accept?.parentElement;
+    expect(slot?.classList.contains('current-game-seek-slot')).toBe(true);
+    expect(slot?.parentElement).toBe(card);
+    expect(slot?.previousElementSibling?.classList.contains('current-game-board')).toBe(true);
+    expect(slot?.querySelector('.current-game-seat-name')).toBeNull();
+    expect(card.querySelector('.is-empty-seat, .current-game-seek-actions')).toBeNull();
   });
 
   it("turns the board to the accepter's side when the poster picked one; random stays", () => {
@@ -177,13 +195,13 @@ describe('/games seek card', () => {
       const card = buildGamesSeekCard({ ...seek, preferredColor }, { signedIn: true });
       const seats = [...card.querySelectorAll(':scope > .current-game-seat')];
       return {
-        emptySeatAtBottom: seats[1]?.classList.contains('is-empty-seat') ?? false,
+        emptySeatAtBottom: seats[1]?.classList.contains('current-game-seek-slot') ?? false,
         perspective: card.querySelector<HTMLElement>('.current-game-board')?.dataset.perspective,
       };
     };
     expect(view('first')).toEqual({ emptySeatAtBottom: true, perspective: 'second' });
     expect(view('second')).toEqual({ emptySeatAtBottom: true, perspective: 'first' });
-    expect(view('random')).toEqual({ emptySeatAtBottom: false, perspective: undefined });
+    expect(view('random')).toEqual({ emptySeatAtBottom: true, perspective: undefined });
   });
 
   it('keeps your own seek leading to /correspondence with no Accept', () => {
@@ -294,6 +312,56 @@ describe('/challenge page copy', () => {
     expect(notice.querySelector('h1')?.textContent).toBe('This game has started');
     expect(notice.querySelector('a[href="/room/room_9"]')?.textContent).toBe('Open game');
     expect(notice.querySelector('a[href="/games"]')).toBeNull();
+  });
+
+  // #1241: a taken offer whose game already finished or aborted says so and
+  // links to Review (finished) or open games (aborted), never "has started".
+  it('a 410 taken offer whose game finished links to Review instead of Watch', () => {
+    const stranger = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'dchx_9',
+      accepterName: 'Bo',
+      gameStatus: 'finished',
+      gameSpecId: 'dark-chess',
+    });
+    expect(stranger.querySelector('h1')?.textContent).toBe('Taken by Bo');
+    expect(stranger.textContent).toContain('The game has finished. You can review it.');
+    expect(stranger.textContent).not.toContain('has started');
+    expect(stranger.querySelector('a[href="/game/dchx_9"]')?.textContent).toBe('Review game');
+    expect(stranger.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
+
+    const player = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_42',
+      youPlay: true,
+      gameStatus: 'finished',
+      gameSpecId: 'xiangqi',
+    });
+    expect(player.querySelector('h1')?.textContent).toBe('This game has finished');
+    expect(player.querySelector('a[href="/xiangqi/game/xq_42"]')?.textContent).toBe('Review game');
+    expect(player.querySelector('a[href="/games"]')).toBeNull();
+  });
+
+  it('a 410 taken offer whose game was aborted links only to open games', () => {
+    const stranger = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_43',
+      accepterName: 'Bo',
+      gameStatus: 'aborted',
+    });
+    expect(stranger.querySelector('h1')?.textContent).toBe('Taken by Bo');
+    expect(stranger.textContent).toContain('aborted');
+    expect(stranger.querySelector('a[href*="/room/"]')).toBeNull();
+    expect(stranger.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
+
+    const player = buildGoneNotice({
+      reason: 'taken',
+      roomId: 'xq_43',
+      youPlay: true,
+      gameStatus: 'aborted',
+    });
+    expect(player.querySelector('h1')?.textContent).toBe('This game was aborted');
+    expect(player.querySelector('a[href="/games"]')?.textContent).toBe('See open games');
   });
 
   it('a 410 withdrawn, declined or expired offer says so and links to open games', () => {
@@ -415,7 +483,7 @@ describe('correspondence move deadline at commitment', () => {
     });
   }
 
-  it('/correspondence open seeks carry one deadline line under the grid', async () => {
+  it('/correspondence says the deadline once, in the intro, not under the seeks', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
@@ -443,13 +511,15 @@ describe('correspondence move deadline at commitment', () => {
     const grid = root.querySelector('.correspondence-seek-grid');
     expect(grid?.querySelectorAll('.seek-card, article').length).toBeGreaterThan(0);
     expect(grid?.querySelector('.correspondence-deadline-notice')).toBeNull();
-    const lines = root.querySelectorAll('.correspondence-deadline-list');
-    expect(lines).toHaveLength(1);
-    expect(grid?.nextElementSibling).toBe(lines[0]);
-    expect(lines[0]?.textContent).toBe(listCopy.en);
+    expect(root.querySelectorAll('.correspondence-deadline-list')).toHaveLength(0);
+    const intro = root.querySelector('.correspondence-subtitle')?.textContent ?? '';
+    expect(intro.endsWith(` ${listCopy.en}`)).toBe(true);
+    expect(intro.split(listCopy.en)).toHaveLength(2);
   });
 
-  it('updates the setup deadline when days change and hides it for live play', () => {
+  // The pace chips name the days, so the setup hint only says what a miss costs, and it
+  // sits under Time so the dialog keeps one height in both paces.
+  it('puts the short setup deadline under Time across day changes, and units for live play', () => {
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
     setResolvedSignedIn(true);
     openLandingSetupDialog({
@@ -459,20 +529,23 @@ describe('correspondence move deadline at commitment', () => {
       initialCorrespondenceDays: 1,
       locale: 'en',
     });
+    expect(
+      document.querySelector('.landing-setup-actions .correspondence-deadline-notice'),
+    ).toBeNull();
     const notice = document.querySelector<HTMLElement>(
-      '.landing-setup-actions .correspondence-deadline-notice',
+      '[data-setup-section="time"] .landing-setup-row-hint',
     );
-    expect(notice?.hidden).toBe(false);
-    expect(notice?.textContent).toBe(locales[0][2](1));
+    expect(notice?.textContent).toBe('Miss a move and you lose.');
     const seven = [
       ...document.querySelectorAll<HTMLButtonElement>('.landing-correspondence-presets button'),
     ].find((button) => button.textContent?.includes('7'));
+    expect(seven).toBeDefined();
     seven?.click();
-    expect(notice?.textContent).toBe(locales[0][2](7));
+    expect(notice?.textContent).toBe('Miss a move and you lose.');
     const live = document.querySelector<HTMLButtonElement>('.landing-time-mode button');
     expect(live).not.toBeNull();
     live?.click();
-    expect(notice?.hidden).toBe(true);
+    expect(notice?.textContent).toBe('minutes + seconds per move');
   });
 
   it('does not warn on your own seek or an expired challenge without an accept control', () => {

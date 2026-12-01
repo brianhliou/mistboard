@@ -680,11 +680,12 @@ export async function buildAppearanceMenuAt(
 
 // One picker on its own, for the phone bar's quick buttons (#575): the language
 // list or the xiangqi piece-set tiles, the same components the drill-in menu
-// shows, with no menu around them. onPick runs after a choice is applied.
+// shows, with no menu around them. onPick runs after a choice is applied;
+// onLocaleSelect gets a picked language first, as in AppearanceMenuOptions.
 export type QuickPickerKind = 'language' | 'pieces';
 export async function buildQuickPickerAt(
   kind: QuickPickerKind,
-  options: { onPick?: () => void } = {},
+  options: { onPick?: () => void; onLocaleSelect?: (locale: Locale) => void } = {},
 ): Promise<HTMLElement> {
   const mod = await loadThemeSettingsPanel();
   return mod.buildQuickPicker(kind, options);

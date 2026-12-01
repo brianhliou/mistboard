@@ -1,9 +1,11 @@
 # Rapfi browser worker — phase 1b (#762)
 
 Vendored, unmodified single-thread SIMD128 WebAssembly from
-[dhbloo/rapfi at `1387d11312`](https://github.com/dhbloo/rapfi/tree/1387d11312)
+[dotb1ue/rapfi at `1387d11312`](https://github.com/dotb1ue/rapfi/tree/1387d11312)
 (2026-10-23), licensed under GPL-3.0. The full license is [GPL-3.0.txt](GPL-3.0.txt).
-Source for this build: [pinned source archive](https://github.com/dhbloo/rapfi/archive/1387d11312.tar.gz).
+Source for this build: [our copy tagged at that commit](https://github.com/brianhliou/rapfi/tree/mistboard-1387d1131219)
+([source archive](https://github.com/brianhliou/rapfi/archive/refs/tags/mistboard-1387d1131219.tar.gz)),
+beside the upstream [pinned source archive](https://github.com/dotb1ue/rapfi/archive/1387d11312.tar.gz).
 The staged compiler version and flags are recorded verbatim in [BUILD.txt](BUILD.txt):
 Emscripten 6.0.13, `NO_MULTI_THREADING NO_COMMAND_MODULES USE_WASM_SIMD`.
 No compilation or fetching of engine source was performed for this integration.

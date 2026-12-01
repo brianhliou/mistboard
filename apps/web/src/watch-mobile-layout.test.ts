@@ -332,3 +332,16 @@ describe('Watch phone layout (#838)', () => {
     },
   );
 });
+
+describe('Watch phone captures', () => {
+  it('gives a seat row room for a chess pool of six captured kinds at 390px', () => {
+    // A 25vw cap at 34px pieces showed three of six (2026-11-29, Fog Chess on Watch).
+    const css = readFileSync('src/watch-route.css', 'utf8');
+    const at = css.indexOf('  .watch-game-table .captures-strip {');
+    const rule = css.slice(at, css.indexOf('}', at));
+    const vw = Number(rule.match(/max-width:\s*(\d+)vw/)?.[1]);
+    const piece = Number(rule.match(/--capture-piece-size:\s*(\d+)px/)?.[1]);
+    const gap = 2;
+    expect(6 * piece + 5 * gap).toBeLessThanOrEqual((390 * vw) / 100);
+  });
+});

@@ -12,6 +12,7 @@ import {
   type RematchOrchestrator,
 } from './rematch.js';
 import type { RoomManagerContext } from './room-manager.js';
+import { currentRoomPairing } from './room-pairing.js';
 import type { Client, Room, SeatTokenState } from './server-types.js';
 
 function makeFinishedRoom(id: string): Room {
@@ -98,6 +99,8 @@ type Spy = {
   sent: Array<{ client: Client; payload: unknown }>;
   createCalls: number;
   createRated?: boolean;
+  // The pairing scope the new room was created in (#1229).
+  createPairing?: string;
   issueCalls: number;
 };
 
@@ -122,6 +125,7 @@ function makeOrch(): { orch: RematchOrchestrator; spy: Spy; newRoom: Room } {
     createRoom: async (input) => {
       spy.createCalls += 1;
       spy.createRated = input.rated;
+      spy.createPairing = currentRoomPairing();
       return newRoom;
     },
     issueSeatToken: async (room, seat, identity) => {
@@ -197,27 +201,74 @@ test('mutual offer finalizes: new room created, colors swapped, per-client redir
   assert.equal((whiteRedirect!.payload as { seatToken: string }).seatToken, 'new-black-token');
   assert.equal((blackRedirect!.payload as { seatToken: string }).seatToken, 'new-white-token');
   assert.equal(room.rematch.finalizedRoomId, newRoom.id);
+  // The new room is created inside the rematch pairing scope (#1229), which ends with it.
+  assert.equal(spy.createPairing, 'rematch');
+  assert.equal(currentRoomPairing(), undefined);
 });
 
-test('a rated rematch with a stats-excluded seat is created casual', async () => {
-  const room = makeFinishedRoom('r-excluded');
-  room.rated = true;
-  room.seatTokens.white = seatToken({ seat: 'white', hash: 'wh', userId: 'user-w' });
-  room.seatTokens.black = seatToken({ seat: 'black', hash: 'bh', userId: 'user-excluded' });
+test('rematch carries each player title and flair into the swapped seat', async () => {
+  const room = makeFinishedRoom('r-decorated');
+  room.seatTokens.white = {
+    ...seatToken({ seat: 'white', hash: 'wh', userId: 'user-w' }),
+    userHandle: 'white-player',
+    userTitle: 'xgm',
+    userFlair: 'variant-xiangqi',
+  };
+  room.seatTokens.black = seatToken({ seat: 'black', hash: 'bh', userId: 'user-b' });
   const whiteClient = client('white', 'wh');
   const blackClient = client('black', 'bh');
   room.clients.add(whiteClient);
   room.clients.add(blackClient);
 
-  const { orch, spy } = makeOrch();
-  orch.accountMayRate = async (userId) => userId !== 'user-excluded';
+  const { orch } = makeOrch();
+  const identities: Record<string, unknown> = {};
+  const issue = orch.issueSeatToken;
+  orch.issueSeatToken = async (next, seat, identity) => {
+    identities[seat] = identity;
+    return issue(next, seat, identity);
+  };
   offerRematch(orch, room, whiteClient);
   offerRematch(orch, room, blackClient);
   await finalizeRematchIfReady(orch, room);
 
-  assert.equal(spy.createCalls, 1);
-  assert.equal(spy.createRated, false, 'an uncounted account never rates');
+  // Old white plays black next and keeps its decorations; old black has none.
+  assert.deepEqual(identities.black, {
+    userId: 'user-w',
+    userHandle: 'white-player',
+    userDisplayName: null,
+    userTitle: 'xgm',
+    userFlair: 'variant-xiangqi',
+  });
+  assert.deepEqual(identities.white, { userId: 'user-b', userHandle: null, userDisplayName: null });
 });
+
+// A rated game is never formed between two stats-excluded accounts; one of
+// them against a counted player stays rated (2026-11-26).
+for (const [blackUser, expectRated] of [
+  ['user-counted', true],
+  ['user-excluded-2', false],
+] as const) {
+  test(`a rated rematch of a stats-excluded account against ${blackUser} is rated: ${expectRated}`, async () => {
+    const room = makeFinishedRoom('r-excluded');
+    room.rated = true;
+    room.seatTokens.white = seatToken({ seat: 'white', hash: 'wh', userId: 'user-excluded' });
+    room.seatTokens.black = seatToken({ seat: 'black', hash: 'bh', userId: blackUser });
+    const whiteClient = client('white', 'wh');
+    const blackClient = client('black', 'bh');
+    room.clients.add(whiteClient);
+    room.clients.add(blackClient);
+
+    const { orch, spy } = makeOrch();
+    orch.accountMayRate = async () => true;
+    orch.accountStatsExcluded = async (userId) => userId.startsWith('user-excluded');
+    offerRematch(orch, room, whiteClient);
+    offerRematch(orch, room, blackClient);
+    await finalizeRematchIfReady(orch, room);
+
+    assert.equal(spy.createCalls, 1);
+    assert.equal(spy.createRated, expectRated);
+  });
+}
 
 test('cancelRematch: clears own offer only', () => {
   const room = makeFinishedRoom('r');

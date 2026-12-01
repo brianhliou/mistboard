@@ -252,7 +252,7 @@ export const ZH_HANT_CONTENT = {
   'source.thirdParty': '第三方元件',
   'source.chessground': 'chessground：棋盤互動和棋子渲染，GPL-3.0-or-later。',
   'source.chessops': 'chessops：西洋棋規則基礎元件，GPL-3.0-or-later。',
-  'source.stockfish': 'Stockfish：研究和引擎 worker 流程的可選引擎/執行時依賴，GPL 系列。',
+  'source.stockfish': 'Stockfish：研究和引擎 worker 流程的可選引擎/執行時依賴，GPL-3.0。',
   'source.abJchess':
     'AB-JChess，作者 Huorongrong 和 Laoxu（Kouza）：揭棋引擎，GPL-3.0；其神經網路經作者許可使用。',
   'source.jqe':
@@ -262,6 +262,8 @@ export const ZH_HANT_CONTENT = {
   'source.katago': 'KataGo，作者 lightvector：KataGomo 所基於的引擎，MIT。',
   'source.rapfi': 'Rapfi，作者 dhbloo 及貢獻者：五子棋最強對手及八個機器人等級，GPL-3.0。',
   'source.rapfiNetworks': 'Rapfi 專案提供的 Rapfi 神經網路，CC0 1.0。',
+  'source.rapfiCopy':
+    'Rapfi 原始碼，即本站五子棋機器人和瀏覽器建置所用的確切提交：我們為上游專案保存並加上標籤的副本，GPL-3.0。',
   'source.rapfiBuild':
     'rapfi-wasm，作者 Brian H. Liou：五子棋覆盤分析使用的可重現 Rapfi 瀏覽器建置，GPL-3.0。',
   'source.dandelion':
@@ -278,12 +280,26 @@ export const ZH_HANT_CONTENT = {
     '毛筆棋子：pychess-variants 的 hnzw 棋子，作者 gbtami 及貢獻者，AGPL-3.0。',
   'source.pieceSetClerical':
     '隸書棋子：pychess-variants 的 lishuw 棋子，作者 gbtami 及貢獻者，AGPL-3.0。',
+  'source.pieceSetBold':
+    '黑體棋子：pychess-variants 的 2dhanzi 棋子，作者 pychess-variants 貢獻者，AGPL-3.0。',
+  'source.boardGreen':
+    '淺綠棋盤：取自 pychess-variants 的 xiangqic 棋盤配色，作者 pychess-variants 貢獻者，AGPL-3.0。',
+  'source.boardPine':
+    '松木棋盤：Kadagaden 的「xiangqi_gmchess_wood」木紋，CC BY 4.0。已修改：僅保留木紋，線條和邊框由 Mistboard 繪製。',
   'source.pikafish':
     '皮卡魚（Pikafish），作者皮卡魚開發團隊：本站象棋最高等級的皮卡魚機器人，也是象棋對局、研習和直播分析以及瀏覽器內分析棋盤所用的引擎，GPL-3.0。本站使用 CC0 授權的 Fairy-Stockfish 象棋神經網路，而非皮卡魚官方權重。',
   'source.pikafishSite': 'pikafish.com',
   'source.pikafishNet': 'CC0 神經網路',
   'source.fairyStockfish':
     'Fairy-Stockfish，作者 Fabian Fichter 及貢獻者：皮卡魚以下的各級象棋機器人和鴨子象棋機器人，GPL-3.0。',
+  'source.fairyStockfishBrowser':
+    'Fairy-Stockfish 瀏覽器建置：象棋變體和西洋棋所用的經過修補的分析引擎，附修補檔、建置腳本和授權條款，GPL-3.0。',
+  'source.fairyStockfishCopy':
+    'Fairy-Stockfish 原始碼，即本站機器人建置所用的確切提交：我們為上游專案保存並加上標籤的副本，GPL-3.0。',
+  'source.pikafishBrowser':
+    '皮卡魚瀏覽器建置：經過修補的象棋分析引擎，附修補檔、建置腳本和授權條款，GPL-3.0-or-later。',
+  'source.pikafishCopy':
+    '皮卡魚原始碼，即本站機器人和瀏覽器建置所基於的確切提交：我們為上游專案保存並加上標籤的副本，GPL-3.0-or-later。',
   'source.pikafishJieqi':
     '皮卡魚的揭棋 NNUE 分支：揭棋分級機器人和瀏覽器分析，GPL-3.0。其網路以 jqe 標註資料訓練，採用 MIT 授權。復盤由 AB-JChess 評分。',
   'source.chessPieceSets':

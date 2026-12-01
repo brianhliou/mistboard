@@ -166,6 +166,7 @@ export const jqeArticle: Article = {
   slug: 'jqe',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   title: 'jqe, the new top jieqi bot',
   seoTitle: 'jqe: the open-source jieqi engine that beat AB-JChess 171 to 114',
   summary:

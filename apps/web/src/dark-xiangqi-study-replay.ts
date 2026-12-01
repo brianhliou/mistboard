@@ -26,7 +26,7 @@ export function mountDarkXiangqiStudyReplay(
   line: ReturnType<typeof replayDarkXiangqiStudy>,
   annotations: Pick<ChapterAnnotations, 'glyphs' | 'notes'>,
   orientation: XiangqiColor,
-  hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
+  hooks: { onPlyChange?: (ply: number, maxPly: number) => void; flipped?: boolean } = {},
 ) {
   const frame = document.createElement('div');
   frame.className = 'dxq-postgame__board xiangqi-live-board';
@@ -34,8 +34,12 @@ export function mountDarkXiangqiStudyReplay(
   let index = 0;
   let pov: EmbedPov = 'truth';
   // The embed contract calls the first seat "white"; in xiangqi it is Red.
-  const perspective = (): XiangqiColor =>
-    pov === 'truth' ? orientation : pov === 'white' ? 'red' : 'black';
+  // The embed card's flip turns the board over; the view (truth or a seat's
+  // fog) stays the one setPov chose.
+  const perspective = (): XiangqiColor => {
+    const side: XiangqiColor = pov === 'truth' ? orientation : pov === 'white' ? 'red' : 'black';
+    return hooks.flipped ? (side === 'red' ? 'black' : 'red') : side;
+  };
   function render(): void {
     const key = pov === 'white' ? 'red' : pov;
     const projection = adapter.project(line.states[index]!).find((view) => view.key === key)!;

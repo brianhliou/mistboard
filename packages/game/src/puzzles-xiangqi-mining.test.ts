@@ -359,6 +359,18 @@ test('tagXiangqiPuzzleThemes tags mate depth, capture, swing size, and game phas
     swingCp: 700,
   });
   assert.ok(mateInFour.includes('matein4'));
+
+  // Lichess's mateIn5 means five or more: mate in 5 and mate in 15 share it.
+  for (const plies of [9, 29]) {
+    const long = tagXiangqiPuzzleThemes({
+      initial,
+      solution: Array.from({ length: plies }, () => ({ from: 'a1', to: 'a2' }) as XiangqiMove),
+      goal: { type: 'checkmate', winner: 'red' },
+      swingCp: 700,
+    });
+    assert.ok(long.includes('matein5'));
+    assert.ok(!long.includes('matein4'));
+  }
 });
 
 test('xiangqiPuzzleTitle names the side and the goal', () => {
