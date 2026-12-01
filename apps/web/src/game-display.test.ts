@@ -48,6 +48,27 @@ describe('Gomoku display name', () => {
   });
 });
 
+// Go 9x9 (#1231) is admin-only, but its admin surfaces (setup, room title,
+// review, card) read the catalog name, so zh admins see 围棋 / 圍棋.
+describe('Go display name', () => {
+  it.each([
+    ['/en/watch', 'Go'],
+    ['/zh-hans/watch', '围棋'],
+    ['/zh-hant/watch', '圍棋'],
+  ])('localizes the variant name at %s', async (path, label) => {
+    await ensureLocaleCatalog('zh-Hans');
+    await ensureLocaleCatalog('zh-Hant');
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(variantNameKeyForSpecId('go')).toBe('variant.go.name');
+      expect(variantDisplayLabel('go')).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
 // Regression suite for the "white vs pikajieqi" bug: surfaces that hardcoded a
 // 'white' seat lookup dropped the red player's name on every red/black variant
 // and rendered the literal seat word instead. Every "X vs Y" surface now goes

@@ -161,7 +161,7 @@ export const EN_PLAY = {
   'variant.gomoku.name': 'Gomoku',
   'live.gomokuBoard': 'Gomoku board',
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
-  // Go 9x9 (#1231): unlaunched and English only until it ships.
+  // Go 9x9 (#1231): unlaunched; only the name is translated until it ships.
   'variant.go.name': 'Go',
   'live.goBoard': 'Go board',
   'live.goPlace': 'Place a stone on an empty point.',

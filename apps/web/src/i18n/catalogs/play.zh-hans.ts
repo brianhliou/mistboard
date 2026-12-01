@@ -151,6 +151,7 @@ export const ZH_HANS_PLAY = {
   'variant.darkMiniXiangqi.name': '迷雾迷你象棋',
   'variant.xiangqi.name': '象棋',
   'variant.gomoku.name': '五子棋',
+  'variant.go.name': '围棋',
   'live.gomokuBoard': '五子棋棋盘',
   'live.gomokuPlace': '点击空交叉点落子。',
   'result.five': '五子连线',
