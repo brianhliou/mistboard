@@ -20,16 +20,20 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
  * game); at equal composition, standard xiangqi outranks other variants on the
  * cross-variant 'top' channel; within a tier, the most recently active room.
  * Hysteresis: the currently featured room keeps the board while it is still
- * live, still moving (LIVE_TV_STALL_MS), and its tier is unbeaten, so recency
- * alone never yanks a game mid-broadcast. A stalled game gives the board only
- * to a live game that is still moving; with none, it keeps it until the server
- * ends it (room finished or clock flagged). EvE never appears here —
- * engine-vs-engine games run headless in the worker and reach TV only as
- * completed games.
+ * live and active (moving inside LIVE_TV_STALL_MS, every human seat connected
+ * within LIVE_TV_ABSENT_GRACE_MS) and its tier is unbeaten, so recency alone
+ * never yanks a game mid-broadcast; even a better tier waits out
+ * LIVE_TV_MIN_DWELL_MS. An inactive game gives the board only to an active
+ * one; with none it keeps it until the server ends it (room finished or clock
+ * flagged), and the board never trades between two inactive games. EvE never
+ * appears here — engine-vs-engine games run headless in the worker and reach
+ * TV only as completed games.
  */
 
 import { XIANGQI_SPEC_ID } from '@mistboard/game';
 import { liveSeatEngineName, liveSeatProfileIdentity } from './first-party-bots.js';
+import type { FlairKey } from './flair.js';
+import type { PlayerTitle } from './persistence-titles.js';
 import { isReleaseSmokeRoom } from './release-smoke.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { canServeLiveBoard, isServerEngineClient } from './server-policy.js';
@@ -132,6 +136,49 @@ function isStalled(candidate: LiveTvCandidate, now: number): boolean {
   return now - candidate.lastMoveAt > liveTvStallMs(candidate.timeControl);
 }
 
+// A human seat with no connected socket has left the game (closed the tab, lost
+// the network). Neither PvP nor PvE forfeits on a disconnect, so the room stays
+// live until the clock flags, and until 2026-11-29 the only signal was the
+// stall bar above (60 s or more), which kept a game whose player had gone on
+// the hero board over a game both players were still playing. A reload or a
+// network blip reconnects within a few seconds, so absence counts only once it
+// has lasted this long, measured from the first poll that saw it.
+export const LIVE_TV_ABSENT_GRACE_MS = 15 * 1000;
+
+// Once a game takes the board, a better tier waits this long before taking it
+// away, so two games never trade the board on consecutive polls. An inactive
+// featured game does not get the dwell: it already took the stall bar or the
+// absence grace to become inactive, and an active game should replace it.
+export const LIVE_TV_MIN_DWELL_MS = 20 * 1000;
+
+// Inactive: no move past the stall bar, or a human seat gone past the grace.
+// A preference, never a filter: an inactive game still features when no game
+// on the channel is active.
+function isInactive(candidate: LiveTvCandidate, now: number): boolean {
+  if (isStalled(candidate, now)) return true;
+  const absentSince = candidate.absentSince;
+  return typeof absentSince === 'number' && now - absentSince >= LIVE_TV_ABSENT_GRACE_MS;
+}
+
+// When each live room was first seen with a human seat unconnected; cleared on
+// reconnect and pruned to the rooms of the latest scan.
+const absentSinceByRoom = new Map<string, number>();
+
+type PresenceClient = { seat?: string; displaced?: boolean };
+
+// True when some human seat has no live, non-displaced socket on that color.
+function humanSeatAbsent(
+  clients: Iterable<PresenceClient> | undefined,
+  players: readonly LiveTvPlayer[],
+): boolean {
+  const connected = new Set<string>();
+  for (const client of clients ?? []) {
+    if (client.displaced || !client.seat || client.seat === 'spectator') continue;
+    connected.add(client.seat);
+  }
+  return players.some((player) => !player.isEngine && !connected.has(player.color));
+}
+
 // A game earns the hero board only once BOTH sides have moved. The gate reads
 // the state's moveNumber, which every variant starts at 1 and advances after
 // the second mover's ply, so 2 is the first position both players have
@@ -182,6 +229,10 @@ export type LiveTvPlayer = {
   // with no bot identity in front of it — neither has a public page.
   handle?: string | null;
   botId?: string | null;
+  // Verified title and flair beside a linkable handle (#1083); omitted when
+  // unset and for every seat without a handle (liveSeatProfileIdentity).
+  title?: PlayerTitle;
+  flair?: FlairKey;
 };
 
 export type LiveTvCandidate = {
@@ -199,6 +250,10 @@ export type LiveTvCandidate = {
   lastMoveAt: number;
   timeControl: unknown;
   clock: unknown;
+  // When a human seat was first seen with no connected socket, or null while
+  // every human seat is connected (see LIVE_TV_ABSENT_GRACE_MS). Election
+  // input only: the route strips it from the public payload.
+  absentSince?: number | null;
 };
 
 type EngineSeatPredicate = (clientId: string | undefined) => boolean;
@@ -225,8 +280,21 @@ export function collectLiveTvCandidates(ctx: HttpApiContext, now = Date.now()): 
     const isEngine = registration.isEngineClientId ?? isServerEngineClient;
     for (const room of registration.rooms.values()) {
       const candidate = candidateFromTenantRoom(registration, room, isEngine, now);
-      if (candidate) candidates.push(candidate);
+      if (!candidate) continue;
+      if (humanSeatAbsent(room.clients as Iterable<PresenceClient>, candidate.players)) {
+        const since = absentSinceByRoom.get(candidate.roomId) ?? now;
+        absentSinceByRoom.set(candidate.roomId, since);
+        candidate.absentSince = since;
+      } else {
+        absentSinceByRoom.delete(candidate.roomId);
+        candidate.absentSince = null;
+      }
+      candidates.push(candidate);
     }
+  }
+  const live = new Set(candidates.map((candidate) => candidate.roomId));
+  for (const roomId of absentSinceByRoom.keys()) {
+    if (!live.has(roomId)) absentSinceByRoom.delete(roomId);
   }
   return candidates;
 }
@@ -259,6 +327,7 @@ function candidateFromChessRoom(
         isEngine ? clientId : null,
         token?.userHandle ?? null,
         room.pveBotId,
+        token,
       ),
     });
   }
@@ -308,6 +377,7 @@ function candidateFromTenantRoom(
         engineSeat ? clientId : null,
         token?.userHandle ?? null,
         room.pveBotId,
+        token,
       ),
     });
   }
@@ -383,13 +453,15 @@ function firstEventAt(events: readonly { at?: number }[]): number | null {
   return typeof first?.at === 'number' ? first.at : null;
 }
 
-// Featured-room memory per channel, for hysteresis across polls. Room ids are
-// unguessable and the map only ever grows by one entry per channel, so this is
-// safe module-level state; entries clear when their channel has no candidates.
-const featuredRoomByChannel = new Map<string, string>();
+// Featured-room memory per channel, for hysteresis across polls: the room and
+// when it took the board (the dwell reads it). Room ids are unguessable and the
+// map only ever grows by one entry per channel, so this is safe module-level
+// state; entries clear when their channel has no candidates.
+const featuredRoomByChannel = new Map<string, { roomId: string; since: number }>();
 
 export function resetLiveTvFeaturedForTest(): void {
   featuredRoomByChannel.clear();
+  absentSinceByRoom.clear();
 }
 
 // Ranking score for the featured board. Two signals, in priority order:
@@ -422,27 +494,40 @@ export function electLiveTvFeatured(
     featuredRoomByChannel.delete(channelId);
     return null;
   }
-  // Moving games first; stalled ones only when no game on the channel is
-  // moving, so a live game on the clock never leaves the board empty.
-  const moving = onChannel.filter((candidate) => !isStalled(candidate, now));
-  const pool = moving.length > 0 ? moving : onChannel;
-  const best = pool.reduce((left, right) =>
+  const active = onChannel.filter((candidate) => !isInactive(candidate, now));
+  const memory = featuredRoomByChannel.get(channelId);
+  const current = memory
+    ? onChannel.find((candidate) => candidate.roomId === memory.roomId)
+    : undefined;
+  let chosen: LiveTvCandidate;
+  if (!current) {
+    // Cold (or the featured game ended): the best active game, else the best of
+    // the inactive ones, so a live game on the clock never leaves the board empty.
+    chosen = bestCandidate(active.length > 0 ? active : onChannel);
+  } else if (isInactive(current, now)) {
+    // Inactive yields to any active game, and only to one: two inactive games
+    // never trade the board, so a stalled pair cannot alternate on tier.
+    chosen = active.length > 0 ? bestCandidate(active) : current;
+  } else {
+    // Active: recency never switches the board mid-game; a strictly better
+    // active tier does, once the current game has held it LIVE_TV_MIN_DWELL_MS.
+    const best = bestCandidate(active);
+    const dwelling = memory !== undefined && now - memory.since < LIVE_TV_MIN_DWELL_MS;
+    chosen = !dwelling && tier(best) > tier(current) ? best : current;
+  }
+  if (memory?.roomId !== chosen.roomId) {
+    featuredRoomByChannel.set(channelId, { roomId: chosen.roomId, since: now });
+  }
+  return chosen;
+}
+
+function bestCandidate(pool: readonly LiveTvCandidate[]): LiveTvCandidate {
+  return pool.reduce((left, right) =>
     tier(right) > tier(left) ||
     (tier(right) === tier(left) && right.lastActivityAt > left.lastActivityAt)
       ? right
       : left,
   );
-  const currentRoomId = featuredRoomByChannel.get(channelId);
-  const current = currentRoomId
-    ? pool.find((candidate) => candidate.roomId === currentRoomId)
-    : undefined;
-  // Keep the currently featured game while it is still in the pool (moving, or
-  // every game on the channel is stalled) and a strictly better tier has not
-  // appeared — recency alone never switches the board mid-game. When all are
-  // stalled the featured one holds, so two thinking games do not trade places.
-  const chosen = current && tier(current) >= tier(best) ? current : best;
-  featuredRoomByChannel.set(channelId, chosen.roomId);
-  return chosen;
 }
 
 // Valid ?channel= values for /api/watch/live: 'top' plus every enabled channel.

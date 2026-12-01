@@ -14,6 +14,7 @@ import {
   puzzleDetailSourceFields,
   resetPuzzleSetupMoveCacheForTests,
 } from './puzzle-setup-move.js';
+import { isXiangqiPlayerPair } from './xiangqi-broadcast-translate.js';
 
 test('position-only credit never loads a source game or reconstructs history', async () => {
   let calls = 0;
@@ -247,6 +248,30 @@ test('Chinese event and names get English forms beside the originals', async () 
 test('an English name needs no English form', () => {
   assert.equal(englishSourcePlayerName('HTown David Nguyen'), undefined);
   assert.equal(englishSourcePlayerName('越南 阮成保'), 'Nguyễn Thành Bảo (Vietnam)');
+});
+
+test('a region prefix in a DPXQ credit is a place, not a pair partner', () => {
+  // Every prefix the 2026-11 reserve mine read as a second player.
+  const cases: Array<[string, string]> = [
+    ['汶莱 周荣安', 'Zhou Rongan (Brunei)'],
+    ['加西 何成坚', 'He Chengjian (Western Canada)'],
+    ['美东 高维铉', 'Gao Weixuan (US East)'],
+    ['美西 谭绍义', 'Tan Shaoyi (US West)'],
+    ['雪兰莪 陈志霖', 'Chen Zhilin (Selangor)'],
+    ['森美兰 张文斌', 'Zhang Wenbin (Negeri Sembilan)'],
+    ['吉打 陈进', 'Chen Jin (Kedah)'],
+    ['布城 朱毅辉', 'Zhu Yihui (Putrajaya)'],
+    ['高雄 吴贵临', 'Wu Guilin (Kaohsiung)'],
+    ['洪都拉斯 余快', 'Yu Kuai (Honduras)'],
+    ['罗马尼亚 严朝峰', 'Yan Chaofeng (Romania)'],
+    ['奥地利 林显荣', 'Lin Xianrong (Austria)'],
+  ];
+  for (const [raw, english] of cases) {
+    assert.equal(isXiangqiPlayerPair(raw), false, raw);
+    assert.equal(englishSourcePlayerName(raw), english, raw);
+  }
+  // A real pair still reads as two players.
+  assert.equal(isXiangqiPlayerPair('卢玄斌 谢汶谕'), true);
 });
 
 test('DPXQ puzzle credits retain pairs, Japanese names and translated event words', async () => {

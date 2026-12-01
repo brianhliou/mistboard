@@ -20,15 +20,17 @@ export function hasSiteByline(article: Article): boolean {
 /**
  * The note in the byline saying how the text was made. English articles by
  * the site author say they were drafted with Claude; their zh renderings add
- * that they are machine translations of the English. Guest pieces, rules pages
- * and Vietnamese pages (`sourceLang`) get none.
+ * that they are machine translations of the English, and so do Vietnamese
+ * pages (`sourceLang`), in Vietnamese. Guest pieces and rules pages get none.
  */
+export const VI_DRAFTED_TRANSLATED = 'Soạn cùng Claude · Dịch máy từ tiếng Anh';
+
 export function articleMadeWithNote(
   article: Article,
   articleLang: string | undefined,
 ): 'drafted' | 'drafted-translated' | null {
-  if (!hasSiteByline(article) || article.sourceLang) return null;
-  return articleLang ? 'drafted-translated' : 'drafted';
+  if (!hasSiteByline(article)) return null;
+  return articleLang || article.sourceLang ? 'drafted-translated' : 'drafted';
 }
 
 type JsonLdAuthor =

@@ -1,3 +1,4 @@
+import './confirm-dialog.css';
 export type ConfirmOptions = {
   title: string;
   body: string;

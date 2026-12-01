@@ -13,7 +13,11 @@
 // original game over http (not https), so the link is normalized to http and
 // anything else is refused.
 
-import type { XiangqiPuzzle } from './puzzles-xiangqi.js';
+import {
+  XIANGQI_BROADCAST_BOARD_ID,
+  XIANGQI_BROADCAST_BOARD_ID_MAX,
+  type XiangqiPuzzle,
+} from './puzzles-xiangqi.js';
 
 export type XiangqiPuzzleSourceAttribution = {
   /** Credit line shown on the puzzle, e.g. "东萍象棋网 (DPXQ)". */
@@ -89,13 +93,42 @@ export function xiangqiSourceAttribution(input: {
  * Null when the puzzle satisfies its source's attribution policy, else why
  * not. Used by the publication gate: a puzzle from a requiring source cannot
  * go live without a credit whose link the policy accepts unchanged.
+ *
+ * A position-only puzzle from a requiring source (the DPXQ Reserve set, #1251)
+ * carries no hosted game, so its text credit stands in for it: the event, both
+ * players, the credit name and an archive link the policy accepts unchanged.
+ * It comes in two forms: with the game's board on Mistboard when the event was
+ * imported as a broadcast (`boardId`), or with the archive link alone. Both
+ * keep the archive link, which is the credit the source asks for.
  */
 export function xiangqiPuzzleAttributionIssue(
-  puzzle: Pick<XiangqiPuzzle, 'id' | 'sourceGame'>,
+  puzzle: Pick<XiangqiPuzzle, 'id' | 'sourceGame' | 'credit'>,
   sourceSlug: string | null | undefined,
 ): string | null {
   const policy = sourceSlug ? XIANGQI_SOURCE_ATTRIBUTION_POLICIES[sourceSlug] : null;
   if (!policy) return null;
+  if (!puzzle.sourceGame && puzzle.credit) {
+    const credit = puzzle.credit;
+    const filled = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+    if (!filled(credit.event) || !filled(credit.red) || !filled(credit.black)) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} needs the event and both players in its credit`;
+    }
+    if (!filled(credit.name) || !filled(credit.url)) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} lacks the required source credit`;
+    }
+    if (policy.normalizeUrl(credit.url) !== credit.url) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} has a credit link the source does not accept: ${credit.url}`;
+    }
+    if (
+      credit.boardId !== undefined &&
+      (typeof credit.boardId !== 'string' ||
+        credit.boardId.length > XIANGQI_BROADCAST_BOARD_ID_MAX ||
+        !XIANGQI_BROADCAST_BOARD_ID.test(credit.boardId))
+    ) {
+      return `puzzle ${puzzle.id} from ${sourceSlug} has a malformed broadcast board link: ${String(credit.boardId)}`;
+    }
+    return null;
+  }
   const attribution = puzzle.sourceGame?.attribution;
   if (!attribution?.url || !attribution.name) {
     return `puzzle ${puzzle.id} from ${sourceSlug} lacks the required source credit`;

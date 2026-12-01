@@ -21,7 +21,10 @@ import { seatInkForVariant } from '../flip-seat-ink.js';
 import {
   displayParticipantName,
   type FeaturedGame,
+  hasVariantTerminationLabel,
   matchupSeats,
+  terminationReason,
+  terminationVariant,
   variantDisplayLabel,
 } from '../game-display.js';
 import { gameMetaForGame, reviewUrlForGame, timeControlLabelForGame } from '../game-meta.js';
@@ -78,7 +81,16 @@ type MountBoardOptions = {
   namesByRoomId: Record<string, { first: string; second: string }>;
   onPlyChange: (ply: number, maxPly: number) => void;
   pov: EmbedPov | null;
+  /** The card's "Flip the board": the same view, turned over. */
+  flipped: boolean;
 };
+
+/** The side a flipped board is turned toward: the other one from where `pov`
+ *  orients it (no pov, and truth, orient for the first mover). Orientation
+ *  only, never a view: the fog pane stays the one `pov` picked. */
+function flippedOrientationPov(pov: EmbedPov | null): EmbedPov {
+  return pov === 'black' ? 'white' : 'black';
+}
 
 // The same dispatch /watch uses: a tenant with a watch renderer draws its own
 // board; everything else is the chessground fallback.
@@ -95,6 +107,7 @@ async function mountBoard(
       autoplay: false,
       compact: true,
       pov: options.pov ?? undefined,
+      flipped: options.flipped,
       metadataByRoomId: options.metadataByRoomId,
       namesByRoomId: options.namesByRoomId,
       onGameEnd: () => {},
@@ -111,7 +124,7 @@ async function mountBoard(
   const side = options.pov === 'white' || options.pov === 'black' ? options.pov : null;
   return mountReplay(root, roomId, {
     autoplay: false,
-    orientation: options.pov === 'black' ? 'black' : 'white',
+    orientation: (options.pov === 'black') !== options.flipped ? 'black' : 'white',
     ...(side ? { panes: { resolver: () => side } } : {}),
     showControls: false,
     keyboardNav: false,
@@ -131,13 +144,29 @@ async function mountBoard(
 /** "Black wins" rather than the raw `black-wins` token, by ink for the flip
  *  variants (whose seat is not their colour) and by the variant's own seat
  *  colour word for the rest. Same dispatch /watch uses for its queue. */
-export function embedResultLabel(
-  game: Pick<FeaturedGame, 'variant' | 'result' | 'firstColor'>,
-): string {
+function embedWinnerLabel(game: Pick<FeaturedGame, 'variant' | 'result' | 'firstColor'>): string {
   if (game.variant === 'banqi') return banqiResultLabel(game.result, game.firstColor ?? null);
   if (game.variant === 'jungle-flip')
     return jungleFlipResultLabel(game.result, game.firstColor ?? null);
   return reviewResultLabel(game.result, game.variant);
+}
+
+/** The result line with how the game ended ("Red wins by timeout"), in the
+ *  words /watch's queue uses (watchGameStatusLine). The summary already
+ *  carries the termination, so this reads nothing new. */
+export function embedResultLabel(
+  game: Pick<FeaturedGame, 'variant' | 'result' | 'firstColor' | 'termination'>,
+): string {
+  const result = embedWinnerLabel(game);
+  const termination = game.termination ?? '';
+  // A draw that ended as a draw says nothing more ("Draw by draw").
+  if (!termination || termination === 'draw') return result;
+  const variant = terminationVariant(game.variant);
+  // "On points" is already a phrase; Fanfanqi's `points` is its HP ending.
+  if (termination === 'points' && !hasVariantTerminationLabel(termination, variant))
+    return t('watch.resultOnPoints', { result });
+  const reason = terminationReason(termination, variant);
+  return reason ? t('watch.resultByReason', { result, reason }) : result;
 }
 
 // The TV frame keeps the compact seat rows (28px each); only the game card
@@ -258,6 +287,7 @@ export async function mountEmbedGame(
       // (embed.css, .showcase-reserve), so the column is taller than the board.
       aspect: embedColumnAspect(specId),
       railWidthPx: embedRailWidthPx(specId),
+      specId: specId,
       startPly: options.startPly ?? null,
       inkFamily: seatInkFamily(game.variant),
       mountBoard: async (host, hooks) => {
@@ -271,12 +301,26 @@ export async function mountEmbedGame(
             hooks.onPlyChange(ply, maxPly);
           },
           pov,
+          flipped: hooks.flipped,
         });
-        // A remount (a fog game's view change) keeps the overlay it had.
+        // A remount (a fog game's view change, or a flip) keeps the overlay
+        // and the alternative lines it had.
         if (analysis) {
           installLuckCards(analysis, host, root, handle);
           handle.setBoardOverlay?.(analysis.overlayAtPly);
-          if (specId !== 'jieqi') {
+          // The line boards only orient by it (a public record).
+          const linePov = hooks.flipped ? flippedOrientationPov(pov) : pov;
+          if (specId === 'jieqi') {
+            const { installJieqiEmbedLines } = await import('./embed-jieqi-lines.js');
+            await installJieqiEmbedLines(
+              host,
+              handle,
+              roomId,
+              analysis.bestMoves,
+              linePov === 'black' ? 'black' : 'red',
+              analysis.jieqiLine,
+            ).catch(() => {});
+          } else {
             const { installEmbedGameLines } = await import('./embed-game-lines.js');
             await installEmbedGameLines(
               host,
@@ -284,7 +328,7 @@ export async function mountEmbedGame(
               specId,
               roomId,
               analysis.bestMoves,
-              pov,
+              linePov,
             ).catch(() => {});
           }
         }

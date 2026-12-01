@@ -17,7 +17,9 @@ import {
 import {
   collectLiveTvCandidates,
   electLiveTvFeatured,
+  LIVE_TV_ABSENT_GRACE_MS,
   LIVE_TV_FRESH_WINDOW_MS,
+  LIVE_TV_MIN_DWELL_MS,
   LIVE_TV_STALL_MS,
   LIVE_TV_TOP_CHANNEL_ID,
   liveTvStallMs,
@@ -194,11 +196,15 @@ function tenantRoom(args: {
   setup?: unknown;
   clock?: unknown;
   timeControl?: NonNullable<TenantManagedRoom['projection']>['timeControl'];
+  // Connected sockets; defaults to one per seat (everyone present).
+  clients?: { seat: string; id: string }[];
 }): TenantManagedRoom {
   const lastEventAt = args.lastEventAt ?? NOW - 1_000;
+  const seats = args.seats ?? { black: 'client-b', red: 'client-a' };
+  const clients = args.clients ?? Object.entries(seats).map(([seat, id]) => ({ id, seat }));
   return {
     id: args.id,
-    clients: [],
+    clients: clients.map((client) => ({ ...client, socket: { close() {}, send() {} } })),
     events: [
       {
         type: 'room-created',
@@ -209,7 +215,7 @@ function tenantRoom(args: {
     ],
     projection: {
       state: { status: { type: args.status ?? 'playing' }, moveNumber: args.moveNumber ?? 4 },
-      seats: args.seats ?? { black: 'client-b', red: 'client-a' },
+      seats,
       rated: false,
       ...(args.clock !== undefined ? { clock: args.clock } : {}),
       ...(args.timeControl !== undefined ? { timeControl: args.timeControl } : {}),
@@ -455,12 +461,20 @@ test('elector: pvp outranks pve; hysteresis holds within a tier; pool empty clea
   );
   assert.equal(featured?.roomId, 'fko_a');
 
-  // A live PvP game takes the hero over any engine game.
+  // A live PvP game takes the hero over any engine game, once the engine game
+  // has held the board for the minimum dwell.
   openRooms.set('fko_pvp', tenantRoom({ id: 'fko_pvp', lastEventAt: NOW - 9_000 }));
   featured = electLiveTvFeatured(
     LIVE_TV_TOP_CHANNEL_ID,
     collectLiveTvCandidates(context(), NOW),
     NOW,
+  );
+  assert.equal(featured?.roomId, 'fko_a');
+  const afterDwell = NOW + LIVE_TV_MIN_DWELL_MS;
+  featured = electLiveTvFeatured(
+    LIVE_TV_TOP_CHANNEL_ID,
+    collectLiveTvCandidates(context(), afterDwell),
+    afterDwell,
   );
   assert.equal(featured?.roomId, 'fko_pvp');
 
@@ -795,6 +809,186 @@ test('a candidate stalls on its last move, not its last event', () => {
   assert.equal(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, candidates, NOW)?.roomId, 'fko_moving');
 });
 
+// A player who closes the tab leaves the room live (no disconnect forfeit) until
+// the flag, and the stall bar alone took 60 s or more to notice. A human seat
+// with no connected socket for LIVE_TV_ABSENT_GRACE_MS makes the game inactive,
+// and an inactive game yields to an active one.
+test('a game whose player left yields to an active game once the grace passes', () => {
+  openRooms.set('fko_left', tenantRoom({ id: 'fko_left', lastEventAt: NOW - 2_000 }));
+  assert.equal(
+    electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, collectLiveTvCandidates(context(), NOW), NOW)
+      ?.roomId,
+    'fko_left',
+  );
+  // Red's socket closes; the other game is the same tier and still moving.
+  const gone = NOW + 1_000;
+  openRooms.set(
+    'fko_left',
+    tenantRoom({
+      id: 'fko_left',
+      lastEventAt: gone - 3_000,
+      clients: [{ id: 'client-b', seat: 'black' }],
+    }),
+  );
+  openRooms.set('fko_live', tenantRoom({ id: 'fko_live', lastEventAt: gone - 500 }));
+  const elect = (at: number) =>
+    electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, collectLiveTvCandidates(context(), at), at)?.roomId;
+  assert.equal(elect(gone), 'fko_left');
+  assert.equal(elect(gone + LIVE_TV_ABSENT_GRACE_MS - 1), 'fko_left');
+  assert.equal(elect(gone + LIVE_TV_ABSENT_GRACE_MS), 'fko_live');
+  // The board does not go back to the game the player left.
+  assert.equal(elect(gone + LIVE_TV_ABSENT_GRACE_MS + 4_000), 'fko_live');
+});
+
+function candidateFor(roomId: string, at: number) {
+  return collectLiveTvCandidates(context(), at).find((entry) => entry.roomId === roomId);
+}
+
+test('a reload inside the grace keeps the board and restarts the absence clock', () => {
+  openRooms.set('fko_reload', tenantRoom({ id: 'fko_reload', lastEventAt: NOW - 2_000 }));
+  openRooms.set('fko_other', tenantRoom({ id: 'fko_other', lastEventAt: NOW - 3_000 }));
+  const elect = (at: number) =>
+    electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, collectLiveTvCandidates(context(), at), at)?.roomId;
+  assert.equal(elect(NOW), 'fko_reload');
+  const away = tenantRoom({
+    id: 'fko_reload',
+    lastEventAt: NOW - 2_000,
+    clients: [{ id: 'client-b', seat: 'black' }],
+  });
+  openRooms.set('fko_reload', away);
+  assert.equal(elect(NOW + 1_000), 'fko_reload');
+  // Back after 10 s: present again, so the absence clock clears.
+  openRooms.set('fko_reload', tenantRoom({ id: 'fko_reload', lastEventAt: NOW + 10_000 }));
+  assert.equal(elect(NOW + 11_000), 'fko_reload');
+  // Away again: the grace runs from this sighting, not the first one.
+  openRooms.set('fko_reload', { ...away, events: openRooms.get('fko_reload')!.events });
+  assert.equal(elect(NOW + 12_000), 'fko_reload');
+  assert.equal(elect(NOW + 12_000 + LIVE_TV_ABSENT_GRACE_MS - 1), 'fko_reload');
+  assert.equal(
+    candidateFor('fko_reload', NOW + 12_000 + LIVE_TV_ABSENT_GRACE_MS - 1)?.absentSince,
+    NOW + 12_000,
+  );
+});
+
+test('an engine seat with no socket is never counted as a player who left', () => {
+  openRooms.set(
+    'fko_bot',
+    tenantRoom({
+      id: 'fko_bot',
+      seats: { black: `${FAKE_ENGINE_PREFIX}x`, red: 'client-a' },
+      clients: [{ id: 'client-a', seat: 'red' }],
+    }),
+  );
+  assert.equal(candidateFor('fko_bot', NOW)?.absentSince, null);
+  openRooms.set(
+    'fko_bot',
+    tenantRoom({
+      id: 'fko_bot',
+      seats: { black: `${FAKE_ENGINE_PREFIX}x`, red: 'client-a' },
+      clients: [{ id: 'spectator-1', seat: 'spectator' }],
+    }),
+  );
+  assert.equal(candidateFor('fko_bot', NOW)?.absentSince, NOW);
+});
+
+// The old rule pooled every game once all were stalled and let tier pick, so a
+// stalled human game and a bot game that stalled and moved in turn traded the
+// board on every change (the homepage flipped between them). Two inactive
+// games never trade the board, and an active featured game keeps it.
+test('elector: no alternation across repeated ticks between a stalled better tier and a moving game', () => {
+  const pace = { initialMs: 600_000, incrementMs: 5_000 };
+  const stalledHumans = candidate({
+    roomId: 'stalled-humans',
+    gameSpecId: 'xiangqi',
+    composition: 'pvp',
+    lastActivityAt: NOW - 5 * LIVE_TV_STALL_MS,
+    timeControl: pace,
+  });
+  const picks: string[] = [];
+  let botMoveAt = NOW - 1_000;
+  for (let step = 0; step < 12; step += 1) {
+    const at = NOW + step * 30_000;
+    // The bot game moves on even steps and sits past the stall bar on odd ones.
+    if (step % 2 === 0) botMoveAt = at - 1_000;
+    const bot = candidate({
+      roomId: 'bot',
+      gameSpecId: 'jungle-flip',
+      composition: 'pve',
+      lastActivityAt: step % 2 === 0 ? botMoveAt : at - LIVE_TV_STALL_MS - 1,
+      timeControl: pace,
+    });
+    picks.push(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, [stalledHumans, bot], at)!.roomId);
+  }
+  assert.deepEqual(new Set(picks), new Set(['bot']));
+});
+
+test('elector: a better tier waits out the dwell before taking the board', () => {
+  const bot = candidate({
+    roomId: 'bot',
+    gameSpecId: 'xiangqi',
+    composition: 'pve',
+    lastActivityAt: NOW - 1_000,
+  });
+  assert.equal(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, [bot], NOW)?.roomId, 'bot');
+  const humansAt = NOW + 5_000;
+  const humans = candidate({
+    roomId: 'humans',
+    gameSpecId: 'xiangqi',
+    composition: 'pvp',
+    lastActivityAt: humansAt,
+  });
+  const at = (offset: number) => {
+    const now = NOW + offset;
+    return electLiveTvFeatured(
+      LIVE_TV_TOP_CHANNEL_ID,
+      [
+        { ...bot, lastActivityAt: now - 1_000, lastMoveAt: now - 1_000 },
+        { ...humans, lastActivityAt: now - 500, lastMoveAt: now - 500 },
+      ],
+      now,
+    )?.roomId;
+  };
+  assert.equal(at(5_000), 'bot');
+  assert.equal(at(LIVE_TV_MIN_DWELL_MS - 1), 'bot');
+  assert.equal(at(LIVE_TV_MIN_DWELL_MS), 'humans');
+  // And the bot game, still moving and a lower tier, never takes it back.
+  assert.equal(at(LIVE_TV_MIN_DWELL_MS + 60_000), 'humans');
+});
+
+test('elector: an inactive featured game yields to an active one with no dwell', () => {
+  const left = candidate({
+    roomId: 'left',
+    gameSpecId: 'xiangqi',
+    composition: 'pvp',
+    lastActivityAt: NOW - 1_000,
+  });
+  assert.equal(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, [left], NOW)?.roomId, 'left');
+  const fresh = candidate({
+    roomId: 'fresh',
+    gameSpecId: 'jungle-flip',
+    composition: 'pve',
+    lastActivityAt: NOW + 4_000,
+  });
+  const leftGone = { ...left, absentSince: NOW + 1_000 };
+  const at = NOW + 1_000 + LIVE_TV_ABSENT_GRACE_MS;
+  // A lower tier, inside what would be the dwell, still takes the board.
+  assert.equal(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, [leftGone, fresh], at)?.roomId, 'fresh');
+  // With no active game the inactive one keeps the board rather than leave it empty.
+  resetLiveTvFeaturedForTest();
+  assert.equal(electLiveTvFeatured(LIVE_TV_TOP_CHANNEL_ID, [leftGone], at)?.roomId, 'left');
+});
+
+test('GET /api/watch/live never sends seat presence to the client', async () => {
+  openRooms.set(
+    'fko_gone',
+    tenantRoom({ id: 'fko_gone', clients: [{ id: 'client-b', seat: 'black' }] }),
+  );
+  const { payload } = await getLive();
+  const featured = payload.featured as Record<string, unknown>;
+  assert.equal(featured.roomId, 'fko_gone');
+  assert.equal('absentSince' in featured, false);
+});
+
 test('GET /api/watch/live: empty pool answers featured null', async () => {
   const { payload, status } = await getLive();
   assert.equal(status, 200);
@@ -899,4 +1093,47 @@ test('internal engine test rooms never enter public live discovery, even with ma
     collectLiveTvCandidates(context(), NOW).some((entry) => entry.roomId === room.id),
     false,
   );
+});
+
+// Title and flair beside a live handle (#1083). The seat token already carries
+// them gated (seat-decorations.ts), so a private or closed account's seat has
+// none; an engine seat never carries them, even with a planted decoration.
+test('GET /api/watch/live carries a decorated seat title and flair, and nothing on gated or engine seats', async () => {
+  const room = tenantRoom({
+    id: 'fko_flair',
+    seats: { black: `${FAKE_ENGINE_PREFIX}l4`, red: 'client-a' },
+  });
+  room.seatTokens = {
+    red: {
+      userDisplayName: 'Ada',
+      userHandle: 'ada',
+      userId: 'user-a',
+      userTitle: 'xgm',
+      userFlair: 'variant-xiangqi',
+    },
+    black: { userTitle: 'xim', userFlair: 'variant-jieqi' },
+  };
+  openRooms.set(room.id, room);
+  const { payload } = await getLive('?channel=xiangqi');
+  const featured = payload.featured as { players: Array<Record<string, unknown>> };
+  const human = featured.players.find((player) => !player.isEngine);
+  assert.equal(human?.title, 'xgm');
+  assert.equal(human?.flair, 'variant-xiangqi');
+  const engine = featured.players.find((player) => player.isEngine);
+  assert.equal(JSON.stringify(engine).match(/"(title|flair)"/), null);
+  assert.equal(JSON.stringify(payload).match(/"user(Title|Flair)"/), null);
+
+  // The same seat from a private or closed account: the token has no
+  // decorations, and the whole serialized moment carries neither field.
+  resetLiveTvFeaturedForTest();
+  const gated = tenantRoom({ id: 'fko_gated' });
+  gated.seatTokens = {
+    red: { userDisplayName: 'Private', userHandle: 'private-ada', userId: 'user-p' },
+  };
+  openRooms.clear();
+  openRooms.set(gated.id, gated);
+  const gatedLive = await getLive('?channel=xiangqi');
+  assert.equal((gatedLive.payload.featured as { roomId: string }).roomId, 'fko_gated');
+  const serialized = JSON.stringify(gatedLive.payload);
+  assert.equal(serialized.match(/"(title|flair|userTitle|userFlair)"/), null, serialized);
 });

@@ -58,7 +58,36 @@ test('seek alert: a recipient gets exactly one email with the direct accept link
   assert.match(message?.subject ?? '', /jieqi/);
   assert.match(message?.subject ?? '', /Guest Player/);
   assert.ok(message?.text.includes('https://mistboard.test/challenge/seek_abc%201'), message?.text);
-  assert.match(message?.text ?? '', /1 day per move/);
+  assert.match(message?.text ?? '', /1 day per move, from quick pair/);
+  assert.doesNotMatch(message?.text ?? '', /via /);
+});
+
+test('seek alert: uses human-readable variant names and omits source for board seeks', async () => {
+  const sent: TransactionalEmail[] = [];
+  const result = await sendSeekAlertEmail(
+    {
+      seekId: 'seek_fog',
+      gameSpecId: 'dark-chess',
+      daysPerMove: 3,
+      creatorName: 'Ann',
+      source: 'board',
+    },
+    {
+      recipient: 'ops@example.com',
+      fromAddress: 'from@example.com',
+      host: 'https://mistboard.test',
+      send: async (message) => {
+        sent.push(message);
+        return { ok: true };
+      },
+    },
+  );
+  assert.equal(result, true);
+  const [message] = sent;
+  assert.equal(message?.subject, 'New Fog Chess correspondence seek from Ann');
+  assert.match(message?.text ?? '', /public Fog Chess correspondence seek \(3 days per move\)\./);
+  assert.doesNotMatch(message?.subject ?? '', /dark-chess/);
+  assert.doesNotMatch(message?.text ?? '', /dark-chess|via board/);
 });
 
 test('seek alert: a provider rejection reports false and does not throw', async () => {

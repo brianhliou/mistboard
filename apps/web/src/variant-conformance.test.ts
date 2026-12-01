@@ -414,6 +414,83 @@ describe('legacy /game/:id route conformance', () => {
   });
 });
 
+// Finished-game review conformance (2026-11-28). Duck Xiangqi's finished game
+// rendered a snapshot replay (a plain MOVES list over mountReviewLayout, no
+// tree, variations, clocks or crosstable) for weeks after its tree-review
+// bundle existed, because the only check was that the tenant HAD a
+// mountPostgame. This reads what the hook actually loads: the postgame module
+// named in the hook itself, then the review bundle that module mounts, which
+// must be a tree review (mountTreeReview). A tenant outside that shape names
+// its reason here.
+describe('finished-game review conformance', () => {
+  const NO_TREE_REVIEW: Partial<Record<string, string>> = {
+    'dark-chess': 'chess stack: a finished Fog Chess game opens the chess shell, not a tenant page',
+    [MAHJONG_SPEC_ID]: 'Hong Kong mahjong has no finished-game page (flagged off)',
+    [XIANGQI_MAHJONG_SPEC_ID]:
+      'a match of hands, not a move tree: its own match review, reached from the room',
+  };
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+
+  /**
+   * The module the tenant's mountPostgame hook dynamically imports, read off the
+   * hook itself: `import('../x-postgame.js')` in source, which the test runner
+   * rewrites to an import of '/src/x-postgame.ts'.
+   */
+  function postgameModule(mountPostgame: (...args: never[]) => unknown): string | null {
+    const match = String(mountPostgame).match(/['"](?:\.\.\/|\/src\/)([\w-]+)\.(?:js|ts)['"]/);
+    return match?.[1] ?? null;
+  }
+
+  it('every board variant postgame mounts its tree review', () => {
+    const checked: string[] = [];
+    const offenders: string[] = [];
+    for (const tenant of webVariantTenants()) {
+      const exemption = NO_TREE_REVIEW[tenant.gameSpecId];
+      if (exemption) continue;
+      const id = tenant.gameSpecId;
+      checked.push(id);
+      if (!tenant.mountPostgame) {
+        offenders.push(`${id}: no postgame page`);
+        continue;
+      }
+      const moduleName = postgameModule(tenant.mountPostgame);
+      if (!moduleName) {
+        offenders.push(`${id}: mountPostgame names no module`);
+        continue;
+      }
+      const source = readFileSync(join(srcDir, `${moduleName}.ts`), 'utf8');
+      // The snapshot fallback: a flat move list straight into the layout.
+      if (/\bmountReviewLayout\(/.test(source)) {
+        offenders.push(`${id}: ${moduleName} calls mountReviewLayout directly`);
+      }
+      const bundles = [
+        ...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\/review\/([\w-]+-review)\.js'/g),
+      ].flatMap((match) =>
+        [...(match[1] ?? '').matchAll(/\b(mount\w+Review)\b/g)].map((name) => ({
+          fn: name[1] ?? '',
+          bundle: match[2] ?? '',
+        })),
+      );
+      const mounted = bundles.filter(({ fn }) => new RegExp(`\\b${fn}\\(`).test(source));
+      if (mounted.length === 0) offenders.push(`${id}: ${moduleName} mounts no review bundle`);
+      for (const { bundle } of mounted) {
+        const bundleSource = readFileSync(join(srcDir, 'review', `${bundle}.ts`), 'utf8');
+        if (!/\bmountTreeReview\(/.test(bundleSource)) {
+          offenders.push(`${id}: ${bundle} is not a tree review`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(checked).toContain('duck-xiangqi');
+    expect(checked.length).toBeGreaterThan(10);
+  });
+
+  it('every exemption names a registered tenant', () => {
+    const ids = new Set(webVariantTenants().map((tenant) => tenant.gameSpecId));
+    for (const id of Object.keys(NO_TREE_REVIEW)) expect(ids, id).toContain(id);
+  });
+});
+
 describe('rules link conformance', () => {
   // A meta card, a review page and a rules page's play button all link a variant
   // to rulesHrefForGameSpec. A variant whose rules page has a different slug

@@ -7,12 +7,16 @@ import { track } from './analytics.js';
 import { SITE_AUTHOR } from './articles/site-author.js';
 import { buildContact } from './contact.js';
 import {
+  ABJCHESS_BROWSER_BUILD_URL,
+  FAIRY_STOCKFISH_SOURCE_URL,
   PIKAFISH_JIEQI_BUILD_URL,
   PIKAFISH_REPO_URL,
   PIKAFISH_SITE_URL,
+  PIKAFISH_SOURCE_URL,
   RAPFI_BUILD_URL,
   RAPFI_NETWORKS_LICENSE_URL,
   RAPFI_REPO_URL,
+  RAPFI_SOURCE_URL,
   XIANGQI_CC0_NET_URL,
 } from './engine-credits.js';
 import { gomokuEnabled, jqeEnabled } from './feature-flags.js';
@@ -335,6 +339,7 @@ export async function mountArticle(
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);
+  modules.articles.mountArticlePlayLinks(articlePage);
   const rail = articlePage.querySelector<HTMLElement>(':scope > .article-variant-sidebar');
   // The variant rail carries board-kind thumbnails that mount like index cards.
   // It outlives a rail swap, so they mount once, outside the content teardown.
@@ -690,25 +695,42 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     // its home page and the CC0 Fairy-Stockfish net it runs on here (not
     // Pikafish's own weights, which are not licensed for commercial use).
     pikafishCreditLine(locale),
-    // The xiangqi ladder below Pikafish and the Duck Xiangqi bot run upstream
-    // Fairy-Stockfish builds (fairy-stockfish-*.ref); uncredited until 2026-10-17.
+    // The exact source of the three engines we build from upstream: our copy,
+    // tagged at the pinned commit, beside each upstream credit (engine-credits.ts).
+    linkLine(t('source.pikafishCopy', {}, locale), PIKAFISH_SOURCE_URL),
+    // The xiangqi ladder below Pikafish and the Duck Xiangqi and Crazyhouse Xiangqi
+    // bots run upstream Fairy-Stockfish builds (fairy-stockfish-*.ref); uncredited
+    // until 2026-10-17.
     linkLine(
       t('source.fairyStockfish', {}, locale),
       'https://github.com/fairy-stockfish/Fairy-Stockfish',
     ),
+    linkLine(t('source.fairyStockfishCopy', {}, locale), FAIRY_STOCKFISH_SOURCE_URL),
+    // The two patched GPL builds the browser runs for analysis: each README beside
+    // the files carries the licence, the patch, the build recipe and the pinned
+    // upstream commit, and /source is where a reader finds them (GPL-3.0 s6).
+    linkLine(t('source.fairyStockfishBrowser', {}, locale), '/engine/fairy-stockfish/README.md'),
+    linkLine(t('source.pikafishBrowser', {}, locale), '/engine/pikafish/README.md'),
     // Its authors asked for a credit with a link (lxsgx23/AB-JChess#1).
     linkLine(t('source.abJchess', {}, locale), 'https://github.com/lxsgx23/AB-JChess'),
+    // Its WebAssembly build and corresponding source (#800), the jieqi analysis
+    // default. Always listed: the build ships in every bundle, and
+    // `?engine=abjchess` runs it even in a build that switched it off.
+    linkLine(t('source.abJchessBrowser', {}, locale), ABJCHESS_BROWSER_BUILD_URL),
     // jqe (MIT, devinokeefe/jieqi), credited with a link like AB-JChess, in the same
     // VITE_JQE_ENABLED build that offers it.
     ...(jqeEnabled()
       ? [linkLine(t('source.jqe', {}, locale), 'https://github.com/devinokeefe/jieqi')]
       : []),
-    // Pinned jieqi NNUE fork and its independently trained MIT net.
+    // Pinned jieqi NNUE fork (pikafish-jieqi.ref): jieqi Levels 1-8 and the browser
+    // ceval, on its independently trained MIT net. Each jieqi line names the bot
+    // it plays, never a rank: rankings move with each engine release (2026-11-25).
     linkLine(t('source.pikafishJieqi', {}, locale), PIKAFISH_JIEQI_BUILD_URL),
     // Rapfi's code, networks and reproducible browser build follow the Gomoku gate.
     ...(gomokuEnabled()
       ? [
           linkLine(t('source.rapfi', {}, locale), RAPFI_REPO_URL),
+          linkLine(t('source.rapfiCopy', {}, locale), RAPFI_SOURCE_URL),
           linkLine(t('source.rapfiNetworks', {}, locale), RAPFI_NETWORKS_LICENSE_URL),
           linkLine(t('source.rapfiBuild', {}, locale), RAPFI_BUILD_URL),
         ]
@@ -721,20 +743,30 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
     ),
     linkLine(t('source.katago', {}, locale), 'https://github.com/lightvector/KataGo'),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),
-    textLine(t('source.stockfish', {}, locale)),
+    // The chess bot's native build (stockfish.ref), unmodified upstream.
+    linkLine(
+      t('source.stockfish', {}, locale),
+      'https://github.com/official-stockfish/Stockfish/tree/cb3d4ee9b47d0c5aae855b12379378ea1439675c',
+    ),
     // The tablebase in the explorer pane and practice grading read chessdb.cn
     // (through our server); credited with a link like the engines.
     linkLine(t('source.chessdb', {}, locale), 'https://www.chessdb.cn/'),
     textLine(t('source.chessground', {}, locale)),
     textLine(t('source.chessops', {}, locale)),
-    // The five third-party xiangqi piece sets (2026-10-08); sources and licences
-    // sit beside the files in public/piece-sets/xiangqi/<id>/README.md. Wood is
-    // CC BY 4.0, so its credit names the author and links the licence.
+    // The six third-party xiangqi piece sets (five from 2026-10-08, Bold from
+    // 2026-11-24); sources and licences sit beside the files in
+    // public/piece-sets/xiangqi/<id>/README.md. Wood is CC BY 4.0, so its credit
+    // names the author and links the licence; so does the Pine board, whose
+    // grain comes from the same author. The Green board takes its colours from
+    // an AGPL pychess-variants board.
     linkLine(t('source.pieceSetLacquer', {}, locale), PIECE_SET_SOURCE_URLS.lacquer),
     woodPieceSetCreditLine(locale),
     linkLine(t('source.pieceSetBook', {}, locale), PIECE_SET_SOURCE_URLS.book),
     linkLine(t('source.pieceSetBrush', {}, locale), PIECE_SET_SOURCE_URLS.brush),
     linkLine(t('source.pieceSetClerical', {}, locale), PIECE_SET_SOURCE_URLS.clerical),
+    linkLine(t('source.pieceSetBold', {}, locale), PIECE_SET_SOURCE_URLS['2dhanzi']),
+    linkLine(t('source.boardGreen', {}, locale), BOARD_SOURCE_URLS.green),
+    pineBoardCreditLine(locale),
     // Chess pieces, sounds and fonts were credited only in public/*/CREDITS.md,
     // which nothing links to (2026-10-17).
     linkLine(
@@ -1024,6 +1056,14 @@ export const PIECE_SET_SOURCE_URLS = {
   book: 'https://www.babelstone.co.uk/Fonts/Xiangqi.html',
   brush: `${PYCHESS_XIANGQI_PIECES_URL}/hnzw`,
   clerical: `${PYCHESS_XIANGQI_PIECES_URL}/lishuw`,
+  '2dhanzi': `${PYCHESS_XIANGQI_PIECES_URL}/2dhanzi`,
+} as const;
+
+// Pinned to the commits the boards were drawn from (piece-sets/CREDITS.md).
+export const BOARD_SOURCE_URLS = {
+  green:
+    'https://github.com/gbtami/pychess-variants/blob/5ebec9241a4a344204d63feaaeeee2549bd949ac/static/images/board/xiangqic.svg',
+  pine: 'https://github.com/Kadagaden/chess-pieces/blob/b035b0cc6a68e9fb99c872c8fe073c3ae3eba8a0/boards/xiangqi_gmchess_wood.svg',
 } as const;
 
 const CC_BY_4_URL = 'https://creativecommons.org/licenses/by/4.0/';
@@ -1033,6 +1073,17 @@ function woodPieceSetCreditLine(locale: Locale): HTMLSpanElement {
   line.className = 'source-credit-wood';
   line.append(
     linkLine(t('source.pieceSetWood', {}, locale), PIECE_SET_SOURCE_URLS.wood),
+    ' · ',
+    linkLine(t('source.pieceSetWoodLicense', {}, locale), CC_BY_4_URL),
+  );
+  return line;
+}
+
+function pineBoardCreditLine(locale: Locale): HTMLSpanElement {
+  const line = document.createElement('span');
+  line.className = 'source-credit-wood';
+  line.append(
+    linkLine(t('source.boardPine', {}, locale), BOARD_SOURCE_URLS.pine),
     ' · ',
     linkLine(t('source.pieceSetWoodLicense', {}, locale), CC_BY_4_URL),
   );

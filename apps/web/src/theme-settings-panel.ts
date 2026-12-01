@@ -70,6 +70,7 @@ import {
 } from './xiangqi-appearance-storage.js';
 import {
   JUNGLE_XIANGQI_BOARD_COLOR,
+  XIANGQI_BOARD_ART_PRESETS,
   XIANGQI_BOARD_COLOR_PRESETS,
   type XiangqiBoardColor,
   xiangqiBoardColorPreset,
@@ -118,10 +119,15 @@ export function populateThemeControlPanel(
 // builders as the drill-in menu so the two never drift apart.
 export function buildQuickPicker(
   kind: QuickPickerKind,
-  options: { onPick?: () => void } = {},
+  options: { onPick?: () => void; onLocaleSelect?: (locale: Locale) => void } = {},
 ): HTMLElement {
   const locale = currentLocale();
-  if (kind === 'language') return createLanguageField(locale, () => options.onPick?.());
+  if (kind === 'language') {
+    return createLanguageField(locale, (next) => {
+      options.onLocaleSelect?.(next);
+      options.onPick?.();
+    });
+  }
   return createTileField(
     'xqpiece',
     t('prefs.pieces', {}, locale),
@@ -439,6 +445,8 @@ const BOARD_COLOR_LABEL_KEYS: Record<XiangqiBoardColor, I18nKey> = {
   grey: 'prefs.boardColorGrey',
   slate: 'prefs.boardColorSlate',
   grain: 'prefs.boardColorGrain',
+  green: 'prefs.boardColorGreen',
+  pine: 'prefs.boardColorPine',
   jungle: 'prefs.boardColorJungle',
 };
 
@@ -452,16 +460,22 @@ function createXiangqiBoardColorField(locale: Locale): HTMLDivElement {
   const label = document.createElement('span');
   label.textContent = t('prefs.boardColor', {}, locale);
 
+  // One radiogroup, one grid: the flat colours (and Jungle) first, then the
+  // boards drawn after a source board (2026-11-24), whose swatch is a crop of
+  // the board's own colours and grain (theme.css).
+  const group = document.createElement('div');
+  group.className = 'xq-board-color-group';
+  group.setAttribute('role', 'radiogroup');
+  group.setAttribute('aria-label', t('prefs.boardColor', {}, locale));
   const row = document.createElement('div');
   row.className = 'xq-board-color-row';
-  row.setAttribute('role', 'radiogroup');
-  row.setAttribute('aria-label', t('prefs.boardColor', {}, locale));
 
   const active = readStoredXiangqiBoardColor();
   const ids: XiangqiBoardColor[] = [
     ...XIANGQI_BOARD_COLOR_PRESETS.map((preset) => preset.id),
     ...(xiangqiBoardGrainFlag() ? (['grain'] as const) : []),
     JUNGLE_XIANGQI_BOARD_COLOR,
+    ...XIANGQI_BOARD_ART_PRESETS.map((preset) => preset.id),
   ];
   for (const id of ids) {
     const swatch = document.createElement('button');
@@ -481,7 +495,8 @@ function createXiangqiBoardColorField(locale: Locale): HTMLDivElement {
     row.append(swatch);
   }
 
-  field.append(label, row);
+  group.append(row);
+  field.append(label, group);
   return field;
 }
 

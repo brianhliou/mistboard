@@ -13,6 +13,7 @@ import {
 import { tagShareUrl } from './share-link-tags.js';
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
 import { renderStartPositionSvg } from './start-position-board.js';
+import { finishedGameHref } from './variant-tenant/registry.js';
 
 // The challenge landing page (/challenge/:id): where a shared "play me" link, a
 // direct challenge or an open seek (the operator email, an old link) is opened.
@@ -56,6 +57,9 @@ export type SeekGone = {
   accepterName?: string | null;
   // Taken only: the viewer plays in the game, so the link opens it rather than watches it.
   youPlay?: boolean;
+  // Taken only: set when the created game has already ended (#1241).
+  gameStatus?: 'playing' | 'finished' | 'aborted';
+  gameSpecId?: string | null;
 };
 
 function specLabel(gameSpecId: string): string {
@@ -196,14 +200,30 @@ export function buildGoneNotice(gone: SeekGone | null): HTMLElement {
   switch (gone?.reason) {
     case 'taken': {
       if (!gone.roomId) return buildClosedNotice();
+      const takenTitle = gone.accepterName
+        ? t('challenge.takenBy', { name: gone.accepterName })
+        : t('challenge.takenBySomeone');
+      if (gone.gameStatus === 'aborted') {
+        const notice = gone.youPlay
+          ? buildNotice(t('challenge.gameAborted'), t('challenge.gameAbortedBody'))
+          : buildNotice(takenTitle, t('challenge.takenAbortedBody'));
+        return withOpenGamesLink(notice);
+      }
+      if (gone.gameStatus === 'finished') {
+        const notice = gone.youPlay
+          ? buildNotice(t('challenge.gameFinished'), t('challenge.gameFinishedBody'))
+          : buildNotice(takenTitle, t('challenge.takenFinishedBody'));
+        const review = document.createElement('a');
+        review.className = 'challenge-btn';
+        review.href = localizedHref(finishedGameHref(gone.roomId, gone.gameSpecId ?? null));
+        review.textContent = t('challenge.reviewGame');
+        notice.append(review);
+        if (!gone.youPlay) notice.append(buildOpenGamesLink('challenge-btn-secondary'));
+        return notice;
+      }
       const notice = gone.youPlay
         ? buildNotice(t('challenge.gameStarted'), t('challenge.gameStartedBody'))
-        : buildNotice(
-            gone.accepterName
-              ? t('challenge.takenBy', { name: gone.accepterName })
-              : t('challenge.takenBySomeone'),
-            t('challenge.takenBody'),
-          );
+        : buildNotice(takenTitle, t('challenge.takenBody'));
       const game = document.createElement('a');
       game.className = 'challenge-btn';
       game.href = localizedHref(`/room/${encodeURIComponent(gone.roomId)}`);

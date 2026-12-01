@@ -311,7 +311,21 @@ definePersistenceTests('correspondence seek outcomes', () => {
     assert.equal(await getClosedCorrespondenceSeekSpecId(seekId), XIANGQI_SPEC_ID);
     assert.deepEqual(await callSeekRoute('GET', `/api/correspondence/seeks/${seekId}`, cyCookie), {
       ...stranger,
-      json: { ...stranger.json, roomId: legacyRoomId },
+      json: {
+        ...stranger.json,
+        roomId: legacyRoomId,
+        gameStatus: 'finished',
+        gameSpecId: XIANGQI_SPEC_ID,
+      },
+    });
+    // Aborted games report gameStatus='aborted' without a review spec.
+    await getPool().query(
+      `UPDATE games SET status = 'aborted', result = NULL, termination = 'abandoned' WHERE room_id = $1`,
+      [legacyRoomId],
+    );
+    assert.deepEqual(await callSeekRoute('GET', `/api/correspondence/seeks/${seekId}`, cyCookie), {
+      ...stranger,
+      json: { ...stranger.json, roomId: legacyRoomId, gameStatus: 'aborted' },
     });
     await getPool().query(`DELETE FROM games WHERE room_id = $1`, [legacyRoomId]);
     assert.deepEqual(await callSeekRoute('GET', `/api/correspondence/seeks/${seekId}`, cyCookie), {

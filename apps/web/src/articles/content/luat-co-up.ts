@@ -88,6 +88,9 @@ export const luatCoUpArticle: Article = {
   summary:
     'Luật cờ úp đầy đủ: cách bày quân, cách đi quân úp trước và sau khi lật, ăn quân úp, chiếu bí và các trường hợp hòa.',
   showSummaryOnPage: false,
+  // The other cờ úp pages first: with eight Vietnamese pages the date ring alone
+  // handed this page the same three cards as Chơi cờ tướng với máy.
+  readNext: ['co-up', 'khai-cuoc-co-up'],
   status: 'published',
   publishedAt: '2026-09-03',
   updatedAt: '2026-11-12',

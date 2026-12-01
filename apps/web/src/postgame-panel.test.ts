@@ -8,7 +8,6 @@ import {
 
 vi.mock('./analytics.js', () => ({
   track: vi.fn(),
-  trackCorrespondenceAgainShown: vi.fn(),
   trackCorrespondenceSeekPosted: vi.fn(),
 }));
 
@@ -17,46 +16,27 @@ function labels(box: HTMLElement): string[] {
 }
 
 describe('postGameActions', () => {
-  // #606: the correspondence offer rides right after the rematch, seated only.
-  it('places "Play again by correspondence" after the rematch for a seated player', () => {
-    const correspondenceAgain = {
-      offer: {
-        gameSpecId: 'xiangqi',
-        opponentHandle: 'bob',
-        preferredColor: 'second' as const,
-        daysPerMove: 1,
-      },
-      roomId: 'room-1',
-    };
-    const rematch = document.createElement('button');
-    rematch.textContent = 'Rematch';
-    const seated = postGameActions({
-      variant: 'xiangqi',
-      mode: 'pvp',
-      seated: true,
-      rematch,
-      reviewHref: '/game/room-1',
-      correspondenceAgain,
-    });
-    expect(labels(seated).slice(0, 3)).toEqual([
-      'Rematch',
-      'Play again by correspondence',
-      'New opponent',
-    ]);
-    expect(
-      seated.querySelector('.postgame-actions__correspondence[data-correspondence-again]'),
-    ).not.toBeNull();
-
-    const spectator = postGameActions({
-      variant: 'xiangqi',
-      mode: 'pvp',
-      seated: false,
-      rematch: null,
-      reviewHref: '/game/room-1',
-      correspondenceAgain,
-    });
-    expect(labels(spectator)).toEqual(['Review game']);
-  });
+  // "Play again by correspondence" (#606) was removed on 2026-11-25: no finished
+  // game offers it, after a live game between two accounts or a correspondence one.
+  it.each(['pvp', 'correspondence'])(
+    'offers no correspondence play-again after a finished %s game between two accounts',
+    (mode) => {
+      const rematch = document.createElement('button');
+      rematch.textContent = 'Rematch';
+      const seated = postGameActions({
+        variant: 'xiangqi',
+        mode,
+        seated: true,
+        rematch,
+        reviewHref: '/game/room-1',
+      });
+      expect(labels(seated).slice(0, 2)).toEqual(['Rematch', 'Review game']);
+      expect(labels(seated)).not.toContain('Play again by correspondence');
+      expect(seated.querySelector('[data-correspondence-again]')).toBeNull();
+      expect(seated.querySelector('.postgame-actions__correspondence')).toBeNull();
+      expect(seated.textContent?.toLowerCase()).not.toContain('by correspondence');
+    },
+  );
 
   it('gives a spectator only the review', () => {
     const box = postGameActions({
@@ -101,7 +81,8 @@ describe('postGameActions', () => {
     expect(offerOnly.classList.contains('postgame-actions--solo')).toBe(false);
   });
 
-  it('orders a seated bot game rematch, new game, review, then the friend invite', () => {
+  // #1235: Review game is second, the accent outline under the filled rematch.
+  it('orders a seated bot game rematch, review, new game, then the friend invite', () => {
     const rematch = document.createElement('button');
     rematch.textContent = 'Rematch';
     const box = postGameActions({
@@ -113,10 +94,16 @@ describe('postGameActions', () => {
     });
     // A bot game's second action is "New game" (the dialog reopens on the same
     // bot), not "New opponent" (lichess's post-AI-game label).
-    expect(labels(box)).toEqual(['Rematch', 'New game', 'Review game', 'Challenge a friend']);
+    expect(labels(box)).toEqual(['Rematch', 'Review game', 'New game', 'Challenge a friend']);
     expect(rematch.classList.contains('postgame-actions__rematch')).toBe(true);
-    const newOpponent = box.children[1] as HTMLAnchorElement;
-    expect(newOpponent.getAttribute('href')).toContain('play=computer');
+    const review = box.children[1] as HTMLAnchorElement;
+    expect(review.classList.contains('postgame-actions__review')).toBe(true);
+    expect(review.getAttribute('href')).toBe('/game/x');
+    // Only the review link carries the outline class.
+    expect(box.querySelectorAll('.postgame-actions__review')).toHaveLength(1);
+    const newGame = box.children[2] as HTMLAnchorElement;
+    expect(newGame.getAttribute('href')).toContain('play=computer');
+    expect(newGame.classList.contains('postgame-actions__review')).toBe(false);
   });
 
   it('sends a PvP player to Find opponent, then offers the friend invite', () => {
@@ -127,8 +114,24 @@ describe('postGameActions', () => {
       rematch: null,
       reviewHref: '/game/x',
     });
-    expect(labels(box)).toEqual(['New opponent', 'Review game', 'Challenge a friend']);
-    expect((box.children[0] as HTMLAnchorElement).getAttribute('href')).toContain('play=lobby');
+    // No rematch: Review game leads.
+    expect(labels(box)).toEqual(['Review game', 'New opponent', 'Challenge a friend']);
+    expect(box.children[0]?.classList.contains('postgame-actions__review')).toBe(true);
+    expect((box.children[1] as HTMLAnchorElement).getAttribute('href')).toContain('play=lobby');
+  });
+
+  it('keeps the rest in order when there is no review link', () => {
+    const rematch = document.createElement('button');
+    rematch.textContent = 'Rematch';
+    const box = postGameActions({
+      variant: 'xiangqi',
+      mode: 'pvp',
+      seated: true,
+      rematch,
+      reviewHref: null,
+    });
+    expect(labels(box)).toEqual(['Rematch', 'New opponent', 'Challenge a friend']);
+    expect(box.querySelector('.postgame-actions__review')).toBeNull();
   });
 
   it('drops New opponent for a variant the play dialog would not open', () => {

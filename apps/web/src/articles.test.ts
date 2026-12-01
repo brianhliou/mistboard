@@ -19,6 +19,7 @@ import {
   buildRulesArticleRailEntries,
   buildRulesIndex,
   HOME_ARTICLE_ROW_SIZE,
+  mountArticlePlayLinks,
   renderArticleThumbnail,
   renderBlock,
 } from './articles.js';
@@ -127,19 +128,43 @@ describe('Pikafish search intent', () => {
       expect(source).toBeDefined();
       if (!source) return;
       const article = translateArticle(source, lang);
+      // #757: the title promises what the page does (play and analyse online);
+      // the download route is a link out, so only the description names it.
       for (const text of [article.seoTitle, article.summary]) {
         expect(text).toContain(`${name}象棋`);
         expect(text).toContain(online);
         expect(text).toContain('分析');
-        expect(text).toContain(download);
       }
+      expect(article.seoTitle).not.toContain(download);
+      expect(article.summary).toContain(download);
+    });
+
+    it(`${lang}: puts the easier levels, the analysis board and the editor in the intro, and ends on play buttons`, () => {
+      const page = buildArticlePage('pikafish', lang);
+      const intro = page.querySelector('.article-intro');
+      const hrefs = [...(intro?.querySelectorAll<HTMLAnchorElement>('a') ?? [])].map((a) =>
+        a.getAttribute('href'),
+      );
+      for (const level of [1, 4, 8]) {
+        expect(hrefs).toContain(
+          `/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-${level}`,
+        );
+      }
+      expect(hrefs).toContain('/?play=computer&gameSpecId=xiangqi');
+      expect(hrefs).toContain('/editor/xiangqi');
+      expect(hrefs.filter((href) => href === '/analysis/xiangqi').length).toBeGreaterThanOrEqual(2);
+      const ctas = [...page.querySelectorAll<HTMLAnchorElement>('.article-cta')];
+      expect(ctas.slice(-2).map((a) => a.getAttribute('href'))).toEqual([
+        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
+        '/analysis/xiangqi',
+      ]);
     });
 
     it(`${lang}: renders play, analysis and official engine links before the first section`, () => {
       const intro = buildArticlePage('pikafish', lang).querySelector('.article-intro');
       const buttons = [...(intro?.querySelectorAll<HTMLAnchorElement>('.article-cta') ?? [])];
       expect(buttons.map((button) => button.getAttribute('href'))).toEqual([
-        '/bot/pikafish',
+        '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8',
         '/analysis/xiangqi',
       ]);
       const official = intro?.querySelector<HTMLAnchorElement>(
@@ -535,10 +560,10 @@ describe('article public listing gates', () => {
       '更多文章',
     );
     expect(home?.querySelector('a[href="/zh-hant/blog/misty"]')).not.toBeNull();
-    // An engineering post stays off the homepage in every language (MistyBanqi
-    // is one since 2026-10-28: it shows its Rust).
-    expect(home?.querySelector('a[href="/zh-hant/blog/mistybanqi"]')).toBeNull();
-    expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).toBeNull();
+    // Engineering posts show on the homepage's latest row in every language
+    // (since 2026-11-29; MistyBanqi is one since 2026-10-28).
+    expect(home?.querySelector('a[href="/zh-hant/blog/mistybanqi"]')).not.toBeNull();
+    expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).not.toBeNull();
 
     const page = buildArticlePage('banqi', 'zh-Hant');
     expect(page.querySelector('.article-breadcrumb')).toBeNull();
@@ -556,19 +581,23 @@ describe('article public listing gates', () => {
     expect(
       page.querySelector('.article-variant-sidebar a[href="/zh-hant/rules/banqi"]'),
     ).not.toBeNull();
+    // Section headings keep the questions Taiwan players search with.
+    const headings = [...page.querySelectorAll('h2')].map((h) => h.textContent?.trim());
+    expect(headings).toContain('暗棋大小順序：誰吃誰？');
+    expect(headings).toContain('暗棋可以連吃嗎？');
   });
 
   it('names the cannon blind shot as the rejected banqi house rule, in every language', () => {
     // The 09-17 copy listed Mistboard's own rules as the house rules it rejects.
     const en = buildArticlePage('banqi').textContent ?? '';
-    expect(en).toContain('no cannon firing at a face-down tile');
+    expect(en).toContain('no cannon shot at a face-down tile');
     expect(en).not.toContain('house rules are deliberately not used');
     expect(en).not.toContain('Taiwan Computer Game Association');
     expect(buildArticlePage('banqi', 'zh-Hans').textContent).toContain(
-      '炮不能打暗子（炮只吃已翻开的敌子）',
+      '不能连吃，炮不能打暗子，马也不能斜走',
     );
     expect(buildArticlePage('banqi', 'zh-Hant').textContent).toContain(
-      '炮不能打暗子（炮只吃已翻開的敵子）',
+      '不能連吃，炮不能打暗子，馬也不能斜走',
     );
   });
 
@@ -594,8 +623,10 @@ describe('article public listing gates', () => {
     // Rules reference pages are excluded from this row; every listed editorial
     // (blog/concept) article without a homeRow appears, newest first, with no
     // curated list. Deep dives have their own row (next test); engineering
-    // posts are on neither.
+    // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      '/blog/rapfi-vs-katagomo',
+      '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
       '/blog/ten-thousand-games',
       '/blog/set-up-your-board',
@@ -603,6 +634,7 @@ describe('article public listing gates', () => {
       '/blog/shortest-stalemate-xiangqi',
       '/blog/banqi-chariot-endgame',
       '/blog/jqe',
+      '/blog/unstyled-first-paint',
       '/blog/helpmates-in-xiangqi',
       '/blog/general-blunder-challenge',
       '/blog/fortress-and-atomic-xiangqi-on-hold',
@@ -611,9 +643,11 @@ describe('article public listing gates', () => {
       '/blog/longest-forced-mates-xiangqi',
       '/blog/benedict-xiangqi',
       '/blog/xiangqi-endgames',
+      '/blog/chariot-cannon-repetition-key',
       '/blog/duck-xiangqi-game-tree',
       '/blog/solver-audit',
       '/blog/katago-jungle',
+      '/blog/pikafish-reveal-bug',
       '/blog/ab-jchess',
       '/blog/jieqi-bot-wins',
       '/blog/one-thousand-games',
@@ -623,10 +657,13 @@ describe('article public listing gates', () => {
       '/blog/lichess-analysis-accuracy',
       '/blog/horde-xiangqi',
       '/blog/anti-xiangqi',
+      '/blog/en-passant-under-fog',
       '/blog/duck-xiangqi-strategy',
       '/blog/puzzles-with-more-than-one-solution',
       '/blog/jieqi-openings',
       '/blog/jieqi-platform',
+      '/blog/how-puzzle-mining-works',
+      '/blog/jungle-den-term',
       '/blog/titled-players',
       '/blog/riverbank-cannon',
       '/blog/skill-vs-luck',
@@ -635,6 +672,8 @@ describe('article public listing gates', () => {
       // Moved from brianhliou.com (2026-06-27) on 2026-10-16.
       '/blog/dou-shou-qi-engine',
       '/blog/misty',
+      '/blog/mistybanqi',
+      '/blog/server-enforced-fog',
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
       '/blog/fog-chess-concepts',
@@ -712,10 +751,14 @@ describe('article public listing gates', () => {
     ).not.toBeNull();
 
     // ...while the MistyBanqi card keeps the full-board thumbnail on /blog
-    // (above). It is an engineering post since 2026-10-28, so it is off the
-    // homepage row.
+    // (above) and on the homepage's latest row, where engineering posts show
+    // since 2026-11-29.
     const home = buildHomeArticleCards(50, undefined, NO_AGE_CUT);
-    expect(home?.querySelector('.landing-article-card[href="/blog/mistybanqi"]')).toBeNull();
+    expect(
+      home?.querySelector(
+        '.landing-article-card[href="/blog/mistybanqi"] svg g[data-banqi-thumbnail-layout="engine-full-board"]',
+      ),
+    ).not.toBeNull();
   });
 
   it('renders Misty with the generated thumbnail', () => {
@@ -975,7 +1018,7 @@ describe('rules variant sidebar', () => {
   });
 
   // Fortress and Atomic Xiangqi retired on 2026-10-11. Their rules pages stay
-  // readable by URL (no 410, no redirect; precedent /rules/shogi4) but nothing
+  // readable by URL (no 410, no redirect) but nothing
   // lists them and nothing offers a game the server would refuse.
   it('keeps retired rules pages readable, unlisted and without a play row', () => {
     const index = buildRulesIndex();
@@ -1119,33 +1162,27 @@ describe('rules variant sidebar', () => {
 
     expect(pageText).not.toContain('[VISUAL:');
     expect(pageText).not.toMatch(/\bsquares?\b/i);
-    expect(pageText).toContain('the piece that normally starts on its point');
-    expect(pageText).toContain('80 plies pass without a capture');
-    expect(pageText).toContain(
-      'The same position with the same side to move occurs for the third time',
-    );
-    expect(pageText).toContain(
-      'A player who checked on every one of their turns in the repeating cycle loses',
-    );
-    expect(pageText).toContain(
-      'only one player chased on every one of their turns, that player loses',
-    );
+    expect(pageText).toContain('moves as the piece that starts on its point');
+    expect(pageText).toContain('80 plies (40 moves each) pass without a capture');
+    expect(pageText).toContain('with the same side to move, comes a third time');
+    expect(pageText).toContain('Whoever checked on every turn of the cycle loses');
+    expect(pageText).toContain('if one player alone chased on every turn, that player loses');
     const jieqiSvgs = [...page.querySelectorAll('.article-figure .xq-article-svg')];
-    expect(jieqiSvgs.length).toBeGreaterThanOrEqual(4);
-    // The shuffled-start board is the section hero (a single enlarged board,
-    // matching the Xiangqi page); worked reveals use pairs and later moves use singles.
-    const jieqiHero = jieqiSvgs.filter((svg) => svg.classList.contains('xq-article-svg--hero'));
-    expect(jieqiHero).toHaveLength(1);
-    expect(jieqiHero[0]!.getAttribute('data-xq-layout')).toBe('single');
-    expect(articleStyles).toContain(
-      '.article-figure-xq > .xq-article-svg.xq-article-svg--hero {\n  width: min(480px, 100%);',
-    );
+    // Every figure is a pair, so all the boards draw at one size: the setup beside
+    // the xiangqi start, each worked reveal, the two revealed pieces, the tray.
+    const setup = jieqiSvgs[0]!;
+    expect(setup.getAttribute('data-xq-layout')).toBe('pair');
+    expect(setup.textContent).toContain('WHAT YOU SEE');
+    expect(setup.textContent).toContain('WHAT EACH POINT MOVES AS');
     expect(jieqiSvgs.filter((svg) => svg.getAttribute('data-xq-layout') === 'pair')).toHaveLength(
-      3,
+      6,
     );
-    expect(jieqiSvgs.filter((svg) => svg.getAttribute('data-xq-layout') === 'single')).toHaveLength(
-      4,
+    expect(jieqiSvgs.filter((svg) => svg.getAttribute('data-xq-layout') !== 'pair')).toHaveLength(
+      0,
     );
+    // Each board after a move carries the live boards' last-move marks.
+    expect(page.querySelectorAll('.xq-article-svg .xq-live-lastmove-ring')).toHaveLength(5);
+    expect(page.querySelectorAll('.xq-article-svg .xq-live-lastmove-from')).toHaveLength(5);
     const figureText = [...page.querySelectorAll('.article-figure')]
       .map((figure) => figure.textContent)
       .join('');
@@ -1158,14 +1195,10 @@ describe('rules variant sidebar', () => {
     expect(page.innerHTML).not.toContain('stroke="#c8ead2"');
     expect(page.innerHTML).not.toContain('fill="#2563eb"');
     expect(page.innerHTML).not.toContain('C40 39 60 39 66 50');
-    const captions = [...page.querySelectorAll('.article-figure-caption')].map(
-      (caption) => caption.textContent,
-    );
-    expect(captions.length).toBeGreaterThanOrEqual(6);
-    expect(pageText).toContain('BEFORE: HORSE POINT');
-    expect(pageText).toContain('AFTER: SOLDIER ON b10');
-    expect(pageText).toContain('only its capturer learns its identity');
-    expect(pageText).toContain('see a dark piece leave the board and nothing else');
+    expect(pageText).toContain('MOVES AS A HORSE');
+    expect(pageText).toContain('TURNS OVER: A SOLDIER');
+    expect(pageText).toContain('Only the capturer learns what a face-down piece was.');
+    expect(pageText).toContain('see a dark piece leave the board');
     expect(pageText).toContain('CAPTURED PIECE KNOWLEDGE');
     expect(pageText).toContain('RED KNOWS');
     expect(pageText).toContain('BLACK KNOWS');
@@ -1196,16 +1229,20 @@ describe('rules variant sidebar', () => {
     expect(pageText).not.toContain('[VISUAL:');
     expect(pageText).not.toContain('What is the capture order in banqi?');
     expect(pageText).toContain(
-      'Strongest to weakest: general, advisor, elephant, chariot, horse, cannon, soldier',
+      'From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier',
     );
-    expect(pageText).toContain('60 plies (single moves) with no flip or capture');
+    expect(pageText).toContain('60 plies (30 moves each) pass with no flip and no capture');
     expect(pageText).toContain('keeps the 40-ply limit it began under');
-    expect(pageText).toContain('threefold repetition');
-    expect(pageText).toContain('Flip any face-down tile');
-    expect(pageText).toContain('Can you chain captures in banqi?');
-    expect(pageText).toContain('only the cannon captures differently, by jumping');
-    expect(pageText).toContain('jumping exactly one piece, the screen');
-    expect(pageText).toContain('Without a capture it moves one square like everything else.');
+    expect(pageText).toContain('The same position comes a third time');
+    expect(pageText).toContain('You flip one face-down tile, or move one of your face-up pieces.');
+    expect(pageText).toContain('One capture per turn');
+    expect(pageText).toContain(
+      'The cannon is the one piece that captures differently, by jumping.',
+    );
+    expect(pageText).toContain('The piece it jumps is called the screen.');
+    expect(pageText).toContain(
+      'When it does not capture, the cannon moves one square like every other piece.',
+    );
     expect(pageText).not.toContain('Rules used on Mistboard');
     expect(pageText).not.toContain('Names');
     expect(pageText).not.toContain('any revealed enemy piece except a soldier can capture it');
@@ -1248,11 +1285,11 @@ describe('rules variant sidebar', () => {
       // Keep it detached: connecting an iframe starts happy-dom navigation.
 
       const text = page.textContent ?? '';
-      expect(text).toContain('第一次翻子之前。谁都还没有颜色。');
-      expect(text).toContain('最大的在左边。每颗子都能吃同级和它右边的所有子，但有两个例外。');
-      expect(text).toContain('一颗炮架，再来是目标。大小不重要：炮吃将。');
+      expect(text).toContain('第一次翻子之后。底色标出刚翻开的那颗子。');
+      expect(text).toContain('最大的在左边。');
+      expect(text).toContain('吃子前。箭头就是这步吃子。');
       expect(text).not.toContain('Before the first flip.');
-      expect(text).not.toContain('One screen, then the target.');
+      expect(text).not.toContain('Before. The arrow is the capture.');
       // The engine game is a study-chapter embed, the same card every other
       // variant's rules page uses; its title is localized like any string.
       const embed = page.querySelector('iframe[src*="/embed/study/"]');
@@ -1314,10 +1351,25 @@ describe('blog post read-next footer', () => {
     // DEV so the page renders while it is still scheduled.
     vi.stubEnv('DEV', true);
     expect(footerLinks('pikafish')).toEqual([
+      '/blog/xiangqi-nnue-training',
+      '/blog/pikafish-reveal-bug',
       '/blog/jieqi-platform',
-      '/blog/skill-vs-luck',
-      '/blog/jieqi-openings',
     ]);
+  });
+
+  // Every author-chosen readNext slug must resolve to an existing blog post
+  // (rules pages are excluded from relatedArticles, so naming one silently
+  // drops the slot).
+  it('only names blog articles in readNext lists', () => {
+    const blogSlugs = new Set(articles.filter((a) => a.kind === 'article').map((a) => a.slug));
+    const broken: string[] = [];
+    for (const a of articles) {
+      if (a.kind !== 'article' || !a.readNext) continue;
+      for (const target of a.readNext) {
+        if (!blogSlugs.has(target)) broken.push(`${a.slug} -> ${target}`);
+      }
+    }
+    expect(broken).toEqual([]);
   });
 
   // Engineering posts and player posts are two audiences; the footer keeps a
@@ -1404,15 +1456,20 @@ describe('blog post read-next footer', () => {
       }
     });
 
-    // Every other post keeps the plain date ring: general-blunder-challenge's
-    // next-older neighbours are a deep dive and a variant post, offered as before.
-    it('leaves posts that are not deep dives on the date ring', () => {
+    // Posts that name a game prefer other posts on the same game within the
+    // same topic before falling back to other games in the date ring.
+    it('prefers same-game posts on non-deep-dive posts that name a game', () => {
       vi.stubEnv('DEV', false);
-      expect(onwardSlugs('general-blunder-challenge')).toEqual([
-        'zuo-wenjing',
-        'fortress-and-atomic-xiangqi-on-hold',
-        'banqi-perpetual-chase',
-      ]);
+      const onward = onwardSlugs('general-blunder-challenge');
+      expect(onward).toHaveLength(3);
+      for (const slug of onward) {
+        expect(post(slug)?.game, slug).toBe('xiangqi');
+      }
+      const jieqiOnward = onwardSlugs('jieqi-openings');
+      expect(jieqiOnward).toHaveLength(3);
+      for (const slug of jieqiOnward) {
+        expect(post(slug)?.game, slug).toBe('jieqi');
+      }
     });
   });
 
@@ -1510,10 +1567,11 @@ describe('blog post read-next footer', () => {
         article?.kind === 'article' &&
         article.homeRow === 'deep-dives' &&
         article.game === 'xiangqi';
+      // Live, like the footer itself: a sibling dated ahead is not yet a link.
       const pool = articles.filter(
         (a) =>
           a.kind === 'article' &&
-          a.status === 'published' &&
+          articleIsLive(a) &&
           a.publisher === 'mistboard' &&
           a.sourceLang === article?.sourceLang &&
           a.slug !== slug &&
@@ -1774,5 +1832,55 @@ describe('player article contact note', () => {
 
   it('stays off articles that are not about a person', () => {
     expect(buildArticlePage('pikafish').querySelector('.article-contact-note')).toBeNull();
+  });
+});
+
+describe('mountArticlePlayLinks', () => {
+  afterEach(() => {
+    for (const el of document.querySelectorAll('.landing-setup-overlay')) {
+      el.remove();
+    }
+  });
+
+  it('opens the Play a game dialog in place for unmodified play links', async () => {
+    const container = document.createElement('div');
+    const playLink = document.createElement('a');
+    playLink.href = '/?play=computer&gameSpecId=xiangqi&engineId=pikafish-xiangqi-level-8';
+    playLink.textContent = 'Play Pikafish';
+    const analysisLink = document.createElement('a');
+    analysisLink.href = '/analysis/xiangqi';
+    analysisLink.textContent = 'Analyze';
+    container.append(playLink, analysisLink);
+    document.body.append(container);
+
+    const stop = mountArticlePlayLinks(container);
+    try {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      playLink.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+
+      // Modified click (open in new tab) must fall through to native navigation.
+      const modClick = new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        metaKey: true,
+      });
+      playLink.dispatchEvent(modClick);
+      expect(modClick.defaultPrevented).toBe(false);
+
+      // Non-play links are untouched.
+      const otherClick = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      analysisLink.dispatchEvent(otherClick);
+      expect(otherClick.defaultPrevented).toBe(false);
+
+      // Wait for the dynamic import of landing-play to open the shared dialog.
+      await vi.waitFor(() => {
+        expect(document.querySelector('.landing-setup-overlay')).not.toBeNull();
+      });
+    } finally {
+      stop();
+      container.remove();
+    }
   });
 });

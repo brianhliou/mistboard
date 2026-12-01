@@ -171,10 +171,12 @@ describe('site author byline and drafted note', () => {
     expect(page.querySelector('.article-meta-drafted')).toBeNull();
   });
 
-  it('gives a Vietnamese page the byline but no drafted note', () => {
+  it('gives a Vietnamese page the byline and a Vietnamese drafted note', () => {
     const page = buildArticlePage('vi-piece');
     expect(page.querySelector('.article-meta-author-name')?.textContent).toBe('Brian H. Liou');
-    expect(page.querySelector('.article-meta-drafted')).toBeNull();
+    const note = page.querySelector('.article-meta-drafted');
+    expect(note?.textContent).toBe('Soạn cùng Claude · Dịch máy từ tiếng Anh');
+    expect(note?.getAttribute('lang')).toBe('vi');
   });
 
   it('keeps the guest byline and gives a guest piece no drafted note', () => {
@@ -206,6 +208,19 @@ describe('update note and method box', () => {
     const note = page.querySelector('.article-update-note');
     expect(note?.textContent).toContain('What changed:');
     expect(note?.textContent).toContain('Corrected the second table.');
+  });
+
+  it('keeps the update note out of search snippets, on the spans Google reads too', () => {
+    const page = buildArticlePage('site-piece');
+    const note = page.querySelector('.article-update-note');
+    expect(note?.hasAttribute('data-nosnippet')).toBe(true);
+    const spans = [...(note?.querySelectorAll('span') ?? [])];
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans) expect(span.hasAttribute('data-nosnippet')).toBe(true);
+    // The lede is what a snippet should be drawn from, so it stays readable.
+    const lede = page.querySelector('.article-lede');
+    expect(lede?.textContent).toBe(SITE.summary);
+    expect(lede?.closest('[data-nosnippet]')).toBeNull();
   });
 
   it('shows no update note when the updated date is the publish date', () => {

@@ -145,6 +145,7 @@ definePersistenceTests('account routes', () => {
       premoves: false,
       confirmGameActions: true,
       confirmCorrespondenceMoves: false,
+      confirmPuzzleHelp: true,
       inboxBell: true,
       inboxEmail: false,
       correspondenceBell: true,

@@ -87,7 +87,10 @@ definePersistenceTests('forum translations', () => {
       targetLocale: 'zh-Hans',
       promptVersion: PROMPT_KEY_VERSION,
     });
-    assert.deepEqual([...listed], [[key.contentHash, '炮打中路（新）']]);
+    assert.deepEqual(
+      [...listed],
+      [[key.contentHash, { translatedText: '炮打中路（新）', promptVersion: PROMPT_KEY_VERSION }]],
+    );
     assert.equal(
       (
         await listForumTranslations({
@@ -170,7 +173,48 @@ definePersistenceTests('forum translations', () => {
         ...lookup,
         contentHashes: [key.contentHash, key.contentHash, sha256('unknown')],
       });
-      assert.deepEqual([...listed], [[key.contentHash, expected]]);
+      assert.deepEqual(
+        [...listed].map(([hash, row]) => [hash, row.translatedText]),
+        [[key.contentHash, expected]],
+      );
     }
+  });
+
+  test('a write from a newer prompt replaces the same-model row; a same-prompt write does not', async () => {
+    const key = {
+      contentHash: sha256('第七回合 i10-i9@h9 這步錯了'),
+      targetLocale: 'en' as const,
+      model: 'same-model',
+    };
+    const write = (promptVersion: string, translatedText: string) =>
+      putForumTranslation({
+        ...key,
+        promptVersion,
+        translatedText,
+        source: { kind: 'post', id: promptVersion },
+        inputTokens: 10,
+        outputTokens: 5,
+      });
+    await write('forum-translation-prompt-v2', 'Round 7, i10-i9@h9 was a mistake');
+    const before = await getForumTranslation({ ...key, promptVersion: PROMPT_KEY_VERSION });
+    assert.equal(before?.promptVersion, 'forum-translation-prompt-v2');
+
+    await write(PROMPT_KEY_VERSION, 'Move 7, i10-i9@h9 was a mistake');
+    await write(PROMPT_KEY_VERSION, 'a concurrent same-prompt answer that must not win');
+    const after = await getForumTranslation({ ...key, promptVersion: PROMPT_KEY_VERSION });
+    assert.equal(after?.translatedText, 'Move 7, i10-i9@h9 was a mistake');
+    assert.equal(after?.promptVersion, PROMPT_KEY_VERSION);
+    const { rows } = await getPool().query<{
+      source_id: string;
+      input_tokens: number;
+      output_tokens: number;
+    }>(
+      `SELECT source_id, input_tokens, output_tokens FROM forum_translations WHERE content_hash = $1`,
+      [key.contentHash],
+    );
+    // One row; it keeps what first asked and adds up both model calls' spend.
+    assert.deepEqual(rows, [
+      { source_id: 'forum-translation-prompt-v2', input_tokens: 20, output_tokens: 10 },
+    ]);
   });
 });

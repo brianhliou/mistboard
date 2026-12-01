@@ -1,8 +1,10 @@
 import {
   TK_ADVISOR_TAKES_GENERAL,
   TK_CANNON,
+  TK_CANNON_AFTER,
   TK_CHARIOT,
   TK_ELEPHANT,
+  TK_FIRST_FLIP,
   TK_GENERAL,
   TK_HORSE,
   TK_POINTS,
@@ -11,15 +13,18 @@ import {
   TK_THUMBNAIL,
 } from '../../three-kingdoms-banqi-diagrams.js';
 import { playClosing } from '../diagrams.js';
-import { BANQI_FAMILY_COMPARISON } from './banqi-family-comparison.js';
 import type { Article } from '../types.js';
+import { BANQI_FAMILY_COMPARISON } from './banqi-family-comparison.js';
 
-// Launched rules for #628, checked against the kernel. Five rules the app
-// leaves unwritten (perpetual chase, what resets the 40-ply count, face-down
-// capture, wipe-out, no legal move) were decided for Mistboard on 2026-10-25
-// (THREE_KINGDOMS_BANQI_RULES in the engine). The app's help has no section for
-// this mode, so the page presents them as Mistboard's rules, not Gamesofa's;
-// change the engine and this page together.
+// Launched rules for #628, checked against the kernel (variants-three-kingdoms-banqi.ts).
+// Five rules Gamesofa's app leaves unwritten (perpetual chase, what resets the
+// 40-ply count, face-down capture, wipe-out, no legal move) were decided for
+// Mistboard on 2026-10-25 (THREE_KINGDOMS_BANQI_RULES). Change the engine and
+// this page together.
+//
+// Reference pass, 2026-11-30: visual-first rules page matching the banqi and
+// jungle rewrites (diagrams first, paired piece layouts, before/after cannon
+// capture, endings table, common questions).
 
 export const threeKingdomsBanqiArticle: Article = {
   slug: 'three-kingdoms-banqi',
@@ -33,149 +38,199 @@ export const threeKingdomsBanqiArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-10',
-  updatedAt: '2026-11-15',
+  updatedAt: '2026-11-30',
   updateNote:
-    'Added an annotated engine game: Misty Level 8 against Level 7, with move grades, the luck of each flip and a graph of each level’s own estimate. The comparison table now includes Fanfanqi.',
+    'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.',
   thumbnail: { kind: 'svg', svg: TK_THUMBNAIL },
   tldr: [
-    'All thirty-two pieces start face-down. On your turn, flip one or move one of yours.',
-    'Pieces move as in xiangqi with no palace and no river, and any piece can capture any face-up enemy piece.',
-    'Every capture scores points. The first player to 100 wins.',
+    'All thirty-two pieces start face-down on a 9 by 5 grid. On your turn, flip one tile or move one of your face-up pieces.',
+    'Pieces move as in xiangqi with no palace, no river and no blocking on horses or elephants, and any piece can capture any face-up enemy piece.',
+    'Every capture scores 5 to 20 points. The first player to reach 100 points wins at once.',
   ],
   audience:
     'Banqi players who have met the Three Kingdoms mode in Gamesofa’s banqi app and want its rules written down, and xiangqi players curious about a scoring version of dark chess.',
   intro: [
     {
       kind: 'paragraph',
-      text: 'Banqi’s face-down luck with the long reach of [xiangqi](/rules/xiangqi) pieces: chariots sweep the board, cannons fire over hidden tiles, and a soldier can take the general. The game turns on what to flip, what to grab and what to leave hanging.',
-    },
-    {
-      kind: 'paragraph',
-      text: 'Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026. Mistboard plays its own version and is not affiliated with Gamesofa.',
+      text: 'Three Kingdoms banqi puts face-down [banqi](/rules/banqi) pieces on a 9 by 5 grid with [xiangqi](/rules/xiangqi) movement. Any piece can capture any face-up enemy piece, every capture scores points, and the first player to reach 100 wins.',
     },
   ],
   sections: [
     {
-      heading: 'Board and setup',
+      heading: 'The board and setup',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'The board is 9 points wide and 5 deep, with no river and no palace. Each color has the full xiangqi set: a general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers. All thirty-two pieces start shuffled face-down in four blocks of eight, with the middle row and column empty.',
+          kind: 'svg-row',
+          items: [
+            { svg: TK_SETUP, caption: 'Before the first flip.' },
+            {
+              svg: TK_FIRST_FLIP,
+              caption: 'After the first flip. The ring marks the tile just turned over.',
+            },
+          ],
         },
-        { kind: 'raw-svg', svg: TK_SETUP },
+        {
+          kind: 'list',
+          items: [
+            '**The board is 9 points wide and 5 points deep**, with no river and no palace.',
+            '**All thirty-two xiangqi pieces start shuffled face-down** in four blocks of eight, leaving the middle row and middle column empty.',
+            '**Each color has a full xiangqi set:** one general, two advisors, two elephants, two chariots, two horses, two cannons and five soldiers.',
+            '**The first flip decides the colors.** The player who flips first plays the color turned up, and the opponent plays the other.',
+          ],
+        },
       ],
     },
     {
-      heading: 'Your turn',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'On your turn, **flip** a face-down piece or **move** one of your face-up pieces. The first flip of the game sets the colors: you play the color you turned up. After that you may flip any face-down piece, even one that turns out to be your opponent’s.',
-        },
-      ],
-    },
-    {
-      heading: 'Pieces move as in xiangqi, with three changes',
+      heading: 'Your turn and captures',
       blocks: [
         {
           kind: 'list',
           items: [
-            '**No palace and no river.** Every piece can go anywhere on the board.',
-            '**Nothing blocks a horse or an elephant.** They jump even when a piece stands next to them.',
-            '**The general slides like a chariot, and a soldier can step backward.**',
+            '**On your turn, flip one face-down tile or move one of your face-up pieces.** A flip reveals the piece to both players, even if it belongs to your opponent, and ends your turn.',
+            '**Any piece can capture any face-up enemy piece.** There is no rank order, so a soldier can capture a chariot or a general.',
+            '**Face-down tiles cannot be captured.** No piece can land on a face-down tile, and a face-down tile blocks sliding pieces just like any other piece.',
+            '**The general is not royal.** There is no check, and capturing the general simply scores 20 points.',
           ],
         },
-        { kind: 'sub-heading', text: 'Captures' },
+      ],
+    },
+    {
+      heading: 'How the pieces move',
+      blocks: [
         {
           kind: 'paragraph',
-          text: '**Any piece takes any piece.** There is no rank order, so a soldier can take a chariot. Only face-up enemy pieces can be captured: nothing moves onto a face-down piece, and it blocks a sliding piece like any other. The general is not royal. There is no check, and taking it scores 20 points.',
+          text: 'Pieces borrow their movement from [xiangqi](/rules/xiangqi#the-pieces), with three changes: **no palace and no river**, **nothing blocks a horse or an elephant**, and **the general slides like a chariot while a soldier can step backward**. In the diagrams below, dots mark legal moves, rings mark captures and blank tiles are face-down pieces.',
         },
-        { kind: 'sub-heading', text: 'Each piece' },
+        { kind: 'sub-heading', text: 'Chariot and general' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: TK_CHARIOT, caption: 'Chariot: slides along a line.' },
+            { svg: TK_GENERAL, caption: 'General: slides like a chariot.' },
+          ],
+        },
         {
           kind: 'paragraph',
-          text: '*In the diagrams, dots are moves, rings are captures and blank tiles are face-down pieces.*',
+          text: '**Both the chariot and the general slide any distance along a row or column.** They stop at the first piece in their path, can capture a face-up enemy piece, and are blocked by a face-down tile.',
+        },
+        { kind: 'sub-heading', text: 'The cannon' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: TK_CANNON, caption: 'Before: jumps the face-down tile to take the general.' },
+            { svg: TK_CANNON_AFTER, caption: 'After: +20 points.' },
+          ],
         },
         {
           kind: 'paragraph',
-          text: '**Chariot:** slides any distance along a row or column. Here it can take the black horse, and the face-down tile blocks it.',
+          text: '**The cannon slides like a chariot to move, and jumps exactly one piece to capture.** Any piece of either color, face-up or face-down, can serve as the screen. Without a screen between them, the cannon cannot capture even an adjacent piece.',
         },
-        { kind: 'raw-svg', svg: TK_CHARIOT },
+        { kind: 'sub-heading', text: 'Horse and elephant' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: TK_HORSE, caption: 'Horse: jumps over all four neighbors.' },
+            { svg: TK_ELEPHANT, caption: 'Elephant: two points diagonally over any piece.' },
+          ],
+        },
         {
           kind: 'paragraph',
-          text: '**General:** moves exactly like the chariot. Here it can take the black cannon.',
+          text: '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.',
         },
-        { kind: 'raw-svg', svg: TK_GENERAL },
+        { kind: 'sub-heading', text: 'Advisor and soldier' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: TK_ADVISOR_TAKES_GENERAL, caption: 'Advisor: one point diagonally.' },
+            { svg: TK_SOLDIER, caption: 'Soldier: one point in any of four directions.' },
+          ],
+        },
         {
           kind: 'paragraph',
-          text: '**Cannon:** moves like the chariot, but captures by jumping exactly one piece of either color, face-up or face-down. Here it can take the general over the face-down tile, but not the soldier next to it.',
+          text: '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.',
         },
-        { kind: 'raw-svg', svg: TK_CANNON },
-        {
-          kind: 'paragraph',
-          text: '**Horse:** one point straight, then one diagonally. Here all four neighbors are taken and it still reaches all eight points, including the black chariot.',
-        },
-        { kind: 'raw-svg', svg: TK_HORSE },
-        {
-          kind: 'paragraph',
-          text: '**Elephant:** two points diagonally, over any piece. Here it cannot land on the face-down tile at the bottom right.',
-        },
-        { kind: 'raw-svg', svg: TK_ELEPHANT },
-        {
-          kind: 'paragraph',
-          text: '**Advisor:** one point diagonally. Here it can take the general, but not the face-down tile.',
-        },
-        { kind: 'raw-svg', svg: TK_ADVISOR_TAKES_GENERAL },
-        {
-          kind: 'paragraph',
-          text: '**Soldier:** one point forward, backward or sideways. Here it can take the chariot in front of it.',
-        },
-        { kind: 'raw-svg', svg: TK_SOLDIER },
       ],
     },
     {
       heading: 'Scoring',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'A capture scores the value of the piece taken: **5** for a soldier, advisor or elephant, **10** for a cannon or horse, **15** for a chariot and **20** for the general. The points go to whoever captures, no matter who flipped the piece.',
+          kind: 'raw-svg',
+          svg: TK_POINTS,
+          caption: 'Points scored when you capture each piece.',
         },
-        { kind: 'raw-svg', svg: TK_POINTS },
+        {
+          kind: 'paragraph',
+          text: '**Every capture scores the value of the piece taken:** **20** for a general, **15** for a chariot, **10** for a horse or cannon, and **5** for an elephant, advisor or soldier. Points always go to the player who makes the capture, no matter who flipped the piece.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**One side’s sixteen pieces total 135 points**, so a player always reaches 100 points before wiping out the opponent’s last piece.',
+        },
       ],
     },
     {
-      heading: 'How the game ends',
+      heading: 'Winning and draws',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'The first player to reach **100 points** wins at once, with pieces still on the board. One color’s sixteen pieces are worth 135, so a side is never wiped out first.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'If 40 plies (single moves) pass with no flip and no capture, the game ends: more points wins, and equal points is a draw. A player with no legal move loses, which is rare: it takes nothing left to flip and every face-up piece boxed in.',
+          kind: 'table',
+          wrap: true,
+          headers: ['When', 'Result'],
+          rows: [
+            [
+              'Either player reaches 100 points',
+              'That player wins at once, even with pieces still on the board.',
+            ],
+            [
+              '40 plies (20 moves each) pass with no flip and no capture',
+              'The player with more points wins; equal points is a draw.',
+            ],
+            [
+              'You have no legal move on your turn',
+              'You lose. This only happens when no tiles remain to flip and every face-up piece is boxed in.',
+            ],
+          ],
         },
         { kind: 'sub-heading', text: 'Repetition and chases' },
         {
           kind: 'paragraph',
-          text: 'Repeating a position is never a draw, unlike in [banqi](/rules/banqi); the 40-ply count settles it. The one limit is on chasing.',
+          text: '**Repeating a position is never a draw**, unlike in [banqi](/rules/banqi); ordinary repetitions run until the 40-ply count settles the game on score. Only perpetual chasing is restricted.',
         },
         {
           kind: 'list',
           items: [
-            'A *chase* is a move with no flip and no capture, after which the piece you moved could capture the enemy piece that just moved.',
-            'You may not play a chase that brings about the same position, with the same player to move, for the third time.',
-            'The chased piece may always run. A move that runs and threatens back is an ordinary move, and a chase onto new points never repeats.',
-            'If forbidding the chase would leave you with no legal move, you may play it.',
+            '**A chase is a quiet move that threatens the enemy piece that just moved.** A quiet move has no flip and no capture.',
+            '**You may not play a chase that repeats the same position for the third time**, with the same player to move.',
+            '**The chased piece may always run**, a move that runs and threatens back counts as an ordinary move, and a chase onto new points never repeats.',
+            '**If forbidding the chase would leave you with no legal move, you may play it.**',
           ],
         },
         {
           kind: 'paragraph',
-          text: 'A flip or a capture starts both counts again: the 40 plies and the chase repetitions.',
+          text: '**Every flip or capture resets both counts**, starting the 40-ply clock and the chase repetition history over from zero.',
+        },
+        {
+          kind: 'note',
+          label: 'Mistboard rules',
+          text: 'Gamesofa’s app does not publish full edge-case rules for Three Kingdoms mode. The perpetual-chase limit, the 40-ply reset on flips and captures, no face-down captures and loss on no legal move are Mistboard’s own rules.',
         },
       ],
     },
     {
       heading: 'Compared with banqi',
       blocks: [BANQI_FAMILY_COMPARISON],
+    },
+    {
+      heading: 'About the game',
+      blocks: [
+        {
+          kind: 'list',
+          items: [
+            '**Gamesofa’s banqi app introduced Three Kingdoms banqi in July 2026**, pairing hidden banqi tiles with full xiangqi movement and a 100-point race.',
+            '**Mistboard plays its own implementation** and is not affiliated with Gamesofa.',
+          ],
+        },
+      ],
     },
     {
       heading: 'An engine game',
@@ -193,12 +248,52 @@ export const threeKingdomsBanqiArticle: Article = {
         },
       ],
     },
+    {
+      heading: 'Common questions',
+      blocks: [
+        {
+          kind: 'faq',
+          items: [
+            {
+              question: 'Can a soldier capture a general or a chariot?',
+              answer:
+                'Yes. Three Kingdoms banqi has no rank order, so any piece can capture any face-up enemy piece it can reach.',
+            },
+            {
+              question: 'Can a horse or an elephant be blocked?',
+              answer:
+                'No. Adjacent pieces never block a horse’s leg or an elephant’s eye, even if the point beside them holds a face-down tile.',
+            },
+            {
+              question: 'Can a cannon capture a face-down piece?',
+              answer:
+                'No. A face-down tile can act as the cannon’s screen, but no piece can capture a face-down tile.',
+            },
+            {
+              question: 'Does the game end if the general is captured?',
+              answer:
+                'No. The general is not royal and there is no check. Capturing it scores 20 points and play continues until someone reaches 100.',
+            },
+            {
+              question: 'Is a threefold repetition a draw?',
+              answer:
+                'No. Repeating a chase for a third time is illegal, while ordinary repetitions keep going until the 40-ply no-progress count decides the game on points.',
+            },
+          ],
+        },
+      ],
+    },
     playClosing({
       heading: 'Play on Mistboard',
+      lead: 'Play Misty bots that never see hidden pieces, or challenge a friend with a link. No account needed.',
       playLabel: 'Play a friend',
       playHref: '/?play=friend&gameSpecId=three-kingdoms-banqi',
       secondary: [
-        { label: 'Play a bot', href: '/?play=computer&gameSpecId=three-kingdoms-banqi', emphasis: 'secondary' },
+        {
+          label: 'Play a bot',
+          href: '/?play=computer&gameSpecId=three-kingdoms-banqi',
+          emphasis: 'secondary',
+        },
       ],
     }),
   ],

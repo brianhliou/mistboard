@@ -301,6 +301,15 @@
   stroke: #2b6cb8;
 }
 
+/* The best action with no travel (a drop, the duck's point): a ring in the same
+   blue. The xiangqi board draws rings with no stroke of its own, so without this
+   rule the ring is in the DOM and invisible. */
+.xq-marker.engine-marker--best {
+  fill: none;
+  stroke: #2b6cb8;
+  stroke-opacity: 0.95;
+}
+
 .xq-arrow--alt {
   fill: #4a4a4a;
   stroke: #4a4a4a;

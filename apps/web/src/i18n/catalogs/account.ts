@@ -99,6 +99,9 @@ export const EN_ACCOUNT = {
   'account.confirmGameActions': 'Confirm game-ending actions',
   'account.confirmGameActionsHelp':
     'Ask before resigning, aborting, or playing a move that loses by repetition.',
+  'account.confirmPuzzleHelp': 'Confirm puzzle hints',
+  'account.confirmPuzzleHelpHelp':
+    'In rated puzzles, ask before a hint or the solution counts as a miss.',
   'account.forumAutoTranslate': 'Show forum posts translated',
   'account.forumAutoTranslateHelp':
     'Forum topics and posts written in another language open translated when a translation already exists. You can switch back to the original on any post.',

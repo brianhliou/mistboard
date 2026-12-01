@@ -25,6 +25,7 @@ import {
   resolveFsfVariantIniPath,
   splitFairyStockfishCommands,
   UciEnginePool,
+  UciEngineSession,
   type UciEval,
   UciWarmSessionCache,
 } from './uci-engine-harness.js';
@@ -205,6 +206,20 @@ const fsfPool = new UciEnginePool({
   queueTimeoutMessage: 'duck-xiangqi fsf concurrency queue timed out',
 });
 
+// Dedicated ANALYSIS pool (the xiangqi #168 pattern, as fortress has it): a
+// whole-game sweep holds one persistent engine process for its full duration,
+// which on the live pool would pin a bot-move slot for minutes. One slot by
+// default (analysis is a batch workload) and a generous queue timeout so queued
+// sweep jobs wait instead of shedding.
+const analysisPool = new UciEnginePool({
+  name: 'duck-xiangqi-fsf-analysis',
+  maxProcessesEnvVar: 'MISTBOARD_DUCK_XIANGQI_FSF_ANALYSIS_MAX_PROCESSES',
+  queueTimeoutEnvVar: 'MISTBOARD_DUCK_XIANGQI_FSF_ANALYSIS_QUEUE_TIMEOUT_MS',
+  defaultMaxProcesses: 1,
+  defaultQueueTimeoutMs: 30_000,
+  queueTimeoutMessage: 'duck-xiangqi analysis queue timed out',
+});
+
 // Parked engine processes between moves; the pool above still caps how many
 // searches run at once, so live sessions never exceed its slots.
 const warmSessions = new UciWarmSessionCache({ name: 'duck-xiangqi-fsf' });
@@ -326,6 +341,106 @@ export async function duckXiangqiLiveEngineMove(
           timeoutMessage: 'duck-xiangqi fsf move timed out',
         }),
     );
+  } finally {
+    release();
+  }
+}
+
+// ── Whole-game analysis (fixed-depth eval, NOT the playable tier) ─────────────
+
+/**
+ * Fixed-depth analysis eval. Lower than the other Fairy-Stockfish variants' 12
+ * on purpose: a duck turn is a piece move AND a duck placement, so the root has
+ * ~2,500 turns where xiangqi has ~44 and each ply of depth costs far more.
+ * Measured 2026-11-28 on a 70-turn engine-played line (Apple silicon, classical
+ * eval, one persistent process): depth 8 analyses the 71 positions in 35.8 s
+ * (median 437 ms, max 1.6 s), depth 10 in 133 s. Crazyhouse Xiangqi at its
+ * depth 12 takes 36.3 s on the same kind of line and Fortress 9.0 s, so depth 8
+ * keeps a duck game inside the range the site already serves.
+ */
+export const DUCK_XIANGQI_ANALYSIS_DEPTH = 8;
+
+// The cache engine_id for the analysis sweep. Deliberately NOT a playable tier id
+// (those key on strength, irrelevant to a fixed-depth eval); version-suffixed so
+// an engine/.ini change invalidates the cached evals.
+export const DUCK_XIANGQI_ANALYSIS_ENGINE_ID = `fairy-stockfish-duck-xiangqi-analysis@${DUCK_XIANGQI_FSF_ENGINE_VERSION}`;
+
+export type DuckXiangqiPositionEval = {
+  /** Centipawns from RED's POV (positive = Red better); null when mate is set. */
+  cp: number | null;
+  /** Signed moves-to-mate from RED's POV; null otherwise. */
+  mate: number | null;
+  /** Best turn in FSF's own token (`b3e3,e3h9`); the route converts it to a review key. */
+  best: string | null;
+  /** Principal variation in FSF tokens, converted by the route like `best`. */
+  pv?: string[];
+  depth: number;
+};
+
+// Normalize a side-to-move UCI eval to RED's POV. Red moves first, so Black is to
+// move after an odd number of plies; flip the sign then. `mate 0` (side to move
+// has lost: its general was captured, or it has no turn) can't carry a sign, so
+// encode it as a decisive cp for the other side.
+function redPovEval(evaluation: UciEval, plyCount: number): DuckXiangqiPositionEval {
+  const sign = plyCount % 2 === 0 ? 1 : -1;
+  const pv = evaluation.pv?.length ? { pv: evaluation.pv } : {};
+  if (evaluation.mate === 0) {
+    return { cp: sign * -30000, mate: null, best: evaluation.best, depth: evaluation.depth };
+  }
+  return {
+    cp: evaluation.cp == null ? null : evaluation.cp * sign,
+    mate: evaluation.mate == null ? null : evaluation.mate * sign,
+    best: evaluation.best,
+    ...pv,
+    depth: evaluation.depth,
+  };
+}
+
+/**
+ * Run `fn` with a position evaluator backed by ONE persistent Fairy-Stockfish
+ * process: the binary spawn and variant setup happen once for the whole sweep,
+ * then each position is a `position startpos moves …` + `go depth N` round-trip.
+ * `moves` are FSF tokens (duckXiangqiAnalysisFsfMoves, which spells a general
+ * capture the way FSF accepts it). Classical eval is forced for the same reason
+ * the live provider forces it: the image's only net is a standard-xiangqi one.
+ * Holds one DEDICATED analysis-pool slot, so a sweep never competes with live
+ * bot moves; the session is always killed on the way out.
+ */
+export async function withDuckXiangqiAnalysisSession<T>(
+  fn: (evaluate: (moves: string[]) => Promise<DuckXiangqiPositionEval>) => Promise<T>,
+  opts: { depth?: number } = {},
+): Promise<T> {
+  const depth = Math.max(1, Math.floor(opts.depth ?? DUCK_XIANGQI_ANALYSIS_DEPTH));
+  const release = await analysisPool.acquire();
+  try {
+    const { init } = splitFairyStockfishCommands({
+      moves: [],
+      variant: VARIANT,
+      iniPath: duckXiangqiVariantIniPath(),
+      eval: 'classical',
+      movetimeMs: 0,
+    });
+    const session = new UciEngineSession({
+      bin: duckXiangqiFsfPath(),
+      name: 'duck-xiangqi-fsf-analysis',
+      initCommands: init,
+    });
+    try {
+      await session.ready();
+      return await fn(async (moves) => {
+        const evaluation = await session.evalPosition({
+          positionCommand:
+            moves.length > 0 ? `position startpos moves ${moves.join(' ')}` : 'position startpos',
+          goCommand: `go depth ${depth}`,
+          // Depth 8 peaked at 1.6 s here; a slower vCPU gets ample headroom.
+          timeoutMs: 30_000,
+          timeoutMessage: 'duck-xiangqi analysis eval timed out',
+        });
+        return redPovEval(evaluation, moves.length);
+      });
+    } finally {
+      session.close();
+    }
   } finally {
     release();
   }

@@ -85,6 +85,7 @@ export const jieqiBotWinsArticle: Article = {
   slug: 'jieqi-bot-wins',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   title: 'Fourteen wins against our jieqi bot',
   cardTitle: '14 wins against our jieqi bot',
   seoTitle: 'Beating the Pikafish jieqi bot: 14 wins in 596 games',

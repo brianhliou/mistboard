@@ -7,11 +7,20 @@ import {
   type ForumTranslationDeps,
   forumContentHash,
   forumTranslationCacheHash,
+  legacyForumTranslationCacheHash,
+  PROMPT_KEY_VERSION,
+  PROMPT_VERSION,
   planForumTranslation,
+  storedPromptVersion,
   TranslationFailedError,
+  translationIsStale,
   translationNeeded,
   translationSystemPrompt,
 } from './forum-translation.js';
+import {
+  FORUM_TRANSLATION_GLOSSARY,
+  requiredGlossaryVersion,
+} from './forum-translation-glossary.js';
 
 // Post #6 of the live "weekly jieqi arena" topic (2026-10-27), verbatim: a
 // Quote of Brian's English post, then one Chinese line of the author's own.
@@ -115,6 +124,8 @@ function makeDeps(
   const calls: Call[] = [];
   const stored: Parameters<ForumTranslationDeps['store']>[0][] = [];
   const cache = new Map<string, string>();
+  // Prompt version per cache key; a key with none is a pre-189 NULL row.
+  const versions = new Map<string, string>();
   const deps: ForumTranslationDeps = {
     client: {
       model: 'test-model',
@@ -133,16 +144,25 @@ function makeDeps(
       return text === null ? null : { kind, id, text };
     },
     async getCached(key) {
-      const hit = cache.get(`${key.contentHash}:${key.targetLocale}`);
-      return hit ? { translatedText: hit, createdAt: new Date(0) } : null;
+      const cacheKey = `${key.contentHash}:${key.targetLocale}`;
+      const hit = cache.get(cacheKey);
+      return hit
+        ? {
+            translatedText: hit,
+            createdAt: new Date(0),
+            promptVersion: versions.get(cacheKey) ?? null,
+          }
+        : null;
     },
     async store(input) {
       stored.push(input);
-      cache.set(`${input.contentHash}:${input.targetLocale}`, input.translatedText);
+      const cacheKey = `${input.contentHash}:${input.targetLocale}`;
+      cache.set(cacheKey, input.translatedText);
+      versions.set(cacheKey, input.promptVersion);
     },
     ...overrides,
   };
-  return { deps, calls, stored, cache };
+  return { deps, calls, stored, cache, versions };
 }
 
 test('service: miss translates, stores, and the next call is a cache hit that is not metered', async () => {
@@ -630,5 +650,128 @@ test('translationSystemPrompt fixes each game name and never calls a xiangqi pie
     }
     assert.ok(!prompt.includes('king or general'), target);
     assert.match(prompt, /never a king, rook, knight or pawn/);
+  }
+});
+
+// ── Glossary versions (v3) ──────────────────────────────────────────────────
+
+// 2026-11-29, live: this zh-Hant post came out in English as "Round 7,
+// i10-i9@h9 — this move was a mistake". 第七回合 is move 7.
+const MOVE_NUMBER_POST = '第七回合 i10-i9@h9 這步錯了';
+// A Chinese post that names a piece (a v2 rule) and nothing a v3 rule covers.
+const PIECE_ONLY_POST = '炮二平五是最常见的开局';
+const V2 = 'forum-translation-prompt-v2';
+
+test('translationSystemPrompt carries every glossary rule for every target locale', () => {
+  for (const target of ['en', 'zh-Hans', 'zh-Hant'] as const) {
+    const prompt = translationSystemPrompt(target);
+    for (const entry of FORUM_TRANSLATION_GLOSSARY) {
+      assert.ok(prompt.includes(entry.rule), `${target}: ${entry.id}`);
+    }
+  }
+  assert.match(translationSystemPrompt('en'), /第N回合 is "move N"/);
+  // English output gets the no-em-dash line; a Chinese target does not need it.
+  assert.match(translationSystemPrompt('en'), /Never use an em dash/);
+  assert.doesNotMatch(translationSystemPrompt('zh-Hant'), /em dash/);
+});
+
+test('glossary: every since is a released prompt version and the 回合 rule matches only 回合', () => {
+  assert.equal(PROMPT_KEY_VERSION, `forum-translation-prompt-v${PROMPT_VERSION}`);
+  const ids = new Set<string>();
+  for (const entry of FORUM_TRANSLATION_GLOSSARY) {
+    assert.ok(entry.since >= 2 && entry.since <= PROMPT_VERSION, entry.id);
+    assert.ok(entry.match.length > 0, entry.id);
+    assert.ok(!ids.has(entry.id), `duplicate ${entry.id}`);
+    ids.add(entry.id);
+    // A global or sticky pattern keeps lastIndex between posts and misses.
+    for (const pattern of entry.match) assert.doesNotMatch(pattern.flags, /[gy]/, entry.id);
+  }
+  assert.equal(requiredGlossaryVersion(MOVE_NUMBER_POST), 3);
+  assert.equal(requiredGlossaryVersion('下一回合再说'), 3);
+  assert.equal(requiredGlossaryVersion(PIECE_ONLY_POST), 2);
+  assert.equal(requiredGlossaryVersion('Move 7 was a mistake, the next move was fine'), 0);
+});
+
+test('storedPromptVersion: NULL is v2 under the legacy v2 recipe, older than v2 anywhere else', () => {
+  assert.equal(storedPromptVersion(V2), 2);
+  assert.equal(storedPromptVersion('forum-translation-prompt-v13'), 13);
+  assert.equal(storedPromptVersion(null, { legacyRecipe: true }), 2);
+  assert.equal(storedPromptVersion(null), 1);
+  assert.equal(storedPromptVersion('older-prompt', { legacyRecipe: true }), 1);
+  assert.equal(translationIsStale(MOVE_NUMBER_POST, { promptVersion: V2 }), true);
+  assert.equal(translationIsStale(MOVE_NUMBER_POST, { promptVersion: PROMPT_KEY_VERSION }), false);
+  assert.equal(translationIsStale(PIECE_ONLY_POST, { promptVersion: V2 }), false);
+  assert.equal(translationIsStale(PIECE_ONLY_POST, { promptVersion: null }), true);
+  assert.equal(
+    translationIsStale(PIECE_ONLY_POST, { promptVersion: null }, { legacyRecipe: true }),
+    false,
+  );
+});
+
+test('service: a cached v2 translation of a 回合 post is not served; the model is asked once', async () => {
+  const { deps, cache, versions, calls, stored } = makeDeps({ sourceText: MOVE_NUMBER_POST });
+  const key = `${forumTranslationCacheHash(MOVE_NUMBER_POST, 'en')}:en`;
+  cache.set(key, 'Round 7, i10-i9@h9 — this move was a mistake');
+  versions.set(key, V2);
+  const service = createForumTranslationService(deps);
+  let metered = 0;
+  const result = await service.translate({
+    kind: 'post',
+    id: 'p7',
+    target: 'en',
+    meter: () => {
+      metered += 1;
+      return true;
+    },
+  });
+  assert.deepEqual(result, { status: 'ok', text: `[en] ${MOVE_NUMBER_POST}`, cached: false });
+  assert.equal(calls.length, 1);
+  assert.equal(metered, 1);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0]?.promptVersion, PROMPT_KEY_VERSION);
+  assert.equal(stored[0]?.contentHash, forumTranslationCacheHash(MOVE_NUMBER_POST, 'en'));
+
+  // The fresh row is served from then on, with no second model call.
+  const again = await service.translate({
+    kind: 'post',
+    id: 'p7',
+    target: 'en',
+    meter: () => assert.fail('cache hit metered'),
+  });
+  assert.deepEqual(again, { status: 'ok', text: `[en] ${MOVE_NUMBER_POST}`, cached: true });
+  assert.equal(calls.length, 1);
+});
+
+test('service: a legacy v2 (NULL) row of a 回合 post is not served either', async () => {
+  const { deps, cache, calls } = makeDeps({ sourceText: MOVE_NUMBER_POST });
+  cache.set(`${legacyForumTranslationCacheHash(MOVE_NUMBER_POST, 'en')}:en`, 'Round 7');
+  const result = await createForumTranslationService(deps).translate({
+    kind: 'post',
+    id: 'p7',
+    target: 'en',
+    meter: () => true,
+  });
+  assert.equal(result.status === 'ok' && result.cached, false);
+  assert.equal(calls.length, 1);
+});
+
+test('service: a cached v2 translation with no v3 term is still served without a model call', async () => {
+  for (const legacy of [false, true]) {
+    const { deps, cache, versions, calls } = makeDeps({ sourceText: PIECE_ONLY_POST });
+    const key = `${(legacy ? legacyForumTranslationCacheHash : forumTranslationCacheHash)(PIECE_ONLY_POST, 'en')}:en`;
+    cache.set(key, 'Cannon to the centre is the most common opening');
+    if (!legacy) versions.set(key, V2);
+    const result = await createForumTranslationService(deps).translate({
+      kind: 'post',
+      id: 'p1',
+      target: 'en',
+      meter: () => assert.fail('cache hit metered'),
+    });
+    assert.deepEqual(result, {
+      status: 'ok',
+      text: 'Cannon to the centre is the most common opening',
+      cached: true,
+    });
+    assert.equal(calls.length, 0);
   }
 });

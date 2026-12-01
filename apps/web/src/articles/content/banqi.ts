@@ -3,6 +3,7 @@ import {
   BANQI_CANNON_FRIENDLY_SCREEN,
   BANQI_CANNON_NO_SCREEN,
   BANQI_CANNON_SCREEN,
+  BANQI_CANNON_SCREEN_AFTER,
   BANQI_FIRST_FLIP,
   BANQI_GENERAL_CANNOT_TAKE_SOLDIER,
   BANQI_RANK_CAPTURE,
@@ -25,21 +26,22 @@ import type { Article, ArticleBlock } from '../types.js';
 //
 // Question-led pass, 2026-10-29: the zh-Hant page takes ~30% of the site's
 // Google impressions (Taiwan searches: 暗棋規則, 暗棋怎麼玩, 暗棋規則吃法,
-// 暗棋規則連吃, 暗棋大小, 象棋規則半盤, 暗棋馬可以斜吃嗎), so each section is
-// headed by the question a player types and opens with a sentence that answers
-// it. When the English is signed off, the zh-Hant headings should read as those
-// searches do: 暗棋怎麼玩？, 半盤象棋怎麼擺？, 輪到你可以做什麼？,
-// 暗棋大小順序：誰吃誰？, 暗棋的炮可以吃什麼？, 暗棋可以連吃嗎？,
-// 暗棋怎樣算贏？什麼時候和棋？. The zh-Hant body uses the generic piece names
-// Taiwan players search with (將 士 象 車 馬 炮 兵), not one colour's set.
+// 暗棋規則連吃, 暗棋大小, 象棋規則半盤, 暗棋馬可以斜吃嗎), so each section was
+// headed by the question a player types. When the zh-Hant page is redone from
+// this English, its headings should still read as those searches do:
+// 暗棋怎麼玩？, 半盤象棋怎麼擺？, 輪到你可以做什麼？, 暗棋大小順序：誰吃誰？,
+// 暗棋的炮可以吃什麼？, 暗棋可以連吃嗎？, 暗棋怎樣算贏？什麼時候和棋？. The
+// zh-Hant body uses the generic piece names Taiwan players search with
+// (將 士 象 車 馬 炮 兵), not one colour's set.
 //
-// Organizational pass, 2026-10-30 (Brian: "reads a bit more scattered"): each
-// fact stated once, in the section whose question it answers. The how-to-play
-// section is the short answer with setup and the turn as its parts, the capture
-// order is one rule plus two exceptions, the regional rules are a table,
-// diagram pairs sit side by side, and the two notes hold the chain-capture house
-// rule and the 40-to-60-ply history. The chase rule moved from a note into the
-// body, since it is a rule of play.
+// Organizational pass, 2026-10-30: each fact stated once, in the section whose
+// question it answers.
+//
+// Reference pass, 2026-11-28 (the xiangqi and jieqi pages' shape): each section
+// is its diagrams first, then the rules as bold-led full sentences, a list only
+// for three or more parallel rules. English headings are short labels; captions
+// only name the position or say what a mark means. The cannon capture is a
+// before-and-after pair played by the kernel (banqiAfterMoveDiagram).
 export const banqiArticle: Article = {
   slug: 'banqi',
   gameSpecId: 'banqi',
@@ -53,9 +55,9 @@ export const banqiArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-06-15',
-  updatedAt: '2026-11-15',
+  updatedAt: '2026-11-28',
   updateNote:
-    'The engine game is now Level 7 against Level 8 at the settings the site’s bots play, with a graph, move grades and the luck of each flip. The house rules section now links to Fanfanqi, the variant whose cannon shoots face-down pieces.',
+    'The rules are shorter, set out as lists beside the diagrams, with a new pair of boards showing a cannon capture before and after.',
   audience:
     'Experienced banqi players and newcomers who want the rank ladder, screen-jumping cannon, and Mistboard rules explained on one page.',
   thumbnail: { kind: 'svg', svg: BANQI_RULES_THUMBNAIL },
@@ -68,140 +70,138 @@ export const banqiArticle: Article = {
   intro: [
     {
       kind: 'paragraph',
-      text: 'Banqi, also called Chinese dark chess or blind chess, is a fast hidden-piece game played with [xiangqi](/rules/xiangqi) pieces on half a xiangqi board, and a separate game from xiangqi with its own rules, given here exactly as Mistboard plays them.',
+      text: 'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.',
     },
   ],
   sections: [
     {
-      heading: 'How do you play banqi?',
+      heading: 'The board and setup',
       blocks: [
-        {
-          kind: 'paragraph',
-          text: 'Shuffle the thirty-two xiangqi pieces face-down onto half a xiangqi board. The first tile flipped decides the colors. On each turn you either flip one tile or move one of your revealed pieces one square, and you capture by moving onto an enemy piece of equal or lower rank. You win when your opponent has no legal move left.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'You can [play a game against the computer](/?play=computer&gameSpecId=banqi) right now, no account needed.',
-        },
-        { kind: 'sub-heading', text: 'How is banqi set up on half a xiangqi board?' },
-        {
-          kind: 'paragraph',
-          text: 'The board is a **4 by 8 grid**, half a xiangqi board, and the thirty-two shuffled pieces fill its squares exactly, every one face-down. Colors are not assigned in advance: whatever color the first flip turns up belongs to the player who flipped it, and the opponent plays the other.',
-        },
         {
           kind: 'svg-row',
           items: [
-            { svg: BANQI_SETUP, caption: 'Before the first flip. Nobody has a color yet.' },
+            { svg: BANQI_SETUP, caption: 'Before the first flip.' },
             {
               svg: BANQI_FIRST_FLIP,
-              caption: 'The first flip turned up red, so the player who flipped it is red.',
+              caption: 'After the first flip. The tint marks the tile just turned over.',
             },
           ],
         },
-        { kind: 'sub-heading', text: 'What can you do on your turn?' },
         {
-          kind: 'paragraph',
-          text: '**Flip** any face-down tile. It turns over for both players to see, whichever color it turns out to be, and your turn is over.',
-        },
-        {
-          kind: 'paragraph',
-          text: '**Move** one of your revealed pieces one square up, down, left or right, onto an empty square or onto an enemy piece of equal or lower rank, which captures it. Every piece moves this way, the horse and the chariot included, and none moves diagonally; only the cannon captures differently, by jumping. Face-down tiles block the way and cannot be captured.',
-        },
-        {
-          kind: 'raw-svg',
-          svg: BANQI_STEP,
-          caption: 'The selected horse can move to the three marked squares. The face-down tile above it is not a destination.',
+          kind: 'list',
+          items: [
+            '**The board is half a xiangqi board**, 4 squares by 8, and the thirty-two pieces fill every square.',
+            '**Every piece starts face-down and shuffled**, so neither player knows which piece is where.',
+            '**The first flip decides the colors.** The player who makes it plays the color it turns up, and the opponent plays the other.',
+          ],
         },
       ],
     },
     {
-      heading: 'What is the piece order, and who captures whom?',
+      heading: 'Your turn',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'Strongest to weakest: general, advisor, elephant, chariot, horse, cannon, soldier. A piece captures an adjacent revealed enemy of **equal or lower rank**.',
+          kind: 'raw-svg',
+          svg: BANQI_STEP,
+          caption: 'Dots mark the squares the selected horse can move to.',
         },
+        {
+          kind: 'list',
+          items: [
+            '**You flip one face-down tile, or move one of your face-up pieces.** A flip shows the piece to both players, whatever its color, and ends your turn.',
+            '**Every piece moves one square up, down, left or right.** The horse and the chariot move this way too, and no piece moves diagonally.',
+            '**A piece captures by moving onto an enemy piece** of equal or lower rank. The cannon is the one piece that captures differently, by jumping.',
+            '**A face-down tile blocks the way.** No piece can move onto it or capture it, so this horse cannot step up.',
+          ],
+        },
+      ],
+    },
+    {
+      heading: 'Who captures whom',
+      blocks: [
         {
           kind: 'raw-svg',
           svg: BANQI_RANK_LADDER,
-          caption: 'Strongest at the left. Each piece takes its own rank and everything to its right, with two exceptions.',
+          caption: 'Strongest on the left.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**A piece captures an enemy of equal or lower rank.** From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier.',
         },
         {
           kind: 'raw-svg',
           svg: BANQI_RANK_CAPTURE,
-          caption: 'The horse may take the soldier or the other horse, not the chariot above it.',
+          caption: 'Rings mark the pieces the selected horse can capture.',
         },
-        { kind: 'sub-heading', text: 'Two exceptions: the soldier and the cannon' },
         {
           kind: 'paragraph',
-          text: '**The soldier captures the general**, and the general cannot capture a soldier.',
+          text: '**Equal ranks capture each other.** This horse can take the black horse or the soldier, but not the chariot above it.',
         },
+        { kind: 'sub-heading', text: 'The soldier and the general' },
         {
           kind: 'svg-row',
           items: [
-            { svg: BANQI_SOLDIER_TAKES_GENERAL, caption: 'The lowest piece can take the highest.' },
-            {
-              svg: BANQI_GENERAL_CANNOT_TAKE_SOLDIER,
-              caption: 'The general cannot take the soldier back; the advisor beside it, it can.',
-            },
+            { svg: BANQI_SOLDIER_TAKES_GENERAL, caption: 'The red soldier is selected.' },
+            { svg: BANQI_GENERAL_CANNOT_TAKE_SOLDIER, caption: 'The black general is selected.' },
           ],
         },
         {
           kind: 'paragraph',
-          text: '**The cannon captures by jumping** and ignores rank, as the next section shows. As a target it keeps its place in the order: the horse and every piece above it can take a cannon, and a soldier cannot.',
+          text: '**The soldier, the weakest piece, captures the general**, and the general cannot capture a soldier. The general can still take the advisor on its other side.',
         },
+        { kind: 'sub-heading', text: 'The cannon as a target' },
         {
           kind: 'svg-row',
           items: [
-            {
-              svg: BANQI_CANNON_AS_TARGET,
-              caption: 'As a target, the cannon is below the horse: the horse may take it.',
-            },
-            {
-              svg: BANQI_SOLDIER_CANNOT_TAKE_CANNON,
-              caption: 'A soldier cannot take a cannon. It can take the other soldier, or the general.',
-            },
+            { svg: BANQI_CANNON_AS_TARGET, caption: 'The black horse is selected.' },
+            { svg: BANQI_SOLDIER_CANNOT_TAKE_CANNON, caption: 'The black soldier is selected.' },
           ],
+        },
+        {
+          kind: 'paragraph',
+          text: '**A cannon is captured by rank like any other piece.** The horse and every piece above it can take a cannon, and a soldier cannot.',
         },
       ],
     },
     {
-      heading: 'What can the cannon capture in banqi?',
+      heading: 'The cannon',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'The cannon captures along a row or column by jumping exactly one piece, the screen, and taking the first piece beyond it if that piece is a revealed enemy, **whatever its rank**. Without a capture it moves one square like everything else.',
+          kind: 'svg-row',
+          items: [
+            { svg: BANQI_CANNON_SCREEN, caption: 'Before. The arrow is the capture.' },
+            { svg: BANQI_CANNON_SCREEN_AFTER, caption: 'After.' },
+          ],
         },
         {
-          kind: 'paragraph',
-          text: 'Any piece can be the screen: friendly, enemy, or face-down. With nothing to jump, the cannon cannot capture at all, so a piece right beside it is safe from it.',
+          kind: 'list',
+          items: [
+            '**The cannon captures by jumping exactly one piece** along a row or column and taking the first piece beyond it. The piece it jumps is called the screen.',
+            '**Rank does not matter to the cannon.** It can capture any face-up enemy piece, the general included.',
+            '**Any piece can be the screen:** your own, your opponent’s, or a face-down tile.',
+            '**The cannon cannot capture a face-down tile.** A tile or your own piece beyond the screen blocks the shot.',
+            '**When it does not capture, the cannon moves one square** like every other piece.',
+          ],
         },
         {
           kind: 'svg-row',
           items: [
-            {
-              svg: BANQI_CANNON_SCREEN,
-              caption: 'One screen, then the target. Rank does not matter: the cannon takes the general.',
-            },
-            {
-              svg: BANQI_CANNON_FRIENDLY_SCREEN,
-              caption: 'A friendly piece is a screen too. The face-down tile beyond the elephant is not a target.',
-            },
+            { svg: BANQI_CANNON_FRIENDLY_SCREEN, caption: 'A red soldier is the screen.' },
+            { svg: BANQI_CANNON_NO_SCREEN, caption: 'Nothing to jump.' },
           ],
         },
         {
-          kind: 'raw-svg',
-          svg: BANQI_CANNON_NO_SCREEN,
-          caption: 'No screen, no capture: the chariot beside it is safe, and so is the horse two squares up with nothing between.',
+          kind: 'paragraph',
+          text: '**With nothing to jump, the cannon cannot capture.** The chariot beside this cannon is safe from it, and so is the horse two squares up with nothing between them.',
         },
       ],
     },
     {
-      heading: 'Can you chain captures in banqi?',
+      heading: 'One capture per turn',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'No. In standard banqi, the game played on Mistboard and in computer competition, a turn is one flip or one move, so a piece captures at most once per turn.',
+          text: '**A turn is one flip or one move, so a piece captures at most once per turn.** Mistboard plays standard banqi, the game used in computer competition, which has no chain captures.',
         },
         {
           kind: 'note',
@@ -211,30 +211,49 @@ export const banqiArticle: Article = {
       ],
     },
     {
-      heading: 'How do you win at banqi, and when is it a draw?',
+      heading: 'Winning and draws',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'You win when your opponent has **no legal move**, usually because every enemy piece is captured, sometimes because they are boxed in. The general is not royal. Capturing it is progress, and play continues until one side is wiped out or stuck.',
+          kind: 'table',
+          wrap: true,
+          headers: ['When', 'Result'],
+          rows: [
+            [
+              'Your opponent has no legal move on their turn',
+              'You win. Usually every enemy piece has been captured; sometimes the last ones are boxed in.',
+            ],
+            ['60 plies (30 moves each) pass with no flip and no capture', 'Draw.'],
+            [
+              'The same position comes a third time, with the same player to move',
+              'Draw, unless a chase made the repetition (see below).',
+            ],
+          ],
         },
         {
-          kind: 'paragraph',
-          text: 'Mistboard draws a game two ways: 60 plies (single moves) with no flip or capture, or threefold repetition, the same position three times. A flip or capture resets both counters because it changes the position irreversibly.',
+          kind: 'list',
+          items: [
+            '**The general is not royal.** Capturing it is a gain like any other, and play goes on until one side is wiped out or cannot move.',
+            '**A flip or a capture starts both counts again**, because neither can be undone.',
+          ],
         },
         { kind: 'sub-heading', text: 'Repetition and chases' },
-        {
-          kind: 'paragraph',
-          text: 'A **chase** is a quiet move, with no flip and no capture, that threatens to capture the enemy piece that just moved, protected or not. The chasing side may not repeat a position for the third time with a chase unless it has no other legal move, so a chase never ends in a repetition draw; a chase that drives the piece onto new squares is not limited. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'Below, from a game on Mistboard, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth.',
-        },
         {
           kind: 'raw-svg-stepper',
           gameSpecId: 'banqi',
           steps: BANQI_CHASE_RULE_STEPS,
-          caption: 'Back and forth on two squares, from a game on Mistboard, 16 September 2026.',
+          caption: 'From a game on Mistboard, 16 September 2026.',
+        },
+        {
+          kind: 'list',
+          items: [
+            '**A chase is a quiet move that threatens to capture the enemy piece that just moved.** A quiet move has no flip and no capture, and it counts whether the target is protected or not.',
+            '**A chase may not repeat a position for the third time**, unless the chasing player has no other legal move. So a chase never ends in a draw by repetition.',
+            '**A chase that drives the piece onto new squares is not limited.**',
+          ],
+        },
+        {
+          kind: 'paragraph',
+          text: 'In the game above, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.',
         },
         {
           kind: 'note',
@@ -244,12 +263,8 @@ export const banqiArticle: Article = {
       ],
     },
     {
-      heading: 'Rule variants',
+      heading: 'Regional rules',
       blocks: [
-        {
-          kind: 'paragraph',
-          text: 'Banqi is a folk game and the rules differ by region. Mistboard plays the **standard Taiwanese game**, the one used in computer competition and on the main banqi sites in Taiwan. If you learned a different ladder, the one on this page is the one the engine and every game on the site follow.',
-        },
         {
           kind: 'table',
           keyColumn: true,
@@ -267,11 +282,15 @@ export const banqiArticle: Article = {
             ],
           ],
           highlightRows: [0],
-          caption: 'Taiwan’s rules are the ones played on Mistboard.',
+          caption: 'The highlighted row is the game played on Mistboard.',
         },
         {
           kind: 'paragraph',
-          text: 'Mistboard plays none of the common house rules: no chain captures, no cannon firing at a face-down tile (a cannon only captures revealed enemy pieces), and no diagonal horse (every piece moves one square up, down, left or right). [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.',
+          text: '**Banqi is a folk game, and the rules differ by region.** Mistboard plays the standard Taiwanese game, the one used in computer competition and on the main banqi sites in Taiwan, and every game on the site follows the order on this page.',
+        },
+        {
+          kind: 'paragraph',
+          text: '**Mistboard plays none of the common house rules.** It has no chain captures, no cannon shot at a face-down tile, and no diagonal horse. [Fanfanqi](/rules/fanfanqi) is the variant whose cannon shoots face-down pieces.',
         },
       ],
     },

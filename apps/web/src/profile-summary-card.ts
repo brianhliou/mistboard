@@ -8,7 +8,7 @@ import { type BotPlayTarget, bindBotPlayControl } from './bot-play.js';
 import { openChallengeDialog } from './challenge-dialog.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { buildFlairIconIfSet } from './flair.js';
-import { variantDisplayLabel } from './game-display.js';
+import { localizedBotName, variantDisplayLabel } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
 import { buildTitleBadge } from './player-titles.js';
@@ -361,7 +361,7 @@ function buildBotHeader(
   const name = document.createElement('a');
   name.className = 'profile-summary-card-name';
   name.href = options.profileHref ?? `/bot/${encodeURIComponent(profile.id)}`;
-  name.textContent = options.name ?? profile.displayName;
+  name.textContent = localizedBotName(options.name ?? profile.displayName);
   const owner = document.createElement('span');
   owner.className = 'profile-summary-card-subtitle';
   owner.textContent =

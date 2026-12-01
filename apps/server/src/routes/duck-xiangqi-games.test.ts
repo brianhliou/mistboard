@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import {
   applyDuckXiangqiTurn,
@@ -8,12 +9,19 @@ import {
   type DuckXiangqiTurn,
   getDuckXiangqiLegalTurns,
 } from '@mistboard/game';
+import { DUCK_XIANGQI_ANALYSIS_DEPTH } from '../duck-xiangqi-fsf-engine.js';
 import type { DuckXiangqiEvent } from '../duck-xiangqi-tenant.js';
+import { type SweepPlyEval, VacuousAnalysisError } from '../game-analysis-sweep.js';
 import type { RecentEveGameRecord } from '../persistence.js';
 import {
+  analyzeDuckXiangqiPostgame,
+  type DuckXiangqiAnalysisCache,
   type DuckXiangqiPostgamePersistence,
   duckXiangqiPostgameForApi,
+  resolveDuckXiangqiAnalysis,
+  tryHandle,
 } from './duck-xiangqi-games.js';
+import type { HttpApiContext } from './lib.js';
 
 const ROOM_ID = 'dkx_postgame';
 const MOVE_COUNT = 4;
@@ -183,6 +191,150 @@ test('Duck Xiangqi postgame does not require the launch env flag', async () => {
     );
     assert.ok(payload);
     assert.equal(payload.game.variant, DUCK_XIANGQI_SPEC_ID);
+  } finally {
+    if (previous === undefined) delete process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
+    else process.env.MISTBOARD_DUCK_XIANGQI_ENABLED = previous;
+  }
+});
+
+// ── Computer analysis ───────────────────────────────────────────────────────
+// The engine is injected, so these run without a Fairy-Stockfish process. The
+// FSF tokens the fake engine answers with are the ones FSF itself writes.
+
+function memoryCache(): DuckXiangqiAnalysisCache & { saved: number } {
+  const store = new Map<string, SweepPlyEval[]>();
+  const cache = {
+    saved: 0,
+    get: async (roomId: string, engineId: string, depth: number) =>
+      store.get(`${roomId}:${engineId}:${depth}`) ?? null,
+    save: async (roomId: string, engineId: string, depth: number, plies: SweepPlyEval[]) => {
+      cache.saved += 1;
+      store.set(`${roomId}:${engineId}:${depth}`, plies);
+    },
+  };
+  return cache;
+}
+
+const scoredPlies = async (moves: string[]): Promise<SweepPlyEval[]> =>
+  Array.from({ length: moves.length + 1 }, (_, ply) => ({ ply, cp: 10, mate: null, best: null }));
+
+const oneTurnPayload = {
+  timeline: [
+    { type: 'move-played', move: { from: 'b3', to: 'e3', duckTo: 'h9' } as DuckXiangqiTurn },
+  ],
+};
+
+test('analyzeDuckXiangqiPostgame sends FSF duck tokens and stores review keys', async () => {
+  const payload = await duckXiangqiPostgameForApi(
+    ROOM_ID,
+    deps(gameRecord(), finishedGameEvents()),
+  );
+  assert.ok(payload);
+  const turns = payload.timeline.flatMap((entry) =>
+    entry.type === 'move-played' && entry.move ? [entry.move] : [],
+  );
+  let seen: string[] = [];
+  const result = await analyzeDuckXiangqiPostgame(payload, async (moves) => {
+    seen = moves;
+    return moves.map((_, ply) => ({
+      ply,
+      cp: 0,
+      mate: null,
+      // Answer with the move actually played, in FSF's own spelling.
+      best: moves[ply] ?? null,
+      pv: moves.slice(ply, ply + 2),
+    }));
+  });
+  // The engine is handed `from to , to duck`; the resign event is not a move.
+  assert.deepEqual(
+    seen,
+    turns.map((turn) => `${turn.from}${turn.to},${turn.to}${turn.duckTo}`),
+  );
+  assert.equal(result.depth, DUCK_XIANGQI_ANALYSIS_DEPTH);
+  assert.match(result.engineId, /^fairy-stockfish-duck-xiangqi-analysis@/);
+  // And what comes back is keyed as the review tree keys a turn.
+  assert.deepEqual(
+    result.plies.map((entry) => entry.best),
+    turns.map((turn) => `${turn.from}${turn.to}@${turn.duckTo}`),
+  );
+  assert.deepEqual(result.plies[0]?.pv, [
+    `${turns[0]!.from}${turns[0]!.to}@${turns[0]!.duckTo}`,
+    `${turns[1]!.from}${turns[1]!.to}@${turns[1]!.duckTo}`,
+  ]);
+});
+
+test('resolveDuckXiangqiAnalysis computes once, then serves the cache', async () => {
+  const cache = memoryCache();
+  let calls = 0;
+  const counted = async (moves: string[]) => {
+    calls += 1;
+    return scoredPlies(moves);
+  };
+  const first = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, cache, counted);
+  assert.equal(first?.plies.length, 2);
+  assert.equal(cache.saved, 1);
+  const again = await resolveDuckXiangqiAnalysis('dkx-miss', oneTurnPayload, cache, counted);
+  assert.deepEqual(again?.plies, first?.plies);
+  assert.equal(calls, 1);
+});
+
+test('resolveDuckXiangqiAnalysis with computeIfMissing=false never starts the engine', async () => {
+  const cache = memoryCache();
+  const miss = await resolveDuckXiangqiAnalysis(
+    'dkx-ro',
+    oneTurnPayload,
+    cache,
+    async () => assert.fail('a cache read must not search'),
+    false,
+  );
+  assert.equal(miss, null);
+});
+
+test('resolveDuckXiangqiAnalysis never caches a scoreless sweep', async () => {
+  const cache = memoryCache();
+  const vacuous = async (moves: string[]): Promise<SweepPlyEval[]> =>
+    Array.from({ length: moves.length + 1 }, (_, ply) => ({
+      ply,
+      cp: null,
+      mate: null,
+      best: null,
+    }));
+  await assert.rejects(
+    resolveDuckXiangqiAnalysis('dkx-vacuous', oneTurnPayload, cache, vacuous),
+    VacuousAnalysisError,
+  );
+  assert.equal(cache.saved, 0);
+});
+
+test('Duck Xiangqi analysis endpoints are routed and gated like the other variants', async () => {
+  const previous = process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
+  const path = '/api/duck-xiangqi/games/dkx_missing/analysis';
+  async function call(method: string): Promise<number> {
+    let status = 0;
+    const response = {
+      writeHead(code: number) {
+        status = code;
+        return this;
+      },
+      end() {},
+      setHeader() {},
+    } as unknown as ServerResponse;
+    const handled = await tryHandle(
+      {} as HttpApiContext,
+      { method, headers: {}, socket: { remoteAddress: '127.0.0.1' } } as unknown as IncomingMessage,
+      response,
+      path,
+      new URL(path, 'http://localhost'),
+    );
+    assert.equal(handled, true, `${method} ${path} is handled`);
+    return status;
+  }
+  try {
+    process.env.MISTBOARD_DUCK_XIANGQI_ENABLED = 'true';
+    assert.equal(await call('GET'), 404, 'an unknown game has no analysis');
+    assert.equal(await call('DELETE'), 405);
+    delete process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
+    assert.equal(await call('GET'), 404, 'off with the launch flag');
   } finally {
     if (previous === undefined) delete process.env.MISTBOARD_DUCK_XIANGQI_ENABLED;
     else process.env.MISTBOARD_DUCK_XIANGQI_ENABLED = previous;

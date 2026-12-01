@@ -40,6 +40,7 @@ export const titledPlayersArticle: Article = {
   kind: 'article',
   publisher: 'mistboard',
   game: 'xiangqi',
+  readNext: ['xiangqi-champions', 'xiangqi-world-championship', 'xiangqi-match-fixing'],
   boardFamily: 'xiangqi',
   title: 'Bring your title to Mistboard',
   seoTitle: 'For titled xiangqi and chess players',

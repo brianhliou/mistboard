@@ -5,6 +5,7 @@ export const fogFutureArticle: Article = {
   slug: 'fog-future',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'fog',
   boardFamily: 'chess',
   title: 'The Future of Fog Variants on Mistboard',
   cardTitle: 'The Future of Fog',

@@ -359,7 +359,10 @@ function buildGameDetail(label: string, extraClass?: string): HTMLElement {
 
 function profileOpponentName(game: FeaturedGame, locale: Locale): string {
   const color = game.playerColor ?? 'white';
-  return localizedSeatName(displayParticipantName(game, opponentColor(game, color)), locale);
+  return localizedSeatName(
+    displayParticipantName(game, opponentColor(game, color), locale),
+    locale,
+  );
 }
 
 function profileOpponentParticipant(game: FeaturedGame): GameParticipant | null {

@@ -12,11 +12,16 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { clockPolicyKindFor } from '@mistboard/game';
 import {
   isPlayDisabled,
-  isStatsExcluded,
   type RoomSeatTokenRecord,
   type RoomSeatTokenSeat,
   type UserAccount,
 } from '../persistence.js';
+import {
+  type SeatIdentity,
+  seatDecorationsForAccount,
+  seatDecorationsOf,
+  withSeatDecorations,
+} from '../seat-decorations.js';
 import { hashSeatToken } from '../server-seat-session.js';
 import type { TenantSeat, TenantSeatTokenState } from './tenant.js';
 
@@ -83,6 +88,10 @@ export function assignTenantSeat<
   // synchronous. Defaults to allowed: every non-gated variant, and every test
   // that predates the gate, behaves exactly as before.
   variantAccessGranted = true,
+  // Whether this account and another live seat of the room are both
+  // stats-excluded (rated-stats-excluded.ts), resolved by the caller for the
+  // same reason. Matters only in a rated room; defaults to no.
+  ratedPairsTwoExcluded = false,
 ): TenantSeatAssignment<C> {
   const tokenHash = rawToken ? hashSeatToken(rawToken) : undefined;
   if (tokenHash) {
@@ -104,6 +113,7 @@ export function assignTenantSeat<
                 userId: accountUser.id,
                 userHandle: accountUser.handle ?? null,
                 userDisplayName: accountUser.displayName ?? null,
+                ...seatDecorationsForAccount(accountUser),
               }
             : {}),
         };
@@ -123,7 +133,7 @@ export function assignTenantSeat<
     for (const color of tenant.colors) {
       const state = room.seatTokens[color];
       if (state && state.revokedAt === null && state.userId === accountUser.id) {
-        const tokenState = {
+        const named = {
           ...state,
           clientId,
           deviceId: state.deviceId ?? deviceId,
@@ -134,6 +144,10 @@ export function assignTenantSeat<
           userDisplayName: state.userDisplayName ?? accountUser.displayName ?? null,
           lastSeenAt: new Date(),
         };
+        // The account reclaiming its own seat is the current source for its
+        // title and flair, gated like the handle: a seat minted by user id
+        // alone learns them here, and an account gone private loses them.
+        const tokenState = withSeatDecorations(named, seatDecorationsForAccount(accountUser));
         room.seatTokens[color] = tokenState;
         return {
           ok: true,
@@ -163,9 +177,10 @@ export function assignTenantSeat<
   // throws somebody out of a hand they are in the middle of playing.
   if (!variantAccessGranted) return { ok: false, reason: 'variant not granted' };
   if (room.rated && !accountUser) return { ok: false, reason: 'rated requires account' };
-  // A stats-excluded account is not counted, so it takes no seat in a rated
-  // room: the backstop for a stale client that skipped the create/lobby gate.
-  if (room.rated && isStatsExcluded(accountUser)) {
+  // A rated game is never formed between two stats-excluded accounts (operator
+  // vs QA, 2026-11-26): the second one is refused the seat. Against anyone else
+  // an excluded account takes a rated seat like any signed-in account.
+  if (room.rated && ratedPairsTwoExcluded) {
     return { ok: false, reason: 'rated requires counted account' };
   }
   if (room.rated && isFairPlayMarked(accountUser)) {
@@ -197,6 +212,7 @@ export function assignTenantSeat<
     userId: accountUser?.id ?? null,
     userHandle: accountUser?.handle ?? null,
     userDisplayName: accountUser?.displayName ?? null,
+    ...seatDecorationsForAccount(accountUser),
     issuedAt: now,
     lastSeenAt: now,
     revokedAt: null,
@@ -238,7 +254,7 @@ function bindsGuestSeat<C extends string>(
 export function mintTenantSeatToken<C extends string>(
   room: Pick<TenantSeatRoom<C>, 'seatTokens'>,
   seat: C,
-  identity: { userId: string | null; userHandle: string | null; userDisplayName: string | null },
+  identity: SeatIdentity,
 ): { rawToken: string; state: TenantSeatTokenState<C> } {
   const rawToken = randomBytes(32).toString('base64url');
   const now = new Date();
@@ -251,6 +267,7 @@ export function mintTenantSeatToken<C extends string>(
     userId: identity.userId,
     userHandle: identity.userHandle,
     userDisplayName: identity.userDisplayName,
+    ...seatDecorationsOf(identity),
     issuedAt: now,
     lastSeenAt: now,
     revokedAt: null,
@@ -333,6 +350,7 @@ export function tenantSeatTokenStatesFromPersistence<C extends RoomSeatTokenSeat
       userId: token.userId,
       userHandle: token.userHandle,
       userDisplayName: token.userDisplayName,
+      ...seatDecorationsOf(token),
       issuedAt: token.issuedAt,
       lastSeenAt: token.lastSeenAt,
       revokedAt: token.revokedAt,

@@ -10,6 +10,7 @@ export const jieqiOpeningsArticle: Article = {
   slug: 'jieqi-openings',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   boardFamily: 'xiangqi',
   title: 'What Strong Jieqi Players Believe About the Opening',
   cardTitle: 'How Strong Players Open Jieqi',

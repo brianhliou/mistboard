@@ -18,6 +18,7 @@ export type XiangqiPuzzleTrainingTag =
   | 'matein2'
   | 'matein3'
   | 'matein4'
+  | 'matein5'
   | 'opening'
   | 'middlegame'
   | 'endgame'
@@ -40,6 +41,7 @@ export const XIANGQI_TRAINING_TAGS: readonly {
   { id: 'matein2', group: 'mate' },
   { id: 'matein3', group: 'mate' },
   { id: 'matein4', group: 'mate' },
+  { id: 'matein5', group: 'mate' },
   { id: 'opening', group: 'phase' },
   { id: 'middlegame', group: 'phase' },
   { id: 'endgame', group: 'phase' },
@@ -79,6 +81,7 @@ export function xiangqiPuzzleTrainingTags(
     else if (moves === 2) tags.push('matein2');
     else if (moves === 3) tags.push('matein3');
     else if (moves === 4) tags.push('matein4');
+    else if (moves >= 5) tags.push('matein5');
   }
   const pieces = Object.keys(puzzle.initial.board).length;
   const ply = puzzle.sourceGame?.ply;

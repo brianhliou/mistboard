@@ -36,10 +36,10 @@ console.log(`worktree: ${worktreePath}`);
 console.log(`base:     ${base}`);
 console.log(`commit:   ${git(['-C', worktreePath, 'rev-parse', '--short', 'HEAD'])}`);
 if (instructionLinks.installed) {
-  console.log(`guidance: linked CLAUDE.md + AGENTS.md from ${instructionSourceRoot}`);
+  console.log(`guidance: linked local agent instructions from ${instructionSourceRoot}`);
 } else {
   console.warn(
-    'guidance: canonical CLAUDE.md was not found; local agent instructions were not linked',
+    'guidance: no local agent instructions (CLAUDE.md / GEMINI.md / .agents) found; none were linked',
   );
 }
 

@@ -70,7 +70,7 @@ describe('puzzle theme icons', () => {
   });
 
   it('renders every shown theme as its art or its group icon, never nothing', () => {
-    expect(SHOWN.length).toBe(37);
+    expect(SHOWN.length).toBe(38);
     for (const id of SHOWN) {
       const group = GROUP.get(id);
       if (!group) throw new Error(`${id} has no group`);

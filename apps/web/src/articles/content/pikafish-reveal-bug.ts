@@ -107,6 +107,7 @@ export const pikafishRevealBugArticle: Article = {
   slug: 'pikafish-reveal-bug',
   kind: 'article',
   publisher: 'mistboard',
+  game: 'jieqi',
   topic: 'engineering',
   title: 'Our Pikafish jieqi bot misjudged its reveals',
   cardTitle: 'Pikafish misjudged its reveals',

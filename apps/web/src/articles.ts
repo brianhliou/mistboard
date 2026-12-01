@@ -21,7 +21,12 @@ import { track } from './analytics.js';
 import { articleListable } from './articles/blog-listing.js';
 import { LANGUAGE_ENDONYMS, languagePartnersOf } from './articles/language-pairs.js';
 import { articleIsLive } from './articles/publish-time.js';
-import { articleMadeWithNote, hasSiteByline, SITE_AUTHOR } from './articles/site-author.js';
+import {
+  articleMadeWithNote,
+  hasSiteByline,
+  SITE_AUTHOR,
+  VI_DRAFTED_TRANSLATED,
+} from './articles/site-author.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
@@ -76,6 +81,7 @@ import {
   type TableBlock,
   type TableRowDiagram,
   type TimelineBlock,
+  withXiangqiBoardArt,
   withXiangqiBoardLayout,
   withXiangqiPieceSet,
   type XiangqiReplayBlock,
@@ -129,6 +135,7 @@ import {
   variantPublicSurfaceEnabled,
   variantSupportsPve,
 } from './variant-public-surfaces.js';
+import { xiangqiBoardArtFromRoot } from './xiangqi-board-surface.js';
 import { DEFAULT_XIANGQI_PIECE_SET, type XiangqiPieceSet } from './xiangqi-piece-sets.js';
 import { mountXiangqiReplay, type XiangqiReplayController } from './xiangqi-replay.js';
 
@@ -749,8 +756,12 @@ export function buildHomeArticleCards(
   const row = options.row ?? 'latest';
   const articleItems = articles
     .filter((article) => isArticleListedInThisEnv(article) && article.kind !== 'rules')
-    .filter((article) => !isEngineeringArticle(article))
-    .filter((article) => (article.homeRow ?? 'latest') === row)
+    // Engineering posts join the latest row and never the deep-dives row
+    // (2026-11-29; they were off the homepage from 2026-10-21).
+    .filter(
+      (article) =>
+        (isEngineeringArticle(article) ? 'latest' : (article.homeRow ?? 'latest')) === row,
+    )
     // Newest first; on a shared publish date a HOME_ARTICLE_LEAD_ON_TIE slug leads.
     .sort(
       (a, b) =>
@@ -1196,11 +1207,16 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     if (madeWith) {
       const note = document.createElement('span');
       note.className = 'article-meta-drafted';
-      note.textContent = t(
-        madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
-        {},
-        locale,
-      );
+      // A Vietnamese page has no interface locale, so its note is written here.
+      note.textContent =
+        base.sourceLang === 'vi'
+          ? VI_DRAFTED_TRANSLATED
+          : t(
+              madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
+              {},
+              locale,
+            );
+      if (base.sourceLang === 'vi') note.lang = 'vi';
       byline.append(' · ', note);
     }
     metaRow.append(byline);
@@ -1262,6 +1278,10 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     text.className = 'article-update-note-text';
     if (articleLang) text.lang = article.updateNote === base.updateNote ? 'en' : articleLang;
     text.textContent = article.updateNote;
+    // Kept out of search snippets: Bing led the Pikafish result with this line
+    // instead of what the page is (2026-11-22). Bing reads the attribute on any
+    // element; Google only on span, div and section, hence the spans too.
+    for (const el of [updateNote, label, text]) el.setAttribute('data-nosnippet', '');
     updateNote.append(label, ' ', text);
     header.append(updateNote);
   }
@@ -1519,7 +1539,20 @@ function relatedArticles(article: BlogArticle): BlogArticle[] {
   }
   const sameTopic = ring.filter((candidate) => candidate.topic === article.topic);
   const otherTopic = ring.filter((candidate) => candidate.topic !== article.topic);
-  return [...chosen, ...sameTopic, ...otherTopic].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
+  if (!article.game) {
+    return [...chosen, ...sameTopic, ...otherTopic].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
+  }
+  const sameGameTopic = sameTopic.filter((candidate) => candidate.game === article.game);
+  const restSameTopic = sameTopic.filter((candidate) => candidate.game !== article.game);
+  const sameGameOtherTopic = otherTopic.filter((candidate) => candidate.game === article.game);
+  const restOtherTopic = otherTopic.filter((candidate) => candidate.game !== article.game);
+  return [
+    ...chosen,
+    ...sameGameTopic,
+    ...restSameTopic,
+    ...sameGameOtherTopic,
+    ...restOtherTopic,
+  ].slice(0, ARTICLE_FOOTER_RELATED_COUNT);
 }
 
 function isXiangqiPlayerPost(article: BlogArticle): boolean {
@@ -1751,6 +1784,55 @@ export function mountArticleLightbox(root: HTMLElement): () => void {
     close();
     dialog.remove();
   };
+}
+
+const ARTICLE_PLAY_LINK_ROOT = /^(\/zh-han[st])?\/?$/;
+const ARTICLE_PLAY_MODES = new Set(['computer', 'engine', 'friend', 'lobby']);
+
+/**
+ * Intercepts unmodified primary clicks on `/?play=...` links inside an article
+ * and opens the shared Play a game setup dialog in place, keeping the link's
+ * real `href` intact for crawlers, prerendered HTML, and open-in-new-tab.
+ */
+export function mountArticlePlayLinks(root: HTMLElement): () => void {
+  const onClick = (event: MouseEvent): void => {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const target = event.target;
+    const anchor = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
+    if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download')) return;
+    let url: URL;
+    try {
+      url = new URL(anchor.href, window.location.href);
+    } catch {
+      return;
+    }
+    if (url.origin !== window.location.origin) return;
+    if (!ARTICLE_PLAY_LINK_ROOT.test(url.pathname)) return;
+    const play = url.searchParams.get('play');
+    if (!play || !ARTICLE_PLAY_MODES.has(play)) return;
+    event.preventDefault();
+    void Promise.all([import('./landing-play.js'), import('./landing-play.css')]).then(
+      ([mod]) => {
+        if (!mod.openPlayDeepLinkInPlace(url.search)) {
+          window.location.assign(url.href);
+        }
+      },
+      () => {
+        window.location.assign(url.href);
+      },
+    );
+  };
+  root.addEventListener('click', onClick);
+  return () => root.removeEventListener('click', onClick);
 }
 
 export function mountArticleEnhancements(root: HTMLElement): () => void {
@@ -2216,13 +2298,19 @@ function paintXqDiagram(holder: HTMLElement, set: XiangqiPieceSet): void {
       child.classList.contains('article-figure-caption'),
     ) ?? null;
   const layout = readStoredXiangqiBoardLayout();
+  // The reader's art board (Green, Pine) is drawn only here, in the reader's
+  // repaint: the build-time prerender runs on a fresh root and bakes the
+  // default board, and takeover repaints inside the same viewBox.
+  const art = xiangqiBoardArtFromRoot();
   let html: string;
   try {
-    html = withXiangqiBoardLayout(layout, () => withXiangqiPieceSet(set, thunk));
+    html = withXiangqiBoardArt(art, () =>
+      withXiangqiBoardLayout(layout, () => withXiangqiPieceSet(set, thunk)),
+    );
   } catch (err) {
     console.warn('xiangqi diagram render failed; falling back to default piece set', err);
-    html = withXiangqiBoardLayout(layout, () =>
-      withXiangqiPieceSet(DEFAULT_XIANGQI_PIECE_SET, thunk),
+    html = withXiangqiBoardArt(art, () =>
+      withXiangqiBoardLayout(layout, () => withXiangqiPieceSet(DEFAULT_XIANGQI_PIECE_SET, thunk)),
     );
   }
   const scratch = document.createElement('div');
@@ -2491,8 +2579,10 @@ function renderRawSvgStepperBlock(block: RawSvgStepperBlock, lang?: ArticleLang)
     if (!step) return '';
     return typeof step.svg === 'function'
       ? localizeSvgMarkup(
-          withXiangqiBoardLayout(readStoredXiangqiBoardLayout(), () =>
-            withXiangqiPieceSet(readStoredXiangqiPieceSet(), step.svg as () => string),
+          withXiangqiBoardArt(xiangqiBoardArtFromRoot(), () =>
+            withXiangqiBoardLayout(readStoredXiangqiBoardLayout(), () =>
+              withXiangqiPieceSet(readStoredXiangqiPieceSet(), step.svg as () => string),
+            ),
           ),
           lang,
         )
@@ -2900,7 +2990,12 @@ function ctaKindForHref(href: string): 'play' | 'nav' {
  *  fails to provide. Variants with no bot get the friend link alone rather than
  *  a dead "play the computer".
  */
-function buildRulesPlayCta(slug: string, title: string, locale: Locale): HTMLElement | null {
+function buildRulesPlayCta(
+  slug: string,
+  title: string,
+  locale: Locale,
+  rosterSettled = false,
+): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
@@ -2914,12 +3009,28 @@ function buildRulesPlayCta(slug: string, title: string, locale: Locale): HTMLEle
   const row = document.createElement('div');
   row.className = 'article-cta-row article-play-cta';
 
+  // TK's and Fanfanqi's bots come from the server's playable roster, which
+  // only the landing page loads, so this page fetches it. Until it answers the
+  // row already has its two-button shape, the first button opening a friend
+  // game: the prerendered page and a slow connection then see the same row the
+  // roster produces, and only the first button's target changes when the bot
+  // is there. A roster with no bot collapses the row to the friend link alone.
+  const loadRoster = rosterSettled
+    ? null
+    : gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()
+      ? loadThreeKingdomsBanqiEngineOptions
+      : gameSpecId === 'ffq-banqi' && ffqBanqiOffered()
+        ? loadFFQBanqiEngineOptions
+        : null;
+  const hasBot = variantSupportsPve(gameSpecId);
+  const rosterPending = loadRoster !== null && !hasBot;
+
   const buttons: { label: string; href: string; emphasis: 'primary' | 'secondary' }[] = [];
   const spec = encodeURIComponent(gameSpecId);
-  if (variantSupportsPve(gameSpecId)) {
+  if (hasBot || rosterPending) {
     buttons.push({
       label: t('articles.playThisGame', { game }, locale),
-      href: `/?play=computer&gameSpecId=${spec}`,
+      href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
       emphasis: 'primary',
     });
     buttons.push({
@@ -2952,19 +3063,10 @@ function buildRulesPlayCta(slug: string, title: string, locale: Locale): HTMLEle
     });
     row.append(a);
   }
-  // TK's and Fanfanqi's bots come from the server's playable roster, which
-  // only the landing page loads; fetch it here and redraw the row once a bot
-  // is there.
-  const loadRoster =
-    gameSpecId === 'three-kingdoms-banqi' && threeKingdomsBanqiOffered()
-      ? loadThreeKingdomsBanqiEngineOptions
-      : gameSpecId === 'ffq-banqi' && ffqBanqiOffered()
-        ? loadFFQBanqiEngineOptions
-        : null;
-  if (loadRoster && !variantSupportsPve(gameSpecId)) {
+  if (rosterPending && loadRoster) {
     void loadRoster().then(() => {
-      if (!variantSupportsPve(gameSpecId) || !row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale);
+      if (!row.isConnected) return;
+      const fresh = buildRulesPlayCta(slug, title, locale, true);
       if (fresh) row.replaceWith(fresh);
     });
   }

@@ -8,18 +8,20 @@
 // (vite.config.ts, `apply: 'serve'`, so never part of a build) asks this module
 // whether a failed study read may be retried against the public site.
 //
-// What crosses: one anonymous GET of `/api/studies/<id>`, with no cookie, no
+// What crosses: anonymous GETs of `/api/studies/<id>` and
+// `/api/studies/<id>/chapters/<chapterId>/decisions`, with no cookie, no
 // authorization header and nothing else of the local request. Production
-// answers it the way it answers any logged-out reader, so a private study is a
-// 404 there too and only what is already public comes back. Writes, chapter
-// sub-routes and every other API path stay local.
+// answers them the way it answers any logged-out reader, so a private study is
+// a 404 there too and only what is already public comes back. Writes, other
+// chapter sub-routes and every other API path stay local.
 //
 // Off with MISTBOARD_DEV_PUBLIC_STUDIES=0; the origin is
 // MISTBOARD_DEV_PUBLIC_STUDIES_ORIGIN (default https://mistboard.com).
 
 export const DEV_PUBLIC_STUDIES_ORIGIN = 'https://mistboard.com';
 
-const STUDY_READ = /^\/api\/studies\/([A-Za-z0-9_-]{1,64})\/?(?:\?.*)?$/;
+const STUDY_READ =
+  /^\/api\/studies\/([A-Za-z0-9_-]{1,64})(?:\/chapters\/([A-Za-z0-9_-]{1,64})\/decisions)?\/?(?:\?.*)?$/;
 
 /** The public URL to retry a local study read against, or null when this
  *  request is not one a fallback may touch. */
@@ -31,7 +33,12 @@ export function publicStudyFallbackUrl(
   if ((method ?? 'GET').toUpperCase() !== 'GET' || !url) return null;
   const match = STUDY_READ.exec(url);
   if (!match) return null;
-  return `${origin.replace(/\/$/, '')}/api/studies/${match[1]}`;
+  const base = origin.replace(/\/$/, '');
+  const studyId = match[1];
+  const chapterId = match[2];
+  return chapterId
+    ? `${base}/api/studies/${studyId}/chapters/${chapterId}/decisions`
+    : `${base}/api/studies/${studyId}`;
 }
 
 /** The local answers that mean "this server has no such study": not found,

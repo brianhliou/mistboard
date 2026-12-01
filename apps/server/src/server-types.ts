@@ -3,12 +3,14 @@ import type {
   GameEvent,
   GameProjection,
   GameSpecId,
+  RoomPairing,
   RoomTimeControl,
   VariantId,
 } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import type { Seat } from './payloads.js';
 import type { GameMode } from './persistence.js';
+import type { SeatDecorations } from './seat-decorations.js';
 
 export type RematchOffer = {
   tokenHash: string;
@@ -61,7 +63,7 @@ export type SeatTokenState = {
   issuedAt: Date;
   lastSeenAt: Date;
   revokedAt: Date | null;
-};
+} & SeatDecorations;
 
 export type SeatAssignment = {
   seat: Seat;
@@ -119,6 +121,9 @@ export type Room = {
   // no-show window, not the invite join window. In-memory only on this stack, so
   // a room hydrated after a restart falls back to the invite window.
   lobbyMatch?: boolean;
+  // How the two people were paired (#1229, room-pairing.ts), PvP only. Durable
+  // in the room-created event, so hydration keeps it; sent in the snapshot.
+  pairing?: RoomPairing;
   // Honored on the first PvP arrival when set: assigns that color to the creator.
   // Random preference uses randomSeating instead, so this is null in that path.
   creatorPreference: 'white' | 'black' | null;
@@ -150,6 +155,9 @@ export type LobbyTicket = {
   lastPolledAt: number;
   gameSpecId: GameSpecId;
   rated: boolean;
+  // The seeker is a stats-excluded account. Two such seekers never pair in a
+  // rated bucket (rated-stats-excluded.ts); each waits for someone else.
+  statsExcluded?: boolean;
   region: string | null;
   matchedAt: number | null;
   roomId: string | null;

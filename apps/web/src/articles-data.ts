@@ -4,7 +4,11 @@
 // export surface so no other file needs to change.
 
 export * from './articles/types.js';
-export { withXiangqiBoardLayout, withXiangqiPieceSet } from './articles/diagrams.js';
+export {
+  withXiangqiBoardArt,
+  withXiangqiBoardLayout,
+  withXiangqiPieceSet,
+} from './articles/diagrams.js';
 
 import type { Article } from './articles/types.js';
 import { SERVER_FOG_SNAPSHOT_JSON_TEXT } from './articles/diagrams.js';
@@ -79,12 +83,15 @@ import { xiangqiChampionsArticle } from './articles/content/xiangqi-champions.js
 import { xiangqiMatchFixingArticle } from './articles/content/xiangqi-match-fixing.js';
 import { xiangqiWorldChampionshipArticle } from './articles/content/xiangqi-world-championship.js';
 import { xiangqiArticle } from './articles/content/xiangqi.js';
+import { luatCoTuongArticle } from './articles/content/luat-co-tuong.js';
 import { xiangqiEndgamesArticle } from './articles/content/xiangqi-endgames.js';
+import { tanCuocCoTuongArticle } from './articles/content/tan-cuoc-co-tuong.js';
 import { helpmatesInXiangqiArticle } from './articles/content/helpmates-in-xiangqi.js';
 import { shortestStalemateXiangqiArticle } from './articles/content/shortest-stalemate-xiangqi.js';
 import { generalBlunderChallengeArticle } from './articles/content/general-blunder-challenge.js';
 import { longestForcedMatesXiangqiArticle } from './articles/content/longest-forced-mates-xiangqi.js';
 import { mengFanruiArticle } from './articles/content/meng-fanrui.js';
+import { manhPhonDueCoTuongArticle } from './articles/content/manh-phon-due-co-tuong.js';
 import { yinShengArticle } from './articles/content/yin-sheng.js';
 import { caoYanleiArticle } from './articles/content/cao-yanlei.js';
 import { laiLyHuynhArticle } from './articles/content/lai-ly-huynh.js';
@@ -97,6 +104,7 @@ import articleSnapshotFog from './article-snapshot-fog.json' with { type: 'json'
 
 export const articles: Article[] = [
   mengFanruiArticle,
+  manhPhonDueCoTuongArticle,
   oneOpponentFourVariantsArticle,
   fogFutureArticle,
   tangDanArticle,
@@ -107,6 +115,7 @@ export const articles: Article[] = [
   jieqiPuzzleSearchArticle,
   longestForcedMatesXiangqiArticle,
   xiangqiEndgamesArticle,
+  tanCuocCoTuongArticle,
   duckXiangqiGameTreeArticle,
   chariotCannonRepetitionKeyArticle,
   solverAuditArticle,
@@ -138,6 +147,7 @@ export const articles: Article[] = [
   jieqiOpeningsArticle,
   khaiCuocCoUpArticle,
   xiangqiArticle,
+  luatCoTuongArticle,
   xiangqiChampionsArticle,
   yinShengArticle,
   caoYanleiArticle,

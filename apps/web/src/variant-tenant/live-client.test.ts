@@ -596,6 +596,37 @@ describe('tenant live-client core', () => {
     expect(h.refs().moveList.querySelector('.active')?.textContent).toBe('a1-a2');
   });
 
+  // 2026-11-24: a finished jieqi room marked every scrubbed ply but not the
+  // last one, because on live activePly() is null and the cell compared it.
+  it('marks the latest ply when the board is on it, live or stepped back to', () => {
+    const h = createHarness();
+    h.feedHello({ events: [], state: view({}) });
+    h.feedEvent({
+      event: moveEvent('red', 'a1', 'a2', 1),
+      state: view({ squares: { a2: 'red' } }),
+    });
+    h.feedEvent({
+      event: moveEvent('blue', 'b1', 'b2', 2),
+      state: view({ squares: { a2: 'red', b2: 'blue' } }),
+    });
+    const active = () =>
+      [...h.refs().moveList.querySelectorAll('.active')].map((cell) => cell.textContent);
+    expect(h.client.replay.isLive()).toBe(true);
+    expect(active()).toEqual(['b1-b2']);
+    h.refs().moveList.querySelector<HTMLButtonElement>('button.move-jump')?.click();
+    expect(active()).toEqual(['a1-a2']);
+    const cells = h.refs().moveList.querySelectorAll<HTMLButtonElement>('button.move-jump');
+    cells[cells.length - 1]?.click();
+    expect(h.client.replay.isLive()).toBe(true);
+    expect(active()).toEqual(['b1-b2']);
+  });
+
+  it('marks nothing before the first move', () => {
+    const h = createHarness();
+    h.feedHello({ events: [], state: view({}) });
+    expect(h.refs().moveList.querySelector('.active')).toBeNull();
+  });
+
   it('leaves an unplayed cell inert rather than offering a jump to it', () => {
     const h = createHarness();
     // One ply played: blue's half of the row is an empty, unclickable cell.
@@ -1265,6 +1296,34 @@ describe('tenant game lifecycle analytics', () => {
     });
     expect(named('game_started')).toHaveLength(1);
     expect(named('game_started')[0][1]).toMatchObject({ rated: true, time_class: 'blitz' });
+  });
+
+  // How the two people were paired (#1229): the room's value from the server,
+  // or unknown when the frame carries none or one this build does not know.
+  it('carries the room pairing on game_started, and unknown when none arrives', () => {
+    const paired = createHarness({ gameSpecId: BANQI_SPEC_ID });
+    paired.feedHello({
+      state: view({ status: { type: 'playing', turn: 'red' } }),
+      pairing: 'lobby',
+    } as never);
+    expect(named('game_started')[0][1]).toMatchObject({ pairing: 'lobby' });
+
+    capture.mockReset();
+    globalThis.localStorage?.clear();
+    resetTrackedGameStartsForTests();
+    const bare = createHarness({ gameSpecId: BANQI_SPEC_ID });
+    bare.feedHello({ state: view({ status: { type: 'playing', turn: 'red' } }) });
+    expect(named('game_started')[0][1]).toMatchObject({ pairing: 'unknown' });
+
+    capture.mockReset();
+    globalThis.localStorage?.clear();
+    resetTrackedGameStartsForTests();
+    const stale = createHarness({ gameSpecId: BANQI_SPEC_ID });
+    stale.feedHello({
+      state: view({ status: { type: 'playing', turn: 'red' } }),
+      pairing: 'carrier-pigeon',
+    } as never);
+    expect(named('game_started')[0][1]).toMatchObject({ pairing: 'unknown' });
   });
 
   it('emits game_finished once, with the winner and reason', () => {

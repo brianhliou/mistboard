@@ -1,0 +1,162 @@
+{
+  "engineId": "jieqi-engine",
+  "source": "PikaJieQi Level 8 (bc398e6e), public positions",
+  "decisions": [
+    {
+      "ply": 1,
+      "mover": "red",
+      "playedWin": 51,
+      "realizedWin": 50
+    },
+    {
+      "ply": 2,
+      "mover": "black",
+      "playedWin": 50,
+      "realizedWin": 50.6
+    },
+    {
+      "ply": 3,
+      "mover": "red",
+      "playedWin": 49.2,
+      "realizedWin": 48.2
+    },
+    {
+      "ply": 4,
+      "mover": "black",
+      "playedWin": 51.5,
+      "realizedWin": 50.8
+    },
+    {
+      "ply": 5,
+      "mover": "red",
+      "playedWin": 49.3,
+      "realizedWin": 49.7
+    },
+    {
+      "ply": 6,
+      "mover": "black",
+      "playedWin": 50.6,
+      "realizedWin": 49.7
+    },
+    {
+      "ply": 7,
+      "mover": "red",
+      "playedWin": 50.4,
+      "realizedWin": 52.3
+    },
+    {
+      "ply": 8,
+      "mover": "black",
+      "playedWin": 47.9,
+      "realizedWin": 48.1
+    },
+    {
+      "ply": 9,
+      "mover": "red",
+      "playedWin": 51.8,
+      "realizedWin": 51.5
+    },
+    {
+      "ply": 11,
+      "mover": "red",
+      "playedWin": 52.3,
+      "realizedWin": 51
+    },
+    {
+      "ply": 12,
+      "mover": "black",
+      "playedWin": 48.8,
+      "realizedWin": 49.2
+    },
+    {
+      "ply": 13,
+      "mover": "red",
+      "playedWin": 50.2,
+      "realizedWin": 48.7
+    },
+    {
+      "ply": 15,
+      "mover": "red",
+      "playedWin": 48.4,
+      "realizedWin": 54.3
+    },
+    {
+      "ply": 16,
+      "mover": "black",
+      "playedWin": 46.1,
+      "realizedWin": 42.8
+    },
+    {
+      "ply": 18,
+      "mover": "black",
+      "playedWin": 43.5,
+      "realizedWin": 39.5
+    },
+    {
+      "ply": 22,
+      "mover": "black",
+      "playedWin": 38.6,
+      "realizedWin": 32.2
+    },
+    {
+      "ply": 26,
+      "mover": "black",
+      "playedWin": 36.3,
+      "realizedWin": 36
+    },
+    {
+      "ply": 32,
+      "mover": "black",
+      "playedWin": 35.3,
+      "realizedWin": 42.6
+    },
+    {
+      "ply": 33,
+      "mover": "red",
+      "playedWin": 50.4,
+      "realizedWin": 48.3
+    },
+    {
+      "ply": 38,
+      "mover": "black",
+      "playedWin": 51.7,
+      "realizedWin": 46.8
+    },
+    {
+      "ply": 39,
+      "mover": "red",
+      "playedWin": 52.3,
+      "realizedWin": 50
+    },
+    {
+      "ply": 44,
+      "mover": "black",
+      "playedWin": 56.7,
+      "realizedWin": 78.1
+    },
+    {
+      "ply": 48,
+      "mover": "black",
+      "playedWin": 86.5,
+      "realizedWin": 87.8
+    },
+    {
+      "ply": 55,
+      "mover": "red",
+      "playedWin": 5,
+      "realizedWin": 2.7
+    },
+    {
+      "ply": 57,
+      "mover": "red",
+      "playedWin": 2.6,
+      "realizedWin": 0.3
+    },
+    {
+      "ply": 59,
+      "mover": "red",
+      "playedWin": 0.1,
+      "realizedWin": 0.1
+    }
+  ]
+}

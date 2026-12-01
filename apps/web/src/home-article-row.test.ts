@@ -18,7 +18,8 @@ import type { Locale } from './i18n/locale.js';
 // every listed editorial article, and this test replays each one's publish
 // moment against the production row to prove it shows there: the general row
 // for an untagged article, the deep-dives row for one tagged homeRow. An
-// engineering post shows in neither: the homepage is for players (2026-10-21).
+// engineering post shows in the latest row only (2026-11-29; it was kept off
+// both rows from 2026-10-21).
 
 // What the row can ever show: published editorial articles in the interface's
 // own language that are not opted out of the index or marked noindex
@@ -130,10 +131,13 @@ describe('the homepage article row', () => {
     listable
       .filter((article) => article.publishedAt && isEngineering(article))
       .map((article) => [article.slug, article] as const),
-  )('keeps the engineering post %s off both homepage rows', (slug, article) => {
+  )('shows the engineering post %s in the latest row only', (slug, article) => {
     const { latest, deepDives } = rowsAt(String(article.publishedAt));
     const card = `.landing-article-card[href="/blog/${slug}"]`;
-    expect(latest?.querySelector(card) ?? null).toBeNull();
+    expect(
+      latest?.querySelector(card),
+      `"${slug}" is live but not in the latest row`,
+    ).not.toBeNull();
     expect(deepDives?.querySelector(card) ?? null).toBeNull();
   });
 

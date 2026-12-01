@@ -35,6 +35,7 @@
 //   MISTBOARD_BOT_VS_BOT_RED_ENGINE + _BLACK_ENGINE      a fixed xiangqi pair
 //     (demos/tests), honoured only when the xiangqi adapter plays both.
 
+import { randomBytes } from 'node:crypto';
 import { maybeGameSpecForId } from '@mistboard/game';
 import {
   type BotVsBotLane,
@@ -368,6 +369,14 @@ export function botVsBotResourcePolicy(input: EnqueueBotVsBotGameInput): Record<
 // The opening policy for one scheduled game. The seed is what a jieqi deal is
 // drawn from (variant-eve.ts createSetup): without it every scheduled jieqi game
 // would be dealt from the same default seed, the same deal every day.
+// A fresh 63-bit seed from the CSPRNG, as a decimal string (seedFrom and the
+// runner both read it with BigInt). The enqueue time was the seed until
+// 2026-11-29, which let anyone who knew roughly when a game was queued
+// brute-force its hidden deal.
+export function botVsBotDealSeed(): string {
+  return (randomBytes(8).readBigUInt64BE() & ((1n << 63n) - 1n)).toString();
+}
+
 export function botVsBotOpeningPolicy(seed: string): Record<string, unknown> {
   return { kind: 'standard', seed };
 }
@@ -482,7 +491,7 @@ export function createBotVsBotScheduler(
       lane,
       pairing,
       maxPlies: plan.maxPlies,
-      seed: `${now}`,
+      seed: botVsBotDealSeed(),
       anchorEngineId: plan.anchorEngineId,
       requiredCapability: plan.requiredCapability,
     });

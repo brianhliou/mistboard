@@ -52,6 +52,12 @@ export type WxfDhtmlXqConversionOptions = {
    * Ignored on a page with more than one game.
    */
   sourceBoardId?: string;
+  /**
+   * `false` keeps a board whose record does not replay, for a caller that
+   * replays it itself: the archive importer, which repairs a few known
+   * records first and refuses the rest. Every live path leaves it on.
+   */
+  replayCheck?: boolean;
 };
 
 export const STANDARD_DHTMLXQ_BINIT =
@@ -507,7 +513,7 @@ export function convertWxfDhtmlXqPageToSnapshot(
       ...(options.sourceUrl ? { sourceUrl: options.sourceUrl } : {}),
     };
     board.details = gameDetailsFromFrameTags(tags);
-    const replayIssue = issueForReplayFailure(board);
+    const replayIssue = options.replayCheck === false ? null : issueForReplayFailure(board);
     if (replayIssue) {
       issues.push(replayIssue);
       return;

@@ -1,0 +1,590 @@
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import {
+  applyStandardXiangqiMove,
+  createInitialXiangqiState,
+  detectXiangqiBlunderCandidates,
+  makeXiangqiPuzzleInitial,
+  type XiangqiMove,
+  type XiangqiPuzzle,
+  xiangqiUciScoreToCp,
+} from '../../packages/game/src/index.ts';
+import {
+  cacheableVerdict,
+  DPXQ_RESERVE_MINING_PROFILE,
+  DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  longestMatePerLine,
+  runXiangqiCorpusMining,
+  scanXiangqiCorpusGame,
+  toXiangqiPositionOnlyPuzzle,
+  XiangqiCorpusResultStore,
+  XiangqiCorpusVerifyCache,
+  xiangqiBroadcastBoardIndex,
+  xiangqiCorpusCandidates,
+  xiangqiCorpusGatedLine,
+  xiangqiCorpusProfileFor,
+  xiangqiCorpusProfileHash,
+  xiangqiCorpusShard,
+  xiangqiCorpusVerifyPolicyHash,
+} from './xiangqi-corpus-mine.ts';
+import type { XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
+import {
+  buildDefenceProvedLine,
+  buildGatedLine,
+  type GatedLineResult,
+  loadDpxqJsonlGames,
+  type MinedPuzzleRecord,
+  parseRungs,
+  readDpxqLocalGame,
+  replayXiangqiMinerGame,
+  type XiangqiPuzzleMinerGame,
+} from './xiangqi-puzzle-miner.ts';
+
+const profile = DPXQ_RESERVE_MINING_PROFILE;
+
+test('the DPXQ Reserve mining profile is frozen and its hash is pinned (#1251)', () => {
+  // Changing any setting needs a new profile id, never an edit to this one.
+  assert.equal(profile.id, 'dpxq-reserve-2026-11-v1');
+  assert.equal(
+    xiangqiCorpusProfileHash(profile),
+    'a38fe359d7b500c1af8a1590f6489eda52d15b8412d4fd37eea1799db8e6a538',
+  );
+  assert.throws(() => {
+    (profile.candidate as { swingCp: number }).swingCp = 100;
+  }, TypeError);
+  assert.throws(() => {
+    (profile.verification as unknown as { baselineNodes: number[] }).baselineNodes.push(1);
+  }, TypeError);
+});
+
+test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (#1254)', () => {
+  const reserve2 = DPXQ_RESERVE_MINING_PROFILE_V2;
+  const site2 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2;
+  assert.equal(reserve2.id, 'dpxq-reserve-2026-11-v2');
+  assert.equal(site2.id, 'dpxq-site-analysis-2026-11-v2');
+  assert.equal(
+    xiangqiCorpusProfileHash(reserve2),
+    '36345c746f3efbcd6f7d04961520b8c6111cb568dbb5bae13260feb181ec6f04',
+  );
+  assert.equal(
+    xiangqiCorpusProfileHash(site2),
+    'c8b9e2c68d893395c048c16b6ea299585dbc2bc3f8d40c0e4253820039f06b12',
+  );
+  // A new verify policy: no v1 verdict is read under v2, and the two v2
+  // profiles share one cache as the v1 pair does.
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve2), '97b7233c1b02fcdf');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site2), '97b7233c1b02fcdf');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(profile), '4fa89ddd860ba987');
+  assert.equal(
+    xiangqiCorpusProfileHash(DPXQ_SITE_ANALYSIS_MINING_PROFILE),
+    'bf5c9e38ae8f220c67703d5c649d4b175a5583e109287f2b569d75511d438976',
+  );
+  // Only the solution, verification and admission change; the scan is v1's.
+  assert.deepEqual(reserve2.scan, profile.scan);
+  assert.deepEqual(reserve2.candidate, profile.candidate);
+  assert.equal(reserve2.solution.maxSolutionPlies, 29);
+  assert.equal(reserve2.solution.maxAdvantageSolutionPlies, 7);
+  assert.equal(reserve2.verification.version, 'cc0-25m-mate-key-100m-defence-proof-goal-rule-v4');
+  assert.equal(reserve2.admission.admissionVersion, 'admission-v2-long-mates');
+  assert.throws(() => {
+    (reserve2.solution as { maxSolutionPlies: number }).maxSolutionPlies = 7;
+  }, TypeError);
+  // The builder follows the profile, and v2 is what the CLI runs by default.
+  assert.equal(xiangqiCorpusGatedLine(reserve2), buildDefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(site2), buildDefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(profile), buildGatedLine);
+  assert.equal(xiangqiCorpusProfileFor('v2', false), reserve2);
+  assert.equal(xiangqiCorpusProfileFor('v2', true), site2);
+  assert.equal(xiangqiCorpusProfileFor('v1', false), profile);
+  assert.throws(() => xiangqiCorpusProfileFor('v3', false), /Unknown profile/);
+});
+
+test('a defence proof cut off by its clock or the run budget is not cached as a verdict', () => {
+  const reject = (reason: string) => ({ ok: false, reason, evals: 1 }) as GatedLineResult;
+  assert.equal(cacheableVerdict(reject('defence-time-cap')), false);
+  assert.equal(cacheableVerdict(reject('defence-run-budget')), false);
+  assert.equal(cacheableVerdict(reject('engine timed out')), false);
+  // A proof that found an escaping defence is a verdict on the position.
+  assert.equal(cacheableVerdict(reject('defence-escapes')), true);
+  assert.equal(cacheableVerdict(reject('defence-oracle-cap')), true);
+  assert.equal(cacheableVerdict(reject('mate-not-unique')), true);
+});
+
+// 炮二平五 then 馬8進7, in DhtmlXQ digits (h3->e3 = 7747, h10->g8 = 7062).
+const TWO_PLIES = '77477062';
+const localRecord = (id: number, extra: Record<string, unknown> = {}) => ({
+  scope: 'local-only',
+  moveFormat: 'dhtmlxq',
+  source: 'dpxq',
+  id,
+  start: 'standard',
+  moves: TWO_PLIES,
+  standardStart: true,
+  fullGame: true,
+  event: 'Fixture Cup',
+  red: 'Team A Red Player',
+  black: 'Team B Black Player',
+  date: '2001-02-03',
+  result: '红胜',
+  sourceUrl: `http://www.dpxq.com/hldcg/search/view_m_${id}.html`,
+  contentHash: `hash-${id}`,
+  ...extra,
+});
+const classification = (id: number, rung: number, uses: Record<string, boolean> = {}) => ({
+  source: 'dpxq',
+  id,
+  set: 'reserve',
+  rung,
+  uses: { localMining: true, puzzlePosition: true, ...uses },
+});
+
+test('jsonl games load only when classified for local mining and a puzzle position, in rung', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'corpus-jsonl-'));
+  const games = join(dir, 'local-games.jsonl');
+  const classes = join(dir, 'game-classifications.jsonl');
+  writeFileSync(
+    games,
+    [
+      localRecord(3),
+      localRecord(1),
+      localRecord(2), // no puzzle use
+      localRecord(4), // rung 9
+      localRecord(5, { start: 'custom' }),
+      localRecord(6, { moves: 'zz' }),
+      localRecord(7), // no classification line at all
+      localRecord(8, { scope: 'public' }),
+    ]
+      .map((r) => JSON.stringify(r))
+      .concat(['{"id": 9, truncated'])
+      .join('\n'),
+  );
+  writeFileSync(
+    classes,
+    [
+      classification(1, 1),
+      classification(2, 2, { puzzlePosition: false }),
+      classification(3, 3),
+      classification(4, 9),
+      classification(5, 1),
+      classification(6, 1),
+      classification(8, 1),
+      classification(9, 1),
+    ]
+      .map((r) => JSON.stringify(r))
+      .join('\n'),
+  );
+  const load = loadDpxqJsonlGames(
+    { gamesFile: games, classificationFile: classes, rungs: parseRungs('1-3') },
+    { plyMin: 2, seed: 0, offset: 0, limit: 0 },
+  );
+  assert.deepEqual(
+    load.games.map((g) => g.id),
+    ['dpxq-1', 'dpxq-3'],
+  );
+  assert.deepEqual(load.skipped, {
+    'not-cleared-for-puzzles': 2,
+    'outside-rungs': 1,
+    'custom-start': 1,
+    'unreadable-moves': 1,
+    'malformed-record': 2,
+  });
+  const game = load.games[0] as XiangqiPuzzleMinerGame;
+  assert.equal(game.contentHash, 'hash-1');
+  assert.deepEqual(game.moves, [
+    { from: 'h3', to: 'e3' },
+    { from: 'h10', to: 'g8' },
+  ]);
+  assert.deepEqual(game.meta, {
+    event: 'Fixture Cup',
+    playedOn: '2001-02-03',
+    result: null,
+    redName: 'Team A Red Player',
+    blackName: 'Team B Black Player',
+    sourceSlug: 'dpxq',
+    sourceUrl: 'http://www.dpxq.com/hldcg/search/view_m_1.html',
+    sourceGameId: 'view_m_1',
+  });
+  assert.deepEqual(readDpxqLocalGame({ ...localRecord(1), contentHash: 7 }), {
+    skip: 'malformed-record',
+  });
+  assert.deepEqual([...parseRungs('1-3,5')], [1, 2, 3, 5]);
+  assert.throws(() => parseRungs('3-1'), /Invalid rung range/);
+});
+
+// A short game with scores per ply (side to move), red and black to move.
+const MOVES: XiangqiMove[] = [
+  { from: 'h3', to: 'e3' },
+  { from: 'h10', to: 'g8' },
+  { from: 'h1', to: 'g3' },
+  { from: 'i10', to: 'h10' },
+  { from: 'i1', to: 'h1' },
+  { from: 'b10', to: 'c8' },
+];
+const game = (id = 'dpxq-11', hash = 'h-11'): XiangqiPuzzleMinerGame => ({
+  id,
+  contentHash: hash,
+  moves: MOVES,
+  meta: {
+    event: 'Fixture Cup',
+    redName: 'Red Player',
+    blackName: 'Black Player',
+    sourceSlug: 'dpxq',
+    sourceGameId: 'view_m_11',
+  },
+});
+const SCORES = [
+  { cp: 10, mate: null },
+  { cp: -20, mate: null },
+  { cp: 30, mate: null },
+  { cp: 300, mate: null },
+  { cp: null, mate: 3 },
+  { cp: 15, mate: null },
+  { cp: null, mate: -2 },
+];
+
+function fakeEngine() {
+  const calls = { analyzeMoves: 0, analyzeFen: 0 };
+  return {
+    calls,
+    engine: {
+      newGame: async () => {},
+      analyzeMoves: async (moves: readonly string[]): Promise<XiangqiScoredLine[]> => {
+        calls.analyzeMoves += 1;
+        return [
+          { rank: 1, score: SCORES[moves.length]!, pvUci: ['a0a1'] },
+          { rank: 2, score: { cp: 0, mate: null }, pvUci: ['b0b1'] },
+        ];
+      },
+      analyzeFen: async (): Promise<XiangqiScoredLine[]> => {
+        calls.analyzeFen += 1;
+        return [];
+      },
+    },
+  };
+}
+
+const identity = { source: 'dpxq', engineId: 'pikafish-test', budget: 'scan-test' };
+
+test('stored scans are Red-POV and give back exactly the live scan candidates', async () => {
+  const { engine } = fakeEngine();
+  const record = await scanXiangqiCorpusGame(engine, game(), profile, identity);
+  assert.equal(record.plies.length, MOVES.length + 1);
+  // Black to move at ply 1: side-to-move -20 is Red +20; a black mate flips sign.
+  assert.deepEqual(
+    record.plies.slice(0, 2).map((p) => [p.cp, p.mate]),
+    [
+      [10, null],
+      [20, null],
+    ],
+  );
+  assert.deepEqual(record.plies[4], {
+    ply: 4,
+    cp: null,
+    mate: 3,
+    best: 'a0a1',
+    second: { move: 'b0b1', cp: 0, mate: null },
+  });
+  assert.deepEqual([record.plies[5]?.cp, record.plies[6]?.mate], [-15, -2]);
+
+  const { states } = replayXiangqiMinerGame(game());
+  const testProfile = { ...profile, candidate: { ...profile.candidate, minPly: 1 } };
+  const live = SCORES.map((s, i) => (i < 1 ? null : xiangqiUciScoreToCp(s)));
+  const expected = detectXiangqiBlunderCandidates(live, MOVES.length, testProfile.candidate);
+  assert.ok(expected.length > 0, 'fixture must produce a candidate');
+  assert.deepEqual(xiangqiCorpusCandidates(record, states, testProfile), expected);
+  // Same input, same output: candidates need no engine.
+  assert.deepEqual(xiangqiCorpusCandidates(record, states, testProfile), expected);
+  // A stored scan that does not match the replay is refused, not misread.
+  assert.throws(
+    () => xiangqiCorpusCandidates({ ...record, positions: 3 }, states, testProfile),
+    /replays to/,
+  );
+});
+
+test('the result store never overwrites, survives a torn line and is keyed by engine and budget', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-store-'));
+  const { engine } = fakeEngine();
+  const store = new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test', 'w1');
+  const record = await scanXiangqiCorpusGame(engine, game(), profile, identity);
+  store.put(record);
+  assert.throws(() => store.put(record), /never overwritten/);
+  assert.throws(
+    () => store.put({ ...record, engineId: 'pikafish-other' }),
+    /belongs to another store/,
+  );
+  // A crash mid-append leaves half a line.
+  const [part] = readdirSync(store.dir);
+  appendFileSync(join(store.dir, part as string), '{"v":1,"source":"dpxq","gameId":"dpxq-12"');
+
+  const reopened = new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test', 'w2');
+  assert.equal(reopened.size, 1);
+  assert.equal(reopened.malformedLines, 1);
+  assert.deepEqual(reopened.get('dpxq-11', 'h-11'), record);
+  // An edited game (new hash) is a new key; another engine is another store.
+  assert.equal(reopened.get('dpxq-11', 'h-changed'), undefined);
+  assert.equal(new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-other', 'scan-test').size, 0);
+  assert.equal(new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-x').size, 0);
+});
+
+test('the verify cache reuses verdicts by position and never caches an engine failure', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-verify-'));
+  const { states } = replayXiangqiMinerGame(game());
+  const results: GatedLineResult[] = [
+    { ok: false, reason: 'near-tie', evals: 4 },
+    { ok: false, reason: 'pikafish request timed out: go nodes 25000000', evals: 1 },
+    { ok: false, reason: 'near-tie', evals: 4 },
+  ];
+  let calls = 0;
+  const gate = async () => results[calls++] as GatedLineResult;
+  const cache = new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a', 'w1');
+  const wrapped = cache.wrap(gate);
+  const engine = fakeEngine().engine;
+  const opts = {} as never;
+  const s2 = states[2] as (typeof states)[number];
+  const s3 = states[3] as (typeof states)[number];
+  const reason = (r: GatedLineResult) => (r.ok ? null : r.reason);
+  assert.equal(reason(await wrapped(engine, s2, opts)), 'near-tie');
+  assert.deepEqual(await wrapped(engine, s2, opts), { ok: false, reason: 'near-tie', evals: 0 });
+  assert.match(String(reason(await wrapped(engine, s3, opts))), /timed out/);
+  assert.equal(reason(await wrapped(engine, s3, opts)), 'near-tie');
+  assert.equal(calls, 3);
+  assert.deepEqual([cache.hits, cache.misses], [1, 3]);
+  // The same board reached by another game, with another history, is the same key.
+  const sameBoard = { ...s2, moveNumber: 40, progressClock: 9 };
+  assert.equal(XiangqiCorpusVerifyCache.key(sameBoard), XiangqiCorpusVerifyCache.key(s2));
+  // Persisted across runs, and scoped by policy.
+  const again = new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a', 'w2');
+  assert.equal(again.size, 2);
+  assert.equal(new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-b').size, 0);
+});
+
+test('a second run resumes from stored scans and runs no scan search', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-run-'));
+  const games = [game('dpxq-11', 'h-11'), game('dpxq-12', 'h-12')];
+  const run = async () => {
+    const fake = fakeEngine();
+    const result = await runXiangqiCorpusMining({
+      games,
+      profile,
+      store: new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test'),
+      cache: new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a'),
+      concurrency: 2,
+      createEngine: async () => fake.engine,
+    });
+    return { result, calls: fake.calls };
+  };
+  const first = await run();
+  assert.equal(first.result.metrics.scansRun, 2);
+  assert.equal(first.result.metrics.scansStoredBefore, 0);
+  assert.equal(first.calls.analyzeMoves, 2 * (MOVES.length + 1));
+  const second = await run();
+  assert.equal(second.result.metrics.scansStoredBefore, 2);
+  assert.equal(second.result.metrics.scansRun, 0);
+  assert.equal(second.result.metrics.scansReused, 2);
+  assert.equal(second.calls.analyzeMoves, 0);
+  assert.equal(second.result.metrics.gamesFailed, 0);
+  // A from-store re-derivation over the same store scans nothing and calls no engine.
+  const fromStore = fakeEngine();
+  const rederived = await runXiangqiCorpusMining({
+    games,
+    profile,
+    store: new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test'),
+    cache: new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a'),
+    concurrency: 1,
+    createEngine: async () => fromStore.engine,
+    fromStore: true,
+  });
+  assert.equal(rederived.metrics.scansReused, 2);
+  assert.deepEqual(fromStore.calls, { analyzeMoves: 0, analyzeFen: 0 });
+  // Planted: a game with no stored scan fails the from-store run, and the store gains nothing.
+  const storedBefore = readdirSync(root, { recursive: true }).length;
+  await assert.rejects(
+    runXiangqiCorpusMining({
+      games: [...games, game('dpxq-13', 'h-13')],
+      profile,
+      store: new XiangqiCorpusResultStore(root, 'dpxq', 'pikafish-test', 'scan-test'),
+      cache: new XiangqiCorpusVerifyCache(root, 'pikafish-test', 'policy-a'),
+      concurrency: 1,
+      createEngine: async () => fromStore.engine,
+      fromStore: true,
+    }),
+    /from-store run is incomplete: 1 games failed/,
+  );
+  assert.equal(readdirSync(root, { recursive: true }).length, storedBefore);
+  assert.deepEqual(fromStore.calls, { analyzeMoves: 0, analyzeFen: 0 });
+  // Shards partition the games.
+  const ids = Array.from({ length: 50 }, (_, i) => `dpxq-${i}`);
+  const shards = [0, 1, 2].map((s) => ids.filter((id) => xiangqiCorpusShard(id, 3) === s));
+  assert.equal(shards.flat().length, 50);
+  assert.equal(new Set(shards.flat()).size, 50);
+});
+
+// A mined record shaped as assembly returns it: game history, link, last move.
+function minedRecord(): { record: MinedPuzzleRecord; game: XiangqiPuzzleMinerGame } {
+  const moves: XiangqiMove[] = [
+    { from: 'h3', to: 'h10' },
+    { from: 'i10', to: 'h10' },
+    { from: 'b3', to: 'b10' },
+    { from: 'a7', to: 'a6' },
+    { from: 'b10', to: 'd10' },
+  ];
+  let state = createInitialXiangqiState('dpxq-7');
+  for (const move of moves.slice(0, 2)) state = applyStandardXiangqiMove(state, move);
+  const id = 'xq-mined-dpxq-7-2';
+  const puzzle = {
+    id,
+    variant: 'xiangqi',
+    title: 'Red winning advantage',
+    initial: { ...makeXiangqiPuzzleInitial(state, id), lastMove: { from: 'i10', to: 'h10' } },
+    solution: moves.slice(2),
+    goal: { type: 'winning-advantage', winner: 'red', centipawns: 1000 },
+    themes: ['winning', 'winning-material'],
+    sourceGame: { gameId: 'dpxq-7', ply: 2 },
+  } as unknown as XiangqiPuzzle;
+  return {
+    record: {
+      puzzle,
+      gameId: 'dpxq-7',
+      blunderPly: 1,
+      swingCp: 900,
+      verifyBestCp: 1000,
+      verifySecondCp: 0,
+    },
+    game: {
+      id: 'dpxq-7',
+      moves,
+      meta: {
+        event: 'Fixture Cup',
+        redName: 'Red Player',
+        blackName: 'Black Player',
+        sourceSlug: 'dpxq',
+        sourceGameId: 'view_m_7',
+      },
+    },
+  };
+}
+
+test('a mined Reserve puzzle becomes position-only with its credit, and planted gaps are refused', () => {
+  const { record, game: source } = minedRecord();
+  const puzzle = toXiangqiPositionOnlyPuzzle(record, source);
+  assert.equal(puzzle.sourceGame, undefined);
+  assert.equal(puzzle.initial.moveNumber, 1);
+  assert.deepEqual(puzzle.initial.positionCounts, {});
+  assert.deepEqual(puzzle.credit, {
+    name: 'DPXQ',
+    event: 'Fixture Cup',
+    red: 'Red Player',
+    black: 'Black Player',
+    url: 'http://www.dpxq.com/hldcg/search/view_m_7.html',
+  });
+  assert.deepEqual(puzzle.setupMove, {
+    from: 'i10',
+    to: 'h10',
+    captured: { color: 'red', role: 'cannon' },
+  });
+  const planted: [string, Partial<NonNullable<XiangqiPuzzleMinerGame['meta']>>, RegExp][] = [
+    ['no red player', { redName: null }, /credit/],
+    ['blank event', { event: '' }, /credit/],
+    ['no archive id', { sourceGameId: null }, /credit/],
+    ['foreign archive id', { sourceGameId: 'game-7' }, /credit/],
+  ];
+  for (const [label, meta, error] of planted) {
+    assert.throws(
+      () => toXiangqiPositionOnlyPuzzle(record, { ...source, meta: { ...source.meta, ...meta } }),
+      error,
+      label,
+    );
+  }
+  // The setup move must come from the game the id names.
+  assert.throws(
+    () => toXiangqiPositionOnlyPuzzle(record, { ...source, moves: source.moves.slice(0, 1) }),
+    /Missing local setup source/,
+  );
+});
+
+test('a game whose event is a broadcast here names its board, beside the archive link (#1251)', () => {
+  const { record, game: source } = minedRecord();
+  const url = 'http://www.dpxq.com/hldcg/search/view_m_7.html';
+  const boards = xiangqiBroadcastBoardIndex([
+    {
+      ok: true,
+      boards: [
+        { id: 'fixture-cup-2019-fixture-cup-2019-r01-r01t01', sourceUrl: url },
+        {
+          id: 'fixture-cup-2019-fixture-cup-2019-r01-r01t02',
+          sourceUrl: 'http://www.dpxq.com/hldcg/search/view_m_8.html',
+          recordWithheld: true,
+        },
+      ],
+    },
+    { ok: false },
+  ]);
+  // A board published without its record links nothing; neither does a refused plan.
+  assert.deepEqual([...boards], [[url, 'fixture-cup-2019-fixture-cup-2019-r01-r01t01']]);
+  const linked = toXiangqiPositionOnlyPuzzle(record, source, boards);
+  assert.deepEqual(linked.credit, {
+    name: 'DPXQ',
+    event: 'Fixture Cup',
+    red: 'Red Player',
+    black: 'Black Player',
+    url,
+    boardId: 'fixture-cup-2019-fixture-cup-2019-r01-r01t01',
+  });
+  // Another archive game in no broadcast keeps only the archive link.
+  const other = toXiangqiPositionOnlyPuzzle(record, {
+    ...source,
+    meta: { ...source.meta, sourceGameId: 'view_m_9' },
+  } as XiangqiPuzzleMinerGame);
+  assert.equal(other.credit?.boardId, undefined);
+  // Planted: one archive game on two boards is refused, not guessed.
+  assert.throws(
+    () =>
+      xiangqiBroadcastBoardIndex([
+        { ok: true, boards: [{ id: 'a-r01-r01t01', sourceUrl: url }] },
+        { ok: true, boards: [{ id: 'b-r01-r01t01', sourceUrl: url }] },
+      ]),
+    /two broadcast boards/,
+  );
+});
+
+// The three same-game pairs from the 2026-11-29 sample (dpxq-123581, 36418, 72522).
+const mateRecord = (ply: number, plies: number, type = 'checkmate') =>
+  ({
+    gameId: 'g',
+    blunderPly: ply,
+    swingCp: 0,
+    verifyBestCp: 0,
+    verifySecondCp: null,
+    puzzle: {
+      id: `p-${ply}`,
+      goal: { type },
+      solution: Array.from({ length: plies }, () => 'a1a2'),
+    },
+  }) as unknown as Parameters<typeof longestMatePerLine>[0][number];
+
+test('one mate puzzle per forced line: overlapping mates keep the longest (#1254)', () => {
+  const ids = (rs: { puzzle: { id: string } }[]) => rs.map((r) => r.puzzle.id);
+  // The same mate in 2 repeated two plies later, after the attacker slipped.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(83, 3), mateRecord(85, 3)]).kept), ['p-83']);
+  // A mate in 3 entered inside a mate in 8 that started four plies earlier.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(55, 15), mateRecord(59, 5)]).kept), ['p-55']);
+  // A mate in 2 twenty plies after a mate in 5 ended is its own chance.
+  assert.deepEqual(ids(longestMatePerLine([mateRecord(53, 9), mateRecord(73, 3)]).kept), [
+    'p-53',
+    'p-73',
+  ]);
+  // Planted: the shorter mate comes first; the longer one that overlaps it wins.
+  const late = longestMatePerLine([mateRecord(40, 3), mateRecord(41, 9)]);
+  assert.deepEqual(ids(late.kept), ['p-41']);
+  assert.deepEqual(ids(late.dropped), ['p-40']);
+  // Advantage puzzles are never grouped, even when they overlap a mate.
+  assert.deepEqual(
+    ids(longestMatePerLine([mateRecord(10, 9), mateRecord(12, 5, 'winning-advantage')]).kept),
+    ['p-10', 'p-12'],
+  );
+});

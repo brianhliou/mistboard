@@ -84,6 +84,8 @@ export const ZH_HANT_ACCOUNT = {
     '預覽通信對局的每步著法，確認後再傳送。計時對局立即傳送。',
   'account.confirmGameActions': '確認認輸和中止',
   'account.confirmGameActionsHelp': '透過對局操作結束對局前先詢問確認。',
+  'account.confirmPuzzleHelp': '確認解題提示',
+  'account.confirmPuzzleHelpHelp': '計分解題時，使用提示或看答案會算作失敗，使用前先詢問確認。',
   'account.forumAutoTranslate': '論壇貼文顯示為譯文',
   'account.forumAutoTranslateHelp':
     '以其他語言撰寫的論壇話題和貼文，在已有譯文時直接以譯文開啟。任何貼文都可以切換回原文。',
