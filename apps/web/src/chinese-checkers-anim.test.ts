@@ -9,11 +9,13 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   CHINESE_CHECKERS_HOP_LIFT,
+  CHINESE_CHECKERS_HOP_SAMPLES,
   CHINESE_CHECKERS_MOVE_CAP_MS,
   CHINESE_CHECKERS_MOVE_MAX_MS,
   chineseCheckersAnimationPath,
   chineseCheckersMoveKeyframes,
   chineseCheckersMoveTiming,
+  chineseCheckersShadowKeyframes,
 } from './chinese-checkers-anim.js';
 
 const hole = (name: string): number => {
@@ -39,35 +41,42 @@ const translate = (frame: Keyframe) => {
   return { x: Number(match[1]), y: Number(match[2]), scale: Number(match[3]) };
 };
 
+const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
 describe('Chinese checkers move timing', () => {
-  it('slides a step in 200 ms and hops 220 ms a leg at the normal speed', () => {
+  it('slides a step in 140 ms, hops 165 ms, and later hops gather pace', () => {
     expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 250)).toEqual({
-      legMs: 200,
-      totalMs: 200,
+      legsMs: [140],
+      totalMs: 140,
     });
     // One hop is also a two-hole path; it is two spacings long, so a hop.
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9')], 250).totalMs).toBe(220);
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 250)).toEqual({
-      legMs: 220,
-      totalMs: 440,
-    });
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9')], 250).totalMs).toBe(165);
+    const two = chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 250);
+    expect(two.totalMs).toBe(314);
+    expect(two.legsMs[0]).toBeGreaterThan(two.legsMs[1]!);
+    expect(sum(two.legsMs)).toBeCloseTo(two.totalMs, 6);
   });
 
-  it('speeds up a long chain to fit the cap', () => {
+  it('speeds up a long chain to fit the cap, first hop still the slowest', () => {
     const path = Array.from({ length: 9 }, (_, i) => i);
-    const { legMs, totalMs } = chineseCheckersMoveTiming(path, 250);
+    const { legsMs, totalMs } = chineseCheckersMoveTiming(path, 250);
     expect(totalMs).toBe(CHINESE_CHECKERS_MOVE_CAP_MS);
-    expect(legMs).toBe(150);
+    expect(CHINESE_CHECKERS_MOVE_CAP_MS).toBe(800);
+    expect(sum(legsMs)).toBeCloseTo(800, 6);
+    for (let leg = 1; leg < legsMs.length; leg += 1) {
+      expect(legsMs[leg]).toBeLessThanOrEqual(legsMs[leg - 1]!);
+    }
   });
 
   it('follows the piece speed preference, never past the hold, and stops for reduced motion', () => {
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 120).totalMs).toBe(96);
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 500).totalMs).toBe(400);
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 120).totalMs).toBe(67);
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 500).totalMs).toBe(280);
     const long = Array.from({ length: 9 }, (_, i) => i);
-    expect(chineseCheckersMoveTiming(long, 500).totalMs).toBe(CHINESE_CHECKERS_MOVE_MAX_MS);
+    expect(chineseCheckersMoveTiming(long, 500).totalMs).toBe(1600);
+    expect(chineseCheckersMoveTiming(long, 1000).totalMs).toBe(CHINESE_CHECKERS_MOVE_MAX_MS);
     // pieceAnimationDurationMs is 0 under prefers-reduced-motion and for 'none'.
     expect(chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 0)).toEqual({
-      legMs: 0,
+      legsMs: [],
       totalMs: 0,
     });
     expect(chineseCheckersMoveTiming([hole('i9')], 250).totalMs).toBe(0);
@@ -75,7 +84,7 @@ describe('Chinese checkers move timing', () => {
 });
 
 describe('Chinese checkers move keyframes', () => {
-  it('starts a step at its origin and ends at rest with the glide easing', () => {
+  it('starts a step at its origin and ends at rest with the glide easing, no shadow', () => {
     const [from, to] = [hole('i9'), hole('i10')];
     const frames = chineseCheckersMoveKeyframes([from, to], false);
     expect(frames).toHaveLength(2);
@@ -83,13 +92,15 @@ describe('Chinese checkers move keyframes', () => {
     const b = chineseCheckersHoleCenter(to);
     expect(translate(frames[0]!)).toEqual({ x: a.x - b.x, y: a.y - b.y, scale: 1 });
     expect(translate(frames[1]!)).toEqual({ x: 0, y: 0, scale: 1 });
+    expect(chineseCheckersShadowKeyframes([from, to], false)).toEqual([]);
   });
 
-  it('passes every hole of a turning chain, lifting at each hop', () => {
+  it('touches down on every hole of a turning chain and lifts between them', () => {
     const path = [hole('i9'), hole('k9'), hole('k11')];
+    const n = CHINESE_CHECKERS_HOP_SAMPLES;
     for (const flip of [false, true]) {
       const frames = chineseCheckersMoveKeyframes(path, flip);
-      expect(frames.map((frame) => frame.offset)).toEqual([0, 0.25, 0.5, 0.75, 1]);
+      expect(frames).toHaveLength(2 * n + 1);
       const end = chineseCheckersHoleCenter(path[2]!, flip);
       const offsetOf = (id: number) => {
         const p = chineseCheckersHoleCenter(id, flip);
@@ -99,11 +110,40 @@ describe('Chinese checkers move keyframes', () => {
         };
       };
       expect(translate(frames[0]!)).toEqual({ ...offsetOf(path[0]!), scale: 1 });
-      expect(translate(frames[2]!)).toEqual({ ...offsetOf(path[1]!), scale: 1 });
-      expect(translate(frames[4]!)).toEqual({ x: 0, y: 0, scale: 1 });
-      expect(translate(frames[1]!).scale).toBe(CHINESE_CHECKERS_HOP_LIFT);
-      expect(translate(frames[3]!).scale).toBe(CHINESE_CHECKERS_HOP_LIFT);
+      expect(translate(frames[n]!)).toEqual({ ...offsetOf(path[1]!), scale: 1 });
+      expect(translate(frames[2 * n]!)).toEqual({ x: 0, y: 0, scale: 1 });
+      expect(frames[0]!.offset).toBe(0);
+      expect(frames.at(-1)!.offset).toBe(1);
+      // The top of each hop: grown and a little up the screen from the ground.
+      const top = translate(frames[n / 2]!);
+      expect(top.scale).toBe(CHINESE_CHECKERS_HOP_LIFT);
+      const a = offsetOf(path[0]!);
+      const b = offsetOf(path[1]!);
+      expect(top.y).toBeLessThan((a.y + b.y) / 2);
+      expect(translate(frames[n + n / 2]!).scale).toBe(CHINESE_CHECKERS_HOP_LIFT);
+      // One linear run, no per-landing easing: nothing stops at a hole.
+      expect(frames.every((frame) => frame.easing === undefined)).toBe(true);
+      const shadow = chineseCheckersShadowKeyframes(path, flip);
+      expect(shadow.map((frame) => frame.offset)).toEqual(frames.map((frame) => frame.offset));
+      expect(shadow[0]!.opacity).toBe(0);
+      expect(shadow[n]!.opacity).toBe(0);
+      expect(Number(shadow[n / 2]!.opacity)).toBeGreaterThan(0);
     }
+  });
+
+  it('eases in at the start, out at the end, and keeps one pace through the landings', () => {
+    const path = [hole('i9'), hole('k9'), hole('k11'), hole('m11')];
+    const n = CHINESE_CHECKERS_HOP_SAMPLES;
+    const frames = chineseCheckersMoveKeyframes(path, false);
+    const offsets = frames.map((frame) => Number(frame.offset));
+    const gaps = offsets.slice(1).map((value, i) => value - offsets[i]!);
+    // Offsets rise strictly: the marble never rests on a hole.
+    expect(gaps.every((gap) => gap > 0)).toBe(true);
+    // The first and last samples take longest (slow start, slow finish); across
+    // the middle landing the next hop is a tenth quicker, with no pause.
+    expect(gaps[0]).toBeGreaterThan(gaps[n]!);
+    expect(gaps.at(-1)).toBeGreaterThan(gaps[n]!);
+    expect(gaps[2 * n - 1]).toBeCloseTo(gaps[2 * n]! / 0.9, 3);
   });
 });
 

@@ -11,6 +11,10 @@ import {
   getChineseCheckersPlayerView,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  chineseCheckersMoveKeyframes,
+  chineseCheckersMoveTiming,
+} from './chinese-checkers-anim.js';
 import type {
   TenantSocketClientOptions,
   TenantSocketFrame,
@@ -451,11 +455,14 @@ describe('Chinese checkers move animation', () => {
     expect(recorder.calls).toHaveLength(1);
     const [call] = recorder.calls;
     expect(call!.hole).toBe(String(own.to));
-    // One rise and one landing per hop, from the origin to rest.
-    expect(call!.frames).toHaveLength(2 * (path.length - 1) + 1);
+    // The arc of every hop, from the origin to rest, in one eased run.
+    expect(call!.frames).toEqual(chineseCheckersMoveKeyframes(path, false));
     expect(String(call!.frames[0]!.transform)).not.toMatch(/translate\(0px, 0px\)/);
     expect(String(call!.frames.at(-1)!.transform)).toBe('translate(0px, 0px) scale(1)');
-    expect(call!.duration).toBe(Math.min(220 * (path.length - 1), 1200));
+    expect(call!.duration).toBe(chineseCheckersMoveTiming(path, 250).totalMs);
+    expect(call!.duration).toBeLessThanOrEqual(800);
+    // A soft shadow under the hop, inside the board.
+    expect(document.querySelectorAll('.cc-live-board .cc-hop-shadow')).toHaveLength(1);
     expect(marblesOnScreen()).toEqual(marblesOf(first.next));
 
     // The bot replies at once: its marble waits for the first one to land.
@@ -493,6 +500,15 @@ describe('Chinese checkers move animation', () => {
       .querySelector(`[data-hole="${empty}"]`)
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(marblesOnScreen()).toEqual(marblesOf(second.next));
+    // The redraw drops the first hop's shadow with its motion; only the reply,
+    // if it now plays, has one, under its own marble.
+    const shadows = [...document.querySelectorAll('.cc-hop-shadow')];
+    expect(shadows.length).toBeLessThanOrEqual(1);
+    for (const shadow of shadows) {
+      const marble = document.querySelector(`[data-piece-hole="${second.next.lastMove?.to}"]`);
+      expect(shadow.getAttribute('cx')).toBe(marble?.getAttribute('cx'));
+      expect(shadow.getAttribute('cy')).toBe(marble?.getAttribute('cy'));
+    }
   });
 
   it('draws a reconnect and a step through the move list without motion', async () => {
