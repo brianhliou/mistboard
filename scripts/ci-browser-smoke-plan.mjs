@@ -13,6 +13,16 @@ const BROWSER_SMOKE_PATTERNS = [
   'package-lock.json',
   'scripts/ci-browser-smoke-plan.mjs',
 ];
+const PERFT_DEEP_PATTERNS = [
+  '.github/workflows/ci.yml',
+  'packages/game/package.json',
+  'packages/game/src/repetition*',
+  'packages/game/src/variants-benedict-xiangqi*',
+  'packages/game/src/xiangqi*',
+  'package.json',
+  'package-lock.json',
+  'scripts/ci-browser-smoke-plan.mjs',
+];
 const MAX_PRINTED_FILES = 30;
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -64,19 +74,25 @@ function parseArgs(args) {
 export function buildPlan({ changedFiles, warning = null }) {
   const matched = [];
   const unmatched = [];
+  const perftMatched = [];
 
   for (const file of changedFiles) {
     const pattern = BROWSER_SMOKE_PATTERNS.find((candidate) => matchesPattern(file, candidate));
     if (pattern) matched.push({ file, pattern });
     else unmatched.push(file);
+
+    const perftPattern = PERFT_DEEP_PATTERNS.find((candidate) => matchesPattern(file, candidate));
+    if (perftPattern) perftMatched.push({ file, pattern: perftPattern });
   }
 
   const conservativeRun = changedFiles.length === 0 || warning !== null;
   const runBrowserSmoke = conservativeRun || matched.length > 0;
+  const runPerftDeep = conservativeRun || perftMatched.length > 0;
 
   return {
     changedFiles,
     matched,
+    perftMatched,
     reason: conservativeRun
       ? warning
         ? 'changed_files_unknown_conservative'
@@ -85,6 +101,7 @@ export function buildPlan({ changedFiles, warning = null }) {
         ? 'browser_smoke_pattern_match'
         : 'no_browser_smoke_pattern_match',
     runBrowserSmoke,
+    runPerftDeep,
     unmatched,
     warning,
   };
@@ -233,8 +250,17 @@ function globToRegex(pattern) {
   return new RegExp(`^${source}$`);
 }
 
-function printPlan({ changedFiles, matched, reason, runBrowserSmoke, unmatched, warning }) {
+function printPlan({
+  changedFiles,
+  matched,
+  reason,
+  runBrowserSmoke,
+  runPerftDeep,
+  unmatched,
+  warning,
+}) {
   console.log(`ci-browser-smoke-plan: run_browser_smoke=${runBrowserSmoke ? 'true' : 'false'}`);
+  console.log(`ci-browser-smoke-plan: run_perft_deep=${runPerftDeep ? 'true' : 'false'}`);
   console.log(`reason: ${reason}`);
   if (warning) console.log(`warning: ${warning}`);
   console.log(`changed_count: ${changedFiles.length}`);
@@ -246,13 +272,17 @@ function printPlan({ changedFiles, matched, reason, runBrowserSmoke, unmatched, 
   printList('unmatched', unmatched);
 }
 
-function writeGithubOutputs({ changedFiles, matched, reason, runBrowserSmoke, warning }, options) {
+function writeGithubOutputs(
+  { changedFiles, matched, reason, runBrowserSmoke, runPerftDeep, warning },
+  options,
+) {
   const outputPath = options.githubOutput ?? process.env.GITHUB_OUTPUT;
   if (!outputPath) return;
   appendFileSync(
     outputPath,
     [
       `run_browser_smoke=${runBrowserSmoke ? 'true' : 'false'}`,
+      `run_perft_deep=${runPerftDeep ? 'true' : 'false'}`,
       `changed_count=${changedFiles.length}`,
       `matched_count=${matched.length}`,
       `reason=${reason}`,
@@ -263,7 +293,7 @@ function writeGithubOutputs({ changedFiles, matched, reason, runBrowserSmoke, wa
 }
 
 function writeGithubSummary(
-  { changedFiles, matched, reason, runBrowserSmoke, unmatched, warning },
+  { changedFiles, matched, reason, runBrowserSmoke, runPerftDeep, unmatched, warning },
   options,
 ) {
   const summaryPath = options.summary ?? process.env.GITHUB_STEP_SUMMARY;
@@ -274,6 +304,7 @@ function writeGithubSummary(
       '### Browser Smoke Plan',
       '',
       `- Browser smoke: **${runBrowserSmoke ? 'run' : 'skip'}**`,
+      `- Deep perft: **${runPerftDeep ? 'run' : 'skip'}**`,
       `- Reason: \`${reason}\``,
       `- Changed files: ${changedFiles.length}`,
       `- Pattern matches: ${matched.length}`,
