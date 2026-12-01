@@ -27,6 +27,7 @@ import {
 import { GO_ROOM_ID_PREFIX } from './go-access.js';
 import { takeGoDeadRead } from './go-dead-stones.js';
 import type { GameTermination } from './persistence.js';
+import { buildTenantGameSummary } from './variant-tenant/events.js';
 import { tenantForfeitDeadlineForClient, tenantPveEngineId } from './variant-tenant/runtime.js';
 import type { TenantRoomEvent, TenantRuntimeRoom, VariantTenant } from './variant-tenant/tenant.js';
 
@@ -186,5 +187,11 @@ export const goTenant: VariantTenant<
     },
     logKindPrefix: 'go',
     logLabel: 'Go',
+    // A scored game logs its toggle-dead, accept and resume actions as
+    // move-played events; the game's length is its stones and passes only.
+    buildGameSummary: (room) => ({
+      ...buildTenantGameSummary(goTenant, room),
+      plyCount: goPly(Number.POSITIVE_INFINITY, room.events as readonly GoEvent[]),
+    }),
   },
 };

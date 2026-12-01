@@ -7,10 +7,17 @@
 //   MISTBOARD_WEB_URL=http://localhost:3030 node scripts/room-layout-check.mjs
 //
 // Needs a running dev pair (npm run dev:memory is enough: bot games only).
+// Go is admin-only until it ships (#1231): a stock pair does not offer it, so
+// the deep link opens another variant and Go reports a skip. Start the pair
+// with VITE_GO_ENABLED=true MISTBOARD_GO_ENABLED=true to measure it.
 import { launchChromium } from './lib/launch-browser.mjs';
 
 const baseUrl = (process.env.MISTBOARD_WEB_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');
-const specs = ['banqi', 'jungle-flip', 'xiangqi', 'jieqi', 'fortress-xiangqi', 'jungle'];
+const specs = ['banqi', 'jungle-flip', 'xiangqi', 'jieqi', 'fortress-xiangqi', 'jungle', 'go'];
+// Gated specs and their room prefix: a room without it means the gate sent the
+// deep link elsewhere, and that room is not the one to measure.
+const gatedRoomPrefix = { go: 'go_' };
+const skipped = [];
 const viewports = [
   { width: 2000, height: 960 },
   { width: 1366, height: 768 },
@@ -28,6 +35,12 @@ for (const viewport of viewports) {
       await page.goto(`${baseUrl}/?play=computer&gameSpecId=${spec}`);
       await page.getByRole('button', { name: 'Start game' }).click();
       await page.waitForURL(/\/room\//);
+      const prefix = gatedRoomPrefix[spec];
+      if (prefix && !new URL(page.url()).pathname.startsWith(`/room/${prefix}`)) {
+        skipped.push(label);
+        console.log(`skip ${label} (not offered on this pair)`);
+        continue;
+      }
       await page.locator('.game-controls button').first().waitFor({ state: 'attached' });
       const m = await page.evaluate(() => {
         const rect = (selector) =>
@@ -85,4 +98,7 @@ if (failures.length > 0) {
   console.error(failures.join('\n'));
   process.exit(1);
 }
-console.log(`room layout: ${specs.length * viewports.length} rooms whole`);
+const measured = specs.length * viewports.length - skipped.length;
+console.log(
+  `room layout: ${measured} rooms whole${skipped.length ? `, ${skipped.length} skipped (gated)` : ''}`,
+);

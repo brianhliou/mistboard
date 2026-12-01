@@ -7,8 +7,9 @@
 //
 //   env DATABASE_URL=... tsx src/seed-variant-fixtures.ts [--dir <dir>]
 //
-// Seeds the fixtures of the product profile's specs and removes retired rows
-// owned by this seeder's corpus id.
+// Seeds the fixtures of the product profile's specs, plus the admin-only specs
+// a local pair tests before launch, and removes retired rows owned by this
+// seeder's corpus id.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -22,6 +23,7 @@ import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -45,7 +47,19 @@ const TENANTS: any[] = [
   darkXiangqiTenant,
   xiangqiTenant,
   gomokuTenant,
+  goTenant,
 ];
+
+// Specs shown only to admins until they ship, so not in the product profile.
+// Their fixture is seeded so a local pair has a finished game to review; the
+// spec's hidden public surface keeps the row off every public list, as it does
+// for a live room (go-people-listings.test.ts).
+const ADMIN_ONLY_FIXTURE_SPECS: readonly string[] = ['go'];
+
+/** The specs whose fixtures are seeded and kept from the retired-row prune. */
+export function fixtureSpecIdsToSeed(productSpecIds: ReadonlySet<string>): Set<string> {
+  return new Set([...productSpecIds, ...ADMIN_ONLY_FIXTURE_SPECS]);
+}
 
 // biome-ignore lint/suspicious/noExplicitAny: opaque tenant type, keyed by spec id.
 const TENANT_BY_SPEC = new Map<string, any>(TENANTS.map((t) => [t.gameSpecId as string, t]));
@@ -143,7 +157,7 @@ async function main(): Promise<void> {
   const productProfile = JSON.parse(
     await readFile(resolve(repoRoot, 'config/product-profile.json'), 'utf8'),
   ) as { gameSpecIds: string[] };
-  const productSpecIds = new Set(productProfile.gameSpecIds);
+  const productSpecIds = fixtureSpecIdsToSeed(new Set(productProfile.gameSpecIds));
 
   const migrationClient = new pg.Client({ connectionString: databaseUrl });
   await migrationClient.connect();

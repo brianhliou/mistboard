@@ -12,15 +12,20 @@
 // Deterministic: same seed -> byte-identical output. No network, no DB.
 
 import {
+  canonicalGoRoomMove,
   createBanqiDeal,
   createJieqiDeal,
   createJungleFlipDeal,
   GOMOKU_DEALT_OPENINGS,
+  type GoColor,
+  type GoRoomMove,
+  type GoRoomState,
   getAtomicXiangqiLegalMoves,
   getBanqiLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
   getDuckXiangqiLegalTurns,
   getFortressXiangqiLegalMoves,
+  getGoLegalPoints,
   getGomokuLegalMoves,
   getJieqiLegalMoves,
   getJungleFlipLegalMoves,
@@ -34,6 +39,7 @@ import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -60,7 +66,37 @@ export type VariantSpec = {
   // seeded RNG instead keeps the committed fixtures reproducible. Fixed setups
   // can call createSetup directly; omit only for tenants without createSetup.
   makeSetup?: (rng: () => number) => unknown;
+  // The seat that logs `move`, when it is not the side to move: Go's scoring
+  // actions are taken by either seat and carry it in `by`.
+  actor?: (state: AnyState, move: AnyMove) => unknown;
 };
+
+// A point every neighbour of which is the mover's own stone: filling it is the
+// one move random Go play must skip, or games never end in two passes.
+function isOwnEye(state: GoRoomState, point: number, color: GoColor): boolean {
+  const { size, board } = state.go;
+  const col = point % size;
+  const neighbours = [point - size, point + size];
+  if (col > 0) neighbours.push(point - 1);
+  if (col < size - 1) neighbours.push(point + 1);
+  return neighbours.every((q) => q < 0 || q >= board.length || board[q] === color);
+}
+
+// Random Go: any legal stone but an own eye; a pass once none is left, which
+// the room stamps with its dead-stone estimate when it ends play; then both
+// seats accept the count, the side to move first.
+function goFixtureMoves(state: GoRoomState): GoRoomMove[] {
+  const { go } = state;
+  if (go.phase === 'scoring') {
+    const accepted = state.scoring?.accepted;
+    const by: GoColor = accepted?.[go.turn] ? (go.turn === 'black' ? 'white' : 'black') : go.turn;
+    return [{ type: 'accept', by }];
+  }
+  const stones = getGoLegalPoints(go).filter((point) => !isOwnEye(state, point, go.turn));
+  if (stones.length > 0) return stones.map((point) => ({ type: 'place', point }));
+  const pass = canonicalGoRoomMove(state, { type: 'pass' }, go.turn);
+  return pass ? [pass] : [];
+}
 
 // A tenant is driven entirely through its own rules; the only per-variant wiring
 // is the legal-move enumerator (the tenant contract only exposes isLegalMove).
@@ -108,6 +144,13 @@ export const VARIANTS: VariantSpec[] = [
         GOMOKU_DEALT_OPENINGS[Math.floor(rng() * GOMOKU_DEALT_OPENINGS.length)]!;
       return { stones, turn };
     },
+  },
+  // Admin-only until it ships (#1231); the seeder keeps it off public lists the
+  // way the room does (seed-variant-fixtures.ts).
+  {
+    tenant: goTenant,
+    enumerate: (s) => goFixtureMoves(s),
+    actor: (s, move) => move.by ?? s.status.turn,
   },
 ];
 
@@ -173,7 +216,7 @@ export function playRandomGame(spec: VariantSpec, seed: number, plyCap: number):
     const legals = enumerate(state);
     if (legals.length === 0) break; // defensive: rules should have marked terminal
     const move = legals[Math.floor(rng() * legals.length)];
-    const color = state.status.turn;
+    const color = spec.actor ? spec.actor(state, move) : state.status.turn;
     state = tenant.rules.applyMove(state, move);
     plies += 1;
     events.push({

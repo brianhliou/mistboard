@@ -4,7 +4,8 @@
 // people see them. The rooms are real ones rebuilt from their event logs, a
 // live game and a finished one, and every list output is serialized whole.
 // The dev flag is on, the case where everyone may open a Go room, so only the
-// hidden spec keeps the games unlisted.
+// hidden spec keeps the games unlisted. The routes also see the public eve game
+// the dev fixture seeder records (seed-variant-fixtures.ts).
 //
 // Planted failure: flipping the spec to a public surface must list the same
 // live room and the same finished row, so a list that dropped everything, or
@@ -221,6 +222,21 @@ test('a finished Go game between people stays off replay, profile and recent lis
             visibility: 'public',
             time_control: { initialMs: 300_000, incrementMs: 5_000 },
           },
+          // The finished game the dev fixture seeder records: public, eve, unrated.
+          {
+            room_id: 'go_sample_0007',
+            variant: GO_SPEC_ID,
+            mode: 'eve',
+            result: 'white-wins',
+            termination: 'points',
+            ply_count: 140,
+            started_at: new Date(now - 60_000),
+            ended_at: new Date(now),
+            white_name: 'Random self-play (white)',
+            black_name: 'Random self-play (black)',
+            visibility: 'public',
+            time_control: null,
+          },
         ],
       };
     }
@@ -253,7 +269,7 @@ test('a finished Go game between people stays off replay, profile and recent lis
     );
     assert.equal(handled, true, url);
     assert.equal(status, 200, url);
-    assert.doesNotMatch(body, /go_people|black-admin|white-admin/, url);
+    assert.doesNotMatch(body, /go_people|go_sample|black-admin|white-admin|self-play/, url);
     const payload = JSON.parse(body);
     assert.deepEqual(payload.unlocked ?? payload.games, [], url);
   }

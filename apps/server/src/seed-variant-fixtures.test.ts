@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { GomokuEvent } from './gomoku-tenant.js';
 import type { GameSummary } from './persistence.js';
-import { seedVariantFixture } from './seed-variant-fixtures.js';
+import { fixtureSpecIdsToSeed, seedVariantFixture } from './seed-variant-fixtures.js';
 
 const roomId = 'gmk_seed_test';
 function events(): GomokuEvent[] {
@@ -84,6 +84,36 @@ test('the committed Gomoku fixture can be seeded through the same dev path', asy
   await seedVariantFixture(log, 'gomoku.jsonl', persistence);
   assert.equal(persistence.games[0]?.summary.variant, 'gomoku');
   assert.equal(persistence.games[0]?.summary.plyCount, log.length - 1);
+});
+
+test('the committed Go fixture seeds a scored game, though Go is not in the product profile', async () => {
+  const raw = readFileSync(
+    new URL('../fixtures/variant-postgame/go.jsonl', import.meta.url),
+    'utf8',
+  );
+  const log = raw
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const persistence = store();
+  const report = await seedVariantFixture(log, 'go.jsonl', persistence);
+  assert.match(report, /^go_sample_\d{4} plies=\d+ (black|white)-wins \/ score$/);
+  const summary = persistence.games[0]!.summary;
+  assert.equal(summary.variant, 'go');
+  assert.equal(summary.termination, 'points');
+  assert.equal(summary.rated, false);
+  const plies = log.filter(
+    (event) => event.type === 'move-played' && ['place', 'pass'].includes(event.move.type),
+  ).length;
+  assert.equal(summary.plyCount, plies, 'scoring actions are not plies');
+
+  const product = new Set(['xiangqi', 'gomoku']);
+  assert.equal(product.has('go'), false);
+  const seeded = fixtureSpecIdsToSeed(product);
+  assert.ok(seeded.has('go'), 'the admin-only Go fixture is seeded and kept from the prune');
+  assert.ok(seeded.has('xiangqi') && seeded.has('gomoku'));
+  // Planted: only the admin-only specs are added, not every committed fixture.
+  assert.equal(seeded.has('jungle'), false);
 });
 
 test('dev seeding refuses live, aborted, invalid and unknown fixtures before writes', async () => {
