@@ -68,8 +68,8 @@ const VARIANT_NAMES: Record<GameSpecId, Record<EmailLocale, string> | null> = {
     'zh-Hant': '三國暗棋',
   },
   'xiangqi-mahjong': { en: 'Xiangqi Mahjong', 'zh-Hans': '象棋麻将', 'zh-Hant': '象棋麻將' },
-  // Unlaunched (#1232) and bot-only, so no email names it yet.
-  'chinese-checkers': null,
+  // Unlaunched (#1232); named for the invite-room games between people.
+  'chinese-checkers': { en: 'Chinese Checkers', 'zh-Hans': '中国跳棋', 'zh-Hant': '中國跳棋' },
   'dark-chess': { en: 'Fog Chess', 'zh-Hans': '迷雾国际象棋', 'zh-Hant': '迷霧西洋棋' },
   'dark-xiangqi': { en: 'Fog Xiangqi', 'zh-Hans': '迷雾象棋', 'zh-Hant': '迷霧象棋' },
   'fortress-xiangqi': { en: 'Fortress Xiangqi', 'zh-Hans': '堡垒象棋', 'zh-Hant': '堡壘象棋' },

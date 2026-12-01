@@ -48,6 +48,24 @@ describe('Gomoku display name', () => {
   });
 });
 
+// Unlaunched (#1232), but its rooms and records name it in all three scripts.
+describe('Chinese checkers display name', () => {
+  it.each([
+    ['/en/watch', 'Chinese Checkers'],
+    ['/zh-hans/watch', '中国跳棋'],
+    ['/zh-hant/watch', '中國跳棋'],
+  ])('localizes the game name at %s', (path, label) => {
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(variantNameKeyForSpecId('chinese-checkers')).toBe('variant.chineseCheckers.name');
+      expect(variantDisplayLabel('chinese-checkers')).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
 // Regression suite for the "white vs pikajieqi" bug: surfaces that hardcoded a
 // 'white' seat lookup dropped the red player's name on every red/black variant
 // and rendered the literal seat word instead. Every "X vs Y" surface now goes
