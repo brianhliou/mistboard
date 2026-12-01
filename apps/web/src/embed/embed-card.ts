@@ -117,6 +117,7 @@ export type EmbedBoardHandle = Pick<
   | 'moveEntries'
   | 'clockAtPly'
   | 'bottomSeat'
+  | 'setFlipped'
   | 'setBoardOverlay'
   | 'playedMoves'
 > & {
@@ -787,13 +788,20 @@ export async function mountEmbedCard(
     });
     menu.append(item);
   };
-  // The card owns the flip for every variant whose board turns: it remounts
-  // the board with `hooks.flipped` set (#1258) and reorders the seat rows from
-  // the new handle's bottomSeat, so no page builds a flip of its own.
+  // The card owns the flip for every variant whose board turns (#1258), so no
+  // page builds a flip of its own. A board that can turn over in place does,
+  // and only the seat rows are reordered: no refetch, and the board and score
+  // sheet stay the same nodes. Any other board is remounted with
+  // `hooks.flipped` set, and the rows follow the new handle's bottomSeat.
   if (embedBoardFlips(options.specId)) {
     menuItem(t('review.flipBoard'), () => {
       flipped = !flipped;
-      void remountBoard();
+      if (handle?.setFlipped) {
+        handle.setFlipped(flipped);
+        orientRows();
+      } else {
+        void remountBoard();
+      }
     });
   }
   menuItem('Back to the start', () => jump(0));

@@ -85,6 +85,18 @@ it('opens cached Xiangqi advice in the game card and returns with the shared ste
   root.querySelector<HTMLButtonElement>('.review-move-list__move[data-ply="1"]')!.click();
   expect(root.querySelector('.embed-card-status')?.textContent).toBe('1 / 1');
   expect(calls.every(({ method }) => method === 'GET')).toBe(true);
+  // A flip turns the open branch board with the main one, in place.
+  branch!.click();
+  const alternative = root.querySelector('.embed-game-alternative')!;
+  const upright = alternative.innerHTML;
+  const fetches = calls.length;
+  [...root.querySelectorAll<HTMLButtonElement>('.embed-card-menu-item')]
+    .find((item) => item.textContent === 'Flip board')!
+    .click();
+  expect(root.querySelector('.embed-game-alternative')).toBe(alternative);
+  expect(alternative.hasAttribute('hidden')).toBe(false);
+  expect(alternative.innerHTML).not.toBe(upright);
+  expect(calls).toHaveLength(fetches);
   root.remove();
 });
 
