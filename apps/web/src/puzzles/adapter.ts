@@ -200,6 +200,10 @@ export type PuzzleSession = {
   // back (lichess): the position after the miss, painted instead of the live
   // one, with input blocked until the take-back.
   wrongPreview?: { state: PuzzleState; move: PuzzleMove } | null;
+  // The solver's move while the server checks it: painted at once from the
+  // client's own rules, with no verdict and input blocked, so the piece lands
+  // on release instead of after the attempt round trip.
+  pendingMove?: { state: PuzzleState; move: PuzzleMove } | null;
   // The scripted reply's ply while it waits under the solver's ✓: kept out of
   // the move list until it glides, so the list never shows it before the board.
   pendingReplyPly?: number | null;
@@ -325,6 +329,7 @@ export function isReplayLive(session: PuzzleSession): boolean {
     !session.locked &&
     session.setupIntro === null &&
     !session.wrongPreview &&
+    !session.pendingMove &&
     session.viewPly >= session.playedMoves.length
   );
 }

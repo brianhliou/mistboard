@@ -1345,6 +1345,11 @@ async function submitMove(
   session.setupIntro = null;
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.checkingMove') };
+  // Draw the move now; the verdict (✓, ✗ and take-back, the reply) follows the
+  // server's answer. A move the client cannot replay waits for the answer.
+  session.pendingMove = positionAfterMove(session, session.state, move);
+  session.selectedSquare = null;
+  session.selectedDrop = null;
   renderSession();
   const beforeCount = puzzlePieceCount(session.state);
   const playedCountBefore = session.playedMoves.length;
@@ -1355,6 +1360,7 @@ async function submitMove(
     nextSolverMoves,
     session.qualitySessionId,
   ).catch((error: unknown) => {
+    session.pendingMove = null;
     if (session.locked) return null;
     if (error instanceof PuzzlePlayDisabledError) return PLAY_LOCKED;
     session.submitting = false;
@@ -1362,6 +1368,7 @@ async function submitMove(
     renderSession();
     return null;
   });
+  session.pendingMove = null;
   if (!submitted || session.locked) return;
   if (submitted === PLAY_LOCKED) return showPlayLocked(session, renderSession);
   const { attempt, rating } = submitted;
@@ -1417,7 +1424,7 @@ async function submitMove(
     // the answer out from the ply that went wrong, like a reveal.
     session.failed = true;
     session.wrongMove = { ply: session.playedMoves.length, move: attempt.move };
-    if (!opts.fast) session.wrongPreview = wrongPreviewOf(session, stateBefore, attempt.move);
+    if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
     showSolutionLine(session, solution, session.playedMoves.length);
     session.feedback = { kind: 'bad', text: t('puzzle.tryAnotherMove') };
     playSound('learn-failure');
@@ -1427,7 +1434,7 @@ async function submitMove(
     if (attempt.code === 'incorrect-move') {
       const ply = session.playedMoves.length;
       session.wrongTries = [...(session.wrongTries ?? []), { ply, move: attempt.move }];
-      if (!opts.fast) session.wrongPreview = wrongPreviewOf(session, stateBefore, attempt.move);
+      if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
     }
     // Persist the failed state so the escape hatches (hint / view solution /
     // next) survive the piece-select feedback reset on the next render.
@@ -1668,7 +1675,7 @@ function forgetPaintedPuzzle(): void {
 function puzzleMoveMarks(session: PuzzleSession): PuzzleMoveMark[] {
   if (session.exploration) return [];
   if (session.wrongPreview) return [{ square: session.wrongPreview.move.to, verdict: 'wrong' }];
-  if (session.setupIntro || session.viewPly < 1) return [];
+  if (session.pendingMove || session.setupIntro || session.viewPly < 1) return [];
   const index = session.viewPly - 1;
   const move = session.playedMoves[index];
   const revealedFrom = session.revealed ? (session.revealedFromPly ?? null) : null;
@@ -1677,7 +1684,7 @@ function puzzleMoveMarks(session: PuzzleSession): PuzzleMoveMark[] {
   return [{ square: move.to, verdict: 'right' }];
 }
 
-function wrongPreviewOf(
+function positionAfterMove(
   session: PuzzleSession,
   before: PuzzleState,
   move: PuzzleMove,
@@ -1895,6 +1902,7 @@ function puzzleReplayState(session: PuzzleSession): PuzzleState {
   const explored = explorationState(session);
   if (explored) return explored;
   if (session.wrongPreview) return session.wrongPreview.state;
+  if (session.pendingMove) return session.pendingMove.state;
   if (session.setupIntro) return session.setupIntro;
   if (session.viewPly >= session.playedMoves.length) return session.state;
   const adapter = puzzleBoardAdapter(session.puzzle.variant);
