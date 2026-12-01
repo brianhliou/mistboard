@@ -201,6 +201,26 @@
   text-underline-offset: 3px;
 }
 
+/* The lifted last-played row's .pp-step-tag rides the name's second line,
+   beside the live count on a bot row and the pace note on a tile, so the row
+   is no taller than one showing "N playing". */
+.pp-name-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pp-last-played {
+  white-space: nowrap;
+}
+
+.pp-tile-meta > .pp-last-played {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: 1px;
+}
+
 .pp-playing {
   color: var(--pp-gold-text);
   font-size: 12px;
@@ -934,6 +954,15 @@
 
   .pp-row-bot .pp-step-level .pp-step-value {
     order: -1;
+  }
+
+  /* The name shares its first grid line with the clock, so a second name line
+     would make the row taller: the tag sits beside the label instead. */
+  .pp-row-bot > .pp-name:has(> .pp-name-sub) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
   }
 
   @media (pointer: coarse) {

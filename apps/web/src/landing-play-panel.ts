@@ -65,7 +65,7 @@ import {
 import { type ProfileTarget, playerNameEl, profileTargetFor } from './profile-link.js';
 import { setJungleEngineOptions } from './variant-tenant/registry.js';
 import './landing-play-panel.css';
-import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
+import { lastPlayedTag, lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { fetchLiveStats } from './live-stats-client.js';
 import { type LastBotGame, lastBotGame, rememberedPveEngine } from './pve-memory.js';
 import {
@@ -456,6 +456,7 @@ export function buildPlayPanel(
   const labelFor = (id: string): string =>
     variants.find((v) => v.gameSpecId === id)?.label ??
     variantLabelForGameSpec(id as LandingGameSpecId, locale);
+  const lastPlayed = lastPlayedVariant();
   const gameName = (gameSpecId: string, label: string): HTMLElement => {
     const href = liveRulesHref(gameSpecId);
     const name = href ? document.createElement('a') : document.createElement('span');
@@ -477,7 +478,6 @@ export function buildPlayPanel(
     orderPanelSpecs(variants.map((v) => v.gameSpecId)) as LandingGameSpecId[];
   // A returning player's last game leads both lists (#1215; the computer list
   // from 2026-11-17); every pace lookup keeps the canonical order.
-  const lastPlayed = lastPlayedVariant();
   const orderedLastFirst = (): LandingGameSpecId[] =>
     withLastPlayedFirst(
       ordered().map((gameSpecId) => ({ gameSpecId })),
@@ -717,7 +717,16 @@ export function buildPlayPanel(
       // name (Crazyhouse Xiangqi) ellipsised it out of sight.
       const playing = document.createElement('em');
       playing.className = 'pp-playing';
-      name.append(playing);
+      if (gameSpecId === lastPlayed) {
+        // The lifted row says why it leads (2026-12-01). The tag shares the
+        // count's second line, so the row is no taller than one with a count.
+        const sub = document.createElement('span');
+        sub.className = 'pp-name-sub';
+        sub.append(lastPlayedTag(locale), playing);
+        name.append(sub);
+      } else {
+        name.append(playing);
+      }
       playingEls.set(gameSpecId, playing);
 
       const save = (): void =>
@@ -1384,10 +1393,13 @@ export function buildPlayPanel(
       const name = gameName(gameSpecId, short ? t(short, {}, locale) : label);
       if (short) name.title = label;
       text.append(name);
-      if (paceNote) {
+      // The lifted tile's tag leads its meta line, beside any pace note.
+      const tagged = gameSpecId === lastPlayed;
+      if (paceNote || tagged) {
         const sub = document.createElement('small');
         sub.className = 'pp-tile-meta';
-        sub.textContent = paceNote;
+        if (tagged) sub.append(lastPlayedTag(locale));
+        if (paceNote) sub.append(paceNote);
         text.append(sub);
       }
       const act = button(

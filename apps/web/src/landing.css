@@ -955,6 +955,19 @@
   white-space: nowrap;
 }
 
+/* The lifted last-played row: name and its .pp-step-tag on one line. */
+.landing-quickpair-variant.is-last-played {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.landing-quickpair-variant-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .landing-quickpair-chip {
   position: relative;
   display: inline-flex;
