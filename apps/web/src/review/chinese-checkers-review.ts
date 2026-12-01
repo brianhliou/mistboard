@@ -1,12 +1,14 @@
 import { CHINESE_CHECKERS_VIEWBOX } from '@mistboard/board-render';
-import type {
-  ChineseCheckersMove,
-  ChineseCheckersPlayerView,
-  ChineseCheckersRoomState,
-  ChineseCheckersSide,
+import {
+  CHINESE_CHECKERS_SPEC_ID,
+  type ChineseCheckersMove,
+  type ChineseCheckersPlayerView,
+  type ChineseCheckersRoomState,
+  type ChineseCheckersSide,
 } from '@mistboard/game';
 import '../live-chinese-checkers.css';
 import { t } from '../i18n/catalog.js';
+import { seatInkFamily } from '../variant-seat-label.js';
 import { createChineseCheckersReviewBoard } from './chinese-checkers-review-board.js';
 import { makeChineseCheckersTreeAdapter } from './chinese-checkers-tree-adapter.js';
 import type { NodeShape } from './game-tree.js';
@@ -54,10 +56,17 @@ export function mountChineseCheckersReview(
     shapeToArrow: (shape) => shape,
     shapeToMarker: (shape) => shape,
   };
-  const handle = mountTreeReview(root, presentation, { firstMover: 'red', ...config });
-  // Red and Blue: the jungle family's ink pair, scoped to this mount's chrome.
+  // The review's two slots are named red and black; the second one plays Blue,
+  // so every slot-painted surface (strips, move-time bars and totals) says so.
+  const handle = mountTreeReview(root, presentation, {
+    firstMover: 'red',
+    seatColors: { red: 'red', black: 'blue' },
+    ...config,
+  });
+  // Red and Blue, scoped to this mount's chrome (seat-disc-ink.css).
+  const family = seatInkFamily(CHINESE_CHECKERS_SPEC_ID);
   for (const child of root.children) {
-    if (child instanceof HTMLElement) child.dataset.seatInkFamily = 'jungle';
+    if (child instanceof HTMLElement && family) child.dataset.seatInkFamily = family;
   }
   return handle;
 }

@@ -513,6 +513,10 @@
 .review-move-times__clock--white {
   color: #b8b1a5;
 }
+/* Chinese checkers' second seat (#1232), named for its ink like White. */
+.review-move-times__clock--blue {
+  color: var(--ink-blue, #34557a);
+}
 /* The family's inks (seat-disc-ink.css), so a jungle game's second seat is Blue
    and a dark-theme Black bar is the charcoal that shows on the dark panel. */
 .review-move-times__bar--red {
@@ -539,6 +543,9 @@
   background: var(--ink-white, #e9e5dc);
   border: 1px solid #b8b1a5;
   box-sizing: border-box;
+}
+.review-move-times__bar--blue {
+  background: var(--ink-blue, #34557a);
 }
 .review-move-times__caption {
   margin: 6px 0 0;

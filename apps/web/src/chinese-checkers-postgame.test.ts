@@ -6,6 +6,7 @@
 // Planted failure: a record whose timeline drops a move must be refused, not
 // reviewed as a shorter game.
 
+import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersRoomMove,
   type ChineseCheckersRoomState,
@@ -24,6 +25,28 @@ import { makeChineseCheckersTreeAdapter } from './review/chinese-checkers-tree-a
 import { createGameTree } from './review/game-tree.js';
 
 const ROOM = 'ccp_review';
+
+/** The selector list of seat-disc-ink.css's red-and-blue family block: the
+ *  block whose second seat wears the blue ink. */
+function redBlueInkScope(): string {
+  const css = readFileSync('src/seat-disc-ink.css', 'utf8');
+  const block = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, , body]) =>
+    /--seat-second-ink:\s*var\(--ink-blue\)/.test(body ?? ''),
+  );
+  if (!block?.[1]) throw new Error('no red-and-blue ink block');
+  return block[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+}
+
+/** Every seat-disc ink class under `root`, sorted and deduplicated. */
+function seatDiscInks(root: ParentNode): string[] {
+  return [
+    ...new Set(
+      [...root.querySelectorAll('.seat-disc')].flatMap((disc) =>
+        [...disc.classList].filter((name) => name.startsWith('seat-disc--')),
+      ),
+    ),
+  ].sort();
+}
 const PLIES = 6;
 
 /** Six moves (the last legal move each time), then Blue resigns. */
@@ -206,6 +229,35 @@ describe('Chinese checkers finished-game page', () => {
     const download = root.querySelector<HTMLAnchorElement>('a[download]');
     expect(download?.getAttribute('href')).toContain(`/api/games/${ROOM}/export.json`);
     expect(root.querySelectorAll('a[download]')).toHaveLength(1);
+  });
+
+  // The second seat is Blue, never the Black the review's slot names suggest
+  // (#1232): every seat disc is red or blue, every move-time bar and swatch is
+  // red or blue, no total says "Black", and the chrome sits under the
+  // red-and-blue ink block of seat-disc-ink.css. Planted failure: without the
+  // review's seat mapping the second seat's bars are '--black' and its total
+  // reads "Black", and the old jungle stamp is not a Chinese checkers scope.
+  it('paints the second seat Blue on every seat disc, strip and move-time bar', async () => {
+    const { root } = await mount(fixture());
+    expect(seatDiscInks(root)).toEqual(['seat-disc--blue', 'seat-disc--red']);
+    const barInks = new Set(
+      [...root.querySelectorAll('.review-move-times__bar, .review-move-times__swatch')].flatMap(
+        (bar) =>
+          [...bar.classList].filter((name) =>
+            /^review-move-times__bar--(red|black|white|blue)$/.test(name),
+          ),
+      ),
+    );
+    expect([...barInks].sort()).toEqual([
+      'review-move-times__bar--blue',
+      'review-move-times__bar--red',
+    ]);
+    expect(root.textContent).not.toMatch(/Black/);
+    expect(root.textContent).toContain('Blue');
+    const scope = redBlueInkScope();
+    for (const disc of root.querySelectorAll('.seat-disc')) {
+      expect(disc.closest(scope)).not.toBeNull();
+    }
   });
 
   it('flag off: reads nothing and shows no board', async () => {

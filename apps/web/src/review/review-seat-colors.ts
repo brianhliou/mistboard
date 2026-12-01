@@ -12,8 +12,9 @@ import { t } from '../i18n/catalog.js';
  */
 export type ReviewSeat = 'red' | 'black';
 
-/** The ink a slot renders as. Wider than ReviewSeat on purpose: chess has no red. */
-export type ReviewInk = 'red' | 'black' | 'white';
+/** The ink a slot renders as. Wider than ReviewSeat on purpose: chess has no red,
+ *  and Chinese checkers' second seat is Blue (#1232). */
+export type ReviewInk = 'red' | 'black' | 'white' | 'blue';
 
 export type ReviewSeatColors = Readonly<Record<ReviewSeat, ReviewInk>>;
 
@@ -33,5 +34,7 @@ export const CHESS_SEAT_COLORS: ReviewSeatColors = { red: 'white', black: 'black
  *  move-times totals both label a side. */
 export function reviewInkLabel(ink: ReviewInk): string {
   if (ink === 'white') return t('summary.white');
+  // The seat word, already translated; the summary keys have no Blue.
+  if (ink === 'blue') return t('setup.blue');
   return ink === 'red' ? t('summary.red') : t('summary.black');
 }

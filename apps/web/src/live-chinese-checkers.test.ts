@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersRoomMove,
   type ChineseCheckersMove,
@@ -45,6 +46,28 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
 });
 
 const ROOM = 'ccp_webtest';
+
+/** The selector list of seat-disc-ink.css's red-and-blue family block: the
+ *  block whose second seat wears the blue ink. */
+function redBlueInkScope(): string {
+  const css = readFileSync('src/seat-disc-ink.css', 'utf8');
+  const block = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, , body]) =>
+    /--seat-second-ink:\s*var\(--ink-blue\)/.test(body ?? ''),
+  );
+  if (!block?.[1]) throw new Error('no red-and-blue ink block');
+  return block[1].replace(/\/\*[\s\S]*?\*\//g, '').trim();
+}
+
+/** Every seat-disc ink class under `root`, sorted and deduplicated. */
+function seatDiscInks(root: ParentNode): string[] {
+  return [
+    ...new Set(
+      [...root.querySelectorAll('.seat-disc')].flatMap((disc) =>
+        [...disc.classList].filter((name) => name.startsWith('seat-disc--')),
+      ),
+    ),
+  ].sort();
+}
 
 type Logged = { move: ChineseCheckersMove; color: ChineseCheckersSide };
 
@@ -190,6 +213,21 @@ describe('Chinese checkers live room', () => {
     );
     expect(document.querySelector('.cc-selected')).toBeNull();
     expect(socket.sent.filter((sent) => (sent as { type?: string }).type === 'move')).toEqual([]);
+  });
+
+  // The second seat is Blue on every seat disc of the live room (the clock
+  // rows and the game card), and every disc sits under the red-and-blue ink
+  // block of seat-disc-ink.css, so the page's second-seat tokens are blue too.
+  // Planted failure: a seatInk hook mapping 'blue' to 'black' fails the ink set.
+  it('paints the second seat Blue on every seat disc', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    expect(seatDiscInks(document.body)).toEqual(['seat-disc--blue', 'seat-disc--red']);
+    expect(document.body.textContent).not.toMatch(/Black/);
+    const scope = redBlueInkScope();
+    for (const disc of document.querySelectorAll('.seat-disc')) {
+      expect(disc.closest(scope)).not.toBeNull();
+    }
   });
 
   // Nothing is ever face down or captured in Chinese checkers, so no state of

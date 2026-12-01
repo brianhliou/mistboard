@@ -35,7 +35,11 @@ export function brandsBlackAsBlue(variant: string | null | undefined): boolean {
  * carry a `.jungle-review` / `.jungle-flip-review` class and need nothing here.
  */
 export function seatInkFamily(variant: string | null | undefined): string | null {
-  return brandsBlackAsBlue(variant) ? 'jungle' : null;
+  if (brandsBlackAsBlue(variant)) return 'jungle';
+  // Red and Blue seats by name (#1232): no 'black' to rebrand, but the page's
+  // second-seat tokens still have to be blue.
+  if (variant === 'chinese-checkers') return 'chinese-checkers';
+  return null;
 }
 
 /**

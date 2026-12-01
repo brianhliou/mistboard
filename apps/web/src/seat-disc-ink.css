@@ -132,7 +132,10 @@
 .jungle-flip-review,
 .live-route--jungle,
 .live-route--jungle-flip,
-[data-seat-ink-family="jungle"] {
+[data-seat-ink-family="jungle"],
+/* Chinese checkers (#1232) is Red vs Blue too, with seats named for the inks. */
+.live-route--chinese-checkers,
+[data-seat-ink-family="chinese-checkers"] {
   --seat-first-ink: var(--ink-red);
   --seat-second-ink: var(--ink-blue);
   --seat-first-chip: var(--ink-red-chip);
@@ -162,7 +165,9 @@
 :root[data-effective-theme="dark"] .jungle-flip-review,
 :root[data-effective-theme="dark"] .live-route--jungle,
 :root[data-effective-theme="dark"] .live-route--jungle-flip,
-:root[data-effective-theme="dark"] [data-seat-ink-family="jungle"] {
+:root[data-effective-theme="dark"] [data-seat-ink-family="jungle"],
+:root[data-effective-theme="dark"] .live-route--chinese-checkers,
+:root[data-effective-theme="dark"] [data-seat-ink-family="chinese-checkers"] {
   --seat-dark-ink-border: #3f6690;
 }
 
