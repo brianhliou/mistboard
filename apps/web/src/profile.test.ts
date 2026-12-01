@@ -2051,13 +2051,16 @@ describe('leaderboard grouping by variant', () => {
       'correspondence',
     ]);
     expect(leaderboardPoolsForVariant('xiangqi', false)).toEqual(['bullet', 'blitz', 'rapid']);
-    // Gomoku and Three Kingdoms Banqi correspondence stays casual.
-    expect(leaderboardPoolsForVariant('gomoku', true)).toEqual(['bullet', 'blitz', 'rapid']);
-    expect(leaderboardPoolsForVariant('three-kingdoms-banqi', true)).toEqual([
-      'bullet',
-      'blitz',
-      'rapid',
-    ]);
+    // Gomoku and Three Kingdoms Banqi rate by correspondence since 2026-12-01.
+    for (const variant of ['gomoku', 'three-kingdoms-banqi'] as const) {
+      expect(leaderboardPoolsForVariant(variant, true)).toEqual([
+        'bullet',
+        'blitz',
+        'rapid',
+        'correspondence',
+      ]);
+      expect(leaderboardPoolsForVariant(variant, false)).toEqual(['bullet', 'blitz', 'rapid']);
+    }
   });
 
   it('groups pools under each variant in canonical order, empty as [] and failed as null', async () => {

@@ -196,7 +196,7 @@ test('Gomoku correspondence factory and seek creation remain behind the Gomoku f
   });
 });
 
-test('public Gomoku correspondence seeks are visible without grants and remain casual-only', async () => {
+test('public Gomoku correspondence seeks are visible without grants and may be rated', async () => {
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes('gomoku'), true);
   assert.equal(isCorrespondenceAllowlistedSpec('gomoku'), false);
   const seeks = [{ gameSpecId: 'xiangqi' }, { gameSpecId: 'gomoku' }];
@@ -210,6 +210,7 @@ test('public Gomoku correspondence seeks are visible without grants and remain c
     );
   }
   assert.equal(ratingPoolForSpec('gomoku'), 'gomoku', 'the live rating pool stays active');
-  assert.equal(isCorrespondenceRatedSpec('gomoku'), false);
-  assert.equal(ratedSeekError('gomoku', terms.timeControl, true), 'rated_unsupported_spec');
+  // Rated correspondence since 2026-12-01, in Gomoku's own correspondence pool.
+  assert.equal(isCorrespondenceRatedSpec('gomoku'), true);
+  assert.equal(ratedSeekError('gomoku', terms.timeControl, true), null);
 });

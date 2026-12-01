@@ -442,7 +442,7 @@ type PaceLadders = { timeClass: ProfileRatingTimeClass; summary: LeaderboardSumm
 // The rated pools a variant's leaderboard section lists: bullet, blitz and
 // rapid for every rated variant (all four live presets rate), plus
 // correspondence once rated correspondence is on and the variant's
-// correspondence rates (not Gomoku or Three Kingdoms Banqi).
+// correspondence rates (every rated variant since 2026-12-01).
 export function leaderboardPoolsForVariant(
   gameSpecId: GameSpecId,
   correspondenceShown: boolean,
