@@ -646,10 +646,10 @@ async function createStudy(
 // The chapter names flow inline and wrap (study-index.css), so short names
 // share a line and the list is only as tall as its names. A card names up to
 // CHAPTER_PREVIEW_NAMES chapters, the slice the server sends (CHAPTER_PREVIEW
-// in apps/server/src/persistence-studies.ts, LIMIT 4), and a study with more
+// in apps/server/src/persistence-studies.ts, LIMIT 6), and a study with more
 // adds "+N more" after them inline. Cards in a desktop grid row still share
 // the row's height, through subgrid in CSS, not a reserved row count.
-const CHAPTER_PREVIEW_NAMES = 4;
+const CHAPTER_PREVIEW_NAMES = 6;
 
 const VISIBILITY_KEYS: Record<StudyVisibility, I18nKey> = {
   private: 'study.visibilityPrivate',

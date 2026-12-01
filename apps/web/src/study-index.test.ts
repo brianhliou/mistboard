@@ -233,7 +233,7 @@ describe('study index card chapter previews', () => {
     description: '',
     visibility: 'public',
     chapterCount,
-    chapterPreview: Array.from({ length: Math.min(chapterCount, 4) }, (_, i) => ({
+    chapterPreview: Array.from({ length: Math.min(chapterCount, 6) }, (_, i) => ({
       name: `Puzzle ${i + 1}`,
     })),
     updatedAt: '2026-11-17T12:00:00.000Z',
@@ -241,13 +241,13 @@ describe('study index card chapter previews', () => {
     likeCount: 0,
   });
 
-  it('names up to four chapters, then "+N more" for the rest', async () => {
+  it('names up to six chapters, then "+N more" for the rest', async () => {
     window.history.replaceState({}, '', '/study');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         jsonResponse({
-          studies: [study('one', 1), study('four', 4), study('five', 5), study('ten', 10)],
+          studies: [study('one', 1), study('six', 6), study('seven', 7), study('ten', 10)],
         }),
       ),
     );
@@ -260,9 +260,9 @@ describe('study index card chapter previews', () => {
     );
     expect(rows).toEqual([
       ['Puzzle 1'],
-      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4'],
-      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', '+1 more'],
-      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', '+6 more'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', 'Puzzle 5', 'Puzzle 6'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', 'Puzzle 5', 'Puzzle 6', '+1 more'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', 'Puzzle 5', 'Puzzle 6', '+4 more'],
     ]);
     expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study one');
   });
