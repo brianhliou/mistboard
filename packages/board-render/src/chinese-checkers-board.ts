@@ -20,6 +20,10 @@
 // any board tone that rebinds them. --cc-red and --cc-blue override the piece
 // inks. `staticColors` swaps in the same values as literals for the share
 // card's rasteriser, which reads no CSS. Nothing animates.
+//
+// The board look (chinese-checkers-board-looks.ts) defaults to b on every
+// surface; 'classic' keeps the first plate. The marble paint is its own
+// option, flat by default.
 
 import {
   CHINESE_CHECKERS_HOLE_COUNT,
@@ -28,19 +32,30 @@ import {
   chineseCheckersHomeHoles,
 } from '@mistboard/game';
 import {
+  CHINESE_CHECKERS_DEFAULT_BOARD_LOOK,
+  CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE,
   type ChineseCheckersBoardLook,
+  type ChineseCheckersMarbleStyle,
   chineseCheckersLookHintRadius,
-  chineseCheckersLookPieceStyle,
+  chineseCheckersMarbleStyle,
   renderChineseCheckersLookBackground,
+  renderChineseCheckersMarbleDefs,
 } from './chinese-checkers-board-looks.js';
 
 /** Distance between neighbouring hole centres, in viewBox units. */
 export const CHINESE_CHECKERS_SPACING = 40;
 const ROW = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
-/** Plate margin beyond the outermost hole centres. */
-const MARGIN = 0.75 * CHINESE_CHECKERS_SPACING;
-const WIDTH = round2(12 * CHINESE_CHECKERS_SPACING + 2 * MARGIN);
-const HEIGHT = round2(16 * ROW + 2 * MARGIN);
+/** The classic plate's edge beyond the tip holes (a round-joined stroke). */
+const CLASSIC_PLATE_OFFSET = 0.75 * CHINESE_CHECKERS_SPACING;
+/** Room beyond the outermost hole centres, across and down: each star point,
+ * rounded, reaches past its tip hole farther along its own axis than the
+ * plate's straight edges do, so the margins hold the farthest point of any
+ * look's outline, stroke included, plus a little air (the board test
+ * computes those extremes). */
+const MARGIN_X = 0.85 * CHINESE_CHECKERS_SPACING;
+const MARGIN_Y = 0.92 * CHINESE_CHECKERS_SPACING;
+const WIDTH = round2(12 * CHINESE_CHECKERS_SPACING + 2 * MARGIN_X);
+const HEIGHT = round2(16 * ROW + 2 * MARGIN_Y);
 /** The board's viewBox, centred on i9: `minX minY width height`. */
 export const CHINESE_CHECKERS_VIEWBOX = {
   minX: -WIDTH / 2,
@@ -196,9 +211,11 @@ export type ChineseCheckersBoardOptions = {
   /** Literal colours instead of the site's CSS tokens, for a rasteriser that
    * reads no stylesheet (the share card). The page board leaves it off. */
   readonly staticColors?: boolean;
-  /** A trial look (chinese-checkers-board-looks.ts); absent or null draws the
-   * original plate, tints and wells. */
+  /** The board look (chinese-checkers-board-looks.ts); absent or null draws
+   * the default, b. 'classic' is the first plate, tints and wells. */
   readonly look?: ChineseCheckersBoardLook | null;
+  /** How marbles are painted; absent or null is flat. */
+  readonly marbles?: ChineseCheckersMarbleStyle | null;
 };
 
 type Palette = {
@@ -318,8 +335,11 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     `<svg class="cc-board${options.className ? ` ${escapeXml(options.className)}` : ''}" viewBox="${minX} ${minY} ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${escapeXml(options.title ?? 'Chinese checkers board')}" data-flip="${flip}">`,
   ];
 
-  const look = options.look ?? null;
-  if (look) {
+  const look = options.look ?? CHINESE_CHECKERS_DEFAULT_BOARD_LOOK;
+  const marbles = options.marbles ?? CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE;
+  const palette = { ink: INK, boardBg: BOARD_BG, red: RED, blue: BLUE, mix };
+  if (marbles === 'shaded') out.push(renderChineseCheckersMarbleDefs(palette));
+  if (look !== 'classic') {
     out.push(
       renderChineseCheckersLookBackground(
         {
@@ -327,17 +347,17 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
           flip,
           piecesPerSide: options.piecesPerSide,
           spacing: CHINESE_CHECKERS_SPACING,
-          palette: { ink: INK, boardBg: BOARD_BG, red: RED, blue: BLUE, mix },
+          palette,
         },
         at,
       ),
     );
   } else {
     // Plate: the two triangles stroked wide with round joins, so the star's
-    // edge sits MARGIN beyond the tip holes with rounded points. An ink pass
-    // one unit wider, then the fill pass over it, leaves a hairline outline on
-    // the union only.
-    const plateWidth = 2 * MARGIN;
+    // edge sits CLASSIC_PLATE_OFFSET beyond the tip holes with rounded points.
+    // An ink pass one unit wider, then the fill pass over it, leaves a
+    // hairline outline on the union only.
+    const plateWidth = 2 * CLASSIC_PLATE_OFFSET;
     const star = STAR.map(pointsAttr);
     out.push(
       `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
@@ -412,16 +432,7 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     const side = options.board[id];
     if (!side) continue;
     const { x, y } = at(id);
-    const ink = side === 'red' ? RED : BLUE;
-    const paint = look
-      ? chineseCheckersLookPieceStyle(look, side, {
-          ink: INK,
-          boardBg: BOARD_BG,
-          red: RED,
-          blue: BLUE,
-          mix,
-        })
-      : { style: `fill:${ink};stroke:${mix(ink, 55, '#000')}`, strokeWidth: R.pieceStroke };
+    const paint = chineseCheckersMarbleStyle(marbles, side, palette);
     out.push(
       `<circle class="cc-piece cc-piece--${side}" data-piece-hole="${id}" cx="${x}" cy="${y}" r="${R.piece}" style="${paint.style}" stroke-width="${paint.strokeWidth}"/>`,
     );
@@ -432,9 +443,10 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     out.push(`<g class="cc-hints" pointer-events="none" aria-hidden="true">`);
     for (const id of destinations) {
       const { x, y } = at(id);
-      const hint = look
-        ? round2(chineseCheckersLookHintRadius(look) * CHINESE_CHECKERS_SPACING)
-        : R.hint;
+      const hint =
+        look !== 'classic'
+          ? round2(chineseCheckersLookHintRadius(look) * CHINESE_CHECKERS_SPACING)
+          : R.hint;
       out.push(`<circle class="cc-hint" cx="${x}" cy="${y}" r="${hint}" style="fill:${HINT}"/>`);
     }
     out.push('</g>');

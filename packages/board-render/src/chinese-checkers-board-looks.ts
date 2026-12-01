@@ -1,12 +1,15 @@
-// Trial looks for the Chinese checkers star board (#1232): the line-drawn
-// diagram direction from the first playtest, in four variants picked on the
-// game page with ?ccboard=a|b|c|d. No look keeps the original plate, tints
-// and wells in chinese-checkers-board.ts untouched.
+// Board looks for the Chinese checkers star board (#1232): the line-drawn
+// diagram direction from the first playtest. Look b is the board (playtest
+// verdict 2026-12-01); a, c and d stay reachable with ?ccboard=a|c|d, and
+// 'classic', the first plate with its tints and wells, is drawn by
+// chinese-checkers-board.ts itself.
 //
 // Every look draws a crisp star: the two triangles of the kernel offset
 // outward by OUTLINE_OFFSET hole spacings and merged into one 12-point
-// polygon, its six points cut square just beyond the tip holes so they stay
-// inside the viewBox. The zones share that geometry in cube coordinates
+// polygon, each of its six points rounded with a small arc (TIP_RADIUS) so a
+// point ends a little short of where the offset edges would meet. The
+// viewBox holds the whole outline, stroke included (a test computes the
+// extremes). The zones share that geometry in cube coordinates
 // (packages/game/src/variants-chinese-checkers.ts): a star point is where one
 // coordinate passes D = 4 + offset, the hexagon is where none does, and a
 // 15-piece home is its point plus the strip up to half a row past the row of
@@ -15,20 +18,40 @@
 // them as out of bounds.
 //
 // Only drawing changes here; the pieces keep one circle each with the same
-// class and data attributes, so anything that finds them still does.
+// class and data attributes, so anything that finds them still does. How the
+// marbles are painted (flat or shaded) is a separate renderer option.
 
-import { CHINESE_CHECKERS_HOLES, type ChineseCheckersSide } from '@mistboard/game';
+import { CHINESE_CHECKERS_HOLES } from '@mistboard/game';
 
-export const CHINESE_CHECKERS_BOARD_LOOKS = ['a', 'b', 'c', 'd'] as const;
+export const CHINESE_CHECKERS_BOARD_LOOKS = ['b', 'a', 'c', 'd', 'classic'] as const;
 export type ChineseCheckersBoardLook = (typeof CHINESE_CHECKERS_BOARD_LOOKS)[number];
+/** The look drawn when none is asked for, on every surface. */
+export const CHINESE_CHECKERS_DEFAULT_BOARD_LOOK: ChineseCheckersBoardLook = 'b';
+/** The line-drawn looks this module draws ('classic' is the board's own). */
+export type ChineseCheckersLineLook = Exclude<ChineseCheckersBoardLook, 'classic'>;
 
-/** A look from a query value: one of a, b, c, d, else null (the original). */
+/** A look from a query value: b, a, c, d or classic, else null (the default). */
 export function parseChineseCheckersBoardLook(
   value: string | null | undefined,
 ): ChineseCheckersBoardLook | null {
   const normal = (value ?? '').trim().toLowerCase();
   return (CHINESE_CHECKERS_BOARD_LOOKS as readonly string[]).includes(normal)
     ? (normal as ChineseCheckersBoardLook)
+    : null;
+}
+
+export const CHINESE_CHECKERS_MARBLE_STYLES = ['flat', 'shaded'] as const;
+/** How a marble is painted: one flat colour, or a lit radial gradient. */
+export type ChineseCheckersMarbleStyle = (typeof CHINESE_CHECKERS_MARBLE_STYLES)[number];
+export const CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE: ChineseCheckersMarbleStyle = 'flat';
+
+/** A marble style from a query value: flat or shaded, else null (the default). */
+export function parseChineseCheckersMarbleStyle(
+  value: string | null | undefined,
+): ChineseCheckersMarbleStyle | null {
+  const normal = (value ?? '').trim().toLowerCase();
+  return (CHINESE_CHECKERS_MARBLE_STYLES as readonly string[]).includes(normal)
+    ? (normal as ChineseCheckersMarbleStyle)
     : null;
 }
 
@@ -55,12 +78,11 @@ type LookSpec = {
   /** Stroke the home edge in the side's ink at this percent (0: none). */
   readonly homeEdge: number;
   readonly outlineWidth: number;
-  readonly piece: 'shaded' | 'flat';
   /** Destination dot radius as a fraction of a spacing. */
   readonly hint: number;
 };
 
-const SPECS: Record<ChineseCheckersBoardLook, LookSpec> = {
+const SPECS: Record<ChineseCheckersLineLook, LookSpec> = {
   // a: the reference diagram. Every edge, rings at the nodes, tinted homes,
   // grey neutral points with their lattice greyed too.
   a: {
@@ -78,7 +100,6 @@ const SPECS: Record<ChineseCheckersBoardLook, LookSpec> = {
     homeTint: 32,
     homeEdge: 0,
     outlineWidth: 1.7,
-    piece: 'shaded',
     hint: 0.18,
   },
   // b: the same structure, quieter. Hairline edges, small rings, colour only
@@ -98,7 +119,6 @@ const SPECS: Record<ChineseCheckersBoardLook, LookSpec> = {
     homeTint: 24,
     homeEdge: 0,
     outlineWidth: 1.2,
-    piece: 'flat',
     hint: 0.17,
   },
   // c: no lattice. Sockets, filled home shapes with a coloured edge, hatched
@@ -118,7 +138,6 @@ const SPECS: Record<ChineseCheckersBoardLook, LookSpec> = {
     homeTint: 34,
     homeEdge: 60,
     outlineWidth: 1.6,
-    piece: 'flat',
     hint: 0.19,
   },
   // d: lattice only where a piece may stop (hexagon and homes); the neutral
@@ -138,12 +157,11 @@ const SPECS: Record<ChineseCheckersBoardLook, LookSpec> = {
     homeTint: 30,
     homeEdge: 0,
     outlineWidth: 1.5,
-    piece: 'shaded',
     hint: 0.18,
   },
 };
 
-export function chineseCheckersLookHintRadius(look: ChineseCheckersBoardLook): number {
+export function chineseCheckersLookHintRadius(look: ChineseCheckersLineLook): number {
   return SPECS[look].hint;
 }
 
@@ -156,7 +174,7 @@ export type ChineseCheckersLookPalette = {
 };
 
 export type ChineseCheckersLookContext = {
-  readonly look: ChineseCheckersBoardLook;
+  readonly look: ChineseCheckersLineLook;
   readonly flip: boolean;
   readonly piecesPerSide: 10 | 15;
   readonly spacing: number;
@@ -166,11 +184,12 @@ export type ChineseCheckersLookContext = {
 /** Outline offset beyond the outer rows, in spacings: room for a piece
  * (0.4) plus a small gap. */
 const OUTLINE_OFFSET = 0.52;
-/** Where the six points are cut, in spacings beyond the tip hole. */
-const TIP_CUT = 0.66;
+/** Radius of the arc that rounds each of the six points, in spacings. */
+export const CHINESE_CHECKERS_TIP_RADIUS = 0.22;
+/** Straight segments per rounded point. */
+const TIP_SEGMENTS = 6;
 const ROW_FRACTION = Math.sqrt(3) / 2;
 const D = 4 + OUTLINE_OFFSET / ROW_FRACTION;
-const T = 8 + TIP_CUT / ROW_FRACTION;
 
 type Cube = readonly [number, number, number];
 /** A half-plane in cube coordinates: a . (q, r, s) <= k. */
@@ -218,9 +237,60 @@ function simplify(polygon: readonly Cube[]): Cube[] {
 const clipAll = (polygon: readonly Cube[], planes: readonly HalfPlane[]) =>
   simplify(planes.reduce<Cube[]>((poly, plane) => clip(poly, plane), [...polygon]));
 
-// The star: tips and inner corners in order round the board, then the six
-// points cut at |coordinate| <= T.
-const STAR: Cube[] = clipAll(
+// Cube coordinates to the plane in spacings (x east, y south) and back.
+const toPlane = ([q, r]: Cube): [number, number] => [q + r / 2, -r * ROW_FRACTION];
+const fromPlane = (x: number, y: number): Cube => {
+  const r = -y / ROW_FRACTION;
+  const q = x - r / 2;
+  return [q, r, -q - r];
+};
+
+/** Replace each star point (a 60-degree corner) with an arc of `radius`
+ * spacings tangent to both edges. */
+function roundPoints(polygon: readonly Cube[], radius: number): Cube[] {
+  const out: Cube[] = [];
+  const n = polygon.length;
+  for (let i = 0; i < n; i += 1) {
+    const [px, py] = toPlane(polygon[(i + n - 1) % n]!);
+    const [vx, vy] = toPlane(polygon[i]!);
+    const [nx, ny] = toPlane(polygon[(i + 1) % n]!);
+    const ax = px - vx;
+    const ay = py - vy;
+    const bx = nx - vx;
+    const by = ny - vy;
+    const la = Math.hypot(ax, ay);
+    const lb = Math.hypot(bx, by);
+    const ua = [ax / la, ay / la] as const;
+    const ub = [bx / lb, by / lb] as const;
+    const angle = Math.acos(Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1])));
+    // A star point meets at 60 degrees; an inner corner opens to 120 (and
+    // turns the other way), so it stays sharp.
+    if (angle > Math.PI / 2) {
+      out.push(polygon[i]!);
+      continue;
+    }
+    const tangent = radius / Math.tan(angle / 2);
+    const centreDistance = radius / Math.sin(angle / 2);
+    const bisector = [ua[0] + ub[0], ua[1] + ub[1]] as const;
+    const bl = Math.hypot(bisector[0], bisector[1]);
+    const cx = vx + (bisector[0] / bl) * centreDistance;
+    const cy = vy + (bisector[1] / bl) * centreDistance;
+    const start = Math.atan2(vy + ua[1] * tangent - cy, vx + ua[0] * tangent - cx);
+    const end = Math.atan2(vy + ub[1] * tangent - cy, vx + ub[0] * tangent - cx);
+    let sweep = end - start;
+    while (sweep <= -Math.PI) sweep += 2 * Math.PI;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    for (let k = 0; k <= TIP_SEGMENTS; k += 1) {
+      const theta = start + (sweep * k) / TIP_SEGMENTS;
+      out.push(fromPlane(cx + radius * Math.cos(theta), cy + radius * Math.sin(theta)));
+    }
+  }
+  return out;
+}
+
+// The star: tips and inner corners in order round the board, each tip
+// rounded.
+const STAR: Cube[] = roundPoints(
   [
     [D, -2 * D, D],
     [D, -D, 0],
@@ -235,15 +305,7 @@ const STAR: Cube[] = clipAll(
     [-D, -D, 2 * D],
     [0, -D, D],
   ],
-  [0, 1, 2].flatMap((axis): HalfPlane[] => {
-    const unit = [0, 0, 0] as [number, number, number];
-    unit[axis] = 1;
-    const minus = unit.map((v) => -v) as unknown as Cube;
-    return [
-      [unit, T],
-      [minus, T],
-    ];
-  }),
+  CHINESE_CHECKERS_TIP_RADIUS,
 );
 
 const plane = (q: number, r: number, s: number, k: number): HalfPlane => [[q, r, s], k];
@@ -340,30 +402,16 @@ export function renderChineseCheckersLookBackground(
 
   const out: string[] = [];
   const id = `cc-look-${context.look}`;
-  out.push('<defs>');
-  if (spec.piece === 'shaded') {
-    for (const [side, color] of [
-      ['red', red],
-      ['blue', blue],
-    ] as const) {
-      out.push(
-        `<radialGradient id="${id}-${side}" cx="0.42" cy="0.38" r="0.62">`,
-        `<stop offset="0" style="stop-color:${mix(color, 62, '#ffffff')}"/>`,
-        `<stop offset="0.55" style="stop-color:${color}"/>`,
-        `<stop offset="1" style="stop-color:${mix(color, 82, '#000000')}"/>`,
-        '</radialGradient>',
-      );
-    }
-  }
   if (spec.neutral === 'hatch') {
     out.push(
+      '<defs>',
       `<pattern id="${id}-hatch" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">`,
       `<rect width="7" height="7" style="fill:${boardBg}"/>`,
       `<line x1="0" y1="0" x2="0" y2="7" style="stroke:${mix(ink, 34, boardBg)}" stroke-width="1.8"/>`,
       '</pattern>',
+      '</defs>',
     );
   }
-  out.push('</defs>');
 
   // Plate and zones.
   out.push(`<g class="cc-plate cc-plate--${context.look}" aria-hidden="true">`);
@@ -443,15 +491,37 @@ export function renderChineseCheckersLookBackground(
   return out.join('');
 }
 
-/** The style attribute of a piece in a look. */
-export function chineseCheckersLookPieceStyle(
-  look: ChineseCheckersBoardLook,
-  side: ChineseCheckersSide,
+/** Gradient defs for shaded marbles, one per side. */
+export function renderChineseCheckersMarbleDefs(palette: ChineseCheckersLookPalette): string {
+  const out = ['<defs>'];
+  for (const [side, color] of [
+    ['red', palette.red],
+    ['blue', palette.blue],
+  ] as const) {
+    out.push(
+      `<radialGradient id="cc-marble-${side}" cx="0.42" cy="0.38" r="0.62">`,
+      `<stop offset="0" style="stop-color:${palette.mix(color, 62, '#ffffff')}"/>`,
+      `<stop offset="0.55" style="stop-color:${color}"/>`,
+      `<stop offset="1" style="stop-color:${palette.mix(color, 82, '#000000')}"/>`,
+      '</radialGradient>',
+    );
+  }
+  out.push('</defs>');
+  return out.join('');
+}
+
+/** The style attribute of a marble: flat is one colour with a darker rim,
+ * shaded fills from the gradient renderChineseCheckersMarbleDefs drew. */
+export function chineseCheckersMarbleStyle(
+  style: ChineseCheckersMarbleStyle,
+  side: 'red' | 'blue',
   palette: ChineseCheckersLookPalette,
 ): { readonly style: string; readonly strokeWidth: number } {
   const color = side === 'red' ? palette.red : palette.blue;
-  const edge = palette.mix(color, 50, '#000000');
-  return SPECS[look].piece === 'shaded'
-    ? { style: `fill:url(#cc-look-${look}-${side});stroke:${edge}`, strokeWidth: 1.2 }
-    : { style: `fill:${color};stroke:${edge}`, strokeWidth: 1.4 };
+  return style === 'shaded'
+    ? {
+        style: `fill:url(#cc-marble-${side});stroke:${palette.mix(color, 50, '#000000')}`,
+        strokeWidth: 1.2,
+      }
+    : { style: `fill:${color};stroke:${palette.mix(color, 55, '#000')}`, strokeWidth: 1.5 };
 }

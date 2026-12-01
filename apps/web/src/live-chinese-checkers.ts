@@ -30,7 +30,10 @@ import {
   animateChineseCheckersMove,
   chineseCheckersAnimationPath,
 } from './chinese-checkers-anim.js';
-import { currentChineseCheckersBoardLook } from './chinese-checkers-board-look.js';
+import {
+  currentChineseCheckersBoardLook,
+  currentChineseCheckersMarbleStyle,
+} from './chinese-checkers-board-look.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import './live-chinese-checkers.css';
@@ -206,6 +209,7 @@ function boardSvg(view: ChineseCheckersPlayerView, actionable: boolean): string 
     actionable: mine,
     title: t('live.chineseCheckersBoard'),
     look: currentChineseCheckersBoardLook(),
+    marbles: currentChineseCheckersMarbleStyle(),
   });
 }
 

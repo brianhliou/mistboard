@@ -21,6 +21,7 @@ import {
   chineseCheckersHoleFromClient,
   renderChineseCheckersBoardSvg,
 } from './chinese-checkers-board.js';
+import { CHINESE_CHECKERS_BOARD_LOOKS } from './chinese-checkers-board-looks.js';
 
 const ids = Array.from({ length: CHINESE_CHECKERS_HOLE_COUNT }, (_, id) => id);
 const keyOf = (p: ChineseCheckersPoint) => `${p.x},${p.y}`;
@@ -250,7 +251,99 @@ test('static colours: the same board with no CSS token or color-mix left in it',
   // Same geometry and marks: only colour values differ.
   const shape = (svg: string) => svg.replace(/style="[^"]*"/g, '');
   assert.equal(shape(card), shape(page));
-  // The precomputed mixes: a red home tint is 22% red over the board colour.
-  assert.match(card, /cc-home--red" points="[^"]*" style="fill:#eab78d/);
+  // The precomputed mixes: the default look's red home is 24% red over white;
+  // the classic plate's is 22% red over the board colour.
+  assert.match(card, /cc-home--red" points="[^"]*" style="fill:#f0cfcc/);
   assert.match(card, /cc-piece--red"[^>]*style="fill:#c2362b;stroke:#6b1e18/);
+  const classic = renderChineseCheckersBoardSvg({
+    ...options,
+    staticColors: true,
+    look: 'classic',
+  });
+  assert.doesNotMatch(classic, /var\(|color-mix\(/);
+  assert.match(classic, /cc-home--red" points="[^"]*" style="fill:#eab78d/);
+  const shaded = renderChineseCheckersBoardSvg({
+    ...options,
+    staticColors: true,
+    marbles: 'shaded',
+  });
+  assert.doesNotMatch(shaded, /var\(|color-mix\(/);
+  assert.match(shaded, /cc-piece--red"[^>]*style="fill:url\(#cc-marble-red\)/);
+});
+
+type Extent = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** How far every stroked or filled polygon in an SVG string reaches, stroke
+ * included: each vertex grows by half the stroke width, times the miter
+ * length at a miter join (1 / sin of half the corner angle, beveled past the
+ * default miter limit of 4) and times 1 at a round join. The join is the
+ * polygon's own or the nearest enclosing group's. */
+function polygonExtent(svg: string): Extent {
+  const extent = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const joins: (string | null)[] = [];
+  const attr = (tag: string, name: string) =>
+    new RegExp(`(?:^|[\\s;"])${name}[=:]"?([^";\\s]+)`).exec(tag)?.[1] ?? null;
+  for (const match of svg.matchAll(/<(\/?)(g|polygon)\b([^>]*?)(\/?)>/g)) {
+    const [, closing, name, body] = match;
+    if (name === 'g') {
+      if (closing) joins.pop();
+      else joins.push(attr(body!, 'stroke-linejoin') ?? joins.at(-1) ?? null);
+      continue;
+    }
+    const join = attr(body!, 'stroke-linejoin') ?? joins.at(-1) ?? 'miter';
+    const width = Number(attr(body!, 'stroke-width') ?? 0);
+    const points = /\bpoints="([^"]+)"/
+      .exec(body!)![1]!
+      .trim()
+      .split(/\s+/)
+      .map((pair) => pair.split(',').map(Number) as [number, number]);
+    points.forEach(([x, y], i) => {
+      const [px, py] = points[(i + points.length - 1) % points.length]!;
+      const [nx, ny] = points[(i + 1) % points.length]!;
+      const angle = Math.abs(Math.atan2(py - y, px - x) - Math.atan2(ny - y, nx - x));
+      const corner = Math.min(angle, 2 * Math.PI - angle);
+      const miter = 1 / Math.sin(corner / 2);
+      const reach = (width / 2) * (join === 'round' ? 1 : miter > 4 ? 1 : miter);
+      extent.minX = Math.min(extent.minX, x - reach);
+      extent.maxX = Math.max(extent.maxX, x + reach);
+      extent.minY = Math.min(extent.minY, y - reach);
+      extent.maxY = Math.max(extent.maxY, y + reach);
+    });
+  }
+  return extent;
+}
+
+/** Looks whose plate reaches past the viewBox, or within `air` of its edge. */
+function clippedLooks(
+  viewBox: { minX: number; minY: number; width: number; height: number },
+  air: number,
+): string[] {
+  const board = createChineseCheckersGame().board;
+  return CHINESE_CHECKERS_BOARD_LOOKS.flatMap((look) =>
+    [false, true].flatMap((flip) => {
+      const e = polygonExtent(
+        renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, look, flip }),
+      );
+      const inside =
+        e.minX >= viewBox.minX + air &&
+        e.minY >= viewBox.minY + air &&
+        e.maxX <= viewBox.minX + viewBox.width - air &&
+        e.maxY <= viewBox.minY + viewBox.height - air;
+      return inside ? [] : [`${look}${flip ? ' flipped' : ''} ${JSON.stringify(e)}`];
+    }),
+  );
+}
+
+test('every look keeps its whole star, stroke included, inside the viewBox with air', () => {
+  assert.deepEqual(clippedLooks(CHINESE_CHECKERS_VIEWBOX, 1.5), []);
+  // Planted: the old viewBox, 0.75 of a spacing beyond the outer holes, cut
+  // the points off (the playtest of 2026-12-01).
+  const margin = 0.75 * CHINESE_CHECKERS_SPACING;
+  const width = 12 * CHINESE_CHECKERS_SPACING + 2 * margin;
+  const height = 16 * ((CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2) + 2 * margin;
+  const old = { minX: -width / 2, minY: -height / 2, width, height };
+  assert.ok(clippedLooks(old, 0).length > 0);
+  // Planted: a polygon past the edge is seen, a miter included.
+  const spike = `<g stroke-linejoin="miter"><polygon points="0,0 10,0 5,${CHINESE_CHECKERS_VIEWBOX.minY + 1}" stroke-width="4"/></g>`;
+  assert.ok(polygonExtent(spike).minY < CHINESE_CHECKERS_VIEWBOX.minY);
 });
