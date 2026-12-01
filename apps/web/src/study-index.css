@@ -187,14 +187,28 @@ a.study-index__rail-tab.is-active:hover {
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 }
 
-/* Every card is one height (2026-11-28): the title and meta line each hold two
-   lines and the chapter list four rows, reserved even when empty, so a row of
-   the grid lines up without depending on what each study happens to hold. */
+/* Cards in one grid row share its height, and no more than the row's tallest
+   card needs (2026-12-01; the 2026-11-28 version reserved two title lines, two
+   meta lines and four chapter rows in every card). Each card spans two rows of
+   the grid, head and chapter list, through subgrid: a row's heads take its
+   tallest head and its lists its longest list, so the hairlines over the lists
+   line up across the row. One column (a phone) has one card per row, so each
+   card is its own content height and a one-chapter study carries no blank
+   block. Without subgrid the card falls back to its own two rows, stretched to
+   the row by the grid. */
+.study-index__grid > li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
 .study-index__card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.7rem;
-  height: 100%;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   box-sizing: border-box;
   padding: 0.95rem 1.05rem 1rem;
   border-right: 1px solid var(--site-border-soft);
@@ -211,8 +225,8 @@ a.study-index__rail-tab.is-active:hover {
   outline-offset: -2px;
 }
 
-/* Header: thumbnail beside title + meta line. Its height is the reserved
-   title and meta lines, which stand taller than any thumbnail. */
+/* Header: thumbnail beside title + meta line. The thumbnail keeps its
+   definite size, so a one-line title still gets a full-height head. */
 .study-index__card-head {
   display: flex;
   align-items: flex-start;
@@ -241,14 +255,13 @@ a.study-index__rail-tab.is-active:hover {
   min-width: 0;
 }
 
-/* Two lines, always: a longer title ends in an ellipsis (the full name is the
-   element's title), a one-line title keeps the second line empty. */
+/* Up to two lines: a longer title ends in an ellipsis (the full name is the
+   element's title). */
 .study-index__name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  min-height: calc(2 * 1.3em);
   font-weight: 700;
   font-size: 1rem;
   line-height: 1.3;
@@ -259,42 +272,46 @@ a.study-index__rail-tab.is-active:hover {
   text-decoration: underline;
 }
 
-/* Two lines are reserved for the meta line, not one: with the variant leading
- * it ("Xiangqi · ♥ 0 · author · 14d ago") the line fits a full-width card and
- * wraps beside a thumbnail, and a card head that is two lines here and three
- * there made the grid ragged. Capped at two as well, so a long author name
- * cannot take a third. */
+/* The meta line ("Xiangqi · ♥ 0 · author · 14d ago") fits a full-width card
+ * and wraps beside a thumbnail; capped at two lines, so a long author name
+ * cannot take a third. The subgrid head row above keeps a grid row level when
+ * one card's head is a line taller than its neighbour's. */
 .study-index__meta {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  min-height: calc(2 * 1.35em);
   font-size: 0.78rem;
   line-height: 1.35;
   color: var(--site-muted);
 }
 
-/* Chapter preview list: exactly four fixed-height rows with an open-circle
-   bullet, like lichess, under a hairline that separates them from the head.
-   The rows are reserved by the grid template, so two chapters take the same
-   space as four. */
+/* Chapter preview list under a hairline that separates it from the head. The
+   names flow inline and wrap, each behind an open-circle bullet like lichess:
+   short names ("Puzzle 1", "Puzzle 2") share a line, a long game title takes a
+   line of its own and ends in an ellipsis when it alone is wider than the
+   card. The list is only as tall as its names. */
 .study-index__chapters {
-  --study-chapter-row: 1.45rem;
   list-style: none;
-  margin: auto 0 0;
+  margin: 0.7rem 0 0;
   padding: 0.55rem 0 0;
   border-top: 1px solid color-mix(in srgb, var(--site-border-soft) 70%, transparent);
-  display: grid;
-  grid-template-rows: repeat(4, var(--study-chapter-row));
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.1rem 0.85rem;
+  min-width: 0;
 }
 
 .study-index__chapter {
   position: relative;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0 0 0 1.05rem;
   font-size: 0.82rem;
-  line-height: var(--study-chapter-row);
+  line-height: 1.45;
   color: var(--site-text);
   white-space: nowrap;
   overflow: hidden;
@@ -314,7 +331,10 @@ a.study-index__rail-tab.is-active:hover {
   opacity: 0.7;
 }
 
+/* "+N more" has no bullet, so no bullet gutter either: the row gap alone sets
+   it off from the last name. */
 .study-index__chapter--more {
+  padding-left: 0;
   color: var(--site-muted);
   font-size: 0.78rem;
 }

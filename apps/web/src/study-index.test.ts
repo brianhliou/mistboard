@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createGomokuRoomState, gomokuFen, parseGomokuFen } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountStudyIndex } from './study-index.js';
@@ -222,9 +223,10 @@ describe('study index Recommended', () => {
   });
 });
 
-// Cards are one height: the title is clamped in CSS, and the chapter list never
-// takes more than four rows, the last one going to "+N more" when it overflows.
-describe('study index card rows', () => {
+// Chapter names flow inline in the card, so "+N more" costs a few words, not
+// a row: a card names every chapter the server previews (four) and appends the
+// count of the rest.
+describe('study index card chapter previews', () => {
   const study = (id: string, chapterCount: number) => ({
     id,
     name: `Study ${id}`,
@@ -232,34 +234,60 @@ describe('study index card rows', () => {
     visibility: 'public',
     chapterCount,
     chapterPreview: Array.from({ length: Math.min(chapterCount, 4) }, (_, i) => ({
-      name: `Chapter ${i + 1}`,
+      name: `Puzzle ${i + 1}`,
     })),
     updatedAt: '2026-11-17T12:00:00.000Z',
     owner: { handle: 'mistboard', displayName: 'mistboard' },
     likeCount: 0,
   });
 
-  it('shows up to four chapters, or three and a "+N more" row', async () => {
+  it('names up to four chapters, then "+N more" for the rest', async () => {
     window.history.replaceState({}, '', '/study');
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        jsonResponse({ studies: [study('two', 2), study('four', 4), study('five', 5)] }),
+        jsonResponse({
+          studies: [study('one', 1), study('four', 4), study('five', 5), study('ten', 10)],
+        }),
       ),
     );
     const root = document.createElement('div');
     document.body.append(root);
     mountStudyIndex(root);
-    await vi.waitFor(() => expect(root.querySelectorAll('.study-index__card')).toHaveLength(3));
+    await vi.waitFor(() => expect(root.querySelectorAll('.study-index__card')).toHaveLength(4));
     const rows = [...root.querySelectorAll('.study-index__chapters')].map((list) =>
       [...list.children].map((row) => row.textContent),
     );
     expect(rows).toEqual([
-      ['Chapter 1', 'Chapter 2'],
-      ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4'],
-      ['Chapter 1', 'Chapter 2', 'Chapter 3', '+2 more'],
+      ['Puzzle 1'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', '+1 more'],
+      ['Puzzle 1', 'Puzzle 2', 'Puzzle 3', 'Puzzle 4', '+6 more'],
     ]);
-    expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study two');
+    expect(root.querySelector('.study-index__name')?.getAttribute('title')).toBe('Study one');
+  });
+
+  // The 2026-11-28 cards reserved two title lines, two meta lines and four
+  // chapter rows in every card, which left a one-chapter study on a phone with a
+  // blank block. Height now comes from the content, equalised only across a
+  // grid row (subgrid); this pins the stylesheet against the reservations
+  // coming back.
+  it('reserves no title, meta or chapter rows in the stylesheet', () => {
+    // Relative to the web workspace, where vitest runs (as css-descender-clip.test.ts).
+    const css = readFileSync('src/study-index.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const block = (selector: string) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = css.match(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`));
+      expect(match, selector).not.toBeNull();
+      return match![1];
+    };
+    for (const selector of ['.study-index__card', '.study-index__name', '.study-index__meta']) {
+      expect(block(selector), selector).not.toMatch(/(?:^|[\s;])(?:min-)?height\s*:/);
+    }
+    const chapters = block('.study-index__chapters');
+    expect(chapters).not.toMatch(/grid-template-rows/);
+    expect(chapters).toMatch(/flex-wrap:\s*wrap/);
+    expect(block('.study-index__card')).toMatch(/grid-template-rows:\s*subgrid/);
   });
 });
 
