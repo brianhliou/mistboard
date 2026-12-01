@@ -914,7 +914,7 @@ describe('homepage play panel', () => {
       /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-height\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
     );
     expect(desktop).toMatch(
-      /\.landing-demo \.pp-view-computer \.pp-row \{\s*flex: 0 0 auto;\s*min-height: var\(--pp-row-min\);/,
+      /\.landing-demo \.pp-view-computer \.pp-row \{[^}]*flex: 1 0 auto;\s*min-height: var\(--pp-row-min\);\s*max-height: calc\(var\(--pp-row-min\) \+ 4px\);/,
     );
     // No minimum leaks into the two-column or stacked layouts.
     expect(css.replace(desktop, '')).not.toContain('--pp-min-rows');

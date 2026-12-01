@@ -816,8 +816,17 @@
   }
 
   .landing-demo .pp-view-computer .pp-row {
-    flex: 0 0 auto;
+    /* Rows share what the card's floor leaves over (nine 44px rows in 400px
+       is 4px), so no strip shows under the last row; a tenth row and the
+       cap keep any row from stretching far. */
+    flex: 1 0 auto;
     min-height: var(--pp-row-min);
+    max-height: calc(var(--pp-row-min) + 4px);
+  }
+
+  /* The last row ends on the card's own edge: its rule would double it. */
+  .landing-demo .pp-view-computer .pp-row:last-child {
+    border-bottom-color: transparent;
   }
 
   .landing-demo .pp-feature {
