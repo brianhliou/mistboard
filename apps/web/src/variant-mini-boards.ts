@@ -10,6 +10,7 @@
 
 export type VariantMiniId =
   | 'gomoku'
+  | 'chinese-checkers'
   | 'dark-chess'
   | 'xiangqi'
   | 'dark-xiangqi'
@@ -25,7 +26,13 @@ export type VariantMiniId =
   | 'jungle-flip'
   | 'xiangqi-mahjong';
 
-export type VariantMiniFamily = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku';
+export type VariantMiniFamily =
+  | 'chess'
+  | 'xiangqi'
+  | 'jungle'
+  | 'mahjong'
+  | 'gomoku'
+  | 'chinese-checkers';
 
 export interface VariantMiniDef {
   id: VariantMiniId;
@@ -45,6 +52,14 @@ export const VARIANT_MINIS: readonly VariantMiniDef[] = [
     accent: '#8b5a24',
     blurb: 'Five stones in a row on the intersections of a 15x15 board.',
     family: 'gomoku',
+  },
+  {
+    id: 'chinese-checkers',
+    label: 'Chinese Checkers',
+    shortLabel: 'CCK',
+    accent: '#b3362f',
+    blurb: 'Race your marbles across a star of holes by steps and chains of hops.',
+    family: 'chinese-checkers',
   },
   {
     id: 'dark-chess',

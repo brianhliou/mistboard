@@ -29,11 +29,21 @@ const SMALL_MARKER_PX = 128;
 // Game specs that are deliberately not variants anywhere a marker is shown.
 // Adding to this list is a product decision, not a way to get a test green.
 // HK mahjong is an allowlisted playtest with no public surface to mark.
-// Chinese checkers (#1232) is unlaunched and on no surface; it leaves this list
-// with its marker art before launch.
-const SPECS_WITHOUT_MARKER = ['chess', 'chinese-checkers', 'mahjong'];
+const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
+  it('gives Chinese checkers its own marker without a public variant row', () => {
+    const id = 'chinese-checkers';
+    expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
+    expect(variantMiniIdForGameSpec(id)).toBe(id);
+    expect(isVariantMarkerId(id)).toBe(true);
+    expect(renderVariantMarker(id)).toContain(
+      "url('/variant-markers/final/128/chinese-checkers.png')",
+    );
+    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    expect(isPublicGameSpec(id)).toBe(false);
+  });
+
   it('gives FFQ its own marker without a public variant row', () => {
     const id = 'ffq-banqi';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
