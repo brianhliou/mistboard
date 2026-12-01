@@ -830,6 +830,21 @@ function renderGoCardBoard(position: GoCardPosition, size: number): string {
     }
   }
   parts.push(...crosses);
+  // A scored game's territory as the review board draws it: a small square of
+  // the owner's colour on each empty or dead point the count gave a side. The
+  // cross reaches past the square, so both read on a dead stone.
+  if (position.ownership) {
+    const half = 5.5;
+    for (const [point, owner] of position.ownership.entries()) {
+      const color = position.board[point];
+      if (!owner || (color && !dead.has(point))) continue;
+      const x = geo.x(point % boardSize);
+      const y = geo.y(Math.floor(point / boardSize));
+      parts.push(
+        `<rect class="go-territory go-territory--${owner}" data-go-territory="${point}" x="${x - half}" y="${y - half}" width="${half * 2}" height="${half * 2}" fill="${owner === 'black' ? GO_CARD.black : GO_CARD.white}" stroke="${GO_CARD.blackEdge}" stroke-width="${owner === 'black' ? 0.8 : 1.2}"/>`,
+      );
+    }
+  }
   const last = position.lastMove;
   if (last !== null && position.board[last] && !dead.has(last))
     parts.push(

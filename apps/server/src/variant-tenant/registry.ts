@@ -267,6 +267,10 @@ export type GoCardPosition = {
   /** The stones both seats accepted as dead, from the finalized score; empty
    *  for a game that did not end by scoring (resignation, time, abandonment). */
   dead: readonly number[];
+  /** Who each point counts for in the finalized score (the kernel's
+   *  ownership, dead stones already removed), drawn as territory squares on
+   *  the empty and dead points; null for a game that did not end by scoring. */
+  ownership: readonly ('black' | 'white' | null)[] | null;
   /** Each side's point total for a scored game, White's with komi added (the
    *  room's "Black 5, White 12.5"); null for any other ending. */
   totals: { black: number; white: number } | null;

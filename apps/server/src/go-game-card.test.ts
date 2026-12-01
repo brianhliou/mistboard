@@ -281,17 +281,56 @@ test('a scored card crosses the accepted dead stones and shows each side its poi
   assert.ok(svg.includes('White won by 7.5 points'), 'the result line stays');
 });
 
+test('a scored card draws the counted territory on every empty and dead point', async () => {
+  const roomId = 'go_7a7a7a7a-7a7a-4a7a-8a7a-7a7a7a7a7a7a';
+  const steps = deadSteps(roomId);
+  const events = storedLog(roomId, steps);
+  const score = finishedState(roomId, steps).go.result;
+  assert.ok(score);
+  const final = finalRoom(events, roomId);
+  // The kernel's ownership, the one the review board draws, not a recount.
+  assert.deepEqual(final.ownership, score.ownership);
+
+  const store = storeFor(roomId, events);
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const svg = await renderTenantGameCard(entry, store);
+  const squares = (owner: game.GoColor) =>
+    [...svg.matchAll(new RegExp(`go-territory--${owner}" data-go-territory="(\\d+)"`, 'g'))]
+      .map((match) => Number(match[1]))
+      .sort((a, b) => a - b);
+  const files = (from: number, to: number) =>
+    Array.from({ length: 9 }, (_, y) =>
+      Array.from({ length: to - from + 1 }, (_, i) => at(from + i, y)),
+    )
+      .flat()
+      .sort((a, b) => a - b);
+  // Black's side is files A to C (27 points, the dead White intruder at B5
+  // among them), White's G to J; the E file between the walls is neutral, and
+  // a living stone carries no square.
+  assert.deepEqual(squares('black'), files(0, 2));
+  assert.deepEqual(squares('white'), files(6, 8));
+  for (const point of [at(1, 4), at(7, 4)])
+    assert.match(svg, new RegExp(`data-go-territory="${point}"`));
+  for (let y = 0; y < 9; y += 1)
+    for (const x of [3, 4, 5])
+      assert.doesNotMatch(svg, new RegExp(`data-go-territory="${at(x, y)}"`));
+});
+
 test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
   const roomId = 'go_99999999-9999-4999-8999-999999999999';
   const events = storedLog(roomId, [place(4, 4, 'black'), place(3, 3, 'white')], 'white-resigns');
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.dead, []);
   assert.equal(final.totals, null);
+  assert.equal(final.ownership, null);
   const store = storeFor(roomId, events, { result: 'black-wins', termination: 'resignation' });
   const entry = await tenantGameCard(roomId, store, { admitted: true });
   assert.ok(entry);
   const svg = await renderTenantGameCard(entry, store);
   assert.doesNotMatch(svg, /go-dead/);
+  // Never counted, so no territory either.
+  assert.doesNotMatch(svg, /go-territory/);
   assert.match(svg, /font-size="40" font-weight="700">1<\/text>/);
   assert.match(svg, /font-size="40" font-weight="700">0<\/text>/);
   assert.ok(svg.includes('Black won by resignation'));

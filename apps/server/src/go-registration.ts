@@ -198,6 +198,7 @@ registerVariantTenant({
         lastMove,
         result: goCardResultLine(state),
         dead: scored ? [...scored.dead] : [],
+        ownership: scored ? [...scored.ownership] : null,
         totals: scored ? { black: scored.black, white: scored.white + scored.komi } : null,
       };
     },
