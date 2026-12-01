@@ -35,6 +35,7 @@ async function releaseScenario({
 } = {}) {
   const events = [];
   const pushes = [];
+  const cleanups = [];
   const errors = [];
   const release = { adopted: [], drainOwner: 'test-owner', stages: [], shipWindow: {} };
   const options = {
@@ -59,6 +60,8 @@ async function releaseScenario({
         throw new Error(`exit ${code}`);
       },
     },
+    workdir: '/fixture/worktree',
+    deleteRemoteCandidateBranch: (args) => cleanups.push(args),
     ensureCleanWorktree: noop,
     enforceAgentBranchAccounting: () => {
       events.push('branch accounting');
@@ -131,7 +134,7 @@ async function releaseScenario({
   } catch (caught) {
     error = caught;
   }
-  return { events, pushes, release, error, errors };
+  return { events, pushes, cleanups, release, error, errors };
 }
 
 // Fresh candidate CI is only reached without prior evidence on an extra ship.
@@ -156,9 +159,13 @@ test('a routine release without prior green batch CI refuses before changelog, g
 });
 
 test('release publishes an exact candidate, overlaps the pending drain with CI, then promotes main', async () => {
-  const { events, pushes, release, error } = await freshCandidateScenario();
+  const { events, pushes, cleanups, release, error } = await freshCandidateScenario();
   assert.equal(error, undefined);
   assert.deepEqual(pushes, [`${HEAD}:refs/heads/release/${HEAD}`, `${HEAD}:refs/heads/main`]);
+  // The candidate ref is deleted once, and only because main was pushed (#1264).
+  assert.deepEqual(cleanups, [
+    { remote: 'origin', branch: `release/${HEAD}`, cwd: '/fixture/worktree' },
+  ]);
   const ci = events.indexOf('ci');
   assert.ok(events.indexOf('git push release candidate') < ci);
   assert.ok(events.indexOf('production drain start') < ci);
@@ -498,12 +505,14 @@ test('the main pre-push hook recognizes the exact hosted-CI-verified SHA', () =>
 });
 
 test('a merge during the local gate invalidates earlier batch evidence before promotion', async () => {
-  const { error, errors, pushes, events } = await releaseScenario({
+  const { error, errors, pushes, cleanups, events } = await releaseScenario({
     extraShip: null,
     mergeDuringGate: true,
     batchRun: { headSha: HEAD, status: 'completed', conclusion: 'success' },
   });
   assert.ok(error);
+  // A release that never pushed main keeps its candidate ref for the retry.
+  assert.deepEqual(cleanups, []);
   assert.match(errors.join('\n'), /batch:ci/);
   assert.deepEqual(pushes, []);
   assert.ok(!events.includes('production drain start'));
