@@ -1003,6 +1003,7 @@ export const EN_PLAY = {
   'lobby.panelPost': 'Post',
   'lobby.panelLevel': 'Level {level}',
   'lobby.panelNeuralNet': 'Neural net',
+  'lobby.panelLastPlayed': 'Last played',
   'lobby.panelPlayingCount': '{count} playing',
   'lobby.panelEasier': 'Easier opponent',
   'lobby.panelHarder': 'Stronger opponent',
