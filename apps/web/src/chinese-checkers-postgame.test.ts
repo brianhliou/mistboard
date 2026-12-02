@@ -260,6 +260,39 @@ describe('Chinese checkers finished-game page', () => {
     }
   });
 
+  // The shared review template, as Gomoku's page has it (#1232, playtest round
+  // 4: the page had no spectator chat). Planted 2026-12-02: with
+  // `spectatorChat: false` back in the page's buildReviewMeta call, the chat
+  // check fails.
+  it('mounts the shared review columns, tabs and spectator chat', async () => {
+    const { root, fetchSpy } = await mount(fixture());
+    expect(root.querySelector('.review-shell__center .cc-live-board')).not.toBeNull();
+    expect(root.querySelector('.review-shell__right .move-tree')).not.toBeNull();
+    expect(root.querySelector('.review-shell__right .review-controls')).not.toBeNull();
+    expect(root.querySelector('.review-share a[download$=".json"]')).not.toBeNull();
+    expect(root.querySelector('.review-spectator-chat')).not.toBeNull();
+    expect(root.querySelector('.review-info-sheet')).not.toBeNull();
+    expect(
+      fetchSpy.mock.calls.some(([input]) => String(input).startsWith(`/api/chat/game/${ROOM}`)),
+    ).toBe(true);
+    expect(root.querySelector('.review-seat--bottom')?.textContent).toContain('Alice');
+  });
+
+  it('draws the board in the game page look named in the address', async () => {
+    const plain = (await mount(fixture())).root.querySelector('svg.cc-board')?.outerHTML;
+    window.dispatchEvent(new Event('pagehide'));
+    document.body.innerHTML = '<div id="app"></div>';
+    window.history.replaceState(
+      null,
+      '',
+      `/chinese-checkers/game/${ROOM}?ccboard=classic&ccmarbles=shaded`,
+    );
+    const looked = (await mount(fixture())).root.querySelector('svg.cc-board')?.outerHTML;
+    expect(plain).toBeTruthy();
+    expect(looked).toBeTruthy();
+    expect(looked).not.toEqual(plain);
+  });
+
   it('flag off: reads nothing and shows no board', async () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
     const { root, fetchSpy } = await mount(fixture());

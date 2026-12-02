@@ -485,9 +485,42 @@ describe('finished-game review conformance', () => {
     expect(checked.length).toBeGreaterThan(10);
   });
 
+  // The spectator chat (2026-12-02, #1232 playtest). Chinese checkers' review
+  // page turned its chat off with `spectatorChat: false` while every other
+  // board variant's page carried it, and nothing failed. A tree-review page
+  // takes the meta card's `details` (the chat panel) into its review mount and
+  // never switches the chat off, unless it names its reason here.
+  const NO_SPECTATOR_CHAT: Partial<Record<string, string>> = {
+    [FFQ_BANQI_SPEC_ID]: 'a private game: its HTTP boundary closes chat and favorites',
+  };
+
+  it('every board variant review page carries the spectator chat', () => {
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const tenant of webVariantTenants()) {
+      const id = tenant.gameSpecId;
+      if (NO_TREE_REVIEW[id] || NO_SPECTATOR_CHAT[id] || !tenant.mountPostgame) continue;
+      const moduleName = postgameModule(tenant.mountPostgame);
+      if (!moduleName) continue;
+      checked += 1;
+      const source = readFileSync(join(srcDir, `${moduleName}.ts`), 'utf8');
+      if (/\bspectatorChat\s*:\s*false\b/.test(source)) {
+        offenders.push(`${id}: ${moduleName} turns the spectator chat off`);
+      }
+      if (!/\{[^}]*\bdetails\b[^}]*\}\s*=\s*buildReviewMeta\(/.test(source)) {
+        offenders.push(`${id}: ${moduleName} does not take the meta card's details`);
+      } else if (!/^\s*details(?:,|\s*:)/m.test(source)) {
+        offenders.push(`${id}: ${moduleName} does not pass details to its review`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(checked).toBeGreaterThan(10);
+  });
+
   it('every exemption names a registered tenant', () => {
     const ids = new Set(webVariantTenants().map((tenant) => tenant.gameSpecId));
     for (const id of Object.keys(NO_TREE_REVIEW)) expect(ids, id).toContain(id);
+    for (const id of Object.keys(NO_SPECTATOR_CHAT)) expect(ids, id).toContain(id);
   });
 });
 

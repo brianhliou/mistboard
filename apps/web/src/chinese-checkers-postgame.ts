@@ -173,8 +173,6 @@ export async function mountChineseCheckersPostgame(
       variantName: variant,
       game: postgame.game,
       status,
-      // An unlaunched variant has no public spectator room.
-      spectatorChat: false,
     });
     root.replaceChildren(buildNav());
     const review = mountChineseCheckersReview(root, {

@@ -7,6 +7,7 @@ import {
   CHINESE_CHECKERS_NO_SELECTION,
   type ChineseCheckersSelection,
   chineseCheckersFlipFor,
+  chineseCheckersHoleCenter,
   chineseCheckersInputContext,
   chineseCheckersTap,
   renderChineseCheckersBoardSvg,
@@ -34,6 +35,7 @@ import {
   currentChineseCheckersBoardLook,
   currentChineseCheckersMarbleStyle,
 } from './chinese-checkers-board-look.js';
+import { DISPLAY_PREFERENCES_CHANGE_EVENT, readDisplayPreferences } from './display-preferences.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import {
@@ -219,6 +221,59 @@ function boardSvg(view: ChineseCheckersPlayerView, actionable: boolean): string 
   });
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** The display setting "show legal move destinations" (account settings),
+ *  read on every draw so a change applies at the next render. */
+function showDestinations(): boolean {
+  try {
+    return readDisplayPreferences().pieceDestinations;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * What the shared renderer does not draw: the destination dots go when the
+ * player turned them off (the holes stay focusable and keep their "legal
+ * destination" label), and each destination of the selected marble gets a
+ * hidden ghost of it, which a hovering mouse or pen shows (Gomoku's hover
+ * stone, `setup` below). Drawn only beside a live selection, which boardSvg
+ * already dropped off-turn, so a redraw for any other reason clears them.
+ */
+function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): void {
+  if (!showDestinations()) board.querySelector('.cc-hints')?.remove();
+  const from = selection.selected;
+  if (from === null || selection.destinations.length === 0) return;
+  const marble = board.querySelector(`.cc-piece[data-piece-hole="${from}"]`);
+  const hits = board.querySelector('.cc-hits');
+  const side = view.board[from];
+  if (!marble || !hits?.parentNode || !isChineseCheckersSide(side)) return;
+  const flip = chineseCheckersFlipFor(core?.orientation() ?? view.perspective);
+  const group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('class', 'cc-ghosts');
+  group.setAttribute('pointer-events', 'none');
+  group.setAttribute('aria-hidden', 'true');
+  for (const hole of selection.destinations) {
+    // The same marble, paint and all, at the hole it would land on.
+    const ghost = marble.cloneNode(false) as Element;
+    ghost.removeAttribute('data-piece-hole');
+    ghost.setAttribute('class', `cc-ghost cc-ghost--${side}`);
+    ghost.setAttribute('data-ghost-hole', String(hole));
+    const { x, y } = chineseCheckersHoleCenter(hole, flip);
+    ghost.setAttribute('cx', String(x));
+    ghost.setAttribute('cy', String(y));
+    ghost.setAttribute('visibility', 'hidden');
+    group.append(ghost);
+  }
+  hits.parentNode.insertBefore(group, hits);
+}
+
+// The destination-dots setting redraws the board at once, like Gomoku's.
+window.addEventListener(DISPLAY_PREFERENCES_CHANGE_EVENT, () => {
+  if (core?.refs.board.isConnected) core.renderAll();
+});
+
 const client = createTenantLiveClient<
   ChineseCheckersSide,
   ChineseCheckersPlayerView,
@@ -280,16 +335,39 @@ const client = createTenantLiveClient<
     refs.board.innerHTML = view
       ? boardSvg(view, (core?.canActNow() ?? false) && core?.connection() === 'connected')
       : '';
+    if (view) decorateBoard(refs.board, view);
   },
   // Every move played live slides or hops along its path, the player's own as
-  // it comes back from the server and the opponent's or bot's alike. Stepping
-  // through the move list and reconnecting draw the position at once (the
-  // channel gives no live move for them). The returned time holds a reply that
-  // lands mid-chain until this marble has arrived. The same live move is the
-  // only thing that sounds a move, so stepping and reconnects stay silent.
+  // it comes back from the server and the opponent's or bot's alike. A single
+  // step through the move list plays that move too (forward along its path,
+  // back along it reversed onto its origin), silently, as the review page and
+  // the Jungle room do; a jump of more than one move and a reconnect draw the
+  // position at once (the channel gives nothing for them). The returned time
+  // holds a reply that lands mid-chain until this marble has arrived. Only a
+  // live move sounds, so stepping and reconnects stay silent.
   animateBoard: (liveRefs, view, takePendingAnimation) => {
     const pending = takePendingAnimation();
-    if (!view || !pending || pending.kind !== 'live') return 0;
+    if (!view || !pending) return 0;
+    const flipFor = (perspective: ChineseCheckersSide) =>
+      chineseCheckersFlipFor(core?.orientation() ?? perspective);
+    if (pending.kind === 'scrub') {
+      // Forward: the displayed view is the one the step's move made. Back: the
+      // view stepped away from made the undone move; its marble now stands on
+      // the origin hole, where the reversed path ends.
+      const after = pending.direction === 'forward' ? view : pending.prevView;
+      const recorded = after?.lastMove;
+      const side = recorded ? after.board[recorded.to] : null;
+      if (!after || !recorded || !isChineseCheckersSide(side)) return 0;
+      const path = chineseCheckersAnimationPath(viewKernel(after), recorded, side, recorded);
+      if (!path) return 0;
+      animateChineseCheckersMove(
+        liveRefs.board,
+        pending.direction === 'forward' ? path : [...path].reverse(),
+        flipFor(view.perspective),
+      );
+      // A step never holds a socket render back.
+      return 0;
+    }
     const { move, color } = pending;
     const seated = isChineseCheckersSide(core?.state.seat);
     // Only on the position this move made (not an older ply being viewed); a
@@ -299,8 +377,9 @@ const client = createTenantLiveClient<
       return 0;
     }
     const path = chineseCheckersAnimationPath(viewKernel(view), move, color, view.lastMove);
-    const flip = chineseCheckersFlipFor(core?.orientation() ?? view.perspective);
-    const totalMs = path ? animateChineseCheckersMove(liveRefs.board, path, flip) : 0;
+    const totalMs = path
+      ? animateChineseCheckersMove(liveRefs.board, path, flipFor(view.perspective))
+      : 0;
     if (seated) {
       // The marble that moves; a redraw under it (a tap, a step back) replaces
       // it, and the clicks of the landings it never made are dropped.
@@ -314,6 +393,33 @@ const client = createTenantLiveClient<
   },
   setup: (ctx) => {
     core = ctx;
+    // The ghost marble over a lit hole, for a hovering mouse or pen on your
+    // turn (Gomoku's hover stone): shown on the hole under the pointer, hidden
+    // again on leave, press or cancel. A touch has no hover and gets none.
+    let hovered: Element | null = null;
+    const clearHover = () => {
+      hovered?.setAttribute('visibility', 'hidden');
+      hovered = null;
+    };
+    const hover = (event: PointerEvent) => {
+      clearHover();
+      if (
+        (event.pointerType !== 'mouse' && event.pointerType !== 'pen') ||
+        event.buttons !== 0 ||
+        !ctx.canActNow() ||
+        ctx.connection() !== 'connected' ||
+        !(event.target instanceof Element)
+      )
+        return;
+      const hole = event.target.closest('[data-hole]')?.getAttribute('data-hole');
+      if (hole === null || hole === undefined) return;
+      hovered = ctx.refs.board.querySelector(`.cc-ghost[data-ghost-hole="${hole}"]`);
+      hovered?.setAttribute('visibility', 'visible');
+    };
+    ctx.refs.board.addEventListener('pointerover', hover);
+    ctx.refs.board.addEventListener('pointermove', hover);
+    for (const name of ['pointerout', 'pointerleave', 'pointerdown', 'pointercancel'])
+      ctx.refs.board.addEventListener(name, clearHover);
     const tap = (event: Event) => {
       if (!(event.target instanceof Element) || !ctx.refs.board.contains(event.target)) return;
       const view = ctx.state.view;

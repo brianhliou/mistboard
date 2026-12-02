@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { chineseCheckersFlipFor } from '@mistboard/board-render';
 import {
   applyChineseCheckersRoomMove,
   type ChineseCheckersMove,
@@ -15,6 +16,7 @@ import {
   chineseCheckersMoveKeyframes,
   chineseCheckersMoveTiming,
 } from './chinese-checkers-anim.js';
+import { writeDisplayPreference } from './display-preferences.js';
 import type {
   TenantSocketClientOptions,
   TenantSocketFrame,
@@ -350,6 +352,176 @@ describe('Chinese checkers live room', () => {
   });
 });
 
+function tapHole(hole: number): void {
+  document
+    .querySelector(`[data-hole="${hole}"]`)
+    ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+function hoverHole(hole: number, pointerType = 'mouse', buttons = 0): void {
+  document
+    .querySelector(`.cc-hit[data-hole="${hole}"]`)
+    ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType, buttons }));
+}
+
+const shownGhost = () => document.querySelector('.cc-ghost[visibility="visible"]');
+
+/** Red's first marble with somewhere to go, its destinations, and an empty
+ *  hole it cannot reach. */
+function redChoice(state: ChineseCheckersRoomState) {
+  const kernel = chineseCheckersKernelState(state);
+  const legal = getChineseCheckersLegalMoves(kernel);
+  const from = legal[0]!.from;
+  const destinations = legal.filter((move) => move.from === from).map((move) => move.to);
+  const unreachable = kernel.board.findIndex(
+    (side, hole) => side === null && !destinations.includes(hole),
+  );
+  return { from, destinations, unreachable };
+}
+
+// The hover ghost (#1232, playtest round 4), Gomoku's hover stone for a
+// marble: with a marble selected on your turn, a hovering mouse or pen over a
+// lit hole shows that marble there, faint; nothing over any other hole, for a
+// touch or a pressed button, after leaving the board, on deselect, after the
+// move, or off-turn. The destination dots follow the account setting "show
+// legal move destinations"; the ghost works with them on and off.
+describe('Chinese checkers hover ghost and destination dots', () => {
+  it('shows the selected marble only over a legal destination, and drops it in every other case', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from, destinations, unreachable } = redChoice(state);
+    expect(unreachable).toBeGreaterThanOrEqual(0);
+    hoverHole(destinations[0]!);
+    expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+
+    tapHole(from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    // One hidden ghost per destination, never a marble the board counts.
+    const ghosts = [...document.querySelectorAll('.cc-ghost')];
+    expect(ghosts.map((ghost) => Number(ghost.getAttribute('data-ghost-hole'))).sort()).toEqual(
+      [...destinations].sort(),
+    );
+    expect(ghosts.every((ghost) => ghost.getAttribute('visibility') === 'hidden')).toBe(true);
+    expect(ghosts.every((ghost) => !ghost.classList.contains('cc-piece'))).toBe(true);
+    expect(ghosts.every((ghost) => ghost.classList.contains('cc-ghost--red'))).toBe(true);
+    expect(ghosts[0]!.closest('[pointer-events="none"]')).not.toBeNull();
+    expect(ghosts[0]!.closest('[aria-hidden="true"]')).not.toBeNull();
+    const marble = document.querySelector(`.cc-piece[data-piece-hole="${from}"]`)!;
+    expect(ghosts[0]!.getAttribute('style')).toBe(marble.getAttribute('style'));
+    expect(ghosts[0]!.getAttribute('r')).toBe(marble.getAttribute('r'));
+
+    for (const to of destinations) {
+      hoverHole(to);
+      expect(shownGhost()?.getAttribute('data-ghost-hole')).toBe(String(to));
+      expect(document.querySelectorAll('.cc-ghost[visibility="visible"]')).toHaveLength(1);
+    }
+    // An illegal hole: the empty one out of reach, the marble's own, a rival's.
+    const blue = chineseCheckersKernelState(state).board.indexOf('blue');
+    for (const hole of [unreachable, from, blue]) {
+      hoverHole(hole);
+      expect(shownGhost(), `hole ${hole}`).toBeNull();
+    }
+    // No hover for a touch, an unknown pointer, or a held button.
+    for (const [pointer, buttons] of [
+      ['touch', 0],
+      ['', 0],
+      ['mouse', 1],
+    ] as const) {
+      hoverHole(destinations[0]!, pointer, buttons);
+      expect(shownGhost(), `${pointer}/${buttons}`).toBeNull();
+    }
+    hoverHole(destinations[0]!, 'pen');
+    expect(shownGhost()).not.toBeNull();
+    // Leaving the board hides it.
+    document.querySelector('.cc-live-board')!.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(shownGhost()).toBeNull();
+
+    // Deselect: tapping the marble again takes every ghost away.
+    tapHole(from);
+    expect(document.querySelector('.cc-selected')).toBeNull();
+    expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+
+    // The move: tapping a destination sends it and leaves no ghost behind.
+    tapHole(from);
+    hoverHole(destinations[0]!);
+    tapHole(destinations[0]!);
+    expect(socket.sent).toContainEqual({ type: 'move', from, to: destinations[0] });
+    expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+  });
+
+  it('shows no ghost off-turn, to a spectator, or once the turn passes', async () => {
+    // Blue to move: Red's marbles do not select, so nothing ghosts.
+    {
+      const { state, log } = play(1);
+      await mount(state, log);
+      const kernel = chineseCheckersKernelState(state);
+      tapHole(kernel.board.indexOf('red'));
+      expect(document.querySelector('.cc-selected')).toBeNull();
+      hoverHole(kernel.board.indexOf(null));
+      expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+      window.dispatchEvent(new Event('pagehide'));
+    }
+    {
+      const { state, log } = play(2);
+      await mount(state, log, true, 'spectator');
+      const { from, destinations } = redChoice(state);
+      tapHole(from);
+      hoverHole(destinations[0]!);
+      expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+      window.dispatchEvent(new Event('pagehide'));
+    }
+    // Selected on your turn, then the turn passes (the move comes back from
+    // another tab of the same seat): the redraw drops the ghosts with the
+    // selection, and hovering shows nothing.
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const { from, destinations } = redChoice(state);
+    tapHole(from);
+    expect(document.querySelectorAll('.cc-ghost').length).toBeGreaterThan(0);
+    const played = moveFrame(state, { from, to: destinations[0]! }, 3);
+    options.applyEvent(played.frame);
+    options.render();
+    expect(document.querySelectorAll('.cc-ghost')).toHaveLength(0);
+    hoverHole(destinations[0]!);
+    expect(shownGhost()).toBeNull();
+  });
+
+  // Planted 2026-12-02: with decorateBoard's `.cc-hints` removal deleted, the
+  // "off" half fails on the dot count.
+  it('draws the destination dots only while the setting is on, the ghost in both states', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from, destinations } = redChoice(state);
+    tapHole(from);
+    // The setting's default is on: one dot per destination.
+    expect(document.querySelectorAll('.cc-hint')).toHaveLength(destinations.length);
+    hoverHole(destinations[0]!);
+    expect(shownGhost()?.getAttribute('data-ghost-hole')).toBe(String(destinations[0]));
+
+    // Turned off in another surface: the board redraws at once without dots,
+    // keeps the selection, the focusable destinations and their labels.
+    writeDisplayPreference('pieceDestinations', false);
+    expect(document.querySelectorAll('.cc-hint')).toHaveLength(0);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    for (const to of destinations) {
+      const hit = document.querySelector(`.cc-hit[data-hole="${to}"]`);
+      expect(hit?.getAttribute('tabindex'), `hole ${to}`).not.toBeNull();
+      expect(hit?.getAttribute('aria-label') ?? '').toMatch(/legal destination/i);
+    }
+    hoverHole(destinations[0]!);
+    expect(shownGhost()?.getAttribute('data-ghost-hole')).toBe(String(destinations[0]));
+    // A fresh selection under the setting draws no dots either.
+    tapHole(from);
+    tapHole(from);
+    expect(document.querySelectorAll('.cc-hint')).toHaveLength(0);
+    expect(document.querySelectorAll('.cc-ghost')).toHaveLength(destinations.length);
+
+    // Back on: the dots return.
+    writeDisplayPreference('pieceDestinations', true);
+    expect(document.querySelectorAll('.cc-hint')).toHaveLength(destinations.length);
+  });
+});
+
 type AnimateCall = { hole: string | null; frames: Keyframe[]; duration: number };
 
 /** Every animate() call a run makes on a marble, with its hole and keyframes. */
@@ -416,6 +588,13 @@ function marblesOnScreen(): Record<string, string | null> {
       el.getAttribute('data-piece-hole'),
       [...el.classList].find((name) => name.startsWith('cc-piece--')) ?? null,
     ]),
+  );
+}
+
+/** The move list's filled cells, first move first. */
+function cells(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.xiangqi-move-row__move')].filter(
+    (cell) => cell.textContent !== '',
   );
 }
 
@@ -511,7 +690,7 @@ describe('Chinese checkers move animation', () => {
     }
   });
 
-  it('draws a reconnect and a step through the move list without motion', async () => {
+  it('draws a reconnect without motion', async () => {
     const { state, log } = play(4);
     const options = await mount(state, log);
     expect(recorder.calls).toEqual([]);
@@ -533,17 +712,64 @@ describe('Chinese checkers move animation', () => {
     } as unknown as TenantSocketFrame);
     options.render();
     expect(recorder.calls).toEqual([]);
-    // Step back one move, then forward again, through the move list.
-    const cells = () =>
-      [...document.querySelectorAll<HTMLElement>('.xiangqi-move-row__move')].filter(
-        (cell) => cell.textContent !== '',
-      );
-    expect(cells()).toHaveLength(4);
+  });
+
+  // Stepping through the move list plays the step (#1232, playtest round 4),
+  // as the review page and the Jungle room do: one move forward hops along its
+  // recorded path onto its hole, one move back hops the same path reversed
+  // onto its origin, and neither sounds. A jump of more than one move draws at
+  // once, and a live move arriving while an earlier move is shown moves
+  // nothing on the shown board.
+  it('plays one step back and one step forward through the move list, and not a jump', async () => {
+    const { state, log } = play(4);
+    const options = await mount(state, log);
+    const path = state.lastMove!.path;
+    const flip = chineseCheckersFlipFor('red');
+    expect(path.length).toBeGreaterThanOrEqual(2);
     cells()[2]!.click();
     expect(marblesOnScreen()).toEqual(marblesOf(play(3).state));
+    expect(recorder.calls).toHaveLength(1);
+    expect(recorder.calls[0]!.hole).toBe(String(log[3]!.move.from));
+    expect(recorder.calls[0]!.frames).toEqual(
+      chineseCheckersMoveKeyframes([...path].reverse(), flip),
+    );
     cells()[3]!.click();
     expect(marblesOnScreen()).toEqual(marblesOf(state));
-    expect(recorder.calls).toEqual([]);
+    expect(recorder.calls).toHaveLength(2);
+    expect(recorder.calls[1]!.hole).toBe(String(log[3]!.move.to));
+    expect(recorder.calls[1]!.frames).toEqual(chineseCheckersMoveKeyframes(path, flip));
+    // Three moves back at once: drawn, not played.
+    cells()[0]!.click();
+    expect(marblesOnScreen()).toEqual(marblesOf(play(1).state));
+    expect(recorder.calls).toHaveLength(2);
+    // A live move lands while move 1 is shown: the shown board does not move.
+    const next = moveFrame(
+      state,
+      getChineseCheckersLegalMoves(chineseCheckersKernelState(state))[0]!,
+      5,
+    );
+    options.applyEvent(next.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(2);
+    expect(marblesOnScreen()).toEqual(marblesOf(play(1).state));
+    expect(document.querySelectorAll('.cc-hop-shadow')).toHaveLength(0);
+  });
+
+  it('steps through the move list without motion under reduced motion or piece speed none', async () => {
+    for (const quiet of ['reduced-motion', 'speed-none'] as const) {
+      if (quiet === 'reduced-motion') stubReducedMotion(true);
+      else {
+        stubReducedMotion(false);
+        writeDisplayPreference('pieceAnimation', 'none');
+      }
+      const { state, log } = play(4);
+      await mount(state, log);
+      cells()[2]!.click();
+      cells()[3]!.click();
+      expect(marblesOnScreen(), quiet).toEqual(marblesOf(state));
+      expect(recorder.calls, quiet).toEqual([]);
+      window.dispatchEvent(new Event('pagehide'));
+    }
   });
 
   it('moves nothing under prefers-reduced-motion and still shows the move', async () => {

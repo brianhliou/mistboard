@@ -19,6 +19,13 @@
   height: 100%;
 }
 
+/* The hover ghost of the selected marble over a lit hole: Gomoku's hover
+   stone (.gomoku-ghost), the same marble at low opacity, never a target. */
+.cc-live-board .cc-ghost {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .cc-live-board .cc-hit[role="button"][aria-disabled="false"] {
   cursor: pointer;
 }

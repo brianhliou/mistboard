@@ -4,6 +4,10 @@ import type {
   ChineseCheckersPlayerView,
   ChineseCheckersSide,
 } from '@mistboard/game';
+import {
+  currentChineseCheckersBoardLook,
+  currentChineseCheckersMarbleStyle,
+} from '../chinese-checkers-board-look.js';
 import { t } from '../i18n/catalog.js';
 import type { NodeShape } from './game-tree.js';
 import type { TreeBoardFactoryOptions, TreeBoardHandle } from './tree-review.js';
@@ -29,6 +33,10 @@ export function createChineseCheckersReviewBoard(
             lastMovePath: view.lastMove?.path ?? null,
             interactive: false,
             title: t('live.chineseCheckersBoard'),
+            // The game page's ?ccboard= / ?ccmarbles= comparison looks, so a
+            // look being judged reads the same on the review.
+            look: currentChineseCheckersBoardLook(),
+            marbles: currentChineseCheckersMarbleStyle(),
           })
         : '';
     },
