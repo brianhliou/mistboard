@@ -849,6 +849,92 @@ export function chooseChineseCheckersMove(
   );
 }
 
+// ----------------------------------------------------------------- analysis
+
+export type ChineseCheckersBotAnalysis = {
+  /** From the side to move; in a race, the mover's own-progress score. */
+  readonly score: number;
+  readonly bestMove: ChineseCheckersMove;
+  /** The principal line, best move first, read from the transposition table.
+   * In a race it holds the mover's own moves only (the opponent is ignored). */
+  readonly line: readonly ChineseCheckersMove[];
+  readonly depth: number;
+  readonly nodes: number;
+  readonly mode: 'search' | 'race';
+};
+
+/** Analysis default budget: level 8's node budget. */
+export const CHINESE_CHECKERS_BOT_ANALYSIS_NODES = CHINESE_CHECKERS_BOT_LEVELS[8].nodes;
+
+/** Walks the transposition table of the search that just ran from `state`. */
+function principalLine(
+  state: ChineseCheckersState,
+  first: ChineseCheckersMove,
+  race: boolean,
+  maxLength: number,
+): ChineseCheckersMove[] {
+  loadState(state);
+  const line: ChineseCheckersMove[] = [first];
+  const seen = new Set<string>();
+  const step = (from: number, to: number) => {
+    make(from, to);
+    if (race) passTurn();
+    seen.add(`${hashLo}:${hashHi}`);
+  };
+  step(first.from, first.to);
+  while (line.length < maxLength && basePly + line.length < rules.maxPlies) {
+    if (won(0) || won(1)) break;
+    const i = hashLo & TT_MASK;
+    if (ttGen[i] !== generation || ttKey[i] !== hashHi) break;
+    const packed = ttMove[i]!;
+    if (packed < 0) break;
+    const from = Math.floor(packed / 128);
+    const to = packed % 128;
+    const count = generate(stm, 0);
+    let legal = false;
+    for (let m = 0; m < count && !legal; m += 1) legal = moveFrom[m] === from && moveTo[m] === to;
+    if (!legal) break;
+    step(from, to);
+    line.push({ from, to });
+    if (seen.size < line.length) break; // a repeated position ends the line
+  }
+  return line;
+}
+
+/**
+ * A noise-free, random-move-free search at level 8's depth, for analysis. With
+ * no `timeMs` it is deterministic for a state and node budget (default
+ * CHINESE_CHECKERS_BOT_ANALYSIS_NODES). Null when the game is over.
+ */
+export function analyseChineseCheckersPosition(
+  state: ChineseCheckersState,
+  options: { readonly maxNodes?: number; readonly timeMs?: number } = {},
+): ChineseCheckersBotAnalysis | null {
+  const maxNodes = options.maxNodes ?? CHINESE_CHECKERS_BOT_ANALYSIS_NODES;
+  const result = chooseChineseCheckersMove(state, {
+    level: 8,
+    seed: 0,
+    maxNodes,
+    ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
+    config: {
+      nodes: maxNodes,
+      maxDepth: CHINESE_CHECKERS_BOT_LEVELS[8].maxDepth,
+      noise: 0,
+      randomShare: 0,
+    },
+  });
+  if (!result) return null;
+  const mode = result.info.mode === 'race' ? 'race' : 'search';
+  return {
+    score: result.info.score,
+    bestMove: result.move,
+    line: principalLine(state, result.move, mode === 'race', Math.max(1, result.info.depth)),
+    depth: result.info.depth,
+    nodes: result.info.nodes,
+    mode,
+  };
+}
+
 // ------------------------------------------------------------- match harness
 
 export type ChineseCheckersBotPlayer = (state: ChineseCheckersState) => ChineseCheckersMove | null;

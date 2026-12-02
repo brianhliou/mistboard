@@ -1,5 +1,5 @@
 // EvE adapter for two-player Chinese checkers (#1232): data-only. It plays the
-// live bot (the same worker search and per-ply seed) so scheduled games can be
+// live bot (the same worker search, engine registry and per-ply seed) so scheduled games can be
 // collected, but no job carries a rating policy and nothing publishes a ladder.
 // The usual anchor (L4 at random+400) does not fit: L1 beats a random mover in
 // every game. The level ladder (scripts/chinese-checkers-level-ladder.ts) anchors

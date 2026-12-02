@@ -8,6 +8,8 @@ export * from './bughouse.js';
 export * from './bughouse-engine-protocol.js';
 export * from './check-subject.js';
 export * from './chinese-checkers-bot.js';
+export * from './chinese-checkers-engine.js';
+export * from './chinese-checkers-engine-registry.js';
 export * from './chinese-checkers-room.js';
 export * from './clocks.js';
 export * from './dealt-fen.js';
