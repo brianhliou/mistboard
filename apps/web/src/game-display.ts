@@ -559,8 +559,8 @@ const TERMINATION_KEYS: Record<string, I18nKey> = {
   'pieces-captured': 'replay.endPiecesCaptured',
 };
 
-// The persisted goal-win code `race` is shared by two different rules: Gomoku's
-// five in a row and Jungle's den entry. Its label depends on the variant, so the
+// The persisted goal-win code `race` is shared by three different rules: Gomoku's
+// five in a row, Jungle's den entry and Chinese checkers' filled target. Its label depends on the variant, so the
 // variant is a REQUIRED argument of terminationLabel/terminationReason and every
 // caller decides at compile time. It used to be optional with Jungle's "Den
 // entered" as the default, and every Gomoku game list read "by den entered". A
@@ -572,6 +572,7 @@ const RACE_TERMINATION_KEYS = new Map<GameSpecId, I18nKey>([
   ['gomoku', 'replay.endFive'],
   ['jungle', 'replay.endRace'],
   ['jungle-flip', 'replay.endRace'],
+  ['chinese-checkers', 'replay.endTargetFilled'],
 ]);
 
 /** The spec id for a persisted games.variant value (aliases resolve), or null
