@@ -9,7 +9,7 @@ import { prerenderMount } from './prerender-copy.js';
 
 import './analysis-picker.css';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
-import { EDITOR_VARIANTS, type EditorVariantId } from './editor/editor-catalog.js';
+import { EDITOR_VARIANTS, type EditorVariantId, isEditorVariant } from './editor/editor-catalog.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -26,6 +26,7 @@ type AnalysisMount = (root: HTMLElement, picker: HTMLElement) => void | Promise<
 const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   xiangqi: () => import('./xiangqi-analysis-page.js').then((m) => m.mountXiangqiAnalysisPage),
   banqi: () => variantMount('banqi'),
+  'three-kingdoms-banqi': () => variantMount('three-kingdoms-banqi'),
   jungle: () => variantMount('jungle'),
   'jungle-flip': () => variantMount('jungle-flip'),
   'fortress-xiangqi': () => variantMount('fortress-xiangqi'),
@@ -130,12 +131,15 @@ export function renderAnalysisShellForPrerender(
   return prerenderMount(locale, (root) => {
     const heading = document.createElement('h1');
     heading.textContent = t('analysis.pageTitle', { variant: variantDisplayLabel(variant) });
-    const edit = document.createElement('a');
-    edit.textContent = t('analysis.editPosition');
-    edit.href = localizedHref(`/editor/${variant}`, locale);
     root.append(heading, buildVariantPicker(variant));
     if (variant === 'xiangqi') root.append(xiangqiImportPanelCopy(locale));
-    root.append(edit);
+    // Only a variant with an editor links one: /editor/<slug> 404s otherwise.
+    if (isEditorVariant(variant)) {
+      const edit = document.createElement('a');
+      edit.textContent = t('analysis.editPosition');
+      edit.href = localizedHref(`/editor/${variant}`, locale);
+      root.append(edit);
+    }
   });
 }
 

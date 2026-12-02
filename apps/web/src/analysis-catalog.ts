@@ -22,6 +22,7 @@ import { type GameSpecId, gameSpecForId } from '@mistboard/game';
 export type AnalysisVariantId =
   | 'xiangqi'
   | 'banqi'
+  | 'three-kingdoms-banqi'
   | 'jungle'
   | 'jungle-flip'
   | 'fortress-xiangqi'
@@ -51,6 +52,7 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('xiangqi'),
   entry('jieqi'),
   entry('banqi'),
+  entry('three-kingdoms-banqi'),
   entry('duck-xiangqi'),
   entry('crazyhouse-xiangqi'),
   entry('dark-xiangqi'),
