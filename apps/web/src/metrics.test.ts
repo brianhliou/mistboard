@@ -559,6 +559,39 @@ describe('metrics page', () => {
     );
   });
 
+  it('on phones, aligns the public cards on shared rows and stretches the view control', async () => {
+    const css = readFileSync('src/metrics.css', 'utf8');
+    const phone = css.slice(css.indexOf('/* Phones: the cards share three rows'));
+    const block = phone.slice(phone.indexOf('@media (max-width: 720px) {'));
+    // Number, label and sub-line rows shared across cards through a subgrid,
+    // scoped one class deeper than the base rules so bundle order cannot win.
+    expect(block).toMatch(
+      /\.stats-section \.stats-cards \{[^}]*grid-template-rows: auto auto auto/,
+    );
+    expect(block).toMatch(
+      /\.stats-section \.stats-cards > \.metrics-card \{[^}]*grid-row: span 3;[^}]*grid-template-rows: subgrid/,
+    );
+    // The All games / Versus people control drops its 300px cap: full width, two halves.
+    expect(block).toMatch(/\.metrics-weekly-section > \.stats-weekly-view \{[^}]*max-width: none/);
+    expect(css).toMatch(
+      /\.stats-weekly-view \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*width: 100%/,
+    );
+
+    // Markup: each card keeps value then label then (optional) note, so the
+    // three rows line up; the control is a direct child of the weekly section.
+    stubFetch();
+    const root = mountRoot();
+    await mountMetrics(root, { admin: false });
+    const cards = [...root.querySelectorAll('.stats-cards > .metrics-card')];
+    expect(cards.length).toBeGreaterThan(1);
+    for (const card of cards) {
+      const order = [...card.children].map((child) => child.className);
+      expect(order.slice(0, 2)).toEqual(['metrics-card-value', 'metrics-card-label']);
+      expect(order.length).toBeLessThanOrEqual(3);
+    }
+    expect(root.querySelector('.metrics-weekly-section > .stats-weekly-view')).not.toBeNull();
+  });
+
   it('public /stats renders in Traditional Chinese', async () => {
     window.history.replaceState(null, '', '/zh-hant/stats');
     stubFetch();
