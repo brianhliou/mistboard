@@ -144,4 +144,27 @@ test('main parses the arguments and rejects bad ones', async () => {
   await assert.rejects(main(['--a', 'cc-alphabeta']), /--a and --b are required/);
   await assert.rejects(main(['--a', '1', '--b', '2', '--nodes', '0']), /--nodes/);
   await assert.rejects(main(['--a', 'cc-nope', '--b', '2', '--games', '1']), /Unknown/);
+  await assert.rejects(main(['--a', '1', '--b', '2', '--time-ms', '0']), /--time-ms/);
+  await assert.rejects(
+    main(['--a', '1', '--b', '2', '--time-ms', '5', '--nodes', '100']),
+    /exclusive/,
+  );
+});
+
+test('a match on time per move reports the time, not a node budget, and counts distinct games', async () => {
+  const result = await runEngineMatch({
+    a: parseMatchSide('cc-alphabeta-chain:4', chineseCheckersEngines),
+    b: parseMatchSide('cc-alphabeta:4', chineseCheckersEngines),
+    games: 2,
+    timeMs: 5,
+    seed: 11,
+  });
+  assert.equal(result.timeMs, 5);
+  assert.equal(result.nodes, null);
+  assert.ok(result.distinctGames >= 0 && result.distinctGames <= 2);
+  assert.ok(result.repetitions >= 0 && result.repetitions <= 2);
+  assert.match(
+    formatEngineMatch(result),
+    /^cc-alphabeta-chain:4 vs cc-alphabeta:4, 2 games, 5 ms a move, seed 11: .*repetitions \d+, distinct \d+\/2/,
+  );
 });

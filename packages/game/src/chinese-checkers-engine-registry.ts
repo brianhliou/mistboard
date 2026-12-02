@@ -17,7 +17,9 @@
 
 import {
   analyseChineseCheckersPosition,
+  CHINESE_CHECKERS_CLASSIC_EVAL,
   type ChineseCheckersBotLevel,
+  type ChineseCheckersEvalWeights,
   chooseChineseCheckersMove,
 } from './chinese-checkers-bot.js';
 import type {
@@ -30,37 +32,97 @@ import type {
 import type { ChineseCheckersState } from './variants-chinese-checkers.js';
 
 export const CC_ALPHABETA_ENGINE_ID = 'cc-alphabeta';
+export const CC_ALPHABETA_CHAIN_ENGINE_ID = 'cc-alphabeta-chain';
 
-/** The in-repo TypeScript alpha-beta search (chinese-checkers-bot.ts), unchanged. */
-export const ccAlphaBetaEngine: ChineseCheckersEngine = Object.freeze({
-  id: CC_ALPHABETA_ENGINE_ID,
-  version: '1',
-  chooseMove(
-    state: ChineseCheckersState,
-    options: ChineseCheckersEngineMoveOptions,
-  ): ChineseCheckersEngineMove | null {
-    const result = chooseChineseCheckersMove(state, {
-      level: options.level,
-      seed: options.seed,
-      ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
-      ...(options.maxNodes === undefined ? {} : { maxNodes: options.maxNodes }),
-    });
-    if (!result) return null;
-    return {
-      move: result.move,
-      notation: result.notation,
-      info: { ...result.info, engineId: CC_ALPHABETA_ENGINE_ID, engineVersion: '1' },
-    };
-  },
-  evaluate(
-    state: ChineseCheckersState,
-    options: ChineseCheckersEvaluateOptions = {},
-  ): ChineseCheckersEvaluation | null {
-    const result = analyseChineseCheckersPosition(state, options);
-    if (!result) return null;
-    return { ...result, engineId: CC_ALPHABETA_ENGINE_ID, engineVersion: '1' };
-  },
+/**
+ * An engine on the in-repo alpha-beta search (chinese-checkers-bot.ts) with
+ * the given evaluation. Engines built here share the search and the level
+ * table's levels (budget, depth, noise, random share); only the evaluation
+ * differs. Also used by tuning runs to match unregistered weights.
+ */
+export function createAlphaBetaEngine(
+  id: string,
+  version: string,
+  evaluation: ChineseCheckersEvalWeights,
+): ChineseCheckersEngine {
+  return Object.freeze({
+    id,
+    version,
+    chooseMove(
+      state: ChineseCheckersState,
+      options: ChineseCheckersEngineMoveOptions,
+    ): ChineseCheckersEngineMove | null {
+      const result = chooseChineseCheckersMove(state, {
+        level: options.level,
+        seed: options.seed,
+        evaluation,
+        ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
+        ...(options.maxNodes === undefined ? {} : { maxNodes: options.maxNodes }),
+      });
+      if (!result) return null;
+      return {
+        move: result.move,
+        notation: result.notation,
+        info: { ...result.info, engineId: id, engineVersion: version },
+      };
+    },
+    evaluate(
+      state: ChineseCheckersState,
+      options: ChineseCheckersEvaluateOptions = {},
+    ): ChineseCheckersEvaluation | null {
+      const result = analyseChineseCheckersPosition(state, { ...options, evaluation });
+      if (!result) return null;
+      return { ...result, engineId: id, engineVersion: version };
+    },
+  });
+}
+
+/** The in-repo TypeScript alpha-beta search on the classic evaluation, unchanged. */
+export const ccAlphaBetaEngine: ChineseCheckersEngine = createAlphaBetaEngine(
+  CC_ALPHABETA_ENGINE_ID,
+  '1',
+  CHINESE_CHECKERS_CLASSIC_EVAL,
+);
+
+/**
+ * The chain evaluation cc-alphabeta-chain plays (#1232, measured 2026-12-02,
+ * level 8 against cc-alphabeta level 8, seats alternating): the classic terms
+ * with the dead width term dropped, plus a forward hop available next turn
+ * (ladder, 2 a hop) and a pull toward the centre line (centre, 1 per unit of
+ * |q - s|). Neither needs move generation at the leaf, so it searches at
+ * about 0.7x cc-alphabeta's nodes per second. At 100 ms a move it scored
+ * 59.1% [95% 52.3%-65.6%] over 208 games (two matches of 104 on separate
+ * seeds: 59.6% and 58.7%), about +64 Elo; at 20k nodes a move, 67-69%.
+ * A modest gain, close to the interval's edge; no level plays it yet.
+ */
+export const CHINESE_CHECKERS_CHAIN_EVAL: ChineseCheckersEvalWeights = Object.freeze({
+  ...CHINESE_CHECKERS_CLASSIC_EVAL,
+  width: 0,
+  centre: 1,
+  ladder: 2,
 });
+
+/**
+ * CHINESE_CHECKERS_CHAIN_EVAL plus the best one-move forward gain, hops
+ * included, mine minus theirs (progress, 6 a row). Much stronger at equal
+ * nodes (89.8% at 2k, 83.0% at 20k, 67.7% at 200k nodes a move), but the
+ * term runs a hop flood fill for both sides at every leaf, which costs about
+ * two thirds of the speed (0.33x cc-alphabeta's nodes per second). At 100 ms
+ * a move it scored 58.2% [48.6%-67.2%] over 104 games: not measurably better
+ * at equal time. Kept for a cheaper progress term (incremental, or cached per
+ * piece) to be measured against. No engine plays it.
+ */
+export const CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL: ChineseCheckersEvalWeights = Object.freeze({
+  ...CHINESE_CHECKERS_CHAIN_EVAL,
+  progress: 6,
+});
+
+/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_EVAL. No level plays it. */
+export const ccAlphaBetaChainEngine: ChineseCheckersEngine = createAlphaBetaEngine(
+  CC_ALPHABETA_CHAIN_ENGINE_ID,
+  '1',
+  CHINESE_CHECKERS_CHAIN_EVAL,
+);
 
 export type ChineseCheckersEngineTable = {
   readonly levels: Readonly<Record<ChineseCheckersBotLevel, string>>;
@@ -85,6 +147,7 @@ export const CHINESE_CHECKERS_ENGINE_TABLE: ChineseCheckersEngineTable = Object.
 /** Every engine the site can run, by id. */
 export const CHINESE_CHECKERS_ENGINES: readonly ChineseCheckersEngine[] = Object.freeze([
   ccAlphaBetaEngine,
+  ccAlphaBetaChainEngine,
 ]);
 
 const LEVELS: readonly ChineseCheckersBotLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
