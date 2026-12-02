@@ -19,6 +19,8 @@ import type { YourMoveFeed } from './landing-correspondence-moves.js';
 import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
 import {
   buildPlayPanel,
+  CORR_CARD_MIN_READABLE_PX,
+  gridColumnCount,
   orderPanelSpecs,
   panelBotPaces,
   panelPersonPaces,
@@ -2246,7 +2248,8 @@ describe('homepage play panel: Correspondence tab', () => {
       expect(games.map((el) => el.dataset.roomId)).toEqual(['sooner', 'later']);
       expect(cards.slice(0, 2)).toEqual(games);
       // The /correspondence page's own Your move card: board, opponent, time
-      // left, Play your move, and the card opens the game.
+      // left, and the card opens the game. Its Play your move link is still
+      // built (the page's card), and the tab's stylesheet hides it.
       const first = games[0]!;
       expect(first.classList.contains('is-your-move')).toBe(true);
       expect(first.querySelector('.current-game-board')).not.toBeNull();
@@ -2319,6 +2322,148 @@ describe('homepage play panel: Correspondence tab', () => {
       );
       expect(shown).toHaveLength(2);
       expect(view.querySelector('a.pp-corr-link')?.textContent).toBe('See all 3 seeks →');
+    });
+
+    // A row too tall for the panel (a taller first card) takes at most one more
+    // column, and only while a card stays readable; past that it keeps the
+    // grid's own count and clamps the lower text (2026-12-02, the 1440 bug:
+    // a Your move card pushed four columns to six).
+    describe('fit cap', () => {
+      let restoreHeights: (() => void) | null = null;
+      // The list's content is too tall while the grid has `tallUntil` or fewer
+      // columns; an explicit count is read off the grid's inline template.
+      const rowHeights = (tallUntil: number): void => {
+        const proto = HTMLElement.prototype;
+        const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+        const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+        const columns = (list: HTMLElement): number => {
+          const grid = list.querySelector<HTMLElement>('.correspondence-grid');
+          const explicit = grid?.style.gridTemplateColumns.match(/repeat\((\d+)/);
+          return explicit ? Number(explicit[1]) : grid ? (gridColumnCount(grid) ?? 0) : 0;
+        };
+        Object.defineProperty(proto, 'scrollHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            if (!this.classList.contains('pp-corr-list')) return 0;
+            return columns(this) <= tallUntil ? 300 : 200;
+          },
+        });
+        Object.defineProperty(proto, 'clientHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.classList.contains('pp-corr-list') ? 200 : 0;
+          },
+        });
+        restoreHeights = () => {
+          for (const [name, desc] of [
+            ['scrollHeight', scroll],
+            ['clientHeight', client],
+          ] as const) {
+            if (desc) Object.defineProperty(proto, name, desc);
+            else delete (proto as unknown as Record<string, unknown>)[name];
+          }
+        };
+      };
+      afterEach(() => {
+        restoreHeights?.();
+        restoreHeights = null;
+      });
+      const shownAfter = async (width: number, tallUntil: number) => {
+        setResolvedSignedIn(true);
+        gridWidth(width);
+        rowHeights(tallUntil);
+        const { feed, push } = fakeFeed();
+        const board = await mountWith(
+          { seeks: Array.from({ length: 8 }, (_, i) => seek(`s${i}`)) },
+          feed,
+        );
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const list = view.querySelector<HTMLElement>('.pp-corr-list')!;
+        const cards = [...list.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+        return { shown: cards.filter((el) => !el.hidden).length, list };
+      };
+
+      it('takes one more column when that fits and the cards stay readable', async () => {
+        // 700px: four natural columns; five are (700 - 48) / 5 = 130px wide.
+        const { shown, list } = await shownAfter(700, 4);
+        expect(shown).toBe(5);
+        expect(list.classList.contains('is-tight')).toBe(false);
+      });
+
+      it('never goes past one more column', async () => {
+        // Too tall at five too: back to the natural four, text clamped, not six.
+        const { shown, list } = await shownAfter(700, 5);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+
+      it('never makes a card narrower than the readable minimum', async () => {
+        // 600px: five columns would be 110px, under the minimum.
+        expect((600 - 48) / 5).toBeLessThan(CORR_CARD_MIN_READABLE_PX);
+        const { shown, list } = await shownAfter(600, 4);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+    });
+
+    it('shows no Play your move on a Your move card in the tab; the page card keeps it', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      // Panel sheet first, page sheet last: the page's rules load later and
+      // still lose.
+      const style = document.createElement('style');
+      style.textContent = [
+        readFileSync('src/landing-play-panel.css', 'utf8'),
+        readFileSync('src/correspondence.css', 'utf8'),
+      ].join('\n');
+      document.head.append(style);
+      try {
+        const { feed, push } = fakeFeed();
+        const board = await mountWith({ seeks: [seek('s0')] }, feed);
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const card = view.querySelector<HTMLElement>('.correspondence-game-card.is-your-move')!;
+        const play = card.querySelector<HTMLElement>('.correspondence-card-play')!;
+        expect(getComputedStyle(play).display).toBe('none');
+        // Its time-left pill still marks it.
+        const pill = card.querySelector<HTMLElement>('.current-game-seat-clock.is-deadline')!;
+        expect(pill.hidden).toBe(false);
+        expect(getComputedStyle(pill).display).not.toBe('none');
+        // The same card in the page's grid (outside the tab) shows the button.
+        const pageGrid = document.createElement('div');
+        pageGrid.className = 'current-games-grid correspondence-grid';
+        const pageCard = card.cloneNode(true) as HTMLElement;
+        pageGrid.append(pageCard);
+        document.body.append(pageGrid);
+        expect(
+          getComputedStyle(pageCard.querySelector<HTMLElement>('.correspondence-card-play')!)
+            .display,
+        ).not.toBe('none');
+        pageGrid.remove();
+      } finally {
+        style.remove();
+      }
+    });
+
+    it('hides Play your move on a Your move card in the tab only, with more classes than the page', () => {
+      const css = readFileSync('src/landing-play-panel.css', 'utf8');
+      const rule = css.match(
+        /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-your-move\s+>\s+\.correspondence-card-play \{([^}]*)\}/,
+      );
+      expect(rule?.[1]).toMatch(/display: none;/);
+      // The page's own rules for the button carry fewer classes, so this one
+      // wins whichever sheet loads last; none of them hides it.
+      const page = readFileSync('src/correspondence.css', 'utf8');
+      const pageRules = [...page.matchAll(/([^{}]*\.correspondence-card-play[^{}]*)\{([^}]*)\}/g)];
+      expect(pageRules.length).toBeGreaterThan(0);
+      for (const [, selector, body] of pageRules) {
+        expect(selector!).not.toContain('pp-');
+        expect((selector!.match(/\.[\w-]+/g) ?? []).length).toBeLessThan(6);
+        expect(body).not.toMatch(/display: none/);
+      }
     });
 
     it('keeps the list from scrolling in the stylesheet', () => {

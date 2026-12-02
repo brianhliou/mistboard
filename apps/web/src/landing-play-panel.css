@@ -146,6 +146,30 @@
   overflow: hidden;
 }
 
+/* A row that still does not fit at one extra column (landing-play-panel.ts)
+   keeps the grid's own count and clamps the terms line to one line. */
+.pp-view-corr
+  .pp-corr-list.is-tight
+  .correspondence-grid
+  .current-game-card.is-seek
+  > .current-game-line {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+/* A Your move card here drops Play your move: its board and name already open
+   the game, and without the button it is a seek card's height, so it does not
+   push the row into more, narrower columns. Its time-left pill marks it. The
+   /correspondence page keeps the button. More classes than correspondence.css's
+   rules, whatever the sheet order. */
+.pp-view-corr
+  .pp-corr-list
+  .correspondence-grid
+  .current-game-card.is-your-move
+  > .correspondence-card-play {
+  display: none;
+}
+
 .pp-corr-foot {
   display: flex;
   flex: 0 0 auto;

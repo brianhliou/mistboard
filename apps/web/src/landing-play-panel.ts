@@ -142,8 +142,15 @@ export function gridColumnCount(grid: HTMLElement): number | null {
   if (/^(\d+(\.\d+)?px\s*)+$/.test(tracks)) return tracks.split(/\s+/).length;
   const width = grid.clientWidth;
   if (!(width > 0)) return null;
-  return Math.max(1, Math.floor((width + 12) / (140 + 12)));
+  return Math.max(1, Math.floor((width + CORR_GRID_GAP_PX) / (140 + CORR_GRID_GAP_PX)));
 }
+
+/** The Correspondence tab's grid gap (landing-play-panel.css). */
+const CORR_GRID_GAP_PX = 12;
+/** The narrowest a card may get when the row takes one extra column: a seek
+ *  card still shows its name and a whole Accept button (measured at 1366,
+ *  where the extra column gives 132px cards). */
+export const CORR_CARD_MIN_READABLE_PX = 120;
 
 function readStored(): StoredPanel {
   try {
@@ -564,8 +571,10 @@ export function buildPlayPanel(
   // One row of cards, no scroll inside the panel (2026-12-02): as many as the
   // grid has columns at the panel's width, re-counted when the panel resizes.
   // Cards are as tall as they are wide, so a row too tall for the panel (a
-  // width just short of one more column) takes one more, narrower, column
-  // until it fits.
+  // width just short of one more column) takes one more, narrower, column, at
+  // most one past the grid's own count and never under the readable minimum
+  // (CORR_CARD_MIN_READABLE_PX). Still too tall: the grid's own count, with
+  // the cards' lower text clamped to one line (.is-tight).
   let corrPerRow: number | null = null;
   const fitCorrespondenceRow = (): void => {
     const grid = corrList.querySelector<HTMLElement>('.correspondence-grid');
@@ -577,15 +586,26 @@ export function buildPlayPanel(
         card.hidden = count !== null && i >= count;
       });
     };
+    const overflows = (): boolean => corrList.scrollHeight > corrList.clientHeight;
+    corrList.classList.remove('is-tight');
     if (grid) grid.style.gridTemplateColumns = '';
     // Unmeasured (the tab is hidden): keep the last count.
-    let perRow = (grid && gridColumnCount(grid)) || corrPerRow;
+    const natural = grid ? gridColumnCount(grid) : null;
+    let perRow = natural || corrPerRow;
     showRow(perRow);
-    if (grid && perRow !== null && gridColumnCount(grid) !== null) {
-      while (corrList.scrollHeight > corrList.clientHeight && perRow < 12) {
-        perRow += 1;
-        grid.style.gridTemplateColumns = `repeat(${perRow}, minmax(0, 1fr))`;
+    if (grid && natural !== null && overflows()) {
+      const wider = natural + 1;
+      const cardWidth = (grid.clientWidth - CORR_GRID_GAP_PX * (wider - 1)) / wider;
+      if (cardWidth >= CORR_CARD_MIN_READABLE_PX) {
+        grid.style.gridTemplateColumns = `repeat(${wider}, minmax(0, 1fr))`;
+        perRow = wider;
         showRow(perRow);
+      }
+      if (overflows()) {
+        grid.style.gridTemplateColumns = '';
+        perRow = natural;
+        showRow(perRow);
+        corrList.classList.add('is-tight');
       }
     }
     corrPerRow = perRow;
