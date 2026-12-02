@@ -538,7 +538,10 @@ describe('metrics page', () => {
       (n) => n.textContent,
     );
     // One chart: the cumulative "Games over time" was the same read, always rising.
-    expect(sectionTitles).toEqual(['Games per week', 'Games by variant', 'Games by mode']);
+    // No games-by-variant or games-by-mode breakdown on the public page
+    // (decided 2026-12-02): competitors get no running read of which variants
+    // and modes grow. Admin /metrics keeps both.
+    expect(sectionTitles).toEqual(['Games per week']);
     // Games per week is the weekly primitive with one series and no table
     // (the admin /metrics charts keep theirs), plotting full weeks only: the
     // in-progress week (07-20) is the line of text under the chart, not a
@@ -554,29 +557,15 @@ describe('metrics page', () => {
     expect(weekly?.querySelector('.stats-weekly-so-far')?.textContent).toBe('4 so far this week');
     expect(root.querySelector('svg.stats-chart-svg')).toBeNull();
 
-    // Variant labels use the public-facing names (dark-xiangqi -> Fog Xiangqi).
-    expect(root.textContent).toContain('Fog Xiangqi');
-    expect(root.textContent).not.toContain('dark-xiangqi');
-    // Bot-vs-bot (EvE) is hidden from the public page, even though the API
-    // returns a non-zero eve count.
-    expect(root.textContent).toContain('Player vs player');
-    expect(root.textContent).not.toContain('Bot vs bot');
+    // Neither the variant split nor the mode split reaches the page text,
+    // though the fixture payload still carries both.
+    for (const text of ['Games by variant', 'Games by mode', 'Fog Xiangqi', 'Player vs player'])
+      expect(root.textContent).not.toContain(text);
+    expect(root.querySelector('.metrics-breakdown-label')).toBeNull();
 
-    // One line, all games: no variant chips (the breakdown below carries the split).
+    // One line, all games: no variant chips.
     expect(weekly?.querySelector('.stats-chart-filter')).toBeNull();
     expect(root.querySelector('.stats-chart-chip')).toBeNull();
-
-    const variantSection = [...root.querySelectorAll('.metrics-section')].find((s) =>
-      s.querySelector('.metrics-section-heading')?.textContent?.includes('Games by variant'),
-    );
-    const variantLabels = [
-      ...(variantSection?.querySelectorAll('.metrics-breakdown-label') ?? []),
-    ].map((n) => n.textContent);
-    expect(variantLabels).toEqual(['Xiangqi', 'Fog Xiangqi']);
-    // The server leaves retired variants' games out of every public number,
-    // so the breakdown carries no "retired games count toward the total" note.
-    expect(variantSection?.querySelector('p')).toBeNull();
-    expect(variantSection?.textContent).not.toContain('retired');
 
     expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/stats/admin', expect.anything());
   });
@@ -613,7 +602,8 @@ describe('metrics page', () => {
     const cardLabels = [...root.querySelectorAll('.metrics-card-label')].map((n) => n.textContent);
     expect(cardLabels).toEqual(['已完成對局', '註冊玩家', '正在進行']);
     expect(root.textContent).toContain('每週對局數');
-    expect(root.textContent).toContain('玩家對玩家');
+    expect(root.textContent).not.toContain('玩家對玩家');
+    expect(root.textContent).not.toContain('按變體統計');
     window.history.replaceState(null, '', '/stats');
   });
 

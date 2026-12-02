@@ -196,17 +196,8 @@ async function mountPublicStats(root: HTMLElement): Promise<void> {
   if (weekly.length > 0) {
     parts.push(buildPublicWeeklyChart(publicStats, locale));
   }
-
-  const variantEntries = publicVariantEntries(publicStats, locale);
-  if (variantEntries.length > 0) {
-    parts.push(buildBreakdownSection(t('stats.byVariant', {}, locale), variantEntries));
-  }
-  parts.push(
-    buildBreakdownSection(
-      t('stats.byMode', {}, locale),
-      modeEntries(publicStats.modeTotals, locale),
-    ),
-  );
+  // No games-by-variant or games-by-mode breakdown here: decided 2026-12-02 to
+  // keep that split off the public page. Admin /metrics still shows it.
   body.replaceChildren(...parts);
   updateStatsAge(updated, publicStats.generatedAt, locale);
 }
@@ -672,15 +663,6 @@ function buildChartSection(title: string, chart: HTMLElement, extraClass?: strin
   section.append(sectionHeading(title));
   section.append(chart);
   return section;
-}
-
-export function publicVariantEntries(
-  publicStats: PublicSiteStats,
-  locale: Locale,
-): Array<{ label: string; count: number }> {
-  return publicStats.variantTotals
-    .filter((v) => STATS_VARIANTS.includes(v.variant))
-    .map((v) => ({ label: variantPublicName(v.variant, locale), count: v.count }));
 }
 
 // The weeks a public chart plots: every week but the one still in progress

@@ -993,7 +993,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/stats',
     path: '/stats',
-    minChars: 487,
+    // Re-recorded 2026-12-02 when the games-by-variant and games-by-mode tables
+    // left the public page (fixture body 812 -> 393 weighted chars); was 487/812.
+    minChars: 235,
     phrase:
       'How much gets played here. Games between people or against the bots, counted when they finish; engine matches and test games are left out.',
     phraseKey: 'stats.lede',
@@ -1002,7 +1004,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'db-fixture',
-    baselineChars: 812,
+    baselineChars: 393,
   },
   {
     routeId: '/coach',
