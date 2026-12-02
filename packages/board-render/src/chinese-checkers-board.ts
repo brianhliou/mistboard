@@ -188,8 +188,8 @@ export const CHINESE_CHECKERS_DEFAULT_LABELS: ChineseCheckersHoleLabels = Object
 export type ChineseCheckersBoardOptions = {
   /** Occupancy by hole id, as in the kernel's state. */
   readonly board: readonly (ChineseCheckersSide | null)[];
-  /** 10 or 15: how many holes each home holds (the classic plate tints them
-   * all; the line looks tint the star point only). */
+  /** 10 or 15: how many holes each home holds; every look tints them all
+   * (for 15, the point and the row of five). */
   readonly piecesPerSide: 10 | 15;
   /** Turn the board so Blue's home is at the bottom. */
   readonly flip?: boolean;
@@ -352,6 +352,7 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
           flip,
           spacing: CHINESE_CHECKERS_SPACING,
           palette,
+          piecesPerSide: options.piecesPerSide,
         },
         at,
       ),

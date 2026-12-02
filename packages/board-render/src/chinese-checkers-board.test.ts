@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
+  chineseCheckersHomeHoles,
   chineseCheckersMovePath,
   chineseCheckersNeighbors,
   createChineseCheckersGame,
@@ -449,28 +450,121 @@ function homeTintMismatches(svg: string, flip: boolean): string[] {
   return problems;
 }
 
-test('each home tint is exactly its star point: the outline tip and its two notches', () => {
+test('a 10-piece home tint is exactly its star point: the outline tip and its two notches', () => {
+  const board = createChineseCheckersGame({ piecesPerSide: 10 }).board;
   for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
-    for (const pieces of [10, 15] as const) {
-      const board = createChineseCheckersGame({ piecesPerSide: pieces }).board;
-      for (const flip of [false, true]) {
-        const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: pieces, look, flip });
-        assert.deepEqual(homeTintMismatches(svg, flip), [], `${look} ${pieces}`);
-        // Twelve vertices, six sharp points: nothing rounded or faceted.
-        assert.equal(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/).length, 12);
-      }
+    for (const flip of [false, true]) {
+      const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10, look, flip });
+      assert.deepEqual(homeTintMismatches(svg, flip), [], `${look}`);
+      // Twelve vertices, six sharp points: nothing rounded or faceted.
+      assert.equal(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/).length, 12);
     }
   }
-  // Planted: the old 15-piece home, the point plus a strip into the hexagon.
-  const svg = renderChineseCheckersBoardSvg({
-    board: createChineseCheckersGame().board,
-    piecesPerSide: 15,
-  });
+  // Planted: a home with a strip added past the point.
+  const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10 });
   const strip = svg.replace(
     /(class="cc-home cc-home--red" points=")([^"]+)"/,
     (_, head, points: string) => `${head}${points} 1,2"`,
   );
   assert.equal(homeTintMismatches(strip, false).length, 1);
+});
+
+const pairsOf = (points: string[]) =>
+  points.map((p) => p.split(',').map(Number) as [number, number]);
+
+/** Strictly inside a polygon given in either winding (convex: every edge on
+ * the same side). */
+function insideConvex([x, y]: readonly [number, number], polygon: [number, number][]): boolean {
+  const sides = polygon.map(([ax, ay], i) => {
+    const [bx, by] = polygon[(i + 1) % polygon.length]!;
+    return Math.sign((bx - ax) * (y - ay) - (by - ay) * (x - ax));
+  });
+  return sides.every((side) => side === 1) || sides.every((side) => side === -1);
+}
+
+/** Holes on the wrong side of their tint: a home hole outside it or another
+ * hole inside it, and a base that is not a row parallel to the row of five
+ * half a row beyond it. */
+function fiveRowTintMisses(svg: string, flip: boolean): string[] {
+  const row = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
+  const misses: string[] = [];
+  for (const side of ['red', 'blue'] as const) {
+    const tint = pairsOf(
+      pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`)),
+    );
+    const home = new Set(chineseCheckersHomeHoles(side, 15));
+    for (const id of ids) {
+      const c = chineseCheckersHoleCenter(id, flip);
+      if (insideConvex([c.x, c.y], tint) !== home.has(id))
+        misses.push(`${side}: ${home.has(id) ? 'home hole outside' : 'hole inside'} ${id}`);
+    }
+    // The base: the two corners nearest the middle, level with each other,
+    // half a row beyond the home's innermost row.
+    const [a, b] = [...tint].sort((p, q) => Math.abs(p[1]) - Math.abs(q[1]));
+    const innermost = Math.min(
+      ...[...home].map((id) => Math.abs(chineseCheckersHoleCenter(id, flip).y)),
+    );
+    if (Math.abs(a![1] - b![1]) > 0.02) misses.push(`${side}: base not level`);
+    if (Math.abs(Math.abs(a![1]) - (innermost - row / 2)) > 0.02)
+      misses.push(`${side}: base at ${a![1]}`);
+  }
+  return misses;
+}
+
+test('a 15-piece home tint covers the point and the row of five, and no other hole', () => {
+  const board = createChineseCheckersGame({ piecesPerSide: 15 }).board;
+  for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
+    for (const flip of [false, true]) {
+      const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, look, flip });
+      assert.deepEqual(fiveRowTintMisses(svg, flip), [], `${look}${flip ? ' flipped' : ''}`);
+      // Its sides are the point's own sides carried on: the tip and the two
+      // notches beside it lie on the tint's edges, so the neutral points meet
+      // it on one line.
+      const outline = pairsOf(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/));
+      const tint = pairsOf(pointsOf(svg, /class="cc-home cc-home--red" points="([^"]+)"/));
+      const tip = tint.reduce((best, p) => (Math.abs(p[1]) > Math.abs(best[1]) ? p : best));
+      const notches = outline.filter(
+        ([x, y]) =>
+          Math.abs(
+            Math.hypot(x - tip[0], y - tip[1]) -
+              Math.hypot(outline[0]![0] - outline[1]![0], outline[0]![1] - outline[1]![1]),
+          ) < 0.05 && Math.sign(y) === Math.sign(tip[1]),
+      );
+      assert.equal(notches.length, 2, look);
+      for (const [nx, ny] of notches) {
+        const onEdge = tint.some(([x, y]) => {
+          if (x === tip[0] && y === tip[1]) return false;
+          return Math.abs((x - tip[0]) * (ny - tip[1]) - (y - tip[1]) * (nx - tip[0])) < 1;
+        });
+        assert.ok(onEdge, `${look}: notch ${nx},${ny} off the tint's side`);
+      }
+      // The row of five's holes take the tint as their base, like the point's.
+      const fill = /class="cc-home cc-home--red" points="[^"]+" style="fill:([^;"]+)/.exec(
+        svg,
+      )![1]!;
+      const rowHole = chineseCheckersHomeHoles('red', 15).find(
+        (id) => !chineseCheckersHomeHoles('red', 10).includes(id),
+      )!;
+      const { x, y } = chineseCheckersHoleCenter(rowHole, flip);
+      assert.ok(svg.includes(`<circle cx="${x}" cy="${y}" r=`), look);
+      const well = new RegExp(`<circle cx="${x}" cy="${y}" r="[^"]+" style="fill:([^"]+)"`).exec(
+        svg,
+      )![1]!;
+      assert.ok(well.includes(fill), `${look}: row-of-five hole base ${well}`);
+    }
+  }
+  // Planted: a short tint (the point only, as for 10 pieces) leaves the row
+  // of five outside, five holes per home.
+  const full = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15 });
+  const short = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10 });
+  const pointOnly = (svg: string, side: string) =>
+    new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`).exec(svg)![1]!;
+  const planted = full.replace(pointOnly(full, 'red'), pointOnly(short, 'red'));
+  assert.equal(
+    fiveRowTintMisses(planted, false).filter((miss) => miss.startsWith('red: home hole outside'))
+      .length,
+    5,
+  );
 });
 
 test('each home is tinted for the side that must reach it, in both orientations', () => {

@@ -23,7 +23,7 @@
 // class and data attributes, so anything that finds them still does. How the
 // marbles are painted (flat or shaded) is a separate renderer option.
 
-import { CHINESE_CHECKERS_HOLES } from '@mistboard/game';
+import { CHINESE_CHECKERS_HOLES, chineseCheckersHomeHoles } from '@mistboard/game';
 
 export const CHINESE_CHECKERS_BOARD_LOOKS = ['b', 'a', 'c', 'd', 'classic'] as const;
 export type ChineseCheckersBoardLook = (typeof CHINESE_CHECKERS_BOARD_LOOKS)[number];
@@ -180,6 +180,8 @@ export type ChineseCheckersLookContext = {
   readonly flip: boolean;
   readonly spacing: number;
   readonly palette: ChineseCheckersLookPalette;
+  /** 10 tints the star point; 15 tints the point and the row of five. */
+  readonly piecesPerSide: 10 | 15;
 };
 
 /** Outline offset beyond the outer rows, in spacings: room for a piece
@@ -218,16 +220,58 @@ const pointOf = (tip: number): Cube[] => [
 ];
 
 // Red's home is the south point, Blue's the north one; the other four are
-// neutral. A 15-piece home's row of five lies in the hexagon, which is not
-// tinted: the tint is the point and nothing else.
-const HOMES = { red: pointOf(0), blue: pointOf(6) } as const;
+// neutral. A 10-piece home is the point. A 15-piece home adds the row of five
+// inside the hexagon, so its tint is a triangle of five rows: the point's two
+// sides run on past the notches, along the hexagon's edges with the neutral
+// points beside it (the same lines, so no seam and no overlap), to a base
+// half a row beyond the row of five. That base is at 3.5 rows from the middle
+// against the point's D; it stays inside the hexagon, so the outline needs no
+// clip.
+const FIVE_ROW_BASE = 3.5;
+const homeOf = (tip: number, pieces: 10 | 15): Cube[] => {
+  const [before, point, after] = pointOf(tip) as [Cube, Cube, Cube];
+  if (pieces === 10) return [before, point, after];
+  // Along tip -> notch, the tip's far coordinate goes from 2D to D; stop
+  // where it reaches the five-row base.
+  const k = (2 * D - FIVE_ROW_BASE) / D;
+  const along = (notch: Cube): Cube => [
+    point[0] + (notch[0] - point[0]) * k,
+    point[1] + (notch[1] - point[1]) * k,
+    point[2] + (notch[2] - point[2]) * k,
+  ];
+  return [along(before), point, along(after)];
+};
+const HOMES = {
+  10: { red: homeOf(0, 10), blue: homeOf(6, 10) },
+  15: { red: homeOf(0, 15), blue: homeOf(6, 15) },
+} as const;
 const NEUTRAL_POINTS = [pointOf(2), pointOf(4), pointOf(8), pointOf(10)];
 
-/** The zone a hole sits in: 'red' is Red's home point, 'blue' Blue's. */
-function zoneOf(id: number): Zone {
+/** The home tint's corners in cube coordinates (Red's home south), for a
+ * test to check every home hole lies inside it and no other does. */
+export function chineseCheckersLookHomeCorners(
+  side: 'red' | 'blue',
+  pieces: 10 | 15,
+): readonly (readonly [number, number, number])[] {
+  return HOMES[pieces][side];
+}
+
+const HOME_SETS = {
+  10: {
+    red: new Set(chineseCheckersHomeHoles('red', 10)),
+    blue: new Set(chineseCheckersHomeHoles('blue', 10)),
+  },
+  15: {
+    red: new Set(chineseCheckersHomeHoles('red', 15)),
+    blue: new Set(chineseCheckersHomeHoles('blue', 15)),
+  },
+} as const;
+
+/** The zone a hole sits in: 'red' is Red's home, 'blue' Blue's. */
+function zoneOf(id: number, pieces: 10 | 15): Zone {
+  if (HOME_SETS[pieces].red.has(id)) return 'red';
+  if (HOME_SETS[pieces].blue.has(id)) return 'blue';
   const hole = CHINESE_CHECKERS_HOLES[id]!;
-  if (hole.corner === 'south') return 'red';
-  if (hole.corner === 'north') return 'blue';
   if (hole.corner !== null) return 'neutral';
   return 'hex';
 }
@@ -320,7 +364,7 @@ export function renderChineseCheckersLookBackground(
         ? `;stroke:${mix(color, spec.homeEdge, boardBg)};stroke-width:1.4;stroke-linejoin:miter`
         : '';
     out.push(
-      `<polygon class="cc-home cc-home--${side}" points="${pts(HOMES[side])}" style="fill:${zoneFill[side]}${edge}"/>`,
+      `<polygon class="cc-home cc-home--${side}" points="${pts(HOMES[context.piecesPerSide][side])}" style="fill:${zoneFill[side]}${edge}"/>`,
     );
   }
   out.push('</g>');
@@ -350,7 +394,7 @@ export function renderChineseCheckersLookBackground(
   // Holes.
   out.push(`<g class="cc-wells cc-wells--${context.look}" aria-hidden="true">`);
   for (const hole of CHINESE_CHECKERS_HOLES) {
-    const zone = zoneOf(hole.id);
+    const zone = zoneOf(hole.id, context.piecesPerSide);
     const neutral = zone === 'neutral';
     const { x, y } = holeCenter(hole.id);
     const radius = r2((neutral ? spec.neutralHoleRadius : spec.holeRadius) * S);
