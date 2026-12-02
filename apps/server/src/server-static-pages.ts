@@ -403,16 +403,16 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/analysis': { ...XIANGQI_ANALYSIS_EN, canonicalPath: '/analysis/xiangqi' },
   '/analysis/xiangqi': { ...XIANGQI_ANALYSIS_EN, localeGroup: '/analysis/xiangqi' },
   '/zh-hans/analysis/xiangqi': {
-    title: '象棋AI分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard',
+    title: '象棋AI在线分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard',
     description:
-      '免费的象棋AI分析棋盘：在浏览器里用皮卡鱼引擎分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。',
+      '免费的象棋AI在线分析棋盘：在浏览器里用皮卡鱼引擎在线分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。',
     htmlLang: 'zh-Hans',
     localeGroup: '/analysis/xiangqi',
   },
   '/zh-hant/analysis/xiangqi': {
-    title: '象棋AI分析 · 皮卡魚引擎免費分析棋盤 | Mistboard',
+    title: '象棋AI線上分析 · 皮卡魚引擎免費分析棋盤 | Mistboard',
     description:
-      '免費的象棋AI分析棋盤：在瀏覽器裡用皮卡魚引擎分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。',
+      '免費的象棋AI線上分析棋盤：在瀏覽器裡用皮卡魚引擎線上分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。',
     htmlLang: 'zh-Hant',
     localeGroup: '/analysis/xiangqi',
   },

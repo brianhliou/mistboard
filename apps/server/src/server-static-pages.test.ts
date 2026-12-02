@@ -1666,7 +1666,10 @@ test('the xiangqi analysis board and editor serve all three locales, cross-linke
         );
       }
       if (lang !== 'en') {
-        assert.match(title, surface === 'analysis' ? /象棋AI分析/ : /象棋(摆|擺)残|象棋(摆|擺)殘/);
+        assert.match(
+          title,
+          surface === 'analysis' ? /象棋AI(在线|線上)分析/ : /象棋(摆|擺)残|象棋(摆|擺)殘/,
+        );
         assert.doesNotMatch(response.body, /Xiangqi (Analysis Board|Board Editor) \|/);
       }
       assert.doesNotMatch(title, /\u2014/, `${route} title has an em dash`);
