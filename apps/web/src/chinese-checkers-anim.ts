@@ -24,14 +24,14 @@ import {
 } from './board-anim.js';
 
 /** One slide to a neighbouring hole, at the normal piece speed. */
-export const CHINESE_CHECKERS_STEP_MS = 140;
+export const CHINESE_CHECKERS_STEP_MS = 180;
 /** The first hop of a chain, at the normal piece speed. */
-export const CHINESE_CHECKERS_HOP_MS = 165;
+export const CHINESE_CHECKERS_HOP_MS = 210;
 /** Each later hop takes this share of the one before it, down to the floor. */
-const HOP_PACE = 0.9;
-const HOP_FLOOR_MS = 110;
+export const CHINESE_CHECKERS_HOP_PACE = 0.92;
+const HOP_FLOOR_MS = 150;
 /** A whole chain at the normal speed: longer chains run faster to fit. */
-export const CHINESE_CHECKERS_MOVE_CAP_MS = 800;
+export const CHINESE_CHECKERS_MOVE_CAP_MS = 1100;
 /** Never longer than this at any speed: the live room holds the next render
  *  for at most 2 s, and a reply must not cut the marble off mid-chain. */
 export const CHINESE_CHECKERS_MOVE_MAX_MS = 1800;
@@ -62,7 +62,7 @@ export function chineseCheckersMoveTiming(
     legs === 1 && isStep(path)
       ? [CHINESE_CHECKERS_STEP_MS]
       : Array.from({ length: legs }, (_, leg) =>
-          Math.max(CHINESE_CHECKERS_HOP_MS * HOP_PACE ** leg, HOP_FLOOR_MS),
+          Math.max(CHINESE_CHECKERS_HOP_MS * CHINESE_CHECKERS_HOP_PACE ** leg, HOP_FLOOR_MS),
         );
   const normalSum = normal.reduce((sum, ms) => sum + ms, 0);
   const normalTotal = Math.min(normalSum, CHINESE_CHECKERS_MOVE_CAP_MS);

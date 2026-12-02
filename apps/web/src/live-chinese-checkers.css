@@ -1,14 +1,14 @@
 /* The Chinese checkers room (#1232): the star board at its own aspect
-   (CHINESE_CHECKERS_VIEWBOX, 548 x 627.86) in the shared live layout. */
+   (CHINESE_CHECKERS_VIEWBOX, 560 x 647.06) in the shared live layout. */
 .live-route--chinese-checkers {
-  --uni-board-aspect: calc(548 / 627.86);
+  --uni-board-aspect: calc(560 / 647.06);
   --uni-board-max: 640px;
 }
 
 .cc-live-board {
   position: relative;
   width: 100%;
-  aspect-ratio: 548 / 627.86;
+  aspect-ratio: 560 / 647.06;
   min-height: 0;
   overflow: visible;
 }

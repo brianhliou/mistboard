@@ -171,6 +171,49 @@ test('the flipped board puts the south tip at the top', () => {
   assert.ok(y < 0);
 });
 
+/** How far a colour stands from the board colour, as a straight sRGB distance
+ * scaled by its opacity over the board. */
+function strength(hex: string, opacity: number): number {
+  const channels = (value: string) =>
+    [1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16));
+  const board = channels('#f5dca8');
+  const mark = channels(hex);
+  return opacity * Math.hypot(...mark.map((value, i) => value - board[i]!));
+}
+
+test('the last-move marks stand about 30% stronger against the board than the plain gold', () => {
+  const state = createChineseCheckersGame();
+  const svg = renderChineseCheckersBoardSvg({
+    board: state.board,
+    piecesPerSide: 15,
+    staticColors: true,
+    lastMovePath: [hole('i5'), hole('i7'), hole('i9')],
+  });
+  const gold = '#d6af4e';
+  const path =
+    /class="cc-last-path"[^>]*style="stroke:(#[0-9a-f]{6})" stroke-opacity="([\d.]+)"/.exec(svg)!;
+  const dot = /class="cc-last-hop"[^>]*style="fill:(#[0-9a-f]{6})"/.exec(svg)!;
+  const band =
+    /class="cc-last-to"[^>]*style="stroke:(#[0-9a-f]{6})" stroke-opacity="([\d.]+)"/.exec(svg)!;
+  const gain = (hex: string, opacity: number, before: number) =>
+    strength(hex, opacity) / strength(gold, before);
+  const gains = [
+    gain(path[1]!, Number(path[2]), 0.85),
+    gain(dot[1]!, 1, 1),
+    gain(band[1]!, Number(band[2]), 0.9),
+  ];
+  for (const value of gains) {
+    assert.ok(value >= 1.25 && value <= 1.35, `gain ${value}`);
+  }
+  // The origin disc: the same colours, 1.3 times as opaque (0.3 and 0.6 before).
+  assert.match(
+    svg,
+    /class="cc-last-from"[^>]*style="fill:rgba\(250, 204, 21, 0.39\);stroke:rgba\(180, 83, 9, 0.78\)"/,
+  );
+  // Planted: the plain gold at the old opacity is no stronger.
+  assert.equal(gain(gold, 0.85, 0.85), 1);
+});
+
 test('last move draws the hop path, a dot per intermediate hole, and both endpoint marks', () => {
   // Red on i9 hops the blue pieces on i10 and i12: i9 -> i11 -> i13.
   const board = createChineseCheckersGame().board.map(() => null) as ('red' | 'blue' | null)[];
@@ -251,9 +294,11 @@ test('static colours: the same board with no CSS token or color-mix left in it',
   // Same geometry and marks: only colour values differ.
   const shape = (svg: string) => svg.replace(/style="[^"]*"/g, '');
   assert.equal(shape(card), shape(page));
-  // The precomputed mixes: the default look's red home is 24% red over white;
-  // the classic plate's is 22% red over the board colour.
-  assert.match(card, /cc-home--red" points="[^"]*" style="fill:#f0cfcc/);
+  // The precomputed mixes. Red's home is tinted for the side travelling to it,
+  // Blue: in the default look 24% blue over white (Blue's home 24% red), on
+  // the classic plate 22% blue over the board colour.
+  assert.match(card, /cc-home--red" points="[^"]*" style="fill:#ccd9ea/);
+  assert.match(card, /cc-home--blue" points="[^"]*" style="fill:#f0cfcc/);
   assert.match(card, /cc-piece--red"[^>]*style="fill:#c2362b;stroke:#6b1e18/);
   const classic = renderChineseCheckersBoardSvg({
     ...options,
@@ -261,7 +306,8 @@ test('static colours: the same board with no CSS token or color-mix left in it',
     look: 'classic',
   });
   assert.doesNotMatch(classic, /var\(|color-mix\(/);
-  assert.match(classic, /cc-home--red" points="[^"]*" style="fill:#eab78d/);
+  assert.match(classic, /cc-home--red" points="[^"]*" style="fill:#c9c1a8/);
+  assert.match(classic, /cc-home--blue" points="[^"]*" style="fill:#eab78d/);
   const shaded = renderChineseCheckersBoardSvg({
     ...options,
     staticColors: true,
@@ -274,10 +320,12 @@ test('static colours: the same board with no CSS token or color-mix left in it',
 type Extent = { minX: number; minY: number; maxX: number; maxY: number };
 
 /** How far every stroked or filled polygon in an SVG string reaches, stroke
- * included: each vertex grows by half the stroke width, times the miter
- * length at a miter join (1 / sin of half the corner angle, beveled past the
- * default miter limit of 4) and times 1 at a round join. The join is the
- * polygon's own or the nearest enclosing group's. */
+ * included: half the stroke width all round each vertex, and at a miter join
+ * the miter's tip, which stands out from the vertex along the corner's outer
+ * bisector by half the width over sin of half the corner angle (a sharp
+ * 60-degree star point: one full width), unless that ratio passes the miter
+ * limit of 4, where the join is beveled. The join is the polygon's own or the
+ * nearest enclosing group's. */
 function polygonExtent(svg: string): Extent {
   const extent = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const joins: (string | null)[] = [];
@@ -297,17 +345,29 @@ function polygonExtent(svg: string): Extent {
       .trim()
       .split(/\s+/)
       .map((pair) => pair.split(',').map(Number) as [number, number]);
+    const grow = (x: number, y: number) => {
+      extent.minX = Math.min(extent.minX, x);
+      extent.maxX = Math.max(extent.maxX, x);
+      extent.minY = Math.min(extent.minY, y);
+      extent.maxY = Math.max(extent.maxY, y);
+    };
     points.forEach(([x, y], i) => {
+      const half = width / 2;
+      grow(x - half, y - half);
+      grow(x + half, y + half);
+      if (join === 'round' || width === 0) return;
       const [px, py] = points[(i + points.length - 1) % points.length]!;
       const [nx, ny] = points[(i + 1) % points.length]!;
-      const angle = Math.abs(Math.atan2(py - y, px - x) - Math.atan2(ny - y, nx - x));
-      const corner = Math.min(angle, 2 * Math.PI - angle);
-      const miter = 1 / Math.sin(corner / 2);
-      const reach = (width / 2) * (join === 'round' ? 1 : miter > 4 ? 1 : miter);
-      extent.minX = Math.min(extent.minX, x - reach);
-      extent.maxX = Math.max(extent.maxX, x + reach);
-      extent.minY = Math.min(extent.minY, y - reach);
-      extent.maxY = Math.max(extent.maxY, y + reach);
+      const a = Math.hypot(px - x, py - y);
+      const b = Math.hypot(nx - x, ny - y);
+      const ux = (px - x) / a + (nx - x) / b;
+      const uy = (py - y) / a + (ny - y) / b;
+      const bisector = Math.hypot(ux, uy);
+      if (bisector < 1e-9) return;
+      const cos = ((px - x) * (nx - x) + (py - y) * (ny - y)) / (a * b);
+      const miter = 1 / Math.sin(Math.acos(Math.max(-1, Math.min(1, cos))) / 2);
+      if (miter > 4) return;
+      grow(x - (ux / bisector) * half * miter, y - (uy / bisector) * half * miter);
     });
   }
   return extent;
@@ -346,4 +406,85 @@ test('every look keeps its whole star, stroke included, inside the viewBox with 
   // Planted: a polygon past the edge is seen, a miter included.
   const spike = `<g stroke-linejoin="miter"><polygon points="0,0 10,0 5,${CHINESE_CHECKERS_VIEWBOX.minY + 1}" stroke-width="4"/></g>`;
   assert.ok(polygonExtent(spike).minY < CHINESE_CHECKERS_VIEWBOX.minY);
+  // Planted: a sharp 60-degree point 1.5 inside the edge with a 2-wide
+  // stroke. Half the width (1) keeps it in; its miter (2) does not.
+  const top = CHINESE_CHECKERS_VIEWBOX.minY + 1.5;
+  const h = 10 * Math.sqrt(3);
+  const sharp = `<polygon points="-10,${top + h} 0,${top} 10,${top + h}" stroke-width="2"/>`;
+  assert.ok(Math.abs(polygonExtent(sharp).minY - (top - 2)) < 1e-6);
+  assert.ok(polygonExtent(sharp).minY < CHINESE_CHECKERS_VIEWBOX.minY);
+  assert.ok(
+    polygonExtent(sharp.replace('<polygon', '<polygon stroke-linejoin="round"')).minY >
+      CHINESE_CHECKERS_VIEWBOX.minY,
+  );
+});
+
+const pointsOf = (svg: string, pattern: RegExp): string[] =>
+  pattern.exec(svg)![1]!.trim().split(/\s+/);
+
+/** The tint of each home and the outline vertices it should be built from:
+ * the tip farthest toward that home and the two notches beside it. */
+function homeTintMismatches(svg: string, flip: boolean): string[] {
+  const outline = pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/);
+  const y = (point: string) => Number(point.split(',')[1]);
+  const problems: string[] = [];
+  for (const side of ['red', 'blue'] as const) {
+    // Red's home is the south point, at the bottom unless the board is flipped.
+    const bottom = (side === 'red') !== flip;
+    const tipIndex = outline.reduce(
+      (best, point, i) =>
+        (bottom ? y(point) > y(outline[best]!) : y(point) < y(outline[best]!)) ? i : best,
+      0,
+    );
+    const expected = [
+      outline[(tipIndex + outline.length - 1) % outline.length]!,
+      outline[tipIndex]!,
+      outline[(tipIndex + 1) % outline.length]!,
+    ];
+    const tint = pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`));
+    if ([...tint].sort().join(' ') !== [...expected].sort().join(' ')) {
+      problems.push(`${side}${flip ? ' flipped' : ''}: ${tint.join(' ')} vs ${expected.join(' ')}`);
+    }
+  }
+  return problems;
+}
+
+test('each home tint is exactly its star point: the outline tip and its two notches', () => {
+  for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
+    for (const pieces of [10, 15] as const) {
+      const board = createChineseCheckersGame({ piecesPerSide: pieces }).board;
+      for (const flip of [false, true]) {
+        const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: pieces, look, flip });
+        assert.deepEqual(homeTintMismatches(svg, flip), [], `${look} ${pieces}`);
+        // Twelve vertices, six sharp points: nothing rounded or faceted.
+        assert.equal(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/).length, 12);
+      }
+    }
+  }
+  // Planted: the old 15-piece home, the point plus a strip into the hexagon.
+  const svg = renderChineseCheckersBoardSvg({
+    board: createChineseCheckersGame().board,
+    piecesPerSide: 15,
+  });
+  const strip = svg.replace(
+    /(class="cc-home cc-home--red" points=")([^"]+)"/,
+    (_, head, points: string) => `${head}${points} 1,2"`,
+  );
+  assert.equal(homeTintMismatches(strip, false).length, 1);
+});
+
+test('each home is tinted for the side that must reach it, in both orientations', () => {
+  const board = createChineseCheckersGame().board;
+  for (const flip of [false, true]) {
+    const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, flip });
+    // Red starts on Red's home (cc-home--red), tinted blue, and the reverse.
+    assert.match(
+      svg,
+      /cc-home--red" points="[^"]*" style="fill:color-mix\(in srgb, var\(--cc-blue/,
+    );
+    assert.match(
+      svg,
+      /cc-home--blue" points="[^"]*" style="fill:color-mix\(in srgb, var\(--cc-red/,
+    );
+  }
 });

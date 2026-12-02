@@ -47,13 +47,13 @@ export const CHINESE_CHECKERS_SPACING = 40;
 const ROW = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
 /** The classic plate's edge beyond the tip holes (a round-joined stroke). */
 const CLASSIC_PLATE_OFFSET = 0.75 * CHINESE_CHECKERS_SPACING;
-/** Room beyond the outermost hole centres, across and down: each star point,
- * rounded, reaches past its tip hole farther along its own axis than the
- * plate's straight edges do, so the margins hold the farthest point of any
- * look's outline, stroke included, plus a little air (the board test
- * computes those extremes). */
-const MARGIN_X = 0.85 * CHINESE_CHECKERS_SPACING;
-const MARGIN_Y = 0.92 * CHINESE_CHECKERS_SPACING;
+/** Room beyond the outermost hole centres, across and down: each sharp star
+ * point reaches 1.04 spacings past its tip hole along its own axis (twice the
+ * outline offset), and its miter one stroke width more, so the margins hold
+ * the farthest point of any look's outline, stroke and miter included, plus
+ * a little air (the board test computes those extremes). */
+const MARGIN_X = 1 * CHINESE_CHECKERS_SPACING;
+const MARGIN_Y = 1.16 * CHINESE_CHECKERS_SPACING;
 const WIDTH = round2(12 * CHINESE_CHECKERS_SPACING + 2 * MARGIN_X);
 const HEIGHT = round2(16 * ROW + 2 * MARGIN_Y);
 /** The board's viewBox, centred on i9: `minX minY width height`. */
@@ -188,7 +188,8 @@ export const CHINESE_CHECKERS_DEFAULT_LABELS: ChineseCheckersHoleLabels = Object
 export type ChineseCheckersBoardOptions = {
   /** Occupancy by hole id, as in the kernel's state. */
   readonly board: readonly (ChineseCheckersSide | null)[];
-  /** 10 or 15: which home and target triangles are tinted. */
+  /** 10 or 15: how many holes each home holds (the classic plate tints them
+   * all; the line looks tint the star point only). */
   readonly piecesPerSide: 10 | 15;
   /** Turn the board so Blue's home is at the bottom. */
   readonly flip?: boolean;
@@ -262,6 +263,10 @@ function mixHex(color: string, percent: number, base: string): string {
 
 // A rasteriser with no CSS (the share card's resvg): the same light-theme
 // values as literals, mixes precomputed.
+/** How much of the site's highlight gold the last-move marks keep, the rest
+ * the board ink: the strength of the Chinese checkers marks (see below). */
+const CHINESE_CHECKERS_LAST_MOVE_MARK_PERCENT = 78;
+
 const STATIC_PALETTE: Palette = {
   ink: '#5a3a14',
   boardBg: '#f5dca8',
@@ -345,7 +350,6 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
         {
           look,
           flip,
-          piecesPerSide: options.piecesPerSide,
           spacing: CHINESE_CHECKERS_SPACING,
           palette,
         },
@@ -372,13 +376,14 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
       '</g>',
     );
 
-    // Home triangles, tinted with the owner's ink (one side's home is the
-    // other's target). Opaque mixes, so the round-join stroke that grows the
-    // triangle past its holes does not double the tint at the edges.
+    // Home triangles, each tinted with the ink of the side that must reach it
+    // (the opponent of the side that starts there). Opaque mixes, so the
+    // round-join stroke that grows the triangle past its holes does not
+    // double the tint at the edges.
     const tintWidth = 0.84 * CHINESE_CHECKERS_SPACING;
     out.push(`<g class="cc-homes" stroke-linejoin="round" aria-hidden="true">`);
     for (const side of ['red', 'blue'] as const) {
-      const tint = mix(side === 'red' ? RED : BLUE, 22, BOARD_BG);
+      const tint = mix(side === 'red' ? BLUE : RED, 22, BOARD_BG);
       const corners = triangleCorners(chineseCheckersHomeHoles(side, options.piecesPerSide), flip);
       out.push(
         `<polygon class="cc-home cc-home--${side}" points="${pointsAttr(corners)}" style="fill:${tint};stroke:${tint}" stroke-width="${tintWidth}"/>`,
@@ -395,26 +400,30 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     out.push('</g>');
   }
 
-  // Last move, under the pieces.
+  // Last move, under the pieces. The site's gold marks, about 30% stronger
+  // against this board than elsewhere: the gold darkened 22% toward the ink
+  // (its distance from the board colour grows by 31%) and the origin disc's
+  // fill and ring 1.3 times as opaque. Same shapes and widths.
   if (lastFrom !== null && lastTo !== null) {
     const points = path.map(at);
+    const MARK = mix(HIGHLIGHT, CHINESE_CHECKERS_LAST_MOVE_MARK_PERCENT, INK);
     out.push(`<g class="cc-last" pointer-events="none" aria-hidden="true">`);
     out.push(
-      `<polyline class="cc-last-path" points="${pointsAttr(points)}" fill="none" style="stroke:${HIGHLIGHT}" stroke-opacity="0.85" stroke-width="${R.path}" stroke-linecap="round" stroke-linejoin="round"/>`,
+      `<polyline class="cc-last-path" points="${pointsAttr(points)}" fill="none" style="stroke:${MARK}" stroke-opacity="0.85" stroke-width="${R.path}" stroke-linecap="round" stroke-linejoin="round"/>`,
     );
     for (const point of points.slice(1, -1)) {
       out.push(
-        `<circle class="cc-last-hop" cx="${point.x}" cy="${point.y}" r="${R.hopDot}" style="fill:${HIGHLIGHT}"/>`,
+        `<circle class="cc-last-hop" cx="${point.x}" cy="${point.y}" r="${R.hopDot}" style="fill:${MARK}"/>`,
       );
     }
     const from = points[0]!;
     out.push(
-      `<circle class="cc-last-from" cx="${from.x}" cy="${from.y}" r="${round2(R.piece - 1)}" style="fill:rgba(250, 204, 21, 0.3);stroke:rgba(180, 83, 9, 0.6)" stroke-width="1.5"/>`,
+      `<circle class="cc-last-from" cx="${from.x}" cy="${from.y}" r="${round2(R.piece - 1)}" style="fill:rgba(250, 204, 21, 0.39);stroke:rgba(180, 83, 9, 0.78)" stroke-width="1.5"/>`,
     );
     const to = points[points.length - 1]!;
     const bandInner = R.piece + R.pieceStroke / 2;
     out.push(
-      `<circle class="cc-last-to" cx="${to.x}" cy="${to.y}" r="${round2(bandInner + R.band / 2)}" fill="none" style="stroke:${HIGHLIGHT}" stroke-opacity="0.9" stroke-width="${R.band}"/>`,
+      `<circle class="cc-last-to" cx="${to.x}" cy="${to.y}" r="${round2(bandInner + R.band / 2)}" fill="none" style="stroke:${MARK}" stroke-opacity="0.9" stroke-width="${R.band}"/>`,
     );
     out.push('</g>');
   }

@@ -6,9 +6,11 @@ import {
   chineseCheckersMovePath,
   createChineseCheckersGame,
 } from '@mistboard/game';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  animateChineseCheckersMove,
   CHINESE_CHECKERS_HOP_LIFT,
+  CHINESE_CHECKERS_HOP_PACE,
   CHINESE_CHECKERS_HOP_SAMPLES,
   CHINESE_CHECKERS_MOVE_CAP_MS,
   CHINESE_CHECKERS_MOVE_MAX_MS,
@@ -17,6 +19,7 @@ import {
   chineseCheckersMoveTiming,
   chineseCheckersShadowKeyframes,
 } from './chinese-checkers-anim.js';
+import { type DisplayPreferenceValue, writeDisplayPreference } from './display-preferences.js';
 
 const hole = (name: string): number => {
   const found = CHINESE_CHECKERS_HOLES.find((entry) => entry.name === name);
@@ -44,15 +47,17 @@ const translate = (frame: Keyframe) => {
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
 describe('Chinese checkers move timing', () => {
-  it('slides a step in 140 ms, hops 165 ms, and later hops gather pace', () => {
+  it('slides a step in 180 ms, hops 210 ms, and later hops gather pace', () => {
     expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 250)).toEqual({
-      legsMs: [140],
-      totalMs: 140,
+      legsMs: [180],
+      totalMs: 180,
     });
     // One hop is also a two-hole path; it is two spacings long, so a hop.
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9')], 250).totalMs).toBe(165);
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9')], 250).totalMs).toBe(210);
     const two = chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 250);
-    expect(two.totalMs).toBe(314);
+    // 210 then 210 x 0.92.
+    expect(CHINESE_CHECKERS_HOP_PACE).toBe(0.92);
+    expect(two.totalMs).toBe(403);
     expect(two.legsMs[0]).toBeGreaterThan(two.legsMs[1]!);
     expect(sum(two.legsMs)).toBeCloseTo(two.totalMs, 6);
   });
@@ -61,25 +66,118 @@ describe('Chinese checkers move timing', () => {
     const path = Array.from({ length: 9 }, (_, i) => i);
     const { legsMs, totalMs } = chineseCheckersMoveTiming(path, 250);
     expect(totalMs).toBe(CHINESE_CHECKERS_MOVE_CAP_MS);
-    expect(CHINESE_CHECKERS_MOVE_CAP_MS).toBe(800);
-    expect(sum(legsMs)).toBeCloseTo(800, 6);
+    expect(CHINESE_CHECKERS_MOVE_CAP_MS).toBe(1100);
+    expect(sum(legsMs)).toBeCloseTo(1100, 6);
     for (let leg = 1; leg < legsMs.length; leg += 1) {
       expect(legsMs[leg]).toBeLessThanOrEqual(legsMs[leg - 1]!);
     }
+    // Before the fit, later hops stop gathering pace at 150 ms: the last three
+    // of eight legs are equal.
+    expect(legsMs[5]).toBeCloseTo(legsMs[7]!, 6);
+    expect(legsMs[0]! / legsMs[1]!).toBeCloseTo(1 / 0.92, 6);
   });
 
   it('follows the piece speed preference, never past the hold, and stops for reduced motion', () => {
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 120).totalMs).toBe(67);
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 500).totalMs).toBe(280);
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 120).totalMs).toBe(86);
+    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 500).totalMs).toBe(360);
     const long = Array.from({ length: 9 }, (_, i) => i);
-    expect(chineseCheckersMoveTiming(long, 500).totalMs).toBe(1600);
-    expect(chineseCheckersMoveTiming(long, 1000).totalMs).toBe(CHINESE_CHECKERS_MOVE_MAX_MS);
+    expect(chineseCheckersMoveTiming(long, 120).totalMs).toBe(528);
+    // At slow a long chain would run 2200 ms; it stops at the hold.
+    expect(chineseCheckersMoveTiming(long, 500).totalMs).toBe(CHINESE_CHECKERS_MOVE_MAX_MS);
+    expect(CHINESE_CHECKERS_MOVE_MAX_MS).toBe(1800);
     // pieceAnimationDurationMs is 0 under prefers-reduced-motion and for 'none'.
     expect(chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 0)).toEqual({
       legsMs: [],
       totalMs: 0,
     });
     expect(chineseCheckersMoveTiming([hole('i9')], 250).totalMs).toBe(0);
+  });
+});
+
+// This happy-dom build ships no window.localStorage; back it with memory (the
+// board-anim.test.ts idiom) so writeDisplayPreference persists and notifies.
+const storageValues = new Map<string, string>();
+Object.defineProperty(window, 'localStorage', {
+  configurable: true,
+  value: {
+    get length() {
+      return storageValues.size;
+    },
+    clear: () => storageValues.clear(),
+    getItem: (key: string) => storageValues.get(key) ?? null,
+    key: (index: number) => [...storageValues.keys()][index] ?? null,
+    removeItem: (key: string) => void storageValues.delete(key),
+    setItem: (key: string, value: string) => void storageValues.set(key, value),
+  } satisfies Storage,
+});
+
+function setPieceAnimation(value: 'none' | 'fast' | 'normal' | 'slow'): void {
+  writeDisplayPreference('pieceAnimation', value as DisplayPreferenceValue<'pieceAnimation'>);
+}
+
+/** Play a move on a one-marble board and return the duration the marble's
+ * animation was given, or null when it was never animated. */
+function playedMs(path: readonly number[]): { returned: number; animated: number | null } {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const marble = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  marble.setAttribute('data-piece-hole', String(path.at(-1)));
+  svg.append(marble);
+  let animated: number | null = null;
+  (marble as unknown as { animate: unknown }).animate = (
+    _frames: Keyframe[],
+    options: KeyframeAnimationOptions,
+  ) => {
+    animated = Number(options.duration);
+    return { addEventListener: () => {}, cancel: () => {} };
+  };
+  (marble as unknown as { getAnimations: unknown }).getAnimations = () => [];
+  return { returned: animateChineseCheckersMove(svg, path, false), animated };
+}
+
+describe('Chinese checkers moves follow the piece speed setting', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+    setPieceAnimation('normal');
+  });
+
+  const STEP = () => [hole('i9'), hole('i10')];
+  const HOPS = () => [hole('i9'), hole('k9'), hole('k11')];
+
+  it('scales steps and hops by the setting: fast x0.48, normal x1, slow x2', () => {
+    const expected = {
+      fast: { step: 86, hops: 194 },
+      normal: { step: 180, hops: 403 },
+      slow: { step: 360, hops: 806 },
+    } as const;
+    for (const speed of ['fast', 'normal', 'slow'] as const) {
+      setPieceAnimation(speed);
+      expect(playedMs(STEP())).toEqual({
+        returned: expected[speed].step,
+        animated: expected[speed].step,
+      });
+      expect(playedMs(HOPS())).toEqual({
+        returned: expected[speed].hops,
+        animated: expected[speed].hops,
+      });
+    }
+  });
+
+  it("does not animate at all for the 'none' setting or under reduced motion", () => {
+    setPieceAnimation('none');
+    expect(playedMs(STEP())).toEqual({ returned: 0, animated: null });
+    expect(playedMs(HOPS())).toEqual({ returned: 0, animated: null });
+    const original = window.matchMedia;
+    window.matchMedia = vi
+      .fn()
+      .mockReturnValue({ matches: true }) as unknown as typeof window.matchMedia;
+    try {
+      setPieceAnimation('slow');
+      expect(playedMs(STEP())).toEqual({ returned: 0, animated: null });
+      expect(playedMs(HOPS())).toEqual({ returned: 0, animated: null });
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
 
@@ -140,10 +238,10 @@ describe('Chinese checkers move keyframes', () => {
     // Offsets rise strictly: the marble never rests on a hole.
     expect(gaps.every((gap) => gap > 0)).toBe(true);
     // The first and last samples take longest (slow start, slow finish); across
-    // the middle landing the next hop is a tenth quicker, with no pause.
+    // the middle landing the next hop is 8% quicker, with no pause.
     expect(gaps[0]).toBeGreaterThan(gaps[n]!);
     expect(gaps.at(-1)).toBeGreaterThan(gaps[n]!);
-    expect(gaps[2 * n - 1]).toBeCloseTo(gaps[2 * n]! / 0.9, 3);
+    expect(gaps[2 * n - 1]).toBeCloseTo(gaps[2 * n]! / CHINESE_CHECKERS_HOP_PACE, 3);
   });
 });
 

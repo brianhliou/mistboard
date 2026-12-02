@@ -68,11 +68,13 @@ afterEach(() => {
 
 describe('Chinese checkers landing times', () => {
   it('lands a step once, as its slide ends', () => {
-    expect(chineseCheckersLandingTimesMs(STEP, 140)).toEqual([140]);
+    expect(chineseCheckersMoveTiming(STEP, 250).totalMs).toBe(180);
+    expect(chineseCheckersLandingTimesMs(STEP, 180)).toEqual([180]);
   });
 
   it('lands a single hop once, at the end', () => {
-    expect(chineseCheckersLandingTimesMs(ONE_HOP, 165)).toEqual([165]);
+    expect(chineseCheckersMoveTiming(ONE_HOP, 250).totalMs).toBe(210);
+    expect(chineseCheckersLandingTimesMs(ONE_HOP, 210)).toEqual([210]);
   });
 
   it('lands a chain on every hole it passes, at its keyframes, the last at the end', () => {
@@ -118,7 +120,7 @@ describe('Chinese checkers move sound times', () => {
   });
 
   it('clicks per landing when the move animates', () => {
-    expect(chineseCheckersMoveSoundTimesMs(STEP, 140)).toEqual([140]);
+    expect(chineseCheckersMoveSoundTimesMs(STEP, 180)).toEqual([180]);
     expect(chineseCheckersMoveSoundTimesMs(CHAIN, 300)).toHaveLength(2);
   });
 });

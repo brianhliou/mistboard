@@ -6,16 +6,18 @@
 //
 // Every look draws a crisp star: the two triangles of the kernel offset
 // outward by OUTLINE_OFFSET hole spacings and merged into one 12-point
-// polygon, each of its six points rounded with a small arc (TIP_RADIUS) so a
-// point ends a little short of where the offset edges would meet. The
-// viewBox holds the whole outline, stroke included (a test computes the
-// extremes). The zones share that geometry in cube coordinates
-// (packages/game/src/variants-chinese-checkers.ts): a star point is where one
-// coordinate passes D = 4 + offset, the hexagon is where none does, and a
-// 15-piece home is its point plus the strip up to half a row past the row of
-// five, so every zone edge falls between holes. The four side points are
-// neutral (a move may pass through but not end there) and each look marks
-// them as out of bounds.
+// polygon with six sharp, mitred points. The viewBox holds the whole outline,
+// stroke and miter included (a test computes the extremes). The zones are
+// built from the outline's own vertices in cube coordinates
+// (packages/game/src/variants-chinese-checkers.ts): a star point is the
+// triangle of its tip and the two notches beside it, where one coordinate
+// passes D = 4 + offset, and the hexagon is where none does. The four side
+// points are neutral (a move may pass through but not end there) and each
+// look marks them as out of bounds.
+//
+// Each home point is tinted in the colour of the side that must reach it:
+// Red starts on the blue point and fills the red one, and Blue the other way
+// round.
 //
 // Only drawing changes here; the pieces keep one circle each with the same
 // class and data attributes, so anything that finds them still does. How the
@@ -176,7 +178,6 @@ export type ChineseCheckersLookPalette = {
 export type ChineseCheckersLookContext = {
   readonly look: ChineseCheckersLineLook;
   readonly flip: boolean;
-  readonly piecesPerSide: 10 | 15;
   readonly spacing: number;
   readonly palette: ChineseCheckersLookPalette;
 };
@@ -184,156 +185,50 @@ export type ChineseCheckersLookContext = {
 /** Outline offset beyond the outer rows, in spacings: room for a piece
  * (0.4) plus a small gap. */
 const OUTLINE_OFFSET = 0.52;
-/** Radius of the arc that rounds each of the six points, in spacings. */
-export const CHINESE_CHECKERS_TIP_RADIUS = 0.22;
-/** Straight segments per rounded point. */
-const TIP_SEGMENTS = 6;
 const ROW_FRACTION = Math.sqrt(3) / 2;
 const D = 4 + OUTLINE_OFFSET / ROW_FRACTION;
 
 type Cube = readonly [number, number, number];
-/** A half-plane in cube coordinates: a . (q, r, s) <= k. */
-type HalfPlane = readonly [Cube, number];
 
-function clip(polygon: readonly Cube[], [a, k]: HalfPlane): Cube[] {
-  const f = (c: Cube) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2] - k;
-  const out: Cube[] = [];
-  for (let i = 0; i < polygon.length; i += 1) {
-    const p = polygon[i]!;
-    const n = polygon[(i + 1) % polygon.length]!;
-    const fp = f(p);
-    const fn = f(n);
-    if (fp <= 0) out.push(p);
-    if ((fp < 0 && fn > 0) || (fp > 0 && fn < 0)) {
-      const t = fp / (fp - fn);
-      out.push([p[0] + t * (n[0] - p[0]), p[1] + t * (n[1] - p[1]), p[2] + t * (n[2] - p[2])]);
-    }
-  }
-  return out;
-}
+// The star: its six sharp points and the six notches between them, in order
+// round the board, in cube coordinates in the board's own frame (Red's home
+// south). Even indices are the points, odd ones the notches.
+const STAR: readonly Cube[] = [
+  [D, -2 * D, D],
+  [D, -D, 0],
+  [2 * D, -D, -D],
+  [D, 0, -D],
+  [D, D, -2 * D],
+  [0, D, -D],
+  [-D, 2 * D, -D],
+  [-D, D, 0],
+  [-2 * D, D, D],
+  [-D, 0, D],
+  [-D, -D, 2 * D],
+  [0, -D, D],
+];
 
-/** Drop repeated and collinear vertices, so a clip that runs along an edge
- * leaves no zero-width spike for a stroke to draw. */
-function simplify(polygon: readonly Cube[]): Cube[] {
-  let points = [...polygon];
-  let changed = true;
-  while (changed && points.length > 3) {
-    changed = false;
-    for (let i = 0; i < points.length; i += 1) {
-      const p = points[(i + points.length - 1) % points.length]!;
-      const v = points[i]!;
-      const n = points[(i + 1) % points.length]!;
-      const cross = (p[0] - v[0]) * (n[1] - v[1]) - (p[1] - v[1]) * (n[0] - v[0]);
-      if (Math.abs(cross) < 1e-9) {
-        points = points.filter((_, index) => index !== i);
-        changed = true;
-        break;
-      }
-    }
-  }
-  return points;
-}
+/** A star point as a triangle: the notch before it, its tip and the notch
+ * after it, the very vertices the outline is drawn through, so a zone fill
+ * meets the outline and the hexagon on the same lines. */
+const pointOf = (tip: number): Cube[] => [
+  STAR[(tip + STAR.length - 1) % STAR.length]!,
+  STAR[tip]!,
+  STAR[(tip + 1) % STAR.length]!,
+];
 
-const clipAll = (polygon: readonly Cube[], planes: readonly HalfPlane[]) =>
-  simplify(planes.reduce<Cube[]>((poly, plane) => clip(poly, plane), [...polygon]));
+// Red's home is the south point, Blue's the north one; the other four are
+// neutral. A 15-piece home's row of five lies in the hexagon, which is not
+// tinted: the tint is the point and nothing else.
+const HOMES = { red: pointOf(0), blue: pointOf(6) } as const;
+const NEUTRAL_POINTS = [pointOf(2), pointOf(4), pointOf(8), pointOf(10)];
 
-// Cube coordinates to the plane in spacings (x east, y south) and back.
-const toPlane = ([q, r]: Cube): [number, number] => [q + r / 2, -r * ROW_FRACTION];
-const fromPlane = (x: number, y: number): Cube => {
-  const r = -y / ROW_FRACTION;
-  const q = x - r / 2;
-  return [q, r, -q - r];
-};
-
-/** Replace each star point (a 60-degree corner) with an arc of `radius`
- * spacings tangent to both edges. */
-function roundPoints(polygon: readonly Cube[], radius: number): Cube[] {
-  const out: Cube[] = [];
-  const n = polygon.length;
-  for (let i = 0; i < n; i += 1) {
-    const [px, py] = toPlane(polygon[(i + n - 1) % n]!);
-    const [vx, vy] = toPlane(polygon[i]!);
-    const [nx, ny] = toPlane(polygon[(i + 1) % n]!);
-    const ax = px - vx;
-    const ay = py - vy;
-    const bx = nx - vx;
-    const by = ny - vy;
-    const la = Math.hypot(ax, ay);
-    const lb = Math.hypot(bx, by);
-    const ua = [ax / la, ay / la] as const;
-    const ub = [bx / lb, by / lb] as const;
-    const angle = Math.acos(Math.max(-1, Math.min(1, ua[0] * ub[0] + ua[1] * ub[1])));
-    // A star point meets at 60 degrees; an inner corner opens to 120 (and
-    // turns the other way), so it stays sharp.
-    if (angle > Math.PI / 2) {
-      out.push(polygon[i]!);
-      continue;
-    }
-    const tangent = radius / Math.tan(angle / 2);
-    const centreDistance = radius / Math.sin(angle / 2);
-    const bisector = [ua[0] + ub[0], ua[1] + ub[1]] as const;
-    const bl = Math.hypot(bisector[0], bisector[1]);
-    const cx = vx + (bisector[0] / bl) * centreDistance;
-    const cy = vy + (bisector[1] / bl) * centreDistance;
-    const start = Math.atan2(vy + ua[1] * tangent - cy, vx + ua[0] * tangent - cx);
-    const end = Math.atan2(vy + ub[1] * tangent - cy, vx + ub[0] * tangent - cx);
-    let sweep = end - start;
-    while (sweep <= -Math.PI) sweep += 2 * Math.PI;
-    while (sweep > Math.PI) sweep -= 2 * Math.PI;
-    for (let k = 0; k <= TIP_SEGMENTS; k += 1) {
-      const theta = start + (sweep * k) / TIP_SEGMENTS;
-      out.push(fromPlane(cx + radius * Math.cos(theta), cy + radius * Math.sin(theta)));
-    }
-  }
-  return out;
-}
-
-// The star: tips and inner corners in order round the board, each tip
-// rounded.
-const STAR: Cube[] = roundPoints(
-  [
-    [D, -2 * D, D],
-    [D, -D, 0],
-    [2 * D, -D, -D],
-    [D, 0, -D],
-    [D, D, -2 * D],
-    [0, D, -D],
-    [-D, 2 * D, -D],
-    [-D, D, 0],
-    [-2 * D, D, D],
-    [-D, 0, D],
-    [-D, -D, 2 * D],
-    [0, -D, D],
-  ],
-  CHINESE_CHECKERS_TIP_RADIUS,
-);
-
-const plane = (q: number, r: number, s: number, k: number): HalfPlane => [[q, r, s], k];
-
-// Zone polygons in the board's own frame (Red's home south), cube coordinates.
-const POINTS: Record<'south' | 'north' | 'se' | 'nw' | 'sw' | 'ne', Cube[]> = {
-  south: clipAll(STAR, [plane(0, 1, 0, -D)]),
-  north: clipAll(STAR, [plane(0, -1, 0, -D)]),
-  se: clipAll(STAR, [plane(-1, 0, 0, -D)]),
-  nw: clipAll(STAR, [plane(1, 0, 0, -D)]),
-  sw: clipAll(STAR, [plane(0, 0, -1, -D)]),
-  ne: clipAll(STAR, [plane(0, 0, 1, -D)]),
-};
-const HOME15 = {
-  red: clipAll(STAR, [plane(0, 1, 0, -3.5), plane(1, 0, 0, D), plane(0, 0, 1, D)]),
-  blue: clipAll(STAR, [plane(0, -1, 0, -3.5), plane(-1, 0, 0, D), plane(0, 0, -1, D)]),
-};
-const NEUTRAL_POINTS = [POINTS.se, POINTS.ne, POINTS.nw, POINTS.sw];
-
-function zoneOf(id: number, piecesPerSide: 10 | 15): Zone {
+/** The zone a hole sits in: 'red' is Red's home point, 'blue' Blue's. */
+function zoneOf(id: number): Zone {
   const hole = CHINESE_CHECKERS_HOLES[id]!;
   if (hole.corner === 'south') return 'red';
   if (hole.corner === 'north') return 'blue';
   if (hole.corner !== null) return 'neutral';
-  if (piecesPerSide === 15) {
-    if (hole.r === -4 && hole.q <= 4 && hole.s <= 4) return 'red';
-    if (hole.r === 4 && hole.q >= -4 && hole.s >= -4) return 'blue';
-  }
   return 'hex';
 }
 
@@ -378,9 +273,11 @@ export function renderChineseCheckersLookBackground(
   const pts = (polygon: readonly Cube[]) => polygon.map(toPoint).join(' ');
 
   // Homes tint toward white, not the board: blue over a warm board turns grey
-  // and reads as one more neutral point.
+  // and reads as one more neutral point. Each home takes the colour of the
+  // side travelling to it, the opponent of the side that starts there.
   const redTint = mix(red, spec.homeTint, '#ffffff');
   const blueTint = mix(blue, spec.homeTint, '#ffffff');
+  const goalColor = { red: blue, blue: red } as const;
   const neutralFill =
     spec.neutral === 'grey'
       ? mix('#8e8e8e', 42, boardBg)
@@ -391,14 +288,10 @@ export function renderChineseCheckersLookBackground(
           : boardBg;
   const zoneFill: Record<Zone, string> = {
     hex: boardBg,
-    red: redTint,
-    blue: blueTint,
+    red: blueTint,
+    blue: redTint,
     neutral: neutralFill,
   };
-  const homes =
-    context.piecesPerSide === 15
-      ? { red: HOME15.red, blue: HOME15.blue }
-      : { red: POINTS.south, blue: POINTS.north };
 
   const out: string[] = [];
   const id = `cc-look-${context.look}`;
@@ -421,13 +314,13 @@ export function renderChineseCheckersLookBackground(
     out.push(`<polygon class="cc-neutral" points="${pts(polygon)}" style="${neutralStyle}"/>`);
   }
   for (const side of ['red', 'blue'] as const) {
-    const color = side === 'red' ? red : blue;
+    const color = goalColor[side];
     const edge =
       spec.homeEdge > 0
         ? `;stroke:${mix(color, spec.homeEdge, boardBg)};stroke-width:1.4;stroke-linejoin:miter`
         : '';
     out.push(
-      `<polygon class="cc-home cc-home--${side}" points="${pts(homes[side])}" style="fill:${zoneFill[side]}${edge}"/>`,
+      `<polygon class="cc-home cc-home--${side}" points="${pts(HOMES[side])}" style="fill:${zoneFill[side]}${edge}"/>`,
     );
   }
   out.push('</g>');
@@ -457,7 +350,7 @@ export function renderChineseCheckersLookBackground(
   // Holes.
   out.push(`<g class="cc-wells cc-wells--${context.look}" aria-hidden="true">`);
   for (const hole of CHINESE_CHECKERS_HOLES) {
-    const zone = zoneOf(hole.id, context.piecesPerSide);
+    const zone = zoneOf(hole.id);
     const neutral = zone === 'neutral';
     const { x, y } = holeCenter(hole.id);
     const radius = r2((neutral ? spec.neutralHoleRadius : spec.holeRadius) * S);
@@ -487,7 +380,13 @@ export function renderChineseCheckersLookBackground(
       );
     }
   }
-  out.push(`<polygon points="${pts(STAR)}" stroke-width="${spec.outlineWidth}"/>`, '</g>');
+  // One closed polygon through the twelve vertices, mitred (a 60-degree
+  // point's miter is twice the half-width, inside the default limit of 4),
+  // antialiased as geometry.
+  out.push(
+    `<polygon class="cc-outline-star" points="${pts(STAR)}" stroke-width="${spec.outlineWidth}" stroke-linejoin="miter" stroke-miterlimit="4" shape-rendering="geometricPrecision"/>`,
+    '</g>',
+  );
   return out.join('');
 }
 
