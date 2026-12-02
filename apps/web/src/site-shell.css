@@ -25,7 +25,12 @@
   align-items: center;
   justify-content: flex-start;
   gap: clamp(18px, 2.2vw, 26px);
-  min-height: 60px;
+  /* 48px bar (lichess runs 40): vertical space decides the board size on the
+     analysis and review pages, so the bar stays close to the tallest thing it
+     holds (the 40px register button). Dependents that add this height up:
+     --uni-nav-h (review-shell.css), the rules rails' sticky top (articles.css)
+     and the room shell's min-height (styles.css). */
+  min-height: 48px;
   /* Wider gutters than the content below, like lichess: the bar breathes at the
      edges (~4vw) instead of hugging them. Past ~1900px the bar stops growing and
      centres, as lichess caps its header at 1780px with a 7px logo inset: the
@@ -202,7 +207,7 @@ a.site-nav-link[hidden],
 
 .site-nav-links > .site-nav-link,
 .site-nav-menu-toggle {
-  min-height: 60px;
+  min-height: 48px;
   padding: 0 9px;
   border-radius: 0;
   color: var(--site-muted);
@@ -272,7 +277,7 @@ a.site-nav-link[hidden],
 }
 
 /* Desktop hover raises a pill behind the link (lichess's donate hover): a
-   low-alpha wash of the link's own rose, fully rounded, inset from the 60px
+   low-alpha wash of the link's own rose, fully rounded, inset from the 48px
    bar so it reads as a button surfacing out of the bar rather than a column
    highlight. Painted by a pseudo-element so the hit area stays the full bar
    height and the link's 9px padding (and its neighbours' spacing) is
@@ -287,7 +292,7 @@ a.site-nav-link[hidden],
   .site-nav-links > .site-nav-link-donate::before {
     content: "";
     position: absolute;
-    inset: 11px -5px;
+    inset: 7px -5px;
     z-index: -1;
     border-radius: 999px;
     background: color-mix(in srgb, currentColor 14%, transparent);

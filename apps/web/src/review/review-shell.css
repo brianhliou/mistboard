@@ -25,11 +25,13 @@
   --uni-side-max: 300px;
   --uni-table-min: 240px;
   --uni-table-max: 400px;
-  /* Sticky .site-nav height + page paddings above/below the cluster. Together
-     these are the 114px of vertical chrome the board can never occupy (measured:
-     111px on the room shell; keep ~3px slack so pages never scroll). */
-  --uni-nav-h: 58px;
-  --uni-page-chrome: 56px;
+  /* Vertical chrome the board can never occupy. --uni-nav-h is the sticky
+     .site-nav's rendered height above 600px (48px bar + 1px hairline,
+     site-shell.css); --uni-page-chrome is the shell's paddings above and below
+     the cluster plus 3px slack so pages never scroll. The room shell's is 50px
+     measured (styles.css .shell); review pages set their own below. */
+  --uni-nav-h: 49px;
+  --uni-page-chrome: 53px;
   /* Side paddings + scrollbar reserve subtracted from the width budget. */
   --uni-page-reserve: 72px;
   /* Both shells cap the page at the same width so columns match exactly. */
@@ -62,12 +64,16 @@
   width: 100%;
   max-width: var(--uni-main-max);
   margin-inline: auto;
-  padding-top: clamp(10px, 1.4vw, 18px);
+  /* A 10px gap between the nav and the board at every width (lichess analyse
+     sits 10 to 15px under its bar); vertical space decides the board size. */
+  padding-top: 10px;
   padding-left: max(clamp(10px, 2vw, 24px), env(safe-area-inset-left));
   padding-right: max(clamp(10px, 2vw, 24px), env(safe-area-inset-right));
   /* Clear the home indicator so the last rail card is not sitting under it. */
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  /* The paddings above: 10px top + 24px bottom, plus the 3px slack. */
+  --uni-page-chrome: 37px;
   /* Review pages (NOT the live room, which shares the cluster classes but sits
      outside .review-shell): flexible rails, lichess analyse style (lila: side
      minmax(250,350), table minmax(240,400)). The table is biased wider so the
