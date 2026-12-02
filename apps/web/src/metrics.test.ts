@@ -544,7 +544,9 @@ describe('metrics page', () => {
     // in-progress week (07-20) is the line of text under the chart, not a
     // dashed dive at the end of the line.
     const weekly = root.querySelector('.metrics-weekly-section');
-    expect(weekly?.querySelector('.weekly-chart-legend')).toBeNull();
+    expect(
+      weekly?.querySelector('.weekly-chart-legend:not(.weekly-chart-legend-reserved)'),
+    ).toBeNull();
     expect(weekly?.querySelector('.weekly-chart-line-partial')).toBeNull();
     expect(weekly?.querySelector('.weekly-chart-table')).toBeNull();
     const allGamesLine = weekly?.querySelector('.weekly-chart-line')?.getAttribute('points');

@@ -30,6 +30,10 @@ export type WeeklyChartOptions = {
   // The collapsed table of the same numbers under the chart. On by default;
   // admins copy from it. The public /stats page leaves it off.
   table?: boolean;
+  // Keep the legend row even for one series, as an invisible placeholder, so
+  // a chart that switches between one and several series in place keeps its
+  // plot at the same height (the public /stats views).
+  reserveLegend?: boolean;
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -52,6 +56,12 @@ export function buildWeeklyChart(options: WeeklyChartOptions): HTMLElement {
   figure.className = 'weekly-chart';
 
   if (series.length > 1) figure.append(buildLegend(series));
+  else if (options.reserveLegend && series.length === 1) {
+    const placeholder = buildLegend(series);
+    placeholder.classList.add('weekly-chart-legend-reserved');
+    placeholder.setAttribute('aria-hidden', 'true');
+    figure.append(placeholder);
+  }
 
   const plotBox = document.createElement('div');
   plotBox.className = 'weekly-chart-plot';

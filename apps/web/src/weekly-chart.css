@@ -37,6 +37,10 @@
   font-size: 12.5px;
 }
 
+.weekly-chart-legend-reserved {
+  visibility: hidden;
+}
+
 .weekly-chart-legend li {
   display: inline-flex;
   align-items: center;
