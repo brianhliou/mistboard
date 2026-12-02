@@ -24,7 +24,10 @@ import {
 } from './chinese-checkers-board.js';
 import { CHINESE_CHECKERS_BOARD_LOOKS } from './chinese-checkers-board-looks.js';
 
-const ids = Array.from({ length: CHINESE_CHECKERS_HOLE_COUNT }, (_, id) => id);
+// The canonical board (#1232, decided 2026-12-02): the side-7 diamond, 49
+// holes, Red's tip g1 at the bottom, Blue's a13 at the top, d7 in the middle.
+const N = CHINESE_CHECKERS_HOLE_COUNT;
+const ids = Array.from({ length: N }, (_, id) => id);
 const keyOf = (p: ChineseCheckersPoint) => `${p.x},${p.y}`;
 const hole = (name: string) => {
   const id = parseChineseCheckersHole(name);
@@ -32,15 +35,16 @@ const hole = (name: string) => {
   return id!;
 };
 
-/** Holes whose flipped centre is not the unflipped centre of hole 120 - id,
+/** Holes whose flipped centre is not the unflipped centre of hole N - 1 - id,
  * the image of that hole under a 180-degree turn. */
 function flipMismatches(centre: (id: number, flip: boolean) => ChineseCheckersPoint): number[] {
-  return ids.filter((id) => keyOf(centre(id, true)) !== keyOf(centre(120 - id, false)));
+  return ids.filter((id) => keyOf(centre(id, true)) !== keyOf(centre(N - 1 - id, false)));
 }
 
-test('121 distinct hole centres, neighbours exactly one spacing apart', () => {
+test('49 distinct hole centres, neighbours exactly one spacing apart, the field centred', () => {
+  assert.equal(N, 49);
   const centres = ids.map((id) => chineseCheckersHoleCenter(id));
-  assert.equal(new Set(centres.map(keyOf)).size, 121);
+  assert.equal(new Set(centres.map(keyOf)).size, N);
   for (const id of ids) {
     for (const n of chineseCheckersNeighbors(id)) {
       const a = centres[id]!;
@@ -49,20 +53,24 @@ test('121 distinct hole centres, neighbours exactly one spacing apart', () => {
     }
   }
   // South tip at the bottom, north tip at the top, centre at the origin.
-  assert.ok(chineseCheckersHoleCenter(hole('m1')).y > 0);
-  assert.ok(chineseCheckersHoleCenter(hole('e17')).y < 0);
-  assert.deepEqual(chineseCheckersHoleCenter(hole('i9')), { x: 0, y: 0 });
+  assert.ok(chineseCheckersHoleCenter(hole('g1')).y > 0);
+  assert.ok(chineseCheckersHoleCenter(hole('a13')).y < 0);
+  assert.deepEqual(chineseCheckersHoleCenter(hole('d7')), { x: 0, y: 0 });
+  const xs = centres.map((p) => p.x);
+  const ys = centres.map((p) => p.y);
+  assert.ok(Math.abs(Math.min(...xs) + Math.max(...xs)) < 0.02);
+  assert.ok(Math.abs(Math.min(...ys) + Math.max(...ys)) < 0.02);
 });
 
-test('the flip is a half turn: hole n lands where hole 120 - n stood', () => {
+test('the flip is a half turn: hole n lands where hole N - 1 - n stood', () => {
   assert.deepEqual(flipMismatches(chineseCheckersHoleCenter), []);
   const flipped = new Set(ids.map((id) => keyOf(chineseCheckersHoleCenter(id, true))));
   assert.deepEqual(flipped, new Set(ids.map((id) => keyOf(chineseCheckersHoleCenter(id)))));
-  assert.ok(chineseCheckersHoleCenter(hole('m1'), true).y < 0);
+  assert.ok(chineseCheckersHoleCenter(hole('g1'), true).y < 0);
   assert.equal(chineseCheckersFlipFor('blue'), true);
   assert.equal(chineseCheckersFlipFor('red'), false);
   assert.equal(chineseCheckersFlipFor(null), false);
-  // Planted: a mirror (y only) also maps the star onto itself, so a
+  // Planted: a mirror (y only) also maps the diamond onto itself, so a
   // set-equality check alone would pass it; the id check must not.
   const mirror = (id: number, flip: boolean) => {
     const p = chineseCheckersHoleCenter(id);
@@ -79,8 +87,8 @@ test('every hole name maps back through its centre, both orientations', () => {
     }
   }
   // Planted: looking a flipped point up unflipped finds the wrong hole.
-  const m1 = hole('m1');
-  assert.notEqual(chineseCheckersHoleAt(chineseCheckersHoleCenter(m1, true), false), m1);
+  const g1 = hole('g1');
+  assert.notEqual(chineseCheckersHoleAt(chineseCheckersHoleCenter(g1, true), false), g1);
 });
 
 test('every piece fits inside the viewBox, and a phone tap target is over 20px', () => {
@@ -96,18 +104,18 @@ test('every piece fits inside the viewBox, and a phone tap target is over 20px',
 });
 
 test('hit testing: nearest hole within the radius, else none', () => {
-  const i9 = hole('i9');
-  const c = chineseCheckersHoleCenter(i9);
+  const d7 = hole('d7');
+  const c = chineseCheckersHoleCenter(d7);
   const near = 0.45 * CHINESE_CHECKERS_SPACING;
-  assert.equal(chineseCheckersHoleAt({ x: c.x + near, y: c.y }), i9);
+  assert.equal(chineseCheckersHoleAt({ x: c.x + near, y: c.y }), d7);
   // Just past half a spacing toward the east neighbour picks the neighbour.
-  const east = chineseCheckersNeighbors(i9)[0]!;
+  const east = chineseCheckersNeighbors(d7)[0]!;
   assert.equal(chineseCheckersHoleAt({ x: c.x + 0.55 * CHINESE_CHECKERS_SPACING, y: c.y }), east);
-  // Off the star (the plate's top-left corner) and the gap between three
+  // Off the diamond (the plate's top-left corner) and the gap between three
   // holes are nothing.
   const { minX, minY } = CHINESE_CHECKERS_VIEWBOX;
   assert.equal(chineseCheckersHoleAt({ x: minX + 1, y: minY + 1 }), null);
-  const ne = chineseCheckersHoleCenter(chineseCheckersNeighbors(i9)[2]!);
+  const ne = chineseCheckersHoleCenter(chineseCheckersNeighbors(d7)[2]!);
   const centroid = {
     x: (c.x + chineseCheckersHoleCenter(east).x + ne.x) / 3,
     y: (c.y + chineseCheckersHoleCenter(east).y + ne.y) / 3,
@@ -123,16 +131,16 @@ test('client coordinates map through a letterboxed svg', () => {
   // A rect twice as wide as the board's aspect: the board sits in the middle.
   const rect = { left: 10, top: 20, width: 2 * width, height };
   const centre = { clientX: 10 + width, clientY: 20 + height / 2 };
-  assert.equal(chineseCheckersHoleFromClient(centre, rect), hole('i9'));
-  const m1 = chineseCheckersHoleCenter(hole('m1'));
+  assert.equal(chineseCheckersHoleFromClient(centre, rect), hole('d7'));
+  const g1 = chineseCheckersHoleCenter(hole('g1'));
   const scale = 1;
   const offsetX = width / 2;
   const client = {
-    clientX: 10 + offsetX + (m1.x - CHINESE_CHECKERS_VIEWBOX.minX) * scale,
-    clientY: 20 + (m1.y - CHINESE_CHECKERS_VIEWBOX.minY) * scale,
+    clientX: 10 + offsetX + (g1.x - CHINESE_CHECKERS_VIEWBOX.minX) * scale,
+    clientY: 20 + (g1.y - CHINESE_CHECKERS_VIEWBOX.minY) * scale,
   };
-  assert.equal(chineseCheckersHoleFromClient(client, rect), hole('m1'));
-  assert.equal(chineseCheckersHoleFromClient(client, rect, true), hole('e17'));
+  assert.equal(chineseCheckersHoleFromClient(client, rect), hole('g1'));
+  assert.equal(chineseCheckersHoleFromClient(client, rect, true), hole('a13'));
   // The left letterbox band is off the board.
   assert.equal(
     chineseCheckersHoleFromClient({ clientX: 12, clientY: 20 + height / 2 }, rect),
@@ -143,32 +151,34 @@ test('client coordinates map through a letterboxed svg', () => {
 
 const countOf = (svg: string, pattern: RegExp) => (svg.match(pattern) ?? []).length;
 
-test('renders 121 labelled holes, both sides, and the home tints', () => {
+test('renders 49 labelled holes, both sides, and the home tints', () => {
   for (const pieces of [10, 15] as const) {
     const state = createChineseCheckersGame({ piecesPerSide: pieces });
     const svg = renderChineseCheckersBoardSvg({ board: state.board, piecesPerSide: pieces });
-    assert.equal(countOf(svg, /data-hole="/g), 121);
+    assert.equal(countOf(svg, /data-hole="/g), N);
     assert.equal(countOf(svg, /cc-piece--red"/g), pieces);
     assert.equal(countOf(svg, /cc-piece--blue"/g), pieces);
     assert.equal(countOf(svg, /class="cc-home cc-home--/g), 2);
-    assert.match(svg, /aria-label="m1, red piece"/);
-    assert.match(svg, /aria-label="e17, blue piece"/);
-    assert.match(svg, /aria-label="i9, empty"/);
-    assert.equal(countOf(svg, /role="img"/g), 121);
+    assert.match(svg, /aria-label="g1, red piece"/);
+    assert.match(svg, /aria-label="a13, blue piece"/);
+    assert.match(svg, /aria-label="d7, empty"/);
+    assert.equal(countOf(svg, /role="img"/g), N);
+    // The diamond has no neutral corners.
+    assert.equal(countOf(svg, /class="cc-neutral/g), 0);
     assert.doesNotMatch(svg, /<animate|animation|transition/);
   }
 });
 
 test('the flipped board puts the south tip at the top', () => {
   const state = createChineseCheckersGame();
-  const m1 = hole('m1');
+  const g1 = hole('g1');
   const svg = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     flip: true,
   });
-  const { x, y } = chineseCheckersHoleCenter(m1, true);
-  assert.match(svg, new RegExp(`data-hole="${m1}" data-hole-name="m1" cx="${x}" cy="${y}"`));
+  const { x, y } = chineseCheckersHoleCenter(g1, true);
+  assert.match(svg, new RegExp(`data-hole="${g1}" data-hole-name="g1" cx="${x}" cy="${y}"`));
   assert.ok(y < 0);
 });
 
@@ -186,9 +196,9 @@ test('the last-move marks stand about 30% stronger against the board than the pl
   const state = createChineseCheckersGame();
   const svg = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     staticColors: true,
-    lastMovePath: [hole('i5'), hole('i7'), hole('i9')],
+    lastMovePath: [hole('d5'), hole('d7'), hole('d9')],
   });
   const gold = '#d6af4e';
   const path =
@@ -216,18 +226,18 @@ test('the last-move marks stand about 30% stronger against the board than the pl
 });
 
 test('last move draws the hop path, a dot per intermediate hole, and both endpoint marks', () => {
-  // Red on i9 hops the blue pieces on i10 and i12: i9 -> i11 -> i13.
+  // Red on d4 hops the blue pieces on d5 and d7: d4 -> d6 -> d8.
   const board = createChineseCheckersGame().board.map(() => null) as ('red' | 'blue' | null)[];
-  board[hole('i9')] = 'red';
-  board[hole('i10')] = 'blue';
-  board[hole('i12')] = 'blue';
+  board[hole('d4')] = 'red';
+  board[hole('d5')] = 'blue';
+  board[hole('d7')] = 'blue';
   const state = { ...createChineseCheckersGame(), board };
-  const hop = chineseCheckersMovePath(state, { from: hole('i9'), to: hole('i13') });
-  assert.deepEqual(hop, [hole('i9'), hole('i11'), hole('i13')]);
+  const hop = chineseCheckersMovePath(state, { from: hole('d4'), to: hole('d8') });
+  assert.deepEqual(hop, [hole('d4'), hole('d6'), hole('d8')]);
   assert.ok(hop);
   const svg = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     lastMovePath: hop,
   });
   const polyline = svg.match(/class="cc-last-path" points="([^"]+)"/);
@@ -243,7 +253,7 @@ test('last move draws the hop path, a dot per intermediate hole, and both endpoi
   // A step has no intermediate dots.
   const step = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     lastMovePath: [hop[0]!, chineseCheckersNeighbors(hop[0]!)[0]!],
   });
   assert.equal(countOf(step, /class="cc-last-hop"/g), 0);
@@ -257,7 +267,7 @@ test('selection shows only empty destinations, and interactive holes are buttons
   const legal = moves.filter((m) => m.from === from).map((m) => m.to);
   const svg = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     selected: from,
     // An occupied hole slipped in must not get a dot.
     destinations: [...legal, from],
@@ -266,14 +276,14 @@ test('selection shows only empty destinations, and interactive holes are buttons
   });
   assert.equal(countOf(svg, /class="cc-hint"/g), legal.length);
   assert.equal(countOf(svg, /class="cc-selected"/g), 1);
-  assert.equal(countOf(svg, /role="button"/g), 121);
-  assert.equal(countOf(svg, /tabindex="0"/g), 15 + legal.length);
+  assert.equal(countOf(svg, /role="button"/g), N);
+  assert.equal(countOf(svg, /tabindex="0"/g), 10 + legal.length);
   assert.match(svg, /, red piece, selected"/);
   assert.equal(countOf(svg, /legal destination"/g), legal.length);
   // No selection, no dots, whatever destinations say.
   const none = renderChineseCheckersBoardSvg({
     board: state.board,
-    piecesPerSide: 15,
+    piecesPerSide: 10,
     destinations: legal,
   });
   assert.equal(countOf(none, /class="cc-hint"/g), 0);
@@ -381,29 +391,35 @@ function clippedLooks(
 ): string[] {
   const board = createChineseCheckersGame().board;
   return CHINESE_CHECKERS_BOARD_LOOKS.flatMap((look) =>
-    [false, true].flatMap((flip) => {
-      const e = polygonExtent(
-        renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, look, flip }),
-      );
-      const inside =
-        e.minX >= viewBox.minX + air &&
-        e.minY >= viewBox.minY + air &&
-        e.maxX <= viewBox.minX + viewBox.width - air &&
-        e.maxY <= viewBox.minY + viewBox.height - air;
-      return inside ? [] : [`${look}${flip ? ' flipped' : ''} ${JSON.stringify(e)}`];
-    }),
+    [false, true].flatMap((flip) =>
+      ([10, 15] as const).flatMap((piecesPerSide) => {
+        const e = polygonExtent(
+          renderChineseCheckersBoardSvg({ board, piecesPerSide, look, flip }),
+        );
+        const inside =
+          e.minX >= viewBox.minX + air &&
+          e.minY >= viewBox.minY + air &&
+          e.maxX <= viewBox.minX + viewBox.width - air &&
+          e.maxY <= viewBox.minY + viewBox.height - air;
+        return inside
+          ? []
+          : [`${look}${flip ? ' flipped' : ''} ${piecesPerSide} ${JSON.stringify(e)}`];
+      }),
+    ),
   );
 }
 
-test('every look keeps its whole star, stroke included, inside the viewBox with air', () => {
+test('every look keeps the whole diamond, stroke included, inside the viewBox with air', () => {
   assert.deepEqual(clippedLooks(CHINESE_CHECKERS_VIEWBOX, 1.5), []);
-  // Planted: the old viewBox, 0.75 of a spacing beyond the outer holes, cut
-  // the points off (the playtest of 2026-12-01).
-  const margin = 0.75 * CHINESE_CHECKERS_SPACING;
-  const width = 12 * CHINESE_CHECKERS_SPACING + 2 * margin;
-  const height = 16 * ((CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2) + 2 * margin;
-  const old = { minX: -width / 2, minY: -height / 2, width, height };
-  assert.ok(clippedLooks(old, 0).length > 0);
+  // Planted: a viewBox one spacing narrower clips the side corners.
+  const { minX, minY, width, height } = CHINESE_CHECKERS_VIEWBOX;
+  const narrow = {
+    minX: minX + CHINESE_CHECKERS_SPACING / 2,
+    minY,
+    width: width - CHINESE_CHECKERS_SPACING,
+    height,
+  };
+  assert.ok(clippedLooks(narrow, 0).length > 0);
   // Planted: a polygon past the edge is seen, a miter included.
   const spike = `<g stroke-linejoin="miter"><polygon points="0,0 10,0 5,${CHINESE_CHECKERS_VIEWBOX.minY + 1}" stroke-width="4"/></g>`;
   assert.ok(polygonExtent(spike).minY < CHINESE_CHECKERS_VIEWBOX.minY);
@@ -423,52 +439,6 @@ test('every look keeps its whole star, stroke included, inside the viewBox with 
 const pointsOf = (svg: string, pattern: RegExp): string[] =>
   pattern.exec(svg)![1]!.trim().split(/\s+/);
 
-/** The tint of each home and the outline vertices it should be built from:
- * the tip farthest toward that home and the two notches beside it. */
-function homeTintMismatches(svg: string, flip: boolean): string[] {
-  const outline = pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/);
-  const y = (point: string) => Number(point.split(',')[1]);
-  const problems: string[] = [];
-  for (const side of ['red', 'blue'] as const) {
-    // Red's home is the south point, at the bottom unless the board is flipped.
-    const bottom = (side === 'red') !== flip;
-    const tipIndex = outline.reduce(
-      (best, point, i) =>
-        (bottom ? y(point) > y(outline[best]!) : y(point) < y(outline[best]!)) ? i : best,
-      0,
-    );
-    const expected = [
-      outline[(tipIndex + outline.length - 1) % outline.length]!,
-      outline[tipIndex]!,
-      outline[(tipIndex + 1) % outline.length]!,
-    ];
-    const tint = pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`));
-    if ([...tint].sort().join(' ') !== [...expected].sort().join(' ')) {
-      problems.push(`${side}${flip ? ' flipped' : ''}: ${tint.join(' ')} vs ${expected.join(' ')}`);
-    }
-  }
-  return problems;
-}
-
-test('a 10-piece home tint is exactly its star point: the outline tip and its two notches', () => {
-  const board = createChineseCheckersGame({ piecesPerSide: 10 }).board;
-  for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
-    for (const flip of [false, true]) {
-      const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10, look, flip });
-      assert.deepEqual(homeTintMismatches(svg, flip), [], `${look}`);
-      // Twelve vertices, six sharp points: nothing rounded or faceted.
-      assert.equal(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/).length, 12);
-    }
-  }
-  // Planted: a home with a strip added past the point.
-  const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10 });
-  const strip = svg.replace(
-    /(class="cc-home cc-home--red" points=")([^"]+)"/,
-    (_, head, points: string) => `${head}${points} 1,2"`,
-  );
-  assert.equal(homeTintMismatches(strip, false).length, 1);
-});
-
 const pairsOf = (points: string[]) =>
   points.map((p) => p.split(',').map(Number) as [number, number]);
 
@@ -482,24 +452,30 @@ function insideConvex([x, y]: readonly [number, number], polygon: [number, numbe
   return sides.every((side) => side === 1) || sides.every((side) => side === -1);
 }
 
-/** Holes on the wrong side of their tint: a home hole outside it or another
- * hole inside it, and a base that is not a row parallel to the row of five
- * half a row beyond it. */
-function fiveRowTintMisses(svg: string, flip: boolean): string[] {
+/** What is wrong with each home tint: it must be a triangle whose tip is the
+ * outline corner toward that home and whose base is level, half a row beyond
+ * the home's innermost row, with every home hole inside and no other hole. */
+function homeTintMisses(svg: string, flip: boolean, pieces: 10 | 15): string[] {
   const row = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
+  const outline = pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/);
+  const y = (point: string) => Number(point.split(',')[1]);
   const misses: string[] = [];
   for (const side of ['red', 'blue'] as const) {
-    const tint = pairsOf(
-      pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`)),
+    const raw = pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`));
+    const tint = pairsOf(raw);
+    if (tint.length !== 3) misses.push(`${side}: ${tint.length} corners`);
+    // Red's home is the south tip, at the bottom unless the board is flipped.
+    const bottom = (side === 'red') !== flip;
+    const tip = outline.reduce((best, point) =>
+      (bottom ? y(point) > y(best) : y(point) < y(best)) ? point : best,
     );
-    const home = new Set(chineseCheckersHomeHoles(side, 15));
+    if (!raw.includes(tip)) misses.push(`${side}: tip ${tip} not in ${raw.join(' ')}`);
+    const home = new Set(chineseCheckersHomeHoles(side, pieces));
     for (const id of ids) {
       const c = chineseCheckersHoleCenter(id, flip);
       if (insideConvex([c.x, c.y], tint) !== home.has(id))
         misses.push(`${side}: ${home.has(id) ? 'home hole outside' : 'hole inside'} ${id}`);
     }
-    // The base: the two corners nearest the middle, level with each other,
-    // half a row beyond the home's innermost row.
     const [a, b] = [...tint].sort((p, q) => Math.abs(p[1]) - Math.abs(q[1]));
     const innermost = Math.min(
       ...[...home].map((id) => Math.abs(chineseCheckersHoleCenter(id, flip).y)),
@@ -511,66 +487,84 @@ function fiveRowTintMisses(svg: string, flip: boolean): string[] {
   return misses;
 }
 
-test('a 15-piece home tint covers the point and the row of five, and no other hole', () => {
-  const board = createChineseCheckersGame({ piecesPerSide: 15 }).board;
-  for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
-    for (const flip of [false, true]) {
-      const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, look, flip });
-      assert.deepEqual(fiveRowTintMisses(svg, flip), [], `${look}${flip ? ' flipped' : ''}`);
-      // Its sides are the point's own sides carried on: the tip and the two
-      // notches beside it lie on the tint's edges, so the neutral points meet
-      // it on one line.
-      const outline = pairsOf(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/));
-      const tint = pairsOf(pointsOf(svg, /class="cc-home cc-home--red" points="([^"]+)"/));
-      const tip = tint.reduce((best, p) => (Math.abs(p[1]) > Math.abs(best[1]) ? p : best));
-      const notches = outline.filter(
-        ([x, y]) =>
-          Math.abs(
-            Math.hypot(x - tip[0], y - tip[1]) -
-              Math.hypot(outline[0]![0] - outline[1]![0], outline[0]![1] - outline[1]![1]),
-          ) < 0.05 && Math.sign(y) === Math.sign(tip[1]),
-      );
-      assert.equal(notches.length, 2, look);
-      for (const [nx, ny] of notches) {
-        const onEdge = tint.some(([x, y]) => {
-          if (x === tip[0] && y === tip[1]) return false;
-          return Math.abs((x - tip[0]) * (ny - tip[1]) - (y - tip[1]) * (nx - tip[0])) < 1;
-        });
-        assert.ok(onEdge, `${look}: notch ${nx},${ny} off the tint's side`);
+test('each home tint covers every home hole and no other, for 10 and 15 pieces', () => {
+  for (const pieces of [10, 15] as const) {
+    const board = createChineseCheckersGame({ piecesPerSide: pieces }).board;
+    for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
+      for (const flip of [false, true]) {
+        const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: pieces, look, flip });
+        const where = `${look}${flip ? ' flipped' : ''} ${pieces}`;
+        assert.deepEqual(homeTintMisses(svg, flip, pieces), [], where);
+        // Four sharp corners: nothing rounded or faceted.
+        assert.equal(pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/).length, 4, where);
+        // Every home hole takes the tint as its base.
+        for (const side of ['red', 'blue'] as const) {
+          const fill = new RegExp(
+            `class="cc-home cc-home--${side}" points="[^"]+" style="fill:([^;"]+)`,
+          ).exec(svg)![1]!;
+          for (const id of chineseCheckersHomeHoles(side, pieces)) {
+            const { x, y } = chineseCheckersHoleCenter(id, flip);
+            const well = new RegExp(
+              `<circle cx="${x}" cy="${y}" r="[^"]+" style="fill:([^"]+)"`,
+            ).exec(svg);
+            assert.ok(well?.[1]?.includes(fill), `${where}: ${side} home hole ${id} base`);
+          }
+        }
       }
-      // The row of five's holes take the tint as their base, like the point's.
-      const fill = /class="cc-home cc-home--red" points="[^"]+" style="fill:([^;"]+)/.exec(
-        svg,
-      )![1]!;
-      const rowHole = chineseCheckersHomeHoles('red', 15).find(
-        (id) => !chineseCheckersHomeHoles('red', 10).includes(id),
-      )!;
-      const { x, y } = chineseCheckersHoleCenter(rowHole, flip);
-      assert.ok(svg.includes(`<circle cx="${x}" cy="${y}" r=`), look);
-      const well = new RegExp(`<circle cx="${x}" cy="${y}" r="[^"]+" style="fill:([^"]+)"`).exec(
-        svg,
-      )![1]!;
-      assert.ok(well.includes(fill), `${look}: row-of-five hole base ${well}`);
     }
   }
-  // Planted: a short tint (the point only, as for 10 pieces) leaves the row
-  // of five outside, five holes per home.
+  // Planted: the 10-piece tint on a 15-piece board leaves the row of five
+  // outside, five holes per home.
+  const board = createChineseCheckersGame({ piecesPerSide: 15 }).board;
   const full = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15 });
   const short = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10 });
-  const pointOnly = (svg: string, side: string) =>
+  const tintOf = (svg: string, side: string) =>
     new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`).exec(svg)![1]!;
-  const planted = full.replace(pointOnly(full, 'red'), pointOnly(short, 'red'));
+  const planted = full.replace(tintOf(full, 'red'), tintOf(short, 'red'));
   assert.equal(
-    fiveRowTintMisses(planted, false).filter((miss) => miss.startsWith('red: home hole outside'))
+    homeTintMisses(planted, false, 15).filter((miss) => miss.startsWith('red: home hole outside'))
       .length,
     5,
   );
+  // Planted: a home with a strip added past the tip.
+  const strip = full.replace(
+    /(class="cc-home cc-home--red" points=")([^"]+)"/,
+    (_, head, points: string) => `${head}${points} 1,2"`,
+  );
+  assert.ok(homeTintMisses(strip, false, 15).length > 0);
+});
+
+test('the classic plate tints every home hole too', () => {
+  for (const pieces of [10, 15] as const) {
+    const board = createChineseCheckersGame({ piecesPerSide: pieces }).board;
+    const svg = renderChineseCheckersBoardSvg({
+      board,
+      piecesPerSide: pieces,
+      look: 'classic',
+      staticColors: true,
+    });
+    for (const side of ['red', 'blue'] as const) {
+      const tint = pairsOf(
+        pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`)),
+      );
+      // The triangle runs through the corner holes; its round-joined stroke
+      // covers them, so every home hole is inside it or on its edge.
+      const xs = tint.map((p) => p[0]);
+      const ys = tint.map((p) => p[1]);
+      for (const id of chineseCheckersHomeHoles(side, pieces)) {
+        const c = chineseCheckersHoleCenter(id);
+        assert.ok(c.x >= Math.min(...xs) - 0.02 && c.x <= Math.max(...xs) + 0.02);
+        assert.ok(c.y >= Math.min(...ys) - 0.02 && c.y <= Math.max(...ys) + 0.02);
+      }
+      assert.equal(tint.length, 3);
+    }
+  }
 });
 
 test('each home is tinted for the side that must reach it, in both orientations', () => {
   const board = createChineseCheckersGame().board;
   for (const flip of [false, true]) {
-    const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 15, flip });
+    const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10, flip });
     // Red starts on Red's home (cc-home--red), tinted blue, and the reverse.
     assert.match(
       svg,

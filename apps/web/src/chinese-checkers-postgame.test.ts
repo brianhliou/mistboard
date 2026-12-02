@@ -122,7 +122,7 @@ describe('Chinese checkers postgame model', () => {
     expect(tree.nodeAt(mainline)!.truth.board).toEqual(payload.view.board);
     // Labels are the plain from-to hole names the export writes.
     expect(model.moves.map((move) => adapter.moveLabel(move, tree.root.truth))).toEqual(
-      model.moves.map(formatChineseCheckersMove),
+      model.moves.map((move) => formatChineseCheckersMove(move)),
     );
     expect(adapter.moveLabel(model.moves[0]!, tree.root.truth)).toMatch(
       /^[a-q]\d{1,2}-[a-q]\d{1,2}$/,

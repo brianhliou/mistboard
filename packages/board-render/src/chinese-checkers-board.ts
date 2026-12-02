@@ -1,12 +1,13 @@
-// Two-player Chinese checkers star board (#1232, slice 3): geometry, hit
-// testing and an SVG string renderer. Nothing registers it yet; the web glue
-// that mounts it comes with the variant.
+// Two-player Chinese checkers board (#1232): geometry, hit testing and an SVG
+// string renderer for the canonical board, the side-7 diamond of 49 holes
+// (decided 2026-12-02). It draws only the kernel's default board.
 //
 // Geometry follows the kernel (packages/game/src/variants-chinese-checkers.ts):
 // a hole at cube (q, r) sits at x = q + r / 2 hole spacings east of the centre
 // and r rows north, a row being sqrt(3) / 2 of a spacing. The viewBox is
-// centred on the middle hole i9, so the flip (viewer's home at the bottom) is
-// a 180-degree turn, (x, y) -> (-x, -y), which maps hole id n onto 120 - n.
+// centred on the middle hole d7, so the flip (viewer's home at the bottom) is
+// a 180-degree turn, (x, y) -> (-x, -y), which maps hole id n onto
+// CHINESE_CHECKERS_HOLE_COUNT - 1 - n.
 //
 // Pieces stand on holes, which are points, so the last move follows the
 // intersection-board grammar: a pale amber wash on the hole the piece left, a
@@ -34,6 +35,7 @@ import {
 import {
   CHINESE_CHECKERS_DEFAULT_BOARD_LOOK,
   CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE,
+  CHINESE_CHECKERS_OUTLINE_POINTS,
   type ChineseCheckersBoardLook,
   type ChineseCheckersMarbleStyle,
   chineseCheckersLookHintRadius,
@@ -47,16 +49,20 @@ export const CHINESE_CHECKERS_SPACING = 40;
 const ROW = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
 /** The classic plate's edge beyond the tip holes (a round-joined stroke). */
 const CLASSIC_PLATE_OFFSET = 0.75 * CHINESE_CHECKERS_SPACING;
-/** Room beyond the outermost hole centres, across and down: each sharp star
- * point reaches 1.04 spacings past its tip hole along its own axis (twice the
- * outline offset), and its miter one stroke width more, so the margins hold
- * the farthest point of any look's outline, stroke and miter included, plus
- * a little air (the board test computes those extremes). */
-const MARGIN_X = 1 * CHINESE_CHECKERS_SPACING;
-const MARGIN_Y = 1.16 * CHINESE_CHECKERS_SPACING;
-const WIDTH = round2(12 * CHINESE_CHECKERS_SPACING + 2 * MARGIN_X);
-const HEIGHT = round2(16 * ROW + 2 * MARGIN_Y);
-/** The board's viewBox, centred on i9: `minX minY width height`. */
+/** Room beyond the outline's sharp corners, stroke and miter included. */
+const AIR = 0.12 * CHINESE_CHECKERS_SPACING;
+const OUTLINE_X = Math.max(...CHINESE_CHECKERS_OUTLINE_POINTS.map((p) => Math.abs(p.x)));
+const OUTLINE_Y = Math.max(...CHINESE_CHECKERS_OUTLINE_POINTS.map((p) => Math.abs(p.y)));
+// The classic plate's round-joined stroke reaches past the side corner holes
+// farther than the line looks' outline does (the board test computes both).
+const HOLE_X = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => Math.abs(h.q + h.r / 2)));
+const HALF_X = Math.max(
+  OUTLINE_X * CHINESE_CHECKERS_SPACING,
+  HOLE_X * CHINESE_CHECKERS_SPACING + CLASSIC_PLATE_OFFSET + 1.2,
+);
+const WIDTH = round2(2 * (HALF_X + AIR));
+const HEIGHT = round2(2 * (OUTLINE_Y * CHINESE_CHECKERS_SPACING + AIR));
+/** The board's viewBox, centred on d7: `minX minY width height`. */
 export const CHINESE_CHECKERS_VIEWBOX = {
   minX: -WIDTH / 2,
   minY: -HEIGHT / 2,
@@ -296,18 +302,16 @@ function triangleCorners(ids: readonly number[], flip: boolean): ChineseCheckers
   return [tip, base[0]!, base[base.length - 1]!];
 }
 
-// The star is two big triangles through the six tip holes. Symmetric under
-// the flip, so the plate is drawn unflipped.
-function starTriangles(): ChineseCheckersPoint[][] {
-  const tip = (q: number, r: number) =>
-    CHINESE_CHECKERS_HOLES.findIndex((hole) => hole.q === q && hole.r === r);
-  const a = [tip(4, 4), tip(4, -8), tip(-8, 4)];
-  const b = [tip(-4, -4), tip(-4, 8), tip(8, -4)];
-  return [a, b].map((ids) => ids.map((id) => chineseCheckersHoleCenter(id)));
-}
-const STAR = starTriangles();
+// The plate: one polygon through the diamond's four corner holes. Symmetric
+// under the flip, so it is drawn unflipped.
+const PLATE: readonly ChineseCheckersPoint[] = (() => {
+  const centres = CHINESE_CHECKERS_HOLES.map((hole) => chineseCheckersHoleCenter(hole.id));
+  const by = (key: (p: ChineseCheckersPoint) => number) =>
+    centres.reduce((best, p) => (key(p) > key(best) ? p : best));
+  return [by((p) => p.y), by((p) => p.x), by((p) => -p.y), by((p) => -p.x)];
+})();
 
-/** The star board as an SVG string. Pure: the same options give the same
+/** The board as an SVG string. Pure: the same options give the same
  * markup, so a caller can diff or snapshot it. */
 export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptions): string {
   const flip = options.flip ?? false;
@@ -358,22 +362,16 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
       ),
     );
   } else {
-    // Plate: the two triangles stroked wide with round joins, so the star's
-    // edge sits CLASSIC_PLATE_OFFSET beyond the tip holes with rounded points.
-    // An ink pass one unit wider, then the fill pass over it, leaves a
-    // hairline outline on the union only.
+    // Plate: the diamond stroked wide with round joins, so its edge sits
+    // CLASSIC_PLATE_OFFSET beyond the corner holes with rounded corners. An
+    // ink pass one unit wider, then the fill pass over it, leaves a hairline
+    // outline.
     const plateWidth = 2 * CLASSIC_PLATE_OFFSET;
-    const star = STAR.map(pointsAttr);
+    const plate = pointsAttr(PLATE);
     out.push(
       `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
-      ...star.map(
-        (points) =>
-          `<polygon points="${points}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
-      ),
-      ...star.map(
-        (points) =>
-          `<polygon points="${points}" style="fill:${BOARD_BG};stroke:${BOARD_BG}" stroke-width="${plateWidth}"/>`,
-      ),
+      `<polygon points="${plate}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
+      `<polygon points="${plate}" style="fill:${BOARD_BG};stroke:${BOARD_BG}" stroke-width="${plateWidth}"/>`,
       '</g>',
     );
 

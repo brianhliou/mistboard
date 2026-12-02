@@ -22,14 +22,17 @@
 // seed: the same node count is spent in the same order every time. With no
 // explicit budget a live call also stops at a wall-clock backstop.
 //
-// The bot reads every rule option the kernel accepts (10 or 15 pieces, both
-// win rules, the neutral-corner rule, both no-move rules and the ply cap) from
-// the state; it has no default of its own.
+// The bot plays the kernel's default board only, the side-7 diamond (decided
+// 2026-12-02): its tables are built once from that board, and a state on any
+// other board is refused. On it, the bot reads every rule option the kernel
+// accepts (10 or 15 pieces, both win rules, the neutral-corner rule, both
+// no-move rules and the ply cap) from the state; it has no default of its own.
 
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
+  CHINESE_CHECKERS_ROW_COUNT,
   type ChineseCheckersMove,
   type ChineseCheckersRules,
   type ChineseCheckersSide,
@@ -37,6 +40,7 @@ import {
   chineseCheckersTargetHoles,
   formatChineseCheckersMove,
   getChineseCheckersLegalMoves,
+  isChineseCheckersDefaultBoard,
 } from './variants-chinese-checkers.js';
 
 export type ChineseCheckersBotLevel = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -201,6 +205,7 @@ let allowNeutral = false;
 let basePly = 0;
 
 function loadState(state: ChineseCheckersState): void {
+  assertDefaultBoard(state);
   rules = state.rules;
   allowNeutral = rules.mayEndInNeutralCorner;
   masks = TARGETS[rules.piecesPerSide];
@@ -645,7 +650,8 @@ function positionHash(text: string): [number, number] | null {
   const [placement, turn] = text.split(' ');
   if (!placement || !turn) return null;
   const ranks = placement.split('/');
-  if (ranks.length !== 17) return null;
+  const rows = CHINESE_CHECKERS_ROW_COUNT;
+  if (ranks.length !== rows) return null;
   let lo = 0;
   let hi = 0;
   const rowStart: number[] = [];
@@ -655,8 +661,8 @@ function positionHash(text: string): [number, number] | null {
       rowStart.push(id);
     }
   }
-  for (let i = 0; i < 17; i += 1) {
-    let id = rowStart[16 - i]!;
+  for (let i = 0; i < rows; i += 1) {
+    let id = rowStart[rows - 1 - i]!;
     for (const token of ranks[i]!.match(/\d+|./g) ?? []) {
       if (token === 'R' || token === 'B') {
         const s = token === 'R' ? 0 : 1;
@@ -689,6 +695,13 @@ function loadHistoryDraws(state: ChineseCheckersState): void {
 
 // ---------------------------------------------------------------- the bot
 
+/** Fail closed: the tables above describe the default board only. */
+function assertDefaultBoard(state: ChineseCheckersState): void {
+  if (!isChineseCheckersDefaultBoard(state.rules)) {
+    throw new Error('The Chinese checkers bot plays only the default board');
+  }
+}
+
 /** The bot's own move generator on `state`, in its root order. Exported for
  * the differential test against the kernel's getChineseCheckersLegalMoves. */
 export function chineseCheckersBotMoves(state: ChineseCheckersState): ChineseCheckersMove[] {
@@ -705,6 +718,7 @@ export function randomChineseCheckersMove(
   state: ChineseCheckersState,
   seed: number,
 ): ChineseCheckersMove | null {
+  assertDefaultBoard(state);
   const moves = getChineseCheckersLegalMoves(state);
   if (moves.length === 0) return null;
   const rng = mulberry32(mix32(seed ^ Math.imul(state.ply + 1, 0x9e3779b1)));
@@ -729,6 +743,7 @@ export function chooseChineseCheckersMove(
   options: ChineseCheckersBotOptions,
 ): ChineseCheckersBotResult | null {
   const started = Date.now();
+  assertDefaultBoard(state);
   const legal = getChineseCheckersLegalMoves(state);
   if (legal.length === 0) return null;
   const level = options.level;

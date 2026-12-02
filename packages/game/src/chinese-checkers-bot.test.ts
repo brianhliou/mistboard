@@ -83,18 +83,19 @@ function position(
   return parsed.state;
 }
 
-// Red's 10-piece target is r >= 5 (q from -4 to 4 - r). Nine of it filled,
-// leaving (-1, 5), the hole the planted cases are about.
+// On the side-7 diamond Red's 10-piece target is r >= 3 (q from -3 to -r + 3).
+// Nine of it filled, leaving (0, 3), the east end of the front row and the
+// hole the planted cases are about.
 const RED_TARGET_BUT_ONE: [number, number][] = [
-  [-4, 8],
-  [-4, 7],
-  [-3, 7],
-  [-4, 6],
   [-3, 6],
-  [-2, 6],
-  [-4, 5],
   [-3, 5],
   [-2, 5],
+  [-3, 4],
+  [-2, 4],
+  [-1, 4],
+  [-3, 3],
+  [-2, 3],
+  [-1, 3],
 ];
 const TEN_FILLED: Partial<ChineseCheckersRules> = { piecesPerSide: 10, winRule: 'filled-target' };
 
@@ -136,10 +137,25 @@ describe('Chinese checkers bot: legality', () => {
   });
 
   it('returns null once the game is over', () => {
-    const state = position(RED_TARGET_BUT_ONE.concat([[-1, 4]]), [[0, 4]], 'red', TEN_FILLED);
-    const won = play(state, { from: hole(-1, 4), to: hole(-1, 5) });
+    const state = position(RED_TARGET_BUT_ONE.concat([[0, 2]]), [[1, 2]], 'red', TEN_FILLED);
+    const won = play(state, { from: hole(0, 2), to: hole(0, 3) });
     assert.equal(won.status.type, 'finished');
     assert.equal(chooseChineseCheckersMove(won, { level: 8, seed: 1, maxNodes: 1000 }), null);
+  });
+
+  it('refuses a board other than the default diamond', () => {
+    for (const board of [
+      { board: 'star', diamondSide: 7 },
+      { board: 'diamond', diamondSide: 8 },
+    ] as const) {
+      const state = createChineseCheckersGame(board);
+      assert.throws(
+        () => chooseChineseCheckersMove(state, { level: 4, seed: 1, maxNodes: 100 }),
+        /only the default board/,
+      );
+      assert.throws(() => chineseCheckersBotMoves(state), /only the default board/);
+      assert.throws(() => randomChineseCheckersMove(state, 1), /only the default board/);
+    }
   });
 });
 
@@ -203,9 +219,9 @@ describe('Chinese checkers bot: planted cases at level 8', () => {
     // The 10th Red piece steps into the last target hole. Blue stands beside
     // it so the race search is not what answers.
     const state = position(
-      RED_TARGET_BUT_ONE.concat([[-1, 4]]),
+      RED_TARGET_BUT_ONE.concat([[0, 2]]),
       [
-        [0, 4],
+        [1, 2],
         [0, 0],
         [2, -3],
       ],
@@ -224,10 +240,10 @@ describe('Chinese checkers bot: planted cases at level 8', () => {
     // The 10th Red piece is two steps from the last hole with nothing to hop
     // over, so no single move wins; Blue cannot stop the second step.
     const state = position(
-      RED_TARGET_BUT_ONE.concat([[-1, 3]]),
+      RED_TARGET_BUT_ONE.concat([[0, 1]]),
       [
-        [0, 4],
-        [0, 0],
+        [1, 2],
+        [-1, -1],
         [2, -3],
       ],
       'red',
@@ -260,34 +276,34 @@ describe('Chinese checkers bot: planted cases at level 8', () => {
   });
 
   it('finds the only move that does not lose', () => {
-    // All pieces home: Blue has nine of ten in its target (r <= -5), the
-    // tenth beside the empty (1, -5). Red must step into that hole to block;
+    // All pieces home: Blue has nine of ten in its target (r <= -3), the
+    // tenth beside the empty (0, -3). Red must step into that hole to block;
     // every other move lets Blue win next.
     const rules: Partial<ChineseCheckersRules> = { piecesPerSide: 10, winRule: 'all-pieces-home' };
     const state = position(
       [
-        [0, -4],
+        [-1, -2],
         [-2, 0],
-        [-3, 3],
-        [1, 1],
+        [-3, 2],
+        [1, 0],
       ],
       [
-        [4, -8],
-        [3, -7],
-        [4, -7],
-        [2, -6],
         [3, -6],
-        [4, -6],
         [2, -5],
         [3, -5],
-        [4, -5],
         [1, -4],
+        [2, -4],
+        [3, -4],
+        [1, -3],
+        [2, -3],
+        [3, -3],
+        [0, -2],
       ],
       'red',
       rules,
     );
-    const block = { from: hole(0, -4), to: hole(1, -5) };
-    const blueWin = { from: hole(1, -4), to: hole(1, -5) };
+    const block = { from: hole(-1, -2), to: hole(0, -3) };
+    const blueWin = { from: hole(0, -2), to: hole(0, -3) };
     for (const move of getChineseCheckersLegalMoves(state)) {
       if (key(move) === key(block)) continue;
       const after = play(state, move);

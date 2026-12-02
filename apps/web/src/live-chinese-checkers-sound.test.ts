@@ -27,9 +27,9 @@ const hole = (name: string): number => {
   return found.id;
 };
 
-const STEP = [hole('i9'), hole('i10')];
-const ONE_HOP = [hole('i9'), hole('k9')];
-const CHAIN = [hole('i9'), hole('k9'), hole('k11')];
+const STEP = [hole('c7'), hole('c8')];
+const ONE_HOP = [hole('c7'), hole('e7')];
+const CHAIN = [hole('c7'), hole('e7'), hole('e9')];
 
 /** Timers run by hand: `advance(ms)` fires every click due by then. */
 function fakeDeps() {
@@ -105,7 +105,7 @@ describe('Chinese checkers landing times', () => {
 
   it('has no landings when nothing moves', () => {
     expect(chineseCheckersLandingTimesMs(CHAIN, 0)).toEqual([]);
-    expect(chineseCheckersLandingTimesMs([hole('i9')], 200)).toEqual([]);
+    expect(chineseCheckersLandingTimesMs([hole('c7')], 200)).toEqual([]);
   });
 });
 

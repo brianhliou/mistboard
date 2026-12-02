@@ -1,23 +1,20 @@
-// Board looks for the Chinese checkers star board (#1232): the line-drawn
+// Board looks for the Chinese checkers board (#1232): the line-drawn
 // diagram direction from the first playtest. Look b is the board (playtest
 // verdict 2026-12-01); a, c and d stay reachable with ?ccboard=a|c|d, and
 // 'classic', the first plate with its tints and wells, is drawn by
 // chinese-checkers-board.ts itself.
 //
-// Every look draws a crisp star: the two triangles of the kernel offset
-// outward by OUTLINE_OFFSET hole spacings and merged into one 12-point
-// polygon with six sharp, mitred points. The viewBox holds the whole outline,
-// stroke and miter included (a test computes the extremes). The zones are
-// built from the outline's own vertices in cube coordinates
-// (packages/game/src/variants-chinese-checkers.ts): a star point is the
-// triangle of its tip and the two notches beside it, where one coordinate
-// passes D = 4 + offset, and the hexagon is where none does. The four side
-// points are neutral (a move may pass through but not end there) and each
-// look marks them as out of bounds.
+// Every look draws a crisp diamond, the canonical board (decided
+// 2026-12-02): the lines through the kernel's four edge rows offset outward
+// by OUTLINE_OFFSET hole spacings, with four sharp, mitred corners. The
+// viewBox holds the whole outline, stroke and miter included (a test
+// computes the extremes). A home is the triangle of the tip corner and the
+// two edge points half a row past the home's last row
+// (packages/game/src/variants-chinese-checkers.ts). The diamond has no
+// neutral holes.
 //
-// Each home point is tinted in the colour of the side that must reach it:
-// Red starts on the blue point and fills the red one, and Blue the other way
-// round.
+// Each home is tinted in the colour of the side that must reach it: Red
+// starts on the blue tip and fills the red one, and Blue the other way round.
 //
 // Only drawing changes here; the pieces keep one circle each with the same
 // class and data attributes, so anything that finds them still does. How the
@@ -123,8 +120,8 @@ const SPECS: Record<ChineseCheckersLineLook, LookSpec> = {
     outlineWidth: 1.2,
     hint: 0.17,
   },
-  // c: no lattice. Sockets, filled home shapes with a coloured edge, hatched
-  // neutral points, plain hexagon.
+  // c: no lattice. Sockets, filled home shapes with a coloured edge, plain
+  // middle. (The neutral fields below are the star's; the diamond has none.)
   c: {
     lattice: 'none',
     latticeInk: 0,
@@ -180,7 +177,7 @@ export type ChineseCheckersLookContext = {
   readonly flip: boolean;
   readonly spacing: number;
   readonly palette: ChineseCheckersLookPalette;
-  /** 10 tints the star point; 15 tints the point and the row of five. */
+  /** 10 tints the tip's four rows; 15 its five. */
   readonly piecesPerSide: 10 | 15;
 };
 
@@ -188,64 +185,49 @@ export type ChineseCheckersLookContext = {
  * (0.4) plus a small gap. */
 const OUTLINE_OFFSET = 0.52;
 const ROW_FRACTION = Math.sqrt(3) / 2;
-const D = 4 + OUTLINE_OFFSET / ROW_FRACTION;
 
 type Cube = readonly [number, number, number];
 
-// The star: its six sharp points and the six notches between them, in order
-// round the board, in cube coordinates in the board's own frame (Red's home
-// south). Even indices are the points, odd ones the notches.
-const STAR: readonly Cube[] = [
-  [D, -2 * D, D],
-  [D, -D, 0],
-  [2 * D, -D, -D],
-  [D, 0, -D],
-  [D, D, -2 * D],
-  [0, D, -D],
-  [-D, 2 * D, -D],
-  [-D, D, 0],
-  [-2 * D, D, D],
-  [-D, 0, D],
-  [-D, -D, 2 * D],
-  [0, -D, D],
+// The diamond: its four sharp corners in cube coordinates in the board's own
+// frame (Red's home south), the edge lines q = Q_LO, q = Q_HI, s = Q_LO and
+// s = Q_HI moved out by OUTLINE_OFFSET spacings. Index 0 is Red's tip, 2
+// Blue's.
+const Q_LO = Math.min(...CHINESE_CHECKERS_HOLES.map((h) => h.q));
+const Q_HI = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => h.q));
+const R_MIN = Math.min(...CHINESE_CHECKERS_HOLES.map((h) => h.r));
+const R_MAX = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => h.r));
+const O = OUTLINE_OFFSET / ROW_FRACTION;
+const HI = Q_HI + O;
+const LO = Q_LO - O;
+const DIAMOND: readonly Cube[] = [
+  [HI, -2 * HI, HI],
+  [HI, -(HI + LO), LO],
+  [LO, -2 * LO, LO],
+  [LO, -(HI + LO), HI],
 ];
 
-/** A star point as a triangle: the notch before it, its tip and the notch
- * after it, the very vertices the outline is drawn through, so a zone fill
- * meets the outline and the hexagon on the same lines. */
-const pointOf = (tip: number): Cube[] => [
-  STAR[(tip + STAR.length - 1) % STAR.length]!,
-  STAR[tip]!,
-  STAR[(tip + 1) % STAR.length]!,
-];
+/** The board's outline in spacings (x east, y south of the middle hole),
+ * unflipped: for a caller sizing the viewBox. */
+export const CHINESE_CHECKERS_OUTLINE_POINTS: readonly { x: number; y: number }[] = DIAMOND.map(
+  ([q, r]) => ({ x: q + r / 2, y: -r * ROW_FRACTION }),
+);
 
-// Red's home is the south point, Blue's the north one; the other four are
-// neutral. A 10-piece home is the point. A 15-piece home adds the row of five
-// inside the hexagon, so its tint is a triangle of five rows: the point's two
-// sides run on past the notches, along the hexagon's edges with the neutral
-// points beside it (the same lines, so no seam and no overlap), to a base
-// half a row beyond the row of five. That base is at 3.5 rows from the middle
-// against the point's D; it stays inside the hexagon, so the outline needs no
-// clip.
-const FIVE_ROW_BASE = 3.5;
-const homeOf = (tip: number, pieces: 10 | 15): Cube[] => {
-  const [before, point, after] = pointOf(tip) as [Cube, Cube, Cube];
-  if (pieces === 10) return [before, point, after];
-  // Along tip -> notch, the tip's far coordinate goes from 2D to D; stop
-  // where it reaches the five-row base.
-  const k = (2 * D - FIVE_ROW_BASE) / D;
-  const along = (notch: Cube): Cube => [
-    point[0] + (notch[0] - point[0]) * k,
-    point[1] + (notch[1] - point[1]) * k,
-    point[2] + (notch[2] - point[2]) * k,
-  ];
-  return [along(before), point, along(after)];
+// A home of 10 is the tip's four rows, of 15 its five: a triangle from the
+// tip corner along both edge lines to half a row past the last home row, so
+// its sides are the outline's own lines.
+const homeOf = (side: 'red' | 'blue', pieces: 10 | 15): Cube[] => {
+  const rows = pieces === 15 ? 5 : 4;
+  if (side === 'red') {
+    const base = R_MIN + rows - 0.5;
+    return [[HI, base, -HI - base], DIAMOND[0]!, [-HI - base, base, HI]];
+  }
+  const base = R_MAX - rows + 0.5;
+  return [[LO, base, -LO - base], DIAMOND[2]!, [-LO - base, base, LO]];
 };
 const HOMES = {
-  10: { red: homeOf(0, 10), blue: homeOf(6, 10) },
-  15: { red: homeOf(0, 15), blue: homeOf(6, 15) },
+  10: { red: homeOf('red', 10), blue: homeOf('blue', 10) },
+  15: { red: homeOf('red', 15), blue: homeOf('blue', 15) },
 } as const;
-const NEUTRAL_POINTS = [pointOf(2), pointOf(4), pointOf(8), pointOf(10)];
 
 /** The home tint's corners in cube coordinates (Red's home south), for a
  * test to check every home hole lies inside it and no other does. */
@@ -301,7 +283,7 @@ const r2 = (value: number) => {
   return value < 0 ? -rounded : rounded;
 };
 
-/** The look's layers under the last-move marks: defs, star, zones, lattice,
+/** The look's layers under the last-move marks: defs, plate, zones, lattice,
  * holes and the outline, as one SVG fragment. */
 export function renderChineseCheckersLookBackground(
   context: ChineseCheckersLookContext,
@@ -352,11 +334,7 @@ export function renderChineseCheckersLookBackground(
 
   // Plate and zones.
   out.push(`<g class="cc-plate cc-plate--${context.look}" aria-hidden="true">`);
-  out.push(`<polygon points="${pts(STAR)}" style="fill:${boardBg}"/>`);
-  const neutralStyle = spec.neutral === 'hatch' ? `fill:url(#${id}-hatch)` : `fill:${neutralFill}`;
-  for (const polygon of NEUTRAL_POINTS) {
-    out.push(`<polygon class="cc-neutral" points="${pts(polygon)}" style="${neutralStyle}"/>`);
-  }
+  out.push(`<polygon points="${pts(DIAMOND)}" style="fill:${boardBg}"/>`);
   for (const side of ['red', 'blue'] as const) {
     const color = goalColor[side];
     const edge =
@@ -412,23 +390,12 @@ export function renderChineseCheckersLookBackground(
   }
   out.push('</g>');
 
-  // The outline last, so no zone fill covers half of it; in look d the
-  // neutral points' inner edge is drawn too.
+  // The outline last, so no zone fill covers half of it: one closed polygon
+  // through the four corners, mitred (a 60-degree tip's miter is twice the
+  // half-width, inside the default limit of 4), antialiased as geometry.
   out.push(
     `<g class="cc-outline" fill="none" stroke-linejoin="miter" aria-hidden="true" style="stroke:${ink}">`,
-  );
-  if (spec.neutral === 'outline') {
-    for (const polygon of NEUTRAL_POINTS) {
-      out.push(
-        `<polygon points="${pts(polygon)}" style="stroke:${mix(ink, 45, boardBg)}" stroke-width="1" stroke-dasharray="3 3"/>`,
-      );
-    }
-  }
-  // One closed polygon through the twelve vertices, mitred (a 60-degree
-  // point's miter is twice the half-width, inside the default limit of 4),
-  // antialiased as geometry.
-  out.push(
-    `<polygon class="cc-outline-star" points="${pts(STAR)}" stroke-width="${spec.outlineWidth}" stroke-linejoin="miter" stroke-miterlimit="4" shape-rendering="geometricPrecision"/>`,
+    `<polygon class="cc-outline-star" points="${pts(DIAMOND)}" stroke-width="${spec.outlineWidth}" stroke-linejoin="miter" stroke-miterlimit="4" shape-rendering="geometricPrecision"/>`,
     '</g>',
   );
   return out.join('');

@@ -1,10 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as game from './index.js';
+import * as kernel from './index.js';
 
-type Side = game.ChineseCheckersSide;
-type State = game.ChineseCheckersState;
-type Rules = Partial<game.ChineseCheckersRules>;
+// The 121-hole star is a non-default kernel board (the canonical game is the
+// side-7 diamond, decided 2026-12-02). Every call here names the star
+// explicitly, with 15 pieces a side unless a test says otherwise.
+const STAR: kernel.ChineseCheckersBoardSpec = { board: 'star', diamondSide: 7 };
+const STAR_RULES: Partial<kernel.ChineseCheckersRules> = { ...STAR, piecesPerSide: 15 };
+type BoardOnly = Pick<kernel.ChineseCheckersState, 'board'> & {
+  readonly rules?: kernel.ChineseCheckersBoardSpec;
+};
+const game = {
+  ...kernel,
+  CHINESE_CHECKERS_HOLES: kernel.chineseCheckersBoardHoles(STAR),
+  CHINESE_CHECKERS_HOLE_COUNT: kernel.chineseCheckersBoardHoles(STAR).length,
+  createChineseCheckersGame: (rules: Partial<kernel.ChineseCheckersRules> = {}) =>
+    kernel.createChineseCheckersGame({ ...STAR_RULES, ...rules }),
+  parseChineseCheckersPosition: (text: string, rules: Partial<kernel.ChineseCheckersRules> = {}) =>
+    kernel.parseChineseCheckersPosition(text, { ...STAR_RULES, ...rules }),
+  chineseCheckersPosition: (
+    state: Pick<kernel.ChineseCheckersState, 'board' | 'turn'> & BoardOnly,
+  ) => kernel.chineseCheckersPosition({ rules: STAR, ...state }),
+  chineseCheckersDistanceToTarget: (state: BoardOnly, side: kernel.ChineseCheckersSide) =>
+    kernel.chineseCheckersDistanceToTarget({ rules: STAR, ...state }, side),
+  chineseCheckersNeighbors: (id: number) => kernel.chineseCheckersNeighbors(id, STAR),
+  chineseCheckersCornerHoles: (corner: kernel.ChineseCheckersCorner) =>
+    kernel.chineseCheckersCornerHoles(corner, STAR),
+  chineseCheckersHomeHoles: (side: kernel.ChineseCheckersSide, pieces: 10 | 15) =>
+    kernel.chineseCheckersHomeHoles(side, pieces, STAR),
+  chineseCheckersTargetHoles: (side: kernel.ChineseCheckersSide, pieces: 10 | 15) =>
+    kernel.chineseCheckersTargetHoles(side, pieces, STAR),
+  chineseCheckersHoleName: (id: number) => kernel.chineseCheckersHoleName(id, STAR),
+  parseChineseCheckersHole: (name: string) => kernel.parseChineseCheckersHole(name, STAR),
+  formatChineseCheckersMove: (move: kernel.ChineseCheckersMove) =>
+    kernel.formatChineseCheckersMove(move, STAR),
+  parseChineseCheckersMove: (notation: string) => kernel.parseChineseCheckersMove(notation, STAR),
+};
+
+type Side = kernel.ChineseCheckersSide;
+type State = kernel.ChineseCheckersState;
+type Rules = Partial<kernel.ChineseCheckersRules>;
 
 const HOLES = game.CHINESE_CHECKERS_HOLES;
 
@@ -200,15 +235,9 @@ test('start layouts: the corner for 10 pieces, the corner plus the row of five f
   assert.equal(game.chineseCheckersDistanceToTarget(ten, 'blue'), 140);
 });
 
-test('defaults are the documented playtest rules and bad rules are refused', () => {
-  assert.deepEqual(game.CHINESE_CHECKERS_DEFAULT_RULES, {
-    piecesPerSide: 15,
-    mayEndInNeutralCorner: false,
-    winRule: 'filled-target',
-    noMoveRule: 'loss',
-    maxPlies: 400,
-  });
+test('bad rules are refused on the star', () => {
   for (const bad of [
+    { board: 'hexagon' as 'star' },
     { piecesPerSide: 12 as 10 },
     { maxPlies: 0 },
     { maxPlies: 1.5 },
@@ -381,7 +410,7 @@ test('neutral corners: a chain may pass through; ending there is a rule', () => 
 
 test('every rejection reason is typed and leaves the state untouched', () => {
   const state = game.createChineseCheckersGame({ piecesPerSide: 10 });
-  const cases: [game.ChineseCheckersMove, game.ChineseCheckersRejection][] = [
+  const cases: [kernel.ChineseCheckersMove, kernel.ChineseCheckersRejection][] = [
     [{ from: 121, to: hole('j5') }, 'unknown-hole'],
     [{ from: -1, to: hole('j5') }, 'unknown-hole'],
     [{ from: 1.5, to: hole('j5') }, 'unknown-hole'],
@@ -608,7 +637,7 @@ function rulesForSeed(seed: number): Rules {
 
 /** Forward-biased random play: three times in four, a move that most reduces
  * the mover's summed distance; otherwise any legal move. */
-function pickMove(state: State, moves: game.ChineseCheckersMove[], random: () => number) {
+function pickMove(state: State, moves: kernel.ChineseCheckersMove[], random: () => number) {
   if (random() >= 0.75) return moves[Math.floor(random() * moves.length)]!;
   const side = state.turn;
   const distance = (id: number) => {
@@ -618,7 +647,7 @@ function pickMove(state: State, moves: game.ChineseCheckersMove[], random: () =>
       : Math.max(4 - h.q, h.r + 8, 4 - h.s);
   };
   let best = Number.POSITIVE_INFINITY;
-  let bests: game.ChineseCheckersMove[] = [];
+  let bests: kernel.ChineseCheckersMove[] = [];
   for (const move of moves) {
     const delta = distance(move.to) - distance(move.from);
     if (delta < best) {

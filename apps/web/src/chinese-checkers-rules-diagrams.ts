@@ -62,7 +62,7 @@ export function ccRulesPlay(state: ChineseCheckersState, from: string, to: strin
 }
 
 const homeNames = (side: ChineseCheckersSide) =>
-  chineseCheckersHomeHoles(side, PIECES).map(chineseCheckersHoleName);
+  chineseCheckersHomeHoles(side, PIECES).map((id) => chineseCheckersHoleName(id));
 
 const RED_HOME = homeNames('red');
 const BLUE_HOME = homeNames('blue');

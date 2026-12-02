@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_HOLE_COUNT,
   type ChineseCheckersMove,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
@@ -229,7 +230,11 @@ test('the referee tells the mover why a move was refused, and nothing for a lega
     reason: 'not-your-piece',
   });
   assert.equal(
-    (reject(state, { from: legal.from, to: 60 }, 'red') as { reason: string }).reason,
+    (
+      reject(state, { from: legal.from, to: (CHINESE_CHECKERS_HOLE_COUNT - 1) / 2 }, 'red') as {
+        reason: string;
+      }
+    ).reason,
     'unreachable',
   );
 });

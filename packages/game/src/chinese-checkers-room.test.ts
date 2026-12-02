@@ -8,8 +8,9 @@ test('a new room is the kernel default game, red to move', () => {
   assert.equal(room.moveNumber, 1);
   assert.equal(room.lastMove, null);
   assert.deepEqual(room.rules, game.CHINESE_CHECKERS_DEFAULT_RULES);
-  assert.equal(room.board.filter((side) => side === 'red').length, 15);
-  assert.equal(room.board.filter((side) => side === 'blue').length, 15);
+  const pieces = game.CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide;
+  assert.equal(room.board.filter((side) => side === 'red').length, pieces);
+  assert.equal(room.board.filter((side) => side === 'blue').length, pieces);
 });
 
 test('a legal move advances the turn, keeps the id and records the path', () => {

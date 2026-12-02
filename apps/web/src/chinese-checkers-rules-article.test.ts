@@ -38,8 +38,8 @@ import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-ro
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
-const RED_HOME = chineseCheckersHomeHoles('red', 15).map(chineseCheckersHoleName);
-const BLUE_HOME = chineseCheckersHomeHoles('blue', 15).map(chineseCheckersHoleName);
+const RED_HOME = chineseCheckersHomeHoles('red', 15).map((id) => chineseCheckersHoleName(id));
+const BLUE_HOME = chineseCheckersHomeHoles('blue', 15).map((id) => chineseCheckersHoleName(id));
 const sorted = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
 
 function articleText(article: Article): string {

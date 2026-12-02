@@ -3,6 +3,7 @@
 // owns seats, clocks, reconnects and event replay. Unlaunched and casual-only.
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
@@ -39,7 +40,7 @@ export function isChineseCheckersEngineClientId(id: string | undefined): boolean
   return isChineseCheckersEngineId(id);
 }
 
-const HOLE_COUNT = 121;
+const HOLE_COUNT = CHINESE_CHECKERS_HOLE_COUNT;
 const isHole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < HOLE_COUNT;
 

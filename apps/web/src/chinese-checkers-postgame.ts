@@ -1,4 +1,5 @@
 import {
+  CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
@@ -22,8 +23,8 @@ import { readTenantWebClock, type TenantWebClock } from './variant-tenant/clock-
 import './landing.css';
 import './game-route.css';
 
-/** The board has 121 holes. */
-const HOLES = 121;
+/** The board's hole count: 49 on the canonical side-7 diamond. */
+const HOLES = CHINESE_CHECKERS_HOLE_COUNT;
 
 export type ChineseCheckersPostgameResponse = {
   game: {

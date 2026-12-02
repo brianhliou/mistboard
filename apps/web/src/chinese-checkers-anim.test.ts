@@ -27,12 +27,13 @@ const hole = (name: string): number => {
   return found.id;
 };
 
-/** Red i9 and k10, Blue j9 (and a far piece each so the position parses). */
+/** Red c7 and e8, Blue d7 (and a far piece so the position parses), on the
+ * canonical diamond. */
 function chain(): ChineseCheckersState {
   const start = createChineseCheckersGame();
   const board: (typeof start.board)[number][] = start.board.map(() => null);
-  for (const name of ['i9', 'k10']) board[hole(name)] = 'red';
-  for (const name of ['j9', 'e17']) board[hole(name)] = 'blue';
+  for (const name of ['c7', 'e8']) board[hole(name)] = 'red';
+  for (const name of ['d7', 'a13']) board[hole(name)] = 'blue';
   return { ...start, board };
 }
 
@@ -48,13 +49,13 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
 
 describe('Chinese checkers move timing', () => {
   it('slides a step in 180 ms, hops 210 ms, and later hops gather pace', () => {
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 250)).toEqual({
+    expect(chineseCheckersMoveTiming([hole('c7'), hole('c8')], 250)).toEqual({
       legsMs: [180],
       totalMs: 180,
     });
     // One hop is also a two-hole path; it is two spacings long, so a hop.
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9')], 250).totalMs).toBe(210);
-    const two = chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 250);
+    expect(chineseCheckersMoveTiming([hole('c7'), hole('e7')], 250).totalMs).toBe(210);
+    const two = chineseCheckersMoveTiming([hole('c7'), hole('e7'), hole('e9')], 250);
     // 210 then 210 x 0.92.
     expect(CHINESE_CHECKERS_HOP_PACE).toBe(0.92);
     expect(two.totalMs).toBe(403);
@@ -78,19 +79,19 @@ describe('Chinese checkers move timing', () => {
   });
 
   it('follows the piece speed preference, never past the hold, and stops for reduced motion', () => {
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 120).totalMs).toBe(86);
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('i10')], 500).totalMs).toBe(360);
+    expect(chineseCheckersMoveTiming([hole('c7'), hole('c8')], 120).totalMs).toBe(86);
+    expect(chineseCheckersMoveTiming([hole('c7'), hole('c8')], 500).totalMs).toBe(360);
     const long = Array.from({ length: 9 }, (_, i) => i);
     expect(chineseCheckersMoveTiming(long, 120).totalMs).toBe(528);
     // At slow a long chain would run 2200 ms; it stops at the hold.
     expect(chineseCheckersMoveTiming(long, 500).totalMs).toBe(CHINESE_CHECKERS_MOVE_MAX_MS);
     expect(CHINESE_CHECKERS_MOVE_MAX_MS).toBe(1800);
     // pieceAnimationDurationMs is 0 under prefers-reduced-motion and for 'none'.
-    expect(chineseCheckersMoveTiming([hole('i9'), hole('k9'), hole('k11')], 0)).toEqual({
+    expect(chineseCheckersMoveTiming([hole('c7'), hole('e7'), hole('e9')], 0)).toEqual({
       legsMs: [],
       totalMs: 0,
     });
-    expect(chineseCheckersMoveTiming([hole('i9')], 250).totalMs).toBe(0);
+    expect(chineseCheckersMoveTiming([hole('c7')], 250).totalMs).toBe(0);
   });
 });
 
@@ -141,8 +142,8 @@ describe('Chinese checkers moves follow the piece speed setting', () => {
     setPieceAnimation('normal');
   });
 
-  const STEP = () => [hole('i9'), hole('i10')];
-  const HOPS = () => [hole('i9'), hole('k9'), hole('k11')];
+  const STEP = () => [hole('c7'), hole('c8')];
+  const HOPS = () => [hole('c7'), hole('e7'), hole('e9')];
 
   it('scales steps and hops by the setting: fast x0.48, normal x1, slow x2', () => {
     const expected = {
@@ -183,7 +184,7 @@ describe('Chinese checkers moves follow the piece speed setting', () => {
 
 describe('Chinese checkers move keyframes', () => {
   it('starts a step at its origin and ends at rest with the glide easing, no shadow', () => {
-    const [from, to] = [hole('i9'), hole('i10')];
+    const [from, to] = [hole('c7'), hole('c8')];
     const frames = chineseCheckersMoveKeyframes([from, to], false);
     expect(frames).toHaveLength(2);
     const a = chineseCheckersHoleCenter(from);
@@ -194,7 +195,7 @@ describe('Chinese checkers move keyframes', () => {
   });
 
   it('touches down on every hole of a turning chain and lifts between them', () => {
-    const path = [hole('i9'), hole('k9'), hole('k11')];
+    const path = [hole('c7'), hole('e7'), hole('e9')];
     const n = CHINESE_CHECKERS_HOP_SAMPLES;
     for (const flip of [false, true]) {
       const frames = chineseCheckersMoveKeyframes(path, flip);
@@ -230,7 +231,7 @@ describe('Chinese checkers move keyframes', () => {
   });
 
   it('eases in at the start, out at the end, and keeps one pace through the landings', () => {
-    const path = [hole('i9'), hole('k9'), hole('k11'), hole('m11')];
+    const path = [hole('c7'), hole('e7'), hole('e9'), hole('g7')];
     const n = CHINESE_CHECKERS_HOP_SAMPLES;
     const frames = chineseCheckersMoveKeyframes(path, false);
     const offsets = frames.map((frame) => Number(frame.offset));
@@ -248,41 +249,41 @@ describe('Chinese checkers move keyframes', () => {
 describe('Chinese checkers animation path', () => {
   it("takes the room's recorded path when it is this move", () => {
     const state = chain();
-    const move = { from: hole('i9'), to: hole('k11') };
+    const move = { from: hole('c7'), to: hole('e9') };
     const played = applyChineseCheckersMove(state, move);
     if (!played.ok) throw new Error('illegal');
-    const recorded = { ...move, path: [hole('i9'), hole('k9'), hole('k11')] };
+    const recorded = { ...move, path: [hole('c7'), hole('e7'), hole('e9')] };
     expect(chineseCheckersAnimationPath(played.state, move, 'red', recorded)).toBe(recorded.path);
   });
 
   it('derives the shortest hop chain from the position after the move, with the turn in it', () => {
     const state = chain();
-    const move = { from: hole('i9'), to: hole('k11') };
+    const move = { from: hole('c7'), to: hole('e9') };
     const played = applyChineseCheckersMove(state, move);
     if (!played.ok) throw new Error('illegal');
     const path = chineseCheckersAnimationPath(played.state, move, 'red', null);
-    expect(path).toEqual([hole('i9'), hole('k9'), hole('k11')]);
+    expect(path).toEqual([hole('c7'), hole('e7'), hole('e9')]);
     expect(path).toEqual(chineseCheckersMovePath(state, move));
     // A recorded path for another move is not used.
-    const other = { from: hole('k10'), to: hole('k11'), path: [hole('k10'), hole('k11')] };
+    const other = { from: hole('e8'), to: hole('e9'), path: [hole('e8'), hole('e9')] };
     expect(chineseCheckersAnimationPath(played.state, move, 'red', other)).toEqual(path);
   });
 
   it('gives a neighbouring hole one slide, and nothing for a board the move did not make', () => {
     const state = chain();
-    const step = { from: hole('i9'), to: hole('i10') };
+    const step = { from: hole('c7'), to: hole('c8') };
     const played = applyChineseCheckersMove(state, step);
     if (!played.ok) throw new Error('illegal');
     expect(chineseCheckersAnimationPath(played.state, step, 'red', null)).toEqual([
-      hole('i9'),
-      hole('i10'),
+      hole('c7'),
+      hole('c8'),
     ]);
     expect(chineseCheckersAnimationPath(state, step, 'red', null)).toBeNull();
   });
 
   it('derives the path of the move that ended the game', () => {
     const state = chain();
-    const move = { from: hole('i9'), to: hole('k11') };
+    const move = { from: hole('c7'), to: hole('e9') };
     const played = applyChineseCheckersMove(state, move);
     if (!played.ok) throw new Error('illegal');
     const finished: ChineseCheckersState = {
@@ -290,9 +291,9 @@ describe('Chinese checkers animation path', () => {
       status: { type: 'finished', winner: 'red', reason: 'home' },
     };
     expect(chineseCheckersAnimationPath(finished, move, 'red', null)).toEqual([
-      hole('i9'),
-      hole('k9'),
-      hole('k11'),
+      hole('c7'),
+      hole('e7'),
+      hole('e9'),
     ]);
   });
 });

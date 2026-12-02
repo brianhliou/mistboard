@@ -37,9 +37,11 @@ export function makeChineseCheckersTreeAdapter(): VariantTreeAdapter<
         view: getChineseCheckersPlayerView(truth, 'red', true),
       },
     ],
-    moveLabel: formatChineseCheckersMove,
-    moveKey: formatChineseCheckersMove,
-    toEngineUci: formatChineseCheckersMove,
-    fromUci: parseChineseCheckersMove,
+    // Wrapped: the adapter passes the parent position second, which is not a
+    // board spec.
+    moveLabel: (move) => formatChineseCheckersMove(move),
+    moveKey: (move) => formatChineseCheckersMove(move),
+    toEngineUci: (move) => formatChineseCheckersMove(move),
+    fromUci: (uci) => parseChineseCheckersMove(uci),
   };
 }
