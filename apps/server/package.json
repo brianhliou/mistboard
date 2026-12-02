@@ -86,7 +86,7 @@
     "serve-handler": "^6.1.7",
     "standardwebhooks": "^1.1.1",
     "stripe": "^22.4.0",
-    "ws": "^8.21.1"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/pg": "^8.20.0",
