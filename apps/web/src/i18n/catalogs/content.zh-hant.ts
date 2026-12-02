@@ -237,8 +237,6 @@ export const ZH_HANT_CONTENT = {
   'stats.rated': '積分',
   'stats.thisWeekSeriesSoFar': '本週已完成：{series}',
   'stats.thisWeekSoFar': '本週已完成 {count} 局',
-  'stats.byVariant': '按變體統計',
-  'stats.byMode': '按模式統計',
   'stats.unavailableHeading': '統計暫不可用',
   'stats.unavailableBody': '無法載入統計資料，請稍後再試。',
   'about.modePvp': '玩家對玩家',

@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-04',
+    kind: 'article',
+    headline: 'How Meng Fanrui won the 2026 national title.',
+    body: "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.",
+    href: '/blog/meng-fanrui-2026-national-title',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-11-26',
     kind: 'update',
     headline: 'A Bold piece set, and Green and Pine boards.',

@@ -17,7 +17,7 @@ import {
   isCrazyhouseXiangqiLegalMove,
 } from '@mistboard/game';
 import { crazyhouseXiangqiMoveLabel } from '../crazyhouse-xiangqi-view.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 export const crazyhouseXiangqiTreeAdapter: VariantTreeAdapter<
   CrazyhouseXiangqiMove,
@@ -25,6 +25,8 @@ export const crazyhouseXiangqiTreeAdapter: VariantTreeAdapter<
   CrazyhouseXiangqiPlayerView
 > = {
   mode: 'perfect-info',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => createInitialCrazyhouseXiangqiState('analysis'),
   isLegal: (truth, move) =>
     truth.status.type === 'playing' && isCrazyhouseXiangqiLegalMove(truth, move),

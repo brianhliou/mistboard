@@ -97,8 +97,9 @@ export function buildVariantPicker(
   return variantPickerDropdown({
     current,
     label: t(basePath === '/editor' ? 'editor.variantPicker' : 'analysis.variantPicker'),
-    // A Chinese reader picking xiangqi lands on its zh URL; other variants
-    // have English URLs only.
+    // A Chinese reader stays on the zh URL of the board they pick (every
+    // launched analysis board with zh pages has one; the rest fall back to
+    // English).
     options: offered.map((variant) => ({
       id: variant.id,
       label: variantDisplayLabel(variant.id),

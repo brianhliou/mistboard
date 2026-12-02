@@ -84,15 +84,6 @@ definePersistenceTests('site stats', () => {
       { weekStart: '2026-11-02', completedGames: 5 },
       { weekStart: '2026-11-09', completedGames: 1 },
     ]);
-    for (const [index, week] of stats.weeklyCompletedGames.entries()) {
-      assert.equal(
-        stats.weeklyByVariant.reduce(
-          (sum, variant) => sum + (variant.weeks[index]?.completedGames ?? 0),
-          0,
-        ),
-        week.completedGames,
-      );
-    }
     assert.deepEqual(stats.weeklyByPlay, [
       {
         weekStart: '2026-11-02',
@@ -175,8 +166,8 @@ definePersistenceTests('site stats', () => {
         [weekOne, weekTwo, recent, preLaunch],
       );
       // An operator account excluded from statistics: its completed public
-      // game must leave every public figure, including the variant split and
-      // the daily series, while staying in the games table.
+      // game must leave every public figure, the daily series included, while
+      // staying in the games table.
       await client.query(
         `INSERT INTO users (id, email, handle, display_name, stats_excluded_at)
          VALUES ('stats-operator', 'op@example.com', 'op', 'Op', now())`,
@@ -222,30 +213,9 @@ definePersistenceTests('site stats', () => {
       })),
       stats.weeklyCompletedGames,
     );
-    // The per-variant weekly series share the axis and sum to the total row.
-    assert.deepEqual(
-      stats.weeklyByVariant.map((v) => [v.variant, v.total, v.weeks.length]),
-      [
-        ['dark-chess', 3, 8],
-        ['xiangqi', 1, 8],
-      ],
-    );
-    assert.deepEqual(
-      stats.weeklyByVariant[0]?.weeks.filter((w) => w.completedGames > 0),
-      [
-        { weekStart: '2026-06-08', completedGames: 2 },
-        { weekStart: '2026-07-27', completedGames: 1 },
-      ],
-    );
     assert.equal(stats.totalCompletedGames, 4);
     assert.equal(stats.last30dCompletedGames, 2);
     assert.equal(stats.publicGames, 2);
-    assert.deepEqual(stats.modeTotals, { pvp: 3, pve: 1, eve: 1 });
-    // Variant split covers the same completed pvp/pve scope as the totals.
-    assert.deepEqual(stats.variantTotals, [
-      { variant: 'dark-chess', count: 3 },
-      { variant: 'xiangqi', count: 1 },
-    ]);
     assert.equal(stats.dailyCompletedGames.length, 52);
     assert.deepEqual(stats.dailyCompletedGames[0], {
       date: '2026-06-08',
@@ -262,15 +232,60 @@ definePersistenceTests('site stats', () => {
       completedGames: 2,
       cumulativeGames: 4,
     });
-    // Per-variant daily arrays were removed (#1265): /stats uses weeklyByVariant,
-    // and shipping an unbounded variants x days matrix dominated /api/stats/public.
+    // Per-variant daily arrays were removed (#1265): an unbounded variants x
+    // days matrix dominated /api/stats/public.
     assert.equal('variantDaily' in stats, false);
+  });
+
+  test('the public stats payload carries no per-variant or per-mode game counts', async () => {
+    // Decided 2026-12-02: competitors must not read which variants or modes grow
+    // from /api/stats/public. The whole payload is serialized, as the route
+    // writes it, so a split nested under any key fails too.
+    const now = new Date('2026-07-29T12:00:00.000Z');
+    const ended = new Date('2026-07-28T12:00:00.000Z');
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query(
+        `INSERT INTO games
+           (room_id, variant, result, termination, ply_count, started_at, ended_at,
+            white_client, black_client, white_name, black_name, mode, status, visibility)
+         VALUES
+           ('split-pvp', 'xiangqi', 'red-wins', 'resignation', 30, $1, $1,
+            'red', 'black', NULL, NULL, 'pvp', 'completed', 'public'),
+           ('split-pve', 'jieqi', 'red-wins', 'resignation', 30, $1, $1,
+            'human', 'engine', NULL, NULL, 'pve', 'completed', 'public'),
+           ('split-eve', 'xiangqi', 'draw', 'truncated', 40, $1, $1,
+            'engine:red', 'engine:black', NULL, NULL, 'eve', 'completed', 'public')`,
+        [ended],
+      );
+    } finally {
+      await client.end();
+    }
+
+    const stats = await getPublicSiteStats({ now });
+    assert.equal(stats.totalCompletedGames, 2);
+    const wire = JSON.stringify(stats);
+    for (const key of ['variantTotals', 'modeTotals', 'weeklyByVariant']) {
+      assert.equal(wire.includes(`"${key}"`), false, `${key} is on the public payload`);
+    }
+    assert.equal(/"(xiangqi|jieqi|pvp|pve|eve)"/.test(wire), false, wire);
+    assert.deepEqual(Object.keys(stats).sort(), [
+      'accounts',
+      'dailyCompletedGames',
+      'generatedAt',
+      'last30dCompletedGames',
+      'publicGames',
+      'totalCompletedGames',
+      'weeklyByPlay',
+      'weeklyCompletedGames',
+    ]);
   });
 
   test('public stats leave out every game in a retired variant', async () => {
     // fortress-xiangqi is retired (runtimeStatus 'retired' in GAME_SPECS): its
     // games stay in the table and in the admin totals but leave every public
-    // number, eve row included, while the live xiangqi game counts.
+    // number, while the live xiangqi game counts.
     const now = new Date('2026-10-11T12:00:00.000Z');
     const ended = new Date('2026-10-10T12:00:00.000Z');
     const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
@@ -299,15 +314,9 @@ definePersistenceTests('site stats', () => {
     assert.equal(stats.totalCompletedGames, 1);
     assert.equal(stats.last30dCompletedGames, 1);
     assert.equal(stats.publicGames, 1);
-    assert.deepEqual(stats.modeTotals, { pvp: 1, pve: 0, eve: 0 });
-    assert.deepEqual(stats.variantTotals, [{ variant: 'xiangqi', count: 1 }]);
     assert.deepEqual(
       stats.weeklyCompletedGames.filter((w) => w.completedGames > 0),
       [{ weekStart: '2026-10-05', completedGames: 1 }],
-    );
-    assert.deepEqual(
-      stats.weeklyByVariant.map((v) => [v.variant, v.total]),
-      [['xiangqi', 1]],
     );
     assert.equal(stats.dailyCompletedGames.at(-1)?.cumulativeGames, 1);
     assert.equal(
@@ -359,7 +368,6 @@ definePersistenceTests('site stats', () => {
       { weekStart: '2026-11-02', completedGames: 1 },
       { weekStart: '2026-11-09', completedGames: 1 },
     ]);
-    assert.deepEqual(stats.weeklyByVariant[0]?.weeks, stats.weeklyCompletedGames);
     const daily = stats.dailyCompletedGames.filter((d) => d.completedGames > 0);
     assert.deepEqual(
       daily.map((d) => [d.date, d.completedGames]),
@@ -403,14 +411,6 @@ definePersistenceTests('site stats', () => {
     const stats = await getPublicSiteStats({ now });
     assert.equal(stats.totalCompletedGames, expected);
     assert.equal(stats.publicGames, expected);
-    assert.equal(
-      stats.variantTotals.some((row) => row.variant === XIANGQI_MAHJONG_SPEC_ID),
-      launched,
-    );
-    assert.equal(
-      stats.weeklyByVariant.some((row) => row.variant === XIANGQI_MAHJONG_SPEC_ID),
-      launched,
-    );
     assert.equal((await getSiteGameTotals({ now })).totalCompletedGames, expected);
     assert.equal(
       (await getRecentCountedGamesByVariant(28, { now })).some(

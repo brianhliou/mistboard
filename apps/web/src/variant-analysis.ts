@@ -41,6 +41,7 @@ import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
 import { editorHref } from './review/position-links.js';
 import type { AnalysisSource, TreeReviewConfig } from './review/tree-review.js';
 import { buildNav } from './site-shell.js';
@@ -239,7 +240,8 @@ export async function mountVariantAnalysisPage(
   const summaryFor = (custom: boolean): string => (custom ? 'Custom position' : 'Play a move');
   // A fresh random deal for the hidden-deal variants (the same bag the
   // server draws from). Reached by the bare route and by the "New deal" item.
-  const newDeal = (): void => window.location.assign(`/analysis/${id}`);
+  // localizedHref keeps a Chinese reader on the zh URL of the same board.
+  const newDeal = (): void => window.location.assign(localizedHref(`/analysis/${id}`));
 
   switch (id) {
     case 'gomoku': {

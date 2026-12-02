@@ -35,9 +35,12 @@ const OFF_DAY_EXCEPTIONS: Readonly<Record<string, string>> = {
 // that is more ok"). Each names the day it shares.
 const SHARED_DAY_EXCEPTIONS: Readonly<Record<string, string>> = {};
 
+// A translation published at its own slug (the Vietnamese pages, `sourceLang`
+// set) is not a new article: it is off the blog index and is scheduled on its
+// own (decided 2026-12-02), so it takes no slot and shares days freely.
 function publishedDays(from: string): [slug: string, day: string][] {
   return articles
-    .filter((a) => a.kind === 'article' && a.status === 'published')
+    .filter((a) => a.kind === 'article' && a.status === 'published' && !a.sourceLang)
     .map((a): [string, string] => [a.slug, a.publishedAt ?? ''])
     .filter(([, day]) => day >= from);
 }

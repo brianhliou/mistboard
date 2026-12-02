@@ -2920,6 +2920,8 @@ function renderTableBlock(block: TableBlock): HTMLElement {
   block.rows.forEach((row, i) => {
     const tr = document.createElement('tr');
     if (highlight.has(i)) tr.className = 'article-table-row-emphasis';
+    const tone = block.rowTones?.[i];
+    if (tone) tr.classList.add(`article-table-row-${tone}`);
     if (diagrams) tr.append(renderTableRowDiagram(diagrams[i]));
     row.forEach((cell, col) => {
       const td = document.createElement('td');
@@ -2928,6 +2930,13 @@ function renderTableBlock(block: TableBlock): HTMLElement {
       // Cells take the same inline markdown as paragraphs. They rendered as raw
       // textContent until 2026-08-27, so a [label](/href) in a cell showed its
       // own brackets.
+      const side = block.sideColumn?.column === col ? block.sideColumn.sides[i] : undefined;
+      if (side) {
+        const swatch = document.createElement('span');
+        swatch.className = `article-table-side article-table-side-${side}`;
+        swatch.setAttribute('aria-hidden', 'true');
+        td.append(swatch);
+      }
       appendRichText(td, cell);
       tr.append(td);
     });

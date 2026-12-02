@@ -167,7 +167,7 @@ describe('locale helpers', () => {
     expect(localizedHref('/account?tab=login', 'zh-Hant')).toBe('/account?tab=login');
   });
 
-  it('localizes the xiangqi board, editor, videos and study links, keeping the query', () => {
+  it('localizes the analysis boards, xiangqi editor, videos and study links, keeping the query', () => {
     expect(localizedHref('/analysis/xiangqi?fen=abc&moves=h2e2', 'zh-Hans')).toBe(
       '/zh-hans/analysis/xiangqi?fen=abc&moves=h2e2',
     );
@@ -181,8 +181,18 @@ describe('locale helpers', () => {
       '/zh-hant/study?tab=recommended',
     );
     expect(localizedHref('/zh-hans/study', 'en')).toBe('/study');
-    // Only xiangqi has zh board URLs; other variants and the alias stay English.
-    expect(localizedHref('/analysis/banqi?fen=abc', 'zh-Hans')).toBe('/analysis/banqi?fen=abc');
+    // Every launched analysis board has zh URLs; a retired board, an unknown
+    // slug, the other editors and the alias stay English.
+    expect(localizedHref('/analysis/banqi?fen=abc', 'zh-Hans')).toBe(
+      '/zh-hans/analysis/banqi?fen=abc',
+    );
+    expect(localizedHref('/analysis/jungle-flip', 'zh-Hant')).toBe('/zh-hant/analysis/jungle-flip');
+    expect(localizedHref('/zh-hans/analysis/gomoku', 'zh-Hant')).toBe('/zh-hant/analysis/gomoku');
+    expect(localizedHref('/analysis/fortress-xiangqi', 'zh-Hans')).toBe(
+      '/analysis/fortress-xiangqi',
+    );
+    expect(localizedHref('/analysis/atomic-xiangqi', 'zh-Hant')).toBe('/analysis/atomic-xiangqi');
+    expect(localizedHref('/analysis/chess960', 'zh-Hans')).toBe('/analysis/chess960');
     expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/editor/jieqi');
     expect(localizedHref('/analysis', 'zh-Hans')).toBe('/analysis');
     expect(localizedHref('/zh-hans/analysis/xiangqi', 'en')).toBe('/analysis/xiangqi');

@@ -31,7 +31,7 @@ import {
 } from '@mistboard/game';
 import { t } from '../i18n/catalog.js';
 import type { DarkXiangqiWireView } from '../live-dark-xiangqi.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 // Every board intersection (9 files a..i × 10 ranks 1..10). The truth board lists
 // them ALL as visible so its fog layer produces full cutouts and shows no fog.
@@ -101,6 +101,8 @@ export const darkXiangqiTreeAdapter: VariantTreeAdapter<
   DarkXiangqiWireView
 > = {
   mode: 'fog',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => createInitialXiangqiState('analysis'),
   isLegal: (truth, move) => truth.status.type === 'playing' && isLegalMove(truth, move),
   applyMove: (truth, move) => applyMove(truth, move),

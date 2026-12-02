@@ -2989,7 +2989,11 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 
 .article-embed-frame {
   display: block;
-  width: 100%;
+  /* The embed page pads its card 8px on each side (embed.css .embed-root), so
+     a frame at column width drew the card 16px narrower than the text around
+     it. Widen the frame by that pad and the card's edges meet the column's. */
+  width: calc(100% + 16px);
+  margin-inline: -8px;
   border: 0;
   background: transparent;
   min-height: 360px;
@@ -3023,6 +3027,15 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
    height keeps the board full width, the note complete and four move rows
    visible, so the article scrolls past the card. An explicit height turns off
    the inline aspect-ratio. */
+/* Beside-the-board cards: the card asks for the height that gives the board the
+   whole column, which on a short laptop window is taller than the window, so
+   the controls fell off the bottom. Cap the frame at the window; the card fits
+   its board to the height it gets and centres. */
+@container article-embed (min-width: 560px) {
+  .article-embed-frame {
+    max-height: max(420px, calc(100svh - 24px));
+  }
+}
 @container article-embed (max-width: 559px) {
   .article-embed-frame {
     height: calc(100cqi * 1.12 + 300px);
@@ -3109,6 +3122,39 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 
 .article-table-row-emphasis td {
   font-weight: 600;
+}
+
+/* A table of results (TableBlock.rowTones): a coloured last cell, so a win,
+   a draw and a loss read at a glance. */
+.article-table tr.article-table-row-good td:last-child {
+  color: var(--site-success, #2f8a70);
+  font-weight: 700;
+}
+.article-table tr.article-table-row-bad td:last-child {
+  color: var(--site-danger, #c0392b);
+  font-weight: 700;
+}
+.article-table tr.article-table-row-neutral td:last-child {
+  opacity: 0.75;
+}
+
+/* Which side a player had (TableBlock.sideColumn): a square in the side's
+   colour ahead of the word. The ring keeps the black one visible on the dark
+   theme and the red one on a tinted row. */
+.article-table-side {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-right: 0.45em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--site-border, rgba(128, 128, 128, 0.55));
+  vertical-align: -0.02em;
+}
+.article-table-side-red {
+  background: #c8372d;
+}
+.article-table-side-black {
+  background: #1c1b19;
 }
 
 /* A column worth reading twice (TableBlock.highlightColumns): a tinted band

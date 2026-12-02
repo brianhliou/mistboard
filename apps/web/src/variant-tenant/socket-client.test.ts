@@ -21,6 +21,7 @@ import {
 vi.mock('../restart-banner.js', () => ({
   setRestartBanner: vi.fn(),
   clearRestartingBanner: vi.fn(),
+  restartBannerModeFrom: (value: unknown) => (value === 'resume' ? 'resume' : 'hold'),
 }));
 vi.mock('../analytics.js', () => ({ track: vi.fn() }));
 
@@ -669,9 +670,16 @@ describe('tenant socket client', () => {
     client.connect();
     lastSocket().open();
     lastSocket().message({ type: 'server_restart_scheduled', phase: 'pending', restartAt: 1_234 });
-    expect(setRestartBanner).toHaveBeenLastCalledWith('pending', 1_234);
+    expect(setRestartBanner).toHaveBeenLastCalledWith('pending', 1_234, 'hold');
+    lastSocket().message({
+      type: 'server_restart_scheduled',
+      phase: 'pending',
+      restartAt: 1_234,
+      mode: 'resume',
+    });
+    expect(setRestartBanner).toHaveBeenLastCalledWith('pending', 1_234, 'resume');
     lastSocket().message({ type: 'server_restart_scheduled', phase: 'restarting' });
-    expect(setRestartBanner).toHaveBeenLastCalledWith('restarting', undefined);
+    expect(setRestartBanner).toHaveBeenLastCalledWith('restarting', undefined, 'hold');
     lastSocket().message({ type: 'server_restart_cancelled' });
     expect(setRestartBanner).toHaveBeenLastCalledWith(null);
   });

@@ -27,7 +27,11 @@ import {
   seatTokenForRoom,
   writeSeatTokenForRoom,
 } from '../live-state.js';
-import { clearRestartingBanner, setRestartBanner } from '../restart-banner.js';
+import {
+  clearRestartingBanner,
+  restartBannerModeFrom,
+  setRestartBanner,
+} from '../restart-banner.js';
 
 export type TenantConnectionState =
   | 'connecting'
@@ -68,6 +72,7 @@ type TenantServerMessage =
       type: 'server_restart_scheduled';
       phase?: 'pending' | 'restarting';
       restartAt?: number;
+      mode?: 'hold' | 'resume';
     }
   | { type: 'server_restart_cancelled' };
 
@@ -410,7 +415,11 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'server_restart_scheduled') {
-      setRestartBanner(message.phase ?? 'pending', message.restartAt);
+      setRestartBanner(
+        message.phase ?? 'pending',
+        message.restartAt,
+        restartBannerModeFrom(message.mode),
+      );
       return;
     }
     if (message.type === 'server_restart_cancelled') {

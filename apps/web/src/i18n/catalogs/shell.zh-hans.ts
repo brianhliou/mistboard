@@ -175,6 +175,7 @@ export const ZH_HANS_SHELL = {
   'connection.ms': '毫秒',
   'connection.restartPending': '即将更新',
   'connection.restartPendingHint': '进行中的对局可在重启前下完。',
+  'connection.restartResumeHint': '进行中的对局会在重启时暂停，恢复后从原处继续。',
   'connection.restartNow': '服务器正在重启',
   'connection.restartNowHint': '几秒后恢复。',
   'homePuzzle.ariaLabel': '每日题目：{title}',

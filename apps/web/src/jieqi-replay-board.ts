@@ -17,6 +17,7 @@
 // deal from the position before that move), and the chapter's drawn arrows and
 // rings. The board side is the review board's own renderers (jieqi-review.ts
 // moveGlyphMarker / shapeToArrow).
+
 import {
   applyJieqiMove,
   getJieqiPlayerView,
@@ -38,6 +39,7 @@ import {
   renderJieqiBoardSvg,
 } from './live-jieqi-render.js';
 import { BEST_STYLE } from './review/engine/engine-arrows.js';
+import { type MoveNumbering, moveNumberingFromPly, moveNumberRootPly } from './review/game-tree.js';
 import { jieqiRevealOdds } from './review/jieqi-luck-mark.js';
 import {
   attachLuckBadgeCard,
@@ -196,6 +198,8 @@ export function mountJieqiReplayBoard(
     line?: { moves: string[]; verdict?: string; note?: string };
   }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
 } {
   installJieqiBoardStyles();
   const { states, played } = line;
@@ -362,5 +366,6 @@ export function mountJieqiReplayBoard(
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(moveNumberRootPly(states[0]!)),
   };
 }
