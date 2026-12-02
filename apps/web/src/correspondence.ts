@@ -173,7 +173,13 @@ export type PageContext = {
   isConnected: () => boolean;
   handles: ReplayHandle[];
   tickers: Array<(now: number) => void>;
+  /** Which surface the seek cards' Accept reports (analytics); the page's own by default. */
+  seekSurface?: CorrespondenceSeekSurface;
 };
+
+/** The analytics surface of the page's seek flow: the page itself, or the
+ *  homepage play panel's Correspondence tab, which draws the same pieces. */
+export type CorrespondenceSeekSurface = 'correspondence' | 'home';
 
 export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   root.replaceChildren();
@@ -875,6 +881,7 @@ function buildSeekSidePicker(
 export function buildStartForm(
   onChanged: () => void,
   prefill: StartFormPrefill | null = null,
+  options: { surface?: CorrespondenceSeekSurface } = {},
 ): HTMLElement {
   const locale = currentLocale();
   const panel = document.createElement('section');
@@ -1055,7 +1062,7 @@ export function buildStartForm(
             daysPerMove: Number(days.value()),
             gameSpecId: currentVariant,
             kind: seekKind,
-            surface: 'correspondence',
+            surface: options.surface ?? 'correspondence',
           });
         }
         // A link lands on its challenge page, where the share link and copy
@@ -1320,10 +1327,11 @@ export type SharedOpenSeek = Omit<OpenSeek, 'preferredColor' | 'createdAt'> & {
 export function renderSharedOpenSeeks(
   host: HTMLElement,
   feed: { status: 'ok'; seeks: readonly SharedOpenSeek[] } | { status: 'disabled' | 'error' },
-  options: { signedIn: boolean },
+  options: { signedIn: boolean; surface?: CorrespondenceSeekSurface },
 ): void {
   const ctx: PageContext = {
     signedIn: options.signedIn,
+    seekSurface: options.surface,
     isConnected: () => host.isConnected,
     handles: [],
     tickers: [],
@@ -1368,7 +1376,7 @@ function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek):
     seek,
     signedIn: ctx.signedIn,
     status: error,
-    surface: 'correspondence',
+    surface: ctx.seekSurface ?? 'correspondence',
   });
   // Accept sits in your seat under the board; a picked side turns the board to
   // it, and the seat discs say the colours (seek-card.ts).
@@ -1973,12 +1981,21 @@ export type Launcher = {
  *  card, and since 2026-12-02 the homepage play panel's Correspondence tab,
  *  which takes the button and dialog out of the tile: one flow on both. */
 export function buildSeekLauncher(
-  options: { onPosted?: (launcher: Launcher) => void; prefill?: StartFormPrefill | null } = {},
+  options: {
+    onPosted?: (launcher: Launcher) => void;
+    prefill?: StartFormPrefill | null;
+    /** The analytics surface a post reports; the page's own by default. */
+    surface?: CorrespondenceSeekSurface;
+  } = {},
 ): Launcher {
   let launcher: Launcher | null = null;
-  const startForm = buildStartForm(() => {
-    if (launcher) options.onPosted?.(launcher);
-  }, options.prefill ?? null);
+  const startForm = buildStartForm(
+    () => {
+      if (launcher) options.onPosted?.(launcher);
+    },
+    options.prefill ?? null,
+    { surface: options.surface },
+  );
   const formHeading = startForm.querySelector('h2');
   if (formHeading) formHeading.textContent = t('correspondence.seekTileTitle');
   const formStatus = startForm.querySelector<HTMLElement>('.correspondence-form-status');

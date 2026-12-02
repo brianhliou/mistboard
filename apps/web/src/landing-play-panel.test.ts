@@ -2245,6 +2245,74 @@ describe('homepage play panel: Correspondence tab', () => {
     expect(dialog.querySelector('h2')?.textContent).toBe('Post a seek');
   });
 
+  // 2026-12-02 follow-ups: a post from the tab closes the dialog and goes to
+  // /correspondence, and posts and accepts from here report surface `home`.
+  it('closes the dialog and goes to /correspondence after a post, reported as home', async () => {
+    setResolvedSignedIn(true);
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const posted = vi.spyOn(analytics, 'trackCorrespondenceSeekPosted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string, init?: RequestInit) =>
+          input === '/api/correspondence/seeks' && init?.method === 'POST'
+            ? Response.json({ seek: { id: 'mine' } }, { status: 201 })
+            : Response.json({ seeks: [] }),
+        ),
+      );
+      const dialog = view.querySelector<HTMLDialogElement>('dialog.correspondence-dialog--setup')!;
+      view.querySelector<HTMLButtonElement>('.pp-corr-foot .correspondence-btn')!.click();
+      expect(dialog.open).toBe(true);
+      dialog
+        .querySelector('form.correspondence-seek-form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      expect(posted).toHaveBeenCalledWith(expect.objectContaining({ surface: 'home' }));
+      expect(dialog.open).toBe(false);
+      expect(navigate).toHaveBeenCalledWith('/correspondence');
+    } finally {
+      posted.mockRestore();
+      setRoomNavigator(null);
+    }
+  });
+
+  it('reports an accept from the tab as home', async () => {
+    setResolvedSignedIn(true);
+    const accepted = vi.spyOn(analytics, 'trackCorrespondenceSeekAccepted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ url: '#room-s1' })),
+      );
+      view.querySelector<HTMLButtonElement>('.current-game-card.is-seek button.is-accept')!.click();
+      await flush();
+      expect(accepted).toHaveBeenCalledWith(
+        expect.objectContaining({ gameSpecId: 'xiangqi', surface: 'home' }),
+      );
+    } finally {
+      accepted.mockRestore();
+    }
+  });
+
+  it('wraps the card terms line to two lines in the tab only', () => {
+    const css = readFileSync('src/landing-play-panel.css', 'utf8');
+    const rule = css.match(
+      /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
+    );
+    expect(rule?.[1]).toMatch(/white-space: normal;/);
+    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    // The page's own one-line rule is untouched.
+    const page = readFileSync('src/current-games.css', 'utf8');
+    expect(page).toMatch(
+      /\.current-game-card:is\(\.is-slim, \.is-seek\)\s+> \.current-game-line \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/,
+    );
+  });
+
   it('leaves your own seek out, as the page does', async () => {
     setResolvedSignedIn(true);
     const board = await mountWith({ seeks: [seek('mine', { isMine: true }), seek('other')] });

@@ -59,6 +59,7 @@ import {
   type LobbyCorrespondenceSeek,
   landingVariantSupportsPve,
   landingVariantSupportsRated,
+  navigateFromLanding,
   type OpenLobbyRequest,
   postCorrespondenceSeekFromPlay,
   variantLabelForGameSpec,
@@ -550,7 +551,7 @@ export function buildPlayPanel(
   let corrPageLoading = false;
   const paintCorrespondence = (): void => {
     if (!corrPage || !corrFeed) return;
-    corrPage.renderSharedOpenSeeks(corrList, corrFeed, { signedIn });
+    corrPage.renderSharedOpenSeeks(corrList, corrFeed, { signedIn, surface: 'home' });
     corrFoot.hidden = corrFeed.status === 'disabled';
   };
   const loadCorrespondencePage = (): void => {
@@ -560,8 +561,16 @@ export function buildPlayPanel(
       .then((page) => {
         corrPage = page;
         if (signedIn) {
-          // The page's flow: the dialog shows "Your seek is up" when it posts.
-          const launcher = page.buildSeekLauncher({ onPosted: () => onCorrespondenceOpen?.() });
+          // The page's form; a posted seek closes the dialog and goes to the
+          // /correspondence page, where your seek is listed (2026-12-02). The
+          // page itself keeps the dialog's own close.
+          const launcher = page.buildSeekLauncher({
+            onPosted: (posted) => {
+              posted.close();
+              navigateFromLanding(localizedHref('/correspondence', locale));
+            },
+            surface: 'home',
+          });
           const yours = document.createElement('a');
           yours.className = 'pp-corr-link';
           yours.href = localizedHref('/correspondence', locale);

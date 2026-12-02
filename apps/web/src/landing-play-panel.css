@@ -124,6 +124,20 @@
   font-size: 1rem;
 }
 
+/* A card here is narrower than on the page, so its terms line ("Xiangqi ·
+   3 days per move · ...") wraps to two lines instead of cutting off. One class
+   more than current-games.css's one-line rule, so the order the two sheets
+   load in does not decide it. The panel's height is unchanged: the cards
+   scroll inside it. */
+.pp-view-corr .pp-corr-list .correspondence-grid .current-game-card.is-seek > .current-game-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+}
+
 .pp-corr-foot {
   display: flex;
   flex: 0 0 auto;
