@@ -115,6 +115,25 @@ function openMoveMenu(x: number, y: number, items: MenuItem[]): void {
   }, 0);
 }
 
+/** The number written before the move at `ply` in an inline line: `N.` before
+ *  the first side's move, `N…` before a second-side move that opens a run (the
+ *  start of a line, or the move after an inline comment), none otherwise. The
+ *  move tree's inline variations and the import panel's moves box share it. */
+export function inlineMoveNumber(ply: number, runStart: boolean): string | null {
+  if (ply % 2 === 1) return `${(ply + 1) / 2}.`;
+  return runStart ? `${ply / 2}…` : null;
+}
+
+/** A line as plain text with its move numbers: `1. a b 2. c`. */
+export function numberedLineText(moves: ReadonlyArray<{ ply: number; label: string }>): string {
+  return moves
+    .map((move, index) => {
+      const number = inlineMoveNumber(move.ply, index === 0);
+      return number ? `${number} ${move.label}` : move.label;
+    })
+    .join(' ');
+}
+
 /** Stable string key for a path (for annotation maps + current-cell lookup). */
 export function pathKey(path: TreePath): string {
   return path.join('/');
@@ -360,11 +379,8 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     let node: GameTreeNode<M, T> | null = firstNode;
     let start = lineStart;
     while (node) {
-      if (isRed(node.ply)) {
-        container.append(inlineNumber(`${(node.ply + 1) / 2}.`));
-      } else if (start) {
-        container.append(inlineNumber(`${node.ply / 2}…`));
-      }
+      const number = inlineMoveNumber(node.ply, start);
+      if (number) container.append(inlineNumber(number));
       container.append(moveCell(node));
       start = false;
       // A comment on a variation node flows inline after its move (lichess

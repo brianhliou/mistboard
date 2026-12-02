@@ -407,7 +407,6 @@ export const ZH_HANT_REVIEW = {
   'analysis.startPosition': '初始局面',
   'analysis.fen': 'FEN',
   'analysis.currentPositionFen': '目前局面的 FEN',
-  'analysis.setPosition': '設定局面',
   'analysis.pasteGamePlaceholder': '貼上棋譜以匯入',
   'analysis.movesToImport': '要匯入的著法',
   'analysis.importMoves': '匯入著法',

@@ -678,13 +678,9 @@
     height: 100%;
     gap: 6px;
   }
-  .editor-rail--left .analysis-variant-picker {
+  .editor-rail--left .analysis-variant-picker__button {
     min-height: 44px;
     padding: 0 10px;
-  }
-  .editor-rail--left .analysis-variant-picker__select {
-    height: 42px;
-    min-height: 42px;
     font-size: 16px;
   }
   .editor-board-slot {

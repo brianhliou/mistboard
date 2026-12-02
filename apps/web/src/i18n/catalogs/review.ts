@@ -163,7 +163,6 @@ export const EN_REVIEW = {
   // The review page's FEN / moves import panel (tree-review.ts).
   'analysis.fen': 'FEN',
   'analysis.currentPositionFen': 'Current position FEN',
-  'analysis.setPosition': 'Set position',
   'analysis.pasteGamePlaceholder': 'Paste a game to import',
   'analysis.movesToImport': 'Moves to import',
   'analysis.importMoves': 'Import moves',

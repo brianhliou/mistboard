@@ -113,12 +113,7 @@ it.each(SUPPORTED_LOCALES)(
     expect(contentText(analysis)).toContain(
       'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1',
     );
-    for (const key of [
-      'analysis.setPosition',
-      'analysis.pasteGamePlaceholder',
-      'analysis.importMoves',
-      'analysis.openBoardEditor',
-    ] as const)
+    for (const key of ['analysis.pasteGamePlaceholder', 'analysis.openBoardEditor'] as const)
       expect(contentText(analysis)).toContain(t(key, {}, locale));
     expect(contentText(editor)).toContain(
       'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r - - 0 1',
@@ -127,7 +122,7 @@ it.each(SUPPORTED_LOCALES)(
       expect(contentText(editor)).toContain(t(key, {}, locale));
     // Other variants' analysis copy is unchanged: no xiangqi FEN box text.
     expect(contentText(await renderAnalysisShellForPrerender(locale, 'banqi'))).not.toContain(
-      t('analysis.importMoves', {}, locale),
+      t('analysis.pasteGamePlaceholder', {}, locale),
     );
   },
 );
