@@ -8,6 +8,7 @@ import { t } from '../../i18n/catalog.js';
 import { gearIconSvg } from '../../theme.js';
 import {
   type CevalEffort,
+  type CevalEngineLabel,
   type CevalHandle,
   type CevalLine,
   type CevalLoadProgress,
@@ -147,6 +148,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const nameLabel = document.createElement('div');
   nameLabel.className = 'engine-panel__name';
   const engineUrl = cevalEngineUrl(opts.variant);
+  let nameText: HTMLElement;
   if (engineUrl) {
     // Credit the engine where it works (Pikafish: its home page).
     const link = document.createElement('a');
@@ -154,11 +156,17 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     link.href = engineUrl;
     link.target = '_blank';
     link.rel = 'noreferrer noopener';
-    link.textContent = engineName;
-    nameLabel.append(link);
+    nameText = link;
   } else {
-    nameLabel.textContent = engineName;
+    nameText = document.createElement('span');
   }
+  nameText.classList.add('engine-panel__name-text');
+  nameText.textContent = engineName;
+  // What the engine evaluates with (#1282): "· NNUE 11 MB", "· Classical",
+  // "· Search only". Filled from the handle once one exists.
+  const engineDetail = document.createElement('span');
+  engineDetail.className = 'engine-panel__name-detail';
+  nameLabel.append(nameText, engineDetail);
   const sub = document.createElement('div');
   sub.className = 'engine-panel__sub';
   id.append(nameLabel, sub);
@@ -333,16 +341,23 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     if (!handle) return;
     if (handle.engineName && handle.engineName !== engineName) {
       engineName = handle.engineName;
-      const link = nameLabel.querySelector('a');
-      if (link) link.textContent = engineName;
-      else nameLabel.textContent = engineName;
+      nameText.textContent = engineName;
     }
+    syncEngineDetail();
     multiPvRow.hidden = handle.maxMultiPv === 1;
+  }
+
+  function syncEngineDetail(): void {
+    const label = handle?.engineLabel;
+    engineDetail.textContent = label ? ` · ${formatEngineLabel(label)}` : '';
   }
 
   function evaluateNow(): void {
     if (!on || !supported || !currentSearchable) return;
-    if (!handle) handle = createCeval(opts.variant);
+    if (!handle) {
+      handle = createCeval(opts.variant);
+      syncEngineDetail();
+    }
     const moves = currentMoves;
     const side = sideToMove(moves);
     const generation = ++searchGeneration;
@@ -424,7 +439,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   function turnOn(): void {
-    if (!handle) handle = createCeval(opts.variant);
+    if (!handle) {
+      handle = createCeval(opts.variant);
+      syncEngineDetail();
+    }
     on = true;
     opts.onToggle?.(true);
     syncToggle();
@@ -676,6 +694,27 @@ function redPov(line: CevalLine, side: Side): { cp: number | null; mate: number 
 
 function formatKnps(nps: number): string {
   return nps >= 1000 ? `${Math.round(nps / 1000)}k nps` : `${nps} nps`;
+}
+
+/** The header's evaluation label: "NNUE 11 MB", "NNUE 580 KB", "NNUE" (a net
+ *  built into the engine), "Classical" or "Search only". */
+export function formatEngineLabel(label: CevalEngineLabel): string {
+  switch (label.kind) {
+    case 'nnue':
+      return label.netBytes
+        ? t('engine.labelNnueSize', { size: formatNetSize(label.netBytes) })
+        : t('engine.labelNnue');
+    case 'classical':
+      return t('engine.labelClassical');
+    case 'search':
+      return t('engine.labelSearch');
+  }
+}
+
+/** Decimal units, as the load progress counts them: 11 MB, 580 KB. */
+export function formatNetSize(bytes: number): string {
+  if (bytes >= 1_000_000) return `${Math.round(bytes / 1_000_000)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1_000))} KB`;
 }
 
 /** `loading Pikafish · 6 / 11 MB` while a large engine asset downloads. */

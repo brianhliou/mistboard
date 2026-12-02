@@ -2,6 +2,7 @@
 // with an embedded MIT net trained on jqe labels. A persistent UCI session in a
 // dedicated worker streams iterative-deepening MultiPV updates.
 import type {
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalRequest,
@@ -41,6 +42,8 @@ export function pikaJieqiEngineName(variant: CevalVariant): string | null {
 
 /** Persistent, streaming UCI client for the PikaJieQi worker. */
 export class PikaJieQiCeval implements CevalHandle {
+  // The net is compiled into the wasm, so there is no separate download to size.
+  readonly engineLabel: CevalEngineLabel = { kind: 'nnue' };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();

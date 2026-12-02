@@ -15,6 +15,7 @@
 //    redacted FEN (face-down tiles as X); the panel supplies initialFen, movesUci is empty.
 import type {
   CevalEffort,
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalRequest,
@@ -96,6 +97,8 @@ function limitField(noProgressLimit: number | undefined): { noProgressLimit?: nu
 
 /** A CevalHandle backed by a Misty wasm engine running in a dedicated module worker. */
 export class MistyCeval implements CevalHandle {
+  // Misty searches with a hand-written evaluation and ships no net.
+  readonly engineLabel: CevalEngineLabel = { kind: 'search' };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private nextId = 1;

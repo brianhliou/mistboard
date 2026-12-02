@@ -18,6 +18,7 @@ import { ABJCHESS_ENGINE_NAME, AbJchessWithFallback } from './abjchess-ceval.js'
 // `from './ceval.js'` importers.
 import type {
   CevalEffort,
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalLoadProgress,
@@ -41,6 +42,7 @@ import { parseInfo } from './uci-info.js';
 export { type InfoFields, parseInfo } from './uci-info.js';
 export {
   type CevalEffort,
+  type CevalEngineLabel,
   type CevalHandle,
   type CevalLine,
   type CevalLoadProgress,
@@ -292,6 +294,9 @@ const EMIT_THROTTLE_MS = 80;
 // --- public handle ------------------------------------------------------------
 
 class Ceval implements CevalHandle {
+  // `Use NNUE value false` (setup below): every variant here is scored by the
+  // classical evaluation.
+  readonly engineLabel: CevalEngineLabel = { kind: 'classical' };
   private token = 0;
   private currentOff: (() => void) | null = null;
   private readonly assets: FsfEngineAssets;

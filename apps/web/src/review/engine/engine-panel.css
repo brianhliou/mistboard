@@ -146,6 +146,11 @@
 .engine-panel__name-link:focus-visible {
   text-decoration: underline;
 }
+/* "· NNUE 11 MB" after the name: what the engine evaluates with (#1282). */
+.engine-panel__name-detail {
+  font-weight: 400;
+  color: var(--site-muted);
+}
 .engine-panel__sub {
   font-size: 11px;
   color: var(--site-muted);

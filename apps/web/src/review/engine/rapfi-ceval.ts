@@ -7,6 +7,7 @@ import {
 } from '../../engine/rapfi.js';
 import { rapfiPositionState } from '../../engine/rapfi-candidates.js';
 import type { CevalEffort, CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
+import { RAPFI_DATA_BYTES } from './engine-net-bytes.js';
 
 const BUDGETS: Record<Exclude<CevalEffort, 'infinite'>, { nodes: number; timeMs: number }> = {
   quick: { nodes: 5_000, timeMs: 1_000 },
@@ -91,6 +92,7 @@ function updateFor(candidates: RapfiCandidate[]): CevalUpdate {
  * Each replacement owns a new generation; queued messages cannot cross positions. */
 export class RapfiCeval implements CevalHandle {
   readonly variant = 'gomoku';
+  readonly engineLabel = { kind: 'nnue', netBytes: RAPFI_DATA_BYTES } as const;
   private worker: Worker | null = null;
   private loading: Promise<void> | null = null;
   private cancelLoad: ((error: Error) => void) | null = null;

@@ -470,7 +470,12 @@ async function checkAbjchess(browser) {
     await waitForBestMoveArrow(page);
     const result = await readPanel(page);
     const name = await page.evaluate(
-      () => document.querySelector('.engine-panel__name')?.textContent?.trim() ?? '',
+      // The name alone: the header also says what it evaluates with ("· NNUE 580 KB").
+      () =>
+        (
+          document.querySelector('.engine-panel__name-text') ??
+          document.querySelector('.engine-panel__name')
+        )?.textContent?.trim() ?? '',
     );
     if (name !== 'AB-JChess') {
       throw new Error(`engine panel names ${name || 'nothing'}, expected AB-JChess (fell back?)`);

@@ -14,6 +14,7 @@ import { ABJCHESS_20261031_WIN_PCT_K } from '@mistboard/game';
 import { ABJCHESS_ENGINE_ASSET_VERSION } from '../../engine-credits.js';
 import type {
   CevalEffort,
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalLoadProgress,
@@ -21,6 +22,7 @@ import type {
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
+import { ABJCHESS_NNUE_BYTES } from './engine-net-bytes.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { PikaJieQiCeval, pikaJieqiEngineName } from './pikajieqi-ceval.js';
 import { parseInfo } from './uci-info.js';
@@ -190,6 +192,7 @@ export class AbJchessCeval implements CevalHandle {
   readonly engineName = ABJCHESS_ENGINE_NAME;
   readonly winK = ABJCHESS_20261031_WIN_PCT_K;
   readonly maxMultiPv = ABJCHESS_MAX_MULTIPV;
+  readonly engineLabel: CevalEngineLabel = { kind: 'nnue', netBytes: ABJCHESS_NNUE_BYTES };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();
@@ -552,6 +555,10 @@ export class AbJchessWithFallback implements CevalHandle {
 
   get maxMultiPv(): number | undefined {
     return this.fellBack ? this.active.maxMultiPv : ABJCHESS_MAX_MULTIPV;
+  }
+
+  get engineLabel(): CevalEngineLabel | undefined {
+    return this.active.engineLabel;
   }
 
   /** True once PikaJieQi has taken over. */

@@ -10,6 +10,7 @@
 // caller on this side speaks Fairy-Stockfish's a1-i10, so moves are shifted
 // down one rank on the way in and PV moves shifted back up on the way out.
 import type {
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalLoadProgress,
@@ -18,6 +19,7 @@ import type {
   CevalVariant,
 } from './ceval-types.js';
 import { depthForEffort } from './ceval-types.js';
+import { PIKAFISH_NNUE_BYTES } from './engine-net-bytes.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { parseInfo } from './uci-info.js';
 
@@ -89,6 +91,7 @@ export function pikafishThreads(hardwareConcurrency: number | undefined): number
 
 /** Persistent, streaming UCI client for the Pikafish worker. */
 export class PikafishCeval implements CevalHandle {
+  readonly engineLabel: CevalEngineLabel = { kind: 'nnue', netBytes: PIKAFISH_NNUE_BYTES };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as ceval from './ceval.js';
-import { createEnginePanel } from './engine-panel.js';
+import { createEnginePanel, formatEngineLabel } from './engine-panel.js';
 import { createEvalBar } from './eval-bar.js';
 
 it('forwards explicit Jieqi rules, preserves them on retuning and clears them when omitted', async () => {
@@ -428,6 +428,26 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
     }
   });
 
+  it('says what the engine evaluates with once the handle exists (#1282)', async () => {
+    const { panel } = mountWith({
+      engineName: 'AB-JChess',
+      engineLabel: { kind: 'nnue', netBytes: 580_156 },
+    });
+    try {
+      const name = panel.el.querySelector('.engine-panel__name');
+      expect(name?.textContent).toBe(ceval.cevalEngineName('jieqi'));
+      panel.setPosition([], 'public w - 0 1');
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(name?.textContent).toBe('AB-JChess · NNUE 580 KB');
+      expect(panel.el.querySelector('.engine-panel__name-text')?.textContent).toBe('AB-JChess');
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the static name, the slider and the default curve for a handle that reports none', async () => {
     const { panel, setEval } = mountWith({});
     try {
@@ -444,6 +464,36 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
       vi.restoreAllMocks();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('engine header label (#1282)', () => {
+  it.each([
+    [{ kind: 'nnue', netBytes: 11_261_932 }, 'NNUE 11 MB'],
+    [{ kind: 'nnue', netBytes: 40_382_079 }, 'NNUE 40 MB'],
+    [{ kind: 'nnue', netBytes: 580_156 }, 'NNUE 580 KB'],
+    [{ kind: 'nnue' }, 'NNUE'],
+    [{ kind: 'classical' }, 'Classical'],
+    [{ kind: 'search' }, 'Search only'],
+  ] as const)('%o reads %s', (label, text) => {
+    expect(formatEngineLabel(label)).toBe(text);
+  });
+
+  it('every backend names its evaluation', async () => {
+    const { PikafishCeval } = await import('./pikafish-ceval.js');
+    const { PikaJieQiCeval } = await import('./pikajieqi-ceval.js');
+    const { MistyCeval } = await import('./misty-ceval.js');
+    const { RapfiCeval } = await import('./rapfi-ceval.js');
+    const { AbJchessCeval, AbJchessWithFallback } = await import('./abjchess-ceval.js');
+    const header = (handle: ceval.CevalHandle) =>
+      handle.engineLabel ? formatEngineLabel(handle.engineLabel) : null;
+    expect(header(new PikafishCeval('xiangqi'))).toBe('NNUE 11 MB');
+    expect(header(new AbJchessCeval('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new AbJchessWithFallback('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new PikaJieQiCeval('jieqi'))).toBe('NNUE');
+    expect(header(new MistyCeval('banqi'))).toBe('Search only');
+    expect(header(new RapfiCeval())).toBe('NNUE 40 MB');
+    expect(header(ceval.createCeval('fortressxiangqi'))).toBe('Classical');
   });
 });
 
