@@ -6,6 +6,8 @@
 // phraseKey names a catalog key, or file#body-key for page-local copy/fixtures
 // that do not live in the shared catalog (checked against that source in tests).
 // Existing gaps belong to #956; fixes remove their own knownGap entries.
+import { LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+
 export type CrawlerContentEntry = {
   routeId: string;
   path: string;
@@ -1821,4 +1823,34 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     knownGap: '#956',
     baselineChars: 0,
   },
+  ...launchedAnalysisBoardEntries(),
 ];
+
+// The launched analysis boards other than xiangqi (whose entries are spelled
+// out above), each in its three URL languages. Driven by the launched list, so
+// a gated or retired board gets no zh entry and no sitemap line.
+function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
+  const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
+  return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: locale === 'en' ? 'analysis' : 'localized-board',
+        path: `${locale === 'en' ? '' : `/${locale}`}/analysis/${slug}`,
+        kind: 'tool',
+        minChars: 150,
+        phrase: phrases[locale],
+        phraseKey: 'analysis.editPosition',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        // Measured 2026-12-02: 117-130 weighted chars (en), 78-88 (zh). The
+        // prerender holds only the heading, board picker and editor link; the
+        // xiangqi board's import panel copy has no counterpart here yet.
+        knownGap: '#956: thin tool shell, heading, picker and editor link only',
+        baselineChars: 0,
+      }),
+    ),
+  );
+}

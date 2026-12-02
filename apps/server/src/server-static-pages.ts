@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { type Color, GAME_SPECS } from '@mistboard/game';
+import { analysisBoardRouteMeta } from './analysis-board-copy.js';
 import { ARTICLE_META, articleIsIndexable, canonicalArticleBase } from './article-meta.js';
 import {
   type ArticleSchedule,
@@ -416,6 +417,9 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/analysis/xiangqi',
   },
+  // Every other launched board, in the same three languages, generated from
+  // the launched list so a gated or retired board gets no zh URL.
+  ...analysisBoardRouteMeta(),
   '/editor': { ...XIANGQI_EDITOR_EN, canonicalPath: '/editor/xiangqi' },
   '/editor/xiangqi': { ...XIANGQI_EDITOR_EN, localeGroup: '/editor/xiangqi' },
   '/zh-hans/editor/xiangqi': {
@@ -602,8 +606,9 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
 // og:image URL carries the PUBLIC five-field spelling only, so the image URL
 // itself never names a hidden identity; og:url keeps the link as shared, since
 // that is the page the preview is for.
-// The xiangqi boards also answer under /zh-hans and /zh-hant (and only they:
-// the other variants have one English URL each).
+// The launched analysis boards also answer under /zh-hans and /zh-hant (a
+// route entry in SPA_ROUTE_META is what makes a prefixed path one); of the
+// editors, only xiangqi's does.
 const POSITION_ROUTE = /^(?:\/(zh-hans|zh-hant))?\/(analysis|editor)(?:\/([a-z0-9-]+))?$/;
 
 type RoutePageMeta = {
@@ -620,8 +625,9 @@ function positionPageCopy(
   variant: PositionOgVariant,
   localePrefix: '' | '/zh-hans' | '/zh-hant',
 ): { title: string; description: string } {
-  // The flagship's copy is its route entry, in the locale of the URL.
-  if (variant === 'xiangqi') return SPA_ROUTE_META[`${localePrefix}/${surface}/xiangqi`]!;
+  // A board with a route entry takes its copy from it, in the locale of the URL.
+  const entry = SPA_ROUTE_META[`${localePrefix}/${surface}/${variant}`];
+  if (entry) return entry;
   const label = positionOgVariantLabel(variant);
   return surface === 'analysis'
     ? {
@@ -644,8 +650,8 @@ export function positionRouteMeta(pathname: string, search: string): RoutePageMe
   // Unknown slugs get the plain shell (the client 404s them); never another
   // variant's meta.
   if (!isPositionOgVariant(slug)) return null;
-  // A locale prefix is a route only on the spelled-out xiangqi board.
-  if (localePrefix && match[3] !== 'xiangqi') return null;
+  // A locale prefix is a route only on a spelled-out board with a zh entry.
+  if (localePrefix && (!match[3] || !SPA_ROUTE_META[pathname])) return null;
   const copy = positionPageCopy(surface, slug, localePrefix);
   const fen = new URLSearchParams(search).get('fen')?.trim();
   const publicFen = fen ? publicPositionFen(slug, fen) : null;

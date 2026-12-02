@@ -115,8 +115,9 @@ export function buildVariantPicker(
   // is unreliable (jsdom resolves it to the wrong option entirely).
   select.value = current;
   select.addEventListener('change', () => {
-    // A Chinese reader picking xiangqi lands on its zh URL; other variants
-    // have English URLs only.
+    // A Chinese reader stays on the zh URL of the board they pick (every
+    // launched analysis board has one; a retired board and the editors other
+    // than xiangqi's fall back to English).
     window.location.assign(localizedHref(`${basePath}/${select.value}`));
   });
   wrap.append(icon, select);
