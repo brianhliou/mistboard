@@ -900,6 +900,39 @@ describe('engine lines in the reader notation (#1278)', () => {
     }
   });
 
+  it('numbers per-move lines from the ply the caller gives, Black to move included', async () => {
+    const { panel, pvText } = mountLines(['a', 'b', 'c'], { formatPvMove: (uci) => `${uci}!` });
+    try {
+      panel.setPosition([], 'fen', true, undefined, undefined, null, 23);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('12... a! 13. b! c!');
+      panel.setPosition([], 'fen', true, undefined, undefined, null, 4);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('3. a! b! 4. c!');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it("numbers from the caller's ply over the line formatter's own", async () => {
+    const formatPvLine = vi.fn((pvUci: readonly string[]) => ({ startPly: 40, moves: [...pvUci] }));
+    const { panel, pvText } = mountLines(['a', 'b'], { formatPvLine });
+    try {
+      panel.setPosition(['x'], undefined, true, undefined, undefined, null, 1);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('1... a 2. b');
+      expect(formatPvLine).toHaveBeenLastCalledWith(expect.any(Array), {
+        movesUci: ['x'],
+        initialFen: undefined,
+        ply: 1,
+      });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
   it('opens one row to 16 moves and closes it again; a new position closes it', async () => {
     const formatPvLine = vi.fn((pvUci: readonly string[]) => ({ startPly: 22, moves: [...pvUci] }));
     const { panel, rows, pvText } = mountLines(pv20, { formatPvLine });

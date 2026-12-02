@@ -2408,6 +2408,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // covering the engine-off case where setPosition fires no onLines.
     // `'fen'` engines (Misty and PikaJieQi) take a per-node FEN with no move list;
     // `'moves'` engines (Fairy-Stockfish) replay engine UCI from the start position.
+    // Either way the node's ply numbers the engine lines like the move list (#1278).
     if (enginePanel) {
       const terminalWinner = presentation.engine?.terminalWinner?.(node.truth) ?? null;
       const searchable =
@@ -2420,6 +2421,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           presentation.engine.noProgressLimit?.(node.truth),
           presentation.engine.jieqiRule?.(node.truth),
           terminalWinner,
+          node.ply,
         );
       } else {
         enginePanel.setPosition(
@@ -2429,6 +2431,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           undefined,
           presentation.engine?.jieqiRule?.(node.truth),
           terminalWinner,
+          node.ply,
         );
       }
     }

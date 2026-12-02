@@ -47,7 +47,10 @@ export interface EnginePanel {
    *  `jieqiRule` selects the public Jieqi rule; omit for standalone analysis.
    *  `terminalWinner` names the side that has won a position whose side to move
    *  has no legal move (on the panel's score axis, Red first): the bar fills for
-   *  it as a forced mate would, since no engine searches a finished position. */
+   *  it as a forced mate would, since no engine searches a finished position.
+   *  `ply` is the position's ply as the move list counts it (0 = nothing
+   *  played); given, the lines are numbered from it like the move list
+   *  ("3. X Y 4. Z", "3... Y 4. Z"), whatever formats the moves (#1278). */
   setPosition(
     movesUci: string[],
     initialFen?: string,
@@ -55,6 +58,7 @@ export interface EnginePanel {
     noProgressLimit?: number,
     jieqiRule?: CevalRequest['jieqiRule'],
     terminalWinner?: Side | null,
+    ply?: number,
   ): void;
   /** Drive the best-move arrow setting (the board menu's row, the `a`
    *  shortcut). Fires onShowArrowsChange when it changes. */
@@ -82,8 +86,10 @@ export interface EnginePanelOptions {
   /** Prettify a PV move for display; defaults to the raw engine UCI. */
   formatPvMove?: (uci: string) => string;
   /** Format a whole PV from the analysed position, in the reader's notation
-   *  (#1278). Returning a line also numbers it ("12. X Y 13. Z"); returning
-   *  null, or omitting the hook, falls back to formatPvMove per move. */
+   *  (#1278). Returning a line also numbers it ("12. X Y 13. Z"), from the
+   *  position's `ply` when setPosition was given one and from the line's own
+   *  startPly otherwise; returning null, or omitting the hook, falls back to
+   *  formatPvMove per move, numbered from `ply` when there is one. */
   formatPvLine?: (pvUci: readonly string[], position: EnginePvPosition) => EnginePvLine | null;
   /** A window event after which the lines are re-rendered in place (the
    *  reader changed notation). */
@@ -111,6 +117,8 @@ export interface EnginePanelOptions {
 export interface EnginePvPosition {
   readonly movesUci: readonly string[];
   readonly initialFen?: string;
+  /** Its ply as the move list counts it, when the caller knows it. */
+  readonly ply?: number;
 }
 
 /** A formatted PV: its moves, and the ply of the position it starts from
@@ -298,6 +306,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   let currentNoProgressLimit: number | undefined;
   let currentJieqiRule: CevalRequest['jieqiRule'];
   let currentTerminalWinner: Side | null = null;
+  let currentPly: number | undefined;
   // Side to move at the base position: startpos is Red, but an initialFen (a
   // mid-game puzzle position) may hand the engine a Black-to-move base. Read it
   // from the FEN's turn token so the eval normalises scores to the right POV.
@@ -402,10 +411,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     );
   }
 
+  // One numbering for every variant: the variant formats the moves (a whole
+  // line, or move by move), and the move list's ply numbers them, so a line
+  // reads like the rows of the move list beside it.
   function formatPvText(pvUci: readonly string[], position: EnginePvPosition): string {
     const formatted = pvUci.length ? opts.formatPvLine?.(pvUci, position) : null;
-    if (formatted) return numberPvMoves(formatted.moves, formatted.startPly);
-    return pvUci.map(formatMove).join(' ');
+    const moves = formatted?.moves ?? pvUci.map(formatMove);
+    const startPly = position.ply ?? formatted?.startPly;
+    return startPly === undefined ? moves.join(' ') : numberPvMoves(moves, startPly);
   }
 
   // The reader changed notation: repaint the lines on screen in the new one.
@@ -496,7 +509,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     ensureHandle();
     const moves = currentMoves;
     const side = sideToMove(moves);
-    const position: EnginePvPosition = { movesUci: moves, initialFen: currentFen };
+    const position: EnginePvPosition = {
+      movesUci: moves,
+      initialFen: currentFen,
+      ...(currentPly !== undefined ? { ply: currentPly } : {}),
+    };
     const generation = ++searchGeneration;
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
@@ -541,8 +558,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     noProgressLimit?: number,
     jieqiRule?: CevalRequest['jieqiRule'],
     terminalWinner: Side | null = null,
+    ply?: number,
   ): void {
     currentMoves = [...movesUci];
+    currentPly = ply !== undefined && Number.isInteger(ply) && ply >= 0 ? ply : undefined;
     // A new position starts every row collapsed again.
     expandedRows.clear();
     currentTerminalWinner = terminalWinner;
