@@ -147,6 +147,130 @@ describe('study note height budgeting', () => {
     expect(note.textContent).toBe('Mainline note. Stored analysis.');
   });
 
+  // The seat rows are re-ordered after a flip by rebuilding the board column. A
+  // pane attached under the board after the mount (the study's score chart)
+  // was not in that rebuild, so one flip dropped it and a second did not bring
+  // it back.
+  it('keeps the pane under the board through a flip and a flip back', async () => {
+    const card = await mountEmbedCard(document.createElement('div'), {
+      specId: 'xiangqi',
+      header: 'Study',
+      seats: { first: { name: 'Red', ink: 'red' }, second: { name: 'Black', ink: 'black' } },
+      result: '',
+      credit: { href: '/study/example', text: 'Study' },
+      aspect: 1,
+      startPly: 1,
+      mountBoard: async (_host, hooks) => ({
+        destroy: vi.fn(),
+        jumpToPly: (next) => hooks.onPlyChange(next, 2),
+        plyCount: () => 2,
+        bottomSeat: () => (hooks.flipped ? 'second' : 'first'),
+        moveEntries: () => [
+          { ply: 1, label: 'h3-e3' },
+          { ply: 2, label: 'h8-e8' },
+        ],
+      }),
+    });
+    const chart = document.createElement('div');
+    chart.className = 'embed-score-chart';
+    card.setUnderBoard(chart);
+    const column = card.frame.querySelector('.embed-card-board')!;
+    const flip = [...card.frame.querySelectorAll<HTMLElement>('.embed-card-menu *')].find(
+      (el) => el.children.length === 0 && /flip/i.test(el.textContent ?? ''),
+    )!;
+    expect(flip).toBeTruthy();
+    for (const _ of [1, 2]) {
+      flip.click();
+      await card.remountBoard();
+      expect(chart.parentElement).toBe(column);
+      expect(chart.nextElementSibling?.classList.contains('embed-card-controls')).toBe(true);
+    }
+  });
+
+  // Stepping onto a move with a sideline asks which line to follow: the game's
+  // move first and default, the alternative under it.
+  describe('branch chooser', () => {
+    const mount = async () => {
+      let ply = -1;
+      const jumpToLine = vi.fn();
+      const root = document.createElement('div');
+      document.body.append(root);
+      const card = await mountEmbedCard(root, {
+        specId: 'xiangqi',
+        header: 'Study',
+        seats: { first: { name: 'Red', ink: 'red' }, second: { name: 'Black', ink: 'black' } },
+        result: '',
+        credit: { href: '/study/example', text: 'Study' },
+        aspect: 1,
+        startPly: 1,
+        mountBoard: async (_host, hooks) => ({
+          destroy: vi.fn(),
+          jumpToPly: (next) => {
+            ply = next;
+            hooks.onPlyChange(ply, 3);
+          },
+          jumpToLine,
+          plyCount: () => 3,
+          moveEntries: () => [
+            { ply: 1, label: 'h3-e3' },
+            {
+              ply: 2,
+              label: 'h8-e8',
+              suffix: '?',
+              line: { moves: ['b8-e8', 'b1-c3'], tag: 'Better was' },
+            },
+            { ply: 3, label: 'b1-c3' },
+          ],
+        }),
+      });
+      const key = (k: string) =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+      const options = () => [...root.querySelectorAll<HTMLElement>('.xq-replay-fork-option')];
+      return { root, card, key, options, jumpToLine, at: () => ply };
+    };
+    afterEach(() => document.body.replaceChildren());
+
+    it('opens on the step into a move with a sideline, the game move first', async () => {
+      const { key, options, at } = await mount();
+      key('ArrowRight');
+      expect(at()).toBe(1);
+      expect(options().map((o) => o.textContent)).toEqual(['h8-e8 ?Main line', 'b8-e8Better was']);
+      expect(options()[0]!.classList.contains('is-main')).toBe(true);
+    });
+
+    it('right again takes the game move', async () => {
+      const { key, options, at, jumpToLine } = await mount();
+      key('ArrowRight');
+      key('ArrowRight');
+      expect(at()).toBe(2);
+      expect(options()).toHaveLength(0);
+      expect(jumpToLine).not.toHaveBeenCalled();
+    });
+
+    it('down then right enters the sideline', async () => {
+      const { key, options, jumpToLine } = await mount();
+      key('ArrowRight');
+      key('ArrowDown');
+      key('ArrowRight');
+      expect(jumpToLine).toHaveBeenCalledWith(2, 1);
+      expect(options()).toHaveLength(0);
+    });
+
+    it('left closes it without moving, and a move with no sideline never opens it', async () => {
+      const { key, options, at } = await mount();
+      key('ArrowRight');
+      key('ArrowLeft');
+      expect(options()).toHaveLength(0);
+      expect(at()).toBe(1);
+      key('ArrowRight');
+      key('Enter');
+      expect(at()).toBe(2);
+      key('ArrowRight');
+      expect(options()).toHaveLength(0);
+      expect(at()).toBe(3);
+    });
+  });
+
   it.each([360, 800])(
     'fits the board and reports the complete reading height at %ipx',
     async (width) => {

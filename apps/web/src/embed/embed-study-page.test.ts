@@ -152,6 +152,9 @@ describe('study embed phone notes', () => {
     expect(note!.closest('.embed-card-rail')).toBeNull();
     expect(note!.textContent).toBe(rootNote);
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
     expect(note!.hidden).toBe(false);
     root.querySelector<HTMLButtonElement>('[data-ply="2"]')!.click();
@@ -173,6 +176,9 @@ describe('study embed phone notes', () => {
     expect(note!.textContent).toBe('');
     root.querySelector<HTMLButtonElement>('.embed-card-solution-show')!.click();
     expect(note!.textContent).toBe(rootNote);
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
   });
@@ -227,6 +233,9 @@ async function mountAnnotatedDuck({ sideline = true, shapes = true } = {}) {
 describe('Duck study embed annotations', () => {
   it('pins the ply N glyph on the moved piece destination, not the duck', async () => {
     const root = await mountAnnotatedDuck();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     const expected = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     expected.innerHTML = xiangqiMarkerSvg(
@@ -1426,6 +1435,10 @@ describe('mountEmbedStudy', () => {
     expect(board()?.querySelector('.jieqi-board-arrows .xq-shape--green')).not.toBeNull();
     expect(board()?.querySelector('.jieqi-board-markers .xq-shape--red')).not.toBeNull();
     // The ? on g7-g6 badges its own landing square one step on.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    // Both moves have a sideline: for each, one press asks which line and the
+    // next takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     expect(root.querySelector('.embed-card-status')?.textContent).toBe('4 / 6');

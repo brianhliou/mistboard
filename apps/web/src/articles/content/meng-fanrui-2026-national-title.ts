@@ -1,16 +1,23 @@
+import type { Locale } from '../../i18n/locale.js';
 import type { XiangqiReplaySpec } from '../../xiangqi-replay.js';
+import { textCard } from '../text-card.js';
 import type { Article } from '../types.js';
 
 // DRAFT. Meng Fanrui's 17 knockout games at the 2026 National Xiangqi
-// Individual Championship. Records from 01xq.com; every percentage is
-// Pikafish's expected score for Meng (pikafish.ref, CC0 net, 1.5M nodes a
-// position), read from the pass behind the study
-// (scripts/variant-lab/rules-page-games/meng-knockout-2026.ts). The study and
-// its chapter ids are local only until it is applied on prod; each diagram's
-// startPly is the position after that ply. Left out on purpose until a source
-// settles them: who had red in round of 16 game 1 (01xq and Sohu disagree),
-// how round of 16 game 2 ended, the slow-game time control, and any ruling in
-// final game 2.
+// Individual Championship. Records from 01xq.com; turning points are Pikafish's
+// (pikafish.ref, CC0 net), read from the pass behind the study
+// (scripts/variant-lab/rules-page-games/meng-knockout-2026.ts) and re-checked
+// at 20M nodes. Written to docs-private/content/tournament-deep-dive-guide.md:
+// no notation or percentages in the prose, the board carries the moves.
+// The study and its chapter ids are local only until it is applied on prod;
+// each diagram's startPly is the position after that ply.
+// Before publishing, link a direct source for: Meng's age (18), Hebei's first
+// individual title in 35 years (ifeng 11-28, sport.gov.cn 12-01), top seed
+// (Sohu round of 16 report). Which games were rapid or blitz is read from the
+// format (games 3 and 4 rapid, game 5 blitz); no source labels a single game.
+// Left out until a source settles them: who had red in round of 16 game 1
+// (01xq and Sohu disagree; the table follows 01xq), how round of 16 game 2
+// ended, the long-game time control, and any ruling in final game 2.
 
 const STUDY = 'TCrRZrg9';
 const EVENT = '2026 National Xiangqi Individual Championship';
@@ -31,6 +38,14 @@ const R16_5: XiangqiReplaySpec = {
   resultText: '1-0',
 };
 
+const QF_3: XiangqiReplaySpec = {
+  iccs: 'h2e2 h9g7 h0g2 i9h9 g3g4 h7i7 c3c4 c6c5 c4c5 h9h5 c5c6 c9e7 c0a2 h5c5 b0d1 c5c6 e3e4 b9d8 g2e3 b7c7 e2e1 a9b9 i0i2 b9b3 b2g2 d8f7 g2g3 b3b5 d1b2 e6e5 e4e5 f7e5 b2c4 c7c4 a2c4 f9e8 a0a2 e5c4 a2c2 b5c5 e3c4 c5c4 c2c4 c6c4 g3b3 c4b4 b3c3 g7e6 i2f2 e6c5 c3h3 i7h7 f2f3 b4g4 g0e2 g4g2 f3e3 g2f2 e1b1 f2f4 e3c3 f4b4 b1c1 b4e4 c1c5 e4e2 f0e1 e7c5 c3g3 e2h2 i3i4 h7g7 g3c3 h2h0 e1f0 g7e7 e0e1 h0h1 e1e2 g6g5 h3i3 h1h6 c3c5 h6e6 e2d2 e7d7 i3b3 e8f9',
+  red: 'Cao Yanlei',
+  black: 'Meng Fanrui',
+  event: EVENT,
+  resultText: '0-1',
+};
+
 const SF_2: XiangqiReplaySpec = {
   iccs: 'h2e2 h9g7 h0g2 i9h9 i0h0 b9c7 g3g4 c6c5 b0a2 a9a8 b2b6 c7b5 a0a1 a8f8 a3a4 f9e8 b6g6 f8f5 h0h1 g9e7 a1f1 f5f1 h1f1 h7h3 f1f3 b5c7 a2b4 b7b5 e2c2 h3h2 c0e2 h9h6 g6a6 c7a6 a4a5 e6e5 c2a2 b5b7 a5a6 b7b5 f3f4 h2h3 c3c4 c5c4 f4c4 h6a6 g4g5 a6h6 g2f4 b5g5 b4c6 g7f5 a2a6 h6h4 a6a9 g5g8 c6e7 f5e7 c4c9 e8d7 c9c8 d9e8 c8c6 e8f9 f4e6 h4h6 c6c9 e9e8 e6g7 e8d8 c9e9 d7e8 a9f9 h6g6 e9e8 d8d7 g7e6',
   red: 'Meng Fanrui',
@@ -47,6 +62,14 @@ const FINAL_1: XiangqiReplaySpec = {
   resultText: '1-0',
 };
 
+const FINAL_2: XiangqiReplaySpec = {
+  iccs: 'h2e2 h9g7 h0g2 i9h9 i0h0 b9c7 g3g4 c6c5 b0a2 c9e7 b2b6 g6g5 g4g5 e7g5 b6b1 b7b2 g2f4 h7h2 b1g1 g5e7 a0a1 a9b9 a1f1 b9b8 f4g6 h2g2 h0h9 g2g0 f0e1 g7h9 e0f0 f9e8 g1h1 b8b4 h1h7 b4g4 h7c7 g0g6 f1f5 e8f7 e2e6 d9e8 f5f7 e9d9 e6e8 g4g0 f0f1 b2b1 e1d2 d9d8 e8e9 g9i7 e9b9 g0g1 f1f0 g1g0 f0f1 g0g1 f1f0 g1g0 f0f1 g6g8 f7f9 g0g1 f1f0 g1g0 f0f1 g0g1 f1f0 g1h1 b9h9 h1h0 f0f1 h0h1 f1f0 h1h0 f0f1 g8g0 c7i7',
+  red: 'Meng Fanrui',
+  black: 'Wang Yubo',
+  event: EVENT,
+  resultText: '1-0',
+};
+
 const FINAL_4: XiangqiReplaySpec = {
   iccs: 'h2e2 h9g7 h0g2 i9h9 i0h0 g6g5 h0h6 b9c7 c3c4 h7i7 h6g6 i7i8 b0c2 d9e8 b2a2 a9b9 a0b0 i8g8 g6f6 g7h5 b0b6 g5g4 f6g6 h5g7 g6f6 g4g3 g2e1 g9e7 c2d4 h9h4 d4e6 b7a7 b6b9 c7b9 e6f4 a7a3 a2a6 b9a7 f6f8 g8g9 e1c2 a3c3 c2a3 g3f3 g0i2 f3e3 e2a2 c3d3 f4d5 h4h5 d5e3 h5e5 a3c2 d3c3 d0e1 e5a5 a6b6 c3c0 a2a1 c0a0 b6b7 g7e6 f8f5 c6c5 b7b4 c5c4 a1a7 a5a7 e3c4 a7b7 f5a5 a0c0 c4d6 b7b6 d6e4 e6c5 e4d2 g9g5 a5a3 c0b0 d2f3 b0b3 f3g5',
   red: 'Wang Yubo',
@@ -57,6 +80,47 @@ const FINAL_4: XiangqiReplaySpec = {
 
 const game = (label: string, chapter: string): string => `[${label}](/study/${STUDY}/${chapter})`;
 
+type Tone = 'good' | 'bad' | 'neutral';
+const WON: Tone = 'good';
+const LOST: Tone = 'bad';
+const DREW: Tone = 'neutral';
+// One row per game, from Meng's side of the board: [game, opponent, Meng's
+// colour, result, tone].
+const GAMES: [string, string, string, string, Tone][] = [
+  [game('Round of 32, game 1', '0prJVnjV'), 'Yang Hui', 'Black', 'Won', WON],
+  [game('Round of 32, game 2', 'IeSApbGy'), 'Yang Hui', 'Red', 'Won', WON],
+  [game('Round of 16, game 1', 'WzahNLHg'), 'Lu Weitao', 'Black', 'Lost', LOST],
+  [game('Round of 16, game 2', 'gJn83n02'), 'Lu Weitao', 'Red', 'Won', WON],
+  [game('Round of 16, game 3 (rapid)', 'NcxrDXI3'), 'Lu Weitao', 'Black', 'Draw', DREW],
+  [game('Round of 16, game 4 (rapid)', '2IPP9hW3'), 'Lu Weitao', 'Red', 'Draw', DREW],
+  [game('Round of 16, game 5 (blitz)', 'm9J0iKlk'), 'Lu Weitao', 'Red', 'Won', WON],
+  [game('Quarterfinal, game 1', 'WuzTQXfs'), 'Cao Yanlei', 'Red', 'Draw', DREW],
+  [game('Quarterfinal, game 2', 'zLFVxaPk'), 'Cao Yanlei', 'Black', 'Draw', DREW],
+  [game('Quarterfinal, game 3 (rapid)', 'htkEb6I0'), 'Cao Yanlei', 'Black', 'Won', WON],
+  [game('Quarterfinal, game 4 (rapid)', '07BpRoAJ'), 'Cao Yanlei', 'Red', 'Won', WON],
+  [game('Semifinal, game 1', 'f9K0XtDb'), 'Cheng Yudong', 'Black', 'Draw', DREW],
+  [game('Semifinal, game 2', 'WTYo3uCB'), 'Cheng Yudong', 'Red', 'Won', WON],
+  [game('Final, game 1', '03uStHjN'), 'Wang Yubo', 'Black', 'Lost', LOST],
+  [game('Final, game 2', 'icHkLsUC'), 'Wang Yubo', 'Red', 'Won', WON],
+  [game('Final, game 3 (rapid)', 'nfc12H9u'), 'Wang Yubo', 'Red', 'Won', WON],
+  [game('Final, game 4 (rapid)', 'qJmEVJZ3'), 'Wang Yubo', 'Black', 'Draw', DREW],
+];
+
+// The same text card as the champions and world-title articles: the three are
+// about titles, and the photo stays on his player page.
+const THUMBNAIL = (locale?: Locale): string =>
+  textCard(
+    {
+      palette: 'xiangqi',
+      eyebrow: 'XIANGQI',
+      lead: 'NATIONAL TITLE',
+      tagline: 'MENG FANRUI, 18',
+      footer: 'CHANGCHUN 2026',
+      ariaLabel: 'A card reading National title, Meng Fanrui, 18, Changchun 2026',
+    },
+    locale,
+  );
+
 export const mengFanrui2026NationalTitleArticle: Article = {
   slug: 'meng-fanrui-2026-national-title',
   kind: 'article',
@@ -64,143 +128,195 @@ export const mengFanrui2026NationalTitleArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   homeRow: 'deep-dives',
-  title: 'How Meng Fanrui won the national title: 17 games, two comebacks',
+  title: "How Meng Fanrui, 18, won China's national xiangqi title",
   seoTitle: 'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games',
   summary:
-    "Meng Fanrui's 17 knockout games at the 2026 national individual championship in Changchun, round by round, with Pikafish's read of each turning point.",
+    "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
   showSummaryOnPage: false,
   status: 'draft',
-  thumbnail: {
-    kind: 'image',
-    src: '/article-thumbs/meng-fanrui-2025-face.jpg',
-    alt: 'Meng Fanrui in glasses and a black jacket at the board.',
-  },
+  contactNote: true,
+  thumbnail: { kind: 'svg', svg: THUMBNAIL },
   audience:
-    "English-speaking xiangqi players following China's national championship who want the champion's games and where each one turned.",
+    "English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.",
   readNext: ['meng-fanrui'],
   tldr: [
-    'He lost game 1 in two of his five ties, the final included, and won game 2 both times.',
-    'Three of the five ties went to tiebreaks, and one was decided by a single blitz game.',
-    'In the last game he stood better and took the draw that made him champion.',
+    "Meng Fanrui, 18, won China's national individual championship, a title played for since 1956.",
+    'Twice he lost the first game of a match and had to win the next one or go home. He won both.',
+    'One of his five matches came down to a single five-minute game.',
   ],
   intro: [
     {
       kind: 'paragraph',
-      text: 'The 2026 National Xiangqi Individual Championship was played in Changchun from 21 to 29 November. Its last stage was a knockout of 32 players. Each tie was two slow games; a tie still level went to two rapid games at 10 minutes plus 5 seconds a move, then to one blitz game at 5 plus 3.',
+      text: "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.",
     },
     {
       kind: 'paragraph',
-      text: 'Meng Fanrui played 17 games in five rounds and won the title. Wang Yubo, his opponent in the final, was second, Cheng Yudong third and Zhao Panwei fourth. All 17 games are in one study, with marks and engine lines from Pikafish. The percentages below are its expected score for Meng. The game records are from 01xq.com.',
+      text: 'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.',
+    },
+    {
+      kind: 'paragraph',
+      text: 'He did not win it easily. Twice he was one game from going home.',
     },
   ],
   sections: [
     {
-      heading: 'Seventeen games in five rounds',
+      heading: 'How the knockout works',
       blocks: [
         {
-          kind: 'table',
-          headers: ['Game', 'Play', 'Red', 'Black', 'Result'],
-          rows: [
-            [game('Round of 32, game 1', '0prJVnjV'), 'slow', 'Yang Hui', 'Meng Fanrui', '0-1'],
-            [game('Round of 32, game 2', 'IeSApbGy'), 'slow', 'Meng Fanrui', 'Yang Hui', '1-0'],
-            [game('Round of 16, game 1', 'WzahNLHg'), 'slow', 'Lu Weitao', 'Meng Fanrui', '1-0'],
-            [game('Round of 16, game 2', 'gJn83n02'), 'slow', 'Meng Fanrui', 'Lu Weitao', '1-0'],
-            [game('Round of 16, game 3', 'NcxrDXI3'), 'rapid', 'Lu Weitao', 'Meng Fanrui', '½-½'],
-            [game('Round of 16, game 4', '2IPP9hW3'), 'rapid', 'Meng Fanrui', 'Lu Weitao', '½-½'],
-            [game('Round of 16, game 5', 'm9J0iKlk'), 'blitz', 'Meng Fanrui', 'Lu Weitao', '1-0'],
-            [game('Quarterfinal, game 1', 'WuzTQXfs'), 'slow', 'Meng Fanrui', 'Cao Yanlei', '½-½'],
-            [game('Quarterfinal, game 2', 'zLFVxaPk'), 'slow', 'Cao Yanlei', 'Meng Fanrui', '½-½'],
-            [game('Quarterfinal, game 3', 'htkEb6I0'), 'rapid', 'Cao Yanlei', 'Meng Fanrui', '0-1'],
-            [game('Quarterfinal, game 4', '07BpRoAJ'), 'rapid', 'Meng Fanrui', 'Cao Yanlei', '1-0'],
-            [game('Semifinal, game 1', 'f9K0XtDb'), 'slow', 'Cheng Yudong', 'Meng Fanrui', '½-½'],
-            [game('Semifinal, game 2', 'WTYo3uCB'), 'slow', 'Meng Fanrui', 'Cheng Yudong', '1-0'],
-            [game('Final, game 1', '03uStHjN'), 'slow', 'Wang Yubo', 'Meng Fanrui', '1-0'],
-            [game('Final, game 2', 'icHkLsUC'), 'slow', 'Meng Fanrui', 'Wang Yubo', '1-0'],
-            [game('Final, game 3', 'nfc12H9u'), 'rapid', 'Meng Fanrui', 'Wang Yubo', '1-0'],
-            [game('Final, game 4', 'qJmEVJZ3'), 'rapid', 'Wang Yubo', 'Meng Fanrui', '½-½'],
+          kind: 'paragraph',
+          text: 'The last stage is a knockout of 32 players, the same idea as the chess World Cup. Players are paired off, each pair plays a short match, and the loser is out. Win five matches and you are champion.',
+        },
+        {
+          kind: 'list',
+          items: [
+            'A match starts with **two long games**. Each player has Red once. Red moves first, like White in chess.',
+            'If the score is 1-1, they play **two rapid games**: 10 minutes each, plus 5 seconds a move.',
+            'If it is still level, **one blitz game** decides it: 5 minutes each, plus 3 seconds a move.',
           ],
-          compact: true,
         },
         {
           kind: 'paragraph',
-          text: 'He beat Yang Hui 2-0, then needed every tiebreak game against Lu Weitao. Cao Yanlei drew both slow games and lost both rapid ones. Cheng Yudong went out 1.5 to 0.5, and the final against Wang Yubo went to rapid games after one win each.',
+          text: 'A whole match is played in one day. So a player who loses the first long game has a few hours to win the second, or the tournament is over for him.',
         },
       ],
     },
     {
-      heading: 'Round of 16: Lu Weitao took him to a blitz game',
+      heading: 'His 17 games',
       blocks: [
         {
-          kind: 'paragraph',
-          text: "Lu won the first game. Meng's chariot and advisor moves on moves 26 to 28 took him from level to 11%, and Lu's horse to e4 on move 31 gave most of it back. Meng went wrong again on moves 33 and 38, and after 38...Kf10 he was lost.",
+          kind: 'table',
+          headers: ['Game', 'Opponent', 'Meng had', 'Result'],
+          rows: GAMES.map(([g, opponent, colour, result]) => [g, opponent, colour, result]),
+          rowTones: GAMES.map((row) => row[4]),
+          sideColumn: { column: 2, sides: GAMES.map((row) => (row[2] === 'Red' ? 'red' : 'black')) },
+          compact: true,
         },
         {
           kind: 'paragraph',
-          text: 'That left Meng needing to win game 2. It ran to 97 moves, the longest of his 17 games. Between moves 69 and 80 Pikafish had the ending level four times, and each time Lu let him back in. The last was 80...Hxf3+, after which Red was winning for good. Meng won the game.',
+          text: 'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.',
+        },
+      ],
+    },
+    {
+      heading: 'Round of 16: one loss from going out',
+      blocks: [
+        {
+          kind: 'paragraph',
+          text: `Lu Weitao plays on the same Hebei team as Meng, and he won ${game('their first game', 'WzahNLHg')}. It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.`,
+        },
+        {
+          kind: 'paragraph',
+          text: 'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.',
         },
         {
           kind: 'xq-replay',
           study: `${STUDY}/gJn83n02`,
           spec: { ...R16_2, startPly: 160, perspective: 'red' },
-          caption: "Meng Fanrui vs Lu Weitao, round of 16, game 2, after black's 80th move.",
+          caption: "Round of 16, game 2. Meng has Red. The position after Black's 80th move.",
         },
         {
           kind: 'paragraph',
-          text: 'Both rapid games were drawn, and Pikafish marks no mistake in either. In the blitz game the position was close to even when Lu played 49...Ae9, which dropped him to 5.9%. Meng let some of it go with 50.Ca9, from 94% to 70%, and Lu missed the chance with 50...Hf6. Three moves later the game was over.',
+          text: 'The match was now 1-1. Both rapid games were drawn, so it went to the blitz game: five minutes each for a place in the quarterfinals.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'It was close for 48 moves. Then Lu made one advisor move that lost the game. Meng got his reply wrong and gave Lu a way back, Lu did not see it, and three moves later it was over.',
         },
         {
           kind: 'xq-replay',
           study: `${STUDY}/m9J0iKlk`,
-          spec: { ...R16_5, startPly: 100, perspective: 'red' },
-          caption: "Meng Fanrui vs Lu Weitao, round of 16, game 5 (blitz), after black's 50th move.",
+          spec: { ...R16_5, startPly: 97, perspective: 'red' },
+          caption: "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.",
         },
       ],
     },
     {
-      heading: 'Cao Yanlei and Cheng Yudong: six games without a loss',
+      heading: 'Quarterfinal and semifinal: six games, no losses',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The quarterfinal against Cao Yanlei opened with two short draws, 26 and 25 moves, with no marks from Pikafish in either. Meng then won both rapid games, the first with black in 44 moves and the second with red in 43.',
+          text: 'The next two matches were calmer, and Meng was never behind in either. Cao Yanlei drew both long games with him, so the quarterfinal went to rapid games.',
         },
         {
           kind: 'paragraph',
-          text: "Against Cheng Yudong he drew the first game with black. In the second Cheng's horse move 26...Hf6 put Meng on 94%, and 27.Ca7 gave most of it back. The game stayed about level for ten moves, until 37...Rg7, after which Pikafish finds no defence for Black.",
+          text: 'The first rapid game was level for 22 moves. Then Cao went wrong twice in three moves, first with a cannon and then with a chariot, and Meng, with Black, did not let him back. Meng won the second rapid game as well.',
+        },
+        {
+          kind: 'xq-replay',
+          study: `${STUDY}/htkEb6I0`,
+          spec: { ...QF_3, startPly: 44, perspective: 'black' },
+          caption: "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.",
+        },
+        {
+          kind: 'paragraph',
+          text: 'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.',
         },
         {
           kind: 'xq-replay',
           study: `${STUDY}/WTYo3uCB`,
-          spec: { ...SF_2, startPly: 74, perspective: 'red' },
-          caption: "Meng Fanrui vs Cheng Yudong, semifinal, game 2, after black's 37th move.",
+          spec: { ...SF_2, startPly: 73, perspective: 'red' },
+          caption: "Semifinal, game 2. Meng has Red. The position before Black's 37th move.",
         },
       ],
     },
     {
-      heading: 'The final: a game down to Wang Yubo, then two wins and a draw',
+      heading: 'The final: behind again',
       blocks: [
         {
           kind: 'paragraph',
-          text: "Wang won the first game with red. He was at 85% when 15.Hg3 let Meng back to 36%, and Meng's reply, 15...Hf7, lost: it left him at 3.3%.",
+          text: 'Wang Yubo won the first game, and this time Meng was in trouble early. Two of his moves, the 10th and the 12th, took him from a level game to a nearly lost one. On move 15 Wang slipped and gave him a way back. The board below is that moment. Meng answered with a horse move that lost the game.',
         },
         {
           kind: 'xq-replay',
           study: `${STUDY}/03uStHjN`,
-          spec: { ...FINAL_1, startPly: 30, perspective: 'black' },
-          caption: "Wang Yubo vs Meng Fanrui, final, game 1, after black's 15th move.",
+          spec: { ...FINAL_1, startPly: 29, perspective: 'black' },
+          caption: "Final, game 1. Meng has Black. The position before Black's 15th move.",
         },
         {
           kind: 'paragraph',
-          text: "For the second time in the event Meng needed a win to stay in. Wang's chariot check 23...Rg1+ took Meng from 52% to 89%. He stayed at or above that for the rest of the game and won on move 40. He won the first rapid game in 33 moves.",
+          text: 'For the second time in four days, Meng had to win the next game or lose the match.',
         },
         {
           kind: 'paragraph',
-          text: "A draw in the last game was enough. Meng, with black, was better from about move 30. After Wang's 41.Hf4 Pikafish had him at 99.9%, and 41...Cb4 let most of that go, down to 56%. The game was drawn after Red's next move, with Meng still slightly ahead, and the title was his.",
+          text: 'The second game was level after 22 moves. Then Wang sent his chariot deep into the red half of the board, and the engine says that one move cost him the game. Meng kept his advantage to the end and won on move 40.',
+        },
+        {
+          kind: 'xq-replay',
+          study: `${STUDY}/icHkLsUC`,
+          spec: { ...FINAL_2, startPly: 45, perspective: 'red' },
+          caption: "Final, game 2. Meng has Red. The position before Black's 23rd move.",
+        },
+        {
+          kind: 'paragraph',
+          text: 'He won the first rapid game in 33 moves. Now a draw in the last game was enough.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'He had Black, and from about move 30 he was the one pressing. Near the end the engine shows a move that keeps a winning position. Meng played a safer one, Wang had nothing left to try, and the game was drawn. Meng was champion.',
         },
         {
           kind: 'xq-replay',
           study: `${STUDY}/qJmEVJZ3`,
-          spec: { ...FINAL_4, startPly: 82, perspective: 'black' },
-          caption: "Wang Yubo vs Meng Fanrui, final, game 4 (rapid), after black's 41st move.",
+          spec: { ...FINAL_4, startPly: 81, perspective: 'black' },
+          caption: "Final, game 4. Meng has Black. The position before Black's 41st move.",
+        },
+      ],
+    },
+    {
+      heading: 'What the 17 games show',
+      blocks: [
+        {
+          kind: 'paragraph',
+          text: 'Meng did not win this title by being ahead all week. He lost the first game of two matches out of five. What he did was win every game he had to win: both second games, and the one blitz game.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.',
+        },
+        {
+          kind: 'note',
+          label: 'Where the games come from',
+          text: 'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.',
         },
         {
           kind: 'cta',

@@ -60,6 +60,13 @@ body.embed-body {
   height: 100%;
 }
 
+/* The site reserves a scrollbar gutter on every page (app-base.css). An embed
+   never scrolls its document, so inside a frame that gutter was a blank strip
+   down the card's right side, wherever scrollbars take space. */
+html:has(> body.embed-body) {
+  scrollbar-gutter: auto;
+}
+
 /* The root has to be cleared with at least :root's own specificity, and its
    background-IMAGE named separately: app-base.css paints `:root` with both a
    colour and a page gradient, so `html { background: transparent }` lost twice
@@ -162,6 +169,8 @@ body.embed-body {
 
 .embed-card-board .embed-board {
   flex: 0 0 auto;
+  /* The branch chooser (.xq-replay-fork) centres itself over the board. */
+  position: relative;
 }
 
 /* The line above the card, the study embed's chapter title (articles.css
@@ -273,7 +282,9 @@ body.embed-body {
    corner comes from clipping the board element. */
 .embed-card .embed-board {
   box-sizing: border-box;
-  padding-inline: 8px;
+  /* Flush with the card since 2026-12-02: the 8px mat each side read as a
+     stray margin in an article column. BOARD_MAT_INLINE_PX mirrors this. */
+  padding-inline: 0;
 }
 
 .embed-card .embed-board .replay-board {
@@ -512,6 +523,13 @@ body.embed-body {
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* A sideline's tinted block runs the rail's full width; the list's own 4px
+   gutter is for the move rows, and around a tinted block it read as a margin. */
+.embed-card-moves .review-move-list__branch {
+  margin-inline: -4px;
+  padding-inline: 7px;
 }
 
 .embed-card-moves .review-move-list__rows {

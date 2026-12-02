@@ -7,13 +7,13 @@
 //   npx tsx scripts/variant-lab/rules-page-games/meng-knockout-2026.ts build --evals <evals.jsonl>
 //   npm run study:edit -- --plan scripts/variant-lab/rules-page-games/plans/meng-knockout-2026.plan.json
 //
-// The evals are a Pikafish pass (pikafish.ref on the CC0 net, 1.5M nodes, one
+// The evals are a Pikafish pass (pikafish.ref on the CC0 net, 5M nodes, one
 // thread, WDL on) over every position of the 17 records, one line per game with
 // cp_red, exp_red, best and played per ply; ranks 0-9 as 01xq writes them. It is
 // kept in the private analysis folder beside the script that made it
 // (docs-private/analysis/meng-fanrui-2026-knockout/), so this builder takes its
-// path. No search here: the pass carries the best move only, so every sideline
-// is that one move, with the engine's verdict on the position it leaves from.
+// path. No search here: lines.py adds the full engine line (pv) for each marked
+// move, and a sideline is its first 8 plies.
 //
 // The pass searched each position with the game's moves before it, so a
 // position the side to move can repeat may score as a draw. In these records
@@ -24,7 +24,6 @@ import {
   applyXiangqiRecordMove,
   createInitialStandardXiangqiState,
   isStandardXiangqiLegalMove,
-  judgmentComment,
   parseJudgmentComment,
   resumeAdjudicatedDraw,
   type XiangqiGameState,
@@ -34,11 +33,10 @@ import { judgmentCommentI18n } from '../../../apps/server/src/xiangqi-judgment-c
 import {
   annotateFromEngine,
   type EngineSideline,
-  type JudgedMove,
   judgedMoves,
   type StudyNode,
 } from '../../study-annotate.ts';
-import { cli, pct, report, writePlan } from './common.ts';
+import { cli, report, writePlan } from './common.ts';
 
 const { mode, arg } = cli();
 
@@ -86,13 +84,13 @@ export const GAMES: readonly Meta[] = [
 /** Notes on turning points, by game and 1-based ply, from the evals alone. */
 const NOTES: Record<string, Record<number, string>> = {
   'R16-1': {
-    56: 'Three chariot and advisor moves in a row take Black from level to about an 11% expected score.',
+    56: 'Three chariot and advisor moves in a row take Black from a level game to a lost one.',
     61: 'Red gives most of it back: after this horse move the game is close to level again.',
     76: 'The losing move. Black does not get another chance.',
   },
   'R16-2': {
-    137: 'Pikafish has the ending level after this advisor move. It will say so four times in the next twelve moves, and each time Black lets Red back in.',
-    143: 'The same position has come round twice (after moves 69 and 71). Red varies with the horse instead of repeating, and the engine again has it level.',
+    137: 'The engine has the ending level after this advisor move. Black reaches a level position four times in the next twelve moves, and each time lets Red back in.',
+    143: 'The same position has come round twice. Red changes course with the horse instead of repeating, and the game is level again.',
     160: 'The last chance goes. From here Red is winning for good.',
   },
   'R16-5': {
@@ -103,17 +101,17 @@ const NOTES: Record<string, Record<number, string>> = {
   'SF-2': {
     52: 'The first turn: this horse move gives Red a winning position.',
     53: 'Red gives most of it back, and the game stays about level for the next ten moves.',
-    74: 'The second turn, and the decisive one. Pikafish finds no defence for Black after this.',
+    74: 'The second turn, and the one that decides it. The engine finds no defence for Black after this.',
   },
   'Final-1': {
     29: 'Red, close to winning, lets Black back into the game with this horse move.',
-    30: 'Black answers with a horse move of his own, and this one loses: Pikafish puts Black near 3% after it.',
+    30: 'Black answers with a horse move of his own, and this one loses.',
   },
   'Final-2': {
-    46: 'The turning point: after this chariot check Pikafish has Red clearly better, and he never lets it go.',
+    46: 'The turning point. After this chariot move Red is clearly better, and he never lets it go.',
   },
   'Final-4': {
-    81: "Black's best moment of the game: after Red's horse move Pikafish has Black winning.",
+    81: "Black's best moment of the game: after this horse move he is winning outright.",
     82: 'Black lets the advantage go with this cannon move. The game is about level from here and ends in the draw that decided the title.',
   },
 };
@@ -124,6 +122,7 @@ type Ply = {
   mate_red: number | null;
   exp_red: number | null;
   best: string | null;
+  pv?: string[];
   played: string | null;
 };
 type Rec = { id: string; red: string; black: string; result: string; nodes: number; plies: Ply[] };
@@ -170,24 +169,36 @@ const gameLabel = (m: Meta): string => {
   return `${ROUND[round]}, game ${g}${tc}`;
 };
 const resultFor = (r: string): string => (r === '1/2-1/2' ? '½-½' : r);
-const evalAfter = (p: Ply): string => {
+const _evalAfter = (p: Ply): string => {
   if (p.mate_red != null) return `mate in ${Math.abs(p.mate_red)}`;
   if (p.cp_red == null) return '';
   const v = p.cp_red / 100;
   return `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
 };
-const JUDGMENT: Record<JudgedMove['glyph'], string> = {
-  '?!': 'inaccuracy',
-  '?': 'mistake',
-  '??': 'blunder',
-};
-
 function translate(node: StudyNode): void {
   for (const c of node.annotations?.comments ?? []) {
     const j = parseJudgmentComment(c.text);
     if (j) (c as { i18n?: unknown }).i18n = judgmentCommentI18n(j);
   }
   node.children.forEach(translate);
+}
+
+/** The engine's line from a position: its principal variation, cut at
+ *  LINE_PLIES and at the first move our rules reject. Falls back to the best
+ *  move alone when the pass kept no line. */
+const LINE_PLIES = 12;
+function engineLine(rec: Rec, from: XiangqiGameState, ply: number, best: string): string[] {
+  const pv = (rec.plies[ply]?.pv ?? []).map(shift);
+  if (pv[0] !== best) return [best];
+  const line: string[] = [];
+  let state = from;
+  for (const t of pv.slice(0, LINE_PLIES)) {
+    const live = resumeAdjudicatedDraw(state);
+    if (!isStandardXiangqiLegalMove(live, move(t))) break;
+    line.push(t);
+    state = applyXiangqiRecordMove(live, move(t));
+  }
+  return line.length ? line : [best];
 }
 
 function chapter(meta: Meta, rec: Rec, log: boolean) {
@@ -207,25 +218,22 @@ function chapter(meta: Meta, rec: Rec, log: boolean) {
         m.best &&
         isStandardXiangqiLegalMove(resumeAdjudicatedDraw(states[m.ply - 1]!), move(m.best)),
     )
-    .map((m) => ({ ply: m.ply - 1, moves: [m.best!], redScoreEnd: redScore[m.ply - 1]! }));
+    .map((m) => ({
+      ply: m.ply - 1,
+      moves: engineLine(rec, states[m.ply - 1]!, m.ply - 1, m.best!),
+      redScoreEnd: redScore[m.ply - 1]!,
+    }));
   const red = englishName(rec.red);
   const black = englishName(rec.black);
   const url = `https://www.01xq.com/xqgame/gview.asp?id=${meta.guid}`;
   const intro =
     `Game record from 01xq.com (${url}). ${EVENT}, Changchun, ${gameLabel(meta).toLowerCase()}: ` +
     `${red} (red) vs ${black} (black), ${resultFor(rec.result)}. ` +
-    'Marks and branches from Pikafish at 1.5 million nodes a position.';
+    `Marks and branches from Pikafish at ${(rec.nodes / 1e6).toLocaleString('en-US')} million nodes a position.`;
   const tree = annotateFromEngine({
     ...base,
     sidelines,
     comments: NOTES[rec.id] ?? {},
-    judgedComment: (m) =>
-      judgmentComment({
-        judgment: JUDGMENT[m.glyph],
-        lost: (pct(m.before) - pct(m.after)).toFixed(1),
-        evalText: evalAfter(rec.plies[m.ply]!),
-        hasLine: sidelines.some((s) => s.ply === m.ply - 1),
-      }),
     intro,
   });
   translate(tree.root);

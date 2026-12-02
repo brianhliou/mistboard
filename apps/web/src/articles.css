@@ -2870,7 +2870,11 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 
 .article-embed-frame {
   display: block;
-  width: 100%;
+  /* The embed page pads its card 8px on each side (embed.css .embed-root), so
+     a frame at column width drew the card 16px narrower than the text around
+     it. Widen the frame by that pad and the card's edges meet the column's. */
+  width: calc(100% + 16px);
+  margin-inline: -8px;
   border: 0;
   background: transparent;
   min-height: 360px;
@@ -2990,6 +2994,51 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
 
 .article-table-row-emphasis td {
   font-weight: 600;
+}
+
+/* A table of results (TableBlock.rowTones): a bar on the row's left edge and a
+   coloured last cell, so a win, a draw and a loss read without the score. */
+.article-table tr[class*="article-table-row-"] td:first-child {
+  border-left: 3px solid transparent;
+}
+.article-table tr.article-table-row-good td:first-child {
+  border-left-color: var(--site-success, #2f8a70);
+}
+.article-table tr.article-table-row-bad td:first-child {
+  border-left-color: var(--site-danger, #c0392b);
+}
+.article-table tr.article-table-row-neutral td:first-child {
+  border-left-color: var(--site-border-soft, #c9c9c9);
+}
+.article-table tr.article-table-row-good td:last-child {
+  color: var(--site-success, #2f8a70);
+  font-weight: 700;
+}
+.article-table tr.article-table-row-bad td:last-child {
+  color: var(--site-danger, #c0392b);
+  font-weight: 700;
+}
+.article-table tr.article-table-row-neutral td:last-child {
+  opacity: 0.75;
+}
+
+/* Which side a player had (TableBlock.sideColumn): a square in the side's
+   colour ahead of the word. The ring keeps the black one visible on the dark
+   theme and the red one on a tinted row. */
+.article-table-side {
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-right: 0.45em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--site-border, rgba(128, 128, 128, 0.55));
+  vertical-align: -0.02em;
+}
+.article-table-side-red {
+  background: #c8372d;
+}
+.article-table-side-black {
+  background: #1c1b19;
 }
 
 /* A column worth reading twice (TableBlock.highlightColumns): a tinted band
