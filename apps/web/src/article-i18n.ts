@@ -2971,6 +2971,130 @@ const ZH_HANS: Record<string, string> = {
     '孟繁睿：2025 年终总冠军，对局与分析',
   'Meng Fanrui in glasses and a black jacket at the board.':
     '戴眼镜、身穿黑色外套的孟繁睿坐在棋盘前。',
+  // meng-fanrui-2026-national-title (zh-Hans), machine-drafted 2026-12-02, not
+  // native-reviewed. Names follow meng-fanrui and the 01xq records (杨辉, 陆伟韬);
+  // rounds follow the player pages (十六强, 八强, 慢棋, 快棋, 超快棋).
+  "How Meng Fanrui, 18, won China's national xiangqi title":
+    '18 岁的孟繁睿如何夺得全国象棋个人赛冠军',
+  'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games':
+    '孟繁睿，2026 全国象棋个人赛冠军：全部 17 盘淘汰赛对局',
+  "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
+    '孟繁睿 18 岁夺得 2026 年全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘非赢不可。这里是他全部 17 盘淘汰赛对局，以及决定胜负的着法。',
+  'English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.':
+    '说英语的象棋和国际象棋棋友：想知道新的全国冠军是谁、这个冠军为什么分量重、该看他哪几盘棋。',
+  "Meng Fanrui, 18, won China's national individual championship, a title played for since 1956.":
+    '18 岁的孟繁睿夺得全国象棋个人赛冠军，这个冠军从 1956 年争夺至今。',
+  'Twice he lost the first game of a match and had to win the next one or go home. He won both.':
+    '他两次输掉一轮的首盘，下一盘不赢就要出局。两盘他都赢了。',
+  'One of his five matches came down to a single five-minute game.':
+    '他的五轮比赛中，有一轮最后由一盘每方五分钟的超快棋决定。',
+  "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
+    '全国象棋个人赛是象棋历史最悠久的大赛冠军。它从 1956 年开始举办，[历届冠军名单](/blog/xiangqi-champions)几乎就是象棋史上最强棋手的名单。对国际象棋棋手来说，最接近的是当年的苏联冠军赛：在最强棋手大多聚集的国家里争夺的全国冠军。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.':
+    '今年的比赛 11 月 21 日至 29 日在长春举行，夺冠的是一位 18 岁的棋手。孟繁睿以头号种子身份参赛。他所在的河北省已经 35 年没有出过全国个人赛冠军。',
+  'He did not win it easily. Twice he was one game from going home.':
+    '这个冠军来得并不轻松。他两次离出局只差一盘。',
+  'How the knockout works': '淘汰赛怎么打',
+  'The last stage is a knockout of 32 players, the same idea as the chess World Cup. Players are paired off, each pair plays a short match, and the loser is out. Win five matches and you are champion.':
+    '最后阶段是 32 名棋手的淘汰赛，和国际象棋世界杯是同一个思路。棋手两两配对，每对进行一轮短的对抗，负者出局。连赢五轮就是冠军。',
+  'A match starts with **two long games**. Each player has Red once. Red moves first, like White in chess.':
+    '每轮先下**两盘慢棋**，双方各执红一次。红方先走，相当于国际象棋的白方。',
+  'If the score is 1-1, they play **two rapid games**: 10 minutes each, plus 5 seconds a move.':
+    '如果比分是 1 比 1，就加赛**两盘快棋**：每方 10 分钟，每步加 5 秒。',
+  'If it is still level, **one blitz game** decides it: 5 minutes each, plus 3 seconds a move.':
+    '如果仍然战平，由**一盘超快棋**决胜：每方 5 分钟，每步加 3 秒。',
+  'A whole match is played in one day. So a player who loses the first long game has a few hours to win the second, or the tournament is over for him.':
+    '一整轮在一天之内下完。所以输掉第一盘慢棋的棋手只有几个小时去赢下第二盘，否则他的比赛就结束了。',
+  'His 17 games': '他的 17 盘对局',
+  'Meng had': '孟繁睿执',
+  'Yang Hui': '杨辉',
+  'Lu Weitao': '陆伟韬',
+  'Cheng Yudong': '程宇东',
+  '[Round of 32, game 1](/study/TCrRZrg9/0prJVnjV)':
+    '[三十二强赛第 1 盘](/study/TCrRZrg9/0prJVnjV)',
+  '[Round of 32, game 2](/study/TCrRZrg9/IeSApbGy)':
+    '[三十二强赛第 2 盘](/study/TCrRZrg9/IeSApbGy)',
+  '[Round of 16, game 1](/study/TCrRZrg9/WzahNLHg)': '[十六强赛第 1 盘](/study/TCrRZrg9/WzahNLHg)',
+  '[Round of 16, game 2](/study/TCrRZrg9/gJn83n02)': '[十六强赛第 2 盘](/study/TCrRZrg9/gJn83n02)',
+  '[Round of 16, game 3 (rapid)](/study/TCrRZrg9/NcxrDXI3)':
+    '[十六强赛第 3 盘（快棋）](/study/TCrRZrg9/NcxrDXI3)',
+  '[Round of 16, game 4 (rapid)](/study/TCrRZrg9/2IPP9hW3)':
+    '[十六强赛第 4 盘（快棋）](/study/TCrRZrg9/2IPP9hW3)',
+  '[Round of 16, game 5 (blitz)](/study/TCrRZrg9/m9J0iKlk)':
+    '[十六强赛第 5 盘（超快棋）](/study/TCrRZrg9/m9J0iKlk)',
+  '[Quarterfinal, game 1](/study/TCrRZrg9/WuzTQXfs)':
+    '[四分之一决赛第 1 盘](/study/TCrRZrg9/WuzTQXfs)',
+  '[Quarterfinal, game 2](/study/TCrRZrg9/zLFVxaPk)':
+    '[四分之一决赛第 2 盘](/study/TCrRZrg9/zLFVxaPk)',
+  '[Quarterfinal, game 3 (rapid)](/study/TCrRZrg9/htkEb6I0)':
+    '[四分之一决赛第 3 盘（快棋）](/study/TCrRZrg9/htkEb6I0)',
+  '[Quarterfinal, game 4 (rapid)](/study/TCrRZrg9/07BpRoAJ)':
+    '[四分之一决赛第 4 盘（快棋）](/study/TCrRZrg9/07BpRoAJ)',
+  '[Semifinal, game 1](/study/TCrRZrg9/f9K0XtDb)': '[半决赛第 1 盘](/study/TCrRZrg9/f9K0XtDb)',
+  '[Semifinal, game 2](/study/TCrRZrg9/WTYo3uCB)': '[半决赛第 2 盘](/study/TCrRZrg9/WTYo3uCB)',
+  '[Final, game 1](/study/TCrRZrg9/03uStHjN)': '[决赛第 1 盘](/study/TCrRZrg9/03uStHjN)',
+  '[Final, game 2](/study/TCrRZrg9/icHkLsUC)': '[决赛第 2 盘](/study/TCrRZrg9/icHkLsUC)',
+  '[Final, game 3 (rapid)](/study/TCrRZrg9/nfc12H9u)':
+    '[决赛第 3 盘（快棋）](/study/TCrRZrg9/nfc12H9u)',
+  '[Final, game 4 (rapid)](/study/TCrRZrg9/qJmEVJZ3)':
+    '[决赛第 4 盘（快棋）](/study/TCrRZrg9/qJmEVJZ3)',
+  'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
+    '九胜六和两负。两盘负局都是一轮的首盘。表中每一盘都能在研究里打开，带着引擎标注逐步回放。',
+  'Round of 16: one loss from going out': '十六强赛：再输一盘就出局',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/TCrRZrg9/WzahNLHg). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陆伟韬和孟繁睿同在河北队，他赢下了[两人的第一盘](/study/TCrRZrg9/WzahNLHg)。前 25 回合局面均势，随后孟繁睿走错了。陆伟韬两次让他扳回均势，两次孟繁睿又走错。他 42 回合告负，第二盘非赢不可。',
+  'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
+    '第二盘下了 97 回合，是 17 盘中最长的一盘。很长一段时间里，这是一个陆伟韬可以守和的残局，而和棋就能让他晋级。引擎找到四个时刻，都在第 69 到第 80 回合之间，走对就能守住。陆伟韬每一次都错过了。下面的棋盘从最后一个时刻刚过的局面开始。从这里起孟繁睿已是胜势。',
+  "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
+    '十六强赛第 2 盘。孟繁睿执红。黑方第 80 回合之后的局面。',
+  '2026 National Xiangqi Individual Championship': '2026 全国象棋个人赛',
+  'The match was now 1-1. Both rapid games were drawn, so it went to the blitz game: five minutes each for a place in the quarterfinals.':
+    '这时比分是 1 比 1。两盘快棋都是和棋，于是进入超快棋：每方五分钟，争夺八强席位。',
+  'It was close for 48 moves. Then Lu made one advisor move that lost the game. Meng got his reply wrong and gave Lu a way back, Lu did not see it, and three moves later it was over.':
+    '前 48 回合双方咬得很紧。随后陆伟韬走了一步士，就此输掉这盘棋。孟繁睿的应着走错，给了陆伟韬翻身的机会，陆伟韬没有看到，三个回合后棋局结束。',
+  "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.":
+    '十六强赛第 5 盘，超快棋。孟繁睿执红。黑方第 49 回合之前的局面。',
+  'Quarterfinal and semifinal: six games, no losses': '四分之一决赛和半决赛：六盘不败',
+  'The next two matches were calmer, and Meng was never behind in either. Cao Yanlei drew both long games with him, so the quarterfinal went to rapid games.':
+    '接下来两轮平稳一些，孟繁睿在两轮中都没有落后过。曹岩磊两盘慢棋都和他下和，于是四分之一决赛进入快棋加赛。',
+  'The first rapid game was level for 22 moves. Then Cao went wrong twice in three moves, first with a cannon and then with a chariot, and Meng, with Black, did not let him back. Meng won the second rapid game as well.':
+    '第一盘快棋前 22 回合均势。随后曹岩磊三个回合内两次走错，先是一步炮，再是一步车，执黑的孟繁睿没有给他扳回的机会。第二盘快棋孟繁睿同样获胜。',
+  "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
+    '四分之一决赛第 3 盘，快棋。孟繁睿执黑。红方第 23 回合之前的局面。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得胜势，下一步就把大部分优势还了回去。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
+  "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
+    '半决赛第 2 盘。孟繁睿执红。黑方第 37 回合之前的局面。',
+  'The final: behind again': '决赛：再次落后',
+  'Wang Yubo won the first game, and this time Meng was in trouble early. Two of his moves, the 10th and the 12th, took him from a level game to a nearly lost one. On move 15 Wang slipped and gave him a way back. The board below is that moment. Meng answered with a horse move that lost the game.':
+    '王禹博赢下第一盘，这一次孟繁睿很早就陷入困境。他第 10 回合和第 12 回合的两步棋，把均势变成了几乎必败。第 15 回合王禹博失手，给了他翻身的机会。下面的棋盘就是那个时刻。孟繁睿应了一步马，输掉了这盘棋。',
+  "Final, game 1. Meng has Black. The position before Black's 15th move.":
+    '决赛第 1 盘。孟繁睿执黑。黑方第 15 回合之前的局面。',
+  'For the second time in four days, Meng had to win the next game or lose the match.':
+    '四天里第二次，孟繁睿下一盘必须赢，否则就输掉这一轮。',
+  'The second game was level after 22 moves. Then Wang sent his chariot deep into the red half of the board, and the engine says that one move cost him the game. Meng kept his advantage to the end and won on move 40.':
+    '第二盘 22 回合后仍是均势。随后王禹博把车深深打进红方阵地，引擎认为正是这一步让他输掉了这盘棋。孟繁睿把优势一直保持到最后，第 40 回合获胜。',
+  "Final, game 2. Meng has Red. The position before Black's 23rd move.":
+    '决赛第 2 盘。孟繁睿执红。黑方第 23 回合之前的局面。',
+  'He won the first rapid game in 33 moves. Now a draw in the last game was enough.':
+    '第一盘快棋他 33 回合获胜。这时最后一盘下和就够了。',
+  'He had Black, and from about move 30 he was the one pressing. Near the end the engine shows a move that keeps a winning position. Meng played a safer one, Wang had nothing left to try, and the game was drawn. Meng was champion.':
+    '他执黑，大约从第 30 回合起，施压的一方是他。接近终局时，引擎给出一步能保持胜势的着法。孟繁睿走了一步更稳妥的棋，王禹博已经没有什么可以尝试，这盘棋以和棋告终。孟繁睿夺冠。',
+  "Final, game 4. Meng has Black. The position before Black's 41st move.":
+    '决赛第 4 盘。孟繁睿执黑。黑方第 41 回合之前的局面。',
+  'What the 17 games show': '17 盘对局说明了什么',
+  'Meng did not win this title by being ahead all week. He lost the first game of two matches out of five. What he did was win every game he had to win: both second games, and the one blitz game.':
+    '孟繁睿拿下这个冠军，靠的不是一整周都领先。五轮里有两轮他输掉了首盘。他做到的是，每一盘必须赢的棋都赢了：两轮的第二盘，以及那一盘超快棋。',
+  'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
+    '棋下得越快，他的成绩越好。七盘快棋和超快棋，他四胜三和，一盘未输。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
+    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。',
+  'NATIONAL TITLE': '全国冠军',
+  'MENG FANRUI, 18': '孟繁睿，18 岁',
+  'CHANGCHUN 2026': '2026 长春',
+  'Where the games come from': '棋谱来源',
+  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
+    '卡片写着“全国冠军，孟繁睿，18 岁，2026 长春”',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省运动会上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七届运动会赛后，身穿红白色浙江队队服、戴眼镜的尹昇在赞助商背景板前微笑。',
@@ -10702,6 +10826,129 @@ const ZH_HANT: Record<string, string> = {
     '孟繁睿：2025 年終總冠軍，對局與分析',
   'Meng Fanrui in glasses and a black jacket at the board.':
     '戴眼鏡、身穿黑色外套的孟繁睿坐在棋盤前。',
+  // meng-fanrui-2026-national-title (zh-Hant), machine-drafted 2026-12-02, not
+  // native-reviewed. Chess is 西洋棋, as elsewhere in zh-Hant.
+  "How Meng Fanrui, 18, won China's national xiangqi title":
+    '18 歲的孟繁睿如何奪得全國象棋個人賽冠軍',
+  'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games':
+    '孟繁睿，2026 全國象棋個人賽冠軍：全部 17 盤淘汰賽對局',
+  "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
+    '孟繁睿 18 歲奪得 2026 年全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤非贏不可。這裡是他全部 17 盤淘汰賽對局，以及決定勝負的著法。',
+  'English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.':
+    '說英語的象棋和西洋棋棋友：想知道新的全國冠軍是誰、這個冠軍為什麼分量重、該看他哪幾盤棋。',
+  "Meng Fanrui, 18, won China's national individual championship, a title played for since 1956.":
+    '18 歲的孟繁睿奪得全國象棋個人賽冠軍，這個冠軍從 1956 年爭奪至今。',
+  'Twice he lost the first game of a match and had to win the next one or go home. He won both.':
+    '他兩次輸掉一輪的首盤，下一盤不贏就要出局。兩盤他都贏了。',
+  'One of his five matches came down to a single five-minute game.':
+    '他的五輪比賽中，有一輪最後由一盤每方五分鐘的超快棋決定。',
+  "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
+    '全國象棋個人賽是象棋歷史最悠久的大賽冠軍。它從 1956 年開始舉辦，[歷屆冠軍名單](/blog/xiangqi-champions)幾乎就是象棋史上最強棋手的名單。對西洋棋棋手來說，最接近的是當年的蘇聯冠軍賽：在最強棋手大多聚集的國家裡爭奪的全國冠軍。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.':
+    '今年的比賽 11 月 21 日至 29 日在長春舉行，奪冠的是一位 18 歲的棋手。孟繁睿以頭號種子身分參賽。他所在的河北省已經 35 年沒有出過全國個人賽冠軍。',
+  'He did not win it easily. Twice he was one game from going home.':
+    '這個冠軍來得並不輕鬆。他兩次離出局只差一盤。',
+  'How the knockout works': '淘汰賽怎麼打',
+  'The last stage is a knockout of 32 players, the same idea as the chess World Cup. Players are paired off, each pair plays a short match, and the loser is out. Win five matches and you are champion.':
+    '最後階段是 32 名棋手的淘汰賽，和西洋棋世界盃是同一個思路。棋手兩兩配對，每對進行一輪短的對抗，負者出局。連贏五輪就是冠軍。',
+  'A match starts with **two long games**. Each player has Red once. Red moves first, like White in chess.':
+    '每輪先下**兩盤慢棋**，雙方各執紅一次。紅方先走，相當於西洋棋的白方。',
+  'If the score is 1-1, they play **two rapid games**: 10 minutes each, plus 5 seconds a move.':
+    '如果比分是 1 比 1，就加賽**兩盤快棋**：每方 10 分鐘，每步加 5 秒。',
+  'If it is still level, **one blitz game** decides it: 5 minutes each, plus 3 seconds a move.':
+    '如果仍然戰平，由**一盤超快棋**決勝：每方 5 分鐘，每步加 3 秒。',
+  'A whole match is played in one day. So a player who loses the first long game has a few hours to win the second, or the tournament is over for him.':
+    '一整輪在一天之內下完。所以輸掉第一盤慢棋的棋手只有幾個小時去贏下第二盤，否則他的比賽就結束了。',
+  'His 17 games': '他的 17 盤對局',
+  'Meng had': '孟繁睿執',
+  'Yang Hui': '楊輝',
+  'Lu Weitao': '陸偉韜',
+  'Cheng Yudong': '程宇東',
+  '[Round of 32, game 1](/study/TCrRZrg9/0prJVnjV)':
+    '[三十二強賽第 1 盤](/study/TCrRZrg9/0prJVnjV)',
+  '[Round of 32, game 2](/study/TCrRZrg9/IeSApbGy)':
+    '[三十二強賽第 2 盤](/study/TCrRZrg9/IeSApbGy)',
+  '[Round of 16, game 1](/study/TCrRZrg9/WzahNLHg)': '[十六強賽第 1 盤](/study/TCrRZrg9/WzahNLHg)',
+  '[Round of 16, game 2](/study/TCrRZrg9/gJn83n02)': '[十六強賽第 2 盤](/study/TCrRZrg9/gJn83n02)',
+  '[Round of 16, game 3 (rapid)](/study/TCrRZrg9/NcxrDXI3)':
+    '[十六強賽第 3 盤（快棋）](/study/TCrRZrg9/NcxrDXI3)',
+  '[Round of 16, game 4 (rapid)](/study/TCrRZrg9/2IPP9hW3)':
+    '[十六強賽第 4 盤（快棋）](/study/TCrRZrg9/2IPP9hW3)',
+  '[Round of 16, game 5 (blitz)](/study/TCrRZrg9/m9J0iKlk)':
+    '[十六強賽第 5 盤（超快棋）](/study/TCrRZrg9/m9J0iKlk)',
+  '[Quarterfinal, game 1](/study/TCrRZrg9/WuzTQXfs)':
+    '[四分之一決賽第 1 盤](/study/TCrRZrg9/WuzTQXfs)',
+  '[Quarterfinal, game 2](/study/TCrRZrg9/zLFVxaPk)':
+    '[四分之一決賽第 2 盤](/study/TCrRZrg9/zLFVxaPk)',
+  '[Quarterfinal, game 3 (rapid)](/study/TCrRZrg9/htkEb6I0)':
+    '[四分之一決賽第 3 盤（快棋）](/study/TCrRZrg9/htkEb6I0)',
+  '[Quarterfinal, game 4 (rapid)](/study/TCrRZrg9/07BpRoAJ)':
+    '[四分之一決賽第 4 盤（快棋）](/study/TCrRZrg9/07BpRoAJ)',
+  '[Semifinal, game 1](/study/TCrRZrg9/f9K0XtDb)': '[半決賽第 1 盤](/study/TCrRZrg9/f9K0XtDb)',
+  '[Semifinal, game 2](/study/TCrRZrg9/WTYo3uCB)': '[半決賽第 2 盤](/study/TCrRZrg9/WTYo3uCB)',
+  '[Final, game 1](/study/TCrRZrg9/03uStHjN)': '[決賽第 1 盤](/study/TCrRZrg9/03uStHjN)',
+  '[Final, game 2](/study/TCrRZrg9/icHkLsUC)': '[決賽第 2 盤](/study/TCrRZrg9/icHkLsUC)',
+  '[Final, game 3 (rapid)](/study/TCrRZrg9/nfc12H9u)':
+    '[決賽第 3 盤（快棋）](/study/TCrRZrg9/nfc12H9u)',
+  '[Final, game 4 (rapid)](/study/TCrRZrg9/qJmEVJZ3)':
+    '[決賽第 4 盤（快棋）](/study/TCrRZrg9/qJmEVJZ3)',
+  'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
+    '九勝六和兩負。兩盤負局都是一輪的首盤。表中每一盤都能在研究裡打開，帶著引擎標註逐步回放。',
+  'Round of 16: one loss from going out': '十六強賽：再輸一盤就出局',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/TCrRZrg9/WzahNLHg). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陸偉韜和孟繁睿同在河北隊，他贏下了[兩人的第一盤](/study/TCrRZrg9/WzahNLHg)。前 25 回合局面均勢，隨後孟繁睿走錯了。陸偉韜兩次讓他扳回均勢，兩次孟繁睿又走錯。他 42 回合告負，第二盤非贏不可。',
+  'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
+    '第二盤下了 97 回合，是 17 盤中最長的一盤。很長一段時間裡，這是一個陸偉韜可以守和的殘局，而和棋就能讓他晉級。引擎找到四個時刻，都在第 69 到第 80 回合之間，走對就能守住。陸偉韜每一次都錯過了。下面的棋盤從最後一個時刻剛過的局面開始。從這裡起孟繁睿已是勝勢。',
+  "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
+    '十六強賽第 2 盤。孟繁睿執紅。黑方第 80 回合之後的局面。',
+  '2026 National Xiangqi Individual Championship': '2026 全國象棋個人賽',
+  'The match was now 1-1. Both rapid games were drawn, so it went to the blitz game: five minutes each for a place in the quarterfinals.':
+    '這時比分是 1 比 1。兩盤快棋都是和棋，於是進入超快棋：每方五分鐘，爭奪八強席位。',
+  'It was close for 48 moves. Then Lu made one advisor move that lost the game. Meng got his reply wrong and gave Lu a way back, Lu did not see it, and three moves later it was over.':
+    '前 48 回合雙方咬得很緊。隨後陸偉韜走了一步士，就此輸掉這盤棋。孟繁睿的應著走錯，給了陸偉韜翻身的機會，陸偉韜沒有看到，三個回合後棋局結束。',
+  "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.":
+    '十六強賽第 5 盤，超快棋。孟繁睿執紅。黑方第 49 回合之前的局面。',
+  'Quarterfinal and semifinal: six games, no losses': '四分之一決賽和半決賽：六盤不敗',
+  'The next two matches were calmer, and Meng was never behind in either. Cao Yanlei drew both long games with him, so the quarterfinal went to rapid games.':
+    '接下來兩輪平穩一些，孟繁睿在兩輪中都沒有落後過。曹岩磊兩盤慢棋都和他下和，於是四分之一決賽進入快棋加賽。',
+  'The first rapid game was level for 22 moves. Then Cao went wrong twice in three moves, first with a cannon and then with a chariot, and Meng, with Black, did not let him back. Meng won the second rapid game as well.':
+    '第一盤快棋前 22 回合均勢。隨後曹岩磊三個回合內兩次走錯，先是一步炮，再是一步車，執黑的孟繁睿沒有給他扳回的機會。第二盤快棋孟繁睿同樣獲勝。',
+  "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
+    '四分之一決賽第 3 盤，快棋。孟繁睿執黑。紅方第 23 回合之前的局面。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得勝勢，下一步就把大部分優勢還了回去。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
+  "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
+    '半決賽第 2 盤。孟繁睿執紅。黑方第 37 回合之前的局面。',
+  'The final: behind again': '決賽：再次落後',
+  'Wang Yubo won the first game, and this time Meng was in trouble early. Two of his moves, the 10th and the 12th, took him from a level game to a nearly lost one. On move 15 Wang slipped and gave him a way back. The board below is that moment. Meng answered with a horse move that lost the game.':
+    '王禹博贏下第一盤，這一次孟繁睿很早就陷入困境。他第 10 回合和第 12 回合的兩步棋，把均勢變成了幾乎必敗。第 15 回合王禹博失手，給了他翻身的機會。下面的棋盤就是那個時刻。孟繁睿應了一步馬，輸掉了這盤棋。',
+  "Final, game 1. Meng has Black. The position before Black's 15th move.":
+    '決賽第 1 盤。孟繁睿執黑。黑方第 15 回合之前的局面。',
+  'For the second time in four days, Meng had to win the next game or lose the match.':
+    '四天裡第二次，孟繁睿下一盤必須贏，否則就輸掉這一輪。',
+  'The second game was level after 22 moves. Then Wang sent his chariot deep into the red half of the board, and the engine says that one move cost him the game. Meng kept his advantage to the end and won on move 40.':
+    '第二盤 22 回合後仍是均勢。隨後王禹博把車深深打進紅方陣地，引擎認為正是這一步讓他輸掉了這盤棋。孟繁睿把優勢一直保持到最後，第 40 回合獲勝。',
+  "Final, game 2. Meng has Red. The position before Black's 23rd move.":
+    '決賽第 2 盤。孟繁睿執紅。黑方第 23 回合之前的局面。',
+  'He won the first rapid game in 33 moves. Now a draw in the last game was enough.':
+    '第一盤快棋他 33 回合獲勝。這時最後一盤下和就夠了。',
+  'He had Black, and from about move 30 he was the one pressing. Near the end the engine shows a move that keeps a winning position. Meng played a safer one, Wang had nothing left to try, and the game was drawn. Meng was champion.':
+    '他執黑，大約從第 30 回合起，施壓的一方是他。接近終局時，引擎給出一步能保持勝勢的著法。孟繁睿走了一步更穩妥的棋，王禹博已經沒有什麼可以嘗試，這盤棋以和棋告終。孟繁睿奪冠。',
+  "Final, game 4. Meng has Black. The position before Black's 41st move.":
+    '決賽第 4 盤。孟繁睿執黑。黑方第 41 回合之前的局面。',
+  'What the 17 games show': '17 盤對局說明了什麼',
+  'Meng did not win this title by being ahead all week. He lost the first game of two matches out of five. What he did was win every game he had to win: both second games, and the one blitz game.':
+    '孟繁睿拿下這個冠軍，靠的不是一整週都領先。五輪裡有兩輪他輸掉了首盤。他做到的是，每一盤必須贏的棋都贏了：兩輪的第二盤，以及那一盤超快棋。',
+  'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
+    '棋下得越快，他的成績越好。七盤快棋和超快棋，他四勝三和，一盤未輸。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
+    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。',
+  'NATIONAL TITLE': '全國冠軍',
+  'MENG FANRUI, 18': '孟繁睿，18 歲',
+  'CHANGCHUN 2026': '2026 長春',
+  'Where the games come from': '棋譜來源',
+  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
+    '卡片寫著「全國冠軍，孟繁睿，18 歲，2026 長春」',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省運動會上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七屆運動會賽後，身穿紅白色浙江隊隊服、戴眼鏡的尹昇在贊助商背景板前微笑。',
@@ -15292,9 +15539,14 @@ const ARTICLE_SCOPED_DICTS: Record<
   ArticleLang,
   Readonly<Record<string, Readonly<Record<string, string>>>>
 > = {
-  'zh-Hans': { 'set-up-your-board': { Pieces: '棋子' } },
+  'zh-Hans': {
+    'set-up-your-board': { Pieces: '棋子' },
+    // The game table's result column: the global Lost is a loss of material.
+    'meng-fanrui-2026-national-title': { Lost: '负' },
+  },
   'zh-Hant': {
     'set-up-your-board': { Pieces: '棋子' },
+    'meng-fanrui-2026-national-title': { Lost: '負' },
     // The banqi rules page keeps the question headings Taiwan players search
     // with; the short global labels stay for every other page.
     banqi: {
