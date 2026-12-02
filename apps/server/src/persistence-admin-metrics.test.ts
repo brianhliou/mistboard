@@ -9,7 +9,7 @@ import {
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 
 type ParticipantFixture = {
-  color: 'white' | 'black';
+  color: string;
   subjectType: 'guest' | 'user' | 'engine-version';
   subjectId: string | null;
 };
@@ -20,14 +20,22 @@ async function insertGame(input: {
   mode: 'pvp' | 'pve' | 'eve' | 'imported';
   endedAt: string;
   plyCount?: number;
+  result?: string;
   participants: ParticipantFixture[];
 }): Promise<void> {
   await getPool().query(
     `INSERT INTO games
        (room_id, variant, mode, status, result, termination, ply_count, started_at, ended_at)
-     VALUES ($1, $2, $3, 'completed', 'white-wins', 'checkmate', $5,
+     VALUES ($1, $2, $3, 'completed', $6, 'checkmate', $5,
              $4::timestamptz - interval '10 minutes', $4)`,
-    [input.roomId, input.variant, input.mode, input.endedAt, input.plyCount ?? 20],
+    [
+      input.roomId,
+      input.variant,
+      input.mode,
+      input.endedAt,
+      input.plyCount ?? 20,
+      input.result ?? 'white-wins',
+    ],
   );
   for (const participant of input.participants) {
     await getPool().query(
@@ -592,7 +600,30 @@ definePersistenceTests('admin metrics', () => {
     assert.equal(metrics.previousActivePlayers28d, 0);
     assert.equal(metrics.activePatrons, 1);
     assert.deepEqual(metrics.humanGamesByVariant, { xiangqi: 4, jieqi: 1 });
-    assert.deepEqual(metrics.humanGamesByResult, { 'white-wins': 5 });
+    // The window ends at now, so the 07-23 game is out. No move events here, so
+    // the mover split has no games behind it.
+    assert.deepEqual(metrics.variantOutcomes, [
+      {
+        variant: 'xiangqi',
+        games: 3,
+        botGames: 3,
+        humanWins: 3,
+        botWins: 0,
+        moverGames: 0,
+        firstMoverWins: 0,
+        secondMoverWins: 0,
+      },
+      {
+        variant: 'jieqi',
+        games: 1,
+        botGames: 0,
+        humanWins: 0,
+        botWins: 0,
+        moverGames: 0,
+        firstMoverWins: 0,
+        secondMoverWins: 0,
+      },
+    ]);
 
     assert.equal(metrics.engines.eveGames, 1);
     assert.equal(metrics.engines.importedGames, 1);
@@ -602,5 +633,200 @@ definePersistenceTests('admin metrics', () => {
     assert.equal(metrics.engines.shortGames, 1);
     assert.equal(metrics.engines.minCountedPlies, 2);
     assert.deepEqual(metrics.engines.eveByVariant, { 'dark-chess': 1 });
+  });
+
+  test('studies, chapters, DMs and closed seeks count only counted authors', async () => {
+    // Current week starts Monday 2026-11-23; the 2-week window opens 11-16.
+    const now = new Date('2026-11-25T12:00:00Z');
+    for (const id of ['author', 'operator', 'friend']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now: new Date('2026-10-01T00:00:00Z'),
+      });
+    }
+    await getPool().query(`UPDATE users SET stats_excluded_at = now() WHERE id = 'operator'`);
+    const pool = getPool();
+    await pool.query(
+      `INSERT INTO studies (id, owner_id, name, created_at) VALUES
+         ('s-author', 'author', 'Mine', '2026-11-17T12:00:00Z'),
+         ('s-op-1', 'operator', 'QA one', '2026-11-17T12:00:00Z'),
+         ('s-op-2', 'operator', 'QA two', '2026-11-24T12:00:00Z')`,
+    );
+    const chapter = (id: string, study: string, at: string) =>
+      pool.query(
+        `INSERT INTO study_chapters (id, study_id, name, variant, root, created_at)
+         VALUES ($1, $2, 'Chapter', 'xiangqi', '{}'::jsonb, $3)`,
+        [id, study, at],
+      );
+    await chapter('c-author-1', 's-author', '2026-11-17T12:00:00Z');
+    await chapter('c-author-2', 's-author', '2026-11-24T12:00:00Z');
+    // The operator's chapters must not reach the chart, whoever added them.
+    await chapter('c-op-1', 's-op-1', '2026-11-17T12:00:00Z');
+    await chapter('c-op-2', 's-op-2', '2026-11-24T12:00:00Z');
+    await chapter('c-op-3', 's-op-2', '2026-11-24T12:05:00Z');
+    await pool.query(
+      `INSERT INTO dm_threads (id, user_lo, user_hi, created_by, last_text, last_sender_id) VALUES
+         ('author/friend', 'author', 'friend', 'author', 'hi', 'friend'),
+         ('author/operator', 'author', 'operator', 'operator', 'hello', 'operator')`,
+    );
+    await pool.query(
+      `INSERT INTO dm_messages (id, thread_id, sender_id, body_text, created_at) VALUES
+         ('m1', 'author/friend', 'author', 'hi', '2026-11-17T12:00:00Z'),
+         ('m2', 'author/friend', 'friend', 'hi back', '2026-11-17T12:01:00Z'),
+         ('m3', 'author/operator', 'operator', 'welcome', '2026-11-17T12:02:00Z'),
+         ('m4', 'author/operator', 'operator', 'again', '2026-11-24T12:00:00Z'),
+         ('m5', 'author/operator', NULL, 'deleted account', '2026-11-24T12:01:00Z')`,
+    );
+    // Closed seeks by outcome and close time; the operator's are out.
+    await pool.query(
+      `INSERT INTO correspondence_seek_outcomes (seek_id, outcome, creator_user_id, visibility, at) VALUES
+         ('k1', 'taken', 'author', 'public', '2026-11-17T12:00:00Z'),
+         ('k2', 'taken', 'author', 'public', '2026-11-24T12:00:00Z'),
+         ('k3', 'expired', 'author', 'private', '2026-11-24T13:00:00Z'),
+         ('k4', 'cancelled', 'friend', 'public', '2026-11-18T12:00:00Z'),
+         ('k5', 'declined', 'friend', 'private', '2026-11-24T14:00:00Z'),
+         ('k6', 'taken', 'operator', 'public', '2026-11-17T12:00:00Z'),
+         ('k7', 'cancelled', 'operator', 'public', '2026-11-24T12:00:00Z'),
+         ('k8', 'taken', 'author', 'public', '2026-11-26T12:00:00Z')`,
+    );
+    // Open seeks: one counted and open, one lapsed, one the operator's, one
+    // created after now.
+    await pool.query(
+      `INSERT INTO correspondence_seeks
+         (id, creator_user_id, game_spec_id, days_per_move, preferred_color, created_at, expires_at) VALUES
+         ('o1', 'author', 'xiangqi', 3, 'random', '2026-11-20T00:00:00Z', NULL),
+         ('o2', 'friend', 'xiangqi', 3, 'random', '2026-11-20T00:00:00Z', '2026-11-24T00:00:00Z'),
+         ('o3', 'operator', 'xiangqi', 3, 'random', '2026-11-20T00:00:00Z', NULL),
+         ('o4', 'friend', 'jieqi', 3, 'random', '2026-11-26T00:00:00Z', NULL)`,
+    );
+
+    const metrics = await getAdminMetrics({ now, weeks: 2 });
+    const [w1, w2] = metrics.weekly;
+    assert.ok(w1 && w2);
+    assert.deepEqual(
+      [w1, w2].map((w) => [w.studiesCreated, w.studyChaptersCreated, w.dmMessages]),
+      [
+        [1, 1, 2],
+        // m5's sender was deleted: still a person's message.
+        [0, 1, 1],
+      ],
+    );
+    assert.deepEqual(
+      [w1, w2].map((w) => [w.seeksTaken, w.seeksExpired, w.seeksCancelled, w.seeksDeclined]),
+      [
+        [1, 0, 1, 0],
+        [1, 1, 0, 1],
+      ],
+    );
+    assert.equal(metrics.openCorrespondenceSeeks, 1);
+  });
+
+  test('variant outcomes split bot games and movers over counted games in the last 90 days', async () => {
+    const now = new Date('2026-11-25T12:00:00Z');
+    await createUser({
+      id: 'operator',
+      email: 'operator@example.com',
+      emailVerifiedAt: now,
+      handle: 'operator',
+      displayName: 'Operator',
+      now: new Date('2026-10-01T00:00:00Z'),
+    });
+    await getPool().query(`UPDATE users SET stats_excluded_at = now() WHERE id = 'operator'`);
+    let sequence = 0;
+    const moves = async (roomId: string, colors: string[]) => {
+      for (const [seq, color] of colors.entries()) {
+        await getPool().query(
+          `INSERT INTO events (room_id, seq, type, payload) VALUES ($1, $2, 'move-played', $3)`,
+          [roomId, seq + 1, JSON.stringify({ type: 'move-played', color })],
+        );
+      }
+    };
+    // Xiangqi: 10 bot games, the person red and moving first. 6 person wins,
+    // 3 bot wins, 1 draw.
+    for (const result of [...Array(6).fill('red-wins'), ...Array(3).fill('black-wins'), 'draw']) {
+      const roomId = `xq-${sequence++}`;
+      await insertGame({
+        roomId,
+        variant: 'xiangqi',
+        mode: 'pve',
+        endedAt: '2026-11-20T12:00:00Z',
+        result,
+        participants: [
+          { color: 'red', subjectType: 'guest', subjectId: `guest-${sequence}` },
+          { color: 'black', subjectType: 'engine-version', subjectId: 'engine-1' },
+        ],
+      });
+      await moves(roomId, ['red', 'black', 'red']);
+    }
+    // Out of every count: the operator's game and a game older than 90 days.
+    await insertGame({
+      roomId: 'xq-operator',
+      variant: 'xiangqi',
+      mode: 'pve',
+      endedAt: '2026-11-20T12:00:00Z',
+      result: 'red-wins',
+      participants: [
+        { color: 'red', subjectType: 'user', subjectId: 'operator' },
+        { color: 'black', subjectType: 'engine-version', subjectId: 'engine-1' },
+      ],
+    });
+    await insertGame({
+      roomId: 'xq-old',
+      variant: 'xiangqi',
+      mode: 'pve',
+      endedAt: '2026-08-20T12:00:00Z',
+      result: 'red-wins',
+      participants: [
+        { color: 'red', subjectType: 'guest', subjectId: 'guest-old' },
+        { color: 'black', subjectType: 'engine-version', subjectId: 'engine-1' },
+      ],
+    });
+    // Jieqi: 9 games between people, black moving first in each (whoever
+    // moves first is read from the events, not assumed). 5 first-mover wins.
+    for (const result of [...Array(5).fill('black-wins'), ...Array(4).fill('red-wins')]) {
+      const roomId = `jq-${sequence++}`;
+      await insertGame({
+        roomId,
+        variant: 'jieqi',
+        mode: 'pvp',
+        endedAt: '2026-11-21T12:00:00Z',
+        result,
+        participants: [
+          { color: 'red', subjectType: 'guest', subjectId: `guest-${sequence}` },
+          { color: 'black', subjectType: 'guest', subjectId: `guest-b-${sequence}` },
+        ],
+      });
+      await moves(roomId, ['black', 'red']);
+    }
+
+    const metrics = await getAdminMetrics({ now, weeks: 2 });
+    assert.equal(metrics.variantOutcomeDays, 90);
+    assert.deepEqual(metrics.variantOutcomes, [
+      {
+        variant: 'xiangqi',
+        games: 10,
+        botGames: 10,
+        humanWins: 6,
+        botWins: 3,
+        moverGames: 10,
+        firstMoverWins: 6,
+        secondMoverWins: 3,
+      },
+      // Nine games: the page shows a dash for every share in this row.
+      {
+        variant: 'jieqi',
+        games: 9,
+        botGames: 0,
+        humanWins: 0,
+        botWins: 0,
+        moverGames: 9,
+        firstMoverWins: 5,
+        secondMoverWins: 4,
+      },
+    ]);
   });
 });

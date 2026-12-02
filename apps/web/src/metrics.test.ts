@@ -79,7 +79,10 @@ const week = (weekStart: string, overrides: Record<string, number> = {}) => ({
   chatLines: 7,
   gameChatLines: 2,
   dmMessages: 1,
-  correspondenceSeeks: 0,
+  seeksTaken: 2,
+  seeksExpired: 1,
+  seeksCancelled: 0,
+  seeksDeclined: 0,
   newPatrons: 0,
   eveGames: 30,
   internalGames: 4,
@@ -99,7 +102,31 @@ const adminMetrics = {
   activePlayers28d: 12,
   previousActivePlayers28d: 9,
   activePatrons: 3,
-  humanGamesByResult: { 'red-win': 350, 'black-win': 300, draw: 32 },
+  openCorrespondenceSeeks: 5,
+  variantOutcomeDays: 90,
+  variantOutcomes: [
+    {
+      variant: 'xiangqi',
+      games: 40,
+      botGames: 20,
+      humanWins: 5,
+      botWins: 14,
+      moverGames: 40,
+      firstMoverWins: 22,
+      secondMoverWins: 16,
+    },
+    // Nine bot games and nine games with a recorded move: both shares are dashes.
+    {
+      variant: 'jieqi',
+      games: 9,
+      botGames: 9,
+      humanWins: 3,
+      botWins: 6,
+      moverGames: 9,
+      firstMoverWins: 4,
+      secondMoverWins: 5,
+    },
+  ],
   // Includes a deleted id (dark-draft960) that the live-shelf filter drops.
   humanGamesByVariant: { xiangqi: 402, 'dark-xiangqi': 180, 'dark-draft960': 60 },
   weekly: [week('2026-07-06'), week('2026-07-13'), week('2026-07-20', { players: 8 })],
@@ -615,7 +642,7 @@ describe('metrics page', () => {
     window.history.replaceState(null, '', '/stats');
   });
 
-  it('admin /metrics adds player cards, weekly charts, the result split, and an engines block', async () => {
+  it('admin /metrics adds player cards, weekly charts, the per-variant winner table, and an engines block', async () => {
     stubFetch();
     const root = mountRoot();
     await mountMetrics(root, { admin: true });
@@ -658,10 +685,16 @@ describe('metrics page', () => {
       'Lifetime totals and live status',
       'Games by variant',
       'Games by mode',
-      'Games by result',
+      'Who wins, by variant (last 90 days)',
     ]);
     expect(root.querySelector('.metrics-details')).toBeNull();
-    expect(root.textContent).toContain('Red win');
+    const outcomeRows = [...root.querySelectorAll('.metrics-variant-outcomes-table tbody tr')].map(
+      (row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent),
+    );
+    expect(outcomeRows).toEqual([
+      ['Xiangqi', '40', 'Human 25% · Bot 70% (n=20)', 'First 55% · Second 40% (n=40)'],
+      ['Jieqi', '9', '- (n=9)', '- (n=9)'],
+    ]);
 
     // Weekly charts: one legend entry per series, the table carries the same
     // numbers newest first, and the current week is drawn as a partial segment.
@@ -719,6 +752,13 @@ describe('metrics page', () => {
       'Puzzles started',
       'Solves',
       'Signed-in attempts',
+    ]);
+    expect(legendOf('Community per week')).toEqual(['Lobby chat', 'Game chat', 'Direct messages']);
+    expect(legendOf('Correspondence seeks closed per week (5 open now)')).toEqual([
+      'Taken',
+      'Expired',
+      'Cancelled',
+      'Declined',
     ]);
 
     window.history.replaceState(null, '', '/metrics?tab=operations');
