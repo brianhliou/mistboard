@@ -101,9 +101,16 @@
 }
 
 .pp-view-person,
+.pp-view-corr,
 .pp-view-moves {
   position: absolute;
   inset: 0;
+}
+
+/* The shared seeks board (landing-play.ts) scrolls inside the panel's height
+   rather than growing it. */
+.pp-view-corr > .landing-lobby-corr {
+  min-height: 0;
 }
 
 .pp-scroll {
