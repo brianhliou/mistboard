@@ -201,6 +201,25 @@ describe('analysis variant picker', () => {
     }
   });
 
+  it('keeps the zh prefix when switching boards, and drops it for a retired one', () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    window.history.replaceState(null, '', '/zh-hans/analysis/xiangqi');
+    const select = buildVariantPicker('xiangqi').querySelector('select')!;
+    select.value = 'banqi';
+    select.dispatchEvent(new Event('change'));
+    expect(assign).toHaveBeenLastCalledWith('/zh-hans/analysis/banqi');
+    window.history.replaceState(null, '', '/zh-hant/analysis/dark-chess');
+    const fog = buildVariantPicker('dark-chess').querySelector('select')!;
+    fog.value = 'jungle-flip';
+    fog.dispatchEvent(new Event('change'));
+    expect(assign).toHaveBeenLastCalledWith('/zh-hant/analysis/jungle-flip');
+    // A retired board has no zh URL: the reader lands on its English one.
+    const retired = buildVariantPicker('fortress-xiangqi').querySelector('select')!;
+    retired.value = 'fortress-xiangqi';
+    retired.dispatchEvent(new Event('change'));
+    expect(assign).toHaveBeenLastCalledWith('/analysis/fortress-xiangqi');
+  });
+
   it('lists and selects the variant being viewed', async () => {
     const root = document.createElement('div');
     document.body.append(root);

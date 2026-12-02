@@ -1,7 +1,21 @@
-import { canonicalVariantOrderIndex, gameSpecForId } from '@mistboard/game';
+import {
+  canonicalVariantOrderIndex,
+  gameSpecForId,
+  isPublicGameSpec,
+  isRetiredGameSpec,
+} from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
-import { isClientRoute, isReviewShellRoute } from '../../server/src/server-policy.js';
-import { ANALYSIS_VARIANTS, analysisVariantFromPath } from './analysis-catalog.js';
+import {
+  ANALYSIS_BOARD_SLUGS,
+  isClientRoute,
+  isReviewShellRoute,
+  LOCALIZED_ANALYSIS_SLUGS,
+} from '../../server/src/server-policy.js';
+import {
+  ANALYSIS_VARIANTS,
+  analysisVariantFromPath,
+  LOCALIZED_ANALYSIS_VARIANT_IDS,
+} from './analysis-catalog.js';
 import { variantMiniIdForGameSpec } from './variants.js';
 
 describe('analysis catalog', () => {
@@ -29,13 +43,37 @@ describe('analysis catalog', () => {
     expect([...indexes].sort((a, b) => a - b)).toEqual(indexes);
   });
 
+  it('gives every launched board a zh URL and no retired or hidden one', () => {
+    expect(LOCALIZED_ANALYSIS_VARIANT_IDS).toEqual([
+      'xiangqi',
+      'jieqi',
+      'banqi',
+      'duck-xiangqi',
+      'crazyhouse-xiangqi',
+      'dark-xiangqi',
+      'dark-chess',
+      'jungle',
+      'jungle-flip',
+      'gomoku',
+    ]);
+    for (const id of LOCALIZED_ANALYSIS_VARIANT_IDS) {
+      expect(isPublicGameSpec(id) && !isRetiredGameSpec(id)).toBe(true);
+    }
+  });
+
   it('parses /analysis paths fail-closed', () => {
     expect(analysisVariantFromPath('/analysis')).toBe('xiangqi');
     expect(analysisVariantFromPath('/analysis/xiangqi')).toBe('xiangqi');
     expect(analysisVariantFromPath('/zh-hans/analysis/xiangqi')).toBe('xiangqi');
     expect(analysisVariantFromPath('/zh-hant/analysis/xiangqi')).toBe('xiangqi');
-    expect(analysisVariantFromPath('/zh-hans/analysis/banqi')).toBeNull();
+    expect(analysisVariantFromPath('/zh-hans/analysis/banqi')).toBe('banqi');
+    expect(analysisVariantFromPath('/zh-hant/analysis/gomoku')).toBe('gomoku');
     expect(analysisVariantFromPath('/zh-hans/analysis')).toBeNull();
+    // Retired boards keep their English URL only; unknown slugs stay unknown.
+    expect(analysisVariantFromPath('/zh-hans/analysis/fortress-xiangqi')).toBeNull();
+    expect(analysisVariantFromPath('/zh-hant/analysis/atomic-xiangqi')).toBeNull();
+    expect(analysisVariantFromPath('/zh-hans/analysis/chess960')).toBeNull();
+    expect(analysisVariantFromPath('/zh-hans/analysis/Banqi')).toBeNull();
     expect(analysisVariantFromPath('/analysis/banqi')).toBe('banqi');
     expect(analysisVariantFromPath('/analysis/gomoku')).toBe('gomoku');
     expect(analysisVariantFromPath('/analysis/jungle-flip')).toBe('jungle-flip');
@@ -56,6 +94,23 @@ describe('analysis catalog', () => {
     for (const path of ['/analysis/unknown-variant', '/analysis/gomoku/extra']) {
       expect(analysisVariantFromPath(path)).toBeNull();
       expect(isClientRoute(path), path).toBe(false);
+    }
+  });
+
+  it('the server mirrors both lists', () => {
+    expect(ANALYSIS_BOARD_SLUGS).toEqual(ANALYSIS_VARIANTS.map(({ id }) => id));
+    expect(LOCALIZED_ANALYSIS_SLUGS).toEqual(LOCALIZED_ANALYSIS_VARIANT_IDS);
+  });
+
+  it('the server serves a zh board for exactly the launched catalog members', () => {
+    for (const { id } of ANALYSIS_VARIANTS) {
+      const localized = LOCALIZED_ANALYSIS_VARIANT_IDS.includes(id);
+      for (const prefix of ['/zh-hans', '/zh-hant']) {
+        const path = `${prefix}/analysis/${id}`;
+        expect(analysisVariantFromPath(path), path).toBe(localized ? id : null);
+        expect(isClientRoute(path), path).toBe(localized);
+        expect(isReviewShellRoute(path), path).toBe(localized);
+      }
     }
   });
 });

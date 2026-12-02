@@ -1,3 +1,5 @@
+import { isLocalizedAnalysisVariant } from '../analysis-catalog.js';
+
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh-Hans', 'zh-Hant'];
@@ -242,7 +244,7 @@ export type LocaleSwitchNavigation = { kind: 'navigate'; href: string } | { kind
 // How the language switcher should leave the page once the new locale is
 // stored. Only the routes isContentPath lists (home, /rules, /blog,
 // /learn/xiangqi, /practice, /bots, /champions, /videos, the study list and its
-// permalinks, the xiangqi analysis board and editor) carry a locale prefix, so on every
+// permalinks, the launched analysis boards and the xiangqi editor) carry a locale prefix, so on every
 // other route localizedHref hands back the current URL unchanged. Assigning an identical
 // URL to location.href normally reloads, but when the URL carries a fragment
 // (/feed#id, /learn#/stage, /api-docs#tag) the browser treats it as a
@@ -280,6 +282,11 @@ export function stripLocalePrefix(path: string): string {
   return path;
 }
 
+function isLocalizedAnalysisPathname(pathname: string): boolean {
+  const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
+  return match !== null && isLocalizedAnalysisVariant(match[1]);
+}
+
 function isContentPath(pathname: string): boolean {
   return (
     pathname === '/' ||
@@ -299,9 +306,10 @@ function isContentPath(pathname: string): boolean {
     // The study list and its permalinks (/zh-hans/study, /zh-hans/study/:id).
     pathname === '/study' ||
     pathname.startsWith('/study/') ||
-    // 象棋AI分析 and 摆残局: the xiangqi board and editor have zh URLs; the
-    // other variants' boards and the bare /analysis alias do not.
-    pathname === '/analysis/xiangqi' ||
+    // 象棋AI分析, 揭棋在线分析 and 摆残局: every launched analysis board and the
+    // xiangqi editor have zh URLs; a retired board, the other editors and the
+    // bare /analysis alias do not.
+    isLocalizedAnalysisPathname(pathname) ||
     pathname === '/editor/xiangqi'
   );
 }

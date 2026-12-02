@@ -819,6 +819,18 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/analysis/xiangqi'), true); // standalone analysis board
   assert.equal(isClientRoute('/analysis/jungle-flip'), true); // every catalog variant slug
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
+  assert.equal(isClientRoute('/analysis/chess960'), false); // unknown slug 404s
+  // Every launched board answers under a zh prefix; retired, unknown and the
+  // bare prefixed path do not, and the editor stays xiangqi-only in zh.
+  assert.equal(isClientRoute('/zh-hans/analysis/xiangqi'), true);
+  assert.equal(isClientRoute('/zh-hant/analysis/banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/analysis/dark-chess'), true);
+  assert.equal(isClientRoute('/zh-hans/analysis/atomic-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hant/analysis/fortress-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hans/analysis/chess960'), false);
+  assert.equal(isClientRoute('/zh-hans/analysis'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/xiangqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/banqi'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug
   assert.equal(isClientRoute('/editor'), true); // bare /editor opens the flagship
@@ -918,9 +930,14 @@ test('isReviewShellRoute matches postgame review documents (COOP/COEP scope)', (
   assert.equal(isReviewShellRoute('/analysis/xiangqi'), true);
   assert.equal(isReviewShellRoute('/analysis/banqi'), true);
   assert.equal(isReviewShellRoute('/analysis'), true);
-  // The Chinese xiangqi board (象棋AI分析) runs the same engine.
+  // A Chinese board (象棋AI分析, 揭棋在线分析) runs the same engine as its
+  // English one; a retired or unknown board has no zh URL at all.
   assert.equal(isReviewShellRoute('/zh-hans/analysis/xiangqi'), true);
   assert.equal(isReviewShellRoute('/zh-hant/analysis/xiangqi'), true);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/jieqi'), true);
+  assert.equal(isReviewShellRoute('/zh-hant/analysis/gomoku'), true);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/fortress-xiangqi'), false);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/chess960'), false);
   assert.equal(isReviewShellRoute('/zh-hans/editor/xiangqi'), false);
   // The board editor has no engine: a plain client page, never cross-origin
   // isolated.
@@ -980,7 +997,10 @@ test('Gomoku analysis serves an isolated, indexable shell without an editor or s
   assert.equal(isReviewShellRoute('/analysis/gomoku'), true);
   assert.equal(isNoindexRoute('/analysis/gomoku'), false);
   assert.equal(isNoindexRoute('/analysis/gomoku/'), false);
-  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), false);
+  // Out of the sitemap until Gomoku launched (2026-11-07); from 2026-12-02 every
+  // launched board is listed, in all three languages.
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/gomoku'), true);
   assert.equal(isClientRoute('/analysis/gomoku/extra'), false);
   assert.equal(isClientRoute('/analysis/unknown-variant'), false);
 });
