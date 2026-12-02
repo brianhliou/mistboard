@@ -257,6 +257,65 @@
   display: none;
 }
 
+/* ── Hidden identities (#1308) ───────────────────────────────────────────── */
+
+/* A face-down piece with an identity set wears that piece's art, small, in
+   its corner: the author sees which pieces are fixed and which are drawn. */
+.editor-square__identity {
+  position: absolute;
+  right: 2%;
+  bottom: 2%;
+  width: 42%;
+  height: 42%;
+  pointer-events: none;
+}
+
+.editor-square__identity svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.editor-identity {
+  order: 5;
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.editor-identity[hidden] {
+  display: none;
+}
+
+.editor-identity__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.editor-identity__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--site-muted);
+  text-align: center;
+}
+
+.editor-identity__choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+
+.editor-identity__random.is-active {
+  border-color: var(--site-accent);
+  background: var(--site-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--site-accent);
+}
+
 /* ── Right rail ──────────────────────────────────────────────────────────── */
 
 .editor-card {
@@ -779,6 +838,29 @@
   .editor-notice {
     flex: none;
   }
+  .editor-identity {
+    order: 4;
+    flex: none;
+  }
+  .editor-identity__hint {
+    display: none;
+  }
+  .editor-identity__choices {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-bottom: 4px;
+  }
+  .editor-identity__choices .editor-palette__piece {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+  }
+  .editor-identity__random {
+    flex: none;
+    min-height: 40px;
+  }
   .editor-actions {
     grid-template-columns: 1fr 1fr;
   }
@@ -853,6 +935,7 @@
     grid-row: 3;
   }
   .editor-notice,
+  .editor-identity,
   .editor-mobile-validation {
     grid-column: 2;
   }

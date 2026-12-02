@@ -339,6 +339,104 @@ describe('editor page', () => {
     expect(new URL(link.href).searchParams.get('fen')).toBe(before);
   });
 
+  function identityPicker(el: HTMLElement): HTMLElement {
+    return el.querySelector<HTMLElement>('.editor-identity')!;
+  }
+
+  function choice(el: HTMLElement, color: string, role: string): HTMLButtonElement | null {
+    return identityPicker(el).querySelector<HTMLButtonElement>(
+      `.editor-identity__choice[data-color="${color}"][data-role="${role}"]`,
+    );
+  }
+
+  it('banqi: selecting a tile offers the pool and Random; a pick marks the tile', () => {
+    const el = mount('banqi');
+    expect(identityPicker(el).hidden).toBe(true);
+    square(el, 'a1').click();
+    expect(identityPicker(el).hidden).toBe(false);
+    expect(identityPicker(el).querySelectorAll('.editor-identity__choice')).toHaveLength(14);
+    const random = identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!;
+    expect(random.textContent).toBe('Random');
+    expect(random.getAttribute('aria-pressed')).toBe('true');
+
+    choice(el, 'red', 'general')!.click();
+    expect(identityPicker(el).hidden).toBe(true);
+    expect(square(el, 'a1').classList.contains('has-identity')).toBe(true);
+    expect(square(el, 'a1').getAttribute('aria-label')).toBe('a1, hidden Red General');
+    expect(square(el, 'b1').classList.contains('has-identity')).toBe(false);
+    // A flip variant has no "unknown" char, so the box spells the whole deal
+    // once anything is set, and the set piece reads back.
+    const box = fenField(el).value;
+    expect(box.split(' ')).toHaveLength(6);
+    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+    expect(new URL(link.href).searchParams.get('fen')).toBe(box);
+    const again = mount('banqi', box);
+    expect(square(again, 'a1').classList.contains('has-identity')).toBe(true);
+    expect(square(again, 'a1').getAttribute('aria-label')).toBe('a1, hidden Red General');
+  });
+
+  it('banqi: an identity is never offered past the pool', () => {
+    const el = mount('banqi');
+    square(el, 'a1').click();
+    choice(el, 'red', 'general')!.click();
+    // One red general in the set: the next tile is not offered it, while the
+    // tile that holds it still is.
+    square(el, 'b1').click();
+    expect(choice(el, 'red', 'general')).toBeNull();
+    expect(choice(el, 'black', 'general')).not.toBeNull();
+    square(el, 'b1').click();
+    square(el, 'a1').click();
+    expect(choice(el, 'red', 'general')!.getAttribute('aria-pressed')).toBe('true');
+    // A revealed red general on the board takes the pool's only one: the
+    // tile's identity is dropped rather than left impossible.
+    identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!.click();
+    square(el, 'a1').click();
+    choice(el, 'red', 'general')!.click();
+    brush(el, 'delete').click();
+    square(el, 'h4').click();
+    palette(el, 'red', 'general').click();
+    square(el, 'h4').click();
+    expect(square(el, 'a1').classList.contains('has-identity')).toBe(false);
+  });
+
+  it('banqi: Random clears a set identity', () => {
+    const el = mount('banqi');
+    square(el, 'c2').click();
+    choice(el, 'black', 'cannon')!.click();
+    expect(fenField(el).value.split(' ')).toHaveLength(6);
+    square(el, 'c2').click();
+    identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!.click();
+    expect(square(el, 'c2').classList.contains('has-identity')).toBe(false);
+    expect(fenField(el).value.split(' ')).toHaveLength(5);
+  });
+
+  it('jieqi: a dark piece is offered only its own colour, and unset pieces stay "?"', () => {
+    const el = mount('jieqi');
+    square(el, 'a1').click();
+    const offered = [
+      ...identityPicker(el).querySelectorAll<HTMLButtonElement>('.editor-identity__choice'),
+    ];
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.every((button) => button.dataset.color === 'red')).toBe(true);
+    choice(el, 'red', 'cannon')!.click();
+    const fields = fenField(el).value.split(' ');
+    expect(fields).toHaveLength(6);
+    expect(fields[5]!.replace(/\?/g, '')).toBe('C');
+    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+    expect(link.getAttribute('aria-disabled')).toBe('false');
+    // The hand-off fills the rest, keeping the cannon.
+    const handOff = new URL(link.href).searchParams.get('fen')!.split(' ');
+    expect(handOff[5]).not.toContain('?');
+  });
+
+  it('the picker is a pointer-brush tool only', () => {
+    const el = mount('banqi');
+    square(el, 'a1').click();
+    expect(identityPicker(el).hidden).toBe(false);
+    brush(el, 'delete').click();
+    expect(identityPicker(el).hidden).toBe(true);
+  });
+
   it('banqi: the board never flips', () => {
     const el = mount('banqi');
     expect(buttonNamed(el, 'Flip board').disabled).toBe(true);

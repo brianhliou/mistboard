@@ -45,6 +45,12 @@ export const EN_EDITOR = {
   'editor.captured': 'Captured',
   'editor.fewerCaptured': 'One fewer captured',
   'editor.moreCaptured': 'One more captured',
+  'editor.hiddenPiece': 'Hidden piece on {square}',
+  'editor.hiddenPieceHint':
+    'Pick what is under it, or leave it random: a random piece is drawn from what the pool has left.',
+  'editor.hiddenRandom': 'Random',
+  'editor.hiddenChoices': 'What is under the hidden piece',
+  'editor.squareHidden': '{square}, hidden {piece}',
   'editor.poolStatus': '{tiles} face-down tiles on board, pool has {pieces} pieces',
   'editor.poolMismatch': 'The face-down tiles on the board must match the pool.',
   'editor.poolMismatchColor':

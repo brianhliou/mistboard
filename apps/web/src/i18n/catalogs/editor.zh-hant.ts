@@ -51,6 +51,11 @@ export const ZH_HANT_EDITOR = {
   'editor.captured': '已被吃',
   'editor.fewerCaptured': '被吃數減一',
   'editor.moreCaptured': '被吃數加一',
+  'editor.hiddenPiece': '{square} 的暗子',
+  'editor.hiddenPieceHint': '選擇暗子底下的棋子，或保留隨機：隨機的暗子從暗子池剩下的棋子中抽取。',
+  'editor.hiddenRandom': '隨機',
+  'editor.hiddenChoices': '暗子底下的棋子',
+  'editor.squareHidden': '{square}，暗子為{piece}',
   'editor.poolStatus': '棋盤上有 {tiles} 枚暗子，暗子池有 {pieces} 枚',
   'editor.poolMismatch': '棋盤上的暗子數必須與暗子池一致。',
   'editor.poolMismatchColor':

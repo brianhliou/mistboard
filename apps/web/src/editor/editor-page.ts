@@ -40,7 +40,15 @@ import { installBoardDrag } from '../variant-tenant/board-drag.js';
 import '../live-xiangqi.css';
 import './editor.css';
 import type { EditorVariantId } from './editor-catalog.js';
-import { completeDeal, hasIdentity, repairDeal, seededRng } from './editor-deal.js';
+import {
+  completeDeal,
+  type DealIdentity,
+  hasIdentity,
+  identityChoices,
+  repairDeal,
+  seededRng,
+  setIdentity,
+} from './editor-deal.js';
 import {
   capturedKey,
   cloneModel,
@@ -149,7 +157,12 @@ export function mountEditorPage(
   const noticeEl = document.createElement('p');
   noticeEl.className = 'editor-notice';
   noticeEl.setAttribute('role', 'status');
-  centre.append(paletteStrip, boardSlot, toolbar, noticeEl);
+  // The hidden-identity picker (#1308): shown while a face-down piece is
+  // selected under the pointer brush, below the board on every layout.
+  const identityBox = document.createElement('div');
+  identityBox.className = 'editor-identity';
+  identityBox.hidden = true;
+  centre.append(paletteStrip, boardSlot, toolbar, noticeEl, identityBox);
 
   const rightRail = document.createElement('aside');
   rightRail.className = 'editor-rail editor-rail--right';
@@ -509,7 +522,22 @@ export function mountEditorPage(
       el.style.width = `${(hit / box.width) * 100}%`;
       el.style.height = `${(hit / box.height) * 100}%`;
       if (square === selected) el.classList.add('is-selected');
-      if (model.board.has(square)) el.classList.add('has-piece');
+      const piece = model.board.get(square);
+      if (piece) el.classList.add('has-piece');
+      // A face-down piece whose identity the author set carries that piece's
+      // own art in its corner; an unset one stays plain (drawn at hand-off).
+      if (piece?.faceDown && piece.identity) {
+        el.classList.add('has-identity');
+        el.setAttribute(
+          'aria-label',
+          t('editor.squareHidden', { square, piece: identityLabel(piece.identity) }),
+        );
+        const badge = document.createElement('span');
+        badge.className = 'editor-square__identity';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.innerHTML = spec.ghostSvg({ faceDown: false, ...piece.identity });
+        el.append(badge);
+      }
       // Its own class, not `has-piece`: that one also means "draggable under the
       // pointer brush", and the duck is not in the piece map to drag.
       if (model.duck?.square === square) el.classList.add('has-duck');
@@ -554,6 +582,7 @@ export function mountEditorPage(
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
   }
@@ -592,6 +621,7 @@ export function mountEditorPage(
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
   }
@@ -612,8 +642,64 @@ export function mountEditorPage(
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
+  }
+
+  function identityLabel(identity: DealIdentity): string {
+    return `${t(COLOR_LABEL_KEY[identity.color])} ${t(roleKey(spec, identity.role))}`;
+  }
+
+  /** What is under the selected face-down piece: the pieces the pool still has
+   *  free plus its own, never more of one than the pool holds, or Random. */
+  function renderIdentity(): void {
+    const square = selected;
+    const piece = square ? model.board.get(square) : undefined;
+    if (!spec.dealt || brush.kind !== 'pointer' || !square || !piece?.faceDown) {
+      identityBox.hidden = true;
+      identityBox.replaceChildren();
+      return;
+    }
+    const title = document.createElement('p');
+    title.className = 'editor-identity__title';
+    title.textContent = t('editor.hiddenPiece', { square });
+    const hint = document.createElement('p');
+    hint.className = 'editor-identity__hint';
+    hint.textContent = t('editor.hiddenPieceHint');
+    const choices = document.createElement('div');
+    choices.className = 'editor-identity__choices';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', t('editor.hiddenChoices'));
+    const random = button(t('editor.hiddenRandom'), () => pickIdentity(square, null));
+    random.classList.add('editor-identity__random');
+    random.setAttribute('aria-pressed', piece.identity ? 'false' : 'true');
+    if (!piece.identity) random.classList.add('is-active');
+    choices.append(random);
+    for (const choice of identityChoices(model, spec, square)) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'editor-palette__piece editor-identity__choice';
+      el.dataset.color = choice.color;
+      el.dataset.role = choice.role;
+      const label = identityLabel(choice);
+      el.setAttribute('aria-label', label);
+      el.title = label;
+      el.innerHTML = spec.ghostSvg({ faceDown: false, ...choice });
+      const active = piece.identity?.color === choice.color && piece.identity.role === choice.role;
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) el.classList.add('is-active');
+      el.addEventListener('click', () => pickIdentity(square, choice));
+      choices.append(el);
+    }
+    identityBox.replaceChildren(title, hint, choices);
+    identityBox.hidden = false;
+  }
+
+  function pickIdentity(square: string, identity: DealIdentity | null): void {
+    setIdentity(model, square, identity);
+    selected = null;
+    update();
   }
 
   function renderTurn(): void {
@@ -878,6 +964,7 @@ export function mountEditorPage(
     repairDeal(model, spec);
     renderTurn();
     renderBoard();
+    renderIdentity();
     renderPalettes();
     renderPool();
     renderExtras();
