@@ -1523,6 +1523,8 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  // The poster's side; the play panel's seek cards turn the board to it.
+  preferredColor?: 'first' | 'second' | 'random';
 };
 
 // What the tab knows after one poll. `disabled` is the server's own answer

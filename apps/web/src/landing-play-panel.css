@@ -107,10 +107,54 @@
   inset: 0;
 }
 
-/* The shared seeks board (landing-play.ts) scrolls inside the panel's height
-   rather than growing it. */
-.pp-view-corr > .landing-lobby-corr {
-  min-height: 0;
+/* Correspondence: the /correspondence page's Open seeks cards
+   (correspondence.css, current-games.css) scroll inside the panel's height,
+   with the page's New seek button, or signed out its account buttons, in a
+   bar under them. */
+.pp-corr-list {
+  padding: 12px var(--pp-pad);
+}
+
+.pp-corr-list .correspondence-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+}
+
+.pp-corr-list .correspondence-section-head h2 {
+  font-size: 1rem;
+}
+
+.pp-corr-foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px var(--pp-pad);
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.pp-corr-foot[hidden] {
+  display: none;
+}
+
+.pp-corr-foot .correspondence-btn,
+.pp-corr-foot .correspondence-signedout-actions .correspondence-btn,
+.pp-corr-foot .correspondence-signedout-actions .correspondence-ghost {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 0.9rem;
+}
+
+.pp-corr-link {
+  margin-left: auto;
+  color: var(--site-accent);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.pp-corr-link:hover {
+  text-decoration: underline;
 }
 
 .pp-scroll {
