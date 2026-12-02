@@ -35,6 +35,10 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-02 (the fog bots stay) ── 迷雾国际象棋 / 迷雾象棋 as in the play catalog; Misty is 它, as in the fog-future article.
+  'The fog bots are staying.': '迷雾机器人会保留。',
+  "Misty keeps playing Fog Chess and Fog Xiangqi. You kept playing her, so we're moving her to a server that sleeps between games.":
+    'Misty 会继续下迷雾国际象棋和迷雾象棋。因为大家一直在和它下棋，我们会把它搬到一台在对局之间会休眠的服务器上。',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑体 / 浅绿 / 松木 / 象棋棋子样式 / 棋盘颜色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 请多指教 / 好棋 / 下得好 / 谢谢 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑体棋子，以及浅绿和松木棋盘。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':
@@ -627,6 +631,10 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-02 (the fog bots stay) ── 迷霧西洋棋 / 迷霧象棋 as in the play catalog; Misty is 它, as in the fog-future article.
+  'The fog bots are staying.': '迷霧機器人會保留。',
+  "Misty keeps playing Fog Chess and Fog Xiangqi. You kept playing her, so we're moving her to a server that sleeps between games.":
+    'Misty 會繼續下迷霧西洋棋和迷霧象棋。因為大家一直在和它下棋，我們會把它搬到一台在對局之間會休眠的伺服器上。',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑體 / 淺綠 / 松木 / 象棋棋子樣式 / 棋盤顏色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 請多指教 / 好棋 / 下得好 / 謝謝 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑體棋子，以及淺綠和松木棋盤。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':

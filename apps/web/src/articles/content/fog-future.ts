@@ -1,6 +1,7 @@
 import type { Article, ArticleBlock } from '../types.js';
 
 // Issue #969. zh in article-i18n.ts, drafted from the English signed off 2026-11-08.
+// 2026-12-02: the bots stay; the body is kept as posted, with a dated note on top.
 export const fogFutureArticle: Article = {
   slug: 'fog-future',
   kind: 'article',
@@ -10,10 +11,12 @@ export const fogFutureArticle: Article = {
   title: 'The Future of Fog Variants on Mistboard',
   cardTitle: 'The Future of Fog',
   summary:
-    'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.',
+    'The Fog Chess and Fog Xiangqi bots are staying. Why they cost so much to run, and what a cheaper fog bot would need.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-17',
+  updatedAt: '2026-12-02',
+  updateNote: 'Added a note at the top: the fog bots are staying.',
   audience: 'Fog Chess and Fog Xiangqi players.',
   thumbnail: {
     kind: 'image',
@@ -26,6 +29,11 @@ export const fogFutureArticle: Article = {
     'Beat Misty while signed in before December 8 and that game\'s legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.',
   ],
   intro: [
+    {
+      kind: 'note',
+      label: 'Updated December 2, 2026',
+      text: "The bots are staying. Enough of you kept playing that we're keeping Misty and moving her to a server that sleeps between games. The legacy badge still closes on December 8.",
+    } as ArticleBlock,
     {
       kind: 'paragraph',
       text: 'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **On December 8, 2026, both fog bots go offline.**',
