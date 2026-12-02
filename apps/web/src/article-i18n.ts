@@ -2991,8 +2991,8 @@ const ZH_HANS: Record<string, string> = {
     '他的五轮比赛中，有一轮最后由一盘每方五分钟的超快棋决定。',
   "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
     '全国象棋个人赛是象棋历史最悠久的大赛冠军。它从 1956 年开始举办，[历届冠军名单](/blog/xiangqi-champions)几乎就是象棋史上最强棋手的名单。对国际象棋棋手来说，最接近的是当年的苏联冠军赛：在最强棋手大多聚集的国家里争夺的全国冠军。',
-  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.':
-    '今年的比赛 11 月 21 日至 29 日在长春举行，夺冠的是一位 18 岁的棋手。孟繁睿以头号种子身份参赛。他所在的河北省已经 35 年没有出过全国个人赛冠军。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as [the top seed](https://sohu.com/a/1106358630_123021616). His province, Hebei, had not had a champion in 35 years.':
+    '今年的比赛 11 月 21 日至 29 日在长春举行，夺冠的是一位 18 岁的棋手。孟繁睿以[头号种子](https://sohu.com/a/1106358630_123021616)身份参赛。他所在的河北省已经 35 年没有出过全国个人赛冠军。',
   'He did not win it easily. Twice he was one game from going home.':
     '这个冠军来得并不轻松。他两次离出局只差一盘。',
   'How the knockout works': '淘汰赛怎么打',
@@ -10845,8 +10845,8 @@ const ZH_HANT: Record<string, string> = {
     '他的五輪比賽中，有一輪最後由一盤每方五分鐘的超快棋決定。',
   "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
     '全國象棋個人賽是象棋歷史最悠久的大賽冠軍。它從 1956 年開始舉辦，[歷屆冠軍名單](/blog/xiangqi-champions)幾乎就是象棋史上最強棋手的名單。對西洋棋棋手來說，最接近的是當年的蘇聯冠軍賽：在最強棋手大多聚集的國家裡爭奪的全國冠軍。',
-  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.':
-    '今年的比賽 11 月 21 日至 29 日在長春舉行，奪冠的是一位 18 歲的棋手。孟繁睿以頭號種子身分參賽。他所在的河北省已經 35 年沒有出過全國個人賽冠軍。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as [the top seed](https://sohu.com/a/1106358630_123021616). His province, Hebei, had not had a champion in 35 years.':
+    '今年的比賽 11 月 21 日至 29 日在長春舉行，奪冠的是一位 18 歲的棋手。孟繁睿以[頭號種子](https://sohu.com/a/1106358630_123021616)身分參賽。他所在的河北省已經 35 年沒有出過全國個人賽冠軍。',
   'He did not win it easily. Twice he was one game from going home.':
     '這個冠軍來得並不輕鬆。他兩次離出局只差一盤。',
   'How the knockout works': '淘汰賽怎麼打',

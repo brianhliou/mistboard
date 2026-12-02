@@ -152,7 +152,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as the top seed. His province, Hebei, had not had a champion in 35 years.',
+      text: 'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as [the top seed](https://sohu.com/a/1106358630_123021616). His province, Hebei, had not had a champion in 35 years.',
     },
     {
       kind: 'paragraph',
