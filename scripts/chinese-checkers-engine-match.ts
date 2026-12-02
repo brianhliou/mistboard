@@ -13,7 +13,11 @@
  * wall clock is used, so an engine that honours `maxNodes` repeats exactly.
  *
  * Usage: node --import tsx scripts/chinese-checkers-engine-match.ts
- *   --a <id[:level]> --b <id[:level]> [--games 20] [--nodes M] [--seed 1232]
+ *   --a <id[:level]> --b <id[:level]> [--games 20] [--nodes M | --time-ms T] [--seed 1232]
+ *
+ * `--time-ms T` plays each move on a T ms wall clock instead (the level's node
+ * budget stays the cap): equal time, for engines whose nodes cost differently.
+ * It does not repeat exactly.
  */
 import { pathToFileURL } from 'node:url';
 import {
@@ -69,14 +73,18 @@ function player(
   side: MatchSide,
   seed: number,
   nodes: number | undefined,
+  timeMs: number | undefined,
 ): ChineseCheckersEnginePlayer {
   const engine = registry.engine(side.engineId);
   const maxNodes = nodes ?? CHINESE_CHECKERS_BOT_LEVELS[side.level].nodes;
+  // A time budget replaces the node budget: the level's own node budget stays
+  // the cap and the clock usually stops the search first.
+  const budget = timeMs === undefined ? { maxNodes } : { timeMs };
   return async (state) => {
     const result = await engine.chooseMove(state, {
       level: side.level,
       seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
-      maxNodes,
+      ...budget,
     });
     return result?.move ?? null;
   };
@@ -90,6 +98,8 @@ export type EngineMatchResult = {
   readonly b: string;
   readonly games: number;
   readonly nodes: number | null;
+  /** Wall-clock budget per move when the match runs on time, else null. */
+  readonly timeMs: number | null;
   readonly seed: number;
   /** Side A's results with A as Red, and with A as Blue. */
   readonly seats: { readonly red: SeatTally; readonly blue: SeatTally };
@@ -100,6 +110,9 @@ export type EngineMatchResult = {
   readonly elo: number;
   readonly eloInterval: readonly [number, number];
   readonly plyCaps: number;
+  readonly repetitions: number;
+  /** Games whose final position and length no other game shared: a check that seeded games differ. */
+  readonly distinctGames: number;
   readonly meanPlies: number;
   readonly seconds: number;
 };
@@ -110,6 +123,8 @@ export async function runEngineMatch(options: {
   readonly b: MatchSide;
   readonly games: number;
   readonly nodes?: number;
+  /** Plays on a wall clock per move instead of nodes; the result no longer repeats exactly. */
+  readonly timeMs?: number;
   readonly seed: number;
 }): Promise<EngineMatchResult> {
   const registry = options.registry ?? chineseCheckersEngines;
@@ -119,23 +134,40 @@ export async function runEngineMatch(options: {
     blue: { wins: 0, losses: 0, draws: 0 },
   };
   let plyCaps = 0;
+  let repetitions = 0;
   let plies = 0;
+  const endings = new Map<string, number>();
   for (let game = 0; game < options.games; game += 1) {
     // A plays Red (moves first) in even games and Blue in odd ones. Distinct
     // salts so two copies of one engine do not mirror each other.
     const aSide: ChineseCheckersSide = game % 2 === 0 ? 'red' : 'blue';
-    const a = player(registry, options.a, mix(options.seed, 0x51, game), options.nodes);
-    const b = player(registry, options.b, mix(options.seed, 0xa3, game), options.nodes);
+    const a = player(
+      registry,
+      options.a,
+      mix(options.seed, 0x51, game),
+      options.nodes,
+      options.timeMs,
+    );
+    const b = player(
+      registry,
+      options.b,
+      mix(options.seed, 0xa3, game),
+      options.nodes,
+      options.timeMs,
+    );
     const end = await playChineseCheckersEngineGame(
       createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES),
       aSide === 'red' ? { red: a, blue: b } : { red: b, blue: a },
     );
     if (end.status.type !== 'finished') throw new Error('A match game ended unfinished');
     plies += end.ply;
+    const ending = `${end.ply} ${end.board.map((p) => (p === null ? '.' : p[0])).join('')}`;
+    endings.set(ending, (endings.get(ending) ?? 0) + 1);
     const seat = seats[aSide];
+    if (end.status.reason === 'ply-cap') plyCaps += 1;
+    if (end.status.reason === 'repetition') repetitions += 1;
     if (end.status.winner === null) {
       seat.draws += 1;
-      if (end.status.reason === 'ply-cap') plyCaps += 1;
     } else if (end.status.winner === aSide) seat.wins += 1;
     else seat.losses += 1;
   }
@@ -151,7 +183,8 @@ export async function runEngineMatch(options: {
     a: matchSideLabel(options.a),
     b: matchSideLabel(options.b),
     games: options.games,
-    nodes: options.nodes ?? null,
+    nodes: options.timeMs === undefined ? (options.nodes ?? null) : null,
+    timeMs: options.timeMs ?? null,
     seed: options.seed,
     seats,
     total,
@@ -160,6 +193,8 @@ export async function runEngineMatch(options: {
     elo: eloGap(score),
     eloInterval: [eloGap(interval[0]), eloGap(interval[1])],
     plyCaps,
+    repetitions,
+    distinctGames: [...endings.values()].filter((n) => n === 1).length,
     meanPlies: options.games > 0 ? Math.round(plies / options.games) : 0,
     seconds: Math.round((Date.now() - started) / 100) / 10,
   };
@@ -175,15 +210,19 @@ const wld = (t: SeatTally) => `${t.wins}-${t.losses}-${t.draws}`;
 
 export function formatEngineMatch(result: EngineMatchResult): string {
   const pct = (value: number) => `${(value * 100).toFixed(0)}%`;
-  return `${result.a} vs ${result.b}, ${result.games} games, nodes ${
-    result.nodes ?? 'level budgets'
-  }, seed ${result.seed}: A as Red ${wld(result.seats.red)}, A as Blue ${wld(
+  const budget =
+    result.timeMs === null
+      ? `nodes ${result.nodes ?? 'level budgets'}`
+      : `${result.timeMs} ms a move`;
+  return `${result.a} vs ${result.b}, ${result.games} games, ${budget}, seed ${result.seed}: A as Red ${wld(result.seats.red)}, A as Blue ${wld(
     result.seats.blue,
   )}, total ${wld(result.total)} (W-L-D), score ${pct(result.score)} [95% ${pct(
     result.interval[0],
   )}-${pct(result.interval[1])}], Elo ${elo(result.elo)} [${elo(result.eloInterval[0])}, ${elo(
     result.eloInterval[1],
-  )}], ply caps ${result.plyCaps}, mean plies ${result.meanPlies}, ${result.seconds}s`;
+  )}], ply caps ${result.plyCaps}, repetitions ${result.repetitions}, distinct ${
+    result.distinctGames
+  }/${result.games}, mean plies ${result.meanPlies}, ${result.seconds}s`;
 }
 
 function arg(argv: readonly string[], name: string): string | undefined {
@@ -202,6 +241,12 @@ export async function main(
   const seed = Number(arg(argv, '--seed') ?? 1232);
   const nodesText = arg(argv, '--nodes');
   const nodes = nodesText === undefined ? undefined : Number(nodesText);
+  const timeText = arg(argv, '--time-ms');
+  const timeMs = timeText === undefined ? undefined : Number(timeText);
+  if (timeMs !== undefined && (!Number.isInteger(timeMs) || timeMs < 1))
+    throw new Error('--time-ms is a positive integer');
+  if (timeMs !== undefined && nodes !== undefined)
+    throw new Error('--time-ms and --nodes are exclusive');
   if (!Number.isInteger(games) || games < 1) throw new Error('--games is a positive integer');
   if (!Number.isInteger(seed)) throw new Error('--seed is an integer');
   if (nodes !== undefined && (!Number.isInteger(nodes) || nodes < 1))
@@ -213,6 +258,7 @@ export async function main(
     games,
     seed,
     ...(nodes === undefined ? {} : { nodes }),
+    ...(timeMs === undefined ? {} : { timeMs }),
   });
   console.log(formatEngineMatch(result));
   return result;

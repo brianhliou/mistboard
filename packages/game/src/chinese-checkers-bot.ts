@@ -4,10 +4,13 @@
 // Search. Iterative-deepening negamax alpha-beta over a mutable copy of the
 // kernel's board, with a transposition table, killer moves and ordering by
 // forward progress. Interior nodes look at the most forward moves only (a
-// beam); the root always looks at every legal move. The evaluation is each
-// side's total distance to the apex of its target corner, a straggler penalty
-// for the piece furthest behind, a width penalty for pieces far off the
-// centre line, and a bonus for pieces inside the target.
+// beam); the root always looks at every legal move. The evaluation is a
+// parameter of the search (ChineseCheckersEvalWeights). The classic one,
+// cc-alphabeta's, is each side's total distance to the apex of its target
+// corner, a straggler penalty for the piece furthest behind, a width penalty
+// for pieces far off the centre line (dead weight on the diamond: it charges
+// only holes wider than the diamond's widest), and a bonus for pieces inside
+// the target. cc-alphabeta-chain adds hop-chain terms on the same search.
 //
 // Race. Once every Red piece stands on a higher rank than every Blue piece the
 // sides cannot meet again without walking backwards, so the root switches to a
@@ -55,9 +58,46 @@ export type ChineseCheckersBotOptions = {
   readonly maxNodes?: number;
   /** Replaces the level's settings; for the ladder script's tuning runs. */
   readonly config?: ChineseCheckersBotLevelConfig;
+  /** The evaluation the shared search scores leaves with; the classic one
+   * (CHINESE_CHECKERS_CLASSIC_EVAL, cc-alphabeta's) when left out. */
+  readonly evaluation?: ChineseCheckersEvalWeights;
   /** Test mutant: flip the evaluation's sign. Only for planted-failure tests. */
   readonly plantedMutant?: 'negated-eval';
 };
+
+/**
+ * The evaluation as weights over a fixed set of terms, so engines share one
+ * search and differ only here. Every weight is an integer (the transposition
+ * table stores integer scores); a zero weight skips its term's work. Scores
+ * are per side; a leaf scores the side to move minus the opponent.
+ */
+export type ChineseCheckersEvalWeights = {
+  /** Per row of the side's total distance to its target apex (charged). */
+  readonly dist: number;
+  /** Per squared row the rearmost piece trails the average by more than 3 (charged). */
+  readonly straggler: number;
+  /** Per unit of |q - s| beyond 6 (charged). Never fires on the diamond, whose widest hole is 6. */
+  readonly width: number;
+  /** Per own piece inside the target. */
+  readonly inTarget: number;
+  /** Per unit of |q - s| (charged): a centre-line preference that does vary on the diamond. */
+  readonly centre: number;
+  /** Per row of the side's best forward gain in one move, hops included. */
+  readonly progress: number;
+  /** Per forward hop a piece has over an adjacent marble (either colour) into an empty hole. */
+  readonly ladder: number;
+};
+
+/** cc-alphabeta's evaluation, unchanged since slice 2. */
+export const CHINESE_CHECKERS_CLASSIC_EVAL: ChineseCheckersEvalWeights = Object.freeze({
+  dist: 10,
+  straggler: 6,
+  width: 2,
+  inTarget: 4,
+  centre: 0,
+  progress: 0,
+  ladder: 0,
+});
 
 export type ChineseCheckersBotInfo = {
   readonly level: ChineseCheckersBotLevel;
@@ -354,10 +394,28 @@ function generate(s: number, base: number): number {
 
 // ---------------------------------------------------------------- evaluation
 
-const W_DIST = 10;
-const W_STRAGGLER = 6;
-const W_WIDTH = 2;
-const W_IN = 4;
+// The weights of the search in progress, copied out of the options' evaluation
+// once per call (CHINESE_CHECKERS_CLASSIC_EVAL by default).
+let wDist = 10;
+let wStraggler = 6;
+let wWidth = 2;
+let wIn = 4;
+let wCentre = 0;
+let wProgress = 0;
+let wLadder = 0;
+
+function setEvaluation(weights: ChineseCheckersEvalWeights): void {
+  for (const value of Object.values(weights)) {
+    if (!Number.isInteger(value)) throw new Error('Chinese checkers eval weights are integers');
+  }
+  wDist = weights.dist;
+  wStraggler = weights.straggler;
+  wWidth = weights.width;
+  wIn = weights.inTarget;
+  wCentre = weights.centre;
+  wProgress = weights.progress;
+  wLadder = weights.ladder;
+}
 
 function sideScore(s: number): number {
   const list = pieces[s];
@@ -365,20 +423,93 @@ function sideScore(s: number): number {
   const count = pieceCount[s]!;
   let maxd = 0;
   let width = 0;
+  let centre = 0;
+  let ladder = 0;
   for (let i = 0; i < count; i += 1) {
     const id = list[i]!;
     const d = dist[id]!;
     if (d > maxd) maxd = d;
     const w = WIDTH[id]! - 6;
     if (w > 0) width += w;
+    centre += WIDTH[id]!;
+    if (wLadder !== 0) {
+      const i6 = 6 * id;
+      for (let dir = 0; dir < 6; dir += 1) {
+        const over = NEIGHBOR[i6 + dir]!;
+        if (over < 0 || board[over] === 0) continue;
+        const land = JUMP[i6 + dir]!;
+        if (land >= 0 && board[land] === 0 && dist[land]! < d) ladder += 1;
+      }
+    }
   }
   const behind = maxd - Math.floor(dsum[s]! / count) - 3;
   return (
-    -W_DIST * dsum[s]! -
-    (behind > 0 ? W_STRAGGLER * behind * behind : 0) -
-    W_WIDTH * width +
-    W_IN * ownIn[s]!
+    -wDist * dsum[s]! -
+    (behind > 0 ? wStraggler * behind * behind : 0) -
+    wWidth * width +
+    wIn * ownIn[s]! -
+    wCentre * centre +
+    wLadder * ladder
   );
+}
+
+/** Side s's best forward gain in rows (distance to its apex, which on the
+ * diamond is exactly the row count) in one move, steps and hop chains; 0 when
+ * no move gains. A hop-only flood fill per piece: no move list is built. */
+function bestGain(s: number): number {
+  const dist = DIST[s];
+  const list = pieces[s];
+  const color = s + 1;
+  let best = 0;
+  for (let i = 0; i < pieceCount[s]!; i += 1) {
+    const origin = list[i]!;
+    const d0 = dist[origin]!;
+    if (d0 <= best) continue; // cannot beat the best found
+    const o6 = 6 * origin;
+    if (best < 1) {
+      for (let d = 0; d < 6; d += 1) {
+        const nb = NEIGHBOR[o6 + d]!;
+        if (nb >= 0 && board[nb] === 0 && dist[nb]! < d0) {
+          best = 1;
+          break;
+        }
+      }
+    }
+    genStamp += 1;
+    if (genStamp === 0xffffffff) {
+      hopSeen.fill(0);
+      destSeen.fill(0);
+      genStamp = 1;
+    }
+    const mark = genStamp;
+    board[origin] = 0;
+    hopSeen[origin] = mark;
+    let head = 0;
+    let tail = 0;
+    bfs[tail++] = origin;
+    while (head < tail) {
+      const at = bfs[head++]!;
+      const a6 = 6 * at;
+      for (let d = 0; d < 6; d += 1) {
+        const over = NEIGHBOR[a6 + d]!;
+        if (over < 0 || board[over] === 0) continue;
+        const land = JUMP[a6 + d]!;
+        if (land < 0 || board[land] !== 0 || hopSeen[land] === mark) continue;
+        hopSeen[land] = mark;
+        bfs[tail++] = land;
+        const gain = d0 - dist[land]!;
+        if (gain > best) best = gain;
+      }
+    }
+    board[origin] = color;
+  }
+  return best;
+}
+
+/** A race leaf: side s's own progress, its best next move included. */
+function raceScore(s: number): number {
+  const base = sideScore(s);
+  return wProgress === 0 ? base : base + wProgress * bestGain(s);
 }
 
 let rootSide = 0;
@@ -398,7 +529,9 @@ function noise(): number {
 /** Static score from the side to move. */
 function evaluate(): number {
   const n = noise();
-  const base = evalSign * (sideScore(stm) - sideScore(stm ^ 1));
+  let diff = sideScore(stm) - sideScore(stm ^ 1);
+  if (wProgress !== 0) diff += wProgress * (bestGain(stm) - bestGain(stm ^ 1));
+  const base = evalSign * diff;
   return base + (stm === rootSide ? n : -n);
 }
 
@@ -601,7 +734,7 @@ const RACE_WIDTH = 12;
 
 function raceSearch(s: number, depth: number, ply: number): number {
   if (tick()) return 0;
-  if (depth <= 0 || ply >= MAX_PLY - 1) return evalSign * sideScore(s) + raceNoise();
+  if (depth <= 0 || ply >= MAX_PLY - 1) return evalSign * raceScore(s) + raceNoise();
   const i = hashLo & TT_MASK;
   let ttBest = -1;
   if (ttGen[i] === generation && ttKey[i] === hashHi) {
@@ -610,7 +743,7 @@ function raceSearch(s: number, depth: number, ply: number): number {
   }
   const base = ply * MOVES_PER_PLY;
   const count = generate(s, base);
-  if (count === 0) return evalSign * sideScore(s) + raceNoise();
+  if (count === 0) return evalSign * raceScore(s) + raceNoise();
   scoreMoves(s, base, count, ply, ttBest);
   const end = base + Math.min(count, RACE_WIDTH);
   let best = -INF;
@@ -779,6 +912,7 @@ export function chooseChineseCheckersMove(
   noiseAmp = config.noise;
   noiseSeed = mix32((options.seed ^ 0x5bd1e995) >>> 0);
   evalSign = options.plantedMutant === 'negated-eval' ? -1 : 1;
+  setEvaluation(options.evaluation ?? CHINESE_CHECKERS_CLASSIC_EVAL);
   // Each call reads only its own generation's entries, so earlier calls never
   // change a result; on wrap the stamps are cleared so a 256-call-old entry
   // cannot pass for a fresh one.
@@ -923,7 +1057,11 @@ function principalLine(
  */
 export function analyseChineseCheckersPosition(
   state: ChineseCheckersState,
-  options: { readonly maxNodes?: number; readonly timeMs?: number } = {},
+  options: {
+    readonly maxNodes?: number;
+    readonly timeMs?: number;
+    readonly evaluation?: ChineseCheckersEvalWeights;
+  } = {},
 ): ChineseCheckersBotAnalysis | null {
   const maxNodes = options.maxNodes ?? CHINESE_CHECKERS_BOT_ANALYSIS_NODES;
   const result = chooseChineseCheckersMove(state, {
@@ -931,6 +1069,7 @@ export function analyseChineseCheckersPosition(
     seed: 0,
     maxNodes,
     ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
+    ...(options.evaluation === undefined ? {} : { evaluation: options.evaluation }),
     config: {
       nodes: maxNodes,
       maxDepth: CHINESE_CHECKERS_BOT_LEVELS[8].maxDepth,
