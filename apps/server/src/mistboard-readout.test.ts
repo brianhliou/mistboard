@@ -335,7 +335,16 @@ test('a changed puzzle set alerts again while an unchanged set stays quiet', () 
   const facts = (puzzleId: string) => ({
     ...emptyFacts,
     puzzles: buildElephantChessPuzzleQualityReport({
-      aggregates: [qualityAggregate({ puzzleId, starts: 20, wrongAttempts: 60 })],
+      aggregates: [
+        qualityAggregate({
+          puzzleId,
+          starts: 20,
+          wrongAttempts: 60,
+          countedRetryStarts: 20,
+          countedRetryWrongAttempts: 60,
+          countedRetryPlayers: 12,
+        }),
+      ],
       pilotRunId: ELEPHANTCHESS_PILOT_RUN_ID,
     }),
   });
@@ -1026,6 +1035,9 @@ function qualityAggregate(overrides: Partial<PuzzleQualityAggregate> = {}): Puzz
     signedInSolves: 0,
     rating: 1_600,
     ratingDeviation: 350,
+    countedRetryStarts: 0,
+    countedRetryWrongAttempts: 0,
+    countedRetryPlayers: 0,
     ...overrides,
   };
 }

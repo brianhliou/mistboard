@@ -42,6 +42,7 @@ export type ElephantChessPuzzleQualityReport = {
     meaningfulStarts: number;
     perPuzzleSessions: number;
     perPuzzleVotes: number;
+    retryPlayers: number;
   };
   checkpoint: {
     plumbing: 'waiting' | 'ready';
@@ -130,11 +131,13 @@ export function buildElephantChessPuzzleQualityReport(input: {
   limit?: number;
   perPuzzleSessions?: number;
   perPuzzleVotes?: number;
+  retryPlayers?: number;
   plumbingSessions?: number;
   meaningfulStarts?: number;
 }): ElephantChessPuzzleQualityReport {
   const perPuzzleSessions = input.perPuzzleSessions ?? 10;
   const perPuzzleVotes = input.perPuzzleVotes ?? 5;
+  const retryPlayers = input.retryPlayers ?? 5;
   const plumbingSessions = input.plumbingSessions ?? 100;
   const meaningfulStarts = input.meaningfulStarts ?? 1_000;
   const pilotAggregates = input.aggregates.filter(
@@ -153,7 +156,13 @@ export function buildElephantChessPuzzleQualityReport(input: {
       const approvalRate = ratio(puzzle.votesUp, votes);
       const revealRate = ratio(puzzle.reveals, terminalSessions);
       const abandonmentRate = ratio(puzzle.abandons, puzzle.starts);
-      const wrongAttemptsPerStart = ratio(puzzle.wrongAttempts, puzzle.starts);
+      // Counted players only, each session capped (persistence-puzzle-quality):
+      // the owner's 40 wrong moves in one testing session flagged a pilot
+      // puzzle when this read every session's raw total.
+      const wrongAttemptsPerStart = ratio(
+        puzzle.countedRetryWrongAttempts,
+        puzzle.countedRetryStarts,
+      );
       const flags: PuzzleQualityOutlierFlag[] = [];
       if (votes >= perPuzzleVotes && approvalRate !== null && approvalRate < 0.5) {
         flags.push('low-approval');
@@ -169,7 +178,7 @@ export function buildElephantChessPuzzleQualityReport(input: {
         flags.push('high-abandonment');
       }
       if (
-        puzzle.starts >= perPuzzleSessions &&
+        puzzle.countedRetryPlayers >= retryPlayers &&
         wrongAttemptsPerStart !== null &&
         wrongAttemptsPerStart >= 2
       ) {
@@ -211,6 +220,7 @@ export function buildElephantChessPuzzleQualityReport(input: {
       meaningfulStarts,
       perPuzzleSessions,
       perPuzzleVotes,
+      retryPlayers,
     },
     checkpoint: {
       plumbing: pilot.sessions >= plumbingSessions ? 'ready' : 'waiting',
