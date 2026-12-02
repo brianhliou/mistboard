@@ -41,6 +41,7 @@ export const EDITOR_VARIANT_IDS = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
   'dark-xiangqi',

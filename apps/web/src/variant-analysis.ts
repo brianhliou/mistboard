@@ -321,10 +321,10 @@ export async function mountVariantAnalysisPage(
       return;
     }
     case 'three-kingdoms-banqi': {
-      // Banqi's contract (styles installer, dealt fen pinned, New deal), with
-      // no engine (the presentation has none) and no Board editor (no Three
-      // Kingdoms editor exists). The tree is rooted at a deal minted here or
-      // a fen from the URL; nothing is read from any game.
+      // Banqi's contract (styles installer, dealt fen pinned, New deal, the
+      // Board editor with the deal, #1308), with no engine (the presentation
+      // has none). The tree is rooted at a deal minted here or a fen from the
+      // URL; nothing is read from any game.
       const [
         { mountThreeKingdomsBanqiReview },
         { makeThreeKingdomsBanqiTreeAdapter },
@@ -356,6 +356,8 @@ export async function mountVariantAnalysisPage(
         moves: movesFromParam(movesParam, codec, truth),
         importPanel: dealtImportPanel(id, codec, truth, error, threeKingdomsBanqiStateToDealtFen),
         onLineChange: syncLineToUrl(codec),
+        // The free board only, as banqi's: the six-field form.
+        boardEditorHref: (node) => editorHref(id, threeKingdomsBanqiStateToDealtFen(node)),
         newDeal,
       });
       return;

@@ -19,7 +19,7 @@ import { EDITOR_SPECS, type EditorSpec } from './editor-specs.js';
 // read and written back, an edit never leaves an identity the pool cannot hold,
 // and the unset pieces get a fill that does not change from render to render.
 
-const DEALT_IDS = ['banqi', 'jieqi', 'jungle-flip'] as const;
+const DEALT_IDS = ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip'] as const;
 
 function dealtStart(id: (typeof DEALT_IDS)[number], seed = 11): string {
   const fen = initialStartFen(id, seededRng(seed));

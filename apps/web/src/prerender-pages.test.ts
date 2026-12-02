@@ -124,12 +124,15 @@ it.each(SUPPORTED_LOCALES)(
     expect(contentText(await renderAnalysisShellForPrerender(locale, 'banqi'))).not.toContain(
       t('analysis.pasteGamePlaceholder', {}, locale),
     );
-    // A board with no position editor links none (the editor route would 404).
     expect(await renderAnalysisShellForPrerender(locale, 'banqi')).toContain('/editor/banqi');
+    // Three Kingdoms banqi has an editor since #1308.
     const tk = await renderAnalysisShellForPrerender(locale, 'three-kingdoms-banqi');
-    expect(tk).not.toContain('/editor/');
-    expect(contentText(tk)).not.toContain(t('analysis.editPosition', {}, locale));
+    expect(tk).toContain('/editor/three-kingdoms-banqi');
     expect(new DOMParser().parseFromString(tk, 'text/html').querySelector('h1')).not.toBeNull();
+    // A board with no position editor links none (the editor route would 404).
+    const gomoku = await renderAnalysisShellForPrerender(locale, 'gomoku');
+    expect(gomoku).not.toContain('/editor/');
+    expect(contentText(gomoku)).not.toContain(t('analysis.editPosition', {}, locale));
   },
 );
 

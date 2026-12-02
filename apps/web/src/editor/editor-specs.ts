@@ -58,6 +58,8 @@ import {
   jieqiHomeSquares,
   parseDuckXiangqiFen,
   type StandardXiangqiPlayerView,
+  THREE_KINGDOMS_BANQI_SETUP_SQUARES,
+  type ThreeKingdomsBanqiSquare,
   type XiangqiBoard,
   type XiangqiColor,
   type XiangqiPieceRole,
@@ -88,6 +90,11 @@ import {
   jieqiPieceGhostSvg,
   renderJieqiBoardSvg,
 } from '../live-jieqi-render.js';
+import {
+  renderThreeKingdomsBanqiLiveBoardSvg,
+  TK_LIVE_BOARD_VIEW,
+  type TkLiveBoardEntry,
+} from '../three-kingdoms-banqi-diagrams.js';
 import {
   readStoredXiangqiBoardLayout,
   readStoredXiangqiPieceSet,
@@ -743,6 +750,70 @@ const BANQI_SPEC: EditorSpec = {
   placementProblem: () => null,
 };
 
+// ── Three Kingdoms banqi ────────────────────────────────────────────────────
+
+// three-kingdoms-banqi-fen.ts: banqi's letters and pool on the 9x5 point board,
+// the same 32 pieces, dealt onto every point off the e file and the 3rd rank.
+const TK_GRAMMAR: PlacementGrammar = { ...BANQI_GRAMMAR, files: 9, ranks: 5 };
+
+// The live room's point board (three-kingdoms-banqi-diagrams.ts): pieces on the
+// line crossings, rank 5 on the top line, no flip.
+const TK_GEOMETRY: EditorGeometry = {
+  viewBox: () => ({
+    minX: 0,
+    minY: 0,
+    width: TK_LIVE_BOARD_VIEW.width,
+    height: TK_LIVE_BOARD_VIEW.height,
+  }),
+  center: (square) => ({
+    x: TK_LIVE_BOARD_VIEW.margin + fileOf(square) * TK_LIVE_BOARD_VIEW.cell,
+    y: TK_LIVE_BOARD_VIEW.margin + (TK_GRAMMAR.ranks - rankOf(square)) * TK_LIVE_BOARD_VIEW.cell,
+  }),
+  hit: 60,
+};
+
+const TK_SPEC: EditorSpec = {
+  ...BANQI_SPEC,
+  id: 'three-kingdoms-banqi',
+  grammar: TK_GRAMMAR,
+  geometry: TK_GEOMETRY,
+  start: () => {
+    const board: EditorBoard = new Map();
+    for (const square of THREE_KINGDOMS_BANQI_SETUP_SQUARES)
+      board.set(square, { faceDown: true, color: null });
+    return { ...emptyModel('-'), board };
+  },
+  // threeKingdomsBanqiStateToDealtFen: banqi's five fields and sixth, 9x5.
+  toFen: (model) =>
+    withHiddenField(
+      `${writePlacement(model.board, TK_GRAMMAR)} ${banqiTurnToken(model.turn)} ${poolFieldFor(model, TK_SPEC)} 0 1`,
+      model,
+      TK_SPEC,
+    ),
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    return dealtModel(fields, banqiTurnOf(fields[1]), TK_SPEC);
+  },
+  renderSvg: (model) => {
+    const board: Partial<Record<ThreeKingdomsBanqiSquare, TkLiveBoardEntry>> = {};
+    for (const [square, piece] of model.board) {
+      board[square as ThreeKingdomsBanqiSquare] = piece.faceDown
+        ? { faceDown: true }
+        : {
+            color: piece.color as XiangqiColor,
+            role: piece.role as BanqiPieceRole,
+            faceDown: false,
+          };
+    }
+    return renderThreeKingdomsBanqiLiveBoardSvg(board, {
+      selected: null,
+      targets: [],
+      draggingFrom: null,
+      lastMove: null,
+    });
+  },
+};
+
 function banqiTurnToken(turn: EditorTurn): string {
   if (turn === '-') return '-';
   return turn === 'black' ? 'b' : 'r';
@@ -1217,6 +1288,7 @@ const DUCK_XIANGQI_SPEC: EditorSpec = {
 export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   xiangqi: xiangqiSpec('xiangqi'),
   banqi: BANQI_SPEC,
+  'three-kingdoms-banqi': TK_SPEC,
   jungle: JUNGLE_SPEC,
   'jungle-flip': JUNGLE_FLIP_SPEC,
   'fortress-xiangqi': FORTRESS_SPEC,

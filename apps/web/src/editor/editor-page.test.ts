@@ -302,7 +302,7 @@ describe('editor page', () => {
   // #1308: the deal survives the editor. Before, a six-field ?fen= lost its
   // sixth field on read, and every render re-sampled the unset pieces, so the
   // analysis link changed under the author's hand.
-  for (const variant of ['banqi', 'jieqi', 'jungle-flip'] as const) {
+  for (const variant of ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip'] as const) {
     it(`${variant}: a dealt ?fen= keeps its deal in the box and the analysis link`, () => {
       const dealt = initialStartFen(variant, () => 0.37)!;
       expect(dealt.split(' ')).toHaveLength(6);
@@ -427,6 +427,30 @@ describe('editor page', () => {
     // The hand-off fills the rest, keeping the cannon.
     const handOff = new URL(link.href).searchParams.get('fen')!.split(' ');
     expect(handOff[5]).not.toContain('?');
+  });
+
+  // Three Kingdoms banqi joins the editor with banqi's deal handling (#1308):
+  // 32 tiles on the 9x5 points, none on the e file or the 3rd rank.
+  it('three-kingdoms-banqi: the start deals 32 tiles and a pick round-trips', () => {
+    const el = mount('three-kingdoms-banqi');
+    const start = fenField(el).value;
+    expect(start).toBe(
+      'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1',
+    );
+    expect(el.querySelectorAll('.editor-square')).toHaveLength(45);
+    square(el, 'i5').click();
+    expect(identityPicker(el).querySelectorAll('.editor-identity__choice')).toHaveLength(14);
+    choice(el, 'black', 'cannon')!.click();
+    expect(square(el, 'i5').classList.contains('has-identity')).toBe(true);
+    const box = fenField(el).value;
+    expect(box.split(' ')).toHaveLength(6);
+    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+    expect(link.getAttribute('aria-disabled')).toBe('false');
+    expect(new URL(link.href).pathname).toBe('/analysis/three-kingdoms-banqi');
+    expect(new URL(link.href).searchParams.get('fen')).toBe(box);
+    const again = mount('three-kingdoms-banqi', box);
+    expect(fenField(again).value).toBe(box);
+    expect(square(again, 'i5').getAttribute('aria-label')).toBe('i5, hidden Black Cannon');
   });
 
   it('the picker is a pointer-brush tool only', () => {

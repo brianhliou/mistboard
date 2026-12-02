@@ -466,8 +466,8 @@ describe('hidden-deal analysis boards', () => {
 });
 
 // Three Kingdoms Banqi (#1299): banqi's hidden-deal contract on a board with no
-// engine and no position editor. Nothing here reads a game: the deal is minted
-// on the page or comes from ?fen=.
+// engine. The position editor came with #1308. Nothing here reads a game: the
+// deal is minted on the page or comes from ?fen=.
 describe('three kingdoms banqi analysis board', () => {
   const id = 'three-kingdoms-banqi' as const;
   const START = 'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
@@ -527,7 +527,7 @@ describe('three kingdoms banqi analysis board', () => {
     expect(fenBox(root).value).toBe(START);
   });
 
-  it('mounts with no engine panel, offers New deal, and no Board editor', async () => {
+  it('mounts with no engine panel, offers New deal and a Board editor with the deal', async () => {
     const createCeval = vi.spyOn(ceval, 'createCeval');
     const root = await mountAt(id);
     expect(root.querySelector('.engine-panel')).toBeNull();
@@ -535,9 +535,13 @@ describe('three kingdoms banqi analysis board', () => {
     expect(createCeval).not.toHaveBeenCalled();
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     expect(menuItem(root, 'Analyse from here')).toBeUndefined();
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     menuItem(root, 'New deal')!.click();
     expect(assign).toHaveBeenLastCalledWith(`/analysis/${id}`);
+    menuItem(root, 'Board editor')!.click();
+    const href = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
+    expect(href.pathname).toBe(`/editor/${id}`);
+    expect(href.searchParams.get('fen')).toBe(urlFen());
+    expect(urlFen()!.split(' ')).toHaveLength(6);
   });
 });
 
