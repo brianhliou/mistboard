@@ -213,6 +213,24 @@ describe('analysis variant picker', () => {
     }
   });
 
+  it('keeps the zh prefix when switching boards, and drops it for a retired one', () => {
+    const href = (picker: HTMLElement, id: string) =>
+      picker.querySelector<HTMLAnchorElement>(`a[data-variant="${id}"]`)?.getAttribute('href');
+    window.history.replaceState(null, '', '/zh-hans/analysis/xiangqi');
+    const fromXiangqi = buildVariantPicker('xiangqi');
+    expect(href(fromXiangqi, 'banqi')).toBe('/zh-hans/analysis/banqi');
+    // Three Kingdoms Banqi has no zh analysis page yet: its English URL.
+    expect(href(fromXiangqi, 'three-kingdoms-banqi')).toBe('/analysis/three-kingdoms-banqi');
+    window.history.replaceState(null, '', '/zh-hant/analysis/dark-chess');
+    expect(href(buildVariantPicker('dark-chess'), 'jungle-flip')).toBe(
+      '/zh-hant/analysis/jungle-flip',
+    );
+    // A retired board has no zh URL: the reader lands on its English one.
+    expect(href(buildVariantPicker('fortress-xiangqi'), 'fortress-xiangqi')).toBe(
+      '/analysis/fortress-xiangqi',
+    );
+  });
+
   it('lists and selects the variant being viewed', async () => {
     const root = document.createElement('div');
     document.body.append(root);

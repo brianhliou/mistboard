@@ -16,7 +16,6 @@ export const DATA_STATS_FIXTURE: PublicSiteStats = {
     weekStart: new Date(Date.UTC(2026, 7, 17 + i * 7)).toISOString().slice(0, 10),
     completedGames: i + 10,
   })),
-  weeklyByVariant: [],
   weeklyByPlay: Array.from({ length: 12 }, (_, i) => ({
     weekStart: new Date(Date.UTC(2026, 7, 17 + i * 7)).toISOString().slice(0, 10),
     vsBot: i + 5,
@@ -25,11 +24,6 @@ export const DATA_STATS_FIXTURE: PublicSiteStats = {
     casualCorrespondence: 1,
     ratedCorrespondence: 1,
   })),
-  modeTotals: { pvp: 400, pve: 800, eve: 5000 },
-  variantTotals: [
-    { variant: 'xiangqi', count: 800 },
-    { variant: 'jieqi', count: 400 },
-  ],
   dailyCompletedGames: [],
 };
 export const DATA_DOWNLOAD_FIXTURE: DataListing = {

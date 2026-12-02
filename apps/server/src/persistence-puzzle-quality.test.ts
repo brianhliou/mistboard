@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { XIANGQI_SPEC_ID } from '@mistboard/game';
+import { buildElephantChessPuzzleQualityReport } from './elephantchess-puzzle-quality-report.js';
 import { createUser } from './persistence-accounts.js';
 import { getPool } from './persistence-db.js';
 import {
   listPuzzleQualityAggregates,
   MIN_HUMAN_SESSION_SECONDS,
+  type PuzzleQualityPlayer,
   recordPuzzleQualityEvent,
   recordPuzzleQualityVote,
 } from './persistence-puzzle-quality.js';
@@ -21,6 +23,33 @@ async function ageView(puzzleId: string, sessionId: string): Promise<void> {
      WHERE puzzle_id = $1 AND session_id = $2::uuid`,
     [puzzleId, sessionId, MIN_HUMAN_SESSION_SECONDS * 5],
   );
+}
+
+// One started session by one player: a view that carries who they are, then
+// `wrong` wrong moves, then they leave.
+async function failingSession(
+  puzzleId: string,
+  player: PuzzleQualityPlayer,
+  wrong: number,
+): Promise<void> {
+  const input = { puzzleId, sessionId: randomUUID(), variant: XIANGQI_SPEC_ID, player };
+  await recordPuzzleQualityEvent({ ...input, event: 'view' });
+  await ageView(puzzleId, input.sessionId);
+  for (let move = 0; move < wrong; move += 1) {
+    await recordPuzzleQualityEvent({ ...input, event: 'wrong' });
+  }
+  await recordPuzzleQualityEvent({ ...input, event: 'abandon' });
+}
+
+async function retryFlags(puzzleId: string) {
+  const aggregate = await findAggregate(puzzleId);
+  assert.ok(aggregate);
+  // Read as a pilot puzzle, the cohort the report flags.
+  const report = buildElephantChessPuzzleQualityReport({
+    aggregates: [{ ...aggregate, miningRunId: 'pilot' }],
+    pilotRunId: 'pilot',
+  });
+  return { aggregate, flags: report.outliers.flatMap((outlier) => outlier.flags) };
 }
 
 async function findAggregate(puzzleId: string) {
@@ -154,5 +183,52 @@ definePersistenceTests('puzzle quality', () => {
     assert.equal(after.starts, before.starts + 1);
     assert.equal(after.bounces, before.bounces + 1);
     assert.equal(after.abandons, before.abandons + 1);
+  });
+
+  test('retry-heavy counts only counted players, capped per session, from five players', async () => {
+    const [ownerPuzzle, onePlayerPuzzle, crowdPuzzle] = (await getPuzzleStore()).puzzles
+      .filter((candidate) => candidate.variant === XIANGQI_SPEC_ID)
+      .slice(-6, -3);
+    assert.ok(ownerPuzzle && onePlayerPuzzle && crowdPuzzle);
+    const account = async (id: string, excluded: boolean) => {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: new Date(),
+        handle: id.replace(/[^a-z0-9]/g, ''),
+        displayName: id,
+        now: new Date(),
+      });
+      if (excluded) {
+        await getPool().query(`UPDATE users SET stats_excluded_at = now() WHERE id = $1`, [id]);
+      }
+    };
+    await account('retry-owner', true);
+    await account('retry-player', false);
+
+    // The owner testing one puzzle: 40 wrong moves in one session, not a person.
+    await failingSession(ownerPuzzle.id, { userId: 'retry-owner', deviceId: null }, 40);
+    const owner = await retryFlags(ownerPuzzle.id);
+    assert.equal(owner.aggregate.wrongAttempts, 40);
+    assert.equal(owner.aggregate.countedRetryStarts, 0);
+    assert.equal(owner.aggregate.countedRetryWrongAttempts, 0);
+    assert.deepEqual(owner.flags, []);
+
+    // One counted player, 40 wrong moves: capped at 5, and one player is no sample.
+    await failingSession(onePlayerPuzzle.id, { userId: 'retry-player', deviceId: null }, 40);
+    const onePlayer = await retryFlags(onePlayerPuzzle.id);
+    assert.equal(onePlayer.aggregate.countedRetryWrongAttempts, 5);
+    assert.equal(onePlayer.aggregate.countedRetryPlayers, 1);
+    assert.deepEqual(onePlayer.flags, []);
+
+    // Five counted browsers each failing three times: a real retry-heavy puzzle.
+    for (let index = 0; index < 5; index += 1) {
+      await failingSession(crowdPuzzle.id, { userId: null, deviceId: `retry-device-${index}` }, 3);
+    }
+    const crowd = await retryFlags(crowdPuzzle.id);
+    assert.equal(crowd.aggregate.countedRetryStarts, 5);
+    assert.equal(crowd.aggregate.countedRetryWrongAttempts, 15);
+    assert.equal(crowd.aggregate.countedRetryPlayers, 5);
+    assert.deepEqual(crowd.flags, ['retry-heavy']);
   });
 });

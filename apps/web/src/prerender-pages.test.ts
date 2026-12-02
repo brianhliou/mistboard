@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { crawlerCharCount } from '../../../scripts/lib/crawler-text.mjs';
 import { CRAWLER_CONTENT_MANIFEST } from '../../server/src/crawler-content-manifest.js';
 import { crawlerCopyProblems } from '../scripts/prerender-copy-check.mjs';
+import { LOCALIZED_ANALYSIS_VARIANT_IDS } from './analysis-catalog.js';
 import { renderAnalysisShellForPrerender } from './analysis-page.js';
 import { renderApiDocsShellForPrerender } from './api-docs-page.js';
 import { renderChampionsShellForPrerender } from './champions-page.js';
@@ -229,7 +230,10 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
   await ensureLocaleCatalog(locale);
   const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
   const tools = [
-    ['/analysis/xiangqi', () => renderAnalysisShellForPrerender(locale, 'xiangqi')],
+    ...LOCALIZED_ANALYSIS_VARIANT_IDS.map(
+      (variant) =>
+        [`/analysis/${variant}`, () => renderAnalysisShellForPrerender(locale, variant)] as const,
+    ),
     ['/editor/xiangqi', () => renderEditorShellForPrerender(locale, 'xiangqi')],
     ['/practice', () => renderPracticeShellForPrerender(locale)],
     ...(locale === 'en'
@@ -240,8 +244,10 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
       : []),
   ] as const;
   for (const [path, render] of tools) {
-    const entry = CRAWLER_CONTENT_MANIFEST.find((row) => row.path === `${prefix}${path}`)!;
-    if (entry.source !== 'prerender') continue;
+    const entry = CRAWLER_CONTENT_MANIFEST.find((row) => row.path === `${prefix}${path}`);
+    // Every launched board has a contract in every locale (and so a sitemap line).
+    expect(entry, `${prefix}${path} has no crawler contract`).toBeDefined();
+    if (!entry || entry.source !== 'prerender') continue;
     const doc = new DOMParser().parseFromString(await render(), 'text/html');
     for (const node of doc.querySelectorAll(
       'script,style,template,svg,header,nav,footer,.site-nav,#site-menu',

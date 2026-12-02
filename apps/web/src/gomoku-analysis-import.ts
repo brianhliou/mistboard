@@ -7,6 +7,7 @@ import {
   parseGomokuMove,
 } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
 
 export type GomokuAnalysisGame = { opening: GomokuOpening; moves: GomokuMove[] };
 
@@ -145,7 +146,7 @@ export function createGomokuImportPanel(initialError = ''): HTMLElement {
       error.textContent = t('analysis.invalidGomokuJson');
       return;
     }
-    window.location.assign(gomokuAnalysisHref(game));
+    window.location.assign(localizedHref(gomokuAnalysisHref(game)));
   });
   foot.append(error, hint);
   panel.append(label, input, button, foot);

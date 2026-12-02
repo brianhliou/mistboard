@@ -30,13 +30,53 @@ export type WeeklyChartOptions = {
   // The collapsed table of the same numbers under the chart. On by default;
   // admins copy from it. The public /stats page leaves it off.
   table?: boolean;
+  // Keep the legend row even for one series, as an invisible placeholder, so
+  // a chart that switches between one and several series in place keeps its
+  // plot at the same height (the public /stats views).
+  reserveLegend?: boolean;
+  // Below 720px of width, draw at the chart's own pixel size, with fewer week
+  // labels, so the text stays readable on a phone instead of scaling down
+  // with the SVG (the public /stats chart). Admin charts keep the scaled
+  // drawing.
+  fitNarrow?: boolean;
 };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const view = { w: 720, h: 260 };
-const plot = { xMin: 52, xMax: 708, yMin: 14, yMax: 222 };
+
+// Drawing area in viewBox units: the SVG's size, and the plot rectangle inside
+// it that the axes frame.
+type Geometry = {
+  w: number;
+  h: number;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+};
+
+// The fixed desktop drawing: a 720x260 viewBox scaled to whatever width the
+// chart gets. At 720px and wider its 11-unit labels render at 11px or more.
+const WIDE: Geometry = { w: 720, h: 260, xMin: 52, xMax: 708, yMin: 14, yMax: 222 };
+// Narrower than this, a fitted chart draws at its own pixel size instead.
+const FIT_BELOW = 720;
+// Room an x label needs, in px, so fitted ticks never crowd.
+const FIT_LABEL_SPACING = 56;
+// Top gridline of a fitted chart, in px from the SVG's top edge.
+export const FIT_TOP = 7;
 // Fixed slots: the nth series always wears the nth colour class.
 const MAX_SERIES = 4;
+
+// The pixel-for-pixel drawing for a chart narrower than FIT_BELOW: one viewBox
+// unit is one CSS pixel, so text keeps its CSS size on a phone instead of
+// shrinking with the width (11 units in a 720 viewBox drawn 300px wide read as
+// 4.6px). Exported for tests.
+export function fittedGeometry(width: number): Geometry {
+  const w = Math.max(200, Math.round(width));
+  const h = Math.min(WIDE.h, Math.max(180, Math.round(w * 0.6)));
+  // yMin is the top gridline: room for half its 12px label and a hover dot
+  // (r 4 plus its 2px ring), nothing more, so the plot starts under the legend.
+  return { w, h, xMin: 46, xMax: w - 14, yMin: FIT_TOP, yMax: h - 30 };
+}
 
 function svgNode<K extends keyof SVGElementTagNameMap>(name: K): SVGElementTagNameMap[K] {
   return document.createElementNS(SVG_NS, name);
@@ -52,11 +92,16 @@ export function buildWeeklyChart(options: WeeklyChartOptions): HTMLElement {
   figure.className = 'weekly-chart';
 
   if (series.length > 1) figure.append(buildLegend(series));
+  else if (options.reserveLegend && series.length === 1) {
+    const placeholder = buildLegend(series);
+    placeholder.classList.add('weekly-chart-legend-reserved');
+    placeholder.setAttribute('aria-hidden', 'true');
+    figure.append(placeholder);
+  }
 
   const plotBox = document.createElement('div');
   plotBox.className = 'weekly-chart-plot';
   const svg = svgNode('svg');
-  svg.setAttribute('viewBox', `0 0 ${view.w} ${view.h}`);
   svg.setAttribute('role', 'img');
   svg.setAttribute('class', 'weekly-chart-svg');
   svg.setAttribute('aria-label', options.ariaLabel);
@@ -66,114 +111,145 @@ export function buildWeeklyChart(options: WeeklyChartOptions): HTMLElement {
   plotBox.append(svg, tooltip);
   figure.append(plotBox);
 
-  if (weeks.length === 0) {
-    const text = svgNode('text');
-    text.setAttribute('x', String(view.w / 2));
-    text.setAttribute('y', String(view.h / 2));
-    text.setAttribute('class', 'weekly-chart-empty');
-    text.textContent = 'No data yet.';
-    svg.append(text);
-    return figure;
-  }
-
+  let g: Geometry = WIDE;
+  let xs: number[] = [];
+  let guide: SVGLineElement | null = null;
+  let dots: SVGCircleElement[] = [];
   const scale = yScale(series);
-  const xs = weeks.map((_, index) => xFor(index, weeks.length));
-  const yFor = (value: number): number => plot.yMax - (value / scale.max) * (plot.yMax - plot.yMin);
+  const yFor = (value: number): number => g.yMax - (value / scale.max) * (g.yMax - g.yMin);
 
-  // Y grid: recessive lines, labels in muted ink.
-  const yGroup = svgNode('g');
-  yGroup.setAttribute('class', 'weekly-chart-y-axis');
-  for (const tick of scale.ticks) {
-    const y = yFor(tick);
-    const line = svgNode('line');
-    line.setAttribute('x1', String(plot.xMin));
-    line.setAttribute('x2', String(plot.xMax));
-    line.setAttribute('y1', y.toFixed(1));
-    line.setAttribute('y2', y.toFixed(1));
-    const label = svgNode('text');
-    label.setAttribute('x', String(plot.xMin - 8));
-    label.setAttribute('y', (y + 3.5).toFixed(1));
-    label.textContent = formatStatNumber(tick, locale);
-    yGroup.append(line, label);
+  function draw(next: Geometry): void {
+    g = next;
+    svg.replaceChildren();
+    svg.setAttribute('viewBox', `0 0 ${g.w} ${g.h}`);
+    figure.classList.toggle('weekly-chart-fitted', g !== WIDE);
+    svg.style.aspectRatio = g === WIDE ? '' : `${g.w} / ${g.h}`;
+    tooltip.hidden = true;
+
+    if (weeks.length === 0) {
+      const text = svgNode('text');
+      text.setAttribute('x', String(g.w / 2));
+      text.setAttribute('y', String(g.h / 2));
+      text.setAttribute('class', 'weekly-chart-empty');
+      text.textContent = 'No data yet.';
+      svg.append(text);
+      return;
+    }
+
+    xs = weeks.map((_, index) => xFor(index, weeks.length, g));
+
+    // Y grid: recessive lines, labels in muted ink.
+    const yGroup = svgNode('g');
+    yGroup.setAttribute('class', 'weekly-chart-y-axis');
+    for (const tick of scale.ticks) {
+      const y = yFor(tick);
+      const line = svgNode('line');
+      line.setAttribute('x1', String(g.xMin));
+      line.setAttribute('x2', String(g.xMax));
+      line.setAttribute('y1', y.toFixed(1));
+      line.setAttribute('y2', y.toFixed(1));
+      const label = svgNode('text');
+      label.setAttribute('x', String(g.xMin - 8));
+      label.setAttribute('y', (y + 3.5).toFixed(1));
+      label.textContent = formatStatNumber(tick, locale);
+      yGroup.append(line, label);
+    }
+
+    // X ticks: every fourth week plus the last, so 26 weeks stays legible; a
+    // fitted chart thins them further so each label has room at phone width.
+    const xGroup = svgNode('g');
+    xGroup.setAttribute('class', 'weekly-chart-x-axis');
+    const tickEvery = xTickEvery(weeks.length, g);
+    weeks.forEach((week, index) => {
+      const isLast = index === weeks.length - 1;
+      const onGrid = (weeks.length - 1 - index) % tickEvery === 0;
+      if (!onGrid && !isLast) return;
+      const x = xs[index] ?? g.xMin;
+      const line = svgNode('line');
+      line.setAttribute('x1', x.toFixed(1));
+      line.setAttribute('x2', x.toFixed(1));
+      line.setAttribute('y1', String(g.yMax));
+      line.setAttribute('y2', String(g.yMax + 5));
+      const label = svgNode('text');
+      label.setAttribute('x', x.toFixed(1));
+      label.setAttribute('y', String(g.yMax + 18));
+      // The last tick sits 12 units from the viewBox edge; a centred "Sep 21"
+      // lost its final digit there, so it hangs to the left instead.
+      if (isLast) label.setAttribute('class', 'weekly-chart-x-label-last');
+      label.textContent = formatWeekLabel(week, locale);
+      xGroup.append(line, label);
+    });
+
+    const lines = svgNode('g');
+    series.forEach((s, slot) => {
+      const coords = s.values.map((value, index) => ({ x: xs[index] ?? g.xMin, y: yFor(value) }));
+      const solidEnd = partialLast && coords.length > 1 ? coords.length - 1 : coords.length;
+      const solid = svgNode('polyline');
+      solid.setAttribute('class', `weekly-chart-line weekly-chart-series-${slot}`);
+      solid.setAttribute('points', pointString(coords.slice(0, solidEnd)));
+      lines.append(solid);
+      if (solidEnd < coords.length) {
+        const dashed = svgNode('polyline');
+        dashed.setAttribute(
+          'class',
+          `weekly-chart-line weekly-chart-line-partial weekly-chart-series-${slot}`,
+        );
+        dashed.setAttribute('points', pointString(coords.slice(solidEnd - 1)));
+        lines.append(dashed);
+      }
+    });
+
+    guide = svgNode('line');
+    guide.setAttribute('class', 'weekly-chart-guide');
+    guide.setAttribute('y1', String(g.yMin));
+    guide.setAttribute('y2', String(g.yMax));
+    guide.style.opacity = '0';
+    dots = series.map((_, slot) => {
+      const dot = svgNode('circle');
+      dot.setAttribute('class', `weekly-chart-dot weekly-chart-series-${slot}`);
+      dot.setAttribute('r', '4');
+      dot.style.opacity = '0';
+      return dot;
+    });
+
+    svg.append(yGroup, xGroup, lines, guide, ...dots);
   }
 
-  // X ticks: every fourth week plus the last, so 26 weeks stays legible.
-  const xGroup = svgNode('g');
-  xGroup.setAttribute('class', 'weekly-chart-x-axis');
-  const tickEvery = weeks.length > 12 ? 4 : weeks.length > 6 ? 2 : 1;
-  weeks.forEach((week, index) => {
-    const isLast = index === weeks.length - 1;
-    const onGrid = (weeks.length - 1 - index) % tickEvery === 0;
-    if (!onGrid && !isLast) return;
-    const x = xs[index] ?? plot.xMin;
-    const line = svgNode('line');
-    line.setAttribute('x1', x.toFixed(1));
-    line.setAttribute('x2', x.toFixed(1));
-    line.setAttribute('y1', String(plot.yMax));
-    line.setAttribute('y2', String(plot.yMax + 5));
-    const label = svgNode('text');
-    label.setAttribute('x', x.toFixed(1));
-    label.setAttribute('y', String(plot.yMax + 18));
-    // The last tick sits 12 units from the viewBox edge; a centred "Sep 21"
-    // lost its final digit there, so it hangs to the left instead.
-    if (isLast) label.setAttribute('class', 'weekly-chart-x-label-last');
-    label.textContent = formatWeekLabel(week, locale);
-    xGroup.append(line, label);
-  });
+  draw(WIDE);
+  if (weeks.length === 0) return figure;
 
-  const lines = svgNode('g');
-  series.forEach((s, slot) => {
-    const coords = s.values.map((value, index) => ({ x: xs[index] ?? plot.xMin, y: yFor(value) }));
-    const solidEnd = partialLast && coords.length > 1 ? coords.length - 1 : coords.length;
-    const solid = svgNode('polyline');
-    solid.setAttribute('class', `weekly-chart-line weekly-chart-series-${slot}`);
-    solid.setAttribute('points', pointString(coords.slice(0, solidEnd)));
-    lines.append(solid);
-    if (solidEnd < coords.length) {
-      const dashed = svgNode('polyline');
-      dashed.setAttribute(
-        'class',
-        `weekly-chart-line weekly-chart-line-partial weekly-chart-series-${slot}`,
-      );
-      dashed.setAttribute('points', pointString(coords.slice(solidEnd - 1)));
-      lines.append(dashed);
-    }
-  });
-
-  const guide = svgNode('line');
-  guide.setAttribute('class', 'weekly-chart-guide');
-  guide.setAttribute('y1', String(plot.yMin));
-  guide.setAttribute('y2', String(plot.yMax));
-  guide.style.opacity = '0';
-  const dots = series.map((_, slot) => {
-    const dot = svgNode('circle');
-    dot.setAttribute('class', `weekly-chart-dot weekly-chart-series-${slot}`);
-    dot.setAttribute('r', '4');
-    dot.style.opacity = '0';
-    return dot;
-  });
-
-  svg.append(yGroup, xGroup, lines, guide, ...dots);
+  if (options.fitNarrow && typeof ResizeObserver === 'function') {
+    // Observed on the plot box, whose width the SVG's height never changes.
+    // The first callback lands after layout and before paint, so the fitted
+    // drawing is the first one seen.
+    new ResizeObserver(() => {
+      const width = plotBox.clientWidth;
+      if (width <= 0) return;
+      const next = width < FIT_BELOW ? fittedGeometry(width) : WIDE;
+      if (next.w === g.w && next.h === g.h) return;
+      draw(next);
+    }).observe(plotBox);
+  }
 
   function hideHover(): void {
     tooltip.hidden = true;
-    guide.style.opacity = '0';
+    if (guide) guide.style.opacity = '0';
     for (const dot of dots) dot.style.opacity = '0';
   }
 
   function onMove(event: PointerEvent): void {
     const rect = svg.getBoundingClientRect();
-    if (rect.width === 0) return;
-    const viewX = ((event.clientX - rect.left) / rect.width) * view.w;
-    const frac = (viewX - plot.xMin) / (plot.xMax - plot.xMin);
+    if (rect.width === 0 || !guide) return;
+    const viewX = ((event.clientX - rect.left) / rect.width) * g.w;
+    const frac = (viewX - g.xMin) / (g.xMax - g.xMin);
     const index = Math.max(0, Math.min(weeks.length - 1, Math.round(frac * (weeks.length - 1))));
-    const x = xs[index] ?? plot.xMin;
+    const x = xs[index] ?? g.xMin;
     const week = weeks[index];
     if (week === undefined) return;
     guide.setAttribute('x1', x.toFixed(1));
     guide.setAttribute('x2', x.toFixed(1));
     guide.style.opacity = '1';
-    let topY = plot.yMax;
+    let topY = g.yMax;
     series.forEach((s, slot) => {
       const y = yFor(s.values[index] ?? 0);
       topY = Math.min(topY, y);
@@ -206,8 +282,8 @@ export function buildWeeklyChart(options: WeeklyChartOptions): HTMLElement {
     });
     tooltip.hidden = false;
     tooltip.classList.toggle('is-left', index > weeks.length / 2);
-    tooltip.style.left = `${(x / view.w) * rect.width}px`;
-    tooltip.style.top = `${(topY / view.h) * rect.height}px`;
+    tooltip.style.left = `${(x / g.w) * rect.width}px`;
+    tooltip.style.top = `${(topY / g.h) * rect.height}px`;
   }
 
   svg.addEventListener('pointermove', onMove);
@@ -215,6 +291,15 @@ export function buildWeeklyChart(options: WeeklyChartOptions): HTMLElement {
 
   if (options.table !== false) figure.append(buildTable(weeks, series, locale));
   return figure;
+}
+
+// Every nth week gets a label (counted back from the last). The base rule is
+// the desktop one; a fitted chart takes a larger n when its labels need it.
+export function xTickEvery(count: number, geometry: Geometry = WIDE): number {
+  const base = count > 12 ? 4 : count > 6 ? 2 : 1;
+  if (geometry === WIDE || count <= 1) return base;
+  const fits = Math.max(2, Math.floor((geometry.xMax - geometry.xMin) / FIT_LABEL_SPACING) + 1);
+  return Math.max(base, Math.ceil((count - 1) / (fits - 1)));
 }
 
 function buildLegend(series: WeeklySeries[]): HTMLElement {
@@ -267,9 +352,9 @@ function buildTable(weeks: string[], series: WeeklySeries[], locale: Locale): HT
   return details;
 }
 
-function xFor(index: number, count: number): number {
-  if (count <= 1) return (plot.xMin + plot.xMax) / 2;
-  return plot.xMin + (index / (count - 1)) * (plot.xMax - plot.xMin);
+function xFor(index: number, count: number, g: Geometry): number {
+  if (count <= 1) return (g.xMin + g.xMax) / 2;
+  return g.xMin + (index / (count - 1)) * (g.xMax - g.xMin);
 }
 
 function pointString(coords: Array<{ x: number; y: number }>): string {

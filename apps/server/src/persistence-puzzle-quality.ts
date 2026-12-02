@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { countedPuzzlePlayerRow, puzzlePlayerId } from './persistence-counted-games.js';
 import { getPool, isInitialized } from './persistence-db.js';
 
 export type PuzzleQualityEvent =
@@ -37,7 +38,21 @@ export type PuzzleQualityAggregate = {
   signedInSolves: number;
   rating: number | null;
   ratingDeviation: number | null;
+  /**
+   * The retry evidence the quality flag reads: started sessions with a
+   * counted person behind them (countedPuzzlePlayerRow), so the owner's and
+   * QA's testing never flags a puzzle. Each session adds at most
+   * RETRY_WRONG_CAP_PER_SESSION wrong moves, and the flag waits for
+   * countedRetryPlayers distinct people, so one player hammering a puzzle
+   * cannot flag it alone.
+   */
+  countedRetryStarts: number;
+  countedRetryWrongAttempts: number;
+  countedRetryPlayers: number;
 };
+
+/** Wrong moves one session can add to the retry flag's evidence. */
+export const RETRY_WRONG_CAP_PER_SESSION = 5;
 
 type Queryable = Pick<pg.Pool | pg.PoolClient, 'query'>;
 
@@ -216,6 +231,9 @@ export async function listPuzzleQualityAggregates(
     signed_in_solves: number;
     rating: number | null;
     rating_deviation: number | null;
+    counted_retry_starts: number;
+    counted_retry_wrong_attempts: number;
+    counted_retry_players: number;
   }>(
     `WITH quality AS (
        SELECT puzzle_id,
@@ -243,8 +261,17 @@ export async function listPuzzleQualityAggregates(
               count(*) FILTER (WHERE vote = 1)::int AS votes_up,
               count(*) FILTER (WHERE vote = -1)::int AS votes_down,
               avg(EXTRACT(epoch FROM (completed_at - viewed_at)))
-                FILTER (WHERE completed_at IS NOT NULL) AS average_completion_seconds
-       FROM puzzle_quality_sessions
+                FILTER (WHERE completed_at IS NOT NULL) AS average_completion_seconds,
+              count(*) FILTER (
+                WHERE started_at IS NOT NULL AND ${countedPuzzlePlayerRow('q')}
+              )::int AS counted_retry_starts,
+              COALESCE(sum(LEAST(wrong_attempts, $3)) FILTER (
+                WHERE started_at IS NOT NULL AND ${countedPuzzlePlayerRow('q')}
+              ), 0)::int AS counted_retry_wrong_attempts,
+              count(DISTINCT ${puzzlePlayerId('q')}) FILTER (
+                WHERE started_at IS NOT NULL AND ${countedPuzzlePlayerRow('q')}
+              )::int AS counted_retry_players
+       FROM puzzle_quality_sessions q
        WHERE completed_at IS NULL
           OR completed_at - viewed_at >= make_interval(secs => $2)
        GROUP BY puzzle_id
@@ -271,7 +298,11 @@ export async function listPuzzleQualityAggregates(
             quality.average_completion_seconds::double precision,
             COALESCE(attempts.attempts, 0)::int AS signed_in_attempts,
             COALESCE(attempts.solves, 0)::int AS signed_in_solves,
-            rating.rating, rating.rating_deviation
+            rating.rating, rating.rating_deviation,
+            COALESCE(quality.counted_retry_starts, 0)::int AS counted_retry_starts,
+            COALESCE(quality.counted_retry_wrong_attempts, 0)::int
+              AS counted_retry_wrong_attempts,
+            COALESCE(quality.counted_retry_players, 0)::int AS counted_retry_players
      FROM puzzles puzzle
      LEFT JOIN quality ON quality.puzzle_id = puzzle.id
      LEFT JOIN attempts ON attempts.puzzle_id = puzzle.id
@@ -280,7 +311,7 @@ export async function listPuzzleQualityAggregates(
        ON candidate.id = puzzle.mining_candidate_id
      WHERE puzzle.variant = $1
      ORDER BY puzzle.seq, puzzle.id`,
-    [variant, MIN_HUMAN_SESSION_SECONDS],
+    [variant, MIN_HUMAN_SESSION_SECONDS, RETRY_WRONG_CAP_PER_SESSION],
   );
   return rows.map((row) => ({
     puzzleId: row.puzzle_id,
@@ -305,6 +336,9 @@ export async function listPuzzleQualityAggregates(
     signedInSolves: row.signed_in_solves,
     rating: row.rating,
     ratingDeviation: row.rating_deviation,
+    countedRetryStarts: row.counted_retry_starts,
+    countedRetryWrongAttempts: row.counted_retry_wrong_attempts,
+    countedRetryPlayers: row.counted_retry_players,
   }));
 }
 

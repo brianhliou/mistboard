@@ -559,6 +559,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   boardReadOnly?: { reason: string; action?: { label: string; onClick(): void } };
   /** Tab the under-board panel opens on. */
   initialUnderboardTab?: string;
+  /** Tab the reader chose earlier on this surface; wins over the initial tab
+   *  when this panel has it. */
+  preferredUnderboardTab?: string;
+  /** Fired when the reader switches the under-board tab (not for the tab the
+   *  panel opens on). */
+  onUnderboardTabChosen?(id: string): void;
   /** Practice-mode dock for the same under-board tab. */
   annotationPracticeControls?: HTMLElement;
   /** Show the study annotation controls (glyph picker + comment box + clear-shapes)
@@ -2051,12 +2057,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // The panel reports the tab it opens on too; only later switches are the
+  // reader's choice.
+  let underboardMounted = false;
   const underboardEl = underboardPanel(underboardBody, {
     hasAnalysis: Boolean(config.analysis || config.analysisExtra),
     about: config.aboutTab,
     tools: annotationEditor?.tabs,
     provenance: config.provenance,
     ...(config.initialUnderboardTab ? { initialTabId: config.initialUnderboardTab } : {}),
+    ...(config.preferredUnderboardTab ? { preferredTabId: config.preferredUnderboardTab } : {}),
+    onTabChange: (id) => {
+      if (underboardMounted) config.onUnderboardTabChosen?.(id);
+    },
     ...(moveTimesChart ? { moveTimesChart } : {}),
     seatColors: config.seatColors,
     players: config.showCrosstable ? (config.players ?? {}) : undefined,
@@ -2068,6 +2081,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ...(config.urlPly ? { shareUrlInput } : {}),
     shareExtra: config.shareExtra,
   });
+  underboardMounted = true;
 
   // The tree truncates an illegal seed to the legal prefix; surface a notice.
   // This used to be `config.details ?? notice`, which meant any variant supplying

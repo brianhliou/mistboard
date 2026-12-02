@@ -32,6 +32,9 @@ async function releaseScenario({
   extraShip = null,
   mergeDuringGate = false,
   recoveredRun = null,
+  // These scenarios were written for the hold drain; the restart notice
+  // (#1301, the default) has its own tests below.
+  drainHold = true,
 } = {}) {
   const events = [];
   const pushes = [];
@@ -47,11 +50,13 @@ async function releaseScenario({
     changelog: [],
     localCi,
     ciWait: true,
+    drainHold,
   };
   const noop = () => {};
   const context = {
     options,
     release,
+    RESTART_NOTICE_MS: 240_000,
     startedAt: 0,
     performance: { now: () => 0 },
     console: { log: noop, error: (message) => errors.push(message) },
@@ -300,6 +305,48 @@ for (const failStage of [
   });
 }
 
+test('by default a release with live games sends a restart notice before the push and holds nothing', async () => {
+  const { events, pushes, release, error } = await freshCandidateScenario({ drainHold: false });
+  assert.equal(error, undefined);
+  assert.ok(!events.includes('production drain start'), 'no pending drain during CI');
+  assert.ok(!events.includes('production drain'), 'no wait for games to finish');
+  const notice = events.indexOf('production restart notice');
+  assert.ok(notice > events.indexOf('ci'), 'the notice goes out once CI is green');
+  assert.ok(notice < events.indexOf('git push release head'));
+  assert.equal(pushes.at(-1), `${HEAD}:refs/heads/main`);
+  assert.deepEqual(release.drainHold, {
+    mode: 'resume',
+    heldMs: 0,
+    commitWaitMs: null,
+    refusedCreates: 0,
+  });
+});
+
+test('a restart notice release with an empty pool sends no notice and needs no token', async () => {
+  const { events, error } = await freshCandidateScenario({ drainHold: false, liveGames: 0 });
+  assert.equal(error, undefined);
+  assert.ok(!events.includes('token'));
+  assert.ok(!events.includes('production restart notice'));
+});
+
+test('a restart notice is cancelled when the push that follows it fails', async () => {
+  const { events, pushes, error } = await freshCandidateScenario({
+    drainHold: false,
+    failStage: 'git push release head',
+  });
+  assert.ok(error);
+  assert.ok(!pushes.includes(`${HEAD}:refs/heads/main`));
+  assert.ok(events.includes('production restart notice'));
+  assert.ok(events.includes('cancel drain'));
+});
+
+test('red CI under the restart notice default never sends a notice', async () => {
+  const { events, error } = await freshCandidateScenario({ drainHold: false, ciError: 'red CI' });
+  assert.ok(error);
+  assert.ok(!events.includes('production restart notice'));
+  assert.ok(!events.includes('cancel drain'));
+});
+
 for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped', 'neutral', null]) {
   test(`exact candidate CI refuses a completed ${conclusion} run`, async () => {
     await assert.rejects(candidateWait({ status: 'completed', conclusion }), /hosted CI failed/);
@@ -439,6 +486,7 @@ for (const expired of [false, true]) {
       URL,
       console: { log: () => {} },
       humanMs: String,
+      waitForDrainToZero: (await import('./lib/drain-wait.mjs')).waitForDrainToZero,
       fetchJson: async (url, init) => {
         if (url.pathname === '/api/server-status') {
           return {
@@ -449,7 +497,10 @@ for (const expired of [false, true]) {
         if (url.pathname === '/admin/drain') {
           const body = JSON.parse(init.body);
           requests.push(body);
-          return { status: 200, body: { owner: 'ours', phase: body.phase ?? 'pending' } };
+          return {
+            status: 200,
+            body: { owner: 'ours', phase: body.phase ?? 'pending', restartAt: Date.now() + 1000 },
+          };
         }
         return { status: 200, body: {} };
       },
@@ -457,6 +508,7 @@ for (const expired of [false, true]) {
     const run = new AsyncFunction(
       ...Object.keys(context),
       `let drainActive = false;
+      ${declaration('withExit', safeSource)}
       ${declaration('safeDeployFlow', safeSource)}
       ${declaration('startDrain', safeSource)}
       ${declaration('commitRestart', safeSource)}
@@ -465,6 +517,97 @@ for (const expired of [false, true]) {
     );
     await run(...Object.values(context));
     assert.deepEqual(requests, [{ windowMs: 1000, owner: 'ours' }, { phase: 'restarting' }]);
+  });
+}
+
+test('the restart notice posts a resume-mode window and returns without polling games', async () => {
+  const safeSource = readFileSync(new URL('./safe-deploy.mjs', import.meta.url), 'utf8');
+  const requests = [];
+  const context = {
+    options: { owner: 'ours', yes: true, announce: true },
+    baseUrl: new URL('https://example.test'),
+    token: 'test-token',
+    windowMs: 240000,
+    pollMs: 5,
+    URL,
+    console: { log: () => {} },
+    humanMs: String,
+    withExit: (_code, message) => new Error(message),
+    sleep: () => {
+      throw new Error('must not wait for games');
+    },
+    cancelDrain: () => {
+      throw new Error('must not cancel its own notice');
+    },
+    fetchJson: async (url, init) => {
+      requests.push(init?.body ? [url.pathname, JSON.parse(init.body)] : url.pathname);
+      if (url.pathname === '/admin/drain') {
+        return { status: 200, body: { owner: 'ours', mode: 'resume', restartAt: Date.now() } };
+      }
+      return { status: 200, body: {} };
+    },
+  };
+  const run = new AsyncFunction(
+    ...Object.keys(context),
+    `let drainActive = false;
+    ${declaration('announceRestart', safeSource)}
+    await announceRestart();
+    return drainActive;
+  `,
+  );
+  assert.equal(await run(...Object.values(context)), true);
+  assert.deepEqual(requests, [
+    '/health',
+    ['/admin/drain', { mode: 'resume', windowMs: 240000, owner: 'ours' }],
+  ]);
+});
+
+for (const [label, body, expectCancel] of [
+  [
+    'a server that predates restart notices is taken back out of its hold drain',
+    { owner: 'ours' },
+    true,
+  ],
+  [
+    "another release's open hold drain is left alone",
+    { owner: 'theirs', mode: 'hold', idempotent: true },
+    false,
+  ],
+]) {
+  test(label, async () => {
+    const safeSource = readFileSync(new URL('./safe-deploy.mjs', import.meta.url), 'utf8');
+    let cancelled = false;
+    const announce = new AsyncFunction(
+      'options',
+      'baseUrl',
+      'windowMs',
+      'token',
+      'fetchJson',
+      'withExit',
+      'cancelDrain',
+      'console',
+      'humanMs',
+      `let drainActive = false;
+      ${declaration('announceRestart', safeSource)}
+      await announceRestart();
+      return drainActive;`,
+    );
+    const result = announce(
+      { owner: 'ours' },
+      new URL('https://example.test'),
+      1000,
+      'test-token',
+      async () => ({ status: 200, body }),
+      (_code, message) => new Error(message),
+      async () => {
+        cancelled = true;
+      },
+      { log: () => {} },
+      String,
+    );
+    if (expectCancel) await result;
+    else await assert.rejects(result, /already open/);
+    assert.equal(cancelled, expectCancel);
   });
 }
 

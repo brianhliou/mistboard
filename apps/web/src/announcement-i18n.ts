@@ -219,6 +219,9 @@ const ZH_HANS: Record<string, string> = {
   'The fog bots go offline on December 8.': '迷雾机器人将于 12 月 8 日下线。',
   "Misty, the bot for Fog Chess and Fog Xiangqi, stops playing on December 8, 2026. Games against a friend, both rules pages and every finished game stay. Beat Misty while signed in before then and that game's legacy badge stays on your profile. The article explains why the bots cost too much to run and what it would take to bring them back.":
     '迷雾国际象棋和迷雾象棋的机器人 Misty 将于 2026 年 12 月 8 日停止对局。和朋友对局、两个规则页面以及所有已完成的对局都会保留。在此之前登录并战胜 Misty，该局的留名徽章会一直留在你的个人主页上。文章说明了这些机器人为什么运行成本太高，以及要让它们回来需要什么。',
+  'How Meng Fanrui won the 2026 national title.': '孟繁睿如何夺得 2026 年全国象棋个人赛冠军。',
+  "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
+    '18 岁的孟繁睿 11 月 29 日夺得全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘不赢就要出局。文章讲述他的五轮比赛，研习收录全部 17 盘淘汰赛对局和引擎给出的变化。',
   'A player page for Meng Fanrui.': '孟繁睿有了自己的棋手页面。',
   "The men's 2025 Chinese Xiangqi Association champion, who won the year-end final in a rapid playoff and finished the year first on the points list. The page replays three of his 2026 wins, with the engine's best lines branching off the game at each turning point, in English and Chinese.":
     '2025 年中国象棋协会男子冠军，在年终总决赛决赛中通过快棋加赛夺冠，并以积分榜第一结束全年。页面复盘他 2026 年的三盘胜局，每个转折点都从实战分出引擎的最佳变化，提供英文和中文版。',
@@ -807,6 +810,9 @@ const ZH_HANT: Record<string, string> = {
   'The fog bots go offline on December 8.': '迷霧機器人將於 12 月 8 日下線。',
   "Misty, the bot for Fog Chess and Fog Xiangqi, stops playing on December 8, 2026. Games against a friend, both rules pages and every finished game stay. Beat Misty while signed in before then and that game's legacy badge stays on your profile. The article explains why the bots cost too much to run and what it would take to bring them back.":
     '迷霧西洋棋和迷霧象棋的機器人 Misty 將於 2026 年 12 月 8 日停止對局。和朋友對局、兩個規則頁面以及所有已完成的對局都會保留。在此之前登入並戰勝 Misty，該局的留名徽章會一直留在你的個人頁面上。文章說明了這些機器人為什麼運行成本太高，以及要讓它們回來需要什麼。',
+  'How Meng Fanrui won the 2026 national title.': '孟繁睿如何奪得 2026 年全國象棋個人賽冠軍。',
+  "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
+    '18 歲的孟繁睿 11 月 29 日奪得全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤不贏就要出局。文章講述他的五輪比賽，研習收錄全部 17 盤淘汰賽對局和引擎給出的變化。',
   'A player page for Meng Fanrui.': '孟繁睿有了自己的棋手頁面。',
   "The men's 2025 Chinese Xiangqi Association champion, who won the year-end final in a rapid playoff and finished the year first on the points list. The page replays three of his 2026 wins, with the engine's best lines branching off the game at each turning point, in English and Chinese.":
     '2025 年中國象棋協會男子冠軍，在年終總決賽決賽中通過快棋加賽奪冠，並以積分榜第一結束全年。頁面復盤他 2026 年的三盤勝局，每個轉折點都從實戰分出引擎的最佳變化，提供英文和中文版。',

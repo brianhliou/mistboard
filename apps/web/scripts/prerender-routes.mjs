@@ -2,32 +2,38 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 // Locale groups are declared once in the route table, for rendering and lookup.
+// A variant row is in every locale only for the variants its `localizedVariants`
+// catalog lists (xiangqi alone when the row names none); the rest stay English.
 export function expandPrerenderRoutes(table, catalogs) {
   return table.flatMap((row) => {
     const variants = row.variants ? catalogs[row.variants] : [null];
     if (!variants) throw new Error(`Missing prerender variant catalog: ${row.variants}`);
-    return variants.flatMap((variant) =>
-      row.locales.flatMap((locale) => {
-        if (variant && variant !== 'xiangqi' && locale !== 'en') return [];
+    const localized = row.localizedVariants ? catalogs[row.localizedVariants] : ['xiangqi'];
+    if (!localized) throw new Error(`Missing prerender variant catalog: ${row.localizedVariants}`);
+    return variants.flatMap((variant) => {
+      const locales = !variant || localized.includes(variant) ? row.locales : ['en'];
+      // metaByLocale is the xiangqi board's copy; another variant takes its own
+      // from metaByVariant, else the catalog keys. A localized variant must have
+      // its copy in every locale, so a zh page never falls back to English.
+      const metaByLocale =
+        variant && variant !== 'xiangqi' ? row.metaByVariant?.[variant] : row.metaByLocale;
+      if (variant && variant !== 'xiangqi' && locales.length > 1)
+        for (const locale of locales)
+          if (!metaByLocale?.[locale])
+            throw new Error(`Missing prerender meta for ${variant} in ${locale}`);
+      return locales.map((locale) => {
         const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
-        return [
-          {
-            ...row,
-            locale,
-            locales: variant && variant !== 'xiangqi' ? ['en'] : row.locales,
-            // metaByLocale is the xiangqi board's copy; another variant takes
-            // its own from metaByVariant, else the catalog keys.
-            ...(variant && variant !== 'xiangqi'
-              ? { metaByLocale: row.metaByVariant?.[variant] }
-              : {}),
-            variant,
-            route: prefix + row.route.replace(':variant', variant ?? ''),
-            file:
-              (prefix ? `${prefix.slice(1)}/` : '') + row.file.replace(':variant', variant ?? ''),
-          },
-        ];
-      }),
-    );
+        return {
+          ...row,
+          locale,
+          locales,
+          metaByLocale,
+          variant,
+          route: prefix + row.route.replace(':variant', variant ?? ''),
+          file: (prefix ? `${prefix.slice(1)}/` : '') + row.file.replace(':variant', variant ?? ''),
+        };
+      });
+    });
   });
 }
 

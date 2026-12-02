@@ -400,6 +400,14 @@ describe('hidden-deal analysis boards', () => {
         expect(fen.split(' ')).toHaveLength(5);
         expect(fen).toBe(urlFen()!.split(' ').slice(0, 5).join(' '));
       });
+
+      it('New deal keeps a Chinese reader on the zh board', async () => {
+        const root = await mountAt(id);
+        const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+        window.history.replaceState(null, '', `/zh-hant/analysis/${id}${window.location.search}`);
+        menuItem(root, 'New deal')!.click();
+        expect(assign).toHaveBeenLastCalledWith(`/zh-hant/analysis/${id}`);
+      });
     });
   }
 

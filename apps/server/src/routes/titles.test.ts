@@ -12,6 +12,7 @@ import {
   myTitleRequestForApi,
   submitTitleVerificationForApi,
   TITLE_EVIDENCE_MAX,
+  type TitlesApiNotifier,
   type TitlesApiPersistence,
   tryHandle,
 } from './titles.js';
@@ -304,4 +305,190 @@ function captureResponse(): ServerResponse & ResponseCapture {
     },
   };
   return capture as unknown as ServerResponse & ResponseCapture;
+}
+
+// ── notifications ───────────────────────────────────────────────────────────
+
+function recordingNotifier(
+  options: { fail?: 'throw' | 'reject' } = {},
+): TitlesApiNotifier & { created: unknown[]; decided: unknown[] } {
+  const created: unknown[] = [];
+  const decided: unknown[] = [];
+  const outcome = async (): Promise<unknown> => {
+    if (options.fail === 'reject') throw new Error('provider down');
+    return true;
+  };
+  return {
+    created,
+    decided,
+    requestCreated: (notice) => {
+      created.push(notice);
+      if (options.fail === 'throw') throw new Error('provider down');
+      return outcome();
+    },
+    requestDecided: (notice) => {
+      decided.push(notice);
+      if (options.fail === 'throw') throw new Error('provider down');
+      return outcome();
+    },
+  };
+}
+
+const alice = {
+  id: 'user-1',
+  title: null,
+  handle: 'alice',
+  email: 'alice@example.com',
+  emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+};
+
+test('a new request notifies the admin with the handle, title and evidence', async () => {
+  const { deps } = makeFake();
+  const notifier = recordingNotifier();
+  const result = await submitTitleVerificationForApi(
+    alice,
+    { title: 'xgm', evidence: 'WXF list: Alice Wong' },
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(result.status, 200);
+  assert.equal(notifier.created.length, 1);
+  assert.deepEqual(notifier.created[0], {
+    requestId: (result.payload.request as { id: string }).id,
+    userId: 'user-1',
+    handle: 'alice',
+    replyTo: 'alice@example.com',
+    title: 'xgm',
+    evidence: 'WXF list: Alice Wong',
+  });
+  assert.equal(notifier.decided.length, 0);
+});
+
+test('a rejected submit notifies nobody', async () => {
+  const { deps } = makeFake();
+  const notifier = recordingNotifier();
+  const invalid = await submitTitleVerificationForApi(
+    alice,
+    { title: 'supergm', evidence: 'x' },
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(invalid.status, 400);
+  await submitTitleVerificationForApi(
+    alice,
+    { title: 'xgm', evidence: 'x' },
+    deps,
+    new Date(),
+    notifier,
+  );
+  const duplicate = await submitTitleVerificationForApi(
+    alice,
+    { title: 'xim', evidence: 'y' },
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(duplicate.status, 409);
+  assert.equal(notifier.created.length, 1, 'only the one request that was created');
+});
+
+test('approve and reject each notify the player with the decision', async () => {
+  const { deps } = makeFake();
+  const notifier = recordingNotifier();
+  const first = await submitTitleVerificationForApi(
+    { id: 'user-1', title: null },
+    { title: 'xgm', evidence: 'a' },
+    deps,
+  );
+  const second = await submitTitleVerificationForApi(
+    { id: 'user-2', title: null },
+    { title: 'fm', evidence: 'b' },
+    deps,
+  );
+  const firstId = (first.payload.request as { id: string }).id;
+  const secondId = (second.payload.request as { id: string }).id;
+  const approved = await adminDecideTitleRequestForApi(
+    firstId,
+    'approved',
+    'admin-1',
+    deps,
+    new Date(),
+    notifier,
+  );
+  const rejected = await adminDecideTitleRequestForApi(
+    secondId,
+    'rejected',
+    'admin-1',
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(approved.status, 200);
+  assert.equal(rejected.status, 200);
+  assert.deepEqual(notifier.decided, [
+    { requestId: firstId, userId: 'user-1', title: 'xgm', decision: 'approved' },
+    { requestId: secondId, userId: 'user-2', title: 'fm', decision: 'rejected' },
+  ]);
+});
+
+test('a decision that loses the race notifies nobody', async () => {
+  const { deps } = makeFake();
+  const notifier = recordingNotifier();
+  const missing = await adminDecideTitleRequestForApi(
+    'nope',
+    'approved',
+    'admin-1',
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(missing.status, 404);
+  const submitted = await submitTitleVerificationForApi(
+    untitled,
+    { title: 'xgm', evidence: 'e' },
+    deps,
+  );
+  const id = (submitted.payload.request as { id: string }).id;
+  await adminDecideTitleRequestForApi(id, 'rejected', 'admin-1', deps, new Date(), notifier);
+  const loser = await adminDecideTitleRequestForApi(
+    id,
+    'approved',
+    'admin-2',
+    deps,
+    new Date(),
+    notifier,
+  );
+  assert.equal(loser.status, 404);
+  assert.equal(notifier.decided.length, 1, 'only the winning decision mails');
+});
+
+for (const fail of ['throw', 'reject'] as const) {
+  test(`a notifier that fails (${fail}) does not fail submit or decide`, async () => {
+    const { deps, userTitles } = makeFake();
+    const notifier = recordingNotifier({ fail });
+    const submitted = await submitTitleVerificationForApi(
+      alice,
+      { title: 'xgm', evidence: 'e' },
+      deps,
+      new Date(),
+      notifier,
+    );
+    assert.equal(submitted.status, 200);
+    const id = (submitted.payload.request as { id: string }).id;
+    const decided = await adminDecideTitleRequestForApi(
+      id,
+      'approved',
+      'admin-1',
+      deps,
+      new Date(),
+      notifier,
+    );
+    assert.equal(decided.status, 200);
+    assert.equal(userTitles.get('user-1'), 'xgm');
+    // Let the dropped rejection settle inside the test, so an unhandled
+    // rejection would fail this file rather than a later one.
+    await new Promise((resolve) => setImmediate(resolve));
+  });
 }

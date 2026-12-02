@@ -16,8 +16,8 @@ import type { AnalysisVariantId } from '../analysis-catalog.js';
 import type { EditorVariantId } from '../editor/editor-catalog.js';
 import { localizedHref } from '../i18n/locale.js';
 
-// localizedHref keeps a Chinese reader on /zh-hans/analysis/xiangqi; every
-// other variant has one English URL and passes through unchanged.
+// localizedHref keeps a Chinese reader on /zh-hans/analysis/<variant> for every
+// launched board; a retired board has one English URL and passes through.
 export function analysisHref(variant: AnalysisVariantId, fen: string): string {
   return localizedHref(`/analysis/${variant}?fen=${encodeURIComponent(fen)}`);
 }

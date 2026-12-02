@@ -37,6 +37,9 @@ export async function tryHandle(
     writeJson(response, 200, {
       restartAt: ctx.drainDeadlineMs(),
       restartPhase: ctx.restartPhase?.() ?? null,
+      // 'resume' when the window is a restart notice that refuses no game
+      // (#1301); 'hold' for the old drain. Null with no window open.
+      restartMode: ctx.restartMode?.() ?? null,
       activeGames: ctx.activeGameCount(),
       // Why the gate reads what it reads: `gating` is activeGames restated, and
       // the rest are the rooms a deploy is free to restart under (paused,

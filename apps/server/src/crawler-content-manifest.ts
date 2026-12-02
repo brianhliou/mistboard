@@ -6,6 +6,8 @@
 // phraseKey names a catalog key, or file#body-key for page-local copy/fixtures
 // that do not live in the shared catalog (checked against that source in tests).
 // Existing gaps belong to #956; fixes remove their own knownGap entries.
+import { LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+
 export type CrawlerContentEntry = {
   routeId: string;
   path: string;
@@ -817,7 +819,11 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/changelog',
     path: '/changelog',
-    minChars: 43261,
+    // The index shows only the newest two months (CHANGELOG_MONTHS_ON_INDEX),
+    // so its body shrinks at every month boundary: on 2026-12-01 October moved
+    // to its own page and the body fell from about 72k to 43k chars. The floor
+    // sits below a fresh-month index, not at a full window.
+    minChars: 20000,
     phrase:
       'Every change to mistboard.com, month by month, newest first, each line linking the commit that made it. The highlights are on',
     phraseKey: 'changelog.intro',
@@ -826,7 +832,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
-    baselineChars: 72167,
+    baselineChars: 33000,
   },
   {
     routeId: '/developers',
@@ -993,7 +999,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/stats',
     path: '/stats',
-    minChars: 487,
+    // Re-recorded 2026-12-02 when the games-by-variant and games-by-mode tables
+    // left the public page (fixture body 812 -> 393 weighted chars); was 487/812.
+    minChars: 235,
     phrase:
       'How much gets played here. Games between people or against the bots, counted when they finish; engine matches and test games are left out.',
     phraseKey: 'stats.lede',
@@ -1002,7 +1010,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'db-fixture',
-    baselineChars: 812,
+    baselineChars: 393,
   },
   {
     routeId: '/coach',
@@ -1821,4 +1829,40 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     knownGap: '#956',
     baselineChars: 0,
   },
+  ...launchedAnalysisBoardEntries(),
 ];
+
+// The launched analysis boards other than xiangqi (whose entries are spelled
+// out above), each in its three URL languages. Driven by the launched list, so
+// a gated or retired board gets no zh entry and no sitemap line.
+function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
+  // A function-local set: the manifest array above calls this at module load.
+  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['jieqi', 'banqi', 'gomoku']);
+  const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
+  return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: locale === 'en' ? 'analysis' : 'localized-board',
+        path: `${locale === 'en' ? '' : `/${locale}`}/analysis/${slug}`,
+        kind: 'tool',
+        minChars: 150,
+        phrase: phrases[locale],
+        phraseKey: 'analysis.editPosition',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        // Measured 2026-12-02: the prerender holds only the heading, board
+        // picker and editor link; the xiangqi board's import panel copy has no
+        // counterpart here yet. With Three Kingdoms Banqi in the picker the
+        // English pages reach 150-168 weighted chars, except the three with the
+        // shortest names; the zh pages stay at 78-88.
+        ...(locale === 'en' && !THIN_ENGLISH_ANALYSIS_SLUGS.has(slug)
+          ? {}
+          : { knownGap: '#956: thin tool shell, heading, picker and editor link only' as const }),
+        baselineChars: 0,
+      }),
+    ),
+  );
+}
