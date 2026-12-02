@@ -818,6 +818,7 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/engine/random-engine'), true); // admin engine-profile page
   assert.equal(isClientRoute('/analysis/xiangqi'), true); // standalone analysis board
   assert.equal(isClientRoute('/analysis/jungle-flip'), true); // every catalog variant slug
+  assert.equal(isClientRoute('/analysis/three-kingdoms-banqi'), true); // engine-less board
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug

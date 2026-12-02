@@ -124,6 +124,12 @@ it.each(SUPPORTED_LOCALES)(
     expect(contentText(await renderAnalysisShellForPrerender(locale, 'banqi'))).not.toContain(
       t('analysis.pasteGamePlaceholder', {}, locale),
     );
+    // A board with no position editor links none (the editor route would 404).
+    expect(await renderAnalysisShellForPrerender(locale, 'banqi')).toContain('/editor/banqi');
+    const tk = await renderAnalysisShellForPrerender(locale, 'three-kingdoms-banqi');
+    expect(tk).not.toContain('/editor/');
+    expect(contentText(tk)).not.toContain(t('analysis.editPosition', {}, locale));
+    expect(new DOMParser().parseFromString(tk, 'text/html').querySelector('h1')).not.toBeNull();
   },
 );
 

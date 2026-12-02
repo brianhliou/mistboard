@@ -37,6 +37,8 @@ describe('analysis catalog', () => {
     expect(analysisVariantFromPath('/zh-hans/analysis/banqi')).toBeNull();
     expect(analysisVariantFromPath('/zh-hans/analysis')).toBeNull();
     expect(analysisVariantFromPath('/analysis/banqi')).toBe('banqi');
+    expect(analysisVariantFromPath('/analysis/three-kingdoms-banqi')).toBe('three-kingdoms-banqi');
+    expect(analysisVariantFromPath('/zh-hans/analysis/three-kingdoms-banqi')).toBeNull();
     expect(analysisVariantFromPath('/analysis/gomoku')).toBe('gomoku');
     expect(analysisVariantFromPath('/analysis/jungle-flip')).toBe('jungle-flip');
     // Unknown or malformed slugs must return null (404), never another variant.

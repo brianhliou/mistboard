@@ -3,7 +3,9 @@ import {
   createGomokuRoomState,
   GOMOKU_OPENINGS,
   type GomokuOpening,
+  getThreeKingdomsBanqiLegalMoves,
   normalizeStartFen,
+  parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
@@ -423,6 +425,80 @@ describe('hidden-deal analysis boards', () => {
     const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
     expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
     expect(importUrl.searchParams.get('fen')).toBe(urlFen());
+  });
+});
+
+// Three Kingdoms Banqi (#1299): banqi's hidden-deal contract on a board with no
+// engine and no position editor. Nothing here reads a game: the deal is minted
+// on the page or comes from ?fen=.
+describe('three kingdoms banqi analysis board', () => {
+  const id = 'three-kingdoms-banqi' as const;
+  const START = 'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
+
+  it('mints a legal dealt start and pins it as a six-field fen', async () => {
+    const root = await mountAt(id);
+    expect(root.querySelector('.review-move-list')).not.toBeNull();
+    const pinned = urlFen()!;
+    const fields = pinned.split(' ');
+    expect(fields).toHaveLength(6);
+    expect(fenBox(root).value).toBe(fields.slice(0, 5).join(' '));
+    expect(normalizeStartFen(id, pinned)).toEqual({ ok: true, fen: pinned });
+    const parsed = parseThreeKingdomsBanqiFen(pinned);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    // A fresh deal: every tile face down and the only legal moves are flips
+    // (from === to), one per tile.
+    expect(parsed.state.status.type).toBe('playing');
+    const legal = getThreeKingdomsBanqiLegalMoves(parsed.state);
+    expect(legal.length).toBe(32);
+    expect(legal.every((move) => move.from === move.to)).toBe(true);
+  });
+
+  it('a flip from the dealt start branches the tree and reaches ?moves=', async () => {
+    const root = await mountAt(id);
+    clickSquare(root, 'a1');
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1-a1');
+    expect(root.querySelector('.move-tree')?.textContent).toContain('a1');
+    // The FEN box follows the flipped tile: rank 1 is no longer all face down.
+    expect(fenBox(root).value.split(' ')[0]!.endsWith('/XXXX1XXXX')).toBe(false);
+    expect(urlFen()!.split(' ')).toHaveLength(6);
+  });
+
+  it('honours a dealt fen and its ?moves= verbatim', async () => {
+    const minted = await mountAt(id);
+    const dealt = urlFen()!;
+    minted.remove();
+    const root = await mountAt(id, `?fen=${encodeURIComponent(dealt)}&moves=a1-a1`);
+    expect(urlFen()).toBe(dealt);
+    expect(root.querySelector('.review-move-list__move--current')?.textContent).toContain('a1');
+    expect(root.textContent).not.toMatch(/Truncated import/i);
+  });
+
+  it('degrades an invalid ?fen= to a fresh deal', async () => {
+    const root = await mountAt(id, '?fen=not-a-fen');
+    expect(root.querySelector('.review-move-list')).not.toBeNull();
+    expect(urlFen()!.split(' ')).toHaveLength(6);
+  });
+
+  it('a public start fen is sampled once and pinned', async () => {
+    const root = await mountAt(id, `?fen=${encodeURIComponent(START)}`);
+    const pinned = urlFen()!;
+    expect(pinned.split(' ')).toHaveLength(6);
+    expect(pinned.startsWith(`${START} `)).toBe(true);
+    expect(fenBox(root).value).toBe(START);
+  });
+
+  it('mounts with no engine panel, offers New deal, and no Board editor', async () => {
+    const createCeval = vi.spyOn(ceval, 'createCeval');
+    const root = await mountAt(id);
+    expect(root.querySelector('.engine-panel')).toBeNull();
+    expect(root.querySelector('.engine-panel__switch')).toBeNull();
+    expect(createCeval).not.toHaveBeenCalled();
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    expect(menuItem(root, 'Analyse from here')).toBeUndefined();
+    expect(menuItem(root, 'Board editor')).toBeUndefined();
+    menuItem(root, 'New deal')!.click();
+    expect(assign).toHaveBeenLastCalledWith(`/analysis/${id}`);
   });
 });
 
