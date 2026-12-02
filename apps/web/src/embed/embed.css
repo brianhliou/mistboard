@@ -60,6 +60,13 @@ body.embed-body {
   height: 100%;
 }
 
+/* The site reserves a scrollbar gutter on every page (app-base.css). An embed
+   never scrolls its document, so inside a frame that gutter was a blank strip
+   down the card's right side, wherever scrollbars take space. */
+html:has(> body.embed-body) {
+  scrollbar-gutter: auto;
+}
+
 /* The root has to be cleared with at least :root's own specificity, and its
    background-IMAGE named separately: app-base.css paints `:root` with both a
    colour and a page gradient, so `html { background: transparent }` lost twice
@@ -162,6 +169,8 @@ body.embed-body {
 
 .embed-card-board .embed-board {
   flex: 0 0 auto;
+  /* The branch chooser (.xq-replay-fork) centres itself over the board. */
+  position: relative;
 }
 
 /* The line above the card, the study embed's chapter title (articles.css
@@ -225,15 +234,15 @@ body.embed-body {
 
 /* Seat rows, the card's own, above and below the board: a disc in the seat's
    ink, the name in heading ink, and the clock (a game's; a study's slot stays
-   empty) in muted figures at the far end. 39px each, the number SEAT_ROWS_PX
+   empty) in muted figures at the far end. 35px each, the number SEAT_ROWS_PX
    in embed-card.ts budgets for. */
 .embed-card-seat {
   display: flex;
   align-items: center;
   gap: 9px;
   box-sizing: border-box;
-  min-height: 39px;
-  padding: 9px 14px;
+  min-height: 35px;
+  padding: 7px 14px;
   font-size: 15px;
   font-weight: 600;
   line-height: 21px;
@@ -273,7 +282,9 @@ body.embed-body {
    corner comes from clipping the board element. */
 .embed-card .embed-board {
   box-sizing: border-box;
-  padding-inline: 8px;
+  /* Flush with the card since 2026-12-02: the 8px mat each side read as a
+     stray margin in an article column. BOARD_MAT_INLINE_PX mirrors this. */
+  padding-inline: 0;
 }
 
 .embed-card .embed-board .replay-board {
@@ -434,7 +445,7 @@ body.embed-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 34px;
   margin: 0;
   padding: 0;
   border: none;
@@ -512,6 +523,20 @@ body.embed-body {
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* A sideline's tinted block runs the rail's full width. The 4px gutter is on
+   the move rows, not the list: the rows scroll, so a block pulled out with a
+   negative margin was clipped back to the gutter and still read as inset. */
+.embed-card-moves .review-move-list {
+  padding-inline: 0;
+}
+.embed-card-moves .review-move-list__row {
+  margin-inline: 4px;
+}
+.embed-card-moves .review-move-list__branch {
+  margin-inline: 0;
+  padding-inline: 7px;
 }
 
 .embed-card-moves .review-move-list__rows {
@@ -613,7 +638,7 @@ body.embed-body {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 39px;
+  min-height: 35px;
   margin-top: 0;
   padding: 0 4px;
   border-top: 1px solid var(--site-border, rgba(0, 0, 0, 0.12));
@@ -1382,4 +1407,11 @@ body.embed-body:has(.embed-card--study.embed-card--stacked) {
 
 .embed-board .ffq-banqi-study-hp > .ffq-banqi-hp {
   width: 100%;
+}
+
+/* The card already has rounded corners, so the board inside it is square: a
+   second, smaller radius just inside the first reads as two frames. */
+.embed-card .xq-diagram-bg {
+  rx: 0;
+  ry: 0;
 }

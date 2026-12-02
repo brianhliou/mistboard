@@ -37,6 +37,8 @@ import { readDisplayPreferences } from './display-preferences.js';
 import { t } from './i18n/catalog.js';
 import { type ReplayStepperCopy, replayStepperCopy } from './replay-stepper-copy.js';
 import { seatDiscEl } from './seat-disc.js';
+import { svgBoardArrow } from './svg-board-arrow.js';
+import './variant-tenant/board-annotations.css';
 import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
 import { readStoredXiangqiPieceSet, xiangqiAppearanceChangedEvent } from './theme.js';
 import {
@@ -78,6 +80,10 @@ const PIECE_DRAWN = xiangqiPieceDrawSize(CELL);
 // piece; the markup and palette are the shared ones (board-glyph-marker.css).
 const GLYPH_RADIUS = (13 / 60) * CELL;
 const GLYPH_OFFSET = (21 / 60) * CELL;
+// A drawn arrow's shaft width and start inset, as the review board draws them
+// (9 and 12 on a 60-unit cell).
+const ARROW_WIDTH = (9 / 60) * CELL;
+const ARROW_START_INSET = (12 / 60) * CELL;
 
 /**
  * The margin has to clear everything drawn around a piece on an EDGE
@@ -202,6 +208,13 @@ export type XiangqiReplaySpec = {
   // "<title> · <event>" instead of "<red> (Red) vs <black> (Black) · <event>".
   title?: string;
   perspective?: XiangqiColor;
+  /**
+   * A study chapter's drawn shapes, keyed by the mainline ply whose position
+   * they sit on (0 = the root). The board-only embed (mountXiangqiReplayBoard)
+   * draws them: an engine-annotated study puts the engine's move here as an
+   * arrow on the position before each judged move.
+   */
+  shapes?: Record<number, { orig: string; dest?: string; brush: string }[]>;
   /**
    * Optional "play it from here" link, drawn as the card's last row so the
    * invitation belongs to the game it continues rather than sitting below the
@@ -396,6 +409,7 @@ function boardSvg(
   board: ReplayBoard,
   _key: number,
   glyph?: string,
+  shapes: readonly { orig: string; dest?: string; brush: string }[] = [],
 ): string {
   const vb = xiangqiBoardViewBox(board.layout, board.surface.geo);
   // The site marks a last move with an origin wash and a destination ring
@@ -413,6 +427,9 @@ function boardSvg(
     // Over the pieces: the badge annotates the piece that just arrived, so it
     // has to sit on top of it rather than under.
     lastMove && glyph ? glyphMarkerSvg(lastMove, glyph, board) : '',
+    // A study's drawn arrows, in the review board's classes so the brush
+    // colours match (review/xiangqi-review.ts shapeToArrow).
+    shapes.map((shape) => shapeArrowSvg(shape, board)).join(''),
   ].join('');
   // xq-surface scopes the shared surface's styles (xiangqi-board-surface.css).
   return `<svg class="xq-article-svg xq-surface xq-surface--${board.layout}" data-xq-layout="single" data-xiangqi-layout="${board.layout}" style="--xq-svg-width: ${vb.width}px" viewBox="${vb.minX} ${vb.minY} ${vb.width} ${vb.height}" role="img" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
@@ -475,6 +492,30 @@ function lastMoveSvg(move: XiangqiMove, board: ReplayBoard, layer: BoardLastMove
 }
 
 /** The judgment badge, pinned to the destination of the move just played. */
+const SHAPE_SQUARE = /^[a-i](?:10|[1-9])$/;
+function shapeArrowSvg(
+  shape: { orig: string; dest?: string; brush: string },
+  board: ReplayBoard,
+): string {
+  if (!shape.dest || shape.dest === shape.orig) return '';
+  if (!SHAPE_SQUARE.test(shape.orig) || !SHAPE_SQUARE.test(shape.dest)) return '';
+  const from = coord(shape.orig as XiangqiSquare);
+  const to = coord(shape.dest as XiangqiSquare);
+  return svgBoardArrow(
+    { className: `xq-arrow--draw xq-shape--${shape.brush.replace(/[^a-z-]/gi, '')}` },
+    pointXY(from.file, from.rank, board),
+    pointXY(to.file, to.rank, board),
+    // svgBoardArrow's defaults are in the review board's units (a 60-unit
+    // cell). This board's cell is CELL, so scale them, or the shaft and head
+    // come out about twice the review board's size.
+    {
+      baseClassName: 'xq-arrow',
+      defaultWidth: ARROW_WIDTH,
+      startInset: ARROW_START_INSET,
+    },
+  );
+}
+
 function glyphMarkerSvg(move: XiangqiMove, glyph: string, board: ReplayBoard): string {
   const kind = GLYPH_CLASS[glyph];
   if (!kind) return '';
@@ -2114,6 +2155,7 @@ export function mountXiangqiReplayBoard(
       board,
       index,
       glyph,
+      spec.shapes?.[index],
     );
     if (glide) glideReplayMove(frame, glide.move, board, glide.reverse);
     hooks.onPlyChange?.(index, total);
