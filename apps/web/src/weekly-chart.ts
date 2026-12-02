@@ -61,6 +61,8 @@ const WIDE: Geometry = { w: 720, h: 260, xMin: 52, xMax: 708, yMin: 14, yMax: 22
 const FIT_BELOW = 720;
 // Room an x label needs, in px, so fitted ticks never crowd.
 const FIT_LABEL_SPACING = 56;
+// Top gridline of a fitted chart, in px from the SVG's top edge.
+export const FIT_TOP = 7;
 // Fixed slots: the nth series always wears the nth colour class.
 const MAX_SERIES = 4;
 
@@ -71,7 +73,9 @@ const MAX_SERIES = 4;
 export function fittedGeometry(width: number): Geometry {
   const w = Math.max(200, Math.round(width));
   const h = Math.min(WIDE.h, Math.max(180, Math.round(w * 0.6)));
-  return { w, h, xMin: 46, xMax: w - 14, yMin: 12, yMax: h - 30 };
+  // yMin is the top gridline: room for half its 12px label and a hover dot
+  // (r 4 plus its 2px ring), nothing more, so the plot starts under the legend.
+  return { w, h, xMin: 46, xMax: w - 14, yMin: FIT_TOP, yMax: h - 30 };
 }
 
 function svgNode<K extends keyof SVGElementTagNameMap>(name: K): SVGElementTagNameMap[K] {

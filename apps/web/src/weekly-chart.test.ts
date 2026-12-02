@@ -75,4 +75,12 @@ describe('weekly chart at phone width', () => {
     expect(xTickEvery(26, fittedGeometry(700))).toBe(4);
     expect(xTickEvery(5, fittedGeometry(298))).toBe(1);
   });
+
+  it('starts a fitted plot just under the legend, with room for its top label', () => {
+    // A 12px y label's digits reach about 6px above its gridline; more than
+    // that is blank space above the plot on a phone (was 12).
+    const g = fittedGeometry(298);
+    expect(g.yMin).toBeGreaterThanOrEqual(6);
+    expect(g.yMin).toBeLessThanOrEqual(8);
+  });
 });
