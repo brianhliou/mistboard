@@ -416,16 +416,11 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'atomic-xiangqi',
 ];
 
-/** Launched boards whose zh pages are not written yet (page copy, prerender
- *  metadata, crawler rows). The web catalog holds the same set. */
-const ENGLISH_ONLY_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['three-kingdoms-banqi']);
-
 /** The boards that also answer under /zh-hans and /zh-hant: the launched ones,
  *  read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
  *  derives the same list). */
 export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.filter(
-  (slug) =>
-    isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ENGLISH_ONLY_ANALYSIS_SLUGS.has(slug),
+  (slug) => isPublicGameSpec(slug) && !isRetiredGameSpec(slug),
 );
 
 export function isLocalizedAnalysisPath(path: string): boolean {

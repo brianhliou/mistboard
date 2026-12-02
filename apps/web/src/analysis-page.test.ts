@@ -219,8 +219,9 @@ describe('analysis variant picker', () => {
     window.history.replaceState(null, '', '/zh-hans/analysis/xiangqi');
     const fromXiangqi = buildVariantPicker('xiangqi');
     expect(href(fromXiangqi, 'banqi')).toBe('/zh-hans/analysis/banqi');
-    // Three Kingdoms Banqi has no zh analysis page yet: its English URL.
-    expect(href(fromXiangqi, 'three-kingdoms-banqi')).toBe('/analysis/three-kingdoms-banqi');
+    expect(href(fromXiangqi, 'three-kingdoms-banqi')).toBe(
+      '/zh-hans/analysis/three-kingdoms-banqi',
+    );
     window.history.replaceState(null, '', '/zh-hant/analysis/dark-chess');
     expect(href(buildVariantPicker('dark-chess'), 'jungle-flip')).toBe(
       '/zh-hant/analysis/jungle-flip',
