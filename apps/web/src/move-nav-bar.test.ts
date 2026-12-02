@@ -191,13 +191,13 @@ describe('move-nav bar review styling', () => {
     return css.slice(start, css.indexOf('}', start));
   };
 
-  it('closes the detached review bar as a bordered, rounded card on the band fill', () => {
-    // Detached below the analyse table (game review, analysis), the bar keeps the
-    // live band's tinted fill but needs its own full border and the panel's radius,
-    // or it reads as a bare pale strip on the page.
-    const card = block('.review-rail-mainwrap + .review-controls');
-    expect(card).toContain('border: 1px solid var(--site-border)');
-    expect(card).toContain('border-radius: 6px');
-    expect(card).not.toContain('background');
+  it('draws the detached review bar as a plain row, with no card or band (#1288)', () => {
+    // Detached below the analyse table (game review, analysis), the bar is a row
+    // of buttons on the page: no border, no radius, no band fill.
+    const row = block('.review-rail-mainwrap + .review-controls');
+    expect(row).toContain('border: 0');
+    expect(row).toContain('background: transparent');
+    expect(row).not.toContain('border-radius');
+    expect(css).not.toContain('.review-rail-mainwrap + .review-controls > .move-nav-bar__button');
   });
 });

@@ -224,7 +224,6 @@ describe('Banqi postgame page', () => {
     // Engine analysis, Game info and Chat show at 600px and under only (CSS).
     expect(labels).toEqual([
       'Flip board',
-      'Tablebase',
       // #824: a finished game turns its still-face-down tiles up from here.
       'Reveal identities',
       'Show alternatives',
@@ -232,6 +231,9 @@ describe('Banqi postgame page', () => {
       'Game info',
       'Chat',
     ]);
+    // The tablebase is the bar's own toggle column, not a menu row (#1288).
+    const book = root.querySelector<HTMLButtonElement>('.review-controls > [data-review-explorer]');
+    expect(book?.getAttribute('aria-label')).toBe('Tablebase');
     root.remove();
   });
 

@@ -21,12 +21,13 @@ export type ReviewControlsOptions = {
   onPrevious(): void;
   onNext(): void;
   onLast(): void;
-  /** Menu rows (2-col grid). Flip leads; the opening book follows it. */
+  /** Menu rows (2-col grid). Flip leads. */
   menuItems: ReviewMenuItem[];
-  /** The opening book, a toggle row in the menu. Omitted on surfaces with no
-   *  corpus behind them. The book starts CLOSED unless the reader left it open
-   *  last time (#534, explorer-pref.ts); this is called with that remembered
-   *  state while the bar is built. */
+  /** The opening book, its own toggle button at the left of the bar (#1288).
+   *  Omitted on surfaces with no corpus behind them, which then show no book
+   *  button. The book starts CLOSED unless the reader left it open last time
+   *  (#534, explorer-pref.ts); this is called with that remembered state while
+   *  the bar is built. */
   onToggleExplorer?(open: boolean): void;
   /** The book row's label, for a surface whose pane holds something other
    *  than an opening book (banqi's tablebase). Defaults to "Opening explorer". */
@@ -36,41 +37,62 @@ export type ReviewControlsOptions = {
 export type ReviewControls = {
   el: HTMLElement;
   setBounds(state: { atStart: boolean; atEnd: boolean }): void;
-  /** The menu as shown, explorer toggle included (the phone Tools sheet
-   *  lists the same items). */
+  /** The page's tools: the ☰ rows plus the book toggle, which the bar shows
+   *  as its own button rather than a row (the phone Tools sheet lists them
+   *  all). */
   menuItems: readonly ReviewMenuItem[];
 };
 
 export function createReviewControls(opts: ReviewControlsOptions): ReviewControls {
-  const menuItems = [...opts.menuItems];
-  const onToggleExplorer = opts.onToggleExplorer;
-  if (onToggleExplorer) {
-    let explorerOpen = explorerOpenPreferred();
-    // Right after Flip: the two things a reader reaches for most.
-    menuItems.splice(Math.min(1, menuItems.length), 0, {
-      label: opts.explorerLabel ?? t('underboard.explorer'),
-      icon: REVIEW_MENU_ICONS.book,
-      dataset: { reviewExplorer: '' },
-      pressed: () => explorerOpen,
-      onClick: () => {
-        explorerOpen = !explorerOpen;
-        setExplorerOpenPreferred(explorerOpen);
-        onToggleExplorer(explorerOpen);
-      },
-    });
-    onToggleExplorer(explorerOpen);
-  }
   const bar = createMoveNavBar({
     className: 'review-controls',
     menuPlacement: 'up',
     menuTitle: t('review.analysisBoard'),
-    menuItems,
+    menuItems: opts.menuItems,
     onFirst: opts.onFirst,
     onPrev: opts.onPrevious,
     onNext: opts.onNext,
     onLast: opts.onLast,
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
+  const menuItems = [...opts.menuItems];
+  const onToggleExplorer = opts.onToggleExplorer;
+  if (onToggleExplorer) {
+    let explorerOpen = explorerOpenPreferred();
+    const label = opts.explorerLabel ?? t('underboard.explorer');
+    // Its own column at the left of the bar, not a ☰ row: the book is the
+    // tool a reader reaches for most, so it is one tap away.
+    const book = document.createElement('button');
+    book.type = 'button';
+    book.className = 'move-nav-bar__button move-nav-bar__toggle';
+    book.dataset.reviewExplorer = '';
+    book.title = label;
+    book.setAttribute('aria-label', label);
+    book.innerHTML = REVIEW_MENU_ICONS.book;
+    const sync = () => {
+      book.setAttribute('aria-pressed', String(explorerOpen));
+      book.classList.toggle('move-nav-bar__toggle--on', explorerOpen);
+    };
+    const toggle = () => {
+      explorerOpen = !explorerOpen;
+      setExplorerOpenPreferred(explorerOpen);
+      sync();
+      onToggleExplorer(explorerOpen);
+    };
+    book.addEventListener('click', toggle);
+    bar.el.prepend(book);
+    bar.el.classList.add('move-nav-bar--with-toggle');
+    sync();
+    // The phone Tools sheet has no bar column, so it keeps the book as a row
+    // right after Flip, sharing this button's state.
+    menuItems.splice(Math.min(1, menuItems.length), 0, {
+      label,
+      icon: REVIEW_MENU_ICONS.book,
+      pressed: () => explorerOpen,
+      onClick: toggle,
+    });
+    onToggleExplorer(explorerOpen);
+  }
   return { el: bar.el, setBounds: bar.setBounds, menuItems };
 }
 

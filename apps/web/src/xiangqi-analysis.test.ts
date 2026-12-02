@@ -1,6 +1,7 @@
 import { importXiangqiGame } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import continuedRecords from '../../../packages/game/fixtures/xiangqi-notation/adjudicated-records.json';
+import { t } from './i18n/catalog.js';
 import { mountXiangqiAnalysis } from './xiangqi-analysis.js';
 import { mountXiangqiAnalysisPage } from './xiangqi-analysis-page.js';
 import { pinXiangqiNotation } from './xiangqi-notation.js';
@@ -237,7 +238,6 @@ describe('mountXiangqiAnalysisPage', () => {
     const items = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')];
     expect(items.map((b) => b.textContent?.trim())).toEqual([
       'Flip board',
-      'Opening explorer',
       'Study',
       'Clear moves',
       'Board editor',
@@ -303,33 +303,37 @@ describe('mountXiangqiAnalysisPage', () => {
 
   it('carries no dead toolbar buttons, and the book starts closed', () => {
     // The rule: a control bar never shows a button with nothing behind it. The
-    // bar is the five move-nav columns; the opening book is a menu row (#523),
-    // closed by default for a first-time reader (#534), and toggling it opens
-    // and closes the pane.
+    // bar is the opening book's own column (#1288) then the five move-nav
+    // columns; the book is closed by default for a first-time reader (#534),
+    // and toggling it opens and closes the pane in one tap, with no menu.
     const root = freshRoot();
     mountXiangqiAnalysis(root, [...OPENING]);
     const bar = root.querySelector('.review-controls.move-nav-bar');
     expect(bar).not.toBeNull();
     const columns = [...(bar?.querySelectorAll<HTMLButtonElement>(':scope > button') ?? [])];
-    expect(columns.map((b) => b.dataset.replay ?? 'menu')).toEqual([
-      'first',
-      'prev',
-      'next',
-      'latest',
-      'menu',
-    ]);
+    expect(
+      columns.map((b) =>
+        b.hasAttribute('data-review-explorer') ? 'book' : (b.dataset.replay ?? 'menu'),
+      ),
+    ).toEqual(['book', 'first', 'prev', 'next', 'latest', 'menu']);
+    expect(bar?.classList.contains('move-nav-bar--with-toggle')).toBe(true);
     expect(bar?.hasAttribute('data-live-glow')).toBe(false);
-    const book = root.querySelector<HTMLButtonElement>('[data-review-explorer]');
+    // The book left the ☰ menu: no row there opens the pane.
+    const menuLabels = [...(bar?.querySelectorAll('.move-nav-menu__item') ?? [])].map(
+      (row) => row.textContent,
+    );
+    expect(menuLabels).not.toContain(t('underboard.explorer'));
+    const book = columns[0];
     const pane = root.querySelector<HTMLElement>('.opening-explorer');
     expect(pane?.hidden).toBe(true);
-    root.querySelector<HTMLButtonElement>('.move-nav-bar__menu-button')?.click();
     expect(book?.getAttribute('aria-pressed')).toBe('false');
     book?.click();
     expect(pane?.hidden).toBe(false);
-    root.querySelector<HTMLButtonElement>('.move-nav-bar__menu-button')?.click();
     expect(book?.getAttribute('aria-pressed')).toBe('true');
+    expect(book?.classList.contains('move-nav-bar__toggle--on')).toBe(true);
     book?.click();
     expect(pane?.hidden).toBe(true);
+    expect(book?.getAttribute('aria-pressed')).toBe('false');
     root.remove();
   });
 
@@ -341,21 +345,17 @@ describe('mountXiangqiAnalysisPage', () => {
       mountXiangqiAnalysis(root, [...OPENING]);
       const pane = root.querySelector<HTMLElement>('.opening-explorer');
       const book = root.querySelector<HTMLButtonElement>('[data-review-explorer]');
-      const openMenu = () =>
-        root.querySelector<HTMLButtonElement>('.move-nav-bar__menu-button')?.click();
-      return { root, pane, book, openMenu };
+      return { root, pane, book };
     };
 
     const first = mount();
     expect(first.pane?.hidden).toBe(true);
-    first.openMenu();
     first.book?.click();
     expect(first.pane?.hidden).toBe(false);
     first.root.remove();
 
     const second = mount();
     expect(second.pane?.hidden).toBe(false);
-    second.openMenu();
     expect(second.book?.getAttribute('aria-pressed')).toBe('true');
     second.book?.click();
     expect(second.pane?.hidden).toBe(true);
