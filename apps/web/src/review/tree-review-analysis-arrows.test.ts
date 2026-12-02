@@ -89,6 +89,21 @@ describe('stored best-move arrows on the review board (engine off)', () => {
     expect(arrowLayer(root).match(/xq-arrow--best/g)).toHaveLength(1);
     expect(glyphLayer(root)).not.toContain('>??<');
   });
+
+  it('the board menu row turns the best-move arrows off and on (#1285)', async () => {
+    const root = mount();
+    await settle();
+    key('ArrowLeft');
+    key('ArrowLeft');
+    expect(arrowLayer(root)).toContain('xq-arrow--best');
+    const row = root.querySelector<HTMLElement>('[data-review-menu="engine-arrows"]');
+    expect(row?.textContent).toContain('Hide best move arrows');
+    expect(root.querySelector('.engine-panel input[type="checkbox"]')).toBeNull();
+    row?.click();
+    expect(arrowLayer(root)).not.toContain('xq-arrow--best');
+    key('a');
+    expect(arrowLayer(root)).toContain('xq-arrow--best');
+  });
 });
 
 describe('a reveal blunder: ranked alternatives before it, the badge on it (jieqi, engine off)', () => {

@@ -7,7 +7,7 @@
 // (two disabled toolbar buttons + four muted menu rows); the bar advertises only
 // what it can do, and a new entry arrives together with its implementation.
 
-import { BookOpenText, createElement } from 'lucide';
+import { BookOpenText, createElement, MoveUpRight } from 'lucide';
 import { t } from '../i18n/catalog.js';
 import { createMoveNavBar, type MoveNavMenuItem } from '../move-nav-bar.js';
 import { explorerOpenPreferred, setExplorerOpenPreferred } from './explorer-pref.js';
@@ -112,6 +112,11 @@ export const REVIEW_MENU_ICONS = {
   // The opening book (Lucide BookOpenText, designer-drawn, MIT).
   get book(): string {
     return lucideMarkup(BookOpenText);
+  },
+  // An arrow: the engine's best-move arrows on the board (Lucide MoveUpRight,
+  // MIT; #1285).
+  get arrows(): string {
+    return lucideMarkup(MoveUpRight);
   },
   flip: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>',
   study:

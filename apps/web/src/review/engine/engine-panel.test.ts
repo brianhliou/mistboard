@@ -1,7 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ceval from './ceval.js';
-import { createEnginePanel, formatEngineLabel, numberPvMoves } from './engine-panel.js';
+import {
+  createEnginePanel,
+  formatEngineLabel,
+  nearestTick,
+  numberPvMoves,
+  SEARCH_TIME_TICKS,
+} from './engine-panel.js';
 import { createEvalBar } from './eval-bar.js';
+
+// Settings are kept in this browser (#1285); each test starts with none kept.
+// happy-dom here has no localStorage of its own, so each test gets a fresh map.
+beforeEach(() => {
+  const values = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key: string) => values.get(key) ?? null,
+      key: (index: number) => [...values.keys()][index] ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: (key: string, value: string) => values.set(key, String(value)),
+    } satisfies Storage,
+  });
+});
 
 it('forwards explicit Jieqi rules, preserves them on retuning and clears them when omitted', async () => {
   vi.useFakeTimers();
@@ -497,99 +522,266 @@ describe('engine header label (#1282)', () => {
   });
 });
 
-describe('createEnginePanel arrow toggle', () => {
-  const checkbox = (panel: { el: HTMLElement }): HTMLInputElement =>
-    panel.el.querySelector('.engine-panel__setting-checkbox') as HTMLInputElement;
-
-  it('renders the toggle in the settings popover, defaulting on', () => {
+describe('createEnginePanel best-move arrows (#1285: the board menu owns the control)', () => {
+  it('renders no arrow control in the settings popover', () => {
     const panel = createEnginePanel({ variant: 'xiangqi' });
-    expect(checkbox(panel)).not.toBeNull();
-    expect(checkbox(panel).checked).toBe(true);
-    expect(panel.el.textContent).toContain('Best move indicators');
-    const key = panel.el.querySelector('kbd.engine-panel__setting-key') as HTMLElement;
-    expect(key.textContent).toBe('a');
-    expect(key.title).toBe('Keyboard shortcut: press a to toggle');
+    expect(panel.el.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(panel.el.textContent).not.toContain('Best move');
     panel.dispose();
   });
 
-  it('hides the toggle when the board has no arrow overlay capability', () => {
-    const panel = createEnginePanel({ variant: 'banqi', arrowsSupported: false });
-    expect(checkbox(panel)).toBeNull();
-    expect(panel.el.textContent).not.toContain('Best move indicators');
-    panel.dispose();
-  });
-
-  it('honours an initially-off preference', () => {
-    const panel = createEnginePanel({ variant: 'xiangqi', showArrows: false });
-    expect(checkbox(panel).checked).toBe(false);
-    panel.dispose();
-  });
-
-  it('reports a click on the checkbox', () => {
-    const onShowArrowsChange = vi.fn();
-    const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
-    const box = checkbox(panel);
-    box.checked = false;
-    box.dispatchEvent(new Event('change'));
-    expect(onShowArrowsChange).toHaveBeenCalledWith(false);
-    panel.dispose();
-  });
-
-  it('setShowArrows drives the checkbox and reports, so `a` and a click agree', () => {
+  it('setShowArrows reports a change, so the menu row and `a` agree', () => {
     const onShowArrowsChange = vi.fn();
     const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
     panel.setShowArrows(false);
-    expect(checkbox(panel).checked).toBe(false);
-    expect(onShowArrowsChange).toHaveBeenCalledWith(false);
+    expect(onShowArrowsChange).toHaveBeenLastCalledWith(false);
+    panel.setShowArrows(true);
+    expect(onShowArrowsChange).toHaveBeenLastCalledWith(true);
     panel.dispose();
   });
 
-  it('setShowArrows is a no-op when already in that state', () => {
+  it('setShowArrows is a no-op when already in that state, including an initial off', () => {
     const onShowArrowsChange = vi.fn();
-    const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
-    panel.setShowArrows(true);
+    const on = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
+    on.setShowArrows(true);
+    const off = createEnginePanel({ variant: 'xiangqi', showArrows: false, onShowArrowsChange });
+    off.setShowArrows(false);
+    expect(onShowArrowsChange).not.toHaveBeenCalled();
+    on.dispose();
+    off.dispose();
+  });
+
+  it('ignores setShowArrows where the board has no arrow overlay', () => {
+    const onShowArrowsChange = vi.fn();
+    const panel = createEnginePanel({
+      variant: 'banqi',
+      arrowsSupported: false,
+      onShowArrowsChange,
+    });
+    panel.setShowArrows(false);
     expect(onShowArrowsChange).not.toHaveBeenCalled();
     panel.dispose();
   });
 });
 
-describe('createEnginePanel search effort', () => {
-  const effortRow = (panel: { el: HTMLElement }): HTMLElement =>
-    [...panel.el.querySelectorAll<HTMLElement>('.engine-panel__setting')].find((row) =>
-      row.textContent?.includes('Search effort'),
-    )!;
+describe('createEnginePanel search time (#1285)', () => {
+  const row = (panel: { el: HTMLElement }, name: string): HTMLElement | undefined =>
+    panel.el.querySelector<HTMLElement>(`[data-engine-setting="${name}"]`) ?? undefined;
+  const slider = (el: HTMLElement | undefined): HTMLInputElement =>
+    el!.querySelector<HTMLInputElement>('input[type="range"]')!;
 
-  it('shows truthful effort labels and continuous analysis where supported', () => {
-    const panel = createEnginePanel({ variant: 'jungleflip' });
-    const row = effortRow(panel);
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    expect(row.textContent).toContain('Standard');
-    slider.value = slider.max;
-    slider.dispatchEvent(new Event('input'));
-    expect(row.textContent).toContain('∞');
-    expect(row.textContent).not.toContain('Depth');
-    panel.dispose();
-  });
-
-  it.each(['banqi', 'jungle'] as const)('offers the same continuous endpoint for %s', (variant) => {
+  function mountMocked(
+    handle: Partial<ceval.CevalHandle>,
+    variant: ceval.CevalVariant = 'xiangqi',
+  ) {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 0,
+      seldepth: 0,
+      nodes: 0,
+      nps: 0,
+      lines: [],
+    }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant,
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+      ...handle,
+    });
     const panel = createEnginePanel({ variant });
-    const row = effortRow(panel);
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    slider.value = slider.max;
-    slider.dispatchEvent(new Event('input'));
-    expect(row.textContent).toContain('∞');
-    expect(slider.max).toBe('4');
+    return { panel, evaluate };
+  }
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('starts on 5 seconds and ends in unlimited where the engine has it', () => {
+    const panel = createEnginePanel({ variant: 'jungleflip' });
+    const time = row(panel, 'searchTime');
+    expect(time?.textContent).toContain('Search time');
+    expect(time?.textContent).toContain('5s');
+    const input = slider(time);
+    expect(Number(input.max)).toBe(SEARCH_TIME_TICKS.length - 1);
+    input.value = input.max;
+    input.dispatchEvent(new Event('input'));
+    expect(time?.textContent).toContain('∞');
+    expect(panel.el.textContent).not.toContain('Search effort');
     panel.dispose();
   });
 
-  it('preserves an explicit fixed-depth maximum before the continuous endpoint', () => {
-    const panel = createEnginePanel({ variant: 'xiangqi', maxDepth: 26 });
-    const row = effortRow(panel);
-    expect(row.textContent).toContain('Max');
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    expect(slider.value).toBe('3');
-    expect(slider.max).toBe('4');
+  it('gives Gomoku no unlimited end', () => {
+    const panel = createEnginePanel({ variant: 'gomoku' });
+    const input = slider(row(panel, 'searchTime'));
+    expect(Number(input.max)).toBe(SEARCH_TIME_TICKS.length - 2);
+    input.value = input.max;
+    input.dispatchEvent(new Event('input'));
+    expect(row(panel, 'searchTime')?.textContent).toContain('60s');
     panel.dispose();
+  });
+
+  it('migrates a starting depth to the time its effort became', () => {
+    const at = (maxDepth: number) => {
+      const panel = createEnginePanel({ variant: 'xiangqi', maxDepth });
+      const text = row(panel, 'searchTime')?.textContent;
+      panel.dispose();
+      return text;
+    };
+    expect(at(14)).toContain('2s');
+    expect(at(18)).toContain('5s');
+    expect(at(22)).toContain('12s');
+    expect(at(26)).toContain('30s');
+  });
+
+  it('maps a search time onto the nearest tick, and unlimited where there is none', () => {
+    const finite = SEARCH_TIME_TICKS.filter((ms) => ms !== null);
+    expect(nearestTick(SEARCH_TIME_TICKS, 4_500)).toBe(5_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, 3_400)).toBe(3_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, 600_000)).toBe(60_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, null)).toBeNull();
+    expect(nearestTick(finite, null)).toBe(60_000);
+  });
+
+  it('sends the search time, keeps it in the browser and starts there next time', async () => {
+    const { panel, evaluate } = mountMocked({});
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ searchMs: 5_000 });
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('effort');
+
+      const input = slider(row(panel, 'searchTime'));
+      input.value = String(SEARCH_TIME_TICKS.indexOf(12_000));
+      input.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ searchMs: 12_000 });
+
+      input.value = input.max;
+      input.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ effort: 'infinite' });
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('searchMs');
+    } finally {
+      cleanup(panel);
+    }
+    const next = createEnginePanel({ variant: 'xiangqi', maxDepth: 14 });
+    expect(row(next, 'searchTime')?.textContent).toContain('∞');
+    next.dispose();
+  });
+
+  it('keeps the number of lines in the browser', () => {
+    const first = createEnginePanel({ variant: 'xiangqi' });
+    const lines = first.el.querySelector<HTMLInputElement>('input[type="range"]')!;
+    lines.value = '5';
+    lines.dispatchEvent(new Event('change'));
+    first.dispose();
+    const next = createEnginePanel({ variant: 'xiangqi', multiPv: 3 });
+    expect(next.el.querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe('5');
+    next.dispose();
+  });
+
+  it('shows no threads or memory row for an engine that offers neither', async () => {
+    const { panel, evaluate } = mountMocked({});
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(row(panel, 'threads')).toBeUndefined();
+      expect(row(panel, 'memory')).toBeUndefined();
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('threads');
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('hashMb');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('offers threads and memory the engine honours, sends them and keeps them', async () => {
+    const settings: ceval.CevalEngineSettings = {
+      threads: { max: 4, default: 4 },
+      hashMb: { options: [16, 32, 64, 128, 256], default: 64 },
+    };
+    const { panel, evaluate } = mountMocked({ settings });
+    try {
+      // The rows are there as soon as the menu opens, before the engine runs.
+      panel.el.querySelector<HTMLButtonElement>('.engine-panel__gear')?.click();
+      expect(row(panel, 'threads')?.textContent).toContain('4 / 4');
+      expect(row(panel, 'memory')?.textContent).toContain('64 MB');
+
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 4, hashMb: 64 });
+
+      const threads = slider(row(panel, 'threads'));
+      threads.value = '2';
+      threads.dispatchEvent(new Event('change'));
+      const memory = slider(row(panel, 'memory'));
+      memory.value = '4';
+      memory.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 2, hashMb: 256 });
+    } finally {
+      cleanup(panel);
+    }
+    const again = mountMocked({ settings });
+    try {
+      again.panel.setPosition([], 'fen w', true);
+      again.panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(again.evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 2, hashMb: 256 });
+    } finally {
+      cleanup(again.panel);
+    }
+  });
+
+  it('clamps a kept thread count to what this engine offers', async () => {
+    window.localStorage.setItem('mistboard.review.engineThreads', '8');
+    window.localStorage.setItem('mistboard.review.engineHashMb', '100');
+    const { panel, evaluate } = mountMocked({
+      settings: { threads: { max: 3, default: 3 }, hashMb: { options: [16, 32, 64], default: 32 } },
+    });
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 3, hashMb: 64 });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('keeps the download count moving when the position changes mid-download', async () => {
+    let report: ((p: ceval.CevalLoadProgress) => void) | undefined;
+    let finish: (() => void) | undefined;
+    const { panel, evaluate } = mountMocked({
+      preload: (onProgress) => {
+        report = onProgress;
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      const sub = panel.el.querySelector('.engine-panel__sub')!;
+      report?.({ loaded: 1_000_000, total: 10_000_000 });
+      expect(sub.textContent).toContain('1 / 10 MB');
+      panel.setPosition(['a1a2'], 'fen b', true);
+      report?.({ loaded: 5_000_000, total: 10_000_000 });
+      expect(sub.textContent).toContain('5 / 10 MB');
+      finish?.();
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate).toHaveBeenCalled();
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ movesUci: ['a1a2'] });
+    } finally {
+      cleanup(panel);
+    }
   });
 });
 

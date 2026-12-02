@@ -1147,7 +1147,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     (presentation.engine?.engineArrowsFromLines || presentation.engine?.engineMarkersFromLines) &&
       (presentation.engine.bestMoveArrow || presentation.engine.bestMoveMarker),
   );
-  // "Best move indicators" (engine gear popover / `a`). Gates both derived
+  // Best-move arrows (the board menu's row / `a`, #1285). Gates both derived
   // overlay sources below, so turning it off means no engine ink on the board; the user's
   // own drawn shapes are unaffected (they are appended in paintOverlays).
   let showEngineArrows = readEngineArrowsEnabled();
@@ -1588,6 +1588,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         config.revealHidden?.setRevealed(hiddenRevealed);
         render();
       },
+    });
+  }
+  // Best-move arrows live in the board menu, as on lichess (#1285), not the
+  // engine's settings: one row wherever the engine can draw them (the `a` key
+  // does the same).
+  if (enginePanel && engineOverlaysSupported) {
+    const panel = enginePanel;
+    menuItems.push({
+      label: () => (showEngineArrows ? t('review.hideEngineArrows') : t('review.showEngineArrows')),
+      icon: REVIEW_MENU_ICONS.arrows,
+      dataset: { reviewMenu: 'engine-arrows' },
+      onClick: () => panel.setShowArrows(!showEngineArrows),
     });
   }
   // Only offered where there is something to show — a variant whose analysis

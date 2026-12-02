@@ -14,6 +14,7 @@ import type {
   CevalRequest,
   CevalUpdate,
 } from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
 import { RAPFI_DATA_BYTES } from './engine-net-bytes.js';
 
 const BUDGETS: Record<Exclude<CevalEffort, 'infinite'>, { nodes: number; timeMs: number }> = {
@@ -61,7 +62,10 @@ function budget(req: CevalRequest): { nodes: number; timeMs: number } {
     ];
   }
   // Defend against programmatic infinite requests as well as hiding the UI endpoint.
-  return BUDGETS[req.effort === 'infinite' ? 'max' : (req.effort ?? 'standard')];
+  // A search time picks its effort's node and time budget, so a search stays
+  // bounded (stopping a running Rapfi search reloads the worker).
+  const effort = requestEffort(req);
+  return BUDGETS[effort === 'infinite' ? 'max' : effort];
 }
 
 function updateFor(candidates: RapfiCandidate[]): CevalUpdate {
@@ -91,6 +95,34 @@ function updateFor(candidates: RapfiCandidate[]): CevalUpdate {
         pvUci: candidate.pv.map(({ x, y }) => `${String.fromCharCode(97 + x)}${y + 1}`),
       };
     }),
+  };
+}
+
+/** The engine's move with no score: what Rapfi gives for a position it does not
+ * search (#1302). An off-board or occupied move yields no line. */
+function moveOnly(move: { x: number; y: number }, position: RapfiPosition): CevalUpdate {
+  const legal =
+    move.x >= 0 &&
+    move.x < 15 &&
+    move.y >= 0 &&
+    move.y < 15 &&
+    !position.stones.some((s) => s.x === move.x && s.y === move.y);
+  return {
+    depth: 0,
+    seldepth: 0,
+    nodes: 0,
+    nps: 0,
+    lines: legal
+      ? [
+          {
+            multipv: 1,
+            depth: 0,
+            scoreCp: null,
+            mate: null,
+            pvUci: [`${String.fromCharCode(97 + move.x)}${move.y + 1}`],
+          },
+        ]
+      : [],
   };
 }
 
@@ -183,6 +215,9 @@ export class RapfiCeval implements CevalHandle {
       // the next microtask still belong to this request.
       this.rejectSearch = reject;
       const output: string[] = [];
+      // Rapfi answers an empty board with the centre at once and prints no PV
+      // (#1302): the bare `x,y` move line is then the whole analysis.
+      let bestMove: { x: number; y: number } | null = null;
       let latest: CevalUpdate = updateFor([]);
       const legalCount = Math.min(count, 225 - position.stones.length);
       const validCandidates = () => {
@@ -208,6 +243,8 @@ export class RapfiCeval implements CevalHandle {
             return;
           }
           if (message.line.startsWith('INFO ')) output.push(message.line);
+          const move = /^(\d+),(\d+)$/.exec(message.line);
+          if (move) bestMove = { x: Number(move[1]), y: Number(move[2]) };
           if (message.line === 'INFO PV DONE') {
             const candidates = validCandidates();
             if (candidates.length === legalCount) {
@@ -230,6 +267,7 @@ export class RapfiCeval implements CevalHandle {
           this.receive = null;
           this.rejectSearch = null;
           if (!latest.lines.length) latest = updateFor(validCandidates());
+          if (!latest.lines.length && bestMove) latest = moveOnly(bestMove, position);
           if (!latest.lines.length) {
             reject(new Error('Rapfi returned no analysis'));
             return;
