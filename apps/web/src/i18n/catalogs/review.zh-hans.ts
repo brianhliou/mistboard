@@ -968,6 +968,8 @@ export const ZH_HANS_REVIEW = {
   'engine.effortQuick': '快速',
   'engine.effortStandard': '标准',
   'engine.effortDeep': '深入',
+  'engine.expandLine': '展开整条变着',
+  'engine.collapseLine': '收起整条变着',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': '传统评估',

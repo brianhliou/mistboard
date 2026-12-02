@@ -968,6 +968,8 @@ export const ZH_HANT_REVIEW = {
   'engine.effortQuick': '快速',
   'engine.effortStandard': '標準',
   'engine.effortDeep': '深入',
+  'engine.expandLine': '展開整條變著',
+  'engine.collapseLine': '收起整條變著',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': '傳統評估',

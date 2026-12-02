@@ -1052,6 +1052,8 @@ export const EN_REVIEW = {
   'engine.effortQuick': 'Quick',
   'engine.effortStandard': 'Standard',
   'engine.effortDeep': 'Deep',
+  'engine.expandLine': 'Show full line',
+  'engine.collapseLine': 'Hide full line',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': 'Classical',

@@ -71,6 +71,13 @@ export interface EnginePanelOptions {
   maxDepth?: number;
   /** Prettify a PV move for display; defaults to the raw engine UCI. */
   formatPvMove?: (uci: string) => string;
+  /** Format a whole PV from the analysed position, in the reader's notation
+   *  (#1278). Returning a line also numbers it ("12. X Y 13. Z"); returning
+   *  null, or omitting the hook, falls back to formatPvMove per move. */
+  formatPvLine?: (pvUci: readonly string[], position: EnginePvPosition) => EnginePvLine | null;
+  /** A window event after which the lines are re-rendered in place (the
+   *  reader changed notation). */
+  relabelEvent?: string;
   /** Optional on-board eval bar to drive in lockstep with the panel. */
   evalBar?: EvalBar;
   /** Fires with the latest MultiPV lines on every engine update, and with null
@@ -89,6 +96,24 @@ export interface EnginePanelOptions {
    *  carries no derived ink at all. */
   onToggle?: (on: boolean) => void;
 }
+
+/** The position a PV starts from: the request the panel sent the engine. */
+export interface EnginePvPosition {
+  readonly movesUci: readonly string[];
+  readonly initialFen?: string;
+}
+
+/** A formatted PV: its moves, and the ply of the position it starts from
+ *  (0 = the first side to move at move 1). */
+export interface EnginePvLine {
+  readonly startPly: number;
+  readonly moves: readonly string[];
+}
+
+/** Moves a collapsed row formats (it is clipped to one line anyway). */
+const PV_MOVES_COLLAPSED = 8;
+/** Moves an expanded row shows, wrapped. */
+const PV_MOVES_EXPANDED = 16;
 
 type Side = 'red' | 'black';
 type ScorePerspective = 'bound' | 'first-player';
@@ -118,6 +143,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     : ['quick', 'standard', 'deep', 'max'];
   let effort: CevalEffort = effortForInitialDepth(opts.maxDepth);
   const formatMove = opts.formatPvMove ?? ((uci: string) => uci);
+  // Rows the reader opened, by MultiPV rank; cleared when the position changes.
+  const expandedRows = new Set<number>();
+  // The last update painted, so a notation change or an expand toggle can
+  // repaint it without waiting for the engine.
+  let lastPainted: { update: CevalUpdate; side: Side; position: EnginePvPosition } | null = null;
 
   const el = document.createElement('section');
   el.className = 'engine-panel';
@@ -285,6 +315,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     evalLabel.textContent = '–';
     evalLabel.removeAttribute('title');
     lines.replaceChildren();
+    lastPainted = null;
     opts.evalBar?.reset();
     opts.onLines?.(null);
   }
@@ -305,7 +336,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     opts.evalBar?.setIdle(false);
   }
 
-  function render(update: CevalUpdate, side: Side): void {
+  function render(update: CevalUpdate, side: Side, position: EnginePvPosition): void {
+    lastPainted = { update, side, position };
     const firstPlayer = currentPerspective === 'first-player';
     const best = update.lines[0];
     if (best) {
@@ -329,11 +361,42 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
-    lines.replaceChildren(
-      ...update.lines.map((line) => renderLine(line, side, formatMove, opts.variant, firstPlayer)),
-    );
+    paintLines();
     opts.onLines?.(update.lines);
   }
+
+  function paintLines(): void {
+    if (!lastPainted) return;
+    const { update, side, position } = lastPainted;
+    const firstPlayer = currentPerspective === 'first-player';
+    lines.replaceChildren(
+      ...update.lines.map((line) => {
+        const expanded = expandedRows.has(line.multipv);
+        const count = expanded ? PV_MOVES_EXPANDED : PV_MOVES_COLLAPSED;
+        return renderLine(line, side, opts.variant, firstPlayer, {
+          text: formatPvText(line.pvUci.slice(0, count), position),
+          expanded,
+          onToggle: () => {
+            if (expandedRows.has(line.multipv)) expandedRows.delete(line.multipv);
+            else expandedRows.add(line.multipv);
+            paintLines();
+          },
+        });
+      }),
+    );
+  }
+
+  function formatPvText(pvUci: readonly string[], position: EnginePvPosition): string {
+    const formatted = pvUci.length ? opts.formatPvLine?.(pvUci, position) : null;
+    if (formatted) return numberPvMoves(formatted.moves, formatted.startPly);
+    return pvUci.map(formatMove).join(' ');
+  }
+
+  // The reader changed notation: repaint the lines on screen in the new one.
+  function onRelabel(): void {
+    if (on) paintLines();
+  }
+  if (opts.relabelEvent) window.addEventListener(opts.relabelEvent, onRelabel);
 
   // The engine a handle reports after loading: its name, and no "Multiple
   // lines" row for an engine that reports one line.
@@ -360,6 +423,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     }
     const moves = currentMoves;
     const side = sideToMove(moves);
+    const position: EnginePvPosition = { movesUci: moves, initialFen: currentFen };
     const generation = ++searchGeneration;
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
@@ -374,7 +438,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         multiPv,
         effort,
         onUpdate: (update) => {
-          if (generation === searchGeneration && on) render(update, side);
+          if (generation === searchGeneration && on) render(update, side, position);
         },
       })
       .then((final) => {
@@ -404,6 +468,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     terminalWinner: Side | null = null,
   ): void {
     currentMoves = [...movesUci];
+    // A new position starts every row collapsed again.
+    expandedRows.clear();
     currentTerminalWinner = terminalWinner;
     currentFen = initialFen;
     currentNoProgressLimit = noProgressLimit;
@@ -541,6 +607,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       searchGeneration += 1;
       clearTimeout(debounceId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (opts.relabelEvent) window.removeEventListener(opts.relabelEvent, onRelabel);
       handle?.dispose();
     },
   };
@@ -629,23 +696,49 @@ function sliderRow(
   return row;
 }
 
+/** Number a formatted PV from the ply it starts at: "12. X Y 13. Z", or
+ *  "12... Y 13. Z Y" when the second side moves first. */
+export function numberPvMoves(moves: readonly string[], startPly: number): string {
+  return moves
+    .map((move, index) => {
+      const ply = startPly + index;
+      const moveNumber = Math.floor(ply / 2) + 1;
+      if (ply % 2 === 0) return `${moveNumber}. ${move}`;
+      return index === 0 ? `${moveNumber}... ${move}` : move;
+    })
+    .join(' ');
+}
+
 function renderLine(
   line: CevalLine,
   side: Side,
-  formatMove: (uci: string) => string,
   variant: CevalVariant,
   neutral: boolean,
+  pvRow: { text: string; expanded: boolean; onToggle: () => void },
 ): HTMLElement {
   const li = document.createElement('li');
   li.className = 'engine-panel__line';
+  li.classList.toggle('engine-panel__line--expanded', pvRow.expanded);
   const { cp, mate } = redPov(line, side);
   const score = document.createElement('span');
   score.className = `engine-panel__line-eval ${neutral ? 'is-even' : evalTone(cp, mate, variant)}`;
   score.textContent = formatScore(variant, cp, mate);
   const pv = document.createElement('span');
   pv.className = 'engine-panel__line-pv';
-  pv.textContent = line.pvUci.slice(0, 8).map(formatMove).join(' ');
+  pv.textContent = pvRow.text;
   li.append(score, pv);
+  if (line.pvUci.length > 0) {
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'engine-panel__line-toggle';
+    toggle.setAttribute('aria-expanded', pvRow.expanded ? 'true' : 'false');
+    const label = t(pvRow.expanded ? 'engine.collapseLine' : 'engine.expandLine');
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.textContent = pvRow.expanded ? '\u25BE' : '\u25B8';
+    toggle.addEventListener('click', pvRow.onToggle);
+    li.append(toggle);
+  }
   return li;
 }
 
