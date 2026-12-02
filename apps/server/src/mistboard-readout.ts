@@ -275,8 +275,6 @@ export type MistboardReadoutKatagoJungle = {
 export const BOT_TIME_LOSS_ROOM_ID_CAP = 20;
 
 export const DEPLOY_HELD_CREATES_MS = 5 * 60 * 1000;
-// Brian's own bound: past this a deploy is the disruption he asked about.
-const DEPLOY_HELD_CREATES_ACTION_MS = 10 * 60 * 1000;
 
 export function isDisruptiveDrain(
   drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates'>,
@@ -987,7 +985,9 @@ function deployDisruptionActions(
       : drain.endedAt > since,
   );
   if (fresh.length === 0) return [];
-  const worst = Math.max(...fresh.map((drain) => drain.heldMs));
+  // A hold alone is the cost of every release, so it is only a watch; a player
+  // actually turned away is the disruption, and that asks for action (2026-12-02).
+  const refused = fresh.reduce((sum, drain) => sum + drain.refusedCreates, 0);
   const list = fresh
     .map(
       (drain) =>
@@ -999,11 +999,11 @@ function deployDisruptionActions(
   return [
     {
       code: 'deploy-held-creates',
-      severity: worst > DEPLOY_HELD_CREATES_ACTION_MS ? 'action' : 'watch',
+      severity: refused > 0 ? 'action' : 'watch',
       dedupeKey: `deploy-held-creates:${fresh.map((drain) => drain.activatedAt).join(',')}`,
       ownerIssue: null,
       text:
-        `${fresh.length} deploy drain${plural} turned new games away: ${list}. ` +
+        `${fresh.length} deploy drain${plural} ${refused > 0 ? 'turned new games away' : 'held new games, none refused'}: ${list}. ` +
         'See /metrics deploy history and npm run release:profile.',
     },
   ];
