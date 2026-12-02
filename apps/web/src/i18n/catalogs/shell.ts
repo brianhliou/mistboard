@@ -196,6 +196,8 @@ export const EN_SHELL = {
   // Server-restart drain banner (restart-banner.ts), shown on every page.
   'connection.restartPending': 'Update pending',
   'connection.restartPendingHint': 'Active games can finish before the restart.',
+  'connection.restartResumeHint':
+    'Games in progress pause for the restart and continue where they left off.',
   'connection.restartNow': 'Server restarting now',
   'connection.restartNowHint': 'Back in a few seconds.',
   'homePuzzle.ariaLabel': 'Puzzle of the day: {title}',
@@ -362,6 +364,7 @@ export const CRITICAL_SHELL_I18N_KEYS = [
   'connection.ms',
   'connection.restartPending',
   'connection.restartPendingHint',
+  'connection.restartResumeHint',
   'connection.restartNow',
   'connection.restartNowHint',
   'homePuzzle.ariaLabel',

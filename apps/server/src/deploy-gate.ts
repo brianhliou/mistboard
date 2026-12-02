@@ -32,6 +32,12 @@ export type DrainCreate = {
   // RESUMABLE_PVE_GAME_SPECS; anything else is refused and waited for as
   // before.
   resumablePve?: boolean;
+  // A PvE game on any other engine path (Fog bots on the engine-worker, whose
+  // seat reservation the restart does not persist; specs with no restart
+  // test). A hold drain refuses it like every other create; a restart notice
+  // (#1301), which lets everything else through and does not wait for games,
+  // still refuses it, so the restart never cuts a bot game it cannot resume.
+  nonResumablePve?: boolean;
 };
 
 // PvE on these specs survives a web restart, so a drain lets their PvE creates

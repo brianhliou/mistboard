@@ -276,6 +276,8 @@ export const EN_PLAY = {
   'live.pausedEngineStoppedBody': 'The engine failed before this room could be completed.',
   'live.pausedTitle': 'Game paused',
   'live.pausedBody': 'Server is restarting, your game will resume shortly',
+  'live.pausedAfterRestartBody':
+    'The server has restarted. Play continues when the player to move is back, or after a short wait',
   'live.choosePromotionPiece': 'Choose promotion piece',
   'result.win': 'Win',
   'result.loss': 'Loss',

@@ -243,7 +243,7 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'persistence_disabled' }));
       return true;
     }
-    if (ctx.refusesCreate()) {
+    if (ctx.refusesCreate({ nonResumablePve: mode === 'pve' })) {
       response.writeHead(503, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'server_draining', restartAt: ctx.drainDeadlineMs() }));
       return true;

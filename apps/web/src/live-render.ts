@@ -74,6 +74,7 @@ import {
   seatLabel,
 } from './live-status.js';
 import { currentCaptures, currentView } from './live-view.js';
+import { pausedOverlayKeys } from './paused-overlay-copy.js';
 import { renderGameResult, resultScore } from './postgame-panel.js';
 import { createGameMetaCard, seatResultScores } from './review/game-meta-card.js';
 import { loadedRoomInvitePreview, roomInvitePreview } from './room-invite-preview.js';
@@ -678,13 +679,12 @@ function renderPausedOverlay(paused: boolean): void {
   if (!paused) return;
   const title = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-title]');
   const body = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-body]');
-  if (liveState.pauseReason === 'engine-error') {
-    if (title) title.textContent = t('live.pausedEngineStopped');
-    if (body) body.textContent = t('live.pausedEngineStoppedBody');
-    return;
-  }
-  if (title) title.textContent = t('live.pausedTitle');
-  if (body) body.textContent = t('live.pausedBody');
+  const keys = pausedOverlayKeys({
+    connected: liveState.connectionState === 'connected',
+    pauseReason: liveState.pauseReason,
+  });
+  if (title) title.textContent = t(keys.title);
+  if (body) body.textContent = t(keys.body);
 }
 
 function renderBoardResult(view: PlayerView | null): void {

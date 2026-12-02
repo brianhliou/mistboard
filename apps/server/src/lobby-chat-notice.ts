@@ -8,23 +8,33 @@
 // what lets the client keep one row and update it in place when the phase
 // moves from pending to restarting.
 
-import type { DrainPhase } from './server-drain.js';
+import type { DrainMode, DrainPhase } from './server-drain.js';
 
 export type LobbyChatNotice = {
   id: string;
   kind: 'server_restart';
   phase: DrainPhase;
   restartAt: number;
+  // Present only for a restart notice that holds no game (#1301).
+  mode?: 'resume';
 };
 
 export type LobbyChatNoticeSource = {
   drainDeadlineMs?(): number | null;
   restartPhase?(): DrainPhase | null;
+  restartMode?(): DrainMode | null;
 };
 
 export function lobbyDrainNotice(source: LobbyChatNoticeSource): LobbyChatNotice | null {
   const restartAt = source.drainDeadlineMs?.() ?? null;
   const phase = source.restartPhase?.() ?? null;
   if (restartAt === null || phase === null) return null;
-  return { id: `drain-${restartAt}`, kind: 'server_restart', phase, restartAt };
+  const notice: LobbyChatNotice = {
+    id: `drain-${restartAt}`,
+    kind: 'server_restart',
+    phase,
+    restartAt,
+  };
+  if (source.restartMode?.() === 'resume') notice.mode = 'resume';
+  return notice;
 }
