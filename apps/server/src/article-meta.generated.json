@@ -300,7 +300,7 @@
   "fog-future": {
     "title": "The Future of Fog Variants on Mistboard",
     "kind": "article",
-    "description": "The Fog Chess and Fog Xiangqi bots are staying. Why they cost so much to run, and what a cheaper fog bot would need.",
+    "description": "The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.",
     "status": "published",
     "publishedAt": "2026-11-17",
     "liveAt": 1794931200000,

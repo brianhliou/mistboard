@@ -56,14 +56,6 @@ const baseAnnouncements: Announcement[] = [
     cta: 'Read the article',
   },
   {
-    date: '2026-12-02',
-    kind: 'update',
-    headline: 'The fog bots are staying.',
-    body: "Misty keeps playing Fog Chess and Fog Xiangqi. You kept playing her, so we're moving her to a server that sleeps between games.",
-    href: '/blog/fog-future',
-    cta: 'Read the article',
-  },
-  {
     date: '2026-11-26',
     kind: 'update',
     headline: 'A Bold piece set, and Green and Pine boards.',
