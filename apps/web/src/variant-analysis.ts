@@ -11,7 +11,8 @@
 //            (dealt-fen.ts): the public engine fen plus a sixth field pinning
 //            the identities under the face-down tiles. A public five-field paste
 //            is accepted and its deal sampled once; a bare URL mints a random
-//            deal. In every case the URL is then rewritten (replaceState) to the
+//            deal, and so does an unreadable fen, which the import panel says
+//            in its error line (#1308). In every case the URL is then rewritten (replaceState) to the
 //            canonical dealt fen, so a reload or a shared link reproduces the
 //            exact deal, not a fresh one.
 //   ?moves=  coordinate moves from that position, `from-to` tokens separated by
@@ -22,7 +23,9 @@
 // shows the PUBLIC engine fen (spoiler-free, what a player would type from a
 // real game, what the engine is fed), while the URL carries the dealt fen (the
 // exact-reproduction artifact). The box never leaks a hidden identity; the URL
-// never forgets one.
+// never forgets one. "Copy with hidden pieces" under the box copies the dealt
+// fen of the current node, and the Board editor link carries it too: the deal
+// on this board is the author's own. Neither exists on a real game's review.
 //
 // CSS here is the union the variants' postgame surfaces import; the JS chunks
 // are what matter for weight, and those stay per-variant.
@@ -59,15 +62,24 @@ type MoveCodec<Move, Truth> = {
 type ParseResult<Truth> = { ok: true; state: Truth } | { ok: false; error: string };
 
 /** Resolve the root position from `?fen=`: a parsed position, or `fallback()`
- *  (the standard start, or a fresh random deal) when the parameter is absent or
- *  invalid. `custom` is true only when a fen actually seeded the root. */
+ *  (a fresh random deal) when the parameter is absent or invalid. `custom` is
+ *  true only when a fen actually seeded the root; `error` is set when a fen was
+ *  given and could not be read, for the import panel to show (#1308). */
 function seedRoot<Truth>(
   fenParam: string | null,
   parse: (fen: string) => ParseResult<Truth>,
   fallback: () => Truth,
-): { truth: Truth; custom: boolean } {
+): { truth: Truth; custom: boolean; error?: string } {
   const parsed = fenParam ? parse(fenParam) : null;
-  return parsed?.ok ? { truth: parsed.state, custom: true } : { truth: fallback(), custom: false };
+  if (parsed?.ok) return { truth: parsed.state, custom: true };
+  if (parsed) {
+    return {
+      truth: fallback(),
+      custom: false,
+      error: t('analysis.invalidFenParam', { error: parsed.error }),
+    };
+  }
+  return { truth: fallback(), custom: false };
 }
 
 /** `?moves=` tokens to moves. The dash and a check mark are cosmetic (`a1-b1+`
@@ -150,6 +162,24 @@ function makeImportPanel<Move, Truth>(
       window.location.assign(url.toString());
       return null;
     },
+  };
+}
+
+/** The dealt variants' import panel: the FEN and moves boxes, the hint on what
+ *  `X` and the pool mean, the error for an unreadable `?fen=`, and the copy
+ *  of the current node's dealt fen. Free analysis board only. */
+function dealtImportPanel<Move, Truth>(
+  id: VariantAnalysisId,
+  codec: MoveCodec<Move, Truth>,
+  rootTruth: Truth,
+  error: string | undefined,
+  dealtFen: (truth: Truth) => string,
+): NonNullable<TreeReviewConfig<Move, Truth>['importPanel']> {
+  return {
+    ...makeImportPanel(id, codec, rootTruth),
+    hint: t('analysis.dealtFenHint'),
+    initialError: error,
+    dealtFen,
   };
 }
 
@@ -267,7 +297,7 @@ export async function mountVariantAnalysisPage(
         import('./live-banqi-render.js'),
       ]);
       installBanqiBoardStyles();
-      const { truth, custom } = seedRoot(
+      const { truth, custom, error } = seedRoot(
         fenParam,
         (fen) => parseBanqiFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random }),
         () => createInitialBanqiState(ANALYSIS_GAME_ID, createBanqiDeal(Math.random)),
@@ -280,7 +310,7 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(custom),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
-        importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
+        importPanel: dealtImportPanel(id, codec, truth, error, banqiStateToDealtFen),
         onLineChange: syncLineToUrl(codec),
         // The free board only: its deal is the author's own, so the editor
         // link carries it (the six-field form, #1308). No real game's review
@@ -311,7 +341,7 @@ export async function mountVariantAnalysisPage(
         import('./live-banqi-render.js'),
       ]);
       installBanqiBoardStyles();
-      const { truth, custom } = seedRoot(
+      const { truth, custom, error } = seedRoot(
         fenParam,
         (fen) => parseThreeKingdomsBanqiFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random }),
         () => createInitialThreeKingdomsBanqiState(ANALYSIS_GAME_ID, Math.random),
@@ -324,7 +354,7 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(custom),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
-        importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
+        importPanel: dealtImportPanel(id, codec, truth, error, threeKingdomsBanqiStateToDealtFen),
         onLineChange: syncLineToUrl(codec),
         newDeal,
       });
@@ -370,7 +400,7 @@ export async function mountVariantAnalysisPage(
         import('./review/jungle-flip-tree-adapter.js'),
         import('@mistboard/game'),
       ]);
-      const { truth, custom } = seedRoot(
+      const { truth, custom, error } = seedRoot(
         fenParam,
         (fen) => parseJungleFlipFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random }),
         () => createInitialJungleFlipState(ANALYSIS_GAME_ID, createJungleFlipDeal(Math.random)),
@@ -383,7 +413,7 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(custom),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
-        importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
+        importPanel: dealtImportPanel(id, codec, truth, error, jungleFlipStateToDealtFen),
         onLineChange: syncLineToUrl(codec),
         boardEditorHref: (node) => editorHref(id, jungleFlipStateToDealtFen(node)),
         newDeal,
@@ -437,7 +467,7 @@ export async function mountVariantAnalysisPage(
         import('./live-jieqi-render.js'),
       ]);
       installJieqiBoardStyles();
-      const { truth, custom } = seedRoot(
+      const { truth, custom, error } = seedRoot(
         fenParam,
         (fen) => parseJieqiFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random }),
         () => createInitialJieqiState(ANALYSIS_GAME_ID, createJieqiDeal(Math.random)),
@@ -453,7 +483,7 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(custom),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
-        importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
+        importPanel: dealtImportPanel(id, codec, truth, error, jieqiStateToDealtFen),
         onLineChange: syncLineToUrl(codec),
         boardEditorHref: (node) => editorHref(id, jieqiStateToDealtFen(node)),
         newDeal,

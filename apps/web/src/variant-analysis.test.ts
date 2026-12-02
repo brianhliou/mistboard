@@ -26,7 +26,8 @@ import { mountVariantAnalysisPage } from './variant-analysis.js';
 //   - a hidden-deal variant always ends up with a six-field DEALT fen in ?fen=
 //     (a bare route mints one, a public paste is sampled once and pinned, a
 //     dealt fen is honoured verbatim), while the FEN box shows the PUBLIC fen;
-//   - ?moves= seeds the tree; an invalid ?fen= degrades to a fresh board;
+//   - ?moves= seeds the tree; an invalid ?fen= shows a fresh board and, on a
+//     dealt variant, an error in the import panel (#1308);
 //   - FEN-capable boards carry the editable FEN + moves import block; the gated
 //     Gomoku tree board deliberately has neither a FEN importer nor an editor.
 
@@ -380,10 +381,44 @@ describe('hidden-deal analysis boards', () => {
         expect(urlFen()!.split(' ')).toHaveLength(6);
       });
 
-      it('degrades an invalid ?fen= to a fresh deal', async () => {
+      it('an invalid ?fen= says so in the panel and shows a fresh deal', async () => {
         const root = await mountAt(id, '?fen=not-a-fen');
         expect(root.querySelector('.review-move-list')).not.toBeNull();
         expect(urlFen()!.split(' ')).toHaveLength(6);
+        // Not a silent fallback (#1308): the import panel's error line names it.
+        const error = root.querySelector('.review-import__error')?.textContent ?? '';
+        expect(error).toMatch(
+          /^This link's FEN could not be read \(.+\), so a fresh deal is shown\.$/,
+        );
+      });
+
+      it('a readable ?fen= shows no error', async () => {
+        const root = await mountAt(id, `?fen=${encodeURIComponent(PUBLIC_START[id])}`);
+        expect(root.querySelector('.review-import__error')?.textContent).toBe('');
+      });
+
+      it('copies the dealt fen of the node on screen; the box stays public', async () => {
+        const dealt = `${PUBLIC_START[id]} ${PINNED_HIDDEN[id]}`;
+        const root = await mountAt(id, `?fen=${encodeURIComponent(dealt)}`);
+        const writeText = vi.fn(async (_text: string) => {});
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText },
+          configurable: true,
+        });
+        const copy = root.querySelector<HTMLButtonElement>('.review-import__button--dealt')!;
+        expect(copy.textContent).toBe('Copy with hidden pieces');
+        expect(copy.title).toMatch(/under every face-down piece/);
+        copy.click();
+        expect(writeText).toHaveBeenLastCalledWith(dealt);
+        await vi.waitFor(() => expect(copy.textContent).toBe('Copied'));
+        expect(fenBox(root).value.split(' ')).toHaveLength(5);
+        // After a move it copies that node's deal, not the root's.
+        for (const square of FIRST_MOVE[id].clicks) clickSquare(root, square);
+        copy.click();
+        const after = String(writeText.mock.calls.at(-1)?.[0]);
+        expect(after.split(' ')).toHaveLength(6);
+        expect(after).not.toBe(dealt);
+        expect(after.startsWith(`${fenBox(root).value} `)).toBe(true);
       });
 
       it('offers New deal and Board editor, not Analyse from here', async () => {
@@ -476,10 +511,12 @@ describe('three kingdoms banqi analysis board', () => {
     expect(root.textContent).not.toMatch(/Truncated import/i);
   });
 
-  it('degrades an invalid ?fen= to a fresh deal', async () => {
+  it('an invalid ?fen= says so in the panel and shows a fresh deal', async () => {
     const root = await mountAt(id, '?fen=not-a-fen');
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     expect(urlFen()!.split(' ')).toHaveLength(6);
+    expect(root.querySelector('.review-import__error')?.textContent).toMatch(/could not be read/);
+    expect(root.querySelector('.review-import__button--dealt')).not.toBeNull();
   });
 
   it('a public start fen is sampled once and pinned', async () => {
@@ -534,6 +571,12 @@ describe('perfect-info analysis boards', () => {
     const root = await mountAt('jungle', '?fen=garbage');
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     expect(root.querySelectorAll('[data-piece-square]').length).toBe(16);
+  });
+
+  it('a perfect-info board has no hidden pieces to copy', async () => {
+    const root = await mountAt('jungle');
+    expect(root.querySelector('.review-import')).not.toBeNull();
+    expect(root.querySelector('.review-import__button--dealt')).toBeNull();
   });
 });
 
