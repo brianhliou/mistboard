@@ -1836,6 +1836,8 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
 // out above), each in its three URL languages. Driven by the launched list, so
 // a gated or retired board gets no zh entry and no sitemap line.
 function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
+  // A function-local set: the manifest array above calls this at module load.
+  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['jieqi', 'banqi', 'gomoku']);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
   return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
     (['en', 'zh-hans', 'zh-hant'] as const).map(
@@ -1852,12 +1854,16 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         hreflang: ['en', 'zh-Hans', 'zh-Hant'],
         source: 'prerender',
         // Measured 2026-12-02: the prerender holds only the heading, board
-        // picker and editor link. Most English pages now reach the floor on
-        // their own (150-168 weighted chars), but the zh pages stay at 78-100
-        // and the audit follows each page's hreflang alternates one hop, so an
-        // English page fails through them. The gap stays on all three until
-        // the zh pages reach the floor.
-        knownGap: '#956: thin tool shell, heading, picker and editor link only',
+        // picker and editor link. The English pages reach the floor on their
+        // own (150-168 weighted chars) except the three with the shortest
+        // names; the zh pages stay at 78-100. The audit follows each page's
+        // hreflang alternates one hop, so a passing English page still fails
+        // through its zh pages: its gap says so, and the web prerender test
+        // allows a gap on a passing page only when it names the alternates.
+        knownGap:
+          locale === 'en' && !THIN_ENGLISH_ANALYSIS_SLUGS.has(slug)
+            ? '#956: page passes; its zh alternates are thin tool shells'
+            : '#956: thin tool shell, heading, picker and editor link only',
         baselineChars: 0,
       }),
     ),
