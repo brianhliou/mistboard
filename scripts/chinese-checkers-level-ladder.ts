@@ -6,7 +6,11 @@
  *
  * Every level plays on its own node budget (passed as maxNodes), so a run
  * repeats exactly; live play spends the same budget, with a wall-clock backstop
- * this script turns off.
+ * this script turns off. Level sides play through the engine registry
+ * (chineseCheckersEngines), so a level switched to another engine is measured
+ * as the site plays it; the budgets are cc-alphabeta's level table, and the
+ * greedy and trial sides are cc-alphabeta tuning settings, played on it
+ * directly. To match two engines, use scripts/chinese-checkers-engine-match.ts.
  *
  * Sides: 1-8 a level; `g` the greedy anchor (one move ahead on the bot's own
  * evaluation, no noise, one move in ten random); `r` a uniform random legal mover;
@@ -28,11 +32,14 @@ import {
   CHINESE_CHECKERS_BOT_LEVELS,
   type ChineseCheckersBotLevel,
   type ChineseCheckersBotLevelConfig,
-  type ChineseCheckersBotPlayer,
   chooseChineseCheckersMove,
-  playChineseCheckersBotGame,
   randomChineseCheckersMove,
 } from '../packages/game/src/chinese-checkers-bot.js';
+import {
+  type ChineseCheckersEnginePlayer,
+  playChineseCheckersEngineGame,
+} from '../packages/game/src/chinese-checkers-engine.js';
+import { chineseCheckersEngines } from '../packages/game/src/chinese-checkers-engine-registry.js';
 import {
   CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersSide,
@@ -128,23 +135,30 @@ function mix(seed: number, salt: number, game: number): number {
   return (Math.imul(seed ^ salt, 0x9e3779b1) + Math.imul(game + 1, 0x85ebca6b)) >>> 0;
 }
 
-function player(side: LadderSide, seed: number, times: number[]): ChineseCheckersBotPlayer {
+function player(side: LadderSide, seed: number, times: number[]): ChineseCheckersEnginePlayer {
   if (side === 'random') return (state) => randomChineseCheckersMove(state, seed);
-  const config =
-    side === 'greedy'
-      ? GREEDY_ANCHOR
-      : typeof side === 'object'
-        ? side.trial
-        : CHINESE_CHECKERS_BOT_LEVELS[side];
-  const level: ChineseCheckersBotLevel = typeof side === 'number' ? side : 1;
+  if (typeof side === 'number') {
+    const maxNodes = CHINESE_CHECKERS_BOT_LEVELS[side].nodes;
+    return async (state) => {
+      const started = performance.now();
+      const result = await chineseCheckersEngines.chooseMove(state, {
+        level: side,
+        seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
+        maxNodes,
+      });
+      times.push(Math.round((performance.now() - started) * 10) / 10);
+      return result?.move ?? null;
+    };
+  }
+  const config = side === 'greedy' ? GREEDY_ANCHOR : side.trial;
   return (state) => {
     const started = performance.now();
     const move =
       chooseChineseCheckersMove(state, {
-        level,
+        level: 1,
         seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
         maxNodes: config.nodes,
-        ...(typeof side === 'number' ? {} : { config }),
+        config,
       })?.move ?? null;
     times.push(Math.round((performance.now() - started) * 10) / 10);
     return move;
@@ -211,10 +225,10 @@ function finishRow(t: Tally): LadderRow {
   };
 }
 
-export function runLadderMatchup(
+export async function runLadderMatchup(
   matchup: LadderMatchup,
   options: { games: number; seed: number; shard?: { index: number; count: number } },
-): LadderRow {
+): Promise<LadderRow> {
   const started = Date.now();
   const shard = options.shard ?? { index: 0, count: 1 };
   let games = 0;
@@ -231,7 +245,7 @@ export function runLadderMatchup(
     const aSide: ChineseCheckersSide = game % 2 === 0 ? 'red' : 'blue';
     const a = player(matchup.a, mix(options.seed, 0x51, game), aMs);
     const b = player(matchup.b, mix(options.seed, 0xa3, game), bMs);
-    const end = playChineseCheckersBotGame(
+    const end = await playChineseCheckersEngineGame(
       createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES),
       aSide === 'red' ? { red: a, blue: b } : { red: b, blue: a },
     );
@@ -317,7 +331,7 @@ function arg(argv: readonly string[], name: string): string | undefined {
   return at >= 0 ? argv[at + 1] : undefined;
 }
 
-export function main(argv: readonly string[]): void {
+export async function main(argv: readonly string[]): Promise<void> {
   const mergeAt = argv.indexOf('--merge');
   if (mergeAt >= 0) {
     const rows = argv
@@ -336,7 +350,7 @@ export function main(argv: readonly string[]): void {
   const out = arg(argv, '--out');
   if (!Number.isInteger(games) || games < 1) throw new Error('--games is a positive integer');
   for (const matchup of matchups) {
-    const row = runLadderMatchup(matchup, { games, seed, shard });
+    const row = await runLadderMatchup(matchup, { games, seed, shard });
     console.log(formatLadderRow(row));
     if (out)
       appendFileSync(
@@ -346,4 +360,5 @@ export function main(argv: readonly string[]): void {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href)
+  await main(process.argv.slice(2));

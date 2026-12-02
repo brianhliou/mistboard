@@ -1,5 +1,7 @@
 // Server-side replies for the Chinese checkers bot (#1232). The search runs in
-// a worker thread (chinese-checkers-bot-worker.ts); each level's node budget
+// a worker thread (chinese-checkers-bot-worker.ts), through the engine registry
+// (@mistboard/game chineseCheckersEngines), so the engine the level table names
+// for a level is the one that plays it; each level's node budget
 // bounds it (level 8, the largest, about 0.7 s a move), with a 2 s backstop.
 import {
   type ChineseCheckersMove,

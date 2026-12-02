@@ -55,9 +55,9 @@ test('Wilson interval brackets the score and stays inside 0..1', () => {
   assert.ok(allHi > 0.999999 && allHi <= 1);
 });
 
-test('a short seeded matchup counts every game and repeats exactly', () => {
-  const one = runLadderMatchup({ a: 1, b: 'random' }, { games: 2, seed: 7 });
-  const two = runLadderMatchup({ a: 1, b: 'random' }, { games: 2, seed: 7 });
+test('a short seeded matchup counts every game and repeats exactly', async () => {
+  const one = await runLadderMatchup({ a: 1, b: 'random' }, { games: 2, seed: 7 });
+  const two = await runLadderMatchup({ a: 1, b: 'random' }, { games: 2, seed: 7 });
   assert.equal(one.wins + one.losses + one.draws, 2);
   // Wall time and move times vary from run to run; the games do not.
   const games = (row: typeof one) => ({ ...row, seconds: 0, moveMs: null });
@@ -69,12 +69,12 @@ test('a short seeded matchup counts every game and repeats exactly', () => {
   assert.match(formatLadderRow(one), /move median\/max A [\d.]+\/[\d.]+ms/);
 });
 
-test('shards merge into the same tally as one unsharded run', () => {
+test('shards merge into the same tally as one unsharded run', async () => {
   const matchup = { a: 2, b: 1 } as const;
-  const whole = runLadderMatchup(matchup, { games: 4, seed: 11 });
+  const whole = await runLadderMatchup(matchup, { games: 4, seed: 11 });
   const [merged] = mergeLadderRows([
-    runLadderMatchup(matchup, { games: 4, seed: 11, shard: { index: 0, count: 2 } }),
-    runLadderMatchup(matchup, { games: 4, seed: 11, shard: { index: 1, count: 2 } }),
+    await runLadderMatchup(matchup, { games: 4, seed: 11, shard: { index: 0, count: 2 } }),
+    await runLadderMatchup(matchup, { games: 4, seed: 11, shard: { index: 1, count: 2 } }),
   ]);
   assert.ok(merged);
   for (const key of ['games', 'wins', 'losses', 'draws', 'plyCaps', 'totalPlies'] as const) {

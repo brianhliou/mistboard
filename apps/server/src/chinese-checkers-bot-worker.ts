@@ -2,16 +2,22 @@
  *  search (about 0.7 s a move, up to its 2 s backstop) never blocks the event loop. The board is
  *  perfect information; the plain kernel state crosses the boundary. */
 import { Worker } from 'node:worker_threads';
-import type { ChineseCheckersMove, ChineseCheckersState } from '@mistboard/game';
+import type {
+  ChineseCheckersEngineMoveInfo,
+  ChineseCheckersMove,
+  ChineseCheckersState,
+} from '@mistboard/game';
 
 // Plain JS deliberately imports the built game package, in both tsx dev and
 // production (same pattern as xiangqi-mahjong-bot-search-worker.ts).
 const SEARCH_SOURCE = `
 const { parentPort } = require('node:worker_threads');
-import(${JSON.stringify(import.meta.resolve('@mistboard/game'))}).then(({ chooseChineseCheckersMove }) => {
-  parentPort.on('message', ({ id, state, level, seed }) => {
+// Every level goes through the engine registry (chinese-checkers-engine-registry.ts),
+// so the engine its table names for the level is the one that plays.
+import(${JSON.stringify(import.meta.resolve('@mistboard/game'))}).then(({ chineseCheckersEngines }) => {
+  parentPort.on('message', async ({ id, state, level, seed }) => {
     try {
-      const result = chooseChineseCheckersMove(state, { level, seed });
+      const result = await chineseCheckersEngines.chooseMove(state, { level, seed });
       parentPort.postMessage({ id, move: result ? result.move : null, info: result ? result.info : null });
     } catch {
       parentPort.postMessage({ id, failed: true });
@@ -24,7 +30,10 @@ const DEADLINE_MS = 10_000;
 
 export type ChineseCheckersSearchResult = {
   move: ChineseCheckersMove | null;
-  info: { depth: number; nodes: number; score: number; elapsedMs: number } | null;
+  info: Pick<
+    ChineseCheckersEngineMoveInfo,
+    'engineId' | 'engineVersion' | 'depth' | 'nodes' | 'score' | 'elapsedMs'
+  > | null;
 };
 
 type Pending = {

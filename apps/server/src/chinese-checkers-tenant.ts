@@ -9,6 +9,7 @@ import {
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
   chineseCheckersEngineLevel,
+  chineseCheckersEngines,
   createChineseCheckersRoomState,
   getChineseCheckersPlayerView,
   isChineseCheckersEngineId,
@@ -125,10 +126,11 @@ export const chineseCheckersTenant: VariantTenant<
       return `Bot Level ${level}`;
     },
     engineVersion: (id) => {
-      if (!isChineseCheckersEngineClientId(id))
-        throw new Error(`chinese-checkers: unknown engine ${id}`);
-      // The in-repo TypeScript searcher (packages/game/src/chinese-checkers-bot.ts).
-      return 'cc-ts-1';
+      const level = chineseCheckersEngineLevel(id);
+      if (level === null) throw new Error(`chinese-checkers: unknown engine ${id}`);
+      // `<engine id>@<version>` of the engine the level table names
+      // (packages/game/src/chinese-checkers-engine-registry.ts).
+      return chineseCheckersEngines.versionForLevel(level);
     },
     reservationReleaseTag: 'chinese-checkers-bot',
   },
