@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as ceval from './ceval.js';
-import { createEnginePanel } from './engine-panel.js';
+import { createEnginePanel, formatEngineLabel, numberPvMoves } from './engine-panel.js';
 import { createEvalBar } from './eval-bar.js';
 
 it('forwards explicit Jieqi rules, preserves them on retuning and clears them when omitted', async () => {
@@ -428,6 +428,26 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
     }
   });
 
+  it('says what the engine evaluates with once the handle exists (#1282)', async () => {
+    const { panel } = mountWith({
+      engineName: 'AB-JChess',
+      engineLabel: { kind: 'nnue', netBytes: 580_156 },
+    });
+    try {
+      const name = panel.el.querySelector('.engine-panel__name');
+      expect(name?.textContent).toBe(ceval.cevalEngineName('jieqi'));
+      panel.setPosition([], 'public w - 0 1');
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(name?.textContent).toBe('AB-JChess · NNUE 580 KB');
+      expect(panel.el.querySelector('.engine-panel__name-text')?.textContent).toBe('AB-JChess');
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the static name, the slider and the default curve for a handle that reports none', async () => {
     const { panel, setEval } = mountWith({});
     try {
@@ -444,6 +464,36 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
       vi.restoreAllMocks();
       vi.useRealTimers();
     }
+  });
+});
+
+describe('engine header label (#1282)', () => {
+  it.each([
+    [{ kind: 'nnue', netBytes: 11_261_932 }, 'NNUE 11 MB'],
+    [{ kind: 'nnue', netBytes: 40_382_079 }, 'NNUE 40 MB'],
+    [{ kind: 'nnue', netBytes: 580_156 }, 'NNUE 580 KB'],
+    [{ kind: 'nnue' }, 'NNUE'],
+    [{ kind: 'classical' }, 'Classical'],
+    [{ kind: 'search' }, 'Search only'],
+  ] as const)('%o reads %s', (label, text) => {
+    expect(formatEngineLabel(label)).toBe(text);
+  });
+
+  it('every backend names its evaluation', async () => {
+    const { PikafishCeval } = await import('./pikafish-ceval.js');
+    const { PikaJieQiCeval } = await import('./pikajieqi-ceval.js');
+    const { MistyCeval } = await import('./misty-ceval.js');
+    const { RapfiCeval } = await import('./rapfi-ceval.js');
+    const { AbJchessCeval, AbJchessWithFallback } = await import('./abjchess-ceval.js');
+    const header = (handle: ceval.CevalHandle) =>
+      handle.engineLabel ? formatEngineLabel(handle.engineLabel) : null;
+    expect(header(new PikafishCeval('xiangqi'))).toBe('NNUE 11 MB');
+    expect(header(new AbJchessCeval('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new AbJchessWithFallback('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new PikaJieQiCeval('jieqi'))).toBe('NNUE');
+    expect(header(new MistyCeval('banqi'))).toBe('Search only');
+    expect(header(new RapfiCeval())).toBe('NNUE 40 MB');
+    expect(header(ceval.createCeval('fortressxiangqi'))).toBe('Classical');
   });
 });
 
@@ -540,5 +590,156 @@ describe('createEnginePanel search effort', () => {
     expect(slider.value).toBe('3');
     expect(slider.max).toBe('4');
     panel.dispose();
+  });
+});
+
+describe('engine lines in the reader notation (#1278)', () => {
+  const pv20 = Array.from({ length: 20 }, (_, i) => `m${i + 1}`);
+
+  function mountLines(
+    pvUci: string[],
+    options: Partial<Parameters<typeof createEnginePanel>[0]> = {},
+    variant: ceval.CevalVariant = 'xiangqi',
+  ) {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant,
+      preload: async () => {},
+      evaluate: async (request: ceval.CevalRequest) => {
+        const update = {
+          depth: 14,
+          seldepth: 18,
+          nodes: 1000,
+          nps: 1_000_000,
+          lines: [
+            { multipv: 1, depth: 14, scoreCp: 40, mate: null, pvUci },
+            { multipv: 2, depth: 14, scoreCp: 10, mate: null, pvUci },
+          ],
+        };
+        request.onUpdate?.(update);
+        return update;
+      },
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const panel = createEnginePanel({ variant, evalBar: createEvalBar(), ...options });
+    const rows = () => [...panel.el.querySelectorAll<HTMLElement>('.engine-panel__line')];
+    const pvText = (row = 0) => rows()[row]?.querySelector('.engine-panel__line-pv')?.textContent;
+    return { panel, rows, pvText };
+  }
+
+  async function start(panel: ReturnType<typeof createEnginePanel>, moves: string[], fen?: string) {
+    panel.setPosition(moves, fen);
+    panel.setOn(true);
+    await vi.advanceTimersByTimeAsync(151);
+  }
+
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('numbers from the ply of the analysed position, for either side to move', () => {
+    expect(numberPvMoves(['X', 'Y', 'Z'], 22)).toBe('12. X Y 13. Z');
+    expect(numberPvMoves(['Y', 'Z', 'W'], 23)).toBe('12... Y 13. Z W');
+    expect(numberPvMoves(['a'], 0)).toBe('1. a');
+    expect(numberPvMoves([], 5)).toBe('');
+  });
+
+  it('formats a xiangqi line in the reader notation from its start position', async () => {
+    const { formatXiangqiEnginePvLine } = await import('../xiangqi-review.js');
+    const { pinXiangqiNotation } = await import('../../xiangqi-notation.js');
+    try {
+      pinXiangqiNotation('wxf');
+      // Red to move at the start: ply 0, "1. C2.5 H8+7".
+      const fromStart = formatXiangqiEnginePvLine(['h3e3', 'h10g8'], { movesUci: [] });
+      expect(fromStart).toEqual({ startPly: 0, moves: ['C2.5', 'H8+7'] });
+      // After Red's first move, Black is to move: ply 1, "1... H8+7".
+      const afterOne = formatXiangqiEnginePvLine(['h10g8', 'h1g3'], { movesUci: ['h3e3'] });
+      expect(afterOne?.startPly).toBe(1);
+      expect(numberPvMoves(afterOne?.moves ?? [], afterOne?.startPly ?? 0)).toBe(
+        '1... H8+7 2. H2+3',
+      );
+      // A FEN with Black to move at move 12 starts at ply 23.
+      const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 12';
+      expect(
+        formatXiangqiEnginePvLine(['h10g8'], { movesUci: [], initialFen: fen })?.startPly,
+      ).toBe(23);
+      // An unreadable start position falls back to the per-move formatter.
+      expect(formatXiangqiEnginePvLine(['h10g8'], { movesUci: ['zz'] })).toBeNull();
+    } finally {
+      pinXiangqiNotation(null);
+    }
+  });
+
+  it('re-renders the lines on screen when the reader switches notation', async () => {
+    const { formatXiangqiEnginePvLine } = await import('../xiangqi-review.js');
+    const { pinXiangqiNotation, xiangqiNotationChangedEvent } = await import(
+      '../../xiangqi-notation.js'
+    );
+    pinXiangqiNotation('wxf');
+    const { panel, pvText } = mountLines(['h3e3', 'h10g8'], {
+      formatPvMove: (uci) => `raw:${uci}`,
+      formatPvLine: formatXiangqiEnginePvLine,
+      relabelEvent: xiangqiNotationChangedEvent,
+    });
+    try {
+      await start(panel, []);
+      expect(pvText()).toBe('1. C2.5 H8+7');
+      pinXiangqiNotation('iccs');
+      window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
+      expect(pvText()).not.toBe('1. C2.5 H8+7');
+      expect(pvText()).toMatch(/^1\. \S+ \S+$/);
+    } finally {
+      pinXiangqiNotation(null);
+      cleanup(panel);
+    }
+  });
+
+  it('keeps the per-move formatter, unnumbered, without a line formatter', async () => {
+    const { panel, pvText } = mountLines(pv20, { formatPvMove: (uci) => uci.toUpperCase() });
+    try {
+      await start(panel, []);
+      expect(pvText()).toBe('M1 M2 M3 M4 M5 M6 M7 M8');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('opens one row to 16 moves and closes it again; a new position closes it', async () => {
+    const formatPvLine = vi.fn((pvUci: readonly string[]) => ({ startPly: 22, moves: [...pvUci] }));
+    const { panel, rows, pvText } = mountLines(pv20, { formatPvLine });
+    try {
+      await start(panel, []);
+      expect(rows()).toHaveLength(2);
+      expect(pvText(0)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      const toggle = () =>
+        rows()[0]?.querySelector<HTMLButtonElement>('.engine-panel__line-toggle');
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+      toggle()?.click();
+      expect(rows()[0]?.classList.contains('engine-panel__line--expanded')).toBe(true);
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+      expect(
+        pvText(0)
+          ?.split(' ')
+          .filter((token) => token.startsWith('m')),
+      ).toHaveLength(16);
+      // The other row stays one clipped line.
+      expect(rows()[1]?.classList.contains('engine-panel__line--expanded')).toBe(false);
+      expect(pvText(1)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      toggle()?.click();
+      expect(pvText(0)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      toggle()?.click();
+      await start(panel, ['h3e3']);
+      expect(rows()[0]?.classList.contains('engine-panel__line--expanded')).toBe(false);
+      expect(formatPvLine).toHaveBeenLastCalledWith(expect.any(Array), {
+        movesUci: ['h3e3'],
+        initialFen: undefined,
+      });
+    } finally {
+      cleanup(panel);
+    }
   });
 });

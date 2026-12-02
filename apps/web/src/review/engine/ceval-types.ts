@@ -121,4 +121,17 @@ export interface CevalHandle {
   readonly winK?: number;
   /** Most lines the engine can report. Absent: no limit below the panel's. */
   readonly maxMultiPv?: number;
+  /** What the engine evaluates with, for the panel header ("Pikafish · NNUE
+   *  11 MB"). Absent: the header shows the name alone. */
+  readonly engineLabel?: CevalEngineLabel;
+}
+
+/** How an engine scores a position: a neural net (with its download size when
+ *  the client knows it), a classical hand-written evaluation, or search alone
+ *  (the Misty engines, which have no net). */
+export interface CevalEngineLabel {
+  readonly kind: 'nnue' | 'classical' | 'search';
+  /** Size of the net the browser loads, in bytes. Absent when the net is
+   *  built into the engine binary. */
+  readonly netBytes?: number;
 }

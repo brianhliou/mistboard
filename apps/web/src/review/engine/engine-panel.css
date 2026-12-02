@@ -146,6 +146,11 @@
 .engine-panel__name-link:focus-visible {
   text-decoration: underline;
 }
+/* "· NNUE 11 MB" after the name: what the engine evaluates with (#1282). */
+.engine-panel__name-detail {
+  font-weight: 400;
+  color: var(--site-muted);
+}
 .engine-panel__sub {
   font-size: 11px;
   color: var(--site-muted);
@@ -265,17 +270,22 @@
 
 .engine-panel__lines {
   margin: 0;
-  padding: 6px 10px 8px;
+  padding: 2px 10px 4px;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
+/* One row per line, a hairline between rows (#1278). */
 .engine-panel__line {
   display: flex;
+  align-items: flex-start;
   gap: 8px;
+  padding: 4px 0;
   font-size: 12px;
   line-height: 1.4;
+}
+.engine-panel__line + .engine-panel__line {
+  border-top: 1px solid var(--site-border);
 }
 .engine-panel__line-eval {
   flex: 0 0 auto;
@@ -309,10 +319,45 @@
 }
 .engine-panel__line-pv {
   flex: 1 1 auto;
+  min-width: 0;
   color: var(--site-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* An opened row wraps the full line instead of clipping it. */
+.engine-panel__line--expanded .engine-panel__line-pv {
+  white-space: normal;
+  overflow: visible;
+}
+/* The arrow at the row's right edge that opens or closes the full line. */
+.engine-panel__line-toggle {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--site-muted);
+  font: inherit;
+  line-height: 18px;
+  cursor: pointer;
+}
+.engine-panel__line-toggle:hover,
+.engine-panel__line-toggle:focus-visible {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* Touch floor: a bigger target, same row height. */
+@media (pointer: coarse) {
+  .engine-panel__line-toggle {
+    box-sizing: content-box;
+    margin: -10px -10px -10px 0;
+    border: 10px solid transparent;
+    background-clip: padding-box;
+  }
 }
 /* Only reveal the PV lines when the engine is actually on, and don't reserve
    the list padding while no lines have streamed in yet. */

@@ -69,7 +69,7 @@ import {
 } from './alternatives-pref.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
-import { createEnginePanel } from './engine/engine-panel.js';
+import { createEnginePanel, type EnginePanelOptions } from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
 import { advantageSymbol, formatEval } from './engine/eval-format.js';
 import {
@@ -213,6 +213,9 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   jieqiRule?(truth: Truth): CevalRequest['jieqiRule'];
   /** Prettify a PV move (engine UCI) for the engine panel. */
   formatPvMove(uci: string): string;
+  /** Format a whole PV from the analysed position in the reader's notation,
+   *  numbered from that position's ply (#1278). Omit to format per move. */
+  formatPvLine?: EnginePanelOptions['formatPvLine'];
   /** Decode the engine's UCI dialect into the board/tree move dialect. Omit when
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
@@ -1314,6 +1317,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? createEnginePanel({
           variant: presentation.engine.panelVariant,
           formatPvMove: presentation.engine.formatPvMove,
+          formatPvLine: presentation.engine.formatPvLine,
+          relabelEvent: presentation.labelsEvent,
           evalBar,
           onLines: (lines) => {
             engineLines = lines?.length ? lines : null;
