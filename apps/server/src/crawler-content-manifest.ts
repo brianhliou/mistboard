@@ -1854,13 +1854,16 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         hreflang: ['en', 'zh-Hans', 'zh-Hant'],
         source: 'prerender',
         // Measured 2026-12-02: the prerender holds only the heading, board
-        // picker and editor link; the xiangqi board's import panel copy has no
-        // counterpart here yet. With Three Kingdoms Banqi in the picker the
-        // English pages reach 150-168 weighted chars, except the three with the
-        // shortest names; the zh pages stay at 78-88.
-        ...(locale === 'en' && !THIN_ENGLISH_ANALYSIS_SLUGS.has(slug)
-          ? {}
-          : { knownGap: '#956: thin tool shell, heading, picker and editor link only' as const }),
+        // picker and editor link. The English pages reach the floor on their
+        // own (150-168 weighted chars) except the three with the shortest
+        // names; the zh pages stay at 78-100. The audit follows each page's
+        // hreflang alternates one hop, so a passing English page still fails
+        // through its zh pages: its gap says so, and the web prerender test
+        // allows a gap on a passing page only when it names the alternates.
+        knownGap:
+          locale === 'en' && !THIN_ENGLISH_ANALYSIS_SLUGS.has(slug)
+            ? '#956: page passes; its zh alternates are thin tool shells'
+            : '#956: thin tool shell, heading, picker and editor link only',
         baselineChars: 0,
       }),
     ),
