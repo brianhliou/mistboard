@@ -18,7 +18,13 @@ import type {
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
-import { depthForEffort } from './ceval-types.js';
+import {
+  applyResourceOptions,
+  type CevalEngineSettings,
+  type EngineResourceState,
+  hashOptions,
+  uciGoCommand,
+} from './ceval-types.js';
 import { PIKAFISH_NNUE_BYTES } from './engine-net-bytes.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { parseInfo } from './uci-info.js';
@@ -89,9 +95,13 @@ export function pikafishThreads(hardwareConcurrency: number | undefined): number
   return Math.max(1, Math.min(8, cores - 1));
 }
 
+const PIKAFISH_DEFAULT_HASH_MB = 64;
+
 /** Persistent, streaming UCI client for the Pikafish worker. */
 export class PikafishCeval implements CevalHandle {
   readonly engineLabel: CevalEngineLabel = { kind: 'nnue', netBytes: PIKAFISH_NNUE_BYTES };
+  readonly settings: CevalEngineSettings;
+  private readonly resources: EngineResourceState;
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();
@@ -103,6 +113,16 @@ export class PikafishCeval implements CevalHandle {
     if (!isPikafishCevalVariant(variant)) {
       throw new Error(`pikafish-ceval: no config for variant ${variant}`);
     }
+    const threads = pikafishThreads(
+      typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
+    );
+    // Threads only go down from the start value (the pthread pool is sized for
+    // it). The wasm memory tops out at 1 GB, beside an 11 MB net.
+    this.settings = {
+      threads: { max: threads, default: threads },
+      hashMb: { options: hashOptions(256), default: PIKAFISH_DEFAULT_HASH_MB },
+    };
+    this.resources = { threads, hashMb: PIKAFISH_DEFAULT_HASH_MB };
   }
 
   preload(onProgress?: (progress: CevalLoadProgress) => void): Promise<void> {
@@ -155,8 +175,8 @@ export class PikafishCeval implements CevalHandle {
     this.send('uci');
     await uciOk;
 
-    this.send(`setoption name Threads value ${pikafishThreads(navigator.hardwareConcurrency)}`);
-    this.send('setoption name Hash value 64');
+    this.send(`setoption name Threads value ${this.resources.threads}`);
+    this.send(`setoption name Hash value ${this.resources.hashMb}`);
     const ready = this.waitFor((line) => line === 'readyok');
     this.send('isready');
     await ready;
@@ -197,8 +217,7 @@ export class PikafishCeval implements CevalHandle {
     if (this.token !== myToken) return EMPTY_UPDATE;
 
     const multiPv = req.multiPv ?? 1;
-    const maxDepth = req.maxDepth ?? depthForEffort(req.effort);
-    const infinite = req.maxDepth === undefined && req.effort === 'infinite';
+    applyResourceOptions(this.resources, req, this.settings, (cmd) => this.send(cmd));
     this.send(`setoption name MultiPV value ${multiPv}`);
     const base = req.initialFen ? `fen ${req.initialFen}` : 'startpos';
     const moves = req.movesUci.map(fsfUciToPikafishUci);
@@ -252,7 +271,7 @@ export class PikafishCeval implements CevalHandle {
         resolve(update);
       });
       this.searching = true;
-      this.send(infinite ? 'go infinite' : `go depth ${maxDepth}`);
+      this.send(uciGoCommand(req));
     });
   }
 

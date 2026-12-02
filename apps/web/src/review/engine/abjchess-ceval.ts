@@ -15,6 +15,7 @@ import { ABJCHESS_ENGINE_ASSET_VERSION } from '../../engine-credits.js';
 import type {
   CevalEffort,
   CevalEngineLabel,
+  CevalEngineSettings,
   CevalHandle,
   CevalLine,
   CevalLoadProgress,
@@ -22,6 +23,7 @@ import type {
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
 import { ABJCHESS_NNUE_BYTES } from './engine-net-bytes.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { PikaJieQiCeval, pikaJieqiEngineName } from './pikajieqi-ceval.js';
@@ -62,14 +64,19 @@ export const ABJCHESS_DEPTH_BY_EFFORT: Readonly<Record<Exclude<CevalEffort, 'inf
 export const ABJCHESS_MAX_DEPTH = ABJCHESS_DEPTH_BY_EFFORT.max;
 
 /** The `go` command for a request: an explicit maxDepth (clamped to 1..cap)
- *  wins, then the effort; `infinite` searches until stopped. */
-export function abjchessGoCommand(req: Pick<CevalRequest, 'maxDepth' | 'effort'>): string {
+ *  wins, then the effort; `infinite` searches until stopped. A search time maps
+ *  to its effort's depth (effortForSearchMs), not `movetime`: several lines run
+ *  as passes one after another, so a clock would be spent once per line. */
+export function abjchessGoCommand(
+  req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>,
+): string {
   if (req.maxDepth !== undefined) {
     const depth = Number.isFinite(req.maxDepth) ? Math.trunc(req.maxDepth) : ABJCHESS_MAX_DEPTH;
     return `go depth ${Math.min(ABJCHESS_MAX_DEPTH, Math.max(1, depth))}`;
   }
-  if (req.effort === 'infinite') return 'go infinite';
-  return `go depth ${ABJCHESS_DEPTH_BY_EFFORT[req.effort ?? 'standard']}`;
+  const effort = requestEffort(req);
+  if (effort === 'infinite') return 'go infinite';
+  return `go depth ${ABJCHESS_DEPTH_BY_EFFORT[effort]}`;
 }
 
 /** The panel's line setting, clamped to what the wrapper serves. */
@@ -89,7 +96,7 @@ export interface AbJchessSearchPass {
  * others keep their deepest result; with one line it is a plain `go infinite`.
  */
 export function abjchessSearchPasses(
-  req: Pick<CevalRequest, 'maxDepth' | 'effort'>,
+  req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>,
   multiPv: number,
 ): AbJchessSearchPass[] {
   const ranks = Math.min(ABJCHESS_MAX_MULTIPV, Math.max(1, Math.trunc(multiPv) || 1));
@@ -559,6 +566,12 @@ export class AbJchessWithFallback implements CevalHandle {
 
   get engineLabel(): CevalEngineLabel | undefined {
     return this.active.engineLabel;
+  }
+
+  /** AB-JChess runs one thread at a fixed 32 MB hash, so it offers neither
+   *  control; the PikaJieQi fallback offers its own. */
+  get settings(): CevalEngineSettings | undefined {
+    return this.fellBack ? this.active.settings : undefined;
   }
 
   /** True once PikaJieQi has taken over. */

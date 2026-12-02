@@ -14,6 +14,7 @@ import type {
   CevalRequest,
   CevalUpdate,
 } from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
 import { RAPFI_DATA_BYTES } from './engine-net-bytes.js';
 
 const BUDGETS: Record<Exclude<CevalEffort, 'infinite'>, { nodes: number; timeMs: number }> = {
@@ -61,7 +62,10 @@ function budget(req: CevalRequest): { nodes: number; timeMs: number } {
     ];
   }
   // Defend against programmatic infinite requests as well as hiding the UI endpoint.
-  return BUDGETS[req.effort === 'infinite' ? 'max' : (req.effort ?? 'standard')];
+  // A search time picks its effort's node and time budget, so a search stays
+  // bounded (stopping a running Rapfi search reloads the worker).
+  const effort = requestEffort(req);
+  return BUDGETS[effort === 'infinite' ? 'max' : effort];
 }
 
 function updateFor(candidates: RapfiCandidate[]): CevalUpdate {

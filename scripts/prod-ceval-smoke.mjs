@@ -743,7 +743,8 @@ async function waitForBestMoveIndicator(page) {
 
 async function exerciseContinuousAnalysis(page, minDepth) {
   await page.locator('.engine-panel__gear').click();
-  const row = page.locator('.engine-panel__setting').filter({ hasText: 'Search effort' });
+  // The search time slider's last stop is unlimited (#1285).
+  const row = page.locator('.engine-panel__setting[data-engine-setting="searchTime"]');
   const slider = row.locator('input[type="range"]');
   await slider.evaluate((input) => {
     input.value = input.max;

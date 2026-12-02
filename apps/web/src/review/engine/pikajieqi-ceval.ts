@@ -9,7 +9,13 @@ import type {
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
-import { depthForEffort } from './ceval-types.js';
+import {
+  applyResourceOptions,
+  type CevalEngineSettings,
+  type EngineResourceState,
+  hashOptions,
+  uciGoCommand,
+} from './ceval-types.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import { parseInfo } from './uci-info.js';
 
@@ -40,10 +46,17 @@ export function pikaJieqiEngineName(variant: CevalVariant): string | null {
   return isPikaJieqiCevalVariant(variant) ? 'PikaJieQi' : null;
 }
 
+const PIKAJIEQI_DEFAULT_HASH_MB = 32;
+
 /** Persistent, streaming UCI client for the PikaJieQi worker. */
 export class PikaJieQiCeval implements CevalHandle {
   // The net is compiled into the wasm, so there is no separate download to size.
   readonly engineLabel: CevalEngineLabel = { kind: 'nnue' };
+  // Hash only: Threads stays at the build's one (see spawn).
+  readonly settings: CevalEngineSettings = {
+    hashMb: { options: hashOptions(256), default: PIKAJIEQI_DEFAULT_HASH_MB },
+  };
+  private readonly resources: EngineResourceState = { hashMb: PIKAJIEQI_DEFAULT_HASH_MB };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private listeners = new Set<(line: string) => void>();
@@ -101,7 +114,7 @@ export class PikaJieQiCeval implements CevalHandle {
     // Keep the branch default of one search thread. Changing Threads from
     // inside the dedicated worker blocks while Emscripten provisions another
     // pthread, so it can deadlock before `readyok`.
-    this.send('setoption name Hash value 32');
+    this.send(`setoption name Hash value ${this.resources.hashMb}`);
     // ChanceMix defaults on. This build has no UCI_AnalyseMode option.
     const ready = this.waitFor((line) => line === 'readyok');
     this.send('isready');
@@ -147,8 +160,7 @@ export class PikaJieQiCeval implements CevalHandle {
       throw new Error('pikajieqi-ceval: initialFen required');
     }
     const multiPv = req.multiPv ?? 1;
-    const maxDepth = req.maxDepth ?? depthForEffort(req.effort);
-    const infinite = req.maxDepth === undefined && req.effort === 'infinite';
+    applyResourceOptions(this.resources, req, this.settings, (cmd) => this.send(cmd));
     // A warm worker can serve another game next. Select its public rule on
     // every evaluation, after stopping the old search and before the position.
     this.send(`setoption name Jieqi Rule value ${req.jieqiRule ?? 'jqe-v1'}`);
@@ -206,7 +218,7 @@ export class PikaJieQiCeval implements CevalHandle {
         resolve(update);
       });
       this.searching = true;
-      this.send(infinite ? 'go infinite' : `go depth ${maxDepth}`);
+      this.send(uciGoCommand(req));
     });
   }
 

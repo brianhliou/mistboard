@@ -238,6 +238,21 @@ describe('Rapfi shared ceval', () => {
     },
   );
 
+  it('maps a search time onto the budget of its effort band (#1285)', async () => {
+    const budget = async (req: { effort?: 'deep'; searchMs?: number }) => {
+      const h = handle();
+      void h.evaluate({ movesUci: [], ...req });
+      latest().emit({ type: 'ready' });
+      await vi.advanceTimersByTimeAsync(0);
+      const found = latest().commands.filter(
+        (c) => c.startsWith('INFO max_node') || c.startsWith('INFO timeout_turn'),
+      );
+      h.stop();
+      return found;
+    };
+    expect(await budget({ searchMs: 8_000 })).toEqual(await budget({ effort: 'deep' }));
+  });
+
   it('preloads once; a stop before the queued search starts keeps the loaded worker', async () => {
     const h = handle();
     const preload = h.preload();

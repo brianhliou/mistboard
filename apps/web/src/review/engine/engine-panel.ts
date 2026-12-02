@@ -20,9 +20,16 @@ import {
   cevalSupported,
   cevalSupportsInfinite,
   createCeval,
+  searchMsForEffort,
 } from './ceval.js';
 import '../../seat-disc-ink.css';
 import './engine-panel.css';
+import {
+  readEngineSearchMs,
+  readEngineSetting,
+  writeEngineSearchMs,
+  writeEngineSetting,
+} from './engine-settings-pref.js';
 import { engineUnsupportedCopy } from './engine-unsupported-copy.js';
 import type { EvalBar } from './eval-bar.js';
 import { formatEval, formatMistyEval } from './eval-format.js';
@@ -49,8 +56,8 @@ export interface EnginePanel {
     jieqiRule?: CevalRequest['jieqiRule'],
     terminalWinner?: Side | null,
   ): void;
-  /** Drive the arrow toggle from outside the popover (the `a` shortcut), keeping
-   *  the checkbox in sync. Fires onShowArrowsChange like a click would. */
+  /** Drive the best-move arrow setting (the board menu's row, the `a`
+   *  shortcut). Fires onShowArrowsChange when it changes. */
   setShowArrows(next: boolean): void;
   /** Switch the engine on or off from outside the head (retro mode needs a
    *  search to grade a try). Fires onToggle like a click would; a no-op when
@@ -67,7 +74,10 @@ export interface EnginePanelOptions {
    *  direct consumers; generic review surfaces pass their explicit capability. */
   arrowsSupported?: boolean;
   variant: CevalVariant;
+  /** Lines to show before the reader picks a number (a stored choice wins). */
   multiPv?: number;
+  /** Starting search depth, read as the search time its effort became
+   *  (searchMsForEffort); a stored search time wins. */
   maxDepth?: number;
   /** Prettify a PV move for display; defaults to the raw engine UCI. */
   formatPvMove?: (uci: string) => string;
@@ -84,9 +94,9 @@ export interface EnginePanelOptions {
    *  whenever the output clears — toggle off, or a position change before new
    *  results arrive. Drives the on-board PV arrows. */
   onLines?: (lines: CevalLine[] | null) => void;
-  /** Initial state of the "Best move indicators" toggle in the settings popover.
-   *  The panel renders the control; the OWNER holds the flag and decides what it
-   *  gates (the review surface also hides its whole-game best-move arrow). */
+  /** Initial state of the best-move arrow setting. The OWNER renders the
+   *  control (the board menu's row) and decides what it gates (the review
+   *  surface also hides its whole-game best-move arrow). */
   showArrows?: boolean;
   /** Fires when the toggle changes, by click or via setShowArrows(). */
   onShowArrowsChange?: (enabled: boolean) => void;
@@ -119,6 +129,21 @@ type Side = 'red' | 'black';
 type ScorePerspective = 'bound' | 'first-player';
 
 const DEBOUNCE_MS = 150;
+/** Search time stops on the slider, in ms; `null` is unlimited (#1285). */
+export const SEARCH_TIME_TICKS: readonly (number | null)[] = [
+  1_000,
+  2_000,
+  3_000,
+  5_000,
+  8_000,
+  12_000,
+  20_000,
+  30_000,
+  60_000,
+  null,
+];
+/** The search time a new reader starts on: the old Standard effort's band. */
+const DEFAULT_SEARCH_MS = 5_000;
 /** The server's encoding of an already-decided position (mate 0), which
  *  formatEval renders as '#' and the gauge fills completely. */
 const DECIDED_CP = 30000;
@@ -136,12 +161,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // A handle that picks its engine at run time (a flagged engine with a
   // fallback) renames the panel once it has loaded: syncEngineIdentity.
   let engineName = cevalEngineName(opts.variant);
-  // Mutable so the settings popover can retune them live.
-  let multiPv = opts.multiPv ?? 3;
-  const effortOptions: readonly CevalEffort[] = cevalSupportsInfinite(opts.variant)
-    ? ['quick', 'standard', 'deep', 'max', 'infinite']
-    : ['quick', 'standard', 'deep', 'max'];
-  let effort: CevalEffort = effortForInitialDepth(opts.maxDepth);
+  // Mutable so the settings popover can retune them live; each choice is kept
+  // in this browser (engine-settings-pref.ts).
+  let multiPv = clampLines(readEngineSetting('lines') ?? opts.multiPv ?? 3);
+  const timeTicks = cevalSupportsInfinite(opts.variant)
+    ? SEARCH_TIME_TICKS
+    : SEARCH_TIME_TICKS.filter((ms) => ms !== null);
+  let searchMs: number | null = nearestTick(timeTicks, initialSearchMs(opts.maxDepth));
+  let showArrows = opts.showArrows ?? true;
   const formatMove = opts.formatPvMove ?? ((uci: string) => uci);
   // Rows the reader opened, by MultiPV rank; cleared when the position changes.
   const expandedRows = new Set<number>();
@@ -208,61 +235,46 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   gear.innerHTML = gearIconSvg(16);
   head.append(toggle, evalLabel, id, gear);
 
-  // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV and
-  // search depth, plus the on-board arrow toggle. Out of flow, so it overlays
-  // the PV lines / move list below the head instead of pushing them down.
-  // Retuning re-runs the current search if the engine is on.
-  //
-  // The arrow toggle lives HERE rather than in the board's settings menu because
-  // it is the same concern as "Multiple lines" one row above: how many lines to
-  // search, and whether to draw them. lichess splits them (ceval menu vs
-  // analysis settings dialog) only because its arrow setting also governs
-  // server-analysis and variation arrows, which we do not draw.
-  const showArrowsToggle = document.createElement('input');
+  // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV,
+  // search time, and the threads and memory the engine can honour. Out of flow,
+  // so it overlays the PV lines / move list below the head instead of pushing
+  // them down. Retuning re-runs the current search if the engine is on. The
+  // best-move arrow setting lives in the board menu (☰), as on lichess (#1285).
   const settings = document.createElement('div');
   settings.className = 'engine-panel__settings';
   settings.hidden = true;
-  if (opts.arrowsSupported !== false) {
-    settings.append(
-      checkboxRow(
-        t('engine.bestMoveIndicators'),
-        showArrowsToggle,
-        opts.showArrows ?? true,
-        (enabled) => {
-          opts.onShowArrowsChange?.(enabled);
-        },
-      ),
-    );
-  } else {
-    showArrowsToggle.checked = opts.showArrows ?? true;
-  }
   const multiPvRow = sliderRow(
     t('engine.multipleLines'),
     { min: 1, max: 5, step: 1, value: multiPv },
     (value) => `${value} / 5`,
     (value) => {
       multiPv = value;
+      writeEngineSetting('lines', value);
       if (on) evaluateNow();
     },
   );
-  settings.append(
-    multiPvRow,
-    sliderRow(
-      t('engine.searchEffort'),
-      {
-        min: 0,
-        max: effortOptions.length - 1,
-        step: 1,
-        value: effortOptions.indexOf(effort),
-      },
-      (value) => effortLabel(effortOptions[value] ?? 'standard'),
-      (value) => {
-        effort = effortOptions[value] ?? 'standard';
-        if (on) evaluateNow();
-      },
-    ),
+  const searchTimeRow = sliderRow(
+    t('engine.searchTime'),
+    { min: 0, max: timeTicks.length - 1, step: 1, value: timeTicks.indexOf(searchMs) },
+    (value) => searchTimeLabel(tickAt(timeTicks, value)),
+    (value) => {
+      searchMs = tickAt(timeTicks, value);
+      writeEngineSearchMs(searchMs);
+      if (on) evaluateNow();
+    },
   );
+  searchTimeRow.dataset.engineSetting = 'searchTime';
+  // Threads and Memory rows exist only once a handle says it honours them.
+  let threadsRow: HTMLElement | null = null;
+  let hashRow: HTMLElement | null = null;
+  let threads: number | undefined;
+  let hashMb: number | undefined;
+  let resourceSettings: CevalHandle['settings'];
+  settings.append(multiPvRow, searchTimeRow);
   gear.addEventListener('click', () => {
+    // The rows for threads and memory come from the engine's handle, so make it
+    // (no download: a handle loads on preload) before the menu first opens.
+    if (settings.hidden) ensureHandle();
     settings.hidden = !settings.hidden;
     gear.setAttribute('aria-expanded', settings.hidden ? 'false' : 'true');
   });
@@ -296,6 +308,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // Bumped by every new search and every stop, so a finished search reports
   // only while it is still the one on screen.
   let searchGeneration = 0;
+  // Bumped only when the engine is switched on or off, so the download count
+  // keeps updating while the reader steps through moves (a position change
+  // bumps searchGeneration).
+  let loadGeneration = 0;
 
   function sideToMove(moves: string[]): Side {
     const flipped = moves.length % 2 === 1;
@@ -357,7 +373,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         ? ` · ${t('engine.nodes', { nodes: update.nodes })}`
         : '';
     const activeStatus =
-      effort === 'infinite' ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
+      searchMs === null ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
@@ -408,6 +424,66 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     }
     syncEngineDetail();
     multiPvRow.hidden = handle.maxMultiPv === 1;
+    syncResourceRows();
+  }
+
+  function ensureHandle(): CevalHandle | null {
+    if (!supported) return null;
+    if (!handle) {
+      handle = createCeval(opts.variant);
+      syncEngineDetail();
+      syncResourceRows();
+    }
+    return handle;
+  }
+
+  // Threads and Memory rows for the engine answering (a fallback engine can
+  // offer different ones), each starting on the stored choice or the
+  // engine's default.
+  function syncResourceRows(): void {
+    const offer = handle?.settings;
+    if (offer === resourceSettings) return;
+    resourceSettings = offer;
+    threadsRow?.remove();
+    hashRow?.remove();
+    threadsRow = null;
+    hashRow = null;
+    threads = undefined;
+    hashMb = undefined;
+    if (offer?.threads) {
+      const { max } = offer.threads;
+      threads = Math.min(max, Math.max(1, readEngineSetting('threads') ?? offer.threads.default));
+      threadsRow = sliderRow(
+        t('engine.threads'),
+        { min: 1, max, step: 1, value: threads },
+        (value) => `${value} / ${max}`,
+        (value) => {
+          threads = value;
+          writeEngineSetting('threads', value);
+          if (on) evaluateNow();
+        },
+      );
+      threadsRow.dataset.engineSetting = 'threads';
+      settings.append(threadsRow);
+    }
+    if (offer?.hashMb) {
+      const options = offer.hashMb.options;
+      const stored = readEngineSetting('hashMb') ?? offer.hashMb.default;
+      const index = Math.max(0, options.filter((mb) => mb <= stored).length - 1);
+      hashMb = options[index];
+      hashRow = sliderRow(
+        t('engine.memory'),
+        { min: 0, max: options.length - 1, step: 1, value: index },
+        (value) => `${options[value] ?? options[0]} MB`,
+        (value) => {
+          hashMb = options[value] ?? options[0];
+          writeEngineSetting('hashMb', hashMb);
+          if (on) evaluateNow();
+        },
+      );
+      hashRow.dataset.engineSetting = 'memory';
+      settings.append(hashRow);
+    }
   }
 
   function syncEngineDetail(): void {
@@ -417,10 +493,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   function evaluateNow(): void {
     if (!on || !supported || !currentSearchable) return;
-    if (!handle) {
-      handle = createCeval(opts.variant);
-      syncEngineDetail();
-    }
+    ensureHandle();
     const moves = currentMoves;
     const side = sideToMove(moves);
     const position: EnginePvPosition = { movesUci: moves, initialFen: currentFen };
@@ -436,7 +509,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           : {}),
         ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
         multiPv,
-        effort,
+        ...(searchMs === null ? { effort: 'infinite' as const } : { searchMs }),
+        ...(threads !== undefined ? { threads } : {}),
+        ...(hashMb !== undefined ? { hashMb } : {}),
         onUpdate: (update) => {
           if (generation === searchGeneration && on) render(update, side, position);
         },
@@ -505,10 +580,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   function turnOn(): void {
-    if (!handle) {
-      handle = createCeval(opts.variant);
-      syncEngineDetail();
-    }
+    const engine = ensureHandle();
+    if (!engine) return;
     on = true;
     opts.onToggle?.(true);
     syncToggle();
@@ -519,19 +592,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     opts.evalBar?.setIdle(false);
     sub.textContent = t('engine.loading');
     const generation = ++searchGeneration;
-    void handle
+    const load = ++loadGeneration;
+    void engine
       .preload((progress) => {
         // Pikafish's CC0 net is about 11 MB; the first open of a xiangqi board is a real
-        // download, and a bare "loading…" for ten seconds reads as a hang.
-        if (on && generation === searchGeneration)
+        // download, and a bare "loading…" for ten seconds reads as a hang. Keyed
+        // to the load, not the search: stepping to another move mid-download
+        // must not freeze the count.
+        if (on && load === loadGeneration)
           sub.textContent = formatLoadProgress(handle?.engineName ?? engineName, progress);
       })
       .then(() => {
         syncEngineIdentity();
-        if (on && generation === searchGeneration) evaluateNow();
+        if (!on || load !== loadGeneration) return;
+        // A position change during the download already queued its search.
+        if (generation === searchGeneration) evaluateNow();
       })
       .catch((err: unknown) => {
-        if (on && generation === searchGeneration)
+        if (on && load === loadGeneration)
           sub.textContent = t('engine.unavailable', {
             error: (err as Error).message ?? t('engine.failed'),
           });
@@ -543,6 +621,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     opts.onToggle?.(false);
     syncToggle();
     searchGeneration += 1;
+    loadGeneration += 1;
     clearTimeout(debounceId);
     handle?.stop();
     clearOutput();
@@ -550,7 +629,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   function onVisibilityChange(): void {
-    if (!on || effort !== 'infinite') return;
+    if (!on || searchMs !== null) return;
     if (document.hidden) {
       searchGeneration += 1;
       handle?.stop();
@@ -592,8 +671,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     setPosition,
     setShowArrows(next: boolean) {
       if (opts.arrowsSupported === false) return;
-      if (showArrowsToggle.checked === next) return;
-      showArrowsToggle.checked = next;
+      if (showArrows === next) return;
+      showArrows = next;
       opts.onShowArrowsChange?.(next);
     },
     setOn(next: boolean) {
@@ -613,61 +692,64 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   };
 }
 
-function effortForInitialDepth(maxDepth?: number): CevalEffort {
-  if (maxDepth === undefined || maxDepth === 18) return 'standard';
+function effortForInitialDepth(maxDepth: number): CevalEffort {
   if (maxDepth <= 14) return 'quick';
+  if (maxDepth <= 18) return 'standard';
   if (maxDepth <= 22) return 'deep';
   return 'max';
 }
 
-function effortLabel(effort: CevalEffort): string {
-  switch (effort) {
-    case 'quick':
-      return t('engine.effortQuick');
-    case 'standard':
-      return t('engine.effortStandard');
-    case 'deep':
-      return t('engine.effortDeep');
-    case 'max':
-      return t('engine.effortMax');
-    case 'infinite':
-      return '∞';
+/** The search time to start on: the stored one, else the caller's starting
+ *  depth as the time its effort became, else 5 s. */
+function initialSearchMs(maxDepth: number | undefined): number | null {
+  const stored = readEngineSearchMs();
+  if (stored !== undefined) return stored;
+  if (maxDepth !== undefined) return searchMsForEffort(effortForInitialDepth(maxDepth));
+  return DEFAULT_SEARCH_MS;
+}
+
+/** The tick closest to a search time; unlimited stays unlimited where the
+ *  slider has it, else becomes the longest finite tick. */
+export function nearestTick(
+  ticks: readonly (number | null)[],
+  searchMs: number | null,
+): number | null {
+  if (searchMs === null) return ticks.includes(null) ? null : longestTick(ticks);
+  let best: number | null = DEFAULT_SEARCH_MS;
+  let bestGap = Number.POSITIVE_INFINITY;
+  for (const tick of ticks) {
+    if (tick === null) continue;
+    const gap = Math.abs(tick - searchMs);
+    if (gap < bestGap) {
+      best = tick;
+      bestGap = gap;
+    }
   }
+  return best;
+}
+
+/** The tick at a slider index; `null` (unlimited) is a tick, not a miss. */
+function tickAt(ticks: readonly (number | null)[], index: number): number | null {
+  const tick = ticks[index];
+  return tick === undefined ? DEFAULT_SEARCH_MS : tick;
+}
+
+function longestTick(ticks: readonly (number | null)[]): number {
+  return Math.max(...ticks.filter((tick): tick is number => tick !== null));
+}
+
+function clampLines(lines: number): number {
+  return Math.min(5, Math.max(1, Math.round(lines)));
+}
+
+function searchTimeLabel(searchMs: number | null): string {
+  if (searchMs === null) return '∞';
+  return t('engine.searchTimeSeconds', { seconds: Math.round(searchMs / 1000) });
 }
 
 // One settings row: label · range slider · live value readout. The readout
 // tracks every drag tick ('input'); the engine only retunes on commit
 // ('change') so a drag doesn't restart the search per notch.
-/** A labelled checkbox row, matching sliderRow's shape so the popover reads as
- *  one list. The caller owns the input element so it can be driven from a
- *  keyboard shortcut without re-querying the DOM. */
-function checkboxRow(
-  label: string,
-  input: HTMLInputElement,
-  initial: boolean,
-  onChange: (enabled: boolean) => void,
-): HTMLElement {
-  const row = document.createElement('label');
-  row.className = 'engine-panel__setting engine-panel__setting--checkbox';
-  const name = document.createElement('span');
-  name.className = 'engine-panel__setting-label';
-  name.textContent = label;
-  input.type = 'checkbox';
-  input.checked = initial;
-  input.className = 'engine-panel__setting-checkbox';
-  // The `a` key toggles this row (review-layout.ts installReviewKeyboard).
-  // A bare "a" in a box read as a mystery glyph, so it is a real <kbd> keycap
-  // with a tooltip that says what the key does.
-  const shortcut = document.createElement('kbd');
-  shortcut.className = 'engine-panel__setting-key';
-  shortcut.textContent = 'a';
-  shortcut.title = t('engine.shortcutHint', { key: 'a' });
-  shortcut.setAttribute('aria-label', shortcut.title);
-  input.addEventListener('change', () => onChange(input.checked));
-  row.append(name, input, shortcut);
-  return row;
-}
-
 function sliderRow(
   label: string,
   range: { min: number; max: number; step: number; value: number },

@@ -44,7 +44,10 @@ class FakeWorker {
       queueMicrotask(() => this.emit({ type: 'line', line: 'uciok' }));
     } else if (message.command === 'isready') {
       queueMicrotask(() => this.emit({ type: 'line', line: 'readyok' }));
-    } else if (message.command.startsWith('go depth')) {
+    } else if (
+      message.command.startsWith('go depth') ||
+      message.command.startsWith('go movetime')
+    ) {
       queueMicrotask(() => {
         this.emit({
           type: 'line',
@@ -121,6 +124,24 @@ describe('PikaJieQi ceval dispatch', () => {
     });
     expect(FakeWorker.latest?.commands).toContain('setoption name Hash value 32');
     expect(FakeWorker.latest?.commands.some((command) => command.includes('Threads'))).toBe(false);
+    handle.dispose();
+  });
+
+  it('offers memory but not threads, and searches for the panel time (#1285)', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const handle = new PikaJieQiCeval('jieqi');
+    expect(handle.settings.threads).toBeUndefined();
+    await handle.evaluate({
+      movesUci: [],
+      initialFen: '9/9/9/9/9/9/9/9/9/9 w R0A0C0P0N0B0r0a0c0p0n0b0 0 1',
+      searchMs: 8_000,
+      threads: 4,
+      hashMb: 64,
+    });
+    const commands = FakeWorker.latest?.commands ?? [];
+    expect(commands).toContain('setoption name Hash value 64');
+    expect(commands.some((c) => c.startsWith('setoption name Threads'))).toBe(false);
+    expect(commands).toContain('go movetime 8000');
     handle.dispose();
   });
 
