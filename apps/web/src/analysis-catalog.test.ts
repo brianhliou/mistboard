@@ -16,6 +16,7 @@ import {
   analysisVariantFromPath,
   LOCALIZED_ANALYSIS_VARIANT_IDS,
 } from './analysis-catalog.js';
+import { LOCALIZED_ANALYSIS_PATH_SLUGS } from './i18n/locale.js';
 import { variantMiniIdForGameSpec } from './variants.js';
 
 describe('analysis catalog', () => {
@@ -100,6 +101,10 @@ describe('analysis catalog', () => {
   it('the server mirrors both lists', () => {
     expect(ANALYSIS_BOARD_SLUGS).toEqual(ANALYSIS_VARIANTS.map(({ id }) => id));
     expect(LOCALIZED_ANALYSIS_SLUGS).toEqual(LOCALIZED_ANALYSIS_VARIANT_IDS);
+  });
+
+  it('the locale module mirrors the localized list without importing the catalog', () => {
+    expect(LOCALIZED_ANALYSIS_PATH_SLUGS).toEqual(LOCALIZED_ANALYSIS_VARIANT_IDS);
   });
 
   it('the server serves a zh board for exactly the launched catalog members', () => {

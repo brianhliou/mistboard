@@ -1,5 +1,3 @@
-import { isLocalizedAnalysisVariant } from '../analysis-catalog.js';
-
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh-Hans', 'zh-Hant'];
@@ -282,9 +280,27 @@ export function stripLocalePrefix(path: string): string {
   return path;
 }
 
+/** The analysis boards that also answer under /zh-hans and /zh-hant. Spelled out
+ *  here, not imported from analysis-catalog, because this module is loaded by
+ *  nearly every web file and must not pull in @mistboard/game (the i18n check
+ *  runs without it built). analysis-catalog.test.ts pins it to the catalog's
+ *  LOCALIZED_ANALYSIS_VARIANT_IDS. */
+export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'gomoku',
+];
+
 function isLocalizedAnalysisPathname(pathname: string): boolean {
   const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
-  return match !== null && isLocalizedAnalysisVariant(match[1]);
+  return match !== null && LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]);
 }
 
 function isContentPath(pathname: string): boolean {
