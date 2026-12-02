@@ -439,6 +439,7 @@ for (const expired of [false, true]) {
       URL,
       console: { log: () => {} },
       humanMs: String,
+      waitForDrainToZero: (await import('./lib/drain-wait.mjs')).waitForDrainToZero,
       fetchJson: async (url, init) => {
         if (url.pathname === '/api/server-status') {
           return {
@@ -449,7 +450,10 @@ for (const expired of [false, true]) {
         if (url.pathname === '/admin/drain') {
           const body = JSON.parse(init.body);
           requests.push(body);
-          return { status: 200, body: { owner: 'ours', phase: body.phase ?? 'pending' } };
+          return {
+            status: 200,
+            body: { owner: 'ours', phase: body.phase ?? 'pending', restartAt: Date.now() + 1000 },
+          };
         }
         return { status: 200, body: {} };
       },
@@ -457,6 +461,7 @@ for (const expired of [false, true]) {
     const run = new AsyncFunction(
       ...Object.keys(context),
       `let drainActive = false;
+      ${declaration('withExit', safeSource)}
       ${declaration('safeDeployFlow', safeSource)}
       ${declaration('startDrain', safeSource)}
       ${declaration('commitRestart', safeSource)}
