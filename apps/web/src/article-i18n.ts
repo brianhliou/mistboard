@@ -7460,8 +7460,13 @@ const ZH_HANS: Record<string, string> = {
   'TOP BOT AGAIN': '重回最强电脑',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷雾变体的未来',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.':
-    '迷雾国际象棋和迷雾象棋的机器人将于 2026 年 12 月 8 日下线。为什么它们的运行成本太高、哪些功能会保留，以及要怎样才能让它们回来。',
+  'The Fog Chess and Fog Xiangqi bots are staying. Why they cost so much to run, and what a cheaper fog bot would need.':
+    '迷雾国际象棋和迷雾象棋的机器人会保留。为什么它们的运行成本这么高，以及一个更省资源的迷雾机器人需要做到什么。',
+  // 2026-12-02 update note: the bots stay; machine-drafted like the rest.
+  'Updated December 2, 2026': '更新于 2026 年 12 月 2 日',
+  "The bots are staying. Enough of you kept playing that we're keeping Misty and moving her to a server that sleeps between games. The legacy badge still closes on December 8.":
+    '机器人会保留。仍有足够多的玩家在和 Misty 下棋，所以我们决定留下它，并把它搬到一台在对局之间会休眠的服务器上。留名徽章仍于 12 月 8 日截止。',
+  'Added a note at the top: the fog bots are staying.': '在文首加了一条说明：迷雾机器人会保留。',
   'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. For now, playing a friend stays. The rules pages and every finished game stay too.':
     '迷雾国际象棋和迷雾象棋的机器人将于 2026 年 12 月 8 日下线。目前，和朋友对弈仍会保留；规则页面以及所有已完成的对局也都会保留。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
@@ -14883,8 +14888,13 @@ const ZH_HANT: Record<string, string> = {
     '唐丹。卡片照片：劉程／《羊城晚報》，攝於 2026 年五羊杯。',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷霧變體的未來',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.':
-    '迷霧西洋棋和迷霧象棋的機器人將於 2026 年 12 月 8 日下線。為什麼它們的運行成本太高、哪些功能會保留，以及要怎樣才能讓它們回來。',
+  'The Fog Chess and Fog Xiangqi bots are staying. Why they cost so much to run, and what a cheaper fog bot would need.':
+    '迷霧西洋棋和迷霧象棋的機器人會保留。為什麼它們的運行成本這麼高，以及一個更省資源的迷霧機器人需要做到什麼。',
+  // 2026-12-02 update note: the bots stay; machine-drafted like the rest.
+  'Updated December 2, 2026': '更新於 2026 年 12 月 2 日',
+  "The bots are staying. Enough of you kept playing that we're keeping Misty and moving her to a server that sleeps between games. The legacy badge still closes on December 8.":
+    '機器人會保留。仍有足夠多的玩家在和 Misty 下棋，所以我們決定留下它，並把它搬到一台在對局之間會休眠的伺服器上。留名徽章仍於 12 月 8 日截止。',
+  'Added a note at the top: the fog bots are staying.': '在文首加了一則說明：迷霧機器人會保留。',
   'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. For now, playing a friend stays. The rules pages and every finished game stay too.':
     '迷霧西洋棋和迷霧象棋的機器人將於 2026 年 12 月 8 日下線。目前，和朋友對弈仍會保留；規則頁面以及所有已完成的對局也都會保留。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
