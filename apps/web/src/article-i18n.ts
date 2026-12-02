@@ -2977,6 +2977,7 @@ const ZH_HANS: Record<string, string> = {
   // rounds follow the player pages (十六强, 八强, 慢棋, 快棋, 超快棋).
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 岁的孟繁睿如何夺得全国象棋个人赛冠军',
+  'How Meng Fanrui won the title': '孟繁睿如何夺得全国个人赛冠军',
   'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games':
     '孟繁睿，2026 全国象棋个人赛冠军：全部 17 盘淘汰赛对局',
   "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
@@ -10831,6 +10832,7 @@ const ZH_HANT: Record<string, string> = {
   // native-reviewed. Chess is 西洋棋, as elsewhere in zh-Hant.
   "How Meng Fanrui, 18, won China's national xiangqi title":
     '18 歲的孟繁睿如何奪得全國象棋個人賽冠軍',
+  'How Meng Fanrui won the title': '孟繁睿如何奪得全國個人賽冠軍',
   'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games':
     '孟繁睿，2026 全國象棋個人賽冠軍：全部 17 盤淘汰賽對局',
   "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
