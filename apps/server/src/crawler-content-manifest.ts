@@ -817,7 +817,11 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/changelog',
     path: '/changelog',
-    minChars: 43261,
+    // The index shows only the newest two months (CHANGELOG_MONTHS_ON_INDEX),
+    // so its body shrinks at every month boundary: on 2026-12-01 October moved
+    // to its own page and the body fell from about 72k to 43k chars. The floor
+    // sits below a fresh-month index, not at a full window.
+    minChars: 20000,
     phrase:
       'Every change to mistboard.com, month by month, newest first, each line linking the commit that made it. The highlights are on',
     phraseKey: 'changelog.intro',
@@ -826,7 +830,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
-    baselineChars: 72167,
+    baselineChars: 33000,
   },
   {
     routeId: '/developers',
