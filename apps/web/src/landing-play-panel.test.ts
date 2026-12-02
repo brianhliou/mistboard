@@ -2187,12 +2187,16 @@ describe('homepage play panel: Correspondence tab', () => {
         expect(foot.querySelector('.correspondence-btn')?.textContent).toBe('New seek');
         expect(foot.querySelector('a.pp-corr-link')?.getAttribute('href')).toBe('/correspondence');
       } else {
-        // Signed out, as on the page: Create an account and Sign in, no form.
-        expect(
-          [...foot.querySelectorAll('.correspondence-signedout-actions a')].map(
-            (el) => el.textContent,
-          ),
-        ).toEqual(['Create an account', 'Sign in']);
+        // Signed out (2026-12-02): the same New seek, as a sign-in that returns
+        // to /correspondence with the post dialog open; no account buttons, no
+        // form here, and no link with nothing left out of the row.
+        expect(foot.querySelector('.correspondence-signedout-actions')).toBeNull();
+        const newSeek = foot.querySelector<HTMLAnchorElement>('a.correspondence-btn')!;
+        expect(newSeek.textContent).toBe('New seek');
+        expect(newSeek.getAttribute('href')).toBe(
+          '/account?tab=login&referrer=%2Fcorrespondence%3Fnew%3D1&source=correspondence',
+        );
+        expect(foot.querySelector<HTMLElement>('a.pp-corr-link')!.hidden).toBe(true);
         expect(foot.querySelector('dialog')).toBeNull();
       }
       // The old lobby table and its deadline sentence are gone from the tab.
@@ -2229,6 +2233,96 @@ describe('homepage play panel: Correspondence tab', () => {
     // Signed out, Accept is a sign-in link back to the seek; signed in, a button.
     const accept = cards[0]!.querySelector('.is-accept')!;
     expect(accept.tagName).toBe(signedIn ? 'BUTTON' : 'A');
+  });
+
+  // 2026-12-02: one row of cards and no scroll inside the panel. The row holds
+  // as many cards as the grid has columns (140px minimum, 12px gap); a 600px
+  // grid holds four.
+  describe('one row', () => {
+    let restoreWidth: (() => void) | null = null;
+    const gridWidth = (px: number): void => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('correspondence-grid') ? px : 0;
+        },
+      });
+      restoreWidth = () => {
+        if (original) Object.defineProperty(HTMLElement.prototype, 'clientWidth', original);
+        else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      };
+    };
+    afterEach(() => {
+      restoreWidth?.();
+      restoreWidth = null;
+    });
+
+    it.each([false, true])(
+      'signed in: %s, six seeks show four and link to all six',
+      async (signedIn) => {
+        setResolvedSignedIn(signedIn);
+        gridWidth(600);
+        const seeks = Array.from({ length: 6 }, (_, i) => seek(`s${i}`));
+        const board = await mountWith({ seeks });
+        const view = await openTab(board);
+        const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+        expect(cards).toHaveLength(6);
+        expect(cards.filter((el) => !el.hidden).map((el) => el.dataset.seekId)).toEqual([
+          's0',
+          's1',
+          's2',
+          's3',
+        ]);
+        // The section count stays the whole number.
+        expect(view.querySelector('.correspondence-section-head')?.textContent).toBe('Open seeks6');
+        expect(view.querySelector('.pp-corr-list')?.classList.contains('pp-scroll')).toBe(false);
+        // One link to /correspondence, saying how many there are.
+        const links = [...view.querySelectorAll<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')];
+        expect(links).toHaveLength(1);
+        expect(links[0]!.hidden).toBe(false);
+        expect(links[0]!.textContent).toBe('See all 6 seeks →');
+        expect(links[0]!.getAttribute('href')).toBe('/correspondence');
+      },
+    );
+
+    it.each([
+      [false, 4],
+      [true, 4],
+      [true, 2],
+    ])('signed in: %s, %i seeks that fit show all, with no See all', async (signedIn, count) => {
+      setResolvedSignedIn(signedIn);
+      gridWidth(600);
+      const seeks = Array.from({ length: count }, (_, i) => seek(`s${i}`));
+      const board = await mountWith({ seeks });
+      const view = await openTab(board);
+      const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+      expect(cards.filter((el) => !el.hidden)).toHaveLength(count);
+      const link = view.querySelector<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')!;
+      expect(link.textContent).not.toContain('See all');
+      // Signed in it is your games there; signed out there is nothing to link.
+      expect(link.hidden).toBe(!signedIn);
+      if (signedIn) expect(link.textContent).toBe('Your correspondence games →');
+    });
+
+    it('counts a narrower grid as fewer columns', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(300);
+      const board = await mountWith({ seeks: Array.from({ length: 3 }, (_, i) => seek(`s${i}`)) });
+      const view = await openTab(board);
+      const shown = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')].filter(
+        (el) => !el.hidden,
+      );
+      expect(shown).toHaveLength(2);
+      expect(view.querySelector('a.pp-corr-link')?.textContent).toBe('See all 3 seeks →');
+    });
+
+    it('keeps the list from scrolling in the stylesheet', () => {
+      const css = readFileSync('src/landing-play-panel.css', 'utf8');
+      const rule = css.match(/\.pp-corr-list \{([^}]*)\}/);
+      expect(rule?.[1]).toMatch(/overflow: hidden;/);
+      expect(rule?.[1]).not.toMatch(/overflow-y: auto/);
+    });
   });
 
   it('opens the page start form from New seek, in the page dialog', async () => {

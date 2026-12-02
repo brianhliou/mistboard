@@ -324,3 +324,67 @@ describe('recent opponents (#1058)', () => {
     expect(openChallengeDialog).toHaveBeenCalledWith({ handle: 'alice', displayName: 'Alice' });
   });
 });
+
+// 2026-12-02: the homepage Correspondence tab's signed-out New seek signs in
+// and returns to /correspondence?new=1, which opens the post dialog once.
+describe('correspondence page ?new=1', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+    history.replaceState(null, '', '/');
+  });
+
+  const seekDialog = (root: HTMLElement): HTMLDialogElement | null =>
+    root.querySelector<HTMLDialogElement>(
+      '.correspondence-launchers dialog.correspondence-dialog--setup',
+    );
+
+  it('opens the post-a-seek dialog when signed in, and drops the param', async () => {
+    history.replaceState(null, '', '/correspondence?new=1#top');
+    stubFetch();
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    const dialog = seekDialog(root);
+    expect(dialog?.open).toBe(true);
+    expect(dialog?.querySelector('form.correspondence-seek-form')).not.toBeNull();
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe('/correspondence#top');
+  });
+
+  it('leaves the dialog shut without the param', async () => {
+    history.replaceState(null, '', '/correspondence');
+    stubFetch();
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    expect(seekDialog(root)?.open).toBe(false);
+  });
+
+  it('is ignored signed out: the page shows its account buttons, no dialog', async () => {
+    history.replaceState(null, '', '/correspondence?new=1');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = String(typeof input === 'object' && 'url' in input ? input.url : input);
+        const path = url.split('?')[0] ?? url;
+        if (path === '/api/correspondence/games') return new Response('{}', { status: 401 });
+        if (path === '/api/correspondence/seeks') return Response.json({ seeks: [] });
+        if (path === '/api/games/current') return Response.json({ games: [] });
+        return new Response('{}', { status: 404 });
+      }),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountCorrespondence(root);
+    await settle();
+    expect(root.querySelector('.correspondence-shell.is-signed-out')).not.toBeNull();
+    expect(root.querySelector('dialog[open]')).toBeNull();
+    expect(
+      [...root.querySelectorAll('.correspondence-hero .correspondence-signedout-actions a')].map(
+        (el) => el.textContent,
+      ),
+    ).toEqual(['Create an account', 'Sign in']);
+  });
+});

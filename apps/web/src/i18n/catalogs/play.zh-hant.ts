@@ -88,6 +88,7 @@ export const ZH_HANT_PLAY = {
   'lobby.corrExplainer': '通信對局按「天/步」計時，你和對手可以各自在方便的時候落子。',
   'lobby.corrCreate': '建立對局',
   'lobby.corrYourGames': '我的通信對局 →',
+  'lobby.corrSeeAllSeeks': '查看全部 {count} 個求戰 →',
   'lobby.corrComingSoon': '通信對局即將推出。',
   'setup.close': '關閉設定',
   'setup.back': '返回',
