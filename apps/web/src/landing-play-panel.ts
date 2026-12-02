@@ -47,6 +47,7 @@ import {
 } from './landing-correspondence-moves.js';
 import {
   allowedTimePresetIds,
+  buildCorrespondenceSeekBoard,
   daysPerMoveLabel,
   enabledLandingVariantGameSpecs,
   fetchCorrespondenceSeeks,
@@ -98,7 +99,7 @@ import { variantMiniIdForGameSpec } from './variants.js';
 // panel turns into a lobby on its own as people arrive instead of showing an
 // empty one now.
 
-type PanelTab = 'computer' | 'person' | 'moves';
+type PanelTab = 'computer' | 'person' | 'correspondence' | 'moves';
 /** Your move tab: at most this many games, two per row, then the page link. */
 const MAX_MOVE_TILES = 12;
 type PersonMode = 'casual' | 'rated';
@@ -505,8 +506,13 @@ export function buildPlayPanel(
   movesCount.className = 'pp-badge pp-badge-moves';
   movesTab.append(movesCount);
   movesTab.hidden = true;
-  for (const el of [computerTab, personTab, movesTab]) el.setAttribute('role', 'tab');
-  tabBar.append(computerTab, personTab, movesTab);
+  // Correspondence (2026-12-02, lichess's tab of the same name): the open
+  // days-per-move seeks, for everyone, signed in or not. Present whenever the
+  // build offers correspondence; the server's own "off" shows inside the tab.
+  const corrTab = button('pp-tab pp-tab-corr', t('lobby.tabCorrespondence', {}, locale));
+  corrTab.hidden = !correspondenceEnabled();
+  for (const el of [computerTab, personTab, corrTab, movesTab]) el.setAttribute('role', 'tab');
+  tabBar.append(computerTab, personTab, corrTab, movesTab);
 
   const card = document.createElement('div');
   card.className = 'landing-lobby-card pp-card';
@@ -520,14 +526,26 @@ export function buildPlayPanel(
   movesView.className = 'pp-view pp-view-moves';
   movesView.setAttribute('role', 'tabpanel');
   movesView.hidden = true;
-  card.append(computerView, personView, movesView);
+  // Laid over the covered computer view like the other tabs, so it takes the
+  // panel's height and switching to it never moves the page.
+  const corrView = document.createElement('div');
+  corrView.className = 'pp-view pp-view-corr';
+  corrView.setAttribute('role', 'tabpanel');
+  corrView.hidden = true;
+  const corrBoard = buildCorrespondenceSeekBoard(locale, { signedIn });
+  corrView.append(corrBoard.element);
+  card.append(computerView, personView, corrView, movesView);
   board.append(tabBar, card);
+  // Set once the panel hydrates: opening the tab fetches the seeks at once.
+  let onCorrespondenceOpen: (() => void) | null = null;
 
   const selectTab = (next: PanelTab, user: boolean): void => {
+    const opened = next === 'correspondence' && tab !== 'correspondence';
     tab = next;
     for (const [el, id] of [
       [computerTab, 'computer'],
       [personTab, 'person'],
+      [corrTab, 'correspondence'],
       [movesTab, 'moves'],
     ] as const) {
       el.classList.toggle('is-active', next === id);
@@ -539,10 +557,13 @@ export function buildPlayPanel(
     computerView.classList.toggle('is-covered', next !== 'computer');
     computerView.inert = next !== 'computer';
     personView.hidden = next !== 'person';
+    corrView.hidden = next !== 'correspondence';
     movesView.hidden = next !== 'moves';
+    if (opened) onCorrespondenceOpen?.();
     if (user) {
-      // Your move is not remembered: the next visit opens where it did before.
-      if (next !== 'moves')
+      // Your move and Correspondence are not remembered: the next visit opens
+      // where it did before, on a tab whose content is there at first paint.
+      if (next !== 'moves' && next !== 'correspondence')
         writeStored((s) => {
           s.tab = next;
         });
@@ -551,6 +572,7 @@ export function buildPlayPanel(
   };
   computerTab.addEventListener('click', () => selectTab('computer', true));
   personTab.addEventListener('click', () => selectTab('person', true));
+  corrTab.addEventListener('click', () => selectTab('correspondence', true));
   movesTab.addEventListener('click', () => selectTab('moves', true));
 
   const renderMoves = (games: readonly CorrespondenceGame[]): void => {
@@ -1459,9 +1481,12 @@ export function buildPlayPanel(
               : [];
           renderOffers();
           renderBadge();
+          // One feed fills both: the Open games chips and the Correspondence tab.
+          corrBoard.render(feed.status === 'ok' ? { status: 'ok', seeks: corrSeeks } : feed);
         })
         .catch(() => {});
     };
+    onCorrespondenceOpen = refreshCorrespondence;
     const refreshPlaying = (): void => {
       void fetchLiveStats().then((data) => {
         playingBySpec = data?.playingBySpec ?? {};

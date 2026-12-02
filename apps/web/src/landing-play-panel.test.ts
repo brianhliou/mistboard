@@ -2006,8 +2006,8 @@ describe('homepage play panel: Your move tab', () => {
     expect(tab.hidden).toBe(false);
     expect(tab.textContent).toBe('Your move2');
     expect(tab.querySelector('.pp-badge-moves')?.textContent).toBe('2');
-    // Third, after Play the computer and Play a person.
-    expect([...board.querySelectorAll('.pp-tab')].indexOf(tab)).toBe(2);
+    // Last, after Play the computer, Play a person and Correspondence.
+    expect([...board.querySelectorAll('.pp-tab')].indexOf(tab)).toBe(3);
     const tiles = [...board.querySelectorAll<HTMLAnchorElement>('.pp-view-moves a.pp-move')];
     expect(tiles.map((el) => el.getAttribute('href'))).toEqual(['/room/sooner', '/room/later']);
     expect(tiles[0]?.textContent).toContain('vs Player sooner');
@@ -2049,6 +2049,208 @@ describe('homepage play panel: Your move tab', () => {
 
   it('lays the tab over the bot list so the panel keeps its height', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/);
+    expect(css).toMatch(
+      /\.pp-view-person,\s*\.pp-view-corr,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/,
+    );
+  });
+});
+
+// 2026-12-02, lichess's Correspondence tab: the open days-per-move seeks are a
+// tab of their own for every visitor, between Play a person and Your move.
+describe('homepage play panel: Correspondence tab', () => {
+  const seek = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    gameSpecId: 'xiangqi',
+    daysPerMove: 3,
+    rated: false,
+    creatorName: `Player ${id}`,
+    isMine: false,
+    ...over,
+  });
+  const corrTab = (board: HTMLElement): HTMLButtonElement =>
+    board.querySelector<HTMLButtonElement>('.pp-tab-corr')!;
+  const corrView = (board: HTMLElement): HTMLElement =>
+    board.querySelector<HTMLElement>('.pp-view-corr')!;
+
+  let seekCalls = 0;
+  const mountWith = async (
+    feed: { seeks: Array<Record<string, unknown>> } | 'disabled',
+  ): Promise<HTMLElement> => {
+    seekCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/correspondence/seeks') {
+          seekCalls += 1;
+          return feed === 'disabled'
+            ? Response.json({ error: 'correspondence_disabled' }, { status: 404 })
+            : Response.json(feed);
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [] });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en');
+    document.body.append(board);
+    await flush();
+    return board;
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+    vi.useFakeTimers();
+  });
+
+  afterEach(async () => {
+    document.body.replaceChildren();
+    // The panel's poll clears itself on the next tick once it is unmounted.
+    await vi.advanceTimersByTimeAsync(3_000);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    setResolvedSignedIn(undefined);
+  });
+
+  it.each([false, true])(
+    'is always shown, third, signed in: %s, and Your move only with a game waiting',
+    (signedIn) => {
+      setResolvedSignedIn(signedIn);
+      const listeners: Array<(games: readonly CorrespondenceGame[]) => void> = [];
+      const board = buildPlayPanel('en', {
+        hydrate: false,
+        yourMove: { subscribe: (_anchor, listener) => void listeners.push(listener) },
+      });
+      const tabs = [...board.querySelectorAll<HTMLElement>('.pp-tab')];
+      expect(tabs.map((el) => el.textContent?.replace(/\d+$/, ''))).toEqual([
+        'Play the computer',
+        'Play a person',
+        'Correspondence',
+        'Your move',
+      ]);
+      expect(tabs.filter((el) => !el.hidden).map((el) => el.textContent)).toEqual([
+        'Play the computer',
+        expect.stringContaining('Play a person'),
+        'Correspondence',
+      ]);
+      expect(corrTab(board).getAttribute('role')).toBe('tab');
+      const waiting = (isYourMove: boolean): CorrespondenceGame => ({
+        roomId: 'r1',
+        url: '/room/r1',
+        gameSpecId: 'jieqi',
+        mySeat: 'red',
+        isYourMove,
+        opponentName: 'Erin',
+        dueAt: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+      for (const listener of listeners) listener([waiting(false)]);
+      expect(board.querySelector<HTMLElement>('.pp-tab-moves')!.hidden).toBe(true);
+      for (const listener of listeners) listener([waiting(true)]);
+      expect(board.querySelector<HTMLElement>('.pp-tab-moves')!.hidden).toBe(false);
+      expect(corrTab(board).hidden).toBe(false);
+      // The panel never opens on it, so first paint is the bot list.
+      expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
+    },
+  );
+
+  it('is absent when the build turns correspondence off', () => {
+    vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'false');
+    const board = buildPlayPanel('en', { hydrate: false });
+    expect(corrTab(board).hidden).toBe(true);
+  });
+
+  it('with no open games shows the Create a game state, with no table header', async () => {
+    setResolvedSignedIn(false);
+    const board = await mountWith({ seeks: [] });
+    corrTab(board).click();
+    await flush();
+    const view = corrView(board);
+    expect(view.hidden).toBe(false);
+    expect(view.querySelector('.landing-lobby-empty-cta')).not.toBeNull();
+    expect(view.querySelector('.landing-lobby-create')?.textContent).toBe('Create a game');
+    expect(view.querySelector('.landing-lobby-thead-corr')?.hasAttribute('hidden')).toBe(true);
+    expect(view.querySelectorAll('.landing-lobby-trow-corr')).toHaveLength(0);
+    expect(view.querySelector('a[href="/correspondence"]')).not.toBeNull();
+  });
+
+  it.each([
+    [false, 1],
+    [false, 3],
+    [true, 1],
+    [true, 3],
+  ])(
+    'signed in: %s, lists %i open games with the deadline line and the footer',
+    async (signedIn, count) => {
+      setResolvedSignedIn(signedIn);
+      const seeks = Array.from({ length: count }, (_, i) => seek(`s${i}`, { daysPerMove: i + 1 }));
+      const board = await mountWith({ seeks });
+      corrTab(board).click();
+      await flush();
+      const view = corrView(board);
+      const rows = [...view.querySelectorAll<HTMLElement>('.landing-lobby-trow-corr')];
+      expect(rows).toHaveLength(count);
+      expect(rows[0]?.textContent).toContain('Player s0');
+      expect(rows[0]?.textContent).toContain('Xiangqi');
+      expect(view.querySelector('.landing-lobby-thead-corr')?.hasAttribute('hidden')).toBe(false);
+      expect(view.querySelector('.correspondence-deadline-notice')).not.toBeNull();
+      expect(view.querySelector('.landing-lobby-corr-footer .landing-lobby-create')).not.toBeNull();
+      // Signed out, Join is a sign-in link back to the seek; signed in, a button.
+      const join = rows[0]!.querySelector('.landing-lobby-join')!;
+      expect(join.tagName).toBe(signedIn ? 'BUTTON' : 'A');
+      expect(join.textContent).toBe('Join');
+    },
+  );
+
+  it('marks your own seek as yours, with no deadline line when nothing is joinable', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith({ seeks: [seek('mine', { isMine: true })] });
+    corrTab(board).click();
+    await flush();
+    const view = corrView(board);
+    expect(view.querySelector('.landing-lobby-join.is-mine')?.textContent).toBe('Yours');
+    expect(view.querySelector('.correspondence-deadline-notice')).toBeNull();
+  });
+
+  it('says coming soon when the server has correspondence off', async () => {
+    const board = await mountWith('disabled');
+    corrTab(board).click();
+    await flush();
+    expect(corrView(board).querySelector('.landing-lobby-empty')?.textContent).toBe(
+      'Correspondence play is coming soon.',
+    );
+    expect(corrView(board).querySelector('.landing-lobby-create')).toBeNull();
+  });
+
+  it('fetches the seeks when the tab is opened, not again for a re-click', async () => {
+    const board = await mountWith({ seeks: [] });
+    const atMount = seekCalls;
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    // Switching away does not fetch; coming back does.
+    board.querySelector<HTMLButtonElement>('.pp-tab')!.click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 2);
+  });
+
+  it('is laid over the covered bot list, so the panel keeps one height on every tab', () => {
+    const board = buildPlayPanel('en', { hydrate: false });
+    const computer = board.querySelector<HTMLElement>('.pp-view-computer')!;
+    corrTab(board).click();
+    expect(corrView(board).hidden).toBe(false);
+    // The bot list stays in flow (it sets the card's height), only covered.
+    expect(computer.hidden).toBe(false);
+    expect(computer.classList.contains('is-covered')).toBe(true);
+    expect(corrView(board).parentElement).toBe(computer.parentElement);
+    // Not remembered as the opening tab.
+    const again = buildPlayPanel('en', { hydrate: false });
+    expect(again.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
+    const css = readFileSync('src/landing-play-panel.css', 'utf8');
+    expect(css).toMatch(/\.pp-view-corr,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/);
   });
 });
