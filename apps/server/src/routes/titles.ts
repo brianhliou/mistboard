@@ -11,10 +11,15 @@
 // closed (persistence-titles.ts); unknown titles and unknown status filters
 // reject fail-closed. The web surfaces live at /verify-title (player form) and
 // /titles (unlisted admin queue).
+//
+// A new request mails the owner's inbox and a decision mails the player
+// (title-request-email.ts). Both are fire-and-forget: a mail failure never
+// changes the API answer, and nothing is sent when mail is not configured.
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { currentAccountUser } from './../account-session.js';
+import { logger } from './../obs.js';
 import {
   createTitleVerificationRequest,
   decideTitleVerificationRequest,
@@ -25,6 +30,12 @@ import {
   type TitleVerificationRequest,
   type TitleVerificationRequestWithUser,
 } from './../persistence-titles.js';
+import {
+  sendTitleDecisionEmail,
+  sendTitleRequestAdminEmail,
+  type TitleDecisionNotice,
+  type TitleRequestCreatedNotice,
+} from './../title-request-email.js';
 import {
   readJsonBody,
   requireAdminSession,
@@ -54,14 +65,46 @@ const defaultPersistence: TitlesApiPersistence = {
   decideTitleVerificationRequest,
 };
 
+// Who hears about requests and decisions, injectable so tests can watch the
+// calls and plant failures. The defaults send real mail (or nothing, where
+// mail is not configured).
+export type TitlesApiNotifier = {
+  requestCreated: (notice: TitleRequestCreatedNotice) => Promise<unknown>;
+  requestDecided: (notice: TitleDecisionNotice) => Promise<unknown>;
+};
+
+const defaultNotifier: TitlesApiNotifier = {
+  requestCreated: (notice) => sendTitleRequestAdminEmail(notice),
+  requestDecided: (notice) => sendTitleDecisionEmail(notice),
+};
+
+// Start a notification without waiting for it. A throw or a rejection is
+// logged and dropped: the request row is the durable outcome, the mail is not.
+function notifyWithoutWaiting(kind: string, run: () => Promise<unknown>): void {
+  const log = (err: unknown) =>
+    logger.error({ kind, error: (err as Error)?.message ?? String(err) }, 'title notify failure');
+  try {
+    run().catch(log);
+  } catch (err) {
+    log(err);
+  }
+}
+
 type ApiResult = { status: number; payload: Record<string, unknown> };
 
 // ── player: submit ──────────────────────────────────────────────────────────
 export async function submitTitleVerificationForApi(
-  user: { id: string; title: PlayerTitle | null },
+  user: {
+    id: string;
+    title: PlayerTitle | null;
+    handle?: string;
+    email?: string | null;
+    emailVerifiedAt?: Date | null;
+  },
   body: Record<string, unknown>,
   deps: TitlesApiPersistence = defaultPersistence,
   now: Date = new Date(),
+  notifier: TitlesApiNotifier = defaultNotifier,
 ): Promise<ApiResult> {
   const title = body.title;
   // The vocabulary is closed: anything outside it rejects fail-closed.
@@ -83,7 +126,18 @@ export async function submitTitleVerificationForApi(
     now,
   });
   if (!result.ok) return { status: 409, payload: { error: result.error } };
-  return { status: 200, payload: { request: serializeRequest(result.request) } };
+  const created = result.request;
+  notifyWithoutWaiting('title_request_notify_failure', () =>
+    notifier.requestCreated({
+      requestId: created.id,
+      userId: user.id,
+      handle: user.handle ?? user.id,
+      replyTo: user.email && user.emailVerifiedAt ? user.email : null,
+      title: created.title,
+      evidence: created.evidence,
+    }),
+  );
+  return { status: 200, payload: { request: serializeRequest(created) } };
 }
 
 // ── player: status ──────────────────────────────────────────────────────────
@@ -118,11 +172,21 @@ export async function adminDecideTitleRequestForApi(
   decidedBy: string | null,
   deps: TitlesApiPersistence = defaultPersistence,
   now: Date = new Date(),
+  notifier: TitlesApiNotifier = defaultNotifier,
 ): Promise<ApiResult> {
   const request = await deps.decideTitleVerificationRequest({ id, decision, decidedBy, now });
   // Unknown id and already-decided collapse to one answer on purpose: the admin
   // queue is the only caller and both mean "nothing pending here anymore".
+  // A lost race mails nobody: the winning decision already did.
   if (!request) return { status: 404, payload: { error: 'request_not_pending' } };
+  notifyWithoutWaiting('title_decision_notify_failure', () =>
+    notifier.requestDecided({
+      requestId: request.id,
+      userId: request.userId,
+      title: request.title,
+      decision,
+    }),
+  );
   return { status: 200, payload: { request: serializeRequest(request) } };
 }
 
@@ -143,7 +207,16 @@ export async function tryHandle(
       return true;
     }
     const body = await readJsonBody(request);
-    const result = await submitTitleVerificationForApi({ id: user.id, title: user.title }, body);
+    const result = await submitTitleVerificationForApi(
+      {
+        id: user.id,
+        title: user.title,
+        handle: user.handle,
+        email: user.email,
+        emailVerifiedAt: user.emailVerifiedAt,
+      },
+      body,
+    );
     writeJson(response, result.status, result.payload);
     return true;
   }

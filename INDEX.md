@@ -314,6 +314,7 @@ Edit task → find file → open only that file.
 | `import-corpus.ts` | CLI: import FoW game corpus |
 | `worker.ts` | Background worker entry point for async engine game execution |
 | `feedback-notify.ts` | Email notification on feedback submission |
+| `title-request-email.ts` | Title verification mail: a new request mails the feedback inbox (`[TITLE] @handle requests XGM`), an approve/reject mails the player at their verified account email (reply-to `contact@mistboard.com`); fire-and-forget from `routes/titles.ts`, no-op without mail config, English only |
 | `club-signup.ts` | Club sign-up logic for `routes/club-signup.ts`: env config (`MISTBOARD_CLUB_SIGNUP_SECRET`, `MISTBOARD_CLUB_RESEND_AUDIENCE_ID`, optional `MISTBOARD_CLUB_RESEND_API_KEY`), HMAC confirm token, confirm mail (en/zh-Hans/zh-Hant, through `email-layout.ts`), Resend contact call, confirm page HTML |
 | `game-export.ts` | Chess-family PGN/JSON publication builders for `/api/games/:id/export.*` (Phase D, 2026-05-22); shared header/result/termination helpers moved to `game-export-shared.ts` |
 | `game-export-shared.ts` | Constants + helpers every export builder shares: schema/license/site, `timeControlFromSummary`, `pgnResult`/`normalizeJsonResult` (know red-wins), `pgnStandardTermination`, PGN header escaping, content types |
