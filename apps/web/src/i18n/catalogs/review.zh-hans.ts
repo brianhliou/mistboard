@@ -407,7 +407,6 @@ export const ZH_HANS_REVIEW = {
   'analysis.startPosition': '初始局面',
   'analysis.fen': 'FEN',
   'analysis.currentPositionFen': '当前局面的 FEN',
-  'analysis.setPosition': '设置局面',
   'analysis.pasteGamePlaceholder': '粘贴棋谱以导入',
   'analysis.movesToImport': '要导入的着法',
   'analysis.importMoves': '导入着法',

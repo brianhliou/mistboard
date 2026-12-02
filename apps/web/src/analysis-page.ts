@@ -141,7 +141,8 @@ export function renderAnalysisShellForPrerender(
 
 // The text a visitor reads in the xiangqi board's FEN + moves boxes on first
 // load (tree-review.ts createImportPanel): the FEN box holds the start
-// position, the empty moves box shows its hint. Field values and placeholders
+// position, the empty moves box shows its hint. Both apply on Enter, so there
+// is no button text to spell out (the Import button shows only on focus). Field values and placeholders
 // are attributes, so inert crawler HTML spells them out as text; the FEN (the
 // same engine spelling xiangqi-review.ts mirrors into the box) is the
 // board position in notation.
@@ -160,9 +161,7 @@ function xiangqiImportPanelCopy(locale: Locale): HTMLElement {
       t('analysis.fen'),
       standardXiangqiEngineFen(createInitialStandardXiangqiState('analysis')),
     ),
-    line(t('analysis.setPosition')),
     line(t('replay.moves'), t('analysis.pasteGamePlaceholder')),
-    line(t('analysis.importMoves')),
     editor,
   );
   return section;

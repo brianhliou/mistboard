@@ -180,10 +180,9 @@ describe('mountXiangqiAnalysisPage', () => {
     // 5 pieces on the board, not the 32-piece start.
     expect(root.querySelectorAll('[data-square] .xq-piece, .xq-piece').length).toBeLessThan(10);
     expect(root.textContent).toContain('Custom position');
-    // The FEN box is editable on the analysis surface (Set position affordance).
+    // The FEN box is editable on the analysis surface (it applies on Enter).
     const fenInput = root.querySelector<HTMLInputElement>('.review-import input');
     expect(fenInput?.readOnly).toBe(false);
-    expect(root.textContent).toContain('Set position');
     root.remove();
   });
 

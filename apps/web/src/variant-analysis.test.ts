@@ -401,7 +401,7 @@ describe('hidden-deal analysis boards', () => {
     });
   }
 
-  it('Set position pins a public paste as a dealt fen; Import moves keeps the fen', async () => {
+  it('the FEN box pins a public paste as a dealt fen on Enter; the moves box keeps the fen', async () => {
     const root = await mountAt('banqi');
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const box = fenBox(root);
@@ -419,10 +419,7 @@ describe('hidden-deal analysis boards', () => {
 
     const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves')!;
     movesBox.value = 'a4-a4, zz-zz';
-    const importButton = [...root.querySelectorAll<HTMLButtonElement>('.review-share__copy')].find(
-      (b) => b.textContent === 'Import moves',
-    )!;
-    importButton.click();
+    movesBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
     expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
     expect(importUrl.searchParams.get('fen')).toBe(urlFen());
@@ -449,6 +446,10 @@ describe('perfect-info analysis boards', () => {
     expect(root.querySelector('.move-tree')?.textContent).toContain('a1-a2');
     expect(root.querySelector('.move-tree')?.textContent).toContain('g9-g8');
     expect(root.textContent).not.toMatch(/Truncated import/i);
+    // The moves box shows the line on the board, numbered (#1291).
+    const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves');
+    expect(movesBox?.value).toMatch(/^1\. \S+ \S+$/);
+    expect(movesBox?.value).toContain('a1-a2');
   });
 
   it('jungle degrades an invalid ?fen= to the standard start', async () => {
@@ -486,7 +487,7 @@ describe('duck xiangqi analysis board', () => {
     // A perfect-info board leaves ?fen= as shared: no deal to pin.
     expect(urlFen()).toBe(DUCK_ON_E6);
     // The FEN box stays empty on an engine-less board (tree-review fills it from
-    // the engine presentation); the box is still editable for Set position.
+    // the engine presentation); the box is still editable, applying on Enter.
     expect(fenBox(root).readOnly).toBe(false);
   });
 
@@ -521,8 +522,12 @@ describe('import block', () => {
       const root = await mountAt(id);
       expect(root.querySelector('.review-import')).not.toBeNull();
       expect(fenBox(root).readOnly).toBe(false);
-      expect(root.textContent).toContain('Set position');
-      expect(root.textContent).toContain('Import moves');
+      // Both boxes apply on Enter (#1291): no standing Set position button,
+      // and the Import button waits for the moves box to take focus.
+      expect(root.textContent).not.toContain('Set position');
+      const importButton = root.querySelector<HTMLButtonElement>('.review-import__button--moves');
+      expect(importButton?.textContent).toBe('Import moves');
+      expect(importButton?.hidden).toBe(true);
     });
   }
 });
