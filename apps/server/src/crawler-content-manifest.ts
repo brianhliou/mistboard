@@ -13,7 +13,7 @@ export type CrawlerContentEntry = {
   minChars: number;
   phrase: string;
   phraseKey: string;
-  locale: 'en' | 'zh-hans' | 'zh-hant';
+  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi';
   h1: boolean;
   canonical: boolean;
   hreflang: readonly string[];
@@ -1335,6 +1335,21 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
     baselineChars: 9287,
+  },
+  {
+    // The Vietnamese twin of /rules/xiangqi, which names it as its vi
+    // alternate from the day it goes live; an alternate needs its own contract.
+    routeId: '/blog/*',
+    path: '/blog/luat-co-tuong',
+    minChars: 4393,
+    phrase: 'Bên Đỏ đi trước, trên bàn cờ 9 cột và 10 hàng',
+    phraseKey: 'apps/web/src/articles/content/luat-co-tuong.ts#tldr',
+    locale: 'vi',
+    h1: true,
+    canonical: true,
+    hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi'],
+    source: 'prerender',
+    baselineChars: 7323,
   },
   {
     routeId: '/puzzles/*',

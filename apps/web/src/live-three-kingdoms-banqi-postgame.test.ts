@@ -207,6 +207,11 @@ describe('Three Kingdoms banqi postgame page', () => {
     expect(root.querySelector('.advantage-chart__line')).not.toBeNull();
     expect(root.querySelector('.review-move--blunder')).not.toBeNull();
     expect(root.querySelector('.review-move-list__luck')?.textContent).toContain('-15%');
+    // The board draws the die on the flipped tile, as banqi's review does.
+    expect(root.querySelectorAll('.luck-mark')).toHaveLength(1);
+    expect(root.querySelector('.luck-mark')?.getAttribute('data-luck-square')).toBe(
+      THREE_KINGDOMS_BANQI_SETUP_SQUARES[0],
+    );
     expect(root.querySelectorAll('.analysis-summary__player')).toHaveLength(2);
 
     const reloaded = document.createElement('div');

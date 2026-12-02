@@ -248,7 +248,7 @@ const CHAPTER_COLS =
 const CHAPTER_PREVIEW = `(SELECT jsonb_agg(jsonb_build_object('name', name, 'i18n', i18n)
                    ORDER BY ordinal, created_at)
          FROM (SELECT name, i18n, ordinal, created_at FROM study_chapters
-                WHERE study_id = s.id ORDER BY ordinal, created_at LIMIT 4) preview) AS chapter_preview`;
+                WHERE study_id = s.id ORDER BY ordinal, created_at LIMIT 6) preview) AS chapter_preview`;
 
 /** Chapter 1's thumbnail source, for a study aliased `s`: its variant, its
  *  hand-set `rootFen` (null for a game from the standard start) and the first

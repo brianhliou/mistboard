@@ -11,6 +11,40 @@ What changed on mistboard.com, month by month, newest first.
   docs-only commits do not.
 - The file starts at 2026-09-11. Earlier history is in `git log`.
 
+## 2026-12
+
+### Playing
+
+- Rated correspondence is available for Gomoku and Three Kingdoms Banqi ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Learning and puzzles
+
+- The study index list Staff picks is now Recommended, and study cards share one height and name up to six chapters ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Watching and review
+
+- At checkmate the review eval bar fills for the winner, and captured pieces follow the team name in player strips ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Community
+
+- The leaderboard has a correspondence column and hides games with no rated players ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Site
+
+- The homepage shows how many players are online, and the online column on the players page fits its space ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The blog index has a denser grid and a Featured row ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Fixed
+
+- Chat, favorites and the crosstable now open on Fanfanqi games ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- On mid-width windows the review page puts the game card and spectator room under the move list, and the spectator chat keeps room for messages ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The game search variant list now shows on first load instead of appearing with the results ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- Flipping the board in an embedded game is instant again, without the board and moves vanishing for a moment ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The luck die shows on the board in Three Kingdoms Banqi studies and reviews and in Fanfanqi studies ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The Puzzle Storm board sits in the centre of the page on desktop ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- A puzzle move lands on the board as soon as it is played, before the check answers ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The puzzles page shows its first puzzle sooner on first load ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
 ## 2026-11
 
 ### Playing

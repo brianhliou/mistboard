@@ -99,6 +99,7 @@ export const ZH_HANS_CONTENT = {
   'articles.deepDives': '象棋深度文章',
   'articles.topicAll': '全部',
   'articles.topicEngineering': '技术',
+  'articles.featured': '精选',
   'articles.topicsLabel': '主题',
   'articles.read': '阅读',
   'articles.intro': '关于中国象棋及其近亲的文章、规则说明与引擎工作。',

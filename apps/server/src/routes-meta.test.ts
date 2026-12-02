@@ -85,7 +85,12 @@ function liveStatsContext(rooms: Map<string, Room>): HttpApiContext {
   return { rooms } as unknown as HttpApiContext;
 }
 
-type LiveStats = { playing: number; online: number; playingBySpec: Record<string, number> };
+type LiveStats = {
+  playing: number;
+  online: number;
+  playersOnline: number;
+  playingBySpec: Record<string, number>;
+};
 
 async function liveStats(rooms: Map<string, Room>): Promise<LiveStats> {
   const response = captureResponse();
@@ -455,6 +460,34 @@ test('players/online reports playing seats and the anonymous count', async () =>
   assert.equal(byHandle.get('alpha')?.playing, true, 'seated in a playing room');
   assert.equal(byHandle.get('beta')?.playing, false, 'spectating is not playing');
   assert.equal(result.anonymousOnline, 2, 'one legacy + one tenant anonymous connection');
+});
+
+test('live-stats playersOnline matches what /player lists plus its anonymous line', async () => {
+  // The homepage line links to /player, so the two must agree: public and
+  // unlisted accounts in presence (one browsing with no socket, one mid-game
+  // past the TTL), never a private profile, plus anonymous room connections.
+  clearPresence();
+  touchPresence(presenceUser('u1', 'browsing'));
+  touchPresence(presenceUser('u2', 'quiet', 'unlisted'));
+  touchPresence(presenceUser('u3', 'hidden', 'private'));
+  touchPresence(presenceUser('u4', 'marathoner'), Date.now() - PRESENCE_TTL_MS - 1_000);
+  touchPresence(presenceUser('u5', 'gone'), Date.now() - PRESENCE_TTL_MS - 1_000);
+  const rooms = new Map<string, Room>([
+    ['a', room('playing', [client('c4', 'u4', 'white'), client('g1'), client('g2')])],
+    ['b', room('waiting', [client('c3', 'u3')])],
+  ]);
+  const stats = await liveStats(rooms);
+  const listed = await onlinePlayers(rooms);
+  assert.equal(listed.count, 3, 'browsing, quiet, marathoner');
+  assert.equal(listed.anonymousOnline, 2);
+  assert.equal(stats.playersOnline, listed.count + listed.anonymousOnline);
+  assert.equal(stats.playersOnline, 5);
+});
+
+test('live-stats playersOnline is zero with nobody around', async () => {
+  clearPresence();
+  const stats = await liveStats(new Map());
+  assert.equal(stats.playersOnline, 0);
 });
 
 // The status route reads the broadcast viewer census off the context the way

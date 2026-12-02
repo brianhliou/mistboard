@@ -193,6 +193,41 @@
   }
 }
 
+/* col2 on the scaffold pages (review, analysis): the side rail sits under the
+   move table, in the table's column, beside the tabs under the board. Spanning
+   the full width below left the table column empty beside those tabs and
+   stretched the game card and spectator room across the page. The table rail
+   takes its content height here so the arrows under the move list clear the
+   game card. Studies keep their own col2 (study.css). */
+@media (min-width: 800px) and (max-width: 1259.98px) {
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack {
+    grid-template-areas:
+      "board table"
+      "board side";
+    grid-template-rows: auto auto;
+    min-height: 0;
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack.review-shell__cluster--gauge {
+    grid-template-areas:
+      "board gauge table"
+      "board gauge side";
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-shell__right {
+    height: auto;
+  }
+  /* The rail takes its content height here, so the chat (flex-basis 0) would
+     shrink to its tab and input with no room for messages. */
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-spectator-chat {
+    min-height: 260px;
+  }
+}
+
 /* col3: the side rail returns to its own left column; one viewport-fill row. */
 @media (min-width: 1260px) {
   .review-shell__cluster {

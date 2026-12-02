@@ -99,6 +99,7 @@ export const ZH_HANT_CONTENT = {
   'articles.deepDives': '象棋深度文章',
   'articles.topicAll': '全部',
   'articles.topicEngineering': '技術',
+  'articles.featured': '精選',
   'articles.topicsLabel': '主題',
   'articles.read': '閱讀',
   'articles.intro': '關於象棋及其近親的文章、規則說明與引擎工作。',

@@ -90,6 +90,8 @@ export const EN_SHELL = {
   'home.gamesPlayedMonthTitle': 'Completed games in the last 30 days',
   'home.gameInPlay': 'game in play',
   'home.gamesInPlay': 'games in play',
+  'home.playerOnline': 'player online',
+  'home.playersOnline': 'players online',
   // Phone home (mobile pass #576): the TV strip over the board and the
   // shortcut tiles under the Play buttons.
   'home.tvLive': 'Live',
@@ -275,6 +277,8 @@ export const CRITICAL_SHELL_I18N_KEYS = [
   'home.gamesPlayedMonth',
   'home.gameInPlay',
   'home.gamesInPlay',
+  'home.playerOnline',
+  'home.playersOnline',
   'home.tvLive',
   'home.phoneTilesAria',
   'home.tileAnalysis',

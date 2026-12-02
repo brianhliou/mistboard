@@ -712,3 +712,46 @@ describe('Three Kingdoms banqi study surface', () => {
     expect(offered).toContain(THREE_KINGDOMS_BANQI_SPEC_ID);
   });
 });
+
+// Shared review surfaces: when a variant graduates from hidden/admin-only to a
+// public surface, its postgame page must not keep leftover private-gate
+// suppressions that disable spectator chat or strip the favorite button.
+describe('launched variant review pages keep shared chat and favorite surfaces', () => {
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+  const SUPPRESSION_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
+    { label: 'spectatorChat: false', pattern: /\bspectatorChat\s*:\s*false\b/ },
+    { label: 'delete favoriteGameId', pattern: /\bdelete\s+\w+\.dataset\.favoriteGameId\b/ },
+  ];
+
+  const hiddenPostgameFiles = new Set(
+    GAME_SPECS.filter(
+      (spec) => spec.runtimeStatus === 'live' && spec.publicSurface === 'hidden',
+    ).flatMap((spec) => [`${spec.id}-postgame.ts`, `live-${spec.id}-postgame.ts`]),
+  );
+
+  it('no launched postgame page suppresses spectator chat or deletes favoriteGameId', () => {
+    const postgameFiles = readdirSync(srcDir).filter(
+      (file) => file.endsWith('-postgame.ts') && !file.endsWith('.test.ts'),
+    );
+    expect(postgameFiles.length).toBeGreaterThan(5);
+    const hits: string[] = [];
+    for (const file of postgameFiles) {
+      if (hiddenPostgameFiles.has(file)) continue;
+      const source = readFileSync(join(srcDir, file), 'utf8');
+      for (const { label, pattern } of SUPPRESSION_PATTERNS) {
+        if (pattern.test(source)) hits.push(`${file}: ${label}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('the suppression check catches planted chat and favorite suppressions', () => {
+    for (const { pattern } of SUPPRESSION_PATTERNS) {
+      expect(
+        pattern.test(
+          'buildReviewMeta({ spectatorChat: false }); delete root.dataset.favoriteGameId;',
+        ),
+      ).toBe(true);
+    }
+  });
+});

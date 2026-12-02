@@ -102,5 +102,8 @@ export async function installJieqiEmbedLines(
     replay.destroy();
     destroy();
   };
+  // The branch board's perspective is fixed when it mounts, so the card flips
+  // this board by remounting it rather than in place.
+  delete handle.setFlipped;
   return unknownReveals;
 }

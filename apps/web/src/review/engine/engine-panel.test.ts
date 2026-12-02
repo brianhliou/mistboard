@@ -207,6 +207,78 @@ describe('createEnginePanel at a position the caller did not mark terminal', () 
   });
 });
 
+describe('createEnginePanel eval bar at a position with no legal move', () => {
+  // A mated xiangqi position has no search: the bar fills for the side that
+  // moved, as a forced-mate score does, instead of sitting level and dim.
+  function mount() {
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async () => ({ depth: 0, seldepth: 0, nodes: 0, nps: 0, lines: [] }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'xiangqi',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const evalBar = createEvalBar();
+    const panel = createEnginePanel({ variant: 'xiangqi', evalBar });
+    const fill = () =>
+      evalBar.el.querySelector<HTMLElement>('.review-eval-bar__fill')!.style.height;
+    const idle = () => evalBar.el.classList.contains('review-eval-bar--idle');
+    const headline = () => panel.el.querySelector('.engine-panel__eval')?.textContent;
+    return { panel, evalBar, evaluate, fill, idle, headline };
+  }
+
+  it('fills the bar for Red when Black is mated, and for Black when Red is', () => {
+    const { panel, evalBar, evaluate, fill, idle, headline } = mount();
+    try {
+      panel.setPosition(['i8i10'], undefined, false, undefined, undefined, 'red');
+      panel.setOn(true);
+      expect(fill()).toBe('100.0%');
+      expect(evalBar.el.classList.contains('review-eval-bar--red-ahead')).toBe(true);
+      expect(idle()).toBe(false);
+      expect(headline()).toBe('#');
+      expect(panel.el.querySelector('.engine-panel__sub')?.textContent).toBe('Game over');
+
+      panel.setPosition(['a2a1'], undefined, false, undefined, undefined, 'black');
+      expect(fill()).toBe('0.0%');
+      expect(evalBar.el.classList.contains('review-eval-bar--red-ahead')).toBe(false);
+      expect(idle()).toBe(false);
+      expect(headline()).toBe('-#');
+      expect(evaluate).not.toHaveBeenCalled();
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps a finished position with no named winner level and dim', () => {
+    const { panel, fill, idle, headline } = mount();
+    try {
+      panel.setPosition(['h3e3'], undefined, false);
+      panel.setOn(true);
+      expect(fill()).toBe('50.0%');
+      expect(idle()).toBe(true);
+      expect(headline()).toBe('–');
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('leaves the bar inactive while the engine is off, mate or not', () => {
+    const { panel, fill, idle } = mount();
+    try {
+      panel.setPosition(['i8i10'], undefined, false, undefined, undefined, 'red');
+      expect(fill()).toBe('50.0%');
+      expect(idle()).toBe(true);
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+    }
+  });
+});
+
 describe('createEnginePanel flip-game opening scores', () => {
   it('uses a neutral first-player label, Misty scale, and tied-flip note before binding', async () => {
     vi.useFakeTimers();

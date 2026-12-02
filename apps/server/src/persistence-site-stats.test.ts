@@ -262,38 +262,9 @@ definePersistenceTests('site stats', () => {
       completedGames: 2,
       cumulativeGames: 4,
     });
-
-    // Per-variant series ride the same 54-day axis, most-played first, each with
-    // its own cumulative running total.
-    assert.deepEqual(
-      stats.variantDaily.map((v) => ({ variant: v.variant, total: v.total, days: v.days.length })),
-      [
-        { variant: 'dark-chess', total: 3, days: 52 },
-        { variant: 'xiangqi', total: 1, days: 52 },
-      ],
-    );
-    const darkChess = stats.variantDaily.find((v) => v.variant === 'dark-chess');
-    assert.deepEqual(darkChess?.days[0], {
-      date: '2026-06-08',
-      completedGames: 2,
-      cumulativeGames: 2,
-    });
-    assert.deepEqual(darkChess?.days.at(-1), {
-      date: '2026-07-29',
-      completedGames: 1,
-      cumulativeGames: 3,
-    });
-    const xiangqi = stats.variantDaily.find((v) => v.variant === 'xiangqi');
-    assert.deepEqual(xiangqi?.days[0], {
-      date: '2026-06-08',
-      completedGames: 0,
-      cumulativeGames: 0,
-    });
-    assert.deepEqual(xiangqi?.days.at(-1), {
-      date: '2026-07-29',
-      completedGames: 1,
-      cumulativeGames: 1,
-    });
+    // Per-variant daily arrays were removed (#1265): /stats uses weeklyByVariant,
+    // and shipping an unbounded variants x days matrix dominated /api/stats/public.
+    assert.equal('variantDaily' in stats, false);
   });
 
   test('public stats leave out every game in a retired variant', async () => {
@@ -342,10 +313,6 @@ definePersistenceTests('site stats', () => {
     assert.equal(
       stats.dailyCompletedGames.reduce((sum, d) => sum + d.completedGames, 0),
       1,
-    );
-    assert.deepEqual(
-      stats.variantDaily.map((v) => [v.variant, v.total]),
-      [['xiangqi', 1]],
     );
     assert.deepEqual(await getSiteGameTotals({ now }), {
       totalCompletedGames: 1,
@@ -400,10 +367,6 @@ definePersistenceTests('site stats', () => {
         ['2026-11-08', 1],
         ['2026-11-09', 1],
       ],
-    );
-    assert.deepEqual(
-      stats.variantDaily[0]?.days.filter((d) => d.completedGames > 0).map((d) => d.date),
-      ['2026-11-08', '2026-11-09'],
     );
     // Both series start on the same Pacific Monday.
     assert.equal(stats.dailyCompletedGames[0]?.date, '2026-11-02');

@@ -116,8 +116,8 @@ test('correspondence never becomes a LIVE rated pace — it rates only in its ow
 });
 
 test('every rated-correspondence spec has a seek factory that honours `rated`', async () => {
-  // isCorrespondenceRatedSpec requires eligibility and a rating pool, with Gomoku
-  // explicitly casual-only. This is what makes
+  // isCorrespondenceRatedSpec requires eligibility and a rating pool, with no per-variant
+  // exception since 2026-12-01 (Gomoku and Three Kingdoms Banqi joined). This is what makes
   // that safe: its factory must actually create a rated room when asked, and a casual
   // one otherwise, and report which. A factory that drops `rated` fails here instead of
   // quietly seating rated seeks in casual games.
@@ -127,13 +127,11 @@ test('every rated-correspondence spec has a seek factory that honours `rated`', 
   for (const flag of flags) process.env[flag] = 'true';
   try {
     const ratedSpecs = [...CORRESPONDENCE_ELIGIBLE_SPECS].filter(isCorrespondenceRatedSpec);
-    assert.deepEqual(
-      [...ratedSpecs].sort(),
-      // Three Kingdoms Banqi has no rating pool: casual only, like Gomoku.
-      [...CORRESPONDENCE_ELIGIBLE_SPECS]
-        .filter((id) => id !== GOMOKU_SPEC_ID && id !== THREE_KINGDOMS_BANQI_SPEC_ID)
-        .sort(),
-    );
+    // Every public eligible spec rates by correspondence, Gomoku and Three Kingdoms
+    // Banqi included.
+    assert.deepEqual([...ratedSpecs].sort(), [...CORRESPONDENCE_ELIGIBLE_SPECS].sort());
+    assert.ok(ratedSpecs.includes(GOMOKU_SPEC_ID));
+    assert.ok(ratedSpecs.includes(THREE_KINGDOMS_BANQI_SPEC_ID));
     for (const specId of ratedSpecs) {
       const tenant = correspondenceTenantForSpecId(specId);
       const create = tenant?.createCorrespondenceGameForSeek;
@@ -172,6 +170,7 @@ const VARIANT_FLAGS = [
   'MISTBOARD_CRAZYHOUSE_XIANGQI_ENABLED',
   'MISTBOARD_CORRESPONDENCE_ENABLED',
   'MISTBOARD_GOMOKU_ENABLED',
+  'MISTBOARD_THREE_KINGDOMS_BANQI_ENABLED',
 ];
 
 test('held by default: with the correspondence-rated flag off no eligible spec takes a rated seek', async () => {
@@ -197,10 +196,11 @@ test('XMJ is not played by correspondence, publicly or by grant (2026-10-25)', (
 });
 
 test('an allowlisted spec is off the public eligible list, backed by a factory and a sweeper, and never rated', async () => {
-  // XMJ is publicly launched with correspondence held off. Gomoku is casual-only.
-  // HK mahjong has four seats and cannot use correspondence.
+  // XMJ is publicly launched with correspondence held off. Gomoku is public and rated
+  // (2026-12-01), so not on this list. HK mahjong has four seats and cannot use
+  // correspondence.
   assert.deepEqual([...CORRESPONDENCE_ALLOWLISTED_SPECS], []);
-  assert.equal(isCorrespondenceRatedSpec(GOMOKU_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(GOMOKU_SPEC_ID), true);
   for (const specId of CORRESPONDENCE_ALLOWLISTED_SPECS) {
     // Disjoint: the eligible list is public (copy, pickers, rated eligibility).
     assert.ok(!CORRESPONDENCE_ELIGIBLE_SPECS.has(specId), `${specId} is on the public list`);

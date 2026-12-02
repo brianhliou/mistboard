@@ -85,6 +85,8 @@ export const ZH_HANT_SHELL = {
   'home.gamesPlayedMonth': '局已下完（最近 30 天 {count} 局）',
   'home.gameInPlay': '局進行中',
   'home.gamesInPlay': '局進行中',
+  'home.playerOnline': '位玩家在線',
+  'home.playersOnline': '位玩家在線',
   'home.tvLive': '直播',
   'home.phoneTilesAria': '更多 Mistboard 內容',
   'home.tileAnalysis': '分析',

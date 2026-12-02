@@ -16,7 +16,7 @@ import type { EmbedBoardHandle } from './embed/embed-card.js';
 import { installBanqiBoardStyles } from './live-banqi-render.js';
 import { analysisMarks, type DecisionOverlay } from './review/analysis-marks.js';
 import { flipLuckPieceSvg, publicFlipLuckDetail } from './review/flip-luck.js';
-import { attachLuckBadgeCard } from './review/luck-mark-card.js';
+import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatThreeKingdomsBanqiBestMove } from './review/three-kingdoms-banqi-decisions.js';
 import { chapterAnnotations, GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
 import type { StudyChapterPayload } from './study-chapter-spec.js';
@@ -116,13 +116,20 @@ export function mountThreeKingdomsBanqiStudyReplay(
       ? publicFlipLuckDetail('banqi', move, luck, before, drawn)
       : null;
   };
+  const luckPieceSvg = (role: Parameters<typeof flipLuckPieceSvg>[1], color: 'red' | 'black') =>
+    flipLuckPieceSvg('banqi', role, color);
   const detach = attachLuckBadgeCard(
     host.closest<HTMLElement>('.embed-card') ?? host,
     (badge) => luckDetail(Number(badge.dataset.luckPath)),
-    (role, color) => flipLuckPieceSvg('banqi', role, color),
+    luckPieceSvg,
   );
   let ply = 0;
   let inLine = false;
+  // The die on the flipped tile, like the banqi study board: mainline only, from the
+  // face that frame's masked view already shows.
+  const detachMark = decisions?.byPly.size
+    ? attachLuckMarkCard(frame, () => (inLine ? null : luckDetail(ply)), luckPieceSvg)
+    : undefined;
   const render = (view = line.views[ply]!, mainline = true) => {
     const glyph = mainline ? (line.annotations.glyphs[ply] ?? marks.get(ply)?.suffix) : undefined;
     const lastMove = view.lastMove;
@@ -137,6 +144,13 @@ export function mountThreeKingdomsBanqiStudyReplay(
             },
           ]
         : [];
+    const luck = mainline ? luckDetail(ply) : null;
+    if (luck)
+      markers.push({
+        square: luck.square as TkBoardMarker['square'],
+        kind: 'luck',
+        luck: { luck: luck.luck },
+      });
     frame.innerHTML = renderThreeKingdomsBanqiLiveBoardSvg(view.board, {
       selected: null,
       targets: [],
@@ -151,6 +165,7 @@ export function mountThreeKingdomsBanqiStudyReplay(
   return {
     destroy: () => {
       detach();
+      detachMark?.();
       host.replaceChildren();
     },
     jumpToPly: (next) => {

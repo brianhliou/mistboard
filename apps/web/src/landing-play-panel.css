@@ -178,7 +178,7 @@
    fallback 1.45, and 1.2 cut the g of "1 playing" (#543). */
 .pp-name-label {
   overflow: hidden;
-  line-height: 1.5;
+  line-height: 1.45;
   text-overflow: ellipsis;
 }
 
@@ -203,9 +203,9 @@
 
 .pp-playing {
   color: var(--pp-gold-text);
-  font-size: 12px;
+  font-size: 10.5px;
   font-style: normal;
-  line-height: 1.5;
+  line-height: 1.45;
 }
 
 .pp-playing:empty {
@@ -796,6 +796,11 @@
   .landing-demo .pp-board {
     --pp-icon: 34px;
     --pp-row-height: 40px;
+    /* Every row is this tall whether or not it shows "N playing": the name
+       (15px) and the count (10.5px) at 1.45 are 37px, so a counted row never
+       grows and the list never shifts (decided 2026-12-01). Nine rows still
+       fit the card's ten-row floor above. */
+    --pp-row-min: 44px;
     --pp-min-rows: 10;
     --pp-card-border-width: 1px;
   }
@@ -811,17 +816,17 @@
   }
 
   .landing-demo .pp-view-computer .pp-row {
-    flex: 0 0 auto;
-    min-height: var(--pp-row-height);
+    /* Rows share what the card's floor leaves over (nine 44px rows in 400px
+       is 4px), so no strip shows under the last row; a tenth row and the
+       cap keep any row from stretching far. */
+    flex: 1 0 auto;
+    min-height: var(--pp-row-min);
+    max-height: calc(var(--pp-row-min) + 4px);
   }
 
-  /* A name with its "N playing" line needs 40.5px (two line boxes at 1.5),
-     more than the 39px inside a 40px row's bottom border, so those rows stood
-     1.5px taller than the rest. The excess is line spacing, never glyph
-     (#543 keeps the line boxes), so the name overhangs the row edge by it
-     instead of growing the row. */
-  .landing-demo .pp-view-computer .pp-row-bot > .pp-name {
-    margin-block: -1px;
+  /* The last row ends on the card's own edge: its rule would double it. */
+  .landing-demo .pp-view-computer .pp-row:last-child {
+    border-bottom-color: transparent;
   }
 
   .landing-demo .pp-feature {

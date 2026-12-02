@@ -2,9 +2,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getBuildInfo } from '../build-info.js';
 import { buildDeployHistory, DEPLOY_HISTORY_KINDS } from '../deploy-history.js';
 import { correspondenceRatedEnabled, darkXiangqiEnabled, ratedEnabled } from '../feature-flags.js';
-import { collectLiveRoomStats } from '../live-room-stats.js';
+import { collectLiveRoomStats, type LiveRoomStats } from '../live-room-stats.js';
 import * as persistence from '../persistence.js';
-import { onlinePresence, refreshPresence } from '../presence.js';
+import { onlinePresence, type PresenceEntry, refreshPresence } from '../presence.js';
 import { getCachedPublicStats } from '../public-stats-cache.js';
 import { PUBLIC_RATING_TIME_CLASS } from '../rating-buckets.js';
 import { readEventLoopLagMs } from '../server-event-loop-lag.js';
@@ -106,6 +106,7 @@ export async function tryHandle(
 
   if (pathname === '/api/live-stats') {
     if (!requireMethod(request, response, 'GET')) return true;
+    const now = Date.now();
     const stats = collectLiveRoomStats(ctx);
     // Fold in active correspondence games (durable, may have nobody connected)
     // on top of the live in-memory count, skipping any whose room is already
@@ -131,6 +132,12 @@ export async function tryHandle(
     writeJson(response, 200, {
       playing,
       online: stats.onlineIdentities.size,
+      // The homepage "N players online" line, which links to /player: the
+      // same people that page lists (publicOnlinePresence) plus its
+      // "+N anonymous online" line. `online` above is the admin room-socket
+      // census and counts private profiles and spectating accounts only while
+      // a room is open, so it is not this number.
+      playersOnline: publicOnlinePresence(stats, now).length + stats.anonymousOnline,
       playingBySpec: stats.playingBySpec,
       totalCompletedGames: totals?.totalCompletedGames ?? null,
       last30dCompletedGames: totals?.last30dCompletedGames ?? null,
@@ -161,18 +168,7 @@ export async function tryHandle(
     if (!requireMethod(request, response, 'GET')) return true;
     const now = Date.now();
     const stats = collectLiveRoomStats(ctx);
-    // Presence is fed by session resolution (see account-session.ts), which a
-    // player deep in a long game may not have hit for longer than the TTL. An
-    // open room socket is live presence by definition, so re-touch every
-    // connected account across the legacy room map and all tenant room maps.
-    for (const identity of stats.onlineIdentities) {
-      if (identity.startsWith('u:')) refreshPresence(identity.slice(2), now);
-    }
-    // Same visibility gate as the leaderboard query: private profiles never
-    // appear on public surfaces.
-    const visible = onlinePresence(now)
-      .filter((entry) => entry.profileVisibility !== 'private')
-      .sort((a, b) => a.handle.localeCompare(b.handle));
+    const visible = publicOnlinePresence(stats, now);
     const listed = visible.slice(0, ONLINE_PLAYERS_LIMIT);
     // One representative rating per player (their best blitz pool). Ratings
     // are decoration here, so the endpoint stays available without a database.
@@ -274,6 +270,24 @@ const DEPLOY_HISTORY_LIMIT = 30;
 
 // Cap on the online-players listing; `count` still reports the full total.
 const ONLINE_PLAYERS_LIMIT = 50;
+
+// The public online set /player lists, sorted by handle: every non-private
+// account seen within the presence TTL. Shared with /api/live-stats so the
+// homepage count and the page it links to agree.
+function publicOnlinePresence(stats: LiveRoomStats, now: number): PresenceEntry[] {
+  // Presence is fed by session resolution (see account-session.ts), which a
+  // player deep in a long game may not have hit for longer than the TTL. An
+  // open room socket is live presence by definition, so re-touch every
+  // connected account across the legacy room map and all tenant room maps.
+  for (const identity of stats.onlineIdentities) {
+    if (identity.startsWith('u:')) refreshPresence(identity.slice(2), now);
+  }
+  // Same visibility gate as the leaderboard query: private profiles never
+  // appear on public surfaces, and are counted nowhere.
+  return onlinePresence(now)
+    .filter((entry) => entry.profileVisibility !== 'private')
+    .sort((a, b) => a.handle.localeCompare(b.handle));
+}
 
 function parseLimit(value: string | null): number {
   if (!value) return 100;

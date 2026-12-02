@@ -306,6 +306,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             properties: {
               playing: { type: 'integer' },
               online: { type: 'integer' },
+              playersOnline: {
+                type: 'integer',
+                description:
+                  'People online as /player shows them: public and unlisted accounts seen in the last 5 minutes plus anonymous room connections. Private profiles are not counted.',
+              },
               playingBySpec: {
                 type: 'object',
                 description:
