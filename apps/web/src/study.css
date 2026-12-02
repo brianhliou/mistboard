@@ -791,6 +791,9 @@
 .study-about__game dd {
   margin: 0;
   color: var(--site-text);
+  /* A source URL has no break points: let it wrap inside the column. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Solved tick, in the slot the row number occupies. Lives HERE, beside the rest
