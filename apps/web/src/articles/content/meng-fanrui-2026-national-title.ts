@@ -134,6 +134,9 @@ export const mengFanrui2026NationalTitleArticle: Article = {
     "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
   showSummaryOnPage: false,
   status: 'draft',
+  // Dates the draft so its card sorts first on a dev pair's /blog; replaced by
+  // publishedAt when it is scheduled.
+  updatedAt: '2026-12-02',
   contactNote: true,
   thumbnail: { kind: 'svg', svg: THUMBNAIL },
   audience:

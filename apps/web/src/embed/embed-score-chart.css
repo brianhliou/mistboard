@@ -1,7 +1,7 @@
 /* A study chapter's win-chance graph in the board column, under the bottom seat
    row (embed-score-chart.ts; embed-card.ts underBoard), where the article
    replay draws its chart. ONE height for the tablebase's reason: the card fits
-   the board to the room the pane leaves, so 140px is what it costs the board.
+   the board to the room the pane leaves, so 112px is what it costs the board.
    It sits on the card, so no border of its own. Single-series fills and faded
    seat zones reuse advantage-chart.css; comparisons keep their engine inks. */
 .embed-score-chart {
@@ -10,8 +10,10 @@
   flex-direction: column;
   gap: 3px;
   box-sizing: border-box;
-  height: 140px;
-  padding: 2px 14px 6px;
+  height: 112px;
+  /* The plot runs to the card's edges and down to the controls' rule, like
+     the board above it; only the legend keeps an inset. */
+  padding: 2px 0 0;
   color: var(--site-text);
 }
 :root[data-effective-theme="dark"] .embed-score-chart {
@@ -28,6 +30,7 @@
   font-size: 11px;
   line-height: 16px;
   white-space: nowrap;
+  padding-inline: 14px;
 }
 .embed-score-chart__key {
   display: inline-flex;
@@ -76,7 +79,7 @@
   position: absolute;
   top: 50%;
   right: 0;
-  padding-left: 3px;
+  padding: 0 4px 0 3px;
   transform: translateY(-50%);
   background: var(--site-panel);
   color: var(--site-muted);

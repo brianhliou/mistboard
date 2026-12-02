@@ -261,6 +261,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
+      '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
       '/blog/rapfi-vs-katagomo',
       // The xiangqi own-net engineering post, a draft dated Tuesday 2026-11-24.
@@ -395,8 +397,6 @@ describe('article public listing gates', () => {
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
       '/blog/fog-chess-concepts',
-      // A draft with no date (Meng Fanrui's 2026 national title), listed last in DEV.
-      '/blog/meng-fanrui-2026-national-title',
     ]);
   });
 
@@ -694,6 +694,8 @@ describe('article public listing gates', () => {
 
     // No age cut on this row, so this holds whatever the date.
     expect(hrefs).toEqual([
+      // A draft dated 2026-12-02, first in DEV.
+      '/blog/meng-fanrui-2026-national-title',
       '/blog/one-opponent-four-variants',
       '/blog/meng-fanrui',
       '/blog/tang-dan',
@@ -705,8 +707,6 @@ describe('article public listing gates', () => {
       '/blog/xiangqi-match-fixing',
       '/blog/xiangqi-world-championship',
       '/blog/xiangqi-champions',
-      // Undated draft, last in DEV.
-      '/blog/meng-fanrui-2026-national-title',
     ]);
   });
 

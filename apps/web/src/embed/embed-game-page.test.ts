@@ -79,16 +79,16 @@ describe('fitBoardWidth', () => {
   });
 
   it('is bounded by the height when the frame is short', () => {
-    // 700 tall minus two seat bars (78), the control row (39) and the card
-    // border (2) = 581, times a 9:10 board = 522. The board is flush with its
-    // column (no mat since 2026-12-02), so the column is 522 too.
-    expect(fitBoardWidth({ width: 1200, height: 700 }, 0.9, false)).toBe(522);
+    // 700 tall minus two seat bars (70), the control row (35) and the card
+    // border (2) = 593, times a 9:10 board = 533. The board is flush with its
+    // column (no mat since 2026-12-02), so the column is 533 too.
+    expect(fitBoardWidth({ width: 1200, height: 700 }, 0.9, false)).toBe(533);
   });
 
   it('keeps room for the move list when stacked', () => {
-    // 500 tall: bars, controls and border leave 381; the stacked layout also
-    // holds 112 back for the sheet under the board, so a square board gets 269.
-    expect(fitBoardWidth({ width: 400, height: 500 }, 1, true)).toBe(269);
+    // 500 tall: bars, controls and border leave 393; the stacked layout also
+    // holds 112 back for the sheet under the board, so a square board gets 281.
+    expect(fitBoardWidth({ width: 400, height: 500 }, 1, true)).toBe(281);
     // A tall frame is bounded by the width instead (398 = 400 minus the border).
     expect(fitBoardWidth({ width: 400, height: 700 }, 1, true)).toBe(398);
   });

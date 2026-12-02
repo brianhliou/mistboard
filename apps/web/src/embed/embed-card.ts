@@ -54,8 +54,8 @@ const BOARD_MAT_INLINE_PX = 0;
 // Two seat rows (39px each) frame the board, and the step-control row sits
 // under the bottom row. Reserved out of the box height so the board never
 // pushes them off the bottom.
-const SEAT_ROWS_PX = 78;
-const CONTROLS_PX = 39;
+const SEAT_ROWS_PX = 70;
+const CONTROLS_PX = 35;
 // In the stacked layout the sheet keeps at least this much height: the result
 // foot and three rows of moves (embed.css keeps the same number).
 const STACKED_MOVES_MIN_PX = 112;

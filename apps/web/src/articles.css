@@ -3027,6 +3027,15 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
    height keeps the board full width, the note complete and four move rows
    visible, so the article scrolls past the card. An explicit height turns off
    the inline aspect-ratio. */
+/* Beside-the-board cards: the card asks for the height that gives the board the
+   whole column, which on a short laptop window is taller than the window, so
+   the controls fell off the bottom. Cap the frame at the window; the card fits
+   its board to the height it gets and centres. */
+@container article-embed (min-width: 560px) {
+  .article-embed-frame {
+    max-height: max(420px, calc(100svh - 24px));
+  }
+}
 @container article-embed (max-width: 559px) {
   .article-embed-frame {
     height: calc(100cqi * 1.12 + 300px);
@@ -3115,20 +3124,8 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   font-weight: 600;
 }
 
-/* A table of results (TableBlock.rowTones): a bar on the row's left edge and a
-   coloured last cell, so a win, a draw and a loss read without the score. */
-.article-table tr[class*="article-table-row-"] td:first-child {
-  border-left: 3px solid transparent;
-}
-.article-table tr.article-table-row-good td:first-child {
-  border-left-color: var(--site-success, #2f8a70);
-}
-.article-table tr.article-table-row-bad td:first-child {
-  border-left-color: var(--site-danger, #c0392b);
-}
-.article-table tr.article-table-row-neutral td:first-child {
-  border-left-color: var(--site-border-soft, #c9c9c9);
-}
+/* A table of results (TableBlock.rowTones): a coloured last cell, so a win,
+   a draw and a loss read at a glance. */
 .article-table tr.article-table-row-good td:last-child {
   color: var(--site-success, #2f8a70);
   font-weight: 700;

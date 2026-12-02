@@ -275,7 +275,7 @@ describe('study note height budgeting', () => {
     'fits the board and reports the complete reading height at %ipx',
     async (width) => {
       const stacked = width < 480;
-      const chartHeight = stacked ? 88 : 140;
+      const chartHeight = stacked ? 88 : 112;
       const frameHeight = window.innerHeight;
       const parentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
       const postMessage = vi.fn();

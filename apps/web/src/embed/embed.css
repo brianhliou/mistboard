@@ -234,15 +234,15 @@ body.embed-body {
 
 /* Seat rows, the card's own, above and below the board: a disc in the seat's
    ink, the name in heading ink, and the clock (a game's; a study's slot stays
-   empty) in muted figures at the far end. 39px each, the number SEAT_ROWS_PX
+   empty) in muted figures at the far end. 35px each, the number SEAT_ROWS_PX
    in embed-card.ts budgets for. */
 .embed-card-seat {
   display: flex;
   align-items: center;
   gap: 9px;
   box-sizing: border-box;
-  min-height: 39px;
-  padding: 9px 14px;
+  min-height: 35px;
+  padding: 7px 14px;
   font-size: 15px;
   font-weight: 600;
   line-height: 21px;
@@ -445,7 +445,7 @@ body.embed-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 38px;
+  min-height: 34px;
   margin: 0;
   padding: 0;
   border: none;
@@ -525,10 +525,17 @@ body.embed-body {
   background: transparent;
 }
 
-/* A sideline's tinted block runs the rail's full width; the list's own 4px
-   gutter is for the move rows, and around a tinted block it read as a margin. */
+/* A sideline's tinted block runs the rail's full width. The 4px gutter is on
+   the move rows, not the list: the rows scroll, so a block pulled out with a
+   negative margin was clipped back to the gutter and still read as inset. */
+.embed-card-moves .review-move-list {
+  padding-inline: 0;
+}
+.embed-card-moves .review-move-list__row {
+  margin-inline: 4px;
+}
 .embed-card-moves .review-move-list__branch {
-  margin-inline: -4px;
+  margin-inline: 0;
   padding-inline: 7px;
 }
 
@@ -631,7 +638,7 @@ body.embed-body {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: 39px;
+  min-height: 35px;
   margin-top: 0;
   padding: 0 4px;
   border-top: 1px solid var(--site-border, rgba(0, 0, 0, 0.12));
@@ -1400,4 +1407,11 @@ body.embed-body:has(.embed-card--study.embed-card--stacked) {
 
 .embed-board .ffq-banqi-study-hp > .ffq-banqi-hp {
   width: 100%;
+}
+
+/* The card already has rounded corners, so the board inside it is square: a
+   second, smaller radius just inside the first reads as two frames. */
+.embed-card .xq-diagram-bg {
+  rx: 0;
+  ry: 0;
 }
