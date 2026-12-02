@@ -3,6 +3,7 @@
 // renderer the room, watch and review pages use. The card owns the seat rows,
 // the score sheet and the stepper; this owns the board and the ply cursor,
 // like mountAtomicXiangqiReplayBoard.
+
 import {
   applyBanqiMove,
   BANQI_STUDY_MOVE_OPTIONS,
@@ -23,6 +24,7 @@ import {
 } from './live-banqi-render.js';
 import { analysisMarks, type DecisionOverlay } from './review/analysis-marks.js';
 import { banqiLuckDetail, banqiLuckPieceSvg } from './review/flip-luck.js';
+import { type MoveNumbering, moveNumberingFromPly } from './review/game-tree.js';
 import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatFlipVariantBestMove } from './review/move-advice-text.js';
 import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
@@ -101,6 +103,8 @@ export function mountBanqiReplayBoard(
   plyCount: () => number;
   moveEntries: () => Array<{ ply: number; label: string; line?: { moves: string[] } }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
   /** One arrow over the position shown (a hovered tablebase row), or none.
    *  Any step repaints the board and drops it. */
   previewArrow: (arrow: BanqiBoardArrow | null) => void;
@@ -235,6 +239,7 @@ export function mountBanqiReplayBoard(
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(states[0]!.ply),
     previewArrow: (arrow) => {
       const layer = frame.querySelector('.banqi-board-arrows');
       if (layer) layer.innerHTML = arrow ? banqiArrowSvg(arrow) : '';

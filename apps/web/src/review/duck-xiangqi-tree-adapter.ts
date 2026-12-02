@@ -66,7 +66,7 @@ import {
   isDuckXiangqiLegalTurn,
 } from '@mistboard/game';
 import { duckXiangqiTurnLabel } from '../duck-xiangqi-turn-label.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 /** Synthetic game id for a tree's own truth state (state identity only, no room). */
 const DUCK_TREE_GAME_ID = 'analysis';
@@ -122,6 +122,8 @@ export const duckXiangqiTreeAdapter: VariantTreeAdapter<
   DuckXiangqiPlayerView
 > = {
   mode: 'perfect-info',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => createInitialDuckXiangqiState(DUCK_TREE_GAME_ID),
   isLegal: (truth, turn) => truth.status.type === 'playing' && isDuckXiangqiLegalTurn(truth, turn),
   // applyDuckXiangqiTurn THROWS on an illegal turn (it does not return the state

@@ -96,6 +96,7 @@ import {
   type NodeShape,
   ROOT_PATH,
   type TreePath,
+  treeRootPly,
   type VariantTreeAdapter,
 } from './game-tree.js';
 import { attachGradeGlyphCard, attachGradeMarkCard } from './grade-mark-card.js';
@@ -756,6 +757,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   const tree: Tree = config.initialTree
     ? deserializeTree(adapter, config.initialTree, config.root?.truth)
     : createGameTree(adapter, config.moves, config.root?.truth);
+  // Plies before the root, as the root position's own move number counts them
+  // (#1307): a board opened at move 15 numbers its moves and engine lines from
+  // 15. Display only; every tree index and parity check keeps node.ply.
+  const rootPly = treeRootPly(adapter, tree.root.truth);
+  /** The ply a node is numbered by in the move list, engine lines and labels. */
+  const shownPly = (node: Node): number => node.ply + rootPly;
   // A custom root repositions the engine too: 'moves' engines replay UCIs from
   // this base instead of the variant's startpos.
   const engineBaseFen =
@@ -1379,6 +1386,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       notifyChange();
     },
     result: config.result,
+    plyOffset: rootPly,
   });
   presentation.moveListLuck?.({
     list: moveTree.el,
@@ -1898,7 +1906,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** "12. h3-e3" / "12… h8-e8": the move-tree's own numbering, reused by the
    *  chart readout and the retro prompts so one move reads the same everywhere. */
   function plyMoveLabel(node: Node): string {
-    const ply = node.ply;
+    const ply = shownPly(node);
     const number = ply % 2 === 1 ? `${(ply + 1) / 2}.` : `${ply / 2}…`;
     return `${number} ${node.label}`;
   }
@@ -2421,7 +2429,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           presentation.engine.noProgressLimit?.(node.truth),
           presentation.engine.jieqiRule?.(node.truth),
           terminalWinner,
-          node.ply,
+          shownPly(node),
         );
       } else {
         enginePanel.setPosition(
@@ -2431,7 +2439,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           undefined,
           presentation.engine?.jieqiRule?.(node.truth),
           terminalWinner,
-          node.ply,
+          shownPly(node),
         );
       }
     }
@@ -2484,7 +2492,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // the current line, numbered, in display notation. The panel keeps a box
     // the reader is typing in.
     if (importPanel) {
-      importPanel.sync({ fen: fenOf?.(node.truth), line: numberedLineText(lineNodes(node)) });
+      importPanel.sync({
+        fen: fenOf?.(node.truth),
+        line: numberedLineText(lineNodes(node).map((n) => ({ ply: shownPly(n), label: n.label }))),
+      });
       // The editor link follows the current node, like the menu item does.
       if (importPanel.editorLink && config.boardEditorHref) {
         importPanel.editorLink.href = config.boardEditorHref(node.truth);
