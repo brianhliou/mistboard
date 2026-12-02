@@ -414,6 +414,12 @@ export function closeActiveLandingDialog(how: SetupDialogCloseHow = 'navigated')
   activeDialogClose?.(how);
 }
 
+/** Leave the homepage for another page through the same navigator the room
+ *  starts use (a full load, or mountLanding's in-place transition). */
+export function navigateFromLanding(url: string): void {
+  roomNavigator(url);
+}
+
 function navigateFromSetup(url: string): void {
   // Mark and close before either a full reload or the SPA teardown can run.
   closeActiveLandingDialog('started');
@@ -1523,6 +1529,8 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  // The poster's side; the play panel's seek cards turn the board to it.
+  preferredColor?: 'first' | 'second' | 'random';
 };
 
 // What the tab knows after one poll. `disabled` is the server's own answer

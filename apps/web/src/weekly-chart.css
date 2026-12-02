@@ -41,6 +41,11 @@
   visibility: hidden;
 }
 
+/* A fitted chart is a phone: the legend sits closer to the plot. */
+.weekly-chart.weekly-chart-fitted {
+  gap: 6px;
+}
+
 .weekly-chart-legend li {
   display: inline-flex;
   align-items: center;
@@ -91,6 +96,13 @@
 .weekly-chart-x-axis text {
   fill: var(--site-muted);
   font-size: 11px;
+}
+
+/* A fitted chart (fitNarrow, under 720px) draws one viewBox unit per CSS
+ * pixel, so this is the size the labels render at on a phone. */
+.weekly-chart-fitted .weekly-chart-y-axis text,
+.weekly-chart-fitted .weekly-chart-x-axis text {
+  font-size: 12px;
 }
 
 .weekly-chart-y-axis text {

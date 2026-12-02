@@ -2158,66 +2158,177 @@ describe('homepage play panel: Correspondence tab', () => {
     expect(corrTab(board).hidden).toBe(true);
   });
 
-  it('with no open games shows the Create a game state, with no table header', async () => {
-    setResolvedSignedIn(false);
-    const board = await mountWith({ seeks: [] });
+  // The tab draws the /correspondence page's own pieces, whose code loads the
+  // first time the tab opens.
+  const openTab = async (board: HTMLElement): Promise<HTMLElement> => {
     corrTab(board).click();
     await flush();
-    const view = corrView(board);
-    expect(view.hidden).toBe(false);
-    expect(view.querySelector('.landing-lobby-empty-cta')).not.toBeNull();
-    expect(view.querySelector('.landing-lobby-create')?.textContent).toBe('Create a game');
-    expect(view.querySelector('.landing-lobby-thead-corr')?.hasAttribute('hidden')).toBe(true);
-    expect(view.querySelectorAll('.landing-lobby-trow-corr')).toHaveLength(0);
-    expect(view.querySelector('a[href="/correspondence"]')).not.toBeNull();
-  });
+    await vi.dynamicImportSettled();
+    await flush();
+    return corrView(board);
+  };
+
+  it.each([false, true])(
+    'signed in: %s, with no open seeks shows the page empty line and its start controls',
+    async (signedIn) => {
+      setResolvedSignedIn(signedIn);
+      const board = await mountWith({ seeks: [] });
+      const view = await openTab(board);
+      expect(view.hidden).toBe(false);
+      expect(view.querySelector('.correspondence-quiet-panel')?.textContent).toBe(
+        signedIn
+          ? 'No open seeks right now. Post one and it is the first thing other players see here.'
+          : 'No open seeks right now. Sign in and post the first one.',
+      );
+      expect(view.querySelectorAll('.current-game-card.is-seek')).toHaveLength(0);
+      const foot = view.querySelector<HTMLElement>('.pp-corr-foot')!;
+      expect(foot.hidden).toBe(false);
+      if (signedIn) {
+        expect(foot.querySelector('.correspondence-btn')?.textContent).toBe('New seek');
+        expect(foot.querySelector('a.pp-corr-link')?.getAttribute('href')).toBe('/correspondence');
+      } else {
+        // Signed out, as on the page: Create an account and Sign in, no form.
+        expect(
+          [...foot.querySelectorAll('.correspondence-signedout-actions a')].map(
+            (el) => el.textContent,
+          ),
+        ).toEqual(['Create an account', 'Sign in']);
+        expect(foot.querySelector('dialog')).toBeNull();
+      }
+      // The old lobby table and its deadline sentence are gone from the tab.
+      expect(view.querySelector('.landing-lobby-trow-corr, .landing-lobby-thead-corr')).toBeNull();
+      expect(view.textContent).not.toContain('Every move has a deadline');
+    },
+  );
 
   it.each([
     [false, 1],
     [false, 3],
     [true, 1],
     [true, 3],
-  ])(
-    'signed in: %s, lists %i open games with the deadline line and the footer',
-    async (signedIn, count) => {
-      setResolvedSignedIn(signedIn);
-      const seeks = Array.from({ length: count }, (_, i) => seek(`s${i}`, { daysPerMove: i + 1 }));
-      const board = await mountWith({ seeks });
-      corrTab(board).click();
-      await flush();
-      const view = corrView(board);
-      const rows = [...view.querySelectorAll<HTMLElement>('.landing-lobby-trow-corr')];
-      expect(rows).toHaveLength(count);
-      expect(rows[0]?.textContent).toContain('Player s0');
-      expect(rows[0]?.textContent).toContain('Xiangqi');
-      expect(view.querySelector('.landing-lobby-thead-corr')?.hasAttribute('hidden')).toBe(false);
-      expect(view.querySelector('.correspondence-deadline-notice')).not.toBeNull();
-      expect(view.querySelector('.landing-lobby-corr-footer .landing-lobby-create')).not.toBeNull();
-      // Signed out, Join is a sign-in link back to the seek; signed in, a button.
-      const join = rows[0]!.querySelector('.landing-lobby-join')!;
-      expect(join.tagName).toBe(signedIn ? 'BUTTON' : 'A');
-      expect(join.textContent).toBe('Join');
-    },
-  );
-
-  it('marks your own seek as yours, with no deadline line when nothing is joinable', async () => {
-    setResolvedSignedIn(true);
-    const board = await mountWith({ seeks: [seek('mine', { isMine: true })] });
-    corrTab(board).click();
-    await flush();
-    const view = corrView(board);
-    expect(view.querySelector('.landing-lobby-join.is-mine')?.textContent).toBe('Yours');
+  ])('signed in: %s, draws %i open seeks as the page seek cards', async (signedIn, count) => {
+    setResolvedSignedIn(signedIn);
+    const seeks = Array.from({ length: count }, (_, i) =>
+      seek(`s${i}`, { daysPerMove: i + 1, preferredColor: 'first' }),
+    );
+    const board = await mountWith({ seeks });
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards).toHaveLength(count);
+    expect(cards[0]?.dataset.seekId).toBe('s0');
+    expect(cards[0]?.textContent).toContain('Player s0');
+    expect(cards[0]?.querySelector('a.current-game-open')?.getAttribute('href')).toBe(
+      '/challenge/s0',
+    );
+    // The page's section head and count, inside the panel's scroller.
+    expect(view.querySelector('.pp-corr-list .correspondence-section-head')?.textContent).toBe(
+      `Open seeks${count}`,
+    );
     expect(view.querySelector('.correspondence-deadline-notice')).toBeNull();
+    expect(view.textContent).not.toContain('Every move has a deadline');
+    // Signed out, Accept is a sign-in link back to the seek; signed in, a button.
+    const accept = cards[0]!.querySelector('.is-accept')!;
+    expect(accept.tagName).toBe(signedIn ? 'BUTTON' : 'A');
+  });
+
+  it('opens the page start form from New seek, in the page dialog', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith({ seeks: [seek('s1')] });
+    const view = await openTab(board);
+    const dialog = view.querySelector<HTMLDialogElement>('dialog.correspondence-dialog--setup')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.open).toBe(false);
+    view.querySelector<HTMLButtonElement>('.pp-corr-foot .correspondence-btn')!.click();
+    expect(dialog.open).toBe(true);
+    // The /correspondence start form, titled as the page titles it.
+    expect(dialog.querySelector('form.correspondence-seek-form')).not.toBeNull();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Post a seek');
+  });
+
+  // 2026-12-02 follow-ups: a post from the tab closes the dialog and goes to
+  // /correspondence, and posts and accepts from here report surface `home`.
+  it('closes the dialog and goes to /correspondence after a post, reported as home', async () => {
+    setResolvedSignedIn(true);
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const posted = vi.spyOn(analytics, 'trackCorrespondenceSeekPosted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string, init?: RequestInit) =>
+          input === '/api/correspondence/seeks' && init?.method === 'POST'
+            ? Response.json({ seek: { id: 'mine' } }, { status: 201 })
+            : Response.json({ seeks: [] }),
+        ),
+      );
+      const dialog = view.querySelector<HTMLDialogElement>('dialog.correspondence-dialog--setup')!;
+      view.querySelector<HTMLButtonElement>('.pp-corr-foot .correspondence-btn')!.click();
+      expect(dialog.open).toBe(true);
+      dialog
+        .querySelector('form.correspondence-seek-form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      expect(posted).toHaveBeenCalledWith(expect.objectContaining({ surface: 'home' }));
+      expect(dialog.open).toBe(false);
+      expect(navigate).toHaveBeenCalledWith('/correspondence');
+    } finally {
+      posted.mockRestore();
+      setRoomNavigator(null);
+    }
+  });
+
+  it('reports an accept from the tab as home', async () => {
+    setResolvedSignedIn(true);
+    const accepted = vi.spyOn(analytics, 'trackCorrespondenceSeekAccepted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ url: '#room-s1' })),
+      );
+      view.querySelector<HTMLButtonElement>('.current-game-card.is-seek button.is-accept')!.click();
+      await flush();
+      expect(accepted).toHaveBeenCalledWith(
+        expect.objectContaining({ gameSpecId: 'xiangqi', surface: 'home' }),
+      );
+    } finally {
+      accepted.mockRestore();
+    }
+  });
+
+  it('wraps the card terms line to two lines in the tab only', () => {
+    const css = readFileSync('src/landing-play-panel.css', 'utf8');
+    const rule = css.match(
+      /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
+    );
+    expect(rule?.[1]).toMatch(/white-space: normal;/);
+    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    // The page's own one-line rule is untouched.
+    const page = readFileSync('src/current-games.css', 'utf8');
+    expect(page).toMatch(
+      /\.current-game-card:is\(\.is-slim, \.is-seek\)\s+> \.current-game-line \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/,
+    );
+  });
+
+  it('leaves your own seek out, as the page does', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith({ seeks: [seek('mine', { isMine: true }), seek('other')] });
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards.map((el) => el.dataset.seekId)).toEqual(['other']);
   });
 
   it('says coming soon when the server has correspondence off', async () => {
+    setResolvedSignedIn(true);
     const board = await mountWith('disabled');
-    corrTab(board).click();
-    await flush();
-    expect(corrView(board).querySelector('.landing-lobby-empty')?.textContent).toBe(
+    const view = await openTab(board);
+    expect(view.querySelector('.correspondence-quiet-panel')?.textContent).toBe(
       'Correspondence play is coming soon.',
     );
-    expect(corrView(board).querySelector('.landing-lobby-create')).toBeNull();
+    expect(view.querySelector<HTMLElement>('.pp-corr-foot')!.hidden).toBe(true);
   });
 
   it('fetches the seeks when the tab is opened, not again for a re-click', async () => {

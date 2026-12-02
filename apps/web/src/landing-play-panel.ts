@@ -47,7 +47,6 @@ import {
 } from './landing-correspondence-moves.js';
 import {
   allowedTimePresetIds,
-  buildCorrespondenceSeekBoard,
   daysPerMoveLabel,
   enabledLandingVariantGameSpecs,
   fetchCorrespondenceSeeks,
@@ -56,9 +55,11 @@ import {
   joinLobbyFromPlay,
   LANDING_TIME_PRESETS,
   type LandingGameSpecId,
+  type LobbyCorrespondenceFeed,
   type LobbyCorrespondenceSeek,
   landingVariantSupportsPve,
   landingVariantSupportsRated,
+  navigateFromLanding,
   type OpenLobbyRequest,
   postCorrespondenceSeekFromPlay,
   variantLabelForGameSpec,
@@ -532,12 +533,58 @@ export function buildPlayPanel(
   corrView.className = 'pp-view pp-view-corr';
   corrView.setAttribute('role', 'tabpanel');
   corrView.hidden = true;
-  const corrBoard = buildCorrespondenceSeekBoard(locale, { signedIn });
-  corrView.append(corrBoard.element);
+  // The /correspondence page's own pieces (2026-12-02): its Open seeks cards
+  // with Accept, scrolling inside the panel, and under them its New seek button
+  // and start-form dialog, or signed out its Create an account / Sign in. The
+  // page's code loads the first time the tab opens (correspondence.ts).
+  const corrList = document.createElement('div');
+  corrList.className = 'pp-scroll pp-corr-list';
+  const corrFoot = document.createElement('div');
+  corrFoot.className = 'pp-corr-foot';
+  corrView.append(corrList, corrFoot);
   card.append(computerView, personView, corrView, movesView);
   board.append(tabBar, card);
   // Set once the panel hydrates: opening the tab fetches the seeks at once.
   let onCorrespondenceOpen: (() => void) | null = null;
+  let corrFeed: LobbyCorrespondenceFeed | null = null;
+  let corrPage: typeof import('./correspondence.js') | null = null;
+  let corrPageLoading = false;
+  const paintCorrespondence = (): void => {
+    if (!corrPage || !corrFeed) return;
+    corrPage.renderSharedOpenSeeks(corrList, corrFeed, { signedIn, surface: 'home' });
+    corrFoot.hidden = corrFeed.status === 'disabled';
+  };
+  const loadCorrespondencePage = (): void => {
+    if (corrPage || corrPageLoading) return;
+    corrPageLoading = true;
+    void import('./correspondence.js')
+      .then((page) => {
+        corrPage = page;
+        if (signedIn) {
+          // The page's form; a posted seek closes the dialog and goes to the
+          // /correspondence page, where your seek is listed (2026-12-02). The
+          // page itself keeps the dialog's own close.
+          const launcher = page.buildSeekLauncher({
+            onPosted: (posted) => {
+              posted.close();
+              navigateFromLanding(localizedHref('/correspondence', locale));
+            },
+            surface: 'home',
+          });
+          const yours = document.createElement('a');
+          yours.className = 'pp-corr-link';
+          yours.href = localizedHref('/correspondence', locale);
+          yours.textContent = t('lobby.corrYourGames', {}, locale);
+          corrFoot.append(launcher.button, yours, launcher.dialog);
+        } else {
+          corrFoot.append(page.buildAccountActions());
+        }
+        paintCorrespondence();
+      })
+      .catch(() => {
+        corrPageLoading = false;
+      });
+  };
 
   const selectTab = (next: PanelTab, user: boolean): void => {
     const opened = next === 'correspondence' && tab !== 'correspondence';
@@ -559,7 +606,10 @@ export function buildPlayPanel(
     personView.hidden = next !== 'person';
     corrView.hidden = next !== 'correspondence';
     movesView.hidden = next !== 'moves';
-    if (opened) onCorrespondenceOpen?.();
+    if (opened) {
+      loadCorrespondencePage();
+      onCorrespondenceOpen?.();
+    }
     if (user) {
       // Your move and Correspondence are not remembered: the next visit opens
       // where it did before, on a tab whose content is there at first paint.
@@ -1482,7 +1532,8 @@ export function buildPlayPanel(
           renderOffers();
           renderBadge();
           // One feed fills both: the Open games chips and the Correspondence tab.
-          corrBoard.render(feed.status === 'ok' ? { status: 'ok', seeks: corrSeeks } : feed);
+          corrFeed = feed.status === 'ok' ? { status: 'ok', seeks: corrSeeks } : feed;
+          paintCorrespondence();
         })
         .catch(() => {});
     };

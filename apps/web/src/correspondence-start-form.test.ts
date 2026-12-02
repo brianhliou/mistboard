@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildStartForm } from './correspondence.js';
+import * as analytics from './analytics.js';
+import { buildSeekLauncher, buildStartForm, renderSharedOpenSeeks } from './correspondence.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedAdmin } from './signed-in-state.js';
 
@@ -23,6 +24,67 @@ function postedBody(form: HTMLElement, fetchMock: ReturnType<typeof vi.fn>) {
   const init = fetchMock.mock.calls[0]?.[1] as RequestInit | undefined;
   return JSON.parse(String(init?.body)) as { rated?: boolean };
 }
+
+// The page's posts and accepts report surface `correspondence`; the homepage
+// play panel's Correspondence tab passes `home` (2026-12-02).
+describe('correspondence analytics surface', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  it.each([
+    [undefined, 'correspondence'],
+    ['home', 'home'],
+  ] as const)('a post with surface %s reports %s', async (surface, expected) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ seek: { id: 'mine' } }, { status: 201 })),
+    );
+    const posted = vi.spyOn(analytics, 'trackCorrespondenceSeekPosted');
+    const onPosted = vi.fn();
+    const launcher = buildSeekLauncher(surface ? { onPosted, surface } : { onPosted });
+    document.body.append(launcher.tile);
+    launcher.dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(posted).toHaveBeenCalledWith(expect.objectContaining({ surface: expected }));
+    expect(onPosted).toHaveBeenCalledWith(launcher);
+  });
+
+  it.each([
+    [undefined, 'correspondence'],
+    ['home', 'home'],
+  ] as const)('an accept with surface %s reports %s', async (surface, expected) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ url: '#room' })),
+    );
+    const accepted = vi.spyOn(analytics, 'trackCorrespondenceSeekAccepted');
+    const host = document.createElement('div');
+    document.body.append(host);
+    renderSharedOpenSeeks(
+      host,
+      {
+        status: 'ok',
+        seeks: [
+          { id: 's1', gameSpecId: 'xiangqi', daysPerMove: 3, rated: false, isMine: false },
+        ] as never,
+      },
+      surface ? { signedIn: true, surface } : { signedIn: true },
+    );
+    host.querySelector<HTMLButtonElement>('button.is-accept')!.click();
+    await flush();
+    expect(accepted).toHaveBeenCalledWith(expect.objectContaining({ surface: expected }));
+  });
+});
 
 describe('correspondence Start a game: Casual/Rated', () => {
   // The last pick is remembered in browser storage, so every test starts from a
