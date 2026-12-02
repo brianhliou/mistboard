@@ -1518,7 +1518,7 @@ describe('restart clocks and pause', () => {
   });
 
   it('shows the shared paused overlay, then clears it on resume and finish', () => {
-    const overrides: CtxOverrides = { paused: true };
+    const overrides: CtxOverrides = { paused: true, connectionState: 'reconnecting' };
     const { chrome, refs } = chromeHarness(overrides);
     refs.boardPaused.innerHTML =
       '<strong data-board-paused-title></strong><span data-board-paused-body></span>';
@@ -1526,6 +1526,13 @@ describe('restart clocks and pause', () => {
     expect(refs.boardPaused.hidden).toBe(false);
     expect(refs.boardPaused.textContent).toContain('Game paused');
     expect(refs.boardPaused.textContent).toContain('Server is restarting');
+    // Back on the new build (#1301): the restart is over, so the board says
+    // so and names what the game waits on.
+    overrides.connectionState = 'connected';
+    chrome.renderBoardStatus();
+    expect(refs.boardPaused.hidden).toBe(false);
+    expect(refs.boardPaused.textContent).toContain('The server has restarted');
+    expect(refs.boardPaused.textContent).not.toContain('is restarting');
     overrides.paused = false;
     chrome.renderBoardStatus();
     expect(refs.boardPaused.hidden).toBe(true);

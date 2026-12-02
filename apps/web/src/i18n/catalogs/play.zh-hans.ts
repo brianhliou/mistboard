@@ -520,6 +520,7 @@ export const ZH_HANS_PLAY = {
   'live.pausedEngineStoppedBody': '本局尚未结束，引擎就发生了故障。',
   'live.pausedTitle': '对局已暂停',
   'live.pausedBody': '服务器正在重启，你的对局稍后会恢复',
+  'live.pausedAfterRestartBody': '服务器已重启。轮到走棋的一方回来后对局即继续，最多稍等片刻',
   'live.choosePromotionPiece': '选择升变棋子',
   'result.kingCapture': '擒王',
   'result.drawPhrase': '和棋',

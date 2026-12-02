@@ -520,6 +520,7 @@ export const ZH_HANT_PLAY = {
   'live.pausedEngineStoppedBody': '本局尚未結束，引擎就發生了故障。',
   'live.pausedTitle': '對局已暫停',
   'live.pausedBody': '伺服器正在重新啟動，你的對局稍後會恢復',
+  'live.pausedAfterRestartBody': '伺服器已重新啟動。輪到走棋的一方回來後對局即繼續，最多稍等片刻',
   'live.choosePromotionPiece': '選擇升變棋子',
   'result.kingCapture': '擒王',
   'result.drawPhrase': '和棋',
