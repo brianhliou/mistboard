@@ -2,10 +2,8 @@ import {
   COUNTED_USER,
   correspondenceGame,
   countedPublicGame,
-  publicVariant,
 } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
-import type { GameMode } from './persistence-game-lifecycle.js';
 
 export interface SiteStats {
   accounts: number;
@@ -17,8 +15,6 @@ export interface SiteStats {
   gamesByResult: Record<string, number>;
   gamesByVariant: Record<string, number>;
 }
-
-export type PublicStatsMode = Extract<GameMode, 'pvp' | 'pve' | 'eve'>;
 
 export interface PublicStatsDay {
   date: string;
@@ -41,15 +37,6 @@ export interface PublicStatsPlayWeek {
   ratedCorrespondence: number;
 }
 
-export interface PublicVariantWeeks {
-  variant: string;
-  total: number;
-  // Counted games per week for this variant on the SAME week axis as
-  // {@link PublicSiteStats.weeklyCompletedGames}, so the chart can swap
-  // series in place.
-  weeks: PublicStatsWeek[];
-}
-
 export const PUBLIC_STATS_WEEKS = 26;
 
 export interface PublicSiteStats {
@@ -65,15 +52,11 @@ export interface PublicSiteStats {
   // PUBLIC_STATS_WEEKS back, the same origin as dailyCompletedGames. The
   // growth read; the cumulative daily series below always rises and says less.
   weeklyCompletedGames: PublicStatsWeek[];
-  // Per-variant weekly series (most-played first) for the chart's variant
-  // filter. Same scope as variantTotals; the client decides which to show.
-  weeklyByVariant: PublicVariantWeeks[];
   // The five categories partition weeklyCompletedGames on its Pacific week axis.
   weeklyByPlay: PublicStatsPlayWeek[];
-  modeTotals: Record<PublicStatsMode, number>;
-  // Completed pvp/pve games by variant id, most-played first. Aggregate counts,
-  // safe for the public /stats surface.
-  variantTotals: Array<{ variant: string; count: number }>;
+  // No per-variant or per-mode split (decided 2026-12-02): competitors must not
+  // read which variants or modes grow from this endpoint. Admin /metrics
+  // carries those splits (persistence-admin-metrics.ts, admin-gated).
   dailyCompletedGames: PublicStatsDay[];
 }
 
@@ -124,11 +107,8 @@ export async function getSiteStats(): Promise<SiteStats> {
 // Every query below is over `games g` with the shared public filter:
 // completed pvp/pve, no stats-excluded seat, and not in a retired or hidden
 // playtest variant (countedPublicGame), so no public number counts a variant a
-// visitor cannot play. The by-mode split keeps its eve row (an admin-only figure
-// the client hides on the public page) but applies the same seat exclusion to the
-// human rows and the variant exclusion to every row.
+// visitor cannot play.
 const COUNTED = countedPublicGame('g');
-const PUBLIC_VARIANT = publicVariant('g');
 
 // Days and weeks on /stats are cut in Pacific time, the site's working day
 // (ship times, the article clock), so a week ends at Sunday midnight Pacific
@@ -190,21 +170,6 @@ export async function getPublicSiteStats(
        )::int AS public_games
      FROM games g`,
     [now],
-  );
-
-  const byMode = await pool.query<{ mode: PublicStatsMode; n: number }>(
-    `SELECT g.mode, count(*)::int AS n
-     FROM games g
-     WHERE (${COUNTED}) OR (g.status = 'completed' AND g.mode = 'eve' AND ${PUBLIC_VARIANT})
-     GROUP BY g.mode`,
-  );
-
-  const byVariant = await pool.query<{ variant: string; n: number }>(
-    `SELECT g.variant, count(*)::int AS n
-     FROM games g
-     WHERE ${COUNTED}
-     GROUP BY g.variant
-     ORDER BY n DESC, g.variant ASC`,
   );
 
   // Both series share one origin: the Monday of the week the first counted
@@ -297,37 +262,6 @@ export async function getPublicSiteStats(
     ratedCorrespondence: row.rated_correspondence,
   }));
 
-  // Per-(week, variant) counts projected onto the weekly axis above. The week
-  // key is truncated and cast in SQL exactly as the axis is, so the two agree
-  // whatever the process time zone.
-  const weeklyByVariantRows = await pool.query<{ week: string; variant: string; n: number }>(
-    `SELECT date_trunc('week', ${LOCAL_ENDED})::date::text AS week, g.variant, count(*)::int AS n
-     FROM games g
-     WHERE ${COUNTED} AND g.ended_at < $1::timestamptz
-     GROUP BY week, g.variant`,
-    [now],
-  );
-  const perVariantByWeek = new Map<string, Map<string, number>>();
-  for (const r of weeklyByVariantRows.rows) {
-    let byWeek = perVariantByWeek.get(r.variant);
-    if (!byWeek) {
-      byWeek = new Map();
-      perVariantByWeek.set(r.variant, byWeek);
-    }
-    byWeek.set(r.week, r.n);
-  }
-  const weeklyByVariant: PublicVariantWeeks[] = byVariant.rows.map((r) => {
-    const byWeek = perVariantByWeek.get(r.variant);
-    return {
-      variant: r.variant,
-      total: r.n,
-      weeks: weeklyCompletedGames.map((w) => ({
-        weekStart: w.weekStart,
-        completedGames: byWeek?.get(w.weekStart) ?? 0,
-      })),
-    };
-  });
-
   let cumulativeGames = 0;
   const dailyCompletedGames = daily.rows.map((row) => {
     cumulativeGames += row.n;
@@ -346,15 +280,7 @@ export async function getPublicSiteStats(
     publicGames: row?.public_games ?? 0,
     accounts: row?.accounts ?? 0,
     weeklyCompletedGames,
-    weeklyByVariant,
     weeklyByPlay,
-    modeTotals: {
-      pvp: 0,
-      pve: 0,
-      eve: 0,
-      ...Object.fromEntries(byMode.rows.map((r) => [r.mode, r.n])),
-    },
-    variantTotals: byVariant.rows.map((r) => ({ variant: r.variant, count: r.n })),
     dailyCompletedGames,
   };
 }

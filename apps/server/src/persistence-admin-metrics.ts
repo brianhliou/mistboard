@@ -135,6 +135,9 @@ export interface AdminMetrics {
   activePatrons: number;
   humanGamesByResult: Record<string, number>;
   humanGamesByVariant: Record<string, number>;
+  // Counted games split by mode, same filter as humanGamesByVariant. Admin
+  // only: /api/stats/public carries no per-mode split (decided 2026-12-02).
+  humanGamesByMode: { pvp: number; pve: number };
   weekly: AdminMetricsWeek[];
   retentionCohorts: AdminRetentionCohort[];
   guestSignInConversion?: GuestSignInWeek[];
@@ -389,9 +392,10 @@ async function collectHeadline(
     | 'activePatrons'
     | 'humanGamesByResult'
     | 'humanGamesByVariant'
+    | 'humanGamesByMode'
   >
 > {
-  const [scalar, byResult, byVariant] = await Promise.all([
+  const [scalar, byResult, byVariant, byMode] = await Promise.all([
     db.query<{
       accounts: number;
       accounts_last7d: number;
@@ -438,7 +442,11 @@ async function collectHeadline(
       `SELECT variant, count(*)::int AS n FROM games g WHERE ${HUMAN_GAME}
        GROUP BY variant ORDER BY n DESC, variant ASC`,
     ),
+    db.query<{ mode: 'pvp' | 'pve'; n: number }>(
+      `SELECT mode, count(*)::int AS n FROM games g WHERE ${HUMAN_GAME} GROUP BY mode`,
+    ),
   ]);
+  const modeCount = (mode: 'pvp' | 'pve') => byMode.rows.find((r) => r.mode === mode)?.n ?? 0;
   const row = scalar.rows[0];
   return {
     accounts: row?.accounts ?? 0,
@@ -452,6 +460,7 @@ async function collectHeadline(
     activePatrons: row?.active_patrons ?? 0,
     humanGamesByResult: Object.fromEntries(byResult.rows.map((r) => [String(r.result), r.n])),
     humanGamesByVariant: Object.fromEntries(byVariant.rows.map((r) => [r.variant, r.n])),
+    humanGamesByMode: { pvp: modeCount('pvp'), pve: modeCount('pve') },
   };
 }
 

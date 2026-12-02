@@ -592,6 +592,9 @@ definePersistenceTests('admin metrics', () => {
     assert.equal(metrics.previousActivePlayers28d, 0);
     assert.equal(metrics.activePatrons, 1);
     assert.deepEqual(metrics.humanGamesByVariant, { xiangqi: 4, jieqi: 1 });
+    // The mode split /metrics shows (off /api/stats/public since 2026-12-02):
+    // the eve, imported, excluded and short games stay out, as everywhere above.
+    assert.deepEqual(metrics.humanGamesByMode, { pvp: 2, pve: 3 });
     assert.deepEqual(metrics.humanGamesByResult, { 'white-wins': 5 });
 
     assert.equal(metrics.engines.eveGames, 1);

@@ -12,20 +12,6 @@ const stats = {
     weekStart: weeks[i],
     completedGames,
   })),
-  weeklyByVariant: [
-    ['jungle', 999999, [50, 200, 200, 9992]],
-    ['jieqi', 1000, [100, 300, 600, 2]],
-    ['xiangqi', 1200, [300, 400, 500, 2]],
-    ['banqi', 350, [50, 100, 200, 2]],
-    ['dark-chess', 3000, [500, 1000, 1500, 2]],
-  ].map(([variant, total, values]) => ({
-    variant,
-    total,
-    weeks: (values as number[]).map((completedGames, i) => ({
-      weekStart: weeks[i],
-      completedGames,
-    })),
-  })),
   weeklyByPlay: weeks.map((weekStart, i) => ({
     weekStart,
     vsBot: [983, 1970, 2957, 9992][i],
@@ -34,8 +20,6 @@ const stats = {
     casualCorrespondence: [3, 4, 5, 2][i],
     ratedCorrespondence: 1,
   })),
-  modeTotals: { pvp: 98, pve: 15902, eve: 0 },
-  variantTotals: [],
   dailyCompletedGames: [],
 };
 

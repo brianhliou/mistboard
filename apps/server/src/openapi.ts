@@ -394,7 +394,6 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               publicGames: { type: 'integer' },
               accounts: { type: 'integer' },
               weeklyCompletedGames: { type: 'array', items: { type: 'object' } },
-              weeklyByVariant: { type: 'array', items: { type: 'object' } },
               weeklyByPlay: {
                 type: 'array',
                 items: {
@@ -417,8 +416,6 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                 },
               },
-              modeTotals: { type: 'object' },
-              variantTotals: { type: 'array', items: { type: 'object' } },
               dailyCompletedGames: { type: 'array', items: { type: 'object' } },
             },
           }),

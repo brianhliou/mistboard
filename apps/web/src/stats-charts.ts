@@ -4,8 +4,6 @@
 import './stats-charts.css';
 import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
 
-export type PublicStatsMode = 'pvp' | 'pve' | 'eve';
-
 export type PublicStatsDay = {
   date: string;
   completedGames: number;
@@ -25,8 +23,6 @@ export type PublicSiteStats = {
   // Optional so an older cached payload still parses.
   accounts?: number;
   weeklyCompletedGames?: PublicStatsWeek[];
-  // Per-variant series on the same week axis; optional like the above.
-  weeklyByVariant?: Array<{ variant: string; total: number; weeks: PublicStatsWeek[] }>;
   weeklyByPlay?: Array<{
     weekStart: string;
     vsBot: number;
@@ -35,8 +31,6 @@ export type PublicSiteStats = {
     casualCorrespondence: number;
     ratedCorrespondence: number;
   }>;
-  modeTotals: Record<PublicStatsMode, number>;
-  variantTotals: Array<{ variant: string; count: number }>;
   dailyCompletedGames: PublicStatsDay[];
 };
 

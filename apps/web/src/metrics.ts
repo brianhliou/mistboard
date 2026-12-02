@@ -12,7 +12,7 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { buildNav, buildNotice } from './site-shell.js';
 import { buildStaticPageLayout } from './static-page-shell.js';
-import { formatStatNumber, type PublicSiteStats, type PublicStatsMode } from './stats-charts.js';
+import { formatStatNumber, type PublicSiteStats } from './stats-charts.js';
 import { buildWeeklyChart, type WeeklySeries } from './weekly-chart.js';
 
 // The live variants shown on the public /stats surface: the public shelf
@@ -105,6 +105,8 @@ export type AdminMetrics = {
   activePatrons: number;
   humanGamesByResult: Record<string, number>;
   humanGamesByVariant: Record<string, number>;
+  // Optional so a server without it (mid-deploy) still renders the page.
+  humanGamesByMode?: { pvp: number; pve: number };
   weekly: AdminMetricsWeek[];
   guestSignInConversion?: {
     weekStart: string;
@@ -274,10 +276,8 @@ async function mountAdminMetrics(root: HTMLElement): Promise<void> {
     .filter((entry) => STATS_VARIANTS.includes(entry.label))
     .map((entry) => ({ label: variantPublicName(entry.label, locale), count: entry.count }));
   if (variants.length) lifetime.push(buildBreakdownSection('Games by variant', variants));
-  if (publicStats)
-    lifetime.push(
-      buildBreakdownSection('Games by mode', modeEntries(publicStats.modeTotals, locale)),
-    );
+  const modes = admin.humanGamesByMode ? modeEntries(admin.humanGamesByMode, locale) : [];
+  if (modes.length) lifetime.push(buildBreakdownSection('Games by mode', modes));
   const results = sortedEntries(admin.humanGamesByResult).map((entry) => ({
     label: prettyResult(entry.label),
     count: entry.count,
@@ -972,10 +972,7 @@ function sectionHeading(text: string): HTMLElement {
 }
 
 // ── data ─────────────────────────────────────────────────────────────────────
-function modeEntries(
-  modeTotals: Record<PublicStatsMode, number>,
-  locale: Locale,
-): BreakdownEntry[] {
+function modeEntries(modeTotals: { pvp: number; pve: number }, locale: Locale): BreakdownEntry[] {
   const labels: Record<'pvp' | 'pve', I18nKey> = {
     pvp: 'about.modePvp',
     pve: 'about.modePve',

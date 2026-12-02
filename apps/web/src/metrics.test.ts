@@ -14,42 +14,6 @@ const publicStats = {
     { weekStart: '2026-07-13', completedGames: 31 },
     { weekStart: '2026-07-20', completedGames: 4 },
   ],
-  weeklyByVariant: [
-    {
-      variant: 'xiangqi',
-      total: 402,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 12 },
-        { weekStart: '2026-07-13', completedGames: 20 },
-        { weekStart: '2026-07-20', completedGames: 3 },
-      ],
-    },
-    {
-      variant: 'dark-xiangqi',
-      total: 180,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 8 },
-        { weekStart: '2026-07-13', completedGames: 11 },
-        { weekStart: '2026-07-20', completedGames: 1 },
-      ],
-    },
-    {
-      variant: 'mini-xiangqi',
-      total: 25,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 0 },
-        { weekStart: '2026-07-13', completedGames: 0 },
-        { weekStart: '2026-07-20', completedGames: 0 },
-      ],
-    },
-  ],
-  modeTotals: { pvp: 300, pve: 382, eve: 12 },
-  variantTotals: [
-    { variant: 'xiangqi', count: 402 },
-    { variant: 'dark-xiangqi', count: 180 },
-    // A retired id that must be filtered off the public breakdown + chart.
-    { variant: 'mini-xiangqi', count: 25 },
-  ],
   dailyCompletedGames: [
     { date: '2026-07-19', completedGames: 3, cumulativeGames: 679 },
     { date: '2026-07-20', completedGames: 3, cumulativeGames: 682 },
@@ -102,6 +66,8 @@ const adminMetrics = {
   humanGamesByResult: { 'red-win': 350, 'black-win': 300, draw: 32 },
   // Includes a deleted id (dark-draft960) that the live-shelf filter drops.
   humanGamesByVariant: { xiangqi: 402, 'dark-xiangqi': 180, 'dark-draft960': 60 },
+  // The mode split comes from the admin payload; /api/stats/public has none.
+  humanGamesByMode: { pvp: 300, pve: 382 },
   weekly: [week('2026-07-06'), week('2026-07-13'), week('2026-07-20', { players: 8 })],
   loginEmailDelivery: {
     last7d: {
@@ -680,6 +646,13 @@ describe('metrics page', () => {
       s.querySelector('.metrics-section-heading')?.textContent?.includes('Games by mode'),
     );
     expect(modeSection?.textContent).not.toContain('Bot vs bot');
+    expect(
+      [...(modeSection?.querySelectorAll('.metrics-breakdown-label') ?? [])].map(
+        (n) => n.textContent,
+      ),
+    ).toEqual(['Player vs player', 'Player vs engine']);
+    expect(modeSection?.textContent).toContain('382');
+    expect(modeSection?.textContent).toContain('300');
     // The "Games by variant" breakdown honors the live shelf on admin too, so a
     // retired id in humanGamesByVariant is dropped.
     const variantSection = [...root.querySelectorAll('.metrics-section')].find((s) =>

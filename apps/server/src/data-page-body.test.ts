@@ -45,16 +45,15 @@ test('stats tables contain the chart totals and weeks, excluding the partial poi
 
 test('the stats crawler body carries no games-by-variant or games-by-mode breakdown', () => {
   // Decided 2026-12-02: the public page gives no running read of which variants
-  // and modes grow. The fixture still carries both splits; neither may show.
+  // and modes grow. The payload no longer has either split; a stale object that
+  // still carries both must not show them either.
+  const stale = {
+    ...DATA_STATS_FIXTURE,
+    variantTotals: [{ variant: 'xiangqi', count: 777_001 }],
+    modeTotals: { pvp: 777_002, pve: 777_003, eve: 0 },
+  };
   for (const locale of Object.keys(DATA_PAGE_COPY) as Array<keyof typeof DATA_PAGE_COPY>) {
-    const body = statsPageBody(
-      {
-        ...DATA_STATS_FIXTURE,
-        variantTotals: [{ variant: 'xiangqi', count: 777_001 }],
-        modeTotals: { pvp: 777_002, pve: 777_003, eve: 0 },
-      },
-      locale,
-    );
+    const body = statsPageBody(stale, locale);
     assert.doesNotMatch(body, /Games by variant|Games by mode|按变体|按模式|按變體/);
     assert.doesNotMatch(body, /777[,.\s]?00[123]/);
     assert.doesNotMatch(body, /Player vs (player|engine)|玩家对|玩家對/);

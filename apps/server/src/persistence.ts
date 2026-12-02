@@ -557,7 +557,6 @@ export {
 export type {
   PublicSiteStats,
   PublicStatsDay,
-  PublicStatsMode,
   PublicStatsWeek,
   SiteGameTotals,
   SiteStats,
