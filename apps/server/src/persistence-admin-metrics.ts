@@ -1,5 +1,6 @@
 import {
   bothSidesMoved,
+  botSeat,
   COUNTED_USER,
   countedAccountSeat,
   countedAuthor,
@@ -13,6 +14,7 @@ import {
   puzzlePlayerId,
   puzzlePlayerKind,
   STATS_COUNTED_FROM,
+  seatWonGame,
   shortHumanGame,
   sinceLaunch,
 } from './persistence-counted-games.js';
@@ -90,10 +92,33 @@ export interface AdminMetricsWeek {
   /** Chat in game rooms: the players' room and the spectators' room. */
   gameChatLines: number;
   dmMessages: number;
-  correspondenceSeeks: number;
+  // Correspondence seeks closed this week, by outcome (correspondence_seek_outcomes,
+  // migration 165, dated by its close time `at`).
+  seeksTaken: number;
+  seeksExpired: number;
+  seeksCancelled: number;
+  seeksDeclined: number;
   newPatrons: number;
   eveGames: number;
   internalGames: number;
+}
+
+export const VARIANT_OUTCOME_DAYS = 90;
+
+// Who wins, per variant. `botGames` is the n for the human/bot split (pve games
+// with a bot seat); `moverGames` is the n for the first/second mover split
+// (games with a recorded move-played event). First mover is the colour of the
+// room's first move-played event, second mover the first colour after it.
+// Draws and other results fall in neither share.
+export interface AdminVariantOutcome {
+  variant: string;
+  games: number;
+  botGames: number;
+  humanWins: number;
+  botWins: number;
+  moverGames: number;
+  firstMoverWins: number;
+  secondMoverWins: number;
 }
 
 export interface AdminMetricsEngines {
@@ -133,7 +158,11 @@ export interface AdminMetrics {
   activePlayers28d: number;
   previousActivePlayers28d: number;
   activePatrons: number;
-  humanGamesByResult: Record<string, number>;
+  // Correspondence seeks open at `now` (not expired), by counted creators.
+  openCorrespondenceSeeks: number;
+  // Counted games over the last VARIANT_OUTCOME_DAYS days, one row per variant.
+  variantOutcomes: AdminVariantOutcome[];
+  variantOutcomeDays: number;
   humanGamesByVariant: Record<string, number>;
   // Counted games split by mode, same filter as humanGamesByVariant. Admin
   // only: /api/stats/public carries no per-mode split (decided 2026-12-02).
@@ -231,7 +260,10 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
       chatLines: act?.chatLines ?? 0,
       gameChatLines: act?.gameChatLines ?? 0,
       dmMessages: act?.dmMessages ?? 0,
-      correspondenceSeeks: act?.correspondenceSeeks ?? 0,
+      seeksTaken: act?.seeksTaken ?? 0,
+      seeksExpired: act?.seeksExpired ?? 0,
+      seeksCancelled: act?.seeksCancelled ?? 0,
+      seeksDeclined: act?.seeksDeclined ?? 0,
       newPatrons: act?.newPatrons ?? 0,
       eveGames: games?.eve ?? 0,
       internalGames: games?.internal ?? 0,
@@ -390,12 +422,14 @@ async function collectHeadline(
     | 'activePlayers28d'
     | 'previousActivePlayers28d'
     | 'activePatrons'
-    | 'humanGamesByResult'
+    | 'openCorrespondenceSeeks'
+    | 'variantOutcomes'
+    | 'variantOutcomeDays'
     | 'humanGamesByVariant'
     | 'humanGamesByMode'
   >
 > {
-  const [scalar, byResult, byVariant, byMode] = await Promise.all([
+  const [scalar, variantOutcomes, byVariant, byMode] = await Promise.all([
     db.query<{
       accounts: number;
       accounts_last7d: number;
@@ -406,6 +440,7 @@ async function collectHeadline(
       active_28d: number;
       previous_active_28d: number;
       active_patrons: number;
+      open_seeks: number;
     }>(
       `WITH human_players AS (
          SELECT p.subject_type, p.subject_id, g.ended_at
@@ -431,13 +466,14 @@ async function collectHeadline(
          (SELECT count(DISTINCT (subject_type, subject_id)) FROM human_players
             WHERE ended_at < $1::timestamptz - INTERVAL '28 days')::int AS previous_active_28d,
          (SELECT count(DISTINCT account_id) FROM patron_subscriptions
-            WHERE ${patronQualifyingRowSql('$2', '$1')})::int AS active_patrons`,
+            WHERE ${patronQualifyingRowSql('$2', '$1')})::int AS active_patrons,
+         (SELECT count(*) FROM correspondence_seeks
+            WHERE created_at < $1::timestamptz
+              AND (expires_at IS NULL OR expires_at > $1::timestamptz)
+              AND ${countedAuthor('creator_user_id')})::int AS open_seeks`,
       [now, PATRON_ACTIVE_STATUSES],
     ),
-    db.query<{ result: string | null; n: number }>(
-      `SELECT result, count(*)::int AS n FROM games g WHERE ${HUMAN_GAME}
-       GROUP BY result ORDER BY n DESC`,
-    ),
+    collectVariantOutcomes(db, now),
     db.query<{ variant: string; n: number }>(
       `SELECT variant, count(*)::int AS n FROM games g WHERE ${HUMAN_GAME}
        GROUP BY variant ORDER BY n DESC, variant ASC`,
@@ -458,10 +494,75 @@ async function collectHeadline(
     activePlayers28d: row?.active_28d ?? 0,
     previousActivePlayers28d: row?.previous_active_28d ?? 0,
     activePatrons: row?.active_patrons ?? 0,
-    humanGamesByResult: Object.fromEntries(byResult.rows.map((r) => [String(r.result), r.n])),
+    openCorrespondenceSeeks: row?.open_seeks ?? 0,
+    variantOutcomes,
+    variantOutcomeDays: VARIANT_OUTCOME_DAYS,
     humanGamesByVariant: Object.fromEntries(byVariant.rows.map((r) => [r.variant, r.n])),
     humanGamesByMode: { pvp: modeCount('pvp'), pve: modeCount('pve') },
   };
+}
+
+// Counted games in the window ending at `now`, by variant: who wins bot games
+// (the person or the bot) and whether moving first wins. A seat wins on its
+// colour's result (seatWonGame); the mover colours come from the room's
+// move-played events, so a variant whose first colour is not white (red in
+// xiangqi, the flipper in banqi) needs no table of its own.
+async function collectVariantOutcomes(db: Queryable, now: Date): Promise<AdminVariantOutcome[]> {
+  const botGame = `g.mode = 'pve' AND EXISTS (
+    SELECT 1 FROM game_participants bp WHERE bp.game_id = g.room_id AND ${botSeat('bp')})`;
+  const humanWon = `EXISTS (
+    SELECT 1 FROM game_participants hp WHERE hp.game_id = g.room_id
+      AND NOT ${botSeat('hp')} AND ${seatWonGame('hp', 'g')})`;
+  const botWon = `EXISTS (
+    SELECT 1 FROM game_participants wp WHERE wp.game_id = g.room_id
+      AND ${botSeat('wp')} AND ${seatWonGame('wp', 'g')})`;
+  const result = await db.query<{
+    variant: string;
+    games: number;
+    bot_games: number;
+    human_wins: number;
+    bot_wins: number;
+    mover_games: number;
+    first_mover_wins: number;
+    second_mover_wins: number;
+  }>(
+    `SELECT g.variant,
+       count(*)::int AS games,
+       count(*) FILTER (WHERE ${botGame})::int AS bot_games,
+       count(*) FILTER (WHERE ${botGame} AND ${humanWon})::int AS human_wins,
+       count(*) FILTER (WHERE ${botGame} AND ${botWon})::int AS bot_wins,
+       count(*) FILTER (WHERE fm.color IS NOT NULL)::int AS mover_games,
+       count(*) FILTER (WHERE g.result = fm.color || '-wins')::int AS first_mover_wins,
+       count(*) FILTER (WHERE g.result = sm.color || '-wins')::int AS second_mover_wins
+     FROM games g
+     LEFT JOIN LATERAL (
+       SELECT e.payload->>'color' AS color FROM events e
+       WHERE e.room_id = g.room_id AND e.type = 'move-played'
+       ORDER BY e.seq LIMIT 1
+     ) fm ON true
+     LEFT JOIN LATERAL (
+       SELECT e.payload->>'color' AS color FROM events e
+       WHERE e.room_id = g.room_id AND e.type = 'move-played'
+         AND e.payload->>'color' IS DISTINCT FROM fm.color
+       ORDER BY e.seq LIMIT 1
+     ) sm ON fm.color IS NOT NULL
+     WHERE ${HUMAN_GAME}
+       AND g.ended_at >= $1::timestamptz - $2::int * INTERVAL '1 day'
+       AND g.ended_at < $1::timestamptz
+     GROUP BY g.variant
+     ORDER BY games DESC, g.variant ASC`,
+    [now, VARIANT_OUTCOME_DAYS],
+  );
+  return result.rows.map((r) => ({
+    variant: r.variant,
+    games: r.games,
+    botGames: r.bot_games,
+    humanWins: r.human_wins,
+    botWins: r.bot_wins,
+    moverGames: r.mover_games,
+    firstMoverWins: r.first_mover_wins,
+    secondMoverWins: r.second_mover_wins,
+  }));
 }
 
 async function collectEngines(db: Queryable, now: Date): Promise<AdminMetricsEngines> {
@@ -694,7 +795,10 @@ type ActivityWeek = {
   /** Chat in game rooms: the players' room and the spectators' room. */
   gameChatLines: number;
   dmMessages: number;
-  correspondenceSeeks: number;
+  seeksTaken: number;
+  seeksExpired: number;
+  seeksCancelled: number;
+  seeksDeclined: number;
   newPatrons: number;
 };
 
@@ -726,8 +830,16 @@ async function collectActivityByWeek(
        GROUP BY week`,
       arm('puzzleSolves', 'puzzle_quality_sessions', 'completed_at', `outcome = 'solved'`),
       arm('puzzleAttempts', 'puzzle_attempts', 'created_at', countedAuthor('user_id')),
-      arm('studiesCreated', 'studies', 'created_at'),
-      arm('studyChaptersCreated', 'study_chapters', 'created_at'),
+      // Studies and chapters count by the study's owner, DMs by their sender:
+      // until 2026-12-02 these arms counted every account, and the operator's
+      // and QA accounts' studies were most of the chart.
+      arm('studiesCreated', 'studies', 'created_at', countedAuthor('studies.owner_id')),
+      arm(
+        'studyChaptersCreated',
+        'study_chapters',
+        'created_at',
+        countedAuthor('(SELECT cs.owner_id FROM studies cs WHERE cs.id = study_chapters.study_id)'),
+      ),
       arm('practiceSolves', 'practice_progress', 'solved_at'),
       // Chat by room kind (routes/chat.ts names rooms 'lobby', 'player:<room>',
       // 'game:<room>', 'study:<id>', 'broadcast:<slug>'). Lobby and game rooms
@@ -746,8 +858,20 @@ async function collectActivityByWeek(
         `(room LIKE 'player:%' OR room LIKE 'game:%') AND ${VISIBLE_CHAT_LINE}
          AND ${countedAuthor('author_account_id')}`,
       ),
-      arm('dmMessages', 'dm_messages', 'created_at'),
-      arm('correspondenceSeeks', 'correspondence_seeks', 'created_at'),
+      arm('dmMessages', 'dm_messages', 'created_at', countedAuthor('dm_messages.sender_id')),
+      // Seeks by how they closed. The seek row itself is deleted on accept,
+      // cancel, decline and expiry, so counting correspondence_seeks by
+      // created_at (the arm here until 2026-12-02) saw only the still-open ones.
+      `SELECT date_trunc('week', at)::date::text AS week,
+              CASE outcome WHEN 'taken' THEN 'seeksTaken' WHEN 'expired' THEN 'seeksExpired'
+                WHEN 'cancelled' THEN 'seeksCancelled' WHEN 'declined' THEN 'seeksDeclined' END
+                AS metric,
+              count(*)::int AS n
+       FROM correspondence_seek_outcomes
+       WHERE outcome IN ('taken', 'expired', 'cancelled', 'declined')
+         AND ${countedAuthor('creator_user_id')}
+         AND at >= ${WINDOW_START} AND at < $1::timestamptz
+       GROUP BY week, outcome`,
       arm('newPatrons', 'users', 'patron_since', `patron_since IS NOT NULL AND ${COUNTED_USER}`),
     ].join('\nUNION ALL\n'),
     [now, weeks],
@@ -766,7 +890,10 @@ async function collectActivityByWeek(
       chatLines: 0,
       gameChatLines: 0,
       dmMessages: 0,
-      correspondenceSeeks: 0,
+      seeksTaken: 0,
+      seeksExpired: 0,
+      seeksCancelled: 0,
+      seeksDeclined: 0,
       newPatrons: 0,
     };
     entry[row.metric] = row.n;
