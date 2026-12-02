@@ -320,6 +320,32 @@ describe('Rapfi shared ceval', () => {
     expect((await next).lines[0]).toMatchObject({ scoreCp: null, mate: -5 });
   });
 
+  // #1302: on an empty board Rapfi plays the centre at once and prints only the
+  // bare move line (the real worker, probed 2026-12-02: `OK`, `7,7`, done).
+  it('answers an empty board with the engine move instead of rejecting', async () => {
+    const result = handle().evaluate({ movesUci: [], multiPv: 3 });
+    const w = latest();
+    w.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.commands).toContain('YXNBEST 3');
+    w.output('OK\n7,7');
+    w.done();
+    const final = await result;
+    expect(final.lines).toEqual([
+      { multipv: 1, depth: 0, scoreCp: null, mate: null, pvUci: ['h8'] },
+    ]);
+  });
+
+  it('shows the empty-board move on the panel, not an engine error', async () => {
+    const { p } = panel();
+    await startPanel(p, [], JSON.stringify({ turn: 1, stones: [] }));
+    latest().output('OK\n7,7');
+    latest().done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(p.el.textContent).not.toContain('Engine error');
+    expect(p.el.querySelector('.engine-panel__line')).not.toBeNull();
+  });
+
   it('rejects malformed positions and occupied moves before allocating workers', async () => {
     await expect(handle().evaluate({ movesUci: ['h8', 'h8'] })).rejects.toThrow();
     await expect(handle().evaluate({ movesUci: ['p1'] })).rejects.toThrow();
