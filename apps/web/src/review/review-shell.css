@@ -1004,7 +1004,7 @@
   border-radius: 0;
 }
 /* Move rows run edge-to-edge inside the fused box (lichess): no inset padding,
-   no per-row rounding; the number gutter carries the left inset instead. */
+   no per-row rounding; the tinted number column is the left edge. */
 .review-rail-main > .review-move-list {
   padding: 4px 0 6px;
   gap: 4px;
@@ -1013,7 +1013,7 @@
   border-radius: 0;
 }
 .review-rail-main .review-move-list__number {
-  padding-left: 10px;
+  padding-left: 0;
 }
 .review-rail-main > .review-scrubber {
   border-top: 1px solid var(--site-border);

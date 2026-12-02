@@ -349,14 +349,6 @@
   cursor: default;
   opacity: 1;
 }
-/* A one-row record (a mate-in-one) drops the zebra band: alone it spans the
-   panel with one chip in it and reads as a progress bar. Two rows and up keep
-   the striping that pairs a long line's moves. Three classes, to outrank
-   move-list.css's `.review-move-list__row:nth-child(odd)` whatever the bundle
-   order. */
-.gamebook__moves .review-move-list__rows .review-move-list__row:only-child {
-  background: none;
-}
 .gamebook__board[aria-busy="true"] {
   pointer-events: none;
 }

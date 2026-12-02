@@ -540,8 +540,10 @@ body.embed-body {
 }
 
 /* "1." as the study sheet writes it; the review list writes "1". */
+/* Untinted: the sheet's own look, not the review list's number column. */
 .embed-card-moves .review-move-list__number {
   padding-left: 0;
+  background: none;
   font-size: 13.5px;
   font-variant-numeric: tabular-nums;
 }
