@@ -36,6 +36,7 @@ import { describeDrainToken } from './lib/drain-token.mjs';
 import { formatEnginePin, readEngineHead } from './lib/engine-head.mjs';
 import { withGateLock } from './lib/gate-lock.mjs';
 import { captureGateStamp, readGateStamp, writeGateStamp } from './lib/gate-stamp.mjs';
+import { keepAwakeForRelease } from './lib/keep-awake.mjs';
 import { deleteRemoteCandidateBranch } from './lib/release-branch-cleanup.mjs';
 import { formatHeldLines, heldSummary, postFailureDrainAction } from './lib/release-drain.mjs';
 import {
@@ -114,6 +115,10 @@ if (options.help) {
   printHelp();
   process.exit(0);
 }
+
+// The Mac slept mid-release on 2026-11-28 and the drain wait never returned.
+// caffeinate -w ties the assertion to this process; skipped off macOS.
+keepAwakeForRelease();
 
 const startedAt = performance.now();
 const release = {

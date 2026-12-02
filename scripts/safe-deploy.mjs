@@ -36,6 +36,8 @@
 //   2   server unreachable / probe failed
 //   3   drain endpoint failed
 //   4   window elapsed with games still active (drain is cancelled)
+//   5   drain lost mid-wait: the server reports no drain (restartAt null), or
+//       the wall clock jumped because the machine slept (drain is cancelled)
 //   130 SIGINT — drain was cancelled
 
 import { writeFileSync } from 'node:fs';
@@ -45,6 +47,7 @@ import {
   describeDrainToken,
   resolveDrainToken,
 } from './lib/drain-token.mjs';
+import { humanMs, waitForDrainToZero } from './lib/drain-wait.mjs';
 
 const DEFAULT_BASE_URL = 'https://mistboard.com';
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
@@ -139,20 +142,14 @@ async function safeDeployFlow() {
     return;
   }
 
-  // 3. Poll until zero or window elapsed.
-  const deadline = Date.now() + windowMs;
-  let remainingActive = before.body.activeGames;
-  while (remainingActive > 0 && Date.now() < deadline) {
-    await sleep(pollMs);
-    const tick = await fetchJson(new URL('/api/server-status', baseUrl), {});
-    if (tick.status !== 200) {
-      console.error(`poll: status ${tick.status}. Retrying next tick.`);
-      continue;
-    }
-    remainingActive = tick.body.activeGames;
-    const remainingMs = Math.max(0, deadline - Date.now());
-    console.log(`active=${remainingActive} window-remaining=${humanMs(remainingMs)}`);
-  }
+  // 3. Poll until zero or window elapsed. Fails fast (exit 5) when the server
+  // drops the drain or the machine slept mid-wait (scripts/lib/drain-wait.mjs).
+  const { remainingActive } = await waitForDrainToZero({
+    initialActive: before.body.activeGames,
+    windowMs,
+    pollMs,
+    fetchStatus: () => fetchJson(new URL('/api/server-status', baseUrl), {}),
+  });
 
   // 4. Decide outcome.
   if (remainingActive === 0) {
@@ -202,9 +199,11 @@ async function startDrain() {
   if (options.owner && res.body?.owner !== options.owner) {
     throw withExit(3, 'active drain is not owned by this release; deployment blocked');
   }
-  console.log(
-    `drain started. restartAt=${new Date(res.body.restartAt ?? Date.now() + windowMs).toISOString()}`,
-  );
+  // No deadline means no drain: waiting on it would only ever time out.
+  if (res.body?.restartAt == null) {
+    throw withExit(3, '/admin/drain returned no restartAt; no drain is active, deployment blocked');
+  }
+  console.log(`drain started. restartAt=${new Date(res.body.restartAt).toISOString()}`);
 }
 
 async function commitRestart() {
@@ -272,10 +271,6 @@ async function fetchJson(url, init) {
   return { status: res.status, body };
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function readEnter() {
   return new Promise((resolve) => {
     process.stdin.resume();
@@ -284,15 +279,6 @@ function readEnter() {
       resolve();
     });
   });
-}
-
-function humanMs(ms) {
-  if (ms < 1000) return `${ms}ms`;
-  const s = Math.round(ms / 100) / 10;
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  const rem = Math.round(s - m * 60);
-  return rem > 0 ? `${m}m${rem}s` : `${m}m`;
 }
 
 function normalizeBaseUrl(value) {
