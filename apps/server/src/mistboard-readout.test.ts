@@ -947,6 +947,8 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   const day1 = at('2026-10-16T17:23:00Z', facts([sixMinutes], 4), quiet);
   assert.equal(day1.verdict, 'watch');
   assert.equal(day1.actions[0]?.code, 'deploy-held-creates');
+  assert.equal(day1.actions[0]?.severity, 'watch');
+  assert.match(day1.actions[0]!.text, /^1 deploy drain held new games, none refused: /);
   assert.match(day1.actions[0]!.text, /2026-10-16 09:00 UTC held 6\.0 min, 0 refused/);
 
   // Still in the window the next day, but already reported: quiet.
@@ -959,6 +961,9 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   const day3 = at('2026-10-18T17:23:00Z', facts([sixMinutes, refused]), day2);
   assert.equal(day3.actions.length, 1);
   assert.match(day3.actions[0]!.text, /^1 deploy drain turned new games away: 2026-10-18 08:00/);
+  // A refused create asks for action however short the hold.
+  assert.equal(day3.actions[0]?.severity, 'action');
+  assert.equal(day3.verdict, 'action');
   const day4 = at(
     '2026-10-19T17:23:00Z',
     facts([sixMinutes, refused, drain('2026-10-19T08:00:00Z', 1, 1)]),
@@ -967,9 +972,10 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   assert.equal(day4.actions[0]?.code, 'deploy-held-creates');
   assert.notEqual(day4.alertKey, day3.alertKey);
 
-  // Past Brian's ten minutes it is an action, not a watch.
-  const long = at('2026-10-20T17:23:00Z', facts([drain('2026-10-20T08:00:00Z', 12, 5)]), day4);
-  assert.equal(long.verdict, 'action');
+  // A long hold that refused nobody stays a watch.
+  const long = at('2026-10-20T17:23:00Z', facts([drain('2026-10-20T08:00:00Z', 12, 0)]), day4);
+  assert.equal(long.actions[0]?.severity, 'watch');
+  assert.equal(long.verdict, 'watch');
 
   // After a failed deploys collector, nothing was reported: report what is new
   // since the readout before it.
