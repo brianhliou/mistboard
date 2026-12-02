@@ -1,10 +1,12 @@
 import type { EngineTurnRequest, EngineTurnResponse, GameProjection } from '@mistboard/game';
 import { isKnownEngineClientId, loadEngine } from './engine-registry.js';
 import {
+  type FogEngineWakeDeps,
   InternalEngineClientError,
   releaseInternalEngineReservation,
   requestInternalEngineReservation,
   requestInternalEngineTurn,
+  wakeInternalEngineIfIdle,
 } from './internal-engine-client.js';
 import { engineCounters, logger } from './obs.js';
 
@@ -221,6 +223,8 @@ export type LiveEngineTurnWithRenewalOptions = {
   stillNeeded?: () => boolean;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** Test seam: replaces the fog engine's GET /health wake probe. */
+  wakeProbe?: (timeoutMs: number) => Promise<boolean>;
 };
 
 /** Backoff between transient-failure retries; the last step repeats. */
@@ -244,6 +248,10 @@ const LIVE_ENGINE_RETRY_MIN_WINDOW_MS = 500;
  *   watchdog deadline, re-deriving the compute budget each time.
  * - anything else (timeout, invalid response, 4xx, 429 on reserve): throws as
  *   before, so the caller forfeits exactly as it did.
+ * - a fog engine service that may be asleep (MISTBOARD_FOG_ENGINE_URL set, no
+ *   answer within the idle window): probe its /health first, inside the
+ *   deadline less the minimum move window, and give the first attempt only
+ *   the time left, as a retry would get.
  *
  * The request body is never rebuilt; only the reservation header changes.
  */
@@ -264,8 +272,15 @@ export async function requestLiveEngineTurnWithRenewal(
   let retries = 0;
   let lastError: InternalEngineClientError | null = null;
 
+  const wake = await wakeInternalEngineIfIdle(deadline - LIVE_ENGINE_RETRY_MIN_WINDOW_MS, {
+    now,
+    sleep,
+    ...(options.wakeProbe ? { probe: options.wakeProbe } : {}),
+  });
+  const wokeSlowly = wake !== null && wake.elapsedMs > 0;
+
   for (;;) {
-    if (retries > 0) {
+    if (retries > 0 || wokeSlowly) {
       const remainingMs = deadline - now();
       if (remainingMs < LIVE_ENGINE_RETRY_MIN_WINDOW_MS) {
         throw retryExhaustedError(lastError, {
@@ -285,7 +300,12 @@ export async function requestLiveEngineTurnWithRenewal(
 
     if (needsRenewal) {
       try {
-        await renewLiveEngineReservation(holder, engineId, color, lastError, options.stillNeeded);
+        await renewLiveEngineReservation(holder, engineId, color, lastError, options.stillNeeded, {
+          now,
+          sleep,
+          deadlineAt: deadline - LIVE_ENGINE_RETRY_MIN_WINDOW_MS,
+          ...(options.wakeProbe ? { probe: options.wakeProbe } : {}),
+        });
         needsRenewal = false;
       } catch (err) {
         if (!isTransientEngineError(err)) throw err;
@@ -357,6 +377,7 @@ async function renewLiveEngineReservation(
   color: 'white' | 'black',
   rejection: InternalEngineClientError | null,
   stillNeeded: (() => boolean) | undefined,
+  wake: FogEngineWakeDeps,
 ): Promise<void> {
   const oldId = holder.engineReservationId;
   const workerReason = rejection ? invalidReservationReason(rejection) : null;
@@ -376,7 +397,7 @@ async function renewLiveEngineReservation(
       'live engine reservation engine/colour mismatch',
     );
   }
-  const reservation = await requestInternalEngineReservation({ engineId, color });
+  const reservation = await requestInternalEngineReservation({ engineId, color }, wake);
   if (stillNeeded && !stillNeeded()) {
     releaseLiveEngineReservation(reservation.reservationId, 'renewed_after_game_end');
     throw new InternalEngineClientError(

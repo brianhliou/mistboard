@@ -8,6 +8,18 @@ import type {
   Square,
 } from '@mistboard/game';
 import { type KnownEngineFailure, parseKnownEngineFailure } from './engine-known-failures.js';
+import {
+  DEFAULT_FOG_ENGINE_IDLE_MS,
+  DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS,
+  type EngineWakeProbe,
+  type EngineWakeResult,
+  engineMayBeAsleep,
+  httpHealthProbe,
+  markEngineContact,
+  positiveMsFromEnv,
+  waitForEngineAwake,
+} from './fog-engine-wake.js';
+import { logger } from './obs.js';
 
 const ENGINE_TURN_PATH = '/internal/engine/turn';
 const ENGINE_OBSERVE_PATH = '/internal/engine/observe';
@@ -142,9 +154,11 @@ export async function requestEngineTurnAt(
         `internal engine service returned invalid JSON: ${(err as Error).message}`,
       );
     }
-    return parseEngineTurnResponse(payload, request, {
+    const parsed = parseEngineTurnResponse(payload, request, {
       includeDiagnostics: options.trustDiagnostics !== false,
     });
+    markEngineContact(baseUrl);
+    return parsed;
   } catch (err) {
     if (err instanceof InternalEngineClientError) throw err;
     if (isAbortError(err)) {
@@ -174,15 +188,7 @@ export async function requestInternalEngineTurn(
   reservationId?: string,
   options: { computeBudgetMs?: number } = {},
 ): Promise<EngineTurnResponse> {
-  const baseUrl = process.env.MISTBOARD_INTERNAL_ENGINE_URL?.trim();
-  const token = process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN?.trim();
-  if (!baseUrl || !token) {
-    throw new InternalEngineClientError(
-      'missing_config',
-      'internal engine service URL/token is not configured',
-    );
-  }
-  return requestEngineTurnAt({ baseUrl, token }, request, watchdogTimeoutMs, {
+  return requestEngineTurnAt(engineEndpointFromEnv(), request, watchdogTimeoutMs, {
     computeBudgetMs: options.computeBudgetMs,
     reservationId,
   });
@@ -240,11 +246,30 @@ export async function releaseEngineReservationAt(
   );
 }
 
-export async function requestInternalEngineReservation(input: {
-  color: 'white' | 'black';
-  engineId: string;
-}): Promise<InternalEngineReservationResponse> {
-  return requestEngineReservationAt(engineEndpointFromEnv(), input);
+export async function requestInternalEngineReservation(
+  input: { color: 'white' | 'black'; engineId: string },
+  wake: FogEngineWakeDeps = {},
+): Promise<InternalEngineReservationResponse> {
+  const endpoint = engineEndpointFromEnv();
+  if (endpoint.target !== 'fog') return requestEngineReservationAt(endpoint, input);
+  // A reservation is the first call a fog game makes, so it is the one that
+  // meets a sleeping service. Wake it inside the wake budget; if the seat
+  // request still fails without reaching the service (refused, proxy 502-504),
+  // wake again and retry. A timeout is not retried: the service may have made
+  // the seat, and a second one would hold capacity until it expires.
+  const now = wake.now ?? Date.now;
+  const deadlineAt = wake.deadlineAt ?? now() + fogEngineWakeBudgetMs();
+  for (;;) {
+    await wakeInternalEngineIfIdle(deadlineAt, wake);
+    try {
+      return await requestEngineReservationAt(endpoint, input);
+    } catch (err) {
+      if (!isUnreachedEngineError(err) || now() >= deadlineAt) throw err;
+      forgetEngineContact(endpoint.baseUrl);
+      const sleep = wake.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+      await sleep(Math.max(0, Math.min(500, deadlineAt - now())));
+    }
+  }
 }
 
 export async function releaseInternalEngineReservation(
@@ -254,16 +279,112 @@ export async function releaseInternalEngineReservation(
   await releaseEngineReservationAt(engineEndpointFromEnv(), reservationId, reason);
 }
 
-function engineEndpointFromEnv(): EngineEndpoint {
-  const baseUrl = process.env.MISTBOARD_INTERNAL_ENGINE_URL?.trim();
-  const token = process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN?.trim();
-  if (!baseUrl || !token) {
+/** Which engine service the server-environment calls go to. */
+export type ResolvedEngineEndpoint = EngineEndpoint & { target: 'fog' | 'internal' };
+
+/**
+ * The server-environment engine endpoint. Every caller of it is fog-only (the
+ * python-subprocess engines are Fog Chess Misty and Fog Xiangqi, pinned by
+ * fog-engine-routing.test.ts), so `MISTBOARD_FOG_ENGINE_URL`, when set, moves
+ * all of it to the standalone fog engine service, with
+ * `MISTBOARD_FOG_ENGINE_TOKEN` or, failing that, the shared
+ * `MISTBOARD_INTERNAL_ENGINE_TOKEN`. Unset, it is engine-worker exactly as
+ * before. Null when the chosen service has no URL or token.
+ */
+export function resolveInternalEngineEndpoint(
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedEngineEndpoint | null {
+  const fogUrl = env.MISTBOARD_FOG_ENGINE_URL?.trim();
+  if (fogUrl) {
+    const token = (
+      env.MISTBOARD_FOG_ENGINE_TOKEN?.trim() || env.MISTBOARD_INTERNAL_ENGINE_TOKEN?.trim()
+    )?.trim();
+    // Fail closed: a fog URL without a token never falls back to engine-worker,
+    // which would hide a half-done cutover behind working moves.
+    return token ? { baseUrl: fogUrl, token, target: 'fog' } : null;
+  }
+  const baseUrl = env.MISTBOARD_INTERNAL_ENGINE_URL?.trim();
+  const token = env.MISTBOARD_INTERNAL_ENGINE_TOKEN?.trim();
+  return baseUrl && token ? { baseUrl, token, target: 'internal' } : null;
+}
+
+function engineEndpointFromEnv(): ResolvedEngineEndpoint {
+  const endpoint = resolveInternalEngineEndpoint();
+  if (!endpoint) {
     throw new InternalEngineClientError(
       'missing_config',
       'internal engine service URL/token is not configured',
     );
   }
-  return { baseUrl, token };
+  return endpoint;
+}
+
+export type FogEngineWakeDeps = {
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  /** Test seam: replaces GET <fog url>/health. */
+  probe?: EngineWakeProbe;
+  /**
+   * Reservation only: give up waking and retrying by this time. Omitted, the
+   * wake budget (MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS, default 30 s) from now;
+   * a renewal inside a live turn passes the turn's deadline instead.
+   */
+  deadlineAt?: number;
+};
+
+function fogEngineWakeBudgetMs(): number {
+  return positiveMsFromEnv(
+    process.env.MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS,
+    DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS,
+  );
+}
+
+function forgetEngineContact(baseUrl: string): void {
+  markEngineContact(baseUrl, Number.NEGATIVE_INFINITY);
+}
+
+/**
+ * Before work goes to the fog engine service: if nothing has answered from it
+ * within the idle window (MISTBOARD_FOG_ENGINE_IDLE_MS, default 4 min), probe
+ * its /health until it answers or `deadlineAt` passes. Null when no probe was
+ * needed (engine-worker routing, or a recent answer). Never throws.
+ */
+export async function wakeInternalEngineIfIdle(
+  deadlineAt: number,
+  deps: FogEngineWakeDeps = {},
+): Promise<EngineWakeResult | null> {
+  const endpoint = resolveInternalEngineEndpoint();
+  if (endpoint?.target !== 'fog') return null;
+  const now = deps.now ?? Date.now;
+  const idleMs = positiveMsFromEnv(
+    process.env.MISTBOARD_FOG_ENGINE_IDLE_MS,
+    DEFAULT_FOG_ENGINE_IDLE_MS,
+  );
+  if (!engineMayBeAsleep(endpoint.baseUrl, now(), idleMs)) return null;
+  const result = await waitForEngineAwake({
+    probe: deps.probe ?? httpHealthProbe(endpoint.baseUrl),
+    deadlineAt,
+    now,
+    ...(deps.sleep ? { sleep: deps.sleep } : {}),
+  });
+  if (result.awake) markEngineContact(endpoint.baseUrl);
+  const line = {
+    kind: 'fog_engine_wake',
+    awake: result.awake,
+    attempts: result.attempts,
+    elapsed_ms: result.elapsedMs,
+    last_failure: result.lastFailure,
+  };
+  if (result.awake) logger.info(line, 'fog engine wake');
+  else logger.warn(line, 'fog engine did not wake within its budget');
+  return result;
+}
+
+/** The request never reached the service: safe to send again. */
+function isUnreachedEngineError(err: unknown): boolean {
+  if (!(err instanceof InternalEngineClientError)) return false;
+  if (err.reason === 'network_error') return true;
+  return err.reason === 'http_error' && [502, 503, 504].includes(err.status ?? 0);
 }
 
 async function engineControlJsonAt(
@@ -301,7 +422,9 @@ async function engineControlJsonAt(
       );
     }
     try {
-      return await response.json();
+      const json = await response.json();
+      markEngineContact(baseUrl);
+      return json;
     } catch (err) {
       throw new InternalEngineClientError(
         'invalid_response',
@@ -579,7 +702,9 @@ export async function requestEngineAnalysisAt(
             return;
           }
           try {
-            resolve(JSON.parse(text) as unknown);
+            const parsed = JSON.parse(text) as unknown;
+            markEngineContact(baseUrl);
+            resolve(parsed);
           } catch (err) {
             reject(
               new InternalEngineClientError(
@@ -630,14 +755,17 @@ export async function requestInternalEngineAnalysis(
   payload: EngineAnalysisRequestPayload,
   timeoutMs?: number,
 ): Promise<unknown> {
-  return requestEngineAnalysisAt(engineEndpointFromEnv(), payload, timeoutMs);
+  const endpoint = engineEndpointFromEnv();
+  // Analysis runs minutes, so a fog service woken by it can spend the wake
+  // budget first. The analysis request itself is sent once, as before.
+  if (endpoint.target === 'fog') {
+    await wakeInternalEngineIfIdle(Date.now() + fogEngineWakeBudgetMs());
+  }
+  return requestEngineAnalysisAt(endpoint, payload, timeoutMs);
 }
 
 /** True when the internal engine service is configured in this environment —
  *  the fog analysis route's engine-availability gate. */
 export function internalEngineAnalysisConfigured(): boolean {
-  return Boolean(
-    process.env.MISTBOARD_INTERNAL_ENGINE_URL?.trim() &&
-      process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN?.trim(),
-  );
+  return resolveInternalEngineEndpoint() !== null;
 }
