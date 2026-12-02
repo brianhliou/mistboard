@@ -11,6 +11,12 @@ const feedbackTo = process.env.MISTBOARD_FEEDBACK_TO;
 
 export const feedbackEmailEnabled = transactionalEmailConfigured && !!fromAddress && !!feedbackTo;
 
+// The owner's feedback inbox and the From it is mailed from, for other operator
+// alerts that land in the same inbox (title-request-email.ts). Null when unset.
+export const feedbackInbox: { from: string; to: string } | null = feedbackEmailEnabled
+  ? { from: fromAddress as string, to: feedbackTo as string }
+  : null;
+
 export interface FeedbackEmailPayload {
   id: string;
   message: string;
