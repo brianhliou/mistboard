@@ -237,6 +237,19 @@
   font-size: 0.9rem;
   color: var(--site-muted);
 }
+/* The weekly chart closes the public page; the panel's own bottom padding is
+   the space under it, not that plus the gap between sections. */
+.stats-section .metrics-body > .metrics-section:last-child {
+  margin-bottom: 0;
+}
+/* On a phone the panel's 40px bottom padding was the larger part of the gap
+   under the chart; match its 24px top. One class more than the
+   static-page-shell.css rule so it wins wherever the bundle puts it. */
+@media (max-width: 720px) {
+  .stats-route .static-page-layout .stats-section {
+    padding-bottom: 24px;
+  }
+}
 
 /* Keep the long sign-in label from pushing the two windows off a phone. */
 .metrics-login-email .metrics-retention-table th[scope="row"] {

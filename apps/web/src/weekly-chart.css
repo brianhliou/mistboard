@@ -93,6 +93,13 @@
   font-size: 11px;
 }
 
+/* A fitted chart (fitNarrow, under 720px) draws one viewBox unit per CSS
+ * pixel, so this is the size the labels render at on a phone. */
+.weekly-chart-fitted .weekly-chart-y-axis text,
+.weekly-chart-fitted .weekly-chart-x-axis text {
+  font-size: 12px;
+}
+
 .weekly-chart-y-axis text {
   text-anchor: end;
 }

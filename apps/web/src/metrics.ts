@@ -742,6 +742,7 @@ function buildPublicWeeklyChart(stats: PublicSiteStats, locale: Locale): HTMLEle
         locale,
         table: false,
         reserveLegend: true,
+        fitNarrow: true,
       }),
     );
     const current = weeks.at(-1);
