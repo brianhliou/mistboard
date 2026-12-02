@@ -294,6 +294,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
     }
 
+    // Piece art the client asks for with a ?v= (jungle-art.ts PIECES_VERSION,
+    // the xiangqi sets' own versions) is versioned the same way: new art is a
+    // bumped ?v=, so a new URL. Without a header each visit revalidated all
+    // sixteen Jungle animals, one round trip each (#1295). A bare /piece-sets/
+    // URL keeps the edge default, since nothing promises its body is fixed.
+    if (isVersionedPieceSetAssetUrl(url)) {
+      setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
+    }
+
     // Page navigations carry the viewer's country (Cloudflare's CF-IPCountry)
     // to the client as a readable cookie, so the nav can skip links that are
     // dead ends there (Discord in mainland China). setHeader survives the
@@ -906,6 +915,15 @@ export function isIsolatedEngineAssetPath(pathname: string): boolean {
 // rather than the only one.
 export function isHashedBuildAssetPath(pathname: string): boolean {
   return /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(pathname);
+}
+
+// A file under /piece-sets/ requested with a non-empty ?v= (the request URL,
+// query included).
+export function isVersionedPieceSetAssetUrl(url: string): boolean {
+  const query = url.indexOf('?');
+  if (query < 0 || !url.startsWith('/piece-sets/')) return false;
+  if (url.slice(0, query).endsWith('/')) return false;
+  return Boolean(new URLSearchParams(url.slice(query + 1)).get('v'));
 }
 
 // Set a header only if the response turns out to be a success (2xx or 304).

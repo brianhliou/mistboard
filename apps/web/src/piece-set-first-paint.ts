@@ -37,6 +37,12 @@
 // and on the homes, whose TV and puzzle are mid-game, both crossed soldiers.
 // Every other set draws its pieces inline or from SVG files the board asks for
 // itself, and gets none.
+//
+// Jungle and Flip Jungle draw the same sixteen dobutsu PNGs whatever xiangqi set
+// the reader has, and the board asked for them one at a time as it drew, so on a
+// slow connection the animals appeared one by one (#1295). The pages whose path
+// alone says the board is Jungle (JUNGLE_PIECE_PRELOADS) preload all sixteen for
+// every reader, also when the set could not be worked out.
 import {
   DEFAULT_LOCALE,
   DEFAULT_SCRIPT_BY_LANGUAGE,
@@ -49,6 +55,7 @@ import {
   ZH_HANT_REGIONS,
   ZH_HANT_SCRIPTS,
 } from './i18n/locale.js';
+import { jungleDobutsuPieceHrefs } from './jungle-art.js';
 import { VIEWER_COUNTRY_COOKIE } from './viewer-geo.js';
 import {
   HANZI_INFERRED_XIANGQI_PIECE_SET,
@@ -73,6 +80,12 @@ export const PIECE_SET_FIRST_PAINT_STYLE_ID = 'piece-set-first-paint';
 export const PIECE_PRELOADS: Readonly<Record<string, readonly string[]>> = {
   '/': [...internationalStartingPieceHrefs(), ...internationalCrossedSoldierHrefs()],
   '/analysis/xiangqi': internationalStartingPieceHrefs(),
+};
+/** Pages whose first view is a Jungle board: their art does not depend on the
+ *  reader's xiangqi set. */
+export const JUNGLE_PIECE_PRELOADS: Readonly<Record<string, readonly string[]>> = {
+  '/analysis/jungle': jungleDobutsuPieceHrefs(),
+  '/analysis/jungle-flip': jungleDobutsuPieceHrefs(),
 };
 
 function buildPieceSetFirstPaintScript(): string {
@@ -185,27 +198,26 @@ function buildPieceSetFirstPaintScript(): string {
     id = "";
   }
   root.setAttribute(${json(PIECE_SET_PENDING_ATTRIBUTE)}, id);
-  if (id === "international") {
-    try {
-      let path = window.location.pathname.toLowerCase();
-      while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
-      for (const [prefix] of ${json(localePaths)}) {
-        if (path === prefix || path.startsWith(prefix + "/")) path = path.slice(prefix.length) || "/";
-      }
-      const PRELOADS = ${json(PIECE_PRELOADS)};
-      if (Object.prototype.hasOwnProperty.call(PRELOADS, path)) {
-        for (const href of PRELOADS[path]) {
-          const link = document.createElement("link");
-          link.rel = "preload";
-          link.as = "image";
-          link.href = href;
-          link.setAttribute("fetchpriority", "high");
-          document.head.append(link);
-        }
-      }
-    } catch {
-      /* The board asks for its pieces itself. */
+  try {
+    let path = window.location.pathname.toLowerCase();
+    while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+    for (const [prefix] of ${json(localePaths)}) {
+      if (path === prefix || path.startsWith(prefix + "/")) path = path.slice(prefix.length) || "/";
     }
+    const PRELOADS = id === "international" ? ${json(PIECE_PRELOADS)} : {};
+    const JUNGLE = ${json(JUNGLE_PIECE_PRELOADS)};
+    const own = (table) => Object.prototype.hasOwnProperty.call(table, path);
+    const hrefs = own(PRELOADS) ? PRELOADS[path] : own(JUNGLE) ? JUNGLE[path] : [];
+    for (const href of hrefs) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.href = href;
+      link.setAttribute("fetchpriority", "high");
+      document.head.append(link);
+    }
+  } catch {
+    /* The board asks for its pieces itself. */
   }
   window.addEventListener(
     "error",
