@@ -1,7 +1,8 @@
 // The finished-game record and JSON export behind /chinese-checkers/game/:id
 // (#1232). Flag off, both refuse before reading anything; flag on, the record's
-// history steps from the start position to the final one and the export's
-// "<from>-<to>" plies replay to the same board.
+// moves replay from the start position to its final board, its history is one
+// entry per ply of time and clocks only, its size grows linearly with the game,
+// and the export's "<from>-<to>" plies replay to the same board.
 //
 // Planted failures: a deps object that throws on any read proves the flag-off
 // door reads nothing, and an unfinished log must not become a record.
@@ -11,8 +12,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { after, before, test } from 'node:test';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_SPEC_ID,
   chineseCheckersKernelState,
+  chooseChineseCheckersMove,
   createChineseCheckersRoomState,
   exportFormatsForVariant,
   formatChineseCheckersMove,
@@ -26,6 +29,7 @@ import type { RecentEveGameRecord } from '../persistence.js';
 import '../variant-tenant/register-tenants.js';
 import {
   appendTenantRuntimeEvent,
+  createTenantClock,
   createTenantRuntimeRoomFromEvents,
 } from '../variant-tenant/runtime.js';
 import { chineseCheckersPostgameForApi, tryHandle } from './chinese-checkers-games.js';
@@ -205,25 +209,29 @@ test('flag on: the record steps from the start position to the final board', asy
   assert.equal(payload.view.status.winner, 'red');
   assert.equal(payload.view.status.reason, 'resignation');
 
-  const history = payload.history.truth as Array<{
-    ply: number;
-    view: { board: unknown[]; legalMoves: unknown[] };
-  }>;
+  const history = payload.history.truth as Array<Record<string, unknown>>;
   assert.deepEqual(
     history.map((snapshot) => snapshot.ply),
     [0, 1, 2, 3, 4],
   );
-  assert.deepEqual(history[0]!.view.board, createChineseCheckersRoomState('x').board);
+  // Per ply only the time and the clocks: the position is the moves' replay.
+  for (const snapshot of history) {
+    assert.ok(
+      Object.keys(snapshot).every((key) => ['at', 'clock', 'ply'].includes(key)),
+      `ply ${snapshot.ply}: ${Object.keys(snapshot)}`,
+    );
+  }
+  assert.equal(history.at(-1)!.at, 12_000, 'the resignation lands on the last ply');
+  assert.equal(payload.views, undefined, 'the final view is served once');
   const moves = (payload.timeline as Array<{ type: string; move?: { from: number; to: number } }>)
     .filter((entry) => entry.type === 'move-played')
     .map((entry) => entry.move!);
   assert.equal(moves.length, 4);
   let state = createChineseCheckersRoomState(ROOM_ID);
-  for (const [i, move] of moves.entries()) {
+  for (const move of moves) {
     const next = applyChineseCheckersRoomMove(state, move);
     assert.ok(next.ok);
     state = next.state;
-    assert.deepEqual(history[i + 1]!.view.board, state.board, `ply ${i + 1}`);
   }
   assert.deepEqual(payload.view.board, state.board);
   assert.deepEqual(state.board, room.projection.state.board);
@@ -232,8 +240,8 @@ test('flag on: the record steps from the start position to the final board', asy
     'seat-resigned',
     'the resignation lands on the timeline',
   );
-  // Spectator views: no snapshot carries a legal-move list.
-  assert.ok(history.every((snapshot) => snapshot.view.legalMoves.length === 0));
+  // A spectator view: the final position carries no legal-move list.
+  assert.deepEqual(payload.view.legalMoves, []);
 });
 
 test('flag on: an unfinished log, a wrong-variant record or a bad id is not a record', async () => {
@@ -249,6 +257,84 @@ test('flag on: an unfinished log, a wrong-variant record or a bad id is not a re
   );
   const bad = await get('/api/chinese-checkers/games/%E0%A4%A', deps(room.events, gameRecord()));
   assert.equal(bad.status, 404);
+});
+
+/** A level 3 bot against itself (seed 1: a 135-ply race Red wins), played into
+ *  a room through the runtime's own append path, one move-played per ply. */
+function botGameRoom() {
+  const events: ChineseCheckersEvent[] = [
+    {
+      type: 'room-created',
+      at: 1_000,
+      roomId: ROOM_ID,
+      gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+      creatorPreference: 'red',
+      rated: false,
+      pveBotId: 'chinese-checkers-level-1',
+      timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+    },
+    // As the room factory starts a timed game, so every ply records its clocks.
+    {
+      type: 'clock-started',
+      at: 1_000,
+      roomId: ROOM_ID,
+      clock: createTenantClock(chineseCheckersTenant, 600_000, 5_000),
+    },
+    { type: 'seat-assigned', at: 1_100, roomId: ROOM_ID, clientId: 'c-red', seat: 'red' },
+    {
+      type: 'seat-assigned',
+      at: 1_200,
+      roomId: ROOM_ID,
+      clientId: 'chinese-checkers-level-1',
+      seat: 'blue',
+    },
+  ];
+  const created = createTenantRuntimeRoomFromEvents(chineseCheckersTenant, events);
+  assert.ok(created.ok);
+  const room = created.room;
+  let at = 2_000;
+  while (room.projection.state.status.type === 'playing') {
+    const state = chineseCheckersKernelState(room.projection.state);
+    const chosen = chooseChineseCheckersMove(state, {
+      level: 3,
+      seed: 1 + state.ply,
+      maxNodes: CHINESE_CHECKERS_BOT_LEVELS[3].nodes,
+    })?.move;
+    assert.ok(chosen, `a move at ply ${state.ply}`);
+    assert.notEqual(
+      appendTenantRuntimeEvent(chineseCheckersTenant, room, {
+        type: 'move-played',
+        at,
+        roomId: ROOM_ID,
+        color: state.turn,
+        move: chosen,
+      }),
+      -1,
+    );
+    at += 1_500;
+  }
+  return room;
+}
+
+// The record grew with the square of the game (481 KB for 133 moves on the
+// star board): every per-ply snapshot carried the whole move list so far. The
+// served record must grow linearly: the move list once, and per ply only what
+// a replay of the moves cannot rebuild (the time and the clocks). This game
+// measured 433,869 bytes with per-ply views and 38,365 without.
+test('the served record grows linearly with the game', async () => {
+  const room = botGameRoom();
+  assert.equal(room.projection.state.status.type, 'finished');
+  const plies = room.projection.state.ply;
+  assert.ok(plies >= 100, `a long game (${plies} plies)`);
+  const record = { ...gameRecord(), termination: 'race', plyCount: plies } as RecentEveGameRecord;
+  const ok = await get(`/api/chinese-checkers/games/${ROOM_ID}`, deps(room.events, record));
+  assert.equal(ok.status, 200);
+  const payload = JSON.parse(ok.body);
+  assert.equal(payload.history.truth.length, plies + 1);
+  assert.ok(payload.history.truth.every((snapshot: { clock?: unknown }) => snapshot.clock));
+  const bytes = Buffer.byteLength(ok.body);
+  const bound = 400 * plies + 6_000;
+  assert.ok(bytes < bound, `${bytes} bytes for ${plies} plies (bound ${bound})`);
 });
 
 test('export: JSON only, each ply its two hole names, replaying to the final board', () => {

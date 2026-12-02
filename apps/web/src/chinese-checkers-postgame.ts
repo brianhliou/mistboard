@@ -41,12 +41,14 @@ export type ChineseCheckersPostgameResponse = {
     endedAt?: string;
     players?: ReviewMetaPlayer[];
   };
+  /** The final position, served once. */
   view: ChineseCheckersPlayerView;
+  /** One entry per ply (0 is the start) with the time and the clocks only: a
+   *  position is the replay of the timeline's moves, which the review does. */
   history: {
     truth: Array<{
       ply: number;
       at: number;
-      view: ChineseCheckersPlayerView;
       clock?: TenantWebClock<ChineseCheckersSide>;
     }>;
   };
@@ -69,7 +71,7 @@ export type ChineseCheckersPostgameModel = {
 
 /** Check a record and pull out what the review needs, or throw. Pure, so the
  *  page's stepping can be tested without a DOM: the moves replayed from the
- *  start position must land on each recorded snapshot (the test does that). */
+ *  start position must land on the record's final board (the test does that). */
 export function chineseCheckersPostgameModel(
   postgame: ChineseCheckersPostgameResponse,
   roomId: string,
@@ -79,11 +81,10 @@ export function chineseCheckersPostgameModel(
     postgame.game?.roomId !== roomId ||
     postgame.game.variant !== CHINESE_CHECKERS_SPEC_ID ||
     postgame.view?.status.type !== 'finished' ||
+    postgame.view.board?.length !== HOLES ||
     !Array.isArray(history) ||
     history.length === 0 ||
-    !history.every(
-      (snapshot, index) => snapshot.ply === index && snapshot.view?.board.length === HOLES,
-    )
+    !history.every((snapshot, index) => snapshot.ply === index)
   ) {
     throw new Error('invalid chinese checkers recording');
   }

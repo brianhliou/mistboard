@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
-  type ChineseCheckersPlayerView,
   type ChineseCheckersSide,
   getChineseCheckersPlayerView,
 } from '@mistboard/game';
@@ -32,11 +31,16 @@ import {
   writeJson,
 } from './lib.js';
 
-// The finished-game record behind /chinese-checkers/game/:id (#1232). Same
-// shape as Gomoku's: every position a spectator sees, one per move, replayed
-// from the event log. The flag alone admits (no admin bypass), exactly as the
-// create and socket doors do, and a refused caller learns nothing about the
-// room. No engine analysis and no TV payload: the variant has neither.
+// The finished-game record behind /chinese-checkers/game/:id (#1232). Gomoku's
+// outline (a timeline of moves, one history entry per ply, the final view),
+// but the per-ply entries carry no view: a Chinese checkers view holds the
+// whole move list so far, so one view per ply made the record grow with the
+// square of the game (481 KB for 133 moves). The game is perfect information
+// and the review replays the moves through the kernel, so per ply the record
+// keeps only what a replay cannot rebuild: the time and the clocks. The flag
+// alone admits (no admin bypass), exactly as the create and socket doors do,
+// and a refused caller learns nothing about the room. No engine analysis and
+// no TV payload: the variant has neither.
 export type ChineseCheckersPostgamePersistence = {
   getGameSummary(roomId: string): ReturnType<typeof persistence.getGameSummary>;
   loadRoomEvents(roomId: string): Promise<readonly unknown[] | null>;
@@ -130,10 +134,11 @@ export async function chineseCheckersPostgameForApi(
   };
 }
 
+/** One per ply (0 is the start): when it began or last changed, and the clocks
+ *  then. The position is the kernel's replay of the timeline's moves. */
 type ChineseCheckersSnapshot = {
   ply: number;
   at: number;
-  view: ChineseCheckersPlayerView;
   clock?: TenantClockState<ChineseCheckersSide>;
 };
 type ChineseCheckersTimelineEntry =
@@ -152,8 +157,8 @@ type ChineseCheckersTimelineEntry =
     }
   | { type: 'draw-agreed'; at: number; color: ChineseCheckersSide; winner: null };
 
-// Spectator views from Red's side: the board is public, and a spectator view
-// carries no legal-move list, so no snapshot grows past the board itself.
+// The final position as a spectator sees it from Red's side: the board is
+// public, and a spectator view carries no legal-move list. Served once.
 const viewOf = (state: Parameters<typeof getChineseCheckersPlayerView>[0]) =>
   getChineseCheckersPlayerView(state, 'red', true);
 
@@ -167,7 +172,6 @@ export function chineseCheckersReplayForApi(roomId: string, events: readonly unk
       const snapshot = (at: number): ChineseCheckersSnapshot => ({
         ply,
         at,
-        view: viewOf(projection.state),
         ...(projection.clock ? { clock: projection.clock } : {}),
       });
       const truth = [snapshot(created.at)];
@@ -222,7 +226,6 @@ export function chineseCheckersReplayForApi(roomId: string, events: readonly unk
             ...(projection.timeControl ? { timeControl: projection.timeControl } : {}),
           },
           view,
-          views: { truth: view },
           history: { truth },
           timeline,
         },

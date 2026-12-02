@@ -1,7 +1,9 @@
 // The finished-game review at /chinese-checkers/game/:id (#1232). The pure
 // model and the tree adapter must step a recorded game from the start position
-// to every recorded snapshot and the final board; the mounted page must show
-// that same board at each step; flag off, it reads nothing.
+// through every ply to the final board; the mounted page must show that same
+// board at each step; flag off, it reads nothing. The record carries no board
+// per ply (it would grow with the square of the game), so the boards each step
+// is checked against come from replaying the timeline through the room rules.
 //
 // Planted failure: a record whose timeline drops a move must be refused, not
 // reviewed as a shorter game.
@@ -53,9 +55,7 @@ const PLIES = 6;
 function fixture(): ChineseCheckersPostgameResponse {
   let state: ChineseCheckersRoomState = createChineseCheckersRoomState(ROOM);
   const view = (s: ChineseCheckersRoomState) => getChineseCheckersPlayerView(s, 'red', true);
-  const history: ChineseCheckersPostgameResponse['history']['truth'] = [
-    { ply: 0, at: 1_000, view: view(state) },
-  ];
+  const history: ChineseCheckersPostgameResponse['history']['truth'] = [{ ply: 0, at: 1_000 }];
   const timeline: ChineseCheckersPostgameResponse['timeline'] = [
     { type: 'room-created', at: 1_000 },
   ];
@@ -68,13 +68,12 @@ function fixture(): ChineseCheckersPostgameResponse {
     state = next.state;
     const at = 1_000 + ply * 2_000;
     timeline.push({ type: 'move-played', at, color, move });
-    history.push({ ply, at, view: view(state) });
+    history.push({ ply, at });
   }
   const finished: ChineseCheckersRoomState = {
     ...state,
     status: { type: 'finished', winner: 'red', reason: 'resignation' },
   } as ChineseCheckersRoomState;
-  history[PLIES] = { ...history[PLIES]!, view: view(finished) };
   timeline.push({ type: 'seat-resigned', at: 20_000, color: 'blue' });
   return {
     game: {
@@ -98,12 +97,30 @@ function fixture(): ChineseCheckersPostgameResponse {
   };
 }
 
+/** The board after each ply (0 is the start), replayed from the timeline
+ *  through the room rules, independent of the review's tree adapter. */
+function replayedBoards(payload: ChineseCheckersPostgameResponse) {
+  let state = createChineseCheckersRoomState(ROOM);
+  const boards = [state.board];
+  for (const entry of payload.timeline) {
+    if (entry.type !== 'move-played' || !entry.move) continue;
+    const next = applyChineseCheckersRoomMove(state, entry.move);
+    if (!next.ok) throw new Error(next.reason);
+    state = next.state;
+    boards.push(state.board);
+  }
+  return boards;
+}
+
 const occupied = (board: readonly unknown[]) =>
   board.flatMap((cell, hole) => (cell ? [String(hole)] : [])).sort();
 
 describe('Chinese checkers postgame model', () => {
-  it('steps the recorded moves from the start position to every snapshot and the final board', () => {
+  it('steps the recorded moves from the start position through every ply to the final board', () => {
     const payload = fixture();
+    const boards = replayedBoards(payload);
+    expect(boards).toHaveLength(PLIES + 1);
+    expect(boards.at(-1)).toEqual(payload.view.board);
     const model = chineseCheckersPostgameModel(payload, ROOM);
     expect(model.moves).toHaveLength(PLIES);
     expect(model.moveTimes).toEqual(Array(PLIES).fill(2_000));
@@ -117,7 +134,7 @@ describe('Chinese checkers postgame model', () => {
     for (let ply = 0; ply <= PLIES; ply += 1) {
       const node = tree.nodeAt(mainline.slice(0, ply))!;
       const shown = adapter.project(node.truth)[0]!.view;
-      expect(shown.board, `ply ${ply}`).toEqual(payload.history.truth[ply]!.view.board);
+      expect(shown.board, `ply ${ply}`).toEqual(boards[ply]);
     }
     expect(tree.nodeAt(mainline)!.truth.board).toEqual(payload.view.board);
     // Labels are the plain from-to hole names the export writes.
@@ -156,6 +173,12 @@ describe('Chinese checkers postgame model', () => {
     const live = fixture();
     live.view = { ...live.view, status: { type: 'playing', turn: 'red' } } as never;
     expect(() => chineseCheckersPostgameModel(live, ROOM)).toThrow();
+    const wrongBoard = fixture();
+    wrongBoard.view = { ...wrongBoard.view, board: wrongBoard.view.board.slice(1) };
+    expect(() => chineseCheckersPostgameModel(wrongBoard, ROOM)).toThrow('recording');
+    const skipped = fixture();
+    skipped.history.truth = skipped.history.truth.filter((snapshot) => snapshot.ply !== 3);
+    expect(() => chineseCheckersPostgameModel(skipped, ROOM)).toThrow('recording');
   });
 });
 
@@ -209,21 +232,20 @@ describe('Chinese checkers finished-game page', () => {
 
   it('shows the final board, steps back and forward through the record, and offers JSON', async () => {
     const payload = fixture();
+    const boards = replayedBoards(payload);
     const { root } = await mount(payload);
     expect(root.querySelector('.cc-live-board svg.cc-board')).not.toBeNull();
     expect(shownHoles(root)).toEqual(occupied(payload.view.board));
     arrowKey('Home');
-    expect(shownHoles(root)).toEqual(occupied(payload.history.truth[0]!.view.board));
+    expect(shownHoles(root)).toEqual(occupied(boards[0]!));
     expect(root.querySelector('.cc-last-path')).toBeNull();
     for (let ply = 1; ply <= PLIES; ply += 1) {
       arrowKey('ArrowRight');
-      expect(shownHoles(root), `ply ${ply}`).toEqual(
-        occupied(payload.history.truth[ply]!.view.board),
-      );
+      expect(shownHoles(root), `ply ${ply}`).toEqual(occupied(boards[ply]!));
       expect(root.querySelector('.cc-last-path')).not.toBeNull();
     }
     arrowKey('ArrowLeft');
-    expect(shownHoles(root)).toEqual(occupied(payload.history.truth[PLIES - 1]!.view.board));
+    expect(shownHoles(root)).toEqual(occupied(boards[PLIES - 1]!));
     expect(root.textContent).toContain('Alice');
     expect(root.textContent).toContain('Red');
     const download = root.querySelector<HTMLAnchorElement>('a[download]');

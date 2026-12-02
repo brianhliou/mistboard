@@ -62,9 +62,7 @@ function record(
   const at = options.at ?? ((ply: number) => 1_000 + ply * 1_000);
   let state: ChineseCheckersRoomState = createChineseCheckersRoomState(roomId);
   const view = (s: ChineseCheckersRoomState) => getChineseCheckersPlayerView(s, 'red', true);
-  const history: ChineseCheckersPostgameResponse['history']['truth'] = [
-    { ply: 0, at: at(0), view: view(state) },
-  ];
+  const history: ChineseCheckersPostgameResponse['history']['truth'] = [{ ply: 0, at: at(0) }];
   const timeline: ChineseCheckersPostgameResponse['timeline'] = [];
   moves.forEach((move, index) => {
     const color = state.status.type === 'playing' ? state.status.turn : 'red';
@@ -72,12 +70,11 @@ function record(
     if (!next.ok) throw new Error(`ply ${index + 1}: ${next.reason}`);
     state = next.state;
     timeline.push({ type: 'move-played', at: at(index + 1), color, move });
-    history.push({ ply: index + 1, at: at(index + 1), view: view(state) });
+    history.push({ ply: index + 1, at: at(index + 1) });
   });
   if (options.ending) {
     if (state.status.type !== 'playing') throw new Error('the moves already ended the game');
     state = { ...state, status: options.ending };
-    history[history.length - 1] = { ...history[history.length - 1]!, view: view(state) };
   }
   if (state.status.type !== 'finished') throw new Error('the game did not finish');
   const { winner, reason } = state.status;
