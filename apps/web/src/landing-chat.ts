@@ -27,6 +27,7 @@ export type LobbyChatNotice = {
   kind: 'server_restart';
   phase: 'pending' | 'restarting';
   restartAt: number;
+  mode?: 'resume';
 };
 type ChatState = {
   lines: ChatLine[];
@@ -498,7 +499,11 @@ function buildNoticeRow(notice: LobbyChatNotice, locale: Locale): HTMLElement {
   hint.className = 'landing-chat-notice-hint';
   if (notice.phase === 'pending') {
     label.textContent = t('connection.restartPending', {}, locale);
-    hint.textContent = t('connection.restartPendingHint', {}, locale);
+    hint.textContent = t(
+      notice.mode === 'resume' ? 'connection.restartResumeHint' : 'connection.restartPendingHint',
+      {},
+      locale,
+    );
   } else {
     label.textContent = t('connection.restartNow', {}, locale);
     hint.textContent = t('connection.restartNowHint', {}, locale);

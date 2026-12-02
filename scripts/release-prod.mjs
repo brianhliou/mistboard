@@ -73,6 +73,10 @@ const DEFAULT_TARGET_BRANCH = 'main';
 // reached ~15.5 min on 2026-07-16 (#239), so 15 min false-failed a healthy
 // release while the deploy was still queued.
 const DEFAULT_TIMEOUT_MS = 2_100_000;
+// The restart notice's countdown: push to new production revision took 200 to
+// 254 s in the releases of 2026-11-30 to 12-02 (releases.jsonl). The server
+// keeps the notice up a few minutes past it in case the deploy runs long.
+const RESTART_NOTICE_MS = 240_000;
 const GITHUB_POLL_MS = 10_000;
 // Prefixes whose changes never need the engine/DXQ smoke tier. Declared
 // with the other top constants: resolveSmokeTier runs mid-release-flow, so a
@@ -367,7 +371,9 @@ try {
     }
     // Announce a pending drain without waiting for zero or committing the
     // restart. Games finish while hosted CI runs on the candidate branch.
-    if (release.drainRequired) {
+    // Only for --drain-hold: by default nothing is held, and the restart
+    // notice goes out just before the push (#1301).
+    if (release.drainRequired && options.drainHold) {
       release.drainStarted = true;
       runTimed('production drain start', [
         'node',
@@ -427,7 +433,22 @@ try {
         requireUsableDrainToken(liveGames);
       }
     }
-    if (release.drainRequired) {
+    if (release.drainRequired && !options.drainHold) {
+      // Default (#1301): no game is held. Connected players get a short
+      // countdown; shutdown pauses every live room and the new build resumes
+      // them. A failed release cancels the notice like a drain.
+      release.drainStarted = true;
+      runTimed('production restart notice', [
+        'node',
+        'scripts/safe-deploy.mjs',
+        '--yes',
+        '--announce',
+        '--window-ms',
+        String(RESTART_NOTICE_MS),
+        ...safeDeployBaseArgs(),
+      ]);
+      release.drainHold = { mode: 'resume', heldMs: 0, commitWaitMs: null, refusedCreates: 0 };
+    } else if (release.drainRequired) {
       release.drainStarted = true;
       runTimed('production drain', [
         'node',
@@ -521,6 +542,9 @@ function parseArgs(args) {
     ciWait: true,
     extraShip: null,
     ciWorkflow: DEFAULT_CI_WORKFLOW,
+    // The old drain: hold new games until live ones finish, then restart.
+    // Off by default since #1301; kept as the fallback.
+    drainHold: false,
     head: 'HEAD',
     help: false,
     localCi: true,
@@ -590,6 +614,8 @@ function parseArgs(args) {
       parsed.remote = requiredValue(args, ++index, arg);
     } else if (arg === '--skip-ci-wait') {
       parsed.ciWait = false;
+    } else if (arg === '--drain-hold') {
+      parsed.drainHold = true;
     } else if (arg === '--full-ci') {
       parsed.fullCi = true;
     } else if (arg === '--no-gate-reuse') {
@@ -2499,6 +2525,7 @@ function reportDrainHold() {
     refusedCreates: result?.refusedCreates,
   });
   release.drainHold = {
+    mode: 'hold',
     heldMs: hold.heldMs,
     commitWaitMs: result?.commitWaitMs ?? null,
     refusedCreates: hold.refusedCreates,
@@ -2743,14 +2770,24 @@ Options:
                            No lock, changelog, network planning, release record,
                            drain, push, hosted CI wait or production smoke.
   --skip-ci-wait           Skip hosted CI in verification mode; forbidden with --push.
+  --drain-hold             Fallback: hold new games during the release (the old
+                           drain) and restart only once live games finish or
+                           the window lapses. By default a release with live
+                           games holds nothing: it sends connected players a
+                           ${RESTART_NOTICE_MS / 60_000}-minute restart notice just before the push, and
+                           shutdown pauses every live room for the new build to
+                           resume.
   --ci-workflow <file>     GitHub CI workflow to wait for, default ${DEFAULT_CI_WORKFLOW}.
   --base <url>             Production base URL, default ${DEFAULT_BASE_URL}.
   --timeout-ms <ms>        Timeout for hosted CI and revision wait, default ${DEFAULT_TIMEOUT_MS}.
 
 Use --push instead of a standalone git push when you want this command to own
 the release order. A deploying push requires a drain token only when production
-is serving live games (it drains them first and stops if they do not finish
-inside the drain window); with an empty pool the deploy runs token-free. The
+is serving live games (it sends a restart notice and lets shutdown pause the
+games for the new build to resume; with --drain-hold it drains them first and
+stops if they do not finish inside the drain window); with an empty pool the
+deploy runs token-free. The
+drain is a restart notice unless --drain-hold is passed. The
 token is read from MISTBOARD_DRAIN_TOKEN, or from the macOS keychain when that
 is unset, so an unattended release never needs it typed into a shell.
 For docs-only or other non-deploy commits, the planner skips

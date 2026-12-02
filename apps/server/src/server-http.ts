@@ -973,6 +973,7 @@ function buildApiContext(options: ServerHttpHandlerOptions): HttpApiContext {
     refusesCreate: options.drainController.refusesCreate,
     drainDeadlineMs: options.drainController.drainDeadlineMs,
     restartPhase: options.drainController.restartPhase,
+    restartMode: options.drainController.restartMode,
     activeGameCount: options.drainController.activeGameCount,
     deployGateCensus: options.drainController.deployGateCensus,
     persistenceHealth: () => currentPersistenceHealth(options.persistenceErrors),

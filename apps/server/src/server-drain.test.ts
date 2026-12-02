@@ -4,7 +4,7 @@ import test from 'node:test';
 import { createClock, type GameEvent, replayGameEvents } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import type { RoomManagerContext } from './room-manager.js';
-import { createDrainController } from './server-drain.js';
+import { createDrainController, RESUME_NOTICE_SLACK_MS } from './server-drain.js';
 import { pauseActiveRoomsOnShutdown } from './server-lifecycle.js';
 import type { Room } from './server-types.js';
 import { clientFixture, gameProjectionFixture, roomFixture } from './test-builders.js';
@@ -675,4 +675,91 @@ test('a game created after the restart commit is paused at shutdown and holds no
   assert.equal(room.projection.pauseReason, 'shutdown');
   assert.equal(room.projection.state.clock?.runningSince, null, 'its clock is frozen');
   assert.equal(drain.activeGameCount(), 0, 'and it no longer counts toward any gate');
+});
+
+// #1301. A restart notice refuses no game: shutdown pauses every live room and
+// the new build resumes it, so holding creates only turns players away.
+test('a restart notice refuses no create, commits over live games, and closes at shutdown', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const sent: string[] = [];
+  const socket = {
+    send(message: string) {
+      sent.push(message);
+    },
+  } as unknown as WebSocket;
+  const live = playingRoom('notice-live');
+  live.clients.add(clientFixture({ socket }));
+  const drain = createDrainController({
+    drainWindowDefaultMs: 60_000,
+    drainWindowMaxMs: 600_000,
+    rooms: new Map([[live.id, live]]),
+  });
+
+  const started = captureResponse();
+  await drain.handleRequest(
+    request({ body: { mode: 'resume', windowMs: 240_000, owner: 'ours' } }),
+    started,
+    '/admin/drain',
+  );
+  assert.equal(started.status, 200);
+  const body = responseJson(started);
+  assert.equal(body.mode, 'resume');
+  assert.equal(drain.restartPhase(), 'pending');
+  assert.equal(drain.restartMode(), 'resume');
+  assert.equal(drain.drainDeadlineMs(), body.restartAt);
+  assert.deepEqual(JSON.parse(sent[0]!) as Record<string, unknown>, {
+    type: 'server_restart_scheduled',
+    phase: 'pending',
+    restartAt: body.restartAt,
+    mode: 'resume',
+  });
+
+  assert.equal(drain.refusesCreate(), false, 'a casual PvP create goes through');
+  assert.equal(drain.refusesCreate({ resumablePve: false }), false);
+  assert.equal(drain.activeGameCount(), 1);
+
+  const committed = captureResponse();
+  await drain.handleRequest(request({ body: { phase: 'restarting' } }), committed, '/admin/drain');
+  assert.equal(committed.status, 200, 'a notice does not wait for games');
+
+  await drain.finalizeOnShutdown();
+  assert.equal(drain.refusesCreate(), true, 'creates close once the shutdown starts');
+});
+
+test('a restart notice outlives its countdown by the slack, then lapses', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+  const drain = createDrainController({
+    drainWindowDefaultMs: 60_000,
+    drainWindowMaxMs: 600_000,
+    rooms: new Map(),
+  });
+  await drain.handleRequest(
+    request({ body: { mode: 'resume', windowMs: 60_000 } }),
+    captureResponse(),
+    '/admin/drain',
+  );
+  t.mock.timers.tick(60_000 + 1);
+  assert.equal(drain.restartMode(), 'resume', 'still up after the estimate runs out');
+  t.mock.timers.tick(RESUME_NOTICE_SLACK_MS);
+  assert.equal(drain.isDraining(), false);
+  assert.equal(drain.restartMode(), null);
+});
+
+test('a hold drain still reports its mode, and an unknown mode is refused', async () => {
+  const drain = createDrainController({
+    drainWindowDefaultMs: 1000,
+    drainWindowMaxMs: 2000,
+    rooms: new Map(),
+  });
+  const bad = captureResponse();
+  await drain.handleRequest(request({ body: { mode: 'later' } }), bad, '/admin/drain');
+  assert.equal(bad.status, 400);
+  assert.equal(drain.isDraining(), false);
+
+  const hold = captureResponse();
+  await drain.handleRequest(request({ body: { windowMs: 1500 } }), hold, '/admin/drain');
+  assert.equal(responseJson(hold).mode, 'hold');
+  assert.equal(drain.restartMode(), 'hold');
+  await drain.handleRequest(request(), captureResponse(), '/admin/drain/cancel');
 });
