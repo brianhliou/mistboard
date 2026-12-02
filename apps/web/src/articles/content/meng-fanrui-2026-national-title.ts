@@ -9,8 +9,8 @@ import type { Article } from '../types.js';
 // (scripts/variant-lab/rules-page-games/meng-knockout-2026.ts) and re-checked
 // at 20M nodes. Written to docs-private/content/tournament-deep-dive-guide.md:
 // no notation or percentages in the prose, the board carries the moves.
-// The study and its chapter ids are local only until it is applied on prod;
-// each diagram's startPly is the position after that ply.
+// The study (K27g8rzT) was applied on prod 2026-12-02; the ids are prod's.
+// A note on the diagrams: // each diagram's startPly is the position after that ply.
 // Before publishing, link a direct source for: Meng's age (18), Hebei's first
 // individual title in 35 years (ifeng 11-28, sport.gov.cn 12-01), top seed
 // (Sohu round of 16 report). Which games were rapid or blitz is read from the
@@ -19,7 +19,7 @@ import type { Article } from '../types.js';
 // (01xq and Sohu disagree; the table follows 01xq), how round of 16 game 2
 // ended, the long-game time control, and any ruling in final game 2.
 
-const STUDY = 'TCrRZrg9';
+const STUDY = 'K27g8rzT';
 const EVENT = '2026 National Xiangqi Individual Championship';
 
 const R16_2: XiangqiReplaySpec = {
@@ -87,23 +87,23 @@ const DREW: Tone = 'neutral';
 // One row per game, from Meng's side of the board: [game, opponent, Meng's
 // colour, result, tone].
 const GAMES: [string, string, string, string, Tone][] = [
-  [game('Round of 32, game 1', '0prJVnjV'), 'Yang Hui', 'Black', 'Won', WON],
-  [game('Round of 32, game 2', 'IeSApbGy'), 'Yang Hui', 'Red', 'Won', WON],
-  [game('Round of 16, game 1', 'WzahNLHg'), 'Lu Weitao', 'Black', 'Lost', LOST],
-  [game('Round of 16, game 2', 'gJn83n02'), 'Lu Weitao', 'Red', 'Won', WON],
-  [game('Round of 16, game 3 (rapid)', 'NcxrDXI3'), 'Lu Weitao', 'Black', 'Draw', DREW],
-  [game('Round of 16, game 4 (rapid)', '2IPP9hW3'), 'Lu Weitao', 'Red', 'Draw', DREW],
-  [game('Round of 16, game 5 (blitz)', 'm9J0iKlk'), 'Lu Weitao', 'Red', 'Won', WON],
-  [game('Quarterfinal, game 1', 'WuzTQXfs'), 'Cao Yanlei', 'Red', 'Draw', DREW],
-  [game('Quarterfinal, game 2', 'zLFVxaPk'), 'Cao Yanlei', 'Black', 'Draw', DREW],
-  [game('Quarterfinal, game 3 (rapid)', 'htkEb6I0'), 'Cao Yanlei', 'Black', 'Won', WON],
-  [game('Quarterfinal, game 4 (rapid)', '07BpRoAJ'), 'Cao Yanlei', 'Red', 'Won', WON],
-  [game('Semifinal, game 1', 'f9K0XtDb'), 'Cheng Yudong', 'Black', 'Draw', DREW],
-  [game('Semifinal, game 2', 'WTYo3uCB'), 'Cheng Yudong', 'Red', 'Won', WON],
-  [game('Final, game 1', '03uStHjN'), 'Wang Yubo', 'Black', 'Lost', LOST],
-  [game('Final, game 2', 'icHkLsUC'), 'Wang Yubo', 'Red', 'Won', WON],
-  [game('Final, game 3 (rapid)', 'nfc12H9u'), 'Wang Yubo', 'Red', 'Won', WON],
-  [game('Final, game 4 (rapid)', 'qJmEVJZ3'), 'Wang Yubo', 'Black', 'Draw', DREW],
+  [game('Round of 32, game 1', 'tLUv4tS4'), 'Yang Hui', 'Black', 'Won', WON],
+  [game('Round of 32, game 2', 'TKBfVNiB'), 'Yang Hui', 'Red', 'Won', WON],
+  [game('Round of 16, game 1', 'pDjDuj9f'), 'Lu Weitao', 'Black', 'Lost', LOST],
+  [game('Round of 16, game 2', 'wRm4vfaA'), 'Lu Weitao', 'Red', 'Won', WON],
+  [game('Round of 16, game 3 (rapid)', 'zVtQ5PBj'), 'Lu Weitao', 'Black', 'Draw', DREW],
+  [game('Round of 16, game 4 (rapid)', 'rZKen5pE'), 'Lu Weitao', 'Red', 'Draw', DREW],
+  [game('Round of 16, game 5 (blitz)', '20H67BoQ'), 'Lu Weitao', 'Red', 'Won', WON],
+  [game('Quarterfinal, game 1', 'tFumKFGV'), 'Cao Yanlei', 'Red', 'Draw', DREW],
+  [game('Quarterfinal, game 2', '0lKvApow'), 'Cao Yanlei', 'Black', 'Draw', DREW],
+  [game('Quarterfinal, game 3 (rapid)', 'JJtqXNEH'), 'Cao Yanlei', 'Black', 'Won', WON],
+  [game('Quarterfinal, game 4 (rapid)', 't3hWWXyp'), 'Cao Yanlei', 'Red', 'Won', WON],
+  [game('Semifinal, game 1', 'GLDF5qz8'), 'Cheng Yudong', 'Black', 'Draw', DREW],
+  [game('Semifinal, game 2', 'XrZ5msr8'), 'Cheng Yudong', 'Red', 'Won', WON],
+  [game('Final, game 1', 'vRILaVn5'), 'Wang Yubo', 'Black', 'Lost', LOST],
+  [game('Final, game 2', 'i89YqBxm'), 'Wang Yubo', 'Red', 'Won', WON],
+  [game('Final, game 3 (rapid)', 'vhkcttwA'), 'Wang Yubo', 'Red', 'Won', WON],
+  [game('Final, game 4 (rapid)', 'EjhH9yk2'), 'Wang Yubo', 'Black', 'Draw', DREW],
 ];
 
 // The same text card as the champions and world-title articles: the three are
@@ -133,10 +133,8 @@ export const mengFanrui2026NationalTitleArticle: Article = {
   summary:
     "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
   showSummaryOnPage: false,
-  status: 'draft',
-  // Dates the draft so its card sorts first on a dev pair's /blog; replaced by
-  // publishedAt when it is scheduled.
-  updatedAt: '2026-12-02',
+  status: 'published',
+  publishedAt: '2026-12-04',
   contactNote: true,
   thumbnail: { kind: 'svg', svg: THUMBNAIL },
   audience:
@@ -205,7 +203,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: `Lu Weitao plays on the same Hebei team as Meng, and he won ${game('their first game', 'WzahNLHg')}. It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.`,
+          text: `Lu Weitao plays on the same Hebei team as Meng, and he won ${game('their first game', 'pDjDuj9f')}. It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.`,
         },
         {
           kind: 'paragraph',
@@ -213,7 +211,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/gJn83n02`,
+          study: `${STUDY}/wRm4vfaA`,
           spec: { ...R16_2, startPly: 160, perspective: 'red' },
           caption: "Round of 16, game 2. Meng has Red. The position after Black's 80th move.",
         },
@@ -227,7 +225,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/m9J0iKlk`,
+          study: `${STUDY}/20H67BoQ`,
           spec: { ...R16_5, startPly: 97, perspective: 'red' },
           caption: "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.",
         },
@@ -246,7 +244,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/htkEb6I0`,
+          study: `${STUDY}/JJtqXNEH`,
           spec: { ...QF_3, startPly: 44, perspective: 'black' },
           caption: "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.",
         },
@@ -256,7 +254,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/WTYo3uCB`,
+          study: `${STUDY}/XrZ5msr8`,
           spec: { ...SF_2, startPly: 73, perspective: 'red' },
           caption: "Semifinal, game 2. Meng has Red. The position before Black's 37th move.",
         },
@@ -271,7 +269,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/03uStHjN`,
+          study: `${STUDY}/vRILaVn5`,
           spec: { ...FINAL_1, startPly: 29, perspective: 'black' },
           caption: "Final, game 1. Meng has Black. The position before Black's 15th move.",
         },
@@ -285,7 +283,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/icHkLsUC`,
+          study: `${STUDY}/i89YqBxm`,
           spec: { ...FINAL_2, startPly: 45, perspective: 'red' },
           caption: "Final, game 2. Meng has Red. The position before Black's 23rd move.",
         },
@@ -299,7 +297,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
         },
         {
           kind: 'xq-replay',
-          study: `${STUDY}/qJmEVJZ3`,
+          study: `${STUDY}/EjhH9yk2`,
           spec: { ...FINAL_4, startPly: 81, perspective: 'black' },
           caption: "Final, game 4. Meng has Black. The position before Black's 41st move.",
         },

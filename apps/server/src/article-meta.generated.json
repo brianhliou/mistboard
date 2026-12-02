@@ -633,7 +633,13 @@
     "title": "How Meng Fanrui, 18, won China's national xiangqi title",
     "kind": "article",
     "description": "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
-    "status": "draft"
+    "status": "published",
+    "publishedAt": "2026-12-04",
+    "liveAt": 1796400000000,
+    "zhTitles": {
+      "zh-hans": "18 岁的孟繁睿如何夺得全国象棋个人赛冠军",
+      "zh-hant": "18 歲的孟繁睿如何奪得全國象棋個人賽冠軍"
+    }
   },
   "misty": {
     "title": "How Misty Plays",

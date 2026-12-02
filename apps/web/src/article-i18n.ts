@@ -165,6 +165,7 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   // off that day. Opponents' names from the DPXQ records (骆航远, 巨龙飞);
   // zh-Hant uses 盃 as the other player pages do.
   'meng-fanrui',
+  'meng-fanrui-2026-national-title',
   // Machine-drafted 2026-09-03, not native-reviewed, locked the day the English
   // copy published. The openings article's dictionary was already complete and
   // waiting: the lock requires a PUBLISHED article, so it could not be listed
@@ -3010,39 +3011,39 @@ const ZH_HANS: Record<string, string> = {
   'Yang Hui': '杨辉',
   'Lu Weitao': '陆伟韬',
   'Cheng Yudong': '程宇东',
-  '[Round of 32, game 1](/study/TCrRZrg9/0prJVnjV)':
-    '[三十二强赛第 1 盘](/study/TCrRZrg9/0prJVnjV)',
-  '[Round of 32, game 2](/study/TCrRZrg9/IeSApbGy)':
-    '[三十二强赛第 2 盘](/study/TCrRZrg9/IeSApbGy)',
-  '[Round of 16, game 1](/study/TCrRZrg9/WzahNLHg)': '[十六强赛第 1 盘](/study/TCrRZrg9/WzahNLHg)',
-  '[Round of 16, game 2](/study/TCrRZrg9/gJn83n02)': '[十六强赛第 2 盘](/study/TCrRZrg9/gJn83n02)',
-  '[Round of 16, game 3 (rapid)](/study/TCrRZrg9/NcxrDXI3)':
-    '[十六强赛第 3 盘（快棋）](/study/TCrRZrg9/NcxrDXI3)',
-  '[Round of 16, game 4 (rapid)](/study/TCrRZrg9/2IPP9hW3)':
-    '[十六强赛第 4 盘（快棋）](/study/TCrRZrg9/2IPP9hW3)',
-  '[Round of 16, game 5 (blitz)](/study/TCrRZrg9/m9J0iKlk)':
-    '[十六强赛第 5 盘（超快棋）](/study/TCrRZrg9/m9J0iKlk)',
-  '[Quarterfinal, game 1](/study/TCrRZrg9/WuzTQXfs)':
-    '[四分之一决赛第 1 盘](/study/TCrRZrg9/WuzTQXfs)',
-  '[Quarterfinal, game 2](/study/TCrRZrg9/zLFVxaPk)':
-    '[四分之一决赛第 2 盘](/study/TCrRZrg9/zLFVxaPk)',
-  '[Quarterfinal, game 3 (rapid)](/study/TCrRZrg9/htkEb6I0)':
-    '[四分之一决赛第 3 盘（快棋）](/study/TCrRZrg9/htkEb6I0)',
-  '[Quarterfinal, game 4 (rapid)](/study/TCrRZrg9/07BpRoAJ)':
-    '[四分之一决赛第 4 盘（快棋）](/study/TCrRZrg9/07BpRoAJ)',
-  '[Semifinal, game 1](/study/TCrRZrg9/f9K0XtDb)': '[半决赛第 1 盘](/study/TCrRZrg9/f9K0XtDb)',
-  '[Semifinal, game 2](/study/TCrRZrg9/WTYo3uCB)': '[半决赛第 2 盘](/study/TCrRZrg9/WTYo3uCB)',
-  '[Final, game 1](/study/TCrRZrg9/03uStHjN)': '[决赛第 1 盘](/study/TCrRZrg9/03uStHjN)',
-  '[Final, game 2](/study/TCrRZrg9/icHkLsUC)': '[决赛第 2 盘](/study/TCrRZrg9/icHkLsUC)',
-  '[Final, game 3 (rapid)](/study/TCrRZrg9/nfc12H9u)':
-    '[决赛第 3 盘（快棋）](/study/TCrRZrg9/nfc12H9u)',
-  '[Final, game 4 (rapid)](/study/TCrRZrg9/qJmEVJZ3)':
-    '[决赛第 4 盘（快棋）](/study/TCrRZrg9/qJmEVJZ3)',
+  '[Round of 32, game 1](/study/K27g8rzT/tLUv4tS4)':
+    '[三十二强赛第 1 盘](/study/K27g8rzT/tLUv4tS4)',
+  '[Round of 32, game 2](/study/K27g8rzT/TKBfVNiB)':
+    '[三十二强赛第 2 盘](/study/K27g8rzT/TKBfVNiB)',
+  '[Round of 16, game 1](/study/K27g8rzT/pDjDuj9f)': '[十六强赛第 1 盘](/study/K27g8rzT/pDjDuj9f)',
+  '[Round of 16, game 2](/study/K27g8rzT/wRm4vfaA)': '[十六强赛第 2 盘](/study/K27g8rzT/wRm4vfaA)',
+  '[Round of 16, game 3 (rapid)](/study/K27g8rzT/zVtQ5PBj)':
+    '[十六强赛第 3 盘（快棋）](/study/K27g8rzT/zVtQ5PBj)',
+  '[Round of 16, game 4 (rapid)](/study/K27g8rzT/rZKen5pE)':
+    '[十六强赛第 4 盘（快棋）](/study/K27g8rzT/rZKen5pE)',
+  '[Round of 16, game 5 (blitz)](/study/K27g8rzT/20H67BoQ)':
+    '[十六强赛第 5 盘（超快棋）](/study/K27g8rzT/20H67BoQ)',
+  '[Quarterfinal, game 1](/study/K27g8rzT/tFumKFGV)':
+    '[四分之一决赛第 1 盘](/study/K27g8rzT/tFumKFGV)',
+  '[Quarterfinal, game 2](/study/K27g8rzT/0lKvApow)':
+    '[四分之一决赛第 2 盘](/study/K27g8rzT/0lKvApow)',
+  '[Quarterfinal, game 3 (rapid)](/study/K27g8rzT/JJtqXNEH)':
+    '[四分之一决赛第 3 盘（快棋）](/study/K27g8rzT/JJtqXNEH)',
+  '[Quarterfinal, game 4 (rapid)](/study/K27g8rzT/t3hWWXyp)':
+    '[四分之一决赛第 4 盘（快棋）](/study/K27g8rzT/t3hWWXyp)',
+  '[Semifinal, game 1](/study/K27g8rzT/GLDF5qz8)': '[半决赛第 1 盘](/study/K27g8rzT/GLDF5qz8)',
+  '[Semifinal, game 2](/study/K27g8rzT/XrZ5msr8)': '[半决赛第 2 盘](/study/K27g8rzT/XrZ5msr8)',
+  '[Final, game 1](/study/K27g8rzT/vRILaVn5)': '[决赛第 1 盘](/study/K27g8rzT/vRILaVn5)',
+  '[Final, game 2](/study/K27g8rzT/i89YqBxm)': '[决赛第 2 盘](/study/K27g8rzT/i89YqBxm)',
+  '[Final, game 3 (rapid)](/study/K27g8rzT/vhkcttwA)':
+    '[决赛第 3 盘（快棋）](/study/K27g8rzT/vhkcttwA)',
+  '[Final, game 4 (rapid)](/study/K27g8rzT/EjhH9yk2)':
+    '[决赛第 4 盘（快棋）](/study/K27g8rzT/EjhH9yk2)',
   'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
     '九胜六和两负。两盘负局都是一轮的首盘。表中每一盘都能在研究里打开，带着引擎标注逐步回放。',
   'Round of 16: one loss from going out': '十六强赛：再输一盘就出局',
-  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/TCrRZrg9/WzahNLHg). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
-    '陆伟韬和孟繁睿同在河北队，他赢下了[两人的第一盘](/study/TCrRZrg9/WzahNLHg)。前 25 回合局面均势，随后孟繁睿走错了。陆伟韬两次让他扳回均势，两次孟繁睿又走错。他 42 回合告负，第二盘非赢不可。',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/K27g8rzT/pDjDuj9f). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陆伟韬和孟繁睿同在河北队，他赢下了[两人的第一盘](/study/K27g8rzT/pDjDuj9f)。前 25 回合局面均势，随后孟繁睿走错了。陆伟韬两次让他扳回均势，两次孟繁睿又走错。他 42 回合告负，第二盘非赢不可。',
   'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
     '第二盘下了 97 回合，是 17 盘中最长的一盘。很长一段时间里，这是一个陆伟韬可以守和的残局，而和棋就能让他晋级。引擎找到四个时刻，都在第 69 到第 80 回合之间，走对就能守住。陆伟韬每一次都错过了。下面的棋盘从最后一个时刻刚过的局面开始。从这里起孟繁睿已是胜势。',
   "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
@@ -10864,39 +10865,39 @@ const ZH_HANT: Record<string, string> = {
   'Yang Hui': '楊輝',
   'Lu Weitao': '陸偉韜',
   'Cheng Yudong': '程宇東',
-  '[Round of 32, game 1](/study/TCrRZrg9/0prJVnjV)':
-    '[三十二強賽第 1 盤](/study/TCrRZrg9/0prJVnjV)',
-  '[Round of 32, game 2](/study/TCrRZrg9/IeSApbGy)':
-    '[三十二強賽第 2 盤](/study/TCrRZrg9/IeSApbGy)',
-  '[Round of 16, game 1](/study/TCrRZrg9/WzahNLHg)': '[十六強賽第 1 盤](/study/TCrRZrg9/WzahNLHg)',
-  '[Round of 16, game 2](/study/TCrRZrg9/gJn83n02)': '[十六強賽第 2 盤](/study/TCrRZrg9/gJn83n02)',
-  '[Round of 16, game 3 (rapid)](/study/TCrRZrg9/NcxrDXI3)':
-    '[十六強賽第 3 盤（快棋）](/study/TCrRZrg9/NcxrDXI3)',
-  '[Round of 16, game 4 (rapid)](/study/TCrRZrg9/2IPP9hW3)':
-    '[十六強賽第 4 盤（快棋）](/study/TCrRZrg9/2IPP9hW3)',
-  '[Round of 16, game 5 (blitz)](/study/TCrRZrg9/m9J0iKlk)':
-    '[十六強賽第 5 盤（超快棋）](/study/TCrRZrg9/m9J0iKlk)',
-  '[Quarterfinal, game 1](/study/TCrRZrg9/WuzTQXfs)':
-    '[四分之一決賽第 1 盤](/study/TCrRZrg9/WuzTQXfs)',
-  '[Quarterfinal, game 2](/study/TCrRZrg9/zLFVxaPk)':
-    '[四分之一決賽第 2 盤](/study/TCrRZrg9/zLFVxaPk)',
-  '[Quarterfinal, game 3 (rapid)](/study/TCrRZrg9/htkEb6I0)':
-    '[四分之一決賽第 3 盤（快棋）](/study/TCrRZrg9/htkEb6I0)',
-  '[Quarterfinal, game 4 (rapid)](/study/TCrRZrg9/07BpRoAJ)':
-    '[四分之一決賽第 4 盤（快棋）](/study/TCrRZrg9/07BpRoAJ)',
-  '[Semifinal, game 1](/study/TCrRZrg9/f9K0XtDb)': '[半決賽第 1 盤](/study/TCrRZrg9/f9K0XtDb)',
-  '[Semifinal, game 2](/study/TCrRZrg9/WTYo3uCB)': '[半決賽第 2 盤](/study/TCrRZrg9/WTYo3uCB)',
-  '[Final, game 1](/study/TCrRZrg9/03uStHjN)': '[決賽第 1 盤](/study/TCrRZrg9/03uStHjN)',
-  '[Final, game 2](/study/TCrRZrg9/icHkLsUC)': '[決賽第 2 盤](/study/TCrRZrg9/icHkLsUC)',
-  '[Final, game 3 (rapid)](/study/TCrRZrg9/nfc12H9u)':
-    '[決賽第 3 盤（快棋）](/study/TCrRZrg9/nfc12H9u)',
-  '[Final, game 4 (rapid)](/study/TCrRZrg9/qJmEVJZ3)':
-    '[決賽第 4 盤（快棋）](/study/TCrRZrg9/qJmEVJZ3)',
+  '[Round of 32, game 1](/study/K27g8rzT/tLUv4tS4)':
+    '[三十二強賽第 1 盤](/study/K27g8rzT/tLUv4tS4)',
+  '[Round of 32, game 2](/study/K27g8rzT/TKBfVNiB)':
+    '[三十二強賽第 2 盤](/study/K27g8rzT/TKBfVNiB)',
+  '[Round of 16, game 1](/study/K27g8rzT/pDjDuj9f)': '[十六強賽第 1 盤](/study/K27g8rzT/pDjDuj9f)',
+  '[Round of 16, game 2](/study/K27g8rzT/wRm4vfaA)': '[十六強賽第 2 盤](/study/K27g8rzT/wRm4vfaA)',
+  '[Round of 16, game 3 (rapid)](/study/K27g8rzT/zVtQ5PBj)':
+    '[十六強賽第 3 盤（快棋）](/study/K27g8rzT/zVtQ5PBj)',
+  '[Round of 16, game 4 (rapid)](/study/K27g8rzT/rZKen5pE)':
+    '[十六強賽第 4 盤（快棋）](/study/K27g8rzT/rZKen5pE)',
+  '[Round of 16, game 5 (blitz)](/study/K27g8rzT/20H67BoQ)':
+    '[十六強賽第 5 盤（超快棋）](/study/K27g8rzT/20H67BoQ)',
+  '[Quarterfinal, game 1](/study/K27g8rzT/tFumKFGV)':
+    '[四分之一決賽第 1 盤](/study/K27g8rzT/tFumKFGV)',
+  '[Quarterfinal, game 2](/study/K27g8rzT/0lKvApow)':
+    '[四分之一決賽第 2 盤](/study/K27g8rzT/0lKvApow)',
+  '[Quarterfinal, game 3 (rapid)](/study/K27g8rzT/JJtqXNEH)':
+    '[四分之一決賽第 3 盤（快棋）](/study/K27g8rzT/JJtqXNEH)',
+  '[Quarterfinal, game 4 (rapid)](/study/K27g8rzT/t3hWWXyp)':
+    '[四分之一決賽第 4 盤（快棋）](/study/K27g8rzT/t3hWWXyp)',
+  '[Semifinal, game 1](/study/K27g8rzT/GLDF5qz8)': '[半決賽第 1 盤](/study/K27g8rzT/GLDF5qz8)',
+  '[Semifinal, game 2](/study/K27g8rzT/XrZ5msr8)': '[半決賽第 2 盤](/study/K27g8rzT/XrZ5msr8)',
+  '[Final, game 1](/study/K27g8rzT/vRILaVn5)': '[決賽第 1 盤](/study/K27g8rzT/vRILaVn5)',
+  '[Final, game 2](/study/K27g8rzT/i89YqBxm)': '[決賽第 2 盤](/study/K27g8rzT/i89YqBxm)',
+  '[Final, game 3 (rapid)](/study/K27g8rzT/vhkcttwA)':
+    '[決賽第 3 盤（快棋）](/study/K27g8rzT/vhkcttwA)',
+  '[Final, game 4 (rapid)](/study/K27g8rzT/EjhH9yk2)':
+    '[決賽第 4 盤（快棋）](/study/K27g8rzT/EjhH9yk2)',
   'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
     '九勝六和兩負。兩盤負局都是一輪的首盤。表中每一盤都能在研究裡打開，帶著引擎標註逐步回放。',
   'Round of 16: one loss from going out': '十六強賽：再輸一盤就出局',
-  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/TCrRZrg9/WzahNLHg). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
-    '陸偉韜和孟繁睿同在河北隊，他贏下了[兩人的第一盤](/study/TCrRZrg9/WzahNLHg)。前 25 回合局面均勢，隨後孟繁睿走錯了。陸偉韜兩次讓他扳回均勢，兩次孟繁睿又走錯。他 42 回合告負，第二盤非贏不可。',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/K27g8rzT/pDjDuj9f). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陸偉韜和孟繁睿同在河北隊，他贏下了[兩人的第一盤](/study/K27g8rzT/pDjDuj9f)。前 25 回合局面均勢，隨後孟繁睿走錯了。陸偉韜兩次讓他扳回均勢，兩次孟繁睿又走錯。他 42 回合告負，第二盤非贏不可。',
   'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
     '第二盤下了 97 回合，是 17 盤中最長的一盤。很長一段時間裡，這是一個陸偉韜可以守和的殘局，而和棋就能讓他晉級。引擎找到四個時刻，都在第 69 到第 80 回合之間，走對就能守住。陸偉韜每一次都錯過了。下面的棋盤從最後一個時刻剛過的局面開始。從這裡起孟繁睿已是勝勢。',
   "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
