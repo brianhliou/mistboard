@@ -293,13 +293,14 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
   //
   // A resumable PvE create is let through for the whole drain (step 2).
   //
-  // A restart notice (mode 'resume', #1301) refuses nothing: every live room is
+  // A restart notice (mode 'resume', #1301) refuses only a bot game the
+  // restart cannot resume (create.nonResumablePve): every other live room is
   // paused at shutdown and resumed on the new build, so the release no longer
   // waits for games and players can start one up to the moment of the stop.
   function refusesCreate(create: DrainCreate = {}): boolean {
     if (shuttingDown) return true;
     if (!isDraining()) return false;
-    if (drainState.mode === 'resume') return false;
+    if (drainState.mode === 'resume') return create.nonResumablePve === true;
     if (drainState.phase === 'restarting') return false;
     return create.resumablePve !== true;
   }

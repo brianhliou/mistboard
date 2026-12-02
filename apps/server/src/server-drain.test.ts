@@ -717,11 +717,18 @@ test('a restart notice refuses no create, commits over live games, and closes at
 
   assert.equal(drain.refusesCreate(), false, 'a casual PvP create goes through');
   assert.equal(drain.refusesCreate({ resumablePve: false }), false);
+  assert.equal(drain.refusesCreate({ resumablePve: true }), false, 'a resumable bot game too');
+  // A bot on a path the restart is not shown to survive (Fog bots on the
+  // engine-worker, specs with no restart test) would be cut mid-game: refused
+  // for the notice, as a hold drain refuses it.
+  assert.equal(drain.refusesCreate({ nonResumablePve: true }), true, 'a Fog bot game waits');
   assert.equal(drain.activeGameCount(), 1);
 
   const committed = captureResponse();
   await drain.handleRequest(request({ body: { phase: 'restarting' } }), committed, '/admin/drain');
   assert.equal(committed.status, 200, 'a notice does not wait for games');
+  assert.equal(drain.refusesCreate(), false, 'committed: PvP still goes through');
+  assert.equal(drain.refusesCreate({ nonResumablePve: true }), true, 'committed: still refused');
 
   await drain.finalizeOnShutdown();
   assert.equal(drain.refusesCreate(), true, 'creates close once the shutdown starts');
