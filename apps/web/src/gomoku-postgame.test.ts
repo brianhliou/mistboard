@@ -443,8 +443,10 @@ describe('Gomoku finished-game review', () => {
     expect(root.querySelectorAll('.gomoku-pv .gomoku-pv-number')).toHaveLength(2);
     key('ArrowRight');
     expect(root.querySelector('.gomoku-best')).toBeNull();
-    expect(worker.terminate).toHaveBeenCalled();
+    // A finished search keeps its loaded worker; leaving the page ends it (#1297).
+    expect(worker.terminate).not.toHaveBeenCalled();
     window.dispatchEvent(new Event('pagehide'));
+    expect(worker.terminate).toHaveBeenCalled();
     worker.output();
     expect(root.querySelector('.gomoku-best')).toBeNull();
   });
