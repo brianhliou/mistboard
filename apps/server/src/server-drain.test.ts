@@ -856,8 +856,15 @@ test('the shutdown waits for in-flight requests only up to its bound', async (t)
     inFlightShutdownWaitMs: 20,
   });
   drain.trackRequest(new EventEmitter() as unknown as ServerResponse);
+  // The bound's timer is unref'd (in prod the listening server keeps the loop
+  // alive); hold a ref'd timer here so the test process cannot exit mid-wait.
+  const keepAlive = setTimeout(() => {}, 5_000);
   const started = Date.now();
-  await drain.finalizeOnShutdown();
+  try {
+    await drain.finalizeOnShutdown();
+  } finally {
+    clearTimeout(keepAlive);
+  }
   assert.ok(Date.now() - started < 2_000);
   assert.equal(drain.refusesCreate(), true);
 });
