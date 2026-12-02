@@ -20,6 +20,7 @@ import { track } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { articleAnalysisLoader } from './article-replay-analysis.js';
 import { glideSvgPiece, pieceAnimationDurationMs } from './board-anim.js';
+import { type MoveNumbering, moveNumberingFromPly, plyBeforeMove } from './review/game-tree.js';
 import { animateMoveGlyphsOnLanding } from './review/move-glyph.js';
 import './board-glyph-marker.css';
 import './embed/embed-credit.css';
@@ -544,8 +545,10 @@ type XiangqiReplayLine = {
   states: XiangqiGameState[];
   startState: XiangqiGameState;
   firstMover: XiangqiColor;
-  /** A black-first line is numbered "1... , 2. , 2... , 3.", so the pairing is
-   *  shifted by one half-move. */
+  /** Plies before the start position, as its own move number counts them
+   *  (#1307): 0 from the opening, 1 for a black-first line at move 1 ("1... ,
+   *  2."), 28 for a red-to-move FEN at move 15. Printed numbers only; every
+   *  parity check keeps the line's own ply. */
   plyOffset: number;
   total: number;
   /** First refused ply (1-based), or null when the whole line replayed. */
@@ -581,7 +584,7 @@ function replayLine(spec: XiangqiReplaySpec): XiangqiReplayLine {
   // numbers and the Red/Black columns.
   const firstMover: XiangqiColor =
     startState.status.type === 'playing' ? startState.status.turn : 'red';
-  const plyOffset = firstMover === 'red' ? 0 : 1;
+  const plyOffset = plyBeforeMove(startState.moveNumber, firstMover === 'black');
   const states: XiangqiGameState[] = [startState];
   let refusedPly: number | null = null;
   for (const [index, move] of moves.entries()) {
@@ -1393,7 +1396,7 @@ export function mountXiangqiReplay(
       if (!isRed) {
         const lead = document.createElement('span');
         lead.className = 'xq-replay-move-n';
-        lead.textContent = `${Math.ceil(ply / 2)}\u2026`;
+        lead.textContent = `${Math.ceil((ply + plyOffset) / 2)}\u2026`;
         branch.appendChild(lead);
       }
       line.forEach((_mv, i) => {
@@ -1402,7 +1405,7 @@ export function mountXiangqiReplay(
         if (movesIn % 2 === 0) {
           const n = document.createElement('span');
           n.className = 'xq-replay-move-n';
-          const num = Math.ceil(ply / 2) + Math.floor(movesIn / 2);
+          const num = Math.ceil((ply + plyOffset) / 2) + Math.floor(movesIn / 2);
           n.textContent = `${num}.`;
           branch.appendChild(n);
         }
@@ -1775,7 +1778,7 @@ export function mountXiangqiReplay(
     // Odd plies belong to whoever moved first; a Black-first record numbers
     // its first move 1… and Red's reply 2., as the move list does.
     const redMoves = (forkPly % 2 === 1) === (firstMover === 'red');
-    const number = firstMover === 'red' ? Math.ceil(forkPly / 2) : Math.floor(forkPly / 2) + 1;
+    const number = Math.ceil((forkPly + plyOffset) / 2);
     n.textContent = `${number}${redMoves ? '.' : '…'}`;
     title.prepend(n, ' ');
     panel.append(title);
@@ -2056,6 +2059,8 @@ export type XiangqiReplayBoardHandle = {
   jumpToLine: (atPly: number, cursor: number) => void;
   /** Which move-order seat sits at the bottom of the board. */
   bottomSeat: () => 'first' | 'second';
+  /** Who opens the line and its first move number, for the host's sheet. */
+  moveNumbering: () => MoveNumbering;
 };
 
 const FAULT_GLYPHS: ReadonlySet<string> = new Set(['?', '??', '?!']);
@@ -2090,7 +2095,7 @@ export function mountXiangqiReplayBoard(
   hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
 ): XiangqiReplayBoardHandle {
   const perspective: XiangqiColor = spec.perspective ?? 'red';
-  const { moves, states, startState, firstMover, total } = replayLine(spec);
+  const { moves, states, startState, firstMover, plyOffset, total } = replayLine(spec);
   const annotated = spec.annotations;
   const stepperCopy = replayStepperCopy(undefined, 'xiangqi');
 
@@ -2234,5 +2239,8 @@ export function mountXiangqiReplayBoard(
     // The board is drawn for `perspective`; that side sits at the bottom, and
     // whether it is the first mover depends on who opened the line.
     bottomSeat: () => (perspective === firstMover ? 'first' : 'second'),
+    // The start position's own side to move and move number (#1307), so a
+    // chapter set from a FEN at move 15 lists "15." first, not "1.".
+    moveNumbering: () => moveNumberingFromPly(plyOffset),
   };
 }

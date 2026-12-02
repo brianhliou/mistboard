@@ -1,9 +1,11 @@
 // A public authored chapter replays on the study page's fog kernel, including
 // moves into attack and the final general capture. The board and per-seat
 // projections are the same ones its tree review uses, with no room API reads.
+
 import type { EmbedPov, XiangqiColor, XiangqiMove } from '@mistboard/game';
 import { renderDarkXiangqiBoardSvg } from './live-dark-xiangqi.js';
 import { darkXiangqiTreeAdapter as adapter } from './review/dark-xiangqi-tree-adapter.js';
+import { moveNumberingFromPly, moveNumberRootPly } from './review/game-tree.js';
 import { type ChapterAnnotations, GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
 import './live-xiangqi.css';
 
@@ -69,6 +71,7 @@ export function mountDarkXiangqiStudyReplay(
         };
       }),
     bottomSeat: (): 'first' | 'second' => (perspective() === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(moveNumberRootPly(line.states[0]!)),
     setPov: (next: EmbedPov) => {
       pov = next;
       render();

@@ -74,6 +74,10 @@ export interface MoveTreeOptions {
   /** Game result block appended after the last move (lichess: a "0-1" score over
    *  the termination line, scrolling with the list). Absent on the analysis board. */
   result?: { score: string; label: string };
+  /** Plies before the tree's root, as the root position's own move number
+   *  counts them (`treeRootPly`, #1307). Added to each node's ply for the
+   *  printed numbers and the red/black columns only. Absent = 0. */
+  plyOffset?: number;
 }
 
 type MenuItem = { label: string; onClick: () => void };
@@ -175,6 +179,9 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
   let annotations = new Map<string, MoveTreeAnnotation>();
 
   const isRed = (ply: number): boolean => ply % 2 === 1;
+  const plyOffset = opts.plyOffset ?? 0;
+  /** The ply a move is numbered by: tree depth plus the root's own offset. */
+  const shownPly = (node: GameTreeNode<M, T>): number => node.ply + plyOffset;
 
   function numberSpan(text: string): HTMLElement {
     const num = document.createElement('span');
@@ -284,11 +291,12 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
       const parent = node.parent;
       // Alternatives to `node` itself (its later siblings under the same parent).
       const variations = parent ? parent.children.slice(1).filter(visibleLine) : [];
-      if (isRed(node.ply)) {
+      const ply = shownPly(node);
+      if (isRed(ply)) {
         row = document.createElement('li');
         row.className = 'review-move-list__row';
         // number · red · (black placeholder, replaced when the reply lands)
-        row.append(numberSpan(`${(node.ply + 1) / 2}`), moveCell(node), emptyCell());
+        row.append(numberSpan(`${(ply + 1) / 2}`), moveCell(node), emptyCell());
         rows.append(row);
       } else if (row) {
         row.replaceChild(moveCell(node), row.lastChild as Node);
@@ -297,7 +305,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
         // line): start a row with an empty red column and a "N…" number.
         row = document.createElement('li');
         row.className = 'review-move-list__row';
-        row.append(numberSpan(`${node.ply / 2}…`), emptyCell(), moveCell(node));
+        row.append(numberSpan(`${ply / 2}…`), emptyCell(), moveCell(node));
         rows.append(row);
       }
       const nodeAnn = annotations.get(pathKey(pathOf(node)));
@@ -311,7 +319,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
         if (candidates?.length) rows.append(candidatesRow(candidates));
         for (const variation of variations) rows.append(variationRow(variation));
         row = null;
-      } else if (!isRed(node.ply)) {
+      } else if (!isRed(ply)) {
         // A completed black move with no variation ends the two-ply row.
         row = null;
       }
@@ -379,7 +387,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     let node: GameTreeNode<M, T> | null = firstNode;
     let start = lineStart;
     while (node) {
-      const number = inlineMoveNumber(node.ply, start);
+      const number = inlineMoveNumber(shownPly(node), start);
       if (number) container.append(inlineNumber(number));
       container.append(moveCell(node));
       start = false;

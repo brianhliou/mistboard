@@ -27,7 +27,7 @@ import {
   jieqiTruthCaptures,
   STANDARD_JIEQI_DEAL,
 } from '@mistboard/game';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 /** Parse a JieqiSquare ('a1'..'i10') from a UCI token. Jieqi squares are xiangqi
  *  squares: file a–i + rank 1–10, so the token is 3–4 chars (rank can be two
@@ -123,6 +123,8 @@ export function makeJieqiTreeAdapter(
 ): VariantTreeAdapter<JieqiMove, JieqiGameState, JieqiPlayerView> {
   return {
     mode: 'perfect-info',
+    // Plies before the root by its own move number: display only (#1307).
+    rootPly: moveNumberRootPly,
     initialTruth: () => {
       if (!deal) throw new Error('jieqi tree adapter: no deal; mount with config.root');
       return createInitialJieqiState(gameId, deal, {

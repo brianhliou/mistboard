@@ -7,6 +7,7 @@
 //
 // Tokens are the FSF UCI the study tree stores (fortress-xiangqi-tree-adapter):
 // a board move is `d1b3`, a drop is `N@f4`, and the treasure drops as `Q@e5`.
+
 import {
   applyFortressXiangqiMove,
   createInitialFortressXiangqiState,
@@ -19,6 +20,7 @@ import {
   oppositeFortressXiangqiColor,
   parseFortressXiangqiFen,
 } from '@mistboard/game';
+import { type MoveNumbering, moveNumberingFromPly, moveNumberRootPly } from './review/game-tree.js';
 import './drop-reserve.css';
 import {
   animateFortressXiangqiBoardMove,
@@ -75,6 +77,8 @@ export function mountFortressXiangqiReplayBoard(
   plyCount: () => number;
   moveEntries: () => Array<{ ply: number; label: string }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
 } {
   installFortressXiangqiBoardStyles();
   const { states, played } = line;
@@ -131,5 +135,6 @@ export function mountFortressXiangqiReplayBoard(
     moveEntries: () =>
       played.map((move, i) => ({ ply: i + 1, label: fortressXiangqiMoveLabel(move) })),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(moveNumberRootPly(states[0]!)),
   };
 }

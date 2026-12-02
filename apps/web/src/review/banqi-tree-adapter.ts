@@ -75,6 +75,8 @@ export function makeBanqiTreeAdapter(
 ): VariantTreeAdapter<BanqiMove, BanqiGameState, BanqiPlayerView> {
   return {
     mode: 'perfect-info',
+    // The state's ply is absolute (its FEN's move field): display only (#1307).
+    rootPly: (truth) => truth.ply,
     initialTruth: () => {
       if (!start) throw new Error('banqi tree adapter: no deal; mount with config.root');
       return createInitialBanqiState(gameId, start.deal, start.rules);

@@ -23,7 +23,7 @@ import {
 } from '@mistboard/game';
 import { t } from '../i18n/catalog.js';
 import { revealKingCaptureForLoser } from '../replay-board.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 const PROMOTION_UCI: Record<Exclude<PieceRole, 'king' | 'pawn'>, string> = {
   queen: 'q',
@@ -103,6 +103,8 @@ function povView(truth: GameState, color: Color): PlayerView {
 
 export const darkChessTreeAdapter: VariantTreeAdapter<Move, GameState, PlayerView> = {
   mode: 'fog',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => darkChessVariant.createInitialState('analysis'),
   isLegal: (truth, move) => {
     if (truth.status.type !== 'playing') return false;
