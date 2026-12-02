@@ -24,6 +24,7 @@ import {
   correspondenceRatedAvailable,
   isCorrespondenceSpecFor,
 } from './correspondence-model.js';
+import type { CurrentGame } from './current-games-model.js';
 import { correspondenceEnabled, threeKingdomsBanqiEnabled } from './feature-flags.js';
 import {
   ffqBanqiEngineOptions,
@@ -40,12 +41,7 @@ import {
   landingBotOffer,
   playableBotIdsBySpec,
 } from './landing-bot-policy.js';
-import {
-  type YourMoveFeed,
-  yourMoveGamesInOrder,
-  yourMoveMeta,
-  yourMoveOpponentLabel,
-} from './landing-correspondence-moves.js';
+import { type YourMoveFeed, yourMoveGamesInOrder } from './landing-correspondence-moves.js';
 import {
   allowedTimePresetIds,
   daysPerMoveLabel,
@@ -101,9 +97,7 @@ import { variantMiniIdForGameSpec } from './variants.js';
 // panel turns into a lobby on its own as people arrive instead of showing an
 // empty one now.
 
-type PanelTab = 'computer' | 'person' | 'correspondence' | 'moves';
-/** Your move tab: at most this many games, two per row, then the page link. */
-const MAX_MOVE_TILES = 12;
+type PanelTab = 'computer' | 'person' | 'correspondence';
 type PersonMode = 'casual' | 'rated';
 type PersonPace = { kind: 'live'; id: TimeControlId } | { kind: 'days'; days: number };
 type PaceFamily = PersonPace['kind'];
@@ -421,15 +415,16 @@ export function buildPlayPanel(
   locale: Locale = currentLocale(),
   options: {
     hydrate?: boolean;
-    /** The signed-in player's correspondence games on their move, for the Your move tab. */
+    /** The signed-in player's correspondence games on their move, for the Correspondence tab. */
     yourMove?: YourMoveFeed;
   } = {},
 ): HTMLElement {
   const stored = readStored();
   const signedIn = isLikelySignedIn();
   let ratedAvailable = isRatedModeEnabled();
-  // Your move is never the opening tab: it exists only once the games load,
-  // so opening on it would swap the panel's content after first paint.
+  // Correspondence is never the opening tab, not even with games on your move
+  // (as the Your move tab before it): its content loads after first paint. A
+  // stored tab other than Play a person (an old 'moves') opens the computer.
   let tab: PanelTab = stored.tab === 'person' ? 'person' : 'computer';
   let mode: PersonMode = stored.mode === 'rated' && signedIn && ratedAvailable ? 'rated' : 'casual';
   let openRequests: OpenLobbyRequest[] = [];
@@ -512,20 +507,19 @@ export function buildPlayPanel(
   badge.className = 'pp-badge';
   badge.hidden = true;
   personTab.append(badge);
-  // Your move (2026-11-11, lichess's "Playing (3)"): the signed-in player's
-  // correspondence games on their move. Absent, not disabled, with none.
-  const movesTab = button('pp-tab pp-tab-moves', t('lobby.panelTabYourMove', {}, locale));
-  const movesCount = document.createElement('span');
-  movesCount.className = 'pp-badge pp-badge-moves';
-  movesTab.append(movesCount);
-  movesTab.hidden = true;
   // Correspondence (2026-12-02, lichess's tab of the same name): the open
   // days-per-move seeks, for everyone, signed in or not. Present whenever the
   // build offers correspondence; the server's own "off" shows inside the tab.
+  // It took in the Your move tab the same day: its badge counts your games on
+  // your move, and their cards lead the tab's row.
   const corrTab = button('pp-tab pp-tab-corr', t('lobby.tabCorrespondence', {}, locale));
   corrTab.hidden = !correspondenceEnabled();
-  for (const el of [computerTab, personTab, corrTab, movesTab]) el.setAttribute('role', 'tab');
-  tabBar.append(computerTab, personTab, corrTab, movesTab);
+  const corrBadge = document.createElement('span');
+  corrBadge.className = 'pp-badge';
+  corrBadge.hidden = true;
+  corrTab.append(corrBadge);
+  for (const el of [computerTab, personTab, corrTab]) el.setAttribute('role', 'tab');
+  tabBar.append(computerTab, personTab, corrTab);
 
   const card = document.createElement('div');
   card.className = 'landing-lobby-card pp-card';
@@ -535,18 +529,14 @@ export function buildPlayPanel(
   const personView = document.createElement('div');
   personView.className = 'pp-view pp-view-person';
   personView.setAttribute('role', 'tabpanel');
-  const movesView = document.createElement('div');
-  movesView.className = 'pp-view pp-view-moves';
-  movesView.setAttribute('role', 'tabpanel');
-  movesView.hidden = true;
   // Laid over the covered computer view like the other tabs, so it takes the
   // panel's height and switching to it never moves the page.
   const corrView = document.createElement('div');
   corrView.className = 'pp-view pp-view-corr';
   corrView.setAttribute('role', 'tabpanel');
   corrView.hidden = true;
-  // The /correspondence page's own pieces (2026-12-02): its Open seeks cards
-  // with Accept, one row of them, and under them its New seek button and
+  // The /correspondence page's own pieces (2026-12-02): its Your move cards,
+  // then its Open seeks cards with Accept, one row of them, and under them its New seek button and
   // start-form dialog (signed out, New seek signs in first). The page's code
   // loads the first time the tab opens (correspondence.ts).
   const corrList = document.createElement('div');
@@ -554,7 +544,7 @@ export function buildPlayPanel(
   const corrFoot = document.createElement('div');
   corrFoot.className = 'pp-corr-foot';
   corrView.append(corrList, corrFoot);
-  card.append(computerView, personView, corrView, movesView);
+  card.append(computerView, personView, corrView);
   board.append(tabBar, card);
   // Set once the panel hydrates: opening the tab fetches the seeks at once.
   let onCorrespondenceOpen: (() => void) | null = null;
@@ -564,6 +554,10 @@ export function buildPlayPanel(
   // One link to /correspondence in the bar: "See all N seeks" while the row
   // leaves seeks out, else (signed in) your games there; signed out with
   // nothing left out it is not shown.
+  let yourMoveGames: CorrespondenceGame[] = [];
+  // The public feed's boards for those cards, fetched once per games update.
+  let yourMoveBoards: Map<string, CurrentGame> | null = null;
+  let yourMoveBoardsLoading = false;
   const corrLink = document.createElement('a');
   corrLink.className = 'pp-corr-link';
   corrLink.href = localizedHref('/correspondence', locale);
@@ -595,12 +589,15 @@ export function buildPlayPanel(
       }
     }
     corrPerRow = perRow;
-    const total = cards.length;
-    const more = perRow !== null && total > perRow;
-    corrLink.textContent = more
-      ? t('lobby.corrSeeAllSeeks', { count: total }, locale)
+    // Your move cards come first, so a hidden seek is any past the row. One
+    // seek left out keeps the your-games link ("See all 1 seeks" reads wrong,
+    // and the page lists it too).
+    const seekCount = cards.filter((el) => el.classList.contains('is-seek')).length;
+    const seeksLeftOut = perRow !== null && cards.length > perRow && seekCount > 1;
+    corrLink.textContent = seeksLeftOut
+      ? t('lobby.corrSeeAllSeeks', { count: seekCount }, locale)
       : t('lobby.corrYourGames', {}, locale);
-    corrLink.hidden = !more && !signedIn;
+    corrLink.hidden = !seeksLeftOut && !signedIn;
   };
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => {
@@ -609,8 +606,26 @@ export function buildPlayPanel(
   }
   const paintCorrespondence = (): void => {
     if (!corrPage || !corrFeed) return;
-    corrPage.renderSharedOpenSeeks(corrList, corrFeed, { signedIn, surface: 'home' });
-    corrFoot.hidden = corrFeed.status === 'disabled';
+    const page = corrPage;
+    if (yourMoveGames.length > 0 && !yourMoveBoards && !yourMoveBoardsLoading) {
+      yourMoveBoardsLoading = true;
+      const games = yourMoveGames;
+      void page
+        .fetchCurrentGames()
+        .catch(() => new Map<string, CurrentGame>())
+        .then((boards) => {
+          yourMoveBoardsLoading = false;
+          if (games !== yourMoveGames) return;
+          yourMoveBoards = boards;
+          paintCorrespondence();
+        });
+    }
+    page.renderSharedOpenSeeks(corrList, corrFeed, {
+      signedIn,
+      surface: 'home',
+      yourMove: { games: yourMoveGames, current: yourMoveBoards ?? new Map() },
+    });
+    corrFoot.hidden = corrFeed.status === 'disabled' && yourMoveGames.length === 0;
     fitCorrespondenceRow();
   };
   const loadCorrespondencePage = (): void => {
@@ -658,7 +673,6 @@ export function buildPlayPanel(
       [computerTab, 'computer'],
       [personTab, 'person'],
       [corrTab, 'correspondence'],
-      [movesTab, 'moves'],
     ] as const) {
       el.classList.toggle('is-active', next === id);
       el.setAttribute('aria-selected', String(next === id));
@@ -670,15 +684,14 @@ export function buildPlayPanel(
     computerView.inert = next !== 'computer';
     personView.hidden = next !== 'person';
     corrView.hidden = next !== 'correspondence';
-    movesView.hidden = next !== 'moves';
     if (opened) {
       loadCorrespondencePage();
       onCorrespondenceOpen?.();
     }
     if (user) {
-      // Your move and Correspondence are not remembered: the next visit opens
-      // where it did before, on a tab whose content is there at first paint.
-      if (next !== 'moves' && next !== 'correspondence')
+      // Correspondence is not remembered: the next visit opens where it did
+      // before, on a tab whose content is there at first paint.
+      if (next !== 'correspondence')
         writeStored((s) => {
           s.tab = next;
         });
@@ -688,53 +701,15 @@ export function buildPlayPanel(
   computerTab.addEventListener('click', () => selectTab('computer', true));
   personTab.addEventListener('click', () => selectTab('person', true));
   corrTab.addEventListener('click', () => selectTab('correspondence', true));
-  movesTab.addEventListener('click', () => selectTab('moves', true));
 
-  const renderMoves = (games: readonly CorrespondenceGame[]): void => {
-    const yours = yourMoveGamesInOrder(games);
-    movesTab.hidden = yours.length === 0;
-    movesCount.textContent = String(yours.length);
-    if (yours.length === 0) {
-      movesView.replaceChildren();
-      if (tab === 'moves') selectTab('computer', false);
-      return;
-    }
-    const head = document.createElement('div');
-    head.className = 'pp-section';
-    head.textContent = t('correspondence.homeYourMove', {}, locale);
-    const rows = document.createElement('div');
-    rows.className = 'pp-move-rows';
-    const now = Date.now();
-    for (const game of yours.slice(0, MAX_MOVE_TILES)) {
-      const tile = document.createElement('a');
-      tile.className = 'pp-tile pp-move';
-      tile.href = localizedHref(game.url, locale);
-      tile.dataset.gameSpec = game.gameSpecId;
-      const text = document.createElement('span');
-      text.className = 'pp-tile-text';
-      const name = document.createElement('span');
-      name.className = 'pp-name';
-      name.textContent = yourMoveOpponentLabel(game, locale);
-      const meta = document.createElement('small');
-      meta.className = 'pp-tile-meta';
-      meta.textContent = yourMoveMeta(game, now, locale);
-      text.append(name, meta);
-      tile.append(marker(game.gameSpecId, labelFor(game.gameSpecId)), text);
-      rows.append(tile);
-    }
-    const scroll = document.createElement('div');
-    scroll.className = 'pp-scroll';
-    scroll.append(head, rows);
-    const foot = document.createElement('div');
-    foot.className = 'pp-moves-foot';
-    const all = document.createElement('a');
-    all.className = 'hover-link';
-    all.href = localizedHref('/correspondence', locale);
-    all.textContent = t('lobby.corrYourGames', {}, locale);
-    foot.append(all);
-    movesView.replaceChildren(scroll, foot);
+  const renderYourMove = (games: readonly CorrespondenceGame[]): void => {
+    yourMoveGames = yourMoveGamesInOrder(games);
+    yourMoveBoards = null;
+    corrBadge.hidden = yourMoveGames.length === 0;
+    corrBadge.textContent = yourMoveGames.length > 0 ? String(yourMoveGames.length) : '';
+    paintCorrespondence();
   };
-  options.yourMove?.subscribe(board, renderMoves);
+  options.yourMove?.subscribe(board, renderYourMove);
 
   // ── Play the computer ──
   const featureSlot = document.createElement('div');

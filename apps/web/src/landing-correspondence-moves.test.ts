@@ -103,7 +103,7 @@ describe('homepage correspondence row', () => {
   });
 });
 
-describe('one load for the phone card and the desktop Your move tab', () => {
+describe('one load for the phone card and the desktop Correspondence tab', () => {
   it('fetches once and draws both from the same answer', async () => {
     const fetchMock = vi.fn(async (url: string) =>
       url === '/api/correspondence/games'
@@ -120,9 +120,9 @@ describe('one load for the phone card and the desktop Your move tab', () => {
     const corrCalls = fetchMock.mock.calls.filter(([url]) => url === '/api/correspondence/games');
     expect(corrCalls).toHaveLength(1);
     expect(card.hidden).toBe(false);
-    const tab = panel.querySelector<HTMLElement>('.pp-tab-moves')!;
+    const tab = panel.querySelector<HTMLElement>('.pp-tab-corr')!;
     expect(tab.hidden).toBe(false);
-    expect(tab.textContent).toBe('Your move2');
+    expect(tab.textContent).toBe('Correspondence2');
   });
 
   it('marks the card phone-only where the panel lists the games, and only then', () => {
