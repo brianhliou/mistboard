@@ -224,16 +224,47 @@ describe('Banqi postgame page', () => {
     // Engine analysis, Game info and Chat show at 600px and under only (CSS).
     expect(labels).toEqual([
       'Flip board',
+      // The tablebase is a menu row: the bar button is for opening books only
+      // (#1288, decided 2026-12-02).
+      'Tablebase',
       // #824: a finished game turns its still-face-down tiles up from here.
       'Reveal identities',
+      'Hide best move arrows',
       'Show alternatives',
       'Engine analysis',
       'Game info',
       'Chat',
     ]);
-    // The tablebase is the bar's own toggle column, not a menu row (#1288).
-    const book = root.querySelector<HTMLButtonElement>('.review-controls > [data-review-explorer]');
-    expect(book?.getAttribute('aria-label')).toBe('Tablebase');
+    expect(root.querySelector('.review-controls > [data-review-explorer]')).toBeNull();
+    expect(root.querySelector('.review-controls.move-nav-bar--with-toggle')).toBeNull();
+    root.remove();
+  });
+
+  it('opens the tablebase from its menu row and remembers the choice', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(postgameFixture())),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    mountBanqiPostgame(root, 'bq_postgame');
+    await flushPromises();
+
+    const menuButton = () =>
+      root.querySelector<HTMLButtonElement>('.review-controls .move-nav-bar__menu-button');
+    const row = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
+        (item) => item.textContent?.trim() === 'Tablebase',
+      );
+    expect(row()?.querySelector('.move-nav-menu__item-icon svg')).not.toBeNull();
+    // The menu re-reads pressed states each time it opens; closed by default.
+    menuButton()?.click();
+    expect(row()?.getAttribute('aria-pressed')).toBe('false');
+    row()?.click();
+    expect(window.localStorage.getItem('mistboard:review:explorer')).toBe('true');
+    menuButton()?.click();
+    expect(row()?.getAttribute('aria-pressed')).toBe('true');
     root.remove();
   });
 

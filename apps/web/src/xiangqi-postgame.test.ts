@@ -167,7 +167,13 @@ describe('Xiangqi postgame page', () => {
     const labels = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].map(
       (item) => item.textContent?.trim(),
     );
-    expect(labels).toEqual(['Flip board', 'New study from this game', 'Game info', 'Chat']);
+    expect(labels).toEqual([
+      'Flip board',
+      'New study from this game',
+      'Hide best move arrows',
+      'Game info',
+      'Chat',
+    ]);
     // The opening book is the bar's own toggle column, not a menu row (#1288).
     const book = root.querySelector<HTMLButtonElement>('.review-controls > [data-review-explorer]');
     expect(book?.getAttribute('aria-label')).toBe('Opening explorer');

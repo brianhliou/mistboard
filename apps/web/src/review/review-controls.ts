@@ -7,7 +7,7 @@
 // (two disabled toolbar buttons + four muted menu rows); the bar advertises only
 // what it can do, and a new entry arrives together with its implementation.
 
-import { BookOpenText, createElement, MoveUpRight } from 'lucide';
+import { BookOpenText, createElement, Database, MoveUpRight } from 'lucide';
 import { t } from '../i18n/catalog.js';
 import { createMoveNavBar, type MoveNavMenuItem } from '../move-nav-bar.js';
 import { explorerOpenPreferred, setExplorerOpenPreferred } from './explorer-pref.js';
@@ -29,37 +29,60 @@ export type ReviewControlsOptions = {
    *  (#534, explorer-pref.ts); this is called with that remembered state while
    *  the bar is built. */
   onToggleExplorer?(open: boolean): void;
-  /** The book row's label, for a surface whose pane holds something other
-   *  than an opening book (banqi's tablebase). Defaults to "Opening explorer". */
+  /** The label of a pane that is not an opening book (banqi's tablebase).
+   *  Setting it drops the bar button: the pane is a ☰ row instead, on desktop
+   *  and in the phone Tools sheet. Unset, the pane is "Opening explorer". */
   explorerLabel?: string;
 };
 
 export type ReviewControls = {
   el: HTMLElement;
   setBounds(state: { atStart: boolean; atEnd: boolean }): void;
-  /** The page's tools: the ☰ rows plus the book toggle, which the bar shows
-   *  as its own button rather than a row (the phone Tools sheet lists them
-   *  all). */
+  /** The page's tools: the ☰ rows plus the book or tablebase toggle (the
+   *  bar shows an opening book as its own button rather than a row; the
+   *  phone Tools sheet lists them all). */
   menuItems: readonly ReviewMenuItem[];
 };
 
 export function createReviewControls(opts: ReviewControlsOptions): ReviewControls {
+  const menuItems = [...opts.menuItems];
+  const onToggleExplorer = opts.onToggleExplorer;
+  let explorerOpen = explorerOpenPreferred();
+  // A pane that is not an opening book (banqi's tablebase) gets no bar
+  // button: that column is for opening books only (decided 2026-12-02). It
+  // is a ☰ row instead, after Flip, on desktop and in the phone Tools sheet.
+  const bookButton = onToggleExplorer !== undefined && opts.explorerLabel === undefined;
+  const label = opts.explorerLabel ?? t('underboard.explorer');
+  let syncButton = () => {};
+  const toggle = () => {
+    explorerOpen = !explorerOpen;
+    setExplorerOpenPreferred(explorerOpen);
+    syncButton();
+    onToggleExplorer?.(explorerOpen);
+  };
+  const explorerRow: ReviewMenuItem | null = onToggleExplorer
+    ? {
+        label,
+        icon: bookButton ? REVIEW_MENU_ICONS.book : REVIEW_MENU_ICONS.tablebase,
+        pressed: () => explorerOpen,
+        onClick: toggle,
+      }
+    : null;
+  const barMenuItems = [...opts.menuItems];
+  if (explorerRow && !bookButton)
+    barMenuItems.splice(Math.min(1, barMenuItems.length), 0, explorerRow);
   const bar = createMoveNavBar({
     className: 'review-controls',
     menuPlacement: 'up',
     menuTitle: t('review.analysisBoard'),
-    menuItems: opts.menuItems,
+    menuItems: barMenuItems,
     onFirst: opts.onFirst,
     onPrev: opts.onPrevious,
     onNext: opts.onNext,
     onLast: opts.onLast,
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
-  const menuItems = [...opts.menuItems];
-  const onToggleExplorer = opts.onToggleExplorer;
-  if (onToggleExplorer) {
-    let explorerOpen = explorerOpenPreferred();
-    const label = opts.explorerLabel ?? t('underboard.explorer');
+  if (bookButton) {
     // Its own column at the left of the bar, not a ☰ row: the book is the
     // tool a reader reaches for most, so it is one tap away.
     const book = document.createElement('button');
@@ -69,29 +92,20 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     book.title = label;
     book.setAttribute('aria-label', label);
     book.innerHTML = REVIEW_MENU_ICONS.book;
-    const sync = () => {
+    syncButton = () => {
       book.setAttribute('aria-pressed', String(explorerOpen));
       book.classList.toggle('move-nav-bar__toggle--on', explorerOpen);
-    };
-    const toggle = () => {
-      explorerOpen = !explorerOpen;
-      setExplorerOpenPreferred(explorerOpen);
-      sync();
-      onToggleExplorer(explorerOpen);
     };
     book.addEventListener('click', toggle);
     bar.el.prepend(book);
     bar.el.classList.add('move-nav-bar--with-toggle');
-    sync();
-    // The phone Tools sheet has no bar column, so it keeps the book as a row
-    // right after Flip, sharing this button's state.
-    menuItems.splice(Math.min(1, menuItems.length), 0, {
-      label,
-      icon: REVIEW_MENU_ICONS.book,
-      pressed: () => explorerOpen,
-      onClick: toggle,
-    });
-    onToggleExplorer(explorerOpen);
+    syncButton();
+  }
+  if (explorerRow) {
+    // The phone Tools sheet has no bar column, so it lists the pane as a row
+    // right after Flip, sharing the button's state.
+    menuItems.splice(Math.min(1, menuItems.length), 0, explorerRow);
+    onToggleExplorer?.(explorerOpen);
   }
   return { el: bar.el, setBounds: bar.setBounds, menuItems };
 }
@@ -112,6 +126,10 @@ export const REVIEW_MENU_ICONS = {
   // The opening book (Lucide BookOpenText, designer-drawn, MIT).
   get book(): string {
     return lucideMarkup(BookOpenText);
+  },
+  // An endgame tablebase, not an opening book (Lucide Database, MIT; #1288).
+  get tablebase(): string {
+    return lucideMarkup(Database);
   },
   // An arrow: the engine's best-move arrows on the board (Lucide MoveUpRight,
   // MIT; #1285).

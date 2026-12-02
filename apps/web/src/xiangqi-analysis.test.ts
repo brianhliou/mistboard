@@ -240,6 +240,7 @@ describe('mountXiangqiAnalysisPage', () => {
       'Study',
       'Clear moves',
       'Board editor',
+      'Hide best move arrows',
     ]);
     expect(items.every((b) => !b.disabled)).toBe(true);
     root.remove();
@@ -271,7 +272,13 @@ describe('mountXiangqiAnalysisPage', () => {
     root.querySelector<HTMLButtonElement>('[data-analysis-bar="tools"]')?.click();
     expect(
       [...root.querySelectorAll('.analysis-tools-sheet__item')].map((b) => b.textContent?.trim()),
-    ).toEqual(['Opening explorer', 'Study', 'Clear moves', 'Board editor']);
+    ).toEqual([
+      'Opening explorer',
+      'Study',
+      'Clear moves',
+      'Board editor',
+      'Hide best move arrows',
+    ]);
     // The FEN and moves boxes ride in the sheet while it is open.
     expect(root.querySelector('.analysis-tools-sheet .review-import')).not.toBeNull();
     root.remove();
