@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import { createClock, type GameEvent, replayGameEvents } from '@mistboard/game';
@@ -762,4 +763,94 @@ test('a hold drain still reports its mode, and an unknown mode is refused', asyn
   assert.equal(responseJson(hold).mode, 'hold');
   assert.equal(drain.restartMode(), 'hold');
   await drain.handleRequest(request(), captureResponse(), '/admin/drain/cancel');
+});
+
+// #1301. With no hold, a create can be mid-flight when SIGTERM lands: the route
+// passed refusesCreate, then awaited its insert while the shutdown walked the
+// rooms. The room landed after the walk with its clock running, and the new
+// build had nothing to resume. The shutdown now waits for POSTs already in
+// flight before it returns, so the walk that follows sees the new room.
+test('a game created while the shutdown starts is paused with the rest', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const rooms = new Map<string, Room>();
+  const drain = createDrainController({
+    drainWindowDefaultMs: 60_000,
+    drainWindowMaxMs: 120_000,
+    rooms,
+  });
+  const response = new EventEmitter() as unknown as ServerResponse;
+  drain.trackRequest(response);
+
+  // The create route: the gate passes, then the insert is awaited.
+  assert.equal(drain.refusesCreate(), false);
+  let finishInsert: () => void = () => {};
+  const inserted = new Promise<void>((resolve) => {
+    finishInsert = resolve;
+  });
+  const id = 'race-created';
+  const create = (async () => {
+    await inserted;
+    const now = Date.now();
+    const events: GameEvent[] = [
+      { type: 'room-created', at: now - 2_000, roomId: id, variant: 'dark-chess' },
+      { type: 'seat-assigned', at: now - 1_900, roomId: id, clientId: 'w', seat: 'white' },
+      { type: 'seat-assigned', at: now - 1_800, roomId: id, clientId: 'b', seat: 'black' },
+      {
+        type: 'clock-started',
+        at: now - 1_000,
+        roomId: id,
+        clock: {
+          ...createClock(now - 1_000, 60_000, 0),
+          activeColor: 'white',
+          runningSince: now - 1_000,
+        },
+      },
+    ];
+    rooms.set(id, roomFixture({ id, events, projection: replayGameEvents(events) }));
+    response.emit('close');
+  })();
+
+  // SIGTERM: the shutdown starts while the insert is still pending.
+  const shutdown = (async () => {
+    await drain.finalizeOnShutdown();
+    assert.equal(drain.refusesCreate(), true);
+    const ctx: RoomManagerContext = {
+      send() {},
+      recordPersistenceError() {},
+      pveBuiltinEngineClientId: 'builtin-random-legal',
+      pveEngineMoveDelayMs: 0,
+      liveEngineTimeoutMs: 3_000,
+      liveClockInitialMs: 180_000,
+      liveClockIncrementMs: 2_000,
+    };
+    await pauseActiveRoomsOnShutdown(rooms.values(), ctx);
+  })();
+  await new Promise((resolve) => setImmediate(resolve));
+  finishInsert();
+  await Promise.all([create, shutdown]);
+
+  const room = rooms.get(id);
+  assert.ok(room, 'the game was created');
+  assert.equal(room.projection.paused, true, 'and paused by the shutdown walk');
+  assert.equal(room.projection.pauseReason, 'shutdown');
+  assert.equal(room.projection.state.clock?.runningSince, null);
+});
+
+// A request that never finishes cannot hold the shutdown past its bound: the
+// pause walk still has to run inside the process's grace.
+test('the shutdown waits for in-flight requests only up to its bound', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const drain = createDrainController({
+    drainWindowDefaultMs: 60_000,
+    drainWindowMaxMs: 120_000,
+    rooms: new Map(),
+    inFlightShutdownWaitMs: 20,
+  });
+  drain.trackRequest(new EventEmitter() as unknown as ServerResponse);
+  const started = Date.now();
+  await drain.finalizeOnShutdown();
+  assert.ok(Date.now() - started < 2_000);
+  assert.equal(drain.refusesCreate(), true);
 });

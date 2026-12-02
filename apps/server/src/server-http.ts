@@ -312,6 +312,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // Count the creates a drain turns away. Every create route answers 503
     // server_draining while draining, so the status is the signal and no route
     // has to remember to report itself.
+    // Every POST is tracked so the shutdown can let a create already past its
+    // gate land its room before the pause walk (#1301).
+    // (Optional call: handler tests pass a partial controller.)
+    if (request.method === 'POST') options.drainController.trackRequest?.(response);
     if (request.method === 'POST' && options.drainController.isDraining()) {
       response.once('finish', () => {
         if (response.statusCode === 503) options.drainController.noteRefusedCreate(pathname);

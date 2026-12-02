@@ -45,12 +45,20 @@ export type DrainController = {
   // SIGTERM arrived. Closes the open drain's summary as 'shutdown', or records
   // that the server went down with no drain at all.
   finalizeOnShutdown(): Promise<void>;
+  // A POST the server is answering. The shutdown waits for the ones already in
+  // flight before it returns, so a create that passed refusesCreate lands its
+  // room before the pause walk (#1301).
+  trackRequest(response: ServerResponse): void;
 };
 
 export type DrainControllerOptions = {
   drainWindowDefaultMs: number;
   drainWindowMaxMs: number;
   rooms: Map<string, Room>;
+  // How long the shutdown waits for in-flight POSTs. Bounded well inside the
+  // process's shutdown grace (10s by default), which also covers the pause walk
+  // and the persistence flush.
+  inFlightShutdownWaitMs?: number;
 };
 
 type DrainState = {
@@ -159,6 +167,42 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
   const drainRateBuckets = new Map<string, number[]>();
   let session: DrainSession | null = null;
   let shuttingDown = false;
+  const inFlight = new Set<Promise<void>>();
+  const inFlightShutdownWaitMs = options.inFlightShutdownWaitMs ?? 3_000;
+
+  function trackRequest(response: ServerResponse): void {
+    let done: Promise<void> | null = null;
+    done = new Promise<void>((resolve) => {
+      response.once('close', () => {
+        if (done) inFlight.delete(done);
+        resolve();
+      });
+    });
+    inFlight.add(done);
+  }
+
+  async function waitForInFlight(): Promise<void> {
+    const pending = [...inFlight];
+    if (pending.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bound = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), inFlightShutdownWaitMs);
+      timer.unref?.();
+    });
+    const outcome = await Promise.race([Promise.all(pending).then(() => 'done' as const), bound]);
+    if (timer) clearTimeout(timer);
+    if (outcome === 'timeout') {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          kind: 'shutdown_in_flight_requests_timeout',
+          pending: inFlight.size,
+          waitedMs: inFlightShutdownWaitMs,
+          at: Date.now(),
+        }),
+      );
+    }
+  }
 
   async function closeSession(outcome: DrainOutcome, endedAt: number): Promise<void> {
     const closing = session;
@@ -200,6 +244,11 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     // would keep a running clock into the restart. The refusal is the same
     // 503 server_draining the client already retries through (#478).
     shuttingDown = true;
+    // A create that passed the gate just before this line is still awaiting
+    // its insert. Without a hold (#1301) that is a normal moment, not a rare
+    // one: wait for the POSTs already in flight, bounded, so their rooms exist
+    // when the caller walks the rooms to pause them.
+    await waitForInFlight();
     if (session) {
       await closeSession('shutdown', Date.now());
       return;
@@ -534,6 +583,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     deployGateCensus,
     drainDeadlineMs,
     finalizeOnShutdown,
+    trackRequest,
     handleRequest,
     isDraining,
     noteRefusedCreate,
