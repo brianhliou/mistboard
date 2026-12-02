@@ -25,9 +25,9 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   gameSpecId: 'chinese-checkers',
   kind: 'rules',
   title: 'How to play Chinese checkers',
-  tagline: 'Race all your pieces across the star before your opponent does.',
+  tagline: 'Race all your pieces across the diamond before your opponent does.',
   summary:
-    'The rules of two-player Chinese checkers as this site plays them: steps, hops and hop chains, the side corners, winning, and draws.',
+    'The rules of two-player Chinese checkers as this site plays them: steps, hops and hop chains, winning, and draws.',
   showSummaryOnPage: false,
   status: 'published',
   noindex: true,
@@ -36,7 +36,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   intro: [
     {
       kind: 'paragraph',
-      text: 'Chinese checkers is a race. Two players, Red and Blue, each start with 15 pieces in one point of a star and take turns moving one piece at a time. Nothing is ever captured. The first player to fill the point across the board wins.',
+      text: 'Chinese checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to fill the corner across the board wins.',
     },
     {
       kind: 'paragraph',
@@ -45,11 +45,11 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   ],
   sections: [
     {
-      heading: 'Each side starts with 15 pieces in its own point of the star',
+      heading: 'Each side starts with 10 pieces in its own corner of the diamond',
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The board is a six-pointed star of 121 holes. Red starts in the bottom point and Blue in the top one, each filling a triangle of 15 holes: the point itself and the row of five just inside it. Your target is your opponent’s starting triangle, straight across the board. The four points at the sides belong to nobody. Red moves first.',
+          text: 'The board is a diamond of 49 holes, seven holes on each side. It is the part of the classic star that two players use, the two points they race between and the field in the middle, made smaller and without the four side points. Red starts in the bottom corner and Blue in the top one, each filling a triangle of 10 holes: the four rows nearest its corner. Your target is your opponent’s starting triangle, straight across the board. Red moves first.',
         },
         {
           kind: 'raw-svg',
@@ -92,15 +92,6 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'raw-svg',
           svg: CC_CHAIN_SVG,
           caption: 'Three hops in one move, with the path marked.',
-        },
-      ],
-    },
-    {
-      heading: 'A move cannot end in one of the side points',
-      blocks: [
-        {
-          kind: 'paragraph',
-          text: 'A chain of hops may pass through the four side points, but a move cannot finish in one. You cannot step into a side point, and a chain that enters one must hop on and leave it in the same move.',
         },
       ],
     },

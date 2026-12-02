@@ -799,7 +799,7 @@ function seatDisc(ink: 'red' | 'blue', cx: number, cy: number): string {
 export type CardPlayer = {
   name: string;
   /** The seat's ink: red/black on the xiangqi family and jungle, white/black
-   *  on the chess board, red/blue on the Chinese checkers star. */
+   *  on the chess board, red/blue on the Chinese checkers diamond. */
   ink: Ink | 'white' | 'blue';
   /** The seat's score: "1", "0", "½". Absent on a card with no result. */
   score?: string;

@@ -1,5 +1,5 @@
 // The Chinese checkers share card (#1232): a finished game's final position on
-// the review board's star, both names and the Red/Blue result. The variant is a
+// the review board's diamond, both names and the Red/Blue result. The variant is a
 // hidden playtest, so the card exists only while the flag is on: flag off, the
 // PNG route redirects without loading the game, and a PNG warmed while the flag
 // was on is not served from the cache.
@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import type { ServerResponse } from 'node:http';
 import { after, before, test } from 'node:test';
 import {
+  CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_SPEC_ID,
   chineseCheckersKernelState,
   getChineseCheckersLegalMoves,
@@ -139,17 +140,18 @@ function responseProbe() {
 
 const count = (svg: string, pattern: RegExp) => (svg.match(pattern) ?? []).length;
 
-test('chinese checkers card: the final position, 15 pieces a side, names and the result', async () => {
+test('chinese checkers card: the final position, 10 pieces a side, names and the result', async () => {
   const roomId = 'ccp_card_win';
   const { store } = storeFor(roomId);
   const entry = await tenantGameCard(roomId, store);
   assert.ok(entry, 'a finished game has a card while the flag is on');
   assert.equal(entry.card.layout, 'chinese-checkers');
   const svg = await renderTenantGameCard(entry, store);
-  // The review board's renderer: 121 holes, every piece of both sides.
-  assert.equal(count(svg, /data-hole="/g), 121);
-  assert.equal(count(svg, /class="cc-piece cc-piece--red"/g), 15);
-  assert.equal(count(svg, /class="cc-piece cc-piece--blue"/g), 15);
+  // The review board's renderer: the 49-hole diamond, every piece of both sides.
+  assert.equal(count(svg, /data-hole="/g), CHINESE_CHECKERS_HOLE_COUNT);
+  assert.equal(CHINESE_CHECKERS_HOLE_COUNT, 49);
+  assert.equal(count(svg, /class="cc-piece cc-piece--red"/g), 10);
+  assert.equal(count(svg, /class="cc-piece cc-piece--blue"/g), 10);
   // Six moves were played: a piece of each side has left its home.
   assert.match(svg, /class="cc-last-from"/);
   assert.match(svg, /class="cc-last-to"/);

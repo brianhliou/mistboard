@@ -86,7 +86,8 @@ export function mountChineseCheckersReview(
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),
     boardAspect: CHINESE_CHECKERS_VIEWBOX.width / CHINESE_CHECKERS_VIEWBOX.height,
-    // The star's widest row is 13 holes.
+    // Only sizes the capture tray (--capture-cols), which this game never
+    // fills; kept at the 13 rows the diamond stands on.
     boardCols: 13,
     perspective: (flipped) => (flipped ? 'blue' : 'red'),
     // Nobody plays on this board: stepping the record is the whole interaction.

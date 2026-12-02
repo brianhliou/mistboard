@@ -1,10 +1,11 @@
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
+  CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOLES,
   chineseCheckersCornerHoles,
   chineseCheckersHoleName,
   chineseCheckersHomeHoles,
-  chineseCheckersMoveRejection,
   createChineseCheckersGame,
   getChineseCheckersDestinations,
 } from '@mistboard/game';
@@ -38,8 +39,8 @@ import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-ro
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
-const RED_HOME = chineseCheckersHomeHoles('red', 15).map((id) => chineseCheckersHoleName(id));
-const BLUE_HOME = chineseCheckersHomeHoles('blue', 15).map((id) => chineseCheckersHoleName(id));
+const RED_HOME = chineseCheckersHomeHoles('red', 10).map((id) => chineseCheckersHoleName(id));
+const BLUE_HOME = chineseCheckersHomeHoles('blue', 10).map((id) => chineseCheckersHoleName(id));
 const sorted = (ids: readonly number[]) => [...ids].sort((a, b) => a - b);
 
 function articleText(article: Article): string {
@@ -63,79 +64,85 @@ function articleText(article: Article): string {
 const prose = articleText(CHINESE_CHECKERS_RULES_ARTICLE);
 
 describe('Chinese checkers rules: the numbers and rules the text states', () => {
-  it('the room plays 15 pieces a side on 121 holes, Red first, no ending in a side corner', () => {
+  it('the room plays 10 pieces a side on a 49-hole diamond, Red first', () => {
     expect(CHINESE_CHECKERS_DEFAULT_RULES).toMatchObject({
-      piecesPerSide: 15,
+      board: 'diamond',
+      diamondSide: 7,
+      piecesPerSide: 10,
       mayEndInNeutralCorner: false,
       winRule: 'filled-target',
       noMoveRule: 'loss',
       maxPlies: 400,
     });
     const start = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
-    expect(start.board).toHaveLength(121);
+    expect(start.board).toHaveLength(49);
+    expect(CHINESE_CHECKERS_HOLE_COUNT).toBe(49);
     expect(start.turn).toBe('red');
-    expect(start.board.filter((side) => side === 'red')).toHaveLength(15);
-    expect(sorted(chineseCheckersHomeHoles('red', 15))).toEqual(
+    expect(start.board.filter((side) => side === 'red')).toHaveLength(10);
+    expect(start.board.filter((side) => side === 'blue')).toHaveLength(10);
+    expect(sorted(chineseCheckersHomeHoles('red', 10))).toEqual(
       sorted(start.board.flatMap((side, id) => (side === 'red' ? [id] : []))),
     );
-    expect(prose).toContain('121 holes');
-    expect(prose).toContain('15 pieces');
+    // Rows of 1 to 7 and back to 1, seven holes on each edge.
+    const rows = new Map<number, number>();
+    for (const hole of CHINESE_CHECKERS_HOLES) rows.set(hole.r, (rows.get(hole.r) ?? 0) + 1);
+    expect([...rows.entries()].sort(([a], [b]) => a - b).map(([, n]) => n)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1,
+    ]);
+    expect(prose).toContain('49 holes');
+    expect(prose).toContain('seven holes on each side');
+    expect(prose).toContain('10 pieces');
+    expect(prose).toContain('four rows');
     expect(prose).toContain('Red moves first');
     expect(prose).toContain('400 moves');
   });
 
   it('step: a lone piece reaches its six neighbors and nothing else', () => {
     const state = ccRulesStepPosition();
-    expect(sorted(getChineseCheckersDestinations(state, ccRulesHole('i9')))).toEqual(
-      sorted(holes('j9 h9 i10 h10 j8 i8')),
+    expect(sorted(getChineseCheckersDestinations(state, ccRulesHole('d7')))).toEqual(
+      sorted(holes('e7 c7 d8 c8 e6 d6')),
     );
   });
 
   it('single hop: over a Blue piece, which stays on the board', () => {
     const hop = ccRulesSingleHop();
-    expect(hop.path).toEqual(holes('i9 k9'));
-    expect(hop.after.board[ccRulesHole('j9')]).toBe('blue');
-    expect(hop.after.board[ccRulesHole('k9')]).toBe('red');
+    expect(hop.path).toEqual(holes('d7 f7'));
+    expect(hop.after.board[ccRulesHole('e7')]).toBe('blue');
+    expect(hop.after.board[ccRulesHole('f7')]).toBe('red');
   });
 
   it('hops jump one piece only, of either color, never a gap', () => {
     const state = ccRulesHopPosition();
-    const reach = getChineseCheckersDestinations(state, ccRulesHole('i9'));
-    // Over Blue j9 to k9, then over Red k10 to k11.
-    expect(reach).toEqual(expect.arrayContaining(holes('k9 k11')));
-    // Nothing beyond an empty hole: no long jump to k9's far side along the rank.
-    expect(reach).not.toContain(ccRulesHole('m9'));
+    const reach = getChineseCheckersDestinations(state, ccRulesHole('d7'));
+    // Over Blue e7 to f7, then over Red e8 to d9.
+    expect(reach).toEqual(expect.arrayContaining(holes('f7 d9')));
+    // Nothing beyond an empty hole: no long jump past f7 along the rank.
+    expect(reach).not.toContain(ccRulesHole('g7'));
   });
 
   it('chain: three hops that turn, and the piece may stop after the first or second', () => {
     const chain = ccRulesChainHop();
-    expect(chain.path).toEqual(holes('i9 k9 k11 i11'));
+    expect(chain.path).toEqual(holes('d7 f7 d9 b9'));
     expect(chain.after.status.type).toBe('playing');
     const before = ccRulesChainPosition();
-    const reach = getChineseCheckersDestinations(before, ccRulesHole('i9'));
+    const reach = getChineseCheckersDestinations(before, ccRulesHole('d7'));
     for (const stop of CC_RULES_CHAIN_STOPS) {
       expect(reach).toContain(ccRulesHole(stop));
-      expect(() => ccRulesPlay(before, 'i9', stop)).not.toThrow();
+      expect(() => ccRulesPlay(before, 'd7', stop)).not.toThrow();
     }
   });
 
-  it('side corners: a hop chain passes through one but a move cannot end there', () => {
-    const state = ccRulesPosition(
-      [...RED_HOME.filter((name) => name !== 'i5'), 'l7'],
-      [...BLUE_HOME.filter((name) => name !== 'h13' && name !== 'i13'), 'm7', 'm8'],
-    );
-    expect(chineseCheckersCornerHoles('southeast')).toContain(ccRulesHole('n7'));
+  it('the diamond has no side points: every hole is open to both sides', () => {
+    for (const corner of ['northeast', 'southeast', 'northwest', 'southwest'] as const)
+      expect(chineseCheckersCornerHoles(corner)).toEqual([]);
+    // Only the two starting triangles are corners; every other hole is open play.
     expect(
-      chineseCheckersMoveRejection(state, { from: ccRulesHole('l7'), to: ccRulesHole('n7') }),
-    ).not.toBeNull();
-    expect(getChineseCheckersDestinations(state, ccRulesHole('l7'))).not.toContain(
-      ccRulesHole('n7'),
-    );
-    const through = ccRulesPlay(state, 'l7', 'l9');
-    expect(through.path).toEqual(holes('l7 n7 l9'));
-    expect(prose).toContain(
-      'may pass through the four side points, but a move cannot finish in one',
-    );
+      CHINESE_CHECKERS_HOLES.every(
+        (hole) => hole.corner === null || hole.corner === 'south' || hole.corner === 'north',
+      ),
+    ).toBe(true);
+    expect(prose).not.toMatch(/belong to nobody|pass through the four side points|121 holes/i);
+    expect(prose).toContain('part of the classic star that two players use');
   });
 
   it('finish: filling the target wins, and the game ends there', () => {
@@ -145,22 +152,22 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
 
   it('blocker: a Blue piece left in Red’s target does not stop Red winning', () => {
     const blocker = ccRulesBlocker();
-    expect(blocker.after.board[ccRulesHole('g14')]).toBe('blue');
+    expect(blocker.after.board[ccRulesHole('b11')]).toBe('blue');
     expect(blocker.after.status).toEqual({ type: 'finished', winner: 'red', reason: 'home' });
     // Red has a piece outside its target and has still won.
-    const target = new Set(chineseCheckersHomeHoles('blue', 15));
+    const target = new Set(chineseCheckersHomeHoles('blue', 10));
     expect(blocker.after.board.some((side, id) => side === 'red' && !target.has(id))).toBe(true);
   });
 
   it('a move into your own starting triangle can win the game for your opponent', () => {
-    // Blue holds 14 of Red's 15 home holes; Red steps its own piece into the last one.
+    // Blue holds 9 of Red's 10 home holes; Red steps its own piece into the last one.
     const state = ccRulesPosition(
-      [...BLUE_HOME.filter((name) => name !== 'i13'), 'i6'],
-      [...RED_HOME.filter((name) => name !== 'i5'), 'j7'],
+      [...BLUE_HOME.filter((name) => name !== 'd10'), 'd5'],
+      [...RED_HOME.filter((name) => name !== 'd4'), 'd7'],
     );
     const result = applyChineseCheckersMove(state, {
-      from: ccRulesHole('i6'),
-      to: ccRulesHole('i5'),
+      from: ccRulesHole('d5'),
+      to: ccRulesHole('d4'),
     });
     if (!result.ok) throw new Error(result.reason);
     expect(result.state.status).toEqual({ type: 'finished', winner: 'blue', reason: 'home' });

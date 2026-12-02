@@ -4,28 +4,29 @@
 // `race` only for Gomoku and Jungle and threw for any other variant. The
 // earlier page test only had a resigned game.
 //
-// The record test replays that game's 133 moves (a trimmed copy of the served
-// record, `review/fixtures/chinese-checkers-race-win.json`); it failed before
-// `chinese-checkers` had a race label. The guard plays a game through the
-// kernel to each ending the room can persist, maps the room's reason to the
-// persisted termination with the server tenant's own table (read from its
-// source, so a new ending there fails here until it is covered), and mounts
-// the page for each.
+// The record test replays a game Red won by filling its target
+// (`review/fixtures/chinese-checkers-race-win.json`: a bot game on the
+// canonical diamond, regenerated 2026-12-02 when the board became the
+// 49-hole diamond; the first copy was the failing playtest game on the star).
+// It failed before `chinese-checkers` had a race label. The guard plays a game
+// through the kernel to each ending the room can persist (the clock,
+// resignation, agreement and the no-move loss, which play cannot reach on the
+// diamond, are set on the record after twelve moves), maps the room's reason
+// to the persisted termination with the server tenant's own table (read from
+// its source, so a new ending there fails here until it is covered), and
+// mounts the page for each.
 
 import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersMove,
   applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_BOT_LEVELS,
-  CHINESE_CHECKERS_HOLES,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersRoomStatus,
   type ChineseCheckersSide,
   type ChineseCheckersState,
-  chineseCheckersHomeHoles,
   chineseCheckersKernelState,
-  chineseCheckersNeighbors,
   chooseChineseCheckersMove,
   createChineseCheckersRoomState,
   getChineseCheckersLegalMoves,
@@ -163,74 +164,6 @@ const shuffler = (): Player => {
   };
 };
 
-const hexDistance = (a: number, b: number) => {
-  const x = CHINESE_CHECKERS_HOLES[a]!;
-  const y = CHINESE_CHECKERS_HOLES[b]!;
-  return (Math.abs(x.q - y.q) + Math.abs(x.r - y.r) + Math.abs(x.s - y.s)) / 2;
-};
-
-/** One-move lookahead on a board score; a move that ends the game by leaving
- *  the opponent no move always wins the comparison. */
-const greedy =
-  (score: (board: ChineseCheckersState['board']) => number): Player =>
-  (state) => {
-    let best: ChineseCheckersMove | null = null;
-    let bestValue = -Infinity;
-    for (const move of getChineseCheckersLegalMoves(state)) {
-      const next = applyChineseCheckersMove(state, move);
-      if (!next.ok) continue;
-      const value =
-        next.state.status.type === 'finished' && next.state.status.reason === 'no-moves'
-          ? Infinity
-          : score(next.state.board);
-      if (value > bestValue) {
-        bestValue = value;
-        best = move;
-      }
-    }
-    return best;
-  };
-
-/** Red keeps its pieces home (one shuffles out and back) while Blue builds a
- *  wall in front of Red's home until Red has no move. The wall is every hole
- *  Red could reach from a full home, blocked step by step. */
-function trapGame() {
-  const home = chineseCheckersHomeHoles('red', 15);
-  const homeSet = new Set(home);
-  const wall = new Set<number>();
-  for (let round = 0; round < 20; round += 1) {
-    const board: ChineseCheckersState['board'] = Array(121).fill(null);
-    for (const hole of home) (board as (ChineseCheckersSide | null)[])[hole] = 'red';
-    for (const hole of wall) (board as (ChineseCheckersSide | null)[])[hole] = 'blue';
-    const start = chineseCheckersKernelState(createChineseCheckersRoomState(ROOM));
-    const reach = getChineseCheckersLegalMoves({ ...start, board, repetitions: {} }).map(
-      (move) => move.to,
-    );
-    if (reach.length === 0) break;
-    const steps = reach.filter((to) => chineseCheckersNeighbors(to).some((n) => homeSet.has(n)));
-    for (const to of steps.length > 0 ? steps : reach) wall.add(to);
-  }
-  const wallHoles = [...wall];
-  const red = greedy((board) => {
-    let score = 0;
-    board.forEach((piece, hole) => {
-      if (piece !== 'red') return;
-      score += homeSet.has(hole) ? 100 : -Math.min(...home.map((h) => hexDistance(hole, h)));
-    });
-    return score;
-  });
-  const blue = greedy((board) => {
-    const open = wallHoles.filter((hole) => board[hole] !== 'blue');
-    let score = (wallHoles.length - open.length) * 1000;
-    board.forEach((piece, hole) => {
-      if (piece === 'blue' && !wall.has(hole) && open.length > 0)
-        score -= Math.min(...open.map((w) => hexDistance(hole, w)));
-    });
-    return score;
-  });
-  return play({ red, blue });
-}
-
 describe('Chinese checkers review page, every ending', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -285,7 +218,7 @@ describe('Chinese checkers review page, every ending', () => {
     ).toHaveLength(plies);
   }
 
-  it('opens the recorded 133-move game Red won by filling its target', async () => {
+  it('opens the recorded game Red won by filling its target', async () => {
     const moves = raceWin.moves.map(([from, to]) => ({ from: from!, to: to! }));
     const payload = record(moves, {
       roomId: raceWin.game.roomId,
@@ -304,10 +237,10 @@ describe('Chinese checkers review page, every ending', () => {
       variant: 'chinese-checkers',
     } as ChineseCheckersPostgameResponse['game'];
     const { root, model, summary } = await mount(payload);
-    expect(model.moves).toHaveLength(133);
+    expect(model.moves).toHaveLength(raceWin.moves.length);
     expect(summary).toMatch(/Red/);
     expect(summary).toMatch(/target filled/i);
-    expectReviewed(root, 133);
+    expectReviewed(root, raceWin.moves.length);
   });
 
   const endings: Array<{
@@ -343,12 +276,18 @@ describe('Chinese checkers review page, every ending', () => {
       game: () => play({ red: giveaway(1), blue: bot(1) }),
     },
     {
+      // Not reachable by play on the canonical board: walling in all ten Red
+      // pieces takes at least eleven blockers (a search on 2026-12-02 found
+      // none with ten), and Blue has ten. The kernel keeps the rule, so the
+      // page still has to open on it; the record carries it as its ending.
       name: 'Red is left with no move',
       reason: 'no-moves',
       winner: 'blue',
-      lastMover: 'blue',
       label: /no legal moves/i,
-      game: trapGame,
+      game: () => ({
+        ...play({ red: random(5), blue: random(6) }, 12),
+        ending: { type: 'finished', winner: 'blue', reason: 'no-moves' } as Finished,
+      }),
     },
     {
       name: 'the start position stands a third time',

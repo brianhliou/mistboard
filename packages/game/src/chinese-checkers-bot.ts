@@ -25,8 +25,8 @@
 // The bot plays the kernel's default board only, the side-7 diamond (decided
 // 2026-12-02): its tables are built once from that board, and a state on any
 // other board is refused. On it, the bot reads every rule option the kernel
-// accepts (10 or 15 pieces, both win rules, the neutral-corner rule, both
-// no-move rules and the ply cap) from the state; it has no default of its own.
+// accepts (10 or 15 pieces, both win rules, the neutral-corner rule, which
+// is moot on a board with no side points, both no-move rules and the ply cap) from the state; it has no default of its own.
 
 import {
   applyChineseCheckersMove,

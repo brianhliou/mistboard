@@ -71,59 +71,59 @@ const without = (holes: readonly string[], drop: readonly string[]) =>
 
 /** A Red piece in the middle, Blue still at home. */
 export function ccRulesStepPosition(): ChineseCheckersState {
-  return ccRulesPosition([...without(RED_HOME, ['i5']), 'i9'], BLUE_HOME);
+  return ccRulesPosition([...without(RED_HOME, ['d4']), 'd7'], BLUE_HOME);
 }
 
-/** Red's i9 next to a Blue piece at j9 and its own piece at k10. */
+/** Red's d7 next to a Blue piece at e7 and its own piece at e8. */
 export function ccRulesHopPosition(): ChineseCheckersState {
   return ccRulesPosition(
-    [...without(RED_HOME, ['i5', 'j5']), 'i9', 'k10'],
-    [...without(BLUE_HOME, ['i13']), 'j9'],
+    [...without(RED_HOME, ['d4', 'e4']), 'd7', 'e8'],
+    [...without(BLUE_HOME, ['d10']), 'e7'],
   );
 }
 
-/** One hop: i9 over j9 to k9. */
+/** One hop: d7 over e7 to f7. */
 export function ccRulesSingleHop(): CcRulesMove {
-  return ccRulesPlay(ccRulesHopPosition(), 'i9', 'k9');
+  return ccRulesPlay(ccRulesHopPosition(), 'd7', 'f7');
 }
 
-/** A chain: i9 over j9 to k9, over k10 to k11, over j11 to i11. */
+/** A chain: d7 over e7 to f7, over e8 to d9, over c9 to b9. */
 export function ccRulesChainPosition(): ChineseCheckersState {
   return ccRulesPosition(
-    [...without(RED_HOME, ['i5', 'j5']), 'i9', 'k10'],
-    [...without(BLUE_HOME, ['i13', 'h13']), 'j9', 'j11'],
+    [...without(RED_HOME, ['d4', 'e4']), 'd7', 'e8'],
+    [...without(BLUE_HOME, ['d10', 'c10']), 'e7', 'c9'],
   );
 }
 
 export function ccRulesChainHop(): CcRulesMove {
-  return ccRulesPlay(ccRulesChainPosition(), 'i9', 'i11');
+  return ccRulesPlay(ccRulesChainPosition(), 'd7', 'b9');
 }
 
 /** The holes a hop chain can stop on before its last hop. */
-export const CC_RULES_CHAIN_STOPS = ['k9', 'k11'] as const;
+export const CC_RULES_CHAIN_STOPS = ['f7', 'd9'] as const;
 
 /** Red one step from filling its target; two holes of Blue's target still empty. */
 export function ccRulesFinishPosition(): ChineseCheckersState {
   return ccRulesPosition(
-    [...without(BLUE_HOME, ['i13']), 'i12'],
-    [...without(RED_HOME, ['i5', 'm5']), 'j7', 'k7'],
+    [...without(BLUE_HOME, ['d10']), 'd9'],
+    [...without(RED_HOME, ['d4', 'g4']), 'd6', 'e6'],
   );
 }
 
 export function ccRulesFinish(): CcRulesMove {
-  return ccRulesPlay(ccRulesFinishPosition(), 'i12', 'i13');
+  return ccRulesPlay(ccRulesFinishPosition(), 'd9', 'd10');
 }
 
-/** A Blue piece left in Red's target at g14; Red fills every other hole. */
+/** A Blue piece left in Red's target at b11; Red fills every other hole. */
 export function ccRulesBlockerPosition(): ChineseCheckersState {
   return ccRulesPosition(
-    [...without(BLUE_HOME, ['i13', 'g14']), 'i12', 'i9'],
-    [...without(RED_HOME, ['i5', 'm5', 'l5']), 'g14', 'j7', 'k7'],
+    [...without(BLUE_HOME, ['d10', 'b11']), 'd9', 'd7'],
+    [...without(RED_HOME, ['d4', 'g4', 'f4']), 'b11', 'd6', 'e6'],
   );
 }
 
 export function ccRulesBlocker(): CcRulesMove {
-  return ccRulesPlay(ccRulesBlockerPosition(), 'i12', 'i13');
+  return ccRulesPlay(ccRulesBlockerPosition(), 'd9', 'd10');
 }
 
 function figure(
@@ -156,7 +156,7 @@ export const CC_START_SVG = () =>
 
 export const CC_STEP_SVG = () => {
   const state = ccRulesStepPosition();
-  const from = ccRulesHole('i9');
+  const from = ccRulesHole('d7');
   return figure(state, 'Chinese checkers board: a Red piece and the six holes it can step to', {
     selected: from,
     destinations: getChineseCheckersDestinations(state, from),
