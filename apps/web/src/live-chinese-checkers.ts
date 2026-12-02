@@ -69,7 +69,9 @@ const REJECTION_KEYS: Record<ChineseCheckersRejection, I18nKey> = {
   'no-piece': 'live.chineseCheckersNoPiece',
   'not-your-piece': 'live.chineseCheckersNotYours',
   occupied: 'live.chineseCheckersOccupied',
-  unreachable: 'live.chineseCheckersUnreachable',
+  // A tap on a hole out of reach just drops the selection, with no notice; the
+  // referee refusing one (a client out of step) gets the plain refusal.
+  unreachable: 'live.chineseCheckersRefused',
   'neutral-corner': 'live.chineseCheckersSideCorner',
 };
 
@@ -443,13 +445,14 @@ const client = createTenantLiveClient<
       }
       ctx.renderAll();
       // A tap that neither picked a piece nor moved one: say why, at the hole.
+      // Two taps say nothing and only drop the selection: your own piece with
+      // nowhere to go, and an empty hole the selected piece cannot reach.
       if (hole === null || result.selection.selected !== null) return;
-      if (kernel.board[hole] === view.perspective && hole !== before.selected) {
-        // Your own piece that did not select: it has nowhere to go.
-        showBubble(ctx.refs.board, hole, t('live.chineseCheckersNoMoves'));
-      } else if (before.selected !== null && hole !== before.selected) {
+      if (kernel.board[hole] === view.perspective) return;
+      if (before.selected !== null && hole !== before.selected) {
         const reason = chineseCheckersMoveRejection(kernel, { from: before.selected, to: hole });
-        if (reason) showBubble(ctx.refs.board, hole, chineseCheckersRejectionText(reason));
+        if (reason && reason !== 'unreachable')
+          showBubble(ctx.refs.board, hole, chineseCheckersRejectionText(reason));
       } else if (before.selected === null && kernel.board[hole] !== null) {
         showBubble(ctx.refs.board, hole, t('live.chineseCheckersNotYours'));
       }

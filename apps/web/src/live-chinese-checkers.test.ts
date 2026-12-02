@@ -235,9 +235,11 @@ describe('Chinese checkers live room', () => {
     expect(links).toEqual([['New game', '/?play=computer&variant=chinese-checkers']]);
   });
 
-  // A piece of yours with nowhere to go says so at the hole, like every other
-  // refused tap, and is not left selected.
-  it('says a blocked own piece has no moves and does not select it', async () => {
+  // A piece of yours with nowhere to go is not selected, and nothing is said:
+  // the tap only drops any selection. Nor is anything said for an empty hole
+  // the selected piece cannot reach; the selection just drops. A rival's piece
+  // still says so.
+  it('says nothing for a blocked own piece or an unreachable hole, and selects neither', async () => {
     const { state, log } = play(0);
     await mount(state, log);
     const kernel = chineseCheckersKernelState(state);
@@ -249,10 +251,22 @@ describe('Chinese checkers live room', () => {
     document
       .querySelector(`[data-hole="${blocked}"]`)
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(document.querySelector('[data-cc-notice]')?.textContent).toBe(
-      'That piece has no moves right now.',
-    );
+    expect(document.querySelector('[data-cc-notice]')).toBeNull();
     expect(document.querySelector('.cc-selected')).toBeNull();
+
+    const { from, unreachable } = redChoice(state);
+    expect(unreachable).toBeGreaterThanOrEqual(0);
+    tapHole(from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    tapHole(unreachable);
+    expect(document.querySelector('[data-cc-notice]')).toBeNull();
+    expect(document.querySelector('.cc-selected')).toBeNull();
+
+    // Planted check that notices still show: a rival's piece says so.
+    tapHole(kernel.board.indexOf('blue'));
+    expect(document.querySelector('[data-cc-notice]')?.textContent).toBe(
+      'That piece is not yours.',
+    );
     expect(socket.sent.filter((sent) => (sent as { type?: string }).type === 'move')).toEqual([]);
   });
 
