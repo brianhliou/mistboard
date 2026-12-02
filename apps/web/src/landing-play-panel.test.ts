@@ -19,6 +19,8 @@ import type { YourMoveFeed } from './landing-correspondence-moves.js';
 import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
 import {
   buildPlayPanel,
+  CORR_CARD_MIN_READABLE_PX,
+  gridColumnCount,
   orderPanelSpecs,
   panelBotPaces,
   panelPersonPaces,
@@ -947,11 +949,11 @@ describe('homepage play panel', () => {
       /\.pp-person-rows \{\s*flex: 1 1 auto;\s*min-height: 0;\s*grid-auto-rows: minmax\(min-content, 46px\);/,
     );
     expect(css).toMatch(
-      /\.pp-offers,\n\.pp-person-rows,\n\.pp-move-rows \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+      /\.pp-offers,\n\.pp-person-rows \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
     );
     const phone = css.match(/@media \(max-width: 640px\) \{[\s\S]*$/)?.[0] ?? '';
     expect(phone).toMatch(
-      /\.pp-offers,\n {2}\.pp-person-rows,\n {2}\.pp-move-rows \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+      /\.pp-offers,\n {2}\.pp-person-rows \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
   });
 
@@ -1951,9 +1953,11 @@ function memoryStorage(): Storage {
   };
 }
 
-// 2026-11-11: on desktop the signed-in player's correspondence games on their
-// move are the panel's third tab (lichess's "Playing (3)"), not a rail card.
-describe('homepage play panel: Your move tab', () => {
+// 2026-12-02, lichess's Correspondence tab: the open days-per-move seeks are a
+// tab of their own for every visitor, after Play a person. The same day it took
+// in the Your move tab (2026-11-11): its badge counts your games on your move,
+// and their cards lead its row.
+describe('homepage play panel: Correspondence tab', () => {
   type Listener = (games: readonly CorrespondenceGame[]) => void;
   function fakeFeed(): { feed: YourMoveFeed; push: (games: CorrespondenceGame[]) => void } {
     const listeners: Listener[] = [];
@@ -1975,89 +1979,6 @@ describe('homepage play panel: Your move tab', () => {
       dueAt: new Date(Date.now() + dueInDays * 86_400_000).toISOString(),
     };
   }
-  const movesTab = (board: HTMLElement): HTMLElement =>
-    board.querySelector<HTMLElement>('.pp-tab-moves')!;
-
-  beforeEach(() => {
-    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
-    setResolvedSignedIn(true);
-  });
-
-  afterEach(() => {
-    document.body.replaceChildren();
-    setResolvedSignedIn(undefined);
-  });
-
-  it('is absent, not disabled, until a game waits on your move', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    expect(movesTab(board).hidden).toBe(true);
-    push([corrGame('theirs', false)]);
-    expect(movesTab(board).hidden).toBe(true);
-    expect((movesTab(board) as HTMLButtonElement).disabled).toBe(false);
-    expect(board.querySelectorAll('.pp-move')).toHaveLength(0);
-  });
-
-  it('shows the count and lists each game as a link into its room, soonest first', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('later', true, 3), corrGame('theirs', false), corrGame('sooner', true, 1)]);
-    const tab = movesTab(board);
-    expect(tab.hidden).toBe(false);
-    expect(tab.textContent).toBe('Your move2');
-    expect(tab.querySelector('.pp-badge-moves')?.textContent).toBe('2');
-    // Last, after Play the computer, Play a person and Correspondence.
-    expect([...board.querySelectorAll('.pp-tab')].indexOf(tab)).toBe(3);
-    const tiles = [...board.querySelectorAll<HTMLAnchorElement>('.pp-view-moves a.pp-move')];
-    expect(tiles.map((el) => el.getAttribute('href'))).toEqual(['/room/sooner', '/room/later']);
-    expect(tiles[0]?.textContent).toContain('vs Player sooner');
-    expect(tiles[0]?.textContent).toContain('Jieqi');
-    expect(tiles[0]?.textContent).toMatch(/left/);
-    expect(tiles[0]?.querySelector('.pp-thumb')).not.toBeNull();
-    expect(board.querySelector('.pp-view-moves .pp-moves-foot a')?.getAttribute('href')).toBe(
-      '/correspondence',
-    );
-  });
-
-  it('covers the bot list like Play a person, and is not remembered as the opening tab', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('mine', true)]);
-    const computer = board.querySelector<HTMLElement>('.pp-view-computer')!;
-    const moves = board.querySelector<HTMLElement>('.pp-view-moves')!;
-    expect(moves.hidden).toBe(true);
-    movesTab(board).click();
-    expect(movesTab(board).getAttribute('aria-selected')).toBe('true');
-    expect(moves.hidden).toBe(false);
-    expect(computer.hidden).toBe(false);
-    expect(computer.classList.contains('is-covered')).toBe(true);
-    expect(board.querySelector<HTMLElement>('.pp-view-person')!.hidden).toBe(true);
-    const again = buildPlayPanel('en', { hydrate: false, yourMove: fakeFeed().feed });
-    expect(again.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
-  });
-
-  it('falls back to Play the computer when the games go away while it is open', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('mine', true)]);
-    movesTab(board).click();
-    push([]);
-    expect(movesTab(board).hidden).toBe(true);
-    expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
-    expect(board.querySelector<HTMLElement>('.pp-view-moves')!.hidden).toBe(true);
-  });
-
-  it('lays the tab over the bot list so the panel keeps its height', () => {
-    const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(css).toMatch(
-      /\.pp-view-person,\s*\.pp-view-corr,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/,
-    );
-  });
-});
-
-// 2026-12-02, lichess's Correspondence tab: the open days-per-move seeks are a
-// tab of their own for every visitor, between Play a person and Your move.
-describe('homepage play panel: Correspondence tab', () => {
   const seek = (id: string, over: Record<string, unknown> = {}) => ({
     id,
     gameSpecId: 'xiangqi',
@@ -2075,6 +1996,7 @@ describe('homepage play panel: Correspondence tab', () => {
   let seekCalls = 0;
   const mountWith = async (
     feed: { seeks: Array<Record<string, unknown>> } | 'disabled',
+    yourMove?: YourMoveFeed,
   ): Promise<HTMLElement> => {
     seekCalls = 0;
     vi.stubGlobal(
@@ -2090,7 +2012,7 @@ describe('homepage play panel: Correspondence tab', () => {
         return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
       }),
     );
-    const board = buildPlayPanel('en');
+    const board = buildPlayPanel('en', yourMove ? { yourMove } : {});
     document.body.append(board);
     await flush();
     return board;
@@ -2112,45 +2034,50 @@ describe('homepage play panel: Correspondence tab', () => {
   });
 
   it.each([false, true])(
-    'is always shown, third, signed in: %s, and Your move only with a game waiting',
+    'is always shown, third and last, signed in: %s, with no Your move tab',
     (signedIn) => {
       setResolvedSignedIn(signedIn);
-      const listeners: Array<(games: readonly CorrespondenceGame[]) => void> = [];
-      const board = buildPlayPanel('en', {
-        hydrate: false,
-        yourMove: { subscribe: (_anchor, listener) => void listeners.push(listener) },
-      });
+      const { feed, push } = fakeFeed();
+      const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
       const tabs = [...board.querySelectorAll<HTMLElement>('.pp-tab')];
       expect(tabs.map((el) => el.textContent?.replace(/\d+$/, ''))).toEqual([
         'Play the computer',
         'Play a person',
         'Correspondence',
-        'Your move',
       ]);
-      expect(tabs.filter((el) => !el.hidden).map((el) => el.textContent)).toEqual([
-        'Play the computer',
-        expect.stringContaining('Play a person'),
-        'Correspondence',
-      ]);
+      expect(board.querySelector('.pp-tab-moves, .pp-view-moves')).toBeNull();
       expect(corrTab(board).getAttribute('role')).toBe('tab');
-      const waiting = (isYourMove: boolean): CorrespondenceGame => ({
-        roomId: 'r1',
-        url: '/room/r1',
-        gameSpecId: 'jieqi',
-        mySeat: 'red',
-        isYourMove,
-        opponentName: 'Erin',
-        dueAt: new Date(Date.now() + 86_400_000).toISOString(),
-      });
-      for (const listener of listeners) listener([waiting(false)]);
-      expect(board.querySelector<HTMLElement>('.pp-tab-moves')!.hidden).toBe(true);
-      for (const listener of listeners) listener([waiting(true)]);
-      expect(board.querySelector<HTMLElement>('.pp-tab-moves')!.hidden).toBe(false);
+      push([corrGame('mine', true)]);
+      expect(board.querySelectorAll('.pp-tab')).toHaveLength(3);
       expect(corrTab(board).hidden).toBe(false);
       // The panel never opens on it, so first paint is the bot list.
       expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
     },
   );
+
+  it('badges the tab with your games on your move, as Play a person badges its own', () => {
+    setResolvedSignedIn(true);
+    const { feed, push } = fakeFeed();
+    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
+    const badge = corrTab(board).querySelector<HTMLElement>('.pp-badge')!;
+    expect(badge.className).toBe('pp-badge');
+    expect(badge.hidden).toBe(true);
+    push([corrGame('a', true), corrGame('theirs', false), corrGame('b', true)]);
+    expect(badge.hidden).toBe(false);
+    expect(corrTab(board).textContent).toBe('Correspondence2');
+    // None on your move (or signed out): no badge, and the label alone.
+    push([corrGame('theirs', false)]);
+    expect(badge.hidden).toBe(true);
+    expect(corrTab(board).textContent).toBe('Correspondence');
+    push([]);
+    expect(badge.hidden).toBe(true);
+  });
+
+  it('opens a stored Your move tab (the removed tab) on Play the computer', () => {
+    localStorage.setItem('mistboard.playPanel.v1', JSON.stringify({ tab: 'moves' }));
+    const board = buildPlayPanel('en', { hydrate: false, yourMove: fakeFeed().feed });
+    expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
+  });
 
   it('is absent when the build turns correspondence off', () => {
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'false');
@@ -2305,6 +2232,86 @@ describe('homepage play panel: Correspondence tab', () => {
       if (signedIn) expect(link.textContent).toBe('Your correspondence games →');
     });
 
+    it('puts your games on your move first, as the page cards, and seeks fill the row', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const seeks = Array.from({ length: 6 }, (_, i) => seek(`s${i}`));
+      const board = await mountWith({ seeks }, feed);
+      push([corrGame('later', true, 3), corrGame('theirs', false), corrGame('sooner', true, 1)]);
+      const view = await openTab(board);
+      const grid = view.querySelector<HTMLElement>('.pp-corr-list .correspondence-grid')!;
+      const cards = [...grid.children] as HTMLElement[];
+      // One grid: two game cards, soonest deadline first, then the six seeks.
+      expect(cards).toHaveLength(8);
+      const games = cards.filter((el) => el.classList.contains('correspondence-game-card'));
+      expect(games.map((el) => el.dataset.roomId)).toEqual(['sooner', 'later']);
+      expect(cards.slice(0, 2)).toEqual(games);
+      // The /correspondence page's own Your move card: board, opponent, time
+      // left, and the card opens the game. Its Play your move link is still
+      // built (the page's card), and the tab's stylesheet hides it.
+      const first = games[0]!;
+      expect(first.classList.contains('is-your-move')).toBe(true);
+      expect(first.querySelector('.current-game-board')).not.toBeNull();
+      expect(first.textContent).toContain('Player sooner');
+      expect(first.querySelector('.current-game-seat-clock.is-deadline')?.textContent).toMatch(
+        /\d/,
+      );
+      expect(first.querySelector('a.current-game-open')?.getAttribute('href')).toBe('/room/sooner');
+      expect(first.querySelector('a.correspondence-card-play')?.getAttribute('href')).toBe(
+        '/room/sooner',
+      );
+      // Still one row of four: the two games and the first two seeks.
+      const shown = cards.filter((el) => !el.hidden);
+      expect(shown.map((el) => el.dataset.roomId ?? el.dataset.seekId)).toEqual([
+        'sooner',
+        'later',
+        's0',
+        's1',
+      ]);
+      // One heading, the games'; one link, for the seeks left out.
+      expect(view.querySelectorAll('.correspondence-section-head')).toHaveLength(1);
+      expect(view.querySelector('.correspondence-section-head')?.textContent).toBe('Your move2');
+      const links = [...view.querySelectorAll<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')];
+      expect(links).toHaveLength(1);
+      expect(links[0]!.hidden).toBe(false);
+      expect(links[0]!.textContent).toBe('See all 6 seeks →');
+      expect(links[0]!.getAttribute('href')).toBe('/correspondence');
+    });
+
+    it('with every seek in the row, links to your games; with none, keeps the games', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const board = await mountWith({ seeks: [seek('s0')] }, feed);
+      const view = await openTab(board);
+      // Games that arrive with the tab open draw in place.
+      push([corrGame('g1', true)]);
+      await flush();
+      const shown = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')].filter(
+        (el) => !el.hidden,
+      );
+      expect(shown.map((el) => el.dataset.roomId ?? el.dataset.seekId)).toEqual(['g1', 's0']);
+      const link = view.querySelector<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')!;
+      expect(link.hidden).toBe(false);
+      expect(link.textContent).toBe('Your correspondence games →');
+      // Five games on your move fill the row and push the one seek out: four
+      // shown, and the link stays your games ("See all 1 seeks" reads wrong;
+      // the page lists the seek too).
+      push(Array.from({ length: 5 }, (_, i) => corrGame(`g${i}`, true, i + 1)));
+      await flush();
+      const cards = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+      expect(cards.filter((el) => !el.hidden).map((el) => el.dataset.roomId)).toEqual([
+        'g0',
+        'g1',
+        'g2',
+        'g3',
+      ]);
+      expect(cards.filter((el) => el.classList.contains('is-seek'))).toHaveLength(1);
+      expect(link.textContent).toBe('Your correspondence games →');
+      expect(view.querySelector('.correspondence-quiet-panel')).toBeNull();
+    });
+
     it('counts a narrower grid as fewer columns', async () => {
       setResolvedSignedIn(true);
       gridWidth(300);
@@ -2315,6 +2322,148 @@ describe('homepage play panel: Correspondence tab', () => {
       );
       expect(shown).toHaveLength(2);
       expect(view.querySelector('a.pp-corr-link')?.textContent).toBe('See all 3 seeks →');
+    });
+
+    // A row too tall for the panel (a taller first card) takes at most one more
+    // column, and only while a card stays readable; past that it keeps the
+    // grid's own count and clamps the lower text (2026-12-02, the 1440 bug:
+    // a Your move card pushed four columns to six).
+    describe('fit cap', () => {
+      let restoreHeights: (() => void) | null = null;
+      // The list's content is too tall while the grid has `tallUntil` or fewer
+      // columns; an explicit count is read off the grid's inline template.
+      const rowHeights = (tallUntil: number): void => {
+        const proto = HTMLElement.prototype;
+        const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+        const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+        const columns = (list: HTMLElement): number => {
+          const grid = list.querySelector<HTMLElement>('.correspondence-grid');
+          const explicit = grid?.style.gridTemplateColumns.match(/repeat\((\d+)/);
+          return explicit ? Number(explicit[1]) : grid ? (gridColumnCount(grid) ?? 0) : 0;
+        };
+        Object.defineProperty(proto, 'scrollHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            if (!this.classList.contains('pp-corr-list')) return 0;
+            return columns(this) <= tallUntil ? 300 : 200;
+          },
+        });
+        Object.defineProperty(proto, 'clientHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.classList.contains('pp-corr-list') ? 200 : 0;
+          },
+        });
+        restoreHeights = () => {
+          for (const [name, desc] of [
+            ['scrollHeight', scroll],
+            ['clientHeight', client],
+          ] as const) {
+            if (desc) Object.defineProperty(proto, name, desc);
+            else delete (proto as unknown as Record<string, unknown>)[name];
+          }
+        };
+      };
+      afterEach(() => {
+        restoreHeights?.();
+        restoreHeights = null;
+      });
+      const shownAfter = async (width: number, tallUntil: number) => {
+        setResolvedSignedIn(true);
+        gridWidth(width);
+        rowHeights(tallUntil);
+        const { feed, push } = fakeFeed();
+        const board = await mountWith(
+          { seeks: Array.from({ length: 8 }, (_, i) => seek(`s${i}`)) },
+          feed,
+        );
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const list = view.querySelector<HTMLElement>('.pp-corr-list')!;
+        const cards = [...list.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+        return { shown: cards.filter((el) => !el.hidden).length, list };
+      };
+
+      it('takes one more column when that fits and the cards stay readable', async () => {
+        // 700px: four natural columns; five are (700 - 48) / 5 = 130px wide.
+        const { shown, list } = await shownAfter(700, 4);
+        expect(shown).toBe(5);
+        expect(list.classList.contains('is-tight')).toBe(false);
+      });
+
+      it('never goes past one more column', async () => {
+        // Too tall at five too: back to the natural four, text clamped, not six.
+        const { shown, list } = await shownAfter(700, 5);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+
+      it('never makes a card narrower than the readable minimum', async () => {
+        // 600px: five columns would be 110px, under the minimum.
+        expect((600 - 48) / 5).toBeLessThan(CORR_CARD_MIN_READABLE_PX);
+        const { shown, list } = await shownAfter(600, 4);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+    });
+
+    it('shows no Play your move on a Your move card in the tab; the page card keeps it', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      // Panel sheet first, page sheet last: the page's rules load later and
+      // still lose.
+      const style = document.createElement('style');
+      style.textContent = [
+        readFileSync('src/landing-play-panel.css', 'utf8'),
+        readFileSync('src/correspondence.css', 'utf8'),
+      ].join('\n');
+      document.head.append(style);
+      try {
+        const { feed, push } = fakeFeed();
+        const board = await mountWith({ seeks: [seek('s0')] }, feed);
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const card = view.querySelector<HTMLElement>('.correspondence-game-card.is-your-move')!;
+        const play = card.querySelector<HTMLElement>('.correspondence-card-play')!;
+        expect(getComputedStyle(play).display).toBe('none');
+        // Its time-left pill still marks it.
+        const pill = card.querySelector<HTMLElement>('.current-game-seat-clock.is-deadline')!;
+        expect(pill.hidden).toBe(false);
+        expect(getComputedStyle(pill).display).not.toBe('none');
+        // The same card in the page's grid (outside the tab) shows the button.
+        const pageGrid = document.createElement('div');
+        pageGrid.className = 'current-games-grid correspondence-grid';
+        const pageCard = card.cloneNode(true) as HTMLElement;
+        pageGrid.append(pageCard);
+        document.body.append(pageGrid);
+        expect(
+          getComputedStyle(pageCard.querySelector<HTMLElement>('.correspondence-card-play')!)
+            .display,
+        ).not.toBe('none');
+        pageGrid.remove();
+      } finally {
+        style.remove();
+      }
+    });
+
+    it('hides Play your move on a Your move card in the tab only, with more classes than the page', () => {
+      const css = readFileSync('src/landing-play-panel.css', 'utf8');
+      const rule = css.match(
+        /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-your-move\s+>\s+\.correspondence-card-play \{([^}]*)\}/,
+      );
+      expect(rule?.[1]).toMatch(/display: none;/);
+      // The page's own rules for the button carry fewer classes, so this one
+      // wins whichever sheet loads last; none of them hides it.
+      const page = readFileSync('src/correspondence.css', 'utf8');
+      const pageRules = [...page.matchAll(/([^{}]*\.correspondence-card-play[^{}]*)\{([^}]*)\}/g)];
+      expect(pageRules.length).toBeGreaterThan(0);
+      for (const [, selector, body] of pageRules) {
+        expect(selector!).not.toContain('pp-');
+        expect((selector!.match(/\.[\w-]+/g) ?? []).length).toBeLessThan(6);
+        expect(body).not.toMatch(/display: none/);
+      }
     });
 
     it('keeps the list from scrolling in the stylesheet', () => {
@@ -2456,6 +2605,7 @@ describe('homepage play panel: Correspondence tab', () => {
     const again = buildPlayPanel('en', { hydrate: false });
     expect(again.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(css).toMatch(/\.pp-view-corr,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/);
+    expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-corr \{\s*position: absolute;\s*inset: 0;/);
+    expect(css).not.toMatch(/pp-view-moves|pp-move-rows|pp-moves-foot/);
   });
 });

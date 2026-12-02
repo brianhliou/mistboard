@@ -176,6 +176,14 @@ export type PageContext = {
   tickers: Array<(now: number) => void>;
   /** Which surface the seek cards' Accept reports (analytics); the page's own by default. */
   seekSurface?: CorrespondenceSeekSurface;
+  /** Games on your move drawn ahead of the seeks in one grid (the homepage tab). */
+  leadGames?: SharedYourMove;
+};
+
+/** Your games on your move, with the public feed's boards, for another surface. */
+export type SharedYourMove = {
+  games: readonly CorrespondenceGame[];
+  current: ReadonlyMap<string, CurrentGame>;
 };
 
 /** The analytics surface of the page's seek flow: the page itself, or the
@@ -1290,12 +1298,28 @@ async function fetchCurrentList(): Promise<CurrentGame[]> {
   return body?.games ?? [];
 }
 
-async function fetchCurrentGames(): Promise<Map<string, CurrentGame>> {
+/** The public current-games feed by room, for the boards on your game cards. */
+export async function fetchCurrentGames(): Promise<Map<string, CurrentGame>> {
   return indexByRoom(await fetchCurrentList());
 }
 
 function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFeed): void {
   const seeks = feed.status === 'ok' ? othersSeeks(feed.seeks) : [];
+  const lead = ctx.leadGames;
+  if (lead && lead.games.length > 0) {
+    // Your games on your move lead one grid, the page's own Your move cards,
+    // and the open seeks follow them; one heading, the games'. A seek feed
+    // that failed leaves just the games.
+    const section = buildSection(t('correspondence.yourMove'), lead.games.length);
+    host.replaceChildren(...section.childNodes);
+    const grid = buildGrid('correspondence-seek-grid');
+    for (const game of lead.games) {
+      grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
+    }
+    for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
+    host.append(grid);
+    return;
+  }
   const section = buildSection(
     t('correspondence.openSeeks'),
     feed.status === 'ok' ? seeks.length : null,
@@ -1324,6 +1348,8 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   host.append(grid);
 }
 
+const sharedHandles = new WeakMap<HTMLElement, ReplayHandle[]>();
+
 /** A seek row from GET /api/correspondence/seeks as another surface typed it
  *  (landing-play.ts LobbyCorrespondenceSeek): the same rows, with the side and
  *  age optional. */
@@ -1335,19 +1361,32 @@ export type SharedOpenSeek = Omit<OpenSeek, 'preferredColor' | 'createdAt'> & {
 /** The page's Open seeks section (its heading and count, the seek cards with
  *  Accept, or its empty line) drawn into `host` for another surface: the
  *  homepage play panel's Correspondence tab (2026-12-02). Your own seeks are
- *  left out, as on the page. */
+ *  left out, as on the page. With `yourMove` games, those lead the grid as the
+ *  page's Your move cards, under the Your move heading. */
 export function renderSharedOpenSeeks(
   host: HTMLElement,
   feed: { status: 'ok'; seeks: readonly SharedOpenSeek[] } | { status: 'disabled' | 'error' },
-  options: { signedIn: boolean; surface?: CorrespondenceSeekSurface },
+  options: {
+    signedIn: boolean;
+    surface?: CorrespondenceSeekSurface;
+    yourMove?: SharedYourMove;
+  },
 ): void {
+  // A repaint replaces the cards; their live boards go with them.
+  for (const handle of sharedHandles.get(host) ?? []) handle.destroy();
   const ctx: PageContext = {
     signedIn: options.signedIn,
     seekSurface: options.surface,
     isConnected: () => host.isConnected,
     handles: [],
     tickers: [],
+    leadGames: options.yourMove,
   };
+  sharedHandles.set(host, ctx.handles);
+  if (feed.status === 'disabled' && (options.yourMove?.games.length ?? 0) > 0) {
+    renderOpenSeeks(ctx, host, { status: 'error' });
+    return;
+  }
   if (feed.status === 'disabled') {
     const soon = document.createElement('p');
     soon.className = 'correspondence-panel correspondence-quiet-panel';
