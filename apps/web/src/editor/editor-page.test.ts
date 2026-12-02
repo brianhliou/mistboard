@@ -1,3 +1,4 @@
+import { initialStartFen } from '@mistboard/game';
 import { afterEach, describe, expect, it } from 'vitest';
 import { variantPublicSurfaceEnabled } from '../variant-public-surfaces.js';
 import { EDITOR_VARIANTS, type EditorVariantId } from './editor-catalog.js';
@@ -296,6 +297,46 @@ describe('editor page', () => {
     const analysisFen = new URL(link.href).searchParams.get('fen')!;
     expect(analysisFen.split(' ')).toHaveLength(6);
     expect(link.getAttribute('aria-disabled')).toBe('false');
+  });
+
+  // #1308: the deal survives the editor. Before, a six-field ?fen= lost its
+  // sixth field on read, and every render re-sampled the unset pieces, so the
+  // analysis link changed under the author's hand.
+  for (const variant of ['banqi', 'jieqi', 'jungle-flip'] as const) {
+    it(`${variant}: a dealt ?fen= keeps its deal in the box and the analysis link`, () => {
+      const dealt = initialStartFen(variant, () => 0.37)!;
+      expect(dealt.split(' ')).toHaveLength(6);
+      const el = mount(variant, dealt);
+      expect(fenField(el).value).toBe(dealt);
+      const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+      expect(new URL(link.href).searchParams.get('fen')).toBe(dealt);
+    });
+  }
+
+  it('jieqi: the analysis link deals the same pieces from render to render', () => {
+    const el = mount('jieqi');
+    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+    const before = new URL(link.href).searchParams.get('fen')!;
+    // Take a dark piece off and put it back: the position is the same, so the
+    // fill for the unset pieces must be too.
+    brush(el, 'delete').click();
+    square(el, 'a1').click();
+    palette(el, 'red', 'face-down').click();
+    square(el, 'a1').click();
+    buttonNamed(el, 'Flip board').click();
+    expect(new URL(link.href).searchParams.get('fen')).toBe(before);
+  });
+
+  it('banqi: the analysis link deals the same pieces from render to render', () => {
+    const el = mount('banqi');
+    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+    const before = new URL(link.href).searchParams.get('fen')!;
+    brush(el, 'delete').click();
+    square(el, 'a1').click();
+    palette(el, 'none', 'face-down').click();
+    square(el, 'a1').click();
+    expect(fenField(el).value.split(' ')).toHaveLength(5);
+    expect(new URL(link.href).searchParams.get('fen')).toBe(before);
   });
 
   it('banqi: the board never flips', () => {

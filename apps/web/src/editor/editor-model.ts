@@ -16,9 +16,14 @@ export type EditorTurn = EditorColor | '-';
 
 export type EditorPiece =
   | { faceDown: false; color: EditorColor; role: string }
-  // A face-down piece has no identity in the editor (the pool is dealt, not
-  // placed). Its ink is known for jieqi and hidden (null) for banqi / jungle-flip.
-  | { faceDown: true; color: EditorColor | null };
+  // A face-down piece's ink is known for jieqi and hidden (null) for banqi /
+  // jungle-flip. `identity` is what lies under it, when the author set one
+  // (#1308, editor-deal.ts); without it the piece is drawn from the pool.
+  | {
+      faceDown: true;
+      color: EditorColor | null;
+      identity?: { color: EditorColor; role: string };
+    };
 
 export type EditorBoard = Map<string, EditorPiece>;
 

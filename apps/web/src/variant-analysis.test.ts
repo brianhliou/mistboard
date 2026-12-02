@@ -395,10 +395,12 @@ describe('hidden-deal analysis boards', () => {
         menuItem(root, 'Board editor')!.click();
         const href = String(assign.mock.calls.at(-1)?.[0]);
         expect(href.startsWith(`/editor/${id}?fen=`)).toBe(true);
-        // The editor link carries the PUBLIC fen only: no hidden identities.
+        // The free board's editor link carries the deal (#1308, 2026-12-02):
+        // the board is the author's own, so the editor gets the same six fields
+        // the URL pins. A real game's review never builds this link.
         const fen = new URL(href, 'http://x').searchParams.get('fen')!;
-        expect(fen.split(' ')).toHaveLength(5);
-        expect(fen).toBe(urlFen()!.split(' ').slice(0, 5).join(' '));
+        expect(fen.split(' ')).toHaveLength(6);
+        expect(fen).toBe(urlFen());
       });
     });
   }

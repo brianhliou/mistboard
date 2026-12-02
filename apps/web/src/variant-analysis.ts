@@ -258,13 +258,7 @@ export async function mountVariantAnalysisPage(
       const [
         { mountBanqiReview },
         { makeBanqiTreeAdapter },
-        {
-          banqiStateToDealtFen,
-          banqiStateToEngineFen,
-          createBanqiDeal,
-          createInitialBanqiState,
-          parseBanqiFen,
-        },
+        { banqiStateToDealtFen, createBanqiDeal, createInitialBanqiState, parseBanqiFen },
         { installBanqiBoardStyles },
       ] = await Promise.all([
         import('./review/banqi-review.js'),
@@ -288,7 +282,10 @@ export async function mountVariantAnalysisPage(
         moves: movesFromParam(movesParam, codec, truth),
         importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
         onLineChange: syncLineToUrl(codec),
-        boardEditorHref: (node) => editorHref(id, banqiStateToEngineFen(node)),
+        // The free board only: its deal is the author's own, so the editor
+        // link carries it (the six-field form, #1308). No real game's review
+        // sets this hook.
+        boardEditorHref: (node) => editorHref(id, banqiStateToDealtFen(node)),
         newDeal,
       });
       return;
@@ -366,7 +363,6 @@ export async function mountVariantAnalysisPage(
           createInitialJungleFlipState,
           createJungleFlipDeal,
           jungleFlipStateToDealtFen,
-          jungleFlipStateToEngineFen,
           parseJungleFlipFen,
         },
       ] = await Promise.all([
@@ -389,7 +385,7 @@ export async function mountVariantAnalysisPage(
         moves: movesFromParam(movesParam, codec, truth),
         importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
         onLineChange: syncLineToUrl(codec),
-        boardEditorHref: (node) => editorHref(id, jungleFlipStateToEngineFen(node)),
+        boardEditorHref: (node) => editorHref(id, jungleFlipStateToDealtFen(node)),
         newDeal,
       });
       return;
@@ -431,7 +427,6 @@ export async function mountVariantAnalysisPage(
           createJieqiDeal,
           JIEQI_ADJUDICATION_RULE,
           jieqiStateToDealtFen,
-          jieqiStateToPikafishFen,
           parseJieqiFen,
         },
         { installJieqiBoardStyles },
@@ -460,7 +455,7 @@ export async function mountVariantAnalysisPage(
         moves: movesFromParam(movesParam, codec, truth),
         importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
         onLineChange: syncLineToUrl(codec),
-        boardEditorHref: (node) => editorHref(id, jieqiStateToPikafishFen(node)),
+        boardEditorHref: (node) => editorHref(id, jieqiStateToDealtFen(node)),
         newDeal,
       });
       return;

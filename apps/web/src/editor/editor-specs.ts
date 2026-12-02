@@ -113,6 +113,14 @@ import {
   renderChessExtrasCard,
 } from './editor-chess.js';
 import {
+  type DealtRules,
+  faceDownCounts,
+  type PoolRow,
+  poolRows,
+  readHiddenField,
+  withHiddenField,
+} from './editor-deal.js';
+import {
   allSquares,
   capturedKey,
   type EditorBoard,
@@ -127,6 +135,9 @@ import {
   readPlacement,
   writePlacement,
 } from './editor-model.js';
+
+export type { DealtRules, PoolRow };
+export { faceDownCounts, poolRows };
 
 // ── Spec contract ───────────────────────────────────────────────────────────
 
@@ -150,21 +161,6 @@ export interface EditorGeometry {
 export interface EditorPaletteEntry {
   piece: EditorPiece;
   labelKey: I18nKey;
-}
-
-/** The hidden-deal bookkeeping for banqi, jieqi and jungle-flip. The pool is
- *  never placed: it is what is left of the full multiset once the revealed
- *  pieces on the board and the captured pieces are taken out. */
-export interface DealtRules {
-  /** Roles in pool-field order. */
-  roles: readonly string[];
-  /** Full multiset per colour (both colours hold the same set). */
-  full: Readonly<Record<string, number>>;
-  /** role -> the uppercase pool letter. */
-  poolChar: Readonly<Record<string, string>>;
-  /** 'all' writes every (colour, role) pair even at zero (jieqi); 'nonzero'
-   *  writes only non-zero pairs and '-' for an empty pool (banqi, jungle-flip). */
-  style: 'all' | 'nonzero';
 }
 
 export interface PlacementProblem {
@@ -325,51 +321,6 @@ function turnOf(token: string | undefined, upper: EditorColor, lower: EditorColo
 
 // ── Dealt-variant pool bookkeeping ──────────────────────────────────────────
 
-export interface PoolRow {
-  color: EditorColor;
-  role: string;
-  /** Full count minus the revealed pieces on the board. */
-  remaining: number;
-  captured: number;
-  /** remaining minus captured: what is still face-down somewhere. */
-  pool: number;
-}
-
-export function poolRows(model: EditorModel, spec: EditorSpec): PoolRow[] {
-  const dealt = spec.dealt;
-  if (!dealt) return [];
-  const revealed = new Map<string, number>();
-  for (const piece of model.board.values()) {
-    if (piece.faceDown) continue;
-    const key = capturedKey(piece.color, piece.role);
-    revealed.set(key, (revealed.get(key) ?? 0) + 1);
-  }
-  const rows: PoolRow[] = [];
-  for (const color of spec.colors) {
-    for (const role of dealt.roles) {
-      const key = capturedKey(color, role);
-      const remaining = Math.max(0, dealt.full[role] - (revealed.get(key) ?? 0));
-      const captured = Math.min(remaining, Math.max(0, model.captured.get(key) ?? 0));
-      rows.push({ color, role, remaining, captured, pool: remaining - captured });
-    }
-  }
-  return rows;
-}
-
-export function faceDownCounts(model: EditorModel): {
-  total: number;
-  byColor: Partial<Record<EditorColor, number>>;
-} {
-  let total = 0;
-  const byColor: Partial<Record<EditorColor, number>> = {};
-  for (const piece of model.board.values()) {
-    if (!piece.faceDown) continue;
-    total += 1;
-    if (piece.color) byColor[piece.color] = (byColor[piece.color] ?? 0) + 1;
-  }
-  return { total, byColor };
-}
-
 function poolFieldFor(model: EditorModel, spec: EditorSpec): string {
   const dealt = spec.dealt;
   if (!dealt) return '-';
@@ -412,13 +363,17 @@ function capturedFromPool(
   return captured;
 }
 
+/** The model a dealt FEN reads into: placement, side to move, the captured
+ *  counts the pool implies, and (#1308) the sixth field's identities. */
 function dealtModel(
-  board: EditorBoard,
+  fields: readonly string[],
   turn: EditorTurn,
-  poolText: string | undefined,
   spec: EditorSpec,
-): EditorModel {
-  return { board, turn, flipped: false, captured: capturedFromPool(poolText, board, spec) };
+): EditorModel | null {
+  const placed = readPlacement(fields[0] ?? '', spec.grammar);
+  if (!placed) return null;
+  const board = readHiddenField(placed, spec, fields[5]);
+  return { board, turn, flipped: false, captured: capturedFromPool(fields[2], board, spec) };
 }
 
 // ── Xiangqi family (xiangqi, dark-xiangqi, jieqi share the 9x10 grammar) ────
@@ -580,6 +535,7 @@ const JIEQI_DEALT: DealtRules = {
   full: { chariot: 2, advisor: 2, cannon: 2, soldier: 5, horse: 2, elephant: 2 },
   poolChar: XIANGQI_ROLE_CHAR,
   style: 'all',
+  unknownChar: true,
 };
 
 const JIEQI_GEOMETRY = xiangqiLayoutGeometry(JIEQI_GEO, 62);
@@ -618,13 +574,16 @@ const JIEQI_SPEC: EditorSpec = {
     return { ...emptyModel('red'), board };
   },
   // jieqiStateToPikafishFen: "<board> <w|b> <restPieces> <noCaptureClock> <moveNumber>".
+  // The sixth (hidden) field follows once any identity is set (#1308).
   toFen: (model) =>
-    `${writePlacement(model.board, JIEQI_GRAMMAR)} ${model.turn === 'black' ? 'b' : 'w'} ${poolFieldFor(model, JIEQI_SPEC)} 0 1`,
+    withHiddenField(
+      `${writePlacement(model.board, JIEQI_GRAMMAR)} ${model.turn === 'black' ? 'b' : 'w'} ${poolFieldFor(model, JIEQI_SPEC)} 0 1`,
+      model,
+      JIEQI_SPEC,
+    ),
   fromFen: (fen) => {
     const fields = fen.trim().split(/\s+/);
-    const board = readPlacement(fields[0] ?? '', JIEQI_GRAMMAR);
-    if (!board) return null;
-    return dealtModel(board, turnOf(fields[1], 'red', 'black'), fields[2], JIEQI_SPEC);
+    return dealtModel(fields, turnOf(fields[1], 'red', 'black'), JIEQI_SPEC);
   },
   renderSvg: (model, perspective) => {
     const board: JieqiPlayerBoard = {};
@@ -740,12 +699,14 @@ const BANQI_SPEC: EditorSpec = {
   },
   // banqiStateToEngineFen: "<board> <r|b|-> <pool> <noProgressClock> <moveNumber>".
   toFen: (model) =>
-    `${writePlacement(model.board, BANQI_GRAMMAR)} ${banqiTurnToken(model.turn)} ${poolFieldFor(model, BANQI_SPEC)} 0 1`,
+    withHiddenField(
+      `${writePlacement(model.board, BANQI_GRAMMAR)} ${banqiTurnToken(model.turn)} ${poolFieldFor(model, BANQI_SPEC)} 0 1`,
+      model,
+      BANQI_SPEC,
+    ),
   fromFen: (fen) => {
     const fields = fen.trim().split(/\s+/);
-    const board = readPlacement(fields[0] ?? '', BANQI_GRAMMAR);
-    if (!board) return null;
-    return dealtModel(board, banqiTurnOf(fields[1]), fields[2], BANQI_SPEC);
+    return dealtModel(fields, banqiTurnOf(fields[1]), BANQI_SPEC);
   },
   renderSvg: (model) => {
     const board: BanqiPlayerBoard = {};
@@ -915,12 +876,14 @@ const JUNGLE_FLIP_SPEC: EditorSpec = {
   // jungleFlipStateToEngineFen: "<board> <r|b|-> <pool> <noProgressClock> <ply>";
   // a fresh game is at ply 0.
   toFen: (model) =>
-    `${writePlacement(model.board, JUNGLE_FLIP_GRAMMAR)} ${banqiTurnToken(model.turn)} ${poolFieldFor(model, JUNGLE_FLIP_SPEC)} 0 0`,
+    withHiddenField(
+      `${writePlacement(model.board, JUNGLE_FLIP_GRAMMAR)} ${banqiTurnToken(model.turn)} ${poolFieldFor(model, JUNGLE_FLIP_SPEC)} 0 0`,
+      model,
+      JUNGLE_FLIP_SPEC,
+    ),
   fromFen: (fen) => {
     const fields = fen.trim().split(/\s+/);
-    const board = readPlacement(fields[0] ?? '', JUNGLE_FLIP_GRAMMAR);
-    if (!board) return null;
-    return dealtModel(board, banqiTurnOf(fields[1]), fields[2], JUNGLE_FLIP_SPEC);
+    return dealtModel(fields, banqiTurnOf(fields[1]), JUNGLE_FLIP_SPEC);
   },
   renderSvg: (model) => {
     const board: JungleFlipRenderBoard = {};

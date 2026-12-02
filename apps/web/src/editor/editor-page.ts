@@ -40,6 +40,7 @@ import { installBoardDrag } from '../variant-tenant/board-drag.js';
 import '../live-xiangqi.css';
 import './editor.css';
 import type { EditorVariantId } from './editor-catalog.js';
+import { completeDeal, hasIdentity, repairDeal, seededRng } from './editor-deal.js';
 import {
   capturedKey,
   cloneModel,
@@ -99,6 +100,14 @@ export function mountEditorPage(
   let draggingFrom: string | null = null;
   let notice: string | null = null;
   let lastPointer: { x: number; y: number } | null = null;
+  // The dealt variants draw their unset face-down pieces from one seed per page
+  // (#1308): the same position gets the same fill on every render, so the
+  // analysis link no longer re-deals each time anything re-renders.
+  const dealSeed = Math.floor(Math.random() * 2 ** 32);
+  // normalizeStartFen samples a five-field deal with Math.random; one answer per
+  // FEN text keeps a position that must stay five-field (a jieqi pool holding
+  // pieces captured while dark) stable too.
+  const canonicalCache = new Map<string, ReturnType<typeof normalizeStartFen>>();
 
   // ── Layout ──────────────────────────────────────────────────────────────
   const page = document.createElement('div');
@@ -777,11 +786,38 @@ export function mountEditorPage(
     return { box, goal, side, link };
   }
 
+  /** The editor's FEN and the FEN the hand-off links carry. With no identity
+   *  set, the box keeps the public five fields; the links always carry a full
+   *  deal (the set identities plus the seeded fill) so analysis opens on the
+   *  exact position the editor shows. Jieqi spells an unset piece `?`, so its
+   *  box keeps unset pieces unset; the flip variants cannot, so once any
+   *  identity is set their box writes the whole stable deal. */
+  function editorFens(): { fen: string; handOff: string } {
+    if (!spec.dealt) {
+      const fen = spec.toFen(model);
+      return { fen, handOff: fen };
+    }
+    const filled = completeDeal(model, spec, seededRng(dealSeed));
+    const fen =
+      hasIdentity(model) && filled && !spec.dealt.unknownChar
+        ? spec.toFen(filled)
+        : spec.toFen(model);
+    return { fen, handOff: filled ? spec.toFen(filled) : fen };
+  }
+
+  function canonicalStart(fen: string): ReturnType<typeof normalizeStartFen> {
+    const cached = canonicalCache.get(fen);
+    if (cached) return cached;
+    const result = normalizeStartFen(spec.id, fen);
+    canonicalCache.set(fen, result);
+    return result;
+  }
+
   function renderFenAndLink(): string {
-    const fen = spec.toFen(model);
+    const { fen, handOff } = editorFens();
     fenInput.value = fen;
     const problem = localProblem();
-    const result = normalizeStartFen(spec.id, fen);
+    const result = canonicalStart(handOff);
     const error = problem ?? (result.ok ? null : result.error);
     const canonical = result.ok && !problem ? result.fen : null;
     // The href always carries the editor's FEN so the link is inspectable; the
@@ -837,6 +873,9 @@ export function mountEditorPage(
   }
 
   function update(): void {
+    // An edit can leave an identity the pool no longer holds (a revealed piece
+    // placed, a captured count raised); drop it before anything is written.
+    repairDeal(model, spec);
     renderTurn();
     renderBoard();
     renderPalettes();
