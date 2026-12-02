@@ -58,6 +58,18 @@ test('weekly metrics use the exact prior weekly snapshot and label rolling windo
   assert.doesNotMatch(rendered.text, /Mining:|356 published|Production revision:/);
 });
 
+test('the week before returning players is counted live, so it shows without a stored prior weekly', () => {
+  const { text } = renderReadoutEmail(
+    report({ product: { ...product, previousReturningPlayers: 3 }, comparison: undefined }),
+  );
+  assert.match(text, /Returning players: 6 · \+3 \(\+100%\) vs 3/);
+  // The live count wins over a stored snapshot's figure when both exist.
+  const both = renderReadoutEmail(
+    report({ product: { ...product, previousReturningPlayers: 3 }, comparison }),
+  );
+  assert.match(both.text, /Returning players: 6 · \+3 \(\+100%\) vs 3/);
+});
+
 test('missing, stale, or redefined baselines show unavailable rather than zero', () => {
   for (const value of [
     undefined,

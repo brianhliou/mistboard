@@ -4,7 +4,6 @@ import { missingEngineBinaries } from '../engine-boot-check.js';
 import {
   type MistboardReadoutTrigger,
   renderMistboardReadoutMarkdown,
-  scheduledReadoutTrigger,
 } from '../mistboard-readout.js';
 import {
   authorizeGithubReadoutBearer,
@@ -17,6 +16,7 @@ import {
   latestMistboardReadout,
   listMistboardReadoutSummaries,
   mistboardReadoutById,
+  resolveAutoReadoutTrigger,
 } from '../persistence-mistboard-readout.js';
 import { sendReadoutEmail } from '../readout-email.js';
 import { buildReadoutSummary } from '../readout-email-render.js';
@@ -29,6 +29,9 @@ type ReadoutRouteDependencies = {
   latest: typeof latestMistboardReadout;
   list: typeof listMistboardReadoutSummaries;
   email: typeof sendReadoutEmail;
+  // What `auto` resolves to: the weekly while the last completed Monday week
+  // has none stored, else the daily.
+  autoTrigger: (now: Date) => Promise<'weekly' | 'daily'>;
   now: () => Date;
   // The serving box's own engine probes; the readout runs in this process, so
   // it sees exactly what a player's room would.
@@ -41,6 +44,7 @@ const defaultDependencies: ReadoutRouteDependencies = {
   latest: latestMistboardReadout,
   list: listMistboardReadoutSummaries,
   email: sendReadoutEmail,
+  autoTrigger: (now) => resolveAutoReadoutTrigger(now),
   now: () => new Date(),
   missingEngines: missingEngineBinaries,
 };
@@ -65,7 +69,10 @@ export async function readoutGenerateForApi(
   deps: ReadoutRouteDependencies = defaultDependencies,
 ): Promise<{ status: number; payload: Record<string, unknown> }> {
   const now = deps.now();
-  const trigger = parseTrigger(body.trigger, now);
+  const trigger =
+    body.trigger === undefined || body.trigger === 'auto'
+      ? await deps.autoTrigger(now)
+      : parseTrigger(body.trigger);
   if (!trigger) return { status: 400, payload: { error: 'invalid_trigger' } };
   if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') {
     return { status: 400, payload: { error: 'invalid_dry_run' } };
@@ -229,8 +236,7 @@ export async function tryHandle(
   return true;
 }
 
-function parseTrigger(value: unknown, now: Date): MistboardReadoutTrigger | null {
-  if (value === undefined || value === 'auto') return scheduledReadoutTrigger(now);
+function parseTrigger(value: unknown): MistboardReadoutTrigger | null {
   if (value === 'daily' || value === 'weekly' || value === 'manual') return value;
   return null;
 }
