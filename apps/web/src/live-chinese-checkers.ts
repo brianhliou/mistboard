@@ -36,6 +36,12 @@ import {
 } from './chinese-checkers-board-look.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
+import {
+  chineseCheckersMoveSoundTimesMs,
+  maybePlayChineseCheckersTerminalSound,
+  playChineseCheckersMoveSounds,
+  resetChineseCheckersSoundState,
+} from './live-chinese-checkers-sound.js';
 import './live-chinese-checkers.css';
 import './live-xiangqi.css';
 import type { LiveRefs } from './live-state.js';
@@ -233,6 +239,15 @@ const client = createTenantLiveClient<
     if (!Number.isInteger(message.to)) return;
     showBubble(core.refs.board, message.to as number, chineseCheckersRejectionText(message.reason));
   },
+  // The game end sounds for a seated player (live-chinese-checkers-sound.ts);
+  // the start is the tenant client's own.
+  onSnapshotApplied: () => {
+    if (core) maybePlayChineseCheckersTerminalSound(core.state.view, core.state.seat);
+  },
+  onEventApplied: () => {
+    if (core) maybePlayChineseCheckersTerminalSound(core.state.view, core.state.seat);
+  },
+  resetSounds: resetChineseCheckersSoundState,
   resetState: () => {
     roomMode = 'pvp';
     pveEngineId = null;
@@ -270,17 +285,32 @@ const client = createTenantLiveClient<
   // it comes back from the server and the opponent's or bot's alike. Stepping
   // through the move list and reconnecting draw the position at once (the
   // channel gives no live move for them). The returned time holds a reply that
-  // lands mid-chain until this marble has arrived.
+  // lands mid-chain until this marble has arrived. The same live move is the
+  // only thing that sounds a move, so stepping and reconnects stay silent.
   animateBoard: (liveRefs, view, takePendingAnimation) => {
     const pending = takePendingAnimation();
     if (!view || !pending || pending.kind !== 'live') return 0;
     const { move, color } = pending;
-    // Only on the position this move made (not an older ply being viewed).
-    if (view.lastMove?.from !== move.from || view.lastMove.to !== move.to) return 0;
+    const seated = isChineseCheckersSide(core?.state.seat);
+    // Only on the position this move made (not an older ply being viewed); a
+    // seated player looking back still hears the move arrive.
+    if (view.lastMove?.from !== move.from || view.lastMove.to !== move.to) {
+      if (seated) playChineseCheckersMoveSounds([0], () => false);
+      return 0;
+    }
     const path = chineseCheckersAnimationPath(viewKernel(view), move, color, view.lastMove);
-    if (!path) return 0;
     const flip = chineseCheckersFlipFor(core?.orientation() ?? view.perspective);
-    return animateChineseCheckersMove(liveRefs.board, path, flip);
+    const totalMs = path ? animateChineseCheckersMove(liveRefs.board, path, flip) : 0;
+    if (seated) {
+      // The marble that moves; a redraw under it (a tap, a step back) replaces
+      // it, and the clicks of the landings it never made are dropped.
+      const marble = liveRefs.board.querySelector(`[data-piece-hole="${move.to}"]`);
+      playChineseCheckersMoveSounds(
+        chineseCheckersMoveSoundTimesMs(path, totalMs),
+        () => marble?.isConnected ?? false,
+      );
+    }
+    return totalMs;
   },
   setup: (ctx) => {
     core = ctx;

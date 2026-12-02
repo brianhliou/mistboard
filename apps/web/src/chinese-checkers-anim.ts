@@ -94,6 +94,41 @@ function easedTime(p: number, a: number, b: number): number {
 
 type Offset = { x: number; y: number };
 
+/** A hop chain's legs at the normal speed, their sum and its ease in and out. */
+function hopSchedule(path: readonly number[]): {
+  legsMs: number[];
+  total: number;
+  easeIn: number;
+  easeOut: number;
+} {
+  const { legsMs } = chineseCheckersMoveTiming(path, NORMAL_PIECE_MS);
+  const total = legsMs.reduce((sum, ms) => sum + ms, 0);
+  // Ease in over half the first hop and out over half the last; a lone hop
+  // eases over its whole length.
+  const easeIn = Math.min(0.5, legsMs[0]! / total / 2);
+  const easeOut = Math.min(0.5, legsMs.at(-1)! / total / 2);
+  return { legsMs, total, easeIn, easeOut };
+}
+
+/**
+ * When the marble touches down on each hole after the first, in ms from the
+ * start of a move along `path` that plays for `totalMs` (what
+ * animateChineseCheckersMove returned): a step lands once, at the end; a hop
+ * chain lands on every hole it passes, on the same eased schedule as its
+ * keyframes, the last landing at `totalMs`. Empty when nothing moves. Pure.
+ */
+export function chineseCheckersLandingTimesMs(path: readonly number[], totalMs: number): number[] {
+  if (path.length < 2 || totalMs <= 0) return [];
+  if (path.length === 2 && isStep(path)) return [totalMs];
+  const { legsMs, total, easeIn, easeOut } = hopSchedule(path);
+  let begun = 0;
+  return legsMs.map((ms, leg) => {
+    begun += ms;
+    if (leg === legsMs.length - 1) return totalMs;
+    return Math.round(easedTime(begun / total, easeIn, easeOut) * totalMs);
+  });
+}
+
 /** The hops of `path` as ground offsets from its end, with their schedule. */
 function hopSamples(
   path: readonly number[],
@@ -104,12 +139,7 @@ function hopSamples(
     const point = chineseCheckersHoleCenter(id, flip);
     return { x: point.x - end.x, y: point.y - end.y };
   };
-  const { legsMs } = chineseCheckersMoveTiming(path, NORMAL_PIECE_MS);
-  const total = legsMs.reduce((sum, ms) => sum + ms, 0);
-  // Ease in over half the first hop and out over half the last; a lone hop
-  // eases over its whole length.
-  const easeIn = Math.min(0.5, legsMs[0]! / total / 2);
-  const easeOut = Math.min(0.5, legsMs.at(-1)! / total / 2);
+  const { legsMs, total, easeIn, easeOut } = hopSchedule(path);
   const samples: { at: number; ground: Offset; height: number }[] = [];
   let begun = 0;
   legsMs.forEach((ms, leg) => {
