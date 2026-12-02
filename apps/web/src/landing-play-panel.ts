@@ -16,9 +16,10 @@ import {
 import { track } from './analytics.js';
 import { articleIsLive } from './articles/publish-time.js';
 import type { Article } from './articles/types.js';
-import { loginHrefForCurrentPage } from './auth-redirect.js';
+import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
 import { type BotPlayRequest, bindBotPlayControl } from './bot-play.js';
 import {
+  CORRESPONDENCE_NEW_SEEK_PARAM,
   type CorrespondenceGame,
   correspondenceRatedAvailable,
   isCorrespondenceSpecFor,
@@ -138,6 +139,17 @@ export const HOMEPAGE_HERO_EXCLUDED_GAME_SPEC_IDS: readonly GameSpecId[] = [
 
 const STORAGE_KEY = 'mistboard.playPanel.v1';
 const LOBBY_POLL_MS = 3_000;
+
+/** How many cards a grid row holds: the browser's own column tracks, or at a
+ *  measured width the tab's 140px minimum and 12px gap (landing-play-panel.css).
+ *  Null while the grid has no width (the tab is hidden). */
+export function gridColumnCount(grid: HTMLElement): number | null {
+  const tracks = getComputedStyle(grid).gridTemplateColumns.trim();
+  if (/^(\d+(\.\d+)?px\s*)+$/.test(tracks)) return tracks.split(/\s+/).length;
+  const width = grid.clientWidth;
+  if (!(width > 0)) return null;
+  return Math.max(1, Math.floor((width + 12) / (140 + 12)));
+}
 
 function readStored(): StoredPanel {
   try {
@@ -534,11 +546,11 @@ export function buildPlayPanel(
   corrView.setAttribute('role', 'tabpanel');
   corrView.hidden = true;
   // The /correspondence page's own pieces (2026-12-02): its Open seeks cards
-  // with Accept, scrolling inside the panel, and under them its New seek button
-  // and start-form dialog, or signed out its Create an account / Sign in. The
-  // page's code loads the first time the tab opens (correspondence.ts).
+  // with Accept, one row of them, and under them its New seek button and
+  // start-form dialog (signed out, New seek signs in first). The page's code
+  // loads the first time the tab opens (correspondence.ts).
   const corrList = document.createElement('div');
-  corrList.className = 'pp-scroll pp-corr-list';
+  corrList.className = 'pp-corr-list';
   const corrFoot = document.createElement('div');
   corrFoot.className = 'pp-corr-foot';
   corrView.append(corrList, corrFoot);
@@ -549,10 +561,57 @@ export function buildPlayPanel(
   let corrFeed: LobbyCorrespondenceFeed | null = null;
   let corrPage: typeof import('./correspondence.js') | null = null;
   let corrPageLoading = false;
+  // One link to /correspondence in the bar: "See all N seeks" while the row
+  // leaves seeks out, else (signed in) your games there; signed out with
+  // nothing left out it is not shown.
+  const corrLink = document.createElement('a');
+  corrLink.className = 'pp-corr-link';
+  corrLink.href = localizedHref('/correspondence', locale);
+  // One row of cards, no scroll inside the panel (2026-12-02): as many as the
+  // grid has columns at the panel's width, re-counted when the panel resizes.
+  // Cards are as tall as they are wide, so a row too tall for the panel (a
+  // width just short of one more column) takes one more, narrower, column
+  // until it fits.
+  let corrPerRow: number | null = null;
+  const fitCorrespondenceRow = (): void => {
+    const grid = corrList.querySelector<HTMLElement>('.correspondence-grid');
+    const cards = grid
+      ? [...grid.children].filter((el): el is HTMLElement => el instanceof HTMLElement)
+      : [];
+    const showRow = (count: number | null): void => {
+      cards.forEach((card, i) => {
+        card.hidden = count !== null && i >= count;
+      });
+    };
+    if (grid) grid.style.gridTemplateColumns = '';
+    // Unmeasured (the tab is hidden): keep the last count.
+    let perRow = (grid && gridColumnCount(grid)) || corrPerRow;
+    showRow(perRow);
+    if (grid && perRow !== null && gridColumnCount(grid) !== null) {
+      while (corrList.scrollHeight > corrList.clientHeight && perRow < 12) {
+        perRow += 1;
+        grid.style.gridTemplateColumns = `repeat(${perRow}, minmax(0, 1fr))`;
+        showRow(perRow);
+      }
+    }
+    corrPerRow = perRow;
+    const total = cards.length;
+    const more = perRow !== null && total > perRow;
+    corrLink.textContent = more
+      ? t('lobby.corrSeeAllSeeks', { count: total }, locale)
+      : t('lobby.corrYourGames', {}, locale);
+    corrLink.hidden = !more && !signedIn;
+  };
+  if (typeof ResizeObserver === 'function') {
+    new ResizeObserver(() => {
+      if (!corrView.hidden) fitCorrespondenceRow();
+    }).observe(corrList);
+  }
   const paintCorrespondence = (): void => {
     if (!corrPage || !corrFeed) return;
     corrPage.renderSharedOpenSeeks(corrList, corrFeed, { signedIn, surface: 'home' });
     corrFoot.hidden = corrFeed.status === 'disabled';
+    fitCorrespondenceRow();
   };
   const loadCorrespondencePage = (): void => {
     if (corrPage || corrPageLoading) return;
@@ -571,13 +630,19 @@ export function buildPlayPanel(
             },
             surface: 'home',
           });
-          const yours = document.createElement('a');
-          yours.className = 'pp-corr-link';
-          yours.href = localizedHref('/correspondence', locale);
-          yours.textContent = t('lobby.corrYourGames', {}, locale);
-          corrFoot.append(launcher.button, yours, launcher.dialog);
+          corrFoot.append(launcher.button, corrLink, launcher.dialog);
         } else {
-          corrFoot.append(page.buildAccountActions());
+          // Signed out, the same New seek, as a sign-in that comes back to
+          // /correspondence with its post dialog open (?new=1, 2026-12-02).
+          const newSeek = document.createElement('a');
+          newSeek.className = 'correspondence-btn';
+          newSeek.href = loginHrefWithReferrer(
+            localizedHref(`/correspondence?${CORRESPONDENCE_NEW_SEEK_PARAM}=1`, locale),
+            locale,
+            'correspondence',
+          );
+          newSeek.textContent = t('correspondence.seekTileButton', {}, locale);
+          corrFoot.append(newSeek, corrLink);
         }
         paintCorrespondence();
       })

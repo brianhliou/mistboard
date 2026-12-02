@@ -72,6 +72,7 @@ import {
   storedCorrespondenceGameType,
 } from './correspondence-game-type.js';
 import {
+  CORRESPONDENCE_NEW_SEEK_PARAM,
   type CorrespondenceGame,
   type CorrespondenceGamesResponse,
   correspondenceInProgress,
@@ -362,7 +363,10 @@ function buildSignedIn(
     if (data.games.length > 0) main.append(seekHost);
     else startRow.before(seekHost);
     refreshChallenges();
-    if (prefill) {
+    // ?new=1 (the homepage tab's New seek, after sign-in) opens the dialog
+    // once; the param leaves the address so a reload does not reopen it.
+    const openNew = takeNewSeekParam();
+    if (prefill || openNew) {
       requestAnimationFrame(() => {
         if (seekLauncher.tile.isConnected) seekLauncher.open();
       });
@@ -376,6 +380,14 @@ function buildSignedIn(
   if (top.firstChild) shell.append(top);
   shell.append(main);
   return shell;
+}
+
+function takeNewSeekParam(): boolean {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get(CORRESPONDENCE_NEW_SEEK_PARAM) !== '1') return false;
+  url.searchParams.delete(CORRESPONDENCE_NEW_SEEK_PARAM);
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  return true;
 }
 
 function buildShell(subtitle: string): HTMLElement {

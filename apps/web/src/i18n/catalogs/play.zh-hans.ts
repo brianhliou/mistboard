@@ -88,6 +88,7 @@ export const ZH_HANS_PLAY = {
   'lobby.corrExplainer': '通信对局按「天/步」计时，你和对手可以各自在方便的时候落子。',
   'lobby.corrCreate': '创建对局',
   'lobby.corrYourGames': '我的通信对局 →',
+  'lobby.corrSeeAllSeeks': '查看全部 {count} 个求战 →',
   'lobby.corrComingSoon': '通信对局即将推出。',
   'setup.close': '关闭设置',
   'setup.back': '返回',
