@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  type ChineseCheckersEnginePlayer,
+  playChineseCheckersEngineGame,
+} from './chinese-checkers-engine.js';
+import {
   applyChineseCheckersMove,
   CC_ALPHABETA_ENGINE_ID,
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
@@ -70,6 +74,19 @@ function ladderOrderProblems(levels: LevelTable, engines: EngineTable): string[]
   }
   if (JSON.stringify(levels[8]) !== JSON.stringify(levels[7]) || engines[8] !== engines[7])
     problems.push('L8 differs from L7');
+  return problems;
+}
+
+/** Level 1's deepest search (#1232): one move ahead, its weakness from noise. */
+const LEVEL_ONE_MAX_DEPTH = 1;
+
+/** Level 1 is a one-move-deep search with heavy noise and no injected random
+ * moves, the way the site's other first levels are built. */
+function levelOneProblems(config: ChineseCheckersBotLevelConfig): string[] {
+  const problems: string[] = [];
+  if (config.randomShare !== 0) problems.push(`L1 random share ${config.randomShare}`);
+  if (config.maxDepth > LEVEL_ONE_MAX_DEPTH) problems.push(`L1 depth ${config.maxDepth}`);
+  if (config.noise < 100) problems.push(`L1 noise ${config.noise}`);
   return problems;
 }
 
@@ -161,11 +178,16 @@ describe('Chinese checkers engine registry', () => {
 
   it('levels climb by search budget, and level 8 is level 7 until a trained bot takes it', () => {
     assert.deepEqual(ladderOrderProblems(CHINESE_CHECKERS_BOT_LEVELS, levelEngines()), []);
-    assert.deepEqual(CHINESE_CHECKERS_BOT_LEVELS[7], {
-      nodes: 1_000_000,
-      maxDepth: 64,
-      noise: 5,
-      randomShare: 0,
+    // The table the 2026-12-03 ladder runs measured; a change needs new runs.
+    assert.deepEqual(CHINESE_CHECKERS_BOT_LEVELS, {
+      1: { nodes: 2_000, maxDepth: 1, noise: 150, randomShare: 0 },
+      2: { nodes: 2_000, maxDepth: 1, noise: 70, randomShare: 0 },
+      3: { nodes: 2_000, maxDepth: 1, noise: 22, randomShare: 0 },
+      4: { nodes: 2_000, maxDepth: 2, noise: 15, randomShare: 0 },
+      5: { nodes: 2_000, maxDepth: 3, noise: 5, randomShare: 0 },
+      6: { nodes: 12_000, maxDepth: 64, noise: 5, randomShare: 0 },
+      7: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
+      8: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
     });
     assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.levels[7], CC_ALPHABETA_PROGRESS_ENGINE_ID);
     // Planted: two levels swapped, a level given more noise than the one below,
@@ -191,6 +213,38 @@ describe('Chinese checkers engine registry', () => {
       8: { ...CHINESE_CHECKERS_BOT_LEVELS[8], noise: 0 },
     };
     assert.match(ladderOrderProblems(parted, levelEngines()).join('\n'), /L8 differs from L7/);
+  });
+
+  it('level 1 is one move deep, noisy, and plays no random moves', () => {
+    assert.deepEqual(levelOneProblems(CHINESE_CHECKERS_BOT_LEVELS[1]), []);
+    // Planted: the pre-ladder level 1's random share, a deeper search, and a
+    // quiet one are each caught.
+    const one = CHINESE_CHECKERS_BOT_LEVELS[1];
+    assert.match(levelOneProblems({ ...one, randomShare: 0.4 }).join('\n'), /random share/);
+    assert.match(levelOneProblems({ ...one, maxDepth: 2 }).join('\n'), /depth 2/);
+    assert.match(levelOneProblems({ ...one, noise: 5 }).join('\n'), /noise 5/);
+  });
+
+  it('two level 1 bots finish a seeded game inside the ply cap', async () => {
+    for (const seed of [1, 1232]) {
+      const player =
+        (salt: number): ChineseCheckersEnginePlayer =>
+        async (state) =>
+          (
+            await chineseCheckersEngines.chooseMove(state, {
+              level: 1,
+              seed: (seed ^ salt ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
+              maxNodes: CHINESE_CHECKERS_BOT_LEVELS[1].nodes,
+            })
+          )?.move ?? null;
+      const end = await playChineseCheckersEngineGame(START, {
+        red: player(0x51),
+        blue: player(0xa3),
+      });
+      assert.equal(end.status.type, 'finished');
+      assert.ok(end.status.type === 'finished' && end.status.winner !== null, `seed ${seed} drew`);
+      assert.ok(end.ply < CHINESE_CHECKERS_DEFAULT_RULES.maxPlies, `seed ${seed} hit the cap`);
+    }
   });
 
   it('golden: the registry move equals the direct bot call for every level, seed and fixture', async () => {
