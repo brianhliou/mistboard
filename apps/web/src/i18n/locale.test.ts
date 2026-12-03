@@ -182,7 +182,7 @@ describe('locale helpers', () => {
     );
     expect(localizedHref('/zh-hans/study', 'en')).toBe('/study');
     // Every launched analysis board has zh URLs; a retired board, an unknown
-    // slug, the other editors and the alias stay English.
+    // slug and the aliases stay English.
     expect(localizedHref('/analysis/banqi?fen=abc', 'zh-Hans')).toBe(
       '/zh-hans/analysis/banqi?fen=abc',
     );
@@ -193,7 +193,9 @@ describe('locale helpers', () => {
     );
     expect(localizedHref('/analysis/atomic-xiangqi', 'zh-Hant')).toBe('/analysis/atomic-xiangqi');
     expect(localizedHref('/analysis/chess960', 'zh-Hans')).toBe('/analysis/chess960');
-    expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/editor/jieqi');
+    expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/zh-hans/editor/jieqi');
+    expect(localizedHref('/editor/fortress-xiangqi', 'zh-Hans')).toBe('/editor/fortress-xiangqi');
+    expect(localizedHref('/editor', 'zh-Hans')).toBe('/editor');
     expect(localizedHref('/analysis', 'zh-Hans')).toBe('/analysis');
     expect(localizedHref('/zh-hans/analysis/xiangqi', 'en')).toBe('/analysis/xiangqi');
   });

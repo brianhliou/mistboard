@@ -18,7 +18,8 @@ const table = JSON.parse(
 const rows = expandPrerenderRoutes(table, {
   analysis: ['xiangqi', 'banqi', 'fortress-xiangqi'],
   analysisLocalized: ['xiangqi', 'banqi'],
-  editor: ['xiangqi', 'banqi'],
+  editor: ['xiangqi', 'banqi', 'fortress-xiangqi'],
+  editorLocalized: ['xiangqi', 'banqi'],
 });
 
 test('every table route has exactly one server lookup and the reverse', async () => {
@@ -31,9 +32,10 @@ test('every table route has exactly one server lookup and the reverse', async ()
   for (const row of rows) assert.equal(server.get(row.route).file, row.file);
   assert.equal(server.get('/zh-hans/analysis/xiangqi').file, 'zh-hans/analysis-xiangqi.html');
   assert.equal(server.get('/zh-hant/analysis/banqi').file, 'zh-hant/analysis-banqi.html');
-  // Only the launched boards have zh files; the editor stays xiangqi-only.
+  // Only the launched boards and their editors have zh files.
   assert.equal(server.has('/zh-hans/analysis/fortress-xiangqi'), false);
-  assert.equal(server.has('/zh-hans/editor/banqi'), false);
+  assert.equal(server.get('/zh-hans/editor/banqi').file, 'zh-hans/editor-banqi.html');
+  assert.equal(server.has('/zh-hant/editor/fortress-xiangqi'), false);
   assert.equal(server.has('/about/deep-link'), false);
   // Planted failures: route collisions and escaping dist must fail closed.
   assert.throws(() => prerenderRouteManifest([...rows, rows[0]]), /Duplicate/);
@@ -51,6 +53,7 @@ test('a variant board with its own meta keeps it; the rest fall back to the cata
     analysis: ['xiangqi', 'jieqi', 'banqi', 'fortress-xiangqi'],
     analysisLocalized: ['xiangqi', 'jieqi', 'banqi'],
     editor: ['xiangqi'],
+    editorLocalized: ['xiangqi'],
   }).filter(({ route }) => route.includes('/analysis/'));
   const meta = (route) => boards.find((row) => row.route === route)?.metaByLocale;
   const jieqi = meta('/analysis/jieqi')?.en;

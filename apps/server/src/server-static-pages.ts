@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { type Color, GAME_SPECS } from '@mistboard/game';
-import { analysisBoardRouteMeta } from './analysis-board-copy.js';
+import { analysisBoardRouteMeta, editorBoardRouteMeta } from './analysis-board-copy.js';
 import { ARTICLE_META, articleIsIndexable, canonicalArticleBase } from './article-meta.js';
 import {
   type ArticleSchedule,
@@ -436,6 +436,8 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/editor/xiangqi',
   },
+  // Every other launched board's editor, generated like the analysis boards.
+  ...editorBoardRouteMeta(),
   '/puzzles': {
     title: 'Xiangqi Puzzles | Mistboard',
     description:

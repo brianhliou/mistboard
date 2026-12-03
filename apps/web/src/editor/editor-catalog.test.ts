@@ -1,10 +1,19 @@
+import { isPublicGameSpec, isRetiredGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
+import {
+  EDITOR_BOARD_SLUGS,
+  isClientRoute,
+  isReviewShellRoute,
+  LOCALIZED_EDITOR_SLUGS,
+} from '../../../server/src/server-policy.js';
 import { ANALYSIS_VARIANTS, analysisVariantFromPath } from '../analysis-catalog.js';
+import { LOCALIZED_EDITOR_PATH_SLUGS, localizedHref } from '../i18n/locale.js';
 import {
   EDITOR_VARIANT_IDS,
   EDITOR_VARIANTS,
   editorVariantFromPath,
   isEditorVariant,
+  LOCALIZED_EDITOR_VARIANT_IDS,
 } from './editor-catalog.js';
 
 describe('editorVariantFromPath', () => {
@@ -12,10 +21,14 @@ describe('editorVariantFromPath', () => {
     expect(editorVariantFromPath('/editor')).toBe('xiangqi');
   });
 
-  it('opens the xiangqi editor, and only it, under a zh prefix', () => {
+  it('opens every launched editor, and no retired one, under a zh prefix', () => {
     expect(editorVariantFromPath('/zh-hans/editor/xiangqi')).toBe('xiangqi');
     expect(editorVariantFromPath('/zh-hant/editor/xiangqi')).toBe('xiangqi');
-    expect(editorVariantFromPath('/zh-hans/editor/jieqi')).toBeNull();
+    expect(editorVariantFromPath('/zh-hans/editor/jieqi')).toBe('jieqi');
+    expect(editorVariantFromPath('/zh-hant/editor/jungle-flip')).toBe('jungle-flip');
+    expect(editorVariantFromPath('/zh-hans/editor/fortress-xiangqi')).toBeNull();
+    expect(editorVariantFromPath('/zh-hant/editor/atomic-xiangqi')).toBeNull();
+    expect(editorVariantFromPath('/zh-hans/editor/gomoku')).toBeNull();
     expect(editorVariantFromPath('/zh-hant/editor')).toBeNull();
   });
 
@@ -66,6 +79,34 @@ describe('editorVariantFromPath', () => {
     expect(EDITOR_VARIANTS.length).toBeLessThanOrEqual(ANALYSIS_VARIANTS.length);
     for (const id of analysisIds) {
       expect(editorVariantFromPath(`/editor/${id}`), id).toBe(isEditorVariant(id) ? id : null);
+    }
+  });
+
+  // #1314: every launched board's editor has /zh-hans and /zh-hant URLs. The
+  // list is held three times (the catalog, the server and a literal in
+  // i18n/locale.ts that keeps @mistboard/game out of it); a launched editor
+  // missing from any of them would serve English or 404 under a zh prefix.
+  it('gives every launched editor a zh URL on the web, the server and in links', () => {
+    const launched = EDITOR_VARIANT_IDS.filter(
+      (id) => isPublicGameSpec(id) && !isRetiredGameSpec(id),
+    );
+    expect(launched).toContain('jieqi');
+    expect([...LOCALIZED_EDITOR_VARIANT_IDS]).toEqual(launched);
+    expect([...LOCALIZED_EDITOR_PATH_SLUGS]).toEqual(launched);
+    expect([...EDITOR_BOARD_SLUGS]).toEqual([...EDITOR_VARIANT_IDS]);
+    expect([...LOCALIZED_EDITOR_SLUGS]).toEqual(launched);
+    for (const id of EDITOR_VARIANT_IDS) {
+      const localized = launched.includes(id);
+      expect(localizedHref(`/editor/${id}?fen=x`, 'zh-Hans'), id).toBe(
+        localized ? `/zh-hans/editor/${id}?fen=x` : `/editor/${id}?fen=x`,
+      );
+      for (const prefix of ['/zh-hans', '/zh-hant']) {
+        const path = `${prefix}/editor/${id}`;
+        expect(editorVariantFromPath(path), path).toBe(localized ? id : null);
+        expect(isClientRoute(path), path).toBe(localized);
+        // The editor runs no engine: never a cross-origin-isolated shell.
+        expect(isReviewShellRoute(path), path).toBe(false);
+      }
     }
   });
 });

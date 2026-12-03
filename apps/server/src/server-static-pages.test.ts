@@ -25,7 +25,11 @@ import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { playerPageFor } from './player-pages.js';
 import { EMPTY_PLAYER_REFERENCE } from './player-reference.js';
 import { recordPuzzleReport, resetPuzzleStoreForTests } from './puzzle-store.js';
-import { isClientRoute, LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+import {
+  isClientRoute,
+  LOCALIZED_ANALYSIS_SLUGS,
+  LOCALIZED_EDITOR_SLUGS,
+} from './server-policy.js';
 import {
   articleIndexUpdates,
   injectPageMeta,
@@ -1754,6 +1758,70 @@ test('every launched analysis board serves all three locales with its Chinese na
   }
 });
 
+// #1314: until 2026-12-03 only the xiangqi editor had zh URLs; the other
+// launched boards' editors (摆局) were English-only.
+test('every launched board editor serves all three locales with its Chinese name', async () => {
+  const staticDir = await staticDirWithPreloadManifest();
+  const names: Record<string, readonly [string, string]> = {
+    jieqi: ['揭棋', '揭棋'],
+    banqi: ['暗棋', '暗棋'],
+    'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
+    'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
+    'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
+    'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
+    jungle: ['斗兽棋', '鬥獸棋'],
+    'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+  };
+  const others = LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi');
+  assert.deepEqual([...others].sort(), Object.keys(names).sort());
+  for (const slug of others) {
+    const group = `/editor/${slug}`;
+    for (const [route, lang, name] of [
+      [group, 'en', null],
+      [`/zh-hans${group}`, 'zh-Hans', names[slug]![0]],
+      [`/zh-hant${group}`, 'zh-Hant', names[slug]![1]],
+    ] as const) {
+      assert.ok(isClientRoute(route), route);
+      assert.ok(SITEMAP_STATIC_ROUTES.includes(route), `${route} is not in the sitemap`);
+      const response = captureResponse();
+      await serveSpaShellWithRoutePreloads({
+        response,
+        staticDir,
+        pathname: route,
+        publicHost: 'https://mistboard.com',
+      });
+      const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      const description =
+        response.body.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+      assert.match(response.body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(
+        response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+        `${route} has no self canonical`,
+      );
+      for (const [alt, href] of [
+        ['en', group],
+        ['zh-Hans', `/zh-hans${group}`],
+        ['zh-Hant', `/zh-hant${group}`],
+        ['x-default', group],
+      ]) {
+        assert.ok(
+          response.body.includes(
+            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+          ),
+          `${route} is missing the ${alt} alternate`,
+        );
+      }
+      if (name) {
+        assert.ok(title.startsWith(lang === 'zh-Hans' ? `${name}摆局` : `${name}擺局`), title);
+        assert.ok(description.includes(name), `${route}: ${description}`);
+      } else {
+        assert.match(title, / Board Editor \| Mistboard$/, route);
+      }
+      assert.doesNotMatch(title + description, /\u2014/, `${route} has an em dash`);
+    }
+  }
+});
+
 test('a zh xiangqi board keeps its FEN card, and only launched boards have zh board URLs', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
@@ -1784,7 +1852,8 @@ test('a zh xiangqi board keeps its FEN card, and only launched boards have zh bo
     '/zh-hans/analysis/fortress-xiangqi',
     '/zh-hant/analysis/atomic-xiangqi',
     '/zh-hans/analysis/chess960',
-    '/zh-hant/editor/jieqi',
+    '/zh-hant/editor/fortress-xiangqi',
+    '/zh-hans/editor/gomoku',
     '/zh-hans/analysis',
     '/zh-hans/editor',
   ]) {

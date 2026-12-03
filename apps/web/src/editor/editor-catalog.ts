@@ -34,6 +34,7 @@ import {
   ANALYSIS_VARIANTS,
   type AnalysisVariant,
   type AnalysisVariantId,
+  LOCALIZED_ANALYSIS_VARIANT_IDS,
 } from '../analysis-catalog.js';
 
 /** Variants with a position editor, in analysis-catalog order. */
@@ -74,10 +75,20 @@ export const EDITOR_VARIANTS: readonly EditorVariant[] = ANALYSIS_VARIANTS.filte
  *  404s), including an analysis variant with no editor. */
 export function editorVariantFromPath(path: string): EditorVariantId | null {
   if (path === '/editor') return 'xiangqi';
-  // The xiangqi editor alone has Chinese URLs (摆残局), like the analysis board.
-  if (path === '/zh-hans/editor/xiangqi' || path === '/zh-hant/editor/xiangqi') return 'xiangqi';
+  // Every launched board's editor also has Chinese URLs (摆残局), like the
+  // analysis boards; a retired editor and the bare alias stay English-only.
+  const localized = /^\/(?:zh-hans|zh-hant)\/editor\/([a-z0-9-]+)$/.exec(path);
+  if (localized) return LOCALIZED_EDITOR_VARIANT_IDS.find((id) => id === localized[1]) ?? null;
   const match = /^\/editor\/([a-z0-9-]+)$/.exec(path);
   if (!match) return null;
   const slug = match[1];
   return EDITOR_VARIANT_IDS.find((id) => id === slug) ?? null;
 }
+
+/** The editors that also answer under /zh-hans and /zh-hant: every editor whose
+ *  board has zh analysis URLs (public, not retired). The server mirrors it
+ *  (server-policy.ts LOCALIZED_EDITOR_SLUGS) and i18n/locale.ts spells it out
+ *  (LOCALIZED_EDITOR_PATH_SLUGS); editor-catalog.test.ts keeps all three equal. */
+export const LOCALIZED_EDITOR_VARIANT_IDS: readonly EditorVariantId[] = EDITOR_VARIANT_IDS.filter(
+  (id) => (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(id),
+);

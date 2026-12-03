@@ -11,6 +11,7 @@ import { renderContributeShellForPrerender } from './contribute-page.js';
 import { renderCreatorsShellForPrerender } from './creators-page.js';
 import { renderDataAboutShellForPrerender } from './data-page.js';
 import { renderDevelopersShellForPrerender } from './developers-page.js';
+import { LOCALIZED_EDITOR_VARIANT_IDS } from './editor/editor-catalog.js';
 import { renderEditorShellForPrerender } from './editor/editor-page.js';
 import { renderForumEtiquetteShellForPrerender } from './forum.js';
 import { renderGamesSearchShellForPrerender } from './historical-xiangqi-search.js';
@@ -234,7 +235,10 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
       (variant) =>
         [`/analysis/${variant}`, () => renderAnalysisShellForPrerender(locale, variant)] as const,
     ),
-    ['/editor/xiangqi', () => renderEditorShellForPrerender(locale, 'xiangqi')],
+    ...LOCALIZED_EDITOR_VARIANT_IDS.map(
+      (variant) =>
+        [`/editor/${variant}`, () => renderEditorShellForPrerender(locale, variant)] as const,
+    ),
     ['/practice', () => renderPracticeShellForPrerender(locale)],
     ...(locale === 'en'
       ? ([

@@ -428,6 +428,33 @@ export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.
     isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ENGLISH_ONLY_ANALYSIS_SLUGS.has(slug),
 );
 
+/** Every /editor/<slug> board, mirroring EDITOR_VARIANT_IDS in
+ *  apps/web/src/editor/editor-catalog.ts (editor-catalog.test.ts checks it). */
+export const EDITOR_BOARD_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+];
+
+/** The editors that also answer under /zh-hans and /zh-hant: every editor whose
+ *  board has zh analysis URLs (the web's LOCALIZED_EDITOR_VARIANT_IDS). */
+export const LOCALIZED_EDITOR_SLUGS: readonly string[] = EDITOR_BOARD_SLUGS.filter((slug) =>
+  LOCALIZED_ANALYSIS_SLUGS.includes(slug),
+);
+
+export function isLocalizedEditorPath(path: string): boolean {
+  const match = /^\/(?:zh-hans|zh-hant)\/editor\/([a-z0-9-]+)$/.exec(path);
+  return match !== null && LOCALIZED_EDITOR_SLUGS.includes(match[1]);
+}
+
 export function isLocalizedAnalysisPath(path: string): boolean {
   const match = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);
   return match !== null && LOCALIZED_ANALYSIS_SLUGS.includes(match[1]);
@@ -645,12 +672,11 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   // route.
   { id: 'editor', test: (path) => /^\/editor(?:\/[a-z0-9-]+)?$/.test(path) },
   // The boards in Chinese (象棋AI, 揭棋在线分析, 摆残局): every launched
-  // analysis board, and the xiangqi editor only. A retired, hidden or unknown
-  // slug under a zh prefix still 404s.
+  // analysis board and board editor. A retired, hidden or unknown slug under a
+  // zh prefix still 404s.
   {
     id: 'localized-board',
-    test: (path) =>
-      isLocalizedAnalysisPath(path) || /^\/(?:zh-hans|zh-hant)\/editor\/xiangqi$/.test(path),
+    test: (path) => isLocalizedAnalysisPath(path) || isLocalizedEditorPath(path),
   },
   // /engine/:id is the admin engine-profile SPA page (single segment). Deeper
   // paths like /engine/fairy-stockfish/stockfish.js are vendored ceval assets
