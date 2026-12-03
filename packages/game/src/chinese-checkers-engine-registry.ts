@@ -33,6 +33,7 @@ import type { ChineseCheckersState } from './variants-chinese-checkers.js';
 
 export const CC_ALPHABETA_ENGINE_ID = 'cc-alphabeta';
 export const CC_ALPHABETA_CHAIN_ENGINE_ID = 'cc-alphabeta-chain';
+export const CC_ALPHABETA_PROGRESS_ENGINE_ID = 'cc-alphabeta-progress';
 
 /**
  * An engine on the in-repo alpha-beta search (chinese-checkers-bot.ts) with
@@ -112,8 +113,12 @@ export const CHINESE_CHECKERS_CHAIN_EVAL: ChineseCheckersEvalWeights = Object.fr
  * nodes per second, 1.18x the flood fill's. At 100 ms a move, level 8, it
  * scored 61.5% [54.6%-68.0%] against cc-alphabeta over 200 games and 60.8%
  * [53.8%-67.3%] against cc-alphabeta-chain over 200 (that run's chain scored
- * 51.0% [44.1%-57.8%] against cc-alphabeta on the same seeds). Not yet
- * measured at 30 or 300 ms. No engine plays it.
+ * 51.0% [44.1%-57.8%] against cc-alphabeta on the same seeds). Measured
+ * 2026-12-03 over 200 games each: against cc-alphabeta 61.5% [54.6%-68.0%]
+ * at 30 ms and 57.5% [50.6%-64.1%] at 300 ms; against cc-alphabeta-chain
+ * 53.0% [46.1%-59.8%] at 30 ms and 54.3% [47.3%-61.0%] at 300 ms, so its
+ * margin over chain is measured only at 100 ms. cc-alphabeta-progress plays
+ * it; no level does.
  */
 export const CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL: ChineseCheckersEvalWeights = Object.freeze({
   ...CHINESE_CHECKERS_CHAIN_EVAL,
@@ -125,6 +130,13 @@ export const ccAlphaBetaChainEngine: ChineseCheckersEngine = createAlphaBetaEngi
   CC_ALPHABETA_CHAIN_ENGINE_ID,
   '1',
   CHINESE_CHECKERS_CHAIN_EVAL,
+);
+
+/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL. No level plays it. */
+export const ccAlphaBetaProgressEngine: ChineseCheckersEngine = createAlphaBetaEngine(
+  CC_ALPHABETA_PROGRESS_ENGINE_ID,
+  '1',
+  CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
 );
 
 export type ChineseCheckersEngineTable = {
@@ -151,6 +163,7 @@ export const CHINESE_CHECKERS_ENGINE_TABLE: ChineseCheckersEngineTable = Object.
 export const CHINESE_CHECKERS_ENGINES: readonly ChineseCheckersEngine[] = Object.freeze([
   ccAlphaBetaEngine,
   ccAlphaBetaChainEngine,
+  ccAlphaBetaProgressEngine,
 ]);
 
 const LEVELS: readonly ChineseCheckersBotLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
