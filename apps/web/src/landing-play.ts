@@ -4449,6 +4449,22 @@ export function roomCreationRequestBody(
       ...(mode === 'pve' && engineId ? { engineId } : {}),
     };
   }
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
+    // The seats are red and blue; the picker's second slot (black) is Blue.
+    return {
+      mode,
+      gameSpecId,
+      timeControl: setup.timeControl,
+      rated,
+      preferredColor:
+        setup.preferredColor === 'red' || setup.preferredColor === 'white'
+          ? 'red'
+          : setup.preferredColor === 'black'
+            ? 'blue'
+            : 'random',
+      ...(mode === 'pve' && engineId ? { engineId } : {}),
+    };
+  }
   if (setup.gameSpecId === DARK_XIANGQI_SPEC_ID) {
     return {
       // Xiangqi fog engines are defaulted server-side, so no engine id is sent.

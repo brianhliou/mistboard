@@ -245,11 +245,10 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(prose).toContain('eight levels from 1 to 8');
     expect(landing?.capabilities?.supportsRated).toBe(false);
     expect(prose).toContain('not rated');
-    // The dialog hides its Red/Blue/Random row for this variant, so the page
-    // must not offer a side choice the player cannot make.
-    expect(landing?.hideColorPicker).toBe(true);
-    expect(prose).not.toMatch(/as Red, as Blue|choose (your )?(side|color)/i);
-    expect(prose).toContain('side picked at random');
+    // The dialog shows its Red/Random/Blue row for this variant, as for every
+    // other two-seat game, and the page names the same three choices.
+    expect(landing?.hideColorPicker).toBeUndefined();
+    expect(prose).toContain('as Red, as Blue or on a side picked at random');
   });
 
   it('stays out of the registry, so no prerender, index, sitemap or feed lists it', () => {

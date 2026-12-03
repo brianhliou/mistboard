@@ -500,8 +500,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       ),
     landing: {
       capabilities: {
-        // The setup's seat slots; the room seats red and blue, and the picker
-        // is hidden, so the side is drawn at random.
+        // The setup's seat slots; the room seats red and blue, and the request
+        // body turns the picker's second slot into blue.
         firstColor: 'red',
         firstGlyph: '●',
         firstLabel: 'Red',
@@ -515,7 +515,6 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
       // No lobby seek: people meet by invite link only.
       modes: ['pve', 'pvp'],
-      hideColorPicker: true,
       engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
         id: `chinese-checkers-level-${level}`,
         name: `Bot Level ${level}`,

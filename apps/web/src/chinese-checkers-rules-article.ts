@@ -131,7 +131,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'You play against the computer, at eight levels from 1 to 8, on a side picked at random; these games are not rated.',
+          text: 'You play against the computer, at eight levels from 1 to 8, as Red, as Blue or on a side picked at random; these games are not rated.',
         },
       ],
     },

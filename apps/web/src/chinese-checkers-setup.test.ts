@@ -4,6 +4,7 @@ import {
   enabledLandingVariantGameSpecs,
   landingPlayDeepLinkAccepts,
   maybeOpenPlayDeepLink,
+  roomCreationRequestBody,
   setRoomNavigator,
 } from './landing-play.js';
 
@@ -143,5 +144,28 @@ describe('Chinese checkers setup, flag off: absent', () => {
   it.each(['computer', 'lobby', 'friend'] as const)('a %s link does not open on it', (play) => {
     openLink(play);
     expect(offersChineseCheckers()).toBe(false);
+  });
+});
+
+// The setup's side picker speaks first slot / second slot (red / black); the
+// room seats red and blue, and the server refuses any other name.
+describe('Chinese checkers side pick', () => {
+  it.each([
+    ['red', 'red'],
+    ['black', 'blue'],
+    ['random', 'random'],
+  ] as const)('a %s pick asks the server for %s', (picked, sent) => {
+    const body = roomCreationRequestBody(
+      'pve',
+      {
+        gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+        rated: false,
+        timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+        preferredColor: picked,
+      },
+      'chinese-checkers-level-3',
+    );
+    expect(body.preferredColor).toBe(sent);
+    expect(body.engineId).toBe('chinese-checkers-level-3');
   });
 });
