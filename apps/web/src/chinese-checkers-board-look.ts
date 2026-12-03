@@ -3,7 +3,8 @@
 // look to compare live, and ?ccmarbles=shaded paints the marbles lit. No
 // flag, or any other value, keeps the defaults.
 //
-// In a dev build only, ?ccRows=<fraction> (0.5 to 1, for example 0.645)
+// In a dev build only, ?ccRows=<fraction> (0.5 to 1, for example 0.866 for
+// the equilateral board the default 0.645 replaced)
 // redraws every Chinese checkers board on the page with flatter or taller
 // rows, to compare shapes by eye: live game, finished game and analysis. A
 // production build drops the branch (import.meta.env.DEV is false there), so

@@ -23,6 +23,7 @@ import {
   renderChineseCheckersBoardSvg,
 } from './chinese-checkers-board.js';
 import { CHINESE_CHECKERS_BOARD_LOOKS } from './chinese-checkers-board-looks.js';
+import { CHINESE_CHECKERS_ROW_FRACTION } from './chinese-checkers-rows.js';
 
 // The canonical board (#1232, decided 2026-12-02): the side-7 diamond, 49
 // holes, Red's tip g1 at the bottom, Blue's a13 at the top, d7 in the middle.
@@ -41,17 +42,37 @@ function flipMismatches(centre: (id: number, flip: boolean) => ChineseCheckersPo
   return ids.filter((id) => keyOf(centre(id, true)) !== keyOf(centre(N - 1 - id, false)));
 }
 
-test('49 distinct hole centres, neighbours exactly one spacing apart, the field centred', () => {
+test('49 distinct hole centres, row neighbours one spacing apart, diagonals closer, the field centred', () => {
   assert.equal(N, 49);
   const centres = ids.map((id) => chineseCheckersHoleCenter(id));
   assert.equal(new Set(centres.map(keyOf)).size, N);
+  // The default rows are 0.645 of a spacing (the flatter Jungle shape), so a
+  // diagonal neighbour is hypot(0.5, 0.645) spacings away.
+  const diagonal = Math.hypot(0.5, CHINESE_CHECKERS_ROW_FRACTION) * CHINESE_CHECKERS_SPACING;
+  let rows = 0;
+  let diagonals = 0;
   for (const id of ids) {
     for (const n of chineseCheckersNeighbors(id)) {
       const a = centres[id]!;
       const b = centres[n]!;
-      assert.ok(Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - CHINESE_CHECKERS_SPACING) < 0.02);
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+      if (a.y === b.y) {
+        rows += 1;
+        assert.ok(Math.abs(distance - CHINESE_CHECKERS_SPACING) < 0.02, `row ${id}-${n}`);
+      } else {
+        diagonals += 1;
+        assert.ok(Math.abs(distance - diagonal) < 0.02, `diagonal ${id}-${n}`);
+        assert.ok(
+          Math.abs(Math.abs(a.y - b.y) - CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION) <
+            0.02,
+        );
+      }
     }
   }
+  // An inner hole's six neighbours: two along its row, four on the diagonals.
+  assert.ok(rows > 0 && diagonals > rows);
+  // Marbles never overlap at the nearest neighbour distance.
+  assert.ok(2 * CHINESE_CHECKERS_RADII.piece < diagonal);
   // South tip at the bottom, north tip at the top, centre at the origin.
   assert.ok(chineseCheckersHoleCenter(hole('g1')).y > 0);
   assert.ok(chineseCheckersHoleCenter(hole('a13')).y < 0);
@@ -106,11 +127,32 @@ test('every piece fits inside the viewBox, and a phone tap target is over 20px',
 test('hit testing: nearest hole within the radius, else none', () => {
   const d7 = hole('d7');
   const c = chineseCheckersHoleCenter(d7);
-  const near = 0.45 * CHINESE_CHECKERS_SPACING;
-  assert.equal(chineseCheckersHoleAt({ x: c.x + near, y: c.y }), d7);
-  // Just past half a spacing toward the east neighbour picks the neighbour.
+  const { hit } = CHINESE_CHECKERS_RADII;
+  // The tap target is half the diagonal neighbour distance.
+  assert.ok(
+    Math.abs(2 * hit - Math.hypot(0.5, CHINESE_CHECKERS_ROW_FRACTION) * CHINESE_CHECKERS_SPACING) <
+      1e-9,
+  );
+  assert.equal(chineseCheckersHoleAt({ x: c.x + 0.95 * hit, y: c.y }), d7);
+  // Toward the east neighbour, a row away: past d7's target and short of the
+  // neighbour's is nothing (row neighbours are a full spacing apart, wider
+  // than two targets); inside the neighbour's target picks the neighbour.
   const east = chineseCheckersNeighbors(d7)[0]!;
-  assert.equal(chineseCheckersHoleAt({ x: c.x + 0.55 * CHINESE_CHECKERS_SPACING, y: c.y }), east);
+  assert.equal(chineseCheckersHoleCenter(east).y, c.y);
+  assert.equal(chineseCheckersHoleAt({ x: c.x + CHINESE_CHECKERS_SPACING / 2, y: c.y }), null);
+  assert.equal(
+    chineseCheckersHoleAt({ x: c.x + CHINESE_CHECKERS_SPACING - 0.95 * hit, y: c.y }),
+    east,
+  );
+  // Toward a diagonal neighbour the targets touch: just either side of the
+  // midpoint picks the nearer hole.
+  const diagonal = chineseCheckersNeighbors(d7).find(
+    (id) => chineseCheckersHoleCenter(id).y !== c.y,
+  )!;
+  const n = chineseCheckersHoleCenter(diagonal);
+  const along = (t: number) => ({ x: c.x + (n.x - c.x) * t, y: c.y + (n.y - c.y) * t });
+  assert.equal(chineseCheckersHoleAt(along(0.49)), d7);
+  assert.equal(chineseCheckersHoleAt(along(0.51)), diagonal);
   // Off the diamond (the plate's top-left corner) and the gap between three
   // holes are nothing.
   const { minX, minY } = CHINESE_CHECKERS_VIEWBOX;
@@ -456,7 +498,7 @@ function insideConvex([x, y]: readonly [number, number], polygon: [number, numbe
  * outline corner toward that home and whose base is level, half a row beyond
  * the home's innermost row, with every home hole inside and no other hole. */
 function homeTintMisses(svg: string, flip: boolean, pieces: 10 | 15): string[] {
-  const row = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
+  const row = CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION;
   const outline = pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/);
   const y = (point: string) => Number(point.split(',')[1]);
   const misses: string[] = [];

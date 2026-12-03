@@ -59,7 +59,8 @@ describe('the ccboard and ccmarbles flags', () => {
   });
 });
 
-// ?ccRows compares row heights by eye (#1232), in a dev build only.
+// ?ccRows compares row heights by eye (#1232), in a dev build only. The
+// default is the flatter 0.645, so these ask for the old equilateral 0.866.
 describe('the ccRows flag', () => {
   afterEach(() => {
     setChineseCheckersRowFraction(null);
@@ -68,25 +69,25 @@ describe('the ccRows flag', () => {
   });
 
   it('does nothing outside a dev build, whatever the query says', () => {
-    expect(applyChineseCheckersRowsFlag('?ccRows=0.645', false)).toBeNull();
+    expect(applyChineseCheckersRowsFlag('?ccRows=0.866', false)).toBeNull();
     expect(chineseCheckersRowFraction()).toBe(CHINESE_CHECKERS_ROW_FRACTION);
     expect(document.documentElement.dataset.ccRows).toBeUndefined();
   });
 
   it('keeps the default for an absent or unusable value', () => {
-    for (const search of ['', '?ccRows=', '?ccRows=flat', '?ccRows=0.2', '?ccrows=0.645']) {
+    for (const search of ['', '?ccRows=', '?ccRows=flat', '?ccRows=0.2', '?ccrows=0.866']) {
       expect(applyChineseCheckersRowsFlag(search, true)).toBeNull();
       expect(chineseCheckersRowFraction()).toBe(CHINESE_CHECKERS_ROW_FRACTION);
     }
   });
 
   it('in a dev build redraws boards with the asked rows and sizes the box to them', () => {
-    expect(applyChineseCheckersRowsFlag('?gameSpecId=chinese-checkers&ccRows=0.645', true)).toBe(
-      0.645,
+    expect(applyChineseCheckersRowsFlag('?gameSpecId=chinese-checkers&ccRows=0.866', true)).toBe(
+      0.866,
     );
-    expect(chineseCheckersRowFraction()).toBe(0.645);
-    const view = chineseCheckersViewBox(0.645);
-    expect(document.documentElement.dataset.ccRows).toBe('0.645');
+    expect(chineseCheckersRowFraction()).toBe(0.866);
+    const view = chineseCheckersViewBox(0.866);
+    expect(document.documentElement.dataset.ccRows).toBe('0.866');
     expect(
       Number(document.documentElement.style.getPropertyValue('--cc-board-aspect')),
     ).toBeCloseTo(view.width / view.height);

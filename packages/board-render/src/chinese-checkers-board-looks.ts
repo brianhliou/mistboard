@@ -208,7 +208,7 @@ type Frame = {
 // frame (Red's home south), the edge lines q = Q_LO, q = Q_HI, s = Q_LO and
 // s = Q_HI moved out by the outline offset, measured square to the edge (one
 // unit of q is rowFraction / hypot(1/2, rowFraction) spacings across, exactly
-// sqrt(3) / 2 at the default). Index 0 is Red's tip, 2 Blue's.
+// sqrt(3) / 2 on the equilateral board). Index 0 is Red's tip, 2 Blue's.
 function frameFor(rowFraction: number): Frame {
   const across = rowFraction / Math.hypot(0.5, rowFraction);
   const O = (OUTLINE_OFFSET * chineseCheckersNeighbourScale(rowFraction)) / across;

@@ -1,14 +1,15 @@
 /* The Chinese checkers room (#1232): the side-7 diamond at its own aspect
-   (CHINESE_CHECKERS_VIEWBOX, 312 x 508.49) in the shared live layout. */
+   (CHINESE_CHECKERS_VIEWBOX, 312 x 381.6 with the default flatter rows) in
+   the shared live layout. */
 .live-route--chinese-checkers {
-  --uni-board-aspect: calc(312 / 508.49);
+  --uni-board-aspect: calc(312 / 381.6);
   --uni-board-max: 640px;
 }
 
 .cc-live-board {
   position: relative;
   width: 100%;
-  aspect-ratio: 312 / 508.49;
+  aspect-ratio: 312 / 381.6;
   min-height: 0;
   overflow: visible;
 }

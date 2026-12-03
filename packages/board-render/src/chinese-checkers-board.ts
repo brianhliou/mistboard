@@ -4,9 +4,10 @@
 //
 // Geometry follows the kernel (packages/game/src/variants-chinese-checkers.ts):
 // a hole at cube (q, r) sits at x = q + r / 2 hole spacings east of the centre
-// and r rows north, a row being CHINESE_CHECKERS_ROW_FRACTION (sqrt(3) / 2)
-// of a spacing (chinese-checkers-rows.ts, where a dev build may set another
-// to compare shapes; the marble and its targets shrink with it). The viewBox is
+// and r rows north, a row being CHINESE_CHECKERS_ROW_FRACTION (0.645, the
+// flatter "Jungle" shape; sqrt(3) / 2 is equilateral) of a spacing
+// (chinese-checkers-rows.ts, where a dev build may set another to compare
+// shapes; the marble and its targets shrink with it). The viewBox is
 // centred on the middle hole d7, so the flip (viewer's home at the bottom) is
 // a 180-degree turn, (x, y) -> (-x, -y), which maps hole id n onto
 // CHINESE_CHECKERS_HOLE_COUNT - 1 - n.
@@ -58,8 +59,11 @@ const CLASSIC_PLATE_OFFSET = 0.75 * CHINESE_CHECKERS_SPACING;
 /** Room beyond the outline's sharp corners, stroke and miter included. */
 const AIR = 0.12 * CHINESE_CHECKERS_SPACING;
 // The classic plate's round-joined stroke reaches past the side corner holes
-// farther than the line looks' outline does (the board test computes both).
+// farther than the line looks' outline does, and on a flat board past the tip
+// holes too, since its offset does not shrink with the rows (the board test
+// computes both).
 const HOLE_X = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => Math.abs(h.q + h.r / 2)));
+const HOLE_ROWS = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => Math.abs(h.r)));
 
 export type ChineseCheckersViewBox = {
   readonly minX: number;
@@ -105,10 +109,14 @@ function geometryFor(rowFraction: number): Geometry {
     outlineX * CHINESE_CHECKERS_SPACING,
     HOLE_X * CHINESE_CHECKERS_SPACING + CLASSIC_PLATE_OFFSET + 1.2,
   );
+  const halfY = Math.max(
+    outlineY * CHINESE_CHECKERS_SPACING,
+    HOLE_ROWS * row + CLASSIC_PLATE_OFFSET + 1.2,
+  );
   const width = round2(2 * (halfX + AIR));
-  const height = round2(2 * (outlineY * CHINESE_CHECKERS_SPACING + AIR));
-  // Sized against the nearest neighbour, one spacing at the default and
-  // closer on a flatter board (chinese-checkers-rows.ts).
+  const height = round2(2 * (halfY + AIR));
+  // Sized against the nearest neighbour: one spacing on the equilateral
+  // board, closer on a flatter one such as the default (chinese-checkers-rows.ts).
   const unit = CHINESE_CHECKERS_SPACING * chineseCheckersNeighbourScale(rowFraction);
   const radii: ChineseCheckersRadii = {
     well: 0.17 * CHINESE_CHECKERS_SPACING,
