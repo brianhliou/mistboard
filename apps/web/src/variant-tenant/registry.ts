@@ -505,7 +505,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         firstColor: 'red',
         firstGlyph: '●',
         firstLabel: 'Red',
-        glyphClass: 'stone',
+        glyphClass: 'marble',
         secondColor: 'black',
         secondGlyph: '●',
         secondLabel: 'Blue',

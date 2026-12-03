@@ -95,6 +95,9 @@ function colorGlyphNodes(
   if (capabilities.glyphClass === 'stone') {
     return gomokuStoneGlyphNodes(value);
   }
+  if (capabilities.glyphClass === 'marble') {
+    return marbleGlyphNodes(value);
+  }
   if (value === 'random') {
     const first = document.createElement('span');
     first.className = capabilities.neutralGlyphColor ? '' : capabilities.firstColor;
@@ -155,6 +158,20 @@ function gomokuStoneGlyphNodes(value: SetupColorPreference): Node[] {
   };
   if (value === 'random') return [stone('black'), stone('white')];
   return [stone(value === 'white' ? 'white' : 'black')];
+}
+
+// Chinese checkers sides are the board's own red and blue marbles. They reuse
+// the stone's box so every setup layout sizes them; only the fill differs. The
+// setup's second slot is 'black', which this game seats as Blue.
+function marbleGlyphNodes(value: SetupColorPreference): Node[] {
+  const marble = (color: 'red' | 'blue') => {
+    const piece = document.createElement('span');
+    piece.className = `landing-color-piece stone marble ${color}`;
+    piece.setAttribute('aria-hidden', 'true');
+    return piece;
+  };
+  if (value === 'random') return [marble('red'), marble('blue')];
+  return [marble(value === 'black' ? 'blue' : 'red')];
 }
 
 function chessKingGlyphNodes(value: SetupColorPreference): Node[] {

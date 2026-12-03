@@ -7,6 +7,7 @@ import {
   roomCreationRequestBody,
   setRoomNavigator,
 } from './landing-play.js';
+import { updateColorOptionButton } from './setup-panel-parts.js';
 
 // Chinese checkers (#1232) is unlaunched: no picker lists it, and its doors are
 // the ?play=computer and ?play=friend deep links, open only while the flag is
@@ -167,5 +168,25 @@ describe('Chinese checkers side pick', () => {
     );
     expect(body.preferredColor).toBe(sent);
     expect(body.engineId).toBe('chinese-checkers-level-3');
+  });
+});
+
+// The picker shows the board's own marbles. The stone swatch drew Red as a
+// black stone and Blue as a white one.
+describe('Chinese checkers side swatches', () => {
+  const swatches = (value: 'red' | 'black' | 'random') => {
+    const button = document.createElement('button');
+    button.innerHTML =
+      '<span class="landing-color-glyph"></span><span class="landing-color-label"></span>';
+    updateColorOptionButton(button, value, 'x', CHINESE_CHECKERS_SPEC_ID);
+    return [...button.querySelectorAll('.landing-color-piece')].map((piece) => piece.className);
+  };
+
+  it.each([
+    ['red', ['landing-color-piece stone marble red']],
+    ['black', ['landing-color-piece stone marble blue']],
+    ['random', ['landing-color-piece stone marble red', 'landing-color-piece stone marble blue']],
+  ] as const)('the %s option draws %j', (value, classes) => {
+    expect(swatches(value)).toEqual(classes);
   });
 });
