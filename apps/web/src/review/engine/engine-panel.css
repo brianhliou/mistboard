@@ -304,7 +304,9 @@
 }
 .engine-panel__lines {
   margin: 0;
-  padding: 2px 10px 4px;
+  /* No padding: each row's score cell runs flush to the row's top, bottom and
+     left edge, and the first row sits directly under the head. */
+  padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -312,9 +314,9 @@
 /* One row per line, a hairline between rows (#1278). */
 .engine-panel__line {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 8px;
-  padding: 4px 0;
+  padding: 0 10px 0 0;
   font-size: 12px;
   line-height: 1.4;
 }
@@ -322,10 +324,10 @@
   border-top: 1px solid var(--site-border);
 }
 .engine-panel__line-eval {
+  /* A cell the full height of its row, not a chip inside it. */
   flex: 0 0 auto;
-  min-width: 3em;
-  padding: 1px 5px;
-  border-radius: 4px;
+  min-width: 3.6em;
+  padding: 4px 8px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -347,13 +349,14 @@
   background: color-mix(in srgb, var(--site-muted) 20%, transparent);
   color: var(--site-text);
 }
-/* On the dark panel a black chip needs an edge to read as a chip. */
+/* On the dark panel a black cell needs an edge where it meets the line. */
 :root[data-effective-theme="dark"] .engine-panel__line-eval.is-black {
-  box-shadow: inset 0 0 0 1px rgba(242, 237, 227, 0.22);
+  box-shadow: inset -1px 0 0 rgba(242, 237, 227, 0.22);
 }
 .engine-panel__line-pv {
   flex: 1 1 auto;
   min-width: 0;
+  padding: 4px 0;
   color: var(--site-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -411,6 +414,7 @@
   flex: 0 0 auto;
   width: 20px;
   height: 18px;
+  margin: 4px 0;
   padding: 0;
   border: none;
   border-radius: 4px;
