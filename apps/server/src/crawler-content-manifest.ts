@@ -1232,7 +1232,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 307,
   },
@@ -1599,10 +1599,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 234,
   },
+  // #1314: the broadcast index and each event page under /zh-hans and
+  // /zh-hant. The body is the English page's (event names in both scripts);
+  // the head and the client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/broadcast/xiangqi', '/broadcast/xiangqi/crawler-cup'].map((path) => ({
+      routeId: 'localized-broadcast',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '象棋邀请赛',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#tour.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'broadcast-round',
     path: '/broadcast/xiangqi/crawler-cup/round/crawler-cup-r01',

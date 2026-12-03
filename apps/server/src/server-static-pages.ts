@@ -152,6 +152,28 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/videos',
   },
+  // The broadcast index in three languages (#1314). With the archive loaded,
+  // broadcast-pages.ts writes the same head with the live event count.
+  '/broadcast/xiangqi': {
+    title: 'Xiangqi broadcasts · Live tournaments in English | Mistboard',
+    description:
+      'Xiangqi (Chinese chess) tournaments relayed in English, each with its rounds, pairings and results, and every game to replay with an engine eval.',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hans/broadcast/xiangqi': {
+    title: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
+    description:
+      '象棋（中国象棋）赛事直播：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在 Mistboard 在线复盘，并附引擎评估与棋手资料。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hant/broadcast/xiangqi': {
+    title: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
+    description:
+      '象棋（中國象棋）賽事直播：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可在 Mistboard 線上覆盤，並附引擎評估與棋手資料。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/broadcast/xiangqi',
+  },
   // The player index in three languages (#1314). With the archive loaded,
   // player-pages.ts writes the same head with the live player count; these
   // carry it when there is no archive to read (in-memory dev).
@@ -1763,7 +1785,12 @@ async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await liveBroadcastPage(entry.path);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each event page also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }

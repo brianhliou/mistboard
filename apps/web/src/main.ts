@@ -316,7 +316,13 @@ const xiangqiTeamKey = /^\/players\/teams\/([^/]+)$/.exec(path)?.[1] ?? null;
 const xiangqiPlayerSlug = wantsXiangqiTeamsIndex
   ? null
   : (/^\/players\/([^/]+)$/.exec(playersPath)?.[1] ?? null);
-const wantsXiangqiBroadcastIndex = path === '/broadcast/xiangqi';
+// #1314: the broadcast index and each event page also answer under /zh-hans
+// and /zh-hant; rounds, boards and the section's own pages stay English-only.
+const broadcastPath =
+  /^\/zh-han[st](\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?)$/.exec(
+    path,
+  )?.[1] ?? path;
+const wantsXiangqiBroadcastIndex = broadcastPath === '/broadcast/xiangqi';
 const wantsXiangqiBroadcastOps = path === '/broadcast/xiangqi/ops';
 // The section's own pages. Matched before the tour route below, which would
 // otherwise read `calendar` and `about` as tour slugs.
@@ -324,7 +330,7 @@ const wantsXiangqiBroadcastCalendar = path === '/broadcast/xiangqi/calendar';
 const wantsXiangqiBroadcastAbout = path === '/broadcast/xiangqi/about';
 const xiangqiBroadcastBoardId = xiangqiBroadcastBoardIdFromPath(path);
 const xiangqiBroadcastRound = xiangqiBroadcastRoundFromPath(path);
-const xiangqiBroadcastTourSlug = xiangqiBroadcastTourSlugFromPath(path);
+const xiangqiBroadcastTourSlug = xiangqiBroadcastTourSlugFromPath(broadcastPath);
 const wantsPuzzleReplay = path === '/puzzles/replay';
 const wantsPuzzleHistory = path === '/puzzles/history';
 const puzzleId = puzzleIdFromPath(path);

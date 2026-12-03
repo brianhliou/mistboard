@@ -467,6 +467,10 @@ const PARAMETRIC_ROUTE_SAMPLES: Record<string, readonly string[]> = {
   '^\\/changelog\\/\\d{4}-\\d{2}$': ['/changelog/2026-09'],
   '^\\/practice\\/([a-z-]+)\\/([a-z0-9-]+)$': ['/practice/endgames-soldier/soldier-vs-advisor'],
   '^\\/players\\/teams\\/([^/]+)$': ['/players/teams/hebei-team'],
+  '^\\/zh-han[st](\\/broadcast\\/xiangqi(?:\\/(?!(?:board|calendar|about|ops)$)[^/]+)?)$': [
+    '/zh-hans/broadcast/xiangqi',
+    '/zh-hant/broadcast/xiangqi/crawler-cup',
+  ],
   '^\\/zh-han[st](\\/players(?:\\/(?!teams$)[^/]+)?)$': [
     '/zh-hans/players',
     '/zh-hant/players/yin-sheng',

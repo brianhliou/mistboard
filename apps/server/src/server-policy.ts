@@ -612,6 +612,13 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
     test: (path) => /^\/broadcast\/xiangqi\/[^/]+\/round\/[^/]+$/.test(path),
   },
   { id: 'broadcast-board', test: (path) => /^\/broadcast\/xiangqi\/board\/[^/]+$/.test(path) },
+  // #1314: the broadcast index and each event page under /zh-hans and /zh-hant;
+  // rounds, boards and the section's own pages stay English-only.
+  {
+    id: 'localized-broadcast',
+    test: (path) =>
+      /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(path),
+  },
   prefix('/zh-hans/rules/'),
   prefix('/zh-hant/rules/'),
   prefix('/xiangqi/game/'),
@@ -831,7 +838,11 @@ export function isReviewShellRoute(pathname: string): boolean {
     // Missing entirely until 2026-09-23: the local engine told Chrome readers
     // "Safari cannot run it yet" on every broadcast board in prod.
     (/^\/broadcast\/xiangqi(?:\/.*)?$/.test(normalized) &&
-      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized))
+      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized)) ||
+    // The Chinese index and event pages open boards in place the same way (#1314).
+    /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(
+      normalized,
+    )
   );
 }
 

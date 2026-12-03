@@ -93,6 +93,23 @@ export function parseBroadcastRoute(pathname: string): BroadcastRoute | null {
   return null;
 }
 
+/** The Chinese URLs of the broadcast section (#1314): the index and each event
+ *  page under /zh-hans and /zh-hant. Rounds, boards and the section's own pages
+ *  stay English-only. The base is the English path, also the hreflang group. */
+export function broadcastUrlLocale(
+  pathname: string,
+): { base: string; locale: 'zh-Hans' | 'zh-Hant'; prefix: string } | null {
+  const match = /^\/(zh-hans|zh-hant)(\/broadcast\/xiangqi(?:\/[^/]+)?)\/?$/.exec(pathname);
+  if (!match) return null;
+  const route = parseBroadcastRoute(match[2]!);
+  if (route?.kind !== 'index' && route?.kind !== 'tour') return null;
+  return {
+    base: match[2]!,
+    locale: match[1] === 'zh-hans' ? 'zh-Hans' : 'zh-Hant',
+    prefix: `/${match[1]}`,
+  };
+}
+
 export const broadcastIndexHref = '/broadcast/xiangqi';
 export const tourHref = (slug: string): string => `/broadcast/xiangqi/${encodeURIComponent(slug)}`;
 export const roundHref = (slug: string, roundId: string): string =>
@@ -250,6 +267,25 @@ export function renderIndexBody(tours: readonly TourSummary[]): string {
   });
   return `<main><h1>Xiangqi broadcasts</h1><p>${escapeHtml(indexDescription(tours.length))}</p><ul>${rows.join('')}</ul>${SECTION_LINKS}</main>`;
 }
+
+const ZH_BROADCAST_COPY = {
+  'zh-Hans': {
+    indexTitle: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
+    index: (n: number) =>
+      `象棋（中国象棋）赛事直播，共 ${n} 项赛事：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在线复盘，并附引擎评估。`,
+    tourTitle: (name: string) => `${name} · 象棋赛事直播 | Mistboard`,
+    tour: (name: string, when: string, games: number) =>
+      `${name}${when ? `，${when}` : ''}。${games > 0 ? `共 ${games} 盘对局，` : ''}每一轮的对阵和赛果，每盘棋都附引擎评估，可在 Mistboard 在线复盘。`,
+  },
+  'zh-Hant': {
+    indexTitle: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
+    index: (n: number) =>
+      `象棋（中國象棋）賽事直播，共 ${n} 項賽事：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可線上覆盤，並附引擎評估。`,
+    tourTitle: (name: string) => `${name} · 象棋賽事直播 | Mistboard`,
+    tour: (name: string, when: string, games: number) =>
+      `${name}${when ? `，${when}` : ''}。${games > 0 ? `共 ${games} 盤對局，` : ''}每一輪的對陣和賽果，每盤棋都附引擎評估，可在 Mistboard 線上覆盤。`,
+  },
+} as const;
 
 export function tourDescription(tour: StoredXiangqiBroadcastTour, games: number): string {
   const when = whenAndWhere(tour);
@@ -433,8 +469,13 @@ export async function broadcastPageFor(
   sources: BroadcastPageSources,
   locale: BoardLocale = 'en',
 ): Promise<BroadcastPage | null> {
-  const route = parseBroadcastRoute(pathname);
+  // A /zh-hans or /zh-hant URL (#1314) is the English page with a Chinese head
+  // and lang; the names, results and links in the body stay as stored.
+  const localized = broadcastUrlLocale(pathname);
+  const route = parseBroadcastRoute(localized?.base ?? pathname);
   if (!route) return null;
+  const zh = localized?.locale ?? null;
+  const prefix = localized?.prefix ?? '';
   const slugs = sources.playerSlugs().catch(() => new Map<string, string>());
   const slugOf =
     (map: ReadonlyMap<string, string>): SlugOf =>
@@ -453,9 +494,15 @@ export async function broadcastPageFor(
       );
       return {
         meta: {
-          title: 'Xiangqi broadcasts · Live tournaments in English | Mistboard',
-          description: indexDescription(tours.length),
-          urlPath: broadcastIndexHref,
+          title: zh
+            ? ZH_BROADCAST_COPY[zh].indexTitle
+            : 'Xiangqi broadcasts · Live tournaments in English | Mistboard',
+          description: zh
+            ? ZH_BROADCAST_COPY[zh].index(tours.length)
+            : indexDescription(tours.length),
+          urlPath: `${prefix}${broadcastIndexHref}`,
+          localeGroup: broadcastIndexHref,
+          ...(zh ? { htmlLang: zh } : {}),
         },
         body: renderIndexBody(summaries),
       };
@@ -470,10 +517,16 @@ export async function broadcastPageFor(
       const share = await sources.shareMeta(urlPath).catch(() => null);
       return {
         meta: {
-          title: share?.title ?? `${english(tour)} | Mistboard broadcast`,
-          description: share?.description ?? tourDescription(tour, games),
-          urlPath,
+          title: zh
+            ? ZH_BROADCAST_COPY[zh].tourTitle(tour.name)
+            : (share?.title ?? `${english(tour)} | Mistboard broadcast`),
+          description: zh
+            ? ZH_BROADCAST_COPY[zh].tour(tour.name, whenAndWhere(tour), games)
+            : (share?.description ?? tourDescription(tour, games)),
+          urlPath: `${prefix}${urlPath}`,
           ...(share?.imagePath ? { imagePath: share.imagePath } : {}),
+          localeGroup: urlPath,
+          ...(zh ? { htmlLang: zh } : {}),
         },
         body: renderTourBody(tour, rounds, boards, slugOf(await slugs)),
         noindex: !tour.listed,
@@ -562,9 +615,12 @@ export async function liveBroadcastPage(
   locale: BoardLocale = 'en',
 ): Promise<BroadcastPage | null> {
   if (!persistence.isInitialized()) return null;
-  const route = parseBroadcastRoute(pathname);
+  const localized = broadcastUrlLocale(pathname);
+  const route = localized ? parseBroadcastRoute(localized.base) : parseBroadcastRoute(pathname);
   if (!route) return null;
-  if (route.kind !== 'index') return broadcastPageFor(pathname, liveBroadcastSources, locale);
+  // The cache holds the English index; a zh index (#1314) is built per request.
+  if (route.kind !== 'index' || localized)
+    return broadcastPageFor(pathname, liveBroadcastSources, locale);
   const now = Date.now();
   if (!indexCache || now - indexCache.at > INDEX_TTL_MS) {
     const page = broadcastPageFor(pathname, liveBroadcastSources);

@@ -351,7 +351,11 @@ function isContentPath(pathname: string): boolean {
     // 象棋棋手: the player index and each player page (#1314); the teams
     // pages stay English-only.
     pathname === '/players' ||
-    /^\/players\/(?!teams$)[^/]+$/.test(pathname)
+    /^\/players\/(?!teams$)[^/]+$/.test(pathname) ||
+    // 象棋赛事直播: the broadcast index and each event page (#1314); rounds,
+    // boards and the section's own pages stay English-only.
+    pathname === '/broadcast/xiangqi' ||
+    /^\/broadcast\/xiangqi\/(?!(?:board|calendar|about|ops)$)[^/]+$/.test(pathname)
   );
 }
 
