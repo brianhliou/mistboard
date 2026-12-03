@@ -130,10 +130,12 @@ export function animateChineseCheckersReviewMove(
   );
 }
 
-/** The finished-game review (#1232): the record stepped move by move, with no
- *  engine or stored analysis. With `analysisBoard` it is the analysis board
- *  instead: the side to move plays on the board and the engine panel runs.
- *  Mounted only by flag-gated routes. */
+/** The finished-game review (#1232): the record stepped move by move, with the
+ *  stored analysis's scores (move list and advantage chart) once it is loaded,
+ *  and no move grades: no win-chance curve is calibrated for this variant's
+ *  scores, so the shared grade thresholds would not mean what they say. With
+ *  `analysisBoard` it is the analysis board instead: the side to move plays on
+ *  the board and the engine panel runs. Mounted only by flag-gated routes. */
 export function mountChineseCheckersReview(
   root: HTMLElement,
   config: ChineseCheckersReviewConfig,
@@ -163,6 +165,7 @@ export function mountChineseCheckersReview(
         }
       : null,
     hideAcpl: true,
+    gradeMoves: false,
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),

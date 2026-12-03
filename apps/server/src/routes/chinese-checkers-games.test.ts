@@ -4,6 +4,9 @@
 // entry per ply of time and clocks only, its size grows linearly with the game,
 // and the export's "<from>-<to>" plies replay to the same board.
 //
+// The stored analysis (its read, request and job poll) shares the flag and
+// replays the record's own rules and moves.
+//
 // Planted failures: a deps object that throws on any read proves the flag-off
 // door reads nothing, and an unfinished log must not become a record.
 
@@ -32,7 +35,11 @@ import {
   createTenantClock,
   createTenantRuntimeRoomFromEvents,
 } from '../variant-tenant/runtime.js';
-import { chineseCheckersPostgameForApi, tryHandle } from './chinese-checkers-games.js';
+import {
+  chineseCheckersAnalysisInputs,
+  chineseCheckersPostgameForApi,
+  tryHandle,
+} from './chinese-checkers-games.js';
 import type { HttpApiContext } from './lib.js';
 
 const ROOM_ID = 'ccp_replay';
@@ -384,4 +391,103 @@ test('export: JSON only, each ply its two hole names, replaying to the final boa
     }).status,
     200,
   );
+});
+
+async function call(method: string, path: string, routeDeps: Parameters<typeof tryHandle>[5]) {
+  let status = 0;
+  let body = '';
+  const handled = await tryHandle(
+    {} as HttpApiContext,
+    { method, headers: {}, socket: {} } as unknown as IncomingMessage,
+    {
+      setHeader() {},
+      writeHead(value: number) {
+        status = value;
+        return this;
+      },
+      end(value = '') {
+        body = value;
+      },
+    } as unknown as ServerResponse,
+    path,
+    new URL(path, 'http://localhost'),
+    routeDeps,
+  );
+  return { handled, status, body };
+}
+
+const STORED = {
+  engineId: 'cc-analysis@1+cc-alphabeta@1+n400000',
+  depth: 0,
+  plies: [0, 1, 2, 3, 4].map((ply) => ({ ply, cp: ply * 10, mate: null, best: null })),
+};
+
+test(
+  'flag off: the stored analysis, its request and its job poll answer 404 before any read',
+  withFlagOff(async () => {
+    const denied = (): never => {
+      throw new Error('denied read');
+    };
+    const refusing = {
+      getGameSummary: async () => denied(),
+      loadRoomEvents: async () => denied(),
+      getLiveRoom: () => denied(),
+      currentAccountUser: async () => denied(),
+      resolveAnalysis: async () => denied(),
+    } as Parameters<typeof tryHandle>[5];
+    for (const [method, path] of [
+      ['GET', `/api/chinese-checkers/games/${ROOM_ID}/analysis`],
+      ['POST', `/api/chinese-checkers/games/${ROOM_ID}/analysis`],
+      ['GET', `/api/chinese-checkers/games/${ROOM_ID}/analysis/jobs/job-1`],
+    ] as const) {
+      const refused = await call(method, path, refusing);
+      assert.equal(refused.handled, true, `${method} ${path}`);
+      assert.equal(refused.status, 404, `${method} ${path}`);
+      assert.deepEqual(JSON.parse(refused.body), { error: 'not_found' });
+    }
+  }),
+);
+
+test('flag on: the stored analysis is served from the record, a miss is 204, a request needs an account', async () => {
+  const room = finishedRoom();
+  const seen: unknown[] = [];
+  const stored = {
+    ...deps(room.events, gameRecord()),
+    currentAccountUser: async () => null,
+    resolveAnalysis: async (_roomId: string, inputs: unknown) => {
+      seen.push(inputs);
+      return STORED;
+    },
+  } as Parameters<typeof tryHandle>[5];
+  const ok = await call('GET', `/api/chinese-checkers/games/${ROOM_ID}/analysis`, stored);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(JSON.parse(ok.body), STORED);
+  // The analysis replays the record's own rules and moves.
+  const [inputs] = seen as Array<{ rules: unknown; moves: unknown[] }>;
+  assert.deepEqual(inputs?.rules, room.projection.state.rules);
+  assert.equal(inputs?.moves.length, 4);
+  assert.deepEqual(
+    inputs,
+    await chineseCheckersAnalysisInputs(ROOM_ID, deps(room.events, gameRecord())),
+  );
+
+  const missing = {
+    ...deps(room.events, gameRecord()),
+    currentAccountUser: async () => null,
+    resolveAnalysis: async () => null,
+  } as Parameters<typeof tryHandle>[5];
+  const miss = await call('GET', `/api/chinese-checkers/games/${ROOM_ID}/analysis`, missing);
+  assert.equal(miss.status, 204);
+  const unsigned = await call('POST', `/api/chinese-checkers/games/${ROOM_ID}/analysis`, missing);
+  assert.equal(unsigned.status, 401);
+
+  // An unfinished game has no record, so no analysis; a bad escape is refused.
+  const live = finishedRoom(false);
+  const unfinished = await call('GET', `/api/chinese-checkers/games/${ROOM_ID}/analysis`, {
+    ...deps(live.events, gameRecord()),
+    resolveAnalysis: async () => STORED,
+  } as Parameters<typeof tryHandle>[5]);
+  assert.equal(unfinished.status, 404);
+  const bad = await call('GET', '/api/chinese-checkers/games/%E0%A4%A/analysis', stored);
+  assert.equal(bad.status, 404);
 });

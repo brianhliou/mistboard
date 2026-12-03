@@ -286,6 +286,11 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   quoteEvalBestMove?: boolean;
   /** Omit centipawn loss for variants whose scores do not represent material. */
   hideAcpl?: boolean;
+  /** False for a variant whose scores have no calibrated win-chance curve: the
+   *  stored analysis then shows its scores (move list, chart) and no move
+   *  grades, accuracy or summary, since the grade thresholds are win-chance
+   *  drops on a curve that does not describe its scores. Default true. */
+  gradeMoves?: boolean;
   /** False when the moves are a record whose event did not play under our repetition rules
    *  (a broadcast, an archive, an imported or pasted game): a move that walks into a
    *  rule-verdict eval (PlyEval.rule) is then left ungraded with a note instead of read as a
@@ -2577,9 +2582,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   }
 
   function applyAnalysis(untagged: GameAnalysis): void {
+    const graded = presentation.gradeMoves !== false;
     const raw = withRuleTags(untagged);
-    const regraded = regradeBestPlayed(raw, bestPlayedPlies(raw));
-    const analysis = withPraise(regraded, praiseByPly(regraded));
+    // Ungraded after the rule tags, which may regrade.
+    const analysis = graded
+      ? (() => {
+          const regraded = regradeBestPlayed(raw, bestPlayedPlies(raw));
+          return withPraise(regraded, praiseByPly(regraded));
+        })()
+      : ungradedAnalysis(raw);
     gameAnalysis = analysis;
     // Graft the best-play refutation lines into the tree BEFORE the annotation
     // rebuild so comments and variations land in one pass.
@@ -2620,8 +2631,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (config.decisions) {
       decisionSummaryEl.replaceChildren(decisionPendingNote());
       analysisSummaryEl.replaceChildren(decisionSummaryEl);
-    } else {
+    } else if (graded) {
       renderSummary({ analysis });
+    } else {
+      analysisSummaryEl.replaceChildren();
     }
     refreshMoveTreeAnnotations(); // rebuilds the tree DOM (engine glyphs + user glyphs)
     render(); // re-highlight + re-apply move advice
@@ -3119,6 +3132,20 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       mountAbort.abort();
       enginePanel?.dispose();
     },
+  };
+}
+
+/** The analysis with every grade taken off (presentation.gradeMoves false): no
+ *  judgment, praise or win-chance loss on any move, so no glyph, advice or
+ *  grafted refutation is drawn from it. Scores and best moves stay. */
+function ungradedAnalysis(analysis: GameAnalysis): GameAnalysis {
+  return {
+    ...analysis,
+    moves: analysis.moves.map(({ winLoss: _winLoss, praise: _praise, ...move }) => ({
+      ...move,
+      judgment: null,
+    })),
+    bestPlayedPlies: [],
   };
 }
 

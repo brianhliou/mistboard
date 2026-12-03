@@ -5,6 +5,11 @@ import {
   type ChineseCheckersSide,
   getChineseCheckersPlayerView,
 } from '@mistboard/game';
+import type { currentAccountUser } from '../account-session.js';
+import {
+  type ChineseCheckersAnalysisInputs,
+  resolveChineseCheckersAnalysis,
+} from '../chinese-checkers-analysis.js';
 import { chineseCheckersAdmits, chineseCheckersRooms } from '../chinese-checkers-registration.js';
 import {
   type ChineseCheckersEvent,
@@ -22,6 +27,7 @@ import {
   tenantEventWasAccepted,
 } from '../variant-tenant/runtime.js';
 import type { TenantClockState } from '../variant-tenant/tenant.js';
+import { createGameAnalysisRoutes } from './game-analysis-route.js';
 import {
   type HttpApiContext,
   type PostgameGameSummary,
@@ -39,8 +45,9 @@ import {
 // and the review replays the moves through the kernel, so per ply the record
 // keeps only what a replay cannot rebuild: the time and the clocks. The flag
 // alone admits (no admin bypass), exactly as the create and socket doors do,
-// and a refused caller learns nothing about the room. No engine analysis and
-// no TV payload: the variant has neither.
+// and a refused caller learns nothing about the room. The stored whole-game
+// analysis (/analysis, and its job polls) sits behind the same flag; there is
+// no TV payload.
 export type ChineseCheckersPostgamePersistence = {
   getGameSummary(roomId: string): ReturnType<typeof persistence.getGameSummary>;
   loadRoomEvents(roomId: string): Promise<readonly unknown[] | null>;
@@ -55,14 +62,55 @@ const defaultPersistence: ChineseCheckersPostgamePersistence = {
   getLiveRoom: (roomId) => chineseCheckersRooms.get(roomId) ?? null,
 };
 
+type ChineseCheckersRouteDeps = ChineseCheckersPostgamePersistence & {
+  currentAccountUser?: typeof currentAccountUser;
+  resolveAnalysis?: typeof resolveChineseCheckersAnalysis;
+};
+
 export async function tryHandle(
   _ctx: HttpApiContext,
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
   _parsedUrl: URL,
-  deps: ChineseCheckersPostgamePersistence = defaultPersistence,
+  deps: ChineseCheckersRouteDeps = defaultPersistence,
 ): Promise<boolean> {
+  if (/^\/api\/chinese-checkers\/games\/[^/]+\/analysis(?:\/jobs\/[^/]+)?$/.test(pathname)) {
+    // The flag covers cached reads, requests AND job polls, with the replay's
+    // own refusal; the generic route's enabled() repeats it.
+    if (!chineseCheckersAdmits()) {
+      writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    try {
+      // Refuse malformed escapes before the shared route decodes the segments.
+      decodeURIComponent(pathname);
+    } catch {
+      writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    const handleAnalysis = createGameAnalysisRoutes(
+      {
+        routeId: 'chinese-checkers',
+        logPrefix: 'chinese_checkers',
+        variantLabel: 'Chinese checkers',
+        enabled: chineseCheckersAdmits,
+        requiresPersistence: false, // Finished memory-only rooms use the same log.
+        loadInputs: (roomId: string) => chineseCheckersAnalysisInputs(roomId, deps),
+        countPlies: (inputs) => inputs.moves.length,
+        resolveAnalysis: (roomId, inputs, compute) =>
+          (deps.resolveAnalysis ?? resolveChineseCheckersAnalysis)(
+            roomId,
+            inputs,
+            undefined,
+            undefined,
+            compute,
+          ),
+      },
+      deps.currentAccountUser ? { currentUser: deps.currentAccountUser } : {},
+    );
+    return handleAnalysis(request, response, pathname);
+  }
   const match = pathname.match(/^\/api\/chinese-checkers\/games\/([^/]+)$/);
   if (!match) return false;
   if (!requireMethod(request, response, 'GET')) return true;
@@ -131,6 +179,20 @@ export async function chineseCheckersPostgameForApi(
   return {
     game: { ...game, ...(replay.pveEngineId ? { pveEngineId: replay.pveEngineId } : {}) },
     ...replay.payload,
+  };
+}
+
+/** What the stored analysis replays: the game's rules and its moves, from the
+ *  same admitted, finished record the replay serves. Null where the replay is. */
+export async function chineseCheckersAnalysisInputs(
+  roomId: string,
+  deps: ChineseCheckersPostgamePersistence = defaultPersistence,
+): Promise<ChineseCheckersAnalysisInputs | null> {
+  const replay = await chineseCheckersPostgameForApi(roomId, deps);
+  if (!replay) return null;
+  return {
+    rules: replay.view.rules,
+    moves: replay.timeline.flatMap((entry) => (entry.type === 'move-played' ? [entry.move] : [])),
   };
 }
 

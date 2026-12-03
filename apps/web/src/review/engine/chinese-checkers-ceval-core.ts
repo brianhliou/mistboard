@@ -1,21 +1,19 @@
 // The Chinese checkers analysis engine's side of the review panel (#1232): turn
 // a panel request into a kernel position, run the analysis engine
-// (`chineseCheckersEngines.evaluate`) and report the result in the panel's
+// (`analyseChineseCheckersForScore`, shared with the stored analysis) and report the result in the panel's
 // line shape. Pure and synchronous apart from the engine's own promise, so the
 // worker runs it and tests call it directly.
 import {
+  analyseChineseCheckersForScore,
   applyChineseCheckersMove,
-  CHINESE_CHECKERS_BOT_WIN_SCORE,
   CHINESE_CHECKERS_DEFAULT_RULES,
-  type ChineseCheckersEvaluation,
   type ChineseCheckersState,
-  chineseCheckersEngines,
   createChineseCheckersGame,
   formatChineseCheckersMove,
   parseChineseCheckersMove,
   parseChineseCheckersPosition,
 } from '@mistboard/game';
-import type { CevalEffort, CevalLine, CevalRequest, CevalUpdate } from './ceval-types.js';
+import type { CevalEffort, CevalRequest, CevalUpdate } from './ceval-types.js';
 
 /** Node budget per effort. The search runs about two million nodes a second
  *  on a laptop, so the default (standard) answers in well under a second and
@@ -80,82 +78,33 @@ export function chineseCheckersCevalState(
   return state;
 }
 
-const WIN = CHINESE_CHECKERS_BOT_WIN_SCORE;
-const isFoundWin = (score: number): boolean => score > WIN - 1000;
-const isFoundLoss = (score: number): boolean => score < -(WIN - 1000);
-/** A centipawn score with no negative zero: negamax negates a level score of 0
- *  into -0, which the panel must never be handed as a signed value. */
-const cp = (score: number): number => Math.round(score) || 0;
-
-/** A search score as the panel's line score. Scores are already from the side
- *  to move; one unit is a tenth of a row of progress, shown as centipawns, so
- *  "+1.0" is ten rows ahead. A found finish is a mate in moves (plies / 2). */
-function searchScore(score: number): Pick<CevalLine, 'scoreCp' | 'mate'> {
-  if (isFoundWin(score)) return { scoreCp: null, mate: Math.max(1, Math.ceil((WIN - score) / 2)) };
-  if (isFoundLoss(score))
-    return { scoreCp: null, mate: -Math.max(1, Math.ceil((WIN + score) / 2)) };
-  return { scoreCp: cp(score), mate: null };
-}
-
-/**
- * A race (the sides have passed each other) is searched one side at a time,
- * and its score is the mover's own progress, not a balance. So the other side
- * is searched too, from the same board, and the two compared: a found finish
- * in n own moves beats one in m when n <= m (the mover goes first), otherwise
- * the progress difference is the score.
- */
-function raceScore(
-  mover: ChineseCheckersEvaluation,
-  other: ChineseCheckersEvaluation | null,
-): Pick<CevalLine, 'scoreCp' | 'mate'> {
-  const moverFinish = isFoundWin(mover.score) ? WIN - mover.score : null;
-  const otherFinish = other && isFoundWin(other.score) ? WIN - other.score : null;
-  if (moverFinish !== null && (otherFinish === null || moverFinish <= otherFinish))
-    return { scoreCp: null, mate: Math.max(1, moverFinish) };
-  if (otherFinish !== null) return { scoreCp: null, mate: -Math.max(1, otherFinish) };
-  return { scoreCp: cp(mover.score - (other?.score ?? 0)), mate: null };
-}
-
 const EMPTY: CevalUpdate = { depth: 0, seldepth: 0, nodes: 0, nps: 0, lines: [] };
 
 /** One search of `state` at `maxNodes`, in the panel's update shape. No lines
- *  when the game is over (the panel says so). In a race the best line is the
- *  best move alone: the engine's race line holds only the mover's moves, which
- *  the panel would number as if the sides alternated. */
+ *  when the game is over (the panel says so). The score and line come from
+ *  the shared `analyseChineseCheckersForScore`, which the stored whole-game
+ *  analysis also reads, so a position scores the same in both. */
 export async function analyseChineseCheckersForCeval(
   state: ChineseCheckersState,
   maxNodes: number,
   now: () => number = () => performance.now(),
 ): Promise<CevalUpdate> {
   const started = now();
-  const evaluation = await chineseCheckersEngines.evaluate(state, { maxNodes });
-  if (!evaluation) return EMPTY;
-  let nodes = evaluation.nodes;
-  let score: Pick<CevalLine, 'scoreCp' | 'mate'>;
-  let line = evaluation.line;
-  if (evaluation.mode === 'race') {
-    const other = await chineseCheckersEngines.evaluate(
-      { ...state, turn: state.turn === 'red' ? 'blue' : 'red' },
-      { maxNodes },
-    );
-    nodes += other?.nodes ?? 0;
-    score = raceScore(evaluation, other);
-    line = [evaluation.bestMove];
-  } else {
-    score = searchScore(evaluation.score);
-  }
+  const analysis = await analyseChineseCheckersForScore(state, maxNodes);
+  if (!analysis) return EMPTY;
   const elapsed = Math.max(1, now() - started);
   return {
-    depth: evaluation.depth,
-    seldepth: evaluation.depth,
-    nodes,
-    nps: Math.round((nodes * 1000) / elapsed),
+    depth: analysis.depth,
+    seldepth: analysis.depth,
+    nodes: analysis.nodes,
+    nps: Math.round((analysis.nodes * 1000) / elapsed),
     lines: [
       {
         multipv: 1,
-        depth: evaluation.depth,
-        ...score,
-        pvUci: line.map((move) => formatChineseCheckersMove(move, state.rules)),
+        depth: analysis.depth,
+        scoreCp: analysis.cp,
+        mate: analysis.mate,
+        pvUci: analysis.line.map((move) => formatChineseCheckersMove(move, state.rules)),
       },
     ],
   };

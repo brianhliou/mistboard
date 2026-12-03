@@ -21,9 +21,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type ChineseCheckersPostgameResponse,
+  checkedChineseCheckersAnalysis,
   chineseCheckersPostgameModel,
 } from './chinese-checkers-postgame.js';
 import { makeChineseCheckersTreeAdapter } from './review/chinese-checkers-tree-adapter.js';
+import { computeGameAnalysis } from './review/game-analysis.js';
 import { createGameTree } from './review/game-tree.js';
 
 const ROOM = 'ccp_review';
@@ -165,6 +167,35 @@ describe('Chinese checkers postgame model', () => {
     });
   });
 
+  it('takes a stored analysis only with one score per position', () => {
+    const plies = Array.from({ length: PLIES + 1 }, (_, ply) => ({
+      ply,
+      cp: ply * 10,
+      mate: null,
+      best: null,
+    }));
+    // The page hands the checker what the shared fetch returns: the stored
+    // series already turned into a GameAnalysis.
+    const fetched = (series: { ply: number; cp: number | null; mate: null; best: null }[]) =>
+      computeGameAnalysis({ engineId: 'cc-analysis@1', depth: 0, plies: series });
+    expect(checkedChineseCheckersAnalysis(fetched(plies), PLIES).moves).toHaveLength(PLIES);
+    expect(() => checkedChineseCheckersAnalysis(fetched(plies.slice(1)), PLIES)).toThrow(
+      'analysis_incomplete',
+    );
+    expect(() =>
+      checkedChineseCheckersAnalysis(
+        fetched(plies.map((entry) => ({ ...entry, ply: entry.ply + 1 }))),
+        PLIES,
+      ),
+    ).toThrow('analysis_incomplete');
+    expect(() =>
+      checkedChineseCheckersAnalysis(
+        fetched(plies.map((entry) => ({ ...entry, cp: null as number | null }))),
+        PLIES,
+      ),
+    ).toThrow('analysis_engine_unavailable');
+  });
+
   it('refuses a record that is unfinished, mislabelled, or missing a move', () => {
     const dropped = fixture();
     dropped.timeline = dropped.timeline.filter((_entry, index) => index !== 2);
@@ -198,9 +229,12 @@ describe('Chinese checkers finished-game page', () => {
     document.body.replaceChildren();
   });
 
-  async function mount(payload: unknown) {
+  async function mount(payload: unknown, analysis?: unknown) {
     vi.resetModules();
     const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      // The stored analysis: served when the test gives one, else a miss.
+      if (/\/analysis(\/|$)/.test(String(input)))
+        return analysis ? Response.json(analysis) : new Response(null, { status: 204 });
       const ours = String(input).startsWith('/api/chinese-checkers/games/');
       return new Response(JSON.stringify(ours ? payload : {}), {
         status: ours ? 200 : 404,
@@ -313,6 +347,56 @@ describe('Chinese checkers finished-game page', () => {
     expect(plain).toBeTruthy();
     expect(looked).toBeTruthy();
     expect(looked).not.toEqual(plain);
+  });
+
+  // The stored analysis (#1232): one score per position, Red's point of view.
+  // The swings are large enough that Gomoku's thresholds would grade blunders,
+  // so a grade glyph or a summary here means grading leaked onto a variant with
+  // no calibrated win curve. Planted 2026-12-03: with `gradeMoves: false` taken
+  // out of the review's presentation, the glyph and summary checks fail.
+  const STORED = {
+    engineId: 'cc-analysis@1+cc-alphabeta@1+n400000',
+    depth: 0,
+    plies: [
+      { ply: 0, cp: 0, mate: null, best: 'a1-b2' },
+      { ply: 1, cp: 120, mate: null, best: 'a1-b2' },
+      { ply: 2, cp: -300, mate: null, best: 'a1-b2' },
+      { ply: 3, cp: 400, mate: null, best: 'a1-b2' },
+      { ply: 4, cp: -900, mate: null, best: 'a1-b2' },
+      { ply: 5, cp: null, mate: 3, best: 'a1-b2' },
+      { ply: 6, cp: 800, mate: null, best: 'a1-b2' },
+    ],
+  };
+
+  it('shows the stored analysis as a graph and a score on every move, with no grades', async () => {
+    const { root, fetchSpy } = await mount(fixture(), STORED);
+    expect(
+      fetchSpy.mock.calls.some(
+        ([input]) => String(input) === `/api/chinese-checkers/games/${ROOM}/analysis`,
+      ),
+    ).toBe(true);
+    const curve = root.querySelector('.advantage-chart__line');
+    expect(curve).not.toBeNull();
+    expect(curve!.getAttribute('points')?.split(' ')).toHaveLength(PLIES + 1);
+    expect(curve!.getAttribute('points')).not.toMatch(/NaN|Infinity/);
+    const evals = [...root.querySelectorAll('.move-tree .review-move-list__eval')].map(
+      (el) => el.textContent ?? '',
+    );
+    expect(evals).toHaveLength(PLIES);
+    expect(evals.every((text) => text.trim().length > 0)).toBe(true);
+    expect(evals.some((text) => text.includes('#') || /M/.test(text))).toBe(true);
+    const glyphs = [...root.querySelectorAll('.review-move-list__suffix')].filter(
+      (el) => (el.textContent ?? '').trim() || /review-move--/.test(el.className),
+    );
+    expect(glyphs).toEqual([]);
+    expect(root.querySelector('.analysis-summary__player')).toBeNull();
+    expect(root.querySelector('.xiangqi-review__analyse')).toBeNull();
+  });
+
+  it('offers a request on a miss', async () => {
+    const { root } = await mount(fixture());
+    expect(root.querySelector('.xiangqi-review__analyse')).not.toBeNull();
+    expect(root.querySelector('.advantage-chart__line')).toBeNull();
   });
 
   it('flag off: reads nothing and shows no board', async () => {
