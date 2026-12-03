@@ -198,7 +198,20 @@ describe('move-nav bar review styling', () => {
     expect(row).toContain('border: 0');
     expect(row).toContain('background: transparent');
     expect(row).not.toContain('border-radius');
-    expect(css).not.toContain('.review-rail-mainwrap + .review-controls > .move-nav-bar__button');
+  });
+
+  it('hangs the detached bar under the table with rounded tabs on desktop', () => {
+    // Decided 2026-12-03: taller buttons, a rounded tab on hover, and a pressed
+    // toggle or open menu that joins the table above with a flat top.
+    const button = '.review-rail-mainwrap + .review-controls > .move-nav-bar__button';
+    expect(css).toMatch(/\.review-rail-mainwrap \+ \.review-controls \{\s*margin-top: -12px;/);
+    expect(css).toContain(`${button} {\n    height: 46px;\n    border-radius: 0 0 14px 14px;`);
+    expect(css).toMatch(/:hover:not\(:disabled\),[^{]*:focus-visible \{\s*border-radius: 14px;/);
+    // The pressed states come after the hover rule, so a hovered open toggle
+    // keeps its flat top.
+    expect(css.indexOf(`${button}:hover:not(:disabled)`)).toBeLessThan(
+      css.indexOf('.review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,'),
+    );
   });
 });
 
