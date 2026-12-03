@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { chineseCheckersEngines } from '../packages/game/src/chinese-checkers-engine-registry.js';
+import {
+  type ChineseCheckersSide,
+  chineseCheckersNeighbors,
+  chineseCheckersTargetHoles,
+} from '../packages/game/src/variants-chinese-checkers.js';
+import { parseMatchSide } from './chinese-checkers-engine-match.js';
+import {
+  checkTally,
+  type GameRecord,
+  hasFillingMove,
+  runFirstMoveMatch,
+  soloMoves,
+  summarize,
+  tallyBySeat,
+} from './chinese-checkers-first-move.js';
+
+const side = (text: string) => parseMatchSide(text, chineseCheckersEngines);
+
+test('a tiny fixed-seed mirror match tallies by seat, and repeats exactly', async () => {
+  const options = { red: side('1'), blue: side('1'), games: 6, seed: 7, noSolo: true } as const;
+  const records = await runFirstMoveMatch(options);
+  const tally = tallyBySeat(records);
+  assert.deepEqual(tally, { red: 4, blue: 2, draws: 0 });
+  assert.equal(checkTally(records, tally), null);
+  const again = await runFirstMoveMatch(options);
+  assert.deepEqual(
+    again.map((r) => r.sequence),
+    records.map((r) => r.sequence),
+  );
+  // The planted check: the same counts with the seats swapped must fail.
+  assert.notEqual(tally.red, tally.blue, 'the fixture needs unequal seats to catch a swap');
+  const swapped = { red: tally.blue, blue: tally.red, draws: tally.draws };
+  assert.match(checkTally(records, swapped) ?? '', /^red: tally 2, records 4$/);
+});
+
+test('the stronger side wins from either seat, and the tally follows the seat', async () => {
+  const strongRed = await runFirstMoveMatch({
+    red: side('6'),
+    blue: side('1'),
+    games: 3,
+    seed: 11,
+    noSolo: true,
+  });
+  const strongBlue = await runFirstMoveMatch({
+    red: side('1'),
+    blue: side('6'),
+    games: 3,
+    seed: 11,
+    noSolo: true,
+  });
+  assert.deepEqual(tallyBySeat(strongRed), { red: 3, blue: 0, draws: 0 });
+  assert.deepEqual(tallyBySeat(strongBlue), { red: 0, blue: 3, draws: 0 });
+  for (const r of strongRed) assert.equal(r.redMoves, r.blueMoves + 1, 'Red wins on its own move');
+  for (const r of strongBlue) assert.equal(r.redMoves, r.blueMoves, 'Blue wins on equal moves');
+});
+
+test('summarize refuses records whose tally it cannot reproduce', () => {
+  const record = (winner: ChineseCheckersSide | null, oneMove: boolean): GameRecord => ({
+    game: 0,
+    red: 'a',
+    blue: 'b',
+    winner,
+    reason: winner === null ? 'repetition' : 'home',
+    plies: winner === 'red' ? 61 : 60,
+    redMoves: winner === 'red' ? 31 : 30,
+    blueMoves: 30,
+    firstMoveHop: true,
+    loserHome: winner === null ? null : 9,
+    loserDistanceExcess: winner === null ? null : 1,
+    loserOneMove: winner === null ? null : oneMove,
+    loserSolo: winner === null ? null : 1,
+    winnerInLoserTarget: 0,
+    sequence: `${winner}-${oneMove}`,
+  });
+  const summary = summarize([
+    record('red', true),
+    record('red', false),
+    record('blue', true),
+    record(null, false),
+  ]);
+  assert.deepEqual(summary.tally, { red: 2, blue: 1, draws: 1 });
+  assert.equal(summary.redScore, 2.5 / 4);
+  // Equal turns only turns a Red win into a draw; Blue already had as many moves.
+  assert.equal(summary.equalTurnsDraws, 1);
+  assert.equal(summary.oneTempo, 2);
+});
+
+test('hasFillingMove sees a one-move finish and nothing further away', () => {
+  const target = chineseCheckersTargetHoles('red', 10);
+  const gap = target[0]!;
+  const approach = chineseCheckersNeighbors(gap).find((id) => !target.includes(id))!;
+  const board: (ChineseCheckersSide | null)[] = Array(49).fill(null);
+  for (const id of target.slice(1)) board[id] = 'red';
+  board[1] = 'blue';
+  board[approach] = 'red';
+  assert.equal(hasFillingMove(board, 'red'), true);
+  board[approach] = null;
+  board[0] = 'red';
+  assert.equal(hasFillingMove(board, 'red'), false);
+});
+
+test('solo moves from the start are deterministic and near the race length', async () => {
+  const start: (ChineseCheckersSide | null)[] = Array(49).fill(null);
+  for (let id = 0; id < 10; id += 1) start[id] = 'red';
+  const engine = chineseCheckersEngines.engine('cc-alphabeta');
+  const first = await soloMoves(engine, 6, start, 'red', 5, 40_000);
+  const second = await soloMoves(engine, 6, start, 'red', 5, 40_000);
+  assert.equal(first, second);
+  assert.ok(first !== null && first >= 18 && first <= 40, `solo took ${first}`);
+});
