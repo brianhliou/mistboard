@@ -83,6 +83,9 @@ export function chineseCheckersCevalState(
 const WIN = CHINESE_CHECKERS_BOT_WIN_SCORE;
 const isFoundWin = (score: number): boolean => score > WIN - 1000;
 const isFoundLoss = (score: number): boolean => score < -(WIN - 1000);
+/** A centipawn score with no negative zero: negamax negates a level score of 0
+ *  into -0, which the panel must never be handed as a signed value. */
+const cp = (score: number): number => Math.round(score) || 0;
 
 /** A search score as the panel's line score. Scores are already from the side
  *  to move; one unit is a tenth of a row of progress, shown as centipawns, so
@@ -91,7 +94,7 @@ function searchScore(score: number): Pick<CevalLine, 'scoreCp' | 'mate'> {
   if (isFoundWin(score)) return { scoreCp: null, mate: Math.max(1, Math.ceil((WIN - score) / 2)) };
   if (isFoundLoss(score))
     return { scoreCp: null, mate: -Math.max(1, Math.ceil((WIN + score) / 2)) };
-  return { scoreCp: Math.round(score), mate: null };
+  return { scoreCp: cp(score), mate: null };
 }
 
 /**
@@ -110,7 +113,7 @@ function raceScore(
   if (moverFinish !== null && (otherFinish === null || moverFinish <= otherFinish))
     return { scoreCp: null, mate: Math.max(1, moverFinish) };
   if (otherFinish !== null) return { scoreCp: null, mate: -Math.max(1, otherFinish) };
-  return { scoreCp: Math.round(mover.score - (other?.score ?? 0)), mate: null };
+  return { scoreCp: cp(mover.score - (other?.score ?? 0)), mate: null };
 }
 
 const EMPTY: CevalUpdate = { depth: 0, seldepth: 0, nodes: 0, nps: 0, lines: [] };

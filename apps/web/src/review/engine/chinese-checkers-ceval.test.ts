@@ -1,5 +1,6 @@
 import {
   CHINESE_CHECKERS_DEFAULT_RULES,
+  chineseCheckersEngines,
   chineseCheckersPosition,
   createChineseCheckersGame,
   formatChineseCheckersMove,
@@ -75,6 +76,36 @@ describe('analyseChineseCheckersForCeval', () => {
     expect(legal.has(line!.pvUci[0]!)).toBe(true);
     expect(line!.scoreCp === null).toBe(line!.mate !== null);
     expect(update.nodes).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['search', -0],
+    ['search', -0.4],
+    ['race', -0],
+  ])('hands the panel no negative zero for a level %s score of %d', async (mode, score) => {
+    const level = {
+      engineId: 'cc-alphabeta',
+      engineVersion: 'test',
+      score,
+      bestMove: firstMove,
+      line: [firstMove],
+      depth: 4,
+      nodes: 100,
+      mode,
+    };
+    // In a race the other side is searched too; it scores 0, so the balance is `score`.
+    const spy = vi
+      .spyOn(chineseCheckersEngines, 'evaluate')
+      .mockResolvedValueOnce(level)
+      .mockResolvedValueOnce({ ...level, score: 0 });
+    try {
+      const update = await analyseChineseCheckersForCeval(start, 5_000);
+      const scoreCp = update.lines[0]!.scoreCp;
+      expect(scoreCp).toBe(0);
+      expect(Object.is(scoreCp, -0)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('reports no lines once the game is over', async () => {
