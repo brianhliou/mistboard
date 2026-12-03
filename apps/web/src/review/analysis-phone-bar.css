@@ -360,4 +360,15 @@
     border-top: 1px solid var(--site-border);
     border-bottom: 0;
   }
+  /* The row is kept while the engine is off, empty, so switching it on moves
+     nothing under it either. !important because the site-wide [hidden] rule
+     is. */
+  .review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar[hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: it has to beat the
+       site-wide [hidden] rule, which is !important */
+    display: flex !important;
+  }
+  .review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar[hidden] > * {
+    visibility: hidden;
+  }
 }

@@ -264,6 +264,10 @@ describe('analysis phone bar CSS', () => {
     expect(css).toContain(
       '.review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar { order: 0;',
     );
+    // The row is reserved while the engine is off.
+    expect(css).toMatch(
+      /\.review-rail-main > \.analysis-engine-bar\[hidden\] \{[^}]*display: flex !important; \}/,
+    );
     const mount = readFileSync('src/review/tree-review.ts', 'utf8');
     expect(mount).toContain('railMain.append(phoneBar.engineBar)');
     expect(mount).not.toContain('stageEl.before(phoneBar.engineBar)');
