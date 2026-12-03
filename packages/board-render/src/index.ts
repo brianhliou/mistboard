@@ -13,6 +13,8 @@ export type {
   ChineseCheckersClientRect,
   ChineseCheckersHoleLabels,
   ChineseCheckersPoint,
+  ChineseCheckersRadii,
+  ChineseCheckersViewBox,
 } from './chinese-checkers-board.js';
 export {
   CHINESE_CHECKERS_DEFAULT_LABELS,
@@ -24,6 +26,8 @@ export {
   chineseCheckersHoleAt,
   chineseCheckersHoleCenter,
   chineseCheckersHoleFromClient,
+  chineseCheckersRadii,
+  chineseCheckersViewBox,
   renderChineseCheckersBoardSvg,
 } from './chinese-checkers-board.js';
 export type {
@@ -48,6 +52,15 @@ export {
   chineseCheckersInputContext,
   chineseCheckersTap,
 } from './chinese-checkers-input.js';
+export {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  CHINESE_CHECKERS_ROW_FRACTION_MAX,
+  CHINESE_CHECKERS_ROW_FRACTION_MIN,
+  chineseCheckersNeighbourScale,
+  chineseCheckersRowFraction,
+  parseChineseCheckersRowFraction,
+  setChineseCheckersRowFraction,
+} from './chinese-checkers-rows.js';
 export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';

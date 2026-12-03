@@ -4,7 +4,9 @@
 //
 // Geometry follows the kernel (packages/game/src/variants-chinese-checkers.ts):
 // a hole at cube (q, r) sits at x = q + r / 2 hole spacings east of the centre
-// and r rows north, a row being sqrt(3) / 2 of a spacing. The viewBox is
+// and r rows north, a row being CHINESE_CHECKERS_ROW_FRACTION (sqrt(3) / 2)
+// of a spacing (chinese-checkers-rows.ts, where a dev build may set another
+// to compare shapes; the marble and its targets shrink with it). The viewBox is
 // centred on the middle hole d7, so the flip (viewer's home at the bottom) is
 // a 180-degree turn, (x, y) -> (-x, -y), which maps hole id n onto
 // CHINESE_CHECKERS_HOLE_COUNT - 1 - n.
@@ -35,55 +37,48 @@ import {
 import {
   CHINESE_CHECKERS_DEFAULT_BOARD_LOOK,
   CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE,
-  CHINESE_CHECKERS_OUTLINE_POINTS,
   type ChineseCheckersBoardLook,
   type ChineseCheckersMarbleStyle,
   chineseCheckersLookHintRadius,
   chineseCheckersMarbleStyle,
+  chineseCheckersOutlinePoints,
   renderChineseCheckersLookBackground,
   renderChineseCheckersMarbleDefs,
 } from './chinese-checkers-board-looks.js';
+import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  chineseCheckersNeighbourScale,
+  chineseCheckersRowFraction,
+} from './chinese-checkers-rows.js';
 
-/** Distance between neighbouring hole centres, in viewBox units. */
+/** Distance between neighbouring hole centres along a row, in viewBox units. */
 export const CHINESE_CHECKERS_SPACING = 40;
-const ROW = (CHINESE_CHECKERS_SPACING * Math.sqrt(3)) / 2;
 /** The classic plate's edge beyond the tip holes (a round-joined stroke). */
 const CLASSIC_PLATE_OFFSET = 0.75 * CHINESE_CHECKERS_SPACING;
 /** Room beyond the outline's sharp corners, stroke and miter included. */
 const AIR = 0.12 * CHINESE_CHECKERS_SPACING;
-const OUTLINE_X = Math.max(...CHINESE_CHECKERS_OUTLINE_POINTS.map((p) => Math.abs(p.x)));
-const OUTLINE_Y = Math.max(...CHINESE_CHECKERS_OUTLINE_POINTS.map((p) => Math.abs(p.y)));
 // The classic plate's round-joined stroke reaches past the side corner holes
 // farther than the line looks' outline does (the board test computes both).
 const HOLE_X = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => Math.abs(h.q + h.r / 2)));
-const HALF_X = Math.max(
-  OUTLINE_X * CHINESE_CHECKERS_SPACING,
-  HOLE_X * CHINESE_CHECKERS_SPACING + CLASSIC_PLATE_OFFSET + 1.2,
-);
-const WIDTH = round2(2 * (HALF_X + AIR));
-const HEIGHT = round2(2 * (OUTLINE_Y * CHINESE_CHECKERS_SPACING + AIR));
-/** The board's viewBox, centred on d7: `minX minY width height`. */
-export const CHINESE_CHECKERS_VIEWBOX = {
-  minX: -WIDTH / 2,
-  minY: -HEIGHT / 2,
-  width: WIDTH,
-  height: HEIGHT,
-} as const;
 
-/** Radii, in viewBox units. A tap target is a disc of `hit` around a hole:
- * half a spacing, so neighbouring targets touch and never overlap. */
-export const CHINESE_CHECKERS_RADII = {
-  well: 0.17 * CHINESE_CHECKERS_SPACING,
-  piece: 0.4 * CHINESE_CHECKERS_SPACING,
-  pieceStroke: 1.5,
-  selection: 0.48 * CHINESE_CHECKERS_SPACING,
-  hint: 0.15 * CHINESE_CHECKERS_SPACING,
-  hopDot: 0.11 * CHINESE_CHECKERS_SPACING,
-  hit: 0.5 * CHINESE_CHECKERS_SPACING,
-  /** The destination band's width: about 1.8px on a 390px phone. */
-  band: 2.6,
-  path: 3.2,
-} as const;
+export type ChineseCheckersViewBox = {
+  readonly minX: number;
+  readonly minY: number;
+  readonly width: number;
+  readonly height: number;
+};
+
+export type ChineseCheckersRadii = {
+  readonly well: number;
+  readonly piece: number;
+  readonly pieceStroke: number;
+  readonly selection: number;
+  readonly hint: number;
+  readonly hopDot: number;
+  readonly hit: number;
+  readonly band: number;
+  readonly path: number;
+};
 
 export type ChineseCheckersPoint = { readonly x: number; readonly y: number };
 
@@ -93,15 +88,97 @@ function round2(value: number): number {
   return value < 0 ? -rounded : rounded;
 }
 
-const CENTRES: readonly ChineseCheckersPoint[] = CHINESE_CHECKERS_HOLES.map((hole) => ({
-  x: round2((hole.q + hole.r / 2) * CHINESE_CHECKERS_SPACING),
-  y: round2(-hole.r * ROW),
-}));
+type Geometry = {
+  readonly rowFraction: number;
+  readonly viewBox: ChineseCheckersViewBox;
+  readonly radii: ChineseCheckersRadii;
+  readonly centres: readonly ChineseCheckersPoint[];
+  readonly plate: readonly ChineseCheckersPoint[];
+};
+
+function geometryFor(rowFraction: number): Geometry {
+  const row = CHINESE_CHECKERS_SPACING * rowFraction;
+  const outline = chineseCheckersOutlinePoints(rowFraction);
+  const outlineX = Math.max(...outline.map((p) => Math.abs(p.x)));
+  const outlineY = Math.max(...outline.map((p) => Math.abs(p.y)));
+  const halfX = Math.max(
+    outlineX * CHINESE_CHECKERS_SPACING,
+    HOLE_X * CHINESE_CHECKERS_SPACING + CLASSIC_PLATE_OFFSET + 1.2,
+  );
+  const width = round2(2 * (halfX + AIR));
+  const height = round2(2 * (outlineY * CHINESE_CHECKERS_SPACING + AIR));
+  // Sized against the nearest neighbour, one spacing at the default and
+  // closer on a flatter board (chinese-checkers-rows.ts).
+  const unit = CHINESE_CHECKERS_SPACING * chineseCheckersNeighbourScale(rowFraction);
+  const radii: ChineseCheckersRadii = {
+    well: 0.17 * CHINESE_CHECKERS_SPACING,
+    piece: 0.4 * unit,
+    pieceStroke: 1.5,
+    selection: 0.48 * unit,
+    hint: 0.15 * CHINESE_CHECKERS_SPACING,
+    hopDot: 0.11 * CHINESE_CHECKERS_SPACING,
+    hit: 0.5 * unit,
+    band: 2.6,
+    path: 3.2,
+  };
+  const centres = CHINESE_CHECKERS_HOLES.map((hole) => ({
+    x: round2((hole.q + hole.r / 2) * CHINESE_CHECKERS_SPACING),
+    y: round2(-hole.r * row),
+  }));
+  // The plate: one polygon through the diamond's four corner holes.
+  // Symmetric under the flip, so it is drawn unflipped.
+  const by = (key: (p: ChineseCheckersPoint) => number) =>
+    centres.reduce((best, p) => (key(p) > key(best) ? p : best));
+  const plate = [by((p) => p.y), by((p) => p.x), by((p) => -p.y), by((p) => -p.x)];
+  return {
+    rowFraction,
+    viewBox: { minX: -width / 2, minY: -height / 2, width, height },
+    radii,
+    centres,
+    plate,
+  };
+}
+
+const GEOMETRIES = new Map<number, Geometry>();
+function geometry(rowFraction: number = chineseCheckersRowFraction()): Geometry {
+  let found = GEOMETRIES.get(rowFraction);
+  if (!found) {
+    found = geometryFor(rowFraction);
+    GEOMETRIES.set(rowFraction, found);
+  }
+  return found;
+}
+
+const STANDARD = geometry(CHINESE_CHECKERS_ROW_FRACTION);
+
+/** The standard board's viewBox, centred on d7: `minX minY width height`.
+ * A board drawn at another row fraction: chineseCheckersViewBox. */
+export const CHINESE_CHECKERS_VIEWBOX: ChineseCheckersViewBox = STANDARD.viewBox;
+
+/** The standard board's radii, in viewBox units. A tap target is a disc of
+ * `hit` around a hole: half the nearest-neighbour distance, so neighbouring
+ * targets touch and never overlap. The destination band is about 1.8px wide
+ * on a 390px phone. Another row fraction: chineseCheckersRadii. */
+export const CHINESE_CHECKERS_RADII: ChineseCheckersRadii = STANDARD.radii;
+
+/** The viewBox at a row fraction; absent is the one boards draw with now. */
+export function chineseCheckersViewBox(rowFraction?: number): ChineseCheckersViewBox {
+  return geometry(rowFraction).viewBox;
+}
+
+/** The radii at a row fraction; absent is the one boards draw with now. */
+export function chineseCheckersRadii(rowFraction?: number): ChineseCheckersRadii {
+  return geometry(rowFraction).radii;
+}
 
 /** The centre of a hole in viewBox units; `flip` turns the board so Blue's
  * home is at the bottom. */
-export function chineseCheckersHoleCenter(id: number, flip = false): ChineseCheckersPoint {
-  const centre = CENTRES[id];
+export function chineseCheckersHoleCenter(
+  id: number,
+  flip = false,
+  rowFraction?: number,
+): ChineseCheckersPoint {
+  const centre = geometry(rowFraction).centres[id];
   if (!centre || !Number.isInteger(id)) throw new Error('Invalid Chinese checkers hole');
   return flip ? { x: -centre.x || 0, y: -centre.y || 0 } : centre;
 }
@@ -112,19 +189,23 @@ export function chineseCheckersFlipFor(side: ChineseCheckersSide | null): boolea
 }
 
 /** The hole nearest a viewBox point, or null when the nearest centre is
- * farther than `radius` (default: the tap target, half a spacing). */
+ * farther than `radius` (default: the tap target, half the nearest-neighbour
+ * distance). */
 export function chineseCheckersHoleAt(
   point: ChineseCheckersPoint,
   flip = false,
-  radius: number = CHINESE_CHECKERS_RADII.hit,
+  radius?: number,
+  rowFraction?: number,
 ): number | null {
+  const { centres, radii } = geometry(rowFraction);
   const x = flip ? -point.x : point.x;
   const y = flip ? -point.y : point.y;
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   let best: number | null = null;
-  let bestDistance = radius * radius;
+  const reach = radius ?? radii.hit;
+  let bestDistance = reach * reach;
   for (let id = 0; id < CHINESE_CHECKERS_HOLE_COUNT; id += 1) {
-    const centre = CENTRES[id]!;
+    const centre = centres[id]!;
     const dx = centre.x - x;
     const dy = centre.y - y;
     const distance = dx * dx + dy * dy;
@@ -149,9 +230,10 @@ export type ChineseCheckersClientRect = {
 export function chineseCheckersClientToBoard(
   client: { readonly clientX: number; readonly clientY: number },
   rect: ChineseCheckersClientRect,
+  rowFraction?: number,
 ): ChineseCheckersPoint | null {
   if (!(rect.width > 0) || !(rect.height > 0)) return null;
-  const { minX, minY, width, height } = CHINESE_CHECKERS_VIEWBOX;
+  const { minX, minY, width, height } = chineseCheckersViewBox(rowFraction);
   const scale = Math.min(rect.width / width, rect.height / height);
   const offsetX = (rect.width - width * scale) / 2;
   const offsetY = (rect.height - height * scale) / 2;
@@ -166,9 +248,10 @@ export function chineseCheckersHoleFromClient(
   client: { readonly clientX: number; readonly clientY: number },
   rect: ChineseCheckersClientRect,
   flip = false,
+  rowFraction?: number,
 ): number | null {
-  const point = chineseCheckersClientToBoard(client, rect);
-  return point ? chineseCheckersHoleAt(point, flip) : null;
+  const point = chineseCheckersClientToBoard(client, rect, rowFraction);
+  return point ? chineseCheckersHoleAt(point, flip, undefined, rowFraction) : null;
 }
 
 export type ChineseCheckersHoleLabels = {
@@ -223,6 +306,9 @@ export type ChineseCheckersBoardOptions = {
   readonly look?: ChineseCheckersBoardLook | null;
   /** How marbles are painted; absent or null is flat. */
   readonly marbles?: ChineseCheckersMarbleStyle | null;
+  /** Row height over spacing (chinese-checkers-rows.ts); absent or null is
+   * the one boards draw with now, the default unless a dev build set it. */
+  readonly rowFraction?: number | null;
 };
 
 type Palette = {
@@ -293,8 +379,12 @@ function pointsAttr(points: readonly ChineseCheckersPoint[]): string {
 /** The three corner centres of the triangle a set of holes fills (a home of
  * 10 or 15): the hole farthest from the middle and the two ends of the row
  * nearest it. */
-function triangleCorners(ids: readonly number[], flip: boolean): ChineseCheckersPoint[] {
-  const points = ids.map((id) => chineseCheckersHoleCenter(id, flip));
+function triangleCorners(
+  ids: readonly number[],
+  flip: boolean,
+  rowFraction: number,
+): ChineseCheckersPoint[] {
+  const points = ids.map((id) => chineseCheckersHoleCenter(id, flip, rowFraction));
   const byDistance = [...points].sort((a, b) => Math.abs(b.y) - Math.abs(a.y));
   const tip = byDistance[0]!;
   const baseY = byDistance[byDistance.length - 1]!.y;
@@ -302,23 +392,15 @@ function triangleCorners(ids: readonly number[], flip: boolean): ChineseCheckers
   return [tip, base[0]!, base[base.length - 1]!];
 }
 
-// The plate: one polygon through the diamond's four corner holes. Symmetric
-// under the flip, so it is drawn unflipped.
-const PLATE: readonly ChineseCheckersPoint[] = (() => {
-  const centres = CHINESE_CHECKERS_HOLES.map((hole) => chineseCheckersHoleCenter(hole.id));
-  const by = (key: (p: ChineseCheckersPoint) => number) =>
-    centres.reduce((best, p) => (key(p) > key(best) ? p : best));
-  return [by((p) => p.y), by((p) => p.x), by((p) => -p.y), by((p) => -p.x)];
-})();
-
 /** The board as an SVG string. Pure: the same options give the same
  * markup, so a caller can diff or snapshot it. */
 export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptions): string {
   const flip = options.flip ?? false;
   const labels = options.labels ?? CHINESE_CHECKERS_DEFAULT_LABELS;
-  const R = CHINESE_CHECKERS_RADII;
-  const { minX, minY, width, height } = CHINESE_CHECKERS_VIEWBOX;
-  const at = (id: number) => chineseCheckersHoleCenter(id, flip);
+  const shape = geometry(options.rowFraction ?? undefined);
+  const R = shape.radii;
+  const { minX, minY, width, height } = shape.viewBox;
+  const at = (id: number) => chineseCheckersHoleCenter(id, flip, shape.rowFraction);
   const selected =
     options.selected != null && options.board[options.selected] ? options.selected : null;
   const destinations = new Set(
@@ -357,6 +439,7 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
           spacing: CHINESE_CHECKERS_SPACING,
           palette,
           piecesPerSide: options.piecesPerSide,
+          rowFraction: shape.rowFraction,
         },
         at,
       ),
@@ -367,7 +450,7 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     // ink pass one unit wider, then the fill pass over it, leaves a hairline
     // outline.
     const plateWidth = 2 * CLASSIC_PLATE_OFFSET;
-    const plate = pointsAttr(PLATE);
+    const plate = pointsAttr(shape.plate);
     out.push(
       `<g class="cc-plate" stroke-linejoin="round" aria-hidden="true">`,
       `<polygon points="${plate}" style="fill:${INK};stroke:${INK}" stroke-width="${plateWidth + 2.4}"/>`,
@@ -383,7 +466,11 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     out.push(`<g class="cc-homes" stroke-linejoin="round" aria-hidden="true">`);
     for (const side of ['red', 'blue'] as const) {
       const tint = mix(side === 'red' ? BLUE : RED, 22, BOARD_BG);
-      const corners = triangleCorners(chineseCheckersHomeHoles(side, options.piecesPerSide), flip);
+      const corners = triangleCorners(
+        chineseCheckersHomeHoles(side, options.piecesPerSide),
+        flip,
+        shape.rowFraction,
+      );
       out.push(
         `<polygon class="cc-home cc-home--${side}" points="${pointsAttr(corners)}" style="fill:${tint};stroke:${tint}" stroke-width="${tintWidth}"/>`,
       );

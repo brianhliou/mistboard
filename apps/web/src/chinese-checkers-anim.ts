@@ -9,7 +9,7 @@
 // follow the player's piece-animation preference; reduced motion and the 'none'
 // preference skip the motion entirely.
 
-import { CHINESE_CHECKERS_RADII, chineseCheckersHoleCenter } from '@mistboard/board-render';
+import { chineseCheckersHoleCenter, chineseCheckersRadii } from '@mistboard/board-render';
 import {
   type ChineseCheckersMove,
   type ChineseCheckersSide,
@@ -283,7 +283,7 @@ export function animateChineseCheckersMove(
     shadow.setAttribute('class', 'cc-hop-shadow');
     shadow.setAttribute('cx', marble.getAttribute('cx') ?? '0');
     shadow.setAttribute('cy', marble.getAttribute('cy') ?? '0');
-    shadow.setAttribute('r', String(CHINESE_CHECKERS_RADII.piece));
+    shadow.setAttribute('r', String(chineseCheckersRadii().piece));
     shadow.setAttribute('aria-hidden', 'true');
     shadow.setAttribute('style', 'fill:#000;opacity:0;pointer-events:none');
     marble.before(shadow);

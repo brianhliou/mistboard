@@ -21,6 +21,10 @@
 // marbles are painted (flat or shaded) is a separate renderer option.
 
 import { CHINESE_CHECKERS_HOLES, chineseCheckersHomeHoles } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  chineseCheckersNeighbourScale,
+} from './chinese-checkers-rows.js';
 
 export const CHINESE_CHECKERS_BOARD_LOOKS = ['b', 'a', 'c', 'd', 'classic'] as const;
 export type ChineseCheckersBoardLook = (typeof CHINESE_CHECKERS_BOARD_LOOKS)[number];
@@ -179,63 +183,96 @@ export type ChineseCheckersLookContext = {
   readonly palette: ChineseCheckersLookPalette;
   /** 10 tints the tip's four rows; 15 its five. */
   readonly piecesPerSide: 10 | 15;
+  /** Row height over spacing (chinese-checkers-rows.ts); absent is the default. */
+  readonly rowFraction?: number;
 };
 
 /** Outline offset beyond the outer rows, in spacings: room for a piece
- * (0.4) plus a small gap. */
+ * (0.4) plus a small gap, both shrinking with the marble on a flatter board. */
 const OUTLINE_OFFSET = 0.52;
-const ROW_FRACTION = Math.sqrt(3) / 2;
 
 type Cube = readonly [number, number, number];
 
-// The diamond: its four sharp corners in cube coordinates in the board's own
-// frame (Red's home south), the edge lines q = Q_LO, q = Q_HI, s = Q_LO and
-// s = Q_HI moved out by OUTLINE_OFFSET spacings. Index 0 is Red's tip, 2
-// Blue's.
 const Q_LO = Math.min(...CHINESE_CHECKERS_HOLES.map((h) => h.q));
 const Q_HI = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => h.q));
 const R_MIN = Math.min(...CHINESE_CHECKERS_HOLES.map((h) => h.r));
 const R_MAX = Math.max(...CHINESE_CHECKERS_HOLES.map((h) => h.r));
-const O = OUTLINE_OFFSET / ROW_FRACTION;
-const HI = Q_HI + O;
-const LO = Q_LO - O;
-const DIAMOND: readonly Cube[] = [
-  [HI, -2 * HI, HI],
-  [HI, -(HI + LO), LO],
-  [LO, -2 * LO, LO],
-  [LO, -(HI + LO), HI],
-];
+
+type Frame = {
+  readonly diamond: readonly Cube[];
+  readonly homes: { readonly [P in 10 | 15]: { readonly red: Cube[]; readonly blue: Cube[] } };
+  readonly outline: readonly { x: number; y: number }[];
+};
+
+// The diamond: its four sharp corners in cube coordinates in the board's own
+// frame (Red's home south), the edge lines q = Q_LO, q = Q_HI, s = Q_LO and
+// s = Q_HI moved out by the outline offset, measured square to the edge (one
+// unit of q is rowFraction / hypot(1/2, rowFraction) spacings across, exactly
+// sqrt(3) / 2 at the default). Index 0 is Red's tip, 2 Blue's.
+function frameFor(rowFraction: number): Frame {
+  const across = rowFraction / Math.hypot(0.5, rowFraction);
+  const O = (OUTLINE_OFFSET * chineseCheckersNeighbourScale(rowFraction)) / across;
+  const HI = Q_HI + O;
+  const LO = Q_LO - O;
+  const diamond: readonly Cube[] = [
+    [HI, -2 * HI, HI],
+    [HI, -(HI + LO), LO],
+    [LO, -2 * LO, LO],
+    [LO, -(HI + LO), HI],
+  ];
+  // A home of 10 is the tip's four rows, of 15 its five: a triangle from the
+  // tip corner along both edge lines to half a row past the last home row, so
+  // its sides are the outline's own lines.
+  const homeOf = (side: 'red' | 'blue', pieces: 10 | 15): Cube[] => {
+    const rows = pieces === 15 ? 5 : 4;
+    if (side === 'red') {
+      const base = R_MIN + rows - 0.5;
+      return [[HI, base, -HI - base], diamond[0]!, [-HI - base, base, HI]];
+    }
+    const base = R_MAX - rows + 0.5;
+    return [[LO, base, -LO - base], diamond[2]!, [-LO - base, base, LO]];
+  };
+  return {
+    diamond,
+    homes: {
+      10: { red: homeOf('red', 10), blue: homeOf('blue', 10) },
+      15: { red: homeOf('red', 15), blue: homeOf('blue', 15) },
+    },
+    outline: diamond.map(([q, r]) => ({ x: q + r / 2, y: -r * rowFraction })),
+  };
+}
+
+const FRAMES = new Map<number, Frame>();
+function frame(rowFraction: number): Frame {
+  let found = FRAMES.get(rowFraction);
+  if (!found) {
+    found = frameFor(rowFraction);
+    FRAMES.set(rowFraction, found);
+  }
+  return found;
+}
 
 /** The board's outline in spacings (x east, y south of the middle hole),
- * unflipped: for a caller sizing the viewBox. */
-export const CHINESE_CHECKERS_OUTLINE_POINTS: readonly { x: number; y: number }[] = DIAMOND.map(
-  ([q, r]) => ({ x: q + r / 2, y: -r * ROW_FRACTION }),
-);
+ * unflipped, at a row fraction (default: the standard board): for a caller
+ * sizing the viewBox. */
+export function chineseCheckersOutlinePoints(
+  rowFraction: number = CHINESE_CHECKERS_ROW_FRACTION,
+): readonly { x: number; y: number }[] {
+  return frame(rowFraction).outline;
+}
 
-// A home of 10 is the tip's four rows, of 15 its five: a triangle from the
-// tip corner along both edge lines to half a row past the last home row, so
-// its sides are the outline's own lines.
-const homeOf = (side: 'red' | 'blue', pieces: 10 | 15): Cube[] => {
-  const rows = pieces === 15 ? 5 : 4;
-  if (side === 'red') {
-    const base = R_MIN + rows - 0.5;
-    return [[HI, base, -HI - base], DIAMOND[0]!, [-HI - base, base, HI]];
-  }
-  const base = R_MAX - rows + 0.5;
-  return [[LO, base, -LO - base], DIAMOND[2]!, [-LO - base, base, LO]];
-};
-const HOMES = {
-  10: { red: homeOf('red', 10), blue: homeOf('blue', 10) },
-  15: { red: homeOf('red', 15), blue: homeOf('blue', 15) },
-} as const;
+/** The standard board's outline (chineseCheckersOutlinePoints at the default). */
+export const CHINESE_CHECKERS_OUTLINE_POINTS: readonly { x: number; y: number }[] =
+  chineseCheckersOutlinePoints();
 
 /** The home tint's corners in cube coordinates (Red's home south), for a
  * test to check every home hole lies inside it and no other does. */
 export function chineseCheckersLookHomeCorners(
   side: 'red' | 'blue',
   pieces: 10 | 15,
+  rowFraction: number = CHINESE_CHECKERS_ROW_FRACTION,
 ): readonly (readonly [number, number, number])[] {
-  return HOMES[pieces][side];
+  return frame(rowFraction).homes[pieces][side];
 }
 
 const HOME_SETS = {
@@ -292,7 +329,9 @@ export function renderChineseCheckersLookBackground(
   const spec = SPECS[context.look];
   const { ink, boardBg, red, blue, mix } = context.palette;
   const S = context.spacing;
-  const row = S * ROW_FRACTION;
+  const rowFraction = context.rowFraction ?? CHINESE_CHECKERS_ROW_FRACTION;
+  const row = S * rowFraction;
+  const { diamond: DIAMOND, homes: HOMES } = frame(rowFraction);
   const sign = context.flip ? -1 : 1;
   const toPoint = ([q, r]: Cube) =>
     `${r2(sign * (q + r / 2) * S) || 0},${r2(sign * -r * row) || 0}`;

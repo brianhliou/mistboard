@@ -1,4 +1,4 @@
-import { CHINESE_CHECKERS_VIEWBOX, chineseCheckersFlipFor } from '@mistboard/board-render';
+import { chineseCheckersFlipFor, chineseCheckersViewBox } from '@mistboard/board-render';
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -166,7 +166,7 @@ export function mountChineseCheckersReview(
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),
-    boardAspect: CHINESE_CHECKERS_VIEWBOX.width / CHINESE_CHECKERS_VIEWBOX.height,
+    boardAspect: chineseCheckersViewBox().width / chineseCheckersViewBox().height,
     // Only sizes the capture tray (--capture-cols), which this game never
     // fills; kept at the 13 rows the diamond stands on.
     boardCols: 13,

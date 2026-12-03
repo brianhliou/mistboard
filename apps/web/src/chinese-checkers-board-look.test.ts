@@ -1,9 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { CHINESE_CHECKERS_VIEWBOX, renderChineseCheckersBoardSvg } from '@mistboard/board-render';
-import { createChineseCheckersGame } from '@mistboard/game';
-import { describe, expect, it } from 'vitest';
 import {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  CHINESE_CHECKERS_VIEWBOX,
+  chineseCheckersRowFraction,
+  chineseCheckersViewBox,
+  renderChineseCheckersBoardSvg,
+  setChineseCheckersRowFraction,
+} from '@mistboard/board-render';
+import { createChineseCheckersGame } from '@mistboard/game';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  applyChineseCheckersRowsFlag,
   chineseCheckersBoardLookFromSearch,
   chineseCheckersMarbleStyleFromSearch,
 } from './chinese-checkers-board-look.js';
@@ -48,5 +56,46 @@ describe('the ccboard and ccmarbles flags', () => {
     const { width, height } = CHINESE_CHECKERS_VIEWBOX;
     expect(css).toContain(`--uni-board-aspect: calc(${width} / ${height});`);
     expect(css).toContain(`aspect-ratio: ${width} / ${height};`);
+  });
+});
+
+// ?ccRows compares row heights by eye (#1232), in a dev build only.
+describe('the ccRows flag', () => {
+  afterEach(() => {
+    setChineseCheckersRowFraction(null);
+    delete document.documentElement.dataset.ccRows;
+    document.documentElement.style.removeProperty('--cc-board-aspect');
+  });
+
+  it('does nothing outside a dev build, whatever the query says', () => {
+    expect(applyChineseCheckersRowsFlag('?ccRows=0.645', false)).toBeNull();
+    expect(chineseCheckersRowFraction()).toBe(CHINESE_CHECKERS_ROW_FRACTION);
+    expect(document.documentElement.dataset.ccRows).toBeUndefined();
+  });
+
+  it('keeps the default for an absent or unusable value', () => {
+    for (const search of ['', '?ccRows=', '?ccRows=flat', '?ccRows=0.2', '?ccrows=0.645']) {
+      expect(applyChineseCheckersRowsFlag(search, true)).toBeNull();
+      expect(chineseCheckersRowFraction()).toBe(CHINESE_CHECKERS_ROW_FRACTION);
+    }
+  });
+
+  it('in a dev build redraws boards with the asked rows and sizes the box to them', () => {
+    expect(applyChineseCheckersRowsFlag('?gameSpecId=chinese-checkers&ccRows=0.645', true)).toBe(
+      0.645,
+    );
+    expect(chineseCheckersRowFraction()).toBe(0.645);
+    const view = chineseCheckersViewBox(0.645);
+    expect(document.documentElement.dataset.ccRows).toBe('0.645');
+    expect(
+      Number(document.documentElement.style.getPropertyValue('--cc-board-aspect')),
+    ).toBeCloseTo(view.width / view.height);
+    const svg = renderChineseCheckersBoardSvg({
+      board: createChineseCheckersGame().board,
+      piecesPerSide: 10,
+    });
+    expect(svg).toContain(`viewBox="${view.minX} ${view.minY} ${view.width} ${view.height}"`);
+    const css = readFileSync(resolve(__dirname, 'live-chinese-checkers.css'), 'utf8');
+    expect(css).toContain(':root[data-cc-rows] .cc-live-board {');
   });
 });

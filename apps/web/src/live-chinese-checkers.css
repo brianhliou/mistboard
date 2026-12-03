@@ -13,6 +13,16 @@
   overflow: visible;
 }
 
+/* Dev only: ?ccRows redraws the board with other rows
+   (chinese-checkers-board-look.ts), which sets the new shape's aspect here. */
+:root[data-cc-rows] .live-route--chinese-checkers {
+  --uni-board-aspect: var(--cc-board-aspect);
+}
+
+:root[data-cc-rows] .cc-live-board {
+  aspect-ratio: var(--cc-board-aspect);
+}
+
 .cc-live-board .cc-board {
   display: block;
   width: 100%;
