@@ -114,15 +114,18 @@ export const VARIANTS: VariantSpec[] = [
     },
   },
   // Uniform random play never gets ten pieces home: every seed tried ran to
-  // the kernel's ply cap as a draw. The enumerator returns the level-1 bot's
-  // one move instead, node-limited with no clock and seeded from the ply, so
-  // the game is deterministic and ends with a side home.
+  // the kernel's ply cap as a draw. The enumerator returns one bot move
+  // instead, from a fixed search pinned here rather than read from the level
+  // table (a retune of the ladder must not move this fixture), node-limited
+  // with no clock and seeded from the ply, so the game is deterministic and
+  // ends with a side home.
   {
     tenant: chineseCheckersTenant,
     enumerate: (s) => {
       const state = chineseCheckersKernelState(s);
       const pick = chooseChineseCheckersMove(state, {
         level: 1,
+        config: { nodes: 800, maxDepth: 64, noise: 5, randomShare: 0 },
         seed: state.ply,
         maxNodes: 800,
       });
