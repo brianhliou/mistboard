@@ -365,23 +365,25 @@ describe('xiangqiArrowSvg', () => {
   it('draws shaft + head between intersection centers, inset at both ends', () => {
     // Red perspective: b3 -> (96, 456), e3 -> (276, 456); horizontal arrow.
     // Start inset 12 -> x=108. Tip lands AT the destination centre (x=276); head
-    // length 20 -> the shaft ends at the head base (x=256); head half-width 11.
+    // length 3 shafts = 27 -> the shaft ends at the head base (x=249); head
+    // half-width 2 shafts = 18 (the head proportions measured on Lichess, #1277).
     const svg = xiangqiArrowSvg({ from: 'b3', to: 'e3' }, 'red');
     expect(svg).toContain('class="xq-arrow"');
     expect(svg).toContain('opacity="0.9"');
     expect(svg).toContain(
-      '<line x1="108" y1="456" x2="256" y2="456" stroke-width="9" stroke-linecap="round"/>',
+      '<line x1="108" y1="456" x2="249" y2="456" stroke-width="9" stroke-linecap="round"/>',
     );
-    expect(svg).toContain('<polygon points="276,456 256,467 256,445" stroke="none"/>');
+    expect(svg).toContain('<polygon points="276,456 249,474 249,438" stroke="none"/>');
     expect(svg).toContain('pointer-events="none"');
   });
 
   it('flips with the board perspective (same transform as the pieces)', () => {
     // Black rotates 180 degrees: file b -> column 7 (x 456), rank 3 -> y 156.
-    // The arrow is inset from both piece centres, hence 444 -> 296 with the tip at 276.
+    // The shaft starts inset from the origin (444) and ends at the head base (303),
+    // with the tip on the destination centre at 276.
     const svg = xiangqiArrowSvg({ from: 'b3', to: 'e3' }, 'black');
-    expect(svg).toContain('<line x1="444" y1="156" x2="296" y2="156"');
-    expect(svg).toContain('<polygon points="276,156 296,145 296,167"');
+    expect(svg).toContain('<line x1="444" y1="156" x2="303" y2="156"');
+    expect(svg).toContain('<polygon points="276,156 303,138 303,174"');
   });
 
   it('honours per-arrow class, opacity, width, and dash', () => {
@@ -398,16 +400,16 @@ describe('xiangqiArrowSvg', () => {
   it('scales the head with the shaft so a thin arrow is not a lollipop', () => {
     // Engine candidate arrows encode strength as width; a fixed head would leave
     // a hairline shaft carrying a full-size spearhead. Half the width at 4.5 =>
-    // head length 10 (shaft base x=266) and half-width 5.5.
+    // head length 13.5 (shaft base x=262.5) and half-width 9.
     const svg = xiangqiArrowSvg({ from: 'b3', to: 'e3', width: 4.5 }, 'red');
-    expect(svg).toContain('<line x1="108" y1="456" x2="266" y2="456" stroke-width="4.5"');
-    expect(svg).toContain('<polygon points="276,456 266,461.5 266,450.5" stroke="none"/>');
+    expect(svg).toContain('<line x1="108" y1="456" x2="262.5" y2="456" stroke-width="4.5"');
+    expect(svg).toContain('<polygon points="276,456 262.5,465 262.5,447" stroke="none"/>');
   });
 
   it('clamps a wide head to the span so a one-step arrow never reverses', () => {
-    // b3 -> c3 spans 60 units, of which 24 survive the two insets. A width-14
-    // head would want 31 units and would push the shaft base behind its start.
-    const svg = xiangqiArrowSvg({ from: 'b3', to: 'c3', width: 14 }, 'red');
+    // b3 -> c3 spans 60 units, of which 48 survive the start inset. A width-20
+    // head would want 60 units and would push the shaft base behind its start.
+    const svg = xiangqiArrowSvg({ from: 'b3', to: 'c3', width: 20 }, 'red');
     const shaft = svg.match(/<line x1="(\d+(?:\.\d+)?)"[^>]*x2="(\d+(?:\.\d+)?)"/);
     expect(shaft).not.toBeNull();
     expect(Number(shaft?.[2])).toBeGreaterThanOrEqual(Number(shaft?.[1]));
@@ -540,8 +542,8 @@ describe('interactive board arrow overlay', () => {
       board.setMarkers([{ square: 'b3', kind: 'circle' }]);
 
       const arrow = host.querySelector('.xq-live-arrows')?.innerHTML ?? '';
-      expect(arrow).toContain('<line x1="96" y1="456" x2="96" y2="236"');
-      expect(arrow).toContain('<polygon points="96,216 107,236 85,236"');
+      expect(arrow).toContain('<line x1="96" y1="456" x2="96" y2="243"');
+      expect(arrow).toContain('<polygon points="96,216 114,243 78,243"');
       expect(host.querySelector('.xq-live-markers')?.innerHTML).toContain('cx="96" cy="468"');
     } finally {
       host.remove();

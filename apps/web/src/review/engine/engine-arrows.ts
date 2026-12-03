@@ -61,6 +61,20 @@ export const SHOW_PV1_REPLY_SEGMENT = false;
  *  engine's pick are the same arrow in different ink. */
 export const BEST_STYLE = { opacity: 0.4, width: 14 } as const;
 
+/** Engine-arrow inks. live-xiangqi.css paints the arrows with these same two
+ *  colours (engine-arrows.test.ts holds the two in step); the TS copies colour the
+ *  rings, which carry their colour as an attribute.
+ *
+ *  The best move's blue must out-ink the grey alternates against the board, or
+ *  the ranking reads backwards: the earlier #2b6cb8 at 0.4 composited LIGHTER
+ *  than #4a4a4a at 0.35 on the tan board (contrast 1.68 against 1.73), so a
+ *  near-equal alternate looked heavier than the engine's pick. Compared
+ *  2026-12-03 with Lichess's analysis board, where the best arrow sits about
+ *  1.27x the grey's contrast on its light squares; this navy gives 1.24x on ours
+ *  (2.15 against 1.73). */
+export const ENGINE_BEST_INK = '#0c3478';
+export const ENGINE_ALT_INK = '#4a4a4a';
+
 /** The best ACTION when it has no travel (a flip, a drop): a ring on one point.
  *  It deliberately does NOT inherit BEST_STYLE's opacity. An arrow is 14 units
  *  wide and can afford to be translucent; a 5-unit ring at 0.4 washed out against
@@ -78,9 +92,26 @@ const ALT_OPACITY = 0.35;
 // CALIBRATION: these three numbers are Stockfish-tuned, and winPercent's
 // logistic constant carries the same caveat (see packages/game/src/analysis.ts).
 // Pikafish's centipawn scale is similar but not identical. Retune here.
+//
+// The ramp runs in lila's width units (best line 15, alternates 12 down to 2) and
+// is converted to ours through the best arrow's width, so an alternate as good
+// as the best move is 12/15 of the best shaft on both sites. Feeding lila's 12
+// straight into our 14-wide best arrow made the top alternate 86% of the best
+// instead of 80%, one of the reasons the ranking read weaker than on Lichess.
 const ALT_CUTOFF_SHIFT = 0.2;
-const ALT_WIDTH_MAX = 12;
-const ALT_WIDTH_SLOPE = 50; // 12 at shift 0, down to 2 at the cutoff
+const LILA_BEST_WIDTH = 15;
+const LILA_ALT_WIDTH_MAX = 12;
+const LILA_ALT_WIDTH_MIN = 2;
+const LILA_ALT_WIDTH_SLOPE = 50; // 12 at shift 0, down to 2 at the cutoff
+
+/** Shaft width of an alternate that concedes `shift` (see above) to the best line. */
+export function altArrowWidth(shift: number): number {
+  const lila = Math.max(
+    LILA_ALT_WIDTH_MIN,
+    Math.round(LILA_ALT_WIDTH_MAX - shift * LILA_ALT_WIDTH_SLOPE),
+  );
+  return Math.round(((lila * BEST_STYLE.width) / LILA_BEST_WIDTH) * 10) / 10;
+}
 
 const REPLY_STYLE = { opacity: 0.25, width: 7, dashed: true } as const;
 
@@ -133,7 +164,7 @@ export function engineOverlaysFromLinesWithParser<Square extends string>(
         square: move.to,
         kind: 'circle',
         className: style.className.replace('xq-arrow', 'engine-marker'),
-        color: style.className === 'xq-arrow--alt' ? '#4a4a4a' : '#2b6cb8',
+        color: style.className === 'xq-arrow--alt' ? ENGINE_ALT_INK : ENGINE_BEST_INK,
         // A ring cannot carry an arrow's opacity: the arrow is a filled shape
         // several times the ring's stroke width, so the same alpha that reads as
         // "translucent arrow" reads as "barely there" on a thin outline. Lift the
@@ -157,7 +188,7 @@ export function engineOverlaysFromLinesWithParser<Square extends string>(
     if (shift < 0 || shift >= ALT_CUTOFF_SHIFT) continue;
     push(move, {
       opacity: ALT_OPACITY,
-      width: Math.max(2, Math.round(ALT_WIDTH_MAX - shift * ALT_WIDTH_SLOPE)),
+      width: altArrowWidth(shift),
       className: 'xq-arrow--alt',
     });
   }
@@ -219,7 +250,7 @@ export function bestMoveOverlaysWithParser<Square extends string>(
         square: move.to,
         kind: 'circle',
         className: 'engine-marker--best',
-        color: '#2b6cb8',
+        color: ENGINE_BEST_INK,
         ...BEST_MARKER_STYLE,
       },
     ],
@@ -261,7 +292,7 @@ export function candidateArrowsWithParser<Square extends string>(
       from: alt.from,
       to: alt.to,
       opacity: ALT_OPACITY,
-      width: Math.max(2, Math.round(ALT_WIDTH_MAX - shift * ALT_WIDTH_SLOPE)),
+      width: altArrowWidth(shift),
       className: 'xq-arrow--alt',
     });
   }
