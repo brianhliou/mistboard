@@ -232,6 +232,38 @@ describe('correspondence Start a game: restricted banqi', () => {
   });
 });
 
+describe('correspondence Start a game: Chinese checkers (#1232)', () => {
+  afterEach(() => {
+    setRatedModeEnabled(false);
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('is offered only behind its flag, opens on Casual with Rated disabled, and posts casual', () => {
+    const offered = () =>
+      [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+    expect(offered()).not.toContain('chinese-checkers');
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    expect(offered()).toContain('chinese-checkers');
+    setRatedModeEnabled(true, true);
+    const panel = buildStartForm(() => {}, { gameSpecId: 'chinese-checkers', rated: true });
+    expect(panel.querySelector('select')?.value).toBe('chinese-checkers');
+    expect(gameTypeField(panel)?.querySelector('button.selected')?.textContent).toBe('Casual');
+    const ratedButton = [...gameTypeField(panel)!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Rated',
+    );
+    expect(ratedButton?.disabled).toBe(true);
+    const sides = [...(setupRow(panel, 'side', 'You play')?.querySelectorAll('button') ?? [])];
+    expect(sides.map((button) => button.textContent)).toEqual(['Red', 'Random', 'Blue']);
+    const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = postedBody(panel, fetchMock);
+    expect(body).toMatchObject({ gameSpecId: 'chinese-checkers' });
+    expect(body.rated).not.toBe(true);
+  });
+});
+
 // The test DOM has no browser storage; give each test an empty one.
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

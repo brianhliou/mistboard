@@ -433,6 +433,8 @@ export function firstMoverColorName(gameSpecId: string): string {
 export function secondMoverColorName(gameSpecId: string): string {
   if (maybeGameSpecForId(gameSpecId)?.family === 'gomoku') return t('setup.white');
   if (maybeGameSpecForId(gameSpecId)?.family === 'mahjong') return t('live.seatWest');
+  // Red and Blue marbles (#1232): its second seat is named 'blue', not 'black'.
+  if (maybeGameSpecForId(gameSpecId)?.family === 'chinese-checkers') return t('setup.blue');
   return isFlipSeatVariant(gameSpecId) ? t('setup.second') : seatColorWord(gameSpecId, 'black');
 }
 

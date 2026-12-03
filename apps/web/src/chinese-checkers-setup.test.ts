@@ -131,10 +131,11 @@ describe('Chinese checkers setup, flag on: Computer, Online and Friend', () => {
     openLink('friend');
     expect(dialogs()).toHaveLength(1);
     expect(offersChineseCheckers()).toBe(true);
-    // No correspondence pace: the server refuses one for this game.
-    expect(
-      document.querySelector<HTMLElement>('.landing-setup-dialog .landing-time-mode')?.hidden,
-    ).toBe(true);
+    // Correspondence is offered (a signed-in player's link seek), and the
+    // dialog opens on real time, which is what Create room posts below.
+    const paces = document.querySelector<HTMLElement>('.landing-setup-dialog .landing-time-mode');
+    expect(paces?.hidden).toBe(false);
+    expect(paces?.querySelector('button.selected')?.textContent).toMatch(/^Real time/);
     [...document.querySelectorAll<HTMLButtonElement>('.landing-setup-dialog button')]
       .find((button) => button.textContent === 'Create room')!
       .click();

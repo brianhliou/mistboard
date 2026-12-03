@@ -215,10 +215,10 @@ export type GameSpecId =
   | 'mahjong'
   // Xiangqi mahjong (象棋麻將), the 32-tile two-player Taiwan game.
   | 'xiangqi-mahjong'
-  // Two-player Chinese checkers against the bot (#1232). Unlaunched:
-  // publicSurface 'hidden', reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED
-  // (server) and VITE_CHINESE_CHECKERS_ENABLED (web). Casual PvE only. Rules
-  // engine: packages/game/src/variants-chinese-checkers.ts.
+  // Two-player Chinese checkers (#1232). Unlaunched: publicSurface 'hidden',
+  // reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
+  // VITE_CHINESE_CHECKERS_ENABLED (web). Casual only: bot, invite, lobby and
+  // correspondence. Rules engine: packages/game/src/variants-chinese-checkers.ts.
   | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
@@ -303,6 +303,9 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
+  // Chinese checkers (#1232): casual only, and restricted while its spec is
+  // hidden, so only a server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it.
+  CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
   // binding and its tests, so opening it again is adding XIANGQI_MAHJONG_SPEC_ID here.
@@ -825,8 +828,8 @@ export const GAME_SPECS: readonly GameSpec[] = [
   },
   {
     // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
-    // flags admit play. Casual bot games only: no `rated`, no shelf slot, no
-    // correspondence, study or playtest list.
+    // flags admit play. Casual only: no `rated`, no shelf slot, no study or
+    // playtest list. Correspondence is restricted (casual) while hidden.
     id: CHINESE_CHECKERS_SPEC_ID,
     publicName: 'Chinese Checkers',
     family: 'chinese-checkers',

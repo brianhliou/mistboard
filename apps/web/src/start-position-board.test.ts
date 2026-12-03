@@ -1,9 +1,11 @@
 // Open-seek cards draw the variant's starting position (start-position-board.ts).
 // Every board there must come from the variant's own kernel, and no fog variant
 // may draw one: the seek card keeps its plain tile for those.
+import { renderChineseCheckersBoardSvg } from '@mistboard/board-render';
 import {
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CORRESPONDENCE_RESTRICTED_SPEC_IDS,
+  createChineseCheckersRoomState,
   createGomokuRoomState,
   createInitialCrazyhouseXiangqiState,
   getGomokuPlayerView,
@@ -55,5 +57,20 @@ describe('renderStartPositionSvg', () => {
       expect(svg).not.toContain('data-piece-square');
       expect(svg).not.toContain('tabindex="0"');
     }
+  });
+
+  // Chinese checkers (#1232): the kernel's full start, turned for Blue.
+  it('draws Chinese checkers from its kernel, turned for the second seat', async () => {
+    const state = createChineseCheckersRoomState('start-chinese-checkers');
+    const drawn = (flip: boolean) =>
+      renderChineseCheckersBoardSvg({
+        board: state.board,
+        piecesPerSide: state.rules.piecesPerSide,
+        flip,
+      });
+    expect(await renderStartPositionSvg('chinese-checkers')).toBe(drawn(false));
+    expect(await renderStartPositionSvg('chinese-checkers', 'first')).toBe(drawn(false));
+    expect(await renderStartPositionSvg('chinese-checkers', 'second')).toBe(drawn(true));
+    expect(drawn(true)).not.toBe(drawn(false));
   });
 });

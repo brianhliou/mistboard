@@ -7,8 +7,11 @@
  */
 
 import {
+  type ChineseCheckersRoomState,
+  chineseCheckersKernelState,
   getAtomicXiangqiLegalMoves,
   getBanqiLegalMoves,
+  getChineseCheckersLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
   getDuckXiangqiLegalTurns,
   getFFQBanqiLegalMoves,
@@ -25,6 +28,7 @@ import {
 } from '@mistboard/game';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
@@ -91,6 +95,12 @@ export const CORRESPONDENCE_TEST_TENANTS: Record<
     moves: getJungleFlipLegalMoves,
   },
   gomoku: { tenant: gomokuTenant as unknown as AnyTenant, moves: getGomokuLegalMoves },
+  // The room state carries a move number and last move; the kernel lists moves.
+  'chinese-checkers': {
+    tenant: chineseCheckersTenant as unknown as AnyTenant,
+    moves: (state: ChineseCheckersRoomState) =>
+      getChineseCheckersLegalMoves(chineseCheckersKernelState(state)),
+  },
   'xiangqi-mahjong': {
     tenant: xiangqiMahjongTenant as unknown as AnyTenant,
     // A reply is a pass then a discard, rather than a single board move.
@@ -127,6 +137,7 @@ export function enableCorrespondenceVariantFlags(): void {
     'MISTBOARD_JUNGLE_ENABLED',
     'MISTBOARD_JUNGLE_FLIP_ENABLED',
     'MISTBOARD_GOMOKU_ENABLED',
+    'MISTBOARD_CHINESE_CHECKERS_ENABLED',
     'MISTBOARD_XIANGQI_MAHJONG_ENABLED',
   ]) {
     process.env[name] = 'true';

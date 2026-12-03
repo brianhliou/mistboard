@@ -5,8 +5,10 @@
 // review page (/chinese-checkers/game/:id) and a JSON export, both refused
 // while the flag is off. A finished game has a share card (/og/game/:id.png),
 // drawn by the review board's renderer and also refused while the flag is off.
-// Nothing is rated. No correspondence or TV channel is registered, so neither
-// surface can reach it, and the hidden spec keeps every game off the lists.
+// Correspondence seeks and named correspondence challenges are casual too
+// (restricted while the spec is hidden: the flag alone admits them). Nothing is
+// rated. No TV channel is registered, and the hidden spec keeps every game off
+// the lists.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -29,6 +31,7 @@ import { chineseCheckersEnabled } from './feature-flags.js';
 import { tenantExportBinding } from './game-export-tenant.js';
 import * as persistence from './persistence.js';
 import { isAllowedFullTimeControl, writeJson } from './routes/lib.js';
+import { tenantCorrespondenceBinding } from './variant-tenant/correspondence.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
 import { getOrLoadTenantRoom } from './variant-tenant/hydration.js';
 import { pauseTenantRoomsOnShutdown } from './variant-tenant/lifecycle.js';
@@ -110,6 +113,27 @@ export async function createChineseCheckersRoom(
   return created;
 }
 
+// Async seeks and challenges admit on the flag (correspondence-access.ts, the
+// default branch reads the registration's enabled), and the factory refuses
+// while it is off: the tenant's own enabled is always true. Never rated.
+const chineseCheckersCorrespondence = tenantCorrespondenceBinding(
+  { ...chineseCheckersTenant, enabled: chineseCheckersEnabled },
+  {
+    factoryContext: () => ({
+      rooms: chineseCheckersRooms,
+      isRoomIdTaken: (roomId) => variantTenantRoomIdTaken(roomId, chineseCheckersTenant.kind),
+      appendRoomEvent: persistence.appendRoomEvent,
+      isPersistenceEnabled: persistence.isInitialized,
+      recordPersistenceError: (roomId, seq, eventType, err) =>
+        recordTenantPersistenceError(chineseCheckersTenant, roomId, seq, eventType, err),
+    }),
+    getOrLoadRoom: (roomId) =>
+      getOrLoadTenantRoom(chineseCheckersTenant, chineseCheckersRooms, roomId),
+    lifecycleCtx: chineseCheckersWs.lifecycleCtx,
+    casualOnly: true,
+  },
+);
+
 const route = createTenantRoomsRoute<
   TenantRoomCreateBaseContext & { createChineseCheckersRoom: typeof createChineseCheckersRoom },
   ChineseCheckersSide | 'random',
@@ -134,8 +158,9 @@ const route = createTenantRoomsRoute<
 
 export async function handleChineseCheckersCreate(...args: Parameters<typeof route.handleCreate>) {
   const [, response, body] = args;
-  // Casual real-time games are the whole surface, against the bot or by invite:
-  // no rated game, no correspondence and no rules options.
+  // A room created here is casual and real time, against the bot or by invite:
+  // no rated game, no correspondence invite room and no rules options. A
+  // correspondence game starts from a seek or a challenge instead.
   if (
     (body.mode !== 'pve' && body.mode !== 'pvp') ||
     body.rated === true ||
@@ -231,8 +256,7 @@ registerVariantTenant({
       return { id: created.room.id, region: 'global' };
     },
   },
-  sweepDueDeadline: null,
-  createCorrespondenceGameForSeek: null,
+  ...chineseCheckersCorrespondence,
   http: {
     matchesCreateRequest: route.matchesCreateRequest,
     handleCreate: async (ctx, request, response, body, accountUser) =>
