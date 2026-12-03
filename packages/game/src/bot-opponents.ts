@@ -63,6 +63,12 @@ export const BOT_OPPONENTS: readonly BotOpponent[] = [
   // Keep the established /data?opponent=rapfi key for Levels 1-8.
   { id: 'rapfi-strongest', name: 'Rapfi', members: [{ botId: 'rapfi', level: null }] },
   { id: 'misty', name: 'Misty', members: [{ botId: 'misty', level: null }] },
+  // Two-player Chinese checkers: levels 1-7 (level 8 is reserved, no bot).
+  {
+    id: 'chinese-checkers-bot',
+    name: 'Bot',
+    members: ladder([1, 2, 3, 4, 5, 6, 7], (level) => `chinese-checkers-level-${level}`),
+  },
   { id: 'katago', name: 'KataGo', members: [{ botId: 'katago', level: null }] },
 ];
 

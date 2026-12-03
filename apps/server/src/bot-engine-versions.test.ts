@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { CHINESE_CHECKERS_ENGINE_IDS } from '@mistboard/game';
 import {
   botEngineVersion,
   FAIRY_STOCKFISH_RELEASE_VERSION,
@@ -136,7 +137,9 @@ test('Three Kingdoms bot versions preserve each current and historical engine bu
 test('every first-party engine except the named exceptions has a version', () => {
   // A new engine added to a bot without a version source fails here, so the
   // page's silence for it is a decision, not an oversight.
-  const unversioned = new Set(['misty-xiangqi-mahjong']);
+  // The in-process tile bot and Chinese checkers search ship with the site
+  // build and record no version of their own.
+  const unversioned = new Set<string>(['misty-xiangqi-mahjong', ...CHINESE_CHECKERS_ENGINE_IDS]);
   for (const bot of FIRST_PARTY_BOT_PROFILES) {
     for (const engineId of Object.values(bot.engines)) {
       if (unversioned.has(engineId)) continue;
