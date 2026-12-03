@@ -154,7 +154,7 @@ describe('/champions', () => {
     expect(stats('jieqi')).toEqual(['306 wins', '67 draws', '227 losses']);
     expect(stats('jungle')).toEqual(['82 wins', '118 draws', '0 losses']);
     // Rapfi against KataGomo at 3 s a move each, from the committed match record.
-    expect(stats('gomoku')).toEqual(['113 wins', '61 draws', '25 losses']);
+    expect(stats('gomoku')).toEqual(['113 wins', '62 draws', '25 losses']);
     expect(stats('xiangqi')).toEqual(['17 wins', '18 draws', '3 losses']);
     expect(card('jieqi').querySelector('.champions-bar')?.getAttribute('aria-label')).toBe(
       '306 wins, 67 draws, 227 losses',
@@ -168,7 +168,7 @@ describe('/champions', () => {
       'from MistyJungle on 2026-09-22, over 200 games at 1,000 visits a move',
     );
     expect(card('gomoku').querySelector('.champions-took')?.textContent).toBe(
-      'Won the first Gomoku title match, against KataGomo, on 2026-11-11: 199 games at 3 s a move for both engines, scoring 72%.',
+      'Won the first Gomoku title match, against KataGomo, on 2026-11-11: 200 games at 3 s a move for both engines, scoring 72%.',
     );
     expect(card('gomoku').querySelector('.champions-about')?.textContent).toBe(
       'By dhbloo and the Rapfi contributors, with its own neural networks. It plays here at 80,000 positions a move, a smaller search than the one that won the title.',
@@ -421,7 +421,7 @@ describe('/champions', () => {
     // What follows the score depends on the date (the write-up link goes live 2026-11-02 09:00);
     // the dated test pins it.
     const gomoku =
-      '2026-11-11, Gomoku: Rapfi, by dhbloo and the Rapfi contributors, won the first title match, against KataGomo, 113-25-61 over 199 games at 3 s a move, scoring 72%';
+      '2026-11-11, Gomoku: Rapfi, by dhbloo and the Rapfi contributors, won the first title match, against KataGomo, 113-25-62 over 200 games at 3 s a move, scoring 72%';
     expect(lines[0].slice(0, gomoku.length)).toBe(gomoku);
     const first =
       "2026-10-31, Jieqi: AB-JChess-20261031, by Huorongrong and Laoxu (Kouza) and built on jqe's code, took the title from jqe, 306-227-67 over 600 games, scoring 57%";
@@ -514,9 +514,9 @@ describe('Gomoku title', () => {
     expect(GOMOKU_TITLE.reign).toMatchObject({ wins: T.wins, draws: T.draws, losses: T.losses });
     expect(T.wins + T.draws + T.losses).toBe(T.games);
     expect(GOMOKU_TITLE_PARAMS).toEqual({
-      games: 199,
+      games: 200,
       wins: 113,
-      draws: 61,
+      draws: 62,
       losses: 25,
       score: 72,
       seconds: 3,

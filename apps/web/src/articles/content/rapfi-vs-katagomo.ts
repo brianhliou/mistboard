@@ -174,8 +174,11 @@ export const rapfiVsKatagomoArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-27',
+  updatedAt: '2026-12-03',
+  updateNote:
+    "Updated: the one game Rapfi lost on time was replayed and drawn, so all 200 games now count, and KataGomo's reads of the openings were redone.",
   method: [
-    `${E.games} counted games from ${match.equal.played / 2} dealt openings, each played twice with colours swapped, at ${SECONDS} seconds a move for both engines; one game voided.`,
+    `${E.games} counted games from ${match.equal.played / 2} dealt openings, each played twice with colours swapped, at ${SECONDS} seconds a move for both engines; one game lost on time was replayed.`,
     `Elo ranges: 95% paired bootstrap over the opening pairs (${commas(100_000)} resamples).`,
   ],
   thumbnail: { kind: 'svg', svg: featuredThumbnail },
@@ -284,7 +287,7 @@ export const rapfiVsKatagomoArticle: Article = {
           `Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at ${commas(KV.openings.visits)} visits, gave Black anywhere from ${pct(KV.openings.blackMin)} to ${pct(KV.openings.blackMax)}, and put ${KV.openings.outsideFortySixty} of the ${KV.openings.read} outside 40-60%.`,
         ),
         p(
-          `The results sided with KataGomo: in the ${KV.openings.high.openings} openings it gave Black over 60%, Black scored ${pct(KV.openings.high.blackScore)}; in the ${KV.openings.low.openings} it gave Black under 40%, Black scored ${pct(KV.openings.low.blackScore)}.`,
+          `The results leaned the way KataGomo read them, though less far: in the ${KV.openings.high.openings} openings it gave Black over 60%, Black scored ${pct(KV.openings.high.blackScore)}; in the ${KV.openings.low.openings} it gave Black under 40%, Black scored ${pct(KV.openings.low.blackScore)}.`,
         ),
       ],
     },
@@ -358,7 +361,7 @@ export const rapfiVsKatagomoArticle: Article = {
             `Openings dealt from the site's ${match.openings.poolSize} screened positions, each played twice with colours swapped.`,
             `One search thread per engine and a fresh engine process for every move, on an Apple silicon Mac. The site serves an x86-64 build of the same Rapfi commit.`,
             `Rapfi with a ${match.rapfi.hashMb} MB hash; KataGomo on its CPU backend.`,
-            `One game was voided when Rapfi took ${seconds(VOIDED_MS)} seconds on one move, past the referee's limit. The other game of that opening counts in the totals and is left out of the Elo range, which pairs games by opening.`,
+            `One game was voided when Rapfi took ${seconds(VOIDED_MS)} seconds on one move, past the referee's limit. It was replayed from the same opening with the same colours and drawn, and the replay counts in its place.`,
           ],
         },
       ],

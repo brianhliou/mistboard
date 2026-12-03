@@ -740,7 +740,7 @@
   "rapfi-vs-katagomo": {
     "title": "Rapfi wins the Gomoku title against KataGomo",
     "kind": "article",
-    "description": "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.",
+    "description": "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.",
     "status": "published",
     "publishedAt": "2026-11-27",
     "liveAt": 1795795200000,
