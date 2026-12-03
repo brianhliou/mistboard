@@ -967,6 +967,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
+    knownGap: '#956: /feed shows the latest two months, so a new month opens with few entries',
     baselineChars: 15724,
   },
   {
