@@ -1851,6 +1851,18 @@ html.landing-setup-open body {
   height: 110%;
   transform: translate(-50%, -55%);
 }
+/* The Character set's token draws its own square and ring. */
+.landing-color-piece.jungle.characters {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.landing-color-piece.jungle.characters > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 
 /* Opponent choices carry a second line; the terms keep their compact height. */
 .landing-setup-mode-switcher > .landing-start-option,

@@ -3,7 +3,8 @@
 //   BOARD  'illustrated' — painted grass/water terrain + the dobutsu den/trap tiles.
 //          'bare'        — flat tan land, flat water, vector den/trap marks.
 //   PIECES 'animals'     — the dobutsu PNG cutouts (jungle-art.ts).
-//          'characters'  — the traditional printed character + capture rank.
+//          'characters'  — the animal's character (Noto Sans SC Bold, baked to
+//                          paths) with its capture rank in the top-left corner.
 //
 // They were one 'skin' toggle at first, which could not express the combination
 // that won: animal pieces ON the bare board. Board texture and piece face are
@@ -20,9 +21,11 @@
 // oddly on a flat board) or hand-rolled shapes. House reads as the den; Crosshair
 // is the trap, and happens to match the painted trap tile's silhouette.
 
+import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
 import type { JungleColor, JunglePieceRole } from '@mistboard/game';
 import { Crosshair, House, type IconNode } from 'lucide';
 import {
+  framedTokenSvg,
   JUNGLE_ART,
   type JungleCueBadgeSpec,
   jungleCueBadgeSvg,
@@ -43,15 +46,17 @@ export function isJunglePieceSkin(value: unknown): value is JunglePieceSkin {
   return value === 'animals' || value === 'characters';
 }
 
-/** Traditional character per role, the face of a printed (unillustrated) set. */
+/** Character per role, the face of a printed (unillustrated) set. Simplified 猫
+ *  and 狮, as on the sets sold in the mainland; the other six are the same in
+ *  both scripts. Every glyph is baked to a path (scripts/bake-jungle-glyphs.mjs). */
 const GLYPH: Record<JunglePieceRole, string> = {
   rat: '鼠',
-  cat: '貓',
+  cat: '猫',
   dog: '狗',
   wolf: '狼',
   leopard: '豹',
   tiger: '虎',
-  lion: '獅',
+  lion: '狮',
   elephant: '象',
 };
 
@@ -151,6 +156,17 @@ export function jungleBareTrapSvg(x: number, y: number, cell: number): string {
   );
 }
 
+/** The settings tile's sample: the red elephant in the set, as the xiangqi
+ *  tiles show the red general. */
+export function junglePieceTilePreview(skin: JunglePieceSkin): string {
+  const draw = skin === 'characters' ? characterTokenSvg : framedTokenSvg;
+  return (
+    '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+    draw({ cx: 50, cy: 50, size: 96, ink: 'red', role: 'elephant' }) +
+    '</svg>'
+  );
+}
+
 export type PlainTokenOptions = {
   cx: number;
   cy: number;
@@ -168,27 +184,77 @@ export type PlainTokenOptions = {
   badgeSize?: number;
 };
 
+/** Character-set inks. Red is the Jungle red; the second side is a clear blue
+ *  rather than the slate `JUNGLE_ART.ink.black`, because here the ink is the ONLY
+ *  thing that tells the sides apart (the animal art carries its own red and blue
+ *  bodies, a character does not). The side is branded Blue, as in Dobutsu. */
+export const JUNGLE_CHARACTER_INK: Record<JungleColor, string> = {
+  red: '#b5322b',
+  black: '#2b5a87',
+};
+
+// Placement in units of the token size (the baked glyphs are in a 100-unit box).
+// The rank sits in the top-left corner, as on printed sets that number the
+// corner; the river and jump badges sit on the bottom-right corner. Both lie on
+// one diagonal, so the character is centred between them and sized to clear
+// both boxes (2026-12-03: at 0.52 of the token, nudged bottom-right, it ran
+// under the badge). The board draws the badge from 0.9 of a cell against a
+// token of ~1.08 cells, so its centre sits ~0.32 of the token from the token
+// centre; jungle-piece-set.test.ts pins the clearance at every token size.
+// The rank is sized for a phone board (a ~44 px token keeps a ~9 px digit).
+const CHAR_SCALE = 0.0099; // a ~44-unit glyph to ~0.44 of the token
+const CHAR_OFFSET = [0.005, 0.005] as const;
+const RANK_SCALE = 0.0066;
+const RANK_OFFSET = [-0.3, -0.3] as const;
+
+function bakedGlyph(
+  ch: string,
+  cx: number,
+  cy: number,
+  scale: number,
+  fill: string,
+  attrs = '',
+): string {
+  const glyph = JUNGLE_GLYPH_PATHS[ch];
+  if (!glyph) throw new Error(`jungle glyph ${ch} is not baked`);
+  const [x1, y1, x2, y2] = glyph.box;
+  const f = (n: number) => Number(n.toFixed(3));
+  return (
+    `<path${attrs} d="${glyph.d}" fill="${fill}" transform="translate(${f(cx)} ${f(cy)}) ` +
+    `scale(${f(scale)}) translate(${f(-(x1 + x2) / 2)} ${f(-(y1 + y2) / 2)})"/>`
+  );
+}
+
 /** The character token: the same cream rounded square + ring as the animal token,
- *  with the traditional character and its capture rank in place of the cutout.
- *  Sharing the geometry means a swap never moves a piece or breaks a last-move mark.
- *  The ring keeps the side's ink here: only the animal art carries the side colour
- *  on its own. */
+ *  with the animal's character and its capture rank in place of the cutout, drawn
+ *  from paths baked from Noto Sans SC Bold (the Simplified xiangqi set's font).
+ *  Sharing the geometry means a swap never moves a piece or breaks a last-move mark. */
 export function characterTokenSvg(opts: PlainTokenOptions): string {
   const { cx, cy, size, ink, role, ringStrokeRatio, filterId, cueBadge, cueBadgeOverrides } = opts;
   const faceHalf = size * JUNGLE_ART.discRadiusRatio;
   const ringHalf = size * JUNGLE_ART.ringRadiusRatio;
   const ringW = size * (ringStrokeRatio ?? JUNGLE_ART.ringStrokeRatio);
-  const inkHex = JUNGLE_ART.ink[ink];
+  const inkHex = JUNGLE_CHARACTER_INK[ink];
   const open = filterId ? `<g filter="url(#${filterId})">` : '<g>';
-  // The character sits slightly high so the rank numeral below it stays inside
-  // the ring; both are centred on the disc as one optical block.
   return [
     open,
     jungleTokenSquare(cx, cy, faceHalf, `fill="${JUNGLE_ART.discFill}"`),
-    `<text x="${cx}" y="${cy - size * 0.06}" font-family="serif" font-size="${size * 0.5}" font-weight="700" ` +
-      `fill="${inkHex}" text-anchor="middle" dominant-baseline="central">${GLYPH[role]}</text>`,
-    `<text x="${cx}" y="${cy + size * 0.27}" font-family="system-ui, sans-serif" font-size="${size * 0.19}" font-weight="600" ` +
-      `fill="${inkHex}" fill-opacity="0.75" text-anchor="middle" dominant-baseline="central">${RANK[role]}</text>`,
+    bakedGlyph(
+      GLYPH[role],
+      cx + size * CHAR_OFFSET[0],
+      cy + size * CHAR_OFFSET[1],
+      size * CHAR_SCALE,
+      inkHex,
+      ' data-jungle-glyph',
+    ),
+    bakedGlyph(
+      String(RANK[role]),
+      cx + size * RANK_OFFSET[0],
+      cy + size * RANK_OFFSET[1],
+      size * RANK_SCALE,
+      inkHex,
+      ' data-jungle-rank',
+    ),
     jungleTokenSquare(cx, cy, ringHalf, `fill="none" stroke="${inkHex}" stroke-width="${ringW}"`),
     `</g>`,
     cueBadge

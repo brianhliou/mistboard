@@ -3,6 +3,13 @@ import type { GameFamilyId } from '@mistboard/game';
 import type { ConnectionStatus } from './connection-status.js';
 import { readDisplayPreferences, writeDisplayPreference } from './display-preferences.js';
 import type { Locale } from './i18n/locale.js';
+import {
+  type JunglePieceSet,
+  junglePieceSetStorageKey,
+  readStoredJunglePieceSet,
+  writeStoredJunglePieceSet,
+} from './jungle-piece-set.js';
+import { reorderPieceFamilySections } from './piece-family-order.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { readStoredSoundSet, type SoundSetId, storeSoundSet } from './sound-sets.js';
 import {
@@ -203,7 +210,8 @@ export function initializeThemeSettings(): void {
 function watchForXiangqiAppearanceInOtherDocuments(): void {
   window.addEventListener('storage', (event) => {
     const key = event.key;
-    if (key !== null && !key.startsWith('mistboard.xiangqi')) return;
+    if (key !== null && !key.startsWith('mistboard.xiangqi') && key !== junglePieceSetStorageKey)
+      return;
     applyXiangqiBoardLayout(readStoredXiangqiBoardLayout());
     applyXiangqiBoardTheme(readStoredXiangqiBoardTheme());
     applyXiangqiBoardColor(readStoredXiangqiBoardColor());
@@ -489,6 +497,15 @@ export function setXiangqiPieceSetPreference(pieceSet: XiangqiPieceSet): void {
   dispatchXiangqiAppearanceChanged();
 }
 
+// Jungle pieces are their own per-family setting (jungle-appearance-storage.ts).
+// The Jungle boards draw inline SVG like the xiangqi ones, so they re-render on
+// the same appearance event.
+export function setJunglePieceSetPreference(pieceSet: JunglePieceSet): void {
+  writeStoredJunglePieceSet(pieceSet);
+  syncThemeControls();
+  dispatchXiangqiAppearanceChanged();
+}
+
 export function setXiangqiNotationPreference(value: XiangqiNotationPreference): void {
   writeStoredXiangqiNotation(value);
   syncThemeControls();
@@ -699,6 +716,9 @@ export function showAppearanceView(
   onViewChange?: (view: string) => void,
 ): void {
   menu.dataset.view = view;
+  // The page can change under a mounted menu (SPA navigation), so the Pieces
+  // panel's family order is settled each time a view is shown.
+  reorderPieceFamilySections(menu);
   const root = menu.querySelector<HTMLElement>('.appearance-menu-root');
   if (root) root.hidden = view !== 'root';
   for (const sub of menu.querySelectorAll<HTMLElement>('.appearance-submenu')) {
@@ -726,7 +746,7 @@ export function syncBoardFamilyControls(): void {
   });
 }
 
-export type TileKind = 'board' | 'fog' | 'piece' | 'xqboard' | 'xqpiece';
+export type TileKind = 'board' | 'fog' | 'piece' | 'xqboard' | 'xqpiece' | 'junglepiece';
 
 function openThemeMenu(control: HTMLElement): void {
   resetAppearanceMenus(control);
@@ -772,6 +792,7 @@ function syncThemeControls(): void {
   syncTileRow('fog', fogTheme);
   syncTileRow('piece', pieceSet);
   syncTileRow('xqpiece', readStoredXiangqiPieceSet());
+  syncTileRow('junglepiece', readStoredJunglePieceSet());
   syncXiangqiBoardColorControls(readStoredXiangqiBoardColor());
   const riverText = readStoredXiangqiRiverText();
   document.querySelectorAll<HTMLElement>('[data-xq-river-text]').forEach((button) => {

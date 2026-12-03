@@ -273,6 +273,38 @@ describe('createLiveFinishBadges', () => {
     expect(badge?.hidden).toBe(true);
   });
 
+  it('sits on the square the piece lands on while the final move is still gliding', () => {
+    const stage = document.createElement('div');
+    const board = document.createElement('div');
+    board.innerHTML =
+      '<svg><g data-square="d9"></g><g data-square="d8"></g><g data-piece-square="d9"></g></svg>';
+    stage.append(board);
+    document.body.append(stage);
+    const box = (left: number, top: number, size: number) =>
+      ({ left, top, width: size, height: size }) as DOMRect;
+    // The den cell d9 is at (300, 100); mid-glide the rat's box is still on d8,
+    // the cell below it, and a token is a little larger than its cell.
+    const at = (selector: string, rect: DOMRect) => {
+      const el = board.querySelector(selector);
+      if (el) el.getBoundingClientRect = () => rect;
+    };
+    at('[data-square="d9"]', box(300, 100, 100));
+    at('[data-square="d8"]', box(300, 200, 100));
+    at('[data-piece-square="d9"]', box(296, 196, 108));
+    stage.getBoundingClientRect = () => box(0, 0, 700);
+    createLiveFinishBadges(stage, board).play(
+      'game-1',
+      jungleFinishBadges({ winner: 'red', reason: 'den-entered', lastMove: { to: 'd9' } }),
+    );
+    const badge = stage.querySelector<HTMLElement>('.finish-badge');
+    expect(badge?.hidden).toBe(false);
+    expect([badge?.style.left, badge?.style.top, badge?.style.width]).toEqual([
+      '296px',
+      '96px',
+      '108px',
+    ]);
+  });
+
   it('holds the animation back when asked', () => {
     const { stage, badges } = setup();
     badges.play('game-1', played, { delayMs: 650 });
