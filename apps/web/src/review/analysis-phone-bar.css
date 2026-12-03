@@ -249,6 +249,15 @@
     overflow: hidden;
     cursor: pointer;
   }
+  /* Only the header shows while collapsed, so no half row of the table
+     peeks out under it. */
+  .review-shell.review-shell--analysis [data-phone-collapsed] > :not(.opening-explorer__book),
+  .review-shell.review-shell--analysis
+    [data-phone-collapsed]
+    > .opening-explorer__book
+    > :not(.opening-explorer__head) {
+    display: none;
+  }
 
   /* ── More sheet ── */
   .analysis-tools-sheet {
