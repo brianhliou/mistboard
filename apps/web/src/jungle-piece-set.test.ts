@@ -19,6 +19,7 @@ import {
   orderPieceFamilies,
   pieceFamilyForLocation,
 } from './piece-family-order.js';
+import { colorOptionButton, updateColorOptionButton } from './setup-panel-parts.js';
 import { webVariantTenants } from './variant-tenant/registry.js';
 
 const ROLES: JunglePieceRole[] = [
@@ -292,5 +293,37 @@ describe('Jungle character tokens', () => {
       ),
     );
     for (const glyph of Object.values(JUNGLE_GLYPH_PATHS)) expect(down).not.toContain(glyph.d);
+  });
+});
+
+describe('Play a game side picker', () => {
+  const pickerTiles = (value: 'red' | 'black' | 'random') => {
+    const button = colorOptionButton(value === 'red' ? 'white' : value, value, false);
+    updateColorOptionButton(button, value, value, 'jungle');
+    return [...button.querySelectorAll<HTMLElement>('.landing-color-piece.jungle')];
+  };
+
+  it('draws the Dobutsu elephant by default', () => {
+    const tiles = pickerTiles('random');
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles) {
+      expect(tile.querySelector('img')?.getAttribute('src')).toMatch(/elephant/);
+      expect(tile.querySelector('[data-jungle-glyph]')).toBeNull();
+    }
+  });
+
+  it('draws the Character elephant in each side ink when that set is picked', () => {
+    writeStoredJunglePieceSet('character');
+    for (const [value, ink] of [
+      ['red', 'red'],
+      ['black', 'black'],
+    ] as const) {
+      const [tile] = pickerTiles(value);
+      expect(tile?.querySelector('img')).toBeNull();
+      const glyph = tile?.querySelector('[data-jungle-glyph]');
+      expect(glyph?.getAttribute('d')).toBe(JUNGLE_GLYPH_PATHS[jungleRoleGlyph('elephant')]?.d);
+      expect(glyph?.getAttribute('fill')).toBe(JUNGLE_CHARACTER_INK[ink]);
+    }
+    expect(pickerTiles('random')).toHaveLength(2);
   });
 });
