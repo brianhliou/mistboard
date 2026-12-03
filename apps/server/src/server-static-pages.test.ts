@@ -1777,6 +1777,7 @@ test('every launched board editor serves all three locales with its Chinese name
     'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+    'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
   };
   const others = LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
