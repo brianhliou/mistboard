@@ -246,7 +246,9 @@ export function mountEditorPage(
     update();
   });
   shuffleButton.classList.add('editor-shuffle');
-  shuffleButton.title = t('editor.shuffleDealHint');
+  shuffleButton.title = t(
+    spec.id === 'jieqi' ? 'editor.shuffleDealHintJieqi' : 'editor.shuffleDealHint',
+  );
   shuffleButton.hidden = true;
   actions.append(startButton, clearButton, flipButton, ...(spec.dealt ? [shuffleButton] : []));
 

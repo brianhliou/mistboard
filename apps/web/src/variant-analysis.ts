@@ -211,7 +211,11 @@ export function dealShuffleOffered(rootDealtFen: string, startDealtFen: string):
 }
 
 type ReviewHandle = { destroy(): void };
-type ShuffleDeal<Truth> = { offered(rootTruth: Truth): boolean; onShuffle(): void };
+type ShuffleDeal<Truth> = {
+  offered(rootTruth: Truth): boolean;
+  onShuffle(): void;
+  hint?: string;
+};
 
 /** Mount a dealt variant's free board so its Shuffle button can re-deal it in
  *  place (#1309): a fresh start from `start()`, the URL's fen re-pinned to the
@@ -226,6 +230,9 @@ export function mountDealtAnalysis<Truth>(args: {
   start: () => Truth;
   dealtFen: (truth: Truth) => string;
   nav: () => HTMLElement;
+  /** Hover text of the Reshuffle button, when the variant's deal reads
+   *  differently from "mix the pieces" (jieqi deals what is under them). */
+  shuffleHint?: string;
   mount: (
     seed: { truth: Truth; custom: boolean; error?: string; movesParam: string | null },
     shuffleDeal: ShuffleDeal<Truth>,
@@ -235,6 +242,7 @@ export function mountDealtAnalysis<Truth>(args: {
   const reference = dealtFen(start());
   let handle: ReviewHandle | null = null;
   const shuffleDeal: ShuffleDeal<Truth> = {
+    hint: args.shuffleHint,
     offered: (rootTruth) => dealShuffleOffered(dealtFen(rootTruth), reference),
     onShuffle: () => {
       const truth = start();
@@ -309,8 +317,14 @@ export async function mountVariantAnalysisPage(
       const [
         { mountGomokuReview },
         { makeGomokuTreeAdapter },
-        { createGomokuImportPanel, readGomokuAnalysisGame },
-        { createGomokuRoomState, dealGomokuOpening, gomokuFen, parseGomokuFen },
+        { addGomokuNewOpeningButton, createGomokuImportPanel, readGomokuAnalysisGame },
+        {
+          createGomokuRoomState,
+          dealGomokuOpening,
+          GOMOKU_DEALT_OPENINGS,
+          gomokuFen,
+          parseGomokuFen,
+        },
       ] = await Promise.all([
         import('./review/gomoku-review.js'),
         import('./review/gomoku-tree-adapter.js'),
@@ -366,13 +380,29 @@ export async function mountVariantAnalysisPage(
       const truth = rooted.state;
       pinFenInUrl(fenParam, fen);
       const codec = makeGomokuTreeAdapter(truth);
+      const syncLine = syncLineToUrl(codec);
+      // Only on an untouched opening from the pool (a reload pins it in ?fen=,
+      // so the pool is asked, not the URL): a link that carries moves or a
+      // set-up position is someone's line, not a deal to swap.
+      const dealt =
+        !movesParam &&
+        GOMOKU_DEALT_OPENINGS.some(
+          ({ stones, turn }) =>
+            gomokuFen(createGomokuRoomState(ANALYSIS_GAME_ID, { stones, turn })) === fen,
+        );
+      const newOpening = dealt ? addGomokuNewOpeningButton(importPanel, newDeal) : null;
       mountGomokuReview(root, {
         ...shared,
         summary: summaryFor(parsed?.ok === true),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
-        onLineChange: movesParam ? undefined : syncLineToUrl(codec),
-        newDeal,
+        onLineChange: movesParam
+          ? undefined
+          : (line) => {
+              syncLine(line);
+              // New opening stands only on the untouched deal, like Reshuffle.
+              if (line.length > 0) newOpening?.remove();
+            },
       });
       return;
     }
@@ -602,6 +632,7 @@ export async function mountVariantAnalysisPage(
       const codec = makeJieqiTreeAdapter(ANALYSIS_GAME_ID, null);
       mountDealtAnalysis({
         root,
+        shuffleHint: t('analysis.shuffleDealHintJieqi'),
         fenParam,
         movesParam,
         seeded: seedRoot(

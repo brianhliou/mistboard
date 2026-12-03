@@ -277,7 +277,7 @@ describe('editor page', () => {
     square(el, 'c5').click();
     expect(square(el, 'c5').classList.contains('has-piece')).toBe(false);
     expect(el.querySelector('.editor-notice')!.textContent).toBe(
-      'Red Chariot: all 2 in the set are already on the board.',
+      'Red Chariot: all 2 in the set are already placed, face up or face down.',
     );
     expect(link.getAttribute('aria-disabled')).toBe('false');
     expect(palette(el, 'red', 'chariot').getAttribute('aria-disabled')).toBe('true');
@@ -392,7 +392,9 @@ describe('editor page', () => {
     square(el, 'b1').click();
     const taken = choice(el, 'red', 'general')!;
     expect(taken.getAttribute('aria-disabled')).toBe('true');
-    expect(taken.title).toBe('Red General: the only one in the set is already on the board.');
+    expect(taken.title).toBe(
+      'Red General: the only one in the set is already placed, face up or face down.',
+    );
     taken.click();
     expect(square(el, 'b1').classList.contains('has-identity')).toBe(false);
     expect(choice(el, 'black', 'general')!.getAttribute('aria-disabled')).toBeNull();
@@ -407,11 +409,13 @@ describe('editor page', () => {
     square(el, 'h4').click();
     const general = palette(el, 'red', 'general');
     expect(general.getAttribute('aria-disabled')).toBe('true');
-    expect(general.title).toBe('Red General: the only one in the set is already on the board.');
+    expect(general.title).toBe(
+      'Red General: the only one in the set is already placed, face up or face down.',
+    );
     general.click();
     expect(general.getAttribute('aria-pressed')).toBe('false');
     expect(el.querySelector('.editor-notice')!.textContent).toBe(
-      'Red General: the only one in the set is already on the board.',
+      'Red General: the only one in the set is already placed, face up or face down.',
     );
     expect(square(el, 'a1').classList.contains('has-identity')).toBe(true);
   });
@@ -427,9 +431,11 @@ describe('editor page', () => {
     choice(el, 'red', 'cannon')!.click();
     const cannon = palette(el, 'red', 'cannon');
     expect(cannon.getAttribute('aria-disabled')).toBe('true');
-    expect(cannon.title).toBe('Red Cannon: all 2 in the set are already on the board.');
+    expect(cannon.title).toBe(
+      'Red Cannon: all 2 in the set are already placed, face up or face down.',
+    );
     expect(cannon.getAttribute('aria-label')).toBe(
-      'Red Cannon. Red Cannon: all 2 in the set are already on the board.',
+      'Red Cannon. Red Cannon: all 2 in the set are already placed, face up or face down.',
     );
     square(el, 'c1').click();
     expect(choice(el, 'red', 'cannon')!.getAttribute('aria-disabled')).toBe('true');
@@ -466,7 +472,12 @@ describe('editor page', () => {
       const start = fenField(el).value;
       const button = shuffle(el)!;
       expect(button.hidden).toBe(false);
-      expect(button.textContent).toBe('Shuffle');
+      expect(button.textContent).toBe('Reshuffle');
+      expect(button.title).toBe(
+        variant === 'jieqi'
+          ? 'Deal again what is under the face-down pieces'
+          : 'Mix the face-down pieces again',
+      );
       const real = Math.random;
       try {
         Math.random = seededRng(1309);

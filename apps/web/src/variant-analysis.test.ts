@@ -391,15 +391,30 @@ describe('Gomoku analysis starts from a dealt opening (#1298)', () => {
     expect(urlFen()).toBe('15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 b');
   });
 
-  it('offers New deal, which keeps the reader on their locale', async () => {
+  it('offers New opening under the board, which keeps the reader on their locale', async () => {
     admin();
     const root = await mountAt('gomoku');
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
-    menuItem(root, 'New deal')!.click();
+    const button = root.querySelector<HTMLButtonElement>('.review-import__button--new-opening')!;
+    expect(button.textContent).toBe('New opening');
+    expect(button.title).toBe('Deal another opening');
+    // Moved out of the board menu.
+    expect(menuItem(root, 'New deal')).toBeUndefined();
+    expect(menuItem(root, 'New opening')).toBeUndefined();
+    button.click();
     expect(assign).toHaveBeenLastCalledWith('/analysis/gomoku');
     window.history.replaceState(null, '', `/zh-hant/analysis/gomoku${window.location.search}`);
-    menuItem(root, 'New deal')!.click();
+    button.click();
     expect(assign).toHaveBeenLastCalledWith('/zh-hant/analysis/gomoku');
+  });
+
+  it('New opening is absent on a set-up position and on a link that carries moves', async () => {
+    admin();
+    const sel = '.review-import__button--new-opening';
+    const custom = await mountAt('gomoku', '?fen=15/15/15/15/15/15/15/7B7/15/15/15/15/15/15/15 w');
+    expect(custom.querySelector(sel)).toBeNull();
+    const legacy = await mountAt('gomoku', '?moves=a1 b1');
+    expect(legacy.querySelector(sel)).toBeNull();
   });
 
   it('a recorded ?game= keeps its own opening, with no fen pin and no New deal', async () => {
@@ -698,8 +713,12 @@ describe('Shuffle on the dealt analysis boards', () => {
       const root = await mountAt(id);
       const button = shuffleButton(root)!;
       expect(button.hidden).toBe(false);
-      expect(button.textContent).toBe('Shuffle');
-      expect(button.title).toMatch(/at random/);
+      expect(button.textContent).toBe('Reshuffle');
+      expect(button.title).toBe(
+        id === 'jieqi'
+          ? 'Deal again what is under the face-down pieces'
+          : 'Mix the face-down pieces again',
+      );
       const before = urlFen()!;
       // Injected randomness: the re-deal draws from a seeded stream.
       vi.spyOn(Math, 'random').mockImplementation(seededRng(1309));

@@ -313,9 +313,11 @@ export const EN_REVIEW = {
   'analysis.copyDealtFenHint':
     'Copies the FEN of this position with what is under every face-down piece. Anyone you send it to sees the whole deal.',
   'analysis.copiedDealtFen': 'Copied',
-  'analysis.shuffleDeal': 'Shuffle',
-  'analysis.shuffleDealHint':
-    'Deal the face-down pieces again at random. The position stays the same; only what is under each piece changes.',
+  'analysis.shuffleDeal': 'Reshuffle',
+  'analysis.shuffleDealHint': 'Mix the face-down pieces again',
+  'analysis.shuffleDealHintJieqi': 'Deal again what is under the face-down pieces',
+  'analysis.newOpening': 'New opening',
+  'analysis.newOpeningHint': 'Deal another opening',
   'analysis.invalidFenParam':
     "This link's FEN could not be read ({error}), so a fresh deal is shown.",
   'analysis.dealtFenHint': 'X marks a face-down piece; the pool field lists what is still hidden.',

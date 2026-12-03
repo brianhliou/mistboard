@@ -709,7 +709,7 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
      *  again. It is shown only while no move has been played and `offered`
      *  says the root is the game's full face-down start; anywhere else it is
      *  absent, not disabled. `onShuffle` re-mounts the board on a new deal. */
-    shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void };
+    shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void; hint?: string };
   };
   /** Enable the control-bar menu's "Study" action: create a study seeded with the
    *  current tree. Absent = the item is omitted (the study page itself omits it —
@@ -1981,6 +1981,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         editorLink: config.boardEditorHref !== undefined,
         dealtCopy: config.importPanel.dealtFen !== undefined,
         shuffle: config.importPanel.shuffleDeal?.onShuffle,
+        shuffleHint: config.importPanel.shuffleDeal?.hint,
       })
     : null;
   // Authored comment for the current node. Study notes get a stable rail slot;
@@ -3411,7 +3412,12 @@ export function createImportPanel(
     hint?: string;
     initialError?: string;
   },
-  options: { editorLink: boolean; dealtCopy?: boolean; shuffle?: () => void },
+  options: {
+    editorLink: boolean;
+    dealtCopy?: boolean;
+    shuffle?: () => void;
+    shuffleHint?: string;
+  },
 ): {
   el: HTMLElement;
   fenInput: HTMLInputElement;
@@ -3468,7 +3474,7 @@ export function createImportPanel(
     button.type = 'button';
     button.className = 'review-share__copy review-import__button review-import__button--shuffle';
     button.textContent = t('analysis.shuffleDeal');
-    button.title = t('analysis.shuffleDealHint');
+    button.title = options.shuffleHint ?? t('analysis.shuffleDealHint');
     button.hidden = true;
     button.addEventListener('click', () => onShuffle());
     dealRow.append(button);

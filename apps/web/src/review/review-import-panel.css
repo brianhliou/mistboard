@@ -21,3 +21,15 @@
 .review-import.review-import--apply-on-enter .review-import__button[hidden] {
   display: none;
 }
+
+/* Gomoku's "New opening" sits under Import JSON, beside the same field. */
+.review-import .review-import__button--new-opening {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: end;
+}
+/* An explicitly placed neighbour takes the cell first, so pin Import JSON too. */
+.review-import .review-import__button--moves:has(+ .review-import__button--new-opening) {
+  grid-column: 3;
+  grid-row: 1;
+}
