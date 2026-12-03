@@ -367,8 +367,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   lines.className = 'engine-panel__lines';
   if (linesPlayable && opts.onPvHover) {
     // Delegated, on the list that outlives every repaint (#1286). Gaps and
-    // move numbers inside a line keep the last hover, so the board does not
-    // blink between two moves; anything else in the list drops it.
+    // move numbers inside a line, and the gaps around and between rows, keep
+    // the last hover, so the board does not blink between two moves or two
+    // lines; anything else in the list (a score, a toggle) drops it.
     lines.addEventListener('pointerover', (event) => {
       if (event.pointerType !== 'mouse') return;
       const target = event.target instanceof Element ? event.target : null;
@@ -377,7 +378,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         const multipv = Number(move.closest<HTMLElement>('.engine-panel__line')?.dataset.multipv);
         const index = Number(move.dataset.pvIndex);
         setHover(Number.isFinite(multipv) && Number.isFinite(index) ? { multipv, index } : null);
-      } else if (move || !target?.closest('.engine-panel__line-pv')) {
+      } else if (
+        move ||
+        !(
+          target?.closest('.engine-panel__line-pv') ||
+          target === lines ||
+          target?.classList.contains('engine-panel__line')
+        )
+      ) {
         setHover(null);
       }
     });

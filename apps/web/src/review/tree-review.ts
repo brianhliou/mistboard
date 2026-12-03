@@ -25,6 +25,8 @@ import './analysis-job-status.css';
 import './review-import-panel.css';
 import { winPercent, winPercentK } from '@mistboard/game';
 import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
+import { pieceAnimationDurationMs } from '../board-anim.js';
+import { glideChangedPieces, snapshotPieceSlots } from '../board-diff-glide.js';
 import { t } from '../i18n/catalog.js';
 import { type ProfileTarget, playerNameEl } from '../profile-link.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
@@ -400,6 +402,10 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
     perspective: Color,
     opts?: { reverse?: boolean; before?: View | null; after?: View | null },
   ): void;
+  /** False: the engine-line hover board redraws when the hover jumps to
+   *  another line or several moves along one, instead of gliding every piece
+   *  that differs (#1286). For boards whose pieces never move (gomoku). */
+  linePreviewGlides?: boolean;
   /** A user-drawn annotation arrow shape → board arrow. */
   shapeToArrow(shape: NodeShape): Arrow;
   /** A user-drawn annotation circle shape → board marker. */
@@ -1503,7 +1509,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // board below the panel, the position after the line through that move,
   // drawn by the variant's own board. It takes the same moves a click would
   // play (playablePv), so a hidden-piece line is never shown past the move
-  // that turns a piece up. Stepping one move along a line glides it.
+  // that turns a piece up. While it is up, every change of hover glides it.
   let linePreview: {
     root: HTMLElement;
     host: HTMLElement;
@@ -1580,23 +1586,46 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const preview = ensureLinePreview();
     const previous = linePreviewShown;
     const view = viewOf(truths[truths.length - 1]!);
+    const wasHidden = preview.root.hidden;
+    // One move further along the same line glides it in with the variant's own
+    // move animation (its turn-overs and last-move marks ride along); one move
+    // back glides it out. Any other change while the board is up (another
+    // line, a jump of several moves) glides every piece that differs from
+    // where it was drawn to where it now stands. The first showing is instant.
+    const samePrefix = (short: readonly string[], long: readonly string[]) =>
+      short.every((uci, i) => long[i] === uci);
+    const stepIn =
+      previous !== null &&
+      pvUci.length === previous.pv.length + 1 &&
+      samePrefix(previous.pv, pvUci);
+    const stepOut =
+      previous !== null &&
+      pvUci.length + 1 === previous.pv.length &&
+      samePrefix(pvUci, previous.pv);
+    const drawnBefore =
+      !wasHidden &&
+      previous !== null &&
+      !stepIn &&
+      !stepOut &&
+      presentation.linePreviewGlides !== false
+        ? snapshotPieceSlots(preview.host)
+        : null;
     linePreviewView = view;
     linePreviewShown = { pv: [...pvUci], moves };
     preview.board.render(view, orientation());
-    const wasHidden = preview.root.hidden;
     preview.root.hidden = false;
     placeLinePreview();
     if (wasHidden || !previous) return;
-    // One move further along the same line glides it in; one move back glides
-    // it out. Anything else is drawn as is.
-    const samePrefix = (short: readonly string[], long: readonly string[]) =>
-      short.every((uci, i) => long[i] === uci);
-    if (pvUci.length === previous.pv.length + 1 && samePrefix(previous.pv, pvUci)) {
+    if (drawnBefore) {
+      glideChangedPieces(preview.host, drawnBefore, pieceAnimationDurationMs());
+      return;
+    }
+    if (stepIn) {
       presentation.animateMove(preview.host, moves[moves.length - 1]!, orientation(), {
         before: viewOf(truths[truths.length - 2]!),
         after: view,
       });
-    } else if (pvUci.length + 1 === previous.pv.length && samePrefix(pvUci, previous.pv)) {
+    } else if (stepOut) {
       const last = previous.moves[previous.moves.length - 1];
       if (last) {
         presentation.animateMove(preview.host, last, orientation(), {
