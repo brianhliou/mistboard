@@ -14,6 +14,10 @@ export type SvgBoardArrowStyle = {
   dashPattern?: string;
   opacity?: number;
   width?: number;
+  /** Head proportions. Unset is the standard head (drawn arrows, diagrams,
+   *  last-move and hover arrows); 'large' is the engine arrows' longer, wider
+   *  head, which makes their ranking by width readable (#1277). */
+  head?: 'large';
 };
 
 /** A styled arrow between two board squares, named in the board's own notation. Every
@@ -47,14 +51,17 @@ const DEFAULT_COLOR = '#2b6cb8';
 const DEFAULT_WIDTH = 9;
 const DEFAULT_START_INSET = 12;
 const DEFAULT_TIP_INSET = 0;
-// Head size as a multiple of the shaft width. Compared 2026-12-03 with
-// Lichess's analysis board, whose arrowheads are 3 shafts long and 4 shafts wide
-// (ours were 2.2 and 2.4). The head is the part of an arrow the eye weighs, and
-// it grows with the shaft, so a bigger ratio widens the visible gap between a
-// 14-unit best move and an 11-unit alternate as well as making every arrow
-// easier to see. Drawn arrows and diagram arrows share it, as they do there.
-const HEAD_LENGTH_RATIO = 3;
-const HEAD_HALF_WIDTH_RATIO = 2;
+// Head size as a multiple of the shaft width. The standard head is 20/9 long
+// and 22/9 wide. Engine arrows ask for the large one, 3 shafts long and 4 wide
+// (the proportions of Lichess's analysis arrows, compared 2026-12-03): the head
+// is the part of an arrow the eye weighs and it grows with the shaft, so the
+// bigger ratio widens the visible gap between a 14-unit best move and an
+// 11-unit alternate. Decided 2026-12-03: engine arrows only, so drawn arrows
+// and article diagrams keep the head they were laid out with.
+const HEAD_LENGTH_RATIO = 20 / 9;
+const HEAD_HALF_WIDTH_RATIO = 11 / 9;
+const LARGE_HEAD_LENGTH_RATIO = 3;
+const LARGE_HEAD_HALF_WIDTH_RATIO = 2;
 
 const fmt = (value: number): number => Math.round(value * 10) / 10;
 
@@ -84,8 +91,12 @@ export function svgBoardArrow(
   // A wide head on a one-step move can be longer than the span between the two
   // insets. Clamp it so the shaft never flips backwards.
   const span = dist - startInset - tipInset;
-  const headLength = Math.min(width * HEAD_LENGTH_RATIO, Math.max(span, 0));
-  const headHalfWidth = width * HEAD_HALF_WIDTH_RATIO;
+  const large = arrow.head === 'large';
+  const headLength = Math.min(
+    width * (large ? LARGE_HEAD_LENGTH_RATIO : HEAD_LENGTH_RATIO),
+    Math.max(span, 0),
+  );
+  const headHalfWidth = width * (large ? LARGE_HEAD_HALF_WIDTH_RATIO : HEAD_HALF_WIDTH_RATIO);
   const baseX = tipX - ux * headLength;
   const baseY = tipY - uy * headLength;
   const px = -uy;

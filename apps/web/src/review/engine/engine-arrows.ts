@@ -59,7 +59,7 @@ export const SHOW_PV1_REPLY_SEGMENT = false;
 /** The best line: fixed weight, always drawn. Exported as the shape every
  *  hover preview borrows (review/hover-arrow.ts), so a previewed move and the
  *  engine's pick are the same arrow in different ink. */
-export const BEST_STYLE = { opacity: 0.55, width: 14 } as const;
+export const BEST_STYLE = { opacity: 0.55, width: 14, head: 'large' } as const;
 
 /** Engine-arrow inks. live-xiangqi.css paints the arrows with these same two
  *  colours (engine-arrows.test.ts holds the two in step); the TS copies colour the
@@ -114,7 +114,7 @@ export function altArrowWidth(shift: number): number {
   return Math.round(((lila * BEST_STYLE.width) / LILA_BEST_WIDTH) * 10) / 10;
 }
 
-const REPLY_STYLE = { opacity: 0.25, width: 7, dashed: true } as const;
+const REPLY_STYLE = { opacity: 0.25, width: 7, dashed: true, head: 'large' } as const;
 
 /** Win probability for a line, from the moving side's POV. Ceval scores are
  *  already side-to-move relative, so lines within one position are directly
@@ -189,6 +189,7 @@ export function engineOverlaysFromLinesWithParser<Square extends string>(
     if (shift < 0 || shift >= ALT_CUTOFF_SHIFT) continue;
     push(move, {
       opacity: ALT_OPACITY,
+      head: 'large',
       width: altArrowWidth(shift),
       className: 'xq-arrow--alt',
     });
@@ -293,6 +294,7 @@ export function candidateArrowsWithParser<Square extends string>(
       from: alt.from,
       to: alt.to,
       opacity: ALT_OPACITY,
+      head: 'large',
       width: altArrowWidth(shift),
       className: 'xq-arrow--alt',
     });

@@ -156,7 +156,14 @@ describe('engineArrowsFromLines', () => {
 describe('bestMoveArrow', () => {
   it('builds a single best-move arrow from a whole-game analysis best move', () => {
     expect(bestMoveArrow('h3e3')).toEqual([
-      { from: 'h3', to: 'e3', opacity: 0.55, width: 14, className: 'xq-arrow--best' },
+      {
+        from: 'h3',
+        to: 'e3',
+        opacity: 0.55,
+        width: 14,
+        head: 'large',
+        className: 'xq-arrow--best',
+      },
     ]);
   });
 
@@ -178,7 +185,14 @@ describe('variant-specific engine move parsers', () => {
       expect.objectContaining({ from: 'e4', to: 'e5', className: 'xq-arrow--pv1' }),
     ]);
     expect(bestMoveArrowWithParser('e3e4', pikafishUciToJieqiMove)).toEqual([
-      { from: 'e4', to: 'e5', opacity: 0.55, width: 14, className: 'xq-arrow--best' },
+      {
+        from: 'e4',
+        to: 'e5',
+        opacity: 0.55,
+        width: 14,
+        head: 'large',
+        className: 'xq-arrow--best',
+      },
     ]);
   });
 
