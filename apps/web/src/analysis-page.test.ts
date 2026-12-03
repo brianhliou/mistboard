@@ -65,13 +65,14 @@ describe('Gomoku analysis admission and offerings', () => {
     },
   );
 
-  it('admits an admin to the empty tree board with local analysis off', async () => {
+  it('admits an admin to a dealt-opening tree board with local analysis off', async () => {
     setResolvedAdmin(true);
     const root = document.createElement('div');
     document.body.append(root);
     await mountAnalysisPage(root, 'gomoku');
     expect(root.querySelector('.gomoku-live-board')).not.toBeNull();
-    expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(0);
+    // A bare route deals a live-game opening (#1298): two black, three white.
+    expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(5);
     expect(pickerList(root)?.getAttribute('aria-label')).toBe('Analysis variant');
     expect(selectedRow(root)?.dataset.variant).toBe('gomoku');
     expect(root.querySelector('.engine-panel__switch')?.getAttribute('aria-checked')).toBe('false');
