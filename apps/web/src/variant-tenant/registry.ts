@@ -483,8 +483,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
     // A finished game opens its review at /chinese-checkers/game/:id (no engine,
-    // no grades); no watch row. The play menus offer it only while the build
-    // flag is on.
+    // no grades). Its watch replay draws /watch, the homepage viewer, the
+    // /games cards, the correspondence inbox and game embeds; the server lists
+    // its channel only once the spec is public. The play menus offer it only
+    // while the build flag is on.
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     roomIdPrefix: 'ccp_',
     enabled: chineseCheckersEnabled,
@@ -500,6 +502,13 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       import('../live-chinese-checkers.js').then(
         ({ bootstrapChineseCheckersLiveRoom }) => bootstrapChineseCheckersLiveRoom,
       ),
+    watch: {
+      family: 'chinese-checkers',
+      mountReplay: (root, roomId, options) =>
+        import('../watch-chinese-checkers-replay.js').then(({ mountChineseCheckersWatchReplay }) =>
+          mountChineseCheckersWatchReplay(root, roomId, options),
+        ),
+    },
     landing: {
       capabilities: {
         // The setup's seat slots; the room seats red and blue, and the request

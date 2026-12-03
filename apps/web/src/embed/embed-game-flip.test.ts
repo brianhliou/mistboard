@@ -14,7 +14,7 @@ import type {
 import { mountEmbedGame } from './embed-game-page.js';
 
 type Mount = {
-  path: 'tenant' | 'gomoku' | 'chess';
+  path: 'tenant' | 'gomoku' | 'chinese-checkers' | 'chess';
   variant?: string;
   options: Record<string, unknown>;
 };
@@ -54,6 +54,16 @@ vi.mock('../watch-gomoku-replay.js', () => ({
     options: Record<string, unknown>,
   ) => {
     mounts.push({ path: 'gomoku', options });
+    return stubHandle(options, () => options.flipped === true);
+  },
+}));
+vi.mock('../watch-chinese-checkers-replay.js', () => ({
+  mountChineseCheckersWatchReplay: async (
+    _root: HTMLElement,
+    _id: string,
+    options: Record<string, unknown>,
+  ) => {
+    mounts.push({ path: 'chinese-checkers', options });
     return stubHandle(options, () => options.flipped === true);
   },
 }));
@@ -98,6 +108,7 @@ describe('Flip the board on every game embed', () => {
     expect(EMBEDDABLE.length).toBeGreaterThan(8);
     expect(EMBEDDABLE).toContain('xiangqi');
     expect(EMBEDDABLE).toContain('gomoku');
+    expect(EMBEDDABLE).toContain('chinese-checkers');
   });
 
   it.each(EMBEDDABLE)('%s: the card menu flips the board and its seat rows', async (variant) => {
