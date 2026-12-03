@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { expandPrerenderRoutes } from '../../scripts/prerender-routes.mjs';
 import { ABOUT_NAV_GROUPS } from '../about-nav-items.js';
 import { ANALYSIS_VARIANTS, LOCALIZED_ANALYSIS_VARIANT_IDS } from '../analysis-catalog.js';
-import { EDITOR_VARIANT_IDS } from '../editor/editor-catalog.js';
+import { EDITOR_VARIANT_IDS, LOCALIZED_EDITOR_VARIANT_IDS } from '../editor/editor-catalog.js';
 import { localeSwitchNavigation, localizedHref } from './locale.js';
 
 // The prerender route table decides which pages exist at /zh-hans and /zh-hant;
@@ -19,6 +19,7 @@ const rows = expandPrerenderRoutes(table, {
   analysis: ANALYSIS_VARIANTS.map(({ id }) => id),
   analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
   editor: EDITOR_VARIANT_IDS,
+  editorLocalized: LOCALIZED_EDITOR_VARIANT_IDS,
 });
 const englishRows = rows.filter((row) => row.locale === 'en');
 const zhPaths = new Set(
