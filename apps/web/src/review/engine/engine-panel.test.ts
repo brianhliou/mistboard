@@ -376,6 +376,62 @@ describe('createEnginePanel flip-game opening scores', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('reports the best score on the panel axis with its request, never before binding (#1281)', async () => {
+    vi.useFakeTimers();
+    class FakeWorker extends EventTarget {
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: ((event: ErrorEvent) => void) | null = null;
+
+      postMessage(message: { type: string; id?: number }): void {
+        const data =
+          message.type === 'init'
+            ? { type: 'ready' }
+            : {
+                type: 'result',
+                id: message.id,
+                json: JSON.stringify({ lines: [{ uci: 'a0a0', cp: -201, depth: 3 }] }),
+              };
+        queueMicrotask(() => {
+          const event = new MessageEvent('message', { data });
+          this.onmessage?.(event);
+          this.dispatchEvent(event);
+        });
+      }
+
+      terminate(): void {}
+    }
+    vi.stubGlobal('Worker', FakeWorker);
+    const onEval = vi.fn();
+    try {
+      const panel = createEnginePanel({ variant: 'jungleflip', evalBar: createEvalBar(), onEval });
+      // An unbound flip position scores from the first player's seat: not recorded.
+      panel.setPosition([], 'XXXX/XXXX/XXXX/XXXX - RCDWPTLErcdwptle 0 1');
+      panel.el.querySelector<HTMLButtonElement>('.engine-panel__switch')?.click();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(panel.el.querySelector('.engine-panel__eval')?.textContent).toBe('P1 -0.20');
+      expect(onEval).not.toHaveBeenCalled();
+
+      // Black to move: the side-to-move -201 is Red +201, as the headline reads it.
+      panel.setPosition([], 'XXXX/XXXX/XXXX/XXXX b RCDWPTLErcdwptle 0 2', true, 40);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(panel.el.querySelector('.engine-panel__eval')?.textContent).toBe('+0.20');
+      expect(onEval).toHaveBeenLastCalledWith({
+        depth: 3,
+        cp: 201,
+        mate: null,
+        input: {
+          movesUci: [],
+          initialFen: 'XXXX/XXXX/XXXX/XXXX b RCDWPTLErcdwptle 0 2',
+          noProgressLimit: 40,
+        },
+      });
+      panel.dispose();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('createEnginePanel engine name', () => {

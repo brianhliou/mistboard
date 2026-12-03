@@ -62,9 +62,18 @@ export interface MoveTree {
   setCurrent(path: TreePath): void;
   /** Apply per-node glyphs/evals, keyed by path string (see pathKey). */
   annotate(byPathKey: Map<string, MoveTreeAnnotation>): void;
+  /** Re-read `localEval` for the move at `path` and repaint its eval in place
+   *  (the local engine reached a deeper result there), without a rebuild. */
+  refreshEval(path: TreePath): void;
 }
 
-export interface MoveTreeOptions {
+/** A local engine eval for one move's resulting position (#1281). */
+export interface MoveTreeLocalEval {
+  text: string;
+  title?: string;
+}
+
+export interface MoveTreeOptions<M = unknown, T = unknown> {
   title?: string;
   onJump(path: TreePath): void;
   /** Right-click "Promote to mainline" on a move. Absent = no promote item. */
@@ -78,6 +87,10 @@ export interface MoveTreeOptions {
    *  counts them (`treeRootPly`, #1307). Added to each node's ply for the
    *  printed numbers and the red/black columns only. Absent = 0. */
   plyOffset?: number;
+  /** The browser engine's deepest eval for the position after `node`, if the
+   *  reader has had the engine on there (#1281). Shown only where the
+   *  annotation carries no eval: a whole-game analysis eval wins. */
+  localEval?(node: GameTreeNode<M, T>): MoveTreeLocalEval | null;
 }
 
 type MenuItem = { label: string; onClick: () => void };
@@ -143,7 +156,10 @@ export function pathKey(path: TreePath): string {
   return path.join('/');
 }
 
-export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeOptions): MoveTree {
+export function createMoveTree<M, T, V>(
+  tree: GameTree<M, T, V>,
+  opts: MoveTreeOptions<M, T>,
+): MoveTree {
   const pathOf = (node: GameTreeNode<M, T>): TreePath => tree.pathTo(node);
 
   const panel = document.createElement('section');
@@ -188,6 +204,28 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     num.className = 'review-move-list__number';
     num.textContent = text;
     return num;
+  }
+
+  // The eval slot: the annotation's (a whole-game analysis) when it has one,
+  // else the local engine's deepest result for that position, marked so the
+  // two sources stay distinguishable.
+  function paintEval(
+    evalEl: HTMLElement,
+    node: GameTreeNode<M, T>,
+    ann: MoveTreeAnnotation | undefined,
+  ): void {
+    evalEl.classList.remove('review-move-list__eval--local');
+    evalEl.removeAttribute('title');
+    if (ann?.eval) {
+      evalEl.textContent = ann.eval;
+      if (ann.evalTitle) evalEl.title = ann.evalTitle;
+      return;
+    }
+    const local = opts.localEval?.(node) ?? null;
+    evalEl.textContent = local?.text ?? '';
+    if (!local) return;
+    evalEl.classList.add('review-move-list__eval--local');
+    if (local.title) evalEl.title = local.title;
   }
 
   function emptyCell(): HTMLElement {
@@ -237,8 +275,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     // position that actually resulted. Being luck-mixed is what makes a reveal's eval right; it is
     // the position you got, not a counterfactual. (Keying this off luck-badge presence instead made
     // eval visibility track auth state, since the decomposition only runs for signed-in viewers.)
-    if (ann?.eval) evalEl.textContent = ann.eval;
-    if (ann?.eval && ann.evalTitle) evalEl.title = ann.evalTitle;
+    paintEval(evalEl, node, ann);
     if (ann?.assessment) assessEl.textContent = ann.assessment;
     // Authored-comment marker: a small bubble; the text itself lives in the
     // under-board comment panel for the node the cursor is on.
@@ -474,6 +511,14 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     rebuild();
   }
 
+  function refreshEval(path: TreePath): void {
+    const key = pathKey(path);
+    const evalEl = cells.get(key)?.querySelector<HTMLElement>('.review-move-list__eval');
+    const node = tree.nodeAt(path);
+    if (!evalEl || !node) return;
+    paintEval(evalEl, node, annotations.get(key));
+  }
+
   rebuild();
-  return { el: panel, rebuild, setCurrent, annotate };
+  return { el: panel, rebuild, setCurrent, annotate, refreshEval };
 }
