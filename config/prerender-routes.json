@@ -651,6 +651,20 @@
           "title": "翻翻獸棋擺局 · 免費棋盤編輯器 | Mistboard",
           "description": "在棋盤編輯器裡擺出任意翻翻獸棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到翻翻獸棋分析棋盤讓引擎分析。免費，無需註冊。"
         }
+      },
+      "three-kingdoms-banqi": {
+        "en": {
+          "title": "Three Kingdoms Banqi Board Editor | Mistboard",
+          "description": "Set up any Three Kingdoms Banqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Three Kingdoms Banqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "三国暗棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意三国暗棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到三国暗棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "三國暗棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意三國暗棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到三國暗棋分析棋盤繼續研究。免費，無需註冊。"
+        }
       }
     }
   },
