@@ -14,7 +14,9 @@
 //            deal, and so does an unreadable fen, which the import panel says
 //            in its error line (#1308). In every case the URL is then rewritten (replaceState) to the
 //            canonical dealt fen, so a reload or a shared link reproduces the
-//            exact deal, not a fresh one.
+//            exact deal, not a fresh one. Gomoku is perfect-info but deals too:
+//            a bare URL draws a dealt opening (the live games' pool) and pins
+//            its two-field fen the same way.
 //   ?moves=  coordinate moves from that position, `from-to` tokens separated by
 //            whitespace or commas (a flip is `a1-a1`). Unparsable tokens are
 //            dropped; the tree truncates at the first illegal move itself.
@@ -308,10 +310,12 @@ export async function mountVariantAnalysisPage(
         { mountGomokuReview },
         { makeGomokuTreeAdapter },
         { createGomokuImportPanel, readGomokuAnalysisGame },
+        { createGomokuRoomState, dealGomokuOpening, gomokuFen, parseGomokuFen },
       ] = await Promise.all([
         import('./review/gomoku-review.js'),
         import('./review/gomoku-tree-adapter.js'),
         import('./gomoku-analysis-import.js'),
+        import('@mistboard/game'),
       ]);
       const gameParam = params.get('game');
       const game = gameParam !== null ? readGomokuAnalysisGame(gameParam) : null;
@@ -322,23 +326,53 @@ export async function mountVariantAnalysisPage(
         root.append(main);
         return;
       }
-      // Recorded games keep the opening and ALL placements in ?game=. Only
-      // ?ply= changes on navigation; a side line never replaces the mainline.
-      const codec = makeGomokuTreeAdapter();
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       const importPanel = createGomokuImportPanel();
-      mountGomokuReview(root, {
+      const shared = {
         ...base,
         phoneAnalysisBar: { variantName: label, importPanel, engineInTools: true },
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.gomokuBoard'),
-        summary: t('analysis.playAMove'),
-        opening: game?.opening,
-        moves: game?.moves ?? movesFromParam(movesParam, codec, codec.initialTruth()),
         urlPly: true,
-        onLineChange: game || movesParam ? undefined : syncLineToUrl(codec),
         underboardNote: importPanel,
+      };
+      // Recorded games keep the opening and ALL placements in ?game=. Only
+      // ?ply= changes on navigation; a side line never replaces the mainline.
+      if (game) {
+        mountGomokuReview(root, {
+          ...shared,
+          summary: t('analysis.playAMove'),
+          opening: game.opening,
+          moves: game.moves,
+        });
+        return;
+      }
+      // Otherwise the root is a position (#1298): ?fen= when it parses, else a
+      // fresh deal from the pool live games are dealt from. A ?moves= link with
+      // no fen predates dealt roots and was played on an empty board, so it
+      // keeps that root. The canonical fen is pinned in the URL either way, so
+      // a reload or a copied link reproduces this exact opening.
+      const parsed = fenParam ? parseGomokuFen(fenParam, ANALYSIS_GAME_ID) : null;
+      const fen = parsed?.ok
+        ? gomokuFen(parsed.state)
+        : gomokuFen(
+            createGomokuRoomState(ANALYSIS_GAME_ID, movesParam ? undefined : dealGomokuOpening()),
+          );
+      // Rooted on the parse of the pinned fen, so the first mount and a reload
+      // build the same tree root.
+      const rooted = parseGomokuFen(fen, ANALYSIS_GAME_ID);
+      if (!rooted.ok) throw new Error(`gomoku: canonical fen failed to parse: ${rooted.error}`);
+      const truth = rooted.state;
+      pinFenInUrl(fenParam, fen);
+      const codec = makeGomokuTreeAdapter(truth);
+      mountGomokuReview(root, {
+        ...shared,
+        summary: summaryFor(parsed?.ok === true),
+        root: { truth, fen },
+        moves: movesFromParam(movesParam, codec, truth),
+        onLineChange: movesParam ? undefined : syncLineToUrl(codec),
+        newDeal,
       });
       return;
     }

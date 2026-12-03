@@ -1,10 +1,13 @@
 import {
   applyGomokuRoomMove,
   createGomokuRoomState,
+  GOMOKU_DEALT_OPENINGS,
   GOMOKU_OPENINGS,
   type GomokuOpening,
   getThreeKingdomsBanqiLegalMoves,
+  gomokuFen,
   normalizeStartFen,
+  parseGomokuFen,
   parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -273,11 +276,13 @@ describe('Gomoku direct analysis mount', () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
       const textarea = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
       expect(textarea).not.toBeNull();
+      const dealt = root.querySelectorAll('[data-piece-square]').length;
       textarea.value = json;
       root.querySelector<HTMLButtonElement>('.review-import button')!.click();
       expect(root.querySelector('[role="alert"]')?.textContent).toContain('Invalid Gomoku JSON');
       expect(assign).not.toHaveBeenCalled();
-      expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(0);
+      // The board keeps its dealt opening: nothing was imported.
+      expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(dealt);
     },
   );
 
@@ -288,6 +293,126 @@ describe('Gomoku direct analysis mount', () => {
     expect(root.querySelector('.gomoku-live-board')).toBeNull();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Invalid Gomoku JSON');
     expect(root.querySelector('.review-import textarea')).not.toBeNull();
+  });
+});
+
+describe('Gomoku analysis starts from a dealt opening (#1298)', () => {
+  const stonesOn = (root: HTMLElement): string[] =>
+    [...root.querySelectorAll('[data-piece-square]')]
+      .map((stone) => stone.getAttribute('data-piece-square')!)
+      .sort();
+  const poolSquares = (opening: GomokuOpening): string[] =>
+    opening.stones.map((stone) => stone.square).sort();
+  const admin = () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+    setResolvedAdmin(true);
+  };
+
+  it('a bare route deals a live-game opening and pins its canonical fen', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const root = await mountAt('gomoku');
+    const dealt = GOMOKU_DEALT_OPENINGS[0]!;
+    expect(stonesOn(root)).toEqual(poolSquares(dealt));
+    const pinned = urlFen()!;
+    expect(pinned).toBe(gomokuFen(createGomokuRoomState('analysis', dealt)));
+    expect(normalizeStartFen('gomoku', pinned)).toEqual({ ok: true, fen: pinned });
+    // Dealt openings put Black to move, like a live game's first turn.
+    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+  });
+
+  it('every bare mount lands on some dealt-pool opening', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const squares = stonesOn(root);
+    expect(
+      GOMOKU_DEALT_OPENINGS.some((entry) => poolSquares(entry).join() === squares.join()),
+    ).toBe(true);
+  });
+
+  it('a reload of the URL reproduces the dealt board and the line played on it', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const first = await mountAt('gomoku');
+    const pinned = urlFen()!;
+    clickSquare(first, 'a1');
+    const squares = stonesOn(first);
+    document.body.replaceChildren();
+    // A different deal would come out of a bare route now; the pinned fen wins.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const reloaded = await mountAt('gomoku', window.location.search);
+    expect(stonesOn(reloaded)).toEqual(squares);
+    expect(urlFen()).toBe(pinned);
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1');
+  });
+
+  it('honours a pasted ?fen=, side to move included', async () => {
+    admin();
+    const fen = '15/15/15/15/15/15/15/7B7/6W1W6/7B7/15/15/15/15/15 w';
+    const root = await mountAt('gomoku', `?fen=${encodeURIComponent(fen)}`);
+    expect(stonesOn(root)).toEqual(['g7', 'h6', 'h8', 'i7']);
+    expect(urlFen()).toBe(fen);
+    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('White to move');
+  });
+
+  it('seeds ?moves= on top of a ?fen= root and keeps both in the URL', async () => {
+    admin();
+    const fen = gomokuFen(createGomokuRoomState('analysis', GOMOKU_DEALT_OPENINGS[0]!));
+    const root = await mountAt('gomoku', `?fen=${encodeURIComponent(fen)}&moves=a1 b1`);
+    expect(stonesOn(root)).toEqual([...poolSquares(GOMOKU_DEALT_OPENINGS[0]!), 'a1', 'b1'].sort());
+    expect(urlFen()).toBe(fen);
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1 b1');
+  });
+
+  it('mirrors a placement into ?moves= and keeps the fen pin at the root', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const pinned = urlFen()!;
+    const moves = (): string | null => new URLSearchParams(window.location.search).get('moves');
+    expect(moves()).toBeNull();
+    clickSquare(root, 'a1');
+    expect(moves()).toBe('a1');
+    root.querySelector<HTMLButtonElement>('[data-replay="first"]')!.click();
+    expect(moves()).toBeNull();
+    expect(urlFen()).toBe(pinned);
+  });
+
+  it('degrades an invalid ?fen= to a fresh deal', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const root = await mountAt('gomoku', '?fen=not-a-fen');
+    expect(stonesOn(root)).toEqual(poolSquares(GOMOKU_DEALT_OPENINGS[0]!));
+    expect(parseGomokuFen(urlFen()!, 'x').ok).toBe(true);
+  });
+
+  it('a legacy ?moves= link without a fen keeps its empty-board root', async () => {
+    admin();
+    await mountAt('gomoku', '?moves=a1 b1');
+    expect(urlFen()).toBe('15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 b');
+  });
+
+  it('offers New deal, which keeps the reader on their locale', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    menuItem(root, 'New deal')!.click();
+    expect(assign).toHaveBeenLastCalledWith('/analysis/gomoku');
+    window.history.replaceState(null, '', `/zh-hant/analysis/gomoku${window.location.search}`);
+    menuItem(root, 'New deal')!.click();
+    expect(assign).toHaveBeenLastCalledWith('/zh-hant/analysis/gomoku');
+  });
+
+  it('a recorded ?game= keeps its own opening, with no fen pin and no New deal', async () => {
+    admin();
+    const opening = GOMOKU_DEALT_OPENINGS[1]!;
+    const href = gomokuAnalysisHref({
+      opening: { stones: opening.stones, turn: opening.turn },
+      moves: [],
+    });
+    const root = await mountAt('gomoku', new URL(href, 'http://x').search);
+    expect(stonesOn(root)).toEqual(poolSquares(opening));
+    expect(urlFen()).toBeNull();
+    expect(menuItem(root, 'New deal')).toBeUndefined();
   });
 });
 
