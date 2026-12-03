@@ -1042,6 +1042,7 @@ export const EN_REVIEW = {
   'engine.inLocalBrowser': 'in local browser',
   'engine.multipleLines': 'Multiple lines',
   'engine.searchTime': 'Search time',
+  'engine.goDeeper': 'Go deeper: keep searching with no time limit',
   'engine.searchTimeSeconds': '{seconds}s',
   'engine.threads': 'Threads',
   'engine.memory': 'Memory',

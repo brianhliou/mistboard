@@ -23,6 +23,8 @@
   position: relative;
 }
 .engine-panel__head {
+  /* The search progress bar's positioning context (#1283). */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -194,6 +196,64 @@
 .engine-panel__gear[aria-expanded="true"] {
   background: var(--site-accent, #237960);
   color: #fff;
+}
+
+/* Go deeper (#1283): a ghost "+" beside the gear, shown once a timed search
+   has finished. Same box as the gear. */
+.engine-panel__deeper {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: var(--site-muted);
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.engine-panel__deeper[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .engine-panel__deeper {
+    width: 44px;
+    height: 44px;
+  }
+}
+.engine-panel__deeper:hover,
+.engine-panel__deeper:focus-visible {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* Search progress (#1283): a 2px bar on the head's bottom edge, filled to the
+   share of the search time used. Out of flow, so the head never changes height. */
+.engine-panel__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+}
+.engine-panel__progress[hidden] {
+  display: none;
+}
+.engine-panel__progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--site-accent, #237960);
+}
+.engine-panel:not(.engine-panel--on) .engine-panel__progress {
+  display: none;
 }
 
 /* `display: flex` would override the [hidden] attribute's display:none. */

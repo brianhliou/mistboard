@@ -958,6 +958,7 @@ export const ZH_HANT_REVIEW = {
   'engine.inLocalBrowser': '在本機瀏覽器中執行',
   'engine.multipleLines': '多路變著',
   'engine.searchTime': '搜尋時間',
+  'engine.goDeeper': '繼續深入：不限搜尋時間繼續分析',
   'engine.searchTimeSeconds': '{seconds} 秒',
   'engine.threads': '執行緒',
   'engine.memory': '記憶體',

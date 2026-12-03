@@ -270,7 +270,25 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   gear.setAttribute('aria-label', t('engine.settings'));
   gear.setAttribute('aria-expanded', 'false');
   gear.innerHTML = gearIconSvg(16);
-  head.append(toggle, evalLabel, id, gear);
+  // Go deeper (#1283): once a timed search finishes, carry on at this position
+  // with no time limit. Hidden for an engine that cannot search unbounded.
+  const deeperButton = document.createElement('button');
+  deeperButton.type = 'button';
+  deeperButton.className = 'engine-panel__deeper';
+  deeperButton.textContent = '+';
+  deeperButton.setAttribute('aria-label', t('engine.goDeeper'));
+  deeperButton.title = t('engine.goDeeper');
+  deeperButton.hidden = true;
+  // A thin bar along the head's bottom edge: how much of the search time a
+  // timed search has used. Moved by engine reports only, never on its own.
+  const progress = document.createElement('div');
+  progress.className = 'engine-panel__progress';
+  progress.setAttribute('aria-hidden', 'true');
+  progress.hidden = true;
+  const progressFill = document.createElement('span');
+  progressFill.className = 'engine-panel__progress-fill';
+  progress.append(progressFill);
+  head.append(toggle, evalLabel, id, deeperButton, gear, progress);
 
   // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV,
   // search time, and the threads and memory the engine can honour. Out of flow,
@@ -297,6 +315,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     (value) => {
       searchMs = tickAt(timeTicks, value);
       writeEngineSearchMs(searchMs);
+      // A new limit ends a go-deeper run: the search starts again under it.
+      goingDeeper = false;
       if (on) evaluateNow();
     },
   );
@@ -350,6 +370,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // keeps updating while the reader steps through moves (a position change
   // bumps searchGeneration).
   let loadGeneration = 0;
+  // The reader pressed Go deeper at this position: the search runs with no
+  // limit until the position, the search time or the switch changes.
+  let goingDeeper = false;
+
+  function unlimited(): boolean {
+    return searchMs === null || goingDeeper;
+  }
+
+  // Fraction of the limit used, or null to hide the bar (no timed search).
+  function setProgress(fraction: number | null): void {
+    progress.hidden = fraction === null;
+    const clamped = Math.max(0, Math.min(1, fraction ?? 0));
+    progressFill.style.width = `${Math.round(clamped * 1000) / 10}%`;
+  }
+
+  function setDeeperShown(shown: boolean): void {
+    deeperButton.hidden = !shown;
+  }
 
   function sideToMove(moves: string[]): Side {
     const flipped = moves.length % 2 === 1;
@@ -372,6 +410,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     lastPainted = null;
     opts.evalBar?.reset();
     opts.onLines?.(null);
+    setProgress(null);
+    setDeeperShown(false);
   }
 
   // A position with no search to run. One with no legal move has a winner the
@@ -415,8 +455,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       opts.variant === 'gomoku' && update.nodes
         ? ` · ${t('engine.nodes', { nodes: update.nodes })}`
         : '';
-    const activeStatus =
-      searchMs === null ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
+    const activeStatus = unlimited()
+      ? `${status}${nodes} · ${t('engine.analyzing')}`
+      : status + nodes;
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
@@ -575,8 +616,16 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     };
     const generation = ++searchGeneration;
     const serial = positionSerial;
+    // The limit this search runs to: the search time, or none.
+    const limitMs = unlimited() ? null : searchMs;
+    const startedAt = Date.now();
+    const reportProgress = (): void => {
+      if (limitMs !== null) setProgress((Date.now() - startedAt) / limitMs);
+    };
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
+    setDeeperShown(false);
+    setProgress(limitMs === null ? null : 0);
     void handle!
       .evaluate({
         movesUci: moves,
@@ -586,11 +635,13 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           : {}),
         ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
         multiPv,
-        ...(searchMs === null ? { effort: 'infinite' as const } : { searchMs }),
+        ...(limitMs === null ? { effort: 'infinite' as const } : { searchMs: limitMs }),
         ...(threads !== undefined ? { threads } : {}),
         ...(hashMb !== undefined ? { hashMb } : {}),
         onUpdate: (update) => {
-          if (generation === searchGeneration && on) render(update, side, position, serial);
+          if (generation !== searchGeneration || !on) return;
+          render(update, side, position, serial);
+          reportProgress();
         },
       })
       .then((final) => {
@@ -600,16 +651,31 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         // variant without canEvaluatePosition, a mate the rules see only as
         // "no moves"). Say so instead of leaving "thinking…" up for good.
         if (generation !== searchGeneration || !on) return;
-        if (final.lines.some((line) => line.pvUci.length > 0)) return;
+        if (final.lines.some((line) => line.pvUci.length > 0)) {
+          // The timed search reached its limit (or ended sooner on its own).
+          if (limitMs !== null) {
+            setProgress(1);
+            setDeeperShown(cevalSupportsInfinite(opts.variant));
+          }
+          return;
+        }
         showGameOver();
       })
       .catch((err: unknown) => {
-        if (generation === searchGeneration && on)
-          sub.textContent = t('engine.error', {
-            error: (err as Error).message ?? t('engine.failed'),
-          });
+        if (generation !== searchGeneration || !on) return;
+        setProgress(null);
+        sub.textContent = t('engine.error', {
+          error: (err as Error).message ?? t('engine.failed'),
+        });
       });
   }
+
+  function goDeeper(): void {
+    if (!on || !currentSearchable || unlimited() || !cevalSupportsInfinite(opts.variant)) return;
+    goingDeeper = true;
+    evaluateNow();
+  }
+  deeperButton.addEventListener('click', goDeeper);
 
   function setPosition(
     movesUci: string[],
@@ -645,6 +711,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     positionSerial += 1;
     playableCache.clear();
     if (linesPlayable && on) paintLines();
+    // Go deeper belongs to the position it was pressed on.
+    goingDeeper = false;
+    setDeeperShown(false);
+    setProgress(null);
     if (!on || !supported) return;
     searchGeneration += 1;
     handle?.stop();
@@ -702,6 +772,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   function turnOff(): void {
     on = false;
+    goingDeeper = false;
     opts.onToggle?.(false);
     syncToggle();
     searchGeneration += 1;
@@ -713,10 +784,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   function onVisibilityChange(): void {
-    if (!on || searchMs !== null) return;
+    if (!on || !unlimited()) return;
     if (document.hidden) {
       searchGeneration += 1;
       handle?.stop();
+      setProgress(null);
       sub.textContent = t('engine.pausedInactive');
       return;
     }

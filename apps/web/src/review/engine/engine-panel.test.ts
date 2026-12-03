@@ -1039,3 +1039,181 @@ describe('engine lines in the reader notation (#1278)', () => {
     }
   });
 });
+
+describe('createEnginePanel go deeper and search progress (#1283)', () => {
+  const LINE = { multipv: 1, depth: 12, scoreCp: 20, mate: null, pvUci: ['h2e2'] };
+  const update = (lines: ceval.CevalLine[] = [LINE]): ceval.CevalUpdate => ({
+    depth: 12,
+    seldepth: 12,
+    nodes: 1000,
+    nps: 0,
+    lines,
+  });
+
+  // An engine whose searches the test finishes by hand.
+  function mountManual(variant: ceval.CevalVariant = 'xiangqi') {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const searches: { request: ceval.CevalRequest; finish(result: ceval.CevalUpdate): void }[] = [];
+    const evaluate = vi.fn(
+      (request: ceval.CevalRequest) =>
+        new Promise<ceval.CevalUpdate>((resolve) => {
+          searches.push({ request, finish: resolve });
+        }),
+    );
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant,
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const panel = createEnginePanel({ variant });
+    const deeper = () => panel.el.querySelector<HTMLButtonElement>('.engine-panel__deeper')!;
+    const bar = () => panel.el.querySelector<HTMLElement>('.engine-panel__progress')!;
+    const fill = () => panel.el.querySelector<HTMLElement>('.engine-panel__progress-fill')!;
+    const last = () => searches[searches.length - 1]!;
+    return { panel, evaluate, searches, deeper, bar, fill, last };
+  }
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('offers Go deeper once a timed search ends and then searches with no limit', async () => {
+    const { panel, deeper, last, evaluate } = mountManual();
+    try {
+      expect(deeper().hidden).toBe(true);
+      expect(deeper().getAttribute('aria-label')).toBe(
+        'Go deeper: keep searching with no time limit',
+      );
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ searchMs: 5_000 });
+      // Not while the timed search is still running.
+      last().request.onUpdate?.(update());
+      expect(deeper().hidden).toBe(true);
+      last().finish(update());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deeper().hidden).toBe(false);
+
+      deeper().click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(evaluate).toHaveBeenCalledTimes(2);
+      expect(last().request).toMatchObject({ effort: 'infinite' });
+      expect(last().request).not.toHaveProperty('searchMs');
+      expect(deeper().hidden).toBe(true);
+      last().request.onUpdate?.(update());
+      expect(panel.el.querySelector('.engine-panel__sub')?.textContent).toContain('analyzing');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('goes back to the search time at the next position', async () => {
+    const { panel, deeper, last } = mountManual();
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      last().finish(update());
+      await vi.advanceTimersByTimeAsync(0);
+      deeper().click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(last().request).toMatchObject({ effort: 'infinite' });
+
+      panel.setPosition(['h2e2'], 'fen w', true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ searchMs: 5_000 });
+      expect(deeper().hidden).toBe(true);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('never offers Go deeper to Gomoku, whose engine always stops', async () => {
+    const { panel, deeper, last } = mountManual('gomoku');
+    try {
+      panel.setPosition([], undefined, true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      last().finish(update([{ ...LINE, pvUci: ['h8'] }]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deeper().hidden).toBe(true);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('offers nothing when the search found no move', async () => {
+    const { panel, deeper, last } = mountManual();
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      last().finish(update([]));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(deeper().hidden).toBe(true);
+      expect(panel.el.textContent).toContain('Game over');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('fills the bar with the share of the search time each report has used', async () => {
+    const { panel, bar, fill, last, deeper } = mountManual();
+    try {
+      expect(bar().hidden).toBe(true);
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(bar().hidden).toBe(false);
+      expect(fill().style.width).toBe('0%');
+      // No report, no movement.
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(fill().style.width).toBe('0%');
+      // The search started when the switch went on: 2.5 s of 5 s by now.
+      await vi.advanceTimersByTimeAsync(349);
+      last().request.onUpdate?.(update());
+      expect(fill().style.width).toBe('50%');
+      last().finish(update());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fill().style.width).toBe('100%');
+
+      // A search with no limit has nothing to fill toward.
+      deeper().click();
+      await vi.advanceTimersByTimeAsync(0);
+      last().request.onUpdate?.(update());
+      expect(bar().hidden).toBe(true);
+
+      panel.setPosition(['h2e2'], 'fen w', true);
+      expect(bar().hidden).toBe(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(bar().hidden).toBe(false);
+      panel.setOn(false);
+      expect(bar().hidden).toBe(true);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('shows no bar when the search time is unlimited', async () => {
+    const { panel, bar, last } = mountManual();
+    try {
+      const time = panel.el.querySelector<HTMLElement>('[data-engine-setting="searchTime"]')!;
+      const input = time.querySelector<HTMLInputElement>('input[type="range"]')!;
+      input.value = input.max;
+      input.dispatchEvent(new Event('change'));
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ effort: 'infinite' });
+      last().request.onUpdate?.(update());
+      expect(bar().hidden).toBe(true);
+    } finally {
+      cleanup(panel);
+    }
+  });
+});

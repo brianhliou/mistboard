@@ -958,6 +958,7 @@ export const ZH_HANS_REVIEW = {
   'engine.inLocalBrowser': '在本地浏览器中运行',
   'engine.multipleLines': '多路变着',
   'engine.searchTime': '搜索时间',
+  'engine.goDeeper': '继续深入：不限搜索时间继续分析',
   'engine.searchTimeSeconds': '{seconds} 秒',
   'engine.threads': '线程',
   'engine.memory': '内存',
