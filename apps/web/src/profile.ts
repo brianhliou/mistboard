@@ -2,7 +2,6 @@
 
 import {
   canonicalVariantOrderIndex,
-  FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
   hasOwnKey,
@@ -69,7 +68,10 @@ import { attachUserCard } from './user-card.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
+  isProfileActivityVariantId,
   leaderboardVariants,
+  PROFILE_ACTIVITY_VARIANT_DEFS,
+  type ProfileActivityVariantId,
   profileActivityVariants,
   profileRatingVariants,
   type RatingVariantId,
@@ -93,7 +95,7 @@ type ProfileBucketRating = {
 };
 
 type ProfileVariantActivity = {
-  variant: typeof FFQ_BANQI_SPEC_ID;
+  variant: ProfileActivityVariantId;
   totalGamesPlayed: number;
   wins: number;
   draws: number;
@@ -301,8 +303,9 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
       ? preferredBucketForVariant(profile.ratings, selectedVariant)?.timeClass
       : undefined) ?? DEFAULT_LEADERBOARD_TIME_CLASS;
   const selectedSpotlight = (variant: ProfileGamesVariant, timeClass: ProfileRatingTimeClass) => {
-    if (variant === FFQ_BANQI_SPEC_ID) {
+    if (isProfileActivityVariantId(variant)) {
       return buildProfileActivitySpotlight(
+        variant,
         activity.find((entry) => entry.variant === variant),
         locale,
       );
@@ -1646,6 +1649,7 @@ function activityResultsLabel(
 }
 
 function buildProfileActivitySpotlight(
+  variant: ProfileActivityVariantId,
   activity: ProfileVariantActivity | undefined,
   locale: Locale,
 ): HTMLElement {
@@ -1655,7 +1659,7 @@ function buildProfileActivitySpotlight(
   headline.className = 'profile-chart-headline';
   const name = document.createElement('span');
   name.className = 'profile-chart-variant';
-  name.textContent = profileVariantLabel(FFQ_BANQI_SPEC_ID, locale);
+  name.textContent = profileVariantLabel(variant, locale);
   const detail = document.createElement('span');
   detail.className = 'profile-chart-detail';
   detail.textContent = activityGamesLabel(activity, locale);
@@ -2716,8 +2720,9 @@ export function buildProfileRatings(
 
   for (const variant of variantsShown) {
     rail.append(
-      variant.id === FFQ_BANQI_SPEC_ID
+      isProfileActivityVariantId(variant.id)
         ? buildActivityRailRow(
+            variant.id,
             opts.activity?.find((entry) => entry.variant === variant.id),
             locale,
             opts,
@@ -3140,6 +3145,7 @@ function buildRatingRailRow(
 }
 
 function buildActivityRailRow(
+  variant: ProfileActivityVariantId,
   activity: ProfileVariantActivity | undefined,
   locale: Locale,
   opts: {
@@ -3147,7 +3153,6 @@ function buildActivityRailRow(
     onSelect?: (variant: ProfileGamesVariant, timeClass: ProfileRatingTimeClass) => void;
   },
 ): HTMLButtonElement {
-  const variant = FFQ_BANQI_SPEC_ID;
   const selected = opts.selectedVariant === variant;
   const row = document.createElement('button');
   row.type = 'button';
@@ -3159,7 +3164,7 @@ function buildActivityRailRow(
   row.addEventListener('click', () => opts.onSelect?.(variant, DEFAULT_LEADERBOARD_TIME_CLASS));
   row.append(
     buildVariantThumb(
-      'ffq-banqi',
+      activityVariantMiniId(variant),
       32,
       'profile-rating-thumb',
       t('profile.variantBoard', { variant: profileVariantLabel(variant, locale) }, locale),
@@ -3399,10 +3404,22 @@ function profileVariantLabel(
   locale: Locale = currentLocale(),
 ): string {
   return t(
-    variant === FFQ_BANQI_SPEC_ID ? 'variant.ffqBanqi.name' : RATING_VARIANT_LABEL_KEY[variant],
+    isProfileActivityVariantId(variant)
+      ? activityVariantDef(variant).labelKey
+      : RATING_VARIANT_LABEL_KEY[variant],
     {},
     locale,
   );
+}
+
+function activityVariantDef(variant: ProfileActivityVariantId) {
+  const def = PROFILE_ACTIVITY_VARIANT_DEFS.find((entry) => entry.id === variant);
+  if (!def) throw new Error(`no profile activity definition for ${variant}`);
+  return def;
+}
+
+function activityVariantMiniId(variant: ProfileActivityVariantId): VariantMiniId {
+  return activityVariantDef(variant).miniId;
 }
 
 async function fetchUserGamesPage(

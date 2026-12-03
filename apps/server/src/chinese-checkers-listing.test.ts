@@ -25,10 +25,10 @@ import { collectCurrentGames } from './current-games.js';
 import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
-import { profileListedHiddenSpecs } from './persistence-profiles.js';
+import { profileActivitySpecIds, profileListedHiddenSpecs } from './persistence-profiles.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
 import type { HttpApiContext } from './routes/lib.js';
-import { profileHiddenAccess } from './routes/users.js';
+import { profileActivityVariantParam, profileHiddenAccess } from './routes/users.js';
 import './variant-tenant/register-tenants.js';
 import {
   appendTenantRuntimeEvent,
@@ -281,4 +281,29 @@ test('chinese checkers listing: a live and a finished game between people are li
   } finally {
     spec.publicSurface = surface;
   }
+});
+
+// Profile activity rows (#1232): a casual Chinese checkers record joins a
+// profile's rating rail the way FFQ banqi's does, only once the spec is public
+// and the flag is on. Planted: the same helper lists it with the spec treated
+// as public, so a list that never includes it fails the second assertion.
+test('chinese checkers listing: no profile activity row while hidden, one once public', () => {
+  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'hidden');
+  assert.equal(profileActivitySpecIds().includes(CHINESE_CHECKERS_SPEC_ID), false, 'hidden');
+  const allPublic = () => true;
+  assert.equal(
+    profileActivitySpecIds(allPublic, () => true).includes(CHINESE_CHECKERS_SPEC_ID),
+    true,
+    'public with the flag on',
+  );
+  assert.deepEqual(
+    profileActivitySpecIds(allPublic, () => false),
+    [FFQ_BANQI_SPEC_ID],
+    'public with the flag off lists FFQ banqi only',
+  );
+  // The Games tab filter parameter narrows to the variant; it never lifts one.
+  assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), CHINESE_CHECKERS_SPEC_ID);
+  assert.equal(profileActivityVariantParam(FFQ_BANQI_SPEC_ID), FFQ_BANQI_SPEC_ID);
+  assert.equal(profileActivityVariantParam('xiangqi'), null);
+  assert.equal(profileActivityVariantParam(null), null);
 });

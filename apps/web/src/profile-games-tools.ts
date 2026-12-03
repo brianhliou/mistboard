@@ -11,7 +11,7 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 
 // Profile filters include casual activity without widening any rated surface.
-export type ProfileGamesVariant = RatingVariant | 'ffq-banqi';
+export type ProfileGamesVariant = RatingVariant | 'ffq-banqi' | 'chinese-checkers';
 
 export type ProfileGameResult = 'win' | 'loss' | 'draw';
 
