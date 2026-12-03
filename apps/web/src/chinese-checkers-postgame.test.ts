@@ -349,27 +349,45 @@ describe('Chinese checkers finished-game page', () => {
     expect(looked).not.toEqual(plain);
   });
 
-  // The stored analysis (#1232): one score per position, Red's point of view.
-  // The swings are large enough that Gomoku's thresholds would grade blunders,
-  // so a grade glyph or a summary here means grading leaked onto a variant with
-  // no calibrated win curve. Planted 2026-12-03: with `gradeMoves: false` taken
-  // out of the review's presentation, the glyph and summary checks fail.
-  const STORED = {
-    engineId: 'cc-analysis@1+cc-alphabeta@1+n400000',
-    depth: 0,
-    plies: [
-      { ply: 0, cp: 0, mate: null, best: 'a1-b2' },
-      { ply: 1, cp: 120, mate: null, best: 'a1-b2' },
-      { ply: 2, cp: -300, mate: null, best: 'a1-b2' },
-      { ply: 3, cp: 400, mate: null, best: 'a1-b2' },
-      { ply: 4, cp: -900, mate: null, best: 'a1-b2' },
-      { ply: 5, cp: null, mate: 3, best: 'a1-b2' },
-      { ply: 6, cp: 800, mate: null, best: 'a1-b2' },
-    ],
-  };
+  // The stored analysis (#1232): one score per position, Red's point of view,
+  // and the search's best move from each, a legal move other than the one played
+  // (the fixture plays each side's last legal move; the best is its first).
+  // Red's first move throws the game away (0 to -400, a blunder on the fitted
+  // curve), Blue's replies keep the score, and a mate keeps the move list's
+  // mate text in view. Successor of the "no grades" check: with the old
+  // `gradeMoves: false` back in the presentation, the glyph, summary and arrow
+  // checks fail.
+  function storedAnalysis() {
+    let state = createChineseCheckersRoomState(ROOM);
+    const bests: string[] = [];
+    for (const entry of fixture().timeline) {
+      if (entry.type !== 'move-played' || !entry.move) continue;
+      const [first] = getChineseCheckersLegalMoves(chineseCheckersKernelState(state));
+      bests.push(formatChineseCheckersMove(first!));
+      const next = applyChineseCheckersRoomMove(state, entry.move);
+      if (!next.ok) throw new Error(next.reason);
+      state = next.state;
+    }
+    const scores: { cp: number | null; mate: number | null }[] = [
+      { cp: 0, mate: null },
+      { cp: -400, mate: null },
+      { cp: -400, mate: null },
+      { cp: -420, mate: null },
+      { cp: -430, mate: null },
+      { cp: null, mate: -3 },
+      { cp: null, mate: -3 },
+    ];
+    return {
+      engineId: 'cc-analysis@1+cc-alphabeta@1+n400000',
+      depth: 0,
+      plies: scores.map((score, ply) => ({ ply, ...score, best: bests[ply] ?? null })),
+      bests,
+    };
+  }
 
-  it('shows the stored analysis as a graph and a score on every move, with no grades', async () => {
-    const { root, fetchSpy } = await mount(fixture(), STORED);
+  it('shows the stored analysis as a graph, a score and a grade per move, and draws the better move', async () => {
+    const { bests, ...stored } = storedAnalysis();
+    const { root, fetchSpy } = await mount(fixture(), stored);
     expect(
       fetchSpy.mock.calls.some(
         ([input]) => String(input) === `/api/chinese-checkers/games/${ROOM}/analysis`,
@@ -379,18 +397,37 @@ describe('Chinese checkers finished-game page', () => {
     expect(curve).not.toBeNull();
     expect(curve!.getAttribute('points')?.split(' ')).toHaveLength(PLIES + 1);
     expect(curve!.getAttribute('points')).not.toMatch(/NaN|Infinity/);
-    const evals = [...root.querySelectorAll('.move-tree .review-move-list__eval')].map(
-      (el) => el.textContent ?? '',
-    );
+    // The graded move also gets the search's better line as a variation, which
+    // carries cells of its own; the per-move checks read the game as played.
+    expect(root.querySelectorAll('.move-tree .move-tree__variation').length).toBeGreaterThan(0);
+    const played = (selector: string) =>
+      [...root.querySelectorAll(`.move-tree ${selector}`)].filter(
+        (el) => !el.closest('.move-tree__variation'),
+      );
+    const evals = played('.review-move-list__eval').map((el) => el.textContent ?? '');
     expect(evals).toHaveLength(PLIES);
     expect(evals.every((text) => text.trim().length > 0)).toBe(true);
     expect(evals.some((text) => text.includes('#') || /M/.test(text))).toBe(true);
-    const glyphs = [...root.querySelectorAll('.review-move-list__suffix')].filter(
-      (el) => (el.textContent ?? '').trim() || /review-move--/.test(el.className),
-    );
-    expect(glyphs).toEqual([]);
-    expect(root.querySelector('.analysis-summary__player')).toBeNull();
+    // One grade: Red's first move, a blunder. Every other move held its side's chance.
+    const glyphs = played('.review-move-list__suffix')
+      .map((el) => (el.textContent ?? '').trim())
+      .filter(Boolean);
+    expect(glyphs).toEqual(['??']);
+    expect(root.querySelector('.analysis-summary__player')).not.toBeNull();
     expect(root.querySelector('.xiangqi-review__analyse')).toBeNull();
+    // The better move is drawn on the position the blunder was played from, and
+    // nowhere the next move was fine.
+    const bestArrows = () => [...root.querySelectorAll('.cc-arrows .xq-arrow--best')];
+    arrowKey('Home');
+    expect(bestArrows()).toHaveLength(1);
+    expect(bests[0]).toBeTruthy();
+    // The better line hangs from the start as a variation, so the first step
+    // forward opens the variation picker (lichess) and the second takes the
+    // game's own move.
+    arrowKey('ArrowRight');
+    arrowKey('ArrowRight');
+    expect(shownHoles(root)).toEqual(occupied(replayedBoards(fixture())[1]!));
+    expect(bestArrows()).toHaveLength(0);
   });
 
   it('offers a request on a miss', async () => {

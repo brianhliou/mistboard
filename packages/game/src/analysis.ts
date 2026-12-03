@@ -147,6 +147,24 @@ const ABJCHESS_JQE_SCALE_NETS = ['abjchess-20261030'] as const;
 // docs/ffq-win-calibration-2026-11-13.json. Older cache ids retain their curve.
 export const FFQ_BANQI_WIN_PCT_K = 0.00518009;
 
+// Chinese checkers (#1232): the stored analysis (`cc-analysis@…`) scores a
+// position in tenths of a row of progress, a scale of its own. Fitted
+// 2026-12-03 on 300 self-play games (19,935 positions, every ply scored at
+// 400k nodes) across 20 pairings of the shipped levels 1-7 and the frozen
+// pre-ladder levels: equal-game-weight zero-intercept logistic, K 0.026741,
+// by-game bootstrap 95% [0.0224, 0.0319] (equal position weight 0.0262).
+// Red's win chance by predicted band, predicted vs actual:
+//    0-10  n 1424   3.9 /  4.2     50-60  n 3256  53.7 / 53.5
+//   10-20  n 1167  15.1 / 14.3     60-70  n 2534  65.2 / 62.9
+//   20-30  n 1278  25.3 / 20.6     70-80  n 3117  74.5 / 67.2
+//   30-40  n 1663  35.1 / 27.1     80-90  n 1915  84.8 / 88.3
+//   40-50  n 1986  44.5 / 40.2     90-100 n 1595  95.5 / 94.9
+// The scores carry a side-to-move swing (Red's view averages +26.5 with Red to
+// move and -0.3 with Blue to move over plies 0-39), which this one curve does
+// not model. Regenerate: scripts/chinese-checkers-win-curve.ts --generate,
+// then --fit on its output.
+export const CHINESE_CHECKERS_WIN_PCT_K = 0.026741;
+
 /**
  * The logistic win-curve constant for an analysis stored under `engineId`.
  * AB-JChess ids pick the curve of the net they name; Rapfi has its own scale.
@@ -161,6 +179,7 @@ export function winPercentK(engineId: string | null | undefined): number {
   )
     return FFQ_BANQI_WIN_PCT_K;
   if (engineId === 'pikafish-xiangqi-analysis@6') return PIKAFISH_CC0_WIN_PCT_K;
+  if (engineId?.startsWith('cc-analysis@')) return CHINESE_CHECKERS_WIN_PCT_K;
   if (engineId?.startsWith('rapfi-')) return RAPFI_WIN_PCT_K;
   if (!engineId?.startsWith('ab-jchess')) return WIN_PCT_K;
   return ABJCHESS_JQE_SCALE_NETS.some((net) => engineId.includes(`+${net}+`))

@@ -229,7 +229,7 @@ export async function mountChineseCheckersPostgame(
       // The review steps the record only, so a node's ply indexes the mainline.
       analyseFromHere: (truth) => chineseCheckersAnalysisHref(model.moves.slice(0, truth.ply)),
       // The stored whole-game analysis; its routes sit behind the same flag.
-      // Scores and the chart only: the review shows no grades (see the mount).
+      // Scores, the chart and move grades on this variant's fitted curve.
       analysis: {
         requestLabel: signedIn
           ? t('replay.requestComputerAnalysis')
