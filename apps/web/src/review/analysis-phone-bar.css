@@ -350,17 +350,14 @@
   }
 }
 
-/* Switching the engine on never moves the board (decided 2026-12-03). Where
-   the engine card shows under the move strip it is the readout, so the bar
-   above the board is dropped; where the card lives in the Tools sheet the bar
-   takes the row under the move strip instead. */
+/* Switching the engine on never moves the board (decided 2026-12-03): the
+   one-line engine readout is the row under the move strip (tree-review.ts
+   appends it to the rail), ahead of the engine card. */
 @media (max-width: 600px) {
-  .has-analysis-phone-bar:not(.has-analysis-engine-tools)
-    .review-shell.review-shell--analysis
-    .analysis-engine-bar {
-    display: none;
-  }
-  .has-analysis-engine-tools .review-shell.review-shell--analysis .analysis-engine-bar {
-    order: 4;
+  .review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar {
+    order: 0;
+    flex: none;
+    border-top: 1px solid var(--site-border);
+    border-bottom: 0;
   }
 }

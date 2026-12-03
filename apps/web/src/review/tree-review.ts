@@ -2548,7 +2548,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       metaCard: config.metaCard ?? null,
     });
     const stageEl = scaffold.stage.el;
-    stageEl.before(phoneBar.engineBar);
+    // The engine line sits under the move strip, so switching the engine on
+    // never moves the board (decided 2026-12-03).
+    const railMain = root.querySelector('.review-rail-main');
+    if (railMain) railMain.append(phoneBar.engineBar);
+    else stageEl.after(phoneBar.engineBar);
     stageEl.after(phoneBar.info);
     root.append(phoneBar.bar, phoneBar.sheet);
     root.classList.add('has-analysis-phone-bar');

@@ -259,15 +259,14 @@ describe('analysis phone bar CSS', () => {
   });
 
   it('never moves the board when the engine turns on', () => {
-    // Decided 2026-12-03: no engine readout above the board on the phone
-    // analysis page. The card under the move strip is the readout; where the
-    // card lives in the Tools sheet the bar takes the row under the strip.
+    // Decided 2026-12-03: the one-line engine readout is the row under the
+    // move strip, ahead of the engine card, never above the board.
     expect(css).toContain(
-      '.has-analysis-phone-bar:not(.has-analysis-engine-tools) .review-shell.review-shell--analysis .analysis-engine-bar { display: none; }',
+      '.review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar { order: 0;',
     );
-    expect(css).toContain(
-      '.has-analysis-engine-tools .review-shell.review-shell--analysis .analysis-engine-bar { order: 4; }',
-    );
+    const mount = readFileSync('src/review/tree-review.ts', 'utf8');
+    expect(mount).toContain('railMain.append(phoneBar.engineBar)');
+    expect(mount).not.toContain('stageEl.before(phoneBar.engineBar)');
   });
 
   it('keeps the phone page to one screen: the variant card and import form are hidden inline', () => {
