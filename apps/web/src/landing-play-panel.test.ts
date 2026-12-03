@@ -14,6 +14,7 @@ import * as analytics from './analytics.js';
 import { findArticle } from './articles-data.js';
 import type { CorrespondenceGame } from './correspondence-model.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { landingBotLadder } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
 import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
@@ -31,6 +32,7 @@ import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { openLobbySeekCount, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedAdmin, setResolvedSignedIn } from './signed-in-state.js';
+import type { AuthUser } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 
@@ -1384,14 +1386,55 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
 
-  it('sends a guest who picks Rated to sign in', () => {
+  // #1321: a guest who picks Rated signs in over the panel, never leaving the
+  // homepage; the panel comes back on the same tab with Rated on.
+  it('signs a guest who picks Rated in over the panel and comes back on Rated', async () => {
     setRatedModeEnabled(true);
-    const board = buildPlayPanel('en', { hydrate: false });
-    const rated = [...board.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')].find(
-      (el) => el.textContent === 'Rated',
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 503 })),
     );
-    rated?.click();
-    expect(window.location.href).toContain('/account?tab=login');
+    setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+    try {
+      const board = buildPlayPanel('en', { hydrate: false });
+      document.body.append(board);
+      // Casual/Rated sits in the Play a person tab's pace bar.
+      [...board.querySelectorAll<HTMLButtonElement>('.pp-tab')]
+        .find((el) => el.textContent?.includes('Play a person'))
+        ?.click();
+      const ratedOf = (el: ParentNode) =>
+        [...el.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')].find(
+          (btn) => btn.textContent === 'Rated',
+        );
+      ratedOf(board)?.click();
+      expect(window.location.pathname).toBe('/');
+      expect(document.querySelector('.inline-sign-in-dialog')?.getAttribute('data-source')).toBe(
+        'rated-toggle',
+      );
+
+      // Cancel: the same panel, still a guest's, still Casual.
+      await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('.inline-sign-in-close')?.click();
+      expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+      expect(board.isConnected).toBe(true);
+      expect(ratedOf(board)?.classList.contains('is-active')).toBe(false);
+      expect(board.querySelector<HTMLElement>('.pp-signin')?.hidden).toBe(false);
+
+      // Success: the panel is drawn again in place, signed in, on Rated.
+      ratedOf(board)?.click();
+      await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('.stub-sign-in')?.click();
+      expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+      expect(board.isConnected).toBe(false);
+      const rebuilt = document.querySelector<HTMLElement>('.pp-board')!;
+      expect(rebuilt).not.toBeNull();
+      expect(rebuilt.querySelector('.pp-tab.is-active')?.textContent).toContain('Play a person');
+      expect(ratedOf(rebuilt)?.classList.contains('is-active')).toBe(true);
+      expect(rebuilt.querySelector<HTMLElement>('.pp-signin')?.hidden).toBe(true);
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      setInlineSignInFormLoaderForTest(null);
+    }
   });
 
   it('says in plain words why Rated is out of reach, per account state', async () => {
@@ -2609,3 +2652,24 @@ describe('homepage play panel: Correspondence tab', () => {
     expect(css).not.toMatch(/pp-view-moves|pp-move-rows|pp-moves-foot/);
   });
 });
+
+/** The /account form's stand-in: one button that signs in as the real form
+ *  does (the shared signed-in state first, then the form's success). */
+function stubSignInForm(
+  _source: unknown,
+  onAuth: (user: AuthUser) => void,
+  onSession: (user: AuthUser) => void,
+): HTMLElement {
+  const form = document.createElement('div');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'stub-sign-in';
+  button.addEventListener('click', () => {
+    const user = { id: 'user-inline', handle: 'inline' } as AuthUser;
+    setResolvedSignedIn(true);
+    onSession(user);
+    onAuth(user);
+  });
+  form.append(button);
+  return form;
+}

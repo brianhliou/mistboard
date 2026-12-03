@@ -186,6 +186,7 @@ export const ZH_HANT_ACCOUNT = {
   'account.loginCopy': '一組信箱驗證碼。不需要密碼。',
   'account.continueTitle': '登入或建立帳號',
   'account.continueCopy': '一組信箱驗證碼。不需要密碼。',
+  'account.inlineClose': '關閉登入',
   'account.emailAddress': '信箱地址',
   'account.emailCodeHelp': '我們會寄送 8 位數驗證碼，10 分鐘後失效。',
   'account.emailSuggestion': '你是否想輸入 {email}？',

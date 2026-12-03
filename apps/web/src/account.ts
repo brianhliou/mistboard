@@ -17,7 +17,12 @@ import {
   replaceAccountPreferences,
 } from './account-preferences.js';
 import { identify, resetIdentity, track } from './analytics.js';
-import { authContextForOpen, requestedAuthReferrer } from './auth-redirect.js';
+import {
+  authContextForOpen,
+  type InlineAuthSource,
+  inlineAuthContext,
+  requestedAuthReferrer,
+} from './auth-redirect.js';
 import {
   DISPLAY_PREFERENCE_DEFINITIONS,
   type DisplayPreferenceId,
@@ -1971,13 +1976,42 @@ function buildChooseUsername(
 
 // ── Login / register form ────────────────────────────────────────────────────
 
+type LoginFormOptions = {
+  redirectOnSuccess: boolean;
+  /** Set when the form opens in place on another page (#1321): its funnel
+   *  events name this entry point instead of reading the /account URL. */
+  inlineSource?: InlineAuthSource;
+  /** Called the moment the session exists, before any username step, so an
+   *  in-place form closed during that step still hands back a signed-in user. */
+  onSession?: (user: AuthUser) => void;
+};
+
+/** The email-code form for a dialog over the current page (#1321): a success
+ *  calls onAuth, never navigates, and the funnel events carry `source`. */
+export function buildInlineLoginForm(
+  source: InlineAuthSource,
+  onAuth: (user: AuthUser) => void,
+  onSession: (user: AuthUser) => void,
+  locale: Locale = currentLocale(),
+): HTMLElement {
+  return buildLoginForm('login', onAuth, locale, {
+    redirectOnSuccess: false,
+    inlineSource: source,
+    onSession,
+  });
+}
+
 function buildLoginForm(
   tab: 'login' | 'register' = 'login',
   onAuth: (user: AuthUser) => void = () => undefined,
   locale: Locale = currentLocale(),
-  options: { redirectOnSuccess: boolean } = { redirectOnSuccess: true },
+  options: LoginFormOptions = { redirectOnSuccess: true },
 ): HTMLElement {
-  const authContext = authContextForOpen();
+  const authContext = options.inlineSource
+    ? inlineAuthContext(options.inlineSource)
+    : authContextForOpen();
+  // Inline opens say so on every funnel event; page opens keep their shape.
+  const inlineProps = options.inlineSource ? { inline: true } : {};
   track('auth_opened', authContext);
   const panel = document.createElement('section');
   panel.className = 'account-panel account-auth-panel';
@@ -2163,7 +2197,14 @@ function buildLoginForm(
   const startCountdown = (): void => {
     clearCountdown();
     updateCountdown();
-    countdownTimer = window.setInterval(updateCountdown, 1_000);
+    countdownTimer = window.setInterval(() => {
+      // An in-place form the player closed stops ticking with it.
+      if (options.inlineSource && !panel.isConnected) {
+        clearCountdown();
+        return;
+      }
+      updateCountdown();
+    }, 1_000);
   };
 
   const resetToEmail = (): void => {
@@ -2224,7 +2265,7 @@ function buildLoginForm(
       if (!Number.isFinite(expiresAt) || !Number.isFinite(resendAvailableAt)) {
         throw new Error('auth_bad_response');
       }
-      track('auth_code_sent', { source: authContext.source });
+      track('auth_code_sent', { source: authContext.source, ...inlineProps });
       email.readOnly = true;
       emailStage.hidden = true;
       codeStage.hidden = false;
@@ -2309,11 +2350,13 @@ function buildLoginForm(
       track('auth_signed_in', {
         source: authContext.source,
         is_new_account: data.isNewUser === true,
+        ...inlineProps,
       });
       // signup_completed is fired by the server on account creation (it
       // reaches PostHog even when the browser blocks analytics); firing it
       // here too would double-count the unblocked signups.
       setAccountNavUser(data.user);
+      options.onSession?.(data.user);
       const finish = (user: AuthUser): void => {
         if (options.redirectOnSuccess) {
           window.location.href = requestedAuthReferrer() ?? localizedHref('/', locale);

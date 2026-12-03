@@ -16,7 +16,11 @@ import {
 import { track } from './analytics.js';
 import { articleIsLive } from './articles/publish-time.js';
 import type { Article } from './articles/types.js';
-import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
+import {
+  type InlineAuthSource,
+  loginHrefForCurrentPage,
+  loginHrefWithReferrer,
+} from './auth-redirect.js';
 import { type BotPlayRequest, bindBotPlayControl } from './bot-play.js';
 import {
   CORRESPONDENCE_NEW_SEEK_PARAM,
@@ -33,6 +37,7 @@ import {
 } from './ffq-banqi-access.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { isPlainLinkClick, openInlineSignIn } from './inline-sign-in.js';
 import {
   type LandingBotRosterPlayOptions,
   type LandingBotRung,
@@ -424,6 +429,9 @@ export function buildPlayPanel(
     hydrate?: boolean;
     /** The signed-in player's correspondence games on their move, for the Correspondence tab. */
     yourMove?: YourMoveFeed;
+    /** The tab to open on, when it is not the stored one: a rebuild after an
+     *  in-place sign-in keeps the player where they were. */
+    initialTab?: PanelTab;
   } = {},
 ): HTMLElement {
   const stored = readStored();
@@ -503,6 +511,27 @@ export function buildPlayPanel(
   const board = document.createElement('section');
   board.className = 'landing-lobby-board pp-board';
   board.setAttribute('aria-label', t('play.startPlaying', {}, locale));
+
+  // Sign in over the page (#1321). A success rebuilds this panel in place, on
+  // the tab the player is on, from the picks it already stores (plus any the
+  // entry adds, Rated for the rated toggle), now drawn for a signed-in player.
+  // The old board's poll stops itself once it is out of the document.
+  const signInHere = (
+    source: InlineAuthSource,
+    fallbackHref: string,
+    patch?: (state: StoredPanel) => void,
+  ): void => {
+    openInlineSignIn({
+      source,
+      fallbackHref,
+      locale,
+      onSignedIn: () => {
+        if (!board.isConnected) return;
+        if (patch) writeStored(patch);
+        board.replaceWith(buildPlayPanel(locale, { ...options, initialTab: tab }));
+      },
+    });
+  };
 
   // ── Tabs ──
   const tabBar = document.createElement('div');
@@ -677,6 +706,11 @@ export function buildPlayPanel(
             'correspondence',
           );
           newSeek.textContent = t('correspondence.seekTileButton', {}, locale);
+          newSeek.addEventListener('click', (event) => {
+            if (!isPlainLinkClick(event)) return;
+            event.preventDefault();
+            signInHere('correspondence', newSeek.href);
+          });
           corrFoot.append(newSeek, corrLink);
         }
         paintCorrespondence();
@@ -1099,6 +1133,11 @@ export function buildPlayPanel(
   const signIn = document.createElement('a');
   signIn.className = 'pp-signin';
   signIn.hidden = true;
+  signIn.addEventListener('click', (event) => {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    signInHere('correspondence', signIn.href);
+  });
   const renderModeSlot = (): void => {
     modeSlot.replaceChildren(...(ratedAvailable ? [modeSwitch] : []));
   };
@@ -1201,7 +1240,11 @@ export function buildPlayPanel(
   });
   ratedBtn.addEventListener('click', () => {
     if (!signedIn) {
-      window.location.href = loginHrefForCurrentPage(locale, 'rated-toggle');
+      // Sign in over the panel (#1321); it comes back on this tab with Rated on.
+      signInHere('rated-toggle', loginHrefForCurrentPage(locale, 'rated-toggle'), (s) => {
+        s.mode = 'rated';
+        s.tab = 'person';
+      });
       return;
     }
     if (mode === 'rated') return;
@@ -1555,7 +1598,9 @@ export function buildPlayPanel(
   renderBotRows();
   renderFeatures();
   renderPerson();
-  selectTab(tab, false);
+  // A rebuild after an in-place sign-in reopens the tab it came from, the
+  // Correspondence tab included (selectTab loads that tab's content).
+  selectTab(options.initialTab ?? tab, false);
 
   // The rated switch comes from /api/server-status, which usually answers
   // after the homepage builds this panel: show Casual/Rated when it lands.

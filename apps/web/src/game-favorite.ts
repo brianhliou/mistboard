@@ -1,5 +1,6 @@
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { t } from './i18n/catalog.js';
+import { openInlineSignIn } from './inline-sign-in.js';
 
 type FavoriteResponse = {
   authenticated?: boolean;
@@ -50,12 +51,7 @@ export function createGameFavoriteButton(
       button.remove();
     });
 
-  button.addEventListener('click', async () => {
-    if (busy) return;
-    if (!authenticated) {
-      window.location.assign(loginHrefForCurrentPage());
-      return;
-    }
+  const toggle = async (): Promise<void> => {
     busy = true;
     failed = false;
     sync();
@@ -71,6 +67,27 @@ export function createGameFavoriteButton(
       busy = false;
       sync();
     }
+  };
+
+  button.addEventListener('click', () => {
+    if (busy) return;
+    if (!authenticated) {
+      // Sign in over the game (#1321), then save it: the click asked for that.
+      openInlineSignIn({
+        source: 'post-game',
+        fallbackHref: loginHrefForCurrentPage(),
+        onSignedIn: () => {
+          authenticated = true;
+          if (!button.isConnected || busy) {
+            sync();
+            return;
+          }
+          void toggle();
+        },
+      });
+      return;
+    }
+    void toggle();
   });
 
   return button;

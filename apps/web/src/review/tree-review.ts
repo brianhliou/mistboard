@@ -26,6 +26,7 @@ import './review-import-panel.css';
 import { winPercent, winPercentK } from '@mistboard/game';
 import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
 import { t } from '../i18n/catalog.js';
+import { isPlainLinkClick, openInlineSignIn } from '../inline-sign-in.js';
 import { type ProfileTarget, playerNameEl } from '../profile-link.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
 import type { StudyVariantId } from '../study-catalog.js';
@@ -2934,9 +2935,27 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     control.replaceChildren(icon, label);
     analysisControl = control;
     analysisLabel = label;
-    if (control instanceof HTMLAnchorElement && source.requestHref)
+    if (control instanceof HTMLAnchorElement && source.requestHref) {
       control.href = source.requestHref;
-    else if (control instanceof HTMLButtonElement)
+      // Sign in over the finished game (#1321); on success the link turns into
+      // the request button in place, so the review, its move and its board stay.
+      control.addEventListener('click', (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openInlineSignIn({
+          source: 'post-game',
+          fallbackHref: control.href,
+          onSignedIn: () => {
+            if (mountAbort.signal.aborted) return;
+            renderAnalysisRequest({
+              ...source,
+              requestHref: undefined,
+              requestLabel: t('replay.requestComputerAnalysis'),
+            });
+          },
+        });
+      });
+    } else if (control instanceof HTMLButtonElement)
       control.addEventListener('click', () => {
         control.disabled = true;
         label.textContent = t('replay.analysingWholeGame');

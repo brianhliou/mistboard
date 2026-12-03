@@ -133,6 +133,7 @@ import {
 } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { isPlainLinkClick, openInlineSignIn } from './inline-sign-in.js';
 import type { DarkXiangqiWireView } from './live-dark-xiangqi.js';
 import { refreshNotifications } from './notification-nav.js';
 import { appendWithNameNode, playerNameEl, profileTargetFor } from './profile-link.js';
@@ -190,7 +191,27 @@ export type SharedYourMove = {
  *  homepage play panel's Correspondence tab, which draws the same pieces. */
 export type CorrespondenceSeekSurface = 'correspondence' | 'home';
 
+// Sign in without leaving /correspondence (#1321): a success draws the page
+// again for the signed-in player in place, a cancel leaves it as it was. Set
+// while the page is mounted; a card built anywhere else keeps its plain link.
+let redrawSignedIn: (() => void) | null = null;
+let pageGeneration = 0;
+
+function signInOnThisPage(link: HTMLAnchorElement): void {
+  link.addEventListener('click', (event) => {
+    const redraw = redrawSignedIn;
+    if (!redraw || !isPlainLinkClick(event)) return;
+    event.preventDefault();
+    openInlineSignIn({ source: 'correspondence', fallbackHref: link.href, onSignedIn: redraw });
+  });
+}
+
 export async function mountCorrespondence(root: HTMLElement): Promise<void> {
+  // A redraw replaces the page: the previous draw's tickers stop with it.
+  const generation = ++pageGeneration;
+  redrawSignedIn = () => {
+    if (root.isConnected) void mountCorrespondence(root);
+  };
   root.replaceChildren();
   root.classList.add('landing-page', 'correspondence-page');
   root.append(buildNav(), buildLoadingState(t('correspondence.loadingGames')));
@@ -200,16 +221,18 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
     fetchOpenSeeks(),
     fetchHostInfo(),
   ]);
+  if (generation !== pageGeneration) return;
 
   const ctx: PageContext = {
     signedIn: gamesResp?.status !== 401,
-    isConnected: () => root.isConnected,
+    isConnected: () => root.isConnected && generation === pageGeneration,
     handles: [],
     tickers: [],
   };
 
   if (gamesResp?.status === 401) {
     const inPlay = correspondenceInProgress(await fetchCurrentList());
+    if (generation !== pageGeneration) return;
     root.replaceChildren(buildNav(), buildSignedOut(ctx, seeksFeed, inPlay, hostInfo));
     startTicking(ctx);
     return;
@@ -225,6 +248,7 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   // Boards come from the public current-games feed; only fetched when there is
   // a game to draw, and a failure just leaves the variant placeholder.
   const current = data.games.length > 0 ? await fetchCurrentGames() : new Map();
+  if (generation !== pageGeneration) return;
 
   root.replaceChildren(buildNav(), buildSignedIn(ctx, data, current, seeksFeed, hostInfo));
   startTicking(ctx);
@@ -1167,6 +1191,7 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
     signIn.className = 'correspondence-btn correspondence-host-signin';
     signIn.href = loginHrefForCurrentPage();
     signIn.textContent = t('correspondence.hostSignIn');
+    signInOnThisPage(signIn);
     panel.append(signIn);
     return panel;
   }
@@ -1248,7 +1273,17 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
             navigate(outcome.url);
             return;
           case 'sign-in':
-            navigate(loginHrefForCurrentPage());
+            // The session lapsed: sign in over the card, then press Play again.
+            openInlineSignIn({
+              source: 'correspondence',
+              fallbackHref: loginHrefForCurrentPage(),
+              onSignedIn: () => {
+                submit.disabled = false;
+              },
+              onCancel: () => {
+                submit.disabled = false;
+              },
+            });
             return;
           case 'first-move-owed':
             renderFirstMoveOwed(status, outcome.failure);
@@ -2200,6 +2235,9 @@ export function buildAccountActions(): HTMLElement {
   signIn.className = 'correspondence-ghost';
   signIn.href = loginHrefForCurrentPage();
   signIn.textContent = t('correspondence.signIn');
+  // One email-code form signs in or creates the account, so both open it here.
+  signInOnThisPage(register);
+  signInOnThisPage(signIn);
   actions.append(register, signIn);
   return actions;
 }
