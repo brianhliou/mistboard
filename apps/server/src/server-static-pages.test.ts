@@ -1685,6 +1685,7 @@ test('every launched analysis board serves all three locales with its Chinese na
   const names: Record<string, readonly [string, string]> = {
     jieqi: ['揭棋', '揭棋'],
     banqi: ['暗棋', '暗棋'],
+    'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
     'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
     'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
     'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
@@ -1696,7 +1697,12 @@ test('every launched analysis board serves all three locales with its Chinese na
   const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
   // Boards with no engine in the browser never promise one.
-  const engineless = new Set(['duck-xiangqi', 'dark-xiangqi', 'dark-chess']);
+  const engineless = new Set([
+    'three-kingdoms-banqi',
+    'duck-xiangqi',
+    'dark-xiangqi',
+    'dark-chess',
+  ]);
   for (const slug of others) {
     const group = `/analysis/${slug}`;
     for (const [route, lang, name] of [
