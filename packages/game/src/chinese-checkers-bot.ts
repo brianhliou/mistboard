@@ -20,9 +20,10 @@
 // Levels. Every level is a node budget, a depth cap, seeded evaluation noise
 // (consistent within one search, so the bot misjudges rather than flails) and
 // a share of moves played as a seeded random non-retreating move. The shipped
-// ladder uses only the node budget: each level searches two to five times the
-// nodes of the one below, with the same light noise and no random moves, so a
-// weak level loses by seeing less, not by flailing. `maxNodes` makes a call
+// ladder plays no random moves: levels 1 to 5 are shallow searches (one to
+// three moves deep) whose noise falls as they climb, and levels 6 and 7 are
+// full searches on a node budget with light noise, so a weak level loses by
+// seeing less and misjudging more, not by flailing. `maxNodes` makes a call
 // fully deterministic for a given state and seed: the same node count is spent
 // in the same order every time. With no
 // explicit budget a live call also stops at a wall-clock backstop.
@@ -149,26 +150,33 @@ export type ChineseCheckersBotLevelConfig = {
 
 /**
  * The eight levels, all on the progress evaluation (CHINESE_CHECKERS_ENGINE_TABLE),
- * retuned for #1232 with scripts/chinese-checkers-level-ladder.ts so each level
- * from 2 to 7 scores about 65-80% against the one below (the runs are in the
- * retune commit). Strength grows roughly with the log of the budget, but
- * flattens between 60k and 250k nodes, so the steps there are the narrowest.
- * Level 7 is the strongest plain search, about 1.4-1.7 s a move on
- * the ladder Mac, under the 2 s backstop. Level 8 holds the same search until a
- * trained bot takes its place. Every level keeps a little noise so its games
- * differ from seed to seed; with none, every game between two fixed levels is
- * the same game. A random mover never wins against level 1: it loses every
- * game, so no level can be tuned against it.
+ * re-spaced for #1232 on 2026-12-03 with scripts/chinese-checkers-level-ladder.ts
+ * so the six steps from a true beginner at level 1 to level 7 are about equal.
+ * Level 1 is one move deep with heavy noise (150), the noisiest setting that
+ * still finishes its own games (at 200 some games run to the ply cap); level 7
+ * is the strongest plain search, unchanged from the earlier ladder. Measured
+ * adjacent steps, seed 1232, sides alternating, W-L-D:
+ *   L2 v L1 151-9-0 of 160 (94%), L3 v L2 152-8-0 of 160 (95%),
+ *   L4 v L3 150-9-1 of 160 (94%), L5 v L4 151-8-1 of 160 (95%),
+ *   L6 v L5 147-11-2 of 160 (93%), L7 v L6 38-2-0 of 40 (95%).
+ * That is about 2,900 Elo from level 1 to level 7. Every level finished 40
+ * games against itself with no ply-cap draw. Levels 1 to 5 answer in a few
+ * milliseconds; level 6 about 16 ms a move; level 7 about 1.5 s on the ladder
+ * Mac, under the 2 s backstop. Level 8 holds level 7's search until a trained bot takes its place. Every
+ * level keeps some noise so its games differ from seed to seed; with none,
+ * every game between two fixed levels is the same game. A random mover never
+ * wins against level 1: it loses every game, so no level can be tuned against
+ * it.
  */
 export const CHINESE_CHECKERS_BOT_LEVELS: Readonly<
   Record<ChineseCheckersBotLevel, ChineseCheckersBotLevelConfig>
 > = Object.freeze({
-  1: { nodes: 800, maxDepth: 64, noise: 5, randomShare: 0 },
-  2: { nodes: 2_500, maxDepth: 64, noise: 5, randomShare: 0 },
-  3: { nodes: 8_000, maxDepth: 64, noise: 5, randomShare: 0 },
-  4: { nodes: 25_000, maxDepth: 64, noise: 5, randomShare: 0 },
-  5: { nodes: 60_000, maxDepth: 64, noise: 5, randomShare: 0 },
-  6: { nodes: 250_000, maxDepth: 64, noise: 5, randomShare: 0 },
+  1: { nodes: 2_000, maxDepth: 1, noise: 150, randomShare: 0 },
+  2: { nodes: 2_000, maxDepth: 1, noise: 70, randomShare: 0 },
+  3: { nodes: 2_000, maxDepth: 1, noise: 22, randomShare: 0 },
+  4: { nodes: 2_000, maxDepth: 2, noise: 15, randomShare: 0 },
+  5: { nodes: 2_000, maxDepth: 3, noise: 5, randomShare: 0 },
+  6: { nodes: 12_000, maxDepth: 64, noise: 5, randomShare: 0 },
   7: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
   8: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
 });

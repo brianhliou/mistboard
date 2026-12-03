@@ -148,7 +148,7 @@ export type ChineseCheckersEngineTable = {
 /** THE table: which engine id plays each level, and which one analyses. */
 export const CHINESE_CHECKERS_ENGINE_TABLE: ChineseCheckersEngineTable = Object.freeze({
   // Every level plays the progress evaluation and differs only in its search
-  // budget (CHINESE_CHECKERS_BOT_LEVELS); level 8 holds level 7's place until a
+  // settings, depth, noise and nodes (CHINESE_CHECKERS_BOT_LEVELS); level 8 holds level 7's place until a
   // trained bot takes it (#1232).
   levels: Object.freeze({
     1: CC_ALPHABETA_PROGRESS_ENGINE_ID,
