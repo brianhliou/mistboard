@@ -18,6 +18,7 @@ import { ABJCHESS_ENGINE_NAME, AbJchessWithFallback } from './abjchess-ceval.js'
 // `from './ceval.js'` importers.
 import type {
   CevalEffort,
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalLoadProgress,
@@ -25,7 +26,17 @@ import type {
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
-import { cevalSupportsInfinite, depthForEffort } from './ceval-types.js';
+import {
+  applyResourceOptions,
+  type CevalEngineSettings,
+  cevalSupportsInfinite,
+  defaultEngineThreads,
+  depthForEffort,
+  effortForSearchMs,
+  hashOptions,
+  searchMsForEffort,
+  uciGoCommand,
+} from './ceval-types.js';
 import { isMistyCevalVariant, MistyCeval, mistyEngineName } from './misty-ceval.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import {
@@ -41,6 +52,8 @@ import { parseInfo } from './uci-info.js';
 export { type InfoFields, parseInfo } from './uci-info.js';
 export {
   type CevalEffort,
+  type CevalEngineLabel,
+  type CevalEngineSettings,
   type CevalHandle,
   type CevalLine,
   type CevalLoadProgress,
@@ -49,6 +62,8 @@ export {
   type CevalVariant,
   cevalSupportsInfinite,
   depthForEffort,
+  effortForSearchMs,
+  searchMsForEffort,
 };
 
 const ENGINE_BASE = '/engine/fairy-stockfish/';
@@ -163,6 +178,10 @@ declare global {
 
 class EngineCore {
   private listeners = new Set<(line: string) => void>();
+  /** The Threads and Hash last sent, so a request re-sends one only when it
+   *  changes (a Hash change clears the table). */
+  threads = 1;
+  hashMb = FSF_DEFAULT_HASH_MB;
 
   constructor(private raw: RawEngine) {
     raw.addMessageListener((line) => {
@@ -246,10 +265,11 @@ async function loadEngineCore(assets: FsfEngineAssets): Promise<EngineCore> {
   await core.waitFor((line) => line === 'uciok');
 
   // Modest resources: leave a core for the UI, cap threads/hash for a review board.
-  const cores = typeof navigator !== 'undefined' ? (navigator.hardwareConcurrency ?? 2) : 2;
-  const threads = Math.max(1, Math.min(cores - 1, 8));
-  core.send(`setoption name Threads value ${threads}`);
-  core.send('setoption name Hash value 64');
+  // The panel may lower either later (#1285); threads never go above this
+  // start value, since the wasm pthread pool is sized for it.
+  core.threads = fsfThreads();
+  core.send(`setoption name Threads value ${core.threads}`);
+  core.send(`setoption name Hash value ${core.hashMb}`);
 
   // VariantPath names one file, so concatenate the selected definitions.
   // An empty selection needs no virtual file (e.g. a built-in chess build).
@@ -288,10 +308,24 @@ function engine(assets: FsfEngineAssets): Promise<EngineCore> {
 }
 
 const EMIT_THROTTLE_MS = 80;
+const FSF_DEFAULT_HASH_MB = 64;
+
+function fsfThreads(): number {
+  return defaultEngineThreads(
+    typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined,
+  );
+}
 
 // --- public handle ------------------------------------------------------------
 
 class Ceval implements CevalHandle {
+  // `Use NNUE value false` (setup below): every variant here is scored by the
+  // classical evaluation.
+  readonly engineLabel: CevalEngineLabel = { kind: 'classical' };
+  readonly settings: CevalEngineSettings = {
+    threads: { max: fsfThreads(), default: fsfThreads() },
+    hashMb: { options: hashOptions(256), default: FSF_DEFAULT_HASH_MB },
+  };
   private token = 0;
   private currentOff: (() => void) | null = null;
   private readonly assets: FsfEngineAssets;
@@ -312,10 +346,9 @@ class Ceval implements CevalHandle {
     this.stop(); // supersede any in-flight search
     const myToken = ++this.token;
     const multiPv = req.multiPv ?? 1;
-    const maxDepth = req.maxDepth ?? depthForEffort(req.effort);
-    const infinite = req.maxDepth === undefined && req.effort === 'infinite';
 
     core.send('stop');
+    applyResourceOptions(core, req, this.settings, (cmd) => core.send(cmd));
     core.send(`setoption name UCI_Variant value ${this.variant}`);
     // Every variant on this core (Fortress, Atomic, chess) runs the classical
     // evaluation; no net is shipped for them. Standard xiangqi, which ran here
@@ -381,7 +414,7 @@ class Ceval implements CevalHandle {
       void ready.then(() => {
         if (this.token !== myToken) return;
         started = true;
-        core.send(infinite ? 'go infinite' : `go depth ${maxDepth}`);
+        core.send(uciGoCommand(req));
       });
     });
   }

@@ -9,7 +9,7 @@ import { prerenderMount } from './prerender-copy.js';
 
 import './analysis-picker.css';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
-import { EDITOR_VARIANTS, type EditorVariantId } from './editor/editor-catalog.js';
+import { EDITOR_VARIANTS, type EditorVariantId, isEditorVariant } from './editor/editor-catalog.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -26,6 +26,7 @@ type AnalysisMount = (root: HTMLElement, picker: HTMLElement) => void | Promise<
 const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   xiangqi: () => import('./xiangqi-analysis-page.js').then((m) => m.mountXiangqiAnalysisPage),
   banqi: () => variantMount('banqi'),
+  'three-kingdoms-banqi': () => variantMount('three-kingdoms-banqi'),
   jungle: () => variantMount('jungle'),
   'jungle-flip': () => variantMount('jungle-flip'),
   'fortress-xiangqi': () => variantMount('fortress-xiangqi'),
@@ -63,7 +64,7 @@ export async function mountAnalysisPage(
 }
 
 // The top-left variant dropdown (lichess analysis anatomy): the ONLY element in
-// the left rail — [variant marker] [select], one bordered card. Switching
+// the left rail — [variant marker] [name] [caret], one bordered card. Switching
 // navigates to the target board fresh (seeded ?moves= / ?fen= links are
 // variant-specific, so the query is dropped deliberately).
 //
@@ -80,18 +81,6 @@ export function buildVariantPicker(
   current: AnalysisVariantId,
   basePath: '/analysis' | '/editor' = '/analysis',
 ): HTMLElement {
-  const wrap = document.createElement('label');
-  wrap.className = 'analysis-variant-picker';
-  const icon = document.createElement('span');
-  icon.className = 'analysis-variant-picker__icon';
-  const miniId = variantMiniIdForGameSpec(current);
-  if (miniId) icon.innerHTML = renderVariantMarker(miniId, { size: 28 });
-  const select = document.createElement('select');
-  select.className = 'analysis-variant-picker__select';
-  select.setAttribute(
-    'aria-label',
-    t(basePath === '/editor' ? 'editor.variantPicker' : 'analysis.variantPicker'),
-  );
   // Unlaunched variants are reachable by direct URL but are NOT offered here.
   // The dropdown is a public surface: listing a variant nobody has been told
   // about, and that has no bot to play it against, advertises it early. The
@@ -105,21 +94,186 @@ export function buildVariantPicker(
         ? gomokuOffered()
         : variant.id === current || variantPublicSurfaceEnabled(variant.id),
   );
-  for (const variant of offered) {
-    const option = document.createElement('option');
-    option.value = variant.id;
-    option.textContent = variantDisplayLabel(variant.id);
-    select.append(option);
-  }
-  // Select AFTER the options are attached: pre-attach `option.selected = true`
-  // is unreliable (jsdom resolves it to the wrong option entirely).
-  select.value = current;
-  select.addEventListener('change', () => {
-    // A Chinese reader picking xiangqi lands on its zh URL; other variants
-    // have English URLs only.
-    window.location.assign(localizedHref(`${basePath}/${select.value}`));
+  return variantPickerDropdown({
+    current,
+    label: t(basePath === '/editor' ? 'editor.variantPicker' : 'analysis.variantPicker'),
+    // A Chinese reader stays on the zh URL of the board they pick (every
+    // launched analysis board with zh pages has one; the rest fall back to
+    // English).
+    options: offered.map((variant) => ({
+      id: variant.id,
+      label: variantDisplayLabel(variant.id),
+      href: localizedHref(`${basePath}/${variant.id}`),
+    })),
   });
-  wrap.append(icon, select);
+}
+
+let pickerSerial = 0;
+
+function variantIcon(id: AnalysisVariantId, size: number): HTMLSpanElement {
+  const icon = document.createElement('span');
+  icon.className = 'analysis-variant-picker__icon';
+  icon.setAttribute('aria-hidden', 'true');
+  const miniId = variantMiniIdForGameSpec(id);
+  if (miniId) icon.innerHTML = renderVariantMarker(miniId, { size });
+  return icon;
+}
+
+// The picker is a button naming the current variant that opens a styled list
+// over a page dimmer (#1292); a native <select> drew the system menu. Each row
+// is a link to that variant's board, so middle-click opens a tab and crawlers
+// follow it. Keyboard: Enter, Space or ArrowDown opens on the current row;
+// arrows, Home and End move; Enter or Space picks; Escape or Tab closes, Escape
+// returning focus to the button. A click on the dimmer closes it. Every
+// listener lives on the picker's own elements, so a re-mounted board leaves
+// nothing behind on the document.
+function variantPickerDropdown(opts: {
+  current: AnalysisVariantId;
+  label: string;
+  options: Array<{ id: AnalysisVariantId; label: string; href: string }>;
+}): HTMLElement {
+  const listId = `analysis-variant-picker-${++pickerSerial}`;
+  const currentLabel = opts.options.find((option) => option.id === opts.current)?.label ?? '';
+  const wrap = document.createElement('div');
+  wrap.className = 'analysis-variant-picker';
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'analysis-variant-picker__button';
+  button.setAttribute('aria-haspopup', 'listbox');
+  button.setAttribute('aria-expanded', 'false');
+  button.setAttribute('aria-controls', listId);
+  button.setAttribute('aria-label', `${opts.label}: ${currentLabel}`);
+  const name = document.createElement('span');
+  name.className = 'analysis-variant-picker__label';
+  name.textContent = currentLabel;
+  const caret = document.createElement('span');
+  caret.className = 'analysis-variant-picker__caret';
+  caret.setAttribute('aria-hidden', 'true');
+  button.append(variantIcon(opts.current, 28), name, caret);
+
+  const dimmer = document.createElement('div');
+  dimmer.className = 'analysis-variant-picker__dimmer';
+  dimmer.hidden = true;
+
+  const list = document.createElement('div');
+  list.className = 'analysis-variant-picker__list';
+  list.id = listId;
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', opts.label);
+  list.hidden = true;
+  const rows = opts.options.map((option) => {
+    const row = document.createElement('a');
+    const isCurrent = option.id === opts.current;
+    row.className = isCurrent
+      ? 'analysis-variant-picker__option analysis-variant-picker__option--current'
+      : 'analysis-variant-picker__option';
+    row.href = option.href;
+    row.dataset.variant = option.id;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', isCurrent ? 'true' : 'false');
+    row.tabIndex = -1;
+    const text = document.createElement('span');
+    text.textContent = option.label;
+    row.append(variantIcon(option.id, 24), text);
+    return row;
+  });
+  list.append(...rows);
+
+  const isOpen = (): boolean => !list.hidden;
+  const focusRow = (index: number): void => {
+    const row = rows[Math.max(0, Math.min(rows.length - 1, index))];
+    row?.focus();
+    row?.scrollIntoView?.({ block: 'nearest' });
+  };
+  const open = (): void => {
+    list.hidden = false;
+    dimmer.hidden = false;
+    wrap.classList.add('analysis-variant-picker--open');
+    button.setAttribute('aria-expanded', 'true');
+    focusRow(
+      Math.max(
+        0,
+        rows.findIndex((row) => row.dataset.variant === opts.current),
+      ),
+    );
+  };
+  const close = (returnFocus: boolean): void => {
+    if (!isOpen()) return;
+    list.hidden = true;
+    dimmer.hidden = true;
+    wrap.classList.remove('analysis-variant-picker--open');
+    button.setAttribute('aria-expanded', 'false');
+    if (returnFocus) button.focus();
+  };
+
+  button.addEventListener('click', () => (isOpen() ? close(true) : open()));
+  button.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      open();
+    }
+    // Enter and Space fire the button's click.
+  });
+  dimmer.addEventListener('click', () => close(true));
+  list.addEventListener('keydown', (event) => {
+    const index = rows.indexOf(document.activeElement as HTMLAnchorElement);
+    switch (event.key) {
+      case 'ArrowDown':
+        event.preventDefault();
+        focusRow(index + 1);
+        break;
+      case 'ArrowUp':
+        event.preventDefault();
+        focusRow(index - 1);
+        break;
+      case 'Home':
+        event.preventDefault();
+        focusRow(0);
+        break;
+      case 'End':
+        event.preventDefault();
+        focusRow(rows.length - 1);
+        break;
+      case 'Escape':
+        event.preventDefault();
+        close(true);
+        break;
+      case 'Tab':
+        close(false);
+        break;
+      case 'Enter':
+      case ' ': {
+        const row = rows[index];
+        if (!row) break;
+        event.preventDefault();
+        // Picking the board you are on just closes the list.
+        if (row.dataset.variant === opts.current) close(true);
+        else window.location.assign(row.href);
+        break;
+      }
+    }
+  });
+  // A pointer click on a row follows its link; on the current row it closes.
+  // The pointer and the keyboard share one highlight: hovering a row focuses it.
+  for (const row of rows) {
+    row.addEventListener('pointermove', () => {
+      if (document.activeElement !== row) row.focus({ preventScroll: true });
+    });
+    row.addEventListener('click', (event) => {
+      if (row.dataset.variant !== opts.current) return;
+      event.preventDefault();
+      close(true);
+    });
+  }
+  // Focus leaving the picker (a tap elsewhere without the dimmer, a screen
+  // reader jump) closes the list.
+  wrap.addEventListener('focusout', (event) => {
+    const next = event.relatedTarget as Node | null;
+    if (next && !wrap.contains(next)) close(false);
+  });
+
+  wrap.append(button, dimmer, list);
   return wrap;
 }
 
@@ -130,18 +284,22 @@ export function renderAnalysisShellForPrerender(
   return prerenderMount(locale, (root) => {
     const heading = document.createElement('h1');
     heading.textContent = t('analysis.pageTitle', { variant: variantDisplayLabel(variant) });
-    const edit = document.createElement('a');
-    edit.textContent = t('analysis.editPosition');
-    edit.href = localizedHref(`/editor/${variant}`, locale);
     root.append(heading, buildVariantPicker(variant));
     if (variant === 'xiangqi') root.append(xiangqiImportPanelCopy(locale));
-    root.append(edit);
+    // Only a variant with an editor links one: /editor/<slug> 404s otherwise.
+    if (isEditorVariant(variant)) {
+      const edit = document.createElement('a');
+      edit.textContent = t('analysis.editPosition');
+      edit.href = localizedHref(`/editor/${variant}`, locale);
+      root.append(edit);
+    }
   });
 }
 
 // The text a visitor reads in the xiangqi board's FEN + moves boxes on first
 // load (tree-review.ts createImportPanel): the FEN box holds the start
-// position, the empty moves box shows its hint. Field values and placeholders
+// position, the empty moves box shows its hint. Both apply on Enter, so there
+// is no button text to spell out (the Import button shows only on focus). Field values and placeholders
 // are attributes, so inert crawler HTML spells them out as text; the FEN (the
 // same engine spelling xiangqi-review.ts mirrors into the box) is the
 // board position in notation.
@@ -160,9 +318,7 @@ function xiangqiImportPanelCopy(locale: Locale): HTMLElement {
       t('analysis.fen'),
       standardXiangqiEngineFen(createInitialStandardXiangqiState('analysis')),
     ),
-    line(t('analysis.setPosition')),
     line(t('replay.moves'), t('analysis.pasteGamePlaceholder')),
-    line(t('analysis.importMoves')),
     editor,
   );
   return section;

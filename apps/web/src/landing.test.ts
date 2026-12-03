@@ -512,14 +512,14 @@ describe('landing shell', () => {
   });
 
   it('keeps the Your move card under Play on a phone and leaves desktop to the panel tab', () => {
-    // 2026-11-11: desktop lists these games in the Play panel's Your move tab,
-    // so the rail card is phone-only there; the phone home has no panel and
+    // 2026-11-11: desktop lists these games in the Play panel (its
+    // Correspondence tab since 2026-12-02), so the rail card is phone-only there; the phone home has no panel and
     // keeps the card at every width.
     const desktop = buildLandingStage(fallbackPlayableEngines(), {
       skipLiveWidgets: true,
       phone: false,
     }).el;
-    expect(desktop.querySelector('.landing-lobby-panel .pp-tab-moves')).not.toBeNull();
+    expect(desktop.querySelector('.landing-lobby-panel .pp-tab-corr')).not.toBeNull();
     expect(
       desktop
         .querySelector('.landing-play-stack .landing-corr-moves')

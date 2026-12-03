@@ -228,6 +228,7 @@
     .review-move-list__number {
     flex: none;
     padding: 0 0 0 6px;
+    background: none;
   }
   :is(.review-shell.review-shell--analysis, .has-review-info-sheet .review-shell)
     .review-rail-main

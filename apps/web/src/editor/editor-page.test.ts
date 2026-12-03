@@ -99,9 +99,15 @@ describe('editor page', () => {
   for (const variant of EDITOR_VARIANTS) {
     it(`mounts the ${variant.id} editor`, () => {
       const el = mount(variant.id);
-      const select = el.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
-      expect(select, 'variant picker').not.toBeNull();
-      expect(select!.value).toBe(variant.id);
+      const rows = [
+        ...el.querySelectorAll<HTMLAnchorElement>('.analysis-variant-picker [role="option"]'),
+      ];
+      expect(el.querySelector('.analysis-variant-picker__button'), 'variant picker').not.toBeNull();
+      expect(
+        rows.find((row) => row.getAttribute('aria-selected') === 'true')?.dataset.variant,
+      ).toBe(variant.id);
+      // Rows link to the editor's own boards, never the analysis board.
+      for (const row of rows) expect(row.getAttribute('href')).toMatch(/^\/editor\//);
       // The picker is a public surface: an unlaunched variant is reachable by
       // URL but not offered, except when it is the one you are already on
       // (buildVariantPicker). Duck Xiangqi is the first editor variant that is
@@ -109,7 +115,7 @@ describe('editor page', () => {
       const offered = EDITOR_VARIANTS.filter(
         (entry) => entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
       );
-      expect(select!.options.length).toBe(offered.length);
+      expect(rows).toHaveLength(offered.length);
       expect(el.querySelector('.editor-board__svg svg'), 'board svg').not.toBeNull();
       expect(el.querySelectorAll('.editor-square').length).toBeGreaterThan(0);
       expect(fenField(el).value).not.toBe('');

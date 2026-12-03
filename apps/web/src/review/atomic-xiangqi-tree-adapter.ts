@@ -24,7 +24,7 @@ import {
   xiangqiMoveToFsfUci,
 } from '@mistboard/game';
 import { currentXiangqiNotationStyle } from '../xiangqi-notation.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 export const atomicXiangqiTreeAdapter: VariantTreeAdapter<
   AtomicXiangqiMove,
@@ -32,6 +32,8 @@ export const atomicXiangqiTreeAdapter: VariantTreeAdapter<
   AtomicXiangqiPlayerView
 > = {
   mode: 'perfect-info',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => createInitialAtomicXiangqiState('analysis'),
   isLegal: (truth, move) =>
     truth.status.type === 'playing' && isAtomicXiangqiLegalMove(truth, move),

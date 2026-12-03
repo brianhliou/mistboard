@@ -36,19 +36,28 @@ test('crawler coach fixture uses an API title value rather than its display labe
 test('stats tables contain the chart totals and weeks, excluding the partial point and engine matches', () => {
   const body = statsPageBody(DATA_STATS_FIXTURE);
   assert.match(body, /<table>/);
-  assert.match(body, /<th scope="row">Xiangqi<\/th><td>800<\/td>/);
   assert.match(body, /<th scope="row">2026-08-17<\/th><td>10<\/td>/);
   assert.match(body, /21 so far this week/);
   assert.doesNotMatch(body, /<th scope="row">2026-11-02/);
   assert.doesNotMatch(body, /5,000|5000/);
   assert.match(statsPageBody({ ...DATA_STATS_FIXTURE, weeklyCompletedGames: [] }), /Games played/);
-  assert.doesNotMatch(
-    statsPageBody({
-      ...DATA_STATS_FIXTURE,
-      variantTotals: [{ variant: 'UNSHOWN_VARIANT_SENTINEL', count: 99 }],
-    }),
-    /UNSHOWN_VARIANT_SENTINEL/,
-  );
+});
+
+test('the stats crawler body carries no games-by-variant or games-by-mode breakdown', () => {
+  // Decided 2026-12-02: the public page gives no running read of which variants
+  // and modes grow. The payload no longer has either split; a stale object that
+  // still carries both must not show them either.
+  const stale = {
+    ...DATA_STATS_FIXTURE,
+    variantTotals: [{ variant: 'xiangqi', count: 777_001 }],
+    modeTotals: { pvp: 777_002, pve: 777_003, eve: 0 },
+  };
+  for (const locale of Object.keys(DATA_PAGE_COPY) as Array<keyof typeof DATA_PAGE_COPY>) {
+    const body = statsPageBody(stale, locale);
+    assert.doesNotMatch(body, /Games by variant|Games by mode|按变体|按模式|按變體/);
+    assert.doesNotMatch(body, /777[,.\s]?00[123]/);
+    assert.doesNotMatch(body, /Player vs (player|engine)|玩家对|玩家對/);
+  }
 });
 
 test('downloads mirror the selected monthly files, sizes and checksums without unpublished collections or timestamps', () => {

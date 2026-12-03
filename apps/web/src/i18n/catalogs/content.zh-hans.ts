@@ -237,8 +237,6 @@ export const ZH_HANS_CONTENT = {
   'stats.rated': '排位',
   'stats.thisWeekSeriesSoFar': '本周已完成：{series}',
   'stats.thisWeekSoFar': '本周已完成 {count} 局',
-  'stats.byVariant': '按变体统计',
-  'stats.byMode': '按模式统计',
   'stats.unavailableHeading': '统计暂不可用',
   'stats.unavailableBody': '无法加载统计数据，请稍后再试。',
   'about.modePvp': '玩家对玩家',

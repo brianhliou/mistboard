@@ -297,7 +297,7 @@ export function mountNotationTrainer(root: HTMLElement): void {
 
   // The page is sized to the viewport minus the nav, and the nav's height is
   // measured rather than assumed. puzzles.css hardcodes 53px for the same job
-  // and this nav is 61px, which is exactly the kind of drift that turns a
+  // and this nav is 49px, which is exactly the kind of drift that turns a
   // no-scroll page into an 8px scrollbar.
   function syncNavHeight(): void {
     const height = Math.round(nav.getBoundingClientRect().height);

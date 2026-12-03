@@ -155,7 +155,9 @@ export function buildReadoutSummary(report: MistboardReadoutV1) {
         {
           label: 'Returning players',
           current: product.returningPlayers,
-          previous: before?.returningPlayers,
+          // Counted live for the week before since 2026-12-02; older snapshots
+          // fall back to the stored previous weekly, when there is one.
+          previous: product.previousReturningPlayers ?? before?.returningPlayers,
         },
         {
           label: 'New accounts',

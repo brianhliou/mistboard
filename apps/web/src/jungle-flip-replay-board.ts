@@ -7,6 +7,7 @@
 // The board is the as-played view, as in the rules article's replay: a tile
 // nobody has turned over is face down, and shows its dealt animal from the
 // ply it is flipped. Tokens are the tree's own (`a1a1` flips a1, `a1b1` moves).
+
 import {
   applyJungleFlipMove,
   getJungleFlipPlayerView,
@@ -25,6 +26,7 @@ import {
 } from './jungle-flip-render.js';
 import { analysisMarks, type DecisionOverlay } from './review/analysis-marks.js';
 import { jungleFlipLuckDetail, jungleFlipLuckPieceSvg } from './review/flip-luck.js';
+import { type MoveNumbering, moveNumberingFromPly } from './review/game-tree.js';
 import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatFlipVariantBestMove } from './review/move-advice-text.js';
 import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
@@ -80,6 +82,8 @@ export function mountJungleFlipReplayBoard(
   plyCount: () => number;
   moveEntries: () => Array<{ ply: number; label: string }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
 } {
   const { states, played } = line;
   const total = played.length;
@@ -165,5 +169,6 @@ export function mountJungleFlipReplayBoard(
     // One fixed orientation (the deal has no sides), first mover's seat row
     // under it; the embed card's flip swaps the seat rows, as /watch's does.
     bottomSeat: () => (hooks.flipped ? 'second' : 'first'),
+    moveNumbering: () => moveNumberingFromPly(states[0]!.ply),
   };
 }

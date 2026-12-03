@@ -356,6 +356,8 @@ definePersistenceTests('achievements', () => {
         { id: 'short', ply: 1 },
         { id: 'aborted', status: 'aborted' as const },
         { id: 'prelaunch', endedAt: '2026-05-31T10:00:00Z' },
+        // The badges close at midnight Pacific on 2026-12-08; the bots stay.
+        { id: 'after_close', endedAt: '2026-12-08T08:00:00Z' },
         { id: 'excluded', seats: [user('u_dev', color), misty] },
       ];
       for (const entry of negatives) {

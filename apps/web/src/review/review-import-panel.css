@@ -1,0 +1,14 @@
+/* The analysis board's FEN + moves boxes apply on Enter (#1291), so the grid
+   drops its action column: label | field. The moves box's Import button shows
+   only while the box has focus, on its own row under the field. Two classes
+   outrank review-shell.css's single-class rules whatever the bundle order. */
+.review-import.review-import--apply-on-enter {
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+.review-import.review-import--apply-on-enter .review-import__button--moves {
+  grid-column: 2;
+  justify-self: end;
+}
+.review-import.review-import--apply-on-enter .review-import__button[hidden] {
+  display: none;
+}

@@ -4,8 +4,10 @@ import {
   collectBotTiming,
   collectDeploys,
   collectMistboardReadoutFacts,
+  collectWeeklyTrend,
   generateMistboardReadout,
   latestMistboardReadout,
+  resolveAutoReadoutTrigger,
 } from './persistence-mistboard-readout.js';
 import { collectReadoutMilestones } from './persistence-readout-milestones.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
@@ -810,7 +812,52 @@ definePersistenceTests('Mistboard readout', () => {
     assert.equal(product.accountsCreated, 0);
   });
 
-  test('the weekly trend reads prior weekly snapshots and skips daily ones', async () => {
+  test('the weekly trend counts eight Monday weeks live, keeps empty weeks and stops at the period end', async () => {
+    const guests = (a: string, b: string): ParticipantFixture[] => [
+      { color: 'white', subjectType: 'guest', subjectId: a },
+      { color: 'black', subjectType: 'guest', subjectId: b },
+    ];
+    // Week of 11-16 (Mon) to 11-22: two games, three people.
+    await insertGame({
+      roomId: 'w1-a',
+      variant: 'xiangqi',
+      mode: 'pvp',
+      endedAt: '2026-11-16T00:30:00Z',
+      participants: guests('g1', 'g2'),
+    });
+    await insertGame({
+      roomId: 'w1-b',
+      variant: 'xiangqi',
+      mode: 'pvp',
+      endedAt: '2026-11-22T23:30:00Z',
+      participants: guests('g2', 'g3'),
+    });
+    // Week of 11-23 has none: it must still appear, as zero.
+    // Week of 11-30, after the 11-30 period end: never counted for that week.
+    await insertGame({
+      roomId: 'w3-a',
+      variant: 'xiangqi',
+      mode: 'pvp',
+      endedAt: '2026-11-30T00:00:00Z',
+      participants: guests('g4', 'g5'),
+    });
+    const trend = await collectWeeklyTrend(getPool(), new Date('2026-11-30T00:00:00Z'));
+    assert.equal(trend.length, 8);
+    assert.equal(trend[0]?.periodEnd, '2026-10-12T00:00:00.000Z');
+    assert.deepEqual(trend.slice(-2), [
+      { periodEnd: '2026-11-23T00:00:00.000Z', completedGames: 2, humanPlayers: 3 },
+      { periodEnd: '2026-11-30T00:00:00.000Z', completedGames: 0, humanPlayers: 0 },
+    ]);
+    // A Wednesday run anchors on the Monday before it, so 11-30's game is not in yet.
+    const midweek = await collectWeeklyTrend(getPool(), new Date('2026-12-02T10:00:00Z'));
+    assert.deepEqual(midweek.at(-1), {
+      periodEnd: '2026-11-30T00:00:00.000Z',
+      completedGames: 0,
+      humanPlayers: 0,
+    });
+  });
+
+  test('auto creates the weekly when this week has none, and the daily once it exists', async () => {
     const runtime = {
       revision: null,
       activeGames: 0,
@@ -818,26 +865,137 @@ definePersistenceTests('Mistboard readout', () => {
       persistence: 'enabled' as const,
       persistenceErrors: { count1m: 0, lastAt: null },
     };
-    await generateMistboardReadout({
-      trigger: 'weekly',
-      now: new Date('2026-07-13T17:23:00Z'),
-      runtime,
-      db: getPool(),
-    });
+    // A Tuesday run after a missed Monday: the 11-30 week has no weekly.
+    const tuesday = new Date('2026-12-01T17:23:00Z');
+    // A daily already stored for Monday does not count as the weekly.
     await generateMistboardReadout({
       trigger: 'daily',
-      now: new Date('2026-07-19T17:23:00Z'),
+      now: new Date('2026-11-30T17:23:00Z'),
       runtime,
       db: getPool(),
+      refreshCalibration: async () => ({}) as never,
     });
+    assert.equal(await resolveAutoReadoutTrigger(tuesday, getPool()), 'weekly');
     const { report } = await generateMistboardReadout({
       trigger: 'weekly',
-      now: new Date('2026-07-20T17:23:00Z'),
+      now: tuesday,
       runtime,
       db: getPool(),
+      refreshCalibration: async () => ({}) as never,
     });
-    assert.equal(report.trend.length, 1);
-    assert.equal(report.trend[0]?.completedGames, 0);
+    assert.equal(report.periodStart, '2026-11-23T00:00:00.000Z');
+    assert.equal(report.periodEnd, '2026-11-30T00:00:00.000Z');
+    assert.equal(await resolveAutoReadoutTrigger(tuesday, getPool()), 'daily');
+    assert.equal(
+      await resolveAutoReadoutTrigger(new Date('2026-12-06T23:00:00Z'), getPool()),
+      'daily',
+    );
+    // The next Monday is a new week with no weekly yet.
+    assert.equal(
+      await resolveAutoReadoutTrigger(new Date('2026-12-07T17:23:00Z'), getPool()),
+      'weekly',
+    );
+  });
+
+  test('a backfill builds the named week, skips the calibration refresh and stores beside the old weeks', async () => {
+    const runtime = {
+      revision: 'live-revision',
+      activeGames: 3,
+      databaseRequired: true,
+      persistence: 'enabled' as const,
+      persistenceErrors: { count1m: 0, lastAt: null },
+    };
+    let refreshes = 0;
+    const refreshCalibration = (async () => {
+      refreshes += 1;
+      return {};
+    }) as never;
+    await insertGame({
+      roomId: 'backfill-week',
+      variant: 'xiangqi',
+      mode: 'pvp',
+      endedAt: '2026-11-18T12:00:00Z',
+      participants: [
+        { color: 'white', subjectType: 'guest', subjectId: 'b1' },
+        { color: 'black', subjectType: 'guest', subjectId: 'b2' },
+      ],
+    });
+    const now = new Date('2026-12-02T10:00:00Z');
+    const daily = await generateMistboardReadout({
+      trigger: 'daily',
+      now,
+      runtime,
+      db: getPool(),
+      refreshCalibration,
+    });
+    refreshes = 0;
+    const { report, reused } = await generateMistboardReadout({
+      trigger: 'weekly',
+      now,
+      periodEnd: new Date('2026-11-23T00:00:00Z'),
+      runtime,
+      db: getPool(),
+      refreshCalibration,
+    });
+    assert.equal(reused, false);
+    assert.equal(refreshes, 0);
+    assert.equal(report.periodStart, '2026-11-16T00:00:00.000Z');
+    assert.equal(report.periodEnd, '2026-11-23T00:00:00.000Z');
+    assert.equal(report.product?.completedGames, 1);
+    assert.equal(report.puzzles, null);
+    assert.ok(report.backfill?.sections.includes('runtime'));
+    assert.equal(report.trend.at(-1)?.periodEnd, '2026-11-23T00:00:00.000Z');
+    // Written later, the old week still does not become the latest readout,
+    // so the next daily compares its alerts with today's daily.
+    assert.equal((await latestMistboardReadout())?.snapshotId, daily.report.snapshotId);
+    // Running it again reuses the stored week; it does not shadow a newer one.
+    assert.equal(
+      (
+        await generateMistboardReadout({
+          trigger: 'weekly',
+          now,
+          periodEnd: new Date('2026-11-23T00:00:00Z'),
+          runtime,
+          db: getPool(),
+          refreshCalibration,
+        })
+      ).reused,
+      true,
+    );
+    // The scheduled weekly does refresh calibration.
+    await generateMistboardReadout({
+      trigger: 'weekly',
+      now,
+      runtime,
+      db: getPool(),
+      refreshCalibration,
+    });
+    assert.equal(refreshes, 1);
+    assert.equal(
+      (await latestMistboardReadout(getPool(), { trigger: 'weekly' }))?.periodEnd,
+      '2026-11-30T00:00:00.000Z',
+    );
+    // A backfill must name a completed Monday week.
+    await assert.rejects(
+      generateMistboardReadout({
+        trigger: 'weekly',
+        now,
+        periodEnd: new Date('2026-11-24T00:00:00Z'),
+        runtime,
+        db: getPool(),
+        refreshCalibration,
+      }),
+    );
+    await assert.rejects(
+      generateMistboardReadout({
+        trigger: 'weekly',
+        now,
+        periodEnd: new Date('2026-12-07T00:00:00Z'),
+        runtime,
+        db: getPool(),
+        refreshCalibration,
+      }),
+    );
   });
 
   test('dry run does not store a snapshot', async () => {

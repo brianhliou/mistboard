@@ -8,7 +8,9 @@
 // moved to mistboard articles (2026-10), which render through this recipe.
 
 import {
+  JUNGLE_COLORS,
   JUNGLE_JUMP_DIRS,
+  JUNGLE_RANK,
   type JungleColor,
   type JunglePieceRole,
   jungleRoleMayEnterWater,
@@ -92,6 +94,12 @@ const BOARD_VERSION = 2;
 /** Dobutsu animal cutout href. */
 export function jungleDobutsuPieceHref(color: JungleColor, role: JunglePieceRole): string {
   return `${PIECES_DIR}/${color}-${role}.png?v=${PIECES_VERSION}`;
+}
+
+/** Every animal cutout a Jungle board can draw: both colours, rat to elephant. */
+export function jungleDobutsuPieceHrefs(): string[] {
+  const roles = Object.keys(JUNGLE_RANK) as JunglePieceRole[];
+  return JUNGLE_COLORS.flatMap((color) => roles.map((role) => jungleDobutsuPieceHref(color, role)));
 }
 
 /** Board terrain / tile art href: 'grass' | 'water' | 'den' | 'trap' | 'flip-board' | 'flip-back'. */

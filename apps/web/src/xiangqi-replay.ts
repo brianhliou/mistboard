@@ -20,6 +20,7 @@ import { track } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
 import { articleAnalysisLoader } from './article-replay-analysis.js';
 import { glideSvgPiece, pieceAnimationDurationMs } from './board-anim.js';
+import { type MoveNumbering, moveNumberingFromPly, plyBeforeMove } from './review/game-tree.js';
 import { animateMoveGlyphsOnLanding } from './review/move-glyph.js';
 import './board-glyph-marker.css';
 import './embed/embed-credit.css';
@@ -37,6 +38,8 @@ import { readDisplayPreferences } from './display-preferences.js';
 import { t } from './i18n/catalog.js';
 import { type ReplayStepperCopy, replayStepperCopy } from './replay-stepper-copy.js';
 import { seatDiscEl } from './seat-disc.js';
+import { svgBoardArrow } from './svg-board-arrow.js';
+import './variant-tenant/board-annotations.css';
 import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
 import { readStoredXiangqiPieceSet, xiangqiAppearanceChangedEvent } from './theme.js';
 import {
@@ -78,6 +81,10 @@ const PIECE_DRAWN = xiangqiPieceDrawSize(CELL);
 // piece; the markup and palette are the shared ones (board-glyph-marker.css).
 const GLYPH_RADIUS = (13 / 60) * CELL;
 const GLYPH_OFFSET = (21 / 60) * CELL;
+// A drawn arrow's shaft width and start inset, as the review board draws them
+// (9 and 12 on a 60-unit cell).
+const ARROW_WIDTH = (9 / 60) * CELL;
+const ARROW_START_INSET = (12 / 60) * CELL;
 
 /**
  * The margin has to clear everything drawn around a piece on an EDGE
@@ -202,6 +209,13 @@ export type XiangqiReplaySpec = {
   // "<title> · <event>" instead of "<red> (Red) vs <black> (Black) · <event>".
   title?: string;
   perspective?: XiangqiColor;
+  /**
+   * A study chapter's drawn shapes, keyed by the mainline ply whose position
+   * they sit on (0 = the root). The board-only embed (mountXiangqiReplayBoard)
+   * draws them: an engine-annotated study puts the engine's move here as an
+   * arrow on the position before each judged move.
+   */
+  shapes?: Record<number, { orig: string; dest?: string; brush: string }[]>;
   /**
    * Optional "play it from here" link, drawn as the card's last row so the
    * invitation belongs to the game it continues rather than sitting below the
@@ -396,6 +410,7 @@ function boardSvg(
   board: ReplayBoard,
   _key: number,
   glyph?: string,
+  shapes: readonly { orig: string; dest?: string; brush: string }[] = [],
 ): string {
   const vb = xiangqiBoardViewBox(board.layout, board.surface.geo);
   // The site marks a last move with an origin wash and a destination ring
@@ -413,6 +428,9 @@ function boardSvg(
     // Over the pieces: the badge annotates the piece that just arrived, so it
     // has to sit on top of it rather than under.
     lastMove && glyph ? glyphMarkerSvg(lastMove, glyph, board) : '',
+    // A study's drawn arrows, in the review board's classes so the brush
+    // colours match (review/xiangqi-review.ts shapeToArrow).
+    shapes.map((shape) => shapeArrowSvg(shape, board)).join(''),
   ].join('');
   // xq-surface scopes the shared surface's styles (xiangqi-board-surface.css).
   return `<svg class="xq-article-svg xq-surface xq-surface--${board.layout}" data-xq-layout="single" data-xiangqi-layout="${board.layout}" style="--xq-svg-width: ${vb.width}px" viewBox="${vb.minX} ${vb.minY} ${vb.width} ${vb.height}" role="img" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
@@ -475,6 +493,30 @@ function lastMoveSvg(move: XiangqiMove, board: ReplayBoard, layer: BoardLastMove
 }
 
 /** The judgment badge, pinned to the destination of the move just played. */
+const SHAPE_SQUARE = /^[a-i](?:10|[1-9])$/;
+function shapeArrowSvg(
+  shape: { orig: string; dest?: string; brush: string },
+  board: ReplayBoard,
+): string {
+  if (!shape.dest || shape.dest === shape.orig) return '';
+  if (!SHAPE_SQUARE.test(shape.orig) || !SHAPE_SQUARE.test(shape.dest)) return '';
+  const from = coord(shape.orig as XiangqiSquare);
+  const to = coord(shape.dest as XiangqiSquare);
+  return svgBoardArrow(
+    { className: `xq-arrow--draw xq-shape--${shape.brush.replace(/[^a-z-]/gi, '')}` },
+    pointXY(from.file, from.rank, board),
+    pointXY(to.file, to.rank, board),
+    // svgBoardArrow's defaults are in the review board's units (a 60-unit
+    // cell). This board's cell is CELL, so scale them, or the shaft and head
+    // come out about twice the review board's size.
+    {
+      baseClassName: 'xq-arrow',
+      defaultWidth: ARROW_WIDTH,
+      startInset: ARROW_START_INSET,
+    },
+  );
+}
+
 function glyphMarkerSvg(move: XiangqiMove, glyph: string, board: ReplayBoard): string {
   const kind = GLYPH_CLASS[glyph];
   if (!kind) return '';
@@ -503,8 +545,10 @@ type XiangqiReplayLine = {
   states: XiangqiGameState[];
   startState: XiangqiGameState;
   firstMover: XiangqiColor;
-  /** A black-first line is numbered "1... , 2. , 2... , 3.", so the pairing is
-   *  shifted by one half-move. */
+  /** Plies before the start position, as its own move number counts them
+   *  (#1307): 0 from the opening, 1 for a black-first line at move 1 ("1... ,
+   *  2."), 28 for a red-to-move FEN at move 15. Printed numbers only; every
+   *  parity check keeps the line's own ply. */
   plyOffset: number;
   total: number;
   /** First refused ply (1-based), or null when the whole line replayed. */
@@ -540,7 +584,7 @@ function replayLine(spec: XiangqiReplaySpec): XiangqiReplayLine {
   // numbers and the Red/Black columns.
   const firstMover: XiangqiColor =
     startState.status.type === 'playing' ? startState.status.turn : 'red';
-  const plyOffset = firstMover === 'red' ? 0 : 1;
+  const plyOffset = plyBeforeMove(startState.moveNumber, firstMover === 'black');
   const states: XiangqiGameState[] = [startState];
   let refusedPly: number | null = null;
   for (const [index, move] of moves.entries()) {
@@ -1352,7 +1396,7 @@ export function mountXiangqiReplay(
       if (!isRed) {
         const lead = document.createElement('span');
         lead.className = 'xq-replay-move-n';
-        lead.textContent = `${Math.ceil(ply / 2)}\u2026`;
+        lead.textContent = `${Math.ceil((ply + plyOffset) / 2)}\u2026`;
         branch.appendChild(lead);
       }
       line.forEach((_mv, i) => {
@@ -1361,7 +1405,7 @@ export function mountXiangqiReplay(
         if (movesIn % 2 === 0) {
           const n = document.createElement('span');
           n.className = 'xq-replay-move-n';
-          const num = Math.ceil(ply / 2) + Math.floor(movesIn / 2);
+          const num = Math.ceil((ply + plyOffset) / 2) + Math.floor(movesIn / 2);
           n.textContent = `${num}.`;
           branch.appendChild(n);
         }
@@ -1734,7 +1778,7 @@ export function mountXiangqiReplay(
     // Odd plies belong to whoever moved first; a Black-first record numbers
     // its first move 1… and Red's reply 2., as the move list does.
     const redMoves = (forkPly % 2 === 1) === (firstMover === 'red');
-    const number = firstMover === 'red' ? Math.ceil(forkPly / 2) : Math.floor(forkPly / 2) + 1;
+    const number = Math.ceil((forkPly + plyOffset) / 2);
     n.textContent = `${number}${redMoves ? '.' : '…'}`;
     title.prepend(n, ' ');
     panel.append(title);
@@ -2015,6 +2059,8 @@ export type XiangqiReplayBoardHandle = {
   jumpToLine: (atPly: number, cursor: number) => void;
   /** Which move-order seat sits at the bottom of the board. */
   bottomSeat: () => 'first' | 'second';
+  /** Who opens the line and its first move number, for the host's sheet. */
+  moveNumbering: () => MoveNumbering;
 };
 
 const FAULT_GLYPHS: ReadonlySet<string> = new Set(['?', '??', '?!']);
@@ -2049,7 +2095,7 @@ export function mountXiangqiReplayBoard(
   hooks: { onPlyChange?: (ply: number, maxPly: number) => void } = {},
 ): XiangqiReplayBoardHandle {
   const perspective: XiangqiColor = spec.perspective ?? 'red';
-  const { moves, states, startState, firstMover, total } = replayLine(spec);
+  const { moves, states, startState, firstMover, plyOffset, total } = replayLine(spec);
   const annotated = spec.annotations;
   const stepperCopy = replayStepperCopy(undefined, 'xiangqi');
 
@@ -2114,6 +2160,7 @@ export function mountXiangqiReplayBoard(
       board,
       index,
       glyph,
+      spec.shapes?.[index],
     );
     if (glide) glideReplayMove(frame, glide.move, board, glide.reverse);
     hooks.onPlyChange?.(index, total);
@@ -2192,5 +2239,8 @@ export function mountXiangqiReplayBoard(
     // The board is drawn for `perspective`; that side sits at the bottom, and
     // whether it is the first mover depends on who opened the line.
     bottomSeat: () => (perspective === firstMover ? 'first' : 'second'),
+    // The start position's own side to move and move number (#1307), so a
+    // chapter set from a FEN at move 15 lists "15." first, not "1.".
+    moveNumbering: () => moveNumberingFromPly(plyOffset),
   };
 }

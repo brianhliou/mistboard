@@ -41,7 +41,12 @@ import {
   seekExpiryNotificationSource,
 } from './notification-nav.js';
 import { setRatedModeEnabled } from './rated-flag.js';
-import { mountRestartBanner, refreshRestartBanner, setRestartBanner } from './restart-banner.js';
+import {
+  mountRestartBanner,
+  refreshRestartBanner,
+  restartBannerModeFrom,
+  setRestartBanner,
+} from './restart-banner.js';
 import { captureServerRender } from './server-render-fallback.js';
 import { syncNavQuickPieces } from './site-shell.js';
 import { initializeThemeSettings, pinSiteTheme } from './theme.js';
@@ -128,6 +133,7 @@ if (!isEmbedDocument)
         data: {
           restartAt: number | null;
           restartPhase?: 'pending' | 'restarting' | null;
+          restartMode?: 'hold' | 'resume' | null;
           ratedEnabled?: boolean;
           correspondenceRatedEnabled?: boolean;
         } | null,
@@ -139,7 +145,7 @@ if (!isEmbedDocument)
               : typeof data.restartAt === 'number'
                 ? 'pending'
                 : null;
-          setRestartBanner(phase, data.restartAt);
+          setRestartBanner(phase, data.restartAt, restartBannerModeFrom(data.restartMode));
         }
         if (data) {
           setRatedModeEnabled(data.ratedEnabled === true, data.correspondenceRatedEnabled === true);

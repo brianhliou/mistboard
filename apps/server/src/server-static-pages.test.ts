@@ -25,7 +25,7 @@ import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { playerPageFor } from './player-pages.js';
 import { EMPTY_PLAYER_REFERENCE } from './player-reference.js';
 import { recordPuzzleReport, resetPuzzleStoreForTests } from './puzzle-store.js';
-import { isClientRoute } from './server-policy.js';
+import { isClientRoute, LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
 import {
   articleIndexUpdates,
   injectPageMeta,
@@ -1666,7 +1666,10 @@ test('the xiangqi analysis board and editor serve all three locales, cross-linke
         );
       }
       if (lang !== 'en') {
-        assert.match(title, surface === 'analysis' ? /象棋AI分析/ : /象棋(摆|擺)残|象棋(摆|擺)殘/);
+        assert.match(
+          title,
+          surface === 'analysis' ? /象棋AI(在线|線上)分析/ : /象棋(摆|擺)残|象棋(摆|擺)殘/,
+        );
         assert.doesNotMatch(response.body, /Xiangqi (Analysis Board|Board Editor) \|/);
       }
       assert.doesNotMatch(title, /\u2014/, `${route} title has an em dash`);
@@ -1675,7 +1678,83 @@ test('the xiangqi analysis board and editor serve all three locales, cross-linke
   }
 });
 
-test('a zh xiangqi board keeps its FEN card, and only xiangqi has zh board URLs', async () => {
+// Until 2026-12-02 only the xiangqi board had zh URLs; a Chinese reader who
+// switched boards landed on an English page with an English head.
+test('every launched analysis board serves all three locales with its Chinese name', async () => {
+  const staticDir = await staticDirWithPreloadManifest();
+  const names: Record<string, readonly [string, string]> = {
+    jieqi: ['揭棋', '揭棋'],
+    banqi: ['暗棋', '暗棋'],
+    'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
+    'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
+    'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
+    'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
+    jungle: ['斗兽棋', '鬥獸棋'],
+    'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+    gomoku: ['五子棋', '五子棋'],
+  };
+  const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
+  assert.deepEqual([...others].sort(), Object.keys(names).sort());
+  // Boards with no engine in the browser never promise one.
+  const engineless = new Set(['duck-xiangqi', 'dark-xiangqi', 'dark-chess']);
+  for (const slug of others) {
+    const group = `/analysis/${slug}`;
+    for (const [route, lang, name] of [
+      [group, 'en', null],
+      [`/zh-hans${group}`, 'zh-Hans', names[slug]![0]],
+      [`/zh-hant${group}`, 'zh-Hant', names[slug]![1]],
+    ] as const) {
+      assert.ok(isClientRoute(route), route);
+      assert.ok(SITEMAP_STATIC_ROUTES.includes(route), `${route} is not in the sitemap`);
+      const response = captureResponse();
+      await serveSpaShellWithRoutePreloads({
+        response,
+        staticDir,
+        pathname: route,
+        publicHost: 'https://mistboard.com',
+      });
+      const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      const description =
+        response.body.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+      assert.match(response.body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(
+        response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+        `${route} has no self canonical`,
+      );
+      for (const [alt, href] of [
+        ['en', group],
+        ['zh-Hans', `/zh-hans${group}`],
+        ['zh-Hant', `/zh-hant${group}`],
+        ['x-default', group],
+      ]) {
+        assert.ok(
+          response.body.includes(
+            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+          ),
+          `${route} is missing the ${alt} alternate`,
+        );
+      }
+      if (name) {
+        assert.ok(
+          title.startsWith(lang === 'zh-Hans' ? `${name}在线分析` : `${name}線上分析`),
+          title,
+        );
+        assert.match(
+          title,
+          lang === 'zh-Hans' ? /分析棋盘 \| Mistboard$/ : /分析棋盤 \| Mistboard$/,
+        );
+        assert.ok(description.includes(name), `${route}: ${description}`);
+        assert.equal(/引擎/.test(title + description), !engineless.has(slug), route);
+        assert.doesNotMatch(title + description, /皮卡|Pikafish/, route);
+      } else {
+        assert.match(title, / Analysis Board \| Mistboard$/, route);
+      }
+      assert.doesNotMatch(title + description, /—/, `${route} has an em dash`);
+    }
+  }
+});
+
+test('a zh xiangqi board keeps its FEN card, and only launched boards have zh board URLs', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
   const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1';
@@ -1700,8 +1779,11 @@ test('a zh xiangqi board keeps its FEN card, and only xiangqi has zh board URLs'
       pathname,
     );
   }
+  assert.equal(isClientRoute('/zh-hans/analysis/banqi'), true);
   for (const route of [
-    '/zh-hans/analysis/banqi',
+    '/zh-hans/analysis/fortress-xiangqi',
+    '/zh-hant/analysis/atomic-xiangqi',
+    '/zh-hans/analysis/chess960',
     '/zh-hant/editor/jieqi',
     '/zh-hans/analysis',
     '/zh-hans/editor',

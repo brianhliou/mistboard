@@ -22,6 +22,7 @@ import './seat-labels.css';
 import type { AnalysisJobPollOptions, AnalysisJobStatus } from './analysis-job-poll.js';
 import { analysisJobFailure, analysisJobLabel } from './analysis-job-status.js';
 import './analysis-job-status.css';
+import './review-import-panel.css';
 import { winPercent, winPercentK } from '@mistboard/game';
 import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
 import { t } from '../i18n/catalog.js';
@@ -69,7 +70,7 @@ import {
 } from './alternatives-pref.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
-import { createEnginePanel } from './engine/engine-panel.js';
+import { createEnginePanel, type EnginePanelOptions } from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
 import { advantageSymbol, formatEval } from './engine/eval-format.js';
 import {
@@ -95,13 +96,20 @@ import {
   type NodeShape,
   ROOT_PATH,
   type TreePath,
+  treeRootPly,
   type VariantTreeAdapter,
 } from './game-tree.js';
 import { attachGradeGlyphCard, attachGradeMarkCard } from './grade-mark-card.js';
 import { defaultFormatBestMove } from './move-advice.js';
 import { type MoveGlyphTone, moveGlyphTone, refreshMoveGlyphs } from './move-glyph.js';
 import { createMoveTimesChart } from './move-times-chart.js';
-import { createMoveTree, type MoveTree, type MoveTreeAnnotation, pathKey } from './move-tree.js';
+import {
+  createMoveTree,
+  type MoveTree,
+  type MoveTreeAnnotation,
+  numberedLineText,
+  pathKey,
+} from './move-tree.js';
 import { createRetro, type RetroController, type RetroHost, type RetroSide } from './retro.js';
 import { createRetroPanel, type RetroPanel } from './retro-panel.js';
 import { createReviewControls, REVIEW_MENU_ICONS, type ReviewMenuItem } from './review-controls.js';
@@ -213,6 +221,9 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   jieqiRule?(truth: Truth): CevalRequest['jieqiRule'];
   /** Prettify a PV move (engine UCI) for the engine panel. */
   formatPvMove(uci: string): string;
+  /** Format a whole PV from the analysed position in the reader's notation,
+   *  numbered from that position's ply (#1278). Omit to format per move. */
+  formatPvLine?: EnginePanelOptions['formatPvLine'];
   /** Decode the engine's UCI dialect into the board/tree move dialect. Omit when
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
@@ -549,6 +560,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   boardReadOnly?: { reason: string; action?: { label: string; onClick(): void } };
   /** Tab the under-board panel opens on. */
   initialUnderboardTab?: string;
+  /** Tab the reader chose earlier on this surface; wins over the initial tab
+   *  when this panel has it. */
+  preferredUnderboardTab?: string;
+  /** Fired when the reader switches the under-board tab (not for the tab the
+   *  panel opens on). */
+  onUnderboardTabChosen?(id: string): void;
   /** Practice-mode dock for the same under-board tab. */
   annotationPracticeControls?: HTMLElement;
   /** Show the study annotation controls (glyph picker + comment box + clear-shapes)
@@ -653,7 +670,7 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   importPanel?: {
     onImport(text: string): string | null;
     /** Accept a pasted FEN and re-mount from that position. When present the FEN
-     *  box turns editable (Enter or the Set position button submits); absent =
+     *  box turns editable (Enter, or leaving it changed, submits); absent =
      *  the box stays a read-only mirror of the current node. */
     onImportFen?(fen: string): string | null;
     /** One sentence under the fields explaining the FEN this board expects (the
@@ -746,6 +763,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   const tree: Tree = config.initialTree
     ? deserializeTree(adapter, config.initialTree, config.root?.truth)
     : createGameTree(adapter, config.moves, config.root?.truth);
+  // Plies before the root, as the root position's own move number counts them
+  // (#1307): a board opened at move 15 numbers its moves and engine lines from
+  // 15. Display only; every tree index and parity check keeps node.ply.
+  const rootPly = treeRootPly(adapter, tree.root.truth);
+  /** The ply a node is numbered by in the move list, engine lines and labels. */
+  const shownPly = (node: Node): number => node.ply + rootPly;
   // A custom root repositions the engine too: 'moves' engines replay UCIs from
   // this base instead of the variant's startpos.
   const engineBaseFen =
@@ -1137,7 +1160,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     (presentation.engine?.engineArrowsFromLines || presentation.engine?.engineMarkersFromLines) &&
       (presentation.engine.bestMoveArrow || presentation.engine.bestMoveMarker),
   );
-  // "Best move indicators" (engine gear popover / `a`). Gates both derived
+  // Best-move arrows (the board menu's row / `a`, #1285). Gates both derived
   // overlay sources below, so turning it off means no engine ink on the board; the user's
   // own drawn shapes are unaffected (they are appended in paintOverlays).
   let showEngineArrows = readEngineArrowsEnabled();
@@ -1314,6 +1337,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       ? createEnginePanel({
           variant: presentation.engine.panelVariant,
           formatPvMove: presentation.engine.formatPvMove,
+          formatPvLine: presentation.engine.formatPvLine,
+          relabelEvent: presentation.labelsEvent,
           evalBar,
           onLines: (lines) => {
             engineLines = lines?.length ? lines : null;
@@ -1367,6 +1392,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       notifyChange();
     },
     result: config.result,
+    plyOffset: rootPly,
   });
   presentation.moveListLuck?.({
     list: moveTree.el,
@@ -1576,6 +1602,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         config.revealHidden?.setRevealed(hiddenRevealed);
         render();
       },
+    });
+  }
+  // Best-move arrows live in the board menu, as on lichess (#1285), not the
+  // engine's settings: one row wherever the engine can draw them (the `a` key
+  // does the same).
+  if (enginePanel && engineOverlaysSupported) {
+    const panel = enginePanel;
+    menuItems.push({
+      label: () => (showEngineArrows ? t('review.hideEngineArrows') : t('review.showEngineArrows')),
+      icon: REVIEW_MENU_ICONS.arrows,
+      dataset: { reviewMenu: 'engine-arrows' },
+      onClick: () => panel.setShowArrows(!showEngineArrows),
     });
   }
   // Only offered where there is something to show — a variant whose analysis
@@ -1874,7 +1912,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** "12. h3-e3" / "12… h8-e8": the move-tree's own numbering, reused by the
    *  chart readout and the retro prompts so one move reads the same everywhere. */
   function plyMoveLabel(node: Node): string {
-    const ply = node.ply;
+    const ply = shownPly(node);
     const number = ply % 2 === 1 ? `${(ply + 1) / 2}.` : `${ply / 2}…`;
     return `${number} ${node.label}`;
   }
@@ -2027,12 +2065,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // The panel reports the tab it opens on too; only later switches are the
+  // reader's choice.
+  let underboardMounted = false;
   const underboardEl = underboardPanel(underboardBody, {
     hasAnalysis: Boolean(config.analysis || config.analysisExtra),
     about: config.aboutTab,
     tools: annotationEditor?.tabs,
     provenance: config.provenance,
     ...(config.initialUnderboardTab ? { initialTabId: config.initialUnderboardTab } : {}),
+    ...(config.preferredUnderboardTab ? { preferredTabId: config.preferredUnderboardTab } : {}),
+    onTabChange: (id) => {
+      if (underboardMounted) config.onUnderboardTabChosen?.(id);
+    },
     ...(moveTimesChart ? { moveTimesChart } : {}),
     seatColors: config.seatColors,
     players: config.showCrosstable ? (config.players ?? {}) : undefined,
@@ -2044,6 +2089,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ...(config.urlPly ? { shareUrlInput } : {}),
     shareExtra: config.shareExtra,
   });
+  underboardMounted = true;
 
   // The tree truncates an illegal seed to the legal prefix; surface a notice.
   // This used to be `config.details ?? notice`, which meant any variant supplying
@@ -2384,6 +2430,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // covering the engine-off case where setPosition fires no onLines.
     // `'fen'` engines (Misty and PikaJieQi) take a per-node FEN with no move list;
     // `'moves'` engines (Fairy-Stockfish) replay engine UCI from the start position.
+    // Either way the node's ply numbers the engine lines like the move list (#1278).
     if (enginePanel) {
       const terminalWinner = presentation.engine?.terminalWinner?.(node.truth) ?? null;
       const searchable =
@@ -2396,6 +2443,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           presentation.engine.noProgressLimit?.(node.truth),
           presentation.engine.jieqiRule?.(node.truth),
           terminalWinner,
+          shownPly(node),
         );
       } else {
         enginePanel.setPosition(
@@ -2405,6 +2453,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           undefined,
           presentation.engine?.jieqiRule?.(node.truth),
           terminalWinner,
+          shownPly(node),
         );
       }
     }
@@ -2454,14 +2503,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       if (typeof window !== 'undefined') shareUrlInput.value = window.location.href;
     }
     // The import block mirrors the same live state: FEN of the current node, and
-    // the current line in display notation — but never over a paste in progress.
+    // the current line, numbered, in display notation. The panel keeps a box
+    // the reader is typing in.
     if (importPanel) {
-      if (fenOf && document.activeElement !== importPanel.fenInput) {
-        importPanel.fenInput.value = fenOf(node.truth);
-      }
-      if (document.activeElement !== importPanel.movesInput) {
-        importPanel.movesInput.value = lineLabels(node).join(' ');
-      }
+      importPanel.sync({
+        fen: fenOf?.(node.truth),
+        line: numberedLineText(lineNodes(node).map((n) => ({ ply: shownPly(n), label: n.label }))),
+      });
       // The editor link follows the current node, like the menu item does.
       if (importPanel.editorLink && config.boardEditorHref) {
         importPanel.editorLink.href = config.boardEditorHref(node.truth);
@@ -2482,11 +2530,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     config.onLineChange?.(movesTo(node));
   }
 
-  /** Move labels from the root down to `node` (the current line, display notation). */
-  function lineLabels(node: Node): string[] {
-    const labels: string[] = [];
-    for (let n: Node | null = node; n?.parent; n = n.parent) labels.unshift(n.label);
-    return labels;
+  /** The moves from the root down to `node` (the current line, display notation). */
+  function lineNodes(node: Node): Node[] {
+    const line: Node[] = [];
+    for (let n: Node | null = node; n?.parent; n = n.parent) line.unshift(n);
+    return line;
   }
 
   /** Mainline plies whose played move IS the analysis engine's best move for the position before
@@ -3153,12 +3201,16 @@ function composeUnderboard(...parts: Array<HTMLElement | undefined>): HTMLElemen
   return stack;
 }
 
-/** The lichess.org/analysis FEN + moves boxes: the FEN of the current position
- *  over a moves textarea with an Import action. Field refresh is driven by the
- *  controller's render(); the import handlers are variant-supplied. With an
- *  onImportFen handler the FEN box is editable (paste a composition → Enter or
- *  Set position); without one it stays a read-only mirror. */
-function createImportPanel(
+/** The lichess.org/analysis FEN + moves boxes (#1291): the FEN of the current
+ *  position over the current line, numbered. Both apply on Enter; there are no
+ *  standing buttons. The controller's render() calls `sync` on every move, and
+ *  the panel never writes over a box the reader is typing in. The import
+ *  handlers are variant-supplied. With an onImportFen handler the FEN box is
+ *  editable (Enter, or leaving the box with a changed value, applies it);
+ *  without one it stays a read-only mirror. The moves box applies on plain
+ *  Enter (Shift+Enter is a newline) or its Import button, shown only while the
+ *  box has focus, for touch keyboards whose Enter is a newline. */
+export function createImportPanel(
   handlers: {
     onImport(text: string): string | null;
     onImportFen?(fen: string): string | null;
@@ -3170,13 +3222,15 @@ function createImportPanel(
   fenInput: HTMLInputElement;
   movesInput: HTMLTextAreaElement;
   editorLink: HTMLAnchorElement | null;
+  /** Mirror the board: the current node's FEN (when the variant has one) and
+   *  its line as numbered text. A focused box keeps what the reader typed. */
+  sync(state: { fen?: string; line: string }): void;
 } {
   const { onImport, onImportFen, hint } = handlers;
-  // One grid for both rows (label | field | action) so the two action buttons
-  // share a column and their edges line up; the foot row hangs under the
-  // field column.
+  // One grid for both rows (label | field); the Import button and the foot
+  // row hang under the field column (review-import-panel.css).
   const el = document.createElement('section');
-  el.className = 'review-import';
+  el.className = 'review-import review-import--apply-on-enter';
 
   const error = document.createElement('span');
   error.className = 'review-import__error';
@@ -3194,21 +3248,26 @@ function createImportPanel(
   fenInput.setAttribute('aria-label', t('analysis.currentPositionFen'));
   fenInput.addEventListener('focus', () => fenInput.select());
   el.append(fenLabel, fenInput);
+  // What the board last wrote into each box. A box applies only when the
+  // reader changed it, so focusing and leaving (or Enter on) the mirrored
+  // value never re-mounts the board.
+  let syncedFen = '';
+  let syncedLine = '';
   if (onImportFen) {
     const submitFen = (): void => {
-      error.textContent = onImportFen(fenInput.value) ?? '';
+      const value = fenInput.value;
+      if (value === syncedFen) return;
+      const failure = onImportFen(value);
+      error.textContent = failure ?? '';
+      // Applied: the board now stands on it, so a following blur is a no-op.
+      if (failure === null) syncedFen = value;
     };
     fenInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') submitFen();
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      submitFen();
     });
-    const setButton = document.createElement('button');
-    setButton.type = 'button';
-    setButton.className = 'review-share__copy review-import__button';
-    setButton.textContent = t('analysis.setPosition');
-    setButton.addEventListener('click', submitFen);
-    el.append(setButton);
-  } else {
-    el.append(document.createElement('span'));
+    fenInput.addEventListener('blur', submitFen);
   }
 
   const movesLabel = document.createElement('label');
@@ -3226,9 +3285,37 @@ function createImportPanel(
   importButton.type = 'button';
   importButton.className = 'review-share__copy review-import__button review-import__button--moves';
   importButton.textContent = t('analysis.importMoves');
-  importButton.addEventListener('click', () => {
-    error.textContent = onImport(movesInput.value) ?? '';
+  importButton.hidden = true;
+  const submitMoves = (): void => {
+    const value = movesInput.value;
+    if (value === syncedLine) return;
+    const failure = onImport(value);
+    error.textContent = failure ?? '';
+    if (failure === null) syncedLine = value;
+  };
+  movesInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    submitMoves();
   });
+  importButton.addEventListener('click', submitMoves);
+  // Pressing the button must not blur the box first: the blur would hide the
+  // button before its click lands (a tap on touch, a mouse click on desktop).
+  importButton.addEventListener('pointerdown', (event) => event.preventDefault());
+  importButton.addEventListener('mousedown', (event) => event.preventDefault());
+  // Shown while focus is in the box or on the button itself (Tab reaches it).
+  const syncImportButton = (): void => {
+    const active = document.activeElement;
+    importButton.hidden = active !== movesInput && active !== importButton;
+  };
+  movesInput.addEventListener('focus', syncImportButton);
+  importButton.addEventListener('focus', syncImportButton);
+  // On blur the next element is not focused yet; look once focus has landed.
+  const deferSyncImportButton = (): void => {
+    setTimeout(syncImportButton, 0);
+  };
+  movesInput.addEventListener('blur', deferSyncImportButton);
+  importButton.addEventListener('blur', deferSyncImportButton);
   el.append(movesLabel, movesInput, importButton);
 
   // Foot: the error (when any), the variant's FEN hint, and the way out for
@@ -3250,7 +3337,18 @@ function createImportPanel(
     foot.append(editorLink);
   }
   el.append(foot);
-  return { el, fenInput, movesInput, editorLink };
+  const sync = (state: { fen?: string; line: string }): void => {
+    if (state.fen !== undefined && document.activeElement !== fenInput) {
+      fenInput.value = state.fen;
+      syncedFen = state.fen;
+    }
+    const active = document.activeElement;
+    if (active !== movesInput && active !== importButton) {
+      movesInput.value = state.line;
+      syncedLine = state.line;
+    }
+  };
+  return { el, fenInput, movesInput, editorLink, sync };
 }
 
 /** The side-to-move word for the phone info row; null where no colour word is

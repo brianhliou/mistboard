@@ -101,9 +101,104 @@
 }
 
 .pp-view-person,
-.pp-view-moves {
+.pp-view-corr {
   position: absolute;
   inset: 0;
+}
+
+/* Correspondence: the /correspondence page's Open seeks cards
+   (correspondence.css, current-games.css), one row of them at the panel's
+   width (the rest are hidden by landing-play-panel.ts, and "See all N seeks"
+   says so), with the page's New seek button in a bar under them. Nothing
+   scrolls inside the panel. */
+.pp-corr-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px var(--pp-pad) 4px;
+}
+
+/* The one row ends the list: no card margin under it to scroll into. One
+   class more than current-games.css's card rule, whatever the sheet order. */
+.pp-view-corr .pp-corr-list .correspondence-grid .current-game-card {
+  margin-bottom: 0;
+}
+
+.pp-corr-list .correspondence-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+}
+
+.pp-corr-list .correspondence-section-head h2 {
+  font-size: 1rem;
+}
+
+/* A card here is narrower than on the page, so its terms line ("Xiangqi ·
+   3 days per move · ...") wraps to two lines instead of cutting off. One class
+   more than current-games.css's one-line rule, so the order the two sheets
+   load in does not decide it. */
+.pp-view-corr .pp-corr-list .correspondence-grid .current-game-card.is-seek > .current-game-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow: hidden;
+}
+
+/* A row that still does not fit at one extra column (landing-play-panel.ts)
+   keeps the grid's own count and clamps the terms line to one line. */
+.pp-view-corr
+  .pp-corr-list.is-tight
+  .correspondence-grid
+  .current-game-card.is-seek
+  > .current-game-line {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+/* A Your move card here drops Play your move: its board and name already open
+   the game, and without the button it is a seek card's height, so it does not
+   push the row into more, narrower columns. Its time-left pill marks it. The
+   /correspondence page keeps the button. More classes than correspondence.css's
+   rules, whatever the sheet order. */
+.pp-view-corr
+  .pp-corr-list
+  .correspondence-grid
+  .current-game-card.is-your-move
+  > .correspondence-card-play {
+  display: none;
+}
+
+.pp-corr-foot {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 10px var(--pp-pad);
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.pp-corr-foot[hidden] {
+  display: none;
+}
+
+.pp-corr-foot .correspondence-btn {
+  min-height: 36px;
+  padding: 0 16px;
+  font-size: 0.9rem;
+}
+
+.pp-corr-link {
+  margin-left: auto;
+  color: var(--site-accent);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.pp-corr-link:hover {
+  text-decoration: underline;
 }
 
 .pp-scroll {
@@ -594,11 +689,9 @@
   box-shadow: none;
 }
 
-/* Open games, Start one and Your move share a two-column grid of chips and
-   tiles. */
+/* Open games and Start one share a two-column grid of chips and tiles. */
 .pp-offers,
-.pp-person-rows,
-.pp-move-rows {
+.pp-person-rows {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 12px;
@@ -643,27 +736,6 @@
 .pp-tile.has-waiting {
   border-color: color-mix(in srgb, var(--pp-gold) 70%, transparent);
   background: color-mix(in srgb, var(--pp-gold) 9%, transparent);
-}
-
-/* A Your move tile is the link into its room: as tall as a Start one tile. */
-.pp-move {
-  min-height: 46px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.pp-moves-foot {
-  padding: 8px var(--pp-pad);
-  border-top: 1px solid var(--site-border-soft);
-  font-size: 12.5px;
-}
-
-/* Resting colour for the footer link; it rendered as the browser's default
-   blue. One element plus one class, so hover-grammar.css's two-class hover
-   rule still wins on hover. */
-.pp-moves-foot a {
-  color: var(--site-accent-strong);
-  text-decoration: none;
 }
 
 .pp-tile-text {
@@ -841,8 +913,7 @@
    games (11 bot rows at their 40px floor). The scroll stays only as a
    fallback. */
 @media (min-width: 641px) {
-  .pp-board .pp-view-person,
-  .pp-board .pp-view-moves {
+  .pp-board .pp-view-person {
     --pp-icon: 26px;
   }
 
@@ -898,8 +969,7 @@
 
   /* One column of tiles: two at 390px cut most names to a few letters. */
   .pp-offers,
-  .pp-person-rows,
-  .pp-move-rows {
+  .pp-person-rows {
     grid-template-columns: minmax(0, 1fr);
   }
 

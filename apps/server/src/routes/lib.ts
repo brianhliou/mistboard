@@ -88,6 +88,7 @@ export interface HttpApiContext {
   refusesCreate(create?: DrainCreate): boolean;
   drainDeadlineMs(): number | null;
   restartPhase?(): 'pending' | 'restarting' | null;
+  restartMode?(): 'hold' | 'resume' | null;
   activeGameCount(): number;
   // Optional: test contexts build this slice by hand and only the status route
   // reads it.

@@ -310,6 +310,8 @@ export async function mountChapterEmbed(
   const isAtomic = chapter.variant === 'atomic-xiangqi';
   const duckAnnotations = isDuck ? chapterAnnotations(chapter) : {};
   const copy = replayStepperCopy(undefined, 'xiangqi');
+  const xiangqiShapes = isDuck || isAtomic ? {} : { ...chapterAnnotations(chapter).shapes };
+  if (options.hideSolution) delete xiangqiShapes[0];
   await mountStudyEmbedCard(root, chapter, options, {
     // A Chinese import stores its Event in Chinese; the header reads it in
     // the page's language, as the study page does (study-chapter-games.ts).
@@ -379,6 +381,9 @@ export async function mountChapterEmbed(
               host,
               {
                 ...spec,
+                // The chapter's drawn arrows: the engine's move on the position
+                // before each judged move. A hidden solution keeps its root bare.
+                shapes: xiangqiShapes,
                 perspective: turnedSide(XIANGQI_SIDES, spec.perspective ?? 'red', hooks.flipped),
               },
               hooks,

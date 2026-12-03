@@ -1380,6 +1380,7 @@
 
   .watch-game-table .review-move-list__number {
     padding: 0 2px 0 4px;
+    background: none;
   }
 
   .watch-game-table .review-move-list__move {

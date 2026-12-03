@@ -320,7 +320,7 @@ export function createTenantRoomsRoute<
       mode === 'pve' &&
       config.engine.kind === 'seated' &&
       RESUMABLE_PVE_GAME_SPECS.has(config.gameSpecId);
-    if (ctx.refusesCreate({ resumablePve })) {
+    if (ctx.refusesCreate({ resumablePve, nonResumablePve: mode === 'pve' && !resumablePve })) {
       writeJson(response, 503, { error: 'server_draining', restartAt: ctx.drainDeadlineMs() });
       return;
     }

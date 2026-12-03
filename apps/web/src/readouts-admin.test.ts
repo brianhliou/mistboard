@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mountReadoutsAdmin } from './readouts-admin.js';
+import { mountReadoutsAdmin, weeklyReadoutStaleNotice } from './readouts-admin.js';
 
 const report = {
   report: {
@@ -79,6 +79,40 @@ describe('admin readouts', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     document.body.replaceChildren();
+  });
+  it('calls the newest weekly stale only once its week ended more than 8 days ago', () => {
+    const end = '2026-11-30T00:00:00.000Z';
+    expect(weeklyReadoutStaleNotice(end, new Date('2026-12-07T17:23:00Z'))).toBeNull();
+    expect(weeklyReadoutStaleNotice(end, new Date('2026-12-08T23:59:00Z'))).toBeNull();
+    const stale = weeklyReadoutStaleNotice(end, new Date('2026-12-09T00:00:00Z'));
+    expect(stale).toContain('week ended 2026-11-29, 9 days ago');
+    expect(stale).not.toMatch(/\u2014/);
+    expect(weeklyReadoutStaleNotice(undefined, new Date('2026-12-09T00:00:00Z'))).toBeNull();
+  });
+  it('says so at the top when the newest weekly is stale, and not for a week picked from history', async () => {
+    const old = { ...report, report: { ...report.report, periodEnd: '2026-11-02T00:00:00.000Z' } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes('/history') ? json({ readouts: [] }) : json(old),
+      ),
+    );
+    const root = document.createElement('div');
+    await mountReadoutsAdmin(root, { now: () => new Date('2026-11-16T12:00:00Z') });
+    const body = root.querySelector('.readouts-admin-latest');
+    expect(body?.firstElementChild?.className).toBe('readouts-admin-stale');
+    expect(body?.firstElementChild?.textContent).toContain('14 days ago');
+    document.body.replaceChildren();
+    fixture();
+    const fresh = document.createElement('div');
+    await mountReadoutsAdmin(fresh, { now: () => new Date('2026-11-16T12:00:00Z') });
+    const picker = fresh.querySelector<HTMLSelectElement>('[aria-label="Readout week"]')!;
+    picker.value = 'older';
+    picker.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(fresh.querySelector('.readouts-admin-number')?.textContent).toBe('50'),
+    );
+    expect(fresh.querySelector('.readouts-admin-stale')).toBeNull();
   });
   it('shows a compact weekly memo with safe actions and no hero cards or folds', async () => {
     fixture();

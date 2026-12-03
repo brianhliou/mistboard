@@ -83,7 +83,7 @@ describe('Jieqi postgame page', () => {
         initialFen: jieqiStateToPikafishFen(publicState, { public: true }),
         jieqiRule: adjudicationRule ?? 'legacy',
         multiPv: 3,
-        effort: 'standard',
+        searchMs: 5000,
       });
       root.querySelector<HTMLButtonElement>('[data-replay="first"]')!.click();
       await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
@@ -234,6 +234,7 @@ describe('Jieqi postgame page', () => {
     expect(labels).toEqual([
       'Flip board',
       'Reveal identities',
+      'Hide best move arrows',
       'Show alternatives',
       'Game info',
       'Chat',

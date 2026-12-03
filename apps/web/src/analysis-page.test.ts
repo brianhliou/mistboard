@@ -4,6 +4,16 @@ import { buildVariantPicker, mountAnalysisPage } from './analysis-page.js';
 import { setResolvedAdmin, writeAdminHint } from './signed-in-state.js';
 import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
 
+// The variant picker (#1292): a button opening a listbox of variant links.
+const pickerList = (root: ParentNode) =>
+  root.querySelector<HTMLElement>('.analysis-variant-picker [role="listbox"]');
+const offeredIds = (root: ParentNode): string[] =>
+  [...root.querySelectorAll<HTMLAnchorElement>('.analysis-variant-picker [role="option"]')].map(
+    (row) => row.dataset.variant ?? '',
+  );
+const selectedRow = (root: ParentNode) =>
+  root.querySelector<HTMLAnchorElement>('.analysis-variant-picker [aria-selected="true"]');
+
 beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
   setResolvedAdmin(false);
@@ -62,12 +72,8 @@ describe('Gomoku analysis admission and offerings', () => {
     await mountAnalysisPage(root, 'gomoku');
     expect(root.querySelector('.gomoku-live-board')).not.toBeNull();
     expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(0);
-    expect(root.querySelector('.analysis-variant-picker select')?.getAttribute('aria-label')).toBe(
-      'Analysis variant',
-    );
-    expect(root.querySelector<HTMLSelectElement>('.analysis-variant-picker select')?.value).toBe(
-      'gomoku',
-    );
+    expect(pickerList(root)?.getAttribute('aria-label')).toBe('Analysis variant');
+    expect(selectedRow(root)?.dataset.variant).toBe('gomoku');
     expect(root.querySelector('.engine-panel__switch')?.getAttribute('aria-checked')).toBe('false');
     expect(root.querySelector('.review-eval-bar')).not.toBeNull();
     expect(root.querySelector('.review-move-list')).not.toBeNull();
@@ -89,18 +95,24 @@ describe('Gomoku analysis admission and offerings', () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', flag);
     setResolvedAdmin(admin);
     const picker = buildVariantPicker('xiangqi');
-    expect(!!picker.querySelector('option[value="gomoku"]')).toBe(offered);
+    expect(!!picker.querySelector('[role="option"][data-variant="gomoku"]')).toBe(offered);
     // The current-variant exception must never advertise a denied Gomoku board.
-    expect(!!buildVariantPicker('gomoku').querySelector('option[value="gomoku"]')).toBe(offered);
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector('option[value="gomoku"]'),
+      !!buildVariantPicker('gomoku').querySelector('[role="option"][data-variant="gomoku"]'),
+    ).toBe(offered);
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector(
+        '[role="option"][data-variant="gomoku"]',
+      ),
     ).toBeNull();
   });
 
   it('does not let a stale admin hint offer Gomoku after player auth resolves', () => {
     writeAdminHint(true);
     setResolvedAdmin(false);
-    expect(buildVariantPicker('xiangqi').querySelector('option[value="gomoku"]')).toBeNull();
+    expect(
+      buildVariantPicker('xiangqi').querySelector('[role="option"][data-variant="gomoku"]'),
+    ).toBeNull();
   });
 });
 
@@ -120,9 +132,8 @@ describe('analysis page', () => {
       try {
         await mountAnalysisPage(root, variant.id);
 
-        const select = root.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
-        expect(select, 'variant dropdown').not.toBeNull();
-        expect(select!.value).toBe(variant.id);
+        expect(pickerList(root), 'variant dropdown').not.toBeNull();
+        expect(selectedRow(root)?.dataset.variant).toBe(variant.id);
         // Every LAUNCHED variant, plus this board's own even when it is not
         // launched yet. The dropdown stopped being "one option per catalog
         // entry" when unlaunched boards became reachable but unadvertised.
@@ -131,10 +142,13 @@ describe('analysis page', () => {
             ? variant.id === 'gomoku'
             : entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
         );
-        expect(select!.options.length).toBe(expected.length);
+        expect(offeredIds(root)).toHaveLength(expected.length);
 
-        // The selected option carries the site label.
-        expect(select!.selectedOptions[0]?.textContent).toBe(variant.label);
+        // The selected row and the button carry the site label.
+        expect(selectedRow(root)?.textContent).toBe(variant.label);
+        expect(root.querySelector('.analysis-variant-picker__label')?.textContent).toBe(
+          variant.label,
+        );
 
         // The tree review mounted: a move list ready for branching.
         expect(root.querySelector('.review-move-list'), 'move list').not.toBeNull();
@@ -175,8 +189,7 @@ describe('analysis variant picker', () => {
     document.body.append(root);
     try {
       await mountAnalysisPage(root, 'xiangqi');
-      const select = root.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
-      const offered = [...(select?.options ?? [])].map((option) => option.value);
+      const offered = offeredIds(root);
       const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku'];
       for (const id of hidden) expect(offered).not.toContain(id);
       expect(offered).toEqual(
@@ -193,12 +206,29 @@ describe('analysis variant picker', () => {
       document.body.append(root);
       try {
         await mountAnalysisPage(root, id);
-        const select = root.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
-        expect(select?.value).toBe(id);
+        expect(selectedRow(root)?.dataset.variant).toBe(id);
       } finally {
         root.remove();
       }
     }
+  });
+
+  it('keeps the zh prefix when switching boards, and drops it for a retired one', () => {
+    const href = (picker: HTMLElement, id: string) =>
+      picker.querySelector<HTMLAnchorElement>(`a[data-variant="${id}"]`)?.getAttribute('href');
+    window.history.replaceState(null, '', '/zh-hans/analysis/xiangqi');
+    const fromXiangqi = buildVariantPicker('xiangqi');
+    expect(href(fromXiangqi, 'banqi')).toBe('/zh-hans/analysis/banqi');
+    // Three Kingdoms Banqi has no zh analysis page yet: its English URL.
+    expect(href(fromXiangqi, 'three-kingdoms-banqi')).toBe('/analysis/three-kingdoms-banqi');
+    window.history.replaceState(null, '', '/zh-hant/analysis/dark-chess');
+    expect(href(buildVariantPicker('dark-chess'), 'jungle-flip')).toBe(
+      '/zh-hant/analysis/jungle-flip',
+    );
+    // A retired board has no zh URL: the reader lands on its English one.
+    expect(href(buildVariantPicker('fortress-xiangqi'), 'fortress-xiangqi')).toBe(
+      '/analysis/fortress-xiangqi',
+    );
   });
 
   it('lists and selects the variant being viewed', async () => {
@@ -206,11 +236,122 @@ describe('analysis variant picker', () => {
     document.body.append(root);
     try {
       await mountAnalysisPage(root, 'duck-xiangqi');
-      const select = root.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
-      expect([...(select?.options ?? [])].map((option) => option.value)).toContain('duck-xiangqi');
-      expect(select?.value).toBe('duck-xiangqi');
+      expect(offeredIds(root)).toContain('duck-xiangqi');
+      expect(selectedRow(root)?.dataset.variant).toBe('duck-xiangqi');
     } finally {
       root.remove();
     }
+  });
+});
+
+// #1292: the picker is a button and a styled listbox of variant links.
+describe('analysis variant dropdown', () => {
+  function mountPicker(id: Parameters<typeof buildVariantPicker>[0] = 'xiangqi') {
+    const picker = buildVariantPicker(id);
+    document.body.append(picker);
+    const button = picker.querySelector<HTMLButtonElement>('.analysis-variant-picker__button')!;
+    const list = picker.querySelector<HTMLElement>('[role="listbox"]')!;
+    const dimmer = picker.querySelector<HTMLElement>('.analysis-variant-picker__dimmer')!;
+    const rows = [...picker.querySelectorAll<HTMLAnchorElement>('[role="option"]')];
+    return { picker, button, list, dimmer, rows };
+  }
+  const key = (el: Element, k: string): KeyboardEvent => {
+    const event = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+  };
+
+  it('names the current variant on a listbox button, closed', () => {
+    const { button, list, dimmer } = mountPicker('xiangqi');
+    expect(button.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(button.getAttribute('aria-controls')).toBe(list.id);
+    expect(button.getAttribute('aria-label')).toBe('Analysis variant: Xiangqi');
+    expect(button.querySelector('.analysis-variant-picker__caret')).not.toBeNull();
+    expect(list.hidden).toBe(true);
+    expect(dimmer.hidden).toBe(true);
+  });
+
+  it('rows are links to each variant board, the current one selected', () => {
+    const { rows } = mountPicker('jungle');
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) {
+      expect(row.tagName).toBe('A');
+      expect(row.getAttribute('href')).toBe(`/analysis/${row.dataset.variant}`);
+    }
+    const selected = rows.filter((row) => row.getAttribute('aria-selected') === 'true');
+    expect(selected.map((row) => row.dataset.variant)).toEqual(['jungle']);
+  });
+
+  it('keeps the locale prefix on xiangqi for a Chinese reader', () => {
+    window.history.replaceState(null, '', '/zh-hans/analysis/jungle');
+    const { rows } = mountPicker('jungle');
+    expect(rows.find((row) => row.dataset.variant === 'xiangqi')?.getAttribute('href')).toBe(
+      '/zh-hans/analysis/xiangqi',
+    );
+  });
+
+  it('opens on click, focuses the current row, and closes on the dimmer', () => {
+    const { button, list, dimmer, rows } = mountPicker('jungle');
+    button.click();
+    expect(list.hidden).toBe(false);
+    expect(dimmer.hidden).toBe(false);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(rows.find((row) => row.dataset.variant === 'jungle'));
+    dimmer.click();
+    expect(list.hidden).toBe(true);
+    expect(dimmer.hidden).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('opens on ArrowDown, moves with arrows, Home and End, and Escape returns focus', () => {
+    const { button, list, rows } = mountPicker('xiangqi');
+    button.focus();
+    expect(key(button, 'ArrowDown').defaultPrevented).toBe(true);
+    expect(list.hidden).toBe(false);
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'ArrowDown');
+    expect(document.activeElement).toBe(rows[1]);
+    key(rows[1]!, 'ArrowUp');
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'ArrowUp');
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'End');
+    expect(document.activeElement).toBe(rows.at(-1));
+    key(rows.at(-1)!, 'Home');
+    expect(document.activeElement).toBe(rows[0]);
+    key(rows[0]!, 'Escape');
+    expect(list.hidden).toBe(true);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('Enter on a row goes to its board; on the current row it only closes', () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const { button, list, rows } = mountPicker('xiangqi');
+    button.click();
+    key(rows[0]!, 'Enter');
+    expect(assign).not.toHaveBeenCalled();
+    expect(list.hidden).toBe(true);
+    button.click();
+    key(rows[0]!, 'ArrowDown');
+    key(rows[1]!, 'Enter');
+    expect(assign).toHaveBeenCalledWith(rows[1]!.href);
+    assign.mockRestore();
+  });
+
+  it('Tab out of the list closes it', () => {
+    const { button, list, rows } = mountPicker('xiangqi');
+    button.click();
+    key(rows[0]!, 'Tab');
+    expect(list.hidden).toBe(true);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('hovering a row moves the one highlight to it', () => {
+    const { button, rows } = mountPicker('xiangqi');
+    button.click();
+    rows[2]!.dispatchEvent(new Event('pointermove', { bubbles: true }));
+    expect(document.activeElement).toBe(rows[2]);
   });
 });

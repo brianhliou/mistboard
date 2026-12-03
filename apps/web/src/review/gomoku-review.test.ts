@@ -283,12 +283,13 @@ describe('Gomoku tree review', () => {
     expect(board(root).querySelectorAll('.gomoku-pv')).toHaveLength(8);
     toggle(root);
     expect(board(root).querySelector('.gomoku-engine-overlay')).toBeNull();
-    expect(worker.terminate).toHaveBeenCalled();
+    // A finished search leaves the loaded worker in place for the next position (#1297).
+    expect(worker.terminate).not.toHaveBeenCalled();
     worker.output();
     expect(board(root).querySelector('.gomoku-engine-overlay')).toBeNull();
   });
 
-  it('steps to ply k, clears stale ink and restarts Rapfi with exactly that position', async () => {
+  it('steps to ply k, clears stale ink and searches exactly that position on the same worker', async () => {
     window.history.replaceState(null, '', '/?ply=3');
     const { root } = mount({ urlPly: true });
     expect(stones(root)).toHaveLength(opening.stones.length + 3);
@@ -303,13 +304,15 @@ describe('Gomoku tree review', () => {
     press('ArrowLeft');
     expect(stones(root)).toHaveLength(opening.stones.length + 2);
     expect(board(root).querySelector('.gomoku-engine-overlay')).toBeNull();
-    expect(previous.terminate).toHaveBeenCalled();
+    // The loaded worker is reused, not restarted (#1297).
+    expect(previous.terminate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
     await ready();
-    expect(latest()).not.toBe(previous);
+    expect(latest()).toBe(previous);
     const commands = latest().commands;
     const placements = commands
-      .find((command) => command.startsWith('YXBOARD\n'))!
+      .filter((command) => command.startsWith('YXBOARD\n'))
+      .at(-1)!
       .split('\n')
       .slice(1, -1);
     expect(new Set(placements)).toEqual(

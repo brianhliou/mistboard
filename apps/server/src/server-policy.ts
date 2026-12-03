@@ -4,6 +4,8 @@ import { BlockList, isIP } from 'node:net';
 import {
   type GameEvent,
   type GameProjection,
+  isPublicGameSpec,
+  isRetiredGameSpec,
   maybeGameSpecForId,
   replayGameEvents,
   type VisibilityRulesId,
@@ -396,6 +398,41 @@ export function isEmbedRoute(pathname: string): boolean {
 }
 
 export type ClientRoutePattern = { id: string; test(path: string): boolean };
+/** Every /analysis/<slug> board, mirroring ANALYSIS_VARIANTS in
+ *  apps/web/src/analysis-catalog.ts (analysis-catalog.test.ts checks both ways). */
+export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'gomoku',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+];
+
+/** Launched boards whose zh pages are not written yet (page copy, prerender
+ *  metadata, crawler rows). The web catalog holds the same set. */
+const ENGLISH_ONLY_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['three-kingdoms-banqi']);
+
+/** The boards that also answer under /zh-hans and /zh-hant: the launched ones,
+ *  read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
+ *  derives the same list). */
+export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.filter(
+  (slug) =>
+    isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ENGLISH_ONLY_ANALYSIS_SLUGS.has(slug),
+);
+
+export function isLocalizedAnalysisPath(path: string): boolean {
+  const match = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);
+  return match !== null && LOCALIZED_ANALYSIS_SLUGS.includes(match[1]);
+}
+
 const exact = (path: string): ClientRoutePattern => ({ id: path, test: (value) => value === path });
 const prefix = (path: string): ClientRoutePattern => ({
   id: `${path}*`,
@@ -597,20 +634,23 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   // mounting; protected game data independently requires gomokuAdmits.
   {
     id: 'analysis',
-    test: (path) =>
-      /^\/analysis(?:\/(?:xiangqi|jieqi|banqi|duck-xiangqi|crazyhouse-xiangqi|dark-xiangqi|dark-chess|jungle|jungle-flip|gomoku|fortress-xiangqi|atomic-xiangqi))?$/.test(
-        path,
-      ),
+    test: (path) => {
+      if (path === '/analysis') return true;
+      const match = /^\/analysis\/([a-z0-9-]+)$/.exec(path);
+      return match !== null && ANALYSIS_BOARD_SLUGS.includes(match[1]);
+    },
   },
   // Board editor: bare /editor (the flagship) or /editor/:variant, the same
   // catalog as /analysis. Plain client page: no engine, so not a review-shell
   // route.
   { id: 'editor', test: (path) => /^\/editor(?:\/[a-z0-9-]+)?$/.test(path) },
-  // The xiangqi board and editor in Chinese (象棋AI, 摆残局): xiangqi only, so
-  // a prefixed variant slug still 404s.
+  // The boards in Chinese (象棋AI, 揭棋在线分析, 摆残局): every launched
+  // analysis board, and the xiangqi editor only. A retired, hidden or unknown
+  // slug under a zh prefix still 404s.
   {
     id: 'localized-board',
-    test: (path) => /^\/(?:zh-hans|zh-hant)\/(?:analysis|editor)\/xiangqi$/.test(path),
+    test: (path) =>
+      isLocalizedAnalysisPath(path) || /^\/(?:zh-hans|zh-hant)\/editor\/xiangqi$/.test(path),
   },
   // /engine/:id is the admin engine-profile SPA page (single segment). Deeper
   // paths like /engine/fairy-stockfish/stockfish.js are vendored ceval assets
@@ -741,8 +781,8 @@ export function isReviewShellRoute(pathname: string): boolean {
     /^(?:\/[a-z0-9-]+)?\/game\/[^/]+$/.test(normalized) ||
     /^\/historical-xiangqi\/game\/[^/]+$/.test(normalized) ||
     /^\/analysis(?:\/[a-z0-9-]+)?$/.test(normalized) ||
-    // The Chinese xiangqi board runs the same engine as the English one.
-    /^\/(?:zh-hans|zh-hant)\/analysis\/xiangqi$/.test(normalized) ||
+    // A Chinese board runs the same engine as its English one.
+    isLocalizedAnalysisPath(normalized) ||
     // Both the bare and locale-prefixed study permalinks mount the ceval engine,
     // so both need the COOP/COEP headers or SharedArrayBuffer silently goes away
     // on the localized URL only.

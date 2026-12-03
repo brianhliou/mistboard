@@ -415,6 +415,12 @@ export function closeActiveLandingDialog(how: SetupDialogCloseHow = 'navigated')
   activeDialogClose?.(how);
 }
 
+/** Leave the homepage for another page through the same navigator the room
+ *  starts use (a full load, or mountLanding's in-place transition). */
+export function navigateFromLanding(url: string): void {
+  roomNavigator(url);
+}
+
 function navigateFromSetup(url: string): void {
   // Mark and close before either a full reload or the SPA teardown can run.
   closeActiveLandingDialog('started');
@@ -1197,61 +1203,11 @@ export function buildLobbyPanel(
 
   // Correspondence tab: open days-per-move seeks (they carry a creator name). A row
   // links to the challenge/accept page.
-  const corrPanelEl = document.createElement('div');
-  corrPanelEl.className = 'landing-lobby-tabpanel landing-lobby-flush';
+  const corrBoard = buildCorrespondenceSeekBoard(locale);
+  const corrPanelEl = corrBoard.element;
   corrPanelEl.setAttribute('role', 'tabpanel');
   corrPanelEl.hidden = true;
-  // Seek rows carry their own four-column grammar, so they get their own header
-  // rather than borrowing the real-time table's five. It stays hidden until
-  // there are rows to label: a header over a centered empty state reads as a
-  // broken table.
-  const corrHead = document.createElement('div');
-  corrHead.className = 'landing-lobby-thead landing-lobby-thead-corr';
-  corrHead.hidden = true;
-  for (const label of [
-    t('lobby.colPlayer', {}, locale),
-    t('lobby.colGame', {}, locale),
-    t('lobby.colPace', {}, locale),
-    '',
-  ]) {
-    const cell = document.createElement('span');
-    cell.textContent = label;
-    corrHead.append(cell);
-  }
-  const corrRows = document.createElement('div');
-  corrRows.className = 'landing-lobby-tbody landing-lobby-tbody-corr';
-  // Seed the empty state with a centered "Create a game" CTA (lichess-style)
-  // from first paint, so a loading/empty list is a call to action rather than a
-  // blank panel. It survives the fetch when no seeks come back; only a non-empty
-  // list replaces it with rows, and only the server saying the feature is off
-  // replaces it with the coming-soon line.
-  corrRows.append(correspondenceEmptyState(locale));
-  corrPanelEl.append(corrHead, corrRows);
-  const renderCorrespondence = (feed: LobbyCorrespondenceFeed): void => {
-    corrRows.replaceChildren();
-    if (feed.status === 'disabled') {
-      // Server truth beats the build flag: the web bundle ships correspondence
-      // on, so a deploy that lands before MISTBOARD_CORRESPONDENCE_ENABLED does
-      // shows the coming-soon line instead of a CTA that 404s.
-      corrHead.hidden = true;
-      const soon = document.createElement('p');
-      soon.className = 'landing-lobby-empty';
-      soon.textContent = t('lobby.corrComingSoon', {}, locale);
-      corrRows.append(soon);
-      return;
-    }
-    if (feed.seeks.length === 0) {
-      corrHead.hidden = true;
-      corrRows.append(correspondenceEmptyState(locale));
-      return;
-    }
-    corrHead.hidden = false;
-    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale));
-    if (feed.seeks.some((seek) => !seek.isMine)) {
-      corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
-    }
-    corrRows.append(correspondenceListFooter(locale));
-  };
+  const renderCorrespondence = corrBoard.render;
 
   panels.set('lobby', lobbyPanelEl);
   panels.set('quick', quickPanelEl);
@@ -1336,6 +1292,71 @@ function buildSpeedIcon(timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical'): 
   icon.setAttribute('aria-hidden', 'true');
   icon.innerHTML = SPEED_ICON_SVG[timeClass];
   return icon;
+}
+
+/** The open correspondence seeks board: a Player / Game / Pace table, the
+ *  deadline notice, "Create a game" and a /correspondence link, with an empty
+ *  state and the server's coming-soon line. Shared by the `?hero=lobby` panel
+ *  and the play panel's Correspondence tab (2026-12-02); the caller fetches
+ *  and hands each feed to `render`. */
+export function buildCorrespondenceSeekBoard(
+  locale: Locale,
+  options: { signedIn?: boolean } = {},
+): { element: HTMLElement; render: (feed: LobbyCorrespondenceFeed) => void } {
+  const element = document.createElement('div');
+  element.className = 'landing-lobby-tabpanel landing-lobby-flush landing-lobby-corr';
+  // Seek rows carry their own four-column grammar, so they get their own header
+  // rather than borrowing the real-time table's five. It stays hidden until
+  // there are rows to label: a header over a centered empty state reads as a
+  // broken table.
+  const corrHead = document.createElement('div');
+  corrHead.className = 'landing-lobby-thead landing-lobby-thead-corr';
+  corrHead.hidden = true;
+  for (const label of [
+    t('lobby.colPlayer', {}, locale),
+    t('lobby.colGame', {}, locale),
+    t('lobby.colPace', {}, locale),
+    '',
+  ]) {
+    const cell = document.createElement('span');
+    cell.textContent = label;
+    corrHead.append(cell);
+  }
+  const corrRows = document.createElement('div');
+  corrRows.className = 'landing-lobby-tbody landing-lobby-tbody-corr';
+  // Seed the empty state with a centered "Create a game" CTA (lichess-style)
+  // from first paint, so a loading/empty list is a call to action rather than a
+  // blank panel. It survives the fetch when no seeks come back; only a non-empty
+  // list replaces it with rows, and only the server saying the feature is off
+  // replaces it with the coming-soon line.
+  corrRows.append(correspondenceEmptyState(locale));
+  element.append(corrHead, corrRows);
+  const render = (feed: LobbyCorrespondenceFeed): void => {
+    corrRows.replaceChildren();
+    if (feed.status === 'disabled') {
+      // Server truth beats the build flag: the web bundle ships correspondence
+      // on, so a deploy that lands before MISTBOARD_CORRESPONDENCE_ENABLED does
+      // shows the coming-soon line instead of a CTA that 404s.
+      corrHead.hidden = true;
+      const soon = document.createElement('p');
+      soon.className = 'landing-lobby-empty';
+      soon.textContent = t('lobby.corrComingSoon', {}, locale);
+      corrRows.append(soon);
+      return;
+    }
+    if (feed.seeks.length === 0) {
+      corrHead.hidden = true;
+      corrRows.append(correspondenceEmptyState(locale));
+      return;
+    }
+    corrHead.hidden = false;
+    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale, options));
+    if (feed.seeks.some((seek) => !seek.isMine)) {
+      corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
+    }
+    corrRows.append(correspondenceListFooter(locale));
+  };
+  return { element, render };
 }
 
 /** The correspondence-eligible variant to open the tab's own CTA on: the first
@@ -1509,6 +1530,8 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  // The poster's side; the play panel's seek cards turn the board to it.
+  preferredColor?: 'first' | 'second' | 'random';
 };
 
 // What the tab knows after one poll. `disabled` is the server's own answer

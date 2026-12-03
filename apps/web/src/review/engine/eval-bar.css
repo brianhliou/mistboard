@@ -35,17 +35,29 @@
   opacity: 0.62;
 }
 
-/* Equality (zero) line at dead center — red, marking an even position. */
-.review-eval-bar::after {
-  content: "";
+/* Ruler at every eighth (see eval-bar.ts). Thin, faint marks drawn over the
+   fill; a mid gray reads against both the dark track and the light fill. */
+.review-eval-bar__ticks {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.review-eval-bar__tick {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  height: 1px;
+  transform: translateY(50%);
+  background: #8c8c8c;
+  opacity: 0.4;
+}
+/* Equality (zero) line at dead center: the stronger middle mark, red. */
+.review-eval-bar__tick--mid {
   height: 2px;
   background: #e5342a;
   box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.35);
+  opacity: 1;
   z-index: 2;
 }
 /* Fill = the first seat's share, growing from the bottom (its default end). */
@@ -81,6 +93,6 @@
 .review-eval-bar--neutral .review-eval-bar__fill {
   background: color-mix(in srgb, var(--site-muted) 24%, var(--site-panel, #fff));
 }
-.review-eval-bar--neutral::after {
+.review-eval-bar--neutral .review-eval-bar__tick--mid {
   background: color-mix(in srgb, var(--site-muted) 70%, var(--site-panel, #fff));
 }

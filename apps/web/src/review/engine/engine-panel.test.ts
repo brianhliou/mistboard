@@ -1,7 +1,32 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as ceval from './ceval.js';
-import { createEnginePanel } from './engine-panel.js';
+import {
+  createEnginePanel,
+  formatEngineLabel,
+  nearestTick,
+  numberPvMoves,
+  SEARCH_TIME_TICKS,
+} from './engine-panel.js';
 import { createEvalBar } from './eval-bar.js';
+
+// Settings are kept in this browser (#1285); each test starts with none kept.
+// happy-dom here has no localStorage of its own, so each test gets a fresh map.
+beforeEach(() => {
+  const values = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key: string) => values.get(key) ?? null,
+      key: (index: number) => [...values.keys()][index] ?? null,
+      removeItem: (key: string) => values.delete(key),
+      setItem: (key: string, value: string) => values.set(key, String(value)),
+    } satisfies Storage,
+  });
+});
 
 it('forwards explicit Jieqi rules, preserves them on retuning and clears them when omitted', async () => {
   vi.useFakeTimers();
@@ -428,6 +453,26 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
     }
   });
 
+  it('says what the engine evaluates with once the handle exists (#1282)', async () => {
+    const { panel } = mountWith({
+      engineName: 'AB-JChess',
+      engineLabel: { kind: 'nnue', netBytes: 580_156 },
+    });
+    try {
+      const name = panel.el.querySelector('.engine-panel__name');
+      expect(name?.textContent).toBe(ceval.cevalEngineName('jieqi'));
+      panel.setPosition([], 'public w - 0 1');
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(name?.textContent).toBe('AB-JChess · NNUE 580 KB');
+      expect(panel.el.querySelector('.engine-panel__name-text')?.textContent).toBe('AB-JChess');
+    } finally {
+      panel.dispose();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the static name, the slider and the default curve for a handle that reports none', async () => {
     const { panel, setEval } = mountWith({});
     try {
@@ -447,98 +492,479 @@ describe('createEnginePanel run-time engine identity (#800)', () => {
   });
 });
 
-describe('createEnginePanel arrow toggle', () => {
-  const checkbox = (panel: { el: HTMLElement }): HTMLInputElement =>
-    panel.el.querySelector('.engine-panel__setting-checkbox') as HTMLInputElement;
+describe('engine header label (#1282)', () => {
+  it.each([
+    [{ kind: 'nnue', netBytes: 11_261_932 }, 'NNUE 11 MB'],
+    [{ kind: 'nnue', netBytes: 40_382_079 }, 'NNUE 40 MB'],
+    [{ kind: 'nnue', netBytes: 580_156 }, 'NNUE 580 KB'],
+    [{ kind: 'nnue' }, 'NNUE'],
+    [{ kind: 'classical' }, 'Classical'],
+    [{ kind: 'search' }, 'Search only'],
+  ] as const)('%o reads %s', (label, text) => {
+    expect(formatEngineLabel(label)).toBe(text);
+  });
 
-  it('renders the toggle in the settings popover, defaulting on', () => {
+  it('every backend names its evaluation', async () => {
+    const { PikafishCeval } = await import('./pikafish-ceval.js');
+    const { PikaJieQiCeval } = await import('./pikajieqi-ceval.js');
+    const { MistyCeval } = await import('./misty-ceval.js');
+    const { RapfiCeval } = await import('./rapfi-ceval.js');
+    const { AbJchessCeval, AbJchessWithFallback } = await import('./abjchess-ceval.js');
+    const header = (handle: ceval.CevalHandle) =>
+      handle.engineLabel ? formatEngineLabel(handle.engineLabel) : null;
+    expect(header(new PikafishCeval('xiangqi'))).toBe('NNUE 11 MB');
+    expect(header(new AbJchessCeval('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new AbJchessWithFallback('jieqi'))).toBe('NNUE 580 KB');
+    expect(header(new PikaJieQiCeval('jieqi'))).toBe('NNUE');
+    expect(header(new MistyCeval('banqi'))).toBe('Search only');
+    expect(header(new RapfiCeval())).toBe('NNUE 40 MB');
+    expect(header(ceval.createCeval('fortressxiangqi'))).toBe('Classical');
+  });
+});
+
+describe('createEnginePanel best-move arrows (#1285: the board menu owns the control)', () => {
+  it('renders no arrow control in the settings popover', () => {
     const panel = createEnginePanel({ variant: 'xiangqi' });
-    expect(checkbox(panel)).not.toBeNull();
-    expect(checkbox(panel).checked).toBe(true);
-    expect(panel.el.textContent).toContain('Best move indicators');
-    const key = panel.el.querySelector('kbd.engine-panel__setting-key') as HTMLElement;
-    expect(key.textContent).toBe('a');
-    expect(key.title).toBe('Keyboard shortcut: press a to toggle');
+    expect(panel.el.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(panel.el.textContent).not.toContain('Best move');
     panel.dispose();
   });
 
-  it('hides the toggle when the board has no arrow overlay capability', () => {
-    const panel = createEnginePanel({ variant: 'banqi', arrowsSupported: false });
-    expect(checkbox(panel)).toBeNull();
-    expect(panel.el.textContent).not.toContain('Best move indicators');
-    panel.dispose();
-  });
-
-  it('honours an initially-off preference', () => {
-    const panel = createEnginePanel({ variant: 'xiangqi', showArrows: false });
-    expect(checkbox(panel).checked).toBe(false);
-    panel.dispose();
-  });
-
-  it('reports a click on the checkbox', () => {
-    const onShowArrowsChange = vi.fn();
-    const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
-    const box = checkbox(panel);
-    box.checked = false;
-    box.dispatchEvent(new Event('change'));
-    expect(onShowArrowsChange).toHaveBeenCalledWith(false);
-    panel.dispose();
-  });
-
-  it('setShowArrows drives the checkbox and reports, so `a` and a click agree', () => {
+  it('setShowArrows reports a change, so the menu row and `a` agree', () => {
     const onShowArrowsChange = vi.fn();
     const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
     panel.setShowArrows(false);
-    expect(checkbox(panel).checked).toBe(false);
-    expect(onShowArrowsChange).toHaveBeenCalledWith(false);
+    expect(onShowArrowsChange).toHaveBeenLastCalledWith(false);
+    panel.setShowArrows(true);
+    expect(onShowArrowsChange).toHaveBeenLastCalledWith(true);
     panel.dispose();
   });
 
-  it('setShowArrows is a no-op when already in that state', () => {
+  it('setShowArrows is a no-op when already in that state, including an initial off', () => {
     const onShowArrowsChange = vi.fn();
-    const panel = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
-    panel.setShowArrows(true);
+    const on = createEnginePanel({ variant: 'xiangqi', onShowArrowsChange });
+    on.setShowArrows(true);
+    const off = createEnginePanel({ variant: 'xiangqi', showArrows: false, onShowArrowsChange });
+    off.setShowArrows(false);
+    expect(onShowArrowsChange).not.toHaveBeenCalled();
+    on.dispose();
+    off.dispose();
+  });
+
+  it('ignores setShowArrows where the board has no arrow overlay', () => {
+    const onShowArrowsChange = vi.fn();
+    const panel = createEnginePanel({
+      variant: 'banqi',
+      arrowsSupported: false,
+      onShowArrowsChange,
+    });
+    panel.setShowArrows(false);
     expect(onShowArrowsChange).not.toHaveBeenCalled();
     panel.dispose();
   });
 });
 
-describe('createEnginePanel search effort', () => {
-  const effortRow = (panel: { el: HTMLElement }): HTMLElement =>
-    [...panel.el.querySelectorAll<HTMLElement>('.engine-panel__setting')].find((row) =>
-      row.textContent?.includes('Search effort'),
-    )!;
+describe('createEnginePanel search time (#1285)', () => {
+  const row = (panel: { el: HTMLElement }, name: string): HTMLElement | undefined =>
+    panel.el.querySelector<HTMLElement>(`[data-engine-setting="${name}"]`) ?? undefined;
+  const slider = (el: HTMLElement | undefined): HTMLInputElement =>
+    el!.querySelector<HTMLInputElement>('input[type="range"]')!;
 
-  it('shows truthful effort labels and continuous analysis where supported', () => {
-    const panel = createEnginePanel({ variant: 'jungleflip' });
-    const row = effortRow(panel);
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    expect(row.textContent).toContain('Standard');
-    slider.value = slider.max;
-    slider.dispatchEvent(new Event('input'));
-    expect(row.textContent).toContain('∞');
-    expect(row.textContent).not.toContain('Depth');
-    panel.dispose();
-  });
-
-  it.each(['banqi', 'jungle'] as const)('offers the same continuous endpoint for %s', (variant) => {
+  function mountMocked(
+    handle: Partial<ceval.CevalHandle>,
+    variant: ceval.CevalVariant = 'xiangqi',
+  ) {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 0,
+      seldepth: 0,
+      nodes: 0,
+      nps: 0,
+      lines: [],
+    }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant,
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+      ...handle,
+    });
     const panel = createEnginePanel({ variant });
-    const row = effortRow(panel);
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    slider.value = slider.max;
-    slider.dispatchEvent(new Event('input'));
-    expect(row.textContent).toContain('∞');
-    expect(slider.max).toBe('4');
+    return { panel, evaluate };
+  }
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('starts on 5 seconds and ends in unlimited where the engine has it', () => {
+    const panel = createEnginePanel({ variant: 'jungleflip' });
+    const time = row(panel, 'searchTime');
+    expect(time?.textContent).toContain('Search time');
+    expect(time?.textContent).toContain('5s');
+    const input = slider(time);
+    expect(Number(input.max)).toBe(SEARCH_TIME_TICKS.length - 1);
+    input.value = input.max;
+    input.dispatchEvent(new Event('input'));
+    expect(time?.textContent).toContain('∞');
+    expect(panel.el.textContent).not.toContain('Search effort');
     panel.dispose();
   });
 
-  it('preserves an explicit fixed-depth maximum before the continuous endpoint', () => {
-    const panel = createEnginePanel({ variant: 'xiangqi', maxDepth: 26 });
-    const row = effortRow(panel);
-    expect(row.textContent).toContain('Max');
-    const slider = row.querySelector<HTMLInputElement>('input[type="range"]')!;
-    expect(slider.value).toBe('3');
-    expect(slider.max).toBe('4');
+  it('gives Gomoku no unlimited end', () => {
+    const panel = createEnginePanel({ variant: 'gomoku' });
+    const input = slider(row(panel, 'searchTime'));
+    expect(Number(input.max)).toBe(SEARCH_TIME_TICKS.length - 2);
+    input.value = input.max;
+    input.dispatchEvent(new Event('input'));
+    expect(row(panel, 'searchTime')?.textContent).toContain('60s');
     panel.dispose();
+  });
+
+  it('migrates a starting depth to the time its effort became', () => {
+    const at = (maxDepth: number) => {
+      const panel = createEnginePanel({ variant: 'xiangqi', maxDepth });
+      const text = row(panel, 'searchTime')?.textContent;
+      panel.dispose();
+      return text;
+    };
+    expect(at(14)).toContain('2s');
+    expect(at(18)).toContain('5s');
+    expect(at(22)).toContain('12s');
+    expect(at(26)).toContain('30s');
+  });
+
+  it('maps a search time onto the nearest tick, and unlimited where there is none', () => {
+    const finite = SEARCH_TIME_TICKS.filter((ms) => ms !== null);
+    expect(nearestTick(SEARCH_TIME_TICKS, 4_500)).toBe(5_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, 3_400)).toBe(3_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, 600_000)).toBe(60_000);
+    expect(nearestTick(SEARCH_TIME_TICKS, null)).toBeNull();
+    expect(nearestTick(finite, null)).toBe(60_000);
+  });
+
+  it('sends the search time, keeps it in the browser and starts there next time', async () => {
+    const { panel, evaluate } = mountMocked({});
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ searchMs: 5_000 });
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('effort');
+
+      const input = slider(row(panel, 'searchTime'));
+      input.value = String(SEARCH_TIME_TICKS.indexOf(12_000));
+      input.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ searchMs: 12_000 });
+
+      input.value = input.max;
+      input.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ effort: 'infinite' });
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('searchMs');
+    } finally {
+      cleanup(panel);
+    }
+    const next = createEnginePanel({ variant: 'xiangqi', maxDepth: 14 });
+    expect(row(next, 'searchTime')?.textContent).toContain('∞');
+    next.dispose();
+  });
+
+  it('keeps the number of lines in the browser', () => {
+    const first = createEnginePanel({ variant: 'xiangqi' });
+    const lines = first.el.querySelector<HTMLInputElement>('input[type="range"]')!;
+    lines.value = '5';
+    lines.dispatchEvent(new Event('change'));
+    first.dispose();
+    const next = createEnginePanel({ variant: 'xiangqi', multiPv: 3 });
+    expect(next.el.querySelector<HTMLInputElement>('input[type="range"]')!.value).toBe('5');
+    next.dispose();
+  });
+
+  it('shows no threads or memory row for an engine that offers neither', async () => {
+    const { panel, evaluate } = mountMocked({});
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(row(panel, 'threads')).toBeUndefined();
+      expect(row(panel, 'memory')).toBeUndefined();
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('threads');
+      expect(evaluate.mock.lastCall?.[0]).not.toHaveProperty('hashMb');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('offers threads and memory the engine honours, sends them and keeps them', async () => {
+    const settings: ceval.CevalEngineSettings = {
+      threads: { max: 4, default: 4 },
+      hashMb: { options: [16, 32, 64, 128, 256], default: 64 },
+    };
+    const { panel, evaluate } = mountMocked({ settings });
+    try {
+      // The rows are there as soon as the menu opens, before the engine runs.
+      panel.el.querySelector<HTMLButtonElement>('.engine-panel__gear')?.click();
+      expect(row(panel, 'threads')?.textContent).toContain('4 / 4');
+      expect(row(panel, 'memory')?.textContent).toContain('64 MB');
+
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 4, hashMb: 64 });
+
+      const threads = slider(row(panel, 'threads'));
+      threads.value = '2';
+      threads.dispatchEvent(new Event('change'));
+      const memory = slider(row(panel, 'memory'));
+      memory.value = '4';
+      memory.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 2, hashMb: 256 });
+    } finally {
+      cleanup(panel);
+    }
+    const again = mountMocked({ settings });
+    try {
+      again.panel.setPosition([], 'fen w', true);
+      again.panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(again.evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 2, hashMb: 256 });
+    } finally {
+      cleanup(again.panel);
+    }
+  });
+
+  it('clamps a kept thread count to what this engine offers', async () => {
+    window.localStorage.setItem('mistboard.review.engineThreads', '8');
+    window.localStorage.setItem('mistboard.review.engineHashMb', '100');
+    const { panel, evaluate } = mountMocked({
+      settings: { threads: { max: 3, default: 3 }, hashMb: { options: [16, 32, 64], default: 32 } },
+    });
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ threads: 3, hashMb: 64 });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('keeps the download count moving when the position changes mid-download', async () => {
+    let report: ((p: ceval.CevalLoadProgress) => void) | undefined;
+    let finish: (() => void) | undefined;
+    const { panel, evaluate } = mountMocked({
+      preload: (onProgress) => {
+        report = onProgress;
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      const sub = panel.el.querySelector('.engine-panel__sub')!;
+      report?.({ loaded: 1_000_000, total: 10_000_000 });
+      expect(sub.textContent).toContain('1 / 10 MB');
+      panel.setPosition(['a1a2'], 'fen b', true);
+      report?.({ loaded: 5_000_000, total: 10_000_000 });
+      expect(sub.textContent).toContain('5 / 10 MB');
+      finish?.();
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate).toHaveBeenCalled();
+      expect(evaluate.mock.lastCall?.[0]).toMatchObject({ movesUci: ['a1a2'] });
+    } finally {
+      cleanup(panel);
+    }
+  });
+});
+
+describe('engine lines in the reader notation (#1278)', () => {
+  const pv20 = Array.from({ length: 20 }, (_, i) => `m${i + 1}`);
+
+  function mountLines(
+    pvUci: string[],
+    options: Partial<Parameters<typeof createEnginePanel>[0]> = {},
+    variant: ceval.CevalVariant = 'xiangqi',
+  ) {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant,
+      preload: async () => {},
+      evaluate: async (request: ceval.CevalRequest) => {
+        const update = {
+          depth: 14,
+          seldepth: 18,
+          nodes: 1000,
+          nps: 1_000_000,
+          lines: [
+            { multipv: 1, depth: 14, scoreCp: 40, mate: null, pvUci },
+            { multipv: 2, depth: 14, scoreCp: 10, mate: null, pvUci },
+          ],
+        };
+        request.onUpdate?.(update);
+        return update;
+      },
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const panel = createEnginePanel({ variant, evalBar: createEvalBar(), ...options });
+    const rows = () => [...panel.el.querySelectorAll<HTMLElement>('.engine-panel__line')];
+    const pvText = (row = 0) => rows()[row]?.querySelector('.engine-panel__line-pv')?.textContent;
+    return { panel, rows, pvText };
+  }
+
+  async function start(panel: ReturnType<typeof createEnginePanel>, moves: string[], fen?: string) {
+    panel.setPosition(moves, fen);
+    panel.setOn(true);
+    await vi.advanceTimersByTimeAsync(151);
+  }
+
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('numbers from the ply of the analysed position, for either side to move', () => {
+    expect(numberPvMoves(['X', 'Y', 'Z'], 22)).toBe('12. X Y 13. Z');
+    expect(numberPvMoves(['Y', 'Z', 'W'], 23)).toBe('12... Y 13. Z W');
+    expect(numberPvMoves(['a'], 0)).toBe('1. a');
+    expect(numberPvMoves([], 5)).toBe('');
+  });
+
+  it('formats a xiangqi line in the reader notation from its start position', async () => {
+    const { formatXiangqiEnginePvLine } = await import('../xiangqi-review.js');
+    const { pinXiangqiNotation } = await import('../../xiangqi-notation.js');
+    try {
+      pinXiangqiNotation('wxf');
+      // Red to move at the start: ply 0, "1. C2.5 H8+7".
+      const fromStart = formatXiangqiEnginePvLine(['h3e3', 'h10g8'], { movesUci: [] });
+      expect(fromStart).toEqual({ startPly: 0, moves: ['C2.5', 'H8+7'] });
+      // After Red's first move, Black is to move: ply 1, "1... H8+7".
+      const afterOne = formatXiangqiEnginePvLine(['h10g8', 'h1g3'], { movesUci: ['h3e3'] });
+      expect(afterOne?.startPly).toBe(1);
+      expect(numberPvMoves(afterOne?.moves ?? [], afterOne?.startPly ?? 0)).toBe(
+        '1... H8+7 2. H2+3',
+      );
+      // A FEN with Black to move at move 12 starts at ply 23.
+      const fen = 'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR b - - 0 12';
+      expect(
+        formatXiangqiEnginePvLine(['h10g8'], { movesUci: [], initialFen: fen })?.startPly,
+      ).toBe(23);
+      // An unreadable start position falls back to the per-move formatter.
+      expect(formatXiangqiEnginePvLine(['h10g8'], { movesUci: ['zz'] })).toBeNull();
+    } finally {
+      pinXiangqiNotation(null);
+    }
+  });
+
+  it('re-renders the lines on screen when the reader switches notation', async () => {
+    const { formatXiangqiEnginePvLine } = await import('../xiangqi-review.js');
+    const { pinXiangqiNotation, xiangqiNotationChangedEvent } = await import(
+      '../../xiangqi-notation.js'
+    );
+    pinXiangqiNotation('wxf');
+    const { panel, pvText } = mountLines(['h3e3', 'h10g8'], {
+      formatPvMove: (uci) => `raw:${uci}`,
+      formatPvLine: formatXiangqiEnginePvLine,
+      relabelEvent: xiangqiNotationChangedEvent,
+    });
+    try {
+      await start(panel, []);
+      expect(pvText()).toBe('1. C2.5 H8+7');
+      pinXiangqiNotation('iccs');
+      window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
+      expect(pvText()).not.toBe('1. C2.5 H8+7');
+      expect(pvText()).toMatch(/^1\. \S+ \S+$/);
+    } finally {
+      pinXiangqiNotation(null);
+      cleanup(panel);
+    }
+  });
+
+  it('keeps the per-move formatter, unnumbered, without a line formatter', async () => {
+    const { panel, pvText } = mountLines(pv20, { formatPvMove: (uci) => uci.toUpperCase() });
+    try {
+      await start(panel, []);
+      expect(pvText()).toBe('M1 M2 M3 M4 M5 M6 M7 M8');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('numbers per-move lines from the ply the caller gives, Black to move included', async () => {
+    const { panel, pvText } = mountLines(['a', 'b', 'c'], { formatPvMove: (uci) => `${uci}!` });
+    try {
+      panel.setPosition([], 'fen', true, undefined, undefined, null, 23);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('12... a! 13. b! c!');
+      panel.setPosition([], 'fen', true, undefined, undefined, null, 4);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('3. a! b! 4. c!');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it("numbers from the caller's ply over the line formatter's own", async () => {
+    const formatPvLine = vi.fn((pvUci: readonly string[]) => ({ startPly: 40, moves: [...pvUci] }));
+    const { panel, pvText } = mountLines(['a', 'b'], { formatPvLine });
+    try {
+      panel.setPosition(['x'], undefined, true, undefined, undefined, null, 1);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(pvText()).toBe('1... a 2. b');
+      expect(formatPvLine).toHaveBeenLastCalledWith(expect.any(Array), {
+        movesUci: ['x'],
+        initialFen: undefined,
+        ply: 1,
+      });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('opens one row to 16 moves and closes it again; a new position closes it', async () => {
+    const formatPvLine = vi.fn((pvUci: readonly string[]) => ({ startPly: 22, moves: [...pvUci] }));
+    const { panel, rows, pvText } = mountLines(pv20, { formatPvLine });
+    try {
+      await start(panel, []);
+      expect(rows()).toHaveLength(2);
+      expect(pvText(0)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      const toggle = () =>
+        rows()[0]?.querySelector<HTMLButtonElement>('.engine-panel__line-toggle');
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+      toggle()?.click();
+      expect(rows()[0]?.classList.contains('engine-panel__line--expanded')).toBe(true);
+      expect(toggle()?.getAttribute('aria-expanded')).toBe('true');
+      expect(
+        pvText(0)
+          ?.split(' ')
+          .filter((token) => token.startsWith('m')),
+      ).toHaveLength(16);
+      // The other row stays one clipped line.
+      expect(rows()[1]?.classList.contains('engine-panel__line--expanded')).toBe(false);
+      expect(pvText(1)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      toggle()?.click();
+      expect(pvText(0)).toBe('12. m1 m2 13. m3 m4 14. m5 m6 15. m7 m8');
+      toggle()?.click();
+      await start(panel, ['h3e3']);
+      expect(rows()[0]?.classList.contains('engine-panel__line--expanded')).toBe(false);
+      expect(formatPvLine).toHaveBeenLastCalledWith(expect.any(Array), {
+        movesUci: ['h3e3'],
+        initialFen: undefined,
+      });
+    } finally {
+      cleanup(panel);
+    }
   });
 });

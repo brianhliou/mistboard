@@ -3035,15 +3035,21 @@ div.profile-puzzle-row .profile-rating-chevron {
   white-space: nowrap;
 }
 
-.leaderboard-rating {
+/* The provisional "?" hangs in the cell's right padding, out of flow, so
+   "1662?" never outgrows the column (it was clipped by the panel's overflow in
+   the 1241-1500px band) and every rating right-aligns on its last digit,
+   flagged or not. The padding is the room the mark needs. */
+.leaderboard-table .leaderboard-rating {
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   color: var(--site-heading);
   width: 58px;
+  padding-right: 12px;
 }
 
 .leaderboard-rating-q {
+  position: absolute;
   margin-left: 1px;
   color: var(--site-muted);
   font-weight: 500;
@@ -3228,7 +3234,9 @@ div.profile-puzzle-row .profile-rating-chevron {
   }
 
   .leaderboard-table .leaderboard-rating {
-    width: 44px;
+    width: 48px;
+    padding-left: 4px;
+    padding-right: 11px;
   }
 
   .leaderboard-player a {

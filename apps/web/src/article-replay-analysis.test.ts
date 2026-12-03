@@ -19,7 +19,9 @@ import { articles } from './articles-data.js';
 const FIX = 'run scripts/article-chart-analysis.mjs (header has the env) and commit the file';
 // The archive's own analysis (apps/server/src/xiangqi-analysis.ts): one engine
 // pass for every chart on the site.
-const ENGINE_ID = 'pikafish-xiangqi-analysis@5';
+// @5 is the pre-#989 net; article-chart-analysis.mjs has written @6 since (2026-12-01:
+// the first boards added after #989 failed a test that still pinned @5 alone).
+const ENGINE_IDS = ['pikafish-xiangqi-analysis@5', 'pikafish-xiangqi-analysis@6'];
 
 const records = articleReplayRecords(articles);
 const plies = (iccs: string) => iccs.trim().split(/\s+/).filter(Boolean).length;
@@ -77,9 +79,10 @@ describe('article boards and their charts', () => {
       const body = await load();
       const name = `${label(record)} (${articleAnalysisKey(record.spec)}.json)`;
       const nodes = record.spec.analysisNodes ?? 1_000_000;
-      expect(body.engineId, name).toBe(
-        nodes === 1_000_000 ? ENGINE_ID : `${ENGINE_ID}:nodes=${nodes}`,
-      );
+      expect(
+        ENGINE_IDS.map((id) => (nodes === 1_000_000 ? id : `${id}:nodes=${nodes}`)),
+        name,
+      ).toContain(body.engineId);
       if (nodes !== 1_000_000) {
         expect((body as typeof body & { nodes?: number }).nodes, name).toBe(nodes);
         expect(body.depth, name).toBe(0);

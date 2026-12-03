@@ -431,6 +431,10 @@ export type TableBlock = {
   caption?: string;
   /** Emphasise a row (a result worth reading twice). Zero-indexed into `rows`. */
   highlightRows?: number[];
+  /** A tone per row, in `rows` order, for a table of results: the row's last
+   *  cell is coloured and the row gets a bar on its left edge, so wins, draws
+   *  and losses read without parsing a score. */
+  rowTones?: ('good' | 'bad' | 'neutral')[];
   /** The first column names each row (a piece, a rule): set bold and kept on
    *  one line, so the prose columns do the wrapping. */
   keyColumn?: boolean;
@@ -456,6 +460,10 @@ export type TableBlock = {
    *  and only the prose columns wrap. Desktop only: on a phone they wrap rather
    *  than scroll the table sideways. Zero-indexed into `headers`. */
   nowrapColumns?: number[];
+  /** A column that says which side a player had: each cell gets a small square
+   *  in that side's colour ahead of its text, so the side reads at a glance and
+   *  survives translation of the word. `sides` is one per row, in `rows` order. */
+  sideColumn?: { column: number; sides: ('red' | 'black')[] };
 };
 
 export type TableRowDiagram = { svg: () => string; label: string };

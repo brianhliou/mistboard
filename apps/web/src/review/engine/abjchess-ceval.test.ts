@@ -185,6 +185,11 @@ describe('AB-JChess UCI formatting', () => {
     expect(abjchessGoCommand({})).toBe('go depth 14');
     expect(abjchessGoCommand({ effort: 'quick' })).toBe('go depth 12');
     expect(abjchessGoCommand({ effort: 'deep' })).toBe('go depth 16');
+    // A search time picks its effort band's depth (#1285): passes run one
+    // after another, so a movetime would not bound the whole search.
+    expect(abjchessGoCommand({ searchMs: 2_000 })).toBe('go depth 12');
+    expect(abjchessGoCommand({ searchMs: 8_000 })).toBe('go depth 16');
+    expect(abjchessGoCommand({ effort: 'infinite', searchMs: 8_000 })).toBe('go infinite');
     expect(abjchessGoCommand({ effort: 'max' })).toBe('go depth 18');
     expect(abjchessGoCommand({ effort: 'infinite' })).toBe('go infinite');
   });
