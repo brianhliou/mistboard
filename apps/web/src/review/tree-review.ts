@@ -70,9 +70,19 @@ import {
 } from './alternatives-pref.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
-import { createEnginePanel, type EnginePanelOptions } from './engine/engine-panel.js';
+import {
+  createEnginePanel,
+  type EnginePanelEval,
+  type EnginePanelOptions,
+  formatScore,
+} from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
 import { advantageSymbol, formatEval } from './engine/eval-format.js';
+import {
+  type LocalEvalInput,
+  localEvalKey,
+  sharedLocalEvalStore,
+} from './engine/local-eval-store.js';
 import {
   formatRuleEvalShort,
   formatRuleEvalTitle,
@@ -107,6 +117,7 @@ import {
   createMoveTree,
   type MoveTree,
   type MoveTreeAnnotation,
+  type MoveTreeLocalEval,
   numberedLineText,
   pathKey,
 } from './move-tree.js';
@@ -1347,6 +1358,34 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     refreshMoveGlyphs(boardEl);
   }
 
+  // The local engine's deepest result per position, for the move list (#1281).
+  // Kept in this browser only (memory plus localStorage), never sent to the
+  // server. An open retro session neither records nor shows them: while the
+  // reader solves, an eval beside a move would hand them the answer.
+  const localEvals = presentation.engine && evalBar ? sharedLocalEvalStore() : null;
+  const localEvalVariant = presentation.engine?.panelVariant;
+  function localEvalFor(node: Node): MoveTreeLocalEval | null {
+    if (!localEvals || !localEvalVariant || !node.parent || retro) return null;
+    if (presentation.moveEvalVisible?.(node.truth) === false) return null;
+    const input = engineInputFor(node);
+    const stored = input ? localEvals.get(localEvalKey(localEvalVariant, input)) : undefined;
+    if (!stored) return null;
+    return {
+      text: formatScore(localEvalVariant, stored.cp, stored.mate),
+      title: t('engine.depth', { depth: stored.depth }),
+    };
+  }
+  function recordLocalEval(result: EnginePanelEval): void {
+    if (!localEvals || !localEvalVariant || retro) return;
+    const key = localEvalKey(localEvalVariant, result.input);
+    if (!localEvals.record(key, result)) return;
+    // The stream answers the position on the board; repaint just that move.
+    const input = engineInputFor(currentNode());
+    if (input && localEvalKey(localEvalVariant, input) === key) {
+      moveTree.refreshEval(currentPath);
+    }
+  }
+
   const enginePanel =
     presentation.engine && evalBar
       ? createEnginePanel({
@@ -1364,6 +1403,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             reviewEngine?.sync();
             paintOverlays();
           },
+          onEval: recordLocalEval,
           onToggle: (on) => {
             engineOn = on;
             config.localEngine?.onToggle(on);
@@ -1408,6 +1448,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     },
     result: config.result,
     plyOffset: rootPly,
+    localEval: localEvalFor,
   });
   presentation.moveListLuck?.({
     list: moveTree.el,
@@ -2430,6 +2471,29 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     return nodes;
   }
 
+  /** What the browser engine is asked to search at `node`. One builder for the
+   *  panel request and the local-eval key, so a stored eval is found again for
+   *  exactly the position it scored (#1281). */
+  function engineInputFor(node: Node): LocalEvalInput | null {
+    const engine = presentation.engine;
+    if (!engine) return null;
+    const jieqiRule = engine.jieqiRule?.(node.truth);
+    if (engine.positionMode === 'fen') {
+      const noProgressLimit = engine.noProgressLimit?.(node.truth);
+      return {
+        movesUci: [],
+        initialFen: engine.fen(node.truth),
+        ...(noProgressLimit !== undefined ? { noProgressLimit } : {}),
+        ...(jieqiRule !== undefined ? { jieqiRule } : {}),
+      };
+    }
+    return {
+      movesUci: uciTo(node),
+      ...(engineBaseFen !== undefined ? { initialFen: engineBaseFen } : {}),
+      ...(jieqiRule !== undefined ? { jieqiRule } : {}),
+    };
+  }
+
   function render(): void {
     const node = currentNode();
     // Re-project once per navigation and render the single board from the view
@@ -2450,31 +2514,20 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // `'fen'` engines (Misty and PikaJieQi) take a per-node FEN with no move list;
     // `'moves'` engines (Fairy-Stockfish) replay engine UCI from the start position.
     // Either way the node's ply numbers the engine lines like the move list (#1278).
-    if (enginePanel) {
+    const input = enginePanel ? engineInputFor(node) : null;
+    if (enginePanel && input) {
       const terminalWinner = presentation.engine?.terminalWinner?.(node.truth) ?? null;
       const searchable =
         !terminalWinner && (presentation.engine?.canEvaluatePosition?.(node.truth) ?? true);
-      if (presentation.engine?.positionMode === 'fen') {
-        enginePanel.setPosition(
-          [],
-          presentation.engine.fen(node.truth),
-          searchable,
-          presentation.engine.noProgressLimit?.(node.truth),
-          presentation.engine.jieqiRule?.(node.truth),
-          terminalWinner,
-          shownPly(node),
-        );
-      } else {
-        enginePanel.setPosition(
-          uciTo(node),
-          engineBaseFen,
-          searchable,
-          undefined,
-          presentation.engine?.jieqiRule?.(node.truth),
-          terminalWinner,
-          shownPly(node),
-        );
-      }
+      enginePanel.setPosition(
+        [...input.movesUci],
+        input.initialFen,
+        searchable,
+        input.noProgressLimit,
+        input.jieqiRule,
+        terminalWinner,
+        shownPly(node),
+      );
     }
     paintOverlays();
     annotationEditor?.setAnnotations(node.annotations);

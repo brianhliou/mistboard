@@ -100,6 +100,11 @@ export interface EnginePanelOptions {
    *  whenever the output clears — toggle off, or a position change before new
    *  results arrive. Drives the on-board PV arrows. */
   onLines?: (lines: CevalLine[] | null) => void;
+  /** Fires with the best line's score on every engine update (#1281), on the
+   *  panel's score axis and with the request it answers, so the owner can keep
+   *  the deepest result per position. Not fired while the panel scores from the
+   *  first player's seat (a flip game before its colours are bound). */
+  onEval?: (result: EnginePanelEval) => void;
   /** Initial state of the best-move arrow setting. The OWNER renders the
    *  control (the board menu's row) and decides what it gates (the review
    *  surface also hides its whole-game best-move arrow). */
@@ -111,6 +116,19 @@ export interface EnginePanelOptions {
    *  arrow shows only while the engine is on, so a board with the engine off
    *  carries no derived ink at all. */
   onToggle?: (on: boolean) => void;
+}
+
+/** One update's best score, Red POV (Black in Gomoku), and what was searched. */
+export interface EnginePanelEval {
+  readonly depth: number;
+  readonly cp: number | null;
+  readonly mate: number | null;
+  readonly input: {
+    readonly movesUci: readonly string[];
+    readonly initialFen?: string;
+    readonly noProgressLimit?: number;
+    readonly jieqiRule?: CevalRequest['jieqiRule'];
+  };
 }
 
 /** The position a PV starts from: the request the panel sent the engine. */
@@ -515,6 +533,13 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       ...(currentPly !== undefined ? { ply: currentPly } : {}),
     };
     const generation = ++searchGeneration;
+    const input: EnginePanelEval['input'] = {
+      movesUci: moves,
+      ...(currentFen !== undefined ? { initialFen: currentFen } : {}),
+      ...(currentNoProgressLimit !== undefined ? { noProgressLimit: currentNoProgressLimit } : {}),
+      ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
+    };
+    const bound = currentPerspective !== 'first-player';
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
     void handle!
@@ -530,7 +555,15 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         ...(threads !== undefined ? { threads } : {}),
         ...(hashMb !== undefined ? { hashMb } : {}),
         onUpdate: (update) => {
-          if (generation === searchGeneration && on) render(update, side, position);
+          if (generation !== searchGeneration || !on) return;
+          render(update, side, position);
+          const best = update.lines[0];
+          if (bound && best && opts.onEval) {
+            const { cp, mate } = redPov(best, side);
+            if (cp !== null || mate !== null) {
+              opts.onEval({ depth: best.depth || update.depth, cp, mate, input });
+            }
+          }
         },
       })
       .then((final) => {
@@ -853,7 +886,9 @@ function evalTone(cp: number | null, mate: number | null, variant: CevalVariant)
   return 'is-even';
 }
 
-function formatScore(variant: CevalVariant, cp: number | null, mate: number | null): string {
+/** A score as the panel headline writes it (no "P1" prefix): the move list's
+ *  local evals reuse it so the two always read the same (#1281). */
+export function formatScore(variant: CevalVariant, cp: number | null, mate: number | null): string {
   // Gomoku's short form ("W in 7") keeps the headline one width as a lead
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });
