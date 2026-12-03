@@ -139,7 +139,7 @@ export const ZH_HANT_SHELL = {
   'prefs.pieceFamily.jungle': '鬥獸棋',
   'prefs.junglePieceSet': '鬥獸棋棋子樣式',
   'prefs.junglePieceSet.dobutsu': '動物',
-  'prefs.junglePieceSet.character': '文字',
+  'prefs.junglePieceSet.character': '簡體',
   'prefs.fogShadingStyle': '迷霧遮罩樣式',
   'prefs.soundSet': '音效',
   'prefs.silent': '靜音',

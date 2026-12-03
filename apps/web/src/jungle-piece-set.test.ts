@@ -2,7 +2,9 @@
 import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
 import type { JunglePieceRole } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TOKEN_PIECE_RATIO } from './board-metrics.js';
 import { currentJunglePieceSkin } from './jungle-appearance-storage.js';
+import { jungleTokenSize } from './jungle-art.js';
 import { renderJungleFlipBoardSvg } from './jungle-flip-render.js';
 import {
   DEFAULT_JUNGLE_PIECE_SET,
@@ -29,6 +31,56 @@ const ROLES: JunglePieceRole[] = [
   'lion',
   'elephant',
 ];
+
+type Box = { x1: number; y1: number; x2: number; y2: number };
+type Disc = { cx: number; cy: number; r: number };
+
+/** The on-screen ink box of a baked glyph path, read back out of its transform
+ *  (translate(a b) scale(s) translate(c d)) and the baked box. */
+function inkBox(svg: string, marker: 'data-jungle-glyph' | 'data-jungle-rank'): Box {
+  const match = new RegExp(`<path ${marker} d="([^"]*)" fill="[^"]*" transform="([^"]*)"`).exec(
+    svg,
+  );
+  if (!match) throw new Error(`${marker} missing`);
+  const [, d, transform] = match;
+  const baked = Object.values(JUNGLE_GLYPH_PATHS).find((g) => g.d === d);
+  if (!baked) throw new Error(`${marker} path is not a baked glyph`);
+  const nums = (transform ?? '').match(/-?\d+(\.\d+)?(e-?\d+)?/g)?.map(Number) ?? [];
+  const [a = 0, b = 0, s = 1, c = 0, e = 0] = nums;
+  const [x1, y1, x2, y2] = baked.box;
+  return {
+    x1: a + s * (x1 + c),
+    y1: b + s * (y1 + e),
+    x2: a + s * (x2 + c),
+    y2: b + s * (y2 + e),
+  };
+}
+
+/** The badge disc's outer edge (radius plus half its stroke), or null. */
+function badgeDisc(svg: string): Disc | null {
+  const match =
+    /<circle data-cue-badge cx="([^"]*)" cy="([^"]*)" r="([^"]*)"[^>]*stroke-width="([^"]*)"/.exec(
+      svg,
+    );
+  if (!match) return null;
+  return {
+    cx: Number(match[1]),
+    cy: Number(match[2]),
+    r: Number(match[3]) + Number(match[4]) / 2,
+  };
+}
+
+/** Distance from a box to a disc's edge; negative when they overlap. */
+function boxToDiscGap(box: Box, disc: Disc): number {
+  const dx = Math.max(box.x1 - disc.cx, 0, disc.cx - box.x2);
+  const dy = Math.max(box.y1 - disc.cy, 0, disc.cy - box.y2);
+  return Math.hypot(dx, dy) - disc.r;
+}
+
+/** Separation of two boxes along whichever axis separates them; <= 0 overlaps. */
+function boxGap(a: Box, b: Box): number {
+  return Math.max(a.x1 - b.x2, b.x1 - a.x2, a.y1 - b.y2, b.y1 - a.y2);
+}
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -150,6 +202,71 @@ describe('Jungle character tokens', () => {
       { pieceSkin: 'characters', boardSkin: 'bare' },
     );
     expect(svg.match(/data-jungle-glyph/g)).toHaveLength(2);
+  });
+
+  it('keeps the character clear of the river and jump badges and the rank at every token size', () => {
+    // Every badge-bearing role, at the board's own proportions (token from
+    // jungleTokenSize, badge from 0.9 of the cell) across phone to desktop
+    // cells, and at the lab's badge-from-token proportion.
+    const badgeRoles = ROLES.filter((role) =>
+      /data-cue-badge/.test(
+        characterTokenSvg({ cx: 50, cy: 50, size: 90, ink: 'red', role, cueBadge: true }),
+      ),
+    );
+    expect(badgeRoles.sort()).toEqual(['lion', 'rat', 'tiger']);
+    for (let cell = 24; cell <= 120; cell += 4) {
+      const size = jungleTokenSize(cell);
+      for (const badgeSize of [cell * TOKEN_PIECE_RATIO, size]) {
+        for (const role of ROLES) {
+          for (const ink of ['red', 'black'] as const) {
+            const svg = characterTokenSvg({
+              cx: 0,
+              cy: 0,
+              size,
+              ink,
+              role,
+              cueBadge: true,
+              badgeSize,
+            });
+            const glyph = inkBox(svg, 'data-jungle-glyph');
+            const rank = inkBox(svg, 'data-jungle-rank');
+            const minGap = 0.02 * size;
+            const badge = badgeDisc(svg);
+            if (badge)
+              expect(boxToDiscGap(glyph, badge), `${role} at ${cell}`).toBeGreaterThan(minGap);
+            expect(boxGap(glyph, rank), `${role} rank at ${cell}`).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('the clearance check catches a character under the badge (planted)', () => {
+    // The first placement (0.52 of the token, nudged 0.035/0.05 bottom-right)
+    // ran under the badge; the check must fail it.
+    const cell = 48;
+    const size = jungleTokenSize(cell);
+    const svg = characterTokenSvg({
+      cx: 0,
+      cy: 0,
+      size,
+      ink: 'red',
+      role: 'lion',
+      cueBadge: true,
+      badgeSize: cell * TOKEN_PIECE_RATIO,
+    });
+    const glyph = JUNGLE_GLYPH_PATHS[jungleRoleGlyph('lion')];
+    if (!glyph) throw new Error('lion glyph missing');
+    const [x1, y1, x2, y2] = glyph.box;
+    const planted = svg.replace(
+      /(<path data-jungle-glyph d="[^"]*" fill="[^"]*" transform=")[^"]*"/,
+      `$1translate(${0.035 * size} ${0.05 * size}) scale(${0.0122 * size}) ` +
+        `translate(${-(x1 + x2) / 2} ${-(y1 + y2) / 2})"`,
+    );
+    expect(planted).not.toBe(svg);
+    const badge = badgeDisc(planted);
+    if (!badge) throw new Error('lion badge missing');
+    expect(boxToDiscGap(inkBox(planted, 'data-jungle-glyph'), badge)).toBeLessThan(0);
   });
 
   it('keeps a face-down Flip Jungle tile blank in the Character set', () => {

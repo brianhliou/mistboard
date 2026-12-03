@@ -771,7 +771,8 @@
 }
 
 .theme-tile[data-theme-tile="piece"],
-.theme-tile[data-theme-tile="xqpiece"] {
+.theme-tile[data-theme-tile="xqpiece"],
+.theme-tile[data-theme-tile="junglepiece"] {
   aspect-ratio: 1;
 }
 
@@ -829,19 +830,14 @@
   background-size: 48px 48px;
 }
 
-/* Xiangqi piece tiles show the set's red general on a neutral ground. */
-.theme-tile-preview-xqpiece {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #f3e6c4;
-}
-/* Jungle piece tiles show the set's red elephant on the Jungle board's tan. */
+/* Piece tiles show the set's red general (xiangqi) or red elephant (Jungle),
+   square, on one neutral ground, so the two families' rows read alike. */
+.theme-tile-preview-xqpiece,
 .theme-tile-preview-junglepiece {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #e9dcb8;
+  background: #f3e6c4;
 }
 .theme-tile-preview-xqpiece img,
 .theme-tile-preview-xqpiece svg,

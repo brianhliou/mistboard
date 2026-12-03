@@ -195,11 +195,15 @@ export const JUNGLE_CHARACTER_INK: Record<JungleColor, string> = {
 
 // Placement in units of the token size (the baked glyphs are in a 100-unit box).
 // The rank sits in the top-left corner, as on printed sets that number the
-// corner, so the character keeps the full face; the river badge (bottom-right)
-// stays clear of both.
+// corner; the river and jump badges sit on the bottom-right corner. Both lie on
+// one diagonal, so the character is centred between them and sized to clear
+// both boxes (2026-12-03: at 0.52 of the token, nudged bottom-right, it ran
+// under the badge). The board draws the badge from 0.9 of a cell against a
+// token of ~1.08 cells, so its centre sits ~0.32 of the token from the token
+// centre; jungle-piece-set.test.ts pins the clearance at every token size.
 // The rank is sized for a phone board (a ~44 px token keeps a ~9 px digit).
-const CHAR_SCALE = 0.0122; // a ~43-unit glyph to ~0.52 of the token
-const CHAR_OFFSET = [0.035, 0.05] as const;
+const CHAR_SCALE = 0.0099; // a ~44-unit glyph to ~0.44 of the token
+const CHAR_OFFSET = [0.005, 0.005] as const;
 const RANK_SCALE = 0.0066;
 const RANK_OFFSET = [-0.3, -0.3] as const;
 

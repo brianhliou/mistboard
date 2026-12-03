@@ -139,7 +139,7 @@ export const ZH_HANS_SHELL = {
   'prefs.pieceFamily.jungle': '斗兽棋',
   'prefs.junglePieceSet': '斗兽棋棋子样式',
   'prefs.junglePieceSet.dobutsu': '动物',
-  'prefs.junglePieceSet.character': '文字',
+  'prefs.junglePieceSet.character': '简体',
   'prefs.fogShadingStyle': '迷雾遮罩样式',
   'prefs.soundSet': '音效',
   'prefs.silent': '静音',
