@@ -524,6 +524,7 @@
     "descriptionKey": "editor.pageTitle",
     "kind": "tool",
     "variants": "editor",
+    "localizedVariants": "editorLocalized",
     "metaByLocale": {
       "en": {
         "title": "Xiangqi Board Editor | Mistboard",
@@ -536,6 +537,120 @@
       "zh-Hant": {
         "title": "象棋擺殘局 · 免費棋盤編輯器 | Mistboard",
         "description": "在棋盤編輯器裡擺出任意象棋局面或殘局：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到分析棋盤讓引擎分析，或者從這個局面開始和電腦對練。免費，無需註冊。"
+      }
+    },
+    "metaByVariant": {
+      "jieqi": {
+        "en": {
+          "title": "Jieqi Board Editor | Mistboard",
+          "description": "Set up any Jieqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Jieqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "揭棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意揭棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到揭棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "揭棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意揭棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到揭棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "banqi": {
+        "en": {
+          "title": "Banqi Board Editor | Mistboard",
+          "description": "Set up any Banqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Banqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "暗棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意暗棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到暗棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "暗棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意暗棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到暗棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "duck-xiangqi": {
+        "en": {
+          "title": "Duck Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Duck Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Duck Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "鸭子象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意鸭子象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到鸭子象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "鴨子象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意鴨子象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到鴨子象棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "crazyhouse-xiangqi": {
+        "en": {
+          "title": "Crazyhouse Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Crazyhouse Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Crazyhouse Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "疯狂屋象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意疯狂屋象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到疯狂屋象棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "瘋狂屋象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意瘋狂屋象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到瘋狂屋象棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "dark-xiangqi": {
+        "en": {
+          "title": "Fog Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Fog Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Fog Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "迷雾象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意迷雾象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到迷雾象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "迷霧象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意迷霧象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到迷霧象棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "dark-chess": {
+        "en": {
+          "title": "Fog Chess Board Editor | Mistboard",
+          "description": "Set up any Fog Chess position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Fog Chess analysis board."
+        },
+        "zh-Hans": {
+          "title": "迷雾国际象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意迷雾国际象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到迷雾国际象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "迷霧西洋棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意迷霧西洋棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到迷霧西洋棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "jungle": {
+        "en": {
+          "title": "Jungle Chess Board Editor | Mistboard",
+          "description": "Set up any Jungle Chess position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Jungle Chess analysis board."
+        },
+        "zh-Hans": {
+          "title": "斗兽棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意斗兽棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到斗兽棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "鬥獸棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意鬥獸棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到鬥獸棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "jungle-flip": {
+        "en": {
+          "title": "Flip Jungle Board Editor | Mistboard",
+          "description": "Set up any Flip Jungle position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Flip Jungle analysis board."
+        },
+        "zh-Hans": {
+          "title": "翻翻兽棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意翻翻兽棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到翻翻兽棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "翻翻獸棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意翻翻獸棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到翻翻獸棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
       }
     }
   },

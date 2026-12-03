@@ -51,7 +51,7 @@ test('explicit prerender metadata meets the same length floors as server route m
 // the server shell with SPA_ROUTE_META under a query. Until 2026-12-02 the two
 // zh xiangqi titles differed (the prerender lacked 在线/線上); every board in
 // every locale must now read the same either way.
-test('prerendered analysis board meta matches the server route meta', () => {
+test('prerendered analysis board and editor meta matches the server route meta', () => {
   type LocaleMeta = Record<string, { title: string; description: string }>;
   const routes: Array<{
     route: string;
@@ -60,29 +60,33 @@ test('prerendered analysis board meta matches the server route meta', () => {
   }> = JSON.parse(
     readFileSync(new URL('../../../config/prerender-routes.json', import.meta.url), 'utf8'),
   );
-  const row = routes.find(({ route }) => route === '/analysis/:variant')!;
   const prefixes = { en: '', 'zh-Hans': '/zh-hans', 'zh-Hant': '/zh-hant' } as const;
-  const boards: Array<[string, LocaleMeta | undefined]> = [
-    ['xiangqi', row.metaByLocale],
-    ...Object.entries(row.metaByVariant ?? {}),
-  ];
-  const checked = new Set<string>();
-  for (const [variant, byLocale] of boards) {
-    for (const [locale, prefix] of Object.entries(prefixes)) {
-      const path = `${prefix}/analysis/${variant}`;
-      const served = SPA_ROUTE_META[path];
-      if (!served) continue;
-      checked.add(path);
-      assert.deepEqual(
-        byLocale?.[locale],
-        { title: served.title, description: served.description },
-        path,
-      );
+  // The editors joined on 2026-12-03 (#1314).
+  for (const surface of ['analysis', 'editor'] as const) {
+    const row = routes.find(({ route }) => route === `/${surface}/:variant`)!;
+    const boards: Array<[string, LocaleMeta | undefined]> = [
+      ['xiangqi', row.metaByLocale],
+      ...Object.entries(row.metaByVariant ?? {}),
+    ];
+    const checked = new Set<string>();
+    for (const [variant, byLocale] of boards) {
+      for (const [locale, prefix] of Object.entries(prefixes)) {
+        const path = `${prefix}/${surface}/${variant}`;
+        const served = SPA_ROUTE_META[path];
+        if (!served) continue;
+        checked.add(path);
+        assert.deepEqual(
+          byLocale?.[locale],
+          { title: served.title, description: served.description },
+          path,
+        );
+      }
     }
+    // Every zh board the server serves has prerendered copy to match.
+    const zh = new RegExp(`^/zh-han[st]/${surface}/`);
+    for (const path of Object.keys(SPA_ROUTE_META))
+      if (zh.test(path)) assert.ok(checked.has(path), path);
   }
-  // Every zh board the server serves has prerendered copy to match.
-  for (const path of Object.keys(SPA_ROUTE_META))
-    if (/^\/zh-han[st]\/analysis\//.test(path)) assert.ok(checked.has(path), path);
 });
 
 test('metadata floors reject the former thin Chinese FAQ headings and opening questions', () => {

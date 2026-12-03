@@ -948,11 +948,14 @@ try {
   const { ANALYSIS_VARIANTS, LOCALIZED_ANALYSIS_VARIANT_IDS } = await server.ssrLoadModule(
     '/src/analysis-catalog.ts',
   );
-  const { EDITOR_VARIANT_IDS } = await server.ssrLoadModule('/src/editor/editor-catalog.ts');
+  const { EDITOR_VARIANT_IDS, LOCALIZED_EDITOR_VARIANT_IDS } = await server.ssrLoadModule(
+    '/src/editor/editor-catalog.ts',
+  );
   const rows = expandPrerenderRoutes(table, {
     analysis: ANALYSIS_VARIANTS.map(({ id }) => id),
     analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
     editor: EDITOR_VARIANT_IDS,
+    editorLocalized: LOCALIZED_EDITOR_VARIANT_IDS,
   });
   const { newsMonthIds } = await server.ssrLoadModule('/src/news-page.ts');
   const { changelogArchiveMonthIds, formatMonth } =
