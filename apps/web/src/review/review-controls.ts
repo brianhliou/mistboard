@@ -7,7 +7,6 @@
 // (two disabled toolbar buttons + four muted menu rows); the bar advertises only
 // what it can do, and a new entry arrives together with its implementation.
 
-import { createElement, Database } from 'lucide';
 import { t } from '../i18n/catalog.js';
 import { menuGlyphMarkup } from '../menu-glyph.js';
 import { createMoveNavBar, type MoveNavMenuItem } from '../move-nav-bar.js';
@@ -149,15 +148,6 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
   return { el: bar.el, setBounds: bar.setBounds, menuItems, dockMenu };
 }
 
-function lucideMarkup(icon: Parameters<typeof createElement>[0]): string {
-  if (typeof document === 'undefined') return '';
-  const svg = createElement(icon);
-  svg.setAttribute('width', '20');
-  svg.setAttribute('height', '20');
-  svg.setAttribute('aria-hidden', 'true');
-  return svg.outerHTML;
-}
-
 /** Icon set for the menu items, so callers don't hand-write SVG. One entry per
  *  item that EXISTS — the editor/learn/continue/settings icons were dropped with
  *  their placeholder menu entries on 2026-07-23. */
@@ -166,9 +156,9 @@ export const REVIEW_MENU_ICONS = {
   get book(): string {
     return menuGlyphMarkup('explorer');
   },
-  // An endgame tablebase, not an opening book (Lucide Database, MIT; #1288).
+  // An endgame tablebase, not an opening book (#1288).
   get tablebase(): string {
-    return lucideMarkup(Database);
+    return menuGlyphMarkup('tablebase');
   },
   // An arrow: the engine's best-move arrows on the board (#1285).
   get arrows(): string {
@@ -184,24 +174,32 @@ export const REVIEW_MENU_ICONS = {
     return menuGlyphMarkup('clear');
   },
   // An eye: what the board is showing you, as against what was on it.
-  reveal:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+  get reveal(): string {
+    return menuGlyphMarkup('reveal');
+  },
   // A magnifier: take this position somewhere it can be studied further.
-  analyse:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+  get analyse(): string {
+    return menuGlyphMarkup('analyse');
+  },
   // A pencil: edit the position itself, not the moves.
-  editor:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+  get editor(): string {
+    return menuGlyphMarkup('editor');
+  },
   // Crossed arrows: shuffle the hidden tiles into a new deal.
-  newDeal:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/></svg>',
+  get newDeal(): string {
+    return menuGlyphMarkup('deal');
+  },
   // An i in a circle: the phone review's Game info sheet (#619).
-  info: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+  get info(): string {
+    return menuGlyphMarkup('info');
+  },
   // A gauge: the phone review's Engine analysis row (#619), the analysis
   // board's engine mark (analysis-phone-bar.ts).
-  engine:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/></svg>',
+  get engine(): string {
+    return menuGlyphMarkup('gauge');
+  },
   // A pin: this facing stays put, as against the arrows of a one-off flip.
-  pinView:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l2 3.2H7Z"/></svg>',
+  get pinView(): string {
+    return menuGlyphMarkup('pin');
+  },
 } as const;
