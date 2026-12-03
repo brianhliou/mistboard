@@ -443,6 +443,56 @@ describe('appearance family gating', () => {
     }
   });
 
+  // One heading per family with a choice of set, the current game's family
+  // first, and no family dropdown (2026-12-03).
+  it('groups the Pieces panel by family, the current family first', async () => {
+    const families = () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-theme-control] .appearance-submenu[data-key="pieces"] [data-piece-family]',
+        ),
+      ].map((section) => section.dataset.pieceFamily);
+    const open = () =>
+      document
+        .querySelector<HTMLButtonElement>('[data-theme-control] [data-appearance-target="pieces"]')
+        ?.click();
+
+    window.history.replaceState(null, '', '/xiangqi/game/abc');
+    await rebuildThemePanel();
+    open();
+    expect(families()).toEqual(['xiangqi', 'jungle']);
+    expect(document.querySelector('[data-theme-control] select')).toBeNull();
+    const headings = [
+      ...document.querySelectorAll<HTMLElement>('[data-theme-control] .piece-family-heading'),
+    ].map((h) => h.textContent);
+    expect(headings).toEqual(['Xiangqi', 'Jungle']);
+
+    // A page change under the mounted menu reorders on the next open.
+    window.history.replaceState(null, '', '/jungle-flip/game/abc');
+    document
+      .querySelector<HTMLButtonElement>('[data-theme-control] .appearance-submenu-back')
+      ?.click();
+    open();
+    expect(families()).toEqual(['jungle', 'xiangqi']);
+
+    // Picking Character stores the Jungle set only.
+    window.localStorage.setItem('mistboard.xiangqiPieceSet', 'wood');
+    document
+      .querySelector<HTMLButtonElement>(
+        '[data-theme-control] [data-theme-tile="junglepiece"][data-id="character"]',
+      )
+      ?.click();
+    expect(window.localStorage.getItem('mistboard.junglePieceSet')).toBe('character');
+    expect(window.localStorage.getItem('mistboard.xiangqiPieceSet')).toBe('wood');
+    expect(
+      document
+        .querySelector<HTMLElement>(
+          '[data-theme-control] [data-theme-tile="junglepiece"][data-id="character"]',
+        )
+        ?.getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
   it('offers board coordinates in the gear, off by default, for a guest too', async () => {
     // They were only on the account page, so a signed-out reader could not
     // turn them on at all (2026-10-17).

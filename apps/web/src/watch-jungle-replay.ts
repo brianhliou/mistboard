@@ -19,6 +19,7 @@ import {
   loadJunglePostgame,
 } from './live-jungle-postgame.js';
 import type { ReplayHandle } from './replay.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { watchJungleMoveSound } from './watch-move-sound.js';
 import { mountTenantWatchReplay, type TenantWatchReplayOptions } from './watch-tenant-replay.js';
 
@@ -38,6 +39,8 @@ export function mountJungleWatchReplay(
     {
       variant: 'jungle',
       installStyles: () => {},
+      // A piece-set change repaints the board in place (the TV sits on one ply).
+      appearanceEvent: xiangqiAppearanceChangedEvent,
       loadPostgame: loadJunglePostgame,
       maxPly: junglePostgameMaxPly,
       viewEntries: () => [{ key: 'truth', label: t('watch.truth') }],

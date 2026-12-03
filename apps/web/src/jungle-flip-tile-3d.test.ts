@@ -117,7 +117,8 @@ describe('Flip Jungle board markup without tile3d', () => {
         targets: ['b2', 'c1'],
         idSuffix: 'g',
       },
-      'c39442fa4bc798ed',
+      // Re-pinned 2026-12-03: the Character set now draws baked glyph paths.
+      '68761c8755f929ff',
     ],
     [
       'mixed, animals, a flip',
@@ -149,7 +150,11 @@ function slotExtents(slot: Element): { minX: number; maxX: number; minY: number;
     xs.push(x - sw / 2, x + Number(rect.getAttribute('width')) + sw / 2);
     ys.push(y - sw / 2, y + Number(rect.getAttribute('height')) + sw / 2);
   }
-  for (const path of Array.from(slot.querySelectorAll('path'))) {
+  // The character set's glyph and rank are baked font outlines drawn through a
+  // transform, inside the face by construction; only the rim paths count here.
+  for (const path of Array.from(
+    slot.querySelectorAll('path:not([data-jungle-glyph]):not([data-jungle-rank])'),
+  )) {
     // The rim paths use only absolute M, V, H and A commands.
     const d = path.getAttribute('d') ?? '';
     let x = 0;
