@@ -40,6 +40,12 @@ import { postWithBrowserIdentity } from './room-create-retry.js';
 import { type AuthUser, buildLoadingState, buildNav, fetchCurrentUser } from './site-shell.js';
 import { setBoardCoordinatesPreference } from './theme.js';
 
+// A handle: 3-24 letters, digits, _ or -, starting and ending on a letter or
+// digit. Browsers compile an input's pattern with the `v` flag, where a bare
+// `-` after `_` inside a class is a syntax error and the whole check is
+// skipped, so the hyphen is escaped.
+export const HANDLE_INPUT_PATTERN = '[a-zA-Z0-9][a-zA-Z0-9_\\-]{1,22}[a-zA-Z0-9]';
+
 type AccountSettingsSection =
   | 'profile'
   | 'display'
@@ -641,7 +647,7 @@ function buildUsernameSettings(user: AuthUser, locale: Locale = currentLocale())
     'brianhliou',
   );
   handle.input.maxLength = 24;
-  handle.input.pattern = '[a-zA-Z0-9][a-zA-Z0-9_-]{1,22}[a-zA-Z0-9]';
+  handle.input.pattern = HANDLE_INPUT_PATTERN;
   handle.input.required = true;
   handle.help.textContent = handleHelpText(user, locale);
 
@@ -1906,7 +1912,7 @@ function buildChooseUsername(
   const handle = labeledInput(t('account.username', {}, locale), 'handle', user.handle, '');
   handle.input.autocomplete = 'username';
   handle.input.maxLength = 24;
-  handle.input.pattern = '[a-zA-Z0-9][a-zA-Z0-9_-]{1,22}[a-zA-Z0-9]';
+  handle.input.pattern = HANDLE_INPUT_PATTERN;
   handle.input.required = true;
   handle.help.textContent = handleHelpText(user, locale);
   const status = document.createElement('p');
