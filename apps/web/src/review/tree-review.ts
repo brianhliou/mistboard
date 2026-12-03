@@ -70,7 +70,11 @@ import {
 } from './alternatives-pref.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
-import { createEnginePanel, type EnginePanelOptions } from './engine/engine-panel.js';
+import {
+  createEnginePanel,
+  type EnginePanelOptions,
+  type EnginePvPlayable,
+} from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
 import { advantageSymbol, formatEval } from './engine/eval-format.js';
 import {
@@ -228,6 +232,11 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
   moveFromEngineUci?(uci: string, truth: Truth): Move | null;
+  /** Hidden-piece variants: true for a move that turns a face-down piece up.
+   *  Clicking an engine line plays it through such a move and no further
+   *  (#1279): the engine searched past it on a guess at the piece, while the
+   *  board turns up the real one, so the rest of the line is not this game's. */
+  pvStopsAfter?(truth: Truth, move: Move): boolean;
   /** Positive glyph (`!!` / `!`) for a mainline move the whole-game analysis left unjudged,
    *  by the variant's own rules (xiangqi: @mistboard/game xiangqi-move-classification).
    *  `pv` is the engine's line from the position AFTER the move, in the engine's UCI dialect,
@@ -1369,8 +1378,62 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             writeEngineArrowsEnabled(enabled);
             paintOverlays();
           },
+          pvPlayable: (pvUci) => playablePv(pvUci).playable,
+          onPlayPv: (pvUci) => {
+            playEngineLine(pvUci);
+          },
         })
       : null;
+
+  // ── Engine lines on the board (#1279) ──
+  // A click on a move in an engine line plays the line from the position on
+  // screen through that move, as Space plays the first one. Only moves the
+  // rules accept from that position are offered, and a hidden-piece variant's
+  // line stops at the move that turns a piece up (pvStopsAfter).
+  const decodeEngineMove = (uci: string, truth: Truth): Move | null => {
+    const engine = presentation.engine;
+    return engine?.moveFromEngineUci
+      ? engine.moveFromEngineUci(uci, truth)
+      : adapter.fromUci(uci, truth);
+  };
+  const playablePv = (pvUci: readonly string[]): { playable: EnginePvPlayable; moves: Move[] } => {
+    const moves: Move[] = [];
+    const none = { playable: { length: 0, stopsAtReveal: false }, moves };
+    // The same doors the board keeps: a read-only board, a seat's fogged view,
+    // and retro's hidden engine output play nothing.
+    if (config.boardReadOnly || currentPov !== truthKey || !engineOn) return none;
+    if (retro?.hideEngineOutput()) return none;
+    let truth = currentNode().truth;
+    let stopsAtReveal = false;
+    for (const [index, uci] of pvUci.entries()) {
+      const move = decodeEngineMove(uci, truth);
+      if (!move || !adapter.isLegal(truth, move)) break;
+      moves.push(move);
+      if (presentation.engine?.pvStopsAfter?.(truth, move)) {
+        stopsAtReveal = index + 1 < pvUci.length;
+        break;
+      }
+      truth = adapter.applyMove(truth, move);
+    }
+    return { playable: { length: moves.length, stopsAtReveal }, moves };
+  };
+  const playEngineLine = (pvUci: readonly string[]): boolean => {
+    const { moves } = playablePv(pvUci);
+    if (moves.length === 0 || moves.length < pvUci.length) return false;
+    let path = currentPath;
+    for (const move of moves) {
+      const next = tree.addMove(path, move);
+      if (!next) break;
+      path = next;
+    }
+    if (path === currentPath) return false;
+    currentPath = path;
+    moveTree.rebuild();
+    render();
+    notifyChange();
+    afterNavigate();
+    return true;
+  };
 
   // ── Move tree (right-click a move to promote/delete its branch) ──
   const isPrefix = (prefix: TreePath, of: TreePath): boolean =>

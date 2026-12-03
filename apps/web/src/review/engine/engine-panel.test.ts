@@ -967,4 +967,75 @@ describe('engine lines in the reader notation (#1278)', () => {
       cleanup(panel);
     }
   });
+  const moveSpans = (row: HTMLElement | undefined) => [
+    ...(row?.querySelectorAll<HTMLElement>('.engine-panel__pv-move') ?? []),
+  ];
+
+  it('without the play hooks every move is plain text (#1279)', async () => {
+    const { panel, rows, pvText } = mountLines(['a', 'b', 'c'], {
+      formatPvLine: (pvUci) => ({ startPly: 0, moves: [...pvUci] }),
+    });
+    try {
+      await start(panel, []);
+      expect(pvText()).toBe('1. a b 2. c');
+      expect(moveSpans(rows()[0]).map((span) => span.textContent)).toEqual(['a', 'b', 'c']);
+      expect(panel.el.querySelector('.engine-panel__pv-move--playable')).toBeNull();
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('plays a line through the clicked move, only as far as the caller allows (#1279)', async () => {
+    const onPlayPv = vi.fn();
+    const pvPlayable = vi.fn(() => ({ length: 2, stopsAtReveal: true }));
+    const { panel, rows, pvText } = mountLines(['a', 'b', 'c'], {
+      formatPvLine: (pvUci) => ({ startPly: 1, moves: [...pvUci] }),
+      pvPlayable,
+      onPlayPv,
+    });
+    try {
+      await start(panel, []);
+      // The row still reads as one numbered string.
+      expect(pvText()).toBe('1... a 2. b c');
+      const spans = moveSpans(rows()[0]);
+      expect(spans.map((span) => span.className)).toEqual([
+        'engine-panel__pv-move engine-panel__pv-move--playable',
+        'engine-panel__pv-move engine-panel__pv-move--playable',
+        'engine-panel__pv-move engine-panel__pv-move--past-reveal',
+      ]);
+      spans[1]?.click();
+      expect(onPlayPv).toHaveBeenLastCalledWith(['a', 'b']);
+      spans[2]?.click();
+      expect(onPlayPv).toHaveBeenCalledTimes(1);
+      // Asked once per line per position, not on every repaint.
+      rows()[0]?.querySelector<HTMLButtonElement>('.engine-panel__line-toggle')?.click();
+      expect(onPlayPv).toHaveBeenCalledTimes(1);
+      expect(pvPlayable).toHaveBeenCalledTimes(1);
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('a line left on screen from the last position cannot be played (#1279)', async () => {
+    const onPlayPv = vi.fn();
+    const { panel, rows } = mountLines(['a', 'b'], {
+      pvPlayable: () => ({ length: 2, stopsAtReveal: false }),
+      onPlayPv,
+    });
+    try {
+      await start(panel, []);
+      const stale = moveSpans(rows()[0])[0];
+      expect(stale?.classList.contains('engine-panel__pv-move--playable')).toBe(true);
+      panel.setPosition(['x']);
+      // Until the new search reports, the old line stays up as text.
+      expect(panel.el.querySelector('.engine-panel__pv-move--playable')).toBeNull();
+      stale?.click();
+      expect(onPlayPv).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(151);
+      moveSpans(rows()[0])[0]?.click();
+      expect(onPlayPv).toHaveBeenLastCalledWith(['a']);
+    } finally {
+      cleanup(panel);
+    }
+  });
 });

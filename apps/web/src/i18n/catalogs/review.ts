@@ -1050,6 +1050,9 @@ export const EN_REVIEW = {
   'engine.pausedInactive': 'Paused while tab inactive',
   'engine.expandLine': 'Show full line',
   'engine.collapseLine': 'Hide full line',
+  'engine.playLineTo': 'Play the line to this move',
+  'engine.pvPastReveal':
+    'Not playable past a reveal: the engine does not know which piece turns up',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': 'Classical',

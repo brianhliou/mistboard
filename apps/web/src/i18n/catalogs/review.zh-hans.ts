@@ -966,6 +966,8 @@ export const ZH_HANS_REVIEW = {
   'engine.pausedInactive': '标签页未激活，已暂停',
   'engine.expandLine': '展开整条变着',
   'engine.collapseLine': '收起整条变着',
+  'engine.playLineTo': '沿此变着走到这一步',
+  'engine.pvPastReveal': '揭子之后无法走：引擎不知道翻出的是哪个棋子',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': '传统评估',

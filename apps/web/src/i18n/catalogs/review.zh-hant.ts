@@ -966,6 +966,8 @@ export const ZH_HANT_REVIEW = {
   'engine.pausedInactive': '分頁不在前景，已暫停',
   'engine.expandLine': '展開整條變著',
   'engine.collapseLine': '收起整條變著',
+  'engine.playLineTo': '沿此變著走到這一步',
+  'engine.pvPastReveal': '揭子之後無法走：引擎不知道翻出的是哪個棋子',
   'engine.labelNnueSize': 'NNUE {size}',
   'engine.labelNnue': 'NNUE',
   'engine.labelClassical': '傳統評估',
