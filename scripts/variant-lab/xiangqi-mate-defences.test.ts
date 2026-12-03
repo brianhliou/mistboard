@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import { proveXiangqiMateGoal } from '../../packages/game/src/puzzles-xiangqi-mate.ts';
 import {
   proveXiangqiMateAgainstEveryDefence,
@@ -58,6 +58,34 @@ test('i5-h7 is proved mate in 6 against every defence on xq_7c2dbfde', async () 
   assert.equal(proof.oracleCalls, Object.keys(fixture.oracle).length);
   assert.ok(proof.defenderNodes > 100, 'every defence was played, not just the PV');
   assert.equal(JSON.stringify(position()), before);
+});
+
+test('a defence proof with node-bounded leaves is the same on a slow machine; v2 leaves are not (#1310)', async () => {
+  let now = 0;
+  const slow = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const clock = mock.method(performance, 'now', () => (now += 100));
+    try {
+      return await fn();
+    } finally {
+      clock.mock.restore();
+    }
+  };
+  const nodeBounded = () =>
+    proveXiangqiMateAgainstEveryDefence(position(), key, 6, scripted, {
+      kernelLeafMaxTimeMs: null,
+    });
+  const here = await nodeBounded();
+  assert.equal(here.verdict, 'proved');
+  assert.equal(here.limits.kernelLeafMaxTimeMs, null);
+  assert.deepEqual(await slow(nodeBounded), here);
+  // The v2 budget records no leaf field (its evidence keeps its shape), and
+  // its 2 s leaves run out on the slow machine.
+  const v2 = await proveXiangqiMateAgainstEveryDefence(position(), key, 6, scripted);
+  assert.equal('kernelLeafMaxTimeMs' in v2.limits, false);
+  const v2Slow = await slow(() =>
+    proveXiangqiMateAgainstEveryDefence(position(), key, 6, scripted),
+  );
+  assert.notEqual(v2Slow.verdict, 'proved');
 });
 
 test('the same tree does not prove a mate in 5: a defence outlasts the bound', async () => {

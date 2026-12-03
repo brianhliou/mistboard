@@ -131,13 +131,14 @@ their last durable checkpoint. Never delete the run to recover work.
 # Sharded corpus mining on Modal
 
 `xiangqi_corpus_mine.py` runs `scripts/variant-lab/xiangqi-corpus-mine.ts`
-(profile v2) on preemptible one-core workers, one shard per container. It
-replaces this local command:
+(profile v3) on preemptible one-core workers, one shard per container. v3 is
+v2 with every kernel mate proof bounded by nodes, not the clock (#1310), so a
+slow container reaches the same verdict as the Mac. It replaces this local command:
 
 ```sh
 tsx scripts/variant-lab/xiangqi-corpus-mine.ts --games <games.jsonl> \
   --classification ~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl \
-  --rungs 1-3 --profile v2 --concurrency 6 --binary <pikafish> --net <xiangqi-c07e94a5c7cb.nnue> --out <dir>
+  --rungs 1-3 --profile v3 --concurrency 6 --binary <pikafish> --net <xiangqi-c07e94a5c7cb.nnue> --out <dir>
 ```
 
 Launch it from a checkout that has the miner. The miner's import closure and

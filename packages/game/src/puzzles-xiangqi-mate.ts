@@ -28,7 +28,8 @@ export type XiangqiMateGoalEvidence = {
   legalMoveCount: number;
   complete: boolean;
   nodes: number;
-  limits: { maxNodes: number; maxTimeMs: number; maxPlies: number };
+  /** `maxTimeMs: null` is a node-bounded search that never reads the clock. */
+  limits: { maxNodes: number; maxTimeMs: number | null; maxPlies: number };
 };
 
 /** Mate in N means a board checkmate (or xiangqi stalemate win) within 2N-1
@@ -38,7 +39,9 @@ export type XiangqiMateGoalEvidence = {
  * repetition/perpetual-check forfeit is treated as a board-mate proof. */
 export type XiangqiMateProofLimits = {
   maxNodes?: number;
-  maxTimeMs?: number;
+  /** Wall-clock cap. `null` bounds the search by `maxNodes` alone, so its
+   * verdict is the same on any machine (#1310); omitted, the profile's 3 s. */
+  maxTimeMs?: number | null;
   maxPlies?: number;
 };
 
@@ -119,8 +122,7 @@ function proveMateGoal(
     mateIn < 1 ||
     !Number.isSafeInteger(budget.maxNodes) ||
     budget.maxNodes < 1 ||
-    !Number.isFinite(budget.maxTimeMs) ||
-    budget.maxTimeMs <= 0 ||
+    (budget.maxTimeMs !== null && (!Number.isFinite(budget.maxTimeMs) || budget.maxTimeMs <= 0)) ||
     !Number.isSafeInteger(budget.maxPlies) ||
     budget.maxPlies < 1
   )
@@ -132,10 +134,11 @@ function proveMateGoal(
   const plies = 2 * mateIn - 1;
   if (plies > budget.maxPlies) return result('unresolved', 'mate-goal-ply-limit', false);
   const solver = state.status.turn;
-  const deadline = performance.now() + budget.maxTimeMs;
+  const maxTimeMs = budget.maxTimeMs;
+  const deadline = maxTimeMs === null ? null : performance.now() + maxTimeMs;
   const exhausted = new Error('mate-goal-budget-exhausted');
   const checkTime = () => {
-    if (performance.now() >= deadline) throw exhausted;
+    if (deadline !== null && performance.now() >= deadline) throw exhausted;
   };
   // Ordering changes only which proof/refutation is tried first. Every legal
   // move remains available; no quiet defence or quiet mating continuation is
@@ -206,24 +209,36 @@ function proveMateGoal(
     : result('no-mate', 'mate-goal-not-forced', true);
 }
 
+/** The two attempts' budgets. Omitted, the profile's: 250k nodes or 3 s,
+ * then 5M nodes or 30 s. */
+export type XiangqiMateRetryBudgets = {
+  first: XiangqiMateProofLimits;
+  retry: XiangqiMateProofLimits;
+};
+
 /** Retry only an exhausted mate-in-three proof, directly at the tested cap.
  * Keep both receipts; a failed or ambiguous proof is never retried into a pass. */
 export function proveXiangqiMateGoalWithRetry(
   state: XiangqiGameState,
   mateIn: number,
   prove: typeof proveXiangqiMateGoal = proveXiangqiMateGoal,
+  budgets?: XiangqiMateRetryBudgets,
 ) {
-  const attempts = [prove(state, mateIn)];
+  const attempts = [budgets ? prove(state, mateIn, budgets.first) : prove(state, mateIn)];
   if (
     mateIn === XIANGQI_MATE_GOAL_PROFILE.retryMateIn &&
     attempts[0]!.verdict === 'unresolved' &&
     attempts[0]!.reason === 'mate-goal-budget-exhausted'
   )
     attempts.push(
-      prove(state, mateIn, {
-        maxNodes: XIANGQI_MATE_GOAL_PROFILE.retryMaxNodes,
-        maxTimeMs: XIANGQI_MATE_GOAL_PROFILE.retryMaxTimeMs,
-      }),
+      prove(
+        state,
+        mateIn,
+        budgets?.retry ?? {
+          maxNodes: XIANGQI_MATE_GOAL_PROFILE.retryMaxNodes,
+          maxTimeMs: XIANGQI_MATE_GOAL_PROFILE.retryMaxTimeMs,
+        },
+      ),
     );
   return { proof: attempts[attempts.length - 1]!, attempts };
 }

@@ -26,8 +26,10 @@ import {
   cacheableVerdict,
   DPXQ_RESERVE_MINING_PROFILE,
   DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_RESERVE_MINING_PROFILE_V3,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
   longestMatePerLine,
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
@@ -41,6 +43,7 @@ import {
   xiangqiCorpusGatedLine,
   xiangqiCorpusProfileFor,
   xiangqiCorpusProfileHash,
+  xiangqiCorpusRederivableFrom,
   xiangqiCorpusShard,
   xiangqiCorpusVerifyPolicyHash,
 } from './xiangqi-corpus-mine.ts';
@@ -48,6 +51,7 @@ import type { XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
 import {
   buildDefenceProvedLine,
   buildGatedLine,
+  buildNodeBoundedDefenceProvedLine,
   type GatedLineResult,
   loadDpxqJsonlGames,
   type MinedPuzzleRecord,
@@ -108,14 +112,79 @@ test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (
   assert.throws(() => {
     (reserve2.solution as { maxSolutionPlies: number }).maxSolutionPlies = 7;
   }, TypeError);
-  // The builder follows the profile, and v2 is what the CLI runs by default.
+  // The builder follows the profile.
   assert.equal(xiangqiCorpusGatedLine(reserve2), buildDefenceProvedLine);
   assert.equal(xiangqiCorpusGatedLine(site2), buildDefenceProvedLine);
   assert.equal(xiangqiCorpusGatedLine(profile), buildGatedLine);
   assert.equal(xiangqiCorpusProfileFor('v2', false), reserve2);
   assert.equal(xiangqiCorpusProfileFor('v2', true), site2);
   assert.equal(xiangqiCorpusProfileFor('v1', false), profile);
-  assert.throws(() => xiangqiCorpusProfileFor('v3', false), /Unknown profile/);
+  assert.throws(() => xiangqiCorpusProfileFor('v4', false), /Unknown profile/);
+});
+
+test('the v3 profiles bound every kernel mate proof by nodes, under new ids and pins (#1310)', () => {
+  const reserve2 = DPXQ_RESERVE_MINING_PROFILE_V2;
+  const reserve3 = DPXQ_RESERVE_MINING_PROFILE_V3;
+  const site3 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3;
+  assert.equal(reserve3.id, 'dpxq-reserve-2026-11-v3');
+  assert.equal(site3.id, 'dpxq-site-analysis-2026-11-v3');
+  assert.equal(
+    xiangqiCorpusProfileHash(reserve3),
+    'd231d8b73174f897d81ab5dd266f872b74b2c61534ebee31b0f3712e415bcfe6',
+  );
+  assert.equal(
+    xiangqiCorpusProfileHash(site3),
+    'befe54129755eb6aefd627f4a6539dc8b30b3b56e60bace528d86170af9dbc8e',
+  );
+  // Its own verify policy: no v1 or v2 verdict (a clock-bound one among them)
+  // is read under v3, and the two v3 profiles share one cache.
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve3), '31df4605f52e56dd');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site3), '31df4605f52e56dd');
+  assert.notEqual(xiangqiCorpusVerifyPolicyHash(reserve3), xiangqiCorpusVerifyPolicyHash(reserve2));
+  assert.notEqual(xiangqiCorpusVerifyPolicyHash(reserve3), xiangqiCorpusVerifyPolicyHash(profile));
+  // Only the kernel budgets change: no clock, node caps at what the clock
+  // reached on the Mac. Everything else is v2's.
+  const { kernelProof, defenceProof, version, ...rest } = reserve3.verification;
+  const { kernelProof: k2, defenceProof: d2, version: _v2, ...rest2 } = reserve2.verification;
+  assert.deepEqual(rest, rest2);
+  assert.equal(version, 'cc0-25m-mate-key-100m-defence-proof-goal-rule-v4-node-bounded');
+  assert.deepEqual(kernelProof, {
+    version: k2.version,
+    maxMateIn: k2.maxMateIn,
+    maxNodes: 120_000,
+    maxTimeMs: null,
+    retryMateIn: 3,
+    retryMaxNodes: 1_200_000,
+    retryMaxTimeMs: null,
+  });
+  assert.deepEqual(defenceProof, { ...d2, kernelLeafMaxTimeMs: null });
+  for (const key of ['scan', 'candidate', 'solution', 'admission', 'networkSha256'] as const)
+    assert.deepEqual(reserve3[key], reserve2[key]);
+  assert.throws(() => {
+    (reserve3.verification.kernelProof as { maxNodes: number }).maxNodes = 1;
+  }, TypeError);
+  assert.equal(xiangqiCorpusGatedLine(reserve3), buildNodeBoundedDefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(site3), buildNodeBoundedDefenceProvedLine);
+  assert.equal(xiangqiCorpusProfileFor('v3', false), reserve3);
+  assert.equal(xiangqiCorpusProfileFor('v3', true), site3);
+});
+
+test('a from-store run re-derives only across profiles that share their plies (#1310)', () => {
+  const reserve3 = DPXQ_RESERVE_MINING_PROFILE_V3;
+  const site3 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3;
+  // The same profile, and v2's Reserve and v1's Reserve runs: one scan, one candidate rule.
+  assert.equal(xiangqiCorpusRederivableFrom(reserve3.id, reserve3), true);
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_RESERVE_MINING_PROFILE_V2.id, reserve3), true);
+  assert.equal(xiangqiCorpusRederivableFrom(profile.id, reserve3), true);
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2.id, site3), true);
+  // Another source of plies, or an unknown id, is refused.
+  assert.equal(
+    xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2.id, reserve3),
+    false,
+  );
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_RESERVE_MINING_PROFILE_V2.id, site3), false);
+  assert.equal(xiangqiCorpusRederivableFrom('dpxq-reserve-2026-11-v9', reserve3), false);
+  assert.equal(xiangqiCorpusRederivableFrom('', reserve3), false);
 });
 
 test('a defence proof cut off by its clock or the run budget is not cached as a verdict', () => {

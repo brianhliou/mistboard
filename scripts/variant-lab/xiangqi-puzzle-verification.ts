@@ -33,6 +33,7 @@ export {
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 import {
@@ -40,6 +41,7 @@ import {
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  type XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 const unknown = new Set([
@@ -389,11 +391,17 @@ export type XiangqiLineMateProof = {
   defences?: XiangqiDefenceMateEvidence;
 };
 
+/** The profiles whose board proofs `proveXiangqiLineMateMove` runs. */
+export type XiangqiLineMateProfile =
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED;
+
 /**
  * Prove that `move` forces mate within `mateIn` against every defence. Up to
  * mate in 3 the exhaustive kernel decides (and also rejects a second move that
  * mates within N, which the engine may have missed); past it, or when the
- * kernel runs out, every defence is played against the engine witness.
+ * kernel runs out, every defence is played against the engine witness. Under
+ * the node-bounded profile no kernel search reads the clock (#1310).
  */
 export async function proveXiangqiLineMateMove(
   state: XiangqiGameState,
@@ -401,11 +409,19 @@ export async function proveXiangqiLineMateMove(
   mateIn: number,
   oracle: XiangqiMateOracle,
   run?: XiangqiDefenceProofRunBudget,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<XiangqiLineMateProof> {
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  const kp = profile.kernelProof;
   let kernel: XiangqiMateGoalEvidence | undefined;
-  if (mateIn <= profile.kernelProof.maxMateIn) {
-    kernel = proveXiangqiMateGoalWithRetry(state, mateIn).proof;
+  if (mateIn <= kp.maxMateIn) {
+    kernel = (
+      'retryMaxNodes' in kp
+        ? proveXiangqiMateGoalWithRetry(state, mateIn, undefined, {
+            first: { maxNodes: kp.maxNodes, maxTimeMs: kp.maxTimeMs },
+            retry: { maxNodes: kp.retryMaxNodes, maxTimeMs: kp.retryMaxTimeMs },
+          })
+        : proveXiangqiMateGoalWithRetry(state, mateIn)
+    ).proof;
     const base = { move, mateIn, method: 'kernel' as const, kernel };
     if (kernel.verdict === 'no-mate')
       return { ...base, verdict: 'fail', reason: 'kernel-no-mate-within-goal' };
@@ -423,7 +439,14 @@ export async function proveXiangqiLineMateMove(
         ? { ...base, verdict: 'pass', reason: kernel.reason }
         : { ...base, verdict: 'fail', reason: 'kernel-engine-key-mismatch' };
   }
-  const defences = await proveXiangqiMateAgainstEveryDefence(state, move, mateIn, oracle, {}, run);
+  const defences = await proveXiangqiMateAgainstEveryDefence(
+    state,
+    move,
+    mateIn,
+    oracle,
+    profile.defenceProof.kernelLeafMaxTimeMs === null ? { kernelLeafMaxTimeMs: null } : {},
+    run,
+  );
   return {
     move,
     mateIn,

@@ -56,6 +56,10 @@ export type XiangqiDefenceMateLimits = {
   maxOracleCalls: number;
   maxTimeMs: number;
   kernelLeafMateIn: number;
+  /** The kernel leaf's wall-clock cap. Omitted, the profile's 2 s, and it is
+   * not recorded; `null` bounds the leaf by nodes alone, so a leaf's verdict
+   * does not depend on the machine (#1310). */
+  kernelLeafMaxTimeMs?: number | null;
 };
 
 /** What the oracle says at a solver turn: its best move and the mate it sees
@@ -166,7 +170,14 @@ export async function proveXiangqiMateAgainstEveryDefence(
     maxOracleCalls: limits.maxOracleCalls ?? profile.maxOracleCalls,
     maxTimeMs: limits.maxTimeMs ?? profile.maxTimeMs,
     kernelLeafMateIn: limits.kernelLeafMateIn ?? profile.kernelLeafMateIn,
+    ...(limits.kernelLeafMaxTimeMs !== undefined
+      ? { kernelLeafMaxTimeMs: limits.kernelLeafMaxTimeMs }
+      : {}),
   };
+  const leafMaxTimeMs =
+    budget.kernelLeafMaxTimeMs === undefined
+      ? profile.kernelLeafMaxTimeMs
+      : budget.kernelLeafMaxTimeMs;
   /** Charged search time: the sum of the oracle answers' `elapsedMs`. Kernel
    * leaves charge nothing; their own node caps bound them. */
   let spentMs = 0;
@@ -236,7 +247,7 @@ export async function proveXiangqiMateAgainstEveryDefence(
       if (room <= 0) throw new Stop('kernel-node-cap');
       const proof = proveXiangqiMateGoal(s, left, {
         maxNodes: Math.min(profile.kernelLeafMaxNodes, room),
-        maxTimeMs: profile.kernelLeafMaxTimeMs,
+        maxTimeMs: leafMaxTimeMs,
       });
       kernelNodes += proof.nodes;
       if (run) run.spentKernelNodes += proof.nodes;

@@ -16,9 +16,11 @@
 //   2. CANDIDATES. A pure function of a stored record and the frozen profile
 //      (`xiangqiCorpusCandidates`), so a threshold change costs no engine time.
 //   3. VERIFY. The line builder the profile names, cached by position, engine
-//      and verification policy under verify-cache/: v2 profiles (the default
-//      from 2026-11-29, #1254) run `buildDefenceProvedLine`, which admits mates
-//      to mate in 15; `--profile v1` keeps the 25M gate (`buildGatedLine`).
+//      and verification policy under verify-cache/: v2 profiles (#1254) run
+//      `buildDefenceProvedLine`, which admits mates to mate in 15; v3 (the
+//      default from 2026-12-03, #1310) is v2 with every kernel mate proof
+//      bounded by nodes, not the clock; `--profile v1` keeps the 25M gate
+//      (`buildGatedLine`).
 //      Under the verdicts, every verification search is kept in an evidence
 //      store (evidence/<engine>/h<hash>-t1/, #1310), keyed by the position and
 //      request the engine was given, never by policy: a verdict under a new
@@ -68,6 +70,7 @@ import {
   XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_SCORE_PROFILE,
   type XiangqiBlunderCandidate,
@@ -82,6 +85,7 @@ import { goCommand, PikafishEngine, type XiangqiScoredLine } from './xiangqi-pik
 import {
   buildDefenceProvedLine,
   buildGatedLine,
+  buildNodeBoundedDefenceProvedLine,
   type GatedLineResult,
   judgeXiangqiMinerCandidates,
   loadDpxqJsonlGames,
@@ -149,10 +153,22 @@ export const DPXQ_RESERVE_MINING_PROFILE_V2 = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
 });
 
+/** The Reserve v2 profile with every kernel mate proof bounded by nodes
+ * alone (#1310, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED`), so a
+ * verdict does not depend on the machine that reached it. Everything else is
+ * v2's, so v2's scans and stored engine searches are reusable. Never edit it;
+ * the test pins its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V3 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V2,
+  id: 'dpxq-reserve-2026-11-v3',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+});
+
 /** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
 export type XiangqiCorpusScanProfile =
   | typeof DPXQ_RESERVE_MINING_PROFILE
-  | typeof DPXQ_RESERVE_MINING_PROFILE_V2;
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V2
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V3;
 
 /** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
 export const XIANGQI_SITE_ANALYSIS = deepFreeze({
@@ -202,10 +218,19 @@ export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
 });
 
+/** The site-analysis v2 profile, node-bounded (#1310); shares the Reserve v3
+ * verify policy hash. Never edit it; the test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  id: 'dpxq-site-analysis-2026-11-v3',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+});
+
 /** A profile whose plies come from stored site analysis, never a scan. */
 export type XiangqiCorpusSiteProfile =
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE
-  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2;
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3;
 
 export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
 
@@ -219,12 +244,15 @@ export function isXiangqiCorpusScanProfile(
 export function xiangqiCorpusGatedLine(
   profile: XiangqiCorpusMiningProfile,
 ): XiangqiGatedLineBuilder {
-  return profile.verification.version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
+  const version = profile.verification.version;
+  if (version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED.version)
+    return buildNodeBoundedDefenceProvedLine;
+  return version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
     ? buildDefenceProvedLine
     : buildGatedLine;
 }
 
-/** `--profile v1|v2` with or without `--analysis-export`. */
+/** `--profile v1|v2|v3` with or without `--analysis-export`. */
 export function xiangqiCorpusProfileFor(
   version: string,
   siteAnalysis: boolean,
@@ -233,7 +261,48 @@ export function xiangqiCorpusProfileFor(
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE : DPXQ_RESERVE_MINING_PROFILE;
   if (version === 'v2')
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 : DPXQ_RESERVE_MINING_PROFILE_V2;
-  throw new Error(`Unknown profile version ${version}; use v1 or v2`);
+  if (version === 'v3')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 : DPXQ_RESERVE_MINING_PROFILE_V3;
+  throw new Error(`Unknown profile version ${version}; use v1, v2 or v3`);
+}
+
+const ALL_PROFILES: readonly XiangqiCorpusMiningProfile[] = [
+  DPXQ_RESERVE_MINING_PROFILE,
+  DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_RESERVE_MINING_PROFILE_V3,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+];
+
+/**
+ * Whether a run under `profile` may re-derive its verdicts from a prior run's
+ * store (`--from-store`) made under `priorProfileId`: the same profile, or one
+ * whose candidates come from the same plies (same source, network, scan or
+ * site analysis and candidate rule). Only the gate may differ, and the gate is
+ * re-run over the stored searches; a search the prior run never made fails
+ * the candidate as `evidence missing`, never a fresh engine call. This is how
+ * v2's verdicts are re-judged under v3 without an engine (#1310).
+ */
+export function xiangqiCorpusRederivableFrom(
+  priorProfileId: string,
+  profile: XiangqiCorpusMiningProfile,
+): boolean {
+  if (priorProfileId === profile.id) return true;
+  const prior = ALL_PROFILES.find((p) => p.id === priorProfileId);
+  if (!prior) return false;
+  const plies = (p: XiangqiCorpusMiningProfile) =>
+    stableJson({
+      minerVersion: p.minerVersion,
+      source: p.source,
+      set: p.set,
+      output: p.output,
+      networkSha256: p.networkSha256,
+      plies: isXiangqiCorpusScanProfile(p) ? { scan: p.scan } : { analysis: p.analysis },
+      verifyEngine: isXiangqiCorpusScanProfile(p) ? null : p.verifyEngine,
+      candidate: p.candidate,
+    });
+  return plies(prior) === plies(profile);
 }
 
 export function stableJson(value: unknown): string {
@@ -1514,14 +1583,14 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v2|v1 (v2: long mates, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v2|v1 (v3: long mates, node-bounded board proofs, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
   const started = Date.now();
   const analysisExport = values['analysis-export'] ? resolve(values['analysis-export']) : null;
   // v2 (long mates, #1254) from 2026-11-29; v1 reads runs made before it.
-  const profile = xiangqiCorpusProfileFor(values.profile ?? 'v2', analysisExport !== null);
+  const profile = xiangqiCorpusProfileFor(values.profile ?? 'v3', analysisExport !== null);
   let engineId: string;
   let binarySha: string;
   let engineFiles: { binary: string; net: string } | null = null;
@@ -1534,8 +1603,13 @@ async function main(): Promise<void> {
       engineId?: string;
       binarySha256?: string;
     };
-    if (prior.profileId !== profile.id || !prior.engineId || !prior.binarySha256)
-      throw new Error(`${fromStore}/review.json is not a ${profile.id} run`);
+    if (
+      !prior.profileId ||
+      !xiangqiCorpusRederivableFrom(prior.profileId, profile) ||
+      !prior.engineId ||
+      !prior.binarySha256
+    )
+      throw new Error(`${fromStore}/review.json is not a run ${profile.id} can be re-derived from`);
     engineId = prior.engineId;
     binarySha = prior.binarySha256;
   } else {

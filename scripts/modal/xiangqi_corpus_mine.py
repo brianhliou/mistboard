@@ -1,6 +1,6 @@
 """Sharded xiangqi corpus mining on preemptible one-core Modal workers.
 
-Runs `scripts/variant-lab/xiangqi-corpus-mine.ts` (profile v2) one shard per
+Runs `scripts/variant-lab/xiangqi-corpus-mine.ts` (profile v3) one shard per
 container, keeps every shard's store, verdict cache and outputs in a private
 Volume, refuses to resume a run whose inputs or sources changed, stops starting
 shards before a spend ceiling, and merges the shards into one output directory
@@ -49,9 +49,11 @@ VOLUME_PREFIX = "corpus-mine"
 
 MINER = "scripts/variant-lab/xiangqi-corpus-mine.ts"
 LAUNCHER = "scripts/modal/xiangqi_corpus_mine.py"
-PROFILE = "v2"
+# v3 (#1310): v2 with node-bounded kernel mate proofs, so a verdict does not
+# depend on how fast the container is.
+PROFILE = "v3"
 SOURCE = "dpxq"
-# The engine id the store is keyed on, and the v2 scan budget. The pinned Linux
+# The engine id the store is keyed on, and the v2/v3 scan budget. The pinned Linux
 # build and the Mac build that made the stored scans are different compiles of
 # one source with the same bench signature (BENCH_NODES, checked in the
 # container and measured on the Mac 2026-11-29), so the Linux build reads and
@@ -59,7 +61,7 @@ SOURCE = "dpxq"
 BUILD_ENGINE_ID = f"pikafish-{BINARY_SHA[:12]}-{NET_SHA[:12]}"
 ENGINE_ID = f"pikafish-e5c4810e9889-{NET_SHA[:12]}"
 BUDGET = "scan-60000n-mpv2-h64"
-HASH_MB = 64  # the v2 profile's verification hash; the evidence store is per hash
+HASH_MB = 64  # the v2/v3 profiles' verification hash; the evidence store is per hash
 EVIDENCE_DIR = f"evidence/{ENGINE_ID}/h{HASH_MB}-t1"
 DEFAULT_CLASSIFICATION = "~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl"
 DEFAULT_STORE_ROOT = "~/projects/xiangqi-corpus"

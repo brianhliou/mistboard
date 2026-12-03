@@ -6,6 +6,8 @@ import {
   verifyXiangqiSolverTurnV4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  type XiangqiLineMateProfile,
   type XiangqiLineMateProof,
 } from './xiangqi-puzzle-verification.ts';
 // Standard-xiangqi (9x10) puzzle miner: lichess-style, mined from REAL games.
@@ -1088,6 +1090,7 @@ export async function buildDefenceProvedLine(
   engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
   postBlunderState: XiangqiGameState,
   opts: XiangqiPuzzleMinerOptions,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<GatedLineResult> {
   if (!xiangqiPuzzleHasStartingChoice(postBlunderState))
     return { ok: false, reason: 'no-choice-at-root', evals: 0 };
@@ -1099,7 +1102,6 @@ export async function buildDefenceProvedLine(
   };
   if (opts.verifyNodes !== 25_000_000 || opts.verifyDepth !== 0)
     return { ok: false, reason: 'verification-profile-mismatch', evals: 0 };
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
   const replyLimits = {
     nodes: profile.defenderReply.nodes,
     movetimeMs: profile.defenderReply.movetimeMs,
@@ -1184,7 +1186,14 @@ export async function buildDefenceProvedLine(
       const runnerUp = ply.second?.mate ?? null;
       if (left > 1 && runnerUp !== null && runnerUp > 0 && runnerUp <= left)
         return reject(firstSolverPly ? 'mate-not-unique' : 'followup-not-unique');
-      const proof = await proveXiangqiLineMateMove(cur, solverMove, left, oracle);
+      const proof = await proveXiangqiLineMateMove(
+        cur,
+        solverMove,
+        left,
+        oracle,
+        undefined,
+        profile,
+      );
       proofs.push(proof);
       if (proof.verdict !== 'pass') return reject(proof.reason);
     }
@@ -1230,6 +1239,21 @@ export async function buildDefenceProvedLine(
     ...(proofs.length ? { proofs } : {}),
   };
 }
+
+/** The v4 line with every kernel proof bounded by nodes alone (#1310,
+ * `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED`): the same judgment on
+ * any machine. */
+export const buildNodeBoundedDefenceProvedLine = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> =>
+  buildDefenceProvedLine(
+    engine,
+    postBlunderState,
+    opts,
+    XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  );
 
 function bumpReject(metrics: XiangqiPuzzleMinerMetrics, reason: string): void {
   metrics.rejects[reason] = (metrics.rejects[reason] ?? 0) + 1;

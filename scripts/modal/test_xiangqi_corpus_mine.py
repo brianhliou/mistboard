@@ -402,7 +402,7 @@ FAKE_MINER = r'''
 import json, sys, os
 args = dict(zip(sys.argv[1::2], sys.argv[2::2]))
 out = args["--out"]; os.makedirs(out, exist_ok=True)
-assert args["--concurrency"] == "1" and args["--profile"] == "v2", args
+assert args["--concurrency"] == "1" and args["--profile"] == "v3", args
 root = args["--root"]
 store = os.path.join(root, "verify-cache", "x", "p")
 os.makedirs(store, exist_ok=True)
