@@ -258,6 +258,18 @@ describe('analysis phone bar CSS', () => {
     expect(engineCss).toContain('.analysis-engine-bar[hidden] { display: none; }');
   });
 
+  it('never moves the board when the engine turns on', () => {
+    // Decided 2026-12-03: no engine readout above the board on the phone
+    // analysis page. The card under the move strip is the readout; where the
+    // card lives in the Tools sheet the bar takes the row under the strip.
+    expect(css).toContain(
+      '.has-analysis-phone-bar:not(.has-analysis-engine-tools) .review-shell.review-shell--analysis .analysis-engine-bar { display: none; }',
+    );
+    expect(css).toContain(
+      '.has-analysis-engine-tools .review-shell.review-shell--analysis .analysis-engine-bar { order: 4; }',
+    );
+  });
+
   it('keeps the phone page to one screen: the variant card and import form are hidden inline', () => {
     expect(css).toContain(
       '.has-analysis-phone-bar .review-shell--analysis .review-rail-group, .has-analysis-phone-bar .review-shell--analysis .review-import,',
