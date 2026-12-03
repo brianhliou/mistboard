@@ -465,8 +465,10 @@ export async function main(
 ): Promise<FirstMoveSummary | (number | null)[]> {
   const at = argv.indexOf('--summarize');
   if (at >= 0) {
+    const label = argv.indexOf('--label');
     const records = argv
       .slice(at + 1)
+      .filter((file, i) => !file.startsWith('--') && (label < 0 || at + 1 + i !== label + 1))
       .flatMap((file) => JSON.parse(readFileSync(file, 'utf8')) as GameRecord[]);
     const summary = summarize(records, arg(argv, '--label') ?? '');
     console.log(formatSummary(summary));
