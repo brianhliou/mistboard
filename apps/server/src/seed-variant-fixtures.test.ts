@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { GomokuEvent } from './gomoku-tenant.js';
 import type { GameSummary } from './persistence.js';
-import { seedVariantFixture } from './seed-variant-fixtures.js';
+import { seededSpecIds, seedVariantFixture } from './seed-variant-fixtures.js';
 
 const roomId = 'gmk_seed_test';
 function events(): GomokuEvent[] {
@@ -102,4 +102,34 @@ test('dev seeding refuses live, aborted, invalid and unknown fixtures before wri
     assert.deepEqual(persistence.writes, []);
     assert.deepEqual(persistence.games, []);
   }
+});
+
+test('the committed Chinese checkers fixture seeds a finished home win', async () => {
+  const raw = readFileSync(
+    new URL('../fixtures/variant-postgame/chinese-checkers.jsonl', import.meta.url),
+    'utf8',
+  );
+  const log = raw
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  const persistence = store();
+  const report = await seedVariantFixture(log, 'chinese-checkers.jsonl', persistence);
+  assert.match(report, / home$/);
+  const summary = persistence.games[0]!.summary;
+  assert.equal(summary.variant, 'chinese-checkers');
+  assert.equal(summary.plyCount, log.length - 1);
+  assert.equal(summary.rated, false);
+  assert.equal(summary.corpusId, 'variant-postgame-fixture');
+});
+
+test('the Chinese checkers fixture seeds only with its server flag on (#1232)', () => {
+  const product = ['xiangqi', 'gomoku'];
+  assert.equal(seededSpecIds(product, {}).has('chinese-checkers'), false);
+  assert.equal(
+    seededSpecIds(product, { MISTBOARD_CHINESE_CHECKERS_ENABLED: 'false' }).has('chinese-checkers'),
+    false,
+  );
+  const on = seededSpecIds(product, { MISTBOARD_CHINESE_CHECKERS_ENABLED: 'true' });
+  assert.deepEqual([...on].sort(), ['chinese-checkers', 'gomoku', 'xiangqi']);
 });
