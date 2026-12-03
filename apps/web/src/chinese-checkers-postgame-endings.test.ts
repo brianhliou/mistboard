@@ -20,7 +20,6 @@ import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersMove,
   applyChineseCheckersRoomMove,
-  CHINESE_CHECKERS_BOT_LEVELS,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersRoomStatus,
@@ -127,7 +126,10 @@ const bot =
     chooseChineseCheckersMove(state, {
       level: 4,
       seed: seed + state.ply,
-      maxNodes: CHINESE_CHECKERS_BOT_LEVELS[4].nodes,
+      // Pinned, not read from the level table: the endings below were found
+      // with these settings, and a retuned ladder must not move them.
+      maxNodes: 25_000,
+      config: { nodes: 25_000, maxDepth: 64, noise: 5, randomShare: 0 },
     })?.move ?? null;
 const random =
   (seed: number): Player =>

@@ -96,7 +96,7 @@ describe('Chinese checkers win-chance curve', () => {
   });
 
   it('grades a late-race move backward out of the home triangle a mistake or a blunder', async () => {
-    // A seeded level-4 game, played until Red is winning a race (a found
+    // A seeded 25,000-node game, played until Red is winning a race (a found
     // finish) with most of its pieces home and can step one of them back out
     // of the triangle. A late race is already a found finish either way, so
     // only a step back that hands the race over drops the win chance; seed
@@ -114,7 +114,14 @@ describe('Chinese checkers win-chance curve', () => {
           planted = { state, move: backward };
       }
       if (planted) break;
-      const result = chooseChineseCheckersMove(state, { level: 4, seed: 1235, maxNodes: 25_000 });
+      // Settings pinned here, not read from the level table, so a retuned
+      // ladder leaves this game as it is.
+      const result = chooseChineseCheckersMove(state, {
+        level: 4,
+        seed: 1235,
+        maxNodes: 25_000,
+        config: { nodes: 25_000, maxDepth: 64, noise: 5, randomShare: 0 },
+      });
       assert.ok(result);
       state = play(state, result.move);
     }
