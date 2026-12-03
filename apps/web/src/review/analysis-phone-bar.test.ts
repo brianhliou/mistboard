@@ -112,9 +112,10 @@ describe('analysis phone bar', () => {
       'Next',
     ]);
     expect(buttons.every((b) => !b.hidden)).toBe(true);
-    // More's three dots are Lucide's Ellipsis, not a hand-drawn path.
-    const dots = buttons[0]?.querySelector('svg.analysis-phone-bar__icon');
-    expect(dots?.querySelectorAll('circle')).toHaveLength(3);
+    // More's three dots are the generated glyph, not a hand-drawn path.
+    const dots = buttons[0]?.querySelector('.menu-glyph--more.analysis-phone-bar__icon');
+    expect(dots).toBeTruthy();
+    expect(buttons[0]?.querySelector('svg')).toBeNull();
     // The sheet heading matches the button.
     expect(buttons[0]?.querySelector('.analysis-phone-bar__label')?.textContent).toBe(
       phone.sheet.querySelector('h2')?.textContent,

@@ -5,7 +5,7 @@
 // normalised to the first ink's POV (Red, or Black in Gomoku), regardless of turn.
 // Before a flip game binds ink ownership, the same seat is labelled P1 instead.
 import { t } from '../../i18n/catalog.js';
-import { gearIconSvg } from '../../theme.js';
+import { menuGlyphMarkup } from '../../menu-glyph.js';
 import {
   type CevalEffort,
   type CevalEngineLabel,
@@ -197,8 +197,8 @@ const DEFAULT_SEARCH_MS = 5_000;
 const DECIDED_CP = 30000;
 
 // Switch-knob glyphs (✕ off / ✓ on), inline so the head renders without
-// icon-font or asset dependencies. Lucide paths (MIT). The settings gear is the
-// site-wide canonical gear (theme.ts gearIconSvg), not a one-off.
+// icon-font or asset dependencies. Lucide paths (MIT). The settings gear is a
+// generated glyph (menu-glyph.ts).
 const KNOB_OFF_ICON =
   '<svg class="engine-panel__knob-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 const KNOB_ON_ICON =
@@ -296,7 +296,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   gear.className = 'engine-panel__gear';
   gear.setAttribute('aria-label', t('engine.settings'));
   gear.setAttribute('aria-expanded', 'false');
-  gear.innerHTML = gearIconSvg(16);
+  gear.innerHTML = menuGlyphMarkup('gear', 16);
   // Go deeper (#1283): once a timed search finishes, carry on at this position
   // with no time limit. Hidden for an engine that cannot search unbounded.
   const deeperButton = document.createElement('button');

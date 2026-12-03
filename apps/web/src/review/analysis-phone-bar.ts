@@ -17,8 +17,8 @@
 // (analysis-phone-bar.css), so tablet and desktop are unchanged.
 
 import './analysis-phone-bar.css';
-import { createElement, Ellipsis } from 'lucide';
 import { t } from '../i18n/catalog.js';
+import { menuGlyphElement } from '../menu-glyph.js';
 import { createEngineBar } from './engine-bar.js';
 import type { ReviewMenuItem } from './review-controls.js';
 
@@ -100,7 +100,7 @@ export function revealCurrentMove(movesRoot: HTMLElement): void {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** 24-unit stroke icons, the mock's set. More is Lucide's Ellipsis. */
+/** 24-unit stroke icons, the mock's set. More is a generated glyph. */
 const ICONS = {
   engine: ['M4 17a8 8 0 1 1 16 0', 'm12 17 4-5'],
   flip: ['M7 4v16', 'M7 4 4 7', 'M7 4l3 3', 'M17 20V4', 'M17 20l-3-3', 'M17 20l3-3'],
@@ -152,14 +152,11 @@ export function collapseOnPhone(el: HTMLElement, signal: AbortSignal): void {
   );
 }
 
-/** More's three dots: Lucide Ellipsis (MIT), not a hand-drawn path. */
-function moreIcon(): SVGSVGElement {
-  const svg = createElement(Ellipsis) as unknown as SVGSVGElement;
-  svg.removeAttribute('width');
-  svg.removeAttribute('height');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'analysis-phone-bar__icon');
-  return svg;
+/** More's three dots: the generated glyph (menu-glyph.ts). */
+function moreIcon(): HTMLSpanElement {
+  const dots = menuGlyphElement('more', 22);
+  dots.classList.add('analysis-phone-bar__icon');
+  return dots;
 }
 
 function barButton(
