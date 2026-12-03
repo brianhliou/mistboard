@@ -122,6 +122,11 @@ export interface EnginePanelOptions {
   pvPlayable?: (pvUci: readonly string[]) => EnginePvPlayable;
   /** Play a line on the board: the moves from its first through the one clicked. */
   onPlayPv?: (pvUci: readonly string[]) => void;
+  /** A mouse pointer rests on a playable move (#1286): the line from its first
+   *  move through the hovered one, or null when it leaves. Only moves a click
+   *  could play are ever passed, so a hidden-piece line never goes past the
+   *  move that turns a piece up. Touch and pen pointers never fire it. */
+  onPvHover?: (pvUci: readonly string[] | null) => void;
 }
 
 /** One update's best score, Red POV (Black in Gomoku), and what was searched. */
@@ -230,6 +235,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // What a click can play of each line at this position, by its moves.
   const playableCache = new Map<string, EnginePvPlayable>();
   const linesPlayable = Boolean(opts.pvPlayable && opts.onPlayPv);
+  // The playable move a mouse rests on (#1286), by its line and place in it,
+  // so a repaint mid-search keeps the hover; and the line last sent for it.
+  let hovered: { multipv: number; index: number } | null = null;
+  let hoverSent: string | null = null;
 
   const el = document.createElement('section');
   el.className = 'engine-panel';
@@ -356,6 +365,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   const lines = document.createElement('ol');
   lines.className = 'engine-panel__lines';
+  if (linesPlayable && opts.onPvHover) {
+    // Delegated, on the list that outlives every repaint (#1286). Gaps and
+    // move numbers inside a line keep the last hover, so the board does not
+    // blink between two moves; anything else in the list drops it.
+    lines.addEventListener('pointerover', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const target = event.target instanceof Element ? event.target : null;
+      const move = target?.closest<HTMLElement>('.engine-panel__pv-move');
+      if (move?.classList.contains('engine-panel__pv-move--playable')) {
+        const multipv = Number(move.closest<HTMLElement>('.engine-panel__line')?.dataset.multipv);
+        const index = Number(move.dataset.pvIndex);
+        setHover(Number.isFinite(multipv) && Number.isFinite(index) ? { multipv, index } : null);
+      } else if (move || !target?.closest('.engine-panel__line-pv')) {
+        setHover(null);
+      }
+    });
+    lines.addEventListener('pointerleave', () => setHover(null));
+  }
 
   // Block wrapper so the absolutely-positioned settings dropdown anchors to the
   // head's bottom edge (as a direct flex child its static position would be the
@@ -426,6 +453,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     evalLabel.removeAttribute('title');
     lines.replaceChildren();
     lastPainted = null;
+    setHover(null);
     opts.evalBar?.reset();
     opts.onLines?.(null);
     setProgress(null);
@@ -510,6 +538,45 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         });
       }),
     );
+    // A deeper search rewrites the line under a resting pointer: follow it.
+    syncHover();
+  }
+
+  function setHover(next: { multipv: number; index: number } | null): void {
+    hovered = next;
+    syncHover();
+  }
+
+  // Mark the hovered move and send its line, when it changed. Only a move a
+  // click could play from the position on screen is sent (#1286).
+  function syncHover(): void {
+    if (!opts.onPvHover) return;
+    let pv: readonly string[] | null = null;
+    let index = -1;
+    if (hovered && lastPainted && lastPainted.serial === positionSerial) {
+      const line = lastPainted.update.lines.find((l) => l.multipv === hovered?.multipv);
+      if (line) {
+        const count = expandedRows.has(line.multipv) ? PV_MOVES_EXPANDED : PV_MOVES_COLLAPSED;
+        const shown = line.pvUci.slice(0, count);
+        if (hovered.index < playableOf(shown).length) {
+          pv = shown.slice(0, hovered.index + 1);
+          index = hovered.index;
+        }
+      }
+    }
+    for (const span of lines.querySelectorAll<HTMLElement>('.engine-panel__pv-move')) {
+      const row = span.closest<HTMLElement>('.engine-panel__line');
+      span.classList.toggle(
+        'engine-panel__pv-move--hovered',
+        pv !== null &&
+          row?.dataset.multipv === String(hovered?.multipv) &&
+          span.dataset.pvIndex === String(index),
+      );
+    }
+    const key = pv ? pv.join(' ') : null;
+    if (key === hoverSent) return;
+    hoverSent = key;
+    opts.onPvHover(pv);
   }
 
   // One numbering for every variant: the variant formats the moves (a whole
@@ -742,7 +809,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     // them as plain text so no click plays them from the wrong place.
     positionSerial += 1;
     playableCache.clear();
+    // A hover belongs to the position it was made on: the next line under a
+    // resting pointer waits for the pointer to move (#1286).
+    hovered = null;
     if (linesPlayable && on) paintLines();
+    else syncHover();
     // Go deeper belongs to the position it was pressed on.
     goingDeeper = false;
     setDeeperShown(false);
@@ -1005,6 +1076,7 @@ function renderLine(
 ): HTMLElement {
   const li = document.createElement('li');
   li.className = 'engine-panel__line';
+  li.dataset.multipv = String(line.multipv);
   li.classList.toggle('engine-panel__line--expanded', pvRow.expanded);
   const { cp, mate } = redPov(line, side);
   const score = document.createElement('span');
@@ -1020,6 +1092,7 @@ function renderLine(
     if (move.prefix) pv.append(move.prefix);
     const span = document.createElement('span');
     span.className = 'engine-panel__pv-move';
+    span.dataset.pvIndex = String(index);
     span.textContent = move.text;
     if (index < length) {
       span.classList.add('engine-panel__pv-move--playable');

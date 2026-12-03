@@ -384,6 +384,13 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   createBoard(
     opts: TreeBoardFactoryOptions<Move, View, Color>,
   ): TreeBoardHandle<View, Color, Arrow, Marker>;
+  /** The small board an engine line's hovered move is shown on (#1286): the
+   *  same drawing as the main board, taking no input. Omit to build it with
+   *  createBoard; supply it when a second createBoard call would disturb the
+   *  first (a factory that keeps one board's state in a closure). */
+  createPreviewBoard?(
+    opts: TreeBoardFactoryOptions<Move, View, Color>,
+  ): TreeBoardHandle<View, Color, Arrow, Marker>;
   /** Glide the piece for `move` on the board host (reverse = a replay back-step).
    *  A forward step also passes the shown view before and after the move, for a
    *  variant whose move turns a piece over (jieqi). */
@@ -1437,6 +1444,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           onPlayPv: (pvUci) => {
             playEngineLine(pvUci);
           },
+          onPvHover: (pvUci) => showLinePreview(pvUci),
         })
       : null;
 
@@ -1489,6 +1497,122 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     afterNavigate();
     return true;
   };
+
+  // ── Engine line preview (#1286) ──
+  // A mouse resting on a playable move in an engine line shows, on a small
+  // board below the panel, the position after the line through that move,
+  // drawn by the variant's own board. It takes the same moves a click would
+  // play (playablePv), so a hidden-piece line is never shown past the move
+  // that turns a piece up. Stepping one move along a line glides it.
+  let linePreview: {
+    root: HTMLElement;
+    host: HTMLElement;
+    board: TreeBoardHandle<View, Color, Arrow, Marker>;
+  } | null = null;
+  let linePreviewView: View | null = null;
+  let linePreviewShown: { pv: readonly string[]; moves: readonly Move[] } | null = null;
+  const ensureLinePreview = () => {
+    if (linePreview) return linePreview;
+    const root = document.createElement('div');
+    root.className = 'review-line-preview';
+    root.hidden = true;
+    root.setAttribute('aria-hidden', 'true');
+    root.inert = true;
+    const host = document.createElement('div');
+    host.className = [presentation.boardHostClassName, 'review-line-preview__board']
+      .filter(Boolean)
+      .join(' ');
+    root.append(host);
+    enginePanel?.el.append(root);
+    const factoryOpts: TreeBoardFactoryOptions<Move, View, Color> = {
+      board: host,
+      signal: mountAbort.signal,
+      getInteractionView: () => linePreviewView,
+      getPerspective: orientation,
+      // Nothing on it is a seat and nothing plays; enabled keeps a fog
+      // board from fogging the truth view it is handed.
+      seatFor: () => null,
+      enabled: () => true,
+      onMove: () => {},
+    };
+    const board = presentation.createPreviewBoard
+      ? presentation.createPreviewBoard(factoryOpts)
+      : presentation.createBoard(factoryOpts);
+    linePreview = { root, host, board };
+    return linePreview;
+  };
+  // Below the panel, or above it when the window has no room below. Fixed, so
+  // the rail's overflow does not clip it.
+  const placeLinePreview = (): void => {
+    if (!linePreview || linePreview.root.hidden || !enginePanel) return;
+    const panel = enginePanel.el.getBoundingClientRect();
+    const box = linePreview.root.getBoundingClientRect();
+    const gap = 6;
+    const below = panel.bottom + gap;
+    const top =
+      below + box.height <= window.innerHeight || panel.top - gap - box.height < 0
+        ? below
+        : panel.top - gap - box.height;
+    linePreview.root.style.left = `${Math.round(panel.left)}px`;
+    linePreview.root.style.top = `${Math.round(top)}px`;
+  };
+  const hideLinePreview = (): void => {
+    linePreviewShown = null;
+    linePreviewView = null;
+    if (linePreview) linePreview.root.hidden = true;
+  };
+  const showLinePreview = (pvUci: readonly string[] | null): void => {
+    if (!pvUci || pvUci.length === 0) {
+      hideLinePreview();
+      return;
+    }
+    // Checked again here, not taken on the panel's word: only a line a click
+    // would play in full is shown.
+    const { moves } = playablePv(pvUci);
+    if (moves.length !== pvUci.length) {
+      hideLinePreview();
+      return;
+    }
+    const truths: Truth[] = [currentNode().truth];
+    for (const move of moves) truths.push(adapter.applyMove(truths[truths.length - 1]!, move));
+    const viewOf = (truth: Truth): View | null =>
+      adapter.project(truth).find((v) => v.key === truthKey)?.view ?? null;
+    const preview = ensureLinePreview();
+    const previous = linePreviewShown;
+    const view = viewOf(truths[truths.length - 1]!);
+    linePreviewView = view;
+    linePreviewShown = { pv: [...pvUci], moves };
+    preview.board.render(view, orientation());
+    const wasHidden = preview.root.hidden;
+    preview.root.hidden = false;
+    placeLinePreview();
+    if (wasHidden || !previous) return;
+    // One move further along the same line glides it in; one move back glides
+    // it out. Anything else is drawn as is.
+    const samePrefix = (short: readonly string[], long: readonly string[]) =>
+      short.every((uci, i) => long[i] === uci);
+    if (pvUci.length === previous.pv.length + 1 && samePrefix(previous.pv, pvUci)) {
+      presentation.animateMove(preview.host, moves[moves.length - 1]!, orientation(), {
+        before: viewOf(truths[truths.length - 2]!),
+        after: view,
+      });
+    } else if (pvUci.length + 1 === previous.pv.length && samePrefix(pvUci, previous.pv)) {
+      const last = previous.moves[previous.moves.length - 1];
+      if (last) {
+        presentation.animateMove(preview.host, last, orientation(), {
+          reverse: true,
+          before: viewOf(adapter.applyMove(truths[truths.length - 1]!, last)),
+          after: view,
+        });
+      }
+    }
+  };
+  window.addEventListener('scroll', placeLinePreview, {
+    capture: true,
+    passive: true,
+    signal: mountAbort.signal,
+  });
+  window.addEventListener('resize', placeLinePreview, { signal: mountAbort.signal });
 
   // ── Move tree (right-click a move to promote/delete its branch) ──
   const isPrefix = (prefix: TreePath, of: TreePath): boolean =>
@@ -2616,6 +2740,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const projection = adapter.project(node.truth);
     const view = projection.find((v) => v.key === currentPov)?.view ?? null;
     interactive.render(view, orientation());
+    // A line preview belongs to the position it was hovered on (#1286).
+    hideLinePreview();
     povToggle?.sync();
     evalBar?.setFlipped(flipped);
     materialUpdate?.(node.truth, tree.root.truth, flipped);
