@@ -19,10 +19,12 @@
 //
 // Levels. Every level is a node budget, a depth cap, seeded evaluation noise
 // (consistent within one search, so the bot misjudges rather than flails) and
-// a share of moves played as a seeded random non-retreating move. Levels 1 and
-// 2 look one move ahead only; the strong levels search on bigger budgets with
-// less noise. `maxNodes` makes a call fully deterministic for a given state and
-// seed: the same node count is spent in the same order every time. With no
+// a share of moves played as a seeded random non-retreating move. The shipped
+// ladder uses only the node budget: each level searches two to five times the
+// nodes of the one below, with the same light noise and no random moves, so a
+// weak level loses by seeing less, not by flailing. `maxNodes` makes a call
+// fully deterministic for a given state and seed: the same node count is spent
+// in the same order every time. With no
 // explicit budget a live call also stops at a wall-clock backstop.
 //
 // The bot plays the kernel's default board only, the side-7 diamond (decided
@@ -135,23 +137,28 @@ export type ChineseCheckersBotLevelConfig = {
 };
 
 /**
- * The eight levels, measured by scripts/chinese-checkers-level-ladder.ts (the
- * table and the run that produced it are in the retune commit for #1232).
- * Level 1 is anchored on the ladder's greedy baseline; level 8 is the biggest
- * budget whose slowest move stayed under 1.5 s on the ladder Mac. Level 8
- * keeps a little noise so its games differ from seed to seed; with none, every
- * game between two fixed levels is the same game.
+ * The eight levels, all on the progress evaluation (CHINESE_CHECKERS_ENGINE_TABLE),
+ * retuned for #1232 with scripts/chinese-checkers-level-ladder.ts so each level
+ * from 2 to 7 scores about 65-80% against the one below (the runs are in the
+ * retune commit). Strength grows roughly with the log of the budget, but
+ * flattens between 60k and 250k nodes, so the steps there are the narrowest.
+ * Level 7 is the strongest plain search, about 1.4-1.7 s a move on
+ * the ladder Mac, under the 2 s backstop. Level 8 holds the same search until a
+ * trained bot takes its place. Every level keeps a little noise so its games
+ * differ from seed to seed; with none, every game between two fixed levels is
+ * the same game. A random mover never wins against level 1: it loses every
+ * game, so no level can be tuned against it.
  */
 export const CHINESE_CHECKERS_BOT_LEVELS: Readonly<
   Record<ChineseCheckersBotLevel, ChineseCheckersBotLevelConfig>
 > = Object.freeze({
-  1: { nodes: 2_000, maxDepth: 1, noise: 70, randomShare: 0.4 },
-  2: { nodes: 2_000, maxDepth: 1, noise: 40, randomShare: 0.25 },
-  3: { nodes: 2_000, maxDepth: 2, noise: 90, randomShare: 0 },
-  4: { nodes: 2_000, maxDepth: 2, noise: 30, randomShare: 0 },
-  5: { nodes: 20_000, maxDepth: 3, noise: 120, randomShare: 0 },
-  6: { nodes: 40_000, maxDepth: 4, noise: 25, randomShare: 0 },
-  7: { nodes: 25_000, maxDepth: 64, noise: 12, randomShare: 0 },
+  1: { nodes: 800, maxDepth: 64, noise: 5, randomShare: 0 },
+  2: { nodes: 2_500, maxDepth: 64, noise: 5, randomShare: 0 },
+  3: { nodes: 8_000, maxDepth: 64, noise: 5, randomShare: 0 },
+  4: { nodes: 25_000, maxDepth: 64, noise: 5, randomShare: 0 },
+  5: { nodes: 60_000, maxDepth: 64, noise: 5, randomShare: 0 },
+  6: { nodes: 250_000, maxDepth: 64, noise: 5, randomShare: 0 },
+  7: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
   8: { nodes: 1_000_000, maxDepth: 64, noise: 5, randomShare: 0 },
 });
 /** Wall-clock backstop for a live call that names no budget of its own. */

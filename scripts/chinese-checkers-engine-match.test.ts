@@ -69,7 +69,7 @@ test('sides parse as id:level, id (level 8) or a bare level through the table', 
   });
   assert.deepEqual(parseMatchSide('1', registry), { engineId: 'toy-forward', level: 1 });
   assert.deepEqual(parseMatchSide('1', chineseCheckersEngines), {
-    engineId: 'cc-alphabeta',
+    engineId: 'cc-alphabeta-progress',
     level: 1,
   });
   assert.throws(

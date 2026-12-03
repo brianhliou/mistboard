@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { CHINESE_CHECKERS_PRE_LADDER_LEVELS } from './chinese-checkers-bot.fixtures.js';
 import {
   analyseChineseCheckersPosition,
   applyChineseCheckersMove,
   CC_ALPHABETA_CHAIN_ENGINE_ID,
   CC_ALPHABETA_ENGINE_ID,
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
-  CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_CHAIN_EVAL,
   CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
   CHINESE_CHECKERS_CLASSIC_EVAL,
@@ -24,6 +24,9 @@ import {
 } from './index.js';
 
 const LEVELS: readonly ChineseCheckersBotLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
+/** The level table the golden rows were captured on, frozen so a retune of the
+ * ladder (#1232) leaves the search itself pinned. */
+const GOLDEN_LEVEL_CONFIGS = CHINESE_CHECKERS_PRE_LADDER_LEVELS;
 const key = (m: ChineseCheckersMove) => `${m.from}-${m.to}`;
 
 function play(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCheckersState {
@@ -40,7 +43,12 @@ function goldenPositions(): ChineseCheckersState[] {
   while (state.status.type === 'playing' && state.ply <= 70) {
     if (keep.has(state.ply)) out.push(state);
     const level = state.turn === 'red' ? 5 : 4;
-    const result = chooseChineseCheckersMove(state, { level, seed: state.ply, maxNodes: 4_000 });
+    const result = chooseChineseCheckersMove(state, {
+      level,
+      seed: state.ply,
+      maxNodes: 4_000,
+      config: GOLDEN_LEVEL_CONFIGS[level],
+    });
     assert.ok(result);
     state = play(state, result.move);
   }
@@ -57,9 +65,10 @@ function goldenRows(evaluation?: typeof CHINESE_CHECKERS_CLASSIC_EVAL): string[]
     for (const level of LEVELS) {
       for (const seed of [1, 1232]) {
         const budgets = [3_000];
-        if (level <= 7) budgets.push(CHINESE_CHECKERS_BOT_LEVELS[level].nodes);
+        const config = GOLDEN_LEVEL_CONFIGS[level];
+        if (level <= 7) budgets.push(config.nodes);
         for (const maxNodes of budgets) {
-          const r = chooseChineseCheckersMove(state, { level, seed, maxNodes, ...extra });
+          const r = chooseChineseCheckersMove(state, { level, seed, maxNodes, config, ...extra });
           rows.push(
             r
               ? `${key(r.move)} ${r.info.mode} d${r.info.depth} n${r.info.nodes} s${r.info.score}`
@@ -91,17 +100,10 @@ describe('Chinese checkers evaluation parameter (#1232)', () => {
     assert.notDeepEqual(goldenRows({ ...CHINESE_CHECKERS_CLASSIC_EVAL, ladder: 1 }), GOLDEN_ROWS);
   });
 
-  it('levels 1 to 7 and analysis run cc-alphabeta, level 8 runs cc-alphabeta-progress, none the chain engine', () => {
+  it('every level runs cc-alphabeta-progress, analysis runs cc-alphabeta, none the chain engine', () => {
     for (const level of LEVELS) {
-      const top = level === 8;
-      assert.equal(
-        CHINESE_CHECKERS_ENGINE_TABLE.levels[level],
-        top ? CC_ALPHABETA_PROGRESS_ENGINE_ID : CC_ALPHABETA_ENGINE_ID,
-      );
-      assert.equal(
-        chineseCheckersEngines.versionForLevel(level),
-        top ? 'cc-alphabeta-progress@1' : 'cc-alphabeta@1',
-      );
+      assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.levels[level], CC_ALPHABETA_PROGRESS_ENGINE_ID);
+      assert.equal(chineseCheckersEngines.versionForLevel(level), 'cc-alphabeta-progress@1');
     }
     assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.analysis, CC_ALPHABETA_ENGINE_ID);
     assert.deepEqual(Object.keys(CHINESE_CHECKERS_ENGINE_TABLE.levels).sort(), LEVELS.map(String));

@@ -12,8 +12,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { after, before, test } from 'node:test';
 import {
   applyChineseCheckersRoomMove,
-  CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_SPEC_ID,
+  type ChineseCheckersBotLevelConfig,
   chineseCheckersKernelState,
   chooseChineseCheckersMove,
   createChineseCheckersRoomState,
@@ -36,6 +36,12 @@ import { chineseCheckersPostgameForApi, tryHandle } from './chinese-checkers-gam
 import type { HttpApiContext } from './lib.js';
 
 const ROOM_ID = 'ccp_replay';
+const LONG_GAME_CONFIG: ChineseCheckersBotLevelConfig = {
+  nodes: 2_000,
+  maxDepth: 2,
+  noise: 90,
+  randomShare: 0,
+};
 const FLAG = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
 const previousFlag = process.env[FLAG];
 before(() => {
@@ -295,10 +301,13 @@ function botGameRoom() {
   let at = 2_000;
   while (room.projection.state.status.type === 'playing') {
     const state = chineseCheckersKernelState(room.projection.state);
+    // A shallow, noisy search (the level 3 of before the #1232 retune) plays
+    // the long game this test needs; the shipped levels race home in ~70 plies.
     const chosen = chooseChineseCheckersMove(state, {
       level: 3,
       seed: 1 + state.ply,
-      maxNodes: CHINESE_CHECKERS_BOT_LEVELS[3].nodes,
+      maxNodes: LONG_GAME_CONFIG.nodes,
+      config: LONG_GAME_CONFIG,
     })?.move;
     assert.ok(chosen, `a move at ply ${state.ply}`);
     assert.notEqual(

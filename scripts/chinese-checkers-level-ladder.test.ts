@@ -24,6 +24,16 @@ test('parses level, baseline and trial matchups and refuses the rest', () => {
   assert.throws(() => parseMatchups('x:500:2:30:2-1'), /Trial side/);
 });
 
+test('a trial side may name another engine evaluation by its short name', () => {
+  assert.deepEqual(parseMatchups('x:500:2:30:0:progress-x:500:2:30:0:chain'), [
+    {
+      a: { trial: { nodes: 500, maxDepth: 2, noise: 30, randomShare: 0 }, engine: 'progress' },
+      b: { trial: { nodes: 500, maxDepth: 2, noise: 30, randomShare: 0 }, engine: 'chain' },
+    },
+  ]);
+  assert.throws(() => parseMatchups('x:500:2:30:0:nnue-1'), /Trial evaluation/);
+});
+
 test('parses a shard and refuses one out of range', () => {
   assert.deepEqual(parseShard(undefined), { index: 0, count: 1 });
   assert.deepEqual(parseShard('2/4'), { index: 2, count: 4 });
