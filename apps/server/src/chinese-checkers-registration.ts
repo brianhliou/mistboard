@@ -7,8 +7,9 @@
 // drawn by the review board's renderer and also refused while the flag is off.
 // Correspondence seeks and named correspondence challenges are casual too
 // (restricted while the spec is hidden: the flag alone admits them). Nothing is
-// rated. No TV channel is registered, and the hidden spec keeps every game off
-// the lists.
+// rated. The TV channel below is listed only once the spec is public
+// (LISTED_ONLY_WHEN_PUBLIC in watch-channels.ts) and only while the flag is on;
+// until then the hidden spec keeps every game off the lists and off TV.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -187,6 +188,14 @@ registerVariantTenant({
   gameSpecId: chineseCheckersTenant.gameSpecId,
   roomIdPrefix: chineseCheckersTenant.roomIdPrefix,
   reviewRouteBase: '/chinese-checkers/game',
+  // The watch channel and its live frame (routes/chinese-checkers-games.ts):
+  // absent while the flag is off, unlisted while the spec is hidden.
+  watch: {
+    channelId: 'chinese-checkers',
+    family: 'chinese-checkers',
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    legacyVariants: ['chinese-checkers'],
+  },
   export: {
     gameRouteBase: chineseCheckersExport.gameRouteBase,
     // Flag off: the export route answers game_not_public, as Gomoku's does.

@@ -26,7 +26,7 @@ import {
   isPublicGameSpec,
   OEMBED_ENDPOINT,
 } from '@mistboard/game';
-import { gomokuEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled, gomokuEnabled } from './feature-flags.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { buildNav } from './site-shell.js';
@@ -61,8 +61,16 @@ const TV_CHANNELS = [
   'jungle',
   'jungle-flip',
   'gomoku',
+  'chinese-checkers',
   'engines',
 ] as const;
+
+// Channels of an unlaunched game, documented only once its flag is on and its
+// spec is public, as the server lists them (watch-channels.ts).
+const GATED_TV_CHANNELS: Readonly<Partial<Record<(typeof TV_CHANNELS)[number], () => boolean>>> = {
+  gomoku: gomokuEnabled,
+  'chinese-checkers': chineseCheckersEnabled,
+};
 
 export function siteOrigin(): string {
   return typeof window === 'undefined' ? 'https://mistboard.com' : window.location.origin;
@@ -361,9 +369,10 @@ function sizingTable(): HTMLElement {
 
 function buildDevelopers(locale: Locale = currentLocale(), live = true): HTMLElement {
   // Playtest access does not advertise an unlaunched TV channel.
-  const tvChannels = TV_CHANNELS.filter(
-    (id) => id !== 'gomoku' || (gomokuEnabled() && isPublicGameSpec(id)),
-  );
+  const tvChannels = TV_CHANNELS.filter((id) => {
+    const enabled = GATED_TV_CHANNELS[id];
+    return !enabled || (enabled() && isPublicGameSpec(id));
+  });
   const section = proseSection('developers-section');
   const origin = siteOrigin();
   const gameExample = liveFrame(

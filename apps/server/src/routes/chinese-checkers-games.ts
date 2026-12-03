@@ -27,6 +27,7 @@ import {
   tenantEventWasAccepted,
 } from '../variant-tenant/runtime.js';
 import type { TenantClockState } from '../variant-tenant/tenant.js';
+import { registerLiveWatchPayloadBuilder } from '../watch-live.js';
 import { createGameAnalysisRoutes } from './game-analysis-route.js';
 import {
   type HttpApiContext,
@@ -46,8 +47,8 @@ import {
 // keeps only what a replay cannot rebuild: the time and the clocks. The flag
 // alone admits (no admin bypass), exactly as the create and socket doors do,
 // and a refused caller learns nothing about the room. The stored whole-game
-// analysis (/analysis, and its job polls) sits behind the same flag; there is
-// no TV payload.
+// analysis (/analysis, and its job polls) sits behind the same flag, as does
+// the live TV frame below (the same record, built from a playing room).
 export type ChineseCheckersPostgamePersistence = {
   getGameSummary(roomId: string): ReturnType<typeof persistence.getGameSummary>;
   loadRoomEvents(roomId: string): Promise<readonly unknown[] | null>;
@@ -181,6 +182,42 @@ export async function chineseCheckersPostgameForApi(
     ...replay.payload,
   };
 }
+
+/** The TV frame for a playing room (/api/watch/live, the homepage featured
+ *  game, the /games live cards): the finished record's shape, built from the
+ *  room's own log, with an in-progress game summary as Gomoku's. The flag alone
+ *  admits, as on every other Chinese checkers door; while the spec is hidden
+ *  the watch listing offers none of these rooms to a visitor
+ *  (watch-channels.ts). The board is public and the view is a spectator's. */
+export async function chineseCheckersLiveWatchPayload(roomId: string) {
+  if (!chineseCheckersAdmits()) return null;
+  const room = chineseCheckersRooms.get(roomId);
+  if (!room || room.id !== roomId) return null;
+  await room.pendingWrites.catch(() => undefined);
+  const replay = chineseCheckersReplayForApi(roomId, room.events);
+  if (replay?.projection.state.status.type !== 'playing') return null;
+  const { projection, payload, pveEngineId } = replay;
+  return {
+    game: {
+      roomId,
+      variant: CHINESE_CHECKERS_SPEC_ID,
+      mode: pveEngineId ? 'pve' : 'pvp',
+      result: 'in-progress',
+      termination: 'in-progress',
+      plyCount: payload.history.truth.length - 1,
+      startedAt: new Date(room.events[0]!.at).toISOString(),
+      endedAt: null,
+      rated: projection.rated === true,
+      visibility: 'public',
+      initialMs: projection.timeControl?.initialMs ?? null,
+      incrementMs: projection.timeControl?.incrementMs ?? null,
+      ...(pveEngineId ? { pveEngineId } : {}),
+    },
+    ...payload,
+  };
+}
+
+registerLiveWatchPayloadBuilder(CHINESE_CHECKERS_SPEC_ID, chineseCheckersLiveWatchPayload);
 
 /** What the stored analysis replays: the game's rules and its moves, from the
  *  same admitted, finished record the replay serves. Null where the replay is. */

@@ -24,6 +24,13 @@
   aspect-ratio: var(--cc-board-aspect);
 }
 
+/* The watch replay's one-board layout (watch-chinese-checkers-replay.ts), as
+   Gomoku's .gomoku-watch-layout. */
+.cc-watch-layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
+}
+
 .cc-live-board .cc-board {
   display: block;
   width: 100%;

@@ -71,9 +71,60 @@ import {
   variantMiniIdForGameSpec,
 } from './variants.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
+import { mountChineseCheckersWatchReplay } from './watch-chinese-checkers-replay.js';
 import { mountGomokuWatchReplay } from './watch-gomoku-replay.js';
 
 vi.mock('./watch-gomoku-replay.js', () => ({ mountGomokuWatchReplay: vi.fn() }));
+vi.mock('./watch-chinese-checkers-replay.js', () => ({
+  mountChineseCheckersWatchReplay: vi.fn(),
+}));
+
+describe('Chinese checkers renderer integration', () => {
+  it('documents the Chinese checkers TV channel only when public and enabled', () => {
+    const spec = maybeGameSpecForId(CHINESE_CHECKERS_SPEC_ID)!;
+    const original = spec.publicSurface;
+    try {
+      expect(original).toBe('hidden');
+      for (const surface of ['hidden', 'casual'] as const) {
+        spec.publicSurface = surface;
+        for (const enabled of ['false', 'true']) {
+          vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', enabled);
+          const root = document.createElement('div');
+          mountDevelopers(root);
+          expect(root.textContent?.includes('chinese-checkers'), `${surface}, ${enabled}`).toBe(
+            surface === 'casual' && enabled === 'true',
+          );
+        }
+      }
+    } finally {
+      spec.publicSurface = original;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('resolves showcase and game embeds to Chinese checkers, not the chess fallback', () => {
+    expect(showcaseRendererKindForSpec(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(showcaseRendererKindForSpec(CHINESE_CHECKERS_SPEC_ID)).not.toBe('chess');
+    expect(embedRendererKindForVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(specIdForShowcaseVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(WATCH_CHANNEL_MINI_IDS[CHINESE_CHECKERS_SPEC_ID]).toBe(CHINESE_CHECKERS_SPEC_ID);
+  });
+
+  it('loads the Chinese checkers watch renderer with compact/embed options intact', async () => {
+    const root = document.createElement('div');
+    const options = {
+      compact: true,
+      autoplay: false,
+      pov: 'black' as const,
+      flipped: true,
+      metadataByRoomId: {},
+    };
+    const watch = webVariantTenantForSpecId(CHINESE_CHECKERS_SPEC_ID)?.watch;
+    expect(watch?.family).toBe(CHINESE_CHECKERS_SPEC_ID);
+    await watch?.mountReplay(root, 'ccp_test', options);
+    expect(mountChineseCheckersWatchReplay).toHaveBeenCalledWith(root, 'ccp_test', options);
+  });
+});
 
 describe('Gomoku renderer integration', () => {
   it('documents the Gomoku TV channel only when public and enabled', () => {
