@@ -44,7 +44,9 @@ describe('the developers page documents something real', () => {
     const root = document.createElement('main');
     mountDevelopers(root);
 
-    const destinations = ['/source', '/contribute', '/data', '/api-docs', '/thanks'];
+    // /source and /contribute have zh pages; the rest are English only.
+    const zh = /^\/zh-han[st]/.exec(path)?.[0] ?? '';
+    const destinations = [`${zh}/source`, `${zh}/contribute`, '/data', '/api-docs', '/thanks'];
     for (const [index, href] of destinations.entries()) {
       expect(root.querySelector(`.developers-section a[href="${href}"]`)?.textContent).toBe(
         labels[index],

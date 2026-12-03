@@ -196,7 +196,9 @@ describe('static pages', () => {
     const root = document.createElement('main');
     mountSource(root);
 
-    const destinations = ['/developers', '/api-docs', '/data', '/contribute', '/thanks'];
+    // /contribute has zh pages; the rest are English only.
+    const zh = /^\/zh-han[st]/.exec(path)?.[0] ?? '';
+    const destinations = ['/developers', '/api-docs', '/data', `${zh}/contribute`, '/thanks'];
     for (const [index, href] of destinations.entries()) {
       expect(root.querySelector(`.source-section a[href="${href}"]`)?.textContent).toBe(
         labels[index],

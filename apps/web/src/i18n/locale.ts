@@ -241,8 +241,9 @@ export type LocaleSwitchNavigation = { kind: 'navigate'; href: string } | { kind
 
 // How the language switcher should leave the page once the new locale is
 // stored. Only the routes isContentPath lists (home, /rules, /blog,
-// /learn/xiangqi, /practice, /bots, /champions, /videos, the study list and its
-// permalinks, the launched analysis boards and the xiangqi editor) carry a locale prefix, so on every
+// /learn/xiangqi, /practice, /bots, /champions, /videos, the About pages with
+// zh copies, the study list and its permalinks, the launched analysis boards
+// and the xiangqi editor) carry a locale prefix, so on every
 // other route localizedHref hands back the current URL unchanged. Assigning an identical
 // URL to location.href normally reloads, but when the URL carries a fragment
 // (/feed#id, /learn#/stage, /api-docs#tag) the browser treats it as a
@@ -317,6 +318,17 @@ function isContentPath(pathname: string): boolean {
     pathname === '/bots' ||
     // Engine champions, moved from brianhliou.com with its zh pages.
     pathname === '/champions' ||
+    // The About pages prerendered in Chinese since 2026-11-07. The rest of the
+    // About rail (stats, news, changelog, contact, lag, developers, API docs,
+    // thanks, verify title) has no zh URL and stays bare.
+    pathname === '/about' ||
+    pathname === '/faq' ||
+    pathname === '/terms' ||
+    pathname === '/privacy' ||
+    pathname === '/source' ||
+    pathname === '/contribute' ||
+    pathname === '/creators' ||
+    pathname === '/data/about' ||
     pathname === '/washington-xiangqi' ||
     pathname === '/videos' ||
     // The study list and its permalinks (/zh-hans/study, /zh-hans/study/:id).
