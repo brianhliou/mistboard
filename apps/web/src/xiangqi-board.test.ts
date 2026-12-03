@@ -404,6 +404,18 @@ describe('xiangqiArrowSvg', () => {
     expect(svg).toContain('<polygon points="276,456 266,461.5 266,450.5" stroke="none"/>');
   });
 
+  it('draws the large head only when the arrow asks for it (engine arrows, #1277)', () => {
+    // Large: 3 shafts long (27 -> shaft base x=249) and 2 shafts each side (18).
+    const large = xiangqiArrowSvg({ from: 'b3', to: 'e3', head: 'large' }, 'red');
+    expect(large).toContain('<line x1="108" y1="456" x2="249" y2="456" stroke-width="9"');
+    expect(large).toContain('<polygon points="276,456 249,474 249,438" stroke="none"/>');
+    // Planted failure: an arrow that does not ask keeps the standard head, so a
+    // drawn arrow or a diagram arrow never picks up the engine's proportions.
+    const standard = xiangqiArrowSvg({ from: 'b3', to: 'e3' }, 'red');
+    expect(standard).not.toContain('249,474');
+    expect(standard).toContain('<polygon points="276,456 256,467 256,445" stroke="none"/>');
+  });
+
   it('clamps a wide head to the span so a one-step arrow never reverses', () => {
     // b3 -> c3 spans 60 units, of which 24 survive the two insets. A width-14
     // head would want 31 units and would push the shaft base behind its start.

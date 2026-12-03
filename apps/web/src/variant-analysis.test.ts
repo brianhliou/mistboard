@@ -1,14 +1,18 @@
 import {
   applyGomokuRoomMove,
   createGomokuRoomState,
+  GOMOKU_DEALT_OPENINGS,
   GOMOKU_OPENINGS,
   type GomokuOpening,
   getThreeKingdomsBanqiLegalMoves,
+  gomokuFen,
   normalizeStartFen,
+  parseGomokuFen,
   parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
+import { seededRng } from './editor/editor-deal.js';
 import {
   createGomokuImportPanel,
   gomokuAnalysisHref,
@@ -19,14 +23,19 @@ import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
 import * as ceval from './review/engine/ceval.js';
 import { setResolvedAdmin } from './signed-in-state.js';
-import { mountVariantAnalysisPage } from './variant-analysis.js';
+import {
+  dealShuffleOffered,
+  mountDealtAnalysis,
+  mountVariantAnalysisPage,
+} from './variant-analysis.js';
 
 // The /analysis/<variant> ingress for the seven non-xiangqi boards (jsdom; the
 // wasm engines never load here). The contract under test is the URL:
 //   - a hidden-deal variant always ends up with a six-field DEALT fen in ?fen=
 //     (a bare route mints one, a public paste is sampled once and pinned, a
 //     dealt fen is honoured verbatim), while the FEN box shows the PUBLIC fen;
-//   - ?moves= seeds the tree; an invalid ?fen= degrades to a fresh board;
+//   - ?moves= seeds the tree; an invalid ?fen= shows a fresh board and, on a
+//     dealt variant, an error in the import panel (#1308);
 //   - FEN-capable boards carry the editable FEN + moves import block; the gated
 //     Gomoku tree board deliberately has neither a FEN importer nor an editor.
 
@@ -136,7 +145,9 @@ describe('Jieqi standalone rule selection', () => {
       // position has no side to move and cannot issue another engine request.
       clickSquare(root, 'i4');
       clickSquare(root, 'i5');
-      expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+      expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+        'Black to move',
+      );
       await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
       expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
       expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe('86');
@@ -186,11 +197,15 @@ describe('Gomoku direct analysis mount', () => {
       root.querySelector<HTMLButtonElement>(`[data-analysis-bar="${action}"]`)!;
     expect(root.classList.contains('has-analysis-phone-bar')).toBe(true);
     expect(root.querySelector('[data-analysis-bar="flip"]')).toBeNull();
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'Black to move',
+    );
     expect(button('next').disabled).toBe(true);
     button('back').click();
     expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(1);
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('White to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'White to move',
+    );
     expect(button('next').disabled).toBe(false);
     button('back').click();
     expect(button('back').disabled).toBe(true);
@@ -267,11 +282,13 @@ describe('Gomoku direct analysis mount', () => {
       const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
       const textarea = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
       expect(textarea).not.toBeNull();
+      const dealt = root.querySelectorAll('[data-piece-square]').length;
       textarea.value = json;
       root.querySelector<HTMLButtonElement>('.review-import button')!.click();
       expect(root.querySelector('[role="alert"]')?.textContent).toContain('Invalid Gomoku JSON');
       expect(assign).not.toHaveBeenCalled();
-      expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(0);
+      // The board keeps its dealt opening: nothing was imported.
+      expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(dealt);
     },
   );
 
@@ -282,6 +299,145 @@ describe('Gomoku direct analysis mount', () => {
     expect(root.querySelector('.gomoku-live-board')).toBeNull();
     expect(root.querySelector('[role="alert"]')?.textContent).toContain('Invalid Gomoku JSON');
     expect(root.querySelector('.review-import textarea')).not.toBeNull();
+  });
+});
+
+describe('Gomoku analysis starts from a dealt opening (#1298)', () => {
+  const stonesOn = (root: HTMLElement): string[] =>
+    [...root.querySelectorAll('[data-piece-square]')]
+      .map((stone) => stone.getAttribute('data-piece-square')!)
+      .sort();
+  const poolSquares = (opening: GomokuOpening): string[] =>
+    opening.stones.map((stone) => stone.square).sort();
+  const admin = () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+    setResolvedAdmin(true);
+  };
+
+  it('a bare route deals a live-game opening and pins its canonical fen', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const root = await mountAt('gomoku');
+    const dealt = GOMOKU_DEALT_OPENINGS[0]!;
+    expect(stonesOn(root)).toEqual(poolSquares(dealt));
+    const pinned = urlFen()!;
+    expect(pinned).toBe(gomokuFen(createGomokuRoomState('analysis', dealt)));
+    expect(normalizeStartFen('gomoku', pinned)).toEqual({ ok: true, fen: pinned });
+    // Dealt openings put Black to move, like a live game's first turn.
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'Black to move',
+    );
+  });
+
+  it('every bare mount lands on some dealt-pool opening', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const squares = stonesOn(root);
+    expect(
+      GOMOKU_DEALT_OPENINGS.some((entry) => poolSquares(entry).join() === squares.join()),
+    ).toBe(true);
+  });
+
+  it('a reload of the URL reproduces the dealt board and the line played on it', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const first = await mountAt('gomoku');
+    const pinned = urlFen()!;
+    clickSquare(first, 'a1');
+    const squares = stonesOn(first);
+    document.body.replaceChildren();
+    // A different deal would come out of a bare route now; the pinned fen wins.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const reloaded = await mountAt('gomoku', window.location.search);
+    expect(stonesOn(reloaded)).toEqual(squares);
+    expect(urlFen()).toBe(pinned);
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1');
+  });
+
+  it('honours a pasted ?fen=, side to move included', async () => {
+    admin();
+    const fen = '15/15/15/15/15/15/15/7B7/6W1W6/7B7/15/15/15/15/15 w';
+    const root = await mountAt('gomoku', `?fen=${encodeURIComponent(fen)}`);
+    expect(stonesOn(root)).toEqual(['g7', 'h6', 'h8', 'i7']);
+    expect(urlFen()).toBe(fen);
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'White to move',
+    );
+  });
+
+  it('seeds ?moves= on top of a ?fen= root and keeps both in the URL', async () => {
+    admin();
+    const fen = gomokuFen(createGomokuRoomState('analysis', GOMOKU_DEALT_OPENINGS[0]!));
+    const root = await mountAt('gomoku', `?fen=${encodeURIComponent(fen)}&moves=a1 b1`);
+    expect(stonesOn(root)).toEqual([...poolSquares(GOMOKU_DEALT_OPENINGS[0]!), 'a1', 'b1'].sort());
+    expect(urlFen()).toBe(fen);
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1 b1');
+  });
+
+  it('mirrors a placement into ?moves= and keeps the fen pin at the root', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const pinned = urlFen()!;
+    const moves = (): string | null => new URLSearchParams(window.location.search).get('moves');
+    expect(moves()).toBeNull();
+    clickSquare(root, 'a1');
+    expect(moves()).toBe('a1');
+    root.querySelector<HTMLButtonElement>('[data-replay="first"]')!.click();
+    expect(moves()).toBeNull();
+    expect(urlFen()).toBe(pinned);
+  });
+
+  it('degrades an invalid ?fen= to a fresh deal', async () => {
+    admin();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const root = await mountAt('gomoku', '?fen=not-a-fen');
+    expect(stonesOn(root)).toEqual(poolSquares(GOMOKU_DEALT_OPENINGS[0]!));
+    expect(parseGomokuFen(urlFen()!, 'x').ok).toBe(true);
+  });
+
+  it('a legacy ?moves= link without a fen keeps its empty-board root', async () => {
+    admin();
+    await mountAt('gomoku', '?moves=a1 b1');
+    expect(urlFen()).toBe('15/15/15/15/15/15/15/15/15/15/15/15/15/15/15 b');
+  });
+
+  it('offers New opening under the board, which keeps the reader on their locale', async () => {
+    admin();
+    const root = await mountAt('gomoku');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const button = root.querySelector<HTMLButtonElement>('.review-import__button--new-opening')!;
+    expect(button.textContent).toBe('New opening');
+    expect(button.title).toBe('Deal another opening');
+    // Moved out of the board menu.
+    expect(menuItem(root, 'New deal')).toBeUndefined();
+    expect(menuItem(root, 'New opening')).toBeUndefined();
+    button.click();
+    expect(assign).toHaveBeenLastCalledWith('/analysis/gomoku');
+    window.history.replaceState(null, '', `/zh-hant/analysis/gomoku${window.location.search}`);
+    button.click();
+    expect(assign).toHaveBeenLastCalledWith('/zh-hant/analysis/gomoku');
+  });
+
+  it('New opening is absent on a set-up position and on a link that carries moves', async () => {
+    admin();
+    const sel = '.review-import__button--new-opening';
+    const custom = await mountAt('gomoku', '?fen=15/15/15/15/15/15/15/7B7/15/15/15/15/15/15/15 w');
+    expect(custom.querySelector(sel)).toBeNull();
+    const legacy = await mountAt('gomoku', '?moves=a1 b1');
+    expect(legacy.querySelector(sel)).toBeNull();
+  });
+
+  it('a recorded ?game= keeps its own opening, with no fen pin and no New deal', async () => {
+    admin();
+    const opening = GOMOKU_DEALT_OPENINGS[1]!;
+    const href = gomokuAnalysisHref({
+      opening: { stones: opening.stones, turn: opening.turn },
+      moves: [],
+    });
+    const root = await mountAt('gomoku', new URL(href, 'http://x').search);
+    expect(stonesOn(root)).toEqual(poolSquares(opening));
+    expect(urlFen()).toBeNull();
+    expect(menuItem(root, 'New deal')).toBeUndefined();
   });
 });
 
@@ -380,10 +536,44 @@ describe('hidden-deal analysis boards', () => {
         expect(urlFen()!.split(' ')).toHaveLength(6);
       });
 
-      it('degrades an invalid ?fen= to a fresh deal', async () => {
+      it('an invalid ?fen= says so in the panel and shows a fresh deal', async () => {
         const root = await mountAt(id, '?fen=not-a-fen');
         expect(root.querySelector('.review-move-list')).not.toBeNull();
         expect(urlFen()!.split(' ')).toHaveLength(6);
+        // Not a silent fallback (#1308): the import panel's error line names it.
+        const error = root.querySelector('.review-import__error')?.textContent ?? '';
+        expect(error).toMatch(
+          /^This link's FEN could not be read \(.+\), so a fresh deal is shown\.$/,
+        );
+      });
+
+      it('a readable ?fen= shows no error', async () => {
+        const root = await mountAt(id, `?fen=${encodeURIComponent(PUBLIC_START[id])}`);
+        expect(root.querySelector('.review-import__error')?.textContent).toBe('');
+      });
+
+      it('copies the dealt fen of the node on screen; the box stays public', async () => {
+        const dealt = `${PUBLIC_START[id]} ${PINNED_HIDDEN[id]}`;
+        const root = await mountAt(id, `?fen=${encodeURIComponent(dealt)}`);
+        const writeText = vi.fn(async (_text: string) => {});
+        Object.defineProperty(navigator, 'clipboard', {
+          value: { writeText },
+          configurable: true,
+        });
+        const copy = root.querySelector<HTMLButtonElement>('.review-import__button--dealt')!;
+        expect(copy.textContent).toBe('Copy with hidden pieces');
+        expect(copy.title).toMatch(/under every face-down piece/);
+        copy.click();
+        expect(writeText).toHaveBeenLastCalledWith(dealt);
+        await vi.waitFor(() => expect(copy.textContent).toBe('Copied'));
+        expect(fenBox(root).value.split(' ')).toHaveLength(5);
+        // After a move it copies that node's deal, not the root's.
+        for (const square of FIRST_MOVE[id].clicks) clickSquare(root, square);
+        copy.click();
+        const after = String(writeText.mock.calls.at(-1)?.[0]);
+        expect(after.split(' ')).toHaveLength(6);
+        expect(after).not.toBe(dealt);
+        expect(after.startsWith(`${fenBox(root).value} `)).toBe(true);
       });
 
       it('offers New deal and Board editor, not Analyse from here', async () => {
@@ -395,10 +585,12 @@ describe('hidden-deal analysis boards', () => {
         menuItem(root, 'Board editor')!.click();
         const href = String(assign.mock.calls.at(-1)?.[0]);
         expect(href.startsWith(`/editor/${id}?fen=`)).toBe(true);
-        // The editor link carries the PUBLIC fen only: no hidden identities.
+        // The free board's editor link carries the deal (#1308, 2026-12-02):
+        // the board is the author's own, so the editor gets the same six fields
+        // the URL pins. A real game's review never builds this link.
         const fen = new URL(href, 'http://x').searchParams.get('fen')!;
-        expect(fen.split(' ')).toHaveLength(5);
-        expect(fen).toBe(urlFen()!.split(' ').slice(0, 5).join(' '));
+        expect(fen.split(' ')).toHaveLength(6);
+        expect(fen).toBe(urlFen());
       });
 
       it('New deal keeps a Chinese reader on the zh board', async () => {
@@ -437,8 +629,8 @@ describe('hidden-deal analysis boards', () => {
 });
 
 // Three Kingdoms Banqi (#1299): banqi's hidden-deal contract on a board with no
-// engine and no position editor. Nothing here reads a game: the deal is minted
-// on the page or comes from ?fen=.
+// engine. The position editor came with #1308. Nothing here reads a game: the
+// deal is minted on the page or comes from ?fen=.
 describe('three kingdoms banqi analysis board', () => {
   const id = 'three-kingdoms-banqi' as const;
   const START = 'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
@@ -482,10 +674,12 @@ describe('three kingdoms banqi analysis board', () => {
     expect(root.textContent).not.toMatch(/Truncated import/i);
   });
 
-  it('degrades an invalid ?fen= to a fresh deal', async () => {
+  it('an invalid ?fen= says so in the panel and shows a fresh deal', async () => {
     const root = await mountAt(id, '?fen=not-a-fen');
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     expect(urlFen()!.split(' ')).toHaveLength(6);
+    expect(root.querySelector('.review-import__error')?.textContent).toMatch(/could not be read/);
+    expect(root.querySelector('.review-import__button--dealt')).not.toBeNull();
   });
 
   it('a public start fen is sampled once and pinned', async () => {
@@ -496,7 +690,7 @@ describe('three kingdoms banqi analysis board', () => {
     expect(fenBox(root).value).toBe(START);
   });
 
-  it('mounts with no engine panel, offers New deal, and no Board editor', async () => {
+  it('mounts with no engine panel, offers New deal and a Board editor with the deal', async () => {
     const createCeval = vi.spyOn(ceval, 'createCeval');
     const root = await mountAt(id);
     expect(root.querySelector('.engine-panel')).toBeNull();
@@ -504,9 +698,163 @@ describe('three kingdoms banqi analysis board', () => {
     expect(createCeval).not.toHaveBeenCalled();
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     expect(menuItem(root, 'Analyse from here')).toBeUndefined();
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     menuItem(root, 'New deal')!.click();
     expect(assign).toHaveBeenLastCalledWith(`/analysis/${id}`);
+    menuItem(root, 'Board editor')!.click();
+    const href = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
+    expect(href.pathname).toBe(`/editor/${id}`);
+    expect(href.searchParams.get('fen')).toBe(urlFen());
+    expect(urlFen()!.split(' ')).toHaveLength(6);
+  });
+});
+
+// Shuffle (#1309): on the untouched full start of a dealt variant, re-deal the
+// hidden pieces in place. Same public position, new identities, and the URL,
+// the dealt copy and the editor link all follow the new deal.
+describe('Shuffle on the dealt analysis boards', () => {
+  const ALL = [...DEALT, 'three-kingdoms-banqi'] as const;
+  const shuffleButton = (root: HTMLElement): HTMLButtonElement | null =>
+    root.querySelector<HTMLButtonElement>('.review-import__button--shuffle');
+  const firstMove = (id: (typeof ALL)[number]): string[] =>
+    id === 'three-kingdoms-banqi' ? ['a1'] : FIRST_MOVE[id].clicks;
+
+  for (const id of ALL) {
+    it(`${id}: shown on the full start, re-deals in place with the same public position`, async () => {
+      const root = await mountAt(id);
+      const button = shuffleButton(root)!;
+      expect(button.hidden).toBe(false);
+      expect(button.textContent).toBe('Reshuffle');
+      expect(button.title).toBe(
+        id === 'jieqi'
+          ? 'Deal again what is under the face-down pieces'
+          : 'Mix the face-down pieces again',
+      );
+      const before = urlFen()!;
+      // Injected randomness: the re-deal draws from a seeded stream.
+      vi.spyOn(Math, 'random').mockImplementation(seededRng(1309));
+      button.click();
+      const after = urlFen()!;
+      expect(after.split(' ')).toHaveLength(6);
+      expect(after.split(' ').slice(0, 5)).toEqual(before.split(' ').slice(0, 5));
+      expect(after.split(' ')[5]).not.toBe(before.split(' ')[5]);
+      expect(normalizeStartFen(id, after)).toEqual({ ok: true, fen: after });
+      // One board, re-mounted on the new deal: the box is still public, the
+      // dealt copy and the editor link carry the new deal.
+      expect(root.querySelectorAll('.review-move-list')).toHaveLength(1);
+      expect(root.querySelectorAll('.review-import')).toHaveLength(1);
+      expect(fenBox(root).value).toBe(after.split(' ').slice(0, 5).join(' '));
+      const writeText = vi.fn(async (_text: string) => {});
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      root.querySelector<HTMLButtonElement>('.review-import__button--dealt')!.click();
+      expect(writeText).toHaveBeenLastCalledWith(after);
+      const editor = root.querySelector<HTMLAnchorElement>('.review-import__editor-link')!;
+      expect(new URL(editor.href, 'http://x').searchParams.get('fen')).toBe(after);
+      // Same seed, same deal: the shuffle is the injected stream's, nothing else.
+      const shuffled = after;
+      window.history.replaceState(null, '', `/analysis/${id}?fen=${encodeURIComponent(before)}`);
+      root.remove();
+      const again = await mountAt(id, `?fen=${encodeURIComponent(before)}`);
+      vi.spyOn(Math, 'random').mockImplementation(seededRng(1309));
+      shuffleButton(again)!.click();
+      expect(urlFen()).toBe(shuffled);
+    });
+
+    it(`${id}: gone once a move is played, and stays gone on the root of that line`, async () => {
+      const root = await mountAt(id);
+      for (const square of firstMove(id)) clickSquare(root, square);
+      expect(shuffleButton(root)!.hidden).toBe(true);
+      root.querySelector<HTMLButtonElement>('.review-controls [aria-label="First move"]')?.click();
+      expect(shuffleButton(root)!.hidden).toBe(true);
+    });
+  }
+
+  it('a shuffle drops ?moves= and re-mounts without them', async () => {
+    const dealt = `${PUBLIC_START.banqi} ${PINNED_HIDDEN.banqi}`;
+    const root = await mountAt('banqi', `?fen=${encodeURIComponent(dealt)}`);
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}${window.location.search}&moves=a4-a4`,
+    );
+    shuffleButton(root)!.click();
+    expect(new URLSearchParams(window.location.search).has('moves')).toBe(false);
+    expect(root.querySelector('.move-tree')?.textContent ?? '').not.toContain('a4');
+  });
+
+  it('absent on a seeded line and on any position that is not the full start', async () => {
+    const dealt = `${PUBLIC_START.banqi} ${PINNED_HIDDEN.banqi}`;
+    const withMoves = await mountAt('banqi', `?fen=${encodeURIComponent(dealt)}&moves=a4-a4`);
+    expect(shuffleButton(withMoves)!.hidden).toBe(true);
+    withMoves.remove();
+    for (const id of DEALT) {
+      const root = await mountAt(id, `?fen=${encodeURIComponent(PUBLIC_MIDGAME[id])}`);
+      expect(shuffleButton(root)!.hidden, id).toBe(true);
+      root.remove();
+    }
+  });
+
+  it('a perfect-info board has no Shuffle', async () => {
+    const root = await mountAt('jungle');
+    expect(shuffleButton(root)).toBeNull();
+  });
+});
+
+describe('dealShuffleOffered', () => {
+  const START = `${PUBLIC_START.banqi} ${PINNED_HIDDEN.banqi}`;
+  it('offers any deal of the full start', () => {
+    const other = `${PUBLIC_START.banqi} ${[...PINNED_HIDDEN.banqi].reverse().join('')}`;
+    expect(dealShuffleOffered(other, START)).toBe(true);
+    expect(dealShuffleOffered(PUBLIC_START.banqi, START)).toBe(true);
+  });
+  // Planted bad cases: each is one step off the start and must not be offered.
+  it('refuses a start with one tile removed', () => {
+    const removed = 'XXXXXXX1/XXXXXXXX/XXXXXXXX/XXXXXXXX r G1A2E2R2H2C2S5g1a2e2r2h2c2s4 0 1';
+    expect(dealShuffleOffered(removed, START)).toBe(false);
+  });
+  it('refuses a start with one piece face-up', () => {
+    const flipped = 'GXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX r A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
+    expect(dealShuffleOffered(flipped, START)).toBe(false);
+  });
+  it('refuses a jieqi start whose dark piece has moved', () => {
+    const jieqiStart = PUBLIC_START.jieqi;
+    const moved =
+      'xxxxkxxxx/9/1x5x1/x1x1x1x1x/9/9/X1X1X1X1X/1X5X1/X8/1XXXKXXXX b R2A2C2P5N2B2r2a2c2p5n2b2 0 1';
+    expect(dealShuffleOffered(moved, jieqiStart)).toBe(false);
+  });
+});
+
+describe('mountDealtAnalysis', () => {
+  it('destroys the old board and re-mounts the new deal with no moves', () => {
+    window.history.replaceState(null, '', '/analysis/banqi?fen=a&moves=x');
+    const root = document.createElement('div');
+    document.body.append(root);
+    const mounts: { truth: string; movesParam: string | null }[] = [];
+    const destroy = vi.fn();
+    let shuffle: (() => void) | null = null;
+    let deals = 0;
+    mountDealtAnalysis<string>({
+      root,
+      fenParam: 'a',
+      movesParam: 'x',
+      seeded: { truth: 'p 1 2 3 4 h1', custom: true },
+      start: () => `p 1 2 3 4 h${++deals + 1}`,
+      dealtFen: (truth) => truth,
+      nav: () => document.createElement('nav'),
+      mount: (seed, shuffleDeal) => {
+        mounts.push({ truth: seed.truth, movesParam: seed.movesParam });
+        shuffle = shuffleDeal.onShuffle;
+        expect(shuffleDeal.offered(seed.truth)).toBe(true);
+        return { destroy };
+      },
+    });
+    expect(mounts).toEqual([{ truth: 'p 1 2 3 4 h1', movesParam: 'x' }]);
+    expect(urlFen()).toBe('p 1 2 3 4 h1');
+    shuffle!();
+    expect(destroy).toHaveBeenCalledTimes(1);
+    expect(mounts.at(-1)).toEqual({ truth: 'p 1 2 3 4 h3', movesParam: null });
+    expect(urlFen()).toBe('p 1 2 3 4 h3');
+    expect(new URLSearchParams(window.location.search).has('moves')).toBe(false);
+    expect(root.firstElementChild?.tagName).toBe('NAV');
   });
 });
 
@@ -540,6 +888,12 @@ describe('perfect-info analysis boards', () => {
     const root = await mountAt('jungle', '?fen=garbage');
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     expect(root.querySelectorAll('[data-piece-square]').length).toBe(16);
+  });
+
+  it('a perfect-info board has no hidden pieces to copy', async () => {
+    const root = await mountAt('jungle');
+    expect(root.querySelector('.review-import')).not.toBeNull();
+    expect(root.querySelector('.review-import__button--dealt')).toBeNull();
   });
 });
 

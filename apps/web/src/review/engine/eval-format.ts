@@ -4,14 +4,21 @@
 
 import { winPercent } from '@mistboard/game';
 
+/** Sign a rounded score. A value that rounds to zero is plain zero: a score of
+ *  -3 centipawns is level at this precision, not "-0.0", and +3 is not "+0.0". */
+function signed(rounded: string): string {
+  const value = Number(rounded);
+  if (value === 0) return rounded.replace('-', '');
+  return value > 0 ? `+${rounded}` : rounded;
+}
+
 export function formatEval(cp: number | null, mate: number | null): string {
   if (mate != null) return `${mate > 0 ? '#' : '-#'}${Math.abs(mate)}`;
   if (cp == null) return '–';
   // The server encodes an already-checkmated position (mate 0) as a decisive
   // ±30000cp — render it as the checkmate it is, not as "+300.0".
   if (Math.abs(cp) >= 30000) return cp > 0 ? '#' : '-#';
-  const v = cp / 100;
-  return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+  return signed((cp / 100).toFixed(1));
 }
 
 /** Misty transports its normalized [-1, 1] evaluation through the shared
@@ -20,8 +27,7 @@ export function formatEval(cp: number | null, mate: number | null): string {
 export function formatMistyEval(cp: number | null, mate: number | null): string {
   if (mate != null) return formatEval(cp, mate);
   if (cp == null) return '–';
-  const v = cp / 1000;
-  return `${v > 0 ? '+' : ''}${v.toFixed(2)}`;
+  return signed((cp / 1000).toFixed(2));
 }
 
 // Rough logistic map from centipawns to Red win probability, for the gauge fill.

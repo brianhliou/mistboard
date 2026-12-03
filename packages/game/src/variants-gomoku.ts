@@ -65,6 +65,15 @@ export const GOMOKU_DEALT_OPENINGS: typeof GOMOKU_OPENINGS = GOMOKU_OPENINGS.fil
     opening.kataGomo.black >= SECOND_SCREEN.minBlack &&
     opening.kataGomo.black <= SECOND_SCREEN.maxBlack,
 );
+/** One opening drawn uniformly from the dealt pool, as a new game's setup
+ * stamps it: the stones and the side to move, without the screening reads.
+ * The analysis board deals from here; the server draws the same pool with its
+ * own randomness. `rng` returns [0, 1). */
+export function dealGomokuOpening(rng: () => number = Math.random): GomokuOpening {
+  const count = GOMOKU_DEALT_OPENINGS.length;
+  const entry = GOMOKU_DEALT_OPENINGS[Math.min(count - 1, Math.floor(rng() * count))]!;
+  return { stones: entry.stones.map((stone) => ({ ...stone })), turn: entry.turn };
+}
 export type GomokuStatus =
   | { readonly type: 'playing'; readonly turn: GomokuColor }
   | { readonly type: 'finished'; readonly winner: GomokuColor; readonly reason: 'five' }

@@ -17,11 +17,12 @@ import { EDITOR_SPECS, faceDownCounts, poolRows } from './editor-specs.js';
 // (the subset of the analysis catalog the editor covers, editor-catalog.ts) has
 // a spec whose start position the variant's own parser accepts, spelled exactly
 // the way the variant's writer spells it. The three dealt variants
-// (banqi, jieqi, jungle-flip) also get structural pool checks, and their
+// (banqi, three-kingdoms-banqi, jieqi, jungle-flip) also get structural pool checks, and their
 // canonical spelling is the six-field DEALT fen (dealt-fen.ts): the editor's
-// public five fields plus a sampled hidden field the editor ignores on read.
+// public five fields plus a sampled hidden field, which the editor keeps on
+// read and writes back (#1308; editor-deal.test.ts has the deal itself).
 
-const DEALT = new Set(['banqi', 'jieqi', 'jungle-flip']);
+const DEALT = new Set(['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip']);
 
 // Specs whose fromFen goes through the VARIANT KERNEL rather than the lenient
 // shared readPlacement. Duck Xiangqi has to: the duck rides a seventh field and
@@ -126,7 +127,9 @@ describe('editor specs', () => {
       }
       const back = spec.fromFen(result.fen);
       expect(back).not.toBeNull();
-      expect(spec.toFen(back!)).toBe(fen);
+      // The sixth field survives the read (#1308): before, the editor dropped
+      // it and handed back the five public fields, losing the deal.
+      expect(spec.toFen(back!)).toBe(DEALT.has(id) ? result.fen : fen);
     });
   }
 

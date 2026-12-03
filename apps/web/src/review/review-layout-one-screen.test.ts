@@ -272,9 +272,9 @@ describe('phone game review board size', () => {
         2 * px(strip, '.review-phone-analysis', 'padding'),
       bar: px(sheet, '.move-nav-bar.review-controls > .move-nav-bar__button', 'height') + 2,
       strip: px(sheet, '.review-move-list .review-move-list__rows', 'height') + 1,
-      engineBar: px(sheet, '.review-shell__cluster .analysis-engine-bar', 'height'),
-      engineRoom:
-        px(sheet, ':has(.review-board-wrap--captures) .analysis-engine-bar', 'margin') + 24,
+      // The engine row under the strip and its top border (#1312), reserved
+      // while the engine is off.
+      engineRow: px(sheet, '.review-shell__cluster .analysis-engine-bar', 'height') + 1,
     };
   }
 
@@ -284,8 +284,7 @@ describe('phone game review board size', () => {
     aspect = xiangqiBoardAspect(LIVE_BOARD_GEO),
   ): number {
     const c = chrome();
-    const engine = engineOn ? c.engineBar + c.engineRoom + c.gap : 0;
-    const boardTop = 52 + c.shellTop + 28 + engine;
+    const boardTop = 52 + c.shellTop + 28;
     // Seat room, gap, chart strip, gap, arrow bar, gap, move strip.
     const under = 28 + c.gap + c.chart + c.gap + c.bar + c.gap + c.strip;
     stubPhone(true);
@@ -294,8 +293,17 @@ describe('phone game review board size', () => {
     stage.closest<HTMLElement>('.review-shell')!.style.paddingBottom = `${c.shellBottom}px`;
     const boardHeight = 300;
     stage.getBoundingClientRect = () => box(boardTop, boardTop + boardHeight);
-    stage.parentElement!.querySelector<HTMLElement>('.review-move-list')!.getBoundingClientRect =
-      () => box(boardTop, boardTop + boardHeight + under);
+    const rail = stage.parentElement!.querySelector<HTMLElement>('.review-rail-main')!;
+    rail.querySelector<HTMLElement>('.review-move-list')!.getBoundingClientRect = () =>
+      box(boardTop, boardTop + boardHeight + under);
+    // The engine row is the rail's last row, the same height whether the engine
+    // runs or not, so engineOn changes nothing the fit can see.
+    const engineRow = document.createElement('div');
+    engineRow.className = 'analysis-engine-bar';
+    engineRow.hidden = !engineOn;
+    rail.append(engineRow);
+    const rowTop = boardTop + boardHeight + under;
+    engineRow.getBoundingClientRect = () => box(rowTop, rowTop + c.engineRow);
     return oneScreenBoardWidth(stage, boardHeight, aspect);
   }
 
@@ -305,6 +313,22 @@ describe('phone game review board size', () => {
     expect(boardWidth(664, true)).toBeGreaterThanOrEqual(340);
     expect(boardWidth(664, false, jieqi)).toBeGreaterThanOrEqual(340);
     expect(boardWidth(664, true, jieqi)).toBeGreaterThanOrEqual(340);
+    // Switching the engine on moves nothing (#1312): the board keeps its size.
+    expect(boardWidth(664, true)).toBe(boardWidth(664, false));
+  });
+
+  it('counts the engine row under the strip against the board', () => {
+    stubPhone(true);
+    vi.stubGlobal('innerHeight', 568);
+    const stage = phoneReview();
+    const without = oneScreenBoardWidth(stage, 333, 0.9);
+    const row = document.createElement('div');
+    row.className = 'analysis-engine-bar';
+    stage.parentElement!.querySelector('.review-rail-main')!.append(row);
+    row.getBoundingClientRect = () => box(563, 596);
+    // 33px more under the board: 33 * 0.9 = 29.7px narrower, floored.
+    expect(oneScreenBoardWidth(stage, 333, 0.9)).toBe(Math.floor((568 - 90 - 24 - 173 - 2) * 0.9));
+    expect(oneScreenBoardWidth(stage, 333, 0.9)).toBeLessThan(without);
   });
 
   it('keeps the arrows at a 40px tap floor while packing the chrome', () => {

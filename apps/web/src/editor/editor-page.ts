@@ -41,6 +41,19 @@ import '../live-xiangqi.css';
 import './editor.css';
 import type { EditorVariantId } from './editor-catalog.js';
 import {
+  completeDeal,
+  type DealIdentity,
+  type FullSetLimit,
+  fullSetLimit,
+  hasIdentity,
+  identityOptions,
+  overFullSet,
+  repairDeal,
+  seededRng,
+  setIdentity,
+  shuffledDeal,
+} from './editor-deal.js';
+import {
   capturedKey,
   cloneModel,
   DUCK_SUBJECT,
@@ -91,7 +104,11 @@ export function mountEditorPage(
   root.append(heading);
 
   const seed = options.fen ?? new URLSearchParams(window.location.search).get('fen');
-  const seeded = seed ? spec.fromFen(seed) : null;
+  const read = seed ? spec.fromFen(seed) : null;
+  // A linked position past the full set (#1309) is refused like a pasted one:
+  // the editor opens on the start position and says why under the FEN box.
+  const seedOverFull = read ? overFullSet(read, spec) : null;
+  const seeded = seedOverFull ? null : read;
   let model = seeded ?? spec.start();
   const startFen = spec.toFen(spec.start());
   let brush: Brush = { kind: 'pointer' };
@@ -99,6 +116,14 @@ export function mountEditorPage(
   let draggingFrom: string | null = null;
   let notice: string | null = null;
   let lastPointer: { x: number; y: number } | null = null;
+  // The dealt variants draw their unset face-down pieces from one seed per page
+  // (#1308): the same position gets the same fill on every render, so the
+  // analysis link no longer re-deals each time anything re-renders.
+  let dealSeed = nextDealSeed();
+  // normalizeStartFen samples a five-field deal with Math.random; one answer per
+  // FEN text keeps a position that must stay five-field (a jieqi pool holding
+  // pieces captured while dark) stable too.
+  const canonicalCache = new Map<string, ReturnType<typeof normalizeStartFen>>();
 
   // ── Layout ──────────────────────────────────────────────────────────────
   const page = document.createElement('div');
@@ -140,7 +165,12 @@ export function mountEditorPage(
   const noticeEl = document.createElement('p');
   noticeEl.className = 'editor-notice';
   noticeEl.setAttribute('role', 'status');
-  centre.append(paletteStrip, boardSlot, toolbar, noticeEl);
+  // The hidden-identity picker (#1308): shown while a face-down piece is
+  // selected under the pointer brush, below the board on every layout.
+  const identityBox = document.createElement('div');
+  identityBox.className = 'editor-identity';
+  identityBox.hidden = true;
+  centre.append(paletteStrip, boardSlot, toolbar, noticeEl, identityBox);
 
   const rightRail = document.createElement('aside');
   rightRail.className = 'editor-rail editor-rail--right';
@@ -203,7 +233,24 @@ export function mountEditorPage(
     update();
   });
   flipButton.disabled = !spec.flippable;
-  actions.append(startButton, clearButton, flipButton);
+  // Shuffle (#1309): on the untouched start of a dealt variant, deal the hidden
+  // pieces again. Every identity is cleared and a fresh random deal is written
+  // onto the face-down pieces, so the position stays and the deal (the FEN's
+  // sixth field, the picker, the analysis link) changes. Absent (not disabled)
+  // on any other position.
+  const shuffleButton = button(t('editor.shuffleDeal'), () => {
+    model = shuffledDeal(model, spec, Math.random) ?? model;
+    dealSeed = nextDealSeed();
+    selected = null;
+    notice = null;
+    update();
+  });
+  shuffleButton.classList.add('editor-shuffle');
+  shuffleButton.title = t(
+    spec.id === 'jieqi' ? 'editor.shuffleDealHintJieqi' : 'editor.shuffleDealHint',
+  );
+  shuffleButton.hidden = true;
+  actions.append(startButton, clearButton, flipButton, ...(spec.dealt ? [shuffleButton] : []));
 
   // FEN field.
   const fenCard = card('editor-fen');
@@ -246,6 +293,10 @@ export function mountEditorPage(
   const fenError = document.createElement('p');
   fenError.className = 'editor-error editor-fen__error';
   fenError.hidden = true;
+  if (seedOverFull) {
+    fenError.textContent = overFullMessage(seedOverFull);
+    fenError.hidden = false;
+  }
   fenCard.append(fenLabel, fenRow, copyButton, fenError);
 
   // Hidden-deal bookkeeping (dealt variants only).
@@ -401,8 +452,19 @@ export function mountEditorPage(
     update();
   }
 
-  function placePiece(square: string, piece: EditorPiece): boolean {
+  function placePiece(square: string, piece: EditorPiece, from?: string): boolean {
     if (!allowed(square, piece)) return false;
+    // The full set (#1309): a move only re-seats a piece already counted, so
+    // only a new piece from the palette is checked. The piece it replaces on
+    // `square` leaves the count.
+    const limit =
+      from === undefined && !piece.faceDown && piece.role
+        ? fullSetLimit(model, spec, { color: piece.color, role: piece.role }, [square])
+        : null;
+    if (limit) {
+      notice = fullSetMessage(limit);
+      return false;
+    }
     model.board.set(square, piece);
     return true;
   }
@@ -432,7 +494,7 @@ export function mountEditorPage(
   function movePiece(from: string, to: string): void {
     const piece = model.board.get(from);
     if (!piece) return;
-    if (!placePiece(to, piece)) return;
+    if (!placePiece(to, piece, from)) return;
     model.board.delete(from);
   }
 
@@ -440,6 +502,12 @@ export function mountEditorPage(
     const parsed = spec.fromFen(text);
     if (!parsed) {
       fenError.textContent = t('editor.fenUnreadable', { variant: variantDisplayLabel(variant) });
+      fenError.hidden = false;
+      return;
+    }
+    const over = overFullSet(parsed, spec);
+    if (over) {
+      fenError.textContent = overFullMessage(over);
       fenError.hidden = false;
       return;
     }
@@ -500,7 +568,22 @@ export function mountEditorPage(
       el.style.width = `${(hit / box.width) * 100}%`;
       el.style.height = `${(hit / box.height) * 100}%`;
       if (square === selected) el.classList.add('is-selected');
-      if (model.board.has(square)) el.classList.add('has-piece');
+      const piece = model.board.get(square);
+      if (piece) el.classList.add('has-piece');
+      // A face-down piece whose identity the author set carries that piece's
+      // own art in its corner; an unset one stays plain (drawn at hand-off).
+      if (piece?.faceDown && piece.identity) {
+        el.classList.add('has-identity');
+        el.setAttribute(
+          'aria-label',
+          t('editor.squareHidden', { square, piece: identityLabel(piece.identity) }),
+        );
+        const badge = document.createElement('span');
+        badge.className = 'editor-square__identity';
+        badge.setAttribute('aria-hidden', 'true');
+        badge.innerHTML = spec.ghostSvg({ faceDown: false, ...piece.identity });
+        el.append(badge);
+      }
       // Its own class, not `has-piece`: that one also means "draggable under the
       // pointer brush", and the duck is not in the piece map to drag.
       if (model.duck?.square === square) el.classList.add('has-duck');
@@ -539,12 +622,33 @@ export function mountEditorPage(
     const active = brush.kind === 'piece' && samePiece(brush.piece, entry.piece);
     el.setAttribute('aria-pressed', active ? 'true' : 'false');
     if (active) el.classList.add('is-active');
+    // The full set is on the board (#1309): the piece cannot be added, and the
+    // control says why. aria-disabled rather than disabled, so the reason stays
+    // reachable by hover and keyboard.
+    const limit =
+      !entry.piece.faceDown && entry.piece.role
+        ? fullSetLimit(model, spec, { color: entry.piece.color, role: entry.piece.role })
+        : null;
+    if (limit) {
+      const reason = fullSetMessage(limit);
+      el.setAttribute('aria-disabled', 'true');
+      el.classList.add('is-disabled');
+      el.setAttribute('aria-label', `${label}. ${reason}`);
+      el.title = reason;
+    }
     el.addEventListener('click', () => {
+      if (limit && !active) {
+        notice = fullSetMessage(limit);
+        renderNotice();
+        notice = null;
+        return;
+      }
       // Clicking the active piece again drops back to the pointer.
       brush = active ? { kind: 'pointer' } : { kind: 'piece', piece: entry.piece };
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
   }
@@ -583,6 +687,7 @@ export function mountEditorPage(
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
   }
@@ -603,8 +708,75 @@ export function mountEditorPage(
       selected = null;
       renderPalettes();
       renderHits();
+      renderIdentity();
     });
     return el;
+  }
+
+  function identityLabel(identity: DealIdentity): string {
+    return `${t(COLOR_LABEL_KEY[identity.color])} ${t(roleKey(spec, identity.role))}`;
+  }
+
+  /** What is under the selected face-down piece: the pieces the pool still has
+   *  free plus its own, never more of one than the pool holds, or Random. */
+  function renderIdentity(): void {
+    const square = selected;
+    const piece = square ? model.board.get(square) : undefined;
+    if (!spec.dealt || brush.kind !== 'pointer' || !square || !piece?.faceDown) {
+      identityBox.hidden = true;
+      identityBox.replaceChildren();
+      return;
+    }
+    const title = document.createElement('p');
+    title.className = 'editor-identity__title';
+    title.textContent = t('editor.hiddenPiece', { square });
+    const hint = document.createElement('p');
+    hint.className = 'editor-identity__hint';
+    hint.textContent = t('editor.hiddenPieceHint');
+    const choices = document.createElement('div');
+    choices.className = 'editor-identity__choices';
+    choices.setAttribute('role', 'group');
+    choices.setAttribute('aria-label', t('editor.hiddenChoices'));
+    const random = button(t('editor.hiddenRandom'), () => pickIdentity(square, null));
+    random.classList.add('editor-identity__random');
+    random.setAttribute('aria-pressed', piece.identity ? 'false' : 'true');
+    if (!piece.identity) random.classList.add('is-active');
+    choices.append(random);
+    for (const { identity: choice, limit } of identityOptions(model, spec, square)) {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'editor-palette__piece editor-identity__choice';
+      el.dataset.color = choice.color;
+      el.dataset.role = choice.role;
+      const label = identityLabel(choice);
+      el.setAttribute('aria-label', label);
+      el.title = label;
+      el.innerHTML = spec.ghostSvg({ faceDown: false, ...choice });
+      const active = piece.identity?.color === choice.color && piece.identity.role === choice.role;
+      el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) el.classList.add('is-active');
+      if (limit) {
+        // Every one of this piece is already on the board, face-up or named
+        // under another face-down piece (#1309).
+        // aria-disabled, as on the palette, so the reason shows on hover.
+        const reason = fullSetMessage(limit);
+        el.setAttribute('aria-disabled', 'true');
+        el.classList.add('is-disabled');
+        el.setAttribute('aria-label', `${label}. ${reason}`);
+        el.title = reason;
+      } else {
+        el.addEventListener('click', () => pickIdentity(square, choice));
+      }
+      choices.append(el);
+    }
+    identityBox.replaceChildren(title, hint, choices);
+    identityBox.hidden = false;
+  }
+
+  function pickIdentity(square: string, identity: DealIdentity | null): void {
+    setIdentity(model, square, identity);
+    selected = null;
+    update();
   }
 
   function renderTurn(): void {
@@ -777,11 +949,38 @@ export function mountEditorPage(
     return { box, goal, side, link };
   }
 
+  /** The editor's FEN and the FEN the hand-off links carry. With no identity
+   *  set, the box keeps the public five fields; the links always carry a full
+   *  deal (the set identities plus the seeded fill) so analysis opens on the
+   *  exact position the editor shows. Jieqi spells an unset piece `?`, so its
+   *  box keeps unset pieces unset; the flip variants cannot, so once any
+   *  identity is set their box writes the whole stable deal. */
+  function editorFens(): { fen: string; handOff: string } {
+    if (!spec.dealt) {
+      const fen = spec.toFen(model);
+      return { fen, handOff: fen };
+    }
+    const filled = completeDeal(model, spec, seededRng(dealSeed));
+    const fen =
+      hasIdentity(model) && filled && !spec.dealt.unknownChar
+        ? spec.toFen(filled)
+        : spec.toFen(model);
+    return { fen, handOff: filled ? spec.toFen(filled) : fen };
+  }
+
+  function canonicalStart(fen: string): ReturnType<typeof normalizeStartFen> {
+    const cached = canonicalCache.get(fen);
+    if (cached) return cached;
+    const result = normalizeStartFen(spec.id, fen);
+    canonicalCache.set(fen, result);
+    return result;
+  }
+
   function renderFenAndLink(): string {
-    const fen = spec.toFen(model);
+    const { fen, handOff } = editorFens();
     fenInput.value = fen;
     const problem = localProblem();
-    const result = normalizeStartFen(spec.id, fen);
+    const result = canonicalStart(handOff);
     const error = problem ?? (result.ok ? null : result.error);
     const canonical = result.ok && !problem ? result.fen : null;
     // The href always carries the editor's FEN so the link is inspectable; the
@@ -831,17 +1030,45 @@ export function mountEditorPage(
     if (next !== current) window.history.replaceState(window.history.state, '', next);
   }
 
+  function fullSetMessage(limit: FullSetLimit): string {
+    const piece = identityLabel(limit.identity);
+    return limit.max === 1
+      ? t('editor.fullSetOne', { piece })
+      : t('editor.fullSetMany', { piece, max: limit.max });
+  }
+
+  function overFullMessage(limit: FullSetLimit): string {
+    return t('editor.fenOverFullSet', {
+      piece: identityLabel(limit.identity),
+      max: limit.max,
+      count: limit.count,
+    });
+  }
+
+  /** Shuffle is offered on the untouched start only: the editor's public FEN
+   *  (the five fields, whatever identities are set) is the start's. */
+  function renderShuffle(): void {
+    if (!spec.dealt) return;
+    const publicOf = (fen: string): string => fen.split(' ').slice(0, 5).join(' ');
+    shuffleButton.hidden = publicOf(spec.toFen(model)) !== publicOf(startFen);
+  }
+
   function renderNotice(): void {
     noticeEl.textContent = notice ?? '';
     noticeEl.hidden = notice === null;
   }
 
   function update(): void {
+    // An edit can leave an identity the pool no longer holds (a revealed piece
+    // placed, a captured count raised); drop it before anything is written.
+    repairDeal(model, spec);
     renderTurn();
     renderBoard();
+    renderIdentity();
     renderPalettes();
     renderPool();
     renderExtras();
+    renderShuffle();
     syncUrl(renderFenAndLink());
     renderNotice();
     notice = null;
@@ -878,6 +1105,11 @@ function cardTitle(text: string): HTMLElement {
   el.className = 'editor-card__title';
   el.textContent = text;
   return el;
+}
+
+/** A fresh seed for the unset pieces' fill; Shuffle draws one per press. */
+function nextDealSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {

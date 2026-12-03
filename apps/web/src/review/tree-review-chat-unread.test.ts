@@ -16,10 +16,15 @@ const PLAYED: XiangqiMove[] = [
   { from: 'h8', to: 'e8' },
 ];
 
+// A phone width matches the phone (max-width) queries and not the wide-rail
+// (min-width) one that docks the ☰ menu in the move-list column (#1290).
 function stubMedia(phone: boolean): void {
-  const media = new EventTarget() as MediaQueryList;
-  Object.defineProperty(media, 'matches', { value: phone, writable: true });
-  vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
+    const media = new EventTarget() as MediaQueryList;
+    const matches = query.includes('min-width') ? !phone : phone;
+    Object.defineProperty(media, 'matches', { value: matches, writable: true });
+    return media;
+  });
 }
 
 function mount(): { root: HTMLElement; chat: HTMLElement } {

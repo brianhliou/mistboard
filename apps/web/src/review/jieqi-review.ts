@@ -113,6 +113,8 @@ function makeJieqiPresentation(
       canEvaluatePosition: (truth) => truth.status.type === 'playing',
       formatPvMove: formatJieqiBestMove,
       moveFromEngineUci: pikafishUciToJieqiMove,
+      // A face-down mover turns up a piece the engine only guessed at (#1279).
+      pvStopsAfter: (truth, move) => truth.board[move.from]?.faceDown === true,
       engineArrowsFromLines: (lines) =>
         engineArrowsFromLinesWithParser(lines, pikafishUciToJieqiMove),
       bestMoveArrow: (best) => bestMoveArrowWithParser(best, pikafishUciToJieqiMove),

@@ -1,0 +1,43 @@
+/* The board menu's settings dialog (#1290): the confirm dialog's frame
+   (confirm-dialog.css) holding one group of checkboxes per section. Selectors
+   carry the dialog class so they outrank .confirm-dialog's own rules whatever
+   the bundle order. */
+
+.confirm-dialog.review-settings-dialog {
+  max-width: 400px;
+}
+
+.review-settings-dialog .review-settings-dialog__section {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.review-settings-dialog .review-settings-dialog__heading {
+  margin: 0 0 4px;
+  padding: 0;
+  color: var(--site-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.review-settings-dialog .review-settings-dialog__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  color: var(--site-text);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.review-settings-dialog .review-settings-dialog__row input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--site-accent);
+  cursor: pointer;
+}

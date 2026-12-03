@@ -7,10 +7,17 @@
 // (two disabled toolbar buttons + four muted menu rows); the bar advertises only
 // what it can do, and a new entry arrives together with its implementation.
 
-import { BookOpenText, createElement, Database, MoveUpRight } from 'lucide';
+import { createElement, Database } from 'lucide';
 import { t } from '../i18n/catalog.js';
+import { menuGlyphMarkup } from '../menu-glyph.js';
 import { createMoveNavBar, type MoveNavMenuItem } from '../move-nav-bar.js';
+import { gearIconSvg } from '../theme.js';
 import { explorerOpenPreferred, setExplorerOpenPreferred } from './explorer-pref.js';
+import {
+  hasReviewSettings,
+  openReviewSettingsDialog,
+  type ReviewSettingsSection,
+} from './review-settings-dialog.js';
 
 export type ReviewMenuItem = MoveNavMenuItem;
 
@@ -33,6 +40,10 @@ export type ReviewControlsOptions = {
    *  Setting it drops the bar button: the pane is a ☰ row instead, on desktop
    *  and in the phone Tools sheet. Unset, the pane is "Opening explorer". */
   explorerLabel?: string;
+  /** The settings dialog's sections (#1290): engine display, move list, board.
+   *  With any setting in them, a gear in the ☰ header opens the dialog; with
+   *  none, there is no gear. */
+  settings?: ReviewSettingsSection[];
 };
 
 export type ReviewControls = {
@@ -42,6 +53,10 @@ export type ReviewControls = {
    *  bar shows an opening book as its own button rather than a row; the
    *  phone Tools sheet lists them all). */
   menuItems: readonly ReviewMenuItem[];
+  /** Moves the ☰ menu into `host` as a panel section, or back into the bar as
+   *  a popup with null (createReviewScaffold docks it in the move-list column
+   *  on wide screens, #1290). */
+  dockMenu(host: HTMLElement | null): void;
 };
 
 export function createReviewControls(opts: ReviewControlsOptions): ReviewControls {
@@ -71,10 +86,26 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
   const barMenuItems = [...opts.menuItems];
   if (explorerRow && !bookButton)
     barMenuItems.splice(Math.min(1, barMenuItems.length), 0, explorerRow);
+  const settings = opts.settings ?? [];
+  let closeMenu = () => {};
+  const gear = hasReviewSettings(settings) ? document.createElement('button') : null;
+  if (gear) {
+    gear.type = 'button';
+    gear.dataset.reviewSettingsOpen = '';
+    gear.title = t('review.settingsTitle');
+    gear.setAttribute('aria-label', t('review.settingsTitle'));
+    gear.setAttribute('aria-haspopup', 'dialog');
+    gear.innerHTML = gearIconSvg(18);
+    gear.addEventListener('click', () => {
+      closeMenu();
+      openReviewSettingsDialog(settings);
+    });
+  }
   const bar = createMoveNavBar({
     className: 'review-controls',
     menuPlacement: 'up',
     menuTitle: t('review.analysisBoard'),
+    ...(gear ? { menuHeaderAction: gear } : {}),
     menuItems: barMenuItems,
     onFirst: opts.onFirst,
     onPrev: opts.onPrevious,
@@ -82,6 +113,7 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     onLast: opts.onLast,
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
+  closeMenu = bar.closeMenu;
   if (bookButton) {
     // Its own column at the left of the bar, not a ☰ row: the book is the
     // tool a reader reaches for most, so it is one tap away.
@@ -107,7 +139,14 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     menuItems.splice(Math.min(1, menuItems.length), 0, explorerRow);
     onToggleExplorer?.(explorerOpen);
   }
-  return { el: bar.el, setBounds: bar.setBounds, menuItems };
+  const dockMenu = (host: HTMLElement | null) => {
+    // Docked, the menu is a section of the moves box under the explorer's
+    // rules (review-shell.css .review-rail-overlay): capped, scrolling, and
+    // the list flexes into the rest.
+    bar.menu?.classList.toggle('review-rail-overlay', host !== null);
+    bar.dockMenu(host);
+  };
+  return { el: bar.el, setBounds: bar.setBounds, menuItems, dockMenu };
 }
 
 function lucideMarkup(icon: Parameters<typeof createElement>[0]): string {
@@ -123,24 +162,27 @@ function lucideMarkup(icon: Parameters<typeof createElement>[0]): string {
  *  item that EXISTS — the editor/learn/continue/settings icons were dropped with
  *  their placeholder menu entries on 2026-07-23. */
 export const REVIEW_MENU_ICONS = {
-  // The opening book (Lucide BookOpenText, designer-drawn, MIT).
+  // The opening book: a generated open book (menu-glyph.ts).
   get book(): string {
-    return lucideMarkup(BookOpenText);
+    return menuGlyphMarkup('explorer');
   },
   // An endgame tablebase, not an opening book (Lucide Database, MIT; #1288).
   get tablebase(): string {
     return lucideMarkup(Database);
   },
-  // An arrow: the engine's best-move arrows on the board (Lucide MoveUpRight,
-  // MIT; #1285).
+  // An arrow: the engine's best-move arrows on the board (#1285).
   get arrows(): string {
-    return lucideMarkup(MoveUpRight);
+    return menuGlyphMarkup('arrows');
   },
-  flip: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>',
-  study:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
-  clear:
-    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6"/></svg>',
+  get flip(): string {
+    return menuGlyphMarkup('flip');
+  },
+  get study(): string {
+    return menuGlyphMarkup('study');
+  },
+  get clear(): string {
+    return menuGlyphMarkup('clear');
+  },
   // An eye: what the board is showing you, as against what was on it.
   reveal:
     '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',

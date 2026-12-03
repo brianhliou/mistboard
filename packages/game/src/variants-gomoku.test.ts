@@ -212,6 +212,37 @@ test('the dealt pool contains only mined two-black three-white openings with Bla
   }
 });
 
+test('dealGomokuOpening draws from the dealt pool only, without its screening reads', () => {
+  const pool = game.GOMOKU_DEALT_OPENINGS;
+  const strip = ({ stones, turn }: game.GomokuOpening) => ({ stones, turn });
+  assert.deepEqual(
+    game.dealGomokuOpening(() => 0),
+    strip(pool[0]!),
+  );
+  assert.deepEqual(
+    game.dealGomokuOpening(() => 0.999999999),
+    strip(pool[pool.length - 1]!),
+  );
+  // An rng that returns exactly 1 still lands on the last opening.
+  assert.deepEqual(
+    game.dealGomokuOpening(() => 1),
+    strip(pool[pool.length - 1]!),
+  );
+  for (const r of [0, 0.25, 0.5, 0.75]) {
+    const deal = game.dealGomokuOpening(() => r);
+    assert.deepEqual(Object.keys(deal).sort(), ['stones', 'turn']);
+    assert.ok(
+      pool.some((entry) => JSON.stringify(strip(entry)) === JSON.stringify(deal)),
+      'every deal is a dealt-pool opening',
+    );
+    assert.equal(game.createInitialGomokuState(deal).status.type, 'playing');
+  }
+  // A copy: a caller mutating its deal cannot change the shared pool.
+  const before = JSON.stringify(pool[0]);
+  (game.dealGomokuOpening(() => 0).stones as game.GomokuStone[])[0]!.square = 'a1';
+  assert.equal(JSON.stringify(pool[0]), before);
+});
+
 test('the dealt pool keeps only openings KataGomo also reads as close to even', () => {
   const band = game.GOMOKU_SECOND_SCREEN;
   const mined = game.GOMOKU_OPENINGS.filter((entry) => entry.source === 'mined-2B3W-7x7');

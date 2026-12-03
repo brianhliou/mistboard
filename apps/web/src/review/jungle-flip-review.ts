@@ -88,6 +88,9 @@ function makeJungleFlipPresentation(
       canEvaluatePosition: (truth) => truth.status.type === 'playing',
       formatPvMove: formatJungleFlipEngineMove,
       moveFromEngineUci: engineUciToJungleFlipMove,
+      // A flip turns up a piece the engine only guessed at (#1279).
+      pvStopsAfter: (truth, move) =>
+        move.from === move.to && truth.board[move.from]?.faceDown === true,
       engineArrowsFromLines: (lines) =>
         engineArrowsFromLinesWithParser(lines, engineUciToJungleFlipMove),
       engineMarkersFromLines: (lines) =>

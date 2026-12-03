@@ -598,8 +598,16 @@ export function tkMarkerSvg(marker: TkBoardMarker): string {
   });
 }
 
-/** The live room's board geometry, for drag-ghost sizing. */
-export const TK_LIVE_BOARD_VIEW = { width: WIDTH, height: HEIGHT, cell: CELL, files: 9 } as const;
+/** The live room's board geometry, for drag-ghost sizing and for the board
+ *  editor's click layer (a point sits `margin + file * cell` from the left,
+ *  rank 5 on the top line). */
+export const TK_LIVE_BOARD_VIEW = {
+  width: WIDTH,
+  height: HEIGHT,
+  cell: CELL,
+  margin: MARGIN,
+  files: 9,
+} as const;
 
 type TkFaceUp = { color: 'red' | 'black'; role: BanqiPieceRole };
 
