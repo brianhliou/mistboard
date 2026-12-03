@@ -264,7 +264,7 @@ describe('Banqi postgame page', () => {
       [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
         (item) => item.textContent?.trim() === 'Tablebase',
       );
-    expect(row()?.querySelector('.move-nav-menu__item-icon svg')).not.toBeNull();
+    expect(row()?.querySelector('.move-nav-menu__item-icon .menu-glyph--tablebase')).not.toBeNull();
     // The menu re-reads pressed states each time it opens; closed by default.
     menuButton()?.click();
     expect(row()?.getAttribute('aria-pressed')).toBe('false');
