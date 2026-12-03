@@ -65,7 +65,7 @@ function authRoute(path: string): string {
   if (/^zh-han[st]$/i.test(parts[0] ?? '')) parts.shift();
   if (!parts.length) return '/';
   const first =
-    /^(account|correspondence|challenge|room|game|games|study|puzzles|inbox|analysis|xiangqi|jieqi|banqi|jungle|jungle-flip|duck-xiangqi|dark-xiangqi|dark-chess|gomoku|three-kingdoms-banqi|rules|blog)$/.test(
+    /^(account|correspondence|challenge|room|game|games|study|puzzles|inbox|analysis|xiangqi|jieqi|banqi|jungle|jungle-flip|duck-xiangqi|dark-xiangqi|dark-chess|gomoku|chinese-checkers|three-kingdoms-banqi|rules|blog)$/.test(
       parts[0]!,
     )
       ? parts[0]

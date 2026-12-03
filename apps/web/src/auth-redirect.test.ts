@@ -56,6 +56,7 @@ describe('auth attribution', () => {
     ['/challenge/secret-code', 'challenge-accept', '/challenge/:id'],
     ['/correspondence', 'correspondence', '/correspondence'],
     ['/banqi/game/secret-code', 'post-game', '/banqi/game/:id'],
+    ['/chinese-checkers/game/secret-code', 'post-game', '/chinese-checkers/game/:id'],
     ['/room/live-room', 'route', '/room/:id'],
   ])('uses the route when storage is blocked: %s', async (referrer, source, path) => {
     const { authContextForOpen } = await import('./auth-redirect.js');
