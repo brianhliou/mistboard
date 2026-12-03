@@ -128,21 +128,22 @@ test('planted: each per-candidate cap and the run budget reject instead of passi
     (await capped({ maxKernelNodes: 20, kernelLeafMateIn: 2 })).reason,
     'kernel-node-cap',
   );
-  let clock = 0;
+  // The clock is the answers' charged search time, never the wall clock:
+  // five answers charged a second each spend a five-second cap.
   const slow = await proveXiangqiMateAgainstEveryDefence(
     position(),
     key,
     6,
     async (s, n) => {
-      clock += 1_000;
-      return scripted(s, n);
+      const answer = await scripted(s, n);
+      return answer ? { ...answer, elapsedMs: 1_000 } : null;
     },
     { maxTimeMs: 5_000 },
-    undefined,
-    () => clock,
   );
   assert.equal(slow.reason, 'time-cap');
   assert.equal(slow.verdict, 'unresolved');
+  assert.equal(slow.oracleCalls, 5);
+  assert.equal(slow.elapsedMs, 5_000);
 
   const run = new XiangqiDefenceProofRunBudget(1_000_000, 1_000_000, 300);
   const first = await proveXiangqiMateAgainstEveryDefence(position(), key, 6, scripted, {}, run);

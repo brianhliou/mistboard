@@ -441,9 +441,14 @@ export async function proveXiangqiLineMateMove(
 
 /** The engine witness for the defence proof: one MultiPV-1 search per new
  * position at the v4 oracle budget, hash cleared first, memoised by FEN. The
- * memo only saves engine time: the proof re-checks every answer on the board. */
+ * memo only saves engine time: the proof re-checks every answer on the board.
+ * Each answer is charged the search's recorded time (`lastSearch.elapsedMs`,
+ * which a stored search replays as recorded) and a memo hit nothing, so the
+ * proof's time cap falls at the same answer live and on a replay. An engine
+ * that keeps no transcript is charged nothing, live and replayed alike. */
 export function pikafishXiangqiMateOracle(
-  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'> &
+    Partial<Pick<PikafishEngine, 'lastSearch'>>,
   fen: (state: XiangqiGameState) => string,
 ): XiangqiMateOracle & { calls: () => number } {
   const { nodes, movetimeMs, multipv } = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.oracle;
@@ -458,7 +463,7 @@ export function pikafishXiangqiMateOracle(
     const move = line?.pvUci[0] ? pikafishUciToXiangqiSquares(line.pvUci[0]) : null;
     const answer = move ? { move: { from: move.from, to: move.to }, mate: line!.score.mate } : null;
     memo.set(key, answer);
-    return answer;
+    return answer ? { ...answer, elapsedMs: engine.lastSearch?.elapsedMs ?? 0 } : null;
   };
   return Object.assign(oracle, { calls: () => calls });
 }

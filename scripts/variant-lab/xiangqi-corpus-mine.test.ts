@@ -16,6 +16,7 @@ import {
   createInitialXiangqiState,
   detectXiangqiBlunderCandidates,
   makeXiangqiPuzzleInitial,
+  proveXiangqiMateAgainstEveryDefence,
   standardXiangqiEngineFen,
   type XiangqiMove,
   type XiangqiPuzzle,
@@ -56,6 +57,7 @@ import {
   type XiangqiGatedLineBuilder,
   type XiangqiPuzzleMinerGame,
 } from './xiangqi-puzzle-miner.ts';
+import { pikafishXiangqiMateOracle } from './xiangqi-puzzle-verification.ts';
 
 const profile = DPXQ_RESERVE_MINING_PROFILE;
 
@@ -895,4 +897,83 @@ test('one mate puzzle per forced line: overlapping mates keep the longest (#1254
     ids(longestMatePerLine([mateRecord(10, 9), mateRecord(12, 5, 'winning-advantage')]).kept),
     ['p-10', 'p-12'],
   );
+});
+
+test('a defence proof cut off by its time cap stops at the same answer live and replayed from evidence (#1310)', async () => {
+  // xq_7c2dbfde after 52 moves, i5-h7 mates in 6; the fixture holds the
+  // witness's recorded move for every position the proof asks about.
+  const fixture = JSON.parse(
+    readFileSync(new URL('./fixtures/long-mate-xq-7c2dbfde-52.json', import.meta.url), 'utf8'),
+  ) as { moves: string[]; key: string; oracle: Record<string, string> };
+  const square = (text: string): XiangqiMove => {
+    const [from, to] = text.split('-') as [XiangqiMove['from'], XiangqiMove['to']];
+    return { from, to };
+  };
+  let state = createInitialXiangqiState('xq-7c2dbfde');
+  for (const move of fixture.moves) state = applyStandardXiangqiMove(state, square(move));
+  state = makeXiangqiPuzzleInitial(state, 'xq-7c2dbfde-52');
+  const key = square(fixture.key);
+  // A live witness: each search takes real time and its transcript says how long.
+  const searchMs = 40;
+  const witness = {
+    hashMb: 64,
+    lastSearch: undefined as
+      | { limits: object; multipv: number; elapsedMs: number; rawInfo: string[] }
+      | undefined,
+    newGame: async () => {},
+    analyzeFen: async (fen: string, limits: object, multipv: number) => {
+      const started = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, searchMs));
+      const uci = fixture.oracle[fen];
+      witness.lastSearch = {
+        limits,
+        multipv,
+        elapsedMs: Date.now() - started,
+        rawInfo: ['info depth 20 nodes 1000000 score mate 1', `bestmove ${uci ?? '(none)'}`],
+      };
+      return uci ? [{ rank: 1, score: { cp: null, mate: 1 }, pvUci: [uci], depth: 20 }] : [];
+    },
+  };
+  // Four searches spend the cap, so the proof (222 searches to finish) stops.
+  const limits = { maxTimeMs: 3.5 * searchMs };
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-time-cap-'));
+  const live = await proveXiangqiMateAgainstEveryDefence(
+    state,
+    key,
+    6,
+    pikafishXiangqiMateOracle(
+      new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'live').engine(witness),
+      standardXiangqiEngineFen,
+    ),
+    limits,
+  );
+  assert.equal(live.reason, 'time-cap');
+  assert.ok(live.oracleCalls < 222);
+  assert.ok(live.elapsedMs >= limits.maxTimeMs);
+
+  // The replay reads evidence only, so its searches arrive in no time; they
+  // are charged what they were recorded with and the cap falls at the same answer.
+  const replayStore = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'replay');
+  const noEngine = {
+    hashMb: 64,
+    newGame: async () => {},
+    analyzeFen: async (): Promise<XiangqiScoredLine[]> => {
+      throw new Error('a replay must not search');
+    },
+  };
+  const started = performance.now();
+  const replay = await proveXiangqiMateAgainstEveryDefence(
+    state,
+    key,
+    6,
+    pikafishXiangqiMateOracle(
+      replayStore.engine(noEngine, { readOnly: true }),
+      standardXiangqiEngineFen,
+    ),
+    limits,
+  );
+  assert.ok(performance.now() - started < live.oracleCalls * searchMs);
+  assert.deepEqual(replay, live);
+  assert.equal(replayStore.hits, live.oracleCalls);
+  assert.equal(replayStore.missing, 0);
 });
