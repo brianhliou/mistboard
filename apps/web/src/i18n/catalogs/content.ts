@@ -643,7 +643,7 @@ export const EN_CONTENT = {
     'Most games can be watched live from Watch. In jieqi and banqi, spectators see the board as it lies, face-down pieces and all. Fog games cannot be watched while they are in progress, so no one can feed a player the full board mid-game. Once any game finishes, anyone can replay it from either side or with the full board revealed.',
   'faq.libraryQuestion': 'Where do the games in the library come from?',
   'faq.libraryAnswer':
-    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, single events whose records we take from a public archive and credit on the page, and games played here. We do not republish another site's archive. Large xiangqi databases exist elsewhere, and copying one would be easy. They belong to the operators who built them, so we ask first. That keeps the library smaller than it could be, and keeps every game in it accounted for.",
+    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, events whose records we take from a public archive, and games played here. Every event we broadcast is shown in full, as are some past top events from the archive, with the source credited on the page. We don't show the archive's other games. We use them for puzzles and for the opening explorer's counts, and a puzzle taken from one names the event, both players and the year, with a link to the game on the archive.",
   'faq.libraryExplorer':
     'The opening explorer also draws on a licensed dataset of anonymous online games, which is why its numbers cover more games than the library lists.',
   'faq.ratedQuestion': 'How does rated play work?',
