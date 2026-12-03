@@ -1,6 +1,8 @@
 import {
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
+  CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   XIANGQI_SPEC_ID,
@@ -389,6 +391,15 @@ describe('correspondence side names', () => {
     // and goes by its catalog name, so zh readers see 象棋麻将, not the English.
     expect(variantNameKeyForSpecId('xiangqi-mahjong')).toBe('variant.xiangqiMahjong.name');
     expect(firstMoverColorName('no-such-spec')).toBe('White');
+  });
+
+  // Chinese checkers (#1232) is restricted correspondence while hidden: its
+  // inbox and seek rows name its own marbles, red moving first.
+  it('names Chinese checkers Red and Blue', () => {
+    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(
+      `${firstMoverColorName(CHINESE_CHECKERS_SPEC_ID)}/${secondMoverColorName(CHINESE_CHECKERS_SPEC_ID)}`,
+    ).toBe('Red/Blue');
   });
 });
 

@@ -478,12 +478,13 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
   },
   {
     // Chinese checkers (#1232), unlaunched: casual rooms against the server's
-    // bot, or between two people by invite link (?play=friend), behind
+    // bot, or between two people by invite link (?play=friend), Find opponent
+    // (?play=lobby) or a named challenge, behind
     // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
     // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
     // A finished game opens its review at /chinese-checkers/game/:id (no engine,
-    // no grades); no watch or menu row, and only the ?play deep link reaches
-    // the setup.
+    // no grades); no watch row. The play menus offer it only while the build
+    // flag is on.
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     roomIdPrefix: 'ccp_',
     enabled: chineseCheckersEnabled,
@@ -514,8 +515,9 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsTimeControl: true,
       },
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
-      // No lobby seek: people meet by invite link only.
-      modes: ['pve', 'pvp'],
+      // Find opponent seeks and friend games (invite link or a named
+      // challenge), all casual.
+      modes: ['pve', 'pvp', 'lobby'],
       // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
       engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({
         id: `chinese-checkers-level-${level}`,
@@ -524,7 +526,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         kind: 'container',
       })),
       defaultEngineId: 'chinese-checkers-level-1',
-      offerInMenu: () => false,
+      // Offered in the play menus while the build flag is on, as Go is to
+      // admins: the correspondence start form, the setup's Correspondence pace
+      // and the profile challenge list all key on this.
+      offerInMenu: chineseCheckersEnabled,
       acceptsDeepLink: chineseCheckersEnabled,
     },
   },

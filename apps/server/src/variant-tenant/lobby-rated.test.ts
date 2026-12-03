@@ -151,6 +151,27 @@ test('lobby: every rated lobby threads the rated flag into the room it creates',
   }
 });
 
+// The mirror: a casual-only lobby (Chinese checkers, #1232) must not open a
+// rated room even when its factory is handed rated=true. Planted failure: a
+// casual-only createRoom that forwards the flag fails here.
+test('lobby: a casual-only lobby never creates a rated room, and Chinese checkers is one', async () => {
+  const casualOnly = lobbyTenants().filter((registration) => !registration.lobby?.supportsRated);
+  assert.ok(
+    casualOnly.some((registration) => registration.gameSpecId === 'chinese-checkers'),
+    'Chinese checkers has a lobby and is not offered rated',
+  );
+  for (const registration of casualOnly) {
+    await withTenantEnabled(registration, async () => {
+      const room = await registration.lobby!.createRoom(BLITZ, true);
+      assert.notEqual(
+        roomRated(registration.rooms.get(room.id)),
+        true,
+        `${registration.kind}: a casual-only lobby created a rated room`,
+      );
+    });
+  }
+});
+
 // ── Rated friend rooms (POST /api/rooms, mode 'pvp') ─────────────────────────
 //
 // Lichess-style: a friend game may be rated on exactly the variants where Find

@@ -90,8 +90,8 @@ export const chineseCheckersTenant: VariantTenant<
   enabled: () => true,
   oppositeColor: (color) => (color === 'red' ? 'blue' : 'red'),
   // Rematch is on: a bot game never offers (the client's Rematch opens a fresh
-  // bot room), and two people rematch into a fresh invite room through the
-  // registration's rematchRoom factory, as there is no lobby.
+  // bot room), and two people rematch into a fresh casual room through the
+  // registration's lobby factory.
   rules: {
     createInitialState: (id) => createChineseCheckersRoomState(id),
     applyMove: (state, move) => {

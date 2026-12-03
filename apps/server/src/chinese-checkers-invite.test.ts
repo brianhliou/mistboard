@@ -156,7 +156,7 @@ test('two people join by link, play a recorded game to a finish, and the log rep
   assert.ok(exported, 'a finished game between people exports');
 
   // Rematch between the two people: offered, as on Gomoku, through a fresh
-  // invite room (there is no lobby).
+  // casual room from the lobby factory.
   assert.equal(tenantRoomOffersRematch(chineseCheckersTenant, room), true);
 });
 

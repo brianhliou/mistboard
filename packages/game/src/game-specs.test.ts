@@ -5,6 +5,7 @@ import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
   CANONICAL_VARIANT_ORDER,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
@@ -436,7 +437,11 @@ test('Gomoku studies are public and position-rooted', () => {
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {
-  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [FFQ_BANQI_SPEC_ID]);
+  // Chinese checkers (#1232) joins as a flag-gated, casual-only restricted spec.
+  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [
+    FFQ_BANQI_SPEC_ID,
+    CHINESE_CHECKERS_SPEC_ID,
+  ]);
   for (const id of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), false);
     assert.equal(isCorrespondenceRatedSpec(id), false);
