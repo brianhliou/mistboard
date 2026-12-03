@@ -71,6 +71,7 @@ import {
   type XiangqiPuzzle,
   type XiangqiUciScore,
   xiangqiMoveToPikafishUci,
+  xiangqiPuzzleCreditYear,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
 import { PikafishEngine } from './xiangqi-pikafish-uci.ts';
@@ -880,6 +881,9 @@ export function toXiangqiPositionOnlyPuzzle(
   };
   const url = dpxqArchiveUrl(game) ?? '';
   const boardId = url ? boards.get(url) : undefined;
+  // The year only: the archive's date is often just a year or a month, and the
+  // credit names the game, it does not date it to the day.
+  const year = Number(/^(\d{4})(?:-|$)/.exec(meta.playedOn ?? '')?.[1]);
   const candidate = {
     id: puzzle.id,
     variant: 'xiangqi',
@@ -895,6 +899,7 @@ export function toXiangqiPositionOnlyPuzzle(
       black: meta.blackName ?? '',
       url,
       ...(boardId ? { boardId } : {}),
+      ...(xiangqiPuzzleCreditYear(year) ? { year } : {}),
     },
   };
   return withXiangqiPositionSetup(readXiangqiPositionOnlyPuzzle(candidate), [

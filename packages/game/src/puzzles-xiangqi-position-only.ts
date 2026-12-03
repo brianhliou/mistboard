@@ -28,6 +28,11 @@ function fields(
     throw new Error(`Invalid position-only ${label} fields`);
 }
 
+/** The year a credited game was played: a four-digit integer. */
+export function xiangqiPuzzleCreditYear(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1000 && value <= 2999;
+}
+
 function text(value: unknown, max: number): value is string {
   return (
     typeof value === 'string' && value.trim() === value && value.length > 0 && value.length <= max
@@ -123,7 +128,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
     } as XiangqiPuzzleSetupMove;
   }
   const credit = value.credit;
-  fields(credit, ['name', 'event', 'red', 'black', 'url', 'boardId'], 'credit');
+  fields(credit, ['name', 'event', 'red', 'black', 'url', 'boardId', 'year'], 'credit');
   if (
     !text(credit.name, 100) ||
     !text(credit.event, 512) ||
@@ -139,6 +144,8 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
       !XIANGQI_BROADCAST_BOARD_ID.test(credit.boardId))
   )
     throw new Error('Position-only credit has a malformed broadcast board id');
+  if ('year' in credit && !xiangqiPuzzleCreditYear(credit.year))
+    throw new Error('Position-only credit has a malformed year');
   // A mate may run to mate in 15 (#1254); any other goal keeps seven plies.
   const maxPlies =
     record(value.goal) && value.goal.type === 'checkmate'
@@ -202,6 +209,7 @@ export function readXiangqiPositionOnlyPuzzle(value: unknown): XiangqiPuzzle {
       black: credit.black,
       url: credit.url,
       ...(typeof credit.boardId === 'string' ? { boardId: credit.boardId } : {}),
+      ...(typeof credit.year === 'number' ? { year: credit.year } : {}),
     },
     ...(setupMove ? { setupMove } : {}),
   } as XiangqiPuzzle;
