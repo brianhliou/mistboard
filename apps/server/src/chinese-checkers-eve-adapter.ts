@@ -25,7 +25,8 @@ import type { VariantEveAdapter } from './variant-eve.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
 
 /** Nominal per-move time for EvE jobs. Every level stops on its own node budget;
- * level 8, the largest, takes about 0.7 s a move on a fast Mac. */
+ * levels 7 and 8, the largest (the same search), take about 1.4-1.7 s a move on
+ * the ladder Mac. Level 8 is not offered to players but stays rateable here. */
 const EVE_MOVETIME_MS = 1000;
 
 export function createChineseCheckersEveAdapter(

@@ -7,7 +7,9 @@ import {
   roomCreationRequestBody,
   setRoomNavigator,
 } from './landing-play.js';
+import { playAgainEngineId } from './live-chinese-checkers.js';
 import { updateColorOptionButton } from './setup-panel-parts.js';
+import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
 // Chinese checkers (#1232) is unlaunched: no picker lists it, and its doors are
 // the ?play=computer and ?play=friend deep links, open only while the flag is
@@ -168,6 +170,26 @@ describe('Chinese checkers side pick', () => {
     );
     expect(body.preferredColor).toBe(sent);
     expect(body.engineId).toBe('chinese-checkers-level-3');
+  });
+});
+
+// Level 8 is reserved for a future bot (decided 2026-12-03): the setup offers
+// levels 1 to 7, and New game after a room recorded against level 8 asks for
+// the top offered level, which the server accepts.
+describe('Chinese checkers bot roster', () => {
+  it('offers exactly levels 1 to 7', () => {
+    const options = webVariantTenantForSpecId(CHINESE_CHECKERS_SPEC_ID)?.landing?.engineOptions;
+    expect(options?.map((option) => [option.id, option.name])).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((level) => [
+        `chinese-checkers-level-${level}`,
+        `Bot Level ${level}`,
+      ]),
+    );
+  });
+
+  it('opens New game at the same level, or level 7 after a level 8 room', () => {
+    expect(playAgainEngineId('chinese-checkers-level-3')).toBe('chinese-checkers-level-3');
+    expect(playAgainEngineId('chinese-checkers-level-8')).toBe('chinese-checkers-level-7');
   });
 });
 

@@ -22,6 +22,7 @@ import {
   type ChineseCheckersRuntimeRoom,
   chineseCheckersTenant,
   isChineseCheckersEngineClientId,
+  isChineseCheckersPlayableEngineClientId,
 } from './chinese-checkers-tenant.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { tenantExportBinding } from './game-export-tenant.js';
@@ -76,10 +77,11 @@ export async function createChineseCheckersRoom(
 ) {
   if (!chineseCheckersEnabled())
     return { ok: false as const, error: 'chinese_checkers_disabled' as const };
-  // No engine: an invite room, whose second seat the friend takes by link.
+  // No engine: an invite room, whose second seat the friend takes by link. A
+  // new bot room takes only a playable level (1 to 7); level 8 is reserved.
   if (
     engine &&
-    (!isChineseCheckersEngineClientId(engine.engineId) ||
+    (!isChineseCheckersPlayableEngineClientId(engine.engineId) ||
       !chineseCheckersTenant.rules.isColor(engine.seat))
   )
     throw new Error('chinese-checkers: invalid engine seat');
@@ -120,7 +122,9 @@ const route = createTenantRoomsRoute<
   engine: {
     kind: 'seated',
     defaultEngineId: 'chinese-checkers-level-1',
-    isEngineClientId: isChineseCheckersEngineClientId,
+    // New games only: level 8 is refused with invalid_engine, while a room
+    // recorded against it still loads through the tenant's wider check.
+    isEngineClientId: isChineseCheckersPlayableEngineClientId,
     seats: ['red', 'blue'],
   },
   createRoom: (ctx, { timeControl, preferredColor, engine }) =>

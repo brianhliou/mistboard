@@ -16,6 +16,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
   CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
@@ -515,7 +516,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
       // No lobby seek: people meet by invite link only.
       modes: ['pve', 'pvp'],
-      engineOptions: [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
+      // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
+      engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({
         id: `chinese-checkers-level-${level}`,
         name: `Bot Level ${level}`,
         familyName: 'Bot',

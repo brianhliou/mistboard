@@ -14,6 +14,7 @@ import {
 } from '@mistboard/board-render';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS,
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
@@ -25,6 +26,7 @@ import {
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersPlayerView,
+  isChineseCheckersPlayableEngineId,
   isChineseCheckersSide,
 } from '@mistboard/game';
 import {
@@ -81,6 +83,14 @@ export function chineseCheckersRejectionText(reason: unknown): string {
       ? REJECTION_KEYS[reason as ChineseCheckersRejection]
       : 'live.chineseCheckersRefused',
   );
+}
+
+/** The bot a new game opens against: the room's own level, or the top offered
+ *  level for a room recorded against one no longer offered (level 8). */
+export function playAgainEngineId(engineId: string): string {
+  return isChineseCheckersPlayableEngineId(engineId)
+    ? engineId
+    : CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS.at(-1)!;
 }
 
 function viewKernel(view: ChineseCheckersPlayerView): ChineseCheckersState {
@@ -328,7 +338,7 @@ const client = createTenantLiveClient<
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     preferredColor: isChineseCheckersSide(state.seat) ? state.seat : 'random',
     rated: false,
-    ...(roomMode === 'pve' && pveEngineId ? { engineId: pveEngineId } : {}),
+    ...(roomMode === 'pve' && pveEngineId ? { engineId: playAgainEngineId(pveEngineId) } : {}),
     ...(state.timeControl ? { timeControl: state.timeControl } : {}),
   }),
   renderBoard: (refs: LiveRefs, view) => {

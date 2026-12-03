@@ -14,6 +14,7 @@ import {
   createChineseCheckersRoomState,
   getChineseCheckersPlayerView,
   isChineseCheckersEngineId,
+  isChineseCheckersPlayableEngineId,
   isChineseCheckersSide,
   parseChineseCheckersMove,
 } from '@mistboard/game';
@@ -36,8 +37,14 @@ export type ChineseCheckersRuntimeRoom = TenantRuntimeRoom<
   typeof CHINESE_CHECKERS_SPEC_ID
 >;
 
+/** Any bot id a room may carry, level 8 included, so recorded games load. */
 export function isChineseCheckersEngineClientId(id: string | undefined): boolean {
   return isChineseCheckersEngineId(id);
+}
+
+/** The bot ids a new game may be started against (levels 1 to 7). */
+export function isChineseCheckersPlayableEngineClientId(id: string | undefined): boolean {
+  return isChineseCheckersPlayableEngineId(id);
 }
 
 const HOLE_COUNT = CHINESE_CHECKERS_HOLE_COUNT;

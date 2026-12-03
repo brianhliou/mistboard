@@ -240,9 +240,9 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(landing?.timePresetIds).toEqual(['1m1', '3m2', '5m5', '10m5']);
     expect(prose).toContain('1+1, 3+2, 5+5 and 10+5');
     expect(landing?.engineOptions?.map((option) => option.name)).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Bot Level ${level}`),
+      [1, 2, 3, 4, 5, 6, 7].map((level) => `Bot Level ${level}`),
     );
-    expect(prose).toContain('eight levels from 1 to 8');
+    expect(prose).toContain('seven levels from 1 to 7');
     expect(landing?.capabilities?.supportsRated).toBe(false);
     expect(prose).toContain('not rated');
     // The dialog shows its Red/Random/Blue row for this variant, as for every

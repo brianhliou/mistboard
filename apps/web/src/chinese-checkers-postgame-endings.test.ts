@@ -270,7 +270,9 @@ describe('Chinese checkers review page, every ending', () => {
       winner: 'blue',
       lastMover: 'red',
       label: /target filled/i,
-      game: () => play({ red: giveaway(1), blue: bot(1) }),
+      // Seeds re-picked after the 2026-12-02 ladder retune: at (1, 1) Blue now
+      // fills its target on its own move before Red can give the game away.
+      game: () => play({ red: giveaway(3), blue: bot(3) }),
     },
     {
       // Not reachable by play on the canonical board: walling in all ten Red

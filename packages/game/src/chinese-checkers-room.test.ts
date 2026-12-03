@@ -68,6 +68,19 @@ test('engine ids name exactly levels 1 to 8', () => {
   }
 });
 
+test('players are offered levels 1 to 7; level 8 stays a known id but is not playable', () => {
+  assert.deepEqual(
+    [...game.CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS],
+    [1, 2, 3, 4, 5, 6, 7].map((level) => `chinese-checkers-level-${level}`),
+  );
+  assert.equal(game.isChineseCheckersPlayableEngineId('chinese-checkers-level-7'), true);
+  assert.equal(game.isChineseCheckersPlayableEngineId('chinese-checkers-level-8'), false);
+  // A game recorded against level 8 still names a known engine.
+  assert.equal(game.isChineseCheckersEngineId('chinese-checkers-level-8'), true);
+  for (const id of game.CHINESE_CHECKERS_PLAYABLE_ENGINE_IDS)
+    assert.equal(game.isChineseCheckersEngineId(id), true, id);
+});
+
 test('a bot game played through the room wrapper ends with a kernel result', () => {
   let room = game.createChineseCheckersRoomState('ccx_bot');
   for (let i = 0; i < 400 && room.status.type === 'playing'; i += 1) {
