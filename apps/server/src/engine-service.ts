@@ -558,7 +558,8 @@ function parseComputeBudget(req: IncomingMessage, watchdogTimeoutMs: number): nu
   return Math.max(1, Math.min(parsed, watchdogTimeoutMs));
 }
 
-function engineServicePoolSize(): number {
+/** Workers per Python engine pool: MISTBOARD_PYTHON_POOL_SIZE, else 4. Turns and the fog boot warmup share it. */
+export function engineServicePoolSize(): number {
   const raw = process.env.MISTBOARD_PYTHON_POOL_SIZE;
   if (!raw) return DEFAULT_ENGINE_SERVICE_POOL_SIZE;
   const parsed = Number.parseInt(raw, 10);

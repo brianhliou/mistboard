@@ -7,7 +7,9 @@ import { once } from 'node:events';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { engineServicePoolSize } from './engine-service.js';
 import { fogEngineToken, startFogEngineService } from './fog-engine-service.js';
+import { warmupLiveEnginePools } from './live-engine-warmup.js';
 import {
   cgroupMemory,
   descendantPids,
@@ -113,6 +115,45 @@ test('a failed warmup never binds the port', async () => {
     /engine warmup failed/,
   );
   assert.deepEqual(logs, []);
+});
+
+test('with MISTBOARD_PYTHON_POOL_SIZE unset, boot still starts every Python pool turns will use', async () => {
+  const previous = process.env.MISTBOARD_PYTHON_POOL_SIZE;
+  delete process.env.MISTBOARD_PYTHON_POOL_SIZE;
+  const started: Array<{ engineId: string; defaultSize: number | undefined }> = [];
+  const logs: string[] = [];
+  try {
+    const service = await startFogEngineService({
+      env: {
+        MISTBOARD_INTERNAL_ENGINE_TOKEN: TOKEN,
+        MISTBOARD_ENGINE_SERVICE_HOST: '127.0.0.1',
+        MISTBOARD_ENGINE_SERVICE_PORT: '0',
+      },
+      // The real warmup, with only the pool spawn stubbed: an unset env used to
+      // skip it ("pooling-disabled"), leaving the first turn to load the workers.
+      warmup: (log, options) =>
+        warmupLiveEnginePools(log, {
+          ...options,
+          getPool: async (engineId, poolOptions) => {
+            started.push({ engineId, defaultSize: poolOptions.defaultSize });
+            return poolOptions.defaultSize === undefined ? null : {};
+          },
+        }),
+      log: (kind) => logs.push(kind),
+    });
+    await service.close();
+  } finally {
+    if (previous === undefined) delete process.env.MISTBOARD_PYTHON_POOL_SIZE;
+    else process.env.MISTBOARD_PYTHON_POOL_SIZE = previous;
+  }
+  assert.deepEqual(
+    started.map((entry) => entry.engineId).sort(),
+    ['python-fdx-v1.2', 'python-v2-v1.6'],
+    'both fog engines (Fog Chess Misty and Fog Xiangqi) warm at boot',
+  );
+  for (const entry of started) assert.equal(entry.defaultSize, engineServicePoolSize());
+  assert.ok(!logs.includes('engine_warmup_skipped'), logs.join(','));
+  assert.deepEqual(logs.slice(-2), ['engine_warmup_complete', 'fog_engine_service_ready']);
 });
 
 // ── process-memory parsers ───────────────────────────────────────────────────

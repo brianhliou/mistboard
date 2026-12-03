@@ -20,8 +20,15 @@ export type WarmupLog = (kind: string, data: Record<string, unknown>) => void;
  */
 export async function warmupLiveEnginePools(
   log: WarmupLog,
-  options: { defaultSize?: number } = {},
+  options: {
+    /** Pool size when MISTBOARD_PYTHON_POOL_SIZE is unset; without it, unset env skips warmup. */
+    defaultSize?: number;
+    /** Test seam: replaces getPythonPool (the real one spawns the engine repo's workers). */
+    getPool?: (engineId: string, options: { defaultSize?: number }) => Promise<unknown>;
+  } = {},
 ): Promise<void> {
+  const getPool = options.getPool ?? getPythonPool;
+  const poolOptions = options.defaultSize === undefined ? {} : { defaultSize: options.defaultSize };
   if (process.env.MISTBOARD_ENGINE_WARMUP_DISABLED === '1') {
     log('engine_warmup_disabled', {});
     return;
@@ -39,7 +46,7 @@ export async function warmupLiveEnginePools(
   );
   for (const engine of pythonEngines) {
     try {
-      const pool = await getPythonPool(engine.id, options);
+      const pool = await getPool(engine.id, poolOptions);
       if (!pool) {
         // Pooling is off entirely (MISTBOARD_PYTHON_POOL_SIZE unset) — nothing
         // to warm; live moves would spawn per-request. Don't block boot.

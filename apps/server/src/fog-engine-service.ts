@@ -20,7 +20,11 @@
 // Web reaches it through MISTBOARD_FOG_ENGINE_URL (internal-engine-client.ts);
 // the bearer token is the same MISTBOARD_INTERNAL_ENGINE_TOKEN contract, or
 // MISTBOARD_FOG_ENGINE_TOKEN when the fog host has its own.
-import { type EngineHttpService, startEngineHttpService } from './engine-service.js';
+import {
+  type EngineHttpService,
+  engineServicePoolSize,
+  startEngineHttpService,
+} from './engine-service.js';
 import { type WarmupLog, warmupLiveEnginePools } from './live-engine-warmup.js';
 import { processMemoryReport } from './process-memory.js';
 import { disposeAllPythonPools } from './python-pool.js';
@@ -31,8 +35,12 @@ const DEFAULT_FOG_ENGINE_PORT = 3001;
 export type FogEngineServiceOptions = {
   env?: NodeJS.ProcessEnv;
   log?: WarmupLog;
-  /** Test seam: replaces the Python pool warmup (the real one needs the engine repo). */
-  warmup?: (log: WarmupLog) => Promise<void>;
+  /**
+   * Test seam: replaces the Python pool warmup (the real one needs the engine
+   * repo). `defaultSize` is the pool size turns will use, so the warmup starts
+   * the same pools a turn would otherwise spawn on the first move.
+   */
+  warmup?: (log: WarmupLog, options: { defaultSize: number }) => Promise<void>;
   /** Test seam: passed through to startEngineHttpService. */
   handler?: Parameters<typeof startEngineHttpService>[0]['handler'];
 };
@@ -72,9 +80,14 @@ export async function startFogEngineService(
     portFromEnv(env.PORT) ??
     DEFAULT_FOG_ENGINE_PORT;
   const host = env.MISTBOARD_ENGINE_SERVICE_HOST ?? '::';
-  const warmup = options.warmup ?? ((l: WarmupLog) => warmupLiveEnginePools(l));
+  const warmup = options.warmup ?? warmupLiveEnginePools;
   const bootStartedAt = Date.now();
-  await warmup(log);
+  // Start the pools turns will use (MISTBOARD_PYTHON_POOL_SIZE, else the engine
+  // service default) before binding, so a wake pays the worker load inside the
+  // boot, while web's wake probe is still waiting, not on the first move. Without
+  // the size, an unset env skipped warmup and the first turn spawned the pool
+  // (prod, 2026-12-02: about 9 s for the first turn after a wake, 5-6.5 s later).
+  await warmup(log, { defaultSize: engineServicePoolSize() });
   const service = await startEngineHttpService({
     host,
     port,
