@@ -151,7 +151,9 @@ before it mines.
 - **Shards.** About 10 games per shard (`--games-per-shard`). Each game goes to the
   shard the miner's own `--shard i/n` hash picks, so the container's
   `--shard i/n --concurrency 1` keeps every game it is given. Each shard uploads
-  its games, their classification rows and any stored v2 scans for them. Up to
+  its games, their classification rows, any stored v2 scans for them and the
+  stored verification searches its games first asked for (`evidence/`, #1310),
+  so a re-run under a changed admission rule searches only what is new. Up to
   40 containers run at once, at 1 CPU and 768 MiB, both hard limits.
 - **Volume.** The existing `mistboard-puzzle-evidence-20261109`, under
   `corpus-mine/<runId>/shard-NNNN/`. The miner's store and verdict cache sit
@@ -182,9 +184,9 @@ before it mines.
   in shard order. `metrics.json` sums every count (`shard` is `0/1`, `wallMs` is
   total container time). `review.json` and `setup-games.json` list games in id
   order. A puzzle whose position an earlier game already gave is dropped as
-  `duplicate-position`, the same rule the miner applies within a run. New scans
-  and verdicts are under `<out>/store/`, with their original part names, ready
-  to add to the corpus store.
+  `duplicate-position`, the same rule the miner applies within a run. New scans,
+  verification searches and verdicts are under `<out>/store/`, with their
+  original part names, ready to add to the corpus store.
 
 Canary (10 games, two shards), then the full run over the 402 reverify passes.
 Copy the games file out of the scratchpad first if it may be cleared.
@@ -197,7 +199,7 @@ modal run scripts/modal/xiangqi_corpus_mine.py \
   --games /private/tmp/claude-501/-Users-brianliou-projects-mistboard/2e22555d-1cda-4f25-899f-cbdb5a50c2c3/scratchpad/reverify-passes-games.jsonl \
   --out ~/projects/xiangqi-corpus/mining-runs/dpxq-reserve-2026-11-v2/modal-reverify-402
 python3 scripts/modal/xiangqi_corpus_mine.py merge --out <dir>   # re-merge locally, no Modal
-rsync -a <dir>/store/ ~/projects/xiangqi-corpus/                 # add the new scans and verdicts
+rsync -a <dir>/store/ ~/projects/xiangqi-corpus/                 # add the new scans, searches and verdicts
 ```
 
 Scans are keyed by the binary's hash. The Linux build is

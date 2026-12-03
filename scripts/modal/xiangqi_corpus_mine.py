@@ -59,6 +59,8 @@ SOURCE = "dpxq"
 BUILD_ENGINE_ID = f"pikafish-{BINARY_SHA[:12]}-{NET_SHA[:12]}"
 ENGINE_ID = f"pikafish-e5c4810e9889-{NET_SHA[:12]}"
 BUDGET = "scan-60000n-mpv2-h64"
+HASH_MB = 64  # the v2 profile's verification hash; the evidence store is per hash
+EVIDENCE_DIR = f"evidence/{ENGINE_ID}/h{HASH_MB}-t1"
 DEFAULT_CLASSIFICATION = "~/projects/xiangqi-corpus/classification-2026-11-27/game-classifications.jsonl"
 DEFAULT_STORE_ROOT = "~/projects/xiangqi-corpus"
 DEFAULT_LEDGER = "~/.local/share/mistboard/modal-spend.jsonl"
@@ -185,6 +187,38 @@ def collect_scans(store_root: Path, game_ids: set[str], engine_id: str = ENGINE_
     return {gid: "".join(rows) for gid, rows in found.items()}
 
 
+def collect_evidence(store_root: Path, game_ids: set[str], engine_id: str = ENGINE_ID,
+                     hash_mb: int = HASH_MB) -> dict[str, str]:
+    """Stored verification searches (#1310) for these games, first record per key.
+
+    A record carries the game whose verification first asked for it; a search
+    another game asked for first goes with that game's shard, and a shard
+    without it runs the search again. The miner checks every row's engine,
+    hash and key itself and refuses a mismatch; this filter only keeps the
+    upload to rows it would accept."""
+    folder = store_root / "evidence" / engine_id / f"h{hash_mb}-t1"
+    found: dict[str, list[str]] = {}
+    seen: set[str] = set()
+    if not folder.is_dir():
+        return {}
+    for part in sorted(folder.iterdir()):
+        if not re.match(r"^part-.+\.jsonl$", part.name):
+            continue
+        for line in part.read_text().split("\n"):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                continue  # a partial last line: that search runs again
+            gid, key = row.get("gameId"), row.get("key")
+            if gid in game_ids and key not in seen and row.get("engineId") == engine_id \
+                    and row.get("hashMb") == hash_mb:
+                seen.add(key)
+                found.setdefault(gid, []).append(line + "\n")
+    return {gid: "".join(rows) for gid, rows in found.items()}
+
+
 def build_shard_inputs(lines: list[str], classification: Path, store_root: Path,
                        games_per_shard: int) -> dict:
     plan = plan_shards(lines, games_per_shard)
@@ -195,6 +229,7 @@ def build_shard_inputs(lines: list[str], classification: Path, store_root: Path,
         by_id.setdefault(json.loads(line)["id"], "")
         by_id[json.loads(line)["id"]] += line
     scans = collect_scans(store_root, {f"{SOURCE}-{i}" for i in ids})
+    evidence = collect_evidence(store_root, {f"{SOURCE}-{i}" for i in ids})
     shards = []
     for index, shard_lines in enumerate(plan["shards"]):
         nums = [num for _, num in map(game_key, shard_lines) if num is not None]
@@ -203,6 +238,7 @@ def build_shard_inputs(lines: list[str], classification: Path, store_root: Path,
             "games": "".join(line + "\n" for line in shard_lines),
             "classification": "".join(by_id.get(num, "") for num in sorted(set(nums))),
             "scans": "".join(scans.get(f"{SOURCE}-{num}", "") for num in sorted(set(nums))),
+            "evidence": "".join(evidence.get(f"{SOURCE}-{num}", "") for num in sorted(set(nums))),
             "gameIds": [f"{SOURCE}-{num}" for num in nums],
         })
     return {"total": plan["total"], "shards": shards}
@@ -307,6 +343,9 @@ def run_identity(*, inputs: dict, rungs: str, games_per_shard: int, source_tree:
             "games": sha("".join(s["games"] for s in shards).encode()),
             "classification": sha("".join(s["classification"] for s in shards).encode()),
             "scans": sha("".join(s["scans"] for s in shards).encode()),
+            # Only when any is uploaded, so a run launched before #1310 resumes.
+            **({"evidence": sha("".join(s.get("evidence", "") for s in shards).encode())}
+               if any(s.get("evidence") for s in shards) else {}),
         },
         "sourceTree": source_tree,
         "volume": VOLUME_NAME,
@@ -642,6 +681,10 @@ def run_shard_body(*, base: Path, inputs: dict, total: int, rungs: str, budget_s
         scans.mkdir(parents=True, exist_ok=True)
         if inputs["scans"]:
             (scans / "part-0000-uploaded.jsonl").write_text(inputs["scans"])
+        if inputs.get("evidence"):
+            evidence = base / "root" / EVIDENCE_DIR
+            evidence.mkdir(parents=True, exist_ok=True)
+            (evidence / "part-0000-uploaded.jsonl").write_text(inputs["evidence"])
         (input_dir / "done").write_text("")
         commit()
     out = base / f"attempt-{attempt['n']}"
@@ -843,9 +886,12 @@ def launch(*, games: Path, out: Path, classification: Path, rungs: str, limit: i
     spent = ledger_total(ledger, period)
     guard = SpendGuard(max_usd, spent, shard_reserve_usd(shard_seconds))
     scans = sum(1 for s in inputs["shards"] for line in s["scans"].splitlines() if line.strip())
-    upload = sum(len(s["games"]) + len(s["classification"]) + len(s["scans"]) for s in inputs["shards"])
+    evidence = sum(1 for s in inputs["shards"] for line in s.get("evidence", "").splitlines() if line.strip())
+    upload = sum(len(s["games"]) + len(s["classification"]) + len(s["scans"]) + len(s.get("evidence", ""))
+                 for s in inputs["shards"])
     print(json.dumps({"runId": run_id, "shards": inputs["total"], "pending": len(pending),
                       "games": sum(len(s["gameIds"]) for s in inputs["shards"]), "scansUploaded": scans,
+                      "evidenceUploaded": evidence,
                       "uploadBytes": upload, "spentThisPeriodUsd": round(spent, 4), "ceilingUsd": max_usd,
                       "reservePerShardUsd": round(guard.reserve, 4), "volume": VOLUME_NAME}), flush=True)
     by_index = {s["shard"]: s for s in inputs["shards"]}

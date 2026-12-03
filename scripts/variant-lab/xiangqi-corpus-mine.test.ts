@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,6 +16,7 @@ import {
   createInitialXiangqiState,
   detectXiangqiBlunderCandidates,
   makeXiangqiPuzzleInitial,
+  standardXiangqiEngineFen,
   type XiangqiMove,
   type XiangqiPuzzle,
   xiangqiUciScoreToCp,
@@ -22,6 +31,8 @@ import {
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
   toXiangqiPositionOnlyPuzzle,
+  type XiangqiCorpusEvidenceRecord,
+  XiangqiCorpusEvidenceStore,
   XiangqiCorpusResultStore,
   XiangqiCorpusVerifyCache,
   xiangqiBroadcastBoardIndex,
@@ -42,6 +53,7 @@ import {
   parseRungs,
   readDpxqLocalGame,
   replayXiangqiMinerGame,
+  type XiangqiGatedLineBuilder,
   type XiangqiPuzzleMinerGame,
 } from './xiangqi-puzzle-miner.ts';
 
@@ -422,6 +434,302 @@ test('a second run resumes from stored scans and runs no scan search', async () 
   const shards = [0, 1, 2].map((s) => ids.filter((id) => xiangqiCorpusShard(id, 3) === s));
   assert.equal(shards.flat().length, 50);
   assert.equal(new Set(shards.flat()).size, 50);
+});
+
+// ── Verify evidence (#1310) ─────────────────────────────────────────────────
+
+/** A deterministic engine: its answer is a function of the position and the
+ * request, like a cleared-hash Pikafish search. It counts every search. */
+function searchingEngine(hashMb = 64) {
+  const searches: string[] = [];
+  const engine = {
+    hashMb,
+    lastSearch: undefined as
+      | { limits: object; multipv: number; elapsedMs: number; rawInfo: string[] }
+      | undefined,
+    newGame: async () => {},
+    analyzeMoves: async (moves: readonly string[]): Promise<XiangqiScoredLine[]> => [
+      { rank: 1, score: SCORES[moves.length]!, pvUci: ['a0a1'] },
+      { rank: 2, score: { cp: 0, mate: null }, pvUci: ['b0b1'] },
+    ],
+    analyzeFen: async (
+      fen: string,
+      limits: { nodes?: number; movetimeMs?: number },
+      multipv: number,
+    ): Promise<XiangqiScoredLine[]> => {
+      searches.push(`${fen}|${limits.nodes}|${multipv}`);
+      const h = Number.parseInt(sha(`${fen}|${limits.nodes}|${multipv}`).slice(0, 6), 16);
+      const lines = Array.from({ length: multipv }, (_, i) => ({
+        rank: i + 1,
+        score: { cp: (h % 600) - 100 * i, mate: null },
+        pvUci: ['h2e2'],
+        depth: 10 + i,
+      }));
+      engine.lastSearch = {
+        limits,
+        multipv,
+        elapsedMs: 7,
+        rawInfo: [`info depth 10 nodes ${limits.nodes} score cp 1`, 'bestmove h2e2'],
+      };
+      return lines;
+    },
+  };
+  return { engine, searches };
+}
+const sha = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** A policy: two searches of the position (and a third, deeper one where
+ * `deeper` says), then a verdict from the deepest best score and `minCp`. */
+function testPolicy(
+  minCp: number,
+  deeper: (fen: string) => boolean = () => false,
+): XiangqiGatedLineBuilder {
+  return async (engine, state) => {
+    const fen = standardXiangqiEngineFen(state);
+    await engine.newGame();
+    await engine.analyzeFen(fen, { nodes: 1_000 }, 2);
+    await engine.newGame();
+    let lines = await engine.analyzeFen(fen, { nodes: 5_000 }, 2);
+    if (deeper(fen)) {
+      await engine.newGame();
+      lines = await engine.analyzeFen(fen, { nodes: 20_000 }, 2);
+    }
+    const cp = lines[0]?.score.cp ?? 0;
+    return {
+      ok: false,
+      reason: cp >= minCp ? `over-${minCp}:${cp}` : `under-${minCp}:${cp}`,
+      evals: 2,
+    };
+  };
+}
+
+const evidenceGames = () => [
+  game('dpxq-21', 'h-21'),
+  game('dpxq-22', 'h-22'),
+  game('dpxq-23', 'h-23'),
+];
+
+async function evidenceRun(
+  root: string,
+  policy: string,
+  gatedLine: XiangqiGatedLineBuilder,
+  engineId = 'pikafish-test',
+  extra: { fromStore?: boolean; evidence?: boolean } = {},
+) {
+  const fake = searchingEngine();
+  const reasons: string[] = [];
+  const evidence =
+    extra.evidence === false ? undefined : new XiangqiCorpusEvidenceStore(root, engineId, 64, 'w');
+  const result = await runXiangqiCorpusMining({
+    games: evidenceGames(),
+    profile: { ...profile, candidate: { ...profile.candidate, minPly: 1 } },
+    store: new XiangqiCorpusResultStore(root, 'dpxq', engineId, 'scan-test'),
+    cache: new XiangqiCorpusVerifyCache(root, engineId, policy),
+    ...(evidence ? { evidence } : {}),
+    gatedLine,
+    concurrency: 1,
+    createEngine: async () => fake.engine,
+    onJudgment: (j) => reasons.push(`${j.gameId}@${j.postBlunderPly}:${j.reason}`),
+    ...(extra.fromStore ? { fromStore: true } : {}),
+  });
+  return { result, searches: fake.searches, reasons, evidence };
+}
+
+test('a changed admission threshold re-derives every verdict from evidence with no engine search (#1310)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-'));
+  const first = await evidenceRun(root, 'policy-100', testPolicy(100));
+  assert.ok(first.result.metrics.candidates > 0);
+  assert.ok(first.searches.length > 0);
+  assert.equal(first.result.metrics.evidenceSearchesRun, first.searches.length);
+  // A new threshold is a new policy hash: its verdict cache starts empty, so
+  // its only hits are repeats within the run, as in the first run.
+  const second = await evidenceRun(root, 'policy-300', testPolicy(300));
+  assert.equal(second.result.metrics.verifyCacheHits, first.result.metrics.verifyCacheHits);
+  assert.ok(second.result.metrics.verifyCacheMisses > 0);
+  assert.equal(second.searches.length, 0);
+  assert.equal(second.result.metrics.evidenceHits, first.searches.length);
+  assert.equal(second.result.metrics.evidenceSearchesRun, 0);
+  // The verdicts are the ones the engine alone gives under the new policy.
+  const fresh = await evidenceRun(
+    mkdtempSync(join(tmpdir(), 'corpus-evidence-fresh-')),
+    'policy-300',
+    testPolicy(300),
+    'pikafish-test',
+    { evidence: false },
+  );
+  assert.deepEqual(second.reasons, fresh.reasons);
+  assert.notDeepEqual(second.reasons, first.reasons);
+  // A from-store re-derivation under a third threshold also searches nothing and writes nothing.
+  const files = readdirSync(root, { recursive: true }).length;
+  const rederived = await evidenceRun(root, 'policy-200', testPolicy(200), 'pikafish-test', {
+    fromStore: true,
+  });
+  assert.equal(rederived.searches.length, 0);
+  assert.equal(rederived.result.metrics.evidenceMissing, 0);
+  assert.equal(readdirSync(root, { recursive: true }).length, files);
+});
+
+test('a policy with one deeper search on a subset runs only those searches (#1310)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-deeper-'));
+  const first = await evidenceRun(root, 'policy-100', testPolicy(100));
+  const positions = [...new Set(first.searches.map((s) => s.split('|')[0] as string))];
+  assert.ok(positions.length >= 2);
+  const subset = new Set(positions.slice(0, 1));
+  const deeper = await evidenceRun(
+    root,
+    'policy-100-deep',
+    testPolicy(100, (fen) => subset.has(fen)),
+  );
+  assert.deepEqual(
+    deeper.searches,
+    [...subset].map((fen) => `${fen}|20000|2`),
+  );
+  // A from-store run of a policy that needs a search never made fails, and writes nothing.
+  const files = readdirSync(root, { recursive: true }).length;
+  await assert.rejects(
+    evidenceRun(
+      root,
+      'policy-100-deeper-all',
+      testPolicy(100, () => true),
+      'pikafish-test',
+      {
+        fromStore: true,
+      },
+    ),
+    /from-store run is incomplete: \d+ games failed, \d+ searches not in evidence/,
+  );
+  assert.equal(readdirSync(root, { recursive: true }).length, files);
+});
+
+test('planted: evidence from another engine, hash or history is refused, never reused (#1310)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-planted-'));
+  const first = await evidenceRun(root, 'policy-100', testPolicy(100));
+  const store = first.evidence as XiangqiCorpusEvidenceStore;
+  const rows = readdirSync(store.dir)
+    .flatMap((name) => readFileSync(join(store.dir, name), 'utf8').split('\n'))
+    .filter(Boolean);
+  assert.equal(rows.length, first.searches.length);
+  const planted = (engineId: string, edit: (row: XiangqiCorpusEvidenceRecord) => object) => {
+    const dir = join(root, 'evidence', engineId, 'h64-t1');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 'part-planted.jsonl'),
+      rows.map((r) => JSON.stringify(edit(JSON.parse(r)))).join('\n'),
+    );
+  };
+  // Another engine's rows copied verbatim into this engine's directory.
+  planted('pikafish-other', (row) => row);
+  // Rows relabelled as this engine without the key that engine would write.
+  planted('pikafish-relabelled', (row) => ({ ...row, engineId: 'pikafish-relabelled' }));
+  for (const engineId of ['pikafish-other', 'pikafish-relabelled']) {
+    const other = new XiangqiCorpusEvidenceStore(root, engineId, 64);
+    assert.equal(other.refusedRows, rows.length);
+    assert.equal(other.size, 0);
+    // The other engine's run searches everything again (it fails if a row is reused).
+    const scans = join(root, 'engine-results', 'dpxq', 'pikafish-test', 'scan-test');
+    const scanDir = join(root, 'engine-results', 'dpxq', engineId, 'scan-test');
+    mkdirSync(scanDir, { recursive: true });
+    for (const name of readdirSync(scans))
+      writeFileSync(
+        join(scanDir, name),
+        readFileSync(join(scans, name), 'utf8').replaceAll('"pikafish-test"', `"${engineId}"`),
+      );
+    const run = await evidenceRun(root, 'policy-100', testPolicy(100), engineId);
+    assert.equal(run.searches.length, first.searches.length);
+    assert.equal(run.result.metrics.evidenceHits, 0);
+  }
+  // Another history of the same board: a different no-progress clock or move
+  // number is another position command, so another key.
+  const fen = (first.searches[0] as string).split('|')[0] as string;
+  const parts = fen.split(' ');
+  const otherHistory = [...parts.slice(0, 4), '9', '40'].join(' ');
+  assert.notEqual(otherHistory, fen);
+  const fake = searchingEngine();
+  const wrapped = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64).engine(fake.engine);
+  await wrapped.newGame();
+  await wrapped.analyzeFen(fen, { nodes: 1_000 }, 2);
+  assert.equal(fake.searches.length, 0);
+  await wrapped.newGame();
+  await wrapped.analyzeFen(otherHistory, { nodes: 1_000 }, 2);
+  assert.deepEqual(fake.searches, [`${otherHistory}|1000|2`]);
+  // A row whose position was edited to the other history keeps its old key: refused.
+  planted('pikafish-history', (row) => ({
+    ...row,
+    engineId: 'pikafish-history',
+    request: { ...row.request, position: `position fen ${otherHistory}` },
+  }));
+  assert.equal(new XiangqiCorpusEvidenceStore(root, 'pikafish-history', 64).size, 0);
+  // Evidence for a 64 MB hash is not gathered on a 16 MB engine.
+  assert.throws(
+    () =>
+      new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64).engine(searchingEngine(16).engine),
+    /64 MB hash cannot come from a 16 MB engine/,
+  );
+});
+
+test('the evidence store is append-only, survives a torn line and records only cleared-hash searches (#1310)', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-store-'));
+  const fen = standardXiangqiEngineFen(createInitialXiangqiState('k'));
+  const fake = searchingEngine();
+  const store = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'w1');
+  const engine = store.engine(fake.engine, { gameId: 'dpxq-1' });
+  await engine.newGame();
+  const lines = await engine.analyzeFen(fen, { nodes: 1_000, movetimeMs: 9_000 }, 2);
+  // The transcript the ladders read comes back on a hit as it was.
+  const again = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'w2');
+  const replay = again.engine(searchingEngine().engine);
+  await replay.newGame();
+  assert.deepEqual(await replay.analyzeFen(fen, { nodes: 1_000, movetimeMs: 9_000 }, 2), lines);
+  assert.equal(replay.lastSearch?.elapsedMs, 7);
+  assert.match(String(replay.lastSearch?.rawInfo[0]), /nodes 1000\b/);
+  // A different request (MultiPV, nodes, movetime) is a different search.
+  for (const [limits, multipv] of [
+    [{ nodes: 1_000, movetimeMs: 9_000 }, 3],
+    [{ nodes: 2_000, movetimeMs: 9_000 }, 2],
+    [{ nodes: 1_000, movetimeMs: 8_000 }, 2],
+  ] as const) {
+    assert.equal(
+      again.get({
+        position: `position fen ${fen}`,
+        go: `go nodes ${limits.nodes} movetime ${limits.movetimeMs}`,
+        multipv,
+      }),
+      undefined,
+    );
+  }
+  const record = again.get({
+    position: `position fen ${fen}`,
+    go: 'go nodes 1000 movetime 9000',
+    multipv: 2,
+  });
+  assert.equal(record?.gameId, 'dpxq-1');
+  assert.equal(record?.result.bestmove, 'h2e2');
+  // Searching it again adds nothing; a torn last line is skipped.
+  await engine.newGame();
+  await engine.analyzeFen(fen, { nodes: 1_000, movetimeMs: 9_000 }, 2);
+  assert.equal(fake.searches.length, 1);
+  appendFileSync(join(store.dir, readdirSync(store.dir)[0] as string), '{"v":1,"key":"x');
+  const torn = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'w3');
+  assert.deepEqual([torn.size, torn.malformedLines, torn.refusedRows], [1, 1, 0]);
+  // A search with no cleared hash first depends on what ran before: it goes
+  // to the engine unrecorded, and a read-only store refuses it.
+  await engine.analyzeFen(fen, { nodes: 3_000 }, 1);
+  assert.deepEqual(
+    [store.passthrough, new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64).size],
+    [1, 1],
+  );
+  const readOnly = torn.engine(searchingEngine().engine, { readOnly: true });
+  await assert.rejects(
+    readOnly.analyzeFen(fen, { nodes: 1_000, movetimeMs: 9_000 }, 2),
+    /evidence missing/,
+  );
+  await readOnly.newGame();
+  await assert.rejects(readOnly.analyzeFen(fen, { nodes: 4_000 }, 2), /evidence missing/);
+  // A missing search is never cached as a verdict.
+  assert.equal(
+    cacheableVerdict({ ok: false, reason: 'evidence missing: position fen x', evals: 0 }),
+    false,
+  );
 });
 
 // A mined record shaped as assembly returns it: game history, link, last move.
