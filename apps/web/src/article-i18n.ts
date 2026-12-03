@@ -491,18 +491,20 @@ const ZH_HANS: Record<string, string> = {
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
   'Rapfi wins the Gomoku title': 'Rapfi 夺得五子棋头衔',
-  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.":
-    'Rapfi 是 Mistboard 五子棋电脑背后的引擎。它在每步 3 秒的 199 盘比赛中战胜 KataGomo，成为首位五子棋冠军。',
+  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.":
+    'Rapfi 是 Mistboard 五子棋电脑背后的引擎。它在每步 3 秒的 200 盘比赛中战胜 KataGomo，成为首位五子棋冠军。',
   'People who play Gomoku against the bots on Mistboard, and engine authors.':
     '面向在 Mistboard 上和电脑下五子棋的棋友，以及引擎作者。',
-  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 199 games: 113 wins, 61 draws and 25 losses, a score of 72% (about +165 Elo).":
-    'Rapfi 是 Mistboard 的首位五子棋冠军。双方各用每步 3 秒，它在 199 盘中战胜 KataGomo：113 胜、61 和、25 负，得分率 72%（约 +165 Elo）。',
+  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 200 games: 113 wins, 62 draws and 25 losses, a score of 72% (about +164 Elo).":
+    'Rapfi 是 Mistboard 的首位五子棋冠军。双方各用每步 3 秒，它在 200 盘中战胜 KataGomo：113 胜、62 和、25 负，得分率 72%（约 +164 Elo）。',
   'Rapfi Level 8, the bot you play, searches 80,000 positions a move. In the title match Rapfi searched about 6 times that.':
     '你对弈的 Rapfi 第 8 级每步搜索 80,000 个局面。在头衔赛中，Rapfi 的搜索量约是它的 6 倍。',
   'The games that end in a five end early, a median 44.5 moves after the opening; every draw filled the board.':
     '以连五结束的对局都结束得早，中位数是开局后 44.5 步；每盘和棋都下满了棋盘。',
-  '199 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game voided.':
-    '计入的 199 盘来自 100 个发放的开局，每个开局黑白互换各下一盘，两个引擎都是每步 3 秒；有一盘作废。',
+  '200 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game lost on time was replayed.':
+    '计入的 200 盘来自 100 个发放的开局，每个开局黑白互换各下一盘，两个引擎都是每步 3 秒；有一盘因超时作废的对局已重下。',
+  "Updated: the one game Rapfi lost on time was replayed and drawn, so all 200 games now count, and KataGomo's reads of the openings were redone.":
+    '更新：Rapfi 唯一一盘超时的对局已重下并成和，因此 200 盘现在全部计入；KataGomo 对开局的判断也已重新计算。',
   'Elo ranges: 95% paired bootstrap over the opening pairs (100,000 resamples).':
     'Elo 区间：以开局对为单位的 95% 配对 bootstrap（重抽样 100,000 次）。',
   "Rapfi is the first [Gomoku](/rules/gomoku) champion on Mistboard. It is the open-source engine by dhbloo and the Rapfi contributors that plays every Gomoku bot here, Level 1 to Level 8. Its challenger was KataGomo, hzyhhzy's Gomoku build of the Go engine KataGo. By the rules on the [champions page](/champions), KataGomo needed 55% to take the title. With 3 seconds a move for both engines, it scored 28%. On the CPUs Mistboard serves from, Rapfi is the stronger engine.":
@@ -513,15 +515,15 @@ const ZH_HANS: Record<string, string> = {
   Rapfi: 'Rapfi',
   'All games, 3 s each': '全部对局，每步 3 秒',
   'With White': '执白',
-  'That is about **+165 Elo** for Rapfi (95% range +124 to +210). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **450,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
-    '这相当于 Rapfi 约 **+165 Elo**（95% 区间 +124 至 +210）。两个引擎在一个 CPU 线程上用同样的时钟，用法却不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜索局面数的中位数是 **450,000 个**；KataGomo 用它的 Eigen（CPU）后端，每步访问次数的中位数是 139 次。KataGomo 的一次访问要在一个局面上运行一个大型神经网络；Rapfi 看一个局面的开销要小得多。',
+  'That is about **+164 Elo** for Rapfi (95% range +123 to +207). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **451,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
+    '这相当于 Rapfi 约 **+164 Elo**（95% 区间 +123 至 +207）。两个引擎在一个 CPU 线程上用同样的时钟，用法却不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜索局面数的中位数是 **451,000 个**；KataGomo 用它的 Eigen（CPU）后端，每步访问次数的中位数是 139 次。KataGomo 的一次访问要在一个局面上运行一个大型神经网络；Rapfi 看一个局面的开销要小得多。',
   'The engine mattered far more than the colour: moving first was worth about 4 points of score, being Rapfi about 22.':
     '引擎的影响远大于执哪一方：先走大约值 4 个百分点的得分率，作为 Rapfi 则大约值 22 个百分点。',
   'The clock is what decides it. In an earlier match at matched search, Rapfi Level 8 at 80,000 positions a move against KataGomo at 250 visits, the two scored level: 65‑65‑70 over 200 games.':
     '决定胜负的是时钟。在先前一场按搜索量对齐的比赛中，Rapfi 第 8 级每步 80,000 个局面，对 KataGomo 每步 250 次访问，两者打成平手：200 盘 65‑65‑70。',
   'Game 1': '第 1 盘',
-  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 34 of the 99 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
-    '每盘棋都从本站一个[发放的开局](/rules/gomoku#dealt-openings)开始，棋盘上已经摆好了棋子。当时开局池里的全部 197 个开局，Rapfi 都筛选为接近均势，不过在实际下过的 99 个开局中，KataGomo 把其中 34 个判在 40-60% 之外（详见下文）。每个开局黑白互换各下一盘。第 1 盘 KataGomo 执黑，Rapfi 用它的第 15 手 b9 获胜，从 b9 到 f5 斜向连成五子。棋盘下方是两个引擎对这盘棋每个局面的判断：青绿色的线是 Rapfi 给黑方的胜率，橙色的线是 KataGomo 给的。',
+  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 42 of the 100 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
+    '每盘棋都从本站一个[发放的开局](/rules/gomoku#dealt-openings)开始，棋盘上已经摆好了棋子。当时开局池里的全部 197 个开局，Rapfi 都筛选为接近均势，不过在实际下过的 100 个开局中，KataGomo 把其中 42 个判在 40-60% 之外（详见下文）。每个开局黑白互换各下一盘。第 1 盘 KataGomo 执黑，Rapfi 用它的第 15 手 b9 获胜，从 b9 到 f5 斜向连成五子。棋盘下方是两个引擎对这盘棋每个局面的判断：青绿色的线是 Rapfi 给黑方的胜率，橙色的线是 KataGomo 给的。',
   'KataGomo vs Rapfi, game 1': 'KataGomo 对 Rapfi，第 1 盘',
   'Rapfi wins with Black': 'Rapfi 执黑获胜',
   "In game 52, Rapfi had Black and completed a five at b11, 41 moves after the deal. Follow the rising lines for Black, then step through Rapfi's attack toward the left edge.":
@@ -529,10 +531,10 @@ const ZH_HANS: Record<string, string> = {
   'Rapfi vs KataGomo, game 52': 'Rapfi 对 KataGomo，第 52 盘',
   'Decisive games end in about 45 moves, and every draw fills the board':
     '分出胜负的对局大约 45 步就结束，每盘和棋都下满棋盘',
-  '138 of the 199 games ended in a five, at a median of 44.5 moves after the opening. All 61 draws ran the full 220 moves: no game was drawn before the board filled.':
-    '199 盘中有 138 盘以连五结束，中位数是开局后 44.5 步。61 盘和棋全都下满 220 步：没有一盘在棋盘下满之前成和。',
-  'Games by moves played after the opening, in bins of 10. The grey bar is the 61 draws.':
-    '按开局后所下步数统计的对局数，每 10 步一组。灰色柱是 61 盘和棋。',
+  '138 of the 200 games ended in a five, at a median of 44.5 moves after the opening. All 62 draws ran the full 220 moves: no game was drawn before the board filled.':
+    '200 盘中有 138 盘以连五结束，中位数是开局后 44.5 步。62 盘和棋全都下满 220 步：没有一盘在棋盘下满之前成和。',
+  'Games by moves played after the opening, in bins of 10. The grey bar is the 62 draws.':
+    '按开局后所下步数统计的对局数，每 10 步一组。灰色柱是 62 盘和棋。',
   'Under these rules a full board is the only draw, and the engines have no way to agree one, so a drawn game is played out to the last point. In a typical draw the fight is over long before that. Rapfi last read either side as clearly ahead, above 62%, at a median move 66, and the other 154 or so moves fill the board without a five.':
     '按这套规则，下满棋盘是唯一的和棋方式，引擎也无法协议和棋，所以和棋要一直下到最后一个交叉点。在典型的和棋里，争夺早在那之前就结束了。Rapfi 最后一次判断某一方明显领先（高于 62%）的时刻，中位数是第 66 步，其余约 154 步都是在没有连五的情况下填满棋盘。',
   'Game 2 is one of them. Both engines read it as somewhat better for White until move 65, then dead even to the end.':
@@ -546,10 +548,10 @@ const ZH_HANS: Record<string, string> = {
   'The lines part at once. They read 65%, 49% and 42% 3 moves after the deal, and by stone 20 they read 83% in its eventual wins, 52% in the draws and 29% in its losses. In the games it won, Rapfi saw a forced five at a median stone 22.':
     '三条线一开始就分开了。开局发放后 3 步，它们分别是 65%、49% 和 42%；到第 20 子时，在它最终赢下的对局里是 83%，和棋里是 52%，输掉的对局里是 29%。在它赢下的对局中，Rapfi 看出必成连五的时刻，中位数是第 22 子。',
   'KataGomo read the openings better than Rapfi did': 'KataGomo 对开局的判断比 Rapfi 更准',
-  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 89%, and put 34 of the 99 outside 40-60%.':
-    '开局是由 Rapfi 筛选的，整场比赛它都认为这些开局均势。KataGomo 以每个开局 400 次访问来判断，给黑方的胜率从 12% 到 89% 不等，99 个开局中有 34 个落在 40-60% 之外。',
-  'The results sided with KataGomo: in the 22 openings it gave Black over 60%, Black scored 60%; in the 12 it gave Black under 40%, Black scored 40%.':
-    '结果站在 KataGomo 一边：在它给黑方 60% 以上的 22 个开局中，黑方得分率是 60%；在它给黑方 40% 以下的 12 个开局中，黑方得分率是 40%。',
+  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 90%, and put 42 of the 100 outside 40-60%.':
+    '开局是由 Rapfi 筛选的，整场比赛它都认为这些开局均势。KataGomo 以每个开局 400 次访问来判断，给黑方的胜率从 12% 到 90% 不等，100 个开局中有 42 个落在 40-60% 之外。',
+  'The results leaned the way KataGomo read them, though less far: in the 29 openings it gave Black over 60%, Black scored 59%; in the 13 it gave Black under 40%, Black scored 42%.':
+    '结果偏向 KataGomo 的判断，但幅度较小：在它给黑方 60% 以上的 29 个开局中，黑方得分率是 59%；在它给黑方 40% 以下的 13 个开局中，黑方得分率是 42%。',
   'How the games were lost': '对局是怎么输掉的',
   '**Rapfi lost from even games.** Its 25 losses were slides: in the 24 with logged readings, the best it ever gave itself was a median 53%, and only 2 went above 70%.':
     '**Rapfi 的败局都从均势开始。** 它的 25 盘败局都是慢慢滑落的：在有判断记录的 24 盘中，它给自己的最高胜率中位数只有 53%，只有 2 盘超过 70%。',
@@ -596,20 +598,20 @@ const ZH_HANS: Record<string, string> = {
     '每个引擎一个搜索线程，每一步都重新启动引擎，在一台 Apple 芯片的 Mac 上运行。本站使用的是同一 Rapfi 提交的 x86-64 版本。',
   'Rapfi with a 32 MB hash; KataGomo on its CPU backend.':
     'Rapfi 使用 32 MB 置换表；KataGomo 使用 CPU 后端。',
-  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. The other game of that opening counts in the totals and is left out of the Elo range, which pairs games by opening.":
-    '有一盘因 Rapfi 某一步用了 3.3 秒、超过裁判程序的时限而作废。同一开局的另一盘计入总数，但不计入 Elo 区间，因为 Elo 区间按开局把对局配对。',
+  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. It was replayed from the same opening with the same colours and drawn, and the replay counts in its place.":
+    '有一盘因 Rapfi 某一步用了 3.3 秒、超过裁判程序的时限而作废。这盘棋从同一开局、以相同的执子颜色重下，结果为和棋，重下的对局取而代之计入。',
   'Rapfi is open source under the GPL-3.0 licence at [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi), and its networks are public domain (CC0). KataGomo is open source under the MIT licence at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo); the network we ran is b10_freestyle15x from its [Gomocup 2025 release](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025). Thank you, dhbloo and the Rapfi contributors, and thank you, hzyhhzy.':
     'Rapfi 以 GPL-3.0 许可证开源，地址是 [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi)，它的网络属于公有领域（CC0）。KataGomo 以 MIT 许可证开源，地址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)；我们使用的网络是其 [Gomocup 2025 发布版](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025)中的 b10_freestyle15x。感谢 dhbloo 和 Rapfi 的贡献者，也感谢 hzyhhzy。',
   'Play Rapfi': '与 Rapfi 对弈',
   'See the champions': '查看引擎冠军',
-  'Draws: 61 games, 220 moves each': '和棋：61 盘，每盘 220 步',
+  'Draws: 62 games, 220 moves each': '和棋：62 盘，每盘 220 步',
   draws: '和棋',
   'median 44.5 moves': '中位数 44.5 步',
   'moves after the opening': '开局后步数',
   'Rapfi won': 'Rapfi 获胜',
   'stones on the board, the five dealt included': '盘面棋子数（含发放的 5 子）',
-  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 61 draws all run 220 moves':
-    '138 盘分出胜负的对局按长度分布，从 10 到 159 步，中位数 44.5；61 盘和棋都下满 220 步',
+  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 62 draws all run 220 moves':
+    '138 盘分出胜负的对局按长度分布，从 10 到 159 步，中位数 44.5；62 盘和棋都下满 220 步',
   "Rapfi's win chance by stones on the board, one line for the games it won, drew and lost: the lines part early":
     '按盘面棋子数统计的 Rapfi 胜率，它赢、和、输的对局各一条线：三条线很早就分开',
   '10 to 19 moves: 1 games': '10 至 19 步：1 盘',
@@ -646,25 +648,25 @@ const ZH_HANS: Record<string, string> = {
   'Rapfi won, 72 to 75 stones: 83% over 14 games': 'Rapfi 获胜，72 至 75 子：14 盘平均 83%',
   'Rapfi won, 76 to 79 stones: 80% over 11 games': 'Rapfi 获胜，76 至 79 子：11 盘平均 80%',
   'Rapfi won, 80 to 83 stones: 78% over 10 games': 'Rapfi 获胜，80 至 83 子：10 盘平均 78%',
-  'drawn, 8 to 11 stones: 49% over 61 games': '和棋，8 至 11 子：61 盘平均 49%',
-  'drawn, 12 to 15 stones: 50% over 61 games': '和棋，12 至 15 子：61 盘平均 50%',
-  'drawn, 16 to 19 stones: 51% over 61 games': '和棋，16 至 19 子：61 盘平均 51%',
-  'drawn, 20 to 23 stones: 52% over 61 games': '和棋，20 至 23 子：61 盘平均 52%',
-  'drawn, 24 to 27 stones: 52% over 61 games': '和棋，24 至 27 子：61 盘平均 52%',
-  'drawn, 28 to 31 stones: 54% over 61 games': '和棋，28 至 31 子：61 盘平均 54%',
-  'drawn, 32 to 35 stones: 55% over 61 games': '和棋，32 至 35 子：61 盘平均 55%',
-  'drawn, 36 to 39 stones: 55% over 61 games': '和棋，36 至 39 子：61 盘平均 55%',
-  'drawn, 40 to 43 stones: 56% over 61 games': '和棋，40 至 43 子：61 盘平均 56%',
-  'drawn, 44 to 47 stones: 57% over 61 games': '和棋，44 至 47 子：61 盘平均 57%',
-  'drawn, 48 to 51 stones: 58% over 61 games': '和棋，48 至 51 子：61 盘平均 58%',
-  'drawn, 52 to 55 stones: 59% over 61 games': '和棋，52 至 55 子：61 盘平均 59%',
-  'drawn, 56 to 59 stones: 59% over 61 games': '和棋，56 至 59 子：61 盘平均 59%',
-  'drawn, 60 to 63 stones: 61% over 61 games': '和棋，60 至 63 子：61 盘平均 61%',
-  'drawn, 64 to 67 stones: 61% over 61 games': '和棋，64 至 67 子：61 盘平均 61%',
-  'drawn, 68 to 71 stones: 61% over 61 games': '和棋，68 至 71 子：61 盘平均 61%',
-  'drawn, 72 to 75 stones: 60% over 61 games': '和棋，72 至 75 子：61 盘平均 60%',
-  'drawn, 76 to 79 stones: 59% over 61 games': '和棋，76 至 79 子：61 盘平均 59%',
-  'drawn, 80 to 83 stones: 57% over 61 games': '和棋，80 至 83 子：61 盘平均 57%',
+  'drawn, 8 to 11 stones: 49% over 62 games': '和棋，8 至 11 子：62 盘平均 49%',
+  'drawn, 12 to 15 stones: 50% over 62 games': '和棋，12 至 15 子：62 盘平均 50%',
+  'drawn, 16 to 19 stones: 51% over 62 games': '和棋，16 至 19 子：62 盘平均 51%',
+  'drawn, 20 to 23 stones: 52% over 62 games': '和棋，20 至 23 子：62 盘平均 52%',
+  'drawn, 24 to 27 stones: 52% over 62 games': '和棋，24 至 27 子：62 盘平均 52%',
+  'drawn, 28 to 31 stones: 54% over 62 games': '和棋，28 至 31 子：62 盘平均 54%',
+  'drawn, 32 to 35 stones: 54% over 62 games': '和棋，32 至 35 子：62 盘平均 54%',
+  'drawn, 36 to 39 stones: 55% over 62 games': '和棋，36 至 39 子：62 盘平均 55%',
+  'drawn, 40 to 43 stones: 56% over 62 games': '和棋，40 至 43 子：62 盘平均 56%',
+  'drawn, 44 to 47 stones: 57% over 62 games': '和棋，44 至 47 子：62 盘平均 57%',
+  'drawn, 48 to 51 stones: 58% over 62 games': '和棋，48 至 51 子：62 盘平均 58%',
+  'drawn, 52 to 55 stones: 58% over 62 games': '和棋，52 至 55 子：62 盘平均 58%',
+  'drawn, 56 to 59 stones: 59% over 62 games': '和棋，56 至 59 子：62 盘平均 59%',
+  'drawn, 60 to 63 stones: 61% over 62 games': '和棋，60 至 63 子：62 盘平均 61%',
+  'drawn, 64 to 67 stones: 61% over 62 games': '和棋，64 至 67 子：62 盘平均 61%',
+  'drawn, 68 to 71 stones: 61% over 62 games': '和棋，68 至 71 子：62 盘平均 61%',
+  'drawn, 72 to 75 stones: 60% over 62 games': '和棋，72 至 75 子：62 盘平均 60%',
+  'drawn, 76 to 79 stones: 59% over 62 games': '和棋，76 至 79 子：62 盘平均 59%',
+  'drawn, 80 to 83 stones: 57% over 62 games': '和棋，80 至 83 子：62 盘平均 57%',
   'Rapfi lost, 8 to 11 stones: 42% over 25 games': 'Rapfi 落败，8 至 11 子：25 盘平均 42%',
   'Rapfi lost, 12 to 15 stones: 37% over 25 games': 'Rapfi 落败，12 至 15 子：25 盘平均 37%',
   'Rapfi lost, 16 to 19 stones: 34% over 25 games': 'Rapfi 落败，16 至 19 子：25 盘平均 34%',
@@ -8162,18 +8164,20 @@ const ZH_HANT: Record<string, string> = {
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',
   'Rapfi wins the Gomoku title': 'Rapfi 奪得五子棋頭銜',
-  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.":
-    'Rapfi 是 Mistboard 五子棋電腦背後的引擎。它在每步 3 秒的 199 盤比賽中戰勝 KataGomo，成為首位五子棋冠軍。',
+  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.":
+    'Rapfi 是 Mistboard 五子棋電腦背後的引擎。它在每步 3 秒的 200 盤比賽中戰勝 KataGomo，成為首位五子棋冠軍。',
   'People who play Gomoku against the bots on Mistboard, and engine authors.':
     '面向在 Mistboard 上和電腦下五子棋的棋友，以及引擎作者。',
-  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 199 games: 113 wins, 61 draws and 25 losses, a score of 72% (about +165 Elo).":
-    'Rapfi 是 Mistboard 的首位五子棋冠軍。雙方各用每步 3 秒，它在 199 盤中戰勝 KataGomo：113 勝、61 和、25 負，得分率 72%（約 +165 Elo）。',
+  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 200 games: 113 wins, 62 draws and 25 losses, a score of 72% (about +164 Elo).":
+    'Rapfi 是 Mistboard 的首位五子棋冠軍。雙方各用每步 3 秒，它在 200 盤中戰勝 KataGomo：113 勝、62 和、25 負，得分率 72%（約 +164 Elo）。',
   'Rapfi Level 8, the bot you play, searches 80,000 positions a move. In the title match Rapfi searched about 6 times that.':
     '你對弈的 Rapfi 第 8 級每步搜尋 80,000 個局面。在頭銜賽中，Rapfi 的搜尋量約是它的 6 倍。',
   'The games that end in a five end early, a median 44.5 moves after the opening; every draw filled the board.':
     '以連五結束的對局都結束得早，中位數是開局後 44.5 步；每盤和棋都下滿了棋盤。',
-  '199 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game voided.':
-    '計入的 199 盤來自 100 個發放的開局，每個開局黑白互換各下一盤，兩個引擎都是每步 3 秒；有一盤作廢。',
+  '200 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game lost on time was replayed.':
+    '計入的 200 盤來自 100 個發放的開局，每個開局黑白互換各下一盤，兩個引擎都是每步 3 秒；有一盤因超時作廢的對局已重下。',
+  "Updated: the one game Rapfi lost on time was replayed and drawn, so all 200 games now count, and KataGomo's reads of the openings were redone.":
+    '更新：Rapfi 唯一一盤超時的對局已重下並成和，因此 200 盤現在全部計入；KataGomo 對開局的判斷也已重新計算。',
   'Elo ranges: 95% paired bootstrap over the opening pairs (100,000 resamples).':
     'Elo 區間：以開局對為單位的 95% 配對 bootstrap（重抽樣 100,000 次）。',
   "Rapfi is the first [Gomoku](/rules/gomoku) champion on Mistboard. It is the open-source engine by dhbloo and the Rapfi contributors that plays every Gomoku bot here, Level 1 to Level 8. Its challenger was KataGomo, hzyhhzy's Gomoku build of the Go engine KataGo. By the rules on the [champions page](/champions), KataGomo needed 55% to take the title. With 3 seconds a move for both engines, it scored 28%. On the CPUs Mistboard serves from, Rapfi is the stronger engine.":
@@ -8184,15 +8188,15 @@ const ZH_HANT: Record<string, string> = {
   Rapfi: 'Rapfi',
   'All games, 3 s each': '全部對局，每步 3 秒',
   'With White': '執白',
-  'That is about **+165 Elo** for Rapfi (95% range +124 to +210). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **450,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
-    '這相當於 Rapfi 約 **+165 Elo**（95% 區間 +124 至 +210）。兩個引擎在一個 CPU 執行緒上用同樣的時鐘，用法卻不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜尋局面數的中位數是 **450,000 個**；KataGomo 用它的 Eigen（CPU）後端，每步訪問次數的中位數是 139 次。KataGomo 的一次訪問要在一個局面上執行一個大型神經網路；Rapfi 看一個局面的開銷要小得多。',
+  'That is about **+164 Elo** for Rapfi (95% range +123 to +207). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **451,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
+    '這相當於 Rapfi 約 **+164 Elo**（95% 區間 +123 至 +207）。兩個引擎在一個 CPU 執行緒上用同樣的時鐘，用法卻不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜尋局面數的中位數是 **451,000 個**；KataGomo 用它的 Eigen（CPU）後端，每步訪問次數的中位數是 139 次。KataGomo 的一次訪問要在一個局面上執行一個大型神經網路；Rapfi 看一個局面的開銷要小得多。',
   'The engine mattered far more than the colour: moving first was worth about 4 points of score, being Rapfi about 22.':
     '引擎的影響遠大於執哪一方：先走大約值 4 個百分點的得分率，作為 Rapfi 則大約值 22 個百分點。',
   'The clock is what decides it. In an earlier match at matched search, Rapfi Level 8 at 80,000 positions a move against KataGomo at 250 visits, the two scored level: 65‑65‑70 over 200 games.':
     '決定勝負的是時鐘。在先前一場按搜尋量對齊的比賽中，Rapfi 第 8 級每步 80,000 個局面，對 KataGomo 每步 250 次訪問，兩者打成平手：200 盤 65‑65‑70。',
   'Game 1': '第 1 盤',
-  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 34 of the 99 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
-    '每盤棋都從本站一個[發放的開局](/rules/gomoku#dealt-openings)開始，棋盤上已經擺好了棋子。當時開局池裡的全部 197 個開局，Rapfi 都篩選為接近均勢，不過在實際下過的 99 個開局中，KataGomo 把其中 34 個判在 40-60% 之外（詳見下文）。每個開局黑白互換各下一盤。第 1 盤 KataGomo 執黑，Rapfi 用它的第 15 手 b9 獲勝，從 b9 到 f5 斜向連成五子。棋盤下方是兩個引擎對這盤棋每個局面的判斷：青綠色的線是 Rapfi 給黑方的勝率，橙色的線是 KataGomo 給的。',
+  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 42 of the 100 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
+    '每盤棋都從本站一個[發放的開局](/rules/gomoku#dealt-openings)開始，棋盤上已經擺好了棋子。當時開局池裡的全部 197 個開局，Rapfi 都篩選為接近均勢，不過在實際下過的 100 個開局中，KataGomo 把其中 42 個判在 40-60% 之外（詳見下文）。每個開局黑白互換各下一盤。第 1 盤 KataGomo 執黑，Rapfi 用它的第 15 手 b9 獲勝，從 b9 到 f5 斜向連成五子。棋盤下方是兩個引擎對這盤棋每個局面的判斷：青綠色的線是 Rapfi 給黑方的勝率，橙色的線是 KataGomo 給的。',
   'KataGomo vs Rapfi, game 1': 'KataGomo 對 Rapfi，第 1 盤',
   'Rapfi wins with Black': 'Rapfi 執黑獲勝',
   "In game 52, Rapfi had Black and completed a five at b11, 41 moves after the deal. Follow the rising lines for Black, then step through Rapfi's attack toward the left edge.":
@@ -8200,10 +8204,10 @@ const ZH_HANT: Record<string, string> = {
   'Rapfi vs KataGomo, game 52': 'Rapfi 對 KataGomo，第 52 盤',
   'Decisive games end in about 45 moves, and every draw fills the board':
     '分出勝負的對局大約 45 步就結束，每盤和棋都下滿棋盤',
-  '138 of the 199 games ended in a five, at a median of 44.5 moves after the opening. All 61 draws ran the full 220 moves: no game was drawn before the board filled.':
-    '199 盤中有 138 盤以連五結束，中位數是開局後 44.5 步。61 盤和棋全都下滿 220 步：沒有一盤在棋盤下滿之前成和。',
-  'Games by moves played after the opening, in bins of 10. The grey bar is the 61 draws.':
-    '按開局後所下步數統計的對局數，每 10 步一組。灰色柱是 61 盤和棋。',
+  '138 of the 200 games ended in a five, at a median of 44.5 moves after the opening. All 62 draws ran the full 220 moves: no game was drawn before the board filled.':
+    '200 盤中有 138 盤以連五結束，中位數是開局後 44.5 步。62 盤和棋全都下滿 220 步：沒有一盤在棋盤下滿之前成和。',
+  'Games by moves played after the opening, in bins of 10. The grey bar is the 62 draws.':
+    '按開局後所下步數統計的對局數，每 10 步一組。灰色柱是 62 盤和棋。',
   'Under these rules a full board is the only draw, and the engines have no way to agree one, so a drawn game is played out to the last point. In a typical draw the fight is over long before that. Rapfi last read either side as clearly ahead, above 62%, at a median move 66, and the other 154 or so moves fill the board without a five.':
     '按這套規則，下滿棋盤是唯一的和棋方式，引擎也無法協議和棋，所以和棋要一直下到最後一個交叉點。在典型的和棋裡，爭奪早在那之前就結束了。Rapfi 最後一次判斷某一方明顯領先（高於 62%）的時刻，中位數是第 66 步，其餘約 154 步都是在沒有連五的情況下填滿棋盤。',
   'Game 2 is one of them. Both engines read it as somewhat better for White until move 65, then dead even to the end.':
@@ -8217,10 +8221,10 @@ const ZH_HANT: Record<string, string> = {
   'The lines part at once. They read 65%, 49% and 42% 3 moves after the deal, and by stone 20 they read 83% in its eventual wins, 52% in the draws and 29% in its losses. In the games it won, Rapfi saw a forced five at a median stone 22.':
     '三條線一開始就分開了。開局發放後 3 步，它們分別是 65%、49% 和 42%；到第 20 子時，在它最終贏下的對局裡是 83%，和棋裡是 52%，輸掉的對局裡是 29%。在它贏下的對局中，Rapfi 看出必成連五的時刻，中位數是第 22 子。',
   'KataGomo read the openings better than Rapfi did': 'KataGomo 對開局的判斷比 Rapfi 更準',
-  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 89%, and put 34 of the 99 outside 40-60%.':
-    '開局是由 Rapfi 篩選的，整場比賽它都認為這些開局均勢。KataGomo 以每個開局 400 次訪問來判斷，給黑方的勝率從 12% 到 89% 不等，99 個開局中有 34 個落在 40-60% 之外。',
-  'The results sided with KataGomo: in the 22 openings it gave Black over 60%, Black scored 60%; in the 12 it gave Black under 40%, Black scored 40%.':
-    '結果站在 KataGomo 一邊：在它給黑方 60% 以上的 22 個開局中，黑方得分率是 60%；在它給黑方 40% 以下的 12 個開局中，黑方得分率是 40%。',
+  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 90%, and put 42 of the 100 outside 40-60%.':
+    '開局是由 Rapfi 篩選的，整場比賽它都認為這些開局均勢。KataGomo 以每個開局 400 次訪問來判斷，給黑方的勝率從 12% 到 90% 不等，100 個開局中有 42 個落在 40-60% 之外。',
+  'The results leaned the way KataGomo read them, though less far: in the 29 openings it gave Black over 60%, Black scored 59%; in the 13 it gave Black under 40%, Black scored 42%.':
+    '結果偏向 KataGomo 的判斷，但幅度較小：在它給黑方 60% 以上的 29 個開局中，黑方得分率是 59%；在它給黑方 40% 以下的 13 個開局中，黑方得分率是 42%。',
   'How the games were lost': '對局是怎麼輸掉的',
   '**Rapfi lost from even games.** Its 25 losses were slides: in the 24 with logged readings, the best it ever gave itself was a median 53%, and only 2 went above 70%.':
     '**Rapfi 的敗局都從均勢開始。** 它的 25 盤敗局都是慢慢滑落的：在有判斷記錄的 24 盤中，它給自己的最高勝率中位數只有 53%，只有 2 盤超過 70%。',
@@ -8267,20 +8271,20 @@ const ZH_HANT: Record<string, string> = {
     '每個引擎一個搜尋執行緒，每一步都重新啟動引擎，在一台 Apple 晶片的 Mac 上執行。本站使用的是同一 Rapfi 提交的 x86-64 版本。',
   'Rapfi with a 32 MB hash; KataGomo on its CPU backend.':
     'Rapfi 使用 32 MB 置換表；KataGomo 使用 CPU 後端。',
-  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. The other game of that opening counts in the totals and is left out of the Elo range, which pairs games by opening.":
-    '有一盤因 Rapfi 某一步用了 3.3 秒、超過裁判程式的時限而作廢。同一開局的另一盤計入總數，但不計入 Elo 區間，因為 Elo 區間按開局把對局配對。',
+  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. It was replayed from the same opening with the same colours and drawn, and the replay counts in its place.":
+    '有一盤因 Rapfi 某一步用了 3.3 秒、超過裁判程式的時限而作廢。這盤棋從同一開局、以相同的執子顏色重下，結果為和棋，重下的對局取而代之計入。',
   'Rapfi is open source under the GPL-3.0 licence at [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi), and its networks are public domain (CC0). KataGomo is open source under the MIT licence at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo); the network we ran is b10_freestyle15x from its [Gomocup 2025 release](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025). Thank you, dhbloo and the Rapfi contributors, and thank you, hzyhhzy.':
     'Rapfi 以 GPL-3.0 授權開源，網址是 [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi)，它的網路屬於公有領域（CC0）。KataGomo 以 MIT 授權開源，網址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)；我們使用的網路是其 [Gomocup 2025 發行版](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025)中的 b10_freestyle15x。感謝 dhbloo 和 Rapfi 的貢獻者，也感謝 hzyhhzy。',
   'Play Rapfi': '與 Rapfi 對弈',
   'See the champions': '查看引擎冠軍',
-  'Draws: 61 games, 220 moves each': '和棋：61 盤，每盤 220 步',
+  'Draws: 62 games, 220 moves each': '和棋：62 盤，每盤 220 步',
   draws: '和棋',
   'median 44.5 moves': '中位數 44.5 步',
   'moves after the opening': '開局後步數',
   'Rapfi won': 'Rapfi 獲勝',
   'stones on the board, the five dealt included': '盤面棋子數（含發放的 5 子）',
-  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 61 draws all run 220 moves':
-    '138 盤分出勝負的對局按長度分佈，從 10 到 159 步，中位數 44.5；61 盤和棋都下滿 220 步',
+  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 62 draws all run 220 moves':
+    '138 盤分出勝負的對局按長度分佈，從 10 到 159 步，中位數 44.5；62 盤和棋都下滿 220 步',
   "Rapfi's win chance by stones on the board, one line for the games it won, drew and lost: the lines part early":
     '按盤面棋子數統計的 Rapfi 勝率，它贏、和、輸的對局各一條線：三條線很早就分開',
   '10 to 19 moves: 1 games': '10 至 19 步：1 盤',
@@ -8317,25 +8321,25 @@ const ZH_HANT: Record<string, string> = {
   'Rapfi won, 72 to 75 stones: 83% over 14 games': 'Rapfi 獲勝，72 至 75 子：14 盤平均 83%',
   'Rapfi won, 76 to 79 stones: 80% over 11 games': 'Rapfi 獲勝，76 至 79 子：11 盤平均 80%',
   'Rapfi won, 80 to 83 stones: 78% over 10 games': 'Rapfi 獲勝，80 至 83 子：10 盤平均 78%',
-  'drawn, 8 to 11 stones: 49% over 61 games': '和棋，8 至 11 子：61 盤平均 49%',
-  'drawn, 12 to 15 stones: 50% over 61 games': '和棋，12 至 15 子：61 盤平均 50%',
-  'drawn, 16 to 19 stones: 51% over 61 games': '和棋，16 至 19 子：61 盤平均 51%',
-  'drawn, 20 to 23 stones: 52% over 61 games': '和棋，20 至 23 子：61 盤平均 52%',
-  'drawn, 24 to 27 stones: 52% over 61 games': '和棋，24 至 27 子：61 盤平均 52%',
-  'drawn, 28 to 31 stones: 54% over 61 games': '和棋，28 至 31 子：61 盤平均 54%',
-  'drawn, 32 to 35 stones: 55% over 61 games': '和棋，32 至 35 子：61 盤平均 55%',
-  'drawn, 36 to 39 stones: 55% over 61 games': '和棋，36 至 39 子：61 盤平均 55%',
-  'drawn, 40 to 43 stones: 56% over 61 games': '和棋，40 至 43 子：61 盤平均 56%',
-  'drawn, 44 to 47 stones: 57% over 61 games': '和棋，44 至 47 子：61 盤平均 57%',
-  'drawn, 48 to 51 stones: 58% over 61 games': '和棋，48 至 51 子：61 盤平均 58%',
-  'drawn, 52 to 55 stones: 59% over 61 games': '和棋，52 至 55 子：61 盤平均 59%',
-  'drawn, 56 to 59 stones: 59% over 61 games': '和棋，56 至 59 子：61 盤平均 59%',
-  'drawn, 60 to 63 stones: 61% over 61 games': '和棋，60 至 63 子：61 盤平均 61%',
-  'drawn, 64 to 67 stones: 61% over 61 games': '和棋，64 至 67 子：61 盤平均 61%',
-  'drawn, 68 to 71 stones: 61% over 61 games': '和棋，68 至 71 子：61 盤平均 61%',
-  'drawn, 72 to 75 stones: 60% over 61 games': '和棋，72 至 75 子：61 盤平均 60%',
-  'drawn, 76 to 79 stones: 59% over 61 games': '和棋，76 至 79 子：61 盤平均 59%',
-  'drawn, 80 to 83 stones: 57% over 61 games': '和棋，80 至 83 子：61 盤平均 57%',
+  'drawn, 8 to 11 stones: 49% over 62 games': '和棋，8 至 11 子：62 盤平均 49%',
+  'drawn, 12 to 15 stones: 50% over 62 games': '和棋，12 至 15 子：62 盤平均 50%',
+  'drawn, 16 to 19 stones: 51% over 62 games': '和棋，16 至 19 子：62 盤平均 51%',
+  'drawn, 20 to 23 stones: 52% over 62 games': '和棋，20 至 23 子：62 盤平均 52%',
+  'drawn, 24 to 27 stones: 52% over 62 games': '和棋，24 至 27 子：62 盤平均 52%',
+  'drawn, 28 to 31 stones: 54% over 62 games': '和棋，28 至 31 子：62 盤平均 54%',
+  'drawn, 32 to 35 stones: 54% over 62 games': '和棋，32 至 35 子：62 盤平均 54%',
+  'drawn, 36 to 39 stones: 55% over 62 games': '和棋，36 至 39 子：62 盤平均 55%',
+  'drawn, 40 to 43 stones: 56% over 62 games': '和棋，40 至 43 子：62 盤平均 56%',
+  'drawn, 44 to 47 stones: 57% over 62 games': '和棋，44 至 47 子：62 盤平均 57%',
+  'drawn, 48 to 51 stones: 58% over 62 games': '和棋，48 至 51 子：62 盤平均 58%',
+  'drawn, 52 to 55 stones: 58% over 62 games': '和棋，52 至 55 子：62 盤平均 58%',
+  'drawn, 56 to 59 stones: 59% over 62 games': '和棋，56 至 59 子：62 盤平均 59%',
+  'drawn, 60 to 63 stones: 61% over 62 games': '和棋，60 至 63 子：62 盤平均 61%',
+  'drawn, 64 to 67 stones: 61% over 62 games': '和棋，64 至 67 子：62 盤平均 61%',
+  'drawn, 68 to 71 stones: 61% over 62 games': '和棋，68 至 71 子：62 盤平均 61%',
+  'drawn, 72 to 75 stones: 60% over 62 games': '和棋，72 至 75 子：62 盤平均 60%',
+  'drawn, 76 to 79 stones: 59% over 62 games': '和棋，76 至 79 子：62 盤平均 59%',
+  'drawn, 80 to 83 stones: 57% over 62 games': '和棋，80 至 83 子：62 盤平均 57%',
   'Rapfi lost, 8 to 11 stones: 42% over 25 games': 'Rapfi 落敗，8 至 11 子：25 盤平均 42%',
   'Rapfi lost, 12 to 15 stones: 37% over 25 games': 'Rapfi 落敗，12 至 15 子：25 盤平均 37%',
   'Rapfi lost, 16 to 19 stones: 34% over 25 games': 'Rapfi 落敗，16 至 19 子：25 盤平均 34%',
