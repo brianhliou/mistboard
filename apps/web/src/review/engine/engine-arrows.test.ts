@@ -1,12 +1,19 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { pikafishUciToJieqiMove } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import type { CevalLine } from './ceval.js';
 import {
+  altArrowWidth,
+  BEST_STYLE,
   bestMoveArrow,
   bestMoveArrowWithParser,
   bestMoveMarkerWithParser,
   betterMoveArrowsWithParser,
   candidateArrowsWithParser,
+  ENGINE_ALT_INK,
+  ENGINE_BEST_INK,
   engineArrowsFromLines,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
@@ -33,8 +40,8 @@ describe('engineArrowsFromLines', () => {
     ]);
     // A few centipawns of gap costs almost nothing: all three stay near the top
     // of the ramp. This is the case rank-indexed styling got wrong.
-    expect(main[0]?.width).toBe(12);
-    expect(main[1]?.width).toBe(12);
+    expect(main[0]?.width).toBe(11.2);
+    expect(main[1]?.width).toBe(11.2);
     expect(main[2]).toMatchObject({ from: 'h3', to: 'e3', width: 14 });
     expect(main[0]).toMatchObject({ from: 'b1', to: 'c3' });
   });
@@ -257,5 +264,54 @@ describe("candidateArrowsWithParser (a chance ply's ranked set)", () => {
       betterMoveArrowsWithParser({ kind: 'candidates', moves: RANKED }, pikafishUciToJieqiMove),
     ).toHaveLength(3);
     expect(betterMoveArrowsWithParser(null, pikafishUciToJieqiMove)).toEqual([]);
+  });
+});
+
+describe('rank legibility (#1277)', () => {
+  it('keeps the top alternate at 12/15 of the best shaft, as on Lichess', () => {
+    expect(altArrowWidth(0) / BEST_STYLE.width).toBeCloseTo(12 / 15, 5);
+    // The thinnest alternate before the cutoff keeps the same 2/15 floor.
+    expect(altArrowWidth(0.199) / BEST_STYLE.width).toBeCloseTo(2 / 15, 1);
+    // Monotone: conceding more never draws a heavier arrow.
+    const widths = [0, 0.05, 0.1, 0.15, 0.19].map(altArrowWidth);
+    expect([...widths].sort((a, b) => b - a)).toEqual(widths);
+  });
+
+  // WCAG contrast of an arrow composited at its opacity over the tan board.
+  const TAN_BOARD = '#f5dca8';
+  const channels = (hex: string) =>
+    [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+  const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const luminance = (rgb: number[]) =>
+    0.2126 * linear(rgb[0] ?? 0) + 0.7152 * linear(rgb[1] ?? 0) + 0.0722 * linear(rgb[2] ?? 0);
+  const contrastOnBoard = (ink: string, opacity: number) => {
+    const bg = channels(TAN_BOARD);
+    const fg = channels(ink).map((c, i) => opacity * c + (1 - opacity) * (bg[i] ?? 0));
+    const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+    return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+  };
+  const bestOutInksAlternates = (bestInk: string) =>
+    contrastOnBoard(bestInk, BEST_STYLE.opacity) / contrastOnBoard(ENGINE_ALT_INK, 0.35) >= 1.2;
+
+  it('inks the best move clearly heavier than the grey alternates on the board', () => {
+    expect(bestOutInksAlternates(ENGINE_BEST_INK)).toBe(true);
+    // Planted failure: the old #2b6cb8 composited lighter than the grey, which is
+    // the backwards ranking this guards against.
+    expect(bestOutInksAlternates('#2b6cb8')).toBe(false);
+  });
+
+  it('keeps the board stylesheet on the same two inks', () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const css = readFileSync(resolve(here, '../../live-xiangqi.css'), 'utf8');
+    const rule = (selector: string) =>
+      css.match(
+        new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`),
+      )?.[1] ?? '';
+    const best = rule('.xq-arrow--pv1,\n.xq-arrow--best');
+    expect(best).toContain(`fill: ${ENGINE_BEST_INK};`);
+    expect(best).toContain(`stroke: ${ENGINE_BEST_INK};`);
+    const alt = rule('.xq-arrow--alt');
+    expect(alt).toContain(`fill: ${ENGINE_ALT_INK};`);
+    expect(rule('.xq-marker.engine-marker--best')).toContain(`stroke: ${ENGINE_BEST_INK};`);
   });
 });

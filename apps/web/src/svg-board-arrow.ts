@@ -47,8 +47,14 @@ const DEFAULT_COLOR = '#2b6cb8';
 const DEFAULT_WIDTH = 9;
 const DEFAULT_START_INSET = 12;
 const DEFAULT_TIP_INSET = 0;
-const HEAD_LENGTH_RATIO = 20 / 9;
-const HEAD_HALF_WIDTH_RATIO = 11 / 9;
+// Head size as a multiple of the shaft width. Compared 2026-12-03 with
+// Lichess's analysis board, whose arrowheads are 3 shafts long and 4 shafts wide
+// (ours were 2.2 and 2.4). The head is the part of an arrow the eye weighs, and
+// it grows with the shaft, so a bigger ratio widens the visible gap between a
+// 14-unit best move and an 11-unit alternate as well as making every arrow
+// easier to see. Drawn arrows and diagram arrows share it, as they do there.
+const HEAD_LENGTH_RATIO = 3;
+const HEAD_HALF_WIDTH_RATIO = 2;
 
 const fmt = (value: number): number => Math.round(value * 10) / 10;
 
