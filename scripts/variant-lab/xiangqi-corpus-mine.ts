@@ -19,8 +19,11 @@
 //      and verification policy under verify-cache/: v2 profiles (#1254) run
 //      `buildDefenceProvedLine`, which admits mates to mate in 15; v3 (the
 //      default from 2026-12-03, #1310) is v2 with every kernel mate proof
-//      bounded by nodes, not the clock; `--profile v1` keeps the 25M gate
-//      (`buildGatedLine`).
+//      bounded by nodes, not the clock; v4 (2026-12-03) is v3 with a line
+//      that has no mating key ended once its material is won, at the last
+//      capture before a turn with more than one good move, under a material
+//      guard (`xiangqiAdvantageLineEndAtMaterial`); `--profile v1` keeps the
+//      25M gate (`buildGatedLine`).
 //      Under the verdicts, every verification search is kept in an evidence
 //      store (evidence/<engine>/h<hash>-t1/, #1310), keyed by the position and
 //      request the engine was given, never by policy: a verdict under a new
@@ -92,6 +95,7 @@ import {
   type MinedPuzzleRecord,
   parseRungs,
   replayXiangqiMinerGame,
+  XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE,
   type XiangqiGatedLineBuilder,
   type XiangqiPuzzleMinerGame,
   type XiangqiPuzzleMinerJudgment,
@@ -164,11 +168,33 @@ export const DPXQ_RESERVE_MINING_PROFILE_V3 = deepFreeze({
   verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
 });
 
+/** Solution for the v4 profiles (decided 2026-12-03): v3's, and a line with
+ * no mating key ends once its material is won. A later solver turn with more
+ * than one good move ends the line at the solver's last capture instead of
+ * rejecting it, when that capture won at least
+ * `XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE` of the root advantage
+ * (`xiangqiAdvantageLineEndAtMaterial`). Mating lines are unchanged. */
+const MATERIAL_END_SOLUTION = {
+  ...LONG_MATE_SOLUTION,
+  advantageEndsAtMaterial: { minMaterialShare: XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE },
+};
+
+/** The Reserve v3 profile with advantage lines ended at their material
+ * (2026-12-03). Scan, candidate and verification are v3's, so v3's scans and
+ * stored engine searches are reusable (`--from-store`). Never edit it; the
+ * test pins its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V4 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V3,
+  id: 'dpxq-reserve-2026-11-v4',
+  solution: MATERIAL_END_SOLUTION,
+});
+
 /** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
 export type XiangqiCorpusScanProfile =
   | typeof DPXQ_RESERVE_MINING_PROFILE
   | typeof DPXQ_RESERVE_MINING_PROFILE_V2
-  | typeof DPXQ_RESERVE_MINING_PROFILE_V3;
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V3
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V4;
 
 /** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
 export const XIANGQI_SITE_ANALYSIS = deepFreeze({
@@ -226,11 +252,21 @@ export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 = deepFreeze({
   verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
 });
 
+/** The site-analysis v3 profile with advantage lines ended at their material
+ * (2026-12-03); shares the Reserve v4 verify policy hash. Never edit it; the
+ * test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+  id: 'dpxq-site-analysis-2026-11-v4',
+  solution: MATERIAL_END_SOLUTION,
+});
+
 /** A profile whose plies come from stored site analysis, never a scan. */
 export type XiangqiCorpusSiteProfile =
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2
-  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3;
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4;
 
 export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
 
@@ -252,7 +288,7 @@ export function xiangqiCorpusGatedLine(
     : buildGatedLine;
 }
 
-/** `--profile v1|v2|v3` with or without `--analysis-export`. */
+/** `--profile v1|v2|v3|v4` with or without `--analysis-export`. */
 export function xiangqiCorpusProfileFor(
   version: string,
   siteAnalysis: boolean,
@@ -263,16 +299,20 @@ export function xiangqiCorpusProfileFor(
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 : DPXQ_RESERVE_MINING_PROFILE_V2;
   if (version === 'v3')
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 : DPXQ_RESERVE_MINING_PROFILE_V3;
-  throw new Error(`Unknown profile version ${version}; use v1, v2 or v3`);
+  if (version === 'v4')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 : DPXQ_RESERVE_MINING_PROFILE_V4;
+  throw new Error(`Unknown profile version ${version}; use v1, v2, v3 or v4`);
 }
 
 const ALL_PROFILES: readonly XiangqiCorpusMiningProfile[] = [
   DPXQ_RESERVE_MINING_PROFILE,
   DPXQ_RESERVE_MINING_PROFILE_V2,
   DPXQ_RESERVE_MINING_PROFILE_V3,
+  DPXQ_RESERVE_MINING_PROFILE_V4,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
 ];
 
 /**
@@ -390,6 +430,9 @@ export function xiangqiCorpusMinerOptions(
     minSolutionPlies: profile.solution.minSolutionPlies,
     quietKey: profile.solution.quietKey,
     floorAfterTrim: profile.solution.floorAfterTrim,
+    ...('advantageEndsAtMaterial' in profile.solution
+      ? { advantageEndsAtMaterial: { ...profile.solution.advantageEndsAtMaterial } }
+      : {}),
     perGame: profile.candidate.perGame,
     emitSeed: null,
     insertDb: false,
@@ -1583,7 +1626,7 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v2|v1 (v3: long mates, node-bounded board proofs, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v4|v2|v1 (v3: long mates, node-bounded board proofs, the default; v4: v3 with advantage lines ended at their material)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }

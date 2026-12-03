@@ -27,9 +27,11 @@ import {
   DPXQ_RESERVE_MINING_PROFILE,
   DPXQ_RESERVE_MINING_PROFILE_V2,
   DPXQ_RESERVE_MINING_PROFILE_V3,
+  DPXQ_RESERVE_MINING_PROFILE_V4,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
   longestMatePerLine,
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
@@ -41,6 +43,7 @@ import {
   xiangqiBroadcastBoardIndex,
   xiangqiCorpusCandidates,
   xiangqiCorpusGatedLine,
+  xiangqiCorpusMinerOptions,
   xiangqiCorpusProfileFor,
   xiangqiCorpusProfileHash,
   xiangqiCorpusRederivableFrom,
@@ -119,7 +122,7 @@ test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (
   assert.equal(xiangqiCorpusProfileFor('v2', false), reserve2);
   assert.equal(xiangqiCorpusProfileFor('v2', true), site2);
   assert.equal(xiangqiCorpusProfileFor('v1', false), profile);
-  assert.throws(() => xiangqiCorpusProfileFor('v4', false), /Unknown profile/);
+  assert.throws(() => xiangqiCorpusProfileFor('v5', false), /Unknown profile/);
 });
 
 test('the v3 profiles bound every kernel mate proof by nodes, under new ids and pins (#1310)', () => {
@@ -167,6 +170,48 @@ test('the v3 profiles bound every kernel mate proof by nodes, under new ids and 
   assert.equal(xiangqiCorpusGatedLine(site3), buildNodeBoundedDefenceProvedLine);
   assert.equal(xiangqiCorpusProfileFor('v3', false), reserve3);
   assert.equal(xiangqiCorpusProfileFor('v3', true), site3);
+});
+
+test('the v4 profiles end advantage lines at their material, under new ids and pins (2026-12-03)', () => {
+  const reserve3 = DPXQ_RESERVE_MINING_PROFILE_V3;
+  const reserve4 = DPXQ_RESERVE_MINING_PROFILE_V4;
+  const site4 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4;
+  assert.equal(reserve4.id, 'dpxq-reserve-2026-11-v4');
+  assert.equal(site4.id, 'dpxq-site-analysis-2026-11-v4');
+  assert.equal(
+    xiangqiCorpusProfileHash(reserve4),
+    'a9335a1e630aa8cc3cb6f2348b8d28ba5ce25ee822524e3706d11e7b7ae6a541',
+  );
+  assert.equal(
+    xiangqiCorpusProfileHash(site4),
+    'c66374f0e9966d31ba00e9869cd54ab79a618342e8050d6e51fcccf4d5754269',
+  );
+  // Its own verify policy, shared by the two v4 profiles: no v3 verdict is
+  // read under v4.
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve4), 'fcf776485094c724');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site4), 'fcf776485094c724');
+  assert.notEqual(xiangqiCorpusVerifyPolicyHash(reserve4), xiangqiCorpusVerifyPolicyHash(reserve3));
+  // Only the solution changes, by the material end; everything else is v3's.
+  const { advantageEndsAtMaterial, ...solution } = reserve4.solution;
+  assert.deepEqual(solution, reserve3.solution);
+  assert.deepEqual(advantageEndsAtMaterial, { minMaterialShare: 0.6 });
+  for (const key of ['scan', 'candidate', 'verification', 'admission', 'networkSha256'] as const)
+    assert.deepEqual(reserve4[key], reserve3[key]);
+  assert.deepEqual(xiangqiCorpusMinerOptions(reserve4).advantageEndsAtMaterial, {
+    minMaterialShare: 0.6,
+  });
+  assert.equal(xiangqiCorpusMinerOptions(reserve3).advantageEndsAtMaterial, undefined);
+  assert.equal(xiangqiCorpusGatedLine(reserve4), buildNodeBoundedDefenceProvedLine);
+  assert.equal(xiangqiCorpusProfileFor('v4', false), reserve4);
+  assert.equal(xiangqiCorpusProfileFor('v4', true), site4);
+  // v3's (and v2's) stored scans and searches re-derive under v4.
+  assert.equal(xiangqiCorpusRederivableFrom(reserve3.id, reserve4), true);
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_RESERVE_MINING_PROFILE_V2.id, reserve4), true);
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3.id, site4), true);
+  assert.equal(
+    xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3.id, reserve4),
+    false,
+  );
 });
 
 test('a from-store run re-derives only across profiles that share their plies (#1310)', () => {
