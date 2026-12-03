@@ -251,7 +251,7 @@ export const EN_CONTENT = {
     'Mistboard is a free, open-source place to play and study Chinese chess, in English, Simplified Chinese and Traditional Chinese.',
   'about.whyHeading': 'Chinese chess in three languages',
   'about.whyBody':
-    'Chinese chess here means xiangqi and its traditional relatives, jieqi and banqi. A player in Shanghai and a player in Toronto sit down at the same board, each reading the site in their own language. Piece sets with icons let you play before you can read the characters, and a beginner course starts from the first move.',
+    'Chinese chess here means xiangqi and its traditional relatives, jieqi and banqi. A player in Beijing and a player in Seattle sit down at the same board, each reading the site in their own language. Piece sets with icons let you play before you can read the characters, and a beginner course starts from the first move.',
   'about.darkChessHeading': 'New games from familiar boards',
   'about.darkChessBody':
     'Duck Xiangqi puts a duck on the board that belongs to neither player. Fog Xiangqi hides every point your pieces cannot reach. Crazyhouse Xiangqi lets you drop captured pieces back onto the board. Each starts with a familiar game and changes its decisions, and each has clear rules the server enforces.',
