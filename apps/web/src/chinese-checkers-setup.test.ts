@@ -11,10 +11,10 @@ import { playAgainEngineId } from './live-chinese-checkers.js';
 import { updateColorOptionButton } from './setup-panel-parts.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
-// Chinese checkers (#1232) is unlaunched: no picker lists it, and its doors are
-// the ?play=computer and ?play=friend deep links, open only while the flag is
-// on. A game between people starts from an invite room (casual, real time);
-// there is no lobby seek, so Online never offers it.
+// Chinese checkers (#1232) is unlaunched: every door (the play menus, the
+// ?play=computer, ?play=lobby and ?play=friend deep links) is open only while
+// the build flag is on. A game between people is casual: an invite room, a
+// Find opponent seek, or a correspondence game.
 
 beforeEach(() => {
   const values = new Map<string, string>();
@@ -54,18 +54,18 @@ function openLink(play: 'computer' | 'lobby' | 'friend'): void {
   maybeOpenPlayDeepLink([]);
 }
 
-describe('Chinese checkers setup, flag on: Computer and Friend', () => {
+describe('Chinese checkers setup, flag on: Computer, Online and Friend', () => {
   beforeEach(() => vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true'));
 
-  it('accepts Computer and Friend links and refuses an Online one', () => {
+  it('accepts Computer, Online and Friend links', () => {
     expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'pve')).toBe(true);
-    expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'lobby')).toBe(false);
+    expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'lobby')).toBe(true);
     expect(landingPlayDeepLinkAccepts(CHINESE_CHECKERS_SPEC_ID, 'pvp')).toBe(true);
   });
 
-  it('is listed in no picker, Computer included, while unlaunched', () => {
+  it('is listed in every picker while the flag is on', () => {
     for (const mode of ['pve', 'lobby', 'pvp'] as const) {
-      expect(enabledLandingVariantGameSpecs(mode, 'en').map((e) => e.gameSpecId)).not.toContain(
+      expect(enabledLandingVariantGameSpecs(mode, 'en').map((e) => e.gameSpecId)).toContain(
         CHINESE_CHECKERS_SPEC_ID,
       );
     }
@@ -77,7 +77,7 @@ describe('Chinese checkers setup, flag on: Computer and Friend', () => {
     expect(offersChineseCheckers()).toBe(true);
   });
 
-  it('switching from Computer to Online drops it', () => {
+  it('switching from Computer to Online keeps it', () => {
     const mode = 'lobby';
     openLink('computer');
     expect(offersChineseCheckers()).toBe(true);
@@ -85,13 +85,31 @@ describe('Chinese checkers setup, flag on: Computer and Friend', () => {
       .querySelector<HTMLButtonElement>(`.landing-setup-dialog [data-play-mode="${mode}"]`)!
       .click();
     expect(dialogs()).toHaveLength(1);
-    expect(offersChineseCheckers()).toBe(false);
+    expect(offersChineseCheckers()).toBe(true);
   });
 
-  it('a lobby link does not open on it', () => {
+  it('a lobby link opens Online setup on it and posts a casual seek', async () => {
+    const fetchSpy = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ status: 'waiting', ticket: 't', requests: [] }), {
+          status: 200,
+        }),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
     openLink('lobby');
     expect(dialogs()).toHaveLength(1);
-    expect(offersChineseCheckers()).toBe(false);
+    expect(offersChineseCheckers()).toBe(true);
+    document
+      .querySelector<HTMLButtonElement>('.landing-setup-start')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    const post = fetchSpy.mock.calls.find(
+      ([input, init]) => String(input) === '/api/lobby' && init?.method === 'POST',
+    );
+    expect(post).toBeDefined();
+    const body = JSON.parse(String(post?.[1]?.body));
+    expect(body.gameSpecId).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(body.rated).not.toBe(true);
   });
 
   it('the post-game Challenge a friend link opens Friend setup on it', () => {

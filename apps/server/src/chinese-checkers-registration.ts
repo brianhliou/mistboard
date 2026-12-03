@@ -1,11 +1,12 @@
 // Flag-gated, unlaunched Chinese checkers rooms (#1232): casual games against
 // the bot, and casual games between two people started from an invite link
-// (the room URL; the second visitor takes the open seat). A finished game has a
+// (the room URL; the second visitor takes the open seat), a Find opponent seek
+// or a named live challenge (the lobby block below). A finished game has a
 // review page (/chinese-checkers/game/:id) and a JSON export, both refused
 // while the flag is off. A finished game has a share card (/og/game/:id.png),
 // drawn by the review board's renderer and also refused while the flag is off.
-// No lobby, correspondence or TV channel is registered, so none of those
-// surfaces can reach it, and the hidden spec keeps every game off the lists.
+// Nothing is rated. No correspondence or TV channel is registered, so neither
+// surface can reach it, and the hidden spec keeps every game off the lists.
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
@@ -27,7 +28,7 @@ import {
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { tenantExportBinding } from './game-export-tenant.js';
 import * as persistence from './persistence.js';
-import { writeJson } from './routes/lib.js';
+import { isAllowedFullTimeControl, writeJson } from './routes/lib.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
 import { getOrLoadTenantRoom } from './variant-tenant/hydration.js';
 import { pauseTenantRoomsOnShutdown } from './variant-tenant/lifecycle.js';
@@ -217,15 +218,17 @@ registerVariantTenant({
       at,
     ),
   clearRooms: () => chineseCheckersRooms.clear(),
-  // No Find opponent, no days-per-move rooms, no seeks: people meet by link.
-  lobby: null,
-  // A rematch between two people opens a fresh invite room (casual, random
-  // seats; the rematch swaps them anyway).
-  rematchRoom: {
+  // Find opponent and named live challenges: casual only, at the full real-time
+  // pace list, random first seat. A rematch between two people opens its room
+  // here too (the rematch swaps seats anyway), and stays casual.
+  lobby: {
+    supportsRated: false,
+    allowsTimeControl: isAllowedFullTimeControl,
+    // `rated` is ignored: createChineseCheckersRoom never rates a room.
     createRoom: async (timeControl) => {
       const created = await createChineseCheckersRoom(timeControl, 'random');
       if (!created.ok) throw new Error(`chinese_checkers_room_create_failed:${created.error}`);
-      return { id: created.room.id };
+      return { id: created.room.id, region: 'global' };
     },
   },
   sweepDueDeadline: null,

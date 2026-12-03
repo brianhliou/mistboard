@@ -245,7 +245,7 @@ test('every registered tenant is held to the rematch contract', () => {
       continue;
     }
     // On by default: the rematch room comes from the lobby factory, or for an
-    // invite-only tenant (Chinese checkers) its own rematch room factory.
+    // invite-only tenant its own rematch room factory.
     assert.ok(
       registration.lobby ?? registration.rematchRoom,
       `${tenant.kind} rematches but has no lobby or rematch room factory`,
