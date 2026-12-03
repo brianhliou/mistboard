@@ -467,6 +467,10 @@ const PARAMETRIC_ROUTE_SAMPLES: Record<string, readonly string[]> = {
   '^\\/changelog\\/\\d{4}-\\d{2}$': ['/changelog/2026-09'],
   '^\\/practice\\/([a-z-]+)\\/([a-z0-9-]+)$': ['/practice/endgames-soldier/soldier-vs-advisor'],
   '^\\/players\\/teams\\/([^/]+)$': ['/players/teams/hebei-team'],
+  '^\\/zh-han[st](\\/players(?:\\/(?!teams$)[^/]+)?)$': [
+    '/zh-hans/players',
+    '/zh-hant/players/yin-sheng',
+  ],
   '^(?:\\/(?:zh-hans|zh-hant))?\\/study\\/([A-Za-z0-9]+)$': [
     '/study/Ab12cd',
     '/zh-hans/study/Ab12cd',
@@ -809,6 +813,12 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/players/teams'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team/extra'), false);
+  // #1314: the index and player pages have zh URLs; the teams pages do not.
+  assert.equal(isClientRoute('/zh-hans/players'), true);
+  assert.equal(isClientRoute('/zh-hant/players/yin-sheng'), true);
+  assert.equal(isClientRoute('/zh-hans/players/teams'), false);
+  assert.equal(isClientRoute('/zh-hant/players/teams/hebei-team'), false);
+  assert.equal(isClientRoute('/zh-hans/players/yin-sheng/extra'), false);
   assert.equal(isClientRoute('/broadcast/xiangqi'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample/round/men-r1'), true);

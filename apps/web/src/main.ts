@@ -306,13 +306,16 @@ const wantsVideos =
   path === '/zh-hans/videos' ||
   path === '/zh-hant/videos' ||
   page === 'videos';
-const wantsXiangqiPlayersIndex = path === '/players';
+// The index and each player page also answer under /zh-hans and /zh-hant
+// (#1314); the teams pages do not.
+const playersPath = /^\/zh-han[st](\/players(?:\/(?!teams$)[^/]+)?)$/.exec(path)?.[1] ?? path;
+const wantsXiangqiPlayersIndex = playersPath === '/players';
 // Teams first: /players/teams would otherwise read as a player slug.
 const wantsXiangqiTeamsIndex = path === '/players/teams';
 const xiangqiTeamKey = /^\/players\/teams\/([^/]+)$/.exec(path)?.[1] ?? null;
 const xiangqiPlayerSlug = wantsXiangqiTeamsIndex
   ? null
-  : (/^\/players\/([^/]+)$/.exec(path)?.[1] ?? null);
+  : (/^\/players\/([^/]+)$/.exec(playersPath)?.[1] ?? null);
 const wantsXiangqiBroadcastIndex = path === '/broadcast/xiangqi';
 const wantsXiangqiBroadcastOps = path === '/broadcast/xiangqi/ops';
 // The section's own pages. Matched before the tour route below, which would
@@ -724,7 +727,7 @@ if (replaySample) {
   setTitleKey('nav.videoLibrary');
   void mountOrReport(() => import('./videos.js').then(({ mountVideos }) => mountVideos(appRoot)));
 } else if (wantsXiangqiPlayersIndex) {
-  setTitle('Xiangqi players');
+  setTitleKey('broadcast.playersTitle');
   void mountOrReport(() =>
     import('./xiangqi-players.js').then(({ mountXiangqiPlayersIndex }) =>
       mountXiangqiPlayersIndex(appRoot),

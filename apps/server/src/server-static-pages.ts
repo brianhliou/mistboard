@@ -152,6 +152,29 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/videos',
   },
+  // The player index in three languages (#1314). With the archive loaded,
+  // player-pages.ts writes the same head with the live player count; these
+  // carry it when there is no archive to read (in-memory dev).
+  '/players': {
+    title: 'Xiangqi players · CXA points and games · Mistboard',
+    description:
+      'The top xiangqi (Chinese chess) players in English and Chinese, with their current CXA tournament points, their teams, and every game of theirs in the Mistboard archive with an engine eval.',
+    localeGroup: '/players',
+  },
+  '/zh-hans/players': {
+    title: '象棋棋手 · 象协竞赛积分与对局 | Mistboard',
+    description:
+      '顶尖象棋棋手名录：每位棋手的象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可在线复盘。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/players',
+  },
+  '/zh-hant/players': {
+    title: '象棋棋手 · 象協競賽積分與對局 | Mistboard',
+    description:
+      '頂尖象棋棋手名錄：每位棋手的象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可線上覆盤。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/players',
+  },
   // The ten routes below were advertised in the sitemap while serving the
   // homepage title and description, which the note above forbids. Each
   // description is drawn from the page's own copy rather than written fresh,
@@ -1250,6 +1273,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
     html = html.replace('<html lang="en">', `<html lang="${locale}">`);
   if (spaMeta?.htmlLang) {
     html = html.replace('<html lang="en">', `<html lang="${spaMeta.htmlLang}">`);
+  } else if (player?.meta?.htmlLang) {
+    html = html.replace('<html lang="en">', `<html lang="${player.meta.htmlLang}">`);
   }
   if (spaMeta?.localeGroup && params.publicHost) {
     // A self canonical beside the alternates: each member of the group is its
@@ -1267,10 +1292,17 @@ export async function serveSpaShellWithRoutePreloads(params: {
       `<link rel="canonical" href="${params.publicHost}${spaMeta.canonicalPath}"></head>`,
     );
   }
-  if (player?.meta && params.publicHost) {
+  // The route entry's locale group above already wrote the self canonical and
+  // the alternates for the player and broadcast indexes; a player or event page
+  // writes its own (#1314: each also answers under /zh-hans and /zh-hant).
+  if (player?.meta && params.publicHost && !spaMeta?.localeGroup) {
     html = html.replace(
       '</head>',
-      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}"></head>`,
+      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}">${
+        player.meta.localeGroup
+          ? localeAlternateLinks(params.publicHost, escapeHtml(player.meta.localeGroup))
+          : ''
+      }</head>`,
     );
   }
   if (canonicalPath && params.publicHost && !player?.meta && !spaMeta?.localeGroup) {
@@ -1714,7 +1746,12 @@ async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> 
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await livePlayerPage(entry.path, staticDir);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each player also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }

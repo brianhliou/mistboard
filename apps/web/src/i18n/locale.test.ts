@@ -196,6 +196,11 @@ describe('locale helpers', () => {
     expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/zh-hans/editor/jieqi');
     expect(localizedHref('/editor/fortress-xiangqi', 'zh-Hans')).toBe('/editor/fortress-xiangqi');
     expect(localizedHref('/editor', 'zh-Hans')).toBe('/editor');
+    // #1314: the player index and each player page; the teams pages stay English.
+    expect(localizedHref('/players', 'zh-Hant')).toBe('/zh-hant/players');
+    expect(localizedHref('/players/yin-sheng', 'zh-Hans')).toBe('/zh-hans/players/yin-sheng');
+    expect(localizedHref('/players/teams', 'zh-Hans')).toBe('/players/teams');
+    expect(localizedHref('/players/teams/zhejiang', 'zh-Hans')).toBe('/players/teams/zhejiang');
     expect(localizedHref('/analysis', 'zh-Hans')).toBe('/analysis');
     expect(localizedHref('/zh-hans/analysis/xiangqi', 'en')).toBe('/analysis/xiangqi');
   });

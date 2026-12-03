@@ -598,6 +598,12 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/players'),
   { id: 'player-detail', test: (path) => /^\/players\/[^/]+$/.test(path) },
   { id: 'player-team', test: (path) => /^\/players\/teams\/[^/]+$/.test(path) },
+  // #1314: the index and each player page under /zh-hans and /zh-hant; the
+  // teams pages stay English-only.
+  {
+    id: 'localized-players',
+    test: (path) => /^\/zh-han[st]\/players(?:\/(?!teams$)[^/]+)?$/.test(path),
+  },
   exact('/broadcast/xiangqi'),
   exact('/broadcast/xiangqi/ops'),
   { id: 'broadcast-tour', test: (path) => /^\/broadcast\/xiangqi\/(?!board$)[^/]+$/.test(path) },

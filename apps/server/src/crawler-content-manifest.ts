@@ -1219,7 +1219,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 306,
   },
@@ -1554,10 +1554,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 253,
   },
+  // #1314: the player index and each player page under /zh-hans and /zh-hant.
+  // The body is the English page's (names in both scripts); the head and the
+  // client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/players', '/players/crawler-player'].map((path) => ({
+      routeId: 'localized-players',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '孟繁睿',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#player.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'player-team',
     path: '/players/teams/zhejiang',

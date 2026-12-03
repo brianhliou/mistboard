@@ -347,7 +347,11 @@ function isContentPath(pathname: string): boolean {
     // board editor has zh URLs; a retired board and the bare /analysis and
     // /editor aliases do not.
     isLocalizedAnalysisPathname(pathname) ||
-    isLocalizedEditorPathname(pathname)
+    isLocalizedEditorPathname(pathname) ||
+    // 象棋棋手: the player index and each player page (#1314); the teams
+    // pages stay English-only.
+    pathname === '/players' ||
+    /^\/players\/(?!teams$)[^/]+$/.test(pathname)
   );
 }
 

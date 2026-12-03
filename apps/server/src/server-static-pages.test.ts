@@ -3266,6 +3266,88 @@ test('a renamed player slug 301s to the corrected one, and only once the data mo
   );
 });
 
+// #1314: the player index and each player page in three languages. One self
+// canonical per page and the same four alternates, from the live page or (with
+// no archive, as in-memory dev) from the route table.
+test('the player index and a player page serve all three locales with one canonical', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const meng: XiangqiPlayerRecord = {
+    slug: 'meng-fanrui',
+    name: '孟繁睿',
+    nameEn: 'Meng Fanrui',
+    federation: '浙江',
+    federationEn: 'Zhejiang',
+    games: 4,
+    wins: 2,
+    draws: 1,
+    losses: 1,
+    events: [],
+    firstPlayedOn: '2026-07-01',
+    lastPlayedOn: '2026-07-03',
+  };
+  const serve = async (pathname: string, live: boolean) => {
+    const response = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname,
+      publicHost: 'https://mistboard.com',
+      playerPage: live
+        ? (path, locale) =>
+            playerPageFor(
+              path,
+              {
+                listPlayers: async () => [meng],
+                listBoards: async () => [],
+                reference: async () => EMPTY_PLAYER_REFERENCE,
+              },
+              locale,
+            )
+        : async () => null,
+      broadcastPage: async () => null,
+    });
+    return response;
+  };
+  for (const live of [true, false])
+    for (const group of live ? ['/players', '/players/meng-fanrui'] : ['/players']) {
+      for (const [route, lang, titleStart] of [
+        [group, 'en', null],
+        [`/zh-hans${group}`, 'zh-Hans', group === '/players' ? '象棋棋手 · ' : '孟繁睿 · '],
+        [`/zh-hant${group}`, 'zh-Hant', group === '/players' ? '象棋棋手 · ' : '孟繁睿 · '],
+      ] as const) {
+        assert.ok(isClientRoute(route), route);
+        const { body } = await serve(route, live);
+        const where = `${route} (${live ? 'live' : 'no archive'})`;
+        assert.match(body, new RegExp(`<html lang="${lang}">`), where);
+        assert.equal(body.match(/rel="canonical"/g)?.length, 1, where);
+        assert.ok(
+          body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+          where,
+        );
+        for (const [alt, href] of [
+          ['en', group],
+          ['zh-Hans', `/zh-hans${group}`],
+          ['zh-Hant', `/zh-hant${group}`],
+          ['x-default', group],
+        ])
+          assert.ok(
+            body.includes(
+              `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+            ),
+            `${where} is missing the ${alt} alternate`,
+          );
+        const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+        if (titleStart) assert.ok(title.startsWith(titleStart), `${where}: ${title}`);
+        else assert.match(title, /Xiangqi player/, where);
+        assert.doesNotMatch(body.match(/<head>[\s\S]*<\/head>/)?.[0] ?? '', /\u2014/, where);
+      }
+    }
+  // The teams pages stay English-only.
+  for (const route of ['/zh-hans/players/teams', '/zh-hant/players/teams/zhejiang'])
+    assert.equal(isClientRoute(route), false, route);
+});
+
 test('the sitemap index lists the players and broadcasts sections', () => {
   const index = captureResponse();
   serveSitemapIndex({ response: index, publicHost: 'https://mistboard.test' });

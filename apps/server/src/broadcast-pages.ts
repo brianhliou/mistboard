@@ -37,6 +37,10 @@ export type BroadcastPageMeta = {
   urlPath: string;
   /** Card path (no host); absent keeps the site card. */
   imagePath?: string;
+  /** The English path of a page that also has zh URLs (#1314). */
+  localeGroup?: string;
+  /** The page's language when its URL names one. */
+  htmlLang?: 'zh-Hans' | 'zh-Hant';
 };
 
 export type BroadcastPage = {
