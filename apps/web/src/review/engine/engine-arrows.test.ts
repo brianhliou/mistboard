@@ -156,7 +156,7 @@ describe('engineArrowsFromLines', () => {
 describe('bestMoveArrow', () => {
   it('builds a single best-move arrow from a whole-game analysis best move', () => {
     expect(bestMoveArrow('h3e3')).toEqual([
-      { from: 'h3', to: 'e3', opacity: 0.4, width: 14, className: 'xq-arrow--best' },
+      { from: 'h3', to: 'e3', opacity: 0.55, width: 14, className: 'xq-arrow--best' },
     ]);
   });
 
@@ -178,7 +178,7 @@ describe('variant-specific engine move parsers', () => {
       expect.objectContaining({ from: 'e4', to: 'e5', className: 'xq-arrow--pv1' }),
     ]);
     expect(bestMoveArrowWithParser('e3e4', pikafishUciToJieqiMove)).toEqual([
-      { from: 'e4', to: 'e5', opacity: 0.4, width: 14, className: 'xq-arrow--best' },
+      { from: 'e4', to: 'e5', opacity: 0.55, width: 14, className: 'xq-arrow--best' },
     ]);
   });
 
@@ -224,7 +224,7 @@ describe("candidateArrowsWithParser (a chance ply's ranked set)", () => {
     const arrows = candidateArrowsWithParser(RANKED, pikafishUciToJieqiMove);
     expect(arrows.map((a) => `${a.from}-${a.to}`)).toEqual(['e2-d3', 'e2-f3', 'e2-d1']);
     const best = arrows.at(-1)!;
-    expect(best).toMatchObject({ className: 'xq-arrow--best', width: 14, opacity: 0.4 });
+    expect(best).toMatchObject({ className: 'xq-arrow--best', width: 14, opacity: 0.55 });
   });
 
   it('weights alternates by the win% they concede, not by rank', () => {
@@ -290,14 +290,15 @@ describe('rank legibility (#1277)', () => {
     const [hi, lo] = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
     return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
   };
-  const bestOutInksAlternates = (bestInk: string) =>
-    contrastOnBoard(bestInk, BEST_STYLE.opacity) / contrastOnBoard(ENGINE_ALT_INK, 0.35) >= 1.2;
+  const bestOutInksAlternates = (bestInk: string, opacity: number = BEST_STYLE.opacity) =>
+    contrastOnBoard(bestInk, opacity) / contrastOnBoard(ENGINE_ALT_INK, 0.35) >= 1.2;
 
   it('inks the best move clearly heavier than the grey alternates on the board', () => {
     expect(bestOutInksAlternates(ENGINE_BEST_INK)).toBe(true);
-    // Planted failure: the old #2b6cb8 composited lighter than the grey, which is
-    // the backwards ranking this guards against.
-    expect(bestOutInksAlternates('#2b6cb8')).toBe(false);
+    // Planted failures: the old #2b6cb8 at its 0.4 composited lighter than the grey,
+    // the backwards ranking this guards against; the green at 0.4 is too light too.
+    expect(bestOutInksAlternates('#2b6cb8', 0.4)).toBe(false);
+    expect(bestOutInksAlternates(ENGINE_BEST_INK, 0.4)).toBe(false);
   });
 
   it('keeps the board stylesheet on the same two inks', () => {

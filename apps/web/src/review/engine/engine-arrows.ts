@@ -59,20 +59,21 @@ export const SHOW_PV1_REPLY_SEGMENT = false;
 /** The best line: fixed weight, always drawn. Exported as the shape every
  *  hover preview borrows (review/hover-arrow.ts), so a previewed move and the
  *  engine's pick are the same arrow in different ink. */
-export const BEST_STYLE = { opacity: 0.4, width: 14 } as const;
+export const BEST_STYLE = { opacity: 0.55, width: 14 } as const;
 
 /** Engine-arrow inks. live-xiangqi.css paints the arrows with these same two
  *  colours (engine-arrows.test.ts holds the two in step); the TS copies colour the
  *  rings, which carry their colour as an attribute.
  *
- *  The best move's blue must out-ink the grey alternates against the board, or
+ *  The best move's ink must out-ink the grey alternates against the board, or
  *  the ranking reads backwards: the earlier #2b6cb8 at 0.4 composited LIGHTER
  *  than #4a4a4a at 0.35 on the tan board (contrast 1.68 against 1.73), so a
  *  near-equal alternate looked heavier than the engine's pick. Compared
  *  2026-12-03 with Lichess's analysis board, where the best arrow sits about
- *  1.27x the grey's contrast on its light squares; this navy gives 1.24x on ours
- *  (2.15 against 1.73). */
-export const ENGINE_BEST_INK = '#0c3478';
+ *  1.27x the grey's contrast on its light squares; the site's brand green at
+ *  0.55 gives 1.25x on ours (2.17 against 1.73). At 0.4 the green composites too light, so the best arrow
+ *  is more opaque than the alternates. */
+export const ENGINE_BEST_INK = '#1f6f5b';
 export const ENGINE_ALT_INK = '#4a4a4a';
 
 /** The best ACTION when it has no travel (a flip, a drop): a ring on one point.
