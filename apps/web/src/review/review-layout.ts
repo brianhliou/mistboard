@@ -172,6 +172,11 @@ export type ReviewScaffoldConfig = SizingInput & {
   annotations?: HTMLElement;
   /** The right-rail navigation element: a linear scrubber or a tree nav bar. */
   navigation: HTMLElement;
+  /** The navigation bar's ☰ menu dock (ReviewControls.dockMenu). At
+   *  board-beside-table widths the menu opens as the bottom section of the
+   *  moves box, which the move list shrinks to make room for, rather than as a
+   *  popup over it (#1290); on the phone stack it stays the bar's popup. */
+  dockNavigationMenu?(host: HTMLElement | null): void;
   /** Study move note, under navigation on wide screens and after phone moves. */
   navigationNote?: HTMLElement;
   /** Panel that opens over the rail from a control-bar tool (the opening
@@ -217,6 +222,25 @@ export type ReviewScaffold = {
    *  retro mode's box lives here while it is open. Empty = nothing drawn. */
   railFooter: HTMLElement;
 };
+
+/** Board-beside-table widths: the same breakpoint that pins the moves box to
+ *  the board's height (review-shell.css). */
+const WIDE_RAIL_QUERY = '(min-width: 800px)';
+
+/** The ☰ menu takes the explorer's place in the grammar: a bottom section of
+ *  the moves box (`review-rail-overlay`, so the box keeps the board's height
+ *  and the list flexes into what is left), above the board line. Below the
+ *  breakpoint the rail is a stacked column, and the menu goes back into the
+ *  bar as its popup, where the phone sheets' rows and the unread-chat dot
+ *  expect it. */
+function dockMenuOnWideScreens(railMainWrap: HTMLElement, config: ReviewScaffoldConfig): void {
+  const dock = config.dockNavigationMenu;
+  if (!dock) return;
+  const wide = typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_RAIL_QUERY) : null;
+  const sync = () => dock(wide?.matches ? railMainWrap : null);
+  sync();
+  wide?.addEventListener('change', sync, config.signal ? { signal: config.signal } : undefined);
+}
 
 /** Build the shared review layout into `root`. The caller renders board/move
  *  content and drives navigation; the scaffold owns the shell, stage, sizing,
@@ -340,6 +364,7 @@ export function createReviewScaffold(
   const railFooter = document.createElement('div');
   railFooter.className = 'review-rail-footer';
   railMainWrap.append(railFooter);
+  if (config.dockNavigationMenu) dockMenuOnWideScreens(railMainWrap, config);
   // Drop-variant pockets are part of the analysis box, not rail rows floating
   // above and below it: lichess fuses [pocket · tools · pocket] into one panel
   // whose top and bottom land on the board's top and bottom. Wrapping the three
@@ -609,6 +634,7 @@ export function mountReviewLayout(root: HTMLElement, adapter: ReviewLayoutAdapte
     moves: adapter.moves,
     moveComment: adapter.moveComment,
     navigation: controls.el,
+    dockNavigationMenu: controls.dockMenu,
     analysisSummary: adapter.analysisSummary,
     railFooter: adapter.railFooter,
     gauge: adapter.gauge,

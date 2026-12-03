@@ -62,7 +62,9 @@ import {
 // Brush colours for the node's user-drawn shapes. Imported here, not only
 // from the editor: the board draws shapes on surfaces that hide the panel.
 import '../variant-tenant/board-annotations.css';
+import { boardCoordinatesEnabled } from '../display-preferences.js';
 import { seatDiscEl } from '../seat-disc.js';
+import { setBoardCoordinatesPreference } from '../theme.js';
 import {
   alternativesEnabled,
   setAlternativesEnabled,
@@ -132,6 +134,7 @@ import {
   type ReviewSurface,
 } from './review-layout.js';
 import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
+import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
 import { createStudyFromTree, studyExportMessage } from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
@@ -1810,6 +1813,54 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   }
   if (gameSheet) menuItems.push(gameSheet.menuItem);
   if (chatSheet) menuItems.push(chatSheet.menuItem);
+  // The gear in the ☰ header opens these (#1290). Each is a setting the page
+  // already honours (the arrows and alternatives rows above, the site's
+  // coordinates preference), so the dialog only gathers them; a section this
+  // surface cannot honour is empty and left out.
+  const settings: ReviewSettingsSection[] = [
+    {
+      title: t('review.settingsEngine'),
+      settings:
+        enginePanel && engineOverlaysSupported
+          ? [
+              {
+                id: 'engine-arrows',
+                label: t('review.settingBestMoveArrows'),
+                checked: () => showEngineArrows,
+                onChange: (on) => enginePanel.setShowArrows(on),
+              },
+            ]
+          : [],
+    },
+    {
+      title: t('review.settingsMoveList'),
+      settings: config.decisions
+        ? [
+            {
+              id: 'alternatives',
+              label: t('review.settingAlternatives'),
+              checked: () => showAlternatives,
+              onChange: (on) => {
+                showAlternatives = on;
+                setAlternativesEnabled(on);
+                refreshMoveTreeAnnotations();
+              },
+            },
+          ]
+        : [],
+    },
+    {
+      title: t('review.settingsBoard'),
+      settings: [
+        {
+          id: 'coordinates',
+          label: t('prefs.coordinates'),
+          checked: () => boardCoordinatesEnabled(),
+          onChange: (on) => setBoardCoordinatesPreference(on),
+        },
+      ],
+    },
+  ];
   const controls = createReviewControls({
     signal: mountAbort.signal,
     // The book tool appears only when a corpus is behind it (see review-controls).
@@ -1827,6 +1878,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     },
     onLast: () => go(lineEnd(currentPath)),
     menuItems,
+    settings,
   });
   // A chat line from someone else, with the Chat sheet closed, marks ☰ and
   // the Chat row until the sheet opens (review-info-sheet.ts).
@@ -2286,6 +2338,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     railPanel: explorerBelowRail ? undefined : config.explorer?.el,
     railBelow: explorerBelowRail ? config.explorer?.el : undefined,
     navigation: controls.el,
+    dockNavigationMenu: controls.dockMenu,
     navigationNote: studyNote?.el,
     analysisSummary: analysisSummaryEl,
     gauge: evalBar?.el ?? (presentation.reserveGaugeTrack ? gaugeSpacer() : undefined),
