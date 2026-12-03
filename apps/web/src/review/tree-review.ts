@@ -1403,6 +1403,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     return {
       text: formatScore(localEvalVariant, stored.cp, stored.mate),
       title: t('engine.depth', { depth: stored.depth }),
+      depth: stored.depth,
     };
   }
   function recordLocalEval(result: EnginePanelEval): void {
@@ -3188,6 +3189,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           suffixClass: mark.suffixClass,
           eval: evalShown ? entryEvalText(entry) : undefined,
           ...(evalShown && entry.rule ? { evalTitle: formatRuleEvalTitle(entry.mate) } : {}),
+          // A deeper local search may take the eval slot; a rule verdict never yields.
+          ...(evalShown && !entry.rule && gameAnalysis ? { evalDepth: gameAnalysis.depth } : {}),
           comment: hidden ? undefined : ruleNote ? ruleRecordNote() : mark.comment,
           commentClass: mark.commentClass,
           ...(luck === undefined

@@ -225,6 +225,42 @@ describe('createMoveTree', () => {
     expect(evalOf(secondPath)?.textContent).toBe('-0.1');
   });
 
+  it('lets a strictly deeper local eval take the slot from an analysis eval', () => {
+    const { tree } = seededTree();
+    const first = tree.root.children[0]!;
+    const firstPath = tree.pathTo(first);
+    const local = new Map<string, { text: string; title?: string; depth?: number }>();
+    const moveTree = createMoveTree(tree, {
+      onJump: () => {},
+      localEval: (node) => local.get(node.id) ?? null,
+    });
+    const evalEl = () =>
+      [...moveTree.el.querySelectorAll('.review-move-list__move')]
+        .find((c) => c.querySelector('.review-move-list__san')?.textContent === first.label)
+        ?.querySelector<HTMLElement>('.review-move-list__eval');
+    moveTree.annotate(new Map([[pathKey(firstPath), { eval: '+1.5', evalDepth: 18 }]]));
+
+    // Equal depth: the analysis keeps it.
+    local.set(first.id, { text: '+0.4', title: 'Depth 18', depth: 18 });
+    moveTree.refreshEval(firstPath);
+    expect(evalEl()?.textContent).toBe('+1.5');
+    expect(evalEl()?.classList.contains('review-move-list__eval--local')).toBe(false);
+
+    // Deeper: the local result replaces it, marked local.
+    local.set(first.id, { text: '+0.6', title: 'Depth 24', depth: 24 });
+    moveTree.refreshEval(firstPath);
+    expect(evalEl()?.textContent).toBe('+0.6');
+    expect(evalEl()?.title).toBe('Depth 24');
+    expect(evalEl()?.classList.contains('review-move-list__eval--local')).toBe(true);
+
+    // An analysis eval with no depth (a rule verdict) is never replaced.
+    moveTree.annotate(
+      new Map([[pathKey(firstPath), { eval: '#1', evalTitle: 'Perpetual check' }]]),
+    );
+    expect(evalEl()?.textContent).toBe('#1');
+    expect(evalEl()?.title).toBe('Perpetual check');
+  });
+
   it('renders an annotated advice comment row before the move variations', () => {
     const { tree, m1 } = seededTree();
     const moveTree = createMoveTree(tree, { onJump: () => {} });
