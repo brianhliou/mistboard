@@ -993,6 +993,7 @@ export const ZH_HANS_REVIEW = {
   'review.menuStudy': '研习',
   'review.clearMoves': '清除着法',
   'analysis.barTools': '更多',
+  'analysis.sheetGame': '棋种',
   'analysis.sheetPosition': '局面',
   'analysis.sheetThisAnalysis': '本次分析',
   'analysis.sheetDisplay': '显示',

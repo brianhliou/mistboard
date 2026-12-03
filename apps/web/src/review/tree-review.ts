@@ -1857,12 +1857,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     });
   }
   const boardEditorHref = config.boardEditorHref;
+  let editorItem: ReviewMenuItem | null = null;
   if (boardEditorHref) {
-    menuItems.push({
+    editorItem = {
       label: t('review.boardEditor'),
       icon: REVIEW_MENU_ICONS.editor,
       onClick: () => window.location.assign(boardEditorHref(currentNode().truth)),
-    });
+    };
+    menuItems.push(editorItem);
   }
   const newDeal = config.newDeal;
   if (newDeal) {
@@ -2568,7 +2570,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
       // Flip has its own button on the bar; the sheet carries the rest.
       toolsItems: () => controls.menuItems.filter((item) => item !== flipItem),
-      toolsGroup: (item) => toolsGroups.get(item) ?? 'display',
+      // The phone sheet reaches the editor from the link under its FEN field,
+      // so the Board editor row is left out when that link is there.
+      toolsGroup: (item) =>
+        item === editorItem && importPanel?.editorLink
+          ? null
+          : (toolsGroups.get(item) ?? 'display'),
       importPanel: config.phoneAnalysisBar.importPanel ?? importPanel?.el ?? null,
       metaCard: config.metaCard ?? null,
     });

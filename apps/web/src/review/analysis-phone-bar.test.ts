@@ -59,7 +59,7 @@ function mount(
     importPanel?: HTMLElement | null;
     metaCard?: HTMLElement | null;
     fixedOrientation?: boolean;
-    toolsGroup?: (item: ReviewMenuItem) => ToolsGroup;
+    toolsGroup?: (item: ReviewMenuItem) => ToolsGroup | null;
   } = {},
 ) {
   const controller = new AbortController();
@@ -221,7 +221,11 @@ describe('analysis phone bar', () => {
     });
     phone.sync({ sideToMove: 'Red', atStart: true, atEnd: true, editorHref: null });
     button('tools').click();
-    const sections = [...phone.sheet.querySelectorAll<HTMLElement>('[data-tools-group]')];
+    const sections = [
+      ...phone.sheet.querySelectorAll<HTMLElement>(
+        '[data-tools-group]:not([data-tools-group="game"])',
+      ),
+    ];
     expect(sections.map((section) => section.querySelector('h3')?.textContent)).toEqual([
       'Position',
       'This analysis',
@@ -234,15 +238,29 @@ describe('analysis phone bar', () => {
       ['Study', 'Clear moves'],
       ['Opening explorer', 'Hide best move arrows'],
     ]);
-    // Position carries the side to move (the info row's text, #1312) and the
-    // import block after its rows.
+    // Position carries the import block after its rows, and no line naming
+    // the variant and side to move (removed 2026-12-03).
     const position = sections[0]!;
-    expect(position.querySelector('.analysis-tools-sheet__position')?.textContent).toBe(
-      'Xiangqi · Red to move',
-    );
+    expect(phone.sheet.querySelector('.analysis-tools-sheet__position')).toBeNull();
+    expect(phone.sheet.textContent).not.toContain('Red to move');
     expect(
       position.querySelector('.analysis-tools-sheet__import #review-import-fen'),
     ).not.toBeNull();
+  });
+
+  it('a row whose group is null stays out of the sheet', () => {
+    const editor: ReviewMenuItem = { label: 'Board editor', icon: '', onClick: () => {} };
+    const study: ReviewMenuItem = { label: 'Study', icon: '', onClick: () => {} };
+    const { phone, button } = mount({
+      items: [editor, study],
+      toolsGroup: (item) => (item === editor ? null : 'analysis'),
+    });
+    button('tools').click();
+    expect(
+      [...phone.sheet.querySelectorAll('.analysis-tools-sheet__item')].map(
+        (row) => row.textContent,
+      ),
+    ).toEqual(['Study']);
   });
 
   it('leaves out a group with nothing in it', () => {
@@ -320,9 +338,6 @@ describe('analysis phone bar', () => {
     phone.sync({ sideToMove: 'Red', atStart: true, atEnd: false, editorHref: '/editor/xiangqi' });
     expect(button('back').disabled).toBe(true);
     expect(button('next').disabled).toBe(false);
-    expect(phone.sheet.querySelector('.analysis-tools-sheet__position')?.textContent).toBe(
-      'Xiangqi · Red to move',
-    );
   });
 });
 
@@ -436,8 +451,11 @@ describe('analysis phone bar CSS', () => {
     expect(mount).toContain('engine.engineMarkersFromLines(overlayLines(engineLines))');
   });
 
-  it("drops the import block's second board editor link in the sheet only", () => {
-    expect(css).toContain('.analysis-tools-sheet .review-import__editor-link { display: none; }');
+  it('puts the board editor link under the FEN field and hides the second engine switch', () => {
+    expect(css).toMatch(/\.analysis-tools-sheet \.review-import__foot \{\s*order: 1;/);
+    expect(css).toMatch(
+      /\.analysis-tools-sheet__engine \.engine-panel__switch \{\s*display: none;/,
+    );
   });
 
   it('lays the empty-strip hint over the strip, and collapses the explorer to its header', () => {

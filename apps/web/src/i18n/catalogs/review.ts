@@ -1080,6 +1080,7 @@ export const EN_REVIEW = {
   'review.menuStudy': 'Study',
   'review.clearMoves': 'Clear moves',
   'analysis.barTools': 'More',
+  'analysis.sheetGame': 'Game',
   'analysis.sheetPosition': 'Position',
   'analysis.sheetThisAnalysis': 'This analysis',
   'analysis.sheetDisplay': 'Display',

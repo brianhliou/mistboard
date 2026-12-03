@@ -321,12 +321,6 @@
     text-transform: uppercase;
     color: var(--site-muted);
   }
-  .analysis-tools-sheet__position {
-    margin: 0;
-    padding: 6px 4px;
-    font-size: 14px;
-    color: var(--site-text);
-  }
   .analysis-tools-sheet__items {
     margin: 0;
     padding: 0;
@@ -369,9 +363,26 @@
   .analysis-tools-sheet__engine[hidden] {
     display: none;
   }
-  /* Board editor is the Position group's own row, so the import block's
-     second link to it is dropped here (the wide page keeps it). */
+  /* The board editor is reached from under the FEN field: the two are one
+     job (set the position), so the sheet has no separate Board editor row. */
+  .analysis-tools-sheet .review-import__foot {
+    order: 1;
+  }
+  .analysis-tools-sheet .review-import__label--moves,
+  .analysis-tools-sheet .review-import__field--moves,
+  .analysis-tools-sheet .review-import textarea.review-import__field,
+  .analysis-tools-sheet .review-import__button--moves {
+    order: 2;
+  }
   .analysis-tools-sheet .review-import__editor-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  /* The bar under the board already turns the engine on and off; here the
+     card is for its settings. */
+  .analysis-tools-sheet__engine .engine-panel__switch {
     display: none;
   }
   .analysis-tools-sheet__meta {

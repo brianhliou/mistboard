@@ -43,7 +43,8 @@ export interface AnalysisPhoneBarOptions {
    *  item is spliced in after the controls are built). */
   toolsItems(): readonly ReviewMenuItem[];
   /** Which sheet group an item goes under; Display when unset. */
-  toolsGroup?(item: ReviewMenuItem): ToolsGroup;
+  /** Which group a row sits in; null keeps it out of the sheet. */
+  toolsGroup?(item: ReviewMenuItem): ToolsGroup | null;
   /** The FEN + moves import block. It lives under the board on wider screens
    *  and is lent to the sheet while the sheet is open. */
   importPanel: HTMLElement | null;
@@ -264,11 +265,14 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
   close.className = 'analysis-tools-sheet__close';
   close.textContent = t('analysis.closeTools');
   head.append(heading, close);
-  // Side to move lives here, not in a row under the board (#1312): nothing
-  // else on the phone page names it, and a pasted position needs it.
-  const positionLine = document.createElement('p');
-  positionLine.className = 'analysis-tools-sheet__position';
-  positionLine.textContent = opts.variantName;
+  // The variant picker gets its own group: it changes the game, not the
+  // position.
+  const gameSection = document.createElement('section');
+  gameSection.className = 'analysis-tools-sheet__group';
+  gameSection.dataset.toolsGroup = 'game';
+  const gameTitle = document.createElement('h3');
+  gameTitle.className = 'analysis-tools-sheet__group-title';
+  gameTitle.textContent = t('analysis.sheetGame');
   const metaSlot = document.createElement('div');
   metaSlot.className = 'analysis-tools-sheet__meta';
   const importSlot = document.createElement('div');
@@ -294,12 +298,13 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     const list = document.createElement('ul');
     list.className = 'analysis-tools-sheet__items';
     section.append(title);
-    if (name === 'position') section.append(positionLine, metaSlot, list, importSlot);
+    if (name === 'position') section.append(list, importSlot);
     else if (name === 'display') section.append(list, engineSlot);
     else section.append(list);
     groups[name] = { section, list, always: name === 'position' };
   }
-  panel.append(head, ...Object.values(groups).map((group) => group.section));
+  gameSection.append(gameTitle, metaSlot);
+  panel.append(head, gameSection, ...Object.values(groups).map((group) => group.section));
   sheet.append(backdrop, panel);
 
   // Where the import block goes back to when the sheet closes.
@@ -316,7 +321,8 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     const rows: Record<ToolsGroup, HTMLLIElement[]> = { position: [], analysis: [], display: [] };
     for (const item of opts.toolsItems()) {
       if (item.hidden) continue;
-      rows[opts.toolsGroup?.(item) ?? 'display'].push(itemRow(item));
+      const group = opts.toolsGroup ? opts.toolsGroup(item) : 'display';
+      if (group) rows[group].push(itemRow(item));
     }
     for (const name of ['position', 'analysis', 'display'] as const) {
       groups[name].list.replaceChildren(...rows[name]);
@@ -364,6 +370,7 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     renderItems();
     homes = [];
     lend(opts.metaCard, metaSlot);
+    gameSection.hidden = metaSlot.hidden;
     lend(opts.importPanel, importSlot);
     // The engine card (name, settings gear) is in the sheet on every variant:
     // on a phone it never takes a row of the page (#1312).
@@ -412,9 +419,6 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     engineBar: engineBar.el,
     sheet,
     sync(state) {
-      const parts = [opts.variantName];
-      if (state.sideToMove) parts.push(t('analysis.sideToMove', { side: state.sideToMove }));
-      positionLine.textContent = parts.join(' · ');
       back.button.disabled = state.atStart;
       next.button.disabled = state.atEnd;
     },
