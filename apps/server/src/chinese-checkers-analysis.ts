@@ -37,8 +37,9 @@ import * as persistence from './persistence.js';
  *  15 s on a laptop at this budget (34 s at 1M), the 300-ply route cap about
  *  40 s. */
 export const CHINESE_CHECKERS_ANALYSIS_NODES = 400_000;
-/** Bump when the scoring, the POV rule or the line format changes. */
-export const CHINESE_CHECKERS_ANALYSIS_VERSION = 1;
+/** Bump when the scoring, the POV rule or the line format changes. 2: scores
+ *  are tempo-neutral (chineseCheckersNeutralScore). */
+export const CHINESE_CHECKERS_ANALYSIS_VERSION = 2;
 const analysisEngine = chineseCheckersEngines.forAnalysis();
 // The cache key carries the scoring version, the analysis engine and its
 // version, and the budget: a change to any of them reads as a cache miss.

@@ -240,7 +240,7 @@ test('the cache answers a second read without searching, keyed on engine, versio
   assert.deepEqual(a, b);
   assert.equal(searched, 1);
   assert.equal(keys.length, 1);
-  assert.match(keys[0]!, /^r\/cc-analysis@1\+cc-alphabeta@1\+n400000\/0$/);
+  assert.match(keys[0]!, /^r\/cc-analysis@2\+cc-alphabeta@1\+n400000\/0$/);
   // The hit, on both the compute and the read-only path: no search.
   assert.deepEqual(await resolveChineseCheckersAnalysis('r', inputs, cache, analyze), a);
   assert.deepEqual(await resolveChineseCheckersAnalysis('r', inputs, cache, analyze, false), a);
@@ -255,6 +255,53 @@ test('the cache answers a second read without searching, keyed on engine, versio
     VacuousAnalysisError,
   );
   assert.equal(keys.length, 1);
+});
+
+test('each stored best move reads back as the move the search named', async () => {
+  // The review grades moves and draws the better move from `best`, so a stored
+  // and re-read series must name the same hole pair the search picked. A stub
+  // picks the middle legal move, never the played one (each side's last).
+  const moves = fixedMoves();
+  const named: ChineseCheckersMove[] = [];
+  const middle: ChineseCheckersPositionEvaluate = async (state) => {
+    const legal = getChineseCheckersLegalMoves(state);
+    const bestMove = legal[Math.floor(legal.length / 2)];
+    assert.ok(bestMove);
+    named.push(bestMove);
+    return { cp: 7, mate: null, bestMove, line: [bestMove], depth: 1, nodes: 1, mode: 'contact' };
+  };
+  // A cache that stores as the database does: through JSON.
+  const rows = new Map<string, string>();
+  const cache = {
+    async get(room: string, engine: string, depth: number) {
+      const row = rows.get(`${room}/${engine}/${depth}`);
+      return row ? (JSON.parse(row) as SweepPlyEval[]) : null;
+    },
+    async save(room: string, engine: string, depth: number, plies: SweepPlyEval[]) {
+      rows.set(`${room}/${engine}/${depth}`, JSON.stringify(plies));
+    },
+  };
+  const inputs = { rules, moves };
+  await resolveChineseCheckersAnalysis('rt', inputs, cache, () =>
+    analyzeChineseCheckersPostgame(inputs, { evaluate: middle }),
+  );
+  const read = await resolveChineseCheckersAnalysis('rt', inputs, cache, async () => {
+    throw new Error('a stored series is never searched again');
+  });
+  assert.ok(read);
+  // Every position is searched, the one after the last move included.
+  assert.equal(named.length, moves.length + 1);
+  assert.equal(read.plies.length, named.length);
+  for (const [ply, move] of named.entries()) {
+    const best = parseChineseCheckersMove(read.plies[ply]?.best ?? '', rules);
+    assert.deepEqual(best, move, `ply ${ply}`);
+    if (ply < moves.length)
+      assert.notDeepEqual(
+        best,
+        moves[ply],
+        `ply ${ply}: the fixture's best is not the move played`,
+      );
+  }
 });
 
 test('the worker thread scores a position exactly as the in-process search', async () => {

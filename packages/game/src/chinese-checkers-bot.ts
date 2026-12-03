@@ -70,6 +70,17 @@ export type ChineseCheckersBotOptions = {
   /** Test only: score the progress term with the reference flood fill, to
    * check the fast one plays identically. */
   readonly progressReference?: boolean;
+  /** Analysis only, never set by play: receives the root score of every
+   * completed iteration (index 0 is depth 1) and, when the budget ran out
+   * mid-iteration and that iteration's best was kept, its score. Read only;
+   * the search runs the same with or without it. */
+  readonly trace?: ChineseCheckersSearchTrace;
+};
+
+/** The root score of each iteration of one search (analyseChineseCheckersPosition). */
+export type ChineseCheckersSearchTrace = {
+  readonly completed: number[];
+  partial: number | null;
 };
 
 /**
@@ -1108,6 +1119,7 @@ export function chooseChineseCheckersMove(
       best = iterBest!;
       bestScore = alpha;
       completedDepth = depth;
+      options.trace?.completed.push(alpha);
       // Stable sort: best first, then by this iteration's (bound) scores.
       order.sort((a, b) => (a === best ? -1 : b === best ? 1 : b.score - a.score));
       if (bestScore > WIN_BOUND || bestScore < -WIN_BOUND) break;
@@ -1119,6 +1131,7 @@ export function chooseChineseCheckersMove(
     if (firstDone && iterBest !== null) {
       best = iterBest;
       bestScore = alpha;
+      if (options.trace) options.trace.partial = alpha;
     }
     break;
   }
@@ -1142,6 +1155,12 @@ export type ChineseCheckersBotAnalysis = {
   readonly depth: number;
   readonly nodes: number;
   readonly mode: 'search' | 'race';
+  /** The root score of every completed iteration, index 0 depth 1 (own moves
+   * only in a race); the last is `score` unless `partialScore` is set. */
+  readonly iterationScores: readonly number[];
+  /** The score of an iteration the budget cut short, when its best was kept
+   * (it is then `score`, one iteration deeper than `depth`); else null. */
+  readonly partialScore: number | null;
 };
 
 /** Analysis default budget: level 8's node budget. */
@@ -1196,10 +1215,12 @@ export function analyseChineseCheckersPosition(
   } = {},
 ): ChineseCheckersBotAnalysis | null {
   const maxNodes = options.maxNodes ?? CHINESE_CHECKERS_BOT_ANALYSIS_NODES;
+  const trace: ChineseCheckersSearchTrace = { completed: [], partial: null };
   const result = chooseChineseCheckersMove(state, {
     level: 8,
     seed: 0,
     maxNodes,
+    trace,
     ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
     ...(options.evaluation === undefined ? {} : { evaluation: options.evaluation }),
     config: {
@@ -1218,6 +1239,8 @@ export function analyseChineseCheckersPosition(
     depth: result.info.depth,
     nodes: result.info.nodes,
     mode,
+    iterationScores: trace.completed,
+    partialScore: trace.partial,
   };
 }
 

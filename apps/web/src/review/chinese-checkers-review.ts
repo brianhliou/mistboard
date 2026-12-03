@@ -132,10 +132,11 @@ export function animateChineseCheckersReviewMove(
 
 /** The finished-game review (#1232): the record stepped move by move, with the
  *  stored analysis's scores (move list and advantage chart) once it is loaded,
- *  and no move grades: no win-chance curve is calibrated for this variant's
- *  scores, so the shared grade thresholds would not mean what they say. With
- *  `analysisBoard` it is the analysis board instead: the side to move plays on
- *  the board and the engine panel runs. Mounted only by flag-gated routes. */
+ *  and its move grades on this variant's own fitted win-chance curve
+ *  (CHINESE_CHECKERS_WIN_PCT_K): a graded move's better move is drawn as an
+ *  arrow on the position it was missed from. With `analysisBoard` it is the
+ *  analysis board instead: the side to move plays on the board and the engine
+ *  panel runs. Mounted only by flag-gated routes. */
 export function mountChineseCheckersReview(
   root: HTMLElement,
   config: ChineseCheckersReviewConfig,
@@ -164,8 +165,10 @@ export function mountChineseCheckersReview(
           showStoredBestWhenOff: false,
         }
       : null,
+    // No local engine on the finished-game review: the stored analysis's better
+    // move is drawn from the position a graded move was played from.
+    ...(analysisBoard ? {} : { storedBest: { bestMoveArrow: chineseCheckersBestMoveArrow } }),
     hideAcpl: true,
-    gradeMoves: false,
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),

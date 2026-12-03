@@ -189,6 +189,30 @@ describe('Chinese checkers bot: determinism', () => {
     }
   });
 
+  it("searches the same with the analysis trace as without it, and the trace ends on the search's score", () => {
+    let state = createChineseCheckersGame({ piecesPerSide: 10 });
+    let partials = 0;
+    for (let ply = 0; ply < 16; ply += 1) {
+      const level = (1 + (ply % 8)) as ChineseCheckersBotLevel;
+      const options = { level, seed: 7 + ply, maxNodes: 4_000 + 3_000 * ply };
+      const plain = chooseChineseCheckersMove(state, options);
+      const trace = { completed: [] as number[], partial: null as number | null };
+      const traced = chooseChineseCheckersMove(state, { ...options, trace });
+      assert.ok(plain && traced);
+      assert.equal(key(traced.move), key(plain.move));
+      assert.deepEqual({ ...traced.info, elapsedMs: 0 }, { ...plain.info, elapsedMs: 0 });
+      // A searched move leaves one score per completed depth, and the reported
+      // score is the last of them or the cut-short iteration's.
+      if (plain.info.mode !== 'random') {
+        assert.equal(trace.completed.length, plain.info.depth);
+        assert.equal(trace.partial ?? trace.completed.at(-1), plain.info.score);
+      }
+      if (trace.partial !== null) partials += 1;
+      state = play(state, plain.move);
+    }
+    assert.ok(partials > 0, 'no search was cut short mid-iteration');
+  });
+
   it('stays deterministic past the transposition table generation wrap', () => {
     // 255 other searches between two identical ones bring the 8-bit stamp back
     // to the same value; without the clear on wrap the second search would
