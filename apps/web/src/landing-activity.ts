@@ -1,6 +1,6 @@
 // Homepage activity stats: durable game totals are the primary read because
 // early live counts can legitimately sit at zero. Live presence still shows as
-// smaller now-lines below the archive links (games in play, players online),
+// smaller now-lines below the archive links (players online, then games in play),
 // each only when it is nonzero: at
 // Mistboard's liquidity "0 games in play" is true most hours of the day and
 // reads as "nobody is here" to a visitor deciding whether to play. Absence is
@@ -99,21 +99,22 @@ async function hydrateLandingActivity(
     // Each live figure shows only when nonzero, for the reason in the header:
     // "0 players online" reads as an empty site, and absence is neutral.
     const stats: HTMLElement[] = [];
-    if (counters.playing > 0) {
-      stats.push(
-        activityInlineStat(
-          formatCount(counters.playing),
-          t(counters.playing === 1 ? 'home.gameInPlay' : 'home.gamesInPlay'),
-          CURRENT_GAMES_HREF,
-        ),
-      );
-    }
+    // Players online leads: it is the larger, steadier figure (#1319).
     if (counters.playersOnline > 0) {
       stats.push(
         activityInlineStat(
           formatCount(counters.playersOnline),
           t(counters.playersOnline === 1 ? 'home.playerOnline' : 'home.playersOnline'),
           PLAYERS_ONLINE_HREF,
+        ),
+      );
+    }
+    if (counters.playing > 0) {
+      stats.push(
+        activityInlineStat(
+          formatCount(counters.playing),
+          t(counters.playing === 1 ? 'home.gameInPlay' : 'home.gamesInPlay'),
+          CURRENT_GAMES_HREF,
         ),
       );
     }

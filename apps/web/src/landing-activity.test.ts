@@ -118,7 +118,7 @@ describe('landing activity', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('adds players online under games in play, linking to the page that lists them', async () => {
+  it('puts players online before games in play, linking to the page that lists them', async () => {
     stubFetch({
       '/api/live-stats': {
         playing: 3,
@@ -139,8 +139,8 @@ describe('landing activity', () => {
       (link) => [link.textContent, link.getAttribute('href')],
     );
     expect(stats).toEqual([
-      ['3 games in play', '/games'],
       ['1,204 players online', '/player'],
+      ['3 games in play', '/games'],
     ]);
     // The figure is playersOnline, never the `online` socket census beside it.
     expect(

@@ -121,6 +121,9 @@ export type ProfilePuzzleDay = {
   count: number;
   solved: number;
   failed: number;
+  // Net puzzle rating change over the day's rated attempts that saved both
+  // ratings; null when none did (unrated or legacy attempts).
+  ratingDelta: number | null;
 };
 
 // One row per calendar day (the same day labels the game rows use), newest
@@ -136,13 +139,16 @@ export function profilePuzzleDays(
     const day = dayLabel(entry.createdAt);
     let summary = days.get(day);
     if (!summary) {
-      summary = { day, time, count: 0, solved: 0, failed: 0 };
+      summary = { day, time, count: 0, solved: 0, failed: 0, ratingDelta: null };
       days.set(day, summary);
     }
     summary.time = Math.max(summary.time, time);
     summary.count += 1;
     if (entry.solved) summary.solved += 1;
     else summary.failed += 1;
+    if (entry.rated && entry.ratingDelta !== null && Number.isFinite(entry.ratingDelta)) {
+      summary.ratingDelta = (summary.ratingDelta ?? 0) + entry.ratingDelta;
+    }
   }
   return [...days.values()].sort((a, b) => b.time - a.time);
 }

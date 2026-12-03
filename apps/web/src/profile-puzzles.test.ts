@@ -70,10 +70,12 @@ function mockProfile(
   games: ReturnType<typeof game>[] = [],
   gamesTotal = games.length,
   publicHistory: () => Response | Promise<Response> = () => json({ points: [] }),
+  relations: Record<string, unknown> = {},
 ) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input), 'http://localhost');
     if (url.pathname === '/api/puzzles/history') return history(url);
+    if (url.pathname in relations) return json(relations[url.pathname]);
     if (url.pathname === '/api/users/solver/puzzle-rating-history') return publicHistory();
     if (url.pathname.endsWith('/profile')) {
       return json({
@@ -373,7 +375,7 @@ describe('public puzzle chart and private Activity rows (#704, #827)', () => {
       json({
         attempts: [
           attempt(0, { createdAt: at(1, 10) }),
-          attempt(1, { createdAt: at(1, 14), solved: false }),
+          attempt(1, { createdAt: at(1, 14), solved: false, ratingAfter: 1494, ratingDelta: -16 }),
           attempt(2, { createdAt: at(4, 12) }),
         ],
         nextOffset: null,
@@ -383,12 +385,20 @@ describe('public puzzle chart and private Activity rows (#704, #827)', () => {
     await vi.waitFor(() => expect(activityRows(root)).toHaveLength(2));
     const rows = activityRows(root);
     expect(rowTitle(rows[0])).toBe('Played 1 Xiangqi puzzle');
-    expect(rowPills(rows[0])).toEqual([['1 solved', 'win']]);
+    expect(rowPills(rows[0])).toEqual([
+      ['1 solved', 'win'],
+      ['+10', 'win'],
+    ]);
     expect(rowTitle(rows[1])).toBe('Played 2 Xiangqi puzzles');
+    // The day's net puzzle rating change rides beside the results (#1318).
     expect(rowPills(rows[1])).toEqual([
       ['1 solved', 'win'],
       ['1 failed', 'loss'],
+      ['-6', 'loss'],
     ]);
+    expect(rows[1]?.querySelector<HTMLElement>('.profile-record-pill-loss:last-child')?.title).toBe(
+      'Puzzle rating -6',
+    );
     expect(rows[0]?.querySelector('.profile-activity-summary-day')?.textContent).not.toBe(
       rows[1]?.querySelector('.profile-activity-summary-day')?.textContent,
     );
@@ -532,11 +542,11 @@ describe('public puzzle chart and private Activity rows (#704, #827)', () => {
   });
 
   it.each([
-    ['zh-hans', '题目', '尝试 2 次', '做了 2 道象棋题', '已解 1 题', '走错 1 题'],
-    ['zh-hant', '題目', '嘗試 2 次', '做了 2 道象棋題', '已解 1 題', '走錯 1 題'],
+    ['zh-hans', '题目', '尝试 2 次', '做了 2 道象棋题', '已解 1 题', '走错 1 题', '题目评分 +20'],
+    ['zh-hant', '題目', '嘗試 2 次', '做了 2 道象棋題', '已解 1 題', '走錯 1 題', '題目評分 +20'],
   ])(
     'localizes the chart heading and daily rows for %s',
-    async (prefix, heading, detail, title, solved, failed) => {
+    async (prefix, heading, detail, title, solved, failed, ratingTitle) => {
       window.history.replaceState(null, '', `/${prefix}/@/solver`);
       mockProfile(() =>
         json({ attempts: [attempt(0), attempt(0, { solved: false })], nextOffset: null }),
@@ -551,7 +561,144 @@ describe('public puzzle chart and private Activity rows (#704, #827)', () => {
       expect(rowPills(activityRows(root)[0])).toEqual([
         [solved, 'win'],
         [failed, 'loss'],
+        ['+20', 'win'],
       ]);
+      expect(
+        activityRows(root)[0]?.querySelector<HTMLElement>('.profile-record-pill:last-child')?.title,
+      ).toBe(ratingTitle);
     },
   );
+});
+
+describe('owner Activity rows for puzzle rating and follows (#1318)', () => {
+  const follow = (name: string, createdAt: string) => ({
+    handle: name.toLowerCase(),
+    displayName: name,
+    title: null,
+    createdAt,
+  });
+  const relations = (
+    following: ReturnType<typeof follow>[],
+    followers: ReturnType<typeof follow>[],
+    followingTotal = following.length,
+  ) => ({
+    '/api/relations/following': { entries: following, total: followingTotal },
+    '/api/relations/followers': { entries: followers, total: followers.length },
+  });
+  const noAttempts = () => json({ attempts: [], nextOffset: null });
+
+  it('shows no rating pill for an unrated day or one that nets to zero', async () => {
+    mockProfile(() =>
+      json({
+        attempts: [
+          attempt(0, { createdAt: at(1), rated: false, ratingDelta: null }),
+          attempt(1, { createdAt: at(3), ratingDelta: 12 }),
+          attempt(2, { createdAt: at(3, 14), solved: false, ratingDelta: -12 }),
+        ],
+        nextOffset: null,
+      }),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(2));
+    expect(activityRows(root).map(rowPills)).toEqual([
+      [
+        ['1 solved', 'win'],
+        ['1 failed', 'loss'],
+      ],
+      [['1 solved', 'win']],
+    ]);
+  });
+
+  it('merges follow days with game and puzzle days, newest first', async () => {
+    mockProfile(
+      () => json({ attempts: [attempt(0, { createdAt: at(4) })], nextOffset: null }),
+      true,
+      [game('g-new', at(8)), game('g-old', at(2))],
+      2,
+      undefined,
+      relations(
+        [follow('Alice', at(6, 9)), follow('Bob', at(3, 10)), follow('Cy', at(3, 8))],
+        [follow('Dee', at(6, 11)), follow('Eve', at(1))],
+      ),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(7));
+    expect(activityRows(root).map(rowTitle)).toEqual([
+      'Played 1 Xiangqi game',
+      'Dee followed you',
+      'Followed Alice',
+      'Played 1 Xiangqi puzzle',
+      'Followed 2 players',
+      'Played 1 Xiangqi game',
+      'Eve followed you',
+    ]);
+    expect(rowPills(activityRows(root)[1])).toEqual([]);
+  });
+
+  it('counts several followers on one day and drops a day a full page cut short', async () => {
+    mockProfile(
+      noAttempts,
+      true,
+      [],
+      0,
+      undefined,
+      // 3 of 9 follows returned: the oldest day (day 2) may be missing some.
+      relations([follow('Old', at(2))], [follow('Gus', at(5, 9)), follow('Hal', at(5, 12))], 9),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(1));
+    expect(activityRows(root).map(rowTitle)).toEqual(['2 new followers']);
+  });
+
+  it('drops follow days older than the first page of games', async () => {
+    mockProfile(
+      noAttempts,
+      true,
+      [game('g-mid', at(3))],
+      40,
+      undefined,
+      relations([follow('Ann', at(5)), follow('Ben', at(1))], []),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(2));
+    expect(activityRows(root).map(rowTitle)).toEqual(['Followed Ann', 'Played 1 Xiangqi game']);
+  });
+
+  it.each([
+    ['zh-hans', '关注了 Ann', 'Gus 关注了你', '2 位新粉丝'],
+    ['zh-hant', '關注了 Ann', 'Gus 關注了你', '2 位新粉絲'],
+  ])('localizes follow rows for %s', async (prefix, followed, follower, followers) => {
+    window.history.replaceState(null, '', `/${prefix}/@/solver`);
+    mockProfile(
+      noAttempts,
+      true,
+      [],
+      0,
+      undefined,
+      relations(
+        [follow('Ann', at(5))],
+        [follow('Gus', at(4)), follow('Hal', at(2)), follow('Ivy', at(2, 15))],
+      ),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(3));
+    expect(activityRows(root).map(rowTitle)).toEqual([followed, follower, followers]);
+  });
+
+  it('never requests follow lists for a visitor', async () => {
+    const fetchSpy = mockProfile(
+      noAttempts,
+      false,
+      [game('g-1', at(2))],
+      1,
+      undefined,
+      relations([follow('Ann', at(5))], [follow('Gus', at(4))]),
+    );
+    const root = await mount();
+    await vi.waitFor(() => expect(activityRows(root)).toHaveLength(1));
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).startsWith('/api/relations/'))).toBe(
+      false,
+    );
+    expect(root.querySelector('.profile-activity-panel')?.textContent).not.toContain('follow');
+  });
 });
