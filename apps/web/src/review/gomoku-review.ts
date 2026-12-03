@@ -119,6 +119,8 @@ export function mountGomokuReview(root: HTMLElement, config: GomokuReviewConfig)
     seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
     createBoard: createGomokuReviewBoard,
     animateMove: () => {},
+    // A stone never moves: the hover board redraws between lines.
+    linePreviewGlides: false,
     shapeToArrow: (shape) => shape,
     shapeToMarker: (shape) => ({ kind: 'circle', square: shape.orig }),
   };
