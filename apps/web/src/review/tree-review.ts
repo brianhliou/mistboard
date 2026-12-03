@@ -49,8 +49,10 @@ import {
 } from './analysis-marks.js';
 import {
   type AnalysisPhoneBar,
+  collapseOnPhone,
   createAnalysisPhoneBar,
   revealCurrentMove,
+  type ToolsGroup,
 } from './analysis-phone-bar.js';
 import { createAnalysisSummary, type SummaryJudgment } from './analysis-summary.js';
 import { createAnnotationEditor } from './annotations-editor.js';
@@ -511,13 +513,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   /** Synchronize an external chapter chart with the board cursor. */
   onPlyChange?: (ply: number) => void;
   /** The standalone analysis page's phone chrome (analysis-phone-bar.ts): an
-   *  engine bar over the board, an info row and a labelled bottom bar below
-   *  600px. Off for embeds and every other surface. */
+   *  engine row under the move strip and a labelled bottom bar with its More
+   *  sheet below 600px. Off for embeds and every other surface. */
   phoneAnalysisBar?: {
     variantName: string;
-    /** Variant-specific import form, lent to Tools while it is open. */
+    /** Variant-specific import form, lent to More while it is open. */
     importPanel?: HTMLElement;
-    engineInTools?: boolean;
   };
   /** A played game's phone review (review-info-sheet.ts): below 600px the meta
    *  card and `details` (the chat) leave the rail for a sheet opened from the
@@ -1212,6 +1213,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // overlay sources below, so turning it off means no engine ink on the board; the user's
   // own drawn shapes are unaffected (they are appended in paintOverlays).
   let showEngineArrows = readEngineArrowsEnabled();
+  // One engine line on a phone's analysis board or game review (#1312): the
+  // stored line count and the desktop card keep every line, but the board
+  // draws only the best one there, matching the one-line engine row.
+  function overlayLines<T>(lines: readonly T[]): T[] {
+    const phone = (phoneBar || reviewEngine) && window.matchMedia?.('(max-width: 600px)').matches;
+    return phone ? lines.slice(0, 1) : [...lines];
+  }
   // Engine PV / analysis-best arrows for the current node (transient, derived).
   function engineArrows(): Arrow[] {
     const engine = presentation.engine;
@@ -1219,7 +1227,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (!engineOverlaysSupported || !showEngineArrows) return [];
     if (retro?.hideEngineOutput()) return [];
     if (engineLines?.length && engine.engineArrowsFromLines) {
-      return engine.engineArrowsFromLines(engineLines);
+      return engine.engineArrowsFromLines(overlayLines(engineLines));
     }
     if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveArrow) {
       const node = currentNode();
@@ -1273,7 +1281,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (!engineOverlaysSupported || !showEngineArrows) return [];
     if (retro?.hideEngineOutput()) return [];
     if (engineLines?.length && engine.engineMarkersFromLines) {
-      return engine.engineMarkersFromLines(engineLines);
+      return engine.engineMarkersFromLines(overlayLines(engineLines));
     }
     if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveMarker) {
       const node = currentNode();
@@ -1820,6 +1828,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
     });
   }
+  // The phone More sheet's groups (#1312) by slice: study and clear are This
+  // analysis, the position hand-offs are Position, the rest Display.
+  const analysisItemsFrom = menuItems.length;
   if (config.studyExport) {
     menuItems.push({
       label: config.studyExport.label ?? t('review.menuStudy'),
@@ -1834,6 +1845,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       onClick: () => clearMoves(),
     });
   }
+  const positionItemsFrom = menuItems.length;
   // Position hand-offs: each is a plain navigation with the CURRENT node's
   // position in the URL, so the target page has everything it needs on load.
   const analyseFromHere = config.analyseFromHere;
@@ -1860,6 +1872,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       onClick: () => newDeal(),
     });
   }
+  const toolsGroups = new Map<ReviewMenuItem, ToolsGroup>([
+    ...menuItems
+      .slice(analysisItemsFrom, positionItemsFrom)
+      .map((item) => [item, 'analysis'] as const),
+    ...menuItems.slice(positionItemsFrom).map((item) => [item, 'position'] as const),
+  ]);
   // Spoiler control for a masked board. The default stays masked: the review's job
   // is to show the game as it was played, and what the loser could not see is the
   // whole subject. Revealing is a deliberate second look, so it lives a click deep
@@ -2523,11 +2541,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const stageEl = scaffold.stage.el;
     const stripAnchor = stageEl.parentElement?.querySelector('.review-phone-spacer') ?? stageEl;
     if (phoneAnalysis) stripAnchor.after(phoneAnalysis.el);
-    if (reviewEngine) stageEl.before(reviewEngine.bar);
+    // The engine line sits under the move strip, its row kept while the engine
+    // is off, so switching it on moves nothing (#1312; the analysis board's
+    // rule, review-info-sheet.css).
+    if (reviewEngine) {
+      const railMain = root.querySelector('.review-rail-main');
+      if (railMain) railMain.append(reviewEngine.bar);
+      else stageEl.before(reviewEngine.bar);
+    }
   }
 
-  // Phone analysis chrome (#576): engine bar above the board, info row under
-  // it, labelled bottom bar. CSS shows it below 600px only; the arrow strip and
+  // Phone analysis chrome (#576, #1312): the engine row under the move strip
+  // and the labelled bottom bar with its More sheet. CSS shows it below 600px only; the arrow strip and
   // the engine card it stands in for stay in the DOM for wider screens.
   if (config.phoneAnalysisBar && !config.embedded) {
     const flipItem = presentation.fixedOrientation ? undefined : menuItems[0];
@@ -2536,7 +2561,6 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       engine: enginePanel,
       variantName: config.phoneAnalysisBar.variantName,
       onFlip: presentation.fixedOrientation ? undefined : () => flipBoard(),
-      engineInTools: config.phoneAnalysisBar.engineInTools,
       onBack: () => go(tree.stepBack(currentPath)),
       onNext: () => {
         if (retro?.preventGoingToNextMove()) return;
@@ -2544,6 +2568,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
       // Flip has its own button on the bar; the sheet carries the rest.
       toolsItems: () => controls.menuItems.filter((item) => item !== flipItem),
+      toolsGroup: (item) => toolsGroups.get(item) ?? 'display',
       importPanel: config.phoneAnalysisBar.importPanel ?? importPanel?.el ?? null,
       metaCard: config.metaCard ?? null,
     });
@@ -2553,20 +2578,23 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const railMain = root.querySelector('.review-rail-main');
     if (railMain) railMain.append(phoneBar.engineBar);
     else stageEl.after(phoneBar.engineBar);
-    stageEl.after(phoneBar.info);
+    // An empty strip says what to do; CSS shows it only on a phone, only while
+    // the rows are empty (#1312).
+    const movesHint = document.createElement('p');
+    movesHint.className = 'analysis-moves-hint';
+    movesHint.textContent = t('analysis.emptyMovesHint');
+    moveTree.el.querySelector('.review-move-list__rows')?.after(movesHint);
+    if (config.explorer?.el) collapseOnPhone(config.explorer.el, mountAbort.signal);
     root.append(phoneBar.bar, phoneBar.sheet);
     root.classList.add('has-analysis-phone-bar');
-    root.classList.toggle(
-      'has-analysis-engine-tools',
-      Boolean(config.phoneAnalysisBar.engineInTools),
-    );
     const { bar, sheet } = phoneBar;
     mountAbort.signal.addEventListener(
       'abort',
       () => {
-        root.classList.remove('has-analysis-phone-bar', 'has-analysis-engine-tools');
+        root.classList.remove('has-analysis-phone-bar');
         bar.remove();
         sheet.remove();
+        movesHint.remove();
       },
       { once: true },
     );

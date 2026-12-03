@@ -344,7 +344,7 @@ export async function mountVariantAnalysisPage(
       const importPanel = createGomokuImportPanel();
       const shared = {
         ...base,
-        phoneAnalysisBar: { variantName: label, importPanel, engineInTools: true },
+        phoneAnalysisBar: { variantName: label, importPanel },
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.gomokuBoard'),

@@ -145,7 +145,9 @@ describe('Jieqi standalone rule selection', () => {
       // position has no side to move and cannot issue another engine request.
       clickSquare(root, 'i4');
       clickSquare(root, 'i5');
-      expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+      expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+        'Black to move',
+      );
       await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
       expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
       expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe('86');
@@ -195,11 +197,15 @@ describe('Gomoku direct analysis mount', () => {
       root.querySelector<HTMLButtonElement>(`[data-analysis-bar="${action}"]`)!;
     expect(root.classList.contains('has-analysis-phone-bar')).toBe(true);
     expect(root.querySelector('[data-analysis-bar="flip"]')).toBeNull();
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'Black to move',
+    );
     expect(button('next').disabled).toBe(true);
     button('back').click();
     expect(root.querySelectorAll('[data-piece-square]')).toHaveLength(1);
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('White to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'White to move',
+    );
     expect(button('next').disabled).toBe(false);
     button('back').click();
     expect(button('back').disabled).toBe(true);
@@ -318,7 +324,9 @@ describe('Gomoku analysis starts from a dealt opening (#1298)', () => {
     expect(pinned).toBe(gomokuFen(createGomokuRoomState('analysis', dealt)));
     expect(normalizeStartFen('gomoku', pinned)).toEqual({ ok: true, fen: pinned });
     // Dealt openings put Black to move, like a live game's first turn.
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('Black to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'Black to move',
+    );
   });
 
   it('every bare mount lands on some dealt-pool opening', async () => {
@@ -352,7 +360,9 @@ describe('Gomoku analysis starts from a dealt opening (#1298)', () => {
     const root = await mountAt('gomoku', `?fen=${encodeURIComponent(fen)}`);
     expect(stonesOn(root)).toEqual(['g7', 'h6', 'h8', 'i7']);
     expect(urlFen()).toBe(fen);
-    expect(root.querySelector('.analysis-phone-info')?.textContent).toContain('White to move');
+    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
+      'White to move',
+    );
   });
 
   it('seeds ?moves= on top of a ?fen= root and keeps both in the URL', async () => {

@@ -1,11 +1,11 @@
 /* Phone chrome for the analysis board (analysis-phone-bar.ts, #576). Every
    piece is display: none above 600px, so tablet and desktop keep the arrow
-   strip and the engine card exactly as they were. The engine bar above the
-   board is shared with the phone game review (engine-bar.css). */
+   strip and the engine card exactly as they were. The engine row under the
+   move strip is shared with the phone game review (engine-bar.css). */
 
 .analysis-phone-bar,
-.analysis-phone-info,
-.analysis-tools-sheet {
+.analysis-tools-sheet,
+.analysis-moves-hint {
   display: none;
 }
 
@@ -80,37 +80,10 @@
   .analysis-phone-bar__button:is(.is-on, [aria-expanded="true"]) .analysis-phone-bar__label {
     color: var(--site-accent);
   }
+  /* The fixed bar's height plus a margin, so the last row (the explorer,
+     scrolled to the end) never sits under the bar. */
   .has-analysis-phone-bar {
     padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* ── Info row under the board ── */
-  .analysis-phone-info {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    order: 1;
-    width: 100%;
-    padding: 8px 16px;
-    box-sizing: border-box;
-    font-size: 13px;
-    color: var(--site-muted);
-  }
-  .analysis-phone-info__text {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .analysis-phone-info__edit {
-    flex: none;
-    font-weight: 600;
-    color: var(--site-link, var(--site-accent));
-    text-decoration: none;
-  }
-  .analysis-phone-info__edit[hidden] {
-    display: none;
   }
 
   /* ── The analysis page's phone stack ── */
@@ -134,16 +107,18 @@
   .review-shell.review-shell--analysis [data-col1-area="nav"] {
     display: none;
   }
-  /* The Engine button replaces the switch card. While the engine runs the card
-     stays, below the moves, for its lines and settings gear. */
+  /* The Engine button replaces the switch card, and the card never takes a
+     row of the page on any variant (#1312): the engine row under the strip
+     carries the one line, and the card (name, settings gear) is in More's
+     Display group, lent there on open. It stays in the DOM, where the engine
+     row reads it. */
   .review-shell.review-shell--analysis .review-rail-main > .engine-panel {
-    order: 1;
-    border-top: 1px solid var(--site-border);
-  }
-  .review-shell.review-shell--analysis .review-rail-main > .engine-panel:not(.engine-panel--on) {
     display: none;
   }
-  .has-analysis-engine-tools .review-shell--analysis .review-rail-main > .engine-panel {
+  /* One engine line on a phone: the stored line count and the desktop card are
+     untouched; extra lines just don't render here (tree-review.ts also draws
+     one arrow). */
+  .analysis-tools-sheet .engine-panel__lines > .engine-panel__line ~ .engine-panel__line {
     display: none;
   }
   /* The move strip: one row that scrolls sideways, the current move kept in
@@ -244,8 +219,38 @@
     .review-move-list__move--empty {
     display: none;
   }
+  /* An empty strip says what to do (#1312): a faint line laid over the strip's
+     own 44px, so the first move replaces it without moving anything. */
+  .review-shell.review-shell--analysis .review-rail-main .review-move-list {
+    position: relative;
+  }
+  .review-shell.review-shell--analysis
+    .review-rail-main
+    .review-move-list__rows:empty
+    + .analysis-moves-hint {
+    position: absolute;
+    inset: auto 16px 0;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+    color: var(--site-muted);
+    opacity: 0.75;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  /* The explorer opens as its header row only; a tap on it opens the table
+     and a tap on the header closes it again (collapseOnPhone). */
+  .review-shell.review-shell--analysis [data-phone-collapsed] {
+    max-height: 40px;
+    overflow: hidden;
+    cursor: pointer;
+  }
 
-  /* ── Tools sheet ── */
+  /* ── More sheet ── */
   .analysis-tools-sheet {
     position: fixed;
     inset: 0;
@@ -292,8 +297,29 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .analysis-tools-sheet__items {
+  .analysis-tools-sheet__group {
     margin: 0 0 12px;
+  }
+  .analysis-tools-sheet__group[hidden],
+  .analysis-tools-sheet__items[hidden] {
+    display: none;
+  }
+  .analysis-tools-sheet__group-title {
+    margin: 12px 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--site-muted);
+  }
+  .analysis-tools-sheet__position {
+    margin: 0;
+    padding: 6px 4px;
+    font-size: 14px;
+    color: var(--site-text);
+  }
+  .analysis-tools-sheet__items {
+    margin: 0;
     padding: 0;
     list-style: none;
   }
@@ -330,14 +356,20 @@
     height: 20px;
   }
   .analysis-tools-sheet__import[hidden],
-  .analysis-tools-sheet__meta[hidden] {
+  .analysis-tools-sheet__meta[hidden],
+  .analysis-tools-sheet__engine[hidden] {
+    display: none;
+  }
+  /* Board editor is the Position group's own row, so the import block's
+     second link to it is dropped here (the wide page keeps it). */
+  .analysis-tools-sheet .review-import__editor-link {
     display: none;
   }
   .analysis-tools-sheet__meta {
     padding: 4px 0 8px;
   }
   /* One screen, no scroll: the variant card and the import form live in the
-     Tools sheet (lent on open), so the page stops at the move strip. */
+     More sheet (lent on open), so the page stops at the move strip. */
   .has-analysis-phone-bar .review-shell--analysis .review-rail-group,
   .has-analysis-phone-bar .review-shell--analysis .review-import,
   .has-analysis-phone-bar
@@ -357,6 +389,7 @@
   .review-shell.review-shell--analysis .review-rail-main > .analysis-engine-bar {
     order: 0;
     flex: none;
+    margin: 0;
     border-top: 1px solid var(--site-border);
     border-bottom: 0;
   }

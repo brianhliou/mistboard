@@ -848,9 +848,10 @@ export function placeReviewGrip(stageEl: HTMLElement, grip: HTMLElement): void {
 /** The widest board that keeps the phone stack, from the board down to the
  *  move list and the shell's bottom padding, inside the viewport (#619). What
  *  sits between the board and the move list (seat row, arrow bar, gaps) does
- *  not change with the board's size, so one measurement settles it. A running
- *  engine's card sits below the move list and is left to scroll unless it lives
- *  in Tools. Standalone analysis also reserves its fixed toolbar. Phones only:
+ *  not change with the board's size, so one measurement settles it. The engine
+ *  row under the move strip counts (reserved while the engine is off); the
+ *  engine card lives in the More sheet. Standalone analysis also reserves its
+ *  fixed toolbar. Phones only:
  *  the 601-799px stack keeps its full move list and its board size. */
 export function oneScreenBoardWidth(
   stageEl: HTMLElement,
@@ -866,8 +867,15 @@ export function oneScreenBoardWidth(
   const stageTop = stageEl.getBoundingClientRect().top + window.scrollY;
   const dockSpace =
     shell.querySelector('.review-phone-spacer')?.getBoundingClientRect().height ?? 0;
-  const belowBoard =
-    moves.getBoundingClientRect().bottom - stageEl.getBoundingClientRect().top - dockSpace;
+  // The engine row sits under the move strip on both phone surfaces (#1312),
+  // its row kept while the engine is off, so it counts whatever the engine does.
+  const engineRow = shell.querySelector<HTMLElement>('.review-rail-main > .analysis-engine-bar');
+  const engineRect = engineRow?.getBoundingClientRect();
+  const stackBottom = Math.max(
+    moves.getBoundingClientRect().bottom,
+    engineRect && engineRect.height > 0 ? engineRect.bottom : 0,
+  );
+  const belowBoard = stackBottom - stageEl.getBoundingClientRect().top - dockSpace;
   const shellBottomPad = Number.parseFloat(getComputedStyle(shell).paddingBottom) || 0;
   const phonePage = shell.closest<HTMLElement>('.has-analysis-phone-bar');
   const pageBottomPad = phonePage

@@ -1,13 +1,14 @@
 // Phone chrome for the standalone analysis board (#576, mobile pass). Below
 // 600px the analysis page drops the icon-only arrow strip and the engine
-// switch card for three pieces built here:
-//   - an engine bar above the board (eval, best line, depth) while the engine
-//     is on;
-//   - an info row under the board (variant, side to move, Edit position);
-//   - a labelled bottom bar: Tools, Engine, Flip, Back, Next (fixed-orientation
+// switch card for two pieces built here:
+//   - an engine row under the move strip (eval, best line, depth), kept empty
+//     while the engine is off so switching it on moves nothing;
+//   - a labelled bottom bar: More, Engine, Flip, Back, Next (fixed-orientation
 //     boards omit Flip).
-// Tools opens a sheet with the review menu's items (study, clear, explorer,
-// board editor, ...) and the import block, plus engine settings when requested.
+// More opens a sheet in three groups (#1312): Position (side to move, the
+// variant card, board editor, the import block), This analysis (study, clear
+// moves) and Display (arrows, explorer, the engine card with its name and
+// settings gear). The engine card never sits in the page stack on a phone.
 //
 // Nothing here runs the engine or owns its state. The engine bar (engine-bar.ts,
 // shared with the phone game review) is a view of the engine panel
@@ -16,6 +17,7 @@
 // (analysis-phone-bar.css), so tablet and desktop are unchanged.
 
 import './analysis-phone-bar.css';
+import { createElement, Ellipsis } from 'lucide';
 import { t } from '../i18n/catalog.js';
 import { createEngineBar } from './engine-bar.js';
 import type { ReviewMenuItem } from './review-controls.js';
@@ -31,17 +33,17 @@ export interface AnalysisPhoneBarOptions {
   signal: AbortSignal;
   /** Null when the variant has no in-browser engine at all. */
   engine: AnalysisPhoneEngine | null;
-  /** Shown first in the info row ("Xiangqi"). */
+  /** Shown first in the sheet's Position line ("Xiangqi · Red to move"). */
   variantName: string;
   /** Omitted for placement boards with fixed coordinates. */
   onFlip?(): void;
-  /** Keep engine settings in Tools instead of extending the phone stack. */
-  engineInTools?: boolean;
   onBack(): void;
   onNext(): void;
   /** The review menu's items, read each time the sheet opens (the explorer
    *  item is spliced in after the controls are built). */
   toolsItems(): readonly ReviewMenuItem[];
+  /** Which sheet group an item goes under; Display when unset. */
+  toolsGroup?(item: ReviewMenuItem): ToolsGroup;
   /** The FEN + moves import block. It lives under the board on wider screens
    *  and is lent to the sheet while the sheet is open. */
   importPanel: HTMLElement | null;
@@ -49,6 +51,9 @@ export interface AnalysisPhoneBarOptions {
    *  sheet the same way, so nothing under the move strip scrolls the page. */
   metaCard?: HTMLElement | null;
 }
+
+/** The More sheet's three groups, in order. */
+export type ToolsGroup = 'position' | 'analysis' | 'display';
 
 export interface AnalysisPhoneState {
   /** "Red", "Black"; null when no side is to move (game over, unbound seat). */
@@ -62,7 +67,6 @@ export interface AnalysisPhoneState {
 export interface AnalysisPhoneBar {
   bar: HTMLElement;
   engineBar: HTMLElement;
-  info: HTMLElement;
   sheet: HTMLElement;
   /** Per navigation: side to move, step bounds, editor link. */
   sync(state: AnalysisPhoneState): void;
@@ -95,9 +99,8 @@ export function revealCurrentMove(movesRoot: HTMLElement): void {
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** 24-unit stroke icons, the mock's set. */
+/** 24-unit stroke icons, the mock's set. More is Lucide's Ellipsis. */
 const ICONS = {
-  tools: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
   engine: ['M4 17a8 8 0 1 1 16 0', 'm12 17 4-5'],
   flip: ['M7 4v16', 'M7 4 4 7', 'M7 4l3 3', 'M17 20V4', 'M17 20l-3-3', 'M17 20l3-3'],
   back: ['m15 5-7 7 7 7'],
@@ -119,6 +122,45 @@ function icon(paths: readonly string[]): SVGSVGElement {
 
 type BarAction = 'tools' | 'engine' | 'flip' | 'back' | 'next';
 
+const PHONE_QUERY = '(max-width: 600px)';
+const EXPLORER_HEADS = '.opening-explorer__head, .xq-tablebase__head, .bq-tablebase__head';
+
+/** The explorer on a phone opens as its header row only (#1312): a tap
+ *  anywhere on it opens the table, and a tap on a header (not on a control in
+ *  it) closes it again. Above 600px the attribute does nothing, so the wide
+ *  page is unchanged. */
+export function collapseOnPhone(el: HTMLElement, signal: AbortSignal): void {
+  el.dataset.phoneCollapsed = '';
+  el.addEventListener(
+    'click',
+    (event) => {
+      if (!window.matchMedia?.(PHONE_QUERY).matches) return;
+      if (el.hasAttribute('data-phone-collapsed')) {
+        // The first tap only opens it; a row under the fold is not a move yet.
+        event.preventDefault();
+        event.stopPropagation();
+        delete el.dataset.phoneCollapsed;
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest(EXPLORER_HEADS) && !target.closest('button, a, input, select, label')) {
+        el.dataset.phoneCollapsed = '';
+      }
+    },
+    { capture: true, signal },
+  );
+}
+
+/** More's three dots: Lucide Ellipsis (MIT), not a hand-drawn path. */
+function moreIcon(): SVGSVGElement {
+  const svg = createElement(Ellipsis) as unknown as SVGSVGElement;
+  svg.removeAttribute('width');
+  svg.removeAttribute('height');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'analysis-phone-bar__icon');
+  return svg;
+}
+
 function barButton(
   action: BarAction,
   label: string,
@@ -133,7 +175,7 @@ function barButton(
   const text = document.createElement('span');
   text.className = 'analysis-phone-bar__label';
   text.textContent = label;
-  button.append(icon(ICONS[action]), text);
+  button.append(action === 'tools' ? moreIcon() : icon(ICONS[action]), text);
   return { button, text };
 }
 
@@ -199,18 +241,7 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     engineBar.setOn(on);
   }
 
-  // ── Info row (under the board) ──
-  const info = document.createElement('div');
-  info.className = 'analysis-phone-info';
-  const infoText = document.createElement('span');
-  infoText.className = 'analysis-phone-info__text';
-  const editLink = document.createElement('a');
-  editLink.className = 'analysis-phone-info__edit';
-  editLink.textContent = t('analysis.editPosition');
-  editLink.hidden = true;
-  info.append(infoText, editLink);
-
-  // ── Tools sheet ──
+  // ── More sheet ──
   const sheet = document.createElement('div');
   sheet.className = 'analysis-tools-sheet';
   sheet.hidden = true;
@@ -233,15 +264,42 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
   close.className = 'analysis-tools-sheet__close';
   close.textContent = t('analysis.closeTools');
   head.append(heading, close);
-  const list = document.createElement('ul');
-  list.className = 'analysis-tools-sheet__items';
-  const importSlot = document.createElement('div');
-  importSlot.className = 'analysis-tools-sheet__import';
+  // Side to move lives here, not in a row under the board (#1312): nothing
+  // else on the phone page names it, and a pasted position needs it.
+  const positionLine = document.createElement('p');
+  positionLine.className = 'analysis-tools-sheet__position';
+  positionLine.textContent = opts.variantName;
   const metaSlot = document.createElement('div');
   metaSlot.className = 'analysis-tools-sheet__meta';
+  const importSlot = document.createElement('div');
+  importSlot.className = 'analysis-tools-sheet__import';
   const engineSlot = document.createElement('div');
-  engineSlot.hidden = !opts.engineInTools;
-  panel.append(head, list, metaSlot, importSlot, engineSlot);
+  engineSlot.className = 'analysis-tools-sheet__engine';
+  const groupLabels: Record<ToolsGroup, string> = {
+    position: t('analysis.sheetPosition'),
+    analysis: t('analysis.sheetThisAnalysis'),
+    display: t('analysis.sheetDisplay'),
+  };
+  const groups = {} as Record<
+    ToolsGroup,
+    { section: HTMLElement; list: HTMLUListElement; always: boolean }
+  >;
+  for (const name of ['position', 'analysis', 'display'] as const) {
+    const section = document.createElement('section');
+    section.className = 'analysis-tools-sheet__group';
+    section.dataset.toolsGroup = name;
+    const title = document.createElement('h3');
+    title.className = 'analysis-tools-sheet__group-title';
+    title.textContent = groupLabels[name];
+    const list = document.createElement('ul');
+    list.className = 'analysis-tools-sheet__items';
+    section.append(title);
+    if (name === 'position') section.append(positionLine, metaSlot, list, importSlot);
+    else if (name === 'display') section.append(list, engineSlot);
+    else section.append(list);
+    groups[name] = { section, list, always: name === 'position' };
+  }
+  panel.append(head, ...Object.values(groups).map((group) => group.section));
   sheet.append(backdrop, panel);
 
   // Where the import block goes back to when the sheet closes.
@@ -255,34 +313,51 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
   }
 
   function renderItems(): void {
-    list.replaceChildren(
-      ...opts
-        .toolsItems()
-        .filter((item) => !item.hidden)
-        .map((item) => {
-          const li = document.createElement('li');
-          const label = typeof item.label === 'function' ? item.label() : item.label;
-          const row = item.href
-            ? Object.assign(document.createElement('a'), { href: item.href })
-            : Object.assign(document.createElement('button'), { type: 'button' });
-          row.className = 'analysis-tools-sheet__item';
-          for (const [key, value] of Object.entries(item.dataset ?? {})) row.dataset[key] = value;
-          if (item.pressed) row.setAttribute('aria-pressed', item.pressed() ? 'true' : 'false');
-          const glyph = document.createElement('span');
-          glyph.className = 'analysis-tools-sheet__item-icon';
-          glyph.setAttribute('aria-hidden', 'true');
-          glyph.innerHTML = item.icon;
-          const text = document.createElement('span');
-          text.textContent = label;
-          row.append(glyph, text);
-          row.addEventListener('click', () => {
-            closeTools();
-            item.onClick?.();
-          });
-          li.append(row);
-          return li;
-        }),
-    );
+    const rows: Record<ToolsGroup, HTMLLIElement[]> = { position: [], analysis: [], display: [] };
+    for (const item of opts.toolsItems()) {
+      if (item.hidden) continue;
+      rows[opts.toolsGroup?.(item) ?? 'display'].push(itemRow(item));
+    }
+    for (const name of ['position', 'analysis', 'display'] as const) {
+      groups[name].list.replaceChildren(...rows[name]);
+      groups[name].list.hidden = rows[name].length === 0;
+    }
+  }
+
+  function itemRow(item: ReviewMenuItem): HTMLLIElement {
+    const li = document.createElement('li');
+    const label = typeof item.label === 'function' ? item.label() : item.label;
+    const row = item.href
+      ? Object.assign(document.createElement('a'), { href: item.href })
+      : Object.assign(document.createElement('button'), { type: 'button' });
+    row.className = 'analysis-tools-sheet__item';
+    for (const [key, value] of Object.entries(item.dataset ?? {})) row.dataset[key] = value;
+    if (item.pressed) row.setAttribute('aria-pressed', item.pressed() ? 'true' : 'false');
+    const glyph = document.createElement('span');
+    glyph.className = 'analysis-tools-sheet__item-icon';
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.innerHTML = item.icon;
+    const text = document.createElement('span');
+    text.textContent = label;
+    row.append(glyph, text);
+    row.addEventListener('click', () => {
+      closeTools();
+      item.onClick?.();
+    });
+    li.append(row);
+    return li;
+  }
+
+  /** A group with nothing in it this time (no items, nothing lent) is left out. */
+  function hideEmptyGroups(): void {
+    for (const group of Object.values(groups)) {
+      group.section.hidden =
+        !group.always &&
+        group.list.hidden &&
+        ![...group.section.children].some(
+          (child) => child.tagName === 'DIV' && child.childElementCount > 0,
+        );
+    }
   }
 
   function openTools(): void {
@@ -290,7 +365,10 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
     homes = [];
     lend(opts.metaCard, metaSlot);
     lend(opts.importPanel, importSlot);
-    if (opts.engineInTools) lend(engine?.el, engineSlot);
+    // The engine card (name, settings gear) is in the sheet on every variant:
+    // on a phone it never takes a row of the page (#1312).
+    lend(engine?.supported ? engine.el : null, engineSlot);
+    hideEmptyGroups();
     sheet.hidden = false;
     tools.button.setAttribute('aria-expanded', 'true');
     document.body.classList.add('analysis-tools-open');
@@ -332,14 +410,11 @@ export function createAnalysisPhoneBar(opts: AnalysisPhoneBarOptions): AnalysisP
   return {
     bar,
     engineBar: engineBar.el,
-    info,
     sheet,
     sync(state) {
       const parts = [opts.variantName];
       if (state.sideToMove) parts.push(t('analysis.sideToMove', { side: state.sideToMove }));
-      infoText.textContent = parts.join(' · ');
-      if (state.editorHref) editLink.href = state.editorHref;
-      editLink.hidden = !state.editorHref;
+      positionLine.textContent = parts.join(' · ');
       back.button.disabled = state.atStart;
       next.button.disabled = state.atEnd;
     },
