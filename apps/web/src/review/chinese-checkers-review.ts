@@ -9,6 +9,7 @@ import {
   chineseCheckersPosition,
   formatChineseCheckersMove,
   isChineseCheckersSide,
+  parseChineseCheckersMove,
 } from '@mistboard/game';
 import '../live-chinese-checkers.css';
 import {
@@ -17,9 +18,15 @@ import {
 } from '../chinese-checkers-anim.js';
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import { t } from '../i18n/catalog.js';
+import type { SvgBoardSquareArrow } from '../svg-board-arrow.js';
 import { seatInkFamily } from '../variant-seat-label.js';
 import { createChineseCheckersReviewBoard } from './chinese-checkers-review-board.js';
 import { makeChineseCheckersTreeAdapter } from './chinese-checkers-tree-adapter.js';
+import type { CevalLine } from './engine/ceval.js';
+import {
+  bestMoveArrowWithParser,
+  engineArrowsFromLinesWithParser,
+} from './engine/engine-arrows.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -69,6 +76,27 @@ export function chineseCheckersReviewPosition(truth: ChineseCheckersRoomState): 
   return chineseCheckersPosition(chineseCheckersKernelState(truth));
 }
 
+/** An engine move ("m4-k8") as the two hole names an arrow joins, or null for
+ *  anything that is not a move on this board. */
+function engineMoveHoles(uci: string): { from: string; to: string } | null {
+  if (!parseChineseCheckersMove(uci)) return null;
+  const [from, to] = uci.split('-');
+  return from && to ? { from, to } : null;
+}
+
+/** The engine's line as board arrows: its first move, in the best-move ink
+ *  every analysis board uses. The board draws a hop chain through its hops. */
+export function chineseCheckersEngineArrows(lines: CevalLine[]): SvgBoardSquareArrow[] {
+  return engineArrowsFromLinesWithParser(lines, engineMoveHoles);
+}
+
+/** A stored best move as a board arrow, in the same ink. */
+export function chineseCheckersBestMoveArrow(
+  best: string | null | undefined,
+): SvgBoardSquareArrow[] {
+  return bestMoveArrowWithParser(best, engineMoveHoles);
+}
+
 /**
  * Play a review step with the game page's own motion (#1232): a step slides, a
  * hop chain plays as one eased jump, at the piece-speed setting, none for
@@ -116,7 +144,7 @@ export function mountChineseCheckersReview(
     ChineseCheckersRoomState,
     ChineseCheckersPlayerView,
     ChineseCheckersSide,
-    NodeShape,
+    SvgBoardSquareArrow,
     NodeShape
   > = {
     adapter: makeChineseCheckersTreeAdapter(),
@@ -127,9 +155,10 @@ export function mountChineseCheckersReview(
           fen: chineseCheckersReviewPosition,
           canEvaluatePosition: (truth) => truth.status.type === 'playing',
           formatPvMove: (uci) => uci,
-          // Arrows and markers have nothing to draw on this board yet.
-          engineMarkersFromLines: () => [],
-          bestMoveMarker: () => [],
+          // The line's first move as an arrow; every move travels, so no
+          // markers. Nothing is drawn while the engine is off.
+          engineArrowsFromLines: chineseCheckersEngineArrows,
+          bestMoveArrow: chineseCheckersBestMoveArrow,
           showStoredBestWhenOff: false,
         }
       : null,
@@ -150,7 +179,13 @@ export function mountChineseCheckersReview(
     appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
     createBoard: createChineseCheckersReviewBoard,
     animateMove: animateChineseCheckersReviewMove,
-    shapeToArrow: (shape) => shape,
+    // Nothing draws shapes on this board; a stored one is drawn only when it
+    // names a legal move from the position (the board checks).
+    shapeToArrow: (shape) => ({
+      from: shape.orig,
+      to: shape.dest ?? shape.orig,
+      className: `xq-arrow--draw xq-shape--${shape.brush}`,
+    }),
     shapeToMarker: (shape) => shape,
   };
   // The review's two slots are named red and black; the second one plays Blue,

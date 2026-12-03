@@ -240,6 +240,39 @@ describe('Chinese checkers analysis board', () => {
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
     expect(evaluate.mock.lastCall![0].initialFen?.split(' ').at(-1)).toBe('b');
   });
+
+  it("draws the engine's first move while the engine is on, and nothing once it is off", async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const best = formatChineseCheckersMove(getChineseCheckersLegalMoves(start)[0]!);
+    // The panel draws what the search streams, so the stub streams its line.
+    const evaluate = vi.fn(async (request: ceval.CevalRequest) => {
+      const update = {
+        depth: 6,
+        seldepth: 6,
+        nodes: 20_000,
+        nps: 1_000_000,
+        lines: [{ multipv: 1, depth: 6, scoreCp: 40, mate: null, pvUci: [best] }],
+      };
+      request.onUpdate?.(update);
+      return update;
+    });
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'chinesecheckers',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const root = await mountAt('chinese-checkers');
+    const arrow = () => root.querySelector('.cc-arrows .xq-arrow--pv1');
+    expect(arrow()).toBeNull();
+    const toggle = root.querySelector<HTMLButtonElement>('.engine-panel__switch')!;
+    toggle.click();
+    await vi.waitFor(() => expect(arrow()).not.toBeNull());
+    toggle.click();
+    await vi.waitFor(() => expect(arrow()).toBeNull());
+  });
 });
 
 describe('Gomoku direct analysis mount', () => {
