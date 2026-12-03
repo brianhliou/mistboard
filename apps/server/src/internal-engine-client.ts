@@ -188,10 +188,13 @@ export async function requestInternalEngineTurn(
   reservationId?: string,
   options: { computeBudgetMs?: number } = {},
 ): Promise<EngineTurnResponse> {
-  return requestEngineTurnAt(engineEndpointFromEnv(), request, watchdogTimeoutMs, {
+  const endpoint = engineEndpointFromEnv();
+  const response = await requestEngineTurnAt(endpoint, request, watchdogTimeoutMs, {
     computeBudgetMs: options.computeBudgetMs,
     reservationId,
   });
+  if (endpoint.target === 'fog' && reservationId) holdFogEngineSeat(reservationId);
+  return response;
 }
 
 /**
@@ -262,7 +265,9 @@ export async function requestInternalEngineReservation(
   for (;;) {
     await wakeInternalEngineIfIdle(deadlineAt, wake);
     try {
-      return await requestEngineReservationAt(endpoint, input);
+      const reservation = await requestEngineReservationAt(endpoint, input);
+      holdFogEngineSeat(reservation.reservationId);
+      return reservation;
     } catch (err) {
       if (!isUnreachedEngineError(err) || now() >= deadlineAt) throw err;
       forgetEngineContact(endpoint.baseUrl);
@@ -276,6 +281,7 @@ export async function releaseInternalEngineReservation(
   reservationId: string,
   reason: string,
 ): Promise<void> {
+  releaseFogEngineSeat(reservationId);
   await releaseEngineReservationAt(engineEndpointFromEnv(), reservationId, reason);
 }
 
@@ -326,7 +332,7 @@ export type FogEngineWakeDeps = {
   probe?: EngineWakeProbe;
   /**
    * Reservation only: give up waking and retrying by this time. Omitted, the
-   * wake budget (MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS, default 30 s) from now;
+   * wake budget (MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS, default 45 s) from now;
    * a renewal inside a live turn passes the turn's deadline instead.
    */
   deadlineAt?: number;
@@ -361,23 +367,173 @@ export async function wakeInternalEngineIfIdle(
     DEFAULT_FOG_ENGINE_IDLE_MS,
   );
   if (!engineMayBeAsleep(endpoint.baseUrl, now(), idleMs)) return null;
-  const result = await waitForEngineAwake({
-    probe: deps.probe ?? httpHealthProbe(endpoint.baseUrl),
+  const baseUrl = endpoint.baseUrl;
+  // One probe loop per service: a pre-wake from room setup, the seat request
+  // right behind it and a turn of another game all wait on the same wake, so a
+  // wake sends one /health at a time however many callers are waiting.
+  const shared = inflightWakes.get(baseUrl);
+  if (shared) {
+    // Join the running wake, but stop waiting at this caller's own deadline,
+    // exactly as a wake of its own would have.
+    const joinedAt = now();
+    const joined = await raceWakeDeadline(shared.promise, deadlineAt - joinedAt, () => ({
+      awake: false,
+      attempts: 0,
+      elapsedMs: now() - joinedAt,
+      lastFailure: 'joined wake still running at the deadline',
+    }));
+    if (joined.awake || now() >= deadlineAt) return { ...joined, elapsedMs: now() - joinedAt };
+    // That wake gave up before this caller's deadline: wake again below.
+  }
+  const started = waitForEngineAwake({
+    probe: deps.probe ?? httpHealthProbe(baseUrl),
     deadlineAt,
     now,
     ...(deps.sleep ? { sleep: deps.sleep } : {}),
+  }).then((result) => {
+    if (result.awake) markEngineContact(baseUrl);
+    const line = {
+      kind: 'fog_engine_wake',
+      awake: result.awake,
+      attempts: result.attempts,
+      elapsed_ms: result.elapsedMs,
+      last_failure: result.lastFailure,
+    };
+    if (result.awake) logger.info(line, 'fog engine wake');
+    else logger.warn(line, 'fog engine did not wake within its budget');
+    return result;
   });
-  if (result.awake) markEngineContact(endpoint.baseUrl);
-  const line = {
-    kind: 'fog_engine_wake',
-    awake: result.awake,
-    attempts: result.attempts,
-    elapsed_ms: result.elapsedMs,
-    last_failure: result.lastFailure,
-  };
-  if (result.awake) logger.info(line, 'fog engine wake');
-  else logger.warn(line, 'fog engine did not wake within its budget');
-  return result;
+  const entry = { promise: started };
+  inflightWakes.set(baseUrl, entry);
+  void started.finally(() => {
+    if (inflightWakes.get(baseUrl) === entry) inflightWakes.delete(baseUrl);
+  });
+  return started;
+}
+
+const inflightWakes = new Map<string, { promise: Promise<EngineWakeResult> }>();
+
+function raceWakeDeadline(
+  wake: Promise<EngineWakeResult>,
+  waitMs: number,
+  timedOut: () => EngineWakeResult,
+): Promise<EngineWakeResult> {
+  if (waitMs <= 0) return Promise.resolve(timedOut());
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(timedOut()), waitMs);
+    timer.unref?.();
+    void wake.then((result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+  });
+}
+
+/**
+ * Start waking the fog engine service without waiting for it: called when a
+ * player opens fog bot setup or posts a fog bot room, so the wake (about 20 s
+ * after the service slept) runs while the player is still choosing, not after
+ * they press start. Deduplicated with every other wake, a no-op when the
+ * service answered recently or web routes to engine-worker, and it never
+ * throws: a failure is logged, and the seat request that follows wakes again.
+ */
+export function prewakeFogEngine(source: string): void {
+  void wakeInternalEngineIfIdle(Date.now() + fogEngineWakeBudgetMs()).then(
+    (result) => {
+      if (result) logger.info({ kind: 'fog_engine_prewake', source, awake: result.awake });
+    },
+    (err) => {
+      logger.warn(
+        { kind: 'fog_engine_prewake_failed', source, error: (err as Error).message },
+        'fog engine pre-wake failed',
+      );
+    },
+  );
+}
+
+// ── Keepalive while a fog game holds a seat ──────────────────────────────────
+//
+// The host sleeps the fog service after about 6 min with no traffic. A player
+// who thinks that long on one move would otherwise come back to a sleeping
+// service, and the bot's next turn would spend the ~20 s wake on its own clock
+// (and, at a short clock, flag). So while this process holds a fog seat that
+// was used within the service's own seat lifetime, it pings /health every
+// 2 min: the service never sleeps under a live game, and every wake happens
+// during room creation, before the game or any clock exists. A seat released,
+// renewed away or idle past that lifetime stops counting, so a leaked id keeps
+// the service awake at most that long.
+
+const FOG_KEEPALIVE_INTERVAL_MS = 2 * 60 * 1_000;
+/** Mirrors the engine service's seat TTL (DEFAULT_ENGINE_RESERVATION_TTL_MS). */
+const FOG_SEAT_IDLE_LIMIT_MS = 30 * 60 * 1_000;
+const heldFogSeats = new Map<string, number>();
+let fogKeepaliveTimer: ReturnType<typeof setInterval> | null = null;
+
+function holdFogEngineSeat(reservationId: string, at: number = Date.now()): void {
+  if (resolveInternalEngineEndpoint()?.target !== 'fog') return;
+  heldFogSeats.set(reservationId, at);
+  if (fogKeepaliveTimer === null) {
+    fogKeepaliveTimer = setInterval(
+      () => {
+        void runFogEngineKeepaliveTick();
+      },
+      positiveMsFromEnv(process.env.MISTBOARD_FOG_ENGINE_KEEPALIVE_MS, FOG_KEEPALIVE_INTERVAL_MS),
+    );
+    fogKeepaliveTimer.unref?.();
+  }
+}
+
+/** A seat this process no longer holds (released, or replaced by a renewal). */
+export function releaseFogEngineSeat(reservationId: string): void {
+  heldFogSeats.delete(reservationId);
+  if (heldFogSeats.size === 0) stopFogKeepalive();
+}
+
+function stopFogKeepalive(): void {
+  if (fogKeepaliveTimer !== null) clearInterval(fogKeepaliveTimer);
+  fogKeepaliveTimer = null;
+}
+
+/** One keepalive step; exported so tests drive it without waiting 2 min. */
+export async function runFogEngineKeepaliveTick(
+  options: { now?: number; probe?: EngineWakeProbe } = {},
+): Promise<'pinged' | 'failed' | 'idle'> {
+  const at = options.now ?? Date.now();
+  for (const [id, lastUsedAt] of heldFogSeats) {
+    if (at - lastUsedAt >= FOG_SEAT_IDLE_LIMIT_MS) heldFogSeats.delete(id);
+  }
+  const endpoint = resolveInternalEngineEndpoint();
+  if (heldFogSeats.size === 0 || endpoint?.target !== 'fog') {
+    heldFogSeats.clear();
+    stopFogKeepalive();
+    return 'idle';
+  }
+  try {
+    await (options.probe ?? httpHealthProbe(endpoint.baseUrl))(3_000);
+    markEngineContact(endpoint.baseUrl);
+    return 'pinged';
+  } catch (err) {
+    logger.warn(
+      {
+        kind: 'fog_engine_keepalive_failed',
+        seats: heldFogSeats.size,
+        error: (err as Error).message,
+      },
+      'fog engine keepalive ping failed',
+    );
+    return 'failed';
+  }
+}
+
+/** Test seam: seats the keepalive counts, and whether its timer is armed. */
+export function fogEngineKeepaliveStateForTests(): { seats: string[]; armed: boolean } {
+  return { seats: [...heldFogSeats.keys()], armed: fogKeepaliveTimer !== null };
+}
+
+export function resetFogEngineKeepaliveForTests(): void {
+  heldFogSeats.clear();
+  stopFogKeepalive();
+  inflightWakes.clear();
 }
 
 /** The request never reached the service: safe to send again. */

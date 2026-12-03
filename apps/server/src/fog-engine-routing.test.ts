@@ -8,17 +8,24 @@ import test from 'node:test';
 import type { EngineTurnRequest } from '@mistboard/game';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
 import {
+  DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS,
   engineMayBeAsleep,
   markEngineContact,
   resetEngineContactForTests,
   waitForEngineAwake,
 } from './fog-engine-wake.js';
 import {
+  fogEngineKeepaliveStateForTests,
   InternalEngineClientError,
   internalEngineAnalysisConfigured,
+  releaseInternalEngineReservation,
   requestInternalEngineReservation,
+  resetFogEngineKeepaliveForTests,
   resolveInternalEngineEndpoint,
+  runFogEngineKeepaliveTick,
+  wakeInternalEngineIfIdle,
 } from './internal-engine-client.js';
+import { FOG_ENGINE_PREWAKE_PATH, tryHandle as handleEnginesRoute } from './routes/engines.js';
 import { requestLiveEngineTurnWithRenewal } from './server-live-engine-reservations.js';
 
 const ENV_NAMES = [
@@ -28,6 +35,7 @@ const ENV_NAMES = [
   'MISTBOARD_INTERNAL_ENGINE_TOKEN',
   'MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS',
   'MISTBOARD_FOG_ENGINE_IDLE_MS',
+  'MISTBOARD_FOG_ENGINE_KEEPALIVE_MS',
 ] as const;
 
 // ── Routing ──────────────────────────────────────────────────────────────────
@@ -192,6 +200,8 @@ type StubService = {
 async function startStub(script: {
   health?: HealthReply[];
   reservations?: Array<502 | 201>;
+  /** Listen on this port (a service coming up where connections were refused). */
+  port?: number;
 }): Promise<StubService> {
   const health = [...(script.health ?? [])];
   const reservations = [...(script.reservations ?? [])];
@@ -221,6 +231,9 @@ async function startStub(script: {
         capacity: { activeSeats: 1, maxSeats: 4 },
       });
     }
+    if (req.url?.startsWith('/internal/engine/reservations/') && req.url.endsWith('/release')) {
+      return json(res, 200, { released: true });
+    }
     if (req.url === '/internal/engine/turn') {
       const timeoutHeader = req.headers['x-mistboard-engine-timeout-ms'];
       stub.turns.push({
@@ -237,7 +250,7 @@ async function startStub(script: {
     }
     return json(res, 404, { error: 'not found' });
   });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(script.port ?? 0, '127.0.0.1', resolve));
   stub.url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   stub.close = () => closeServer(server);
   return stub;
@@ -323,7 +336,257 @@ test('with the fog URL unset, nothing probes /health and engine-worker gets the 
   }
 });
 
+// ── Wake: refused connections, one probe loop, pre-wake, keepalive ───────────
+
+test('a seat request sent while the fog service still refuses connections waits for it to bind', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const port = await freePort();
+  const restore = setEnv({
+    MISTBOARD_FOG_ENGINE_URL: `http://127.0.0.1:${port}`,
+    MISTBOARD_FOG_ENGINE_TOKEN: 'fog-token',
+  });
+  let fog: StubService | null = null;
+  try {
+    const startedAt = Date.now();
+    const pending = requestInternalEngineReservation({
+      engineId: 'python-v2-v1.6',
+      color: 'black',
+    });
+    // Nothing listens yet: every probe meets ECONNREFUSED, as on a prod wake.
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    fog = await startStub({ port });
+    const reservation = await pending;
+    assert.equal(reservation.reservationId, 'seat-1');
+    assert.ok(Date.now() - startedAt >= 1_400, 'it waited for the bind, not one refusal');
+    assert.equal(fog.reservations, 1, 'the seat is requested once, after the service answered');
+    assert.ok(fog.health >= 1);
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+    await fog?.close();
+  }
+});
+
+test('the default wake budget waits out a wake longer than 30 s of refused connections', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const fog = await startStub({});
+  const restore = setEnv({
+    MISTBOARD_FOG_ENGINE_URL: fog.url,
+    MISTBOARD_FOG_ENGINE_TOKEN: 'fog-token',
+  });
+  try {
+    // A virtual clock: the service refuses until 32 s in (prod's 10.7 s of
+    // refusals plus the pool warmup, with room to spare).
+    let virtual = 0;
+    let answeredAt: number | null = null;
+    const reservation = await requestInternalEngineReservation(
+      { engineId: 'python-v2-v1.6', color: 'black' },
+      {
+        now: () => virtual,
+        sleep: async (ms) => {
+          virtual += ms;
+        },
+        probe: async () => {
+          if (virtual < 32_000) throw new Error('connect ECONNREFUSED 127.0.0.1');
+          answeredAt = virtual;
+          return true;
+        },
+      },
+    );
+    assert.notEqual(answeredAt, null, 'the wake kept probing until the service answered');
+    assert.ok(DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS >= 45_000);
+    assert.equal(reservation.reservationId, 'seat-1');
+    assert.equal(fog.reservations, 1);
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+    await fog.close();
+  }
+});
+
+test('callers waking the same service share one probe loop', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const fog = await startStub({ health: [503, 503, 200] });
+  const restore = setEnv({ MISTBOARD_FOG_ENGINE_URL: fog.url, MISTBOARD_FOG_ENGINE_TOKEN: 't' });
+  try {
+    const deadline = Date.now() + 10_000;
+    const [first, second, third] = await Promise.all([
+      wakeInternalEngineIfIdle(deadline),
+      wakeInternalEngineIfIdle(deadline + 50),
+      wakeInternalEngineIfIdle(deadline - 50),
+    ]);
+    assert.equal(first?.awake, true);
+    assert.equal(second?.awake, true);
+    assert.equal(third?.awake, true);
+    assert.equal(fog.health, 3, 'three callers, one wake: 503, 503, 200');
+    // Awake now, so nothing probes again.
+    assert.equal(await wakeInternalEngineIfIdle(Date.now() + 10_000), null);
+    assert.equal(fog.health, 3);
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+    await fog.close();
+  }
+});
+
+test('opening fog bot setup pre-wakes the service without waiting, and the seat request joins that wake', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const fog = await startStub({ health: [503, 200] });
+  const restore = setEnv({ MISTBOARD_FOG_ENGINE_URL: fog.url, MISTBOARD_FOG_ENGINE_TOKEN: 't' });
+  try {
+    const wrong = fakeResponse();
+    assert.equal(
+      await handleEnginesRoute(null, fakeRequest('GET'), wrong.response, FOG_ENGINE_PREWAKE_PATH),
+      true,
+    );
+    assert.equal(wrong.status(), 405);
+
+    const reply = fakeResponse();
+    const handled = handleEnginesRoute(
+      null,
+      fakeRequest('POST'),
+      reply.response,
+      FOG_ENGINE_PREWAKE_PATH,
+    );
+    assert.equal(await handled, true);
+    // Answered before the service woke: the 202 never waits on the wake.
+    assert.equal(reply.status(), 202);
+    assert.equal(fog.health <= 1, true);
+
+    const reservation = await requestInternalEngineReservation({
+      engineId: 'python-v2-v1.6',
+      color: 'black',
+    });
+    assert.equal(reservation.reservationId, 'seat-1');
+    assert.equal(fog.health, 2, 'the seat request waited on the pre-wake, not a second loop');
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+    await fog.close();
+  }
+});
+
+test('a pre-wake swallows a service that never answers', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const port = await freePort();
+  const restore = setEnv({
+    MISTBOARD_FOG_ENGINE_URL: `http://127.0.0.1:${port}`,
+    MISTBOARD_FOG_ENGINE_TOKEN: 't',
+    MISTBOARD_FOG_ENGINE_WAKE_BUDGET_MS: '300',
+  });
+  try {
+    const reply = fakeResponse();
+    await handleEnginesRoute(null, fakeRequest('POST'), reply.response, FOG_ENGINE_PREWAKE_PATH);
+    assert.equal(reply.status(), 202);
+    // The wake gives up inside its budget with nothing thrown or unhandled.
+    const result = await wakeInternalEngineIfIdle(Date.now() + 300);
+    assert.equal(result?.awake, false);
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+  }
+});
+
+test('while a fog seat is held the service is kept awake, so a long think costs the bot no wake', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const fog = await startStub({});
+  const restore = setEnv({ MISTBOARD_FOG_ENGINE_URL: fog.url, MISTBOARD_FOG_ENGINE_TOKEN: 't' });
+  try {
+    assert.equal(await runFogEngineKeepaliveTick(), 'idle', 'no seat, no ping');
+    const reservation = await requestInternalEngineReservation({
+      engineId: 'python-v2-v1.6',
+      color: 'black',
+    });
+    assert.deepEqual(fogEngineKeepaliveStateForTests(), {
+      seats: [reservation.reservationId],
+      armed: true,
+    });
+    // The player thinks for minutes: the last answer from the service is old.
+    markEngineContact(fog.url, Date.now() - 5 * 60 * 1_000);
+    const healthBefore = fog.health;
+    assert.equal(await runFogEngineKeepaliveTick(), 'pinged');
+    assert.equal(fog.health, healthBefore + 1);
+
+    // The bot's turn then goes out with its whole watchdog: no wake came out of
+    // the bot's time, so the clock pays only for the engine's own thinking.
+    const holder = { id: 'keepalive-room', engineReservationId: reservation.reservationId };
+    await requestLiveEngineTurnWithRenewal({
+      holder,
+      request: minimalTurnRequest(),
+      budget: { computeBudgetMs: 1_000, watchdogTimeoutMs: 5_000 },
+    });
+    assert.equal(fog.health, healthBefore + 1, 'the turn did not probe');
+    assert.equal(fog.turns.at(-1)!.timeoutHeader, '5000');
+
+    // A seat idle past the service's own seat lifetime stops counting.
+    assert.equal(await runFogEngineKeepaliveTick({ now: Date.now() + 31 * 60 * 1_000 }), 'idle');
+    assert.deepEqual(fogEngineKeepaliveStateForTests(), { seats: [], armed: false });
+
+    // And a released seat ends the keepalive at once.
+    const second = await requestInternalEngineReservation({
+      engineId: 'python-v2-v1.6',
+      color: 'white',
+    });
+    assert.equal(fogEngineKeepaliveStateForTests().armed, true);
+    await releaseInternalEngineReservation(second.reservationId, 'game_over');
+    assert.deepEqual(fogEngineKeepaliveStateForTests(), { seats: [], armed: false });
+  } finally {
+    restore();
+    resetFogEngineKeepaliveForTests();
+    await fog.close();
+  }
+});
+
+test('engine-worker routing never arms the fog keepalive', async () => {
+  resetEngineContactForTests();
+  resetFogEngineKeepaliveForTests();
+  const worker = await startStub({});
+  const restore = setEnv({
+    MISTBOARD_INTERNAL_ENGINE_URL: worker.url,
+    MISTBOARD_INTERNAL_ENGINE_TOKEN: 'test-token',
+  });
+  try {
+    await requestInternalEngineReservation({ engineId: 'python-v2-v1.6', color: 'black' });
+    assert.deepEqual(fogEngineKeepaliveStateForTests(), { seats: [], armed: false });
+    assert.equal(worker.health, 0);
+  } finally {
+    restore();
+    await worker.close();
+  }
+});
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  await closeServer(server);
+  return port;
+}
+
+function fakeRequest(method: string): IncomingMessage {
+  return { method, headers: {} } as unknown as IncomingMessage;
+}
+
+function fakeResponse(): { response: ServerResponse; status: () => number | null } {
+  let status: number | null = null;
+  const response = {
+    writeHead(code: number) {
+      status = code;
+      return response;
+    },
+    setHeader() {},
+    end() {},
+  } as unknown as ServerResponse;
+  return { response, status: () => status };
+}
 
 function minimalTurnRequest(): EngineTurnRequest {
   return {

@@ -3,6 +3,7 @@ import { isKnownEngineClientId, loadEngine } from './engine-registry.js';
 import {
   type FogEngineWakeDeps,
   InternalEngineClientError,
+  releaseFogEngineSeat,
   releaseInternalEngineReservation,
   requestInternalEngineReservation,
   requestInternalEngineTurn,
@@ -406,6 +407,8 @@ async function renewLiveEngineReservation(
     );
   }
   holder.engineReservationId = reservation.reservationId;
+  // The service no longer knows the old seat, so it stops holding the keepalive.
+  if (oldId) releaseFogEngineSeat(oldId);
   logger.warn(
     {
       kind: 'live_engine_reservation_renewed',

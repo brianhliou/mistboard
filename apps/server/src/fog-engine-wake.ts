@@ -17,7 +17,10 @@
 export const FOG_ENGINE_WAKE_BACKOFF_MS = [250, 500, 1_000, 2_000] as const;
 const DEFAULT_PROBE_TIMEOUT_MS = 3_000;
 export const DEFAULT_FOG_ENGINE_IDLE_MS = 4 * 60 * 1_000;
-export const DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS = 30_000;
+// A wake measured on prod (2026-12-02) refused connections for 10.7 s; the
+// boot now also starts 8 Python workers before binding (about 5 s), so 45 s
+// leaves the wake twice its expected length.
+export const DEFAULT_FOG_ENGINE_WAKE_BUDGET_MS = 45_000;
 
 export type EngineWakeProbe = (timeoutMs: number) => Promise<boolean>;
 
