@@ -14,7 +14,10 @@
  *
  * Sides: 1-8 a level; `g` the greedy anchor (one move ahead on the bot's own
  * evaluation, no noise, one move in ten random); `r` a uniform random legal mover;
- * `x:<nodes>:<depth>:<noise>:<share>` a trial setting for tuning runs.
+ * `x:<nodes>:<depth>:<noise>:<share>[:<eval>]` a trial setting for tuning
+ * runs, on cc-alphabeta's evaluation (`classic`) unless the last field names
+ * another engine's: `chain` (cc-alphabeta-chain) or `progress`
+ * (cc-alphabeta-progress). Short names, since `-` separates the two sides.
  *
  * Usage: node --import tsx scripts/chinese-checkers-level-ladder.ts
  *   [--matchups 2-1,3-2,1-g] [--games 20] [--seed 1232] [--shard 0/4]
@@ -30,8 +33,10 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import {
   CHINESE_CHECKERS_BOT_LEVELS,
+  CHINESE_CHECKERS_CLASSIC_EVAL,
   type ChineseCheckersBotLevel,
   type ChineseCheckersBotLevelConfig,
+  type ChineseCheckersEvalWeights,
   chooseChineseCheckersMove,
   randomChineseCheckersMove,
 } from '../packages/game/src/chinese-checkers-bot.js';
@@ -39,7 +44,11 @@ import {
   type ChineseCheckersEnginePlayer,
   playChineseCheckersEngineGame,
 } from '../packages/game/src/chinese-checkers-engine.js';
-import { chineseCheckersEngines } from '../packages/game/src/chinese-checkers-engine-registry.js';
+import {
+  CHINESE_CHECKERS_CHAIN_EVAL,
+  CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
+  chineseCheckersEngines,
+} from '../packages/game/src/chinese-checkers-engine-registry.js';
 import {
   CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersSide,
@@ -50,8 +59,21 @@ export type LadderSide =
   | ChineseCheckersBotLevel
   | 'random'
   | 'greedy'
-  | { readonly trial: ChineseCheckersBotLevelConfig };
+  | {
+      readonly trial: ChineseCheckersBotLevelConfig;
+      /** classic, chain or progress; classic when left out. */
+      readonly engine?: string;
+    };
 export type LadderMatchup = { readonly a: LadderSide; readonly b: LadderSide };
+
+/** The evaluation of each search engine, by the short name a trial side gives:
+ * classic is cc-alphabeta's, chain cc-alphabeta-chain's, progress
+ * cc-alphabeta-progress's. */
+const TRIAL_EVALUATIONS: Readonly<Record<string, ChineseCheckersEvalWeights>> = {
+  classic: CHINESE_CHECKERS_CLASSIC_EVAL,
+  chain: CHINESE_CHECKERS_CHAIN_EVAL,
+  progress: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
+};
 
 /** The bottom anchor: one move ahead on the bot's evaluation with no noise,
  * and one move in ten a random non-retreating move (pure greedy repeats itself
@@ -67,8 +89,14 @@ function parseSide(token: string): LadderSide {
   if (token === 'r') return 'random';
   if (token === 'g') return 'greedy';
   if (token.startsWith('x:')) {
-    const parts = token.slice(2).split(':').map(Number);
+    const fields = token.slice(2).split(':');
+    const engine = fields.length === 5 ? fields.pop()! : undefined;
+    const parts = fields.map(Number);
     const [nodes, maxDepth, noise, randomShare] = parts;
+    if (engine !== undefined && !(engine in TRIAL_EVALUATIONS))
+      throw new Error(
+        `Trial evaluation is one of ${Object.keys(TRIAL_EVALUATIONS).join(', ')}: ${token}`,
+      );
     if (
       parts.length !== 4 ||
       parts.some((n) => !Number.isFinite(n)) ||
@@ -77,10 +105,9 @@ function parseSide(token: string): LadderSide {
       randomShare! < 0 ||
       randomShare! > 1
     )
-      throw new Error(`Trial side is x:<nodes>:<depth>:<noise>:<share>: ${token}`);
-    return {
-      trial: { nodes: nodes!, maxDepth: maxDepth!, noise: noise!, randomShare: randomShare! },
-    };
+      throw new Error(`Trial side is x:<nodes>:<depth>:<noise>:<share>[:<eval>]: ${token}`);
+    const trial = { nodes: nodes!, maxDepth: maxDepth!, noise: noise!, randomShare: randomShare! };
+    return engine === undefined ? { trial } : { trial, engine };
   }
   const level = Number(token);
   if (!Number.isInteger(level) || level < 1 || level > 8) throw new Error(`Unknown side: ${token}`);
@@ -151,6 +178,10 @@ function player(side: LadderSide, seed: number, times: number[]): ChineseChecker
     };
   }
   const config = side === 'greedy' ? GREEDY_ANCHOR : side.trial;
+  const evaluation =
+    side !== 'greedy' && side.engine !== undefined
+      ? TRIAL_EVALUATIONS[side.engine]
+      : CHINESE_CHECKERS_CLASSIC_EVAL;
   return (state) => {
     const started = performance.now();
     const move =
@@ -159,6 +190,7 @@ function player(side: LadderSide, seed: number, times: number[]): ChineseChecker
         seed: (seed ^ Math.imul(state.ply + 1, 0x27d4eb2f)) >>> 0,
         maxNodes: config.nodes,
         config,
+        evaluation,
       })?.move ?? null;
     times.push(Math.round((performance.now() - started) * 10) / 10);
     return move;
@@ -171,7 +203,7 @@ export const sideLabel = (side: LadderSide) =>
     : side === 'greedy'
       ? 'greedy'
       : typeof side === 'object'
-        ? `x:${side.trial.nodes}:${side.trial.maxDepth}:${side.trial.noise}:${side.trial.randomShare}`
+        ? `x:${side.trial.nodes}:${side.trial.maxDepth}:${side.trial.noise}:${side.trial.randomShare}${side.engine === undefined ? '' : `:${side.engine}`}`
         : `L${side}`;
 const elo = (value: number) =>
   Number.isFinite(value)

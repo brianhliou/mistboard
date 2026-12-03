@@ -118,7 +118,8 @@ export const CHINESE_CHECKERS_CHAIN_EVAL: ChineseCheckersEvalWeights = Object.fr
  * at 30 ms and 57.5% [50.6%-64.1%] at 300 ms; against cc-alphabeta-chain
  * 53.0% [46.1%-59.8%] at 30 ms and 54.3% [47.3%-61.0%] at 300 ms, so its
  * margin over chain is measured only at 100 ms. cc-alphabeta-progress plays
- * it, and level 8 plays cc-alphabeta-progress (decided 2026-12-03).
+ * it, and level 8 plays cc-alphabeta-progress (decided 2026-12-03); since the
+ * ladder retune (#1232) every level does, on its own search budget.
  */
 export const CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL: ChineseCheckersEvalWeights = Object.freeze({
   ...CHINESE_CHECKERS_CHAIN_EVAL,
@@ -132,7 +133,7 @@ export const ccAlphaBetaChainEngine: ChineseCheckersEngine = createAlphaBetaEngi
   CHINESE_CHECKERS_CHAIN_EVAL,
 );
 
-/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL. Level 8 plays it. */
+/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL. Every level plays it. */
 export const ccAlphaBetaProgressEngine: ChineseCheckersEngine = createAlphaBetaEngine(
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
   '1',
@@ -146,14 +147,17 @@ export type ChineseCheckersEngineTable = {
 
 /** THE table: which engine id plays each level, and which one analyses. */
 export const CHINESE_CHECKERS_ENGINE_TABLE: ChineseCheckersEngineTable = Object.freeze({
+  // Every level plays the progress evaluation and differs only in its search
+  // budget (CHINESE_CHECKERS_BOT_LEVELS); level 8 holds level 7's place until a
+  // trained bot takes it (#1232).
   levels: Object.freeze({
-    1: CC_ALPHABETA_ENGINE_ID,
-    2: CC_ALPHABETA_ENGINE_ID,
-    3: CC_ALPHABETA_ENGINE_ID,
-    4: CC_ALPHABETA_ENGINE_ID,
-    5: CC_ALPHABETA_ENGINE_ID,
-    6: CC_ALPHABETA_ENGINE_ID,
-    7: CC_ALPHABETA_ENGINE_ID,
+    1: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    2: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    3: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    4: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    5: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    6: CC_ALPHABETA_PROGRESS_ENGINE_ID,
+    7: CC_ALPHABETA_PROGRESS_ENGINE_ID,
     8: CC_ALPHABETA_PROGRESS_ENGINE_ID,
   }),
   analysis: CC_ALPHABETA_ENGINE_ID,

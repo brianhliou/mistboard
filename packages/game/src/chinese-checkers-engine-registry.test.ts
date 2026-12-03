@@ -4,12 +4,14 @@ import {
   applyChineseCheckersMove,
   CC_ALPHABETA_ENGINE_ID,
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
+  CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_ENGINE_TABLE,
   CHINESE_CHECKERS_ENGINES,
   CHINESE_CHECKERS_HOLES,
   type ChineseCheckersBotLevel,
+  type ChineseCheckersBotLevelConfig,
   type ChineseCheckersEngine,
   type ChineseCheckersMove,
   type ChineseCheckersState,
@@ -24,6 +26,52 @@ import {
 
 const LEVELS: readonly ChineseCheckersBotLevel[] = [1, 2, 3, 4, 5, 6, 7, 8];
 const key = (m: ChineseCheckersMove) => `${m.from}-${m.to}`;
+
+type LevelTable = Readonly<Record<ChineseCheckersBotLevel, ChineseCheckersBotLevelConfig>>;
+type EngineTable = Readonly<Record<ChineseCheckersBotLevel, string>>;
+
+const levelEngines = (): EngineTable => ({ ...CHINESE_CHECKERS_ENGINE_TABLE.levels });
+
+/** The evaluations in the order they strengthen a search of the same budget. */
+const ENGINE_STRENGTH: Readonly<Record<string, number>> = {
+  [CC_ALPHABETA_ENGINE_ID]: 0,
+  [CC_ALPHABETA_PROGRESS_ENGINE_ID]: 1,
+};
+
+/**
+ * Where the ladder stops climbing by search budget (#1232): each level from 2
+ * to 7 searches at least as many nodes, at least as deep, on an evaluation at
+ * least as strong, with no more noise and no more random moves than the one
+ * below, and differs from it somewhere. Level 8 is held equal to level 7 until
+ * a trained bot takes it.
+ */
+function ladderOrderProblems(levels: LevelTable, engines: EngineTable): string[] {
+  const problems: string[] = [];
+  for (const level of [2, 3, 4, 5, 6, 7] as const) {
+    const below = (level - 1) as ChineseCheckersBotLevel;
+    const lo = levels[below];
+    const hi = levels[level];
+    const loEngine = ENGINE_STRENGTH[engines[below]];
+    const hiEngine = ENGINE_STRENGTH[engines[level]];
+    assert.ok(loEngine !== undefined && hiEngine !== undefined, `L${level} engine unranked`);
+    const atLeast =
+      hi.nodes >= lo.nodes &&
+      hi.maxDepth >= lo.maxDepth &&
+      hiEngine >= loEngine &&
+      hi.noise <= lo.noise &&
+      hi.randomShare <= lo.randomShare;
+    const differs =
+      hi.nodes !== lo.nodes ||
+      hi.maxDepth !== lo.maxDepth ||
+      hiEngine !== loEngine ||
+      hi.noise !== lo.noise ||
+      hi.randomShare !== lo.randomShare;
+    if (!atLeast || !differs) problems.push(`L${level} below L${below}`);
+  }
+  if (JSON.stringify(levels[8]) !== JSON.stringify(levels[7]) || engines[8] !== engines[7])
+    problems.push('L8 differs from L7');
+  return problems;
+}
 
 function play(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCheckersState {
   const result = applyChineseCheckersMove(state, move);
@@ -103,15 +151,46 @@ describe('Chinese checkers engine registry', () => {
     );
   });
 
-  it('levels 1 to 7 and analysis run cc-alphabeta; level 8 runs cc-alphabeta-progress', () => {
-    for (const level of LEVELS)
-      assert.equal(
-        chineseCheckersEngines.forLevel(level).id,
-        level === 8 ? CC_ALPHABETA_PROGRESS_ENGINE_ID : CC_ALPHABETA_ENGINE_ID,
-      );
-    assert.equal(chineseCheckersEngines.versionForLevel(8), 'cc-alphabeta-progress@1');
+  it('every level runs cc-alphabeta-progress; analysis runs cc-alphabeta', () => {
+    for (const level of LEVELS) {
+      assert.equal(chineseCheckersEngines.forLevel(level).id, CC_ALPHABETA_PROGRESS_ENGINE_ID);
+      assert.equal(chineseCheckersEngines.versionForLevel(level), 'cc-alphabeta-progress@1');
+    }
     assert.equal(chineseCheckersEngines.forAnalysis().id, CC_ALPHABETA_ENGINE_ID);
-    assert.equal(chineseCheckersEngines.versionForLevel(4), 'cc-alphabeta@1');
+  });
+
+  it('levels climb by search budget, and level 8 is level 7 until a trained bot takes it', () => {
+    assert.deepEqual(ladderOrderProblems(CHINESE_CHECKERS_BOT_LEVELS, levelEngines()), []);
+    assert.deepEqual(CHINESE_CHECKERS_BOT_LEVELS[7], {
+      nodes: 1_000_000,
+      maxDepth: 64,
+      noise: 5,
+      randomShare: 0,
+    });
+    assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.levels[7], CC_ALPHABETA_PROGRESS_ENGINE_ID);
+    // Planted: two levels swapped, a level given more noise than the one below,
+    // and level 8 parted from level 7 are each caught.
+    const swapped = {
+      ...CHINESE_CHECKERS_BOT_LEVELS,
+      5: CHINESE_CHECKERS_BOT_LEVELS[6],
+      6: CHINESE_CHECKERS_BOT_LEVELS[5],
+    };
+    assert.match(ladderOrderProblems(swapped, levelEngines()).join('\n'), /L6 below L5/);
+    const noisy = {
+      ...CHINESE_CHECKERS_BOT_LEVELS,
+      4: { ...CHINESE_CHECKERS_BOT_LEVELS[4], noise: CHINESE_CHECKERS_BOT_LEVELS[3].noise + 1 },
+    };
+    assert.match(ladderOrderProblems(noisy, levelEngines()).join('\n'), /L4 below L3/);
+    const weakerEngine = { ...levelEngines(), 7: CC_ALPHABETA_ENGINE_ID };
+    assert.match(
+      ladderOrderProblems(CHINESE_CHECKERS_BOT_LEVELS, weakerEngine).join('\n'),
+      /L7 below L6|L8 differs from L7/,
+    );
+    const parted = {
+      ...CHINESE_CHECKERS_BOT_LEVELS,
+      8: { ...CHINESE_CHECKERS_BOT_LEVELS[8], noise: 0 },
+    };
+    assert.match(ladderOrderProblems(parted, levelEngines()).join('\n'), /L8 differs from L7/);
   });
 
   it('golden: the registry move equals the direct bot call for every level, seed and fixture', async () => {
@@ -121,15 +200,14 @@ describe('Chinese checkers engine registry', () => {
         for (const seed of [1, 7, 1232]) {
           // Explicit budgets for every level; the live call (no budget, the 2 s
           // backstop) for the levels whose own budget never reaches the backstop.
-          const budgets: (number | undefined)[] = level <= 4 ? [3_000, undefined] : [3_000];
+          const budgets: (number | undefined)[] = level <= 3 ? [3_000, undefined] : [3_000];
           for (const maxNodes of budgets) {
             const options = { level, seed, ...(maxNodes === undefined ? {} : { maxNodes }) };
-            // Level 8 plays the progress evaluation; the rest the default (classic).
-            const top = level === 8;
-            const direct = chooseChineseCheckersMove(
-              state,
-              top ? { ...options, evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL } : options,
-            );
+            // Every level plays the progress evaluation.
+            const direct = chooseChineseCheckersMove(state, {
+              ...options,
+              evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
+            });
             const routed = await chineseCheckersEngines.chooseMove(state, options);
             assert.ok(direct && routed);
             const where = `${name} L${level} seed ${seed} nodes ${maxNodes ?? 'live'}`;
@@ -137,11 +215,7 @@ describe('Chinese checkers engine registry', () => {
             assert.equal(routed.notation, direct.notation, where);
             assert.deepEqual(
               stable(routed.info),
-              stable({
-                ...direct.info,
-                engineId: top ? 'cc-alphabeta-progress' : 'cc-alphabeta',
-                engineVersion: '1',
-              }),
+              stable({ ...direct.info, engineId: 'cc-alphabeta-progress', engineVersion: '1' }),
               where,
             );
             compared += 1;
@@ -149,7 +223,7 @@ describe('Chinese checkers engine registry', () => {
         }
       }
     }
-    assert.equal(compared, 3 * 3 * (8 + 4));
+    assert.equal(compared, 3 * 3 * (8 + 3));
   });
 
   it('an unknown engine id or level throws, with no fallback', async () => {
@@ -197,12 +271,12 @@ describe('Chinese checkers engine registry', () => {
       },
     );
     assert.equal(registry.forLevel(1).id, 'toy-forward');
-    assert.equal(registry.forLevel(2).id, CC_ALPHABETA_ENGINE_ID);
+    assert.equal(registry.forLevel(2).id, CC_ALPHABETA_PROGRESS_ENGINE_ID);
     assert.equal(registry.versionForLevel(1), 'toy-forward@test');
     const one = await registry.chooseMove(MIDGAME, { level: 1, seed: 3 });
     assert.equal(one?.info.engineId, 'toy-forward');
     const two = await registry.chooseMove(MIDGAME, { level: 2, seed: 3, maxNodes: 2_000 });
-    assert.equal(two?.info.engineId, CC_ALPHABETA_ENGINE_ID);
+    assert.equal(two?.info.engineId, CC_ALPHABETA_PROGRESS_ENGINE_ID);
   });
 });
 

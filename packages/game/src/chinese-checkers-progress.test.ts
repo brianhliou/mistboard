@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { CHINESE_CHECKERS_PRE_LADDER_LEVELS } from './chinese-checkers-bot.fixtures.js';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
@@ -34,6 +35,8 @@ function corpus(): ChineseCheckersState[] {
         level,
         seed: 7919 * g + state.ply,
         maxNodes: 300,
+        // The pre-retune table's noise keeps the corpus varied (#1232).
+        config: CHINESE_CHECKERS_PRE_LADDER_LEVELS[level],
         ...(g % 2 === 0 ? { evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL } : {}),
       });
       if (!result) break;

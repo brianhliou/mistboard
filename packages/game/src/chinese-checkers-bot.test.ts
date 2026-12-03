@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { CHINESE_CHECKERS_PRE_LADDER_LEVELS } from './chinese-checkers-bot.fixtures.js';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_BOT_WIN_SCORE,
@@ -55,7 +56,13 @@ function* seededPositions(
       const move =
         (g + state.ply) % 3 === 0
           ? randomChineseCheckersMove(state, seed)
-          : chooseChineseCheckersMove(state, { level: 1, seed })?.move;
+          : // The pre-retune level 1 (shallow, noisy, partly random) keeps these
+            // games long and varied; the shipped level 1 races home (#1232).
+            chooseChineseCheckersMove(state, {
+              level: 1,
+              seed,
+              config: CHINESE_CHECKERS_PRE_LADDER_LEVELS[1],
+            })?.move;
       assert.ok(move);
       state = play(state, move);
     }
