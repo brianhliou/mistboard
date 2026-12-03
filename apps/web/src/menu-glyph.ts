@@ -4,7 +4,22 @@ import './menu-glyph.css';
  *  API, never hand-drawn). Each is one filled shape on transparency, painted
  *  over currentColor through a CSS mask, so it tints with the text in both
  *  themes like the fog badge art in ui-icon.css. */
-export type MenuGlyphName = 'study' | 'explorer' | 'clear' | 'arrows' | 'gear' | 'flip' | 'more';
+export type MenuGlyphName =
+  | 'study'
+  | 'explorer'
+  | 'clear'
+  | 'arrows'
+  | 'gear'
+  | 'flip'
+  | 'more'
+  | 'editor'
+  | 'analyse'
+  | 'deal'
+  | 'reveal'
+  | 'info'
+  | 'pin'
+  | 'tablebase'
+  | 'gauge';
 
 export function menuGlyphMarkup(name: MenuGlyphName, size = 20): string {
   return `<span class="menu-glyph menu-glyph--${name}" style="width:${size}px;height:${size}px" aria-hidden="true"></span>`;
