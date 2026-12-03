@@ -164,8 +164,8 @@ export const EN_PLAY = {
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
   'result.five': 'five in a row',
   'result.boardFull': 'a full board',
-  // Chinese checkers (#1232), unlaunched: English only until the English is
-  // signed off; zh falls back to these.
+  // Chinese checkers (#1232), unlaunched. Short board labels and notices,
+  // machine-translated in both Chinese catalogs (the rules page stays English).
   'live.chineseCheckersTitle': 'Chinese Checkers',
   'live.chineseCheckersBoard': 'Chinese checkers board',
   'live.chineseCheckersSelect': 'Tap one of your pieces, then the hole to move it to.',

@@ -508,6 +508,8 @@ export function gameOutcome(result: string, variant?: string | null): GameOutcom
   if (result === 'red-wins') return { winner: seatColorWord(variant, 'red') };
   if (result === 'black-wins') return { winner: seatColorWord(variant, 'black') };
   if (result === 'white-wins') return { winner: seatColorWord(variant, 'white') };
+  // Chinese checkers' second seat (#1232); no other variant stores blue-wins.
+  if (result === 'blue-wins') return { winner: t('setup.blue') };
   if (result === 'draw') return { draw: true };
   if (result === 'east-wins' || result === 'west-wins') {
     // No participants reach this function, so a player-named variant gets the
