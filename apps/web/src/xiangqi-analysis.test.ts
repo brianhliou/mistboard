@@ -267,21 +267,22 @@ describe('mountXiangqiAnalysisPage', () => {
     expect(root.querySelector<HTMLButtonElement>('[data-analysis-bar="back"]')?.disabled).toBe(
       false,
     );
-    expect(root.querySelector('.analysis-tools-sheet__position')?.textContent).toContain(
-      'Black to move',
+    expect(root.querySelector<HTMLInputElement>('.review-import input')!.value.split(' ')[1]).toBe(
+      'b',
     );
-    // More carries every menu item but Flip, which has its own button, under
-    // Position, This analysis and Display (#1312).
+    // More carries every menu item but Flip, which has its own button, and
+    // Board editor, which is the link under the FEN field (#1312).
     root.querySelector<HTMLButtonElement>('[data-analysis-bar="tools"]')?.click();
     const group = (name: string) =>
       [...root.querySelectorAll(`[data-tools-group="${name}"] .analysis-tools-sheet__item`)].map(
         (b) => b.textContent?.trim(),
       );
     expect([group('position'), group('analysis'), group('display')]).toEqual([
-      ['Board editor'],
+      [],
       ['Study', 'Clear moves'],
       ['Opening explorer', 'Hide best move arrows'],
     ]);
+    expect(root.querySelector('.analysis-tools-sheet .review-import__editor-link')).not.toBeNull();
     // The FEN and moves boxes ride in the sheet while it is open.
     expect(root.querySelector('.analysis-tools-sheet .review-import')).not.toBeNull();
     root.remove();

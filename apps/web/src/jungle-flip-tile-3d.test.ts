@@ -118,7 +118,7 @@ describe('Flip Jungle board markup without tile3d', () => {
         idSuffix: 'g',
       },
       // Re-pinned 2026-12-03: the Character set now draws baked glyph paths.
-      '68761c8755f929ff',
+      '7c85cdb99438217e',
     ],
     [
       'mixed, animals, a flip',
