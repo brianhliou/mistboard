@@ -10,7 +10,13 @@
 import { BookOpenText, createElement, Database, MoveUpRight } from 'lucide';
 import { t } from '../i18n/catalog.js';
 import { createMoveNavBar, type MoveNavMenuItem } from '../move-nav-bar.js';
+import { gearIconSvg } from '../theme.js';
 import { explorerOpenPreferred, setExplorerOpenPreferred } from './explorer-pref.js';
+import {
+  hasReviewSettings,
+  openReviewSettingsDialog,
+  type ReviewSettingsSection,
+} from './review-settings-dialog.js';
 
 export type ReviewMenuItem = MoveNavMenuItem;
 
@@ -33,6 +39,10 @@ export type ReviewControlsOptions = {
    *  Setting it drops the bar button: the pane is a ☰ row instead, on desktop
    *  and in the phone Tools sheet. Unset, the pane is "Opening explorer". */
   explorerLabel?: string;
+  /** The settings dialog's sections (#1290): engine display, move list, board.
+   *  With any setting in them, a gear in the ☰ header opens the dialog; with
+   *  none, there is no gear. */
+  settings?: ReviewSettingsSection[];
 };
 
 export type ReviewControls = {
@@ -42,6 +52,10 @@ export type ReviewControls = {
    *  bar shows an opening book as its own button rather than a row; the
    *  phone Tools sheet lists them all). */
   menuItems: readonly ReviewMenuItem[];
+  /** Moves the ☰ menu into `host` as a panel section, or back into the bar as
+   *  a popup with null (createReviewScaffold docks it in the move-list column
+   *  on wide screens, #1290). */
+  dockMenu(host: HTMLElement | null): void;
 };
 
 export function createReviewControls(opts: ReviewControlsOptions): ReviewControls {
@@ -71,10 +85,26 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
   const barMenuItems = [...opts.menuItems];
   if (explorerRow && !bookButton)
     barMenuItems.splice(Math.min(1, barMenuItems.length), 0, explorerRow);
+  const settings = opts.settings ?? [];
+  let closeMenu = () => {};
+  const gear = hasReviewSettings(settings) ? document.createElement('button') : null;
+  if (gear) {
+    gear.type = 'button';
+    gear.dataset.reviewSettingsOpen = '';
+    gear.title = t('review.settingsTitle');
+    gear.setAttribute('aria-label', t('review.settingsTitle'));
+    gear.setAttribute('aria-haspopup', 'dialog');
+    gear.innerHTML = gearIconSvg(18);
+    gear.addEventListener('click', () => {
+      closeMenu();
+      openReviewSettingsDialog(settings);
+    });
+  }
   const bar = createMoveNavBar({
     className: 'review-controls',
     menuPlacement: 'up',
     menuTitle: t('review.analysisBoard'),
+    ...(gear ? { menuHeaderAction: gear } : {}),
     menuItems: barMenuItems,
     onFirst: opts.onFirst,
     onPrev: opts.onPrevious,
@@ -82,6 +112,7 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     onLast: opts.onLast,
     ...(opts.signal ? { signal: opts.signal } : {}),
   });
+  closeMenu = bar.closeMenu;
   if (bookButton) {
     // Its own column at the left of the bar, not a ☰ row: the book is the
     // tool a reader reaches for most, so it is one tap away.
@@ -107,7 +138,14 @@ export function createReviewControls(opts: ReviewControlsOptions): ReviewControl
     menuItems.splice(Math.min(1, menuItems.length), 0, explorerRow);
     onToggleExplorer?.(explorerOpen);
   }
-  return { el: bar.el, setBounds: bar.setBounds, menuItems };
+  const dockMenu = (host: HTMLElement | null) => {
+    // Docked, the menu is a section of the moves box under the explorer's
+    // rules (review-shell.css .review-rail-overlay): capped, scrolling, and
+    // the list flexes into the rest.
+    bar.menu?.classList.toggle('review-rail-overlay', host !== null);
+    bar.dockMenu(host);
+  };
+  return { el: bar.el, setBounds: bar.setBounds, menuItems, dockMenu };
 }
 
 function lucideMarkup(icon: Parameters<typeof createElement>[0]): string {
