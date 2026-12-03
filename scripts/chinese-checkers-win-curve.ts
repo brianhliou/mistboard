@@ -1,23 +1,32 @@
 /** Chinese checkers win-chance curve (#1232): the evidence behind
  * CHINESE_CHECKERS_WIN_PCT_K in packages/game/src/analysis.ts, and the grade
- * rate it gives. Three modes:
+ * rate it gives. Four modes:
  *
  *   --generate  plays seeded self-play games between mixed levels (the shipped
  *               table and, for variety, the frozen pre-ladder table), scores
  *               positions with the stored analysis's own scoring
  *               (analyseChineseCheckersForScore, Red's point of view) and writes
  *               one JSON line per game with its result.
+ *   --rescore   scores the positions of games already generated again, with the
+ *               scoring as it stands now, and writes them in the same format:
+ *               a scoring change is refitted without playing new games.
  *   --fit       fits p(Red wins) = 1 / (1 + exp(-K * cp)) by equal-game-weight
  *               logistic cross-entropy (a draw counts as half), with a by-game
- *               bootstrap interval, and prints the calibration table.
+ *               bootstrap interval, and prints the calibration table and the
+ *               side-to-move swing (Red's mean score with Red to move against
+ *               Blue to move, plies 0-39).
  *   --grades    grades every move of the fully scored games (--every 1) on a
  *               curve and prints inaccuracies, mistakes and blunders per game by
  *               level, the way the review grades them: a move that was the
- *               engine's own best move is never graded.
+ *               engine's own best move is never graded. It also grades those
+ *               best moves on their own, which a sound scoring leaves nearly
+ *               all ungraded.
  *
  * Usage: node --import tsx scripts/chinese-checkers-win-curve.ts --generate
  *   [--games 100] [--seed 1232] [--shard 0/3] [--every 1] [--nodes 400000]
  *   [--out tmp/cc-win/run.jsonl]
+ *   node --import tsx scripts/chinese-checkers-win-curve.ts --rescore [--shard 0/3]
+ *   [--nodes 400000] --out tmp/cc-win/rescored.jsonl a.jsonl b.jsonl
  *   node --import tsx scripts/chinese-checkers-win-curve.ts --fit a.jsonl b.jsonl
  *   node --import tsx scripts/chinese-checkers-win-curve.ts --grades [--k 0.01] a.jsonl
  */
@@ -40,6 +49,7 @@ import {
   type ChineseCheckersState,
   createChineseCheckersGame,
   formatChineseCheckersMove,
+  parseChineseCheckersMove,
 } from '../packages/game/src/variants-chinese-checkers.js';
 
 /** A level of the shipped table (`7`) or of the frozen pre-ladder one (`p7`). */
@@ -218,6 +228,23 @@ export async function playCurveGame(
   };
 }
 
+/** `game` again with every position scored by the current scoring; the moves
+ * and the result are the record's own. */
+export async function rescoreCurveGame(game: CurveGame, nodes: number): Promise<CurveGame> {
+  const started = performance.now();
+  let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+  const positions: ScoredPosition[] = [await scorePosition(state, nodes)];
+  for (const notation of game.moves) {
+    const move = parseChineseCheckersMove(notation);
+    if (!move) throw new Error(`Game ${game.game}: unreadable move ${notation}`);
+    const result = applyChineseCheckersMove(state, move);
+    if (!result.ok) throw new Error(`Game ${game.game}: illegal move ${notation}`);
+    state = result.state;
+    positions.push(await scorePosition(state, nodes));
+  }
+  return { ...game, every: 1, positions, ms: Math.round(performance.now() - started) };
+}
+
 // ---------------------------------------------------------------------- fit
 
 export type CurveSample = { readonly game: number; readonly cp: number; readonly y: number };
@@ -330,6 +357,35 @@ export function calibrationTable(samples: readonly CurveSample[], k: number): Ca
   return rows;
 }
 
+export type SideToMoveSwing = {
+  readonly redToMove: number;
+  readonly blueToMove: number;
+  readonly n: number;
+};
+
+/** Red's mean numeric score with Red to move against with Blue to move, over
+ * plies below `maxPly` of positions still in play. Adjacent positions are
+ * close in value, so a sound scoring reads about the same on both; a scoring
+ * that favours the side to move reads apart by twice its tempo. Seats
+ * alternate (no pass is ever played), so Red is to move on even plies. */
+export function sideToMoveSwing(games: readonly CurveGame[], maxPly = 40): SideToMoveSwing {
+  const sums = [0, 0];
+  const counts = [0, 0];
+  for (const game of games) {
+    for (const position of game.positions) {
+      if (position.cp === null || position.mate !== null) continue;
+      if (position.ply >= maxPly || position.ply >= game.moves.length) continue;
+      sums[position.ply % 2]! += position.cp;
+      counts[position.ply % 2]! += 1;
+    }
+  }
+  return {
+    redToMove: sums[0]! / counts[0]!,
+    blueToMove: sums[1]! / counts[1]!,
+    n: counts[0]! + counts[1]!,
+  };
+}
+
 // ------------------------------------------------------------------- grades
 
 export type GradeCounts = { inaccuracy: number; mistake: number; blunder: number };
@@ -362,6 +418,35 @@ export function gradeCurveGame(
         ? moveJudgment(redBefore, redAfter)
         : moveJudgment(100 - redBefore, 100 - redAfter);
     if (judgment) out[mover][judgment] += 1;
+  }
+  return out;
+}
+
+/** The moves of fully scored games that were the engine's own best move,
+ * graded as if the review graded them. A scoring without a side-to-move swing
+ * leaves nearly every one ungraded: the score after the best move is the
+ * score before it. */
+export function gradeBestMoves(
+  games: readonly Pick<CurveGame, 'moves' | 'positions' | 'every'>[],
+  k: number,
+): { moves: number } & GradeCounts {
+  const out = { moves: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  for (const game of games) {
+    if (game.every !== 1 || game.positions.length !== game.moves.length + 1)
+      throw new Error('Grades need every position scored (--every 1)');
+    for (let ply = 1; ply <= game.moves.length; ply += 1) {
+      const before = game.positions[ply - 1]!;
+      const after = game.positions[ply]!;
+      if (before.best !== game.moves[ply - 1]) continue;
+      out.moves += 1;
+      const redBefore = winPercent(before.cp, before.mate, k);
+      const redAfter = winPercent(after.cp, after.mate, k);
+      const judgment =
+        ply % 2 === 1
+          ? moveJudgment(redBefore, redAfter)
+          : moveJudgment(100 - redBefore, 100 - redAfter);
+      if (judgment) out[judgment] += 1;
+    }
   }
   return out;
 }
@@ -408,8 +493,23 @@ async function main(argv: readonly string[]): Promise<void> {
     }
     return;
   }
-  const paths = argv.filter((token) => token.endsWith('.jsonl'));
+  const paths = argv.filter((token) => token.endsWith('.jsonl') && token !== arg(argv, '--out'));
   const games = readGames(paths);
+  if (argv.includes('--rescore')) {
+    const nodes = Number(arg(argv, '--nodes') ?? 400_000);
+    const out = arg(argv, '--out');
+    const [index, count] = (arg(argv, '--shard') ?? '0/1').split('/').map(Number) as [
+      number,
+      number,
+    ];
+    for (const game of games) {
+      if (game.game % count !== index) continue;
+      const line = JSON.stringify(await rescoreCurveGame(game, nodes));
+      if (out) appendFileSync(out, `${line}\n`);
+      else console.log(line);
+    }
+    return;
+  }
   if (argv.includes('--fit')) {
     const samples = curveSamples(games);
     const k = fitWinCurveK(samples);
@@ -426,6 +526,10 @@ async function main(argv: readonly string[]): Promise<void> {
         `${String(row.from).padStart(2)}-${String(row.to).padEnd(3)}  ${String(row.n).padStart(5)}  ${row.predicted.toFixed(1).padStart(9)}  ${row.actual.toFixed(1).padStart(6)}`,
       );
     }
+    const swing = sideToMoveSwing(games);
+    console.log(
+      `side-to-move swing, plies 0-39 (${swing.n} positions): Red's mean score ${swing.redToMove.toFixed(1)} with Red to move, ${swing.blueToMove.toFixed(1)} with Blue to move, difference ${(swing.redToMove - swing.blueToMove).toFixed(1)}`,
+    );
     return;
   }
   if (argv.includes('--grades')) {
@@ -453,9 +557,17 @@ async function main(argv: readonly string[]): Promise<void> {
         `${level.padEnd(5)}  ${String(row.games).padStart(5)}  ${per(row.inaccuracy)}  ${per(row.mistake)}  ${per(row.blunder)}`,
       );
     }
+    const best = gradeBestMoves(
+      games.filter((g) => g.every === 1),
+      k,
+    );
+    const share = (n: number) => `${((100 * n) / best.moves).toFixed(1)}%`;
+    console.log(
+      `engine's own best moves graded: ${best.moves} moves, inaccuracies ${share(best.inaccuracy)}, mistakes ${share(best.mistake)}, blunders ${share(best.blunder)}`,
+    );
     return;
   }
-  throw new Error('Pass --generate, --fit or --grades');
+  throw new Error('Pass --generate, --rescore, --fit or --grades');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

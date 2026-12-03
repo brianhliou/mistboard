@@ -6,10 +6,13 @@ import { describe, it } from 'node:test';
 import {
   analyseChineseCheckersForScore,
   applyChineseCheckersMove,
+  CHINESE_CHECKERS_BOT_WIN_SCORE,
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_WIN_PCT_K,
   type ChineseCheckersMove,
+  type ChineseCheckersPositionAnalysis,
   type ChineseCheckersState,
+  chineseCheckersNeutralScore,
   chineseCheckersPiecesHome,
   chineseCheckersTargetHoles,
   chooseChineseCheckersMove,
@@ -23,7 +26,7 @@ import {
 
 /** The id the server stores its analysis under (apps/server
  *  chinese-checkers-analysis.ts), at the budget it searches. */
-const ANALYSIS_ID = 'cc-analysis@1+cc-alphabeta@1+n400000';
+const ANALYSIS_ID = 'cc-analysis@2+cc-alphabeta@1+n400000';
 const ANALYSIS_NODES = 400_000;
 
 function play(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCheckersState {
@@ -32,13 +35,17 @@ function play(state: ChineseCheckersState, move: ChineseCheckersMove): ChineseCh
   return result.state;
 }
 
-/** Red's win% of a position, scored as the server sweep scores it. */
-async function redWinPercent(state: ChineseCheckersState): Promise<number> {
+/** Red's win% of a position, scored as the server sweep scores it (from
+ *  `analysis` when the caller already has it). */
+async function redWinPercent(
+  state: ChineseCheckersState,
+  known?: ChineseCheckersPositionAnalysis,
+): Promise<number> {
   if (state.status.type === 'finished') {
     const { winner } = state.status;
     return winPercent(winner === null ? 0 : winner === 'red' ? 30_000 : -30_000, null, ANALYSIS_ID);
   }
-  const analysis = await analyseChineseCheckersForScore(state, ANALYSIS_NODES);
+  const analysis = known ?? (await analyseChineseCheckersForScore(state, ANALYSIS_NODES));
   assert.ok(analysis);
   const sign = state.turn === 'red' ? 1 : -1;
   return winPercent(
@@ -60,7 +67,10 @@ async function gradeOf(state: ChineseCheckersState, move: ChineseCheckersMove) {
 describe('Chinese checkers win-chance curve', () => {
   it('is picked by the stored analysis id and leaves every other id as it was', () => {
     assert.equal(winPercentK(ANALYSIS_ID), CHINESE_CHECKERS_WIN_PCT_K);
-    assert.equal(winPercentK('cc-analysis@2+cc-alphabeta@2+n800000'), CHINESE_CHECKERS_WIN_PCT_K);
+    // Analyses stored before the scores were tempo-neutral are never read
+    // again (the cache key moved), so one curve serves every version.
+    assert.equal(winPercentK('cc-analysis@1+cc-alphabeta@1+n400000'), CHINESE_CHECKERS_WIN_PCT_K);
+    assert.equal(winPercentK('cc-analysis@3+cc-alphabeta@2+n800000'), CHINESE_CHECKERS_WIN_PCT_K);
     assert.equal(winPercentK(null), WIN_PCT_K);
     assert.equal(winPercentK('cc-alphabeta@1'), WIN_PCT_K);
     assert.equal(winPercentK('stockfish-17'), WIN_PCT_K);
@@ -113,29 +123,76 @@ describe('Chinese checkers win-chance curve', () => {
     assert.ok(grade === 'mistake' || grade === 'blunder', `graded ${String(grade)}`);
   });
 
-  // Known gap, kept as a todo so it runs and reports: the stored scores swing
-  // with the side to move (a best-move game at 400k nodes reads 28 blunders),
-  // so this fails until the analysis scores are made tempo-neutral or a move
-  // is graded against the best move's score from the same side.
-  it('gives no blunder to a game of best moves', {
-    todo: 'scores carry a side-to-move swing',
-  }, async () => {
+  it('scores a position by its last two iterations, so the side to move gains no tempo', () => {
+    const WIN = CHINESE_CHECKERS_BOT_WIN_SCORE;
+    // Planted: a search whose iterations alternate one move of progress for
+    // the mover. Its own score (the last iteration, odd depth) reads 40 units
+    // above the iteration before; the neutral score sits between them.
+    assert.deepEqual(
+      chineseCheckersNeutralScore({
+        score: 50,
+        iterationScores: [40, 0, 45, 5, 50],
+        partialScore: null,
+      }),
+      { cp: 28, mate: null },
+    );
+    // A cut-short iteration whose best move was kept counts as the last one.
+    assert.deepEqual(
+      chineseCheckersNeutralScore({
+        score: -12,
+        iterationScores: [30, -10, 34],
+        partialScore: -12,
+      }),
+      { cp: 11, mate: null },
+    );
+    // A found finish keeps its mate, and a search with one iteration its score.
+    assert.deepEqual(
+      chineseCheckersNeutralScore({
+        score: WIN - 3,
+        iterationScores: [40, WIN - 3],
+        partialScore: null,
+      }),
+      { cp: null, mate: 2 },
+    );
+    assert.deepEqual(
+      chineseCheckersNeutralScore({ score: 7, iterationScores: [7], partialScore: null }),
+      { cp: 7, mate: null },
+    );
+    assert.deepEqual(chineseCheckersNeutralScore({ score: -0 }), { cp: 0, mate: null });
+  });
+
+  // Every move counted, best-played ones included, which the review leaves
+  // ungraded: the scores themselves must not swing. With the search's own
+  // score this game read 28 blunders at 400k nodes. Known blind spot, kept
+  // separate: a race scored before either side's own search reaches a finish
+  // is a progress difference, and the last moves home gain little progress,
+  // so a race already lost by a move reads close (ply 61 here reads Red +14;
+  // Red finishes in 7 moves to Blue's 8, which 1M nodes finds). The best move
+  // into the found finish then reads as a blunder. None of the 300 calibration
+  // games had such a position.
+  it('gives no blunder to a game of best moves', async () => {
     let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
-    let before = await redWinPercent(state);
+    let analysis = await analyseChineseCheckersForScore(state, ANALYSIS_NODES);
+    let before = await redWinPercent(state, analysis ?? undefined);
     const blunders: number[] = [];
+    const unresolvedRaceBlunders: number[] = [];
     while (state.status.type === 'playing') {
-      const analysis = await analyseChineseCheckersForScore(state, ANALYSIS_NODES);
       assert.ok(analysis);
       const mover = state.turn;
+      const unresolvedRace = analysis.mode === 'race' && analysis.mate === null;
       state = play(state, analysis.bestMove);
-      const after = await redWinPercent(state);
-      // Every move counted, best-played ones included, which the review
-      // leaves ungraded: the scores themselves must not swing.
+      analysis =
+        state.status.type === 'playing'
+          ? await analyseChineseCheckersForScore(state, ANALYSIS_NODES)
+          : null;
+      const after = await redWinPercent(state, analysis ?? undefined);
       const judgment =
         mover === 'red' ? moveJudgment(before, after) : moveJudgment(100 - before, 100 - after);
-      if (judgment === 'blunder') blunders.push(state.moves.length);
+      if (judgment === 'blunder')
+        (unresolvedRace ? unresolvedRaceBlunders : blunders).push(state.moves.length);
       before = after;
     }
     assert.deepEqual(blunders, []);
+    assert.ok(unresolvedRaceBlunders.length <= 1, `race blunders at ${unresolvedRaceBlunders}`);
   });
 });

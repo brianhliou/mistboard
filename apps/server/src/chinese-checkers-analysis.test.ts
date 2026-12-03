@@ -240,7 +240,7 @@ test('the cache answers a second read without searching, keyed on engine, versio
   assert.deepEqual(a, b);
   assert.equal(searched, 1);
   assert.equal(keys.length, 1);
-  assert.match(keys[0]!, /^r\/cc-analysis@1\+cc-alphabeta@1\+n400000\/0$/);
+  assert.match(keys[0]!, /^r\/cc-analysis@2\+cc-alphabeta@1\+n400000\/0$/);
   // The hit, on both the compute and the read-only path: no search.
   assert.deepEqual(await resolveChineseCheckersAnalysis('r', inputs, cache, analyze), a);
   assert.deepEqual(await resolveChineseCheckersAnalysis('r', inputs, cache, analyze, false), a);

@@ -65,6 +65,11 @@ export type ChineseCheckersEvaluation = {
   readonly nodes: number;
   /** Engine-defined (cc-alphabeta: 'search' or 'race'; a race line holds the mover's moves only). */
   readonly mode: string;
+  /** cc-alphabeta: the root score of each completed iteration (index 0 is
+   * depth 1) and of a cut-short one whose best was kept; the analysis reads
+   * them to score a position without the side-to-move swing. */
+  readonly iterationScores?: readonly number[];
+  readonly partialScore?: number | null;
 };
 
 export interface ChineseCheckersEngine {

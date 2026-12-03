@@ -5,9 +5,11 @@ import {
   calibrationTable,
   curveSamples,
   fitWinCurveK,
+  gradeBestMoves,
   gradeCurveGame,
   parseCurveMatchups,
   parseCurveSide,
+  sideToMoveSwing,
 } from './chinese-checkers-win-curve.js';
 
 /** Deterministic outcomes drawn from a known curve: the fit must find its K. */
@@ -89,4 +91,54 @@ test('sides and matchups parse the shipped and pre-ladder tables and refuse the 
     ['p3', '4'],
   ]);
   assert.throws(() => parseCurveMatchups('1-2-3'), /A-B/);
+});
+
+/** A game whose scores alternate by `tempo` with the side to move, each move
+ * the best move: what a scoring that favours the side to move reads. */
+function tempoGame(tempo: number, plies: number) {
+  const moves = Array.from({ length: plies }, (_, ply) => `m${ply}`);
+  const positions = Array.from({ length: plies + 1 }, (_, ply) => ({
+    ply,
+    cp: ply % 2 === 0 ? tempo : -tempo,
+    mate: null,
+    best: ply < plies ? `m${ply}` : null,
+  }));
+  return {
+    game: 0,
+    red: '1',
+    blue: '1',
+    redScore: 0.5,
+    reason: '',
+    moves,
+    every: 1,
+    ms: 0,
+    positions,
+  };
+}
+
+test('the side-to-move swing reads a neutral scoring as level and a tempo as twice its size', () => {
+  const level = sideToMoveSwing([tempoGame(0, 50)]);
+  assert.equal(level.redToMove - level.blueToMove, 0);
+  // Planted: a 20-point tempo for the mover reads 40 apart.
+  const tempo = sideToMoveSwing([tempoGame(20, 50)]);
+  assert.equal(tempo.redToMove - tempo.blueToMove, 40);
+  // Only plies below the cap and positions still in play count.
+  assert.equal(tempo.n, 40);
+  assert.equal(sideToMoveSwing([tempoGame(20, 10)]).n, 10);
+});
+
+test("best-move grades read a neutral scoring's own best moves as clean and a tempo as blunders", () => {
+  assert.deepEqual(gradeBestMoves([tempoGame(0, 20)], 0.03), {
+    moves: 20,
+    inaccuracy: 0,
+    mistake: 0,
+    blunder: 0,
+  });
+  // Planted: 60 points of tempo moves the mover's win% from 86 to 14 each move.
+  const tempo = gradeBestMoves([tempoGame(60, 20)], 0.03);
+  assert.equal(tempo.moves, 20);
+  assert.equal(tempo.blunder, 20);
+  // A move other than the best is not counted here.
+  const game = tempoGame(60, 20);
+  assert.equal(gradeBestMoves([{ ...game, moves: game.moves.map(() => 'other') }], 0.03).moves, 0);
 });
