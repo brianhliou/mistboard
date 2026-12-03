@@ -18,7 +18,7 @@ export const FINAL_VARIANT_MARKERS = {
   gomoku: {
     path: '/variant-markers/final/gomoku.png',
   },
-  // The six-pointed star of holes (#1232). Unlaunched: drawn only on the
+  // The diamond board in outline (#1232), from the image script. Unlaunched: drawn only on the
   // surfaces its flag already opens.
   'chinese-checkers': {
     path: '/variant-markers/final/chinese-checkers.png',
