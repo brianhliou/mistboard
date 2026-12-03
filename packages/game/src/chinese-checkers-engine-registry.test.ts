@@ -3,6 +3,8 @@ import { describe, it } from 'node:test';
 import {
   applyChineseCheckersMove,
   CC_ALPHABETA_ENGINE_ID,
+  CC_ALPHABETA_PROGRESS_ENGINE_ID,
+  CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_ENGINE_TABLE,
   CHINESE_CHECKERS_ENGINES,
@@ -101,9 +103,13 @@ describe('Chinese checkers engine registry', () => {
     );
   });
 
-  it('every level and analysis run cc-alphabeta today', () => {
+  it('levels 1 to 7 and analysis run cc-alphabeta; level 8 runs cc-alphabeta-progress', () => {
     for (const level of LEVELS)
-      assert.equal(chineseCheckersEngines.forLevel(level).id, CC_ALPHABETA_ENGINE_ID);
+      assert.equal(
+        chineseCheckersEngines.forLevel(level).id,
+        level === 8 ? CC_ALPHABETA_PROGRESS_ENGINE_ID : CC_ALPHABETA_ENGINE_ID,
+      );
+    assert.equal(chineseCheckersEngines.versionForLevel(8), 'cc-alphabeta-progress@1');
     assert.equal(chineseCheckersEngines.forAnalysis().id, CC_ALPHABETA_ENGINE_ID);
     assert.equal(chineseCheckersEngines.versionForLevel(4), 'cc-alphabeta@1');
   });
@@ -118,7 +124,12 @@ describe('Chinese checkers engine registry', () => {
           const budgets: (number | undefined)[] = level <= 4 ? [3_000, undefined] : [3_000];
           for (const maxNodes of budgets) {
             const options = { level, seed, ...(maxNodes === undefined ? {} : { maxNodes }) };
-            const direct = chooseChineseCheckersMove(state, options);
+            // Level 8 plays the progress evaluation; the rest the default (classic).
+            const top = level === 8;
+            const direct = chooseChineseCheckersMove(
+              state,
+              top ? { ...options, evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL } : options,
+            );
             const routed = await chineseCheckersEngines.chooseMove(state, options);
             assert.ok(direct && routed);
             const where = `${name} L${level} seed ${seed} nodes ${maxNodes ?? 'live'}`;
@@ -126,7 +137,11 @@ describe('Chinese checkers engine registry', () => {
             assert.equal(routed.notation, direct.notation, where);
             assert.deepEqual(
               stable(routed.info),
-              stable({ ...direct.info, engineId: 'cc-alphabeta', engineVersion: '1' }),
+              stable({
+                ...direct.info,
+                engineId: top ? 'cc-alphabeta-progress' : 'cc-alphabeta',
+                engineVersion: '1',
+              }),
               where,
             );
             compared += 1;
@@ -157,7 +172,7 @@ describe('Chinese checkers engine registry', () => {
     );
     assert.throws(
       () =>
-        createChineseCheckersEngineRegistry([ccAlphaBetaEngine, toyForward], {
+        createChineseCheckersEngineRegistry([...CHINESE_CHECKERS_ENGINES, toyForward], {
           ...CHINESE_CHECKERS_ENGINE_TABLE,
           analysis: 'toy-forward',
         }),
@@ -174,10 +189,13 @@ describe('Chinese checkers engine registry', () => {
   });
 
   it('a level switches to another engine by changing its table entry only', async () => {
-    const registry = createChineseCheckersEngineRegistry([ccAlphaBetaEngine, toyForward], {
-      ...CHINESE_CHECKERS_ENGINE_TABLE,
-      levels: { ...CHINESE_CHECKERS_ENGINE_TABLE.levels, 1: 'toy-forward' },
-    });
+    const registry = createChineseCheckersEngineRegistry(
+      [...CHINESE_CHECKERS_ENGINES, toyForward],
+      {
+        ...CHINESE_CHECKERS_ENGINE_TABLE,
+        levels: { ...CHINESE_CHECKERS_ENGINE_TABLE.levels, 1: 'toy-forward' },
+      },
+    );
     assert.equal(registry.forLevel(1).id, 'toy-forward');
     assert.equal(registry.forLevel(2).id, CC_ALPHABETA_ENGINE_ID);
     assert.equal(registry.versionForLevel(1), 'toy-forward@test');

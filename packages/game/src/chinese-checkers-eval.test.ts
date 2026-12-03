@@ -5,6 +5,7 @@ import {
   applyChineseCheckersMove,
   CC_ALPHABETA_CHAIN_ENGINE_ID,
   CC_ALPHABETA_ENGINE_ID,
+  CC_ALPHABETA_PROGRESS_ENGINE_ID,
   CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_CHAIN_EVAL,
   CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
@@ -90,10 +91,17 @@ describe('Chinese checkers evaluation parameter (#1232)', () => {
     assert.notDeepEqual(goldenRows({ ...CHINESE_CHECKERS_CLASSIC_EVAL, ladder: 1 }), GOLDEN_ROWS);
   });
 
-  it('the level table is unchanged: every level and analysis run cc-alphabeta, not the chain engine', () => {
+  it('levels 1 to 7 and analysis run cc-alphabeta, level 8 runs cc-alphabeta-progress, none the chain engine', () => {
     for (const level of LEVELS) {
-      assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.levels[level], CC_ALPHABETA_ENGINE_ID);
-      assert.equal(chineseCheckersEngines.versionForLevel(level), 'cc-alphabeta@1');
+      const top = level === 8;
+      assert.equal(
+        CHINESE_CHECKERS_ENGINE_TABLE.levels[level],
+        top ? CC_ALPHABETA_PROGRESS_ENGINE_ID : CC_ALPHABETA_ENGINE_ID,
+      );
+      assert.equal(
+        chineseCheckersEngines.versionForLevel(level),
+        top ? 'cc-alphabeta-progress@1' : 'cc-alphabeta@1',
+      );
     }
     assert.equal(CHINESE_CHECKERS_ENGINE_TABLE.analysis, CC_ALPHABETA_ENGINE_ID);
     assert.deepEqual(Object.keys(CHINESE_CHECKERS_ENGINE_TABLE.levels).sort(), LEVELS.map(String));

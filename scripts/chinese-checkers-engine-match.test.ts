@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   CHINESE_CHECKERS_ENGINE_TABLE,
+  CHINESE_CHECKERS_ENGINES,
   type ChineseCheckersEngine,
   type ChineseCheckersMove,
-  ccAlphaBetaEngine,
   chineseCheckersEngines,
   createChineseCheckersEngineRegistry,
 } from '../packages/game/src/chinese-checkers-engine-registry.js';
@@ -53,7 +53,7 @@ const toyForward: ChineseCheckersEngine = {
 };
 
 // Level 1 switched to the toy by its table entry alone, as a real swap would be.
-const registry = createChineseCheckersEngineRegistry([ccAlphaBetaEngine, toyForward], {
+const registry = createChineseCheckersEngineRegistry([...CHINESE_CHECKERS_ENGINES, toyForward], {
   ...CHINESE_CHECKERS_ENGINE_TABLE,
   levels: { ...CHINESE_CHECKERS_ENGINE_TABLE.levels, 1: 'toy-forward' },
 });
@@ -93,7 +93,7 @@ test('the toy engine, swapped in at level 1, plays legal games and loses to leve
   });
   // Every move went through the kernel (an illegal one throws), and the toy moved.
   assert.ok(toyMoves > 10);
-  assert.equal(result.a, 'cc-alphabeta:8');
+  assert.equal(result.a, 'cc-alphabeta-progress:8');
   assert.equal(result.b, 'toy-forward:1');
   assert.deepEqual(result.seats.red, { wins: 3, losses: 0, draws: 0 });
   assert.deepEqual(result.seats.blue, { wins: 3, losses: 0, draws: 0 });
@@ -140,7 +140,10 @@ test('main parses the arguments and rejects bad ones', async () => {
     console.log = log;
   }
   assert.equal(lines.length, 1);
-  assert.match(lines[0]!, /^cc-alphabeta:8 vs toy-forward:1, 2 games, nodes 2000, seed 3: /);
+  assert.match(
+    lines[0]!,
+    /^cc-alphabeta-progress:8 vs toy-forward:1, 2 games, nodes 2000, seed 3: /,
+  );
   await assert.rejects(main(['--a', 'cc-alphabeta']), /--a and --b are required/);
   await assert.rejects(main(['--a', '1', '--b', '2', '--nodes', '0']), /--nodes/);
   await assert.rejects(main(['--a', 'cc-nope', '--b', '2', '--games', '1']), /Unknown/);
