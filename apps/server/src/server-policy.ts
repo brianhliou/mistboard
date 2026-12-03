@@ -596,10 +596,12 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   // review-shell route (COOP/COEP) below. Mirror analysis-catalog.ts, including
   // Gomoku's gated roomless board. The client checks gomokuOffered before
   // mounting; protected game data independently requires gomokuAdmits.
+  // Chinese checkers (#1232) is gated the same way, by its build flag on the
+  // client; the board reads no game data.
   {
     id: 'analysis',
     test: (path) =>
-      /^\/analysis(?:\/(?:xiangqi|jieqi|banqi|duck-xiangqi|crazyhouse-xiangqi|dark-xiangqi|dark-chess|jungle|jungle-flip|gomoku|fortress-xiangqi|atomic-xiangqi))?$/.test(
+      /^\/analysis(?:\/(?:xiangqi|jieqi|banqi|duck-xiangqi|crazyhouse-xiangqi|dark-xiangqi|dark-chess|jungle|jungle-flip|gomoku|chinese-checkers|fortress-xiangqi|atomic-xiangqi))?$/.test(
         path,
       ),
   },

@@ -42,6 +42,9 @@ export function makeChineseCheckersTreeAdapter(): VariantTreeAdapter<
     moveLabel: (move) => formatChineseCheckersMove(move),
     moveKey: (move) => formatChineseCheckersMove(move),
     toEngineUci: (move) => formatChineseCheckersMove(move),
-    fromUci: (uci) => parseChineseCheckersMove(uci),
+    // The analysis URL strips the dash from ?moves= tokens, as it does for
+    // every variant's `from-to` spelling; a hole name is a letter and a
+    // number, so "m4k8" splits back into its two holes unambiguously.
+    fromUci: (uci) => parseChineseCheckersMove(uci.replace(/^([a-z]+\d+)([a-z]+\d+)$/, '$1-$2')),
   };
 }

@@ -35,6 +35,7 @@ import './dark-xiangqi-postgame.css';
 import './drop-reserve.css';
 import { normalizeStartFen } from '@mistboard/game';
 import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -175,7 +176,10 @@ export async function mountVariantAnalysisPage(
   // Guard the mount itself, including callers that bypass the catalog loader.
   // This roomless board reads no game data; protected replays still go through
   // the server's independent gomokuAdmits check.
-  if (id === 'gomoku' && !gomokuOffered()) {
+  if (
+    (id === 'gomoku' && !gomokuOffered()) ||
+    (id === 'chinese-checkers' && !chineseCheckersEnabled())
+  ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
     const heading = document.createElement('h1');
@@ -248,6 +252,28 @@ export async function mountVariantAnalysisPage(
         urlPly: true,
         onLineChange: game || movesParam ? undefined : syncLineToUrl(codec),
         underboardNote: importPanel,
+      });
+      return;
+    }
+    case 'chinese-checkers': {
+      // The analysis board (#1232): the start position (the one setup; no
+      // ?fen= yet), both sides moved by hand, the search in a worker.
+      const [{ mountChineseCheckersReview }, { makeChineseCheckersTreeAdapter }] =
+        await Promise.all([
+          import('./review/chinese-checkers-review.js'),
+          import('./review/chinese-checkers-tree-adapter.js'),
+        ]);
+      const codec = makeChineseCheckersTreeAdapter();
+      const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
+      mountChineseCheckersReview(root, {
+        ...base,
+        analysisBoard: true,
+        title,
+        ariaLabel: title,
+        boardAriaLabel: t('live.chineseCheckersBoard'),
+        summary: t('analysis.playAMove'),
+        moves: movesFromParam(movesParam, codec, codec.initialTruth()),
+        onLineChange: syncLineToUrl(codec),
       });
       return;
     }

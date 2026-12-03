@@ -6,6 +6,7 @@ import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
 
 beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
   setResolvedAdmin(false);
   vi.stubGlobal(
     'fetch',
@@ -29,6 +30,47 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
   window.history.replaceState(null, '', '/');
+});
+
+// Chinese checkers (#1232) is unreleased: the route parses, but with the build
+// flag off the board does not mount (no worker starts) and no picker offers it,
+// not even its own page's; an admin gets nothing extra.
+describe('Chinese checkers analysis gate', () => {
+  it.each([false, true])('refuses the board with the flag off (admin=%s)', async (admin) => {
+    setResolvedAdmin(admin);
+    const worker = vi.fn();
+    vi.stubGlobal('Worker', worker);
+    expect(analysisVariantFromPath('/analysis/chinese-checkers')).toBe('chinese-checkers');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'chinese-checkers');
+    expect(root.querySelector('h1')?.textContent).toMatch(/^Chinese checkers unavailable$/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(root.querySelector('.analysis-variant-picker')).toBeNull();
+    expect(worker).not.toHaveBeenCalled();
+    expect(
+      buildVariantPicker('xiangqi').querySelector('option[value="chinese-checkers"]'),
+    ).toBeNull();
+  });
+
+  it('mounts the board and offers it in the picker with the flag on', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'chinese-checkers');
+    expect(root.querySelector('.review-shell--analysis')).not.toBeNull();
+    expect(root.querySelector('.cc-board, svg [data-hole]')).not.toBeNull();
+    expect(root.querySelector<HTMLSelectElement>('.analysis-variant-picker select')?.value).toBe(
+      'chinese-checkers',
+    );
+    expect(
+      buildVariantPicker('xiangqi').querySelector('option[value="chinese-checkers"]'),
+    ).not.toBeNull();
+    // The editor has no Chinese checkers board, so its picker never lists it.
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector('option[value="chinese-checkers"]'),
+    ).toBeNull();
+  });
 });
 
 describe('Gomoku analysis admission and offerings', () => {
@@ -113,8 +155,9 @@ describe('Gomoku analysis admission and offerings', () => {
 describe('analysis page', () => {
   for (const variant of ANALYSIS_VARIANTS) {
     it(`mounts the ${variant.id} analysis board with the variant picker`, async () => {
-      // Capability coverage includes the hidden board, under its real gate.
+      // Capability coverage includes the hidden boards, under their real gates.
       setResolvedAdmin(variant.id === 'gomoku');
+      if (variant.id === 'chinese-checkers') vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
       const root = document.createElement('div');
       document.body.append(root);
       try {
@@ -127,8 +170,8 @@ describe('analysis page', () => {
         // launched yet. The dropdown stopped being "one option per catalog
         // entry" when unlaunched boards became reachable but unadvertised.
         const expected = ANALYSIS_VARIANTS.filter((entry) =>
-          entry.id === 'gomoku'
-            ? variant.id === 'gomoku'
+          entry.id === 'gomoku' || entry.id === 'chinese-checkers'
+            ? variant.id === entry.id
             : entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
         );
         expect(select!.options.length).toBe(expected.length);
@@ -149,6 +192,9 @@ describe('analysis page', () => {
         if (variant.id === 'gomoku') {
           expect(root.querySelector('.review-import textarea')).not.toBeNull();
           expect(root.querySelector('.review-import input')).toBeNull();
+        } else if (variant.id === 'chinese-checkers') {
+          // One start position and no position format to paste yet.
+          expect(root.querySelector('.review-import')).toBeNull();
         } else {
           expect(root.querySelector('.review-import'), 'import block').not.toBeNull();
           expect(root.querySelector<HTMLInputElement>('.review-import input')?.readOnly).toBe(
@@ -177,7 +223,7 @@ describe('analysis variant picker', () => {
       await mountAnalysisPage(root, 'xiangqi');
       const select = root.querySelector<HTMLSelectElement>('.analysis-variant-picker select');
       const offered = [...(select?.options ?? [])].map((option) => option.value);
-      const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku'];
+      const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku', 'chinese-checkers'];
       for (const id of hidden) expect(offered).not.toContain(id);
       expect(offered).toEqual(
         ANALYSIS_VARIANTS.map((variant) => variant.id).filter((id) => !hidden.includes(id)),

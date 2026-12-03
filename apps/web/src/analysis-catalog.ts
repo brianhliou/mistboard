@@ -14,7 +14,8 @@
 // union with `satisfies`. Membership here therefore asserts a tree-review stack
 // and nothing else.
 // Membership is a capability, not an offering: the Gomoku route and picker
-// additionally require gomokuOffered(), even when it is the current variant.
+// additionally require gomokuOffered(), even when it is the current variant,
+// and Chinese checkers (unreleased, #1232) requires chineseCheckersEnabled().
 
 import { type GameSpecId, gameSpecForId } from '@mistboard/game';
 
@@ -29,6 +30,7 @@ export type AnalysisVariantId =
   | 'dark-xiangqi'
   | 'dark-chess'
   | 'gomoku'
+  | 'chinese-checkers'
   | 'duck-xiangqi'
   | 'atomic-xiangqi'
   | 'crazyhouse-xiangqi';
@@ -58,11 +60,17 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('jungle'),
   entry('jungle-flip'),
   entry('gomoku'),
+  entry('chinese-checkers'),
   // Retired 2026-10-11, off the canonical order so at the tail: kept so
   // /analysis/<slug> still opens a board for a finished game's position.
   entry('fortress-xiangqi'),
   entry('atomic-xiangqi'),
 ];
+
+/** Catalog members not yet released: their board answers by URL behind a
+ *  build flag, but no static page is prerendered for them, so no crawler,
+ *  sitemap or logged-out visitor is served their name. */
+export const UNRELEASED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ['chinese-checkers'];
 
 export function analysisVariantLabel(id: AnalysisVariantId): string {
   return gameSpecForId(id).publicName;

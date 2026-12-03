@@ -20,6 +20,8 @@ export type CevalVariant =
   | 'chess'
   | 'jieqi'
   | 'gomoku'
+  // Chinese checkers' own alpha-beta search in a Web Worker (#1232).
+  | 'chinesecheckers'
   | 'banqi'
   | 'jungleflip'
   | 'jungle';
@@ -40,9 +42,10 @@ export function depthForEffort(effort: CevalEffort | undefined): number {
   return DEPTH_BY_EFFORT[effort];
 }
 
-/** Rapfi's synchronous worker searches use bounded nodes/time, never infinite. */
+/** Rapfi's and Chinese checkers' synchronous worker searches use bounded
+ *  node budgets, never infinite. */
 export function cevalSupportsInfinite(variant: CevalVariant): boolean {
-  return variant !== 'gomoku';
+  return variant !== 'gomoku' && variant !== 'chinesecheckers';
 }
 
 export interface CevalLine {

@@ -10,7 +10,10 @@ import { chineseCheckersEnabled } from './feature-flags.js';
 import { type GameOutcome, gameOutcome, variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { profileTargetFor } from './profile-link.js';
-import { mountChineseCheckersReview } from './review/chinese-checkers-review.js';
+import {
+  chineseCheckersAnalysisHref,
+  mountChineseCheckersReview,
+} from './review/chinese-checkers-review.js';
 import { gameExportLinks } from './review/game-export-links.js';
 import {
   buildReviewMeta,
@@ -197,7 +200,9 @@ export async function mountChineseCheckersPostgame(
         black: model.blue ? profileTargetFor(model.blue) : null,
       },
       urlPly: true,
-      // No engine and no stored analysis for this variant yet.
+      // The review steps the record only, so a node's ply indexes the mainline.
+      analyseFromHere: (truth) => chineseCheckersAnalysisHref(model.moves.slice(0, truth.ply)),
+      // No stored analysis for this variant yet; the analysis board has the engine.
       analysis: null,
       shareExtra: [
         downloadRow(gameExportLinks(roomId, exportFormatsForVariant(CHINESE_CHECKERS_SPEC_ID))),

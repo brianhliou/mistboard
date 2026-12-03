@@ -10,6 +10,7 @@ import { prerenderMount } from './prerender-copy.js';
 import './analysis-picker.css';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { EDITOR_VARIANTS, type EditorVariantId } from './editor/editor-catalog.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -36,6 +37,7 @@ const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   'atomic-xiangqi': () => variantMount('atomic-xiangqi'),
   'crazyhouse-xiangqi': () => variantMount('crazyhouse-xiangqi'),
   gomoku: () => variantMount('gomoku'),
+  'chinese-checkers': () => variantMount('chinese-checkers'),
 };
 
 function variantMount(id: Exclude<AnalysisVariantId, 'xiangqi'>): Promise<AnalysisMount> {
@@ -99,11 +101,14 @@ export function buildVariantPicker(
   // would show a selection it does not contain. Gomoku additionally requires
   // its admin/build gate: neither catalog membership nor being current may
   // bypass it, and an admitted admin can find it from any analysis board.
+  // Chinese checkers is listed only with its build flag on (#1232).
   const offered = (basePath === '/editor' ? EDITOR_VARIANTS : ANALYSIS_VARIANTS).filter(
     (variant) =>
       variant.id === 'gomoku'
         ? gomokuOffered()
-        : variant.id === current || variantPublicSurfaceEnabled(variant.id),
+        : variant.id === 'chinese-checkers'
+          ? chineseCheckersEnabled()
+          : variant.id === current || variantPublicSurfaceEnabled(variant.id),
   );
   for (const variant of offered) {
     const option = document.createElement('option');

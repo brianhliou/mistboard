@@ -1,0 +1,145 @@
+import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  chineseCheckersPosition,
+  createChineseCheckersGame,
+  formatChineseCheckersMove,
+  getChineseCheckersLegalMoves,
+} from '@mistboard/game';
+import { describe, expect, it, vi } from 'vitest';
+import { ChineseCheckersCeval, type ChineseCheckersCevalWorker } from './chinese-checkers-ceval.js';
+import {
+  analyseChineseCheckersForCeval,
+  CHINESE_CHECKERS_CEVAL_FIRST_PASS,
+  CHINESE_CHECKERS_CEVAL_NODES,
+  chineseCheckersCevalLadder,
+  chineseCheckersCevalState,
+} from './chinese-checkers-ceval-core.js';
+
+// The Chinese checkers analysis engine (#1232): requests become kernel
+// positions, the search answers in the panel's line shape, and the worker
+// handle drops stale results.
+
+const start = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+const firstMove = getChineseCheckersLegalMoves(start)[0]!;
+const firstToken = formatChineseCheckersMove(firstMove);
+
+describe('chineseCheckersCevalState', () => {
+  it('plays moves through the kernel from the start or a position string', () => {
+    const after = chineseCheckersCevalState({ movesUci: [firstToken] });
+    expect(after.turn).toBe('blue');
+    expect(after.ply).toBe(1);
+    expect(after.board[firstMove.from]).toBeNull();
+    expect(after.board[firstMove.to]).toBe('red');
+    const fromString = chineseCheckersCevalState({
+      initialFen: chineseCheckersPosition(after),
+      movesUci: [],
+    });
+    expect(chineseCheckersPosition(fromString)).toBe(chineseCheckersPosition(after));
+  });
+
+  it('refuses an illegal move and a bad position', () => {
+    expect(() => chineseCheckersCevalState({ movesUci: [firstToken, firstToken] })).toThrow(
+      /Chinese checkers move/,
+    );
+    expect(() => chineseCheckersCevalState({ initialFen: 'nonsense', movesUci: [] })).toThrow(
+      /Invalid Chinese checkers position/,
+    );
+  });
+});
+
+describe('chineseCheckersCevalLadder', () => {
+  it('maps effort and depth onto node budgets with a quick first pass', () => {
+    expect(chineseCheckersCevalLadder({})).toEqual([
+      CHINESE_CHECKERS_CEVAL_FIRST_PASS,
+      CHINESE_CHECKERS_CEVAL_NODES.standard,
+    ]);
+    expect(chineseCheckersCevalLadder({ effort: 'infinite' }).at(-1)).toBe(
+      CHINESE_CHECKERS_CEVAL_NODES.max,
+    );
+    expect(chineseCheckersCevalLadder({ maxDepth: 12 }).at(-1)).toBe(
+      CHINESE_CHECKERS_CEVAL_NODES.quick,
+    );
+    expect(() => chineseCheckersCevalLadder({ maxDepth: 0 })).toThrow();
+  });
+});
+
+describe('analyseChineseCheckersForCeval', () => {
+  it('returns one legal best line from the side to move', async () => {
+    const update = await analyseChineseCheckersForCeval(start, 5_000);
+    expect(update.lines).toHaveLength(1);
+    const [line] = update.lines;
+    expect(line!.pvUci.length).toBeGreaterThan(0);
+    const legal = new Set(
+      getChineseCheckersLegalMoves(start).map((m) => formatChineseCheckersMove(m)),
+    );
+    expect(legal.has(line!.pvUci[0]!)).toBe(true);
+    expect(line!.scoreCp === null).toBe(line!.mate !== null);
+    expect(update.nodes).toBeGreaterThan(0);
+  });
+
+  it('reports no lines once the game is over', async () => {
+    const over = {
+      ...start,
+      status: { type: 'finished', winner: null, reason: 'ply-cap' },
+    } as const;
+    expect((await analyseChineseCheckersForCeval(over, 5_000)).lines).toEqual([]);
+  });
+});
+
+class FakeWorker implements ChineseCheckersCevalWorker {
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  posted: { id: number; ladder: number[] }[] = [];
+  terminated = false;
+  postMessage(message: { id: number; ladder: number[] }): void {
+    this.posted.push(message);
+  }
+  terminate(): void {
+    this.terminated = true;
+  }
+  send(data: unknown): void {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+}
+
+const line = (cp: number) => ({
+  depth: 4,
+  seldepth: 4,
+  nodes: 1,
+  nps: 1,
+  lines: [{ multipv: 1, depth: 4, scoreCp: cp, mate: null, pvUci: [firstToken] }],
+});
+
+describe('ChineseCheckersCeval', () => {
+  it('streams updates, resolves on done and ignores a stale id', async () => {
+    const worker = new FakeWorker();
+    const handle = new ChineseCheckersCeval(() => worker);
+    const onUpdate = vi.fn();
+    const pending = handle.evaluate({ movesUci: [], onUpdate });
+    await vi.waitFor(() => expect(worker.posted).toHaveLength(1));
+    const { id, ladder } = worker.posted[0]!;
+    expect(ladder).toEqual(chineseCheckersCevalLadder({}));
+    worker.send({ type: 'update', id: id + 99, update: line(-500) });
+    worker.send({ type: 'update', id, update: line(10) });
+    worker.send({ type: 'done', id, update: line(20) });
+    await expect(pending).resolves.toEqual(line(20));
+    expect(onUpdate.mock.calls.map(([u]) => u.lines[0].scoreCp)).toEqual([10, 20]);
+  });
+
+  it('terminates a running search for a new position and rejects on a worker error', async () => {
+    const workers: FakeWorker[] = [];
+    const handle = new ChineseCheckersCeval(() => {
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    });
+    void handle.evaluate({ movesUci: [] });
+    await vi.waitFor(() => expect(workers[0]?.posted).toHaveLength(1));
+    const second = handle.evaluate({ movesUci: [firstToken] });
+    expect(workers[0]!.terminated).toBe(true);
+    await vi.waitFor(() => expect(workers[1]?.posted).toHaveLength(1));
+    workers[1]!.send({ type: 'error', id: workers[1]!.posted[0]!.id, error: 'boom' });
+    await expect(second).rejects.toThrow('boom');
+    expect(workers[1]!.terminated).toBe(true);
+  });
+});

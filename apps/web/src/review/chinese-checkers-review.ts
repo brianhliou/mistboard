@@ -6,6 +6,8 @@ import {
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
+  chineseCheckersPosition,
+  formatChineseCheckersMove,
   isChineseCheckersSide,
 } from '@mistboard/game';
 import '../live-chinese-checkers.css';
@@ -29,7 +31,43 @@ import {
 export type ChineseCheckersReviewConfig = TreeReviewConfig<
   ChineseCheckersMove,
   ChineseCheckersRoomState
->;
+> & {
+  /** The analysis board: both sides are moved by hand and the engine panel
+   *  runs the variant's search in a worker. Off: the finished-game review,
+   *  which only steps the record. */
+  analysisBoard?: boolean;
+};
+
+const ENGINE_CHOICE = 'mistboard.review.chinesecheckers.localEngine';
+
+function readEngineChoice(): boolean {
+  try {
+    // Off until turned on, as on the other analysis boards; then remembered.
+    return window.localStorage.getItem(ENGINE_CHOICE) === 'on';
+  } catch {
+    return false;
+  }
+}
+function writeEngineChoice(on: boolean): void {
+  try {
+    window.localStorage.setItem(ENGINE_CHOICE, on ? 'on' : 'off');
+  } catch {
+    /* The current switch still works. */
+  }
+}
+
+/** The analysis board at the position after `moves` from the start: the
+ *  postgame's "Analyse from here". The tokens are the move labels ("m4-k8"). */
+export function chineseCheckersAnalysisHref(moves: readonly ChineseCheckersMove[]): string {
+  if (moves.length === 0) return '/analysis/chinese-checkers';
+  const tokens = moves.map((move) => formatChineseCheckersMove(move)).join(' ');
+  return `/analysis/chinese-checkers?moves=${encodeURIComponent(tokens)}`;
+}
+
+/** The kernel position string of a node, the engine's position input. */
+export function chineseCheckersReviewPosition(truth: ChineseCheckersRoomState): string {
+  return chineseCheckersPosition(chineseCheckersKernelState(truth));
+}
 
 /**
  * Play a review step with the game page's own motion (#1232): a step slides, a
@@ -65,12 +103,14 @@ export function animateChineseCheckersReviewMove(
 }
 
 /** The finished-game review (#1232): the record stepped move by move, with no
- *  engine (the variant has no browser engine and no stored analysis). Mounted
- *  only by the flag-gated postgame route. */
+ *  engine or stored analysis. With `analysisBoard` it is the analysis board
+ *  instead: the side to move plays on the board and the engine panel runs.
+ *  Mounted only by flag-gated routes. */
 export function mountChineseCheckersReview(
   root: HTMLElement,
   config: ChineseCheckersReviewConfig,
 ): TreeReviewHandle {
+  const { analysisBoard = false, ...treeConfig } = config;
   const presentation: TreePresentation<
     ChineseCheckersMove,
     ChineseCheckersRoomState,
@@ -80,7 +120,19 @@ export function mountChineseCheckersReview(
     NodeShape
   > = {
     adapter: makeChineseCheckersTreeAdapter(),
-    engine: null,
+    engine: analysisBoard
+      ? {
+          panelVariant: 'chinesecheckers',
+          positionMode: 'fen',
+          fen: chineseCheckersReviewPosition,
+          canEvaluatePosition: (truth) => truth.status.type === 'playing',
+          formatPvMove: (uci) => uci,
+          // Arrows and markers have nothing to draw on this board yet.
+          engineMarkersFromLines: () => [],
+          bestMoveMarker: () => [],
+          showStoredBestWhenOff: false,
+        }
+      : null,
     hideAcpl: true,
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
@@ -90,8 +142,9 @@ export function mountChineseCheckersReview(
     // fills; kept at the 13 rows the diamond stands on.
     boardCols: 13,
     perspective: (flipped) => (flipped ? 'blue' : 'red'),
-    // Nobody plays on this board: stepping the record is the whole interaction.
-    seatFor: () => null,
+    // The analysis board lets the side to move play; the review's board takes
+    // no input, so stepping the record is the whole interaction.
+    seatFor: (view) => (analysisBoard && view.status.type === 'playing' ? view.status.turn : null),
     // A display-preferences change (piece speed among them) redraws the board,
     // as on every other review.
     appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
@@ -105,7 +158,10 @@ export function mountChineseCheckersReview(
   const handle = mountTreeReview(root, presentation, {
     firstMover: 'red',
     seatColors: { red: 'red', black: 'blue' },
-    ...config,
+    ...treeConfig,
+    ...(analysisBoard
+      ? { localEngine: { enabled: readEngineChoice(), onToggle: writeEngineChoice } }
+      : {}),
   });
   // Red and Blue, scoped to this mount's chrome (seat-disc-ink.css).
   const family = seatInkFamily(CHINESE_CHECKERS_SPEC_ID);
