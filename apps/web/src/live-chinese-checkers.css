@@ -29,3 +29,12 @@
 .cc-live-board .cc-hit[role="button"][aria-disabled="false"] {
   cursor: pointer;
 }
+
+/* The engine's best move. The shared arrow is a pale blue made for wood boards
+   and vanishes over a blue marble, so this board draws it in dark green, which
+   neither side's marbles nor the home tints use. */
+.cc-arrows .xq-arrow.xq-arrow--pv1 {
+  fill: #14663f;
+  stroke: #14663f;
+  opacity: 0.8;
+}
