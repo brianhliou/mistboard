@@ -6,6 +6,7 @@ import {
   type ChineseCheckersSide,
   exportFormatsForVariant,
 } from '@mistboard/game';
+import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
 import { type GameOutcome, gameOutcome, variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
@@ -14,6 +15,12 @@ import {
   chineseCheckersAnalysisHref,
   mountChineseCheckersReview,
 } from './review/chinese-checkers-review.js';
+import {
+  computeGameAnalysis,
+  fetchCachedGameAnalysis,
+  type GameAnalysis,
+  requestGameAnalysis,
+} from './review/game-analysis.js';
 import { gameExportLinks } from './review/game-export-links.js';
 import {
   buildReviewMeta,
@@ -21,6 +28,7 @@ import {
   reviewOutcomeLine,
 } from './review/game-review-meta.js';
 import { downloadRow } from './review/underboard-tabs.js';
+import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 import { readTenantWebClock, type TenantWebClock } from './variant-tenant/clock-projection.js';
 import './landing.css';
@@ -129,6 +137,23 @@ export function chineseCheckersPostgameModel(
   };
 }
 
+/** A stored analysis checked against the record: one score per position, the
+ *  start included, and at least one real score; then derived again with Red as
+ *  the first mover. Throws on a series that does not fit the game. */
+export function checkedChineseCheckersAnalysis(
+  analysis: GameAnalysis,
+  moveCount: number,
+): GameAnalysis {
+  if (analysis.evals.length !== moveCount + 1 || analysis.evals.some((point, i) => point.ply !== i))
+    throw new Error('analysis_incomplete');
+  if (analysis.evals.every((point) => point.cp === null && point.mate === null))
+    throw new Error('analysis_engine_unavailable');
+  return computeGameAnalysis(
+    { engineId: analysis.engineId, depth: analysis.depth, plies: analysis.evals },
+    { firstMover: 'red' },
+  );
+}
+
 /** /chinese-checkers/game/:id (#1232). Reached only with the build flag on; the
  *  server's record route answers 404 with its own flag off. */
 export async function mountChineseCheckersPostgame(
@@ -179,6 +204,7 @@ export async function mountChineseCheckersPostgame(
       game: postgame.game,
       status,
     });
+    const signedIn = isLikelySignedIn();
     root.replaceChildren(buildNav());
     const review = mountChineseCheckersReview(root, {
       pageClassName: 'chinese-checkers-review',
@@ -202,8 +228,23 @@ export async function mountChineseCheckersPostgame(
       urlPly: true,
       // The review steps the record only, so a node's ply indexes the mainline.
       analyseFromHere: (truth) => chineseCheckersAnalysisHref(model.moves.slice(0, truth.ply)),
-      // No stored analysis for this variant yet; the analysis board has the engine.
-      analysis: null,
+      // The stored whole-game analysis; its routes sit behind the same flag.
+      // Scores and the chart only: the review shows no grades (see the mount).
+      analysis: {
+        requestLabel: signedIn
+          ? t('replay.requestComputerAnalysis')
+          : t('replay.signInToRequestAnalysis'),
+        requestHref: signedIn ? undefined : loginHrefForCurrentPage(),
+        fetchCached: async (options) => {
+          const cached = await fetchCachedGameAnalysis('chinese-checkers', roomId, options);
+          return cached ? checkedChineseCheckersAnalysis(cached, model.moves.length) : null;
+        },
+        run: async (_progress, signal, onStatus) =>
+          checkedChineseCheckersAnalysis(
+            await requestGameAnalysis('chinese-checkers', roomId, { signal, onStatus }),
+            model.moves.length,
+          ),
+      },
       shareExtra: [
         downloadRow(gameExportLinks(roomId, exportFormatsForVariant(CHINESE_CHECKERS_SPEC_ID))),
       ],
