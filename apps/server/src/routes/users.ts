@@ -1,11 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { FFQ_BANQI_SPEC_ID } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
 import * as persistence from './../persistence.js';
-import { profileListedHiddenSpecs } from '../persistence-profiles.js';
+import {
+  isProfileActivitySpecId,
+  type ProfileActivitySpecId,
+  profileListedHiddenSpecs,
+} from '../persistence-profiles.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
 import {
   PUBLIC_RATING_TIME_CLASS,
@@ -46,6 +49,13 @@ export function profileHiddenAccess(
     filters: { includeFFQ, ownChineseCheckers },
     personal: includeFFQ || ownChineseCheckers,
   };
+}
+
+// The profile Games tab's casual activity filter (?variant=ffq-banqi or
+// ?variant=chinese-checkers). Only narrows the list: which hidden games may be
+// listed at all is profileListedHiddenSpecs' decision, never this parameter's.
+export function profileActivityVariantParam(value: string | null): ProfileActivitySpecId | null {
+  return isProfileActivitySpecId(value) ? value : null;
 }
 
 export async function tryHandle(
@@ -147,8 +157,7 @@ export async function tryHandle(
       {
         ...hiddenAccess.filters,
         ratingVariant,
-        activityVariant:
-          parsedUrl.searchParams.get('variant') === FFQ_BANQI_SPEC_ID ? FFQ_BANQI_SPEC_ID : null,
+        activityVariant: profileActivityVariantParam(parsedUrl.searchParams.get('variant')),
         result: persistence.isProfileGameResultFilter(resultParam) ? resultParam : null,
         opponent: opponent || null,
       },

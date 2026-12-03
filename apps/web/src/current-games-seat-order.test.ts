@@ -44,6 +44,16 @@ describe('/games live card seat order', () => {
 
   // A live Gomoku game (2026-11-10): black moves first, but white counted as the
   // first mover, so the bot's name sat on the guest's running black clock.
+  // Chinese checkers (#1232): red moves first, so red is the bottom seat.
+  it('puts Chinese checkers red at the bottom whatever the list order', () => {
+    const players = [player('blue', 'Bot Level 3', true), player('red', 'Ann')];
+    expect(seatOrder({ players, gameSpecId: 'chinese-checkers' })[1]?.color).toBe('red');
+    expect(namesFor({ players, gameSpecId: 'chinese-checkers' })).toEqual({
+      first: 'Ann',
+      second: 'Bot Level 3',
+    });
+  });
+
   it('puts Gomoku black at the bottom and names it first', () => {
     const players = [player('white', 'Rapfi Level 4', true), player('black', null)];
     expect(seatOrder({ players, gameSpecId: 'gomoku' })[1]?.color).toBe('black');

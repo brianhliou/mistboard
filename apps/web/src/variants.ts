@@ -11,6 +11,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
@@ -33,6 +34,7 @@ import {
 } from '@mistboard/game';
 import {
   banqiEnabled,
+  chineseCheckersEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
@@ -309,13 +311,45 @@ export const profileRatingVariants = VARIANTS.filter((v) => v.onProfile);
 
 // Profile activity can exist without a rating pool. Keep this registry apart
 // from VARIANTS so casual-only games never reach ladders or champion crowns.
-export const profileActivityVariants = [
+// Chinese checkers (#1232) has no rating pool, so it can have no VARIANTS
+// entry; its casual games reach a profile through this list once its spec is
+// public and its flag is on.
+export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID | typeof CHINESE_CHECKERS_SPEC_ID;
+
+export interface ProfileActivityVariantDef {
+  id: ProfileActivityVariantId;
+  gameSpecId: ProfileActivityVariantId;
+  miniId: VariantMiniId;
+  labelKey: 'variant.ffqBanqi.name' | 'variant.chineseCheckers.name';
+}
+
+export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [
   {
     id: FFQ_BANQI_SPEC_ID,
     gameSpecId: FFQ_BANQI_SPEC_ID,
-    miniId: 'ffq-banqi' as const,
-  } as const,
-].filter((v) => isPublicGameSpec(v.gameSpecId));
+    miniId: 'ffq-banqi',
+    labelKey: 'variant.ffqBanqi.name',
+  },
+  {
+    id: CHINESE_CHECKERS_SPEC_ID,
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    miniId: 'chinese-checkers',
+    labelKey: 'variant.chineseCheckers.name',
+  },
+];
+
+function profileActivityVariantOpen(id: ProfileActivityVariantId): boolean {
+  if (!isPublicGameSpec(id)) return false;
+  return id === CHINESE_CHECKERS_SPEC_ID ? chineseCheckersEnabled() : true;
+}
+
+export const profileActivityVariants: readonly ProfileActivityVariantDef[] =
+  PROFILE_ACTIVITY_VARIANT_DEFS.filter((v) => profileActivityVariantOpen(v.id));
+
+/** A casual-only profile activity variant id (listed or not). */
+export function isProfileActivityVariantId(value: string): value is ProfileActivityVariantId {
+  return PROFILE_ACTIVITY_VARIANT_DEFS.some((v) => v.id === value);
+}
 
 /** Variants selectable in the lobby. */
 export const enabledVariants = VARIANTS.filter((v) => v.enabled);

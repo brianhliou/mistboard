@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
 import {
+  CHINESE_CHECKERS_ENGINE_IDS,
   CHINESE_CHECKERS_SPEC_ID,
   chineseCheckersKernelState,
   FFQ_BANQI_SPEC_ID,
@@ -22,13 +23,15 @@ import {
 import { chineseCheckersRooms } from './chinese-checkers-registration.js';
 import { type ChineseCheckersEvent, chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { collectCurrentGames } from './current-games.js';
+import { firstPartyBotForEngine } from './first-party-bots.js';
 import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
-import { profileListedHiddenSpecs } from './persistence-profiles.js';
+import { profileActivitySpecIds, profileListedHiddenSpecs } from './persistence-profiles.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
+import { botPlayOptions } from './routes/bots.js';
 import type { HttpApiContext } from './routes/lib.js';
-import { profileHiddenAccess } from './routes/users.js';
+import { profileActivityVariantParam, profileHiddenAccess } from './routes/users.js';
 import './variant-tenant/register-tenants.js';
 import {
   appendTenantRuntimeEvent,
@@ -278,6 +281,72 @@ test('chinese checkers listing: a live and a finished game between people are li
     assert.ok(planted.playing > 0, 'planted: a public spec counts the live game');
     assert.deepEqual(planted.replayable, [live.id, finished.id]);
     assert.deepEqual(planted.profile, [live.id, finished.id]);
+  } finally {
+    spec.publicSurface = surface;
+  }
+});
+
+// Profile activity rows (#1232): a casual Chinese checkers record joins a
+// profile's rating rail the way FFQ banqi's does, only once the spec is public
+// and the flag is on. Planted: the same helper lists it with the spec treated
+// as public, so a list that never includes it fails the second assertion.
+test('chinese checkers listing: no profile activity row while hidden, one once public', () => {
+  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'hidden');
+  assert.equal(profileActivitySpecIds().includes(CHINESE_CHECKERS_SPEC_ID), false, 'hidden');
+  const allPublic = () => true;
+  assert.equal(
+    profileActivitySpecIds(allPublic, () => true).includes(CHINESE_CHECKERS_SPEC_ID),
+    true,
+    'public with the flag on',
+  );
+  assert.deepEqual(
+    profileActivitySpecIds(allPublic, () => false),
+    [FFQ_BANQI_SPEC_ID],
+    'public with the flag off lists FFQ banqi only',
+  );
+  // The Games tab filter parameter narrows to the variant; it never lifts one.
+  assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), CHINESE_CHECKERS_SPEC_ID);
+  assert.equal(profileActivityVariantParam(FFQ_BANQI_SPEC_ID), FFQ_BANQI_SPEC_ID);
+  assert.equal(profileActivityVariantParam('xiangqi'), null);
+  assert.equal(profileActivityVariantParam(null), null);
+});
+
+// Bot profiles (#1232, migration 217): levels 1-7 are first-party bots, so their
+// games attribute to a /bot page, but while the spec is hidden no bot response
+// offers the variant and /api/bots drops them (no playable option). Planted:
+// the same bots offer it once the spec is public, so a roster that never lists
+// them fails the second half; level 8 has no profile in either state.
+test('chinese checkers listing: the bot levels list no play option while hidden, 1-7 once public', () => {
+  const ccBots = CHINESE_CHECKERS_ENGINE_IDS.map((engineId) => firstPartyBotForEngine(engineId));
+  assert.deepEqual(
+    ccBots.map((bot) => bot?.id ?? null),
+    [...[1, 2, 3, 4, 5, 6, 7].map((level) => `chinese-checkers-level-${level}`), null],
+    'levels 1-7 each have a bot; level 8 has none',
+  );
+  const rows = ccBots.flatMap((bot) =>
+    bot
+      ? [
+          {
+            id: bot.id,
+            activeEngineId: bot.engines[CHINESE_CHECKERS_SPEC_ID]!,
+            defaultGameSpecId: CHINESE_CHECKERS_SPEC_ID,
+            supportedGameSpecIds: [CHINESE_CHECKERS_SPEC_ID],
+          },
+        ]
+      : [],
+  );
+  assert.deepEqual(rows.flatMap(botPlayOptions), [], 'hidden: no play option on any level');
+
+  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
+  const surface = spec.publicSurface;
+  spec.publicSurface = 'casual';
+  try {
+    const options = rows.flatMap(botPlayOptions);
+    assert.deepEqual(
+      options.map((option) => [option.engineId, option.playable]),
+      [1, 2, 3, 4, 5, 6, 7].map((level) => [`chinese-checkers-level-${level}`, true]),
+      'planted: a public spec offers every level 1-7',
+    );
   } finally {
     spec.publicSurface = surface;
   }

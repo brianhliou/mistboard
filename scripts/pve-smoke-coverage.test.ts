@@ -30,6 +30,12 @@ const EXEMPT: Readonly<Record<string, string>> = {
   // server suite plays two bots through a whole match
   // (xiangqi-mahjong-tenant.test.ts).
   'xiangqi-mahjong': 'in-process bot, covered by the server suite',
+  // Same shape (#1232): the search is packages/game code run on a worker thread
+  // in the web process (chinese-checkers-bot-worker.ts), with no engine service
+  // to stop answering; the server suite plays the bot (chinese-checkers-engine.test.ts).
+  // Prod also keeps MISTBOARD_CHINESE_CHECKERS_ENABLED off until launch, so a
+  // release smoke could not create the room before then.
+  'chinese-checkers': 'in-process bot, covered by the server suite; flag off in prod',
 };
 
 function pveGameSpecIds(): string[] {

@@ -21,6 +21,7 @@ import {
   liveMatchupNames,
   matchupLabel,
   matchupSeats,
+  outcomeLabel,
   seatNameForGame,
   secondMoverColorName,
   terminationLabel,
@@ -62,6 +63,27 @@ describe('Chinese checkers display name', () => {
     try {
       expect(variantNameKeyForSpecId('chinese-checkers')).toBe('variant.chineseCheckers.name');
       expect(variantDisplayLabel('chinese-checkers')).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
+// Chinese checkers stores blue-wins (#1232). It went to the humanized
+// fallback, so every locale read the English "Blue wins".
+describe('gameOutcome for Chinese checkers', () => {
+  it.each([
+    ['/en/watch', 'en', 'Blue wins', 'Red wins'],
+    ['/zh-hans/watch', 'zh-Hans', '蓝方获胜', '红方获胜'],
+    ['/zh-hant/watch', 'zh-Hant', '藍方獲勝', '紅方獲勝'],
+  ] as const)('names the winner through the catalog at %s', async (path, locale, blue, red) => {
+    if (locale !== 'en') await ensureLocaleCatalog(locale);
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(gameOutcome('blue-wins', CHINESE_CHECKERS_SPEC_ID)).not.toHaveProperty('label');
+      expect(outcomeLabel(gameOutcome('blue-wins', CHINESE_CHECKERS_SPEC_ID))).toBe(blue);
+      expect(outcomeLabel(gameOutcome('red-wins', CHINESE_CHECKERS_SPEC_ID))).toBe(red);
     } finally {
       window.history.replaceState(null, '', previousPath);
     }

@@ -19,7 +19,7 @@
 // `attributionEngineIds` so old rooms, replays, and game attribution keep their
 // names; migration 111 remaps persisted attribution to the merged ids.
 
-import { RAPFI_LEVELS } from '@mistboard/game';
+import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS, RAPFI_LEVELS } from '@mistboard/game';
 import {
   BANQI_PLAYABLE_ENGINES,
   banqiEngineDisplayName,
@@ -256,6 +256,17 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     engines: { gomoku: 'rapfi-strongest' },
     defaultGameSpecId: 'gomoku',
   },
+  // Two-player Chinese checkers (migration 217): Mistboard's own search, one
+  // bot per offered level, named as its live seats read. Level 8 is reserved
+  // for a later bot and has no profile; its seats stay engine subjects.
+  ...CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map(
+    (level): FirstPartyBotProfile => ({
+      id: `chinese-checkers-level-${level}`,
+      displayName: `Bot Level ${level}`,
+      engines: { 'chinese-checkers': `chinese-checkers-level-${level}` },
+      defaultGameSpecId: 'chinese-checkers',
+    }),
+  ),
   // The top jieqi slot above Pikafish Level 8 (migration 152): named for its engine,
   // not a level number, so a stronger engine can replace it later.
   {
