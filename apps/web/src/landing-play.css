@@ -659,15 +659,16 @@
   background: #faf7ee;
 }
 
-/* Chinese checkers marbles: the board's red and blue (chinese-checkers-board.ts). */
+/* Chinese checkers marbles: the board's red and blue, painted flat like the
+   board's default marble style (chinese-checkers-board.ts). */
 .landing-color-piece.stone.marble.red {
   border-color: #611b16;
-  background: radial-gradient(circle at 35% 30%, #da867f, #c2362b 55%, #9f2c23);
+  background: #c2362b;
 }
 
 .landing-color-piece.stone.marble.blue {
   border-color: #163054;
-  background: radial-gradient(circle at 35% 30%, #7f9fcb, #2b5fa8 55%, #234e8a);
+  background: #2b5fa8;
 }
 
 .landing-color-option.selected .landing-color-piece.stone.marble {
