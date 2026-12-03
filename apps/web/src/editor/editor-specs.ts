@@ -47,9 +47,11 @@ import {
   type FortressXiangqiPieceRole,
   type FortressXiangqiPlayerView,
   type FortressXiangqiSquare,
+  JIEQI_PIECE_COUNTS,
   type JieqiPlayerBoard,
   type JieqiPlayerView,
   type JieqiSquare,
+  JUNGLE_FLIP_PIECE_COUNTS,
   type JungleBoard,
   type JungleFlipPieceRole,
   type JungleFlipSquare,
@@ -539,7 +541,9 @@ const JIEQI_GRAMMAR: PlacementGrammar = { ...XIANGQI_GRAMMAR, faceDown: 'coloure
 // BISHOP), every pair written even at zero.
 const JIEQI_DEALT: DealtRules = {
   roles: ['chariot', 'advisor', 'cannon', 'soldier', 'horse', 'elephant'],
-  full: { chariot: 2, advisor: 2, cannon: 2, soldier: 5, horse: 2, elephant: 2 },
+  // The kernel's own set, general included: the pool never holds a general
+  // (generals stand face-up), but the full-set cap (#1309) counts it.
+  full: JIEQI_PIECE_COUNTS,
   poolChar: XIANGQI_ROLE_CHAR,
   style: 'all',
   unknownChar: true,
@@ -918,7 +922,7 @@ const JUNGLE_FLIP_GRAMMAR: PlacementGrammar = {
 // jungle-flip-fen.ts pool order: weak to strong.
 const JUNGLE_FLIP_DEALT: DealtRules = {
   roles: ['rat', 'cat', 'dog', 'wolf', 'leopard', 'tiger', 'lion', 'elephant'],
-  full: { rat: 1, cat: 1, dog: 1, wolf: 1, leopard: 1, tiger: 1, lion: 1, elephant: 1 },
+  full: JUNGLE_FLIP_PIECE_COUNTS,
   poolChar: JUNGLE_ROLE_CHAR,
   style: 'nonzero',
 };

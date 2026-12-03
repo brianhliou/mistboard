@@ -2,6 +2,7 @@ import { initialStartFen } from '@mistboard/game';
 import { afterEach, describe, expect, it } from 'vitest';
 import { variantPublicSurfaceEnabled } from '../variant-public-surfaces.js';
 import { EDITOR_VARIANTS, type EditorVariantId } from './editor-catalog.js';
+import { seededRng } from './editor-deal.js';
 import { mountEditorPage } from './editor-page.js';
 
 // End-to-end wiring (happy-dom): every EDITOR variant mounts a working editor
@@ -264,8 +265,8 @@ describe('editor page', () => {
 
   it('jieqi: revealed pieces cannot expand the standard set passed to analysis', () => {
     // A late-game position: one general per side, all other pieces captured.
-    // The editor permits temporary construction states, but analysis must not
-    // accept a third chariot just because the palette can paint one.
+    // Analysis must not accept a third chariot, and since #1309 the palette
+    // cannot paint one: the full set caps the board before the kernel would.
     const el = mount('jieqi', '4k4/9/9/9/9/9/9/9/9/3K5 w R0A0C0P0N0B0r0a0c0p0n0b0 0 1');
     const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
     expect(link.getAttribute('aria-disabled')).toBe('false');
@@ -274,11 +275,18 @@ describe('editor page', () => {
     square(el, 'b5').click();
     expect(link.getAttribute('aria-disabled')).toBe('false');
     square(el, 'c5').click();
-    expect(link.getAttribute('aria-disabled')).toBe('true');
-    expect(el.querySelector('.editor-validation')!.textContent).toContain('Too many red chariots');
-    brush(el, 'delete').click();
-    square(el, 'c5').click();
+    expect(square(el, 'c5').classList.contains('has-piece')).toBe(false);
+    expect(el.querySelector('.editor-notice')!.textContent).toBe(
+      'Red Chariot: all 2 in the set are already on the board.',
+    );
     expect(link.getAttribute('aria-disabled')).toBe('false');
+    expect(palette(el, 'red', 'chariot').getAttribute('aria-disabled')).toBe('true');
+    // A move re-seats a counted piece and is never refused by the set.
+    brush(el, 'pointer').click();
+    square(el, 'a5').click();
+    square(el, 'c5').click();
+    expect(square(el, 'a5').classList.contains('has-piece')).toBe(false);
+    expect(square(el, 'c5').classList.contains('has-piece')).toBe(true);
   });
 
   it('jieqi: a face-down brush restores an unknown piece, not a chosen hidden identity', () => {
@@ -379,24 +387,150 @@ describe('editor page', () => {
     const el = mount('banqi');
     square(el, 'a1').click();
     choice(el, 'red', 'general')!.click();
-    // One red general in the set: the next tile is not offered it, while the
-    // tile that holds it still is.
+    // One red general in the set: the next tile shows it ruled out, with the
+    // reason on the choice (#1309), while the tile that holds it may keep it.
     square(el, 'b1').click();
-    expect(choice(el, 'red', 'general')).toBeNull();
-    expect(choice(el, 'black', 'general')).not.toBeNull();
+    const taken = choice(el, 'red', 'general')!;
+    expect(taken.getAttribute('aria-disabled')).toBe('true');
+    expect(taken.title).toBe('Red General: the only one in the set is already on the board.');
+    taken.click();
+    expect(square(el, 'b1').classList.contains('has-identity')).toBe(false);
+    expect(choice(el, 'black', 'general')!.getAttribute('aria-disabled')).toBeNull();
     square(el, 'b1').click();
     square(el, 'a1').click();
     expect(choice(el, 'red', 'general')!.getAttribute('aria-pressed')).toBe('true');
-    // A revealed red general on the board takes the pool's only one: the
-    // tile's identity is dropped rather than left impossible.
-    identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!.click();
+    expect(choice(el, 'red', 'general')!.getAttribute('aria-disabled')).toBeNull();
     square(el, 'a1').click();
-    choice(el, 'red', 'general')!.click();
+    // A face-up red general cannot join the named one (#1309): the palette
+    // says why and a press places nothing.
     brush(el, 'delete').click();
     square(el, 'h4').click();
-    palette(el, 'red', 'general').click();
+    const general = palette(el, 'red', 'general');
+    expect(general.getAttribute('aria-disabled')).toBe('true');
+    expect(general.title).toBe('Red General: the only one in the set is already on the board.');
+    general.click();
+    expect(general.getAttribute('aria-pressed')).toBe('false');
+    expect(el.querySelector('.editor-notice')!.textContent).toBe(
+      'Red General: the only one in the set is already on the board.',
+    );
+    expect(square(el, 'a1').classList.contains('has-identity')).toBe(true);
+  });
+
+  it('banqi: the full set counts face-up cannons and named ones together (#1309)', () => {
+    const el = mount('banqi');
+    // One red cannon face-up on a1, one named under b1: both are on the board.
+    palette(el, 'red', 'cannon').click();
+    square(el, 'a1').click();
+    expect(palette(el, 'red', 'cannon').getAttribute('aria-disabled')).toBeNull();
+    brush(el, 'pointer').click();
+    square(el, 'b1').click();
+    choice(el, 'red', 'cannon')!.click();
+    const cannon = palette(el, 'red', 'cannon');
+    expect(cannon.getAttribute('aria-disabled')).toBe('true');
+    expect(cannon.title).toBe('Red Cannon: all 2 in the set are already on the board.');
+    expect(cannon.getAttribute('aria-label')).toBe(
+      'Red Cannon. Red Cannon: all 2 in the set are already on the board.',
+    );
+    square(el, 'c1').click();
+    expect(choice(el, 'red', 'cannon')!.getAttribute('aria-disabled')).toBe('true');
+    // Removing pieces is still allowed, and frees the slot.
+    brush(el, 'delete').click();
+    square(el, 'a1').click();
+    expect(palette(el, 'red', 'cannon').getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('a pasted FEN past the full set is refused through the FEN error (planted)', () => {
+    const el = mount('banqi');
+    const before = fenField(el).value;
+    // Three red cannons face-up: the set has two.
+    const over = before.replace(/^XXX/, 'CCC');
+    const field = fenField(el);
+    field.value = over;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
+    expect(fenField(el).value).toBe(over);
+    expect(square(el, 'a1').getAttribute('aria-label')).not.toContain('Cannon');
+  });
+
+  // Shuffle (#1309): offered on the untouched start of a dealt variant only; it
+  // writes a fresh deal onto every face-down piece and leaves the position.
+  function shuffle(el: HTMLElement): HTMLButtonElement | null {
+    return el.querySelector<HTMLButtonElement>('button.editor-shuffle');
+  }
+
+  for (const variant of ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip'] as const) {
+    it(`${variant}: Shuffle deals the start again and leaves the position`, () => {
+      const el = mount(variant);
+      const start = fenField(el).value;
+      const button = shuffle(el)!;
+      expect(button.hidden).toBe(false);
+      expect(button.textContent).toBe('Shuffle');
+      const real = Math.random;
+      try {
+        Math.random = seededRng(1309);
+        button.click();
+        const first = fenField(el).value;
+        expect(first.split(' ').slice(0, 5)).toEqual(start.split(' ').slice(0, 5));
+        expect(first.split(' ')).toHaveLength(6);
+        expect(first.split(' ')[5]).not.toContain('?');
+        const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+        expect(new URL(link.href).searchParams.get('fen')).toBe(first);
+        // Still the start: Shuffle stays, and a second press deals again.
+        expect(shuffle(el)!.hidden).toBe(false);
+        shuffle(el)!.click();
+        const second = fenField(el).value;
+        expect(second.split(' ').slice(0, 5)).toEqual(start.split(' ').slice(0, 5));
+        expect(second.split(' ')[5]).not.toBe(first.split(' ')[5]);
+        expect(new URL(link.href).searchParams.get('fen')).toBe(second);
+      } finally {
+        Math.random = real;
+      }
+    });
+  }
+
+  it('Shuffle is absent once the position leaves the start', () => {
+    const el = mount('banqi');
+    expect(shuffle(el)!.hidden).toBe(false);
+    // Naming a piece is not a change of position.
+    square(el, 'a1').click();
+    choice(el, 'red', 'general')!.click();
+    expect(shuffle(el)!.hidden).toBe(false);
+    // A face-up piece is (planted).
+    palette(el, 'red', 'cannon').click();
+    square(el, 'b1').click();
+    expect(shuffle(el)!.hidden).toBe(true);
+    brush(el, 'delete').click();
+    square(el, 'b1').click();
+    expect(shuffle(el)!.hidden).toBe(true);
+    // Back on the start position, it returns.
+    buttonNamed(el, 'Start position').click();
+    expect(shuffle(el)!.hidden).toBe(false);
+    // A removed tile (planted).
     square(el, 'h4').click();
-    expect(square(el, 'a1').classList.contains('has-identity')).toBe(false);
+    expect(shuffle(el)!.hidden).toBe(true);
+  });
+
+  it('Shuffle is absent with a piece face-up in jieqi, and on a variant with no deal', () => {
+    const el = mount('jieqi');
+    expect(shuffle(el)!.hidden).toBe(false);
+    // A dark piece turned face-up (planted).
+    palette(el, 'red', 'chariot').click();
+    square(el, 'a1').click();
+    expect(shuffle(el)!.hidden).toBe(true);
+    expect(shuffle(mount('jungle'))).toBeNull();
+    expect(shuffle(mount('xiangqi'))).toBeNull();
+  });
+
+  it('a linked FEN past the full set opens the start and says why (planted)', () => {
+    const start = mount('banqi');
+    const startFen = fenField(start).value;
+    const el = mount('banqi', startFen.replace(/^XXX/, 'CCC'));
+    expect(fenField(el).value).toBe(startFen);
+    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
   });
 
   it('banqi: Random clears a set identity', () => {

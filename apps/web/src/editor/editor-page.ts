@@ -43,11 +43,15 @@ import type { EditorVariantId } from './editor-catalog.js';
 import {
   completeDeal,
   type DealIdentity,
+  type FullSetLimit,
+  fullSetLimit,
   hasIdentity,
-  identityChoices,
+  identityOptions,
+  overFullSet,
   repairDeal,
   seededRng,
   setIdentity,
+  shuffledDeal,
 } from './editor-deal.js';
 import {
   capturedKey,
@@ -100,7 +104,11 @@ export function mountEditorPage(
   root.append(heading);
 
   const seed = options.fen ?? new URLSearchParams(window.location.search).get('fen');
-  const seeded = seed ? spec.fromFen(seed) : null;
+  const read = seed ? spec.fromFen(seed) : null;
+  // A linked position past the full set (#1309) is refused like a pasted one:
+  // the editor opens on the start position and says why under the FEN box.
+  const seedOverFull = read ? overFullSet(read, spec) : null;
+  const seeded = seedOverFull ? null : read;
   let model = seeded ?? spec.start();
   const startFen = spec.toFen(spec.start());
   let brush: Brush = { kind: 'pointer' };
@@ -111,7 +119,7 @@ export function mountEditorPage(
   // The dealt variants draw their unset face-down pieces from one seed per page
   // (#1308): the same position gets the same fill on every render, so the
   // analysis link no longer re-deals each time anything re-renders.
-  const dealSeed = Math.floor(Math.random() * 2 ** 32);
+  let dealSeed = nextDealSeed();
   // normalizeStartFen samples a five-field deal with Math.random; one answer per
   // FEN text keeps a position that must stay five-field (a jieqi pool holding
   // pieces captured while dark) stable too.
@@ -225,7 +233,22 @@ export function mountEditorPage(
     update();
   });
   flipButton.disabled = !spec.flippable;
-  actions.append(startButton, clearButton, flipButton);
+  // Shuffle (#1309): on the untouched start of a dealt variant, deal the hidden
+  // pieces again. Every identity is cleared and a fresh random deal is written
+  // onto the face-down pieces, so the position stays and the deal (the FEN's
+  // sixth field, the picker, the analysis link) changes. Absent (not disabled)
+  // on any other position.
+  const shuffleButton = button(t('editor.shuffleDeal'), () => {
+    model = shuffledDeal(model, spec, Math.random) ?? model;
+    dealSeed = nextDealSeed();
+    selected = null;
+    notice = null;
+    update();
+  });
+  shuffleButton.classList.add('editor-shuffle');
+  shuffleButton.title = t('editor.shuffleDealHint');
+  shuffleButton.hidden = true;
+  actions.append(startButton, clearButton, flipButton, ...(spec.dealt ? [shuffleButton] : []));
 
   // FEN field.
   const fenCard = card('editor-fen');
@@ -268,6 +291,10 @@ export function mountEditorPage(
   const fenError = document.createElement('p');
   fenError.className = 'editor-error editor-fen__error';
   fenError.hidden = true;
+  if (seedOverFull) {
+    fenError.textContent = overFullMessage(seedOverFull);
+    fenError.hidden = false;
+  }
   fenCard.append(fenLabel, fenRow, copyButton, fenError);
 
   // Hidden-deal bookkeeping (dealt variants only).
@@ -423,8 +450,19 @@ export function mountEditorPage(
     update();
   }
 
-  function placePiece(square: string, piece: EditorPiece): boolean {
+  function placePiece(square: string, piece: EditorPiece, from?: string): boolean {
     if (!allowed(square, piece)) return false;
+    // The full set (#1309): a move only re-seats a piece already counted, so
+    // only a new piece from the palette is checked. The piece it replaces on
+    // `square` leaves the count.
+    const limit =
+      from === undefined && !piece.faceDown && piece.role
+        ? fullSetLimit(model, spec, { color: piece.color, role: piece.role }, [square])
+        : null;
+    if (limit) {
+      notice = fullSetMessage(limit);
+      return false;
+    }
     model.board.set(square, piece);
     return true;
   }
@@ -454,7 +492,7 @@ export function mountEditorPage(
   function movePiece(from: string, to: string): void {
     const piece = model.board.get(from);
     if (!piece) return;
-    if (!placePiece(to, piece)) return;
+    if (!placePiece(to, piece, from)) return;
     model.board.delete(from);
   }
 
@@ -462,6 +500,12 @@ export function mountEditorPage(
     const parsed = spec.fromFen(text);
     if (!parsed) {
       fenError.textContent = t('editor.fenUnreadable', { variant: variantDisplayLabel(variant) });
+      fenError.hidden = false;
+      return;
+    }
+    const over = overFullSet(parsed, spec);
+    if (over) {
+      fenError.textContent = overFullMessage(over);
       fenError.hidden = false;
       return;
     }
@@ -576,7 +620,27 @@ export function mountEditorPage(
     const active = brush.kind === 'piece' && samePiece(brush.piece, entry.piece);
     el.setAttribute('aria-pressed', active ? 'true' : 'false');
     if (active) el.classList.add('is-active');
+    // The full set is on the board (#1309): the piece cannot be added, and the
+    // control says why. aria-disabled rather than disabled, so the reason stays
+    // reachable by hover and keyboard.
+    const limit =
+      !entry.piece.faceDown && entry.piece.role
+        ? fullSetLimit(model, spec, { color: entry.piece.color, role: entry.piece.role })
+        : null;
+    if (limit) {
+      const reason = fullSetMessage(limit);
+      el.setAttribute('aria-disabled', 'true');
+      el.classList.add('is-disabled');
+      el.setAttribute('aria-label', `${label}. ${reason}`);
+      el.title = reason;
+    }
     el.addEventListener('click', () => {
+      if (limit && !active) {
+        notice = fullSetMessage(limit);
+        renderNotice();
+        notice = null;
+        return;
+      }
       // Clicking the active piece again drops back to the pointer.
       brush = active ? { kind: 'pointer' } : { kind: 'piece', piece: entry.piece };
       selected = null;
@@ -676,7 +740,7 @@ export function mountEditorPage(
     random.setAttribute('aria-pressed', piece.identity ? 'false' : 'true');
     if (!piece.identity) random.classList.add('is-active');
     choices.append(random);
-    for (const choice of identityChoices(model, spec, square)) {
+    for (const { identity: choice, limit } of identityOptions(model, spec, square)) {
       const el = document.createElement('button');
       el.type = 'button';
       el.className = 'editor-palette__piece editor-identity__choice';
@@ -689,7 +753,18 @@ export function mountEditorPage(
       const active = piece.identity?.color === choice.color && piece.identity.role === choice.role;
       el.setAttribute('aria-pressed', active ? 'true' : 'false');
       if (active) el.classList.add('is-active');
-      el.addEventListener('click', () => pickIdentity(square, choice));
+      if (limit) {
+        // Every one of this piece is already on the board, face-up or named
+        // under another face-down piece (#1309).
+        // aria-disabled, as on the palette, so the reason shows on hover.
+        const reason = fullSetMessage(limit);
+        el.setAttribute('aria-disabled', 'true');
+        el.classList.add('is-disabled');
+        el.setAttribute('aria-label', `${label}. ${reason}`);
+        el.title = reason;
+      } else {
+        el.addEventListener('click', () => pickIdentity(square, choice));
+      }
       choices.append(el);
     }
     identityBox.replaceChildren(title, hint, choices);
@@ -953,6 +1028,29 @@ export function mountEditorPage(
     if (next !== current) window.history.replaceState(window.history.state, '', next);
   }
 
+  function fullSetMessage(limit: FullSetLimit): string {
+    const piece = identityLabel(limit.identity);
+    return limit.max === 1
+      ? t('editor.fullSetOne', { piece })
+      : t('editor.fullSetMany', { piece, max: limit.max });
+  }
+
+  function overFullMessage(limit: FullSetLimit): string {
+    return t('editor.fenOverFullSet', {
+      piece: identityLabel(limit.identity),
+      max: limit.max,
+      count: limit.count,
+    });
+  }
+
+  /** Shuffle is offered on the untouched start only: the editor's public FEN
+   *  (the five fields, whatever identities are set) is the start's. */
+  function renderShuffle(): void {
+    if (!spec.dealt) return;
+    const publicOf = (fen: string): string => fen.split(' ').slice(0, 5).join(' ');
+    shuffleButton.hidden = publicOf(spec.toFen(model)) !== publicOf(startFen);
+  }
+
   function renderNotice(): void {
     noticeEl.textContent = notice ?? '';
     noticeEl.hidden = notice === null;
@@ -968,6 +1066,7 @@ export function mountEditorPage(
     renderPalettes();
     renderPool();
     renderExtras();
+    renderShuffle();
     syncUrl(renderFenAndLink());
     renderNotice();
     notice = null;
@@ -1004,6 +1103,11 @@ function cardTitle(text: string): HTMLElement {
   el.className = 'editor-card__title';
   el.textContent = text;
   return el;
+}
+
+/** A fresh seed for the unset pieces' fill; Shuffle draws one per press. */
+function nextDealSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {

@@ -684,6 +684,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
      *  button under the FEN box. The box itself stays public. No real game's
      *  review supplies an import panel, so none can offer this. */
     dealtFen?(truth: Truth): string;
+    /** The free analysis board of a dealt variant only (#1309): a "Shuffle"
+     *  button beside "Copy with hidden pieces" that deals the hidden pieces
+     *  again. It is shown only while no move has been played and `offered`
+     *  says the root is the game's full face-down start; anywhere else it is
+     *  absent, not disabled. `onShuffle` re-mounts the board on a new deal. */
+    shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void };
   };
   /** Enable the control-bar menu's "Study" action: create a study seeded with the
    *  current tree. Absent = the item is omitted (the study page itself omits it —
@@ -1821,6 +1827,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ? createImportPanel(config.importPanel, {
         editorLink: config.boardEditorHref !== undefined,
         dealtCopy: config.importPanel.dealtFen !== undefined,
+        shuffle: config.importPanel.shuffleDeal?.onShuffle,
       })
     : null;
   // Authored comment for the current node. Study notes get a stable rail slot;
@@ -2527,6 +2534,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       if (importPanel.editorLink && config.boardEditorHref) {
         importPanel.editorLink.href = config.boardEditorHref(node.truth);
       }
+      // Shuffle stands only on an untouched full start: no move in the tree
+      // (so the board is on the root) and the root is the game's own opening.
+      const shuffleDeal = config.importPanel?.shuffleDeal;
+      if (importPanel.shuffle && shuffleDeal) {
+        importPanel.shuffle.hidden = !(
+          tree.root.children.length === 0 && shuffleDeal.offered(tree.root.truth)
+        );
+      }
     }
     chart?.setPly(node.ply);
     // The phone strip's eval chip: the current move's whole-game eval, on the
@@ -3230,13 +3245,15 @@ export function createImportPanel(
     hint?: string;
     initialError?: string;
   },
-  options: { editorLink: boolean; dealtCopy?: boolean },
+  options: { editorLink: boolean; dealtCopy?: boolean; shuffle?: () => void },
 ): {
   el: HTMLElement;
   fenInput: HTMLInputElement;
   movesInput: HTMLTextAreaElement;
   editorLink: HTMLAnchorElement | null;
   dealtCopy: HTMLButtonElement | null;
+  /** The dealt boards' Shuffle button (#1309); the caller sets `hidden`. */
+  shuffle: HTMLButtonElement | null;
   /** Mirror the board: the current node's FEN (when the variant has one) and
    *  its line as numbered text. A focused box keeps what the reader typed.
    *  `dealt` is what the dealt-copy button copies. */
@@ -3270,7 +3287,28 @@ export function createImportPanel(
   // labelled for what it gives away.
   let dealtCopy: HTMLButtonElement | null = null;
   let dealtValue = '';
-  if (options.dealtCopy) {
+  // Shuffle and the dealt copy share one row under the FEN box: both act on
+  // the deal, and a second grid row for one small button would push the moves
+  // box down only on the start position.
+  const dealRow = options.dealtCopy || options.shuffle ? document.createElement('div') : null;
+  if (dealRow) {
+    dealRow.className = 'review-import__deal-row';
+    el.append(dealRow);
+  }
+  let shuffle: HTMLButtonElement | null = null;
+  if (options.shuffle && dealRow) {
+    const onShuffle = options.shuffle;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'review-share__copy review-import__button review-import__button--shuffle';
+    button.textContent = t('analysis.shuffleDeal');
+    button.title = t('analysis.shuffleDealHint');
+    button.hidden = true;
+    button.addEventListener('click', () => onShuffle());
+    dealRow.append(button);
+    shuffle = button;
+  }
+  if (options.dealtCopy && dealRow) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'review-share__copy review-import__button review-import__button--dealt';
@@ -3291,7 +3329,7 @@ export function createImportPanel(
       button.textContent = t('analysis.copiedDealtFen');
       setTimeout(() => (button.textContent = idle), 1200);
     });
-    el.append(button);
+    dealRow.append(button);
     dealtCopy = button;
   }
   // What the board last wrote into each box. A box applies only when the
@@ -3395,7 +3433,7 @@ export function createImportPanel(
       syncedLine = state.line;
     }
   };
-  return { el, fenInput, movesInput, editorLink, dealtCopy, sync };
+  return { el, fenInput, movesInput, editorLink, dealtCopy, shuffle, sync };
 }
 
 /** The side-to-move word for the phone info row; null where no colour word is

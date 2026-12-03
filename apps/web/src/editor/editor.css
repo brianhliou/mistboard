@@ -227,6 +227,16 @@
   box-shadow: inset 0 0 0 1px var(--site-accent);
 }
 
+/* The full set of this piece is on the board (#1309); the title says so. */
+.editor-palette__piece.is-disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.editor-palette__piece.is-disabled:hover {
+  background: var(--site-panel, var(--site-surface));
+}
+
 .editor-palette__piece svg,
 .editor-brush svg {
   width: 100%;
@@ -400,6 +410,12 @@
 
 .editor-btn:hover:not(:disabled):not(.is-disabled) {
   background: var(--site-hover);
+}
+
+/* Shuffle (#1309) is absent off the start position; the display above would
+   otherwise outrank the hidden attribute. */
+.editor-btn[hidden] {
+  display: none;
 }
 
 .editor-btn:disabled {

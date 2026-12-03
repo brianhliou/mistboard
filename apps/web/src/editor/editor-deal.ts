@@ -26,6 +26,7 @@
 import { shuffleWithRng } from '@mistboard/game';
 import {
   capturedKey,
+  cloneModel,
   type EditorBoard,
   type EditorColor,
   type EditorModel,
@@ -220,6 +221,108 @@ export function identityChoices(
     }
   }
   return out;
+}
+
+// ── The full set (#1309) ────────────────────────────────────────────────────
+// A position holds at most the variant's full set of each piece per side, and
+// the editor counts a piece the same whether the author shows it face-up or
+// names it under a face-down piece: both are on the board.
+
+/** How many of `color:role` the position holds: face-up pieces plus the
+ *  identities set under face-down pieces. `except` leaves squares out (the
+ *  piece a placement replaces, the piece a picker re-assigns). */
+export function setCount(
+  model: EditorModel,
+  identity: DealIdentity,
+  except: readonly string[] = [],
+): number {
+  let count = 0;
+  for (const [square, piece] of model.board) {
+    if (except.includes(square)) continue;
+    const shown = piece.faceDown ? piece.identity : piece;
+    if (shown && shown.color === identity.color && shown.role === identity.role) count += 1;
+  }
+  return count;
+}
+
+export interface FullSetLimit {
+  identity: DealIdentity;
+  /** Pieces of it the position already holds (outside the squares left out). */
+  count: number;
+  /** Pieces of it in the full set. */
+  max: number;
+}
+
+/** The full-set limit one more `identity` would break, or null when it fits
+ *  (or the variant has no dealt set, or the set does not count that role). */
+export function fullSetLimit(
+  model: EditorModel,
+  spec: DealSpec,
+  identity: DealIdentity,
+  except: readonly string[] = [],
+): FullSetLimit | null {
+  const max = spec.dealt?.full[identity.role];
+  if (max === undefined) return null;
+  const count = setCount(model, identity, except);
+  return count >= max ? { identity, count, max } : null;
+}
+
+/** The first piece the position holds more of than the full set, in palette
+ *  order, or null. The check a pasted or linked FEN must pass. */
+export function overFullSet(model: EditorModel, spec: DealSpec): FullSetLimit | null {
+  const dealt = spec.dealt;
+  if (!dealt) return null;
+  for (const color of spec.colors) {
+    for (const [role, max] of Object.entries(dealt.full)) {
+      const identity = { color, role };
+      const count = setCount(model, identity);
+      if (count > max) return { identity, count, max };
+    }
+  }
+  return null;
+}
+
+/** Every identity that may stand under the face-down piece on `square`, in
+ *  pool order, with the full-set limit that rules it out (null when the picker
+ *  may offer it). An identity the pool has run out of for another reason (the
+ *  rest are captured) is left out, as before #1309. */
+export function identityOptions(
+  model: EditorModel,
+  spec: DealSpec,
+  square: string,
+): { identity: DealIdentity; limit: FullSetLimit | null }[] {
+  const piece = model.board.get(square);
+  const dealt = spec.dealt;
+  if (!piece?.faceDown || !dealt) return [];
+  const offered = identityChoices(model, spec, square);
+  const out: { identity: DealIdentity; limit: FullSetLimit | null }[] = [];
+  for (const color of spec.colors) {
+    for (const role of dealt.roles) {
+      const identity = { color, role };
+      if (!fits(piece, identity, spec)) continue;
+      if (offered.some((choice) => choice.color === color && choice.role === role)) {
+        out.push({ identity, limit: null });
+        continue;
+      }
+      const limit = fullSetLimit(model, spec, identity, [square]);
+      if (limit) out.push({ identity, limit });
+    }
+  }
+  return out;
+}
+
+/** Shuffle (#1309): the same board with every identity cleared and a fresh
+ *  deal drawn from `rng` onto every face-down piece. Null when the variant has
+ *  no deal or the pool cannot cover the face-down pieces. The input model is
+ *  left as it was. */
+export function shuffledDeal(
+  model: EditorModel,
+  spec: DealSpec,
+  rng: () => number,
+): EditorModel | null {
+  const cleared = cloneModel(model);
+  for (const square of cleared.board.keys()) setIdentity(cleared, square, null);
+  return completeDeal(cleared, spec, rng);
 }
 
 /** Every face-down piece given an identity: the set ones kept, the unset ones

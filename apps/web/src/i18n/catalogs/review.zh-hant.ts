@@ -543,6 +543,8 @@ export const ZH_HANT_REVIEW = {
   'analysis.copyDealtFen': '複製（含暗子）',
   'analysis.copyDealtFenHint': '複製此局面的 FEN，包括每枚暗子底下的棋子。收到的人會看到所有暗子。',
   'analysis.copiedDealtFen': '已複製',
+  'analysis.shuffleDeal': '洗牌',
+  'analysis.shuffleDealHint': '重新隨機發出暗子。局面不變，只改變每枚暗子底下的棋子。',
   'analysis.invalidFenParam': '無法讀取此連結中的 FEN（{error}），已改為顯示新的隨機局面。',
   'analysis.dealtFenHint': 'X 表示尚未翻開的棋子；棋池欄位列出仍被隱藏的棋子。',
   'historical.heading': '棋譜檢索',

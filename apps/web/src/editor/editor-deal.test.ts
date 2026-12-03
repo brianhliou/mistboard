@@ -1,15 +1,26 @@
-import { initialStartFen, normalizeStartFen } from '@mistboard/game';
+import {
+  BANQI_PIECE_COUNTS,
+  initialStartFen,
+  JIEQI_PIECE_COUNTS,
+  JUNGLE_FLIP_PIECE_COUNTS,
+  normalizeStartFen,
+} from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import {
   completeDeal,
   faceDownOrder,
+  fullSetLimit,
   hasIdentity,
   hiddenFieldFor,
   identityChoices,
+  identityOptions,
+  overFullSet,
   poolRows,
   repairDeal,
   seededRng,
+  setCount,
   setIdentity,
+  shuffledDeal,
   unassignedPool,
 } from './editor-deal.js';
 import { capturedKey, type EditorModel } from './editor-model.js';
@@ -222,4 +233,106 @@ describe('editor deal', () => {
     expect(hiddenFieldFor(model, spec)).toBeNull();
     expect(fields(spec.toFen(model))).toHaveLength(5);
   });
+});
+
+// The full set (#1309): a position holds at most the variant's set of each
+// piece per side, counting face-up pieces and the identities named under
+// face-down pieces together.
+describe('editor full set', () => {
+  const RED_CANNON = { color: 'red', role: 'cannon' } as const;
+
+  it('takes its counts from the kernel, not a second table', () => {
+    expect(EDITOR_SPECS.banqi.dealt!.full).toBe(BANQI_PIECE_COUNTS);
+    expect(EDITOR_SPECS['three-kingdoms-banqi'].dealt!.full).toBe(BANQI_PIECE_COUNTS);
+    expect(EDITOR_SPECS.jieqi.dealt!.full).toBe(JIEQI_PIECE_COUNTS);
+    expect(EDITOR_SPECS['jungle-flip'].dealt!.full).toBe(JUNGLE_FLIP_PIECE_COUNTS);
+  });
+
+  it('counts a face-up piece and a named identity together', () => {
+    const spec = EDITOR_SPECS.banqi;
+    const model = spec.start();
+    const [first, second, third] = faceDownOrder(model.board, spec.grammar);
+    expect(fullSetLimit(model, spec, RED_CANNON)).toBeNull();
+    model.board.set(first!, { faceDown: false, ...RED_CANNON });
+    expect(setCount(model, RED_CANNON)).toBe(1);
+    expect(fullSetLimit(model, spec, RED_CANNON)).toBeNull();
+    setIdentity(model, second!, RED_CANNON);
+    expect(setCount(model, RED_CANNON)).toBe(2);
+    // Planted: both red cannons are on the board, one face-up and one named;
+    // a third must be refused.
+    expect(fullSetLimit(model, spec, RED_CANNON)).toEqual({
+      identity: RED_CANNON,
+      count: 2,
+      max: 2,
+    });
+    // Replacing one of them is not an addition.
+    expect(fullSetLimit(model, spec, RED_CANNON, [first!])).toBeNull();
+    // The picker on another tile shows red cannon, ruled out by the set; on the
+    // tile that holds it, it stays a live choice.
+    const elsewhere = identityOptions(model, spec, third!).find(
+      (option) => option.identity.color === 'red' && option.identity.role === 'cannon',
+    );
+    expect(elsewhere?.limit).toEqual({ identity: RED_CANNON, count: 2, max: 2 });
+    const own = identityOptions(model, spec, second!).find(
+      (option) => option.identity.color === 'red' && option.identity.role === 'cannon',
+    );
+    expect(own?.limit).toBeNull();
+    expect(overFullSet(model, spec)).toBeNull();
+  });
+
+  it('jieqi caps the face-up general at one, which the pool never holds', () => {
+    const spec = EDITOR_SPECS.jieqi;
+    const model = spec.start();
+    const general = { color: 'red', role: 'general' } as const;
+    expect(setCount(model, general)).toBe(1);
+    expect(fullSetLimit(model, spec, general)).toEqual({ identity: general, count: 1, max: 1 });
+  });
+
+  for (const id of DEALT_IDS) {
+    const spec = EDITOR_SPECS[id];
+
+    it(`${id}: every start and every complete deal is within the set`, () => {
+      expect(overFullSet(spec.start(), spec)).toBeNull();
+      expect(overFullSet(spec.fromFen(dealtStart(id))!, spec)).toBeNull();
+    });
+
+    it(`${id}: a position past the set is caught (planted)`, () => {
+      const model = spec.start();
+      const role = spec.dealt!.roles[0]!;
+      const max = spec.dealt!.full[role]!;
+      const color = spec.colors[0]!;
+      const squares = faceDownOrder(model.board, spec.grammar).slice(0, max + 1);
+      for (const square of squares) model.board.set(square, { faceDown: false, color, role });
+      const over = overFullSet(model, spec);
+      expect(over).toEqual({ identity: { color, role }, count: max + 1, max });
+      // The editor's own reader accepts it (it is lenient), so the page must
+      // run this check on a pasted or linked FEN.
+      const read = spec.fromFen(spec.toFen(model));
+      expect(read).not.toBeNull();
+      expect(overFullSet(read!, spec)).toEqual(over);
+    });
+
+    it(`${id}: shuffledDeal deals every face-down piece again, the position unchanged`, () => {
+      const model = spec.start();
+      const first = shuffledDeal(model, spec, seededRng(1))!;
+      const second = shuffledDeal(first, spec, seededRng(2))!;
+      expect(hasIdentity(model)).toBe(false);
+      for (const dealt of [first, second]) {
+        expect(fields(spec.toFen(dealt)).slice(0, 5)).toEqual(
+          fields(spec.toFen(model)).slice(0, 5),
+        );
+        expect(
+          faceDownOrder(dealt.board, spec.grammar).every((sq) => {
+            const piece = dealt.board.get(sq);
+            return piece?.faceDown === true && piece.identity !== undefined;
+          }),
+        ).toBe(true);
+        expect(overFullSet(dealt, spec)).toBeNull();
+        expect(normalizeStartFen(id, spec.toFen(dealt)).ok).toBe(true);
+      }
+      expect(fields(spec.toFen(second))[5]).not.toBe(fields(spec.toFen(first))[5]);
+      // Same seed, same deal: the shuffle reads only the generator it is given.
+      expect(spec.toFen(shuffledDeal(second, spec, seededRng(1))!)).toBe(spec.toFen(first));
+    });
+  }
 });

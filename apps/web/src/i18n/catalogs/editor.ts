@@ -58,6 +58,12 @@ export const EN_EDITOR = {
   'editor.jieqiHomeOnly': 'A dark {color} piece can only stand on a {color} home square.',
   'editor.duckOnPiece': 'The duck cannot share a point with a piece.',
   'editor.pieceOnDuck': 'A piece cannot stand on the duck.',
+  'editor.fullSetOne': '{piece}: the only one in the set is already on the board.',
+  'editor.fullSetMany': '{piece}: all {max} in the set are already on the board.',
+  'editor.fenOverFullSet': '{piece}: the set has {max}, this FEN has {count}.',
+  'editor.shuffleDeal': 'Shuffle',
+  'editor.shuffleDealHint':
+    'Deal the face-down pieces again at random. The position stays the same; only what is under each piece changes.',
   'editor.role.general': 'General',
   'editor.role.advisor': 'Advisor',
   'editor.role.elephant': 'Elephant',
