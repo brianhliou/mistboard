@@ -237,6 +237,11 @@ describe('Banqi postgame page', () => {
     ]);
     expect(root.querySelector('.review-controls > [data-review-explorer]')).toBeNull();
     expect(root.querySelector('.review-controls.move-nav-bar--with-toggle')).toBeNull();
+    // A real game's review offers no copy of the deal and no import panel
+    // (#1308): "Copy with hidden pieces" is the free analysis board's alone.
+    expect(root.querySelector('.review-import__button--dealt')).toBeNull();
+    expect(root.querySelector('.review-import')).toBeNull();
+    expect(root.textContent).not.toContain('Copy with hidden pieces');
     root.remove();
   });
 
