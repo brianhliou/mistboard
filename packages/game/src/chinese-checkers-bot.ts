@@ -61,8 +61,13 @@ export type ChineseCheckersBotOptions = {
   /** The evaluation the shared search scores leaves with; the classic one
    * (CHINESE_CHECKERS_CLASSIC_EVAL, cc-alphabeta's) when left out. */
   readonly evaluation?: ChineseCheckersEvalWeights;
-  /** Test mutant: flip the evaluation's sign. Only for planted-failure tests. */
-  readonly plantedMutant?: 'negated-eval';
+  /** Test mutants, only for planted-failure tests: flip the evaluation's sign,
+   * or break the fast progress term (a piece scored by its first landings
+   * alone; one hop labelling kept across boards). */
+  readonly plantedMutant?: 'negated-eval' | 'progress-first-landing-only' | 'progress-stale-labels';
+  /** Test only: score the progress term with the reference flood fill, to
+   * check the fast one plays identically. */
+  readonly progressReference?: boolean;
 };
 
 /**
@@ -243,6 +248,24 @@ let targetSize = 10;
 let rules: ChineseCheckersRules;
 let allowNeutral = false;
 let basePly = 0;
+
+// Progress term state. Hop components: two empty holes are joined when a
+// marble on one could hop to the other (an occupied hole between them), and a
+// component is every empty hole a chain of hops joins. Labelled lazily, once
+// per scored board, with each component's nearest hole to either apex; one
+// labelling serves every piece of both sides.
+const compMark = new Uint32Array(N);
+const compId = new Int8Array(N);
+const compMin = [new Int8Array(N), new Int8Array(N)] as const;
+const compQueue = new Int16Array(N);
+let compStamp = 0;
+let compCount = 0;
+/** Off when a search scores progress with the reference flood fill. Tests only. */
+let progressFast = true;
+/** Planted mutants, tests only: score a piece by its first landings alone
+ * (no chains), or keep one labelling across boards. */
+let mutantFirstLandingOnly = false;
+let mutantStaleLabels = false;
 
 function loadState(state: ChineseCheckersState): void {
   assertDefaultBoard(state);
@@ -455,8 +478,102 @@ function sideScore(s: number): number {
 
 /** Side s's best forward gain in rows (distance to its apex, which on the
  * diamond is exactly the row count) in one move, steps and hop chains; 0 when
- * no move gains. A hop-only flood fill per piece: no move list is built. */
+ * no move gains. Equal to bestGainReference on every board; call
+ * newProgressBoard() first whenever the board changed. */
 function bestGain(s: number): number {
+  return progressFast ? bestGainFast(s) : bestGainReference(s);
+}
+
+/** Starts a fresh labelling: the next bestGain reads the board as it stands. */
+function newProgressBoard(): void {
+  if (mutantStaleLabels && compStamp !== 0) return;
+  compStamp += 1;
+  if (compStamp === 0xffffffff) {
+    compMark.fill(0);
+    compStamp = 1;
+  }
+  compCount = 0;
+}
+
+/** The hop component of empty hole h, labelling it on first use. */
+function componentOf(h: number): number {
+  if (compMark[h] === compStamp) return compId[h]!;
+  const c = compCount;
+  compCount += 1;
+  const stamp = compStamp;
+  let min0 = DIST[0][h]!;
+  let min1 = DIST[1][h]!;
+  compMark[h] = stamp;
+  compId[h] = c;
+  let head = 0;
+  let tail = 0;
+  compQueue[tail++] = h;
+  while (head < tail) {
+    const at = compQueue[head++]!;
+    const a6 = 6 * at;
+    for (let d = 0; d < 6; d += 1) {
+      const over = NEIGHBOR[a6 + d]!;
+      if (over < 0 || board[over] === 0) continue;
+      const land = JUMP[a6 + d]!;
+      if (land < 0 || board[land] !== 0 || compMark[land] === stamp) continue;
+      compMark[land] = stamp;
+      compId[land] = c;
+      compQueue[tail++] = land;
+      const m0 = DIST[0][land]!;
+      const m1 = DIST[1][land]!;
+      if (m0 < min0) min0 = m0;
+      if (m1 < min1) min1 = m1;
+    }
+  }
+  compMin[0][c] = min0;
+  compMin[1][c] = min1;
+  return c;
+}
+
+/** bestGain from the hop components. A piece's hop chains reach exactly the
+ * components its first hops land in, so its hop gain is its distance less
+ * the nearest hole of those components. The flood fill empties the piece's
+ * own hole first, which the components do not; that changes nothing, because
+ * a hop moves two holes along a line, so every hole a chain from the piece
+ * reaches has the parity of its hole in both coordinates, while a hop over
+ * its hole joins two holes of the other parity. Pieces that cannot beat the
+ * best found are skipped, as in the reference. */
+function bestGainFast(s: number): number {
+  const dist = DIST[s];
+  const mins = compMin[s];
+  const list = pieces[s];
+  const firstOnly = mutantFirstLandingOnly;
+  let best = 0;
+  for (let i = 0; i < pieceCount[s]!; i += 1) {
+    const origin = list[i]!;
+    const d0 = dist[origin]!;
+    if (d0 <= best) continue; // a gain is at most the distance left
+    const o6 = 6 * origin;
+    if (best < 1) {
+      for (let d = 0; d < 6; d += 1) {
+        const nb = NEIGHBOR[o6 + d]!;
+        if (nb >= 0 && board[nb] === 0 && dist[nb]! < d0) {
+          best = 1;
+          break;
+        }
+      }
+    }
+    for (let d = 0; d < 6; d += 1) {
+      const over = NEIGHBOR[o6 + d]!;
+      if (over < 0 || board[over] === 0) continue;
+      const land = JUMP[o6 + d]!;
+      if (land < 0 || board[land] !== 0) continue;
+      const gain = d0 - (firstOnly ? dist[land]! : mins[componentOf(land)]!);
+      if (gain > best) best = gain;
+    }
+  }
+  return best;
+}
+
+/** The progress term as first written: a hop-only flood fill per piece at
+ * every call. The reference bestGainFast is tested against; a search uses it
+ * only when a test asks (progressReference). */
+function bestGainReference(s: number): number {
   const dist = DIST[s];
   const list = pieces[s];
   const color = s + 1;
@@ -509,7 +626,9 @@ function bestGain(s: number): number {
 /** A race leaf: side s's own progress, its best next move included. */
 function raceScore(s: number): number {
   const base = sideScore(s);
-  return wProgress === 0 ? base : base + wProgress * bestGain(s);
+  if (wProgress === 0) return base;
+  newProgressBoard();
+  return base + wProgress * bestGain(s);
 }
 
 let rootSide = 0;
@@ -530,7 +649,10 @@ function noise(): number {
 function evaluate(): number {
   const n = noise();
   let diff = sideScore(stm) - sideScore(stm ^ 1);
-  if (wProgress !== 0) diff += wProgress * (bestGain(stm) - bestGain(stm ^ 1));
+  if (wProgress !== 0) {
+    newProgressBoard();
+    diff += wProgress * (bestGain(stm) - bestGain(stm ^ 1));
+  }
   const base = evalSign * diff;
   return base + (stm === rootSide ? n : -n);
 }
@@ -913,6 +1035,9 @@ export function chooseChineseCheckersMove(
   noiseSeed = mix32((options.seed ^ 0x5bd1e995) >>> 0);
   evalSign = options.plantedMutant === 'negated-eval' ? -1 : 1;
   setEvaluation(options.evaluation ?? CHINESE_CHECKERS_CLASSIC_EVAL);
+  progressFast = options.progressReference !== true;
+  mutantFirstLandingOnly = options.plantedMutant === 'progress-first-landing-only';
+  mutantStaleLabels = options.plantedMutant === 'progress-stale-labels';
   // Each call reads only its own generation's entries, so earlier calls never
   // change a result; on wrap the stamps are cleared so a 256-call-old entry
   // cannot pass for a fresh one.
@@ -1087,6 +1212,72 @@ export function analyseChineseCheckersPosition(
     nodes: result.info.nodes,
     mode,
   };
+}
+
+export type ChineseCheckersProgressCheck = {
+  /** Values compared: two per board (each side's term). */
+  readonly checks: number;
+  readonly mismatches: number;
+  /** Whether the starting board is a race (the two sides have passed). */
+  readonly race: boolean;
+};
+
+/** Test only: the progress term of both sides, fast and reference, on
+ * `state` and after every step of a seeded random walk of make and unmake
+ * from it (a step undoes the last move about a third of the time). The sides
+ * are scored in a random order, as a search may score either first. */
+export function chineseCheckersProgressWalkForTest(
+  state: ChineseCheckersState,
+  options: {
+    readonly steps: number;
+    readonly seed: number;
+    readonly plantedMutant?: 'progress-first-landing-only' | 'progress-stale-labels';
+  },
+): ChineseCheckersProgressCheck {
+  const saved = [progressFast, mutantFirstLandingOnly, mutantStaleLabels] as const;
+  loadState(state);
+  const race = separated();
+  mutantFirstLandingOnly = options.plantedMutant === 'progress-first-landing-only';
+  mutantStaleLabels = options.plantedMutant === 'progress-stale-labels';
+  const rng = mulberry32(mix32(options.seed >>> 0));
+  const fromStack: number[] = [];
+  const toStack: number[] = [];
+  let checks = 0;
+  let mismatches = 0;
+  const check = () => {
+    const first = rng() < 0x80000000 ? stm : stm ^ 1;
+    newProgressBoard();
+    progressFast = true;
+    const fastA = bestGain(first);
+    const fastB = bestGain(first ^ 1);
+    progressFast = false;
+    const refA = bestGain(first);
+    const refB = bestGain(first ^ 1);
+    checks += 2;
+    if (fastA !== refA) mismatches += 1;
+    if (fastB !== refB) mismatches += 1;
+  };
+  try {
+    check();
+    for (let step = 0; step < options.steps; step += 1) {
+      const depth = fromStack.length;
+      if (depth > 0 && (rng() < 0x59999999 || depth >= MAX_PLY - 2)) {
+        make(toStack.pop()!, fromStack.pop()!);
+      } else {
+        const base = depth * MOVES_PER_PLY;
+        const count = generate(stm, base);
+        if (count === 0) continue;
+        const m = base + Math.floor((rng() / 0x100000000) * count);
+        fromStack.push(moveFrom[m]!);
+        toStack.push(moveTo[m]!);
+        make(moveFrom[m]!, moveTo[m]!);
+      }
+      check();
+    }
+  } finally {
+    [progressFast, mutantFirstLandingOnly, mutantStaleLabels] = saved;
+  }
+  return { checks, mismatches, race };
 }
 
 // ------------------------------------------------------------- match harness

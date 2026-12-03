@@ -106,11 +106,14 @@ export const CHINESE_CHECKERS_CHAIN_EVAL: ChineseCheckersEvalWeights = Object.fr
  * CHINESE_CHECKERS_CHAIN_EVAL plus the best one-move forward gain, hops
  * included, mine minus theirs (progress, 6 a row). Much stronger at equal
  * nodes (89.8% at 2k, 83.0% at 20k, 67.7% at 200k nodes a move), but the
- * term runs a hop flood fill for both sides at every leaf, which costs about
- * two thirds of the speed (0.33x cc-alphabeta's nodes per second). At 100 ms
- * a move it scored 58.2% [48.6%-67.2%] over 104 games: not measurably better
- * at equal time. Kept for a cheaper progress term (incremental, or cached per
- * piece) to be measured against. No engine plays it.
+ * term costs speed: with the hop components scored once per leaf for every
+ * piece (equal to the old per-piece flood fill, held by
+ * chinese-checkers-progress.test.ts) it runs at about 0.36x cc-alphabeta's
+ * nodes per second, 1.18x the flood fill's. At 100 ms a move, level 8, it
+ * scored 61.5% [54.6%-68.0%] against cc-alphabeta over 200 games and 60.8%
+ * [53.8%-67.3%] against cc-alphabeta-chain over 200 (that run's chain scored
+ * 51.0% [44.1%-57.8%] against cc-alphabeta on the same seeds). Not yet
+ * measured at 30 or 300 ms. No engine plays it.
  */
 export const CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL: ChineseCheckersEvalWeights = Object.freeze({
   ...CHINESE_CHECKERS_CHAIN_EVAL,
