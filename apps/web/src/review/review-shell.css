@@ -1009,6 +1009,10 @@
   padding: 4px 0 6px;
   gap: 4px;
 }
+/* Under the engine panel the first move row starts on the panel's hairline. */
+.review-rail-main > .engine-panel + .review-move-list {
+  padding-top: 0;
+}
 .review-rail-main .review-move-list__row {
   border-radius: 0;
 }
@@ -1025,6 +1029,50 @@
 .review-rail-mainwrap + .review-controls {
   border: 0;
   background: transparent;
+}
+
+/* Desktop: the row hangs directly under the analyse table (lichess). Taller
+   buttons, larger marks with the two single-step arrows largest, a rounded
+   tab on hover, and a pressed toggle or open menu that joins the table above
+   with a flat top. */
+@media (min-width: 800px) {
+  .review-rail-mainwrap + .review-controls {
+    margin-top: -12px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button {
+    height: 46px;
+    border-radius: 0 0 14px 14px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button svg {
+    width: 24px;
+    height: 24px;
+  }
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__button:is([data-replay="prev"], [data-replay="next"])
+    svg {
+    width: 30px;
+    height: 30px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:hover:not(:disabled),
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:focus-visible {
+    border-radius: 14px;
+    background: color-mix(
+      in srgb,
+      var(--site-accent, #237960) 22%,
+      var(--site-panel, var(--site-surface))
+    );
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on:hover,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__menu-button[aria-expanded="true"],
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
+    border-radius: 0 0 14px 14px;
+    background: var(--site-accent, #237960);
+    color: var(--site-on-accent, #fff);
+  }
 }
 
 /* On board-beside-table layouts the analyse table's bottom tracks the board's
