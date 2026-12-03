@@ -373,6 +373,33 @@
   color: var(--site-text);
   background: var(--site-surface);
 }
+/* The move the small board shows the line through (#1286). */
+.engine-panel__line-pv .engine-panel__pv-move--hovered {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* The small board below the panel: the position after the hovered move,
+   drawn by the variant's own board. Fixed, so the rail's overflow does not
+   clip it; it takes no pointer, so it never steals the hover it shows. */
+.engine-panel .review-line-preview {
+  position: fixed;
+  z-index: 20;
+  width: 220px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--site-bg);
+  border: 1px solid var(--site-border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.engine-panel .review-line-preview[hidden] {
+  display: none;
+}
+.engine-panel .review-line-preview .review-line-preview__board {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
 /* Past a reveal: the engine guessed the piece, so the move is not playable. */
 .engine-panel__line-pv .engine-panel__pv-move--past-reveal {
   opacity: 0.6;
