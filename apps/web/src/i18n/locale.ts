@@ -1,3 +1,7 @@
+// feature-flags has no imports, so this module still loads without
+// @mistboard/game built.
+import { chineseCheckersEnabled } from '../feature-flags.js';
+
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh-Hans', 'zh-Hant'];
@@ -300,7 +304,13 @@ export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
 
 function isLocalizedAnalysisPathname(pathname: string): boolean {
   const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
-  return match !== null && LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]);
+  if (match === null) return false;
+  // Chinese Checkers (#1232) is unreleased: its zh boards answer only behind
+  // its flag, as in analysis-catalog.ts.
+  return (
+    LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]) ||
+    (match[1] === 'chinese-checkers' && chineseCheckersEnabled())
+  );
 }
 
 function isContentPath(pathname: string): boolean {

@@ -23,6 +23,7 @@ import {
   isPublicGameSpec,
   isRetiredGameSpec,
 } from '@mistboard/game';
+import { chineseCheckersEnabled } from './feature-flags.js';
 
 /** Variants with a standalone analysis board. Slugs double as GameSpecIds. */
 export type AnalysisVariantId =
@@ -98,14 +99,24 @@ export const LOCALIZED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ANAL
   (id) => isPublicGameSpec(id) && !isRetiredGameSpec(id) && !ENGLISH_ONLY_ANALYSIS_IDS.has(id),
 );
 
+/** Unreleased boards whose zh URLs answer behind their build flag only. Never
+ *  in LOCALIZED_ANALYSIS_VARIANT_IDS, so nothing is prerendered for them; the
+ *  server gates the same URLs (server-policy.ts UNRELEASED_LOCALIZED_ANALYSIS). */
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Partial<Record<AnalysisVariantId, () => boolean>>> = {
+  'chinese-checkers': chineseCheckersEnabled,
+};
+
 export function isLocalizedAnalysisVariant(slug: string): slug is AnalysisVariantId {
-  return (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(slug);
+  return (
+    (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(slug) ||
+    UNRELEASED_LOCALIZED_ANALYSIS[slug as AnalysisVariantId]?.() === true
+  );
 }
 
 /** Parse an /analysis path: bare /analysis opens the flagship (xiangqi); a known
  *  slug opens that variant; anything else is null (the caller 404s). A launched
- *  board also answers under /zh-hans and /zh-hant; the prefix sets the locale,
- *  as on /zh-hans/bots. */
+ *  board, and an unreleased one with its flag on, also answers under /zh-hans
+ *  and /zh-hant; the prefix sets the locale, as on /zh-hans/bots. */
 export function analysisVariantFromPath(path: string): AnalysisVariantId | null {
   if (path === '/analysis') return 'xiangqi';
   const localized = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);

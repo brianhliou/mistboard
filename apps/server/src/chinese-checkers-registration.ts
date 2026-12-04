@@ -209,8 +209,9 @@ registerVariantTenant({
   card: {
     layout: 'chinese-checkers',
     variant: CHINESE_CHECKERS_SPEC_ID,
-    // Bilingual, as Gomoku's card is; the site's zh-hans name.
-    label: `${gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName} · 中国跳棋`,
+    // The English name alone, like every card but Gomoku's: a card cannot know
+    // its reader's language.
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
     finalPosition: (events, roomId) => {
       if (!chineseCheckersEnabled() || !isTenantEventLog(chineseCheckersTenant, events, roomId))
         return null;

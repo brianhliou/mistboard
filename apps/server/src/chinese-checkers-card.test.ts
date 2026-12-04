@@ -161,9 +161,9 @@ test('chinese checkers card: the final position, 10 pieces a side, names and the
   assert.match(svg, />Bea<\/text>/);
   assert.match(svg, />1<\/text>/);
   assert.match(svg, />0<\/text>/);
-  // Bilingual like Gomoku's card; the side panel wraps it onto two lines.
+  // The English name alone; a card cannot know its reader's language.
   assert.match(svg, />Chinese Checkers</);
-  assert.match(svg, />· 中国跳棋</);
+  assert.doesNotMatch(svg, /中国跳棋|中國跳棋/);
   const { response, result } = responseProbe();
   await serveTenantGameOgImage(roomId, response, store);
   assert.equal(result.status, 200);

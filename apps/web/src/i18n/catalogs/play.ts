@@ -168,7 +168,7 @@ export const EN_PLAY = {
   // Chinese checkers (#1232), unlaunched. Short board labels and notices,
   // machine-translated in both Chinese catalogs (the rules page stays English).
   'live.chineseCheckersTitle': 'Chinese Checkers',
-  'live.chineseCheckersBoard': 'Chinese checkers board',
+  'live.chineseCheckersBoard': 'Chinese Checkers board',
   'live.chineseCheckersSelect': 'Tap one of your pieces, then the hole to move it to.',
   'live.chineseCheckersNotYours': 'That piece is not yours.',
   'live.chineseCheckersOccupied': 'That hole is taken.',

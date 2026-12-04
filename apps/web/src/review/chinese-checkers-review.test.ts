@@ -50,7 +50,7 @@ function mount(move: ChineseCheckersMove): void {
   document.body.append(root);
   mountChineseCheckersReview(root, {
     ariaLabel: 'test',
-    title: 'Chinese checkers',
+    title: 'Chinese Checkers',
     summary: 'test',
     moves: [move],
     analysis: null,

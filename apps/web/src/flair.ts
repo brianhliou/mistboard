@@ -62,6 +62,7 @@ const VARIANT_FLAIR_IDS = [
   'dark-xiangqi',
   'dark-chess',
   'gomoku',
+  'chinese-checkers',
 ] as const satisfies readonly VariantMiniId[];
 const VARIANT_FLAIR: Record<string, { specId: string; path: string }> = Object.fromEntries(
   VARIANT_FLAIR_IDS.map((id) => [

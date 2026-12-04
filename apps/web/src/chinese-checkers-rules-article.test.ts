@@ -196,7 +196,7 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     ]) {
       const html = svg();
       expect(html).toMatch(
-        /^<svg style="width:min\(100%,420px\);margin:0 auto" class="cc-board"[^>]*><title>Chinese checkers board: /,
+        /^<svg style="width:min\(100%,420px\);margin:0 auto" class="cc-board"[^>]*><title>Chinese Checkers board: /,
       );
     }
     expect(CC_CHAIN_SVG().match(/class="cc-last-hop"/g)).toHaveLength(2);
@@ -222,6 +222,19 @@ describe('Chinese checkers rules page: copy and shape', () => {
       emphasis: 'primary',
     });
     expect(CHINESE_CHECKERS_RULES_PLAY_HREF).toBe('/?play=computer&gameSpecId=chinese-checkers');
+  });
+
+  it('names the game Chinese Checkers, title case, in its title, text and button', () => {
+    expect(CHINESE_CHECKERS_RULES_ARTICLE.title).toBe('How to play Chinese Checkers');
+    const last = CHINESE_CHECKERS_RULES_ARTICLE.sections.at(-1)!.blocks?.at(-1);
+    if (last?.kind !== 'cta') throw new Error('no cta');
+    expect(last.buttons[0]?.label).toBe('Play Chinese Checkers against the computer');
+    const everything = [
+      prose,
+      CHINESE_CHECKERS_RULES_ARTICLE.audience ?? '',
+      last.buttons[0]?.label,
+    ];
+    expect(everything.join('\n')).not.toMatch(/Chinese checkers/);
   });
 
   it('has four to six diagrams, each with a caption', () => {

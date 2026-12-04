@@ -94,7 +94,7 @@ export async function tryHandle(
       {
         routeId: 'chinese-checkers',
         logPrefix: 'chinese_checkers',
-        variantLabel: 'Chinese checkers',
+        variantLabel: 'Chinese Checkers',
         enabled: chineseCheckersAdmits,
         requiresPersistence: false, // Finished memory-only rooms use the same log.
         loadInputs: (roomId: string) => chineseCheckersAnalysisInputs(roomId, deps),

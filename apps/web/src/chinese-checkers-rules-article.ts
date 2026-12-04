@@ -25,23 +25,23 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   slug: 'chinese-checkers',
   gameSpecId: 'chinese-checkers',
   kind: 'rules',
-  title: 'How to play Chinese checkers',
+  title: 'How to play Chinese Checkers',
   tagline: 'Race all your pieces across the diamond before your opponent does.',
   summary:
-    'The rules of two-player Chinese checkers as this site plays them: steps, hops and hop chains, winning, and draws.',
+    'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.',
   showSummaryOnPage: false,
   status: 'published',
   noindex: true,
   showInIndex: false,
-  audience: 'Testers trying Chinese checkers before it is offered to players.',
+  audience: 'Testers trying Chinese Checkers before it is offered to players.',
   intro: [
     {
       kind: 'paragraph',
-      text: 'Chinese checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to fill the corner across the board wins.',
+      text: 'Chinese Checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to fill the corner across the board wins.',
     },
     {
       kind: 'paragraph',
-      text: 'Despite the name, the game is not Chinese. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s, and "Chinese checkers" is a trade name it was given in the United States in the 1920s.',
+      text: 'Despite the name, the game is not Chinese. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s, and "Chinese Checkers" is a trade name it was given in the United States in the 1920s.',
     },
   ],
   sections: [
@@ -143,7 +143,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
     playClosing({
       heading: 'Play a game',
       lead: 'Pick a level and play the computer.',
-      playLabel: 'Play Chinese checkers against the computer',
+      playLabel: 'Play Chinese Checkers against the computer',
       playHref: CHINESE_CHECKERS_RULES_PLAY_HREF,
     }),
   ],

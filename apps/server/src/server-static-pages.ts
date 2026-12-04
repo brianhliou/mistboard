@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { type Color, GAME_SPECS } from '@mistboard/game';
-import { analysisBoardRouteMeta } from './analysis-board-copy.js';
+import { analysisBoardRouteMeta, unreleasedAnalysisBoardRouteMeta } from './analysis-board-copy.js';
 import { ARTICLE_META, articleIsIndexable, canonicalArticleBase } from './article-meta.js';
 import {
   type ArticleSchedule,
@@ -1202,7 +1202,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
     positionRouteMeta(params.pathname, params.search ?? '');
   // Read separately from routeMeta: that one is a union with the position-route
   // shape, which carries no locale of its own (a FEN is not a language).
-  const spaMeta = SPA_ROUTE_META[params.pathname];
+  const spaMeta =
+    SPA_ROUTE_META[params.pathname] ?? unreleasedAnalysisBoardRouteMeta(params.pathname);
   const routeMeta = positionMeta ?? spaMeta;
   const noindex =
     isNoindexRoute(params.pathname) ||

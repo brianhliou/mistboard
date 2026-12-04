@@ -35,6 +35,9 @@ const VARIANT_FLAIR_KEYS = [
   'variant-dark-xiangqi',
   'variant-dark-chess',
   'variant-gomoku',
+  // Unreleased (#1232): valid to store, offered in the web picker only once
+  // the spec is public (apps/web/src/flair.ts flairOfferedInPicker).
+  'variant-chinese-checkers',
 ] as const;
 
 const XIANGQI_INKS = ['red', 'black'] as const;

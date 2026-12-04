@@ -136,6 +136,30 @@ it.each(['hidden', 'casual'] as const)(
   },
 );
 
+it.each(['hidden', 'casual'] as const)(
+  'Chinese Checkers flair is offered in the picker only when its publicSurface %s is public',
+  async (surface) => {
+    const isPublic = publicSpecPredicate(
+      GAME_SPECS.map((spec) =>
+        spec.id === 'chinese-checkers' ? { ...spec, publicSurface: surface } : spec,
+      ),
+    );
+    vi.resetModules();
+    vi.doMock('@mistboard/game', async (importOriginal) => ({
+      ...(await importOriginal<typeof Game>()),
+      isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+    }));
+    const flair = await import('./flair.js');
+    expect(flair.isFlairKey('variant-chinese-checkers')).toBe(true);
+    expect(flair.flairOfferedInPicker('variant-chinese-checkers')).toBe(surface === 'casual');
+    const icon = flair.buildFlairIcon('variant-chinese-checkers', { labelled: true });
+    expect(
+      icon.querySelector<HTMLElement>('.flair-mask')?.style.getPropertyValue('--flair-mask'),
+    ).toBe("url('/variant-markers/final/chinese-checkers.png')");
+    expect(icon.getAttribute('aria-label')).toBe('Chinese Checkers');
+  },
+);
+
 async function gomokuListedOnWeb() {
   const surfaces = await import('./variant-public-surfaces.js');
   const variants = await import('./variants.js');

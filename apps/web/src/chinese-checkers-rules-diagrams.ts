@@ -25,7 +25,7 @@ const PIECES = RULES.piecesPerSide;
 
 export function ccRulesHole(name: string): number {
   const id = parseChineseCheckersHole(name);
-  if (id === null) throw new Error(`Chinese checkers rules diagram: no hole ${name}`);
+  if (id === null) throw new Error(`Chinese Checkers rules diagram: no hole ${name}`);
   return id;
 }
 
@@ -39,7 +39,7 @@ export function ccRulesPosition(
   for (const name of red) board[ccRulesHole(name)] = 'red';
   for (const name of blue) board[ccRulesHole(name)] = 'blue';
   const parsed = parseChineseCheckersPosition(chineseCheckersPosition({ board, turn }), RULES);
-  if (!parsed.ok) throw new Error(`Chinese checkers rules diagram: ${parsed.error}`);
+  if (!parsed.ok) throw new Error(`Chinese Checkers rules diagram: ${parsed.error}`);
   return parsed.state;
 }
 
@@ -55,7 +55,7 @@ export function ccRulesPlay(state: ChineseCheckersState, from: string, to: strin
   const played = applyChineseCheckersMove(state, move);
   if (!played.ok || path === null) {
     throw new Error(
-      `Chinese checkers rules diagram: ${from}-${to} is ${played.ok ? 'pathless' : played.reason}`,
+      `Chinese Checkers rules diagram: ${from}-${to} is ${played.ok ? 'pathless' : played.reason}`,
     );
   }
   return { before: state, after: played.state, path };
@@ -151,13 +151,13 @@ function figure(
 export const CC_START_SVG = () =>
   figure(
     createChineseCheckersGame(RULES),
-    'Chinese checkers board: the starting position, Red at the bottom and Blue at the top',
+    'Chinese Checkers board: the starting position, Red at the bottom and Blue at the top',
   );
 
 export const CC_STEP_SVG = () => {
   const state = ccRulesStepPosition();
   const from = ccRulesHole('d7');
-  return figure(state, 'Chinese checkers board: a Red piece and the six holes it can step to', {
+  return figure(state, 'Chinese Checkers board: a Red piece and the six holes it can step to', {
     selected: from,
     destinations: getChineseCheckersDestinations(state, from),
   });
@@ -165,7 +165,7 @@ export const CC_STEP_SVG = () => {
 
 export const CC_HOP_SVG = () => {
   const hop = ccRulesSingleHop();
-  return figure(hop.after, 'Chinese checkers board: Red has hopped over a Blue piece', {
+  return figure(hop.after, 'Chinese Checkers board: Red has hopped over a Blue piece', {
     lastMovePath: hop.path,
   });
 };
@@ -174,7 +174,7 @@ export const CC_CHAIN_SVG = () => {
   const chain = ccRulesChainHop();
   return figure(
     chain.after,
-    'Chinese checkers board: a Red piece has made three hops in one move',
+    'Chinese Checkers board: a Red piece has made three hops in one move',
     {
       lastMovePath: chain.path,
     },
@@ -183,7 +183,7 @@ export const CC_CHAIN_SVG = () => {
 
 export const CC_FINISH_SVG = () => {
   const finish = ccRulesFinish();
-  return figure(finish.after, 'Chinese checkers board: Red has filled its target and won', {
+  return figure(finish.after, 'Chinese Checkers board: Red has filled its target and won', {
     lastMovePath: finish.path,
   });
 };
@@ -192,7 +192,7 @@ export const CC_BLOCKER_SVG = () => {
   const blocker = ccRulesBlocker();
   return figure(
     blocker.after,
-    'Chinese checkers board: a Blue piece sits in Red’s target and Red has won anyway',
+    'Chinese Checkers board: a Blue piece sits in Red’s target and Red has won anyway',
     { lastMovePath: blocker.path },
   );
 };

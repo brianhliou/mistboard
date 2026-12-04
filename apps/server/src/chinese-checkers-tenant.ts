@@ -168,6 +168,6 @@ export const chineseCheckersTenant: VariantTenant<
     },
     buildGameSummary: (room) => buildTenantGameSummary(chineseCheckersTenant, room),
     logKindPrefix: 'chinese_checkers',
-    logLabel: 'Chinese checkers',
+    logLabel: 'Chinese Checkers',
   },
 };
