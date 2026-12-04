@@ -18,3 +18,19 @@ it('keeps Banqi NNUE weights and EvalFile out of public browser assets', () => {
     }
   }
 });
+
+it('scans the Fanfanqi engine directory with the Banqi rule', () => {
+  // misty-ffq-banqi (#1330) ships a search-only wasm: its path matches /banqi/, so
+  // the scan above covers it. Fail if the directory moves out of that pattern or
+  // its wasm stops being scanned.
+  const dir = fileURLToPath(new URL('../../../public/engine/misty-ffq-banqi/', import.meta.url));
+  const names = readdirSync(dir);
+  expect(names).toContain('ffq_banqi_wasm_bg.wasm');
+  expect(names).toContain('worker.js');
+  expect(/banqi/i.test('engine/misty-ffq-banqi/ffq_banqi_wasm_bg.wasm')).toBe(true);
+  for (const name of names) {
+    expect(/\.(?:nnue|bqnn)$/i.test(name), name).toBe(false);
+    if (/\.(?:js|wasm)$/i.test(name))
+      expect(readFileSync(resolve(dir, name)).includes(Buffer.from('EvalFile')), name).toBe(false);
+  }
+});

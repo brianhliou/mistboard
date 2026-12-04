@@ -73,6 +73,17 @@ const OFFERS = {
     source: ['https://github.com/brianhliou/misty-banqi'],
     served: [],
   },
+  'misty-ffq-banqi': {
+    license: 'LICENSE.txt',
+    text: MIT,
+    notice: 'README.md',
+    source: [
+      'https://github.com/brianhliou/misty-ffq-banqi',
+      'build-misty-ffq-banqi-wasm.sh',
+      'b6526c39',
+    ],
+    served: [],
+  },
   'misty-jungle': {
     license: 'LICENSE.txt',
     text: MIT,

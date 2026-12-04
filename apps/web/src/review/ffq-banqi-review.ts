@@ -21,7 +21,12 @@ import {
   banqiPieceGhostSvg,
 } from '../live-banqi-render.js';
 import { fillCapturedPoolWith } from './captured-pool.js';
-import { bestMoveArrowWithParser, bestMoveMarkerWithParser } from './engine/engine-arrows.js';
+import {
+  bestMoveArrowWithParser,
+  bestMoveMarkerWithParser,
+  engineArrowsFromLinesWithParser,
+  engineMarkersFromLinesWithParser,
+} from './engine/engine-arrows.js';
 import { makeFFQBanqiAnalysisTreeAdapter } from './ffq-banqi-analysis-tree-adapter.js';
 import { formatFFQBanqiBestMove, parseFFQBanqiEngineMove } from './ffq-banqi-decisions.js';
 import {
@@ -30,6 +35,7 @@ import {
   makeFFQBanqiTreeAdapter,
 } from './ffq-banqi-tree-adapter.js';
 import {
+  type EnginePresentation,
   mountTreeReview,
   type TreePresentation,
   type TreeReviewConfig,
@@ -48,6 +54,52 @@ export function ffqBanqiLuckMarker(
     ? { square: move.to, kind: 'luck', luck: { luck: info.luck } }
     : null;
 }
+
+/** The in-browser MistyFFQ (misty-ceval.ts, `public/engine/misty-ffq-banqi/`)
+ *  for a truth whose board reads by FFQ index. It is fed only the public FEN
+ *  (`publicFen`: face-down tiles as X, the covered pool as counts), never the
+ *  dealt FEN, so it searches the as-played information state, as the server's
+ *  analysis does. One line: the engine scores only its best root move. */
+function ffqBanqiEngine<Truth>(
+  publicFen: (truth: Truth) => string,
+  read: (truth: Truth) => {
+    status: { type: string };
+    board: ReadonlyArray<{ faceDown: boolean } | null>;
+  },
+): EnginePresentation<BanqiMove, Truth, BanqiBoardArrow, BanqiBoardMarker> {
+  return {
+    panelVariant: 'ffq-banqi',
+    positionMode: 'fen',
+    fen: publicFen,
+    canEvaluatePosition: (truth) => read(truth).status.type === 'playing',
+    formatPvMove: formatFFQBanqiBestMove,
+    moveFromEngineUci: parseFFQBanqiEngineMove,
+    // A flip, or a capture of a covered tile, turns up a piece the engine only
+    // guessed at (#1279): a clicked line stops there.
+    pvStopsAfter: (truth, move) =>
+      move.from === move.to || read(truth).board[ffqBanqiIndex(move.to)]?.faceDown === true,
+    engineArrowsFromLines: (lines) =>
+      engineArrowsFromLinesWithParser(lines, parseFFQBanqiEngineMove),
+    engineMarkersFromLines: (lines) =>
+      engineMarkersFromLinesWithParser(lines, parseFFQBanqiEngineMove),
+    bestMoveArrow: (best) => bestMoveArrowWithParser(best, parseFFQBanqiEngineMove),
+    bestMoveMarker: (best) => bestMoveMarkerWithParser(best, parseFFQBanqiEngineMove),
+  };
+}
+
+/** The engine presentation of a recorded game's frames: each frame's FEN is
+ *  already the public one (ffqBanqiStateToFen of the masked replay state). */
+export const ffqBanqiReviewEngine = ffqBanqiEngine<FFQBanqiReviewSnapshot>(
+  (frame) => frame.fen,
+  (frame) => frame.view,
+);
+
+/** The analysis board's engine presentation: the dealt truth is reduced to its
+ *  public FEN here, so the deal under the covered tiles never reaches it. */
+export const ffqBanqiAnalysisEngine = ffqBanqiEngine<FFQBanqiState>(
+  ffqBanqiStateToFen,
+  (state) => state,
+);
 
 type FFQPresentation<Truth> = TreePresentation<
   BanqiMove,
@@ -128,13 +180,8 @@ export function mountFFQBanqiReview(
       config.initialTree?.replay === FFQ_BANQI_PUBLIC_REPLAY
         ? makeFFQBanqiStudyTreeAdapter(config.initialTree.initialRevealed!)
         : makeFFQBanqiTreeAdapter(snapshots, config.moves),
-    engine: null,
-    // No engine runs in the browser, but the stored analysis still names the
-    // better move: drawn on the board, and written "b3 flip" in the advice.
-    storedBest: {
-      bestMoveArrow: (best) => bestMoveArrowWithParser(best, parseFFQBanqiEngineMove),
-      bestMoveMarker: (best) => bestMoveMarkerWithParser(best, parseFFQBanqiEngineMove),
-    },
+    engine: ffqBanqiReviewEngine,
+    // The stored analysis's better move is written "b3 flip" in the advice.
     formatBestMove: formatFFQBanqiBestMove,
     fen: (frame) => frame.fen,
     seatFor: () => null,
@@ -158,7 +205,8 @@ export function mountFFQBanqiReview(
 }
 
 /** The free analysis board (#1300): rooted at a dealt position, both sides
- *  playable, flips and covered captures resolved from the deal. No engine.
+ *  playable, flips and covered captures resolved from the deal. The browser
+ *  MistyFFQ reads the public FEN only (ffqBanqiAnalysisEngine).
  *  The FEN box shows the public snapshot (ffqBanqiStateToFen), never the
  *  twelfth field, so it does not spell out the deal under the covered tiles;
  *  pasted back, a public FEN samples a fresh deal from the pool. */
@@ -170,7 +218,7 @@ export function mountFFQBanqiAnalysisReview(
   const presentation: FFQPresentation<FFQBanqiState> = {
     ...ffqBoardPresentation,
     adapter: makeFFQBanqiAnalysisTreeAdapter(),
-    engine: null,
+    engine: ffqBanqiAnalysisEngine,
     fen: ffqBanqiStateToFen,
     seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
     // Banqi's board, fed the projected view; the click rule is Fanfanqi's (a

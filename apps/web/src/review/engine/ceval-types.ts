@@ -22,7 +22,9 @@ export type CevalVariant =
   | 'gomoku'
   | 'banqi'
   | 'jungleflip'
-  | 'jungle';
+  | 'jungle'
+  // Fanfanqi (FFQ banqi) on MistyFFQ, from the public FEN only.
+  | 'ffq-banqi';
 
 /** Product-level analysis effort. Backends translate this into their native
  * control: UCI depth, a Misty node budget, or incremental continuous search. */
