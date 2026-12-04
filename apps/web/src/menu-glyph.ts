@@ -19,7 +19,8 @@ export type MenuGlyphName =
   | 'info'
   | 'pin'
   | 'tablebase'
-  | 'gauge';
+  | 'gauge'
+  | 'target';
 
 export function menuGlyphMarkup(name: MenuGlyphName, size = 20): string {
   return `<span class="menu-glyph menu-glyph--${name}" style="width:${size}px;height:${size}px" aria-hidden="true"></span>`;

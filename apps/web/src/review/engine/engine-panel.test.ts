@@ -1322,6 +1322,17 @@ describe('createEnginePanel threat mode (#1284)', () => {
     vi.useRealTimers();
   }
 
+  it('is a target icon with a spoken name, not a word in the head', () => {
+    const { panel, button } = mount({ current: { fen: FLIPPED } });
+    try {
+      expect(button().querySelector('.menu-glyph--target')).not.toBeNull();
+      expect(button().textContent).toBe('');
+      expect(button().getAttribute('aria-label')).toBeTruthy();
+    } finally {
+      cleanup(panel);
+    }
+  });
+
   it('searches the same position with the other side to move and flags its lines', async () => {
     const { panel, button, last, onLines, onEval } = mount({ current: { fen: FLIPPED } });
     try {

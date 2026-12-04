@@ -334,11 +334,12 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   deeperButton.hidden = true;
   subRow.prepend(deeperButton);
   // Threat (#1284): search the position as if the other side were to move, to
-  // show what it threatens. Plain text, shown only where the owner offers it.
+  // show what it threatens. A target icon beside the gear, shown only where the
+  // owner offers it.
   const threatButton = document.createElement('button');
   threatButton.type = 'button';
   threatButton.className = 'engine-panel__threat';
-  threatButton.textContent = t('engine.threat');
+  threatButton.innerHTML = menuGlyphMarkup('target', 16);
   threatButton.setAttribute('aria-pressed', 'false');
   threatButton.setAttribute('aria-keyshortcuts', 'x');
   threatButton.hidden = true;
