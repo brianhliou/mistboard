@@ -140,10 +140,19 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'paragraph',
           text: 'A player who has no legal move on their turn loses.',
         },
+      ],
+    },
+    {
+      // The starting-corner deadline (#1232): homeDeadlineMove in the kernel.
+      heading: `Every piece must leave your starting corner by move ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}`,
+      blocks: [
         {
-          // The starting-corner deadline (#1232): homeDeadlineMove in the kernel.
           kind: 'paragraph',
           text: `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move. If one of your pieces is still there when that move ends, you lose, unless the same move wins the game. After it, your pieces can hop through your starting corner but cannot stop there.`,
+        },
+        {
+          kind: 'paragraph',
+          text: 'The rule is there so that nobody can leave a piece at home to keep the other player from ever filling their target. The board warns you when the move is 10 moves away.',
         },
       ],
     },
