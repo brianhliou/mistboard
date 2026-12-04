@@ -535,7 +535,7 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
   if (selected !== null) {
     const { x, y } = at(selected);
     out.push(
-      `<circle class="cc-selected" cx="${x}" cy="${y}" r="${R.selection}" style="fill:rgba(31, 111, 91, 0.55)" pointer-events="none" aria-hidden="true"/>`,
+      `<circle class="cc-selected" cx="${x}" cy="${y}" r="${R.selection}" style="fill:rgba(20, 102, 63, 0.95)" pointer-events="none" aria-hidden="true"/>`,
     );
   }
 
