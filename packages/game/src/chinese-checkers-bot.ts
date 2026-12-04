@@ -47,6 +47,17 @@
 // still matter, transposition-table scores are not reused (a position's value
 // then depends on the move number, which the hash does not hold). At the root,
 // a move that loses by the deadline is never chosen while another exists.
+//
+// Home-exit guard (play only, never analysis). The charge works too late for
+// the weak levels: their shallow, noisy search left the deepest pieces home
+// until the opponent's arriving pieces walled them in (level 1 lost 18 of 30
+// games to level 6 by the deadline, level 2 lost 10, level 3 lost 5). So over
+// the last HOME_EXIT_GUARD_SHARE of the deadline (own move 16 on, at 50), a
+// bot with a piece still in its starting corner plays a move that brings one
+// nearer out whenever one exists: the deepest piece first, else any. It keeps
+// its own move when that already does so, else takes the move its own root
+// ordering ranks highest among them, so a weak level still plays a weak move,
+// only an earlier one. It changes no rule and is off with the deadline off.
 
 import {
   applyChineseCheckersMove,
@@ -1133,6 +1144,39 @@ export function chooseChineseCheckersMove(
   state: ChineseCheckersState,
   options: ChineseCheckersBotOptions,
 ): ChineseCheckersBotResult | null {
+  return pickMove(state, options, true);
+}
+
+/** Own moves before the deadline, as a share of the deadline, from which a bot
+ * with a piece still in its starting corner plays a move that brings one
+ * nearer out whenever it has one. */
+const HOME_EXIT_GUARD_SHARE = 0.7;
+
+/** For play, while the home-exit guard is on for the side to move: the moves it
+ * prefers, best tier first. A move that brings the deepest piece left in the
+ * starting corner nearer out, then one that brings any piece there nearer out
+ * (the apex piece is the one the opponent's arrivals wall in). Empty when the
+ * guard is off: no deadline, too early, or nothing left at home. */
+function homeExitTiers(state: ChineseCheckersState): ((move: ChineseCheckersMove) => boolean)[] {
+  const deadline = state.rules.homeDeadlineMove;
+  if (deadline === null) return [];
+  const left = deadline - chineseCheckersOwnMoveNumber(state.ply) + 1;
+  if (left < 1 || left > Math.ceil(deadline * HOME_EXIT_GUARD_SHARE)) return [];
+  const exit = EXITS[state.rules.piecesPerSide][state.turn === 'red' ? 0 : 1];
+  let deepest = 0;
+  state.board.forEach((p, id) => {
+    if (p === state.turn && exit[id]! > deepest) deepest = exit[id]!;
+  });
+  if (deepest === 0) return [];
+  const nearer = (move: ChineseCheckersMove) => exit[move.to]! < exit[move.from]!;
+  return [(move) => exit[move.from] === deepest && nearer(move), nearer];
+}
+
+function pickMove(
+  state: ChineseCheckersState,
+  options: ChineseCheckersBotOptions,
+  play: boolean,
+): ChineseCheckersBotResult | null {
   const started = Date.now();
   assertDefaultBoard(state);
   const legal = getChineseCheckersLegalMoves(state);
@@ -1157,6 +1201,18 @@ export function chooseChineseCheckersMove(
     if (losesByDeadline(state, chosen)) {
       const safe = preference.find((m) => !losesByDeadline(state, m));
       if (safe) chosen = legal.find((m) => m.from === safe.from && m.to === safe.to) ?? chosen;
+    }
+    // Home-exit guard (play only): late in the deadline's run, a move that
+    // brings no starting-corner piece nearer out gives way to the level's own
+    // highest-ranked one that does, so a weak level's noise picks among them
+    // and the corner is clear before the opponent's arrivals wall it in.
+    for (const tier of play ? homeExitTiers(state) : []) {
+      const out = tier(chosen)
+        ? chosen
+        : preference.find((m) => tier(m) && !losesByDeadline(state, m));
+      if (!out) continue;
+      chosen = legal.find((m) => m.from === out.from && m.to === out.to) ?? chosen;
+      break;
     }
     return {
       move: chosen,
@@ -1368,20 +1424,24 @@ export function analyseChineseCheckersPosition(
 ): ChineseCheckersBotAnalysis | null {
   const maxNodes = options.maxNodes ?? CHINESE_CHECKERS_BOT_ANALYSIS_NODES;
   const trace: ChineseCheckersSearchTrace = { completed: [], partial: null };
-  const result = chooseChineseCheckersMove(state, {
-    level: 8,
-    seed: 0,
-    maxNodes,
-    trace,
-    ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
-    ...(options.evaluation === undefined ? {} : { evaluation: options.evaluation }),
-    config: {
-      nodes: maxNodes,
-      maxDepth: CHINESE_CHECKERS_BOT_LEVELS[8].maxDepth,
-      noise: 0,
-      randomShare: 0,
+  const result = pickMove(
+    state,
+    {
+      level: 8,
+      seed: 0,
+      maxNodes,
+      trace,
+      ...(options.timeMs === undefined ? {} : { timeMs: options.timeMs }),
+      ...(options.evaluation === undefined ? {} : { evaluation: options.evaluation }),
+      config: {
+        nodes: maxNodes,
+        maxDepth: CHINESE_CHECKERS_BOT_LEVELS[8].maxDepth,
+        noise: 0,
+        randomShare: 0,
+      },
     },
-  });
+    false,
+  );
   if (!result) return null;
   const mode = result.info.mode === 'race' ? 'race' : 'search';
   return {

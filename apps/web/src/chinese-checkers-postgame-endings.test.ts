@@ -276,14 +276,16 @@ describe('Chinese checkers review page, every ending', () => {
   }> = [
     // Seeds re-picked 2026-12-04 for the all-pieces-home rule: a bot against
     // a random mover now loses the random side's game by the move 50 rule
-    // before the bot gets all ten home, so both sides are bots.
+    // before the bot gets all ten home, so both sides are bots. Red's pair
+    // moved from 2/102 to 4/104 when the bot learned to steer its last pieces
+    // out of its corner before the deadline (2/102 became a Blue win).
     {
       name: 'Red gets all its pieces home on its own move',
       reason: 'home',
       winner: 'red',
       lastMover: 'red',
       label: /target filled/i,
-      game: () => play({ red: bot(2), blue: bot(102) }),
+      game: () => play({ red: bot(4), blue: bot(104) }),
     },
     {
       name: 'Blue gets all its pieces home on its own move',
