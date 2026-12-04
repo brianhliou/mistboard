@@ -9,7 +9,8 @@
 // by OUTLINE_OFFSET hole spacings, with four sharp, mitred corners. The
 // viewBox holds the whole outline, stroke and miter included (a test
 // computes the extremes). A home is the triangle of the tip corner and the
-// two edge points half a row past the home's last row
+// two edge points far enough past the home's last row that its marbles sit
+// inside the tint with a gap (HOME_REACH; the board test checks every one)
 // (packages/game/src/variants-chinese-checkers.ts). The diamond has no
 // neutral holes.
 //
@@ -190,6 +191,11 @@ export type ChineseCheckersLookContext = {
 /** Outline offset beyond the outer rows, in spacings: room for a piece
  * (0.4) plus a small gap, both shrinking with the marble on a flatter board. */
 const OUTLINE_OFFSET = 0.52;
+/** How far a home tint's base runs past the centres of the home's last row,
+ * square to the row, in spacings: a marble (0.4) with its rim and a small gap,
+ * shrinking with the marble on a flatter board. Half a row, the first value,
+ * left the last row's marbles hanging over the edge (#1232). */
+const HOME_REACH = 0.5;
 
 type Cube = readonly [number, number, number];
 
@@ -221,15 +227,17 @@ function frameFor(rowFraction: number): Frame {
     [LO, -(HI + LO), HI],
   ];
   // A home of 10 is the tip's four rows, of 15 its five: a triangle from the
-  // tip corner along both edge lines to half a row past the last home row, so
-  // its sides are the outline's own lines.
+  // tip corner along both edge lines to HOME_REACH past the last home row, so
+  // its sides are the outline's own lines. Rows are rowFraction spacings
+  // apart, so the reach in rows is HOME_REACH (scaled) over the row fraction.
+  const reach = (HOME_REACH * chineseCheckersNeighbourScale(rowFraction)) / rowFraction;
   const homeOf = (side: 'red' | 'blue', pieces: 10 | 15): Cube[] => {
     const rows = pieces === 15 ? 5 : 4;
     if (side === 'red') {
-      const base = R_MIN + rows - 0.5;
+      const base = R_MIN + rows - 1 + reach;
       return [[HI, base, -HI - base], diamond[0]!, [-HI - base, base, HI]];
     }
-    const base = R_MAX - rows + 0.5;
+    const base = R_MAX - rows + 1 - reach;
     return [[LO, base, -LO - base], diamond[2]!, [-LO - base, base, LO]];
   };
   return {

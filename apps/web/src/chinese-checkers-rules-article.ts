@@ -5,6 +5,7 @@ import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
+  CC_STAR_SVG,
   CC_START_SVG,
   CC_STEP_SVG,
 } from './chinese-checkers-rules-diagrams.js';
@@ -17,9 +18,10 @@ import {
 // chinese-checkers-rules-route.ts. Every rule sentence describes the kernel in
 // packages/game/src/variants-chinese-checkers.ts under the room's rules
 // (CHINESE_CHECKERS_DEFAULT_RULES); chinese-checkers-rules-article.test.ts
-// checks the diagrams and the numbers the text quotes, and pins the ways to
-// play it names (bot, people, rated, correspondence, studies) to their config.
+// checks the diagrams, the numbers the text quotes and the play row at the top
+// and the end.
 export const CHINESE_CHECKERS_RULES_PLAY_HREF = '/?play=computer&gameSpecId=chinese-checkers';
+export const CHINESE_CHECKERS_RULES_FRIEND_HREF = '/?play=friend&gameSpecId=chinese-checkers';
 
 export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   slug: 'chinese-checkers',
@@ -34,6 +36,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   noindex: true,
   showInIndex: false,
   audience: 'Testers trying Chinese Checkers before it is offered to players.',
+  playButtons: 'computer-and-friend',
   intro: [
     {
       kind: 'paragraph',
@@ -41,7 +44,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'Despite the name, the game is not Chinese. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s, and "Chinese Checkers" is a trade name it was given in the United States in the 1920s.',
+      text: 'In China it is called tiaoqi (跳棋), "jump chess", and families play it there as they do in the West.',
     },
   ],
   sections: [
@@ -50,7 +53,16 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The board is a diamond of 49 holes, seven holes on each side. It is the part of the classic star that two players use, the two points they race between and the field in the middle, made smaller and without the four side points. Red starts in the bottom corner and Blue in the top one, each filling a triangle of 10 holes: the four rows nearest its corner. Your target is your opponent’s starting triangle, straight across the board. Red moves first.',
+          text: 'The classic board is a six-pointed star of 121 holes, and up to six people play on it, each starting from one point. This site plays the two-player game on a diamond made for two. It is the middle of the star between two opposite points, at the same spacing: 49 of its holes, stopping two rows short of each tip and leaving out the four side points.',
+        },
+        {
+          kind: 'raw-svg',
+          svg: CC_STAR_SVG,
+          caption: 'The diamond’s 49 holes are the light ones in the middle.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'The diamond has seven holes on each side. Red starts in the bottom corner and Blue in the top one, each filling a triangle of 10 holes: the four rows nearest its corner. Your target is your opponent’s starting triangle, straight across the board. Red moves first.',
         },
         {
           kind: 'raw-svg',
@@ -128,23 +140,26 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The game is a draw when the same position comes up for the third time with the same player to move, or when 400 moves have been played between the two players. You can resign at any time, and a player whose clock runs out loses. The clock options are 1+1, 3+2, 5+5 and 10+5: minutes for the game, plus seconds added after each move.',
+          text: 'The game is a draw when the same position comes up for the third time with the same player to move, or when 400 moves have been played between the two players. You can resign at any time, and a player whose clock runs out loses.',
         },
+      ],
+    },
+    {
+      heading: 'Is Chinese Checkers from China?',
+      blocks: [
         {
           kind: 'paragraph',
-          text: 'You can play the computer at seven levels from 1 to 7, as Red, as Blue or on a side picked at random; these games are not rated. You can also play another person, through Find opponent or with a link you send a friend, on the same clocks. When both players are signed in, the game can be rated or casual, and you pick which when you set it up.',
-        },
-        {
-          kind: 'paragraph',
-          text: 'For a slower game, correspondence gives each player 1, 2, 3 or 7 days a move. It needs an account, and it can be rated or casual too. Any finished game can become a study: open its review and choose New study from this game.',
+          text: 'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
         },
       ],
     },
     playClosing({
       heading: 'Play a game',
-      lead: 'Pick a level and play the computer.',
-      playLabel: 'Play Chinese Checkers against the computer',
+      playLabel: 'Play the computer',
       playHref: CHINESE_CHECKERS_RULES_PLAY_HREF,
+      secondary: [
+        { label: 'Play a friend', href: CHINESE_CHECKERS_RULES_FRIEND_HREF, emphasis: 'secondary' },
+      ],
     }),
   ],
 };

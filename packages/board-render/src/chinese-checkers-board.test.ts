@@ -495,8 +495,9 @@ function insideConvex([x, y]: readonly [number, number], polygon: [number, numbe
 }
 
 /** What is wrong with each home tint: it must be a triangle whose tip is the
- * outline corner toward that home and whose base is level, half a row beyond
- * the home's innermost row, with every home hole inside and no other hole. */
+ * outline corner toward that home and whose base is level, beyond the home's
+ * innermost row and short of the next one, with every home hole inside and no
+ * other hole. (How far beyond: the marble test below.) */
 function homeTintMisses(svg: string, flip: boolean, pieces: 10 | 15): string[] {
   const row = CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION;
   const outline = pointsOf(svg, /class="cc-outline-star" points="([^"]+)"/);
@@ -523,8 +524,8 @@ function homeTintMisses(svg: string, flip: boolean, pieces: 10 | 15): string[] {
       ...[...home].map((id) => Math.abs(chineseCheckersHoleCenter(id, flip).y)),
     );
     if (Math.abs(a![1] - b![1]) > 0.02) misses.push(`${side}: base not level`);
-    if (Math.abs(Math.abs(a![1]) - (innermost - row / 2)) > 0.02)
-      misses.push(`${side}: base at ${a![1]}`);
+    const past = innermost - Math.abs(a![1]);
+    if (!(past > 0 && past < row)) misses.push(`${side}: base at ${a![1]}`);
   }
   return misses;
 }
@@ -617,4 +618,94 @@ test('each home is tinted for the side that must reach it, in both orientations'
       /cc-home--blue" points="[^"]*" style="fill:color-mix\(in srgb, var\(--cc-red/,
     );
   }
+});
+
+/** Signed distance from a point to each edge of a convex polygon, positive
+ * inside; the smallest is how far the point sits inside. */
+function depthInside([x, y]: readonly [number, number], polygon: [number, number][]): number {
+  const area = polygon.reduce((sum, [ax, ay], i) => {
+    const [bx, by] = polygon[(i + 1) % polygon.length]!;
+    return sum + (ax * by - bx * ay);
+  }, 0);
+  const winding = Math.sign(area);
+  return Math.min(
+    ...polygon.map(([ax, ay], i) => {
+      const [bx, by] = polygon[(i + 1) % polygon.length]!;
+      const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      return (winding * cross) / Math.hypot(bx - ax, by - ay);
+    }),
+  );
+}
+
+/** Home holes whose marble, rim included, is not inside its tint with at
+ * least `gap` viewBox units to spare. */
+function marblesOverTint(svg: string, flip: boolean, pieces: 10 | 15, gap: number): string[] {
+  const reach = CHINESE_CHECKERS_RADII.piece + CHINESE_CHECKERS_RADII.pieceStroke / 2 + gap;
+  const misses: string[] = [];
+  for (const side of ['red', 'blue'] as const) {
+    const tint = pairsOf(
+      pointsOf(svg, new RegExp(`class="cc-home cc-home--${side}" points="([^"]+)"`)),
+    );
+    for (const id of chineseCheckersHomeHoles(side, pieces)) {
+      const { x, y } = chineseCheckersHoleCenter(id, flip);
+      const depth = depthInside([x, y], tint);
+      if (depth < reach) misses.push(`${side} ${id}: ${depth.toFixed(2)} < ${reach.toFixed(2)}`);
+    }
+  }
+  return misses;
+}
+
+test('every home marble sits wholly inside its tint, with a gap, on every look', () => {
+  // The marble's radius and half its rim, plus 2 units: about 2px on a phone.
+  const GAP = 2;
+  for (const pieces of [10, 15] as const) {
+    const board = createChineseCheckersGame({ piecesPerSide: pieces }).board;
+    for (const look of CHINESE_CHECKERS_BOARD_LOOKS.filter((l) => l !== 'classic')) {
+      for (const flip of [false, true]) {
+        const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: pieces, look, flip });
+        assert.deepEqual(marblesOverTint(svg, flip, pieces, GAP), [], `${look} ${flip} ${pieces}`);
+      }
+    }
+    // The classic tint is a triangle through the corner holes grown by a
+    // round-joined stroke, so a home marble is covered when half the stroke
+    // reaches past its rim.
+    const classic = renderChineseCheckersBoardSvg({
+      board,
+      piecesPerSide: pieces,
+      look: 'classic',
+    });
+    const stroke = Number(
+      /class="cc-home cc-home--red"[^>]*stroke-width="([^"]+)"/.exec(classic)![1],
+    );
+    assert.ok(
+      stroke / 2 >= CHINESE_CHECKERS_RADII.piece + CHINESE_CHECKERS_RADII.pieceStroke / 2 + GAP,
+    );
+  }
+  // Planted: the first tint, its base half a row past the home's last row,
+  // left that row's marbles over the edge (#1232). Rebuilt here by sliding
+  // the base corners up the tint's own edges to that height.
+  const board = createChineseCheckersGame().board;
+  const svg = renderChineseCheckersBoardSvg({ board, piecesPerSide: 10 });
+  const row = CHINESE_CHECKERS_SPACING * CHINESE_CHECKERS_ROW_FRACTION;
+  const lastRowY = Math.min(
+    ...chineseCheckersHomeHoles('red', 10).map((id) => chineseCheckersHoleCenter(id).y),
+  );
+  const halfRow = lastRowY - row / 2;
+  const planted = svg.replace(
+    /(class="cc-home cc-home--red" points=")([^"]+)"/,
+    (_, head, points: string) => {
+      const corners = pairsOf(points.trim().split(/\s+/));
+      const tip = corners.reduce((best, p) => (p[1] > best[1] ? p : best));
+      const moved = corners.map((p) => {
+        if (p === tip) return p;
+        const t = (tip[1] - halfRow) / (tip[1] - p[1]);
+        return [tip[0] + t * (p[0] - tip[0]), halfRow] as [number, number];
+      });
+      return `${head}${moved.map((p) => p.join(',')).join(' ')}"`;
+    },
+  );
+  const misses = marblesOverTint(planted, false, 10, 0);
+  // The whole last row of four hangs over, and only Red's.
+  assert.equal(misses.length, 4, misses.join('; '));
+  assert.ok(misses.every((miss) => miss.startsWith('red ')));
 });

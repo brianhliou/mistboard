@@ -3,24 +3,18 @@ import {
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
-  CHINESE_CHECKERS_SPEC_ID,
-  CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   chineseCheckersCornerHoles,
   chineseCheckersHoleName,
   chineseCheckersHomeHoles,
   createChineseCheckersGame,
-  DAYS_PER_MOVE_OPTIONS,
-  gameSpecForId,
   getChineseCheckersDestinations,
-  isCorrespondenceRatedSpec,
-  isStudyEligibleSpecId,
-  RATED_TIME_CONTROLS,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Article } from './articles/types.js';
 import { articles, findArticle } from './articles-data.js';
 import {
   CHINESE_CHECKERS_RULES_ARTICLE,
+  CHINESE_CHECKERS_RULES_FRIEND_HREF,
   CHINESE_CHECKERS_RULES_PLAY_HREF,
 } from './chinese-checkers-rules-article.js';
 import {
@@ -29,6 +23,7 @@ import {
   CC_FINISH_SVG,
   CC_HOP_SVG,
   CC_RULES_CHAIN_STOPS,
+  CC_STAR_SVG,
   CC_START_SVG,
   CC_STEP_SVG,
   ccRulesBlocker,
@@ -40,13 +35,12 @@ import {
   ccRulesPlay,
   ccRulesPosition,
   ccRulesSingleHop,
+  ccRulesStarHoles,
   ccRulesStepPosition,
 } from './chinese-checkers-rules-diagrams.js';
 import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-route.js';
-import { t } from './i18n/catalog.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
-const RATED_TIME_CONTROL_IDS = new Set<string>(RATED_TIME_CONTROLS.map((tc) => tc.id));
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
 const RED_HOME = chineseCheckersHomeHoles('red', 10).map((id) => chineseCheckersHoleName(id));
 const BLUE_HOME = chineseCheckersHomeHoles('blue', 10).map((id) => chineseCheckersHoleName(id));
@@ -120,6 +114,11 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     expect(hop.after.board[ccRulesHole('f7')]).toBe('red');
   });
 
+  it('the hop figure is the chain figure’s position, Blue’s pieces included', () => {
+    expect(ccRulesHopPosition().board).toEqual(ccRulesChainPosition().board);
+    expect(ccRulesHopPosition().turn).toBe('red');
+  });
+
   it('hops jump one piece only, of either color, never a gap', () => {
     const state = ccRulesHopPosition();
     const reach = getChineseCheckersDestinations(state, ccRulesHole('d7'));
@@ -150,8 +149,36 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
         (hole) => hole.corner === null || hole.corner === 'south' || hole.corner === 'north',
       ),
     ).toBe(true);
-    expect(prose).not.toMatch(/belong to nobody|pass through the four side points|121 holes/i);
-    expect(prose).toContain('part of the classic star that two players use');
+    expect(prose).not.toMatch(/belong to nobody|pass through the four side points/i);
+  });
+
+  it('the diamond is the middle of the classic star at the same spacing, not a resized copy', () => {
+    const { star, diamond } = ccRulesStarHoles();
+    expect(star).toHaveLength(121);
+    expect(diamond.size).toBe(49);
+    // Every diamond hole is a star hole at the same (q, r): same spacing, same centre.
+    const starAt = new Set(star.map((hole) => `${hole.q},${hole.r}`));
+    expect(CHINESE_CHECKERS_HOLES.every((hole) => starAt.has(`${hole.q},${hole.r}`))).toBe(true);
+    // The star's tips are two rows beyond the diamond's.
+    const tip = (holes: readonly { r: number }[]) => Math.max(...holes.map((hole) => hole.r));
+    expect(tip(star) - tip(CHINESE_CHECKERS_HOLES)).toBe(2);
+    // None of the four side points' holes is in the diamond.
+    for (const corner of ['northeast', 'southeast', 'northwest', 'southwest'] as const) {
+      const side = star.filter((hole) => hole.corner === corner);
+      expect(side).toHaveLength(10);
+      expect(side.some((hole) => diamond.has(hole.id))).toBe(false);
+    }
+    expect(prose).toContain('six-pointed star of 121 holes');
+    expect(prose).toContain('up to six people play on it');
+    expect(prose).toContain('the two-player game on a diamond made for two');
+    expect(prose).toContain('at the same spacing: 49 of its holes');
+    expect(prose).toContain(
+      'stopping two rows short of each tip and leaving out the four side points',
+    );
+    // The star figure draws every star hole once and marks the 49.
+    const svg = CC_STAR_SVG();
+    expect(svg.match(/<circle class="cc-star-hole/g)).toHaveLength(121);
+    expect(svg.match(/cc-star-hole--diamond/g)).toHaveLength(49);
   });
 
   it('finish: filling the target wins, and the game ends there', () => {
@@ -200,49 +227,86 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       );
     }
     expect(CC_CHAIN_SVG().match(/class="cc-last-hop"/g)).toHaveLength(2);
+    expect(CC_STAR_SVG()).toMatch(
+      /^<svg style="width:min\(100%,420px\);margin:0 auto" class="cc-star"[^>]*><title>The classic six-pointed star board/,
+    );
     expect(CC_STEP_SVG().match(/class="cc-hint"/g)?.length ?? 0).toBeGreaterThan(0);
   });
 });
 
 describe('Chinese checkers rules page: copy and shape', () => {
-  it('has five or six sections before the closing call to play, each with a heading', () => {
+  it('has five to seven sections before the closing call to play, each with a heading', () => {
     const sections = CHINESE_CHECKERS_RULES_ARTICLE.sections;
     expect(sections.length - 1).toBeGreaterThanOrEqual(5);
-    expect(sections.length - 1).toBeLessThanOrEqual(6);
+    expect(sections.length - 1).toBeLessThanOrEqual(7);
     for (const section of sections) expect(section.heading.length).toBeGreaterThan(0);
   });
 
-  it('ends on the play button, with nothing after it', () => {
+  it('ends on the play pair, computer then friend, with nothing after it', () => {
     const last = CHINESE_CHECKERS_RULES_ARTICLE.sections.at(-1)!;
+    expect(last.blocks).toHaveLength(1);
     const block = last.blocks?.at(-1);
     expect(block).toMatchObject({ kind: 'cta' });
     if (block?.kind !== 'cta') throw new Error('no cta');
-    expect(block.buttons[0]).toMatchObject({
-      href: '/?play=computer&gameSpecId=chinese-checkers',
-      emphasis: 'primary',
-    });
+    expect(block.buttons).toEqual([
+      {
+        label: 'Play the computer',
+        href: '/?play=computer&gameSpecId=chinese-checkers',
+        emphasis: 'primary',
+      },
+      {
+        label: 'Play a friend',
+        href: '/?play=friend&gameSpecId=chinese-checkers',
+        emphasis: 'secondary',
+      },
+    ]);
     expect(CHINESE_CHECKERS_RULES_PLAY_HREF).toBe('/?play=computer&gameSpecId=chinese-checkers');
+    expect(CHINESE_CHECKERS_RULES_FRIEND_HREF).toBe('/?play=friend&gameSpecId=chinese-checkers');
+    expect(
+      CHINESE_CHECKERS_RULES_ARTICLE.kind === 'rules' && CHINESE_CHECKERS_RULES_ARTICLE.playButtons,
+    ).toBe('computer-and-friend');
+    // The friend link opens the setup on a game with a person: the tenant offers pvp.
+    expect(webVariantTenantForSpecId('chinese-checkers')?.landing?.modes).toContain('pvp');
   });
 
-  it('names the game Chinese Checkers, title case, in its title, text and button', () => {
+  it('names the game Chinese Checkers, title case, in its title and text', () => {
     expect(CHINESE_CHECKERS_RULES_ARTICLE.title).toBe('How to play Chinese Checkers');
-    const last = CHINESE_CHECKERS_RULES_ARTICLE.sections.at(-1)!.blocks?.at(-1);
-    if (last?.kind !== 'cta') throw new Error('no cta');
-    expect(last.buttons[0]?.label).toBe('Play Chinese Checkers against the computer');
-    const everything = [
-      prose,
-      CHINESE_CHECKERS_RULES_ARTICLE.audience ?? '',
-      last.buttons[0]?.label,
-    ];
+    const everything = [prose, CHINESE_CHECKERS_RULES_ARTICLE.audience ?? ''];
     expect(everything.join('\n')).not.toMatch(/Chinese checkers/);
   });
 
-  it('has four to six diagrams, each with a caption', () => {
+  it('opens with the game’s Chinese name and answers where it comes from in its own section', () => {
+    const intro = (CHINESE_CHECKERS_RULES_ARTICLE.intro ?? []).map((block) =>
+      typeof block === 'string' ? block : block.kind === 'paragraph' ? block.text : '',
+    );
+    expect(intro.join('\n')).toContain('In China it is called tiaoqi (跳棋), "jump chess"');
+    expect(intro.join('\n')).not.toMatch(/Despite the name/);
+    const sections = CHINESE_CHECKERS_RULES_ARTICLE.sections;
+    const origin = sections.findIndex((s) => s.heading === 'Is Chinese Checkers from China?');
+    // Just before the closing call to play.
+    expect(origin).toBe(sections.length - 2);
+    expect(prose).toContain('Stern-Halma, a star-shaped version made in Germany in the 1890s');
+    expect(prose).toContain('a trade name the game was given in the United States in the 1920s');
+  });
+
+  it('keeps the draw section to draws, resigning and the clock', () => {
+    const draws = CHINESE_CHECKERS_RULES_ARTICLE.sections.find((s) =>
+      s.heading.startsWith('Repetition'),
+    );
+    expect(draws?.blocks).toEqual([
+      {
+        kind: 'paragraph',
+        text: 'The game is a draw when the same position comes up for the third time with the same player to move, or when 400 moves have been played between the two players. You can resign at any time, and a player whose clock runs out loses.',
+      },
+    ]);
+  });
+
+  it('has four to seven diagrams, each with a caption', () => {
     const figures = CHINESE_CHECKERS_RULES_ARTICLE.sections.flatMap((s) =>
       (s.blocks ?? []).filter((b) => typeof b !== 'string' && b.kind === 'raw-svg'),
     );
     expect(figures.length).toBeGreaterThanOrEqual(4);
-    expect(figures.length).toBeLessThanOrEqual(6);
+    expect(figures.length).toBeLessThanOrEqual(7);
     for (const figure of figures) {
       if (typeof figure === 'string' || figure.kind !== 'raw-svg') continue;
       expect(figure.caption?.length ?? 0).toBeGreaterThan(0);
@@ -252,52 +316,10 @@ describe('Chinese checkers rules page: copy and shape', () => {
   it('writes plain American English with no em dashes, squares or Chinese characters', () => {
     expect(prose).not.toMatch(/\u2014/);
     expect(prose).not.toMatch(/\bsquares?\b/i);
-    expect(prose).not.toMatch(/[\u3400-\u9fff]/);
+    // The one Chinese term, with its pinyin and gloss beside it.
+    expect(prose.replace('tiaoqi (跳棋), "jump chess"', '')).not.toMatch(/[\u3400-\u9fff]/);
     expect(prose).not.toMatch(/\b(colour|neighbour|centre|favour)/i);
     expect(prose).toContain('holes');
-  });
-
-  it('describes the setup dialog the tenant offers: clocks, levels, side, casual', () => {
-    const landing = webVariantTenantForSpecId('chinese-checkers')?.landing;
-    expect(landing?.timePresetIds).toEqual(['1m1', '3m2', '5m5', '10m5']);
-    expect(prose).toContain('1+1, 3+2, 5+5 and 10+5');
-    expect(landing?.engineOptions?.map((option) => option.name)).toEqual(
-      [1, 2, 3, 4, 5, 6, 7].map((level) => `Bot Level ${level}`),
-    );
-    expect(prose).toContain('seven levels from 1 to 7');
-    // Rated play exists between two accounts (#1232); the page's sentence is
-    // about games against the computer, which never rate.
-    expect(landing?.capabilities?.supportsRated).toBe(true);
-    expect(prose).toContain('these games are not rated');
-    // The dialog shows its Red/Random/Blue row for this variant, as for every
-    // other two-seat game, and the page names the same three choices.
-    expect(landing?.hideColorPicker).toBeUndefined();
-    expect(prose).toContain('as Red, as Blue or on a side picked at random');
-  });
-
-  it('describes play between people, rated play, correspondence and studies as configured', () => {
-    const landing = webVariantTenantForSpecId('chinese-checkers')?.landing;
-    // Find opponent (lobby) and a friend link (pvp) beside the bot (pve), on
-    // the same clock list, every one of which can rate.
-    expect(landing?.modes).toEqual(['pve', 'pvp', 'lobby']);
-    expect(t('play.findOpponent')).toBe('Find opponent');
-    expect(prose).toContain('through Find opponent or with a link you send a friend');
-    expect(landing?.timePresetIds.every((id) => RATED_TIME_CONTROL_IDS.has(id))).toBe(true);
-    expect(prose).toContain('on the same clocks');
-    expect(landing?.capabilities?.supportsRated).toBe(true);
-    expect(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).rated).toBe(true);
-    expect(prose).toContain('When both players are signed in, the game can be rated or casual');
-    // Correspondence: playable while hidden (restricted to the flag), rated
-    // allowed, at the site's days-per-move choices.
-    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
-    expect(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
-    expect(DAYS_PER_MOVE_OPTIONS).toEqual([1, 2, 3, 7]);
-    expect(prose).toContain('1, 2, 3 or 7 days a move');
-    expect(prose).toContain('it can be rated or casual too');
-    // Studies: the spec takes study chapters, and the review menu names the row.
-    expect(isStudyEligibleSpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
-    expect(t('review.newStudyFromGame')).toBe('New study from this game');
-    expect(prose).toContain('choose New study from this game');
   });
 
   it('stays out of the registry, so no prerender, index, sitemap or feed lists it', () => {
@@ -361,12 +383,39 @@ describe('Chinese checkers rules route gate', () => {
 describe('Chinese checkers rules page: rendered', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('shows the play button with the flag on', async () => {
+  it('shows the same play pair at the top and as the last thing on the page, flag on', async () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     const { buildArticlePageFrom } = await import('./articles.js');
     const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
-    const buttons = [...page.querySelectorAll<HTMLAnchorElement>('a.article-cta')];
-    expect(buttons.map((a) => a.getAttribute('href'))).toContain(CHINESE_CHECKERS_RULES_PLAY_HREF);
+    const rows = [...page.querySelectorAll<HTMLElement>('.article-play-cta')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.outerHTML).toBe(rows[1]!.outerHTML);
+    const pair = [...rows[0]!.querySelectorAll<HTMLAnchorElement>('a.article-cta')].map((a) => [
+      a.textContent,
+      a.getAttribute('href'),
+      a.className,
+    ]);
+    expect(pair).toEqual([
+      ['Play the computer', CHINESE_CHECKERS_RULES_PLAY_HREF, 'article-cta article-cta-primary'],
+      ['Play a friend', CHINESE_CHECKERS_RULES_FRIEND_HREF, 'article-cta article-cta-secondary'],
+    ]);
+    // The top row sits under the header, before the intro.
+    expect(rows[0]!.compareDocumentPosition(page.querySelector('.article-body')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    // Nothing follows the closing row in the article body.
+    expect(rows[1]!.nextElementSibling).toBeNull();
+    expect(rows[1]!.parentElement?.lastElementChild).toBe(rows[1]);
+    // No other play buttons: the authored closing row was replaced, not doubled.
+    expect(page.querySelectorAll('.article-cta-row')).toHaveLength(2);
     expect(page.querySelectorAll('svg.cc-board')).toHaveLength(6);
+    expect(page.querySelectorAll('svg.cc-star')).toHaveLength(1);
+  });
+
+  it('shows no play row with the flag off', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+    const { buildArticlePageFrom } = await import('./articles.js');
+    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
+    expect(page.querySelectorAll('.article-play-cta')).toHaveLength(0);
   });
 });

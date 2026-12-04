@@ -128,6 +128,7 @@ import {
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
+  GATED_RULES_PAGES,
   gameSpecIdFromRulesSlug,
   isGameSpecId,
   rulesSlugPublicSurfaceEnabled,
@@ -1351,7 +1352,7 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
   // game already knows they want it, and should not have to read to the bottom
   // to find the board.
   if (article.kind === 'rules') {
-    const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+    const playCta = buildRulesPlayCta(base.slug, article.title, locale, article.playButtons);
     if (playCta) sheet.append(playCta);
   }
 
@@ -1419,10 +1420,16 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
       if (
         (base.slug === 'gomoku' ||
           base.slug === 'three-kingdoms-banqi' ||
-          base.slug === 'fanfanqi') &&
+          base.slug === 'fanfanqi' ||
+          (article.kind === 'rules' && article.playButtons !== undefined)) &&
         node.classList.contains('article-cta-row')
       ) {
-        const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+        const playCta = buildRulesPlayCta(
+          base.slug,
+          article.title,
+          locale,
+          article.kind === 'rules' ? article.playButtons : undefined,
+        );
         if (playCta) body.append(playCta);
         continue;
       }
@@ -3044,14 +3051,21 @@ function buildRulesPlayCta(
   slug: string,
   title: string,
   locale: Locale,
+  playButtons?: 'computer-and-friend',
   rosterSettled = false,
 ): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
-  // offers the board, and a hidden variant (mahjong) still does not.
-  if (!variantPublicSurfaceEnabled(gameSpecId) && !variantPlaytestSurfaceEnabled(gameSpecId)) {
+  // offers the board, and a hidden variant (mahjong) still does not. A
+  // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
+  // and its setup offers the variant on that same flag.
+  if (
+    !variantPublicSurfaceEnabled(gameSpecId) &&
+    !variantPlaytestSurfaceEnabled(gameSpecId) &&
+    !GATED_RULES_PAGES[gameSpecId]?.enabled()
+  ) {
     return null;
   }
 
@@ -3079,7 +3093,10 @@ function buildRulesPlayCta(
   const spec = encodeURIComponent(gameSpecId);
   if (hasBot || rosterPending) {
     buttons.push({
-      label: t('articles.playThisGame', { game }, locale),
+      label:
+        playButtons === 'computer-and-friend' && hasBot
+          ? t('articles.playVsComputer', {}, locale)
+          : t('articles.playThisGame', { game }, locale),
       href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
       emphasis: 'primary',
     });
@@ -3116,7 +3133,7 @@ function buildRulesPlayCta(
   if (rosterPending && loadRoster) {
     void loadRoster().then(() => {
       if (!row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale, true);
+      const fresh = buildRulesPlayCta(slug, title, locale, playButtons, true);
       if (fresh) row.replaceWith(fresh);
     });
   }
