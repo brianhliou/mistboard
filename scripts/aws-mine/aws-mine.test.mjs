@@ -5,10 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkReceipt, estimateSpend } from './fetch.mjs';
-import { parseLaunchOptions, readDryRun, runInstancesArgs } from './launch.mjs';
+import { parseLaunchOptions, readDryRun, resumeUpdate, runInstancesArgs } from './launch.mjs';
 import { minerArgs, runBox, workerConcurrency } from './lib/box.mjs';
 import { ENGINE_ID } from './lib/config.mjs';
-import { planShards, shardOf, stratifiedSample } from './lib/games.mjs';
+import {
+  eligibleGames,
+  parseRungs,
+  planShards,
+  shardOf,
+  splitByShard,
+  stratifiedSample,
+} from './lib/games.mjs';
 import {
   claimKey,
   claimNext,
@@ -371,4 +378,107 @@ test('slots split the box vCPUs, so a box never runs more engine workers than co
   assert.equal(workerConcurrency({ vcpus: 64, slots: 1 }), 64);
   assert.equal(workerConcurrency({ vcpus: 3, slots: 8 }), 1);
   assert.equal(workerConcurrency({ manifestConcurrency: 10, vcpus: 64, slots: 2 }), 10);
+});
+
+test('a shard slice selects exactly the games the full files give that shard', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aws-mine-split-'));
+  const moves = '7747'.repeat(30);
+  const games = [];
+  const rows = [];
+  for (let id = 1; id <= 60; id += 1) {
+    games.push(JSON.stringify({ id, moves }));
+    rows.push(
+      JSON.stringify({
+        source: 'dpxq',
+        id,
+        rung: 4 + (id % 8),
+        uses: { localMining: true, puzzlePosition: true },
+      }),
+    );
+  }
+  // A later row for id 7 clears it off: last row wins, in the slice too.
+  rows.push(JSON.stringify({ source: 'dpxq', id: 7, rung: 5, uses: { localMining: false } }));
+  // A duplicate games line for id 9 (first wins), a malformed line, a non-dpxq row.
+  games.push(JSON.stringify({ id: 9, moves: '7747' }));
+  games.push('{not json');
+  rows.push(
+    JSON.stringify({
+      source: 'other',
+      id: 11,
+      rung: 4,
+      uses: { localMining: true, puzzlePosition: true },
+    }),
+  );
+  const gamesText = `${games.join('\n')}\n`;
+  const rowsText = `${rows.join('\n')}\n`;
+  const full = { gamesFile: join(dir, 'g.jsonl'), classificationFile: join(dir, 'c.jsonl') };
+  writeFileSync(full.gamesFile, gamesText);
+  writeFileSync(full.classificationFile, rowsText);
+  const rungs = parseRungs('4-10');
+  const shardCount = 5;
+  const all = eligibleGames({ ...full, rungs });
+  assert.ok(!all.some((g) => g.id === 7), 'id 7 is cleared off by its last row');
+  const slices = splitByShard(gamesText, rowsText, shardCount);
+  let seen = 0;
+  for (let shard = 0; shard < shardCount; shard += 1) {
+    const g = join(dir, `g${shard}.jsonl`);
+    const c = join(dir, `c${shard}.jsonl`);
+    writeFileSync(g, slices.games[shard].join('\n'));
+    writeFileSync(c, slices.classification[shard].join('\n'));
+    const fromSlice = eligibleGames({ gamesFile: g, classificationFile: c, rungs }).map(
+      (x) => x.line,
+    );
+    const fromFull = all.filter((x) => shardOf(x.gameId, shardCount) === shard).map((x) => x.line);
+    assert.deepEqual(fromSlice, fromFull, `shard ${shard}`);
+    seen += fromSlice.length;
+  }
+  assert.equal(seen, all.length);
+  // Planted failure: routing a row to the wrong shard loses its game.
+  const moved = slices.classification[0].shift();
+  slices.classification[1].push(moved);
+  writeFileSync(join(dir, 'c0.jsonl'), slices.classification[0].join('\n'));
+  writeFileSync(join(dir, 'g0.jsonl'), slices.games[0].join('\n'));
+  const broken = eligibleGames({
+    gamesFile: join(dir, 'g0.jsonl'),
+    classificationFile: join(dir, 'c0.jsonl'),
+    rungs,
+  });
+  assert.notEqual(broken.length, all.filter((x) => shardOf(x.gameId, shardCount) === 0).length);
+});
+
+test('a resume may change slots and box scripts, never the miner', () => {
+  const run = { slots: 2, sourceTree: 'tree-a', bundleSha256: 'a'.repeat(64), contentHash: 'c1' };
+  const kept = resumeUpdate(run, { slots: null, built: null });
+  assert.equal(kept.changed, false);
+  assert.equal(kept.manifest.slots, 2);
+  const more = resumeUpdate(run, { slots: 8, built: null });
+  assert.equal(more.changed, true);
+  assert.equal(more.manifest.slots, 8);
+  const rebundled = resumeUpdate(run, {
+    slots: null,
+    built: {
+      sourceTree: 'tree-a',
+      bundleSha256: 'b'.repeat(64),
+      contentHash: 'c2',
+      sourceGitHead: 'h',
+    },
+  });
+  assert.equal(rebundled.rebundled, true);
+  assert.equal(rebundled.manifest.bundleSha256, 'b'.repeat(64));
+  assert.deepEqual(rebundled.manifest.bundleHistory, [
+    { bundleSha256: 'a'.repeat(64), contentHash: 'c1' },
+  ]);
+  assert.throws(
+    () =>
+      resumeUpdate(run, {
+        slots: null,
+        built: { sourceTree: 'tree-b', bundleSha256: 'b'.repeat(64) },
+      }),
+    /keeps the miner/,
+  );
+  assert.equal(parseLaunchOptions(['--resume', 'run-x', '--max-price', '1']).slots, null);
+  assert.throws(
+    () => parseLaunchOptions(['--resume', 'run-x', '--max-price', '1', '--slots', '9']),
+    /1-8/,
+  );
 });

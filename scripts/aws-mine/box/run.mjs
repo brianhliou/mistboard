@@ -22,6 +22,7 @@ import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
 import { minerArgs, runBox, workerConcurrency } from '../lib/box.mjs';
 import { runPrefix } from '../lib/config.mjs';
+import { splitByShard } from '../lib/games.mjs';
 import { shardName } from '../lib/lease.mjs';
 import { aws, s3Store } from '../lib/s3.mjs';
 
@@ -41,6 +42,12 @@ const concurrency = workerConcurrency({
   slots: manifest.slots ?? 1,
 });
 const priorDir = join(DATA, 'prior');
+// Split once: each shard's miner then loads its own ~1/shardCount slice.
+const slices = splitByShard(
+  readFileSync(join(DATA, 'games.jsonl'), 'utf8'),
+  readFileSync(join(DATA, 'classification.jsonl'), 'utf8'),
+  manifest.shardCount,
+);
 const syncers = new Map();
 
 function sha256File(path) {
@@ -85,9 +92,14 @@ async function mineShard(shard, lease) {
   const dir = join(SHARDS_DIR, name);
   const root = join(dir, 'root');
   const out = join(dir, 'out');
+  const data = join(dir, 'data');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(root, { recursive: true });
   mkdirSync(out, { recursive: true });
+  mkdirSync(data, { recursive: true });
+  const lines = (rows) => (rows.length ? `${rows.join('\n')}\n` : '');
+  writeFileSync(join(data, 'games.jsonl'), lines(slices.games[shard]));
+  writeFileSync(join(data, 'classification.jsonl'), lines(slices.classification[shard]));
   if (existsSync(priorDir)) await run('cp', ['-rs', `${priorDir}/.`, `${root}/`]);
   // A takeover resumes from the parts the previous holder synced.
   await aws(opts, ['s3', 'sync', s3(`shards/${name}/store/`), root, '--only-show-errors']);
@@ -96,7 +108,7 @@ async function mineShard(shard, lease) {
   const started = Date.now();
   const child = spawn(
     join(WORK, 'node_modules/.bin/tsx'),
-    minerArgs({ manifest, data: DATA, engineDir: ENGINE_DIR, concurrency, shard, root, out }),
+    minerArgs({ manifest, data, engineDir: ENGINE_DIR, concurrency, shard, root, out }),
     {
       cwd: WORK,
       stdio: [

@@ -60,7 +60,8 @@ export function parseLaunchOptions(argv) {
     instanceType: a['instance-type'] ?? 'c7a.16xlarge',
     shards: a.shards ? Number(a.shards) : null,
     gamesPerShard: a['games-per-shard'] ? Number(a['games-per-shard']) : null,
-    slots: Number(a.slots ?? 2),
+    // null: a new run takes 2, a resume keeps the run's own.
+    slots: a.slots === undefined ? null : Number(a.slots),
     maxMinutes: Number(a['max-minutes'] ?? 180),
     maxPrice,
     region: a.region ?? null,
@@ -70,7 +71,10 @@ export function parseLaunchOptions(argv) {
     throw new Error(`Bad run id ${options.runId}: [a-z0-9-], 3-63 chars`);
   if (!Number.isInteger(options.count) || options.count < 1 || options.count > 20)
     throw new Error('--count must be 1-20');
-  if (!Number.isInteger(options.slots) || options.slots < 1 || options.slots > 8)
+  if (
+    options.slots !== null &&
+    (!Number.isInteger(options.slots) || options.slots < 1 || options.slots > 8)
+  )
     throw new Error('--slots must be 1-8');
   if (!options.resume && !options.dryRun)
     for (const name of ['source', 'games', 'classification'])
@@ -316,6 +320,24 @@ export async function main(argv) {
       manifest = JSON.parse(text);
     }
     say(`resuming run ${o.runId}`);
+    const update = resumeUpdate(manifest, {
+      slots: o.slots,
+      built: o.source ? bundle({ source: o.source, out: join(scratch, 'bundle.tgz') }) : null,
+    });
+    for (const line of update.notes) say(line);
+    if (update.changed && !o.dryRun) {
+      // Boxes already running keep what they read at start; new boxes read this.
+      if (update.rebundled)
+        await aws(opts, [
+          's3',
+          'cp',
+          '--only-show-errors',
+          join(scratch, 'bundle.tgz'),
+          `s3://${bucket}/${prefix}input/bundle.tgz`,
+        ]);
+      await store.put(`${prefix}input/manifest.json`, JSON.stringify(update.manifest, null, 2));
+      manifest = update.manifest;
+    }
   } else {
     let plan = null;
     if (o.games && o.classification) {
@@ -346,7 +368,7 @@ export async function main(argv) {
       shardCount: plan?.shardCount ?? 0,
       games: plan?.games ?? 0,
       shards: plan?.shards ?? [],
-      slots: o.slots,
+      slots: o.slots ?? 2,
       concurrency: 0, // 0 = the box's vCPUs
       syncMinutes: 10,
       heartbeatMinutes: 2,
@@ -481,4 +503,39 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     console.error(error.message);
     process.exit(1);
   });
+}
+
+/**
+ * What a resume changes in a run's manifest: the slots per box, and the
+ * bundle when --source is given. A new bundle may change only the box
+ * scripts; a different miner tree would mix two miners' results in one run.
+ */
+export function resumeUpdate(manifest, { slots, built }) {
+  const next = { ...manifest };
+  const notes = [];
+  let rebundled = false;
+  if (slots !== null && slots !== undefined && slots !== manifest.slots) {
+    notes.push(`slots ${manifest.slots ?? 1} -> ${slots} for boxes launched from now`);
+    next.slots = slots;
+  }
+  if (built) {
+    if (manifest.sourceTree && built.sourceTree !== manifest.sourceTree)
+      throw new Error(
+        `--source has miner tree ${built.sourceTree}, the run mined with ${manifest.sourceTree}; a resume keeps the miner`,
+      );
+    if (built.bundleSha256 !== manifest.bundleSha256) {
+      next.bundleHistory = [
+        ...(manifest.bundleHistory ?? []),
+        { bundleSha256: manifest.bundleSha256, contentHash: manifest.contentHash },
+      ];
+      next.bundleSha256 = built.bundleSha256;
+      next.contentHash = built.contentHash;
+      next.sourceGitHead = built.sourceGitHead;
+      notes.push(
+        `bundle ${manifest.bundleSha256.slice(0, 12)} -> ${built.bundleSha256.slice(0, 12)} (same miner tree)`,
+      );
+      rebundled = true;
+    } else notes.push('bundle unchanged');
+  }
+  return { manifest: next, notes, rebundled, changed: rebundled || next.slots !== manifest.slots };
 }

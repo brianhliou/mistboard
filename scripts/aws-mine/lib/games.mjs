@@ -114,3 +114,44 @@ export function stratifiedSample(games, { total, seed = 1 }) {
   });
   return { games: picked.sort((a, b) => a.id - b.id), counts };
 }
+
+/**
+ * The games and classification lines each shard's miner needs, so a shard
+ * reads its own slice instead of loading and replaying the whole archive
+ * (about 3 minutes a shard on one core, with every engine worker idle).
+ * A games line with a numeric id goes to the shard of `dpxq-<id>`, the id the
+ * miner hashes; a classification row the same way. Lines keep their order, and
+ * every line for an id lands in one shard, so the miner's last-row-wins
+ * classification and first-line-wins dedupe pick the same rows. Lines with no
+ * numeric id are dropped: the miner skips them too, so only its skip counts
+ * change.
+ */
+export function splitByShard(gamesText, classificationText, shardCount) {
+  const games = Array.from({ length: shardCount }, () => []);
+  const classification = Array.from({ length: shardCount }, () => []);
+  const shardForId = new Map();
+  const shardFor = (id) => {
+    let shard = shardForId.get(id);
+    if (shard === undefined) {
+      shard = shardOf(`dpxq-${id}`, shardCount);
+      shardForId.set(id, shard);
+    }
+    return shard;
+  };
+  const route = (text, into, keep) => {
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let value;
+      try {
+        value = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (typeof value?.id !== 'number' || !keep(value)) continue;
+      into[shardFor(value.id)].push(line);
+    }
+  };
+  route(gamesText, games, () => true);
+  route(classificationText, classification, (row) => row.source === 'dpxq');
+  return { games, classification };
+}
