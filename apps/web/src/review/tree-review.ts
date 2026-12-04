@@ -81,6 +81,7 @@ import {
   type EnginePanelEval,
   type EnginePanelOptions,
   type EnginePvPlayable,
+  type EngineThreat,
   formatScore,
 } from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
@@ -301,6 +302,16 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
    *  weighted by how much each concedes to the best. Omit and a judged chance ply draws
    *  only its top alternative, through bestMoveArrow. Never a line: one move each. */
   candidateArrows?(moves: readonly MarkArrowMove[]): Arrow[];
+  /** Threat mode (#1284): the engine panel's Threat button and `x` search the
+   *  position with the other side to move and draw that line in red. Omit and
+   *  the surface has no threat mode (only standard xiangqi has one so far). */
+  threat?: {
+    /** The engine FEN of `truth` with the side to move switched, or null when
+     *  the side to move is in check (the button stays, disabled, saying so). */
+    fen(truth: Truth): string | null;
+    /** The threat line as board arrows, in the threat ink. */
+    arrowsFromLines(lines: readonly CevalLine[]): Arrow[];
+  };
 }
 
 export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
@@ -1184,6 +1195,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // list) + a per-move luck readout (the advice line) + a two-number summary block.
   let decisionOverlay: DecisionOverlay | null = null;
   let engineLines: CevalLine[] | null = null;
+  // Threat mode's lines (#1284): the other side's best line from the position
+  // on the board. Never engineLines, so Space, retro and the phone row never
+  // treat them as a move to play here.
+  let threatLines: CevalLine[] | null = null;
   // The analysis page's phone chrome; built after the controls, but the engine
   // callbacks below reach it, so it is declared with the engine state.
   let phoneBar: AnalysisPhoneBar | null = null;
@@ -1226,6 +1241,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (!engine) return storedBestOverlays().arrows;
     if (!engineOverlaysSupported || !showEngineArrows) return [];
     if (retro?.hideEngineOutput()) return [];
+    if (threatLines?.length && engine.threat) return engine.threat.arrowsFromLines(threatLines);
     if (engineLines?.length && engine.engineArrowsFromLines) {
       return engine.engineArrowsFromLines(overlayLines(engineLines));
     }
@@ -1425,11 +1441,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           formatPvLine: presentation.engine.formatPvLine,
           relabelEvent: presentation.labelsEvent,
           evalBar,
-          onLines: (lines) => {
-            engineLines = lines?.length ? lines : null;
+          onLines: (lines, meta) => {
+            const threat = meta?.threat === true;
+            engineLines = !threat && lines?.length ? lines : null;
+            threatLines = threat && lines?.length ? lines : null;
             // The retro grader reads the same stream the panel renders; it may
             // navigate (a verdict jumps back), so it runs before the repaint.
-            retro?.onEngineLines(lines);
+            // Threat lines grade nothing (threat mode is off while retro is open).
+            if (!threat) retro?.onEngineLines(lines);
             phoneBar?.syncEngine();
             reviewEngine?.sync();
             paintOverlays();
@@ -1460,8 +1479,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             playEngineLine(pvUci);
           },
           onPvHover: (pvUci) => showLinePreview(pvUci),
+          ...(presentation.engine.threat ? { threat: () => threatFor(currentNode()) } : {}),
         })
       : null;
+
+  /** The threat search the panel offers at `node` (#1284): none while retro
+   *  mode is open (its grader reads the engine's lines) or the board shows a
+   *  seat's view rather than the position itself. */
+  function threatFor(node: Node): EngineThreat | null {
+    const hook = presentation.engine?.threat;
+    if (!hook || retro || currentPov !== truthKey) return null;
+    const fen = hook.fen(node.truth);
+    return fen === null ? { inCheck: true } : { fen };
+  }
 
   // ── Engine lines on the board (#1279) ──
   // A click on a move in an engine line plays the line from the position on
@@ -3536,6 +3566,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       toggleArrows:
         enginePanel && engineOverlaysSupported
           ? () => enginePanel.setShowArrows(!showEngineArrows)
+          : undefined,
+      // `x`: threat mode, where the variant has one (#1284).
+      toggleThreat:
+        enginePanel?.toggleThreat && presentation.engine?.threat
+          ? () => enginePanel.toggleThreat?.()
           : undefined,
       // Space follows the current local engine's first PV move. setPosition()
       // clears engineLines synchronously on every navigation, so a held/stale

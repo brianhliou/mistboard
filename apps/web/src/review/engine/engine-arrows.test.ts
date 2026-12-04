@@ -14,6 +14,7 @@ import {
   candidateArrowsWithParser,
   ENGINE_ALT_INK,
   ENGINE_BEST_INK,
+  ENGINE_THREAT_INK,
   engineArrowsFromLines,
   engineArrowsFromLinesWithParser,
   engineMarkersFromLinesWithParser,
@@ -328,5 +329,10 @@ describe('rank legibility (#1277)', () => {
     const alt = rule('.xq-arrow--alt');
     expect(alt).toContain(`fill: ${ENGINE_ALT_INK};`);
     expect(rule('.xq-marker.engine-marker--best')).toContain(`stroke: ${ENGINE_BEST_INK};`);
+    // Threat mode (#1284): the class wins over the inline colour, so it must
+    // carry the same ink.
+    const threat = rule('.xq-arrow--threat');
+    expect(threat).toContain(`fill: ${ENGINE_THREAT_INK};`);
+    expect(threat).toContain(`stroke: ${ENGINE_THREAT_INK};`);
   });
 });

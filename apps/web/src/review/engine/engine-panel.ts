@@ -67,6 +67,10 @@ export interface EnginePanel {
    *  search to grade a try). Fires onToggle like a click would; a no-op when
    *  the engine is unsupported in this browser or already in that state. */
   setOn(next: boolean): void;
+  /** Switch threat mode (#1284) as the head's Threat button does (the `x`
+   *  shortcut): on also switches the engine on. A no-op where the position has
+   *  no threat to show or the side to move is in check. */
+  toggleThreat?(): void;
   /** Whether this browser can run the local engine at all (#276). When false
    *  the panel's `el` is hidden: there is no engine row to show. */
   supported: boolean;
@@ -99,7 +103,13 @@ export interface EnginePanelOptions {
   /** Fires with the latest MultiPV lines on every engine update, and with null
    *  whenever the output clears — toggle off, or a position change before new
    *  results arrive. Drives the on-board PV arrows. */
-  onLines?: (lines: CevalLine[] | null) => void;
+  onLines?: (lines: CevalLine[] | null, meta?: EngineLinesMeta) => void;
+  /** Threat mode (#1284): what the other side would play if it were its turn.
+   *  Asked on every setPosition, for the position just set: the same position
+   *  with the side to move switched, `{ inCheck: true }` when the side to move
+   *  is in check (the button stays, disabled, and says why), or null where the
+   *  surface has no threat mode (no button). Omit for no threat mode at all. */
+  threat?: () => EngineThreat | null;
   /** Fires with the best line's score on every engine update (#1281), on the
    *  panel's score axis and with the request it answers, so the owner can keep
    *  the deepest result per position. Not fired while the panel scores from the
@@ -128,6 +138,17 @@ export interface EnginePanelOptions {
    *  move that turns a piece up. Touch and pen pointers never fire it. */
   onPvHover?: (pvUci: readonly string[] | null) => void;
 }
+
+/** How the lines passed to onLines were searched. */
+export interface EngineLinesMeta {
+  /** Searched with the side to move switched (#1284): the other side's threat,
+   *  never a line to play from the position on screen. */
+  readonly threat: boolean;
+}
+
+/** The threat search for a position (#1284): the engine FEN with the other
+ *  side to move, or why there is none to run. */
+export type EngineThreat = { readonly fen: string } | { readonly inCheck: true };
 
 /** One update's best score, Red POV (Black in Gomoku), and what was searched. */
 export interface EnginePanelEval {
@@ -227,6 +248,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     side: Side;
     position: EnginePvPosition;
     serial: number;
+    threat: boolean;
   } | null = null;
   // Bumped by every setPosition. Lines painted under an older serial stay on
   // screen until fresh ones stream in, but belong to a position the board has
@@ -306,6 +328,15 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   deeperButton.setAttribute('aria-label', t('engine.goDeeper'));
   deeperButton.title = t('engine.goDeeper');
   deeperButton.hidden = true;
+  // Threat (#1284): search the position as if the other side were to move, to
+  // show what it threatens. Plain text, shown only where the owner offers it.
+  const threatButton = document.createElement('button');
+  threatButton.type = 'button';
+  threatButton.className = 'engine-panel__threat';
+  threatButton.textContent = t('engine.threat');
+  threatButton.setAttribute('aria-pressed', 'false');
+  threatButton.setAttribute('aria-keyshortcuts', 'x');
+  threatButton.hidden = true;
   // A thin bar along the head's bottom edge: how much of the search time a
   // timed search has used. Moved by engine reports only, never on its own.
   const progress = document.createElement('div');
@@ -315,7 +346,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const progressFill = document.createElement('span');
   progressFill.className = 'engine-panel__progress-fill';
   progress.append(progressFill);
-  head.append(toggle, evalLabel, id, deeperButton, gear, progress);
+  head.append(toggle, evalLabel, id, threatButton, deeperButton, gear, progress);
 
   // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV,
   // search time, and the threads and memory the engine can honour. Out of flow,
@@ -426,6 +457,30 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // The reader pressed Go deeper at this position: the search runs with no
   // limit until the position, the search time or the switch changes.
   let goingDeeper = false;
+  // Threat mode (#1284): what the owner offers at this position, and whether
+  // the reader has it on. Any position change switches it off.
+  let threatOffer: EngineThreat | null = null;
+  let threatOn = false;
+  // The position threat mode was switched on for, so a repaint of the same
+  // position (a relabel, a menu change) keeps it while a step away ends it.
+  let positionKey = '';
+
+  function threatFen(): string | null {
+    return threatOn && threatOffer && 'fen' in threatOffer ? threatOffer.fen : null;
+  }
+
+  function syncThreatButton(): void {
+    const inCheck = threatOffer !== null && 'inCheck' in threatOffer;
+    threatButton.hidden = !supported || threatOffer === null;
+    threatButton.disabled = inCheck;
+    threatButton.setAttribute('aria-pressed', threatOn ? 'true' : 'false');
+    threatButton.classList.toggle('engine-panel__threat--on', threatOn);
+    // The reason sits on the control itself: a disabled button says why.
+    const label = inCheck ? t('engine.threatInCheck') : t('engine.showThreat');
+    threatButton.title = label;
+    threatButton.setAttribute('aria-label', label);
+    el.classList.toggle('engine-panel--threat', threatOn);
+  }
 
   function unlimited(): boolean {
     return searchMs === null || goingDeeper;
@@ -489,8 +544,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     side: Side,
     position: EnginePvPosition,
     serial: number,
+    threat: boolean,
   ): void {
-    lastPainted = { update, side, position, serial };
+    lastPainted = { update, side, position, serial, threat };
     const firstPlayer = currentPerspective === 'first-player';
     const best = update.lines[0];
     if (best) {
@@ -500,7 +556,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       if (firstPlayer) evalLabel.title = t('engine.firstPlayerPerspective');
       else if (opts.variant === 'gomoku') evalLabel.title = formatGomokuEval(cp, mate);
       else evalLabel.removeAttribute('title');
-      opts.evalBar?.setEval(cp, mate, handle?.winK);
+      // A threat score is for a position nobody is in: the bar keeps the
+      // real position's eval.
+      if (!threat) opts.evalBar?.setEval(cp, mate, handle?.winK);
     }
     const status = update.depth
       ? `${t('engine.depth', { depth: update.depth })}${update.nps ? ` · ${formatKnps(update.nps)}` : ''}`
@@ -516,12 +574,15 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
     paintLines();
-    opts.onLines?.(update.lines);
+    opts.onLines?.(update.lines, { threat });
   }
 
   function paintLines(): void {
     if (!lastPainted) return;
-    const { update, side, position, serial } = lastPainted;
+    const { update, side, position, serial, threat } = lastPainted;
+    // A threat line is the other side's move from a position that is not on
+    // the board: nothing in it can be played from here.
+    const live = serial === positionSerial && !threat;
     const firstPlayer = currentPerspective === 'first-player';
     lines.replaceChildren(
       ...update.lines.map((line) => {
@@ -530,10 +591,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         const shown = line.pvUci.slice(0, count);
         return renderLine(line, side, opts.variant, firstPlayer, {
           moves: formatPvMoves(shown, position),
-          playable: serial === positionSerial ? playableOf(shown) : NOT_PLAYABLE,
+          playable: live ? playableOf(shown) : NOT_PLAYABLE,
           onPlay: (index) => {
             // The board may have moved on since this row was painted.
-            if (serial !== positionSerial) return;
+            if (!live || serial !== positionSerial) return;
             if (index >= playableOf(shown).length) return;
             opts.onPlayPv?.(shown.slice(0, index + 1));
           },
@@ -561,7 +622,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     if (!opts.onPvHover) return;
     let pv: readonly string[] | null = null;
     let index = -1;
-    if (hovered && lastPainted && lastPainted.serial === positionSerial) {
+    if (hovered && lastPainted && lastPainted.serial === positionSerial && !lastPainted.threat) {
       const line = lastPainted.update.lines.find((l) => l.multipv === hovered?.multipv);
       if (line) {
         const count = expandedRows.has(line.multipv) ? PV_MOVES_EXPANDED : PV_MOVES_COLLAPSED;
@@ -700,21 +761,31 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   function evaluateNow(): void {
     if (!on || !supported || !currentSearchable) return;
     ensureHandle();
-    const moves = currentMoves;
-    const side = sideToMove(moves);
+    // Threat mode searches the position on screen, whole, with the other side
+    // to move (#1284). Its lines number from that FEN, not the move list's ply,
+    // and its score is never kept: it belongs to no position in the game.
+    const flippedFen = threatFen();
+    const threat = flippedFen !== null;
+    const moves = threat ? [] : currentMoves;
+    const fen = flippedFen ?? currentFen;
+    const side: Side = threat
+      ? flippedFen.split(' ')[1] === 'b'
+        ? 'black'
+        : 'red'
+      : sideToMove(moves);
     const position: EnginePvPosition = {
       movesUci: moves,
-      initialFen: currentFen,
-      ...(currentPly !== undefined ? { ply: currentPly } : {}),
+      initialFen: fen,
+      ...(currentPly !== undefined && !threat ? { ply: currentPly } : {}),
     };
     const generation = ++searchGeneration;
     const input: EnginePanelEval['input'] = {
       movesUci: moves,
-      ...(currentFen !== undefined ? { initialFen: currentFen } : {}),
+      ...(fen !== undefined ? { initialFen: fen } : {}),
       ...(currentNoProgressLimit !== undefined ? { noProgressLimit: currentNoProgressLimit } : {}),
       ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
     };
-    const bound = currentPerspective !== 'first-player';
+    const bound = currentPerspective !== 'first-player' && !threat;
     const serial = positionSerial;
     // The limit this search runs to: the search time, or none.
     const limitMs = unlimited() ? null : searchMs;
@@ -723,13 +794,13 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       if (limitMs !== null) setProgress((Date.now() - startedAt) / limitMs);
     };
     sub.textContent = t('engine.loading');
-    opts.evalBar?.setLoading();
+    if (!threat) opts.evalBar?.setLoading();
     setDeeperShown(false);
     setProgress(limitMs === null ? null : 0);
     void handle!
       .evaluate({
         movesUci: moves,
-        initialFen: currentFen,
+        initialFen: fen,
         ...(currentNoProgressLimit !== undefined
           ? { noProgressLimit: currentNoProgressLimit }
           : {}),
@@ -740,7 +811,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         ...(hashMb !== undefined ? { hashMb } : {}),
         onUpdate: (update) => {
           if (generation !== searchGeneration || !on) return;
-          render(update, side, position, serial);
+          render(update, side, position, serial, threat);
           reportProgress();
           const best = update.lines[0];
           if (bound && best && opts.onEval) {
@@ -766,6 +837,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           }
           return;
         }
+        // The other side having no move is not this position's result.
+        if (threat) {
+          setProgress(null);
+          return;
+        }
         showGameOver();
       })
       .catch((err: unknown) => {
@@ -784,6 +860,31 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
   deeperButton.addEventListener('click', goDeeper);
 
+  function setThreat(next: boolean): void {
+    if (next && (!supported || !threatOffer || !('fen' in threatOffer))) return;
+    if (threatOn === next && (!next || on)) return;
+    threatOn = next;
+    syncThreatButton();
+    if (next && !on) {
+      // Switching threat on starts the engine; its first search reads threatOn.
+      turnOn();
+      return;
+    }
+    if (!on) return;
+    // The lines on screen answer the other question: drop them, and their
+    // arrows, before the new search streams in.
+    goingDeeper = false;
+    searchGeneration += 1;
+    handle?.stop();
+    clearTimeout(debounceId);
+    lines.replaceChildren();
+    lastPainted = null;
+    setHover(null);
+    opts.onLines?.(null);
+    if (currentSearchable) evaluateNow();
+  }
+  threatButton.addEventListener('click', () => setThreat(!threatOn));
+
   function setPosition(
     movesUci: string[],
     initialFen?: string,
@@ -795,6 +896,14 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   ): void {
     currentMoves = [...movesUci];
     currentPly = ply !== undefined && Number.isInteger(ply) && ply >= 0 ? ply : undefined;
+    // Threat mode is for the position it was switched on at: any step away
+    // ends it (#1284). The same position set again keeps it.
+    const key = `${initialFen ?? ''}|${movesUci.join(' ')}`;
+    if (key !== positionKey) threatOn = false;
+    positionKey = key;
+    threatOffer = opts.threat?.() ?? null;
+    if (!threatOffer || !('fen' in threatOffer)) threatOn = false;
+    syncThreatButton();
     // A new position starts every row collapsed again.
     expandedRows.clear();
     currentTerminalWinner = terminalWinner;
@@ -884,6 +993,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   function turnOff(): void {
     on = false;
     goingDeeper = false;
+    threatOn = false;
+    syncThreatButton();
     opts.onToggle?.(false);
     syncToggle();
     searchGeneration += 1;
@@ -928,6 +1039,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     toggle.addEventListener('click', () => (on ? turnOff() : turnOn()));
   }
   syncToggle();
+  syncThreatButton();
   clearOutput();
   // The panel starts engine-off; the eval bar reads inactive until turnOn.
   opts.evalBar?.setIdle(true);
@@ -946,6 +1058,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       if (!supported || on === next) return;
       if (next) turnOn();
       else turnOff();
+    },
+    toggleThreat() {
+      setThreat(!threatOn);
     },
     supported,
     dispose() {

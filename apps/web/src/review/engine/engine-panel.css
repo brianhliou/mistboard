@@ -233,6 +233,49 @@
   color: var(--site-text);
   background: var(--site-surface);
 }
+/* Threat mode (#1284): a plain text toggle in the head. On, the button, the
+   head's eval and the lines read in the red of a drawn red arrow, so the other
+   side's threat never reads as the engine's pick for the side to move. */
+.engine-panel__threat {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: var(--site-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+.engine-panel__threat[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .engine-panel__threat {
+    min-height: 44px;
+  }
+}
+.engine-panel__threat:hover:not(:disabled),
+.engine-panel__threat:focus-visible {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+.engine-panel__threat:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.engine-panel__threat.engine-panel__threat--on {
+  color: #b91c1c;
+  border-color: currentColor;
+}
+.engine-panel.engine-panel--threat .engine-panel__eval,
+.engine-panel.engine-panel--threat .engine-panel__lines {
+  color: #b91c1c;
+}
 /* Search progress (#1283): a 2px bar on the head's bottom edge, filled to the
    share of the search time used. Out of flow, so the head never changes height. */
 .engine-panel__progress {
