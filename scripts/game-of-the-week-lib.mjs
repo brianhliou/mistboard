@@ -334,7 +334,8 @@ export function buildPlan(candidate, n) {
   }
 
   const title = titles(game, n);
-  const date = game.round.startsAt ? game.round.startsAt.slice(0, 10) : undefined;
+  const date =
+    game.playedOn ?? (game.round.startsAt ? game.round.startsAt.slice(0, 10) : undefined);
   const tree = annotateFromEngine({
     ...input,
     sidelines,

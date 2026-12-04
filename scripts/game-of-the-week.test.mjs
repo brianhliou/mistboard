@@ -119,6 +119,46 @@ test('the CLI exits 0 with the message on a week with no games', {
   assert.match(run.stdout, /no finished relayed game this week: nothing to pick/);
 });
 
+test('the CLI finds a game by its played date when its round has no start time', {
+  skip: process.env.DATABASE_URL ? false : 'DATABASE_URL not set',
+}, async () => {
+  // Most relayed rounds since late 2026-09 carry no start time; the board's own
+  // details.playedAt is the date that places it in a week.
+  const { default: pg } = await import('pg');
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  const slug = 'gotw-test-played-on';
+  try {
+    await client.query('delete from xiangqi_broadcast_tours where slug = $1', [slug]);
+    await client.query(
+      `insert into xiangqi_broadcast_tours (slug, name, payload) values ($1, 'GOTW Test', '{}')`,
+      [slug],
+    );
+    await client.query(
+      `insert into xiangqi_broadcast_rounds (id, tour_slug, name, starts_at, payload)
+       values ($1, $2, 'Round 1', null, '{}')`,
+      [`${slug}-r1`, slug],
+    );
+    await client.query(
+      `insert into xiangqi_broadcast_boards (id, tour_slug, round_id, source_board_id, board_number,
+         red, black, status, result, moves, ply_count, final_status, payload)
+       values ($1, $2, $3, 'b1', 1, '{"name":"R"}', '{"name":"B"}', 'complete', '1-0',
+         '["h2e2"]', 1, '{}', '{"details":{"playedAt":"2001-02-07"}}')`,
+      [`${slug}-b1`, slug, `${slug}-r1`],
+    );
+    const run = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL('./game-of-the-week.mjs', import.meta.url)), '--week', '2001-02-07'],
+      { encoding: 'utf8', env: process.env, cwd: fileURLToPath(new URL('..', import.meta.url)) },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.match(run.stdout, /1 finished games, 0 with analysis, 1 skipped/);
+  } finally {
+    await client.query('delete from xiangqi_broadcast_tours where slug = $1', [slug]);
+    await client.end();
+  }
+});
+
 test('the plan creates an annotated public @mistboard study study:edit accepts', () => {
   const [chosen] = rankCandidates([game('big')]).ranked;
   const built = buildPlan(chosen, 3);

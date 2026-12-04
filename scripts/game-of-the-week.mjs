@@ -66,7 +66,7 @@ const window = values.week ? weekWindow(values.week) : previousWeek();
 const day = (d) => d.toISOString().slice(0, 10);
 const last = new Date(window.end);
 last.setUTCDate(last.getUTCDate() - 1);
-console.log(`week ${day(window.start)} to ${day(last)} (UTC, by round start)`);
+console.log(`week ${day(window.start)} to ${day(last)} (by the date each game was played)`);
 
 const client = new pg.Client({ connectionString: url });
 await client.connect();
@@ -76,7 +76,7 @@ try {
   const rows = await client.query(
     `select b.id, b.tour_slug, b.board_number, b.red, b.black, b.result, b.moves,
             b.source_url, b.payload ? 'recordWithheld' as withheld,
-            r.name as round_name, r.starts_at,
+            r.name as round_name, r.starts_at, g.played_on::text as played_on,
             t.name as tour_name, t.payload->>'nameEn' as tour_name_en,
             a.engine_id, a.depth, a.plies
        from xiangqi_broadcast_boards b
@@ -89,11 +89,21 @@ try {
           order by split_part(engine_id, '@', 2)::int desc, depth desc
           limit 1
        ) a on true
+       -- A game's week is the date it was played. Most relayed rounds since
+       -- late September have no start time, so the board's own playedAt
+       -- (a calendar date) leads and the round start is the fallback.
+       cross join lateral (
+         select coalesce(
+           case when b.payload->'details'->>'playedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}'
+                then left(b.payload->'details'->>'playedAt', 10)::date end,
+           (r.starts_at at time zone 'UTC')::date
+         ) as played_on
+       ) g
       where b.status = 'complete' and b.result <> '*' and t.listed
         and jsonb_array_length(b.moves) > 0
-        and r.starts_at >= $1 and r.starts_at < $2
-      order by r.starts_at, b.tour_slug, b.board_number`,
-    [window.start.toISOString(), window.end.toISOString()],
+        and g.played_on >= $1::date and g.played_on < $2::date
+      order by g.played_on, b.tour_slug, b.board_number`,
+    [day(window.start), day(window.end)],
   );
   games = rows.rows
     .filter((row) => !row.withheld)
@@ -108,6 +118,7 @@ try {
       sourceUrl: row.source_url,
       level: xiangqiBroadcastTourLevel(row.tour_slug),
       round: { name: row.round_name, startsAt: row.starts_at?.toISOString() ?? null },
+      playedOn: row.played_on ?? null,
       tour: { name: row.tour_name, nameEn: row.tour_name_en },
       analysis: row.plies ? { engineId: row.engine_id, depth: row.depth, plies: row.plies } : null,
     }));
