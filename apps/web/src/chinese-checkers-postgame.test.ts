@@ -99,6 +99,26 @@ function fixture(): ChineseCheckersPostgameResponse {
   };
 }
 
+/** The fixture with a recorded clock on every ply, as the server's record
+ *  carries one: both sides at `initialMs` less a second per ply. */
+function withClocks(
+  payload: ChineseCheckersPostgameResponse,
+  initialMs: number,
+  incrementMs: number,
+): ChineseCheckersPostgameResponse {
+  payload.history.truth = payload.history.truth.map((snapshot, ply) => ({
+    ...snapshot,
+    clock: {
+      activeColor: null,
+      initialMs,
+      incrementMs,
+      remainingMs: { red: initialMs - ply * 1_000, blue: initialMs - ply * 1_000 },
+      runningSince: null,
+    },
+  }));
+  return payload;
+}
+
 /** The board after each ply (0 is the start), replayed from the timeline
  *  through the room rules, independent of the review's tree adapter. */
 function replayedBoards(payload: ChineseCheckersPostgameResponse) {
@@ -164,6 +184,27 @@ describe('Chinese checkers postgame model', () => {
     expect(model.moveClocks?.[PLIES]).toEqual({
       first: 300_000 - PLIES * 1_000,
       second: 300_000 - PLIES * 500,
+    });
+  });
+
+  // A correspondence game (days per move) records a clock whose remaining time
+  // is the day allowance; the review draws no clock for it, like every other
+  // variant's review (review/move-clocks.ts). Planted failure: before the fix
+  // the model handed the review 259,200,000 ms (three days) as a clock.
+  it("draws no clock for a correspondence game, and keeps a timed game's", () => {
+    const DAY = 86_400_000;
+    const correspondence = withClocks(fixture(), 3 * DAY, 0);
+    correspondence.game.initialMs = 3 * DAY;
+    correspondence.game.incrementMs = 0;
+    expect(chineseCheckersPostgameModel(correspondence, ROOM).moveClocks).toBeUndefined();
+    // The record's own clock is enough when the game row has no time control.
+    correspondence.game.initialMs = null;
+    correspondence.game.incrementMs = null;
+    expect(chineseCheckersPostgameModel(correspondence, ROOM).moveClocks).toBeUndefined();
+    const timed = withClocks(fixture(), 300_000, 5_000);
+    expect(chineseCheckersPostgameModel(timed, ROOM).moveClocks?.[0]).toEqual({
+      first: 300_000,
+      second: 300_000,
     });
   });
 
@@ -332,6 +373,23 @@ describe('Chinese checkers finished-game page', () => {
       fetchSpy.mock.calls.some(([input]) => String(input).startsWith(`/api/chat/game/${ROOM}`)),
     ).toBe(true);
     expect(root.querySelector('.review-seat--bottom')?.textContent).toContain('Alice');
+  });
+
+  it('shows no seat clock on a correspondence game and the clocks on a timed one', async () => {
+    const DAY = 86_400_000;
+    const correspondence = withClocks(fixture(), 3 * DAY, 0);
+    correspondence.game.initialMs = 3 * DAY;
+    correspondence.game.incrementMs = 0;
+    const corrRoot = (await mount(correspondence)).root;
+    expect(corrRoot.querySelectorAll('.review-seat__clock')).toHaveLength(0);
+    window.dispatchEvent(new Event('pagehide'));
+    document.body.innerHTML = '<div id="app"></div>';
+    const timedRoot = (await mount(withClocks(fixture(), 300_000, 5_000))).root;
+    const shown = [...timedRoot.querySelectorAll('.review-seat__clock')].map(
+      (el) => el.textContent,
+    );
+    expect(shown).toHaveLength(2);
+    expect(shown.every((text) => /^\d+:\d\d/.test(text ?? ''))).toBe(true);
   });
 
   it('draws the board in the game page look named in the address', async () => {
