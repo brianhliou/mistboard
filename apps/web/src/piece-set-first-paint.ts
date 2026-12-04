@@ -167,6 +167,9 @@ function buildPieceSetFirstPaintScript(): string {
         if (listedLocale === "zh-Hans" || listedLocale === "zh-Hant") return hanzi;
       }
       if (country && HANZI_COUNTRIES.includes(country)) return hanzi;
+      // A Vietnamese entry in the language list starts on hanzi too, as in
+      // inferredXiangqiPieceSet (decided 2026-12-04).
+      if (languages.some((tag) => /^vi(-|$)/i.test(String(tag).trim()))) return hanzi;
       return ${json(DEFAULT_XIANGQI_PIECE_SET)};
     };
     const read = () => {
