@@ -2048,3 +2048,360 @@ html.landing-setup-open body {
   color: var(--site-muted);
   font-size: 12px;
 }
+
+/* Setup dialog finish (desktop panel and phone sheet alike). Every choice is
+   a quiet track; the picked option is a raised thumb on it: a lighter surface,
+   a soft accent ring and shadow, accent text. Variant tiles are separate
+   rounded tiles on the same track colour, and the picked tile carries a check.
+   Correspondence's seek panel reuses the open rows without .landing-setup-dialog,
+   so none of this reaches it. */
+.landing-setup-dialog {
+  --setup-radius-lg: 14px;
+  --setup-radius: 10px;
+  --setup-radius-inner: 8px;
+  --setup-track: color-mix(in srgb, var(--site-text) 7%, var(--site-panel));
+  --setup-track-hover: color-mix(in srgb, var(--site-text) 12%, var(--site-panel));
+  --setup-thumb: color-mix(in srgb, var(--site-accent) 9%, var(--site-panel));
+  --setup-ring: 0 0 0 1.5px var(--site-accent);
+  --setup-thumb-shadow:
+    var(--setup-ring), 0 1px 2px rgb(0 0 0 / 0.12),
+    0 4px 14px color-mix(in srgb, var(--site-accent) 22%, transparent);
+  --setup-focus-ring: 0 0 0 2px var(--site-panel), 0 0 0 4px var(--site-accent);
+  --setup-ease: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  border-color: var(--site-border-soft);
+  border-radius: var(--setup-radius-lg);
+  box-shadow:
+    0 2px 6px rgb(10 15 13 / 0.08),
+    0 28px 80px rgb(10 15 13 / 0.32);
+}
+
+.landing-setup-dialog.landing-setup-sheet {
+  border-radius: 18px 18px 0 0;
+}
+
+/* Labels: small tracked caps in the muted ink, a step quieter than the
+   choices they name. */
+.landing-setup-dialog .landing-setup-row-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+/* Tracks. */
+.landing-setup-dialog .landing-setup-row .landing-start-options,
+.landing-setup-dialog .landing-setup-row .landing-time-presets {
+  gap: 3px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--setup-radius);
+  background: var(--setup-track);
+  overflow: visible;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option
+  + .landing-start-option,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option
+  + .landing-start-option,
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:first-child,
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:last-child,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option:first-child,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option:last-child {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--setup-radius-inner);
+  background: transparent;
+  box-shadow: none;
+  color: var(--site-text);
+  font-weight: 650;
+  transition:
+    background-color var(--setup-ease),
+    box-shadow var(--setup-ease),
+    color var(--setup-ease);
+}
+
+.landing-setup-dialog .landing-setup-row .landing-setup-mode-switcher > .landing-start-option {
+  min-height: 50px;
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog
+    .landing-setup-row
+    .landing-start-options
+    > .landing-start-option:hover:not(:disabled):not(.selected),
+  .landing-setup-dialog
+    .landing-setup-row
+    .landing-time-presets
+    > .landing-start-option:hover:not(:disabled):not(.selected) {
+    background: color-mix(in srgb, var(--site-panel) 60%, transparent);
+    color: var(--site-text);
+    outline: 0;
+  }
+}
+
+/* The picked option: a raised thumb. */
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option.selected,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option.selected,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option.selected:hover:not(:disabled),
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option.selected:hover:not(:disabled) {
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  font-weight: 780;
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:disabled {
+  background: transparent;
+  color: color-mix(in srgb, var(--site-text) 42%, transparent);
+}
+
+/* Keyboard focus: an accent ring with a gap, on every control. */
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option:focus-visible:not(:disabled),
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option:focus-visible:not(:disabled) {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+/* Side glyphs on the tinted thumb: character glyphs take the label's accent
+   instead of the white they wear on a solid fill. */
+.landing-setup-dialog
+  .landing-color-option.selected
+  .landing-color-glyph:not(:has(.landing-color-piece)),
+.landing-setup-dialog .landing-color-option.selected .landing-color-glyph.random .red,
+.landing-setup-dialog .landing-color-option.selected .landing-color-glyph.random .black {
+  color: var(--site-accent-strong);
+}
+
+.landing-setup-dialog .landing-color-option.selected .landing-color-piece.stone.black {
+  box-shadow: none;
+}
+
+/* Bot field and the phone's game row: fields on the same track colour. */
+.landing-setup-dialog .landing-setup-row select.landing-engine-select,
+.landing-setup-dialog .landing-setup-row .landing-engine-single,
+.landing-setup-dialog .landing-setup-row .landing-variant-row {
+  border: 1px solid transparent;
+  border-radius: var(--setup-radius);
+  background-color: var(--setup-track);
+  transition:
+    background-color var(--setup-ease),
+    border-color var(--setup-ease);
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog .landing-setup-row select.landing-engine-select:hover,
+  .landing-setup-dialog .landing-setup-row .landing-variant-row:hover {
+    background-color: var(--setup-track-hover);
+  }
+}
+
+.landing-setup-dialog .landing-setup-row select.landing-engine-select:focus-visible,
+.landing-setup-dialog .landing-setup-row .landing-variant-row:focus-visible {
+  border-color: transparent;
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.landing-setup-dialog .landing-variant-row {
+  --variant-marker-color: var(--site-accent);
+}
+
+/* Variant tiles: separate rounded tiles with gaps, not table cells. The grid's
+   3px padding (pulled back with a negative margin) leaves room for the picked
+   tile's ring and shadow inside the scroller's clip. */
+.landing-setup-dialog .landing-variant-grid {
+  --setup-grid-gap: 6px;
+  --setup-grid-pad: 3px;
+  gap: var(--setup-grid-gap);
+  margin: calc(-1 * var(--setup-grid-pad));
+  padding: var(--setup-grid-pad);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  max-height: calc(
+    var(--landing-variant-grid-rows) *
+    var(--landing-variant-row-max) +
+    (var(--landing-variant-grid-rows) - 1) *
+    var(--setup-grid-gap) +
+    2 *
+    var(--setup-grid-pad)
+  );
+}
+
+.landing-setup-dialog .landing-variant-card,
+.landing-setup-dialog .landing-variant-card:first-child,
+.landing-setup-dialog .landing-variant-card:nth-child(5) {
+  position: relative;
+  border-radius: var(--setup-radius);
+  background: var(--setup-track);
+  box-shadow: none;
+  color: var(--site-text);
+  text-shadow: none;
+  transition:
+    background-color var(--setup-ease),
+    box-shadow var(--setup-ease),
+    color var(--setup-ease);
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog
+    .landing-variant-card:hover:not(.selected):not(.landing-variant-card-disabled) {
+    background: var(--setup-track-hover);
+    outline: 0;
+  }
+}
+
+.landing-setup-dialog .landing-variant-card:hover,
+.landing-setup-dialog .landing-variant-card:focus-visible {
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-variant-card:focus-visible:not(.landing-variant-card-disabled) {
+  box-shadow: inset 0 0 0 2px var(--site-accent);
+}
+
+.landing-setup-dialog .landing-variant-card.selected,
+.landing-setup-dialog .landing-variant-card.selected:hover {
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  outline: 0;
+  --variant-marker-color: var(--site-accent);
+}
+
+.landing-setup-dialog .landing-variant-card.selected:focus-visible {
+  background: var(--setup-thumb);
+  box-shadow:
+    inset 0 0 0 2px var(--site-accent),
+    var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  --variant-marker-color: var(--site-accent);
+}
+
+/* The picked tile's check, top right where a disabled tile's Soon pill sits
+   (a disabled tile is never picked). */
+.landing-setup-dialog .landing-variant-card.selected::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--site-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.4 2.3 4.6-4.9' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+.landing-setup-dialog .landing-variant-card-disabled,
+.landing-setup-dialog .landing-variant-card-disabled:hover {
+  background: var(--setup-track);
+}
+
+/* Phone variant list: the same tile language. */
+.landing-setup-dialog .landing-variant-option {
+  border-color: transparent;
+  border-radius: var(--setup-radius);
+  background: var(--setup-track);
+}
+
+.landing-setup-dialog .landing-variant-option.selected {
+  border-color: transparent;
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  --variant-marker-color: var(--site-accent);
+}
+
+/* Start: the one solid accent on the panel, with depth and a press. */
+.landing-setup-dialog .landing-setup-actions .landing-setup-start {
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--setup-radius);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--site-accent) 88%, white) 0%,
+    var(--site-accent) 100%
+  );
+  color: var(--site-on-accent);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(0 0 0 / 0.16),
+    0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+  transition:
+    background var(--setup-ease),
+    box-shadow var(--setup-ease),
+    transform var(--setup-ease);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--site-accent) 0%,
+    color-mix(in srgb, var(--site-accent) 60%, var(--site-accent-strong)) 100%
+  );
+  outline: 0;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 2px 4px rgb(0 0 0 / 0.18),
+    0 10px 24px color-mix(in srgb, var(--site-accent) 38%, transparent);
+  transform: translateY(-1px);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.2),
+    0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:focus:not(:focus-visible) {
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:focus-visible {
+  outline: 0;
+  box-shadow:
+    var(--setup-focus-ring),
+    0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-setup-dialog .landing-start-option,
+  .landing-setup-dialog .landing-variant-card,
+  .landing-setup-dialog .landing-setup-start,
+  .landing-setup-dialog select.landing-engine-select,
+  .landing-setup-dialog .landing-variant-row {
+    transition: none;
+  }
+
+  .landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
+    transform: none;
+  }
+}
