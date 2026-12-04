@@ -468,18 +468,22 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(sections.some((s) => s.heading === 'Is Chinese Checkers from China?')).toBe(false);
     const faq = sections.findIndex((s) => s.heading === 'Common questions');
     expect(faq).toBe(sections.length - 2);
-    expect(sections[faq]!.blocks).toEqual([
-      {
-        kind: 'faq',
-        items: [
-          {
-            question: 'Is Chinese Checkers from China?',
-            answer:
-              'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
-          },
-        ],
-      },
+    const blocks = sections[faq]!.blocks ?? [];
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0]!;
+    if (typeof block === 'string' || block.kind !== 'faq')
+      throw new Error('expected one faq block');
+    expect(block.items.map((item) => item.question)).toEqual([
+      'Are pieces captured when you hop over them?',
+      'Do I have to hop when I can?',
+      'Can I stop partway through a chain of hops?',
+      'Can a game end in a draw?',
+      'Why a diamond and not the star?',
+      'Is Chinese Checkers from China?',
     ]);
+    expect(block.items.at(-1)!.answer).toBe(
+      'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
+    );
     expect(prose).toContain('Stern-Halma, a star-shaped version made in Germany in the 1890s');
     expect(prose).toContain('a trade name the game was given in the United States in the 1920s');
   });
