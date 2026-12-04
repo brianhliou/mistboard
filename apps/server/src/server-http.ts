@@ -27,8 +27,10 @@ import {
 } from './server-policy.js';
 import {
   ARTICLE_META,
+  CONTENT_LANGUAGE_INDEX_META,
   serveArticlePage,
   serveArticlesIndexPage,
+  serveContentLanguageIndexPage,
   serveGamePage,
   serveGoneShell,
   serveNotFoundShell,
@@ -628,6 +630,26 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         langPrefix: blogIndexMatch[1],
         view: blogIndexMatch[2] === 'community' ? 'community' : 'mistboard',
+      }).catch(() => {
+        request.url = '/';
+        void serveHandler(request, response, { public: options.staticDir });
+      });
+      return;
+    }
+
+    // Each content language's list page (#1332) is a reserved blog path too,
+    // unprefixed only: a /zh-hans/blog/co-tuong falls to the article route
+    // below, which has no such article.
+    const contentLanguageIndexMatch = pathname.match(/^\/blog\/([^/]+?)\/?$/);
+    if (
+      contentLanguageIndexMatch &&
+      Object.hasOwn(CONTENT_LANGUAGE_INDEX_META, contentLanguageIndexMatch[1]!)
+    ) {
+      void serveContentLanguageIndexPage({
+        slug: contentLanguageIndexMatch[1]!,
+        response,
+        publicHost: options.publicHost,
+        staticDir: options.staticDir,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });

@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { seoMetaLengthProblems, seoTextLength } from './seo-meta-length.js';
-import { ARTICLES_INDEX_META, RULES_INDEX_META, SPA_ROUTE_META } from './server-static-pages.js';
+import {
+  ARTICLES_INDEX_META,
+  CONTENT_LANGUAGE_INDEX_META,
+  RULES_INDEX_META,
+  SPA_ROUTE_META,
+} from './server-static-pages.js';
 
 test('seoTextLength counts a CJK character as two', () => {
   assert.equal(seoTextLength('规则 | Mistboard'), 16);
@@ -18,6 +23,10 @@ test('server route meta is long enough to describe the page', () => {
     ...Object.entries(SPA_ROUTE_META).map(([page, meta]) => ({ page, meta })),
     ...Object.entries(ARTICLES_INDEX_META).map(([lang, meta]) => ({ page: `${lang} /blog`, meta })),
     ...Object.entries(RULES_INDEX_META).map(([lang, meta]) => ({ page: `${lang} /rules`, meta })),
+    ...Object.entries(CONTENT_LANGUAGE_INDEX_META).map(([slug, meta]) => ({
+      page: `/blog/${slug}`,
+      meta,
+    })),
   ];
   const problems = pages.flatMap(({ page, meta }) => seoMetaLengthProblems(page, meta));
   if (process.env.SEO_DUMP) console.log(problems.join('\n'));

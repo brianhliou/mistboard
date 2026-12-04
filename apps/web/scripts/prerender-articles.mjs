@@ -870,6 +870,46 @@ try {
     console.log(`prerendered ${head.url} (${routeFile})`);
   }
 
+  // /blog/co-tuong and /blog/xadrez-chines (#1332): every article in one
+  // content language, baked once (no interface-locale copies) with the page's
+  // own <html lang> and a self-referencing canonical. Listed by the article
+  // clock at build time; the client re-renders on mount with its own.
+  const { contentLanguageIndexPrerenderHead, renderContentLanguageIndexShellForPrerender } =
+    await server.ssrLoadModule('/src/pages-static.ts');
+  const { CONTENT_LANGUAGE_INDEX_LIST } = await server.ssrLoadModule(
+    '/src/articles/content-language-index.ts',
+  );
+  for (const index of CONTENT_LANGUAGE_INDEX_LIST) {
+    const head = contentLanguageIndexPrerenderHead(host, index);
+    const inner = await renderPage(head.url, () =>
+      renderContentLanguageIndexShellForPrerender(index.lang),
+    );
+    // A language with nothing live yet bakes no file: the server answers with
+    // the shell (meta and canonical, the client lists what is live), and the
+    // sitemap, which lists only baked pages, leaves out an empty list.
+    if (/<ul class="articles-index-list"><\/ul>/.test(inner)) {
+      console.log(`skipped ${head.url}: no live articles at build time`);
+      continue;
+    }
+    let html = shell
+      .replace('<html lang="en">', `<html lang="${head.htmlLang}">`)
+      .replace(
+        '<div id="app"></div>',
+        `<div id="app" class="landing-page articles-route">${inner}</div>`,
+      );
+    html = injectPageMeta(html, {
+      title: head.title,
+      description: head.description,
+      url: head.url,
+    });
+    html = html.replace('</head>', `${head.headLinks}${articleAssetLinks}</head>`);
+    const routeFile = `blog/${index.slug}.html`;
+    const file = resolve(distDir, routeFile);
+    await fs.mkdir(dirname(file), { recursive: true });
+    await fs.writeFile(file, html, 'utf-8');
+    console.log(`prerendered ${head.url} (${routeFile})`);
+  }
+
   // /rules, /zh-hans/rules, /zh-hant/rules: the rules landing, once per
   // interface language, same shape as the blog indexes above. All three were in
   // the sitemap answering with the 4.9KB shell (no canonical, no hreflang, no

@@ -32,6 +32,7 @@ import {
 } from './server-policy.js';
 import {
   articleIndexUpdates,
+  CONTENT_LANGUAGE_INDEX_META,
   injectPageMeta,
   positionRouteMeta,
   routePreloadLinksForPath,
@@ -40,6 +41,7 @@ import {
   SPA_ROUTE_META,
   serveArticlePage,
   serveArticlesIndexPage,
+  serveContentLanguageIndexPage,
   serveGamePage,
   serveNotFoundShell,
   servePrerenderedPage,
@@ -656,6 +658,74 @@ test('both blog views serve their own baked community/index file in every locale
       assert.equal(response.body, html);
     }
   }
+});
+
+// /blog/co-tuong and /blog/xadrez-chines (#1332): one content language's list
+// each, baked once in that language. The baked file serves as it is; without
+// one, the shell in the page's language with its own canonical and no hreflang.
+test('each content-language list serves its baked file, else a shell in its language', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-language-index-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  await mkdir(join(staticDir, 'blog'), { recursive: true });
+  assert.deepEqual(Object.keys(CONTENT_LANGUAGE_INDEX_META).sort(), ['co-tuong', 'xadrez-chines']);
+  for (const [slug, meta] of Object.entries(CONTENT_LANGUAGE_INDEX_META)) {
+    const shell = captureResponse();
+    await serveContentLanguageIndexPage({
+      slug,
+      response: shell,
+      publicHost: 'https://mistboard.test',
+      staticDir,
+    });
+    assert.equal(shell.status, 200);
+    assert.match(shell.body, new RegExp(`<html lang="${meta.htmlLang}">`));
+    assert.ok(shell.body.includes(`<title>${meta.title}</title>`), slug);
+    assert.ok(
+      shell.body.includes(`<link rel="canonical" href="https://mistboard.test/blog/${slug}">`),
+      slug,
+    );
+    assert.doesNotMatch(shell.body, /hreflang/);
+
+    const baked = `<html lang="${meta.htmlLang}"><body>baked ${slug}</body></html>`;
+    await writeFile(join(staticDir, 'blog', `${slug}.html`), baked);
+    const served = captureResponse();
+    await serveContentLanguageIndexPage({
+      slug,
+      response: served,
+      publicHost: 'https://mistboard.test',
+      staticDir,
+    });
+    assert.equal(served.status, 200);
+    assert.equal(served.body, baked);
+  }
+  // Planted: an article slug is not a list page.
+  await assert.rejects(
+    serveContentLanguageIndexPage({
+      slug: 'luat-co-tuong',
+      response: captureResponse(),
+      publicHost: 'https://mistboard.test',
+      staticDir,
+    }),
+  );
+});
+
+test('a baked content-language list is in the pages sitemap', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-language-index-sitemap-'));
+  await writeFile(
+    join(staticDir, 'prerender-sitemap.json'),
+    JSON.stringify([
+      { path: '/blog/co-tuong', lastmod: '2026-12-03', alternates: [] },
+      { path: '/blog/xadrez-chines', lastmod: '2026-12-03', alternates: [] },
+    ]),
+  );
+  const pages = captureResponse();
+  await serveSitemap({
+    response: pages,
+    publicHost: 'https://mistboard.test',
+    staticDir,
+    section: 'pages',
+  });
+  assert.match(pages.body, /<loc>https:\/\/mistboard\.test\/blog\/co-tuong<\/loc>/);
+  assert.match(pages.body, /<loc>https:\/\/mistboard\.test\/blog\/xadrez-chines<\/loc>/);
 });
 
 test('stale blog and rules indexes retain all baked content/styles and prepend only newly live cards', async () => {

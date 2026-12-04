@@ -17,6 +17,7 @@ import { initializeAccountNav } from './account-nav.js';
 import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
 import { captureException, initializeAnalytics, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
+import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { initializeAuthSourceTracking } from './auth-redirect.js';
 import {
   chunkLoadFailureContext,
@@ -277,6 +278,7 @@ const wantsRulesIndex =
 const articleSlug = articleSlugFromPath(path);
 const articleLang = articleLangFromPath(path);
 const articleIndexView = articleIndexViewFromPath(path);
+const contentLanguageIndex = contentLanguageIndexFromPath(path);
 const wantsArticlesIndex = articleIndexView !== null || page === 'blog';
 const wantsNews =
   path === '/feed' ||
@@ -888,6 +890,12 @@ if (replaySample) {
       mountArticle(appRoot, articleSlug, articleLang),
     ),
   );
+} else if (contentLanguageIndex) {
+  void mountOrReport(() =>
+    import('./pages-static.js').then(({ mountContentLanguageIndex }) =>
+      mountContentLanguageIndex(appRoot, contentLanguageIndex),
+    ),
+  );
 } else if (wantsNews) {
   setTitleKey('news.feedHeading');
   void mountOrReport(() => import('./pages-static.js').then(({ mountNews }) => mountNews(appRoot)));
@@ -1283,7 +1291,24 @@ function forumRedirectPostIdFromPath(value: string): string | null {
 function articleSlugFromPath(value: string): string | null {
   const match = value.replace(/^\/zh-han[st]/, '').match(/^\/(?:blog|rules)\/([^/]+)$/);
   const slug = match ? decodeURIComponent(match[1]!) : null;
-  return slug === 'community' && value.includes('/blog/') ? null : slug;
+  // Reserved blog-level pages, not articles: the community view and each
+  // content language's list (#1332).
+  if (
+    slug &&
+    value.includes('/blog/') &&
+    (slug === 'community' || contentLanguageIndexForSlug(slug))
+  )
+    return null;
+  return slug;
+}
+
+/** /blog/co-tuong, /blog/xadrez-chines: one content language's articles (#1332).
+ *  Unprefixed only; the interface locales have no copy of these pages. */
+function contentLanguageIndexFromPath(
+  value: string,
+): import('./articles/language-pairs.js').ContentLanguage | null {
+  const match = /^\/blog\/([^/]+)$/.exec(value);
+  return match ? (contentLanguageIndexForSlug(decodeURIComponent(match[1]!))?.lang ?? null) : null;
 }
 
 function articleIndexViewFromPath(value: string): import('./articles.js').ArticleIndexView | null {
