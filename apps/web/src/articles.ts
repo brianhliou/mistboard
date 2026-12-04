@@ -1383,20 +1383,22 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   if (article.kind === 'article') {
     const breadcrumb = document.createElement('p');
     breadcrumb.className = 'article-breadcrumb';
-    const back = document.createElement('a');
-    back.href = localizedHref('/blog', locale);
-    back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
-    breadcrumb.append(back);
     // /blog never lists a content-language page, so a page in Vietnamese or
-    // Portuguese also points at its own language's list (#1332), in that
-    // language. The only links to those lists are these.
+    // Portuguese goes back to its own language's list (#1332), in that
+    // language, and not to the English /blog. The only links to those lists
+    // are these; the English page is linked from the byline.
     if (base.sourceLang) {
       const own = document.createElement('a');
       own.className = 'article-breadcrumb-language';
       own.href = contentLanguageIndexPath(base.sourceLang);
       own.lang = base.sourceLang;
-      own.textContent = CONTENT_LANGUAGE_INDEXES[base.sourceLang].linkText;
-      breadcrumb.append(' · ', own);
+      own.textContent = `← ${CONTENT_LANGUAGE_INDEXES[base.sourceLang].linkText}`;
+      breadcrumb.append(own);
+    } else {
+      const back = document.createElement('a');
+      back.href = localizedHref('/blog', locale);
+      back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
+      breadcrumb.append(back);
     }
     sheet.append(breadcrumb);
   }
