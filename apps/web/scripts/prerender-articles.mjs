@@ -945,12 +945,15 @@ try {
   const table = JSON.parse(
     await fs.readFile(resolve(distDir, '../../../config/prerender-routes.json'), 'utf8'),
   );
-  const { ANALYSIS_VARIANTS, LOCALIZED_ANALYSIS_VARIANT_IDS } = await server.ssrLoadModule(
-    '/src/analysis-catalog.ts',
-  );
+  const { ANALYSIS_VARIANTS, ADMIN_ONLY_ANALYSIS_VARIANT_IDS, LOCALIZED_ANALYSIS_VARIANT_IDS } =
+    await server.ssrLoadModule('/src/analysis-catalog.ts');
   const { EDITOR_VARIANT_IDS } = await server.ssrLoadModule('/src/editor/editor-catalog.ts');
   const rows = expandPrerenderRoutes(table, {
-    analysis: ANALYSIS_VARIANTS.map(({ id }) => id),
+    // An admin-only board gets no baked page: the SPA shell answers it, and its
+    // access check decides what a visitor sees.
+    analysis: ANALYSIS_VARIANTS.map(({ id }) => id).filter(
+      (id) => !ADMIN_ONLY_ANALYSIS_VARIANT_IDS.includes(id),
+    ),
     analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
     editor: EDITOR_VARIANT_IDS,
   });

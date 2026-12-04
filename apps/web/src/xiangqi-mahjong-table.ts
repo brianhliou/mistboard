@@ -675,16 +675,26 @@ function lastDiscardSeat(view: XmjPlayerView): XmjSeat | null {
   return null;
 }
 
-function bubbleHtml(view: XmjPlayerView, names: Readonly<Record<XmjSeat, string>>): string {
+function bubbleHtml(
+  view: XmjPlayerView,
+  names: Readonly<Record<XmjSeat, string>>,
+  analysis = false,
+): string {
   const phase = view.phase;
   if (phase.type !== 'claim' || view.legal.claims.length === 0) return '';
   // The raw index too: a phone lays the pond out twelve wide (xiangqi-mahjong.css).
   const index = view.discards[phase.discarder].length - 1;
   const column = index % XMJ_POND_COLUMNS;
-  const text = t('live.xmj.claimBubble', {
-    name: escapeHtml(names[phase.discarder]),
-    tile: xmjTileName(phase.discard),
-  });
+  const name = escapeHtml(names[phase.discarder]);
+  const tile = xmjTileName(phase.discard);
+  // The analysis reader plays both seats: the bubble names the one that may claim.
+  const text = analysis
+    ? t('live.xmj.analysis.claimBubble', {
+        name,
+        tile,
+        claimant: escapeHtml(names[other(phase.discarder)]),
+      })
+    : t('live.xmj.claimBubble', { name, tile });
   return `<div class="xmj-bubble" role="status" style="--xmj-col:${column};--xmj-i:${index}">${text}</div>`;
 }
 
@@ -814,7 +824,9 @@ function actionsHtml(view: XmjPlayerView, options: XmjTableOptions): string {
     timer = `<p class="xmj-actions__hint">${
       armed
         ? t('live.xmj.confirmDiscard', { tile: xmjTileName(armed.tile) })
-        : t('live.xmj.yourTurnMayWin')
+        : options.analysis
+          ? t('live.xmj.analysis.mayWin', { name: escapeHtml(options.names[view.turn]) })
+          : t('live.xmj.yourTurnMayWin')
     }</p>`;
   }
   if (legal.pass) {
@@ -837,9 +849,11 @@ function messageHtml(
   view: XmjPlayerView,
   self: XmjSeat,
   names: Readonly<Record<XmjSeat, string>>,
+  analysis = false,
 ): string {
   const phase = view.phase;
-  const seated = view.perspective !== 'spectator';
+  // The analysis reader sits at neither seat: every line names its seat.
+  const seated = view.perspective !== 'spectator' && !analysis;
   let message: string;
   if (phase.type === 'claim') {
     const tile = tileSpan(phase.discard, 'xmj-tile--xs');
@@ -863,17 +877,20 @@ function centreHtml(
 ): string {
   // Where the match stands: handsInMatch is the server's
   // min(XMJ_MATCH_HANDS, walls dealt), so a short test match reads true too.
-  const handLine = `<span class="xmj-hand-line">${t('live.xmj.handOf', {
-    hand: Math.min(view.handNumber, view.handsInMatch),
-    hands: view.handsInMatch,
-  })}</span>`;
+  // The analysis table plays one hand, so it has no match to place it in.
+  const handLine = options.analysis
+    ? ''
+    : `<span class="xmj-hand-line">${t('live.xmj.handOf', {
+        hand: Math.min(view.handNumber, view.handsInMatch),
+        hands: view.handsInMatch,
+      })}</span>`;
   const you = view.perspective !== 'spectator';
   const actions = handOver || !you ? '' : actionsHtml(view, options);
   // Between hands the result covers the centre; an empty line the height of a
   // message (one with a tile in it) keeps the table from shrinking under it.
   const status = handOver
     ? `<p class="xmj-message xmj-message--held" aria-hidden="true"><span class="xmj-message__strut"></span></p>`
-    : actions || messageHtml(view, self, options.names);
+    : actions || messageHtml(view, self, options.names, options.analysis === true);
   return `<div class="xmj-centre"><div class="xmj-centre__facts">${handLine}${wallHtml(view.wallCount)}</div><div class="xmj-centre__status">${status}</div></div>`;
 }
 
@@ -1106,17 +1123,48 @@ function xmjHandEnded(view: XmjPlayerView): string {
   });
 }
 
+/**
+ * The analysis table's result: one hand, no match, nobody's "you". The head
+ * names the winner and how, with the points large; a hand nobody won says so.
+ */
+function analysisResultHead(
+  view: XmjPlayerView,
+  names: Readonly<Record<XmjSeat, string>>,
+): { title: string; head: string } {
+  const phase = view.phase;
+  if (phase.type !== 'won') {
+    const title = t('live.xmj.resultNone');
+    const sub = phase.type === 'exhausted' ? t('live.xmj.log.wallEmpty') : '';
+    const subHtml = sub ? `<p class="xmj-result__sub">${sub}</p>` : '';
+    return {
+      title,
+      head: `<div class="xmj-result__head"><div><h3 class="xmj-result__title">${title}</h3>${subHtml}</div></div>`,
+    };
+  }
+  const title = t(phase.selfDrawn ? 'live.xmj.log.nameWinsSelfDraw' : 'live.xmj.log.nameWinsOn', {
+    name: escapeHtml(names[phase.winner]),
+  });
+  const total = phase.score.total;
+  const unit = t(total === 1 ? 'live.xmj.pointUnit' : 'live.xmj.pointsUnit');
+  return {
+    title,
+    head: `<div class="xmj-result__head"><div><h3 class="xmj-result__title">${title}</h3></div><p class="xmj-result__total"><b>${total}</b><span>${unit}</span></p></div>`,
+  };
+}
+
 function resultHtml(view: XmjPlayerView, options: XmjTableOptions): string {
   const names = options.names;
   const phase = view.phase;
-  const title = xmjResultTitle(view, names);
+  const analysis = options.analysis ? analysisResultHead(view, names) : null;
+  const title = analysis ? analysis.title : xmjResultTitle(view, names);
   const body =
     phase.type === 'won'
       ? `<div class="xmj-won">${winningHandHtml(phase.score, phase.winningTile)}</div>${scoringHtml(phase.score)}`
       : '';
   let foot: string;
-  if (view.status.type === 'finished') {
-    // The head already names the match, how it ended and the score.
+  if (analysis || view.status.type === 'finished') {
+    // The analysis table has no next hand. A finished match's head already
+    // names the match, how it ended and the score.
     foot = '';
   } else if (view.status.type !== 'playing') {
     const line = t('live.xmj.matchDrawn', { points: view.scores.east });
@@ -1143,7 +1191,8 @@ function resultHtml(view: XmjPlayerView, options: XmjTableOptions): string {
   // A hand nobody won is a sentence and how it ended: a small card over the
   // centre, the discards left in view, rather than a panel over the band.
   const brief = phase.type === 'won' ? '' : ' xmj-result--brief';
-  return `<div class="xmj-result${brief}" role="region" aria-label="${title}">${resultHeadHtml(view, names, title)}${body}${foot}</div>`;
+  const head = analysis ? analysis.head : resultHeadHtml(view, names, title);
+  return `<div class="xmj-result${brief}" role="region" aria-label="${title}">${head}${body}${foot}</div>`;
 }
 
 // ── The table ────────────────────────────────────────────────────────────────
@@ -1166,14 +1215,15 @@ function tableHtml(view: XmjPlayerView, options: XmjTableOptions): string {
   const opponent = other(self);
   const names = options.names;
   const handOver = view.between || view.status.type === 'finished';
-  const claimBubble = you && !handOver ? bubbleHtml(view, names) : '';
+  const analysis = options.analysis === true;
+  const claimBubble = you && !handOver ? bubbleHtml(view, names, analysis) : '';
   const result = handOver ? resultHtml(view, options) : '';
   const band = handOver
     ? view.phase.type === 'won'
       ? ' xmj-middle--result'
       : ' xmj-middle--result xmj-middle--brief'
     : '';
-  const middle = `<div class="xmj-middle${band}">${pondHtml(view, opponent, false, names, claimBubble)}${centreHtml(view, self, options, handOver)}${pondHtml(view, self, you, names, '')}${result}</div>`;
+  const middle = `<div class="xmj-middle${band}">${pondHtml(view, opponent, false, names, claimBubble)}${centreHtml(view, self, options, handOver)}${pondHtml(view, self, you && !analysis, names, '')}${result}</div>`;
   const declaring = options.declaring === true && !!view.legal.declareReady?.length;
   // The analysis table hands `legal` to whichever seat the position waits on;
   // only that rack's tiles become buttons. Live play never sets the flag.

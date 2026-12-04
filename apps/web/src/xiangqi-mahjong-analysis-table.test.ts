@@ -106,5 +106,25 @@ describe('xiangqi mahjong analysis table', () => {
     expect(buttons(rack(host, 'east')).sort()).toEqual(['rA', 'rA', 'rE', 'rE', 'rK']);
     (rack(host, 'west').querySelector('.xmj-tile') as HTMLElement).click();
     expect(table.state()).toBe(root);
+    // The board's flip moves the foot seat on the next show.
+    table.show(root, 'east');
+    expect(host.querySelector('.xmj-seat--self')?.getAttribute('data-xmj-seat')).toBe('east');
+  });
+
+  // One reader plays both seats of one hand (#1300): no "Your turn", no hand
+  // count, and a claim names the seat that discarded and the seat that may take.
+  it('speaks to the reader as both seats', () => {
+    const front: XmjTile[] = ['rK', 'rR', 'rH', 'rC', 'rP', 'bK', 'rP', 'rP', 'bA'];
+    const rest = FIXED.slice();
+    for (const tile of front) rest.splice(rest.indexOf(tile), 1);
+    const root = xmjAnalysisDeal([...front, ...rest], 0, 3) as XmjHandState;
+    const host = document.createElement('div');
+    mountXmjAnalysisTable(host, root);
+    const text = () => host.textContent ?? '';
+    expect(text()).not.toMatch(/Your turn|Hand \d+ of/);
+    (rack(host, 'east').querySelector('[data-xmj-tile="rP"]') as HTMLElement).click();
+    expect(host.dataset.xmjActing).toBe('west');
+    expect(text()).toMatch(/East discarded .*West can claim it\./i);
+    expect(text()).not.toMatch(/Your turn|Hand \d+ of|your discards/i);
   });
 });

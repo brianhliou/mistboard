@@ -91,6 +91,11 @@ export interface MoveTreeOptions<M = unknown, T = unknown> {
    *  reader has had the engine on there (#1281). Shown only where the
    *  annotation carries no eval: a whole-game analysis eval wins. */
   localEval?(node: GameTreeNode<M, T>): MoveTreeLocalEval | null;
+  /** 'pairs' (default): number · red · black rows, by ply parity. 'single': one
+   *  row per move, numbered by ply, for a game whose seats do not alternate
+   *  (Xiangqi Mahjong: a claim or a pass hands the move back to the same seat),
+   *  so the labels name the seat and the columns do not. */
+  layout?: 'pairs' | 'single';
 }
 
 type MenuItem = { label: string; onClick: () => void };
@@ -324,12 +329,18 @@ export function createMoveTree<M, T, V>(
     if (annotations.get(pathKey(pathOf(root)))?.comment) rows.append(commentRow(root));
     let node: GameTreeNode<M, T> | null = root.children[0] ?? null;
     let row: HTMLElement | null = null;
+    const single = opts.layout === 'single';
     while (node) {
       const parent = node.parent;
       // Alternatives to `node` itself (its later siblings under the same parent).
       const variations = parent ? parent.children.slice(1).filter(visibleLine) : [];
       const ply = shownPly(node);
-      if (isRed(ply)) {
+      if (single) {
+        row = document.createElement('li');
+        row.className = 'review-move-list__row review-move-list__row--single';
+        row.append(numberSpan(`${ply}`), moveCell(node));
+        rows.append(row);
+      } else if (isRed(ply)) {
         row = document.createElement('li');
         row.className = 'review-move-list__row';
         // number · red · (black placeholder, replaced when the reply lands)
@@ -356,8 +367,9 @@ export function createMoveTree<M, T, V>(
         if (candidates?.length) rows.append(candidatesRow(candidates));
         for (const variation of variations) rows.append(variationRow(variation));
         row = null;
-      } else if (!isRed(ply)) {
-        // A completed black move with no variation ends the two-ply row.
+      } else if (single || !isRed(ply)) {
+        // A completed black move with no variation ends the two-ply row (and
+        // every single-layout row holds one move).
         row = null;
       }
       node = node.children[0] ?? null;
@@ -424,7 +436,9 @@ export function createMoveTree<M, T, V>(
     let node: GameTreeNode<M, T> | null = firstNode;
     let start = lineStart;
     while (node) {
-      const number = inlineMoveNumber(shownPly(node), start);
+      // A single-layout line numbers every move: its labels carry the seat.
+      const number =
+        opts.layout === 'single' ? `${shownPly(node)}.` : inlineMoveNumber(shownPly(node), start);
       if (number) container.append(inlineNumber(number));
       container.append(moveCell(node));
       start = false;

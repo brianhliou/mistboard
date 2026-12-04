@@ -15,7 +15,10 @@
 // and nothing else.
 // Membership is a capability, not an offering: the Gomoku route and picker
 // additionally require gomokuOffered(), and Fanfanqi's ffqBanqiOffered() (its
-// build flag), even when it is the current variant.
+// build flag), even when it is the current variant. Xiangqi Mahjong's board
+// (#1300) is admin-only although the game is public: xmjAnalysisOffered(), and
+// ADMIN_ONLY_ANALYSIS_VARIANT_IDS keeps it off the zh URLs, the prerender and
+// the sitemap.
 
 import {
   type GameSpecId,
@@ -37,6 +40,7 @@ export type AnalysisVariantId =
   | 'dark-xiangqi'
   | 'dark-chess'
   | 'gomoku'
+  | 'xiangqi-mahjong'
   | 'duck-xiangqi'
   | 'atomic-xiangqi'
   | 'crazyhouse-xiangqi';
@@ -67,6 +71,7 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('dark-chess'),
   entry('jungle'),
   entry('jungle-flip'),
+  entry('xiangqi-mahjong'),
   entry('gomoku'),
   // Retired 2026-10-11, off the canonical order so at the tail: kept so
   // /analysis/<slug> still opens a board for a finished game's position.
@@ -78,14 +83,24 @@ export function analysisVariantLabel(id: AnalysisVariantId): string {
   return gameSpecForId(id).publicName;
 }
 
+/** Boards shown only to signed-in admins although their game is launched: no
+ *  zh URL, no prerendered page, no sitemap line, and the picker and route ask
+ *  the board's own access check. The server mirrors the list
+ *  (server-policy.ts ADMIN_ONLY_ANALYSIS_SLUGS). */
+export const ADMIN_ONLY_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ['xiangqi-mahjong'];
+
 /** The boards that also answer under /zh-hans and /zh-hant (象棋AI分析,
  *  揭棋在线分析, ...): every launched catalog member, read from the spec's own
  *  launch switch. A retired board (fortress, atomic) and a hidden one stay on
- *  their English URL only, so a zh prefix on them is an unknown path. The server
+ *  their English URL only, so a zh prefix on them is an unknown path; so does an
+ *  admin-only board. The server
  *  derives the same list (server-policy.ts localizedAnalysisSlugs). */
 export const LOCALIZED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ANALYSIS_VARIANTS.map(
   (variant) => variant.id,
-).filter((id) => isPublicGameSpec(id) && !isRetiredGameSpec(id));
+).filter(
+  (id) =>
+    isPublicGameSpec(id) && !isRetiredGameSpec(id) && !ADMIN_ONLY_ANALYSIS_VARIANT_IDS.includes(id),
+);
 
 export function isLocalizedAnalysisVariant(slug: string): slug is AnalysisVariantId {
   return (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(slug);

@@ -32,8 +32,9 @@ export interface XmjAnalysisTableOptions {
 
 export interface XmjAnalysisTable {
   readonly state: () => XmjHandState;
-  /** Show a position (the tree's navigation); clears any armed tile. */
-  readonly show: (state: XmjHandState) => void;
+  /** Show a position (the tree's navigation), with the seat at the foot when
+   *  given (the board's flip); clears any armed tile. */
+  readonly show: (state: XmjHandState, bottom?: XmjSeat) => void;
   readonly destroy: () => void;
 }
 
@@ -85,7 +86,7 @@ export function mountXmjAnalysisTable(
   root: XmjHandState,
   options: XmjAnalysisTableOptions = {},
 ): XmjAnalysisTable {
-  const bottom = options.bottom ?? 'east';
+  let bottom: XmjSeat = options.bottom ?? 'east';
   const names = options.names ?? { east: 'East', west: 'West' };
   let state = root;
   const local: LocalChoice = { armed: null, declaring: false };
@@ -123,8 +124,9 @@ export function mountXmjAnalysisTable(
   render();
   return {
     state: () => state,
-    show: (next) => {
+    show: (next, seat) => {
       state = next;
+      if (seat) bottom = seat;
       local.armed = null;
       local.declaring = false;
       render();
