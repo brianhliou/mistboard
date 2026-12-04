@@ -4,7 +4,7 @@
 // and terminate themselves (README).
 //
 //   node scripts/aws-mine/launch.mjs --source <checkout> --games <jsonl> \
-//     --classification <jsonl> --rungs 4-10 --profile v4 --max-price 1.10 \
+//     --classification <jsonl> --rungs 4-10 --profile v5 --max-price 1.10 \
 //     [--count 1] [--instance-type c7a.16xlarge] [--shards N | --games-per-shard N] \
 //     [--slots 2] [--max-minutes 180] [--prior-store <root>] [--run-id <id>] \
 //     [--region R] [--az AZ] [--dry-run] [--yes]
@@ -55,7 +55,7 @@ export function parseLaunchOptions(argv) {
     classification: a.classification ? resolve(a.classification) : null,
     priorStore: a['prior-store'] ? resolve(a['prior-store']) : null,
     rungs: a.rungs ?? '4-10',
-    profile: a.profile ?? 'v3',
+    profile: a.profile ?? 'v5',
     count: Number(a.count ?? 1),
     instanceType: a['instance-type'] ?? 'c7a.16xlarge',
     shards: a.shards ? Number(a.shards) : null,

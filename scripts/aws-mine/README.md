@@ -33,11 +33,11 @@ node scripts/aws-mine/sample.mjs --games <local-games.jsonl> \
 # check permissions and price without creating anything
 node scripts/aws-mine/launch.mjs --dry-run --source <checkout> \
   --games <dir>/games.jsonl --classification <dir>/classification.jsonl \
-  --rungs 4-10 --profile v3 --max-price 1.50
+  --rungs 4-10 --profile v5 --max-price 1.50
 
 # launch (asks y/N; --yes skips)
 node scripts/aws-mine/launch.mjs --source <checkout> --games ... --classification ... \
-  --rungs 4-10 --profile v3 --max-price 1.50 [--count 1] [--max-minutes 180] \
+  --rungs 4-10 --profile v5 --max-price 1.50 [--count 1] [--max-minutes 180] \
   [--prior-store ~/projects/xiangqi-corpus] [--run-id <id>]
 
 node scripts/aws-mine/status.mjs --run-id <id>      # S3 only; works with the Mac asleep earlier
