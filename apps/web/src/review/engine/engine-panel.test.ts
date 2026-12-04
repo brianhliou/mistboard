@@ -1168,6 +1168,29 @@ describe('createEnginePanel go deeper and search progress (#1283)', () => {
     }
   });
 
+  it('stops saying analyzing when an unlimited search ends on its own', async () => {
+    const { panel, deeper, last } = mountManual();
+    const sub = () => panel.el.querySelector('.engine-panel__sub')?.textContent ?? '';
+    try {
+      panel.setPosition([], 'fen w', true);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      last().finish(update());
+      await vi.advanceTimersByTimeAsync(0);
+      deeper().click();
+      await vi.advanceTimersByTimeAsync(0);
+      last().request.onUpdate?.(update());
+      expect(sub()).toContain('analyzing');
+      // MistyFFQ resolves its unlimited search once more budget changes nothing.
+      last().finish(update());
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sub()).toContain('Depth 12');
+      expect(sub()).not.toContain('analyzing');
+    } finally {
+      cleanup(panel);
+    }
+  });
+
   it('goes back to the search time at the next position', async () => {
     const { panel, deeper, last } = mountManual();
     try {

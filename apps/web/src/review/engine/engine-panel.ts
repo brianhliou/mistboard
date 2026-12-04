@@ -426,6 +426,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // The reader pressed Go deeper at this position: the search runs with no
   // limit until the position, the search time or the switch changes.
   let goingDeeper = false;
+  // An unlimited search that stopped on its own (MistyFFQ ends once more budget
+  // would not change its answer): the status drops "analyzing".
+  let searchEnded = false;
 
   function unlimited(): boolean {
     return searchMs === null || goingDeeper;
@@ -509,9 +512,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       opts.variant === 'gomoku' && update.nodes
         ? ` · ${t('engine.nodes', { nodes: update.nodes })}`
         : '';
-    const activeStatus = unlimited()
-      ? `${status}${nodes} · ${t('engine.analyzing')}`
-      : status + nodes;
+    const activeStatus =
+      unlimited() && !searchEnded ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
@@ -725,6 +727,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
     setDeeperShown(false);
+    searchEnded = false;
     setProgress(limitMs === null ? null : 0);
     void handle!
       .evaluate({
@@ -763,6 +766,17 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           if (limitMs !== null) {
             setProgress(1);
             setDeeperShown(cevalSupportsInfinite(opts.variant));
+          } else {
+            // An unlimited search that came back is finished: stop saying it runs.
+            searchEnded = true;
+            if (lastPainted) {
+              render(
+                lastPainted.update,
+                lastPainted.side,
+                lastPainted.position,
+                lastPainted.serial,
+              );
+            }
           }
           return;
         }
