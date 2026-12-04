@@ -49,6 +49,14 @@ export type Announcement = {
 const baseAnnouncements: Announcement[] = [
   {
     date: '2026-12-04',
+    kind: 'update',
+    headline: 'Game of the Week #1: Yin Sheng vs Zhang Xuechao.',
+    body: "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.",
+    href: '/study/BuPOJllp',
+    cta: 'Open the study',
+  },
+  {
+    date: '2026-12-04',
     kind: 'article',
     headline: 'How Meng Fanrui won the 2026 national title.',
     body: "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.",

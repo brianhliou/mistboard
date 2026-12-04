@@ -35,6 +35,10 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每周名局 #1：尹昇 对 张学潮。',
+  "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '选自2026年全国象棋个人赛。第48回合是转折点：按皮卡鱼的评估，张学潮这步棋后胜率从44%降到9%。研习标出了失误，并在每一步旁边给出引擎的变化。',
+  'Open the study': '打开研习',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑体 / 浅绿 / 松木 / 象棋棋子样式 / 棋盘颜色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 请多指教 / 好棋 / 下得好 / 谢谢 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑体棋子，以及浅绿和松木棋盘。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':
@@ -630,6 +634,10 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每週名局 #1：尹昇 對 張學潮。',
+  "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '選自2026年全國象棋個人賽。第48回合是轉折點：按皮卡魚的評估，張學潮這步棋後勝率從44%降到9%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',
+  'Open the study': '打開研習',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑體 / 淺綠 / 松木 / 象棋棋子樣式 / 棋盤顏色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 請多指教 / 好棋 / 下得好 / 謝謝 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑體棋子，以及淺綠和松木棋盤。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':
