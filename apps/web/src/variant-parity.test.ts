@@ -38,11 +38,6 @@ const CHAMPIONS_TITLE_SPECS = new Set<GameSpecId>([
   'ffq-banqi',
   'three-kingdoms-banqi',
 ]);
-const KNOWN_FLAIR_GAPS = new Set<GameSpecId>([
-  'ffq-banqi', // Casual launch without variant flair, matching the server.
-  'three-kingdoms-banqi', // Launched without flair; assert absence, not a silent skip.
-  'xiangqi-mahjong', // Same known gap on server and web.
-]);
 type Declaration = GameSpec & { flair: boolean; championsTitle: boolean };
 const declarations: Declaration[] = GAME_SPECS.map((spec) => ({
   ...spec,
@@ -92,7 +87,7 @@ const surfaces = {
   'flair picker keys': (spec: Declaration, isPublic: (id: string) => boolean) => {
     const key = `variant-${spec.id}`;
     expect(FLAIR_KEYS.includes(key) && flairOfferedInPicker(key), spec.id).toBe(
-      spec.flair && isPublic(spec.id) && !KNOWN_FLAIR_GAPS.has(spec.id),
+      spec.flair && isPublic(spec.id),
     );
   },
   'registry capabilities.supportsRated': (spec: Declaration) => {
@@ -154,13 +149,4 @@ describe('variant parity', () => {
       expect(() => assertParity(planted, surface)).toThrow(/three-kingdoms-banqi/);
     });
   }
-
-  it('keeps known flair gaps live, public, and absent from the picker keys', () => {
-    for (const id of KNOWN_FLAIR_GAPS) {
-      const spec = declarations.find((s) => s.id === id);
-      expect(spec?.runtimeStatus, id).toBe('live');
-      expect(spec?.flair, id).toBe(true);
-      expect(FLAIR_KEYS, id).not.toContain(`variant-${id}`);
-    }
-  });
 });

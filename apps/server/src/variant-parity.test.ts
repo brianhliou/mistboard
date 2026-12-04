@@ -6,7 +6,7 @@ import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
-import { GAME_SPECS, type GameSpec, type GameSpecId } from '@mistboard/game';
+import { GAME_SPECS, type GameSpec } from '@mistboard/game';
 import { FLAIR_KEYS } from './flair.js';
 import { handleApiRequest } from './http-api.js';
 import { close, getPool, init } from './persistence-db.js';
@@ -20,12 +20,6 @@ import { registeredVariantTenants } from './variant-tenant/registry.js';
 // Step 1 of #1052: these are test declarations, not a second runtime registry.
 // `rated` already exists. The manifest step will add `flair` and `routeBase`.
 // Until then, public playable specs owe flair and a direct game route.
-const KNOWN_FLAIR_GAPS = new Set<GameSpecId>([
-  'ffq-banqi', // Public casual launch does not add variant flair.
-  'three-kingdoms-banqi', // Launched without variant flair; pin the absence explicitly.
-  'xiangqi-mahjong', // Launched without variant flair; do not silently skip it.
-]);
-
 type Declaration = GameSpec & { flair: boolean; routeBase: string | null };
 const declarations: Declaration[] = GAME_SPECS.map((spec) => ({
   ...spec,
@@ -90,7 +84,7 @@ const surfaces = {
   'server flair keys': (spec: Declaration) => {
     assert.equal(
       (FLAIR_KEYS as readonly string[]).includes(`variant-${spec.id}`),
-      spec.flair && !KNOWN_FLAIR_GAPS.has(spec.id),
+      spec.flair,
       `${spec.id}: server flair keys`,
     );
   },
@@ -150,15 +144,6 @@ for (const surface of [
     });
   });
 }
-
-test('known flair gaps are live, public, and still absent from the server allowlist', () => {
-  for (const id of KNOWN_FLAIR_GAPS) {
-    const spec = declarations.find((s) => s.id === id);
-    assert.equal(spec?.runtimeStatus, 'live');
-    assert.equal(spec?.flair, true);
-    assert.equal((FLAIR_KEYS as readonly string[]).includes(`variant-${id}`), false);
-  }
-});
 
 async function invokeApi(
   ctx: HttpApiContext,

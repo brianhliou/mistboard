@@ -1,10 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { CANONICAL_VARIANT_ORDER, isPublicGameSpec, isRetiredGameSpec } from '@mistboard/game';
 import { FLAIR_KEYS, isFlairKey, parseFlair } from './flair.js';
 
 test('Gomoku flair is valid alongside existing Fog Chess and Atomic Xiangqi wearers', () => {
   for (const key of ['variant-gomoku', 'variant-dark-chess', 'variant-atomic-xiangqi']) {
     assert.equal(isFlairKey(key), true);
+    assert.equal(parseFlair(key), key);
+  }
+});
+
+test('variant flair follows the shelf order, with retired wearers kept after it', () => {
+  const variantIds = FLAIR_KEYS.filter((key) => key.startsWith('variant-')).map((key) =>
+    key.slice('variant-'.length),
+  );
+  // Every public variant has a flair, in CANONICAL_VARIANT_ORDER.
+  assert.deepEqual(
+    variantIds.filter((id) => isPublicGameSpec(id)),
+    [...CANONICAL_VARIANT_ORDER],
+  );
+  // Fortress and Atomic Xiangqi are retired: off the shelf, still valid to
+  // store, so their wearers are not broken by a profile save.
+  assert.deepEqual(
+    variantIds.filter((id) => !isPublicGameSpec(id)),
+    ['fortress-xiangqi', 'atomic-xiangqi'],
+  );
+  for (const id of ['fortress-xiangqi', 'atomic-xiangqi']) {
+    assert.equal(isRetiredGameSpec(id), true, id);
+    assert.equal(parseFlair(`variant-${id}`), `variant-${id}`);
+  }
+  for (const key of [
+    'variant-ffq-banqi',
+    'variant-three-kingdoms-banqi',
+    'variant-xiangqi-mahjong',
+  ]) {
     assert.equal(parseFlair(key), key);
   }
 });
@@ -17,7 +46,7 @@ test('every piece from every set is a flair, and the Traditional keys keep their
     chess: FLAIR_KEYS.filter((key) => key.startsWith('chess-')).length,
   };
   // 10 xiangqi sets x 14, 8 animals x 2 sides, 6 chess roles x 2 sides.
-  assert.deepEqual(families, { variant: 12, xiangqi: 140, jungle: 16, chess: 12 });
+  assert.deepEqual(families, { variant: 15, xiangqi: 140, jungle: 16, chess: 12 });
   assert.equal(new Set(FLAIR_KEYS).size, FLAIR_KEYS.length);
   // Stored on existing accounts before the other sets joined; renaming them
   // would orphan every wearer.

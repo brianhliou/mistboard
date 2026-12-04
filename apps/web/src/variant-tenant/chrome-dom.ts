@@ -86,6 +86,13 @@ export function syncMoveListScroll(
   window.requestAnimationFrame(() => {
     const scroller = moveListScroller(list);
     const active = list.querySelector<HTMLElement>('.active');
+    // The final move hands the end of the strip to the result block that
+    // follows the list: centred, it left the result's tail past a phone's
+    // right edge (#1334). Follow to the end instead, as live play does.
+    if (active && isFinalMove(list, active)) {
+      scrollMoveListToEnd(scroller);
+      return;
+    }
     if (active) {
       const offsets = centeredScrollOffsets(
         scroller,
@@ -97,6 +104,13 @@ export function syncMoveListScroll(
     }
     if (follow) scrollMoveListToEnd(scroller);
   });
+}
+
+/** Is `active` the list's last move (its last button, or the row holding it)? */
+function isFinalMove(list: HTMLElement, active: HTMLElement): boolean {
+  const buttons = list.querySelectorAll('button');
+  const last = buttons[buttons.length - 1];
+  return last !== undefined && (last === active || active.contains(last));
 }
 
 export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
