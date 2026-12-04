@@ -23,6 +23,7 @@ import {
   createInitialFFQBanqiState,
   FFQ_BANQI_FACE_UP_SQUARES,
   FFQ_BANQI_PUBLIC_REPLAY,
+  FLAG_GATED_STUDY_SPEC_IDS,
   initialStartFen,
   isAdminOnlyStudySpecId,
   isStudyEligibleSpecId,
@@ -40,7 +41,11 @@ import {
   STUDY_PAGE_MAX,
   type StudyListAccess,
 } from './../persistence-studies.js';
-import { studyHasAdminOnlyChapter } from './../study-admin-only.js';
+import {
+  studyHasAdminOnlyChapter,
+  studyHasGatedOffChapter,
+  studyVariantGatedOff,
+} from './../study-admin-only.js';
 import { threeKingdomsBanqiAdmits } from './../three-kingdoms-banqi-access.js';
 import {
   readJsonBody,
@@ -90,16 +95,19 @@ const STUDY_COLLECTION_SEGMENTS = new Set(['public', 'staff', 'classical', 'favo
  *  the study's existence does not leak either. */
 async function hiddenFromRequester(request: IncomingMessage, studyId: string): Promise<boolean> {
   const variants = await persistence.getStudyChapterVariants(studyId);
-  if (
-    !studyHasAdminOnlyChapter(variants && { chapters: variants.map((variant) => ({ variant })) })
-  ) {
-    return false;
-  }
+  const study = variants && { chapters: variants.map((variant) => ({ variant })) };
+  // A flag-gated variant (#1232) whose flag is off: hidden from everyone,
+  // admins included, exactly as a missing study.
+  if (studyHasGatedOffChapter(study)) return true;
+  if (!studyHasAdminOnlyChapter(study)) return false;
   return !(await adminOnlyStudyGate(request));
 }
 
 async function listAccessFor(request: IncomingMessage): Promise<StudyListAccess> {
-  return { includeAdminOnly: await adminOnlyStudyGate(request) };
+  return {
+    includeAdminOnly: await adminOnlyStudyGate(request),
+    includeFlagGated: FLAG_GATED_STUDY_SPEC_IDS.filter((id) => !studyVariantGatedOff(id)),
+  };
 }
 
 export function isSerializedTree(value: unknown, variant: string): boolean {
@@ -658,6 +666,7 @@ async function createStudy(
   // so the refusal does not announce the variant.
   if (
     !isStudyEligibleSpecId(variant) ||
+    studyVariantGatedOff(variant) ||
     (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request)))
   ) {
     writeJson(response, 400, { error: 'unsupported_variant' });
@@ -811,7 +820,7 @@ async function addChapter(
     return true;
   }
   const variant = study.chapters[0]?.variant ?? '';
-  if (!isStudyEligibleSpecId(variant)) {
+  if (!isStudyEligibleSpecId(variant) || studyVariantGatedOff(variant)) {
     writeJson(response, 400, { error: 'unsupported_variant' });
     return true;
   }

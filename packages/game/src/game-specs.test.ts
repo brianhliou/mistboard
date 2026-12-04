@@ -15,6 +15,7 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   deriveLaunchLists,
   FFQ_BANQI_SPEC_ID,
+  FLAG_GATED_STUDY_SPEC_IDS,
   FORTRESS_XIANGQI_SPEC_ID,
   GAME_SPECS,
   GOMOKU_SPEC_ID,
@@ -23,6 +24,7 @@ import {
   isAdminOnlyStudySpecId,
   isCorrespondenceAllowlistedSpec,
   isCorrespondenceRatedSpec,
+  isFlagGatedStudySpecId,
   isGameSpecId,
   isPublicGameSpec,
   isRatedPoolBase,
@@ -434,6 +436,25 @@ test('Gomoku studies are public and position-rooted', () => {
   assert.equal(hasStartFen(GOMOKU_SPEC_ID), true);
   assert.equal(isPublicGameSpec(GOMOKU_SPEC_ID), true);
   assert.equal(isAdminOnlyStudySpecId(GOMOKU_SPEC_ID), false);
+});
+
+test('Chinese checkers studies are position-rooted and flag-gated, not admin-only (#1232)', () => {
+  assert.equal(isStudyEligibleSpecId(CHINESE_CHECKERS_SPEC_ID), true);
+  assert.equal(hasStartFen(CHINESE_CHECKERS_SPEC_ID), true);
+  assert.equal(isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID), true);
+  // The list is the unlaunched ones only: every launched study variant is ungated.
+  for (const id of STUDY_ELIGIBLE_SPEC_IDS) {
+    if (id === CHINESE_CHECKERS_SPEC_ID) continue;
+    assert.equal(isFlagGatedStudySpecId(id), false, `${id} is not flag-gated`);
+  }
+  for (const id of FLAG_GATED_STUDY_SPEC_IDS) {
+    assert.ok(isStudyEligibleSpecId(id), `${id} is gated but not study-eligible`);
+    assert.equal(isPublicGameSpec(id), false, `${id} is public but still flag-gated`);
+    assert.match(id, /^[a-z0-9-]+$/);
+  }
+  assert.equal(isFlagGatedStudySpecId('chinese-checkers '), false);
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {

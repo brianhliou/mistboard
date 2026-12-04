@@ -15,6 +15,7 @@ import {
   chineseCheckersMovePath,
   createChineseCheckersGame,
   getChineseCheckersLegalMoves,
+  parseChineseCheckersPosition,
 } from './variants-chinese-checkers.js';
 
 export type ChineseCheckersFinishReason =
@@ -103,6 +104,25 @@ function roomStatus(state: ChineseCheckersState): ChineseCheckersRoomStatus {
 export function createChineseCheckersRoomState(id: string): ChineseCheckersRoomState {
   const initial = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
   return { ...initial, id, moveNumber: 1, lastMove: null, status: roomStatus(initial) };
+}
+
+/** A room state at a hand-set position (a study chapter's root): the kernel
+ *  position string read back, Red or Blue to move, no last move. Null for a
+ *  string the kernel refuses. */
+export function chineseCheckersRoomStateFromPosition(
+  id: string,
+  position: string,
+): ChineseCheckersRoomState | null {
+  const parsed = parseChineseCheckersPosition(position);
+  if (!parsed.ok) return null;
+  const state = parsed.state;
+  return {
+    ...state,
+    id,
+    moveNumber: 1 + Math.floor(state.ply / 2),
+    lastMove: null,
+    status: roomStatus(state),
+  };
 }
 
 /** The kernel state behind a room, for the rules and the bot. */

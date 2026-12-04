@@ -359,6 +359,11 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
+  // Chinese checkers (#1232): a tree-review stack (review/chinese-checkers-
+  // review.ts) and the kernel's position string as its start. Unlaunched, so
+  // FLAG_GATED_STUDY_SPEC_IDS below hides every study of it while its flag is
+  // off. Off the shelf, so it sorts after the shelf like the retired ones.
+  CHINESE_CHECKERS_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -388,6 +393,19 @@ export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
 
 export function isAdminOnlyStudySpecId(value: string): boolean {
   return (ADMIN_ONLY_STUDY_SPEC_IDS as readonly string[]).includes(value);
+}
+
+// Study-eligible specs of an unlaunched variant that sits behind its own
+// feature flag (#1232). While the flag is off a study of one does not exist
+// for anyone, admins included: refused on create, 404 on every read, absent
+// from every list, the sitemap and the share cards. Which flag belongs to which
+// id, and whether it is on, is the server's and the web client's to say
+// (their feature-flags.ts); this list only names the ids so every surface
+// checks the same set. Plain [a-z0-9-] slugs, which the list queries rely on.
+export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [CHINESE_CHECKERS_SPEC_ID];
+
+export function isFlagGatedStudySpecId(value: string): boolean {
+  return (FLAG_GATED_STUDY_SPEC_IDS as readonly string[]).includes(value);
 }
 
 // Single source of truth for variant DISPLAY order across every surface: the
@@ -828,8 +846,9 @@ export const GAME_SPECS: readonly GameSpec[] = [
   },
   {
     // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
-    // flags admit play. Casual only: no `rated`, no shelf slot, no study or
-    // playtest list. Correspondence is restricted (casual) while hidden.
+    // flags admit play. Casual only: no `rated`, no shelf slot, no playtest
+    // list. Studies are flag-gated (FLAG_GATED_STUDY_SPEC_IDS). Correspondence
+    // is restricted (casual) while hidden.
     id: CHINESE_CHECKERS_SPEC_ID,
     publicName: 'Chinese Checkers',
     family: 'chinese-checkers',

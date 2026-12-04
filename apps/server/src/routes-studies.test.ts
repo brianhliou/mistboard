@@ -403,3 +403,127 @@ test('a non-admin creates public Gomoku chapters and unknown variants fail close
   assert.deepEqual(JSON.parse(refused.body), { error: 'unsupported_variant' });
   assert.equal(writes, beforeRefusal);
 });
+
+// Chinese checkers studies are flag-gated (#1232): with
+// MISTBOARD_CHINESE_CHECKERS_ENABLED off, create and add-chapter refuse the
+// variant and a stored study reads as missing to everyone, admins included;
+// with it on, a member creates and reads one like any other study.
+test('Chinese checkers studies exist only while their flag is on', async (t) => {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  // Admins pass the admin-only gate: the flag gate must still hide the study.
+  setAdminOnlyStudyGateForTests(async () => true);
+  t.after(() => setAdminOnlyStudyGateForTests(null));
+  const saved = process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED;
+  t.after(() => {
+    if (saved === undefined) delete process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED;
+    else process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = saved;
+  });
+  const now = new Date('2026-12-03T12:00:00Z');
+  let study: Record<string, unknown> | undefined;
+  let chapter: Record<string, unknown> | undefined;
+  let writes = 0;
+  const query = async (sql: string, values: unknown[] = []) => {
+    if (sql.includes('UPDATE account_sessions')) {
+      return {
+        rows: [{ id: 'member', handle: 'member', display_name: 'member', account_role: 'user' }],
+      };
+    }
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (sql.includes('INSERT INTO studies')) {
+      writes++;
+      study = {
+        id: values[0],
+        owner_id: values[1],
+        name: values[3],
+        description: values[4],
+        visibility: values[6],
+        featured_at: null,
+        created_at: now,
+        updated_at: now,
+      };
+      return { rows: [] };
+    }
+    if (sql.includes('INSERT INTO study_chapters')) {
+      writes++;
+      chapter = {
+        id: values[0],
+        study_id: values[1],
+        name: values[2],
+        variant: values[4],
+        orientation: values[5],
+        root: JSON.parse(values[6] as string),
+        version: 1,
+      };
+      return { rows: [] };
+    }
+    if (sql.includes('SELECT c.variant'))
+      return { rows: chapter ? [{ variant: chapter.variant }] : [] };
+    if (sql.includes('FROM study_likes'))
+      return { rows: [{ like_count: '0', liked_by_viewer: false }] };
+    if (sql.includes('FROM study_chapter_analysis') || sql.includes('FROM study_chapter_decisions'))
+      return { rows: [] };
+    if (sql.includes('FROM studies s')) return { rows: study ? [study] : [] };
+    if (sql.includes('FROM study_chapters')) return { rows: chapter ? [chapter] : [] };
+    assert.fail(`Unexpected study query: ${sql}`);
+  };
+  t.mock.method(getPool(), 'query', query);
+  t.mock.method(getPool(), 'connect', async () => ({ query, release() {} }));
+
+  const member = { cookie: 'mistboard_session=member.test-token' };
+  const root = {
+    version: 1,
+    rootFen: 'B/BB/BBB/1BBB/1B3/6/7/6/2R2/RRRR/1RR/RR/R r',
+    root: { children: [{ uci: 'g1-c5', children: [] }] },
+  };
+  async function post(path: string, body: unknown) {
+    const request = Readable.from([JSON.stringify(body)]) as IncomingMessage;
+    request.method = 'POST';
+    request.headers = member;
+    const response = captureResponse();
+    assert.equal(await tryHandle({}, request, response, path), true);
+    return response;
+  }
+  const create = () =>
+    post('/api/studies', {
+      name: 'Hops',
+      visibility: 'public',
+      chapter: { name: 'One', variant: 'chinese-checkers', root },
+    });
+  async function read(id: string) {
+    const response = captureResponse();
+    const request = { method: 'GET', headers: member } as IncomingMessage;
+    assert.equal(await tryHandle({}, request, response, `/api/studies/${id}`), true);
+    return response;
+  }
+
+  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'false';
+  const refused = await create();
+  assert.equal(refused.status, 400);
+  assert.deepEqual(JSON.parse(refused.body), { error: 'unsupported_variant' });
+  assert.equal(writes, 0);
+
+  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
+  const created = await create();
+  assert.equal(created.status, 201, created.body);
+  const body = JSON.parse(created.body);
+  assert.equal(body.chapters[0].variant, 'chinese-checkers');
+  assert.deepEqual(body.chapters[0].root, root);
+  const shown = await read(body.study.id);
+  assert.equal(shown.status, 200, shown.body);
+  assert.deepEqual(JSON.parse(shown.body).chapters[0].root, root);
+
+  // Flag switched off after the fact: the stored study is gone for everyone,
+  // and a second chapter cannot be added to it.
+  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'false';
+  const hidden = await read(body.study.id);
+  assert.equal(hidden.status, 404, hidden.body);
+  const beforeAdd = writes;
+  const added = await post(`/api/studies/${body.study.id}/chapters`, {
+    name: 'Two',
+    variant: 'chinese-checkers',
+    root,
+  });
+  assert.notEqual(added.status, 201, added.body);
+  assert.equal(writes, beforeAdd);
+});

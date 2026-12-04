@@ -494,6 +494,44 @@ describe('Chinese checkers finished-game page', () => {
     expect(root.querySelector('.advantage-chart__line')).toBeNull();
   });
 
+  // A finished game becomes a study chapter (#1232): the review menu's "New
+  // study from this game" posts a private Chinese checkers study whose mainline
+  // is the record, from the start position (no hand-set root).
+  it('turns the game into a Chinese checkers study from the review menu', async () => {
+    const alert = vi.fn();
+    vi.stubGlobal('alert', alert);
+    const { root, fetchSpy } = await mount(fixture());
+    const item = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
+      (button) => button.textContent?.trim() === 'New study from this game',
+    );
+    expect(item).toBeDefined();
+    item!.click();
+    await vi.advanceTimersByTimeAsync(0);
+    const post = fetchSpy.mock.calls.find(([input]) => String(input) === '/api/studies');
+    expect(post).toBeDefined();
+    const body = JSON.parse(String(((post as unknown[])[1] as RequestInit).body)) as {
+      visibility: string;
+      chapter: {
+        variant: string;
+        root: { version: number; rootFen?: string; root: { children: unknown[] } };
+      };
+    };
+    expect(body.visibility).toBe('private');
+    expect(body.chapter.variant).toBe('chinese-checkers');
+    expect(body.chapter.root.version).toBe(1);
+    expect(body.chapter.root.rootFen).toBeUndefined();
+    type Node = { uci?: string; children: Node[] };
+    let plies = 0;
+    for (let node = body.chapter.root.root.children[0] as Node | undefined; node; ) {
+      expect(node.uci).toMatch(/^[a-m]\d+-[a-m]\d+$/);
+      plies += 1;
+      node = node.children[0];
+    }
+    expect(plies).toBe(PLIES);
+    // The stub answers 404, so the page says the save failed instead of leaving.
+    expect(alert).toHaveBeenCalled();
+  });
+
   it('flag off: reads nothing and shows no board', async () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
     const { root, fetchSpy } = await mount(fixture());
