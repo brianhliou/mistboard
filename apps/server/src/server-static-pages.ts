@@ -53,7 +53,7 @@ import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
-import { isNoFollowRoute, isNoindexRoute } from './server-policy.js';
+import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
 import { broadcastSitemapEntries, listBroadcastRoundDates } from './sitemap-broadcasts.js';
 import {
   localeAlternates,
@@ -1027,9 +1027,13 @@ async function profileRoutePage(
     noindex: false,
     meta: {
       title: `${profile.user.displayName} (@${profile.user.handle}) · Mistboard`,
+      // A zh profile with no rated facts falls back to the name and the
+      // catalog's "Player profile" label, never an empty description tag.
       description:
         locale !== 'en'
-          ? facts.join(' · ')
+          ? facts.length
+            ? facts.join(' · ')
+            : `${profile.user.displayName} · ${boardCopy(locale, 'profile.playerProfile')}`
           : facts.length
             ? `Plays ${facts.join(', ')} on Mistboard.`
             : `View ${profile.user.displayName}'s public profile on Mistboard.`,
@@ -1111,8 +1115,10 @@ async function puzzleRoutePage(
 
 function queryFreeCanonicalPath(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  // /play mounts the home lobby and replaces its URL with / on the client.
-  if (normalized === '/play') return '/';
+  // /play mounts the home lobby and replaces its URL with / on the client, but
+  // it is noindex (isNoindexRoute), so it carries no canonical: noindex plus a
+  // canonical to another page is a conflicting pair, and a crawler may carry
+  // the noindex over to the homepage.
   return QUERY_FREE_CANONICAL_ROUTES.has(normalized) ? normalized : null;
 }
 
@@ -1870,6 +1876,9 @@ export async function serveArticlePage(params: {
   publicHost: string;
   staticDir: string;
   langPrefix?: string;
+  // The request's raw '?...' query, carried onto any redirect so a tagged link
+  // keeps its utm_* parameters through the hop.
+  search?: string;
 }): Promise<void> {
   // Resolve any renamed legacy slug, then 301 if the slug was renamed or the URL
   // space doesn't match the article's canonical base (rules vs blog), preserving
@@ -1886,7 +1895,9 @@ export async function serveArticlePage(params: {
   const canonicalBase = canonicalArticleBase(resolved);
   const prefix = params.langPrefix ? `/${params.langPrefix}` : '';
   if (resolved !== params.slug || params.base !== canonicalBase) {
-    params.response.writeHead(301, { location: `${prefix}/${canonicalBase}/${resolved}` });
+    params.response.writeHead(301, {
+      location: withRequestQuery(`${prefix}/${canonicalBase}/${resolved}`, params.search ?? ''),
+    });
     params.response.end();
     return;
   }
@@ -1927,7 +1938,9 @@ export async function serveArticlePage(params: {
       const englishPath = resolve(params.staticDir, canonicalBase, `${params.slug}.html`);
       const englishPrerender = await fs.readFile(englishPath, 'utf-8').catch(() => null);
       if (englishPrerender !== null) {
-        params.response.writeHead(302, { location: `/${canonicalBase}/${params.slug}` });
+        params.response.writeHead(302, {
+          location: withRequestQuery(`/${canonicalBase}/${params.slug}`, params.search ?? ''),
+        });
         params.response.end();
         return;
       }

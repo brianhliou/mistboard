@@ -24,6 +24,7 @@ import {
   isReviewShellRoute,
   legacyPageRedirect,
   localePuzzlesRedirect,
+  withRequestQuery,
 } from './server-policy.js';
 import {
   ARTICLE_META,
@@ -165,6 +166,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
   return function handleHttpRequest(request: IncomingMessage, response: ServerResponse): void {
     const url = request.url ?? '/';
     const pathname = url.split('?', 1)[0] ?? '/';
+    // The raw '?...' part of the target, or ''. Every redirect below carries it.
+    const search = url.slice(pathname.length);
 
     // Hardening headers on every response, embeds included (#290). nosniff only
     // bites a script or stylesheet served under a non-matching type, which
@@ -561,7 +564,9 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         section: sitemapSection,
       }).catch(() => {
-        response.writeHead(500);
+        // A failure after the head went out cannot change the status; a second
+        // writeHead would throw from inside this catch.
+        if (!response.headersSent) response.writeHead(500);
         response.end();
       });
       return;
@@ -668,6 +673,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -689,6 +695,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -716,6 +723,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -736,11 +744,13 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // canonical path so published links and crawler-cached URLs do not 404.
     // The games database's old filter links (/games?player=...) hop to
     // /games/search with their query; a bare /games is the current-games page.
-    const search = url.includes('?') ? url.slice(url.indexOf('?')) : '';
+    // The first two build their own query; the plain renames carry the
+    // request's query through withRequestQuery.
+    const legacyRename = legacyPageRedirect(pathname);
     const legacyPageTarget =
       gamesSearchQueryRedirect(pathname, search) ??
       localePuzzlesRedirect(pathname, search) ??
-      legacyPageRedirect(pathname);
+      (legacyRename ? withRequestQuery(legacyRename, search) : null);
     if (legacyPageTarget) {
       response.writeHead(301, { location: legacyPageTarget });
       response.end();
@@ -748,11 +758,13 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     }
 
     // Legacy /articles index (renamed to /blog): permanent redirect, preserving
-    // any language prefix.
+    // any language prefix and the query.
     const legacyArticlesIndexMatch = pathname.match(/^(?:\/(zh-hans|zh-hant))?\/articles\/?$/);
     if (legacyArticlesIndexMatch) {
       const langPrefix = legacyArticlesIndexMatch[1];
-      response.writeHead(301, { location: `${langPrefix ? `/${langPrefix}` : ''}/blog` });
+      response.writeHead(301, {
+        location: withRequestQuery(`${langPrefix ? `/${langPrefix}` : ''}/blog`, search),
+      });
       response.end();
       return;
     }
@@ -814,7 +826,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     }
 
     if (pathname === '/leaderboard') {
-      response.writeHead(308, { location: '/player' });
+      response.writeHead(308, { location: withRequestQuery('/player', search) });
       response.end();
       return;
     }
@@ -833,7 +845,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         pathname,
         // The query string rides along for the position routes, whose share
         // meta depends on ?fen=.
-        search: url.slice(pathname.length),
+        search,
         publicHost: options.publicHost,
       })
         .catch(() => false)

@@ -1345,10 +1345,9 @@ for (const [pathname, title, description] of [
       );
       assert.match(response.body, /<meta name="robots" content="noindex, nofollow">/);
       assert.equal(response.headers['x-robots-tag'], 'noindex, nofollow');
-      if (pathname === '/play') {
-        assert.match(response.body, /<link rel="canonical" href="https:\/\/mistboard.com\/">/);
-        assert.doesNotMatch(response.body, /rel="canonical" href="[^"]*\/play/);
-      }
+      // A noindex page carries no canonical: one pointing at another page
+      // (/play used to name the homepage) sends a crawler conflicting signals.
+      assert.doesNotMatch(response.body, /rel="canonical"/);
       assert.equal(response.body.match(/<meta name="robots"/g)?.length, 1);
       assert.match(response.body, /<meta property="og:image" content="old">/);
       assert.doesNotMatch(response.body, /SENTINEL|\/og\/position\//);
@@ -3728,6 +3727,23 @@ test('profile link previews handle unrated and new players without inventing rat
   assert.match(response.body, /<title>Lin \(@Player_1\) · Mistboard<\/title>/);
   assert.match(response.body, /og:description" content="View Lin's public profile on Mistboard\."/);
   assert.doesNotMatch(response.body, /1742|noindex|Plays /);
+  // The zh shells fall back too, never to an empty description tag.
+  for (const [lang, label] of [
+    ['zh-hans', '玩家资料'],
+    ['zh-hant', '玩家個人資料'],
+  ] as const) {
+    const zh = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response: zh,
+      staticDir,
+      pathname: '/@/Player_1',
+      search: `?lang=${lang}`,
+      publicHost: 'https://mistboard.com',
+      profile: async () => fixture,
+    });
+    assert.doesNotMatch(zh.body, /<meta name="description" content="">/, lang);
+    assert.ok(zh.body.includes(`<meta name="description" content="Lin · ${label}">`), lang);
+  }
 });
 
 test('profile link previews ignore account restrictions and all non-preview content', async () => {

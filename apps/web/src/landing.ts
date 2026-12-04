@@ -3,6 +3,7 @@ import './landing-play.css';
 import './landing.css';
 import './hover-grammar.css';
 import './game-route.css';
+import { track } from './analytics.js';
 import type * as ArticlesModule from './articles.js';
 import type * as ArticlesDataModule from './articles-data.js';
 import { setCreateGameOpener } from './create-game-nav.js';
@@ -552,7 +553,9 @@ export function landingRoomClientKindForUrl(url: string): 'tenant' | 'standard' 
 
 // The room gets the tab title a full load of its URL would (main.ts setTitle);
 // without it the tab kept the homepage's English title for the whole game.
-function prepareRoomTransition(
+// Pageviews are captured by hand (analytics.ts), so the in-place swap counts
+// one the way a document load of the room URL would.
+export function prepareRoomTransition(
   root: HTMLElement,
   url: string,
   teardownLanding: () => void,
@@ -560,6 +563,7 @@ function prepareRoomTransition(
 ): void {
   teardownLanding();
   window.history.pushState(null, '', url);
+  track('$pageview', { path: window.location.pathname });
   document.title = `${title} · Mistboard`;
   root.classList.remove('landing-page', 'game-route');
   root.replaceChildren();
