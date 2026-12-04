@@ -69,6 +69,12 @@ export interface XmjTableOptions {
   readonly armedDiscard?: { readonly tile: XmjTile; readonly drawn: boolean } | null;
   /** Local choice mode; eligible tiles still come only from view.legal. */
   readonly declaring?: boolean;
+  /**
+   * The analysis table (#1300): both hands are face up in the view and the
+   * reader plays both seats, so the top rack takes taps when its seat is the
+   * one to act. Never set in live play or review.
+   */
+  readonly analysis?: boolean;
 }
 
 /** The wall at the deal: 32 tiles less both hands. */
@@ -570,10 +576,14 @@ function opponentHtml(
   view: XmjPlayerView,
   seat: XmjSeat,
   names: Readonly<Record<XmjSeat, string>>,
+  /** The analysis table: the top seat is the one to act, so its tiles are buttons. */
+  acting: { armed: XmjTableOptions['armedDiscard']; declaring: boolean } | null = null,
 ): string {
   const hand = view.hands[seat];
   let concealed: string;
-  if (hand === null) {
+  if (acting !== null && hand !== null) {
+    concealed = concealedHtml(view, seat, hand, true, acting.armed ?? null, acting.declaring);
+  } else if (hand === null) {
     // Face-down tiles are the size of the viewer's own: the same tiles, turned
     // over. A tile just drawn stands apart, as the viewer's own does.
     const count = view.handCounts[seat];
@@ -595,6 +605,41 @@ function opponentHtml(
   return `<section class="xmj-seat xmj-seat--opponent" data-xmj-seat="${seat}" aria-label="${escapeHtml(names[seat])}">${rackHtml(view, seat, concealed)}</section>`;
 }
 
+/**
+ * A face-up concealed hand, its legal tiles as buttons when `canAct`: the
+ * viewer's own rack, or either rack on the analysis table.
+ */
+function concealedHtml(
+  view: XmjPlayerView,
+  seat: XmjSeat,
+  hand: readonly XmjTile[],
+  canAct: boolean,
+  armed: XmjTableOptions['armedDiscard'],
+  declaring: boolean,
+): string {
+  const drawn = view.phase.type === 'discard' && view.turn === seat ? view.phase.drawn : null;
+  const legal = new Set(declaring ? view.legal.declareReady : view.legal.discard);
+  // The drawn tile sits apart at the right, as it would on a table.
+  const rest = [...hand];
+  const drawnAt = drawn === null ? -1 : rest.lastIndexOf(drawn);
+  if (drawnAt >= 0) rest.splice(drawnAt, 1);
+  // One copy is raised when armed: the drawn tile, or the first in the hand.
+  let armedLeft = armed != null && !armed.drawn;
+  const draw = (tile: XmjTile, extra = '', fromDraw = false) => {
+    if (!(canAct && legal.has(tile)) || (view.declared?.[seat] && !fromDraw))
+      return tileSpan(tile, extra);
+    let raise = false;
+    if (armed?.tile === tile && armed.drawn === fromDraw && (fromDraw || armedLeft)) {
+      raise = true;
+      if (!fromDraw) armedLeft = false;
+    }
+    return tileButton(tile, extra, raise, declaring);
+  };
+  let concealed = rest.map((tile) => draw(tile)).join('');
+  if (drawn !== null && drawnAt >= 0) concealed += draw(drawn, 'xmj-tile--drawn', true);
+  return concealed;
+}
+
 function selfHtml(
   view: XmjPlayerView,
   seat: XmjSeat,
@@ -605,31 +650,10 @@ function selfHtml(
   declaring = false,
 ): string {
   const hand = view.hands[seat];
-  const drawn = view.phase.type === 'discard' && view.turn === seat ? view.phase.drawn : null;
-  let concealed: string;
-  if (hand === null) {
-    concealed = Array.from({ length: view.handCounts[seat] }, () => back()).join('');
-  } else {
-    const legal = new Set(declaring ? view.legal.declareReady : view.legal.discard);
-    // The drawn tile sits apart at the right, as it would on a table.
-    const rest = [...hand];
-    const drawnAt = drawn === null ? -1 : rest.lastIndexOf(drawn);
-    if (drawnAt >= 0) rest.splice(drawnAt, 1);
-    // One copy is raised when armed: the drawn tile, or the first in the hand.
-    let armedLeft = armed !== null && !armed.drawn;
-    const draw = (tile: XmjTile, extra = '', fromDraw = false) => {
-      if (!(canAct && legal.has(tile)) || (view.declared?.[seat] && !fromDraw))
-        return tileSpan(tile, extra);
-      let raise = false;
-      if (armed?.tile === tile && armed.drawn === fromDraw && (fromDraw || armedLeft)) {
-        raise = true;
-        if (!fromDraw) armedLeft = false;
-      }
-      return tileButton(tile, extra, raise, declaring);
-    };
-    concealed = rest.map((tile) => draw(tile)).join('');
-    if (drawn !== null && drawnAt >= 0) concealed += draw(drawn, 'xmj-tile--drawn', true);
-  }
+  const concealed =
+    hand === null
+      ? Array.from({ length: view.handCounts[seat] }, () => back()).join('')
+      : concealedHtml(view, seat, hand, canAct, armed, declaring);
   return `<section class="xmj-seat xmj-seat--self${you ? ' xmj-seat--you' : ''}" data-xmj-seat="${seat}" aria-label="${escapeHtml(names[seat])}">${rackHtml(view, seat, concealed)}</section>`;
 }
 
@@ -1150,7 +1174,20 @@ function tableHtml(view: XmjPlayerView, options: XmjTableOptions): string {
       : ' xmj-middle--result xmj-middle--brief'
     : '';
   const middle = `<div class="xmj-middle${band}">${pondHtml(view, opponent, false, names, claimBubble)}${centreHtml(view, self, options, handOver)}${pondHtml(view, self, you, names, '')}${result}</div>`;
-  return `<div class="xmj-table">${opponentHtml(view, opponent, names)}${middle}${selfHtml(view, self, you, options.canAct && you, names, options.armedDiscard ?? null, options.declaring === true && !!view.legal.declareReady?.length)}</div>`;
+  const declaring = options.declaring === true && !!view.legal.declareReady?.length;
+  // The analysis table hands `legal` to whichever seat the position waits on;
+  // only that rack's tiles become buttons. Live play never sets the flag.
+  const actor = options.analysis ? xmjActingSeat(view) : self;
+  const topActs =
+    options.analysis === true && options.canAct && actor === opponent
+      ? { armed: options.armedDiscard ?? null, declaring }
+      : null;
+  return `<div class="xmj-table">${opponentHtml(view, opponent, names, topActs)}${middle}${selfHtml(view, self, you, options.canAct && you && actor === self, names, options.armedDiscard ?? null, declaring)}</div>`;
+}
+
+/** The seat a position waits on: the claimant in a window, else the seat to discard. */
+export function xmjActingSeat(view: XmjPlayerView): XmjSeat {
+  return view.phase.type === 'claim' ? other(view.phase.discarder) : view.turn;
 }
 
 // ── The move log, one hand at a time ─────────────────────────────────────────
