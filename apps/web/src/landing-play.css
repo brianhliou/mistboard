@@ -2059,20 +2059,92 @@ html.landing-setup-open body {
   --setup-radius-lg: 14px;
   --setup-radius: 10px;
   --setup-radius-inner: 8px;
+  /* Surface ladder: track (segmented controls) < panel < tile/field < picked
+     thumb. In light mode tiles and fields share the track colour. */
   --setup-track: color-mix(in srgb, var(--site-text) 7%, var(--site-panel));
   --setup-track-hover: color-mix(in srgb, var(--site-text) 12%, var(--site-panel));
+  --setup-tile: var(--setup-track);
+  --setup-tile-hover: var(--setup-track-hover);
   --setup-thumb: color-mix(in srgb, var(--site-accent) 9%, var(--site-panel));
   --setup-ring: 0 0 0 1.5px var(--site-accent);
   --setup-thumb-shadow:
     var(--setup-ring), 0 1px 2px rgb(0 0 0 / 0.12),
     0 4px 14px color-mix(in srgb, var(--site-accent) 22%, transparent);
   --setup-focus-ring: 0 0 0 2px var(--site-panel), 0 0 0 4px var(--site-accent);
+  --setup-start-glow: 0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+  --setup-start-glow-hover: 0 10px 24px color-mix(in srgb, var(--site-accent) 38%, transparent);
+  /* Side picker figures: one size for the single side and each of Random's
+     two (a stone is drawn a little smaller, as on its board). */
+  --setup-side-piece: 40px;
+  --setup-side-stone: 32px;
   --setup-ease: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
   border-color: var(--site-border-soft);
   border-radius: var(--setup-radius-lg);
+  background: var(--site-panel);
   box-shadow:
     0 2px 6px rgb(10 15 13 / 0.08),
     0 28px 80px rgb(10 15 13 / 0.32);
+}
+
+/* Dark: a cool slate ladder instead of the site's warm grey-brown, stepped so
+   track, panel, tile and picked thumb each read apart. The accent is a
+   brighter mint used for the ring, the picked text and icon, and the one
+   solid fill, Start, which takes dark ink (white on the old accent measured
+   3.0:1). The site tokens are rebound here so every rule below, and the
+   dialog's own header and fields, read the dialog's palette. */
+:root[data-effective-theme="dark"] .landing-setup-dialog {
+  --site-panel: hsl(200, 9%, 12%);
+  --site-panel-soft: hsl(200, 8%, 16.5%);
+  --site-text: hsl(200, 10%, 82%);
+  --site-heading: hsl(200, 12%, 90%);
+  --site-muted: hsl(200, 7%, 62%);
+  --site-border: hsl(200, 8%, 24%);
+  --site-border-soft: hsl(200, 8%, 19%);
+  --site-hover: hsl(200, 8%, 20%);
+  --site-accent: hsl(165, 52%, 50%);
+  --site-accent-strong: hsl(165, 55%, 64%);
+  --site-accent-soft: hsl(185, 12%, 21%);
+  --site-on-accent: hsl(170, 50%, 8%);
+  --setup-track: hsl(200, 10%, 8%);
+  --setup-track-hover: hsl(200, 9%, 10%);
+  --setup-tile: hsl(200, 8%, 16.5%);
+  --setup-tile-hover: hsl(200, 8%, 20%);
+  --setup-thumb: hsl(185, 12%, 21%);
+  --setup-icon: hsl(200, 6%, 60%);
+  --setup-thumb-shadow: var(--setup-ring), 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.32);
+  --setup-start-glow: 0 8px 20px hsl(165 60% 40% / 0.16);
+  --setup-start-glow-hover: 0 10px 24px hsl(165 60% 45% / 0.22);
+  border-color: hsl(200, 8%, 20%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.35),
+    0 28px 80px rgb(0 0 0 / 0.6);
+}
+
+/* Unpicked game icons: a cool grey at 5:1 on the tile, lifting to the text
+   colour on hover; the picked tile's icon keeps the accent. */
+:root[data-effective-theme="dark"]
+  .landing-setup-dialog
+  .landing-variant-card:not(.selected)
+  .variant-marker,
+:root[data-effective-theme="dark"]
+  .landing-setup-dialog
+  .landing-variant-option:not(.selected)
+  .variant-marker {
+  --variant-marker-color: var(--setup-icon);
+}
+
+@media (hover: hover) {
+  :root[data-effective-theme="dark"]
+    .landing-setup-dialog
+    .landing-variant-card:hover:not(.selected):not(.landing-variant-card-disabled)
+    .variant-marker {
+    --variant-marker-color: var(--site-text);
+  }
+}
+
+/* The panel takes focus on open so Tab starts inside it; it draws no ring. */
+.landing-setup-dialog:focus {
+  outline: 0;
 }
 
 .landing-setup-dialog.landing-setup-sheet {
@@ -2196,13 +2268,68 @@ html.landing-setup-open body {
   box-shadow: none;
 }
 
+/* Side picker: the figure sits above its label so it can be large, and every
+   figure is one size, the single side's and each of Random's two alike. Beside
+   the label, Random's pair left room for only 22px pieces on a phone. */
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-color-option {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px 7px;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-glyph,
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-glyph.random {
+  display: flex;
+  gap: 3px;
+  height: var(--setup-side-piece);
+}
+
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.jungle,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.chess,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.xiangqi {
+  width: var(--setup-side-piece);
+  height: var(--setup-side-piece);
+}
+
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.stone {
+  width: var(--setup-side-stone);
+  height: var(--setup-side-stone);
+}
+
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-label {
+  line-height: 1.15;
+}
+
+/* The phone sheet's options are about 115px wide (92px at 320px): Random's
+   pair of 36px figures still fits, so it shows at every width. */
+.landing-setup-dialog.landing-setup-sheet {
+  --setup-side-piece: 36px;
+  --setup-side-stone: 30px;
+}
+
 /* Bot field and the phone's game row: fields on the same track colour. */
 .landing-setup-dialog .landing-setup-row select.landing-engine-select,
 .landing-setup-dialog .landing-setup-row .landing-engine-single,
 .landing-setup-dialog .landing-setup-row .landing-variant-row {
   border: 1px solid transparent;
   border-radius: var(--setup-radius);
-  background-color: var(--setup-track);
+  background-color: var(--setup-tile);
   transition:
     background-color var(--setup-ease),
     border-color var(--setup-ease);
@@ -2211,7 +2338,7 @@ html.landing-setup-open body {
 @media (hover: hover) {
   .landing-setup-dialog .landing-setup-row select.landing-engine-select:hover,
   .landing-setup-dialog .landing-setup-row .landing-variant-row:hover {
-    background-color: var(--setup-track-hover);
+    background-color: var(--setup-tile-hover);
   }
 }
 
@@ -2254,7 +2381,7 @@ html.landing-setup-open body {
 .landing-setup-dialog .landing-variant-card:nth-child(5) {
   position: relative;
   border-radius: var(--setup-radius);
-  background: var(--setup-track);
+  background: var(--setup-tile);
   box-shadow: none;
   color: var(--site-text);
   text-shadow: none;
@@ -2267,7 +2394,7 @@ html.landing-setup-open body {
 @media (hover: hover) {
   .landing-setup-dialog
     .landing-variant-card:hover:not(.selected):not(.landing-variant-card-disabled) {
-    background: var(--setup-track-hover);
+    background: var(--setup-tile-hover);
     outline: 0;
   }
 }
@@ -2316,16 +2443,21 @@ html.landing-setup-open body {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
 }
 
+/* On the dark mint the check takes the dark ink, as Start's label does. */
+:root[data-effective-theme="dark"] .landing-setup-dialog .landing-variant-card.selected::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.4 2.3 4.6-4.9' fill='none' stroke='%230a1f1b' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
 .landing-setup-dialog .landing-variant-card-disabled,
 .landing-setup-dialog .landing-variant-card-disabled:hover {
-  background: var(--setup-track);
+  background: var(--setup-tile);
 }
 
 /* Phone variant list: the same tile language. */
 .landing-setup-dialog .landing-variant-option {
   border-color: transparent;
   border-radius: var(--setup-radius);
-  background: var(--setup-track);
+  background: var(--setup-tile);
 }
 
 .landing-setup-dialog .landing-variant-option.selected {
@@ -2353,7 +2485,7 @@ html.landing-setup-open body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.18),
     0 1px 2px rgb(0 0 0 / 0.16),
-    0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+    var(--setup-start-glow);
   transition:
     background var(--setup-ease),
     box-shadow var(--setup-ease),
@@ -2370,7 +2502,7 @@ html.landing-setup-open body {
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.18),
     0 2px 4px rgb(0 0 0 / 0.18),
-    0 10px 24px color-mix(in srgb, var(--site-accent) 38%, transparent);
+    var(--setup-start-glow-hover);
   transform: translateY(-1px);
 }
 
@@ -2387,9 +2519,7 @@ html.landing-setup-open body {
 
 .landing-setup-dialog .landing-setup-actions .landing-setup-start:focus-visible {
   outline: 0;
-  box-shadow:
-    var(--setup-focus-ring),
-    0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+  box-shadow: var(--setup-focus-ring), var(--setup-start-glow);
 }
 
 @media (prefers-reduced-motion: reduce) {
