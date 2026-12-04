@@ -51,6 +51,6 @@ describe('Gomoku title match charts', () => {
         expect(p.readings).toBeLessThanOrEqual(2 * p.games);
       }
     }
-    expect([T.wins[0].games, T.draws[0].games, T.losses[0].games]).toEqual([113, 61, 25]);
+    expect([T.wins[0].games, T.draws[0].games, T.losses[0].games]).toEqual([113, 62, 25]);
   });
 });

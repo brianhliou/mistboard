@@ -13,9 +13,10 @@
 // Bot-ladder badges (per-level checkmarks, "beat the top bot") stay out:
 // deferred since 2026-09-15 (memory streaks_and_digest_settled).
 // The fog legacy badges are the exception approved
-// 2026-11-07 (#967): beating Misty while the fog bots were live earns a badge,
-// even after those variants retire. Other facts leave retired variants' games
-// and puzzles out. Awards are never revoked.
+// 2026-11-07 (#967): beating Misty before the badges close on 2026-12-08
+// earns a badge. The fog bots were due to retire that day and stay (decided
+// 2026-12-03); the badges close anyway. Other facts leave retired variants'
+// games and puzzles out. Awards are never revoked.
 
 export type AchievementTrigger = 'game_end' | 'puzzle_attempt' | 'forum_post';
 

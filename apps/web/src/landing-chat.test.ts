@@ -818,9 +818,12 @@ describe('chat online count', () => {
   });
 
   it('shows in the chat header from the shared live-stats read and follows later reads', async () => {
-    let online: number | undefined = 3;
+    // `online` (the admin room-socket census) differs on purpose: the header
+    // must show `playersOnline`, the homepage "N players online" number.
+    let playersOnline: number | undefined = 3;
     const fetchMock = vi.fn(async (input: unknown) => {
-      if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online });
+      if (String(input) === '/api/live-stats')
+        return jsonResponse({ playing: 0, online: 40, playersOnline });
       return jsonResponse({
         lines: [],
         canPost: false,
@@ -847,10 +850,10 @@ describe('chat online count', () => {
 
     // A read paced by another widget (the activity block) updates the label;
     // the chat itself asks for nothing more.
-    online = 0;
+    playersOnline = 0;
     await fetchLiveStats({ maxAgeMs: 0 });
     await vi.waitFor(() => expect(label.hidden).toBe(true));
-    online = 9;
+    playersOnline = 9;
     await fetchLiveStats({ maxAgeMs: 0 });
     await vi.waitFor(() => expect(label.textContent).toBe('9 online'));
     expect(liveStatsCalls()).toBe(3);

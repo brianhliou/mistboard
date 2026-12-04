@@ -11,6 +11,7 @@ import { renderContributeShellForPrerender } from './contribute-page.js';
 import { renderCreatorsShellForPrerender } from './creators-page.js';
 import { renderDataAboutShellForPrerender } from './data-page.js';
 import { renderDevelopersShellForPrerender } from './developers-page.js';
+import { LOCALIZED_EDITOR_VARIANT_IDS } from './editor/editor-catalog.js';
 import { renderEditorShellForPrerender } from './editor/editor-page.js';
 import { renderForumEtiquetteShellForPrerender } from './forum.js';
 import { renderGamesSearchShellForPrerender } from './historical-xiangqi-search.js';
@@ -125,12 +126,15 @@ it.each(SUPPORTED_LOCALES)(
     expect(contentText(await renderAnalysisShellForPrerender(locale, 'banqi'))).not.toContain(
       t('analysis.pasteGamePlaceholder', {}, locale),
     );
-    // A board with no position editor links none (the editor route would 404).
     expect(await renderAnalysisShellForPrerender(locale, 'banqi')).toContain('/editor/banqi');
+    // Three Kingdoms banqi has an editor since #1308.
     const tk = await renderAnalysisShellForPrerender(locale, 'three-kingdoms-banqi');
-    expect(tk).not.toContain('/editor/');
-    expect(contentText(tk)).not.toContain(t('analysis.editPosition', {}, locale));
+    expect(tk).toContain('/editor/three-kingdoms-banqi');
     expect(new DOMParser().parseFromString(tk, 'text/html').querySelector('h1')).not.toBeNull();
+    // A board with no position editor links none (the editor route would 404).
+    const gomoku = await renderAnalysisShellForPrerender(locale, 'gomoku');
+    expect(gomoku).not.toContain('/editor/');
+    expect(contentText(gomoku)).not.toContain(t('analysis.editPosition', {}, locale));
   },
 );
 
@@ -234,7 +238,10 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
       (variant) =>
         [`/analysis/${variant}`, () => renderAnalysisShellForPrerender(locale, variant)] as const,
     ),
-    ['/editor/xiangqi', () => renderEditorShellForPrerender(locale, 'xiangqi')],
+    ...LOCALIZED_EDITOR_VARIANT_IDS.map(
+      (variant) =>
+        [`/editor/${variant}`, () => renderEditorShellForPrerender(locale, variant)] as const,
+    ),
     ['/practice', () => renderPracticeShellForPrerender(locale)],
     ...(locale === 'en'
       ? ([

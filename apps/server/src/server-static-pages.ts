@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { type Color, GAME_SPECS } from '@mistboard/game';
-import { analysisBoardRouteMeta } from './analysis-board-copy.js';
+import { analysisBoardRouteMeta, editorBoardRouteMeta } from './analysis-board-copy.js';
 import { ARTICLE_META, articleIsIndexable, canonicalArticleBase } from './article-meta.js';
 import {
   type ArticleSchedule,
@@ -151,6 +151,51 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
       '精心挑選的中文與英文象棋（中國象棋）影片，內容涵蓋規則、開局、戰術、殘局和講解對局。可以按標題或作者搜尋，也可以按主題篩選。',
     htmlLang: 'zh-Hant',
     localeGroup: '/videos',
+  },
+  // The broadcast index in three languages (#1314). With the archive loaded,
+  // broadcast-pages.ts writes the same head with the live event count.
+  '/broadcast/xiangqi': {
+    title: 'Xiangqi broadcasts · Live tournaments in English | Mistboard',
+    description:
+      'Xiangqi (Chinese chess) tournaments relayed in English, each with its rounds, pairings and results, and every game to replay with an engine eval.',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hans/broadcast/xiangqi': {
+    title: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
+    description:
+      '象棋（中国象棋）赛事直播：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在 Mistboard 在线复盘，并附引擎评估与棋手资料。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hant/broadcast/xiangqi': {
+    title: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
+    description:
+      '象棋（中國象棋）賽事直播：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可在 Mistboard 線上覆盤，並附引擎評估與棋手資料。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  // The player index in three languages (#1314). With the archive loaded,
+  // player-pages.ts writes the same head with the live player count; these
+  // carry it when there is no archive to read (in-memory dev).
+  '/players': {
+    title: 'Xiangqi players · CXA points and games · Mistboard',
+    description:
+      'The top xiangqi (Chinese chess) players in English and Chinese, with their current CXA tournament points, their teams, and every game of theirs in the Mistboard archive with an engine eval.',
+    localeGroup: '/players',
+  },
+  '/zh-hans/players': {
+    title: '象棋棋手 · 象协竞赛积分与对局 | Mistboard',
+    description:
+      '顶尖象棋棋手名录：每位棋手的象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可在线复盘。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/players',
+  },
+  '/zh-hant/players': {
+    title: '象棋棋手 · 象協競賽積分與對局 | Mistboard',
+    description:
+      '頂尖象棋棋手名錄：每位棋手的象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可線上覆盤。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/players',
   },
   // The ten routes below were advertised in the sitemap while serving the
   // homepage title and description, which the note above forbids. Each
@@ -436,6 +481,8 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/editor/xiangqi',
   },
+  // Every other launched board's editor, generated like the analysis boards.
+  ...editorBoardRouteMeta(),
   '/puzzles': {
     title: 'Xiangqi Puzzles | Mistboard',
     description:
@@ -1248,6 +1295,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
     html = html.replace('<html lang="en">', `<html lang="${locale}">`);
   if (spaMeta?.htmlLang) {
     html = html.replace('<html lang="en">', `<html lang="${spaMeta.htmlLang}">`);
+  } else if (player?.meta?.htmlLang) {
+    html = html.replace('<html lang="en">', `<html lang="${player.meta.htmlLang}">`);
   }
   if (spaMeta?.localeGroup && params.publicHost) {
     // A self canonical beside the alternates: each member of the group is its
@@ -1265,10 +1314,17 @@ export async function serveSpaShellWithRoutePreloads(params: {
       `<link rel="canonical" href="${params.publicHost}${spaMeta.canonicalPath}"></head>`,
     );
   }
-  if (player?.meta && params.publicHost) {
+  // The route entry's locale group above already wrote the self canonical and
+  // the alternates for the player and broadcast indexes; a player or event page
+  // writes its own (#1314: each also answers under /zh-hans and /zh-hant).
+  if (player?.meta && params.publicHost && !spaMeta?.localeGroup) {
     html = html.replace(
       '</head>',
-      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}"></head>`,
+      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}">${
+        player.meta.localeGroup
+          ? localeAlternateLinks(params.publicHost, escapeHtml(player.meta.localeGroup))
+          : ''
+      }</head>`,
     );
   }
   if (canonicalPath && params.publicHost && !player?.meta && !spaMeta?.localeGroup) {
@@ -1712,7 +1768,12 @@ async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> 
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await livePlayerPage(entry.path, staticDir);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each player also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }
@@ -1724,7 +1785,12 @@ async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await liveBroadcastPage(entry.path);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each event page also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }

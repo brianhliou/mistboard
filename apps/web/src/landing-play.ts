@@ -53,6 +53,7 @@ import {
 } from './correspondence-model.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
@@ -3060,6 +3061,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   }
 
   syncGameSpecificSections = () => {
+    // A fog bot game is being set up: wake the fog engine while the player picks.
+    prewakeFogEngineForSetup(choice.mode, selectedGameSpecId);
     const capabilities = landingGameSpecCapabilities(selectedGameSpecId);
     if (!capabilities.supportsRated) {
       rated = false;

@@ -77,11 +77,12 @@ describe('gomoku title match record', () => {
     expect(match.uneven.total.pairs * 2).toBe(match.uneven.total.games);
   });
 
-  it('the rematch counts every game it played but the voided one', () => {
+  it('the rematch counts every game it played, the voided one by its replay', () => {
     const e = match.equal;
-    expect(e.played).toBe(e.total.games + 1);
-    // The voided game's pair drops out of the paired range only.
-    expect(e.total.pairs).toBe(e.played / 2 - 1);
+    expect(e.played).toBe(e.total.games);
+    // The replay restores the voided game's pair, so every opening is in the range.
+    expect(e.total.pairs).toBe(e.played / 2);
+    expect(e.replayed.index).toBe(e.voided.index);
     expect(VOIDED_MS).toBeGreaterThan(e.rapfiBudget.timeMs);
   });
 
@@ -167,7 +168,7 @@ describe('rapfi-vs-katagomo prose', () => {
       `+${e.elo} Elo`,
       `+${e.eloLow} to +${e.eloHigh}`,
       '80,000 positions',
-      '450,000 positions',
+      `${e.timing.rapfiNodesMedian.toLocaleString('en-US')} positions`,
       `${e.timing.katagomoVisitsMedian} visits`,
       `about ${LEVEL8_SHARE} times`,
       '72%',
@@ -316,7 +317,7 @@ describe('why the title games are decisive (gomoku-title-decisive.json)', () => 
     expect(L.decisiveMedian).toBe(44.5);
     expect(decisive.forcedWin.medianStone).toBe(22);
     expect(decisive.losses.bestChanceMedian).toBe(0.53);
-    expect(decisive.katagomoView.openings.outsideFortySixty).toBe(34);
+    expect(decisive.katagomoView.openings.outsideFortySixty).toBe(42);
     expect(decisive.katagomoView.rapfiWins.chanceMedian).toBe(0.244);
     expect(decisive.draws.settledMedianMove).toBe(66);
   });
@@ -383,8 +384,11 @@ describe('where Rapfi lost (gomoku-title-blindspots.json)', () => {
       expect(r.repeats + r.oracleMove).toBeLessThanOrEqual(R.located + R.oracleSameMove);
       expect(r.holds).toBeLessThanOrEqual(R.located - r.repeats);
     }
-    // The replays run at the match's median search and ten times it.
-    expect(R.matchSearch.nodes).toBe(match.equal.total.timing.rapfiNodesMedian);
+    // The replays ran at the match's median search and ten times it, as it was
+    // over the 199 games first counted (450,000); the replay of game 157 moved
+    // the median by one rounding step, so the post's "its match search" holds.
+    expect(R.matchSearch.nodes).toBe(450_000);
+    expect(Math.abs(R.matchSearch.nodes - match.equal.total.timing.rapfiNodesMedian)).toBeLessThanOrEqual(1_000);
     expect(R.tenX.nodes).toBe(R.matchSearch.nodes * 10);
     expect(ORACLE_SHARE).toBe(22);
   });

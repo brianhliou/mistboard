@@ -6,7 +6,7 @@
 // phraseKey names a catalog key, or file#body-key for page-local copy/fixtures
 // that do not live in the shared catalog (checked against that source in tests).
 // Existing gaps belong to #956; fixes remove their own knownGap entries.
-import { LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+import { LOCALIZED_ANALYSIS_SLUGS, LOCALIZED_EDITOR_SLUGS } from './server-policy.js';
 
 export type CrawlerContentEntry = {
   routeId: string;
@@ -967,6 +967,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
+    knownGap: '#956: /feed shows the latest two months, so a new month opens with few entries',
     baselineChars: 15724,
   },
   {
@@ -1219,7 +1220,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 306,
   },
@@ -1232,7 +1233,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 307,
   },
@@ -1554,10 +1555,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 253,
   },
+  // #1314: the player index and each player page under /zh-hans and /zh-hant.
+  // The body is the English page's (names in both scripts); the head and the
+  // client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/players', '/players/crawler-player'].map((path) => ({
+      routeId: 'localized-players',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '孟繁睿',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#player.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'player-team',
     path: '/players/teams/zhejiang',
@@ -1581,10 +1600,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 234,
   },
+  // #1314: the broadcast index and each event page under /zh-hans and
+  // /zh-hant. The body is the English page's (event names in both scripts);
+  // the head and the client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/broadcast/xiangqi', '/broadcast/xiangqi/crawler-cup'].map((path) => ({
+      routeId: 'localized-broadcast',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '象棋邀请赛',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#tour.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'broadcast-round',
     path: '/broadcast/xiangqi/crawler-cup/round/crawler-cup-r01',
@@ -1830,7 +1867,32 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     baselineChars: 0,
   },
   ...launchedAnalysisBoardEntries(),
+  ...launchedEditorBoardEntries(),
 ];
+
+// The launched board editors other than xiangqi (spelled out above), each in its
+// three URL languages, driven by the launched list like the analysis boards.
+function launchedEditorBoardEntries(): CrawlerContentEntry[] {
+  const phrases = { en: 'Start position', 'zh-hans': '初始局面', 'zh-hant': '初始局面' } as const;
+  return LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: locale === 'en' ? 'editor' : 'localized-board',
+        path: `${locale === 'en' ? '' : `/${locale}`}/editor/${slug}`,
+        kind: 'tool',
+        minChars: 150,
+        phrase: phrases[locale],
+        phraseKey: 'editor.startPosition',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        baselineChars: 0,
+      }),
+    ),
+  );
+}
 
 // The launched analysis boards other than xiangqi (whose entries are spelled
 // out above), each in its three URL languages. Driven by the launched list, so

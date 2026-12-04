@@ -467,6 +467,14 @@ const PARAMETRIC_ROUTE_SAMPLES: Record<string, readonly string[]> = {
   '^\\/changelog\\/\\d{4}-\\d{2}$': ['/changelog/2026-09'],
   '^\\/practice\\/([a-z-]+)\\/([a-z0-9-]+)$': ['/practice/endgames-soldier/soldier-vs-advisor'],
   '^\\/players\\/teams\\/([^/]+)$': ['/players/teams/hebei-team'],
+  '^\\/zh-han[st](\\/broadcast\\/xiangqi(?:\\/(?!(?:board|calendar|about|ops)$)[^/]+)?)$': [
+    '/zh-hans/broadcast/xiangqi',
+    '/zh-hant/broadcast/xiangqi/crawler-cup',
+  ],
+  '^\\/zh-han[st](\\/players(?:\\/(?!teams$)[^/]+)?)$': [
+    '/zh-hans/players',
+    '/zh-hant/players/yin-sheng',
+  ],
   '^(?:\\/(?:zh-hans|zh-hant))?\\/study\\/([A-Za-z0-9]+)$': [
     '/study/Ab12cd',
     '/zh-hans/study/Ab12cd',
@@ -809,6 +817,12 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/players/teams'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team/extra'), false);
+  // #1314: the index and player pages have zh URLs; the teams pages do not.
+  assert.equal(isClientRoute('/zh-hans/players'), true);
+  assert.equal(isClientRoute('/zh-hant/players/yin-sheng'), true);
+  assert.equal(isClientRoute('/zh-hans/players/teams'), false);
+  assert.equal(isClientRoute('/zh-hant/players/teams/hebei-team'), false);
+  assert.equal(isClientRoute('/zh-hans/players/yin-sheng/extra'), false);
   assert.equal(isClientRoute('/broadcast/xiangqi'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample/round/men-r1'), true);
@@ -822,7 +836,8 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
   assert.equal(isClientRoute('/analysis/chess960'), false); // unknown slug 404s
   // Every launched board answers under a zh prefix; retired, unknown and the
-  // bare prefixed path do not, and the editor stays xiangqi-only in zh.
+  // bare prefixed path do not; the same holds for the board editors (Gomoku
+  // has no editor).
   assert.equal(isClientRoute('/zh-hans/analysis/xiangqi'), true);
   assert.equal(isClientRoute('/zh-hant/analysis/banqi'), true);
   assert.equal(isClientRoute('/zh-hans/analysis/dark-chess'), true);
@@ -831,7 +846,11 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/zh-hans/analysis/chess960'), false);
   assert.equal(isClientRoute('/zh-hans/analysis'), false);
   assert.equal(isClientRoute('/zh-hans/editor/xiangqi'), true);
-  assert.equal(isClientRoute('/zh-hans/editor/banqi'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/jieqi'), true);
+  assert.equal(isClientRoute('/zh-hant/editor/banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/fortress-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), false);
+  assert.equal(isClientRoute('/zh-hans/editor'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug
   assert.equal(isClientRoute('/editor'), true); // bare /editor opens the flagship

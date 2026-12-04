@@ -239,10 +239,16 @@ export function createLiveFinishBadges(stage: HTMLElement, board: HTMLElement): 
     const pieceRect = board.querySelector('[data-piece-square]')?.getBoundingClientRect();
     for (const el of layer.querySelectorAll<HTMLElement>('.finish-badge')) {
       const square = el.dataset.finishSquare ?? '';
+      // The badge is centred on the square's board cell, not on the piece: the
+      // final move's glide starts in the same render, and a gliding piece's box
+      // is still on the square it came from, so a badge measured from it stayed
+      // a square short of the piece that had landed (Jungle den entry,
+      // 2026-12-03). The cell never moves; the piece only gives the size.
       const piece = board.querySelector(`[data-piece-square="${square}"]`);
-      const anchor = piece ?? board.querySelector(`[data-square="${square}"]`);
+      const cell = board.querySelector(`[data-square="${square}"]`);
+      const anchor = cell ?? piece;
       const rect = anchor
-        ? pieceBox(anchor.getBoundingClientRect(), piece ? null : pieceRect)
+        ? pieceBox(anchor.getBoundingClientRect(), piece?.getBoundingClientRect() ?? pieceRect)
         : null;
       if (!rect || rect.width === 0) {
         el.hidden = true;

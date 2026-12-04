@@ -1,0 +1,69 @@
+/* Generated menu glyphs: a white-on-transparent PNG painted over currentColor.
+   The size is set inline by menu-glyph.ts. */
+:where(.menu-glyph) {
+  display: inline-block;
+  flex: 0 0 auto;
+  background: currentColor;
+  -webkit-mask: center / contain no-repeat;
+  mask: center / contain no-repeat;
+}
+.menu-glyph--study {
+  -webkit-mask-image: url("/icons/ui/study.png");
+  mask-image: url("/icons/ui/study.png");
+}
+.menu-glyph--explorer {
+  -webkit-mask-image: url("/icons/ui/explorer.png");
+  mask-image: url("/icons/ui/explorer.png");
+}
+.menu-glyph--clear {
+  -webkit-mask-image: url("/icons/ui/clear.png");
+  mask-image: url("/icons/ui/clear.png");
+}
+.menu-glyph--arrows {
+  -webkit-mask-image: url("/icons/ui/arrows.png");
+  mask-image: url("/icons/ui/arrows.png");
+}
+.menu-glyph--gear {
+  -webkit-mask-image: url("/icons/ui/gear.png");
+  mask-image: url("/icons/ui/gear.png");
+}
+.menu-glyph--flip {
+  -webkit-mask-image: url("/icons/ui/flip.png");
+  mask-image: url("/icons/ui/flip.png");
+}
+.menu-glyph--more {
+  -webkit-mask-image: url("/icons/ui/more.png");
+  mask-image: url("/icons/ui/more.png");
+}
+.menu-glyph--editor {
+  -webkit-mask-image: url("/icons/ui/editor.png");
+  mask-image: url("/icons/ui/editor.png");
+}
+.menu-glyph--analyse {
+  -webkit-mask-image: url("/icons/ui/analyse.png");
+  mask-image: url("/icons/ui/analyse.png");
+}
+.menu-glyph--deal {
+  -webkit-mask-image: url("/icons/ui/deal.png");
+  mask-image: url("/icons/ui/deal.png");
+}
+.menu-glyph--reveal {
+  -webkit-mask-image: url("/icons/ui/reveal.png");
+  mask-image: url("/icons/ui/reveal.png");
+}
+.menu-glyph--info {
+  -webkit-mask-image: url("/icons/ui/info.png");
+  mask-image: url("/icons/ui/info.png");
+}
+.menu-glyph--pin {
+  -webkit-mask-image: url("/icons/ui/pin.png");
+  mask-image: url("/icons/ui/pin.png");
+}
+.menu-glyph--tablebase {
+  -webkit-mask-image: url("/icons/ui/tablebase.png");
+  mask-image: url("/icons/ui/tablebase.png");
+}
+.menu-glyph--gauge {
+  -webkit-mask-image: url("/icons/ui/gauge.png");
+  mask-image: url("/icons/ui/gauge.png");
+}

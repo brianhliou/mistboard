@@ -1,8 +1,9 @@
 // Phone game review (600px and under, #619): an "Engine analysis" toggle row
-// in the bar's ☰ menu, and the engine bar above the board while it runs.
+// in the bar's ☰ menu, and the engine row under the move strip (#1312), its row
+// kept empty while the engine is off so switching it on moves nothing.
 //
 // The row switches the review's engine panel through the panel's own setOn,
-// so there is one engine: the arrows on the board and the bar above it follow
+// so there is one engine: the arrows on the board and the row under the strip follow
 // the panel, and the panel's onToggle reports back here through setOn. The bar
 // is the analysis board's (engine-bar.ts). The row shows pressed while the
 // engine runs, like the opening explorer's. CSS shows the row at 600px and
@@ -22,7 +23,7 @@ export interface ReviewEngineSource {
 export interface ReviewEngineToggle {
   /** The ☰ toggle row. */
   menuItem: ReviewMenuItem;
-  /** The engine bar; goes above the board. */
+  /** The engine row; tree-review.ts appends it under the move strip. */
   bar: HTMLElement;
   /** The engine was switched (the panel's onToggle). */
   setOn(on: boolean): void;

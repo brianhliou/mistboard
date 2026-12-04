@@ -416,17 +416,40 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'atomic-xiangqi',
 ];
 
-/** Launched boards whose zh pages are not written yet (page copy, prerender
- *  metadata, crawler rows). The web catalog holds the same set. */
-const ENGLISH_ONLY_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['three-kingdoms-banqi']);
-
 /** The boards that also answer under /zh-hans and /zh-hant: the launched ones,
  *  read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
  *  derives the same list). */
 export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.filter(
-  (slug) =>
-    isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ENGLISH_ONLY_ANALYSIS_SLUGS.has(slug),
+  (slug) => isPublicGameSpec(slug) && !isRetiredGameSpec(slug),
 );
+
+/** Every /editor/<slug> board, mirroring EDITOR_VARIANT_IDS in
+ *  apps/web/src/editor/editor-catalog.ts (editor-catalog.test.ts checks it). */
+export const EDITOR_BOARD_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+];
+
+/** The editors that also answer under /zh-hans and /zh-hant: every editor whose
+ *  board has zh analysis URLs (the web's LOCALIZED_EDITOR_VARIANT_IDS). */
+export const LOCALIZED_EDITOR_SLUGS: readonly string[] = EDITOR_BOARD_SLUGS.filter((slug) =>
+  LOCALIZED_ANALYSIS_SLUGS.includes(slug),
+);
+
+export function isLocalizedEditorPath(path: string): boolean {
+  const match = /^\/(?:zh-hans|zh-hant)\/editor\/([a-z0-9-]+)$/.exec(path);
+  return match !== null && LOCALIZED_EDITOR_SLUGS.includes(match[1]);
+}
 
 export function isLocalizedAnalysisPath(path: string): boolean {
   const match = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);
@@ -571,6 +594,12 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/players'),
   { id: 'player-detail', test: (path) => /^\/players\/[^/]+$/.test(path) },
   { id: 'player-team', test: (path) => /^\/players\/teams\/[^/]+$/.test(path) },
+  // #1314: the index and each player page under /zh-hans and /zh-hant; the
+  // teams pages stay English-only.
+  {
+    id: 'localized-players',
+    test: (path) => /^\/zh-han[st]\/players(?:\/(?!teams$)[^/]+)?$/.test(path),
+  },
   exact('/broadcast/xiangqi'),
   exact('/broadcast/xiangqi/ops'),
   { id: 'broadcast-tour', test: (path) => /^\/broadcast\/xiangqi\/(?!board$)[^/]+$/.test(path) },
@@ -579,6 +608,13 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
     test: (path) => /^\/broadcast\/xiangqi\/[^/]+\/round\/[^/]+$/.test(path),
   },
   { id: 'broadcast-board', test: (path) => /^\/broadcast\/xiangqi\/board\/[^/]+$/.test(path) },
+  // #1314: the broadcast index and each event page under /zh-hans and /zh-hant;
+  // rounds, boards and the section's own pages stay English-only.
+  {
+    id: 'localized-broadcast',
+    test: (path) =>
+      /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(path),
+  },
   prefix('/zh-hans/rules/'),
   prefix('/zh-hant/rules/'),
   prefix('/xiangqi/game/'),
@@ -645,12 +681,11 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   // route.
   { id: 'editor', test: (path) => /^\/editor(?:\/[a-z0-9-]+)?$/.test(path) },
   // The boards in Chinese (象棋AI, 揭棋在线分析, 摆残局): every launched
-  // analysis board, and the xiangqi editor only. A retired, hidden or unknown
-  // slug under a zh prefix still 404s.
+  // analysis board and board editor. A retired, hidden or unknown slug under a
+  // zh prefix still 404s.
   {
     id: 'localized-board',
-    test: (path) =>
-      isLocalizedAnalysisPath(path) || /^\/(?:zh-hans|zh-hant)\/editor\/xiangqi$/.test(path),
+    test: (path) => isLocalizedAnalysisPath(path) || isLocalizedEditorPath(path),
   },
   // /engine/:id is the admin engine-profile SPA page (single segment). Deeper
   // paths like /engine/fairy-stockfish/stockfish.js are vendored ceval assets
@@ -799,7 +834,11 @@ export function isReviewShellRoute(pathname: string): boolean {
     // Missing entirely until 2026-09-23: the local engine told Chrome readers
     // "Safari cannot run it yet" on every broadcast board in prod.
     (/^\/broadcast\/xiangqi(?:\/.*)?$/.test(normalized) &&
-      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized))
+      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized)) ||
+    // The Chinese index and event pages open boards in place the same way (#1314).
+    /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(
+      normalized,
+    )
   );
 }
 

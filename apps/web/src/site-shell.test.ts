@@ -406,12 +406,16 @@ describe('site shell nav', () => {
 
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/rules"]')).toBeNull();
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/blog"]')).toBeNull();
-    expect(footer.querySelector<HTMLAnchorElement>('a[href="/about"]')?.textContent).toBe('關於');
+    expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/about"]')?.textContent).toBe(
+      '關於',
+    );
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/contact"]')?.textContent).toBe('聯絡');
     // The Discord invite left the footer on 2026-08-31 (see nav-items.ts): the
     // room is not ready to be promoted.
     expect(footer.querySelector('a[href^="https://discord.gg/"]')).toBeNull();
-    expect(footer.querySelector<HTMLAnchorElement>('a[href="/privacy"]')?.textContent).toBe('隱私');
+    expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/privacy"]')?.textContent).toBe(
+      '隱私',
+    );
   });
 });
 

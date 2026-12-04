@@ -156,6 +156,7 @@ async function runRecoveryScenario(kind: 'ambiguous-claim' | 'expired-heartbeat'
         };
       },
     },
+    './live-engine-warmup.js': { warmupLiveEnginePools: async () => undefined },
     './migrate.js': { runMigrations: async () => [] },
     './obs.js': { startObservability: () => () => undefined },
     './python-pool.js': { disposeAllPythonPools: () => undefined },

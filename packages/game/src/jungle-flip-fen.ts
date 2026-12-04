@@ -211,7 +211,9 @@ export function engineUciToJungleFlipMove(uci: string): JungleFlipMove | null {
 // sixth field pins the deal (see dealt-fen.ts for the grammar). A public FEN
 // samples the face-down identities from the pool.
 
-const JUNGLE_FLIP_PIECE_COUNTS: Record<JungleFlipPieceRole, number> = {
+/** Pieces of each role per ink in the full flip jungle set (the board editor
+ *  caps a position at it, #1309). */
+export const JUNGLE_FLIP_PIECE_COUNTS: Record<JungleFlipPieceRole, number> = {
   rat: 1,
   cat: 1,
   dog: 1,
