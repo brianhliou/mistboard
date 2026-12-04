@@ -131,6 +131,9 @@ export const VARIANTS: VariantSpec[] = [
       });
       return pick ? [pick.move] : getChineseCheckersLegalMoves(state);
     },
+    // The setup is the fixed rules stamp a new room carries (the move 50 home
+    // deadline), with no randomness, so the fixture plays under today's rules.
+    makeSetup: () => chineseCheckersTenant.rules.createSetup!(),
   },
 ];
 

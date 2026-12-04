@@ -46,11 +46,13 @@ export function pacingCalibrationFixtures() {
       enumerate: getFFQBanqiLegalMoves,
       makeSetup: createFFQBanqiSetup,
     },
-    // One fixed starting position, no deal: only the random self-play varies.
+    // One fixed starting position and the fixed rules stamp a new room carries,
+    // no deal: only the random self-play varies.
     {
       tenant: chineseCheckersTenant,
       enumerate: (state: ChineseCheckersRoomState) =>
         getChineseCheckersLegalMoves(chineseCheckersKernelState(state)),
+      makeSetup: () => chineseCheckersTenant.rules.createSetup!(),
     },
   ];
   return specs.map((spec) => {
