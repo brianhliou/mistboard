@@ -1440,10 +1440,15 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     }
   }
 
-  // The variant rail lists the registered rules pages; an unregistered page
-  // is not among them, so it gets none.
-  if (article.kind === 'rules' && findArticle(base.slug)) {
-    const variantNav = buildVariantSidebar(base.slug, articleLang);
+  // The variant rail lists the registered rules pages. An unregistered page
+  // (its caller has checked it may be shown) joins the rail on its own page
+  // only, so a reader there can still move between games.
+  if (article.kind === 'rules') {
+    const variantNav = buildVariantSidebar(
+      base.slug,
+      articleLang,
+      findArticle(base.slug) ? undefined : base,
+    );
     if (variantNav) main.append(variantNav);
   }
   sheet.append(body);
@@ -1619,7 +1624,11 @@ function isXiangqiDeepDive(article: BlogArticle): boolean {
 // highlighted — but NOT when it opted out of listings via showInIndex:false
 // (a guest page like shogi4): those render the rail without self-including, so
 // nothing is highlighted and the page reads as "other games on this site."
-function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HTMLElement | null {
+function buildVariantSidebar(
+  currentSlug: string | null,
+  lang?: ArticleLang,
+  unregisteredCurrent?: Article,
+): HTMLElement | null {
   const locale = articleLocale(lang);
   const entries = articles.filter(
     (article) =>
@@ -1629,6 +1638,7 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
           article.showInIndex !== false &&
           rulesSlugPublicSurfaceEnabled(article.slug))),
   );
+  if (unregisteredCurrent) entries.push(unregisteredCurrent);
   if (entries.length < 2) return null;
 
   const aside = document.createElement('aside');
@@ -1674,6 +1684,7 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
 // column off centre. Strip the search freight first, then the "Rules" suffix.
 export function variantNavLabel(title: string): string {
   return title
+    .replace(/^How to play\s+/i, '')
     .replace(/：.*$/u, '')
     .replace(/\s*\([^)]*\)\s*$/u, '')
     .replace(/\s*Rules$/i, '')
@@ -3579,6 +3590,7 @@ export function renderArticleThumbnail(
 // marker: off the rail it keeps its own board thumbnail.
 const VARIANT_MINI_BY_SLUG: Record<string, VariantMiniId> = {
   gomoku: 'gomoku',
+  'chinese-checkers': 'chinese-checkers',
   'fog-chess': 'dark-chess',
   xiangqi: 'xiangqi',
   'fog-xiangqi': 'dark-xiangqi',

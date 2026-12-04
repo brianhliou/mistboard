@@ -594,4 +594,26 @@ describe('Chinese checkers rules page: rendered', () => {
     const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
     expect(page.querySelectorAll('.article-play-cta')).toHaveLength(0);
   });
+
+  it('carries the rules rail with itself last, named and marked, and joins no other page', async () => {
+    const { buildArticlePageFrom, buildArticlePage } = await import('./articles.js');
+    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
+    expect(links.length).toBeGreaterThan(2);
+    const current = links.filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(links.at(-1));
+    expect(current[0]?.textContent?.trim()).toBe('Chinese Checkers');
+    expect(current[0]?.querySelector('.variant-marker')?.getAttribute('aria-label')).toBe(
+      'Chinese Checkers marker',
+    );
+
+    // Unlaunched: no registered rules page links to it.
+    const other = buildArticlePage('gomoku');
+    const otherHrefs = [...other.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
+    expect(otherHrefs.length).toBeGreaterThan(2);
+    expect(otherHrefs.some((link) => link.getAttribute('href')?.includes('chinese-checkers'))).toBe(
+      false,
+    );
+  });
 });
