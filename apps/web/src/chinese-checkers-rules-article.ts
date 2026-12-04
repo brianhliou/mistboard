@@ -61,8 +61,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         {
           kind: 'raw-svg',
           svg: CC_STAR_COMPARE_SVG,
-          caption:
-            'Both boards set up to start, at the same hole spacing: the star’s 121 holes beside the diamond’s 49 holes.',
+          caption: 'Both boards at their starting positions, drawn to the same scale.',
         },
       ],
     },
