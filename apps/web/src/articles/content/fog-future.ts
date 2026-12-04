@@ -141,12 +141,12 @@ export const fogFutureArticle: Article = {
             {
               src: '/article-thumbs/fog-chess-legacy-badge.png',
               darkSrc: '/article-thumbs/fog-chess-legacy-badge-dark.png',
-              alt: 'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.',
+              alt: 'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.',
             },
             {
               src: '/article-thumbs/fog-xiangqi-legacy-badge.png',
               darkSrc: '/article-thumbs/fog-xiangqi-legacy-badge-dark.png',
-              alt: 'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.',
+              alt: 'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.',
             },
           ],
         } as ArticleBlock,
