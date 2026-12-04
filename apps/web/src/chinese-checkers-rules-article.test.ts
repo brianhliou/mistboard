@@ -3,11 +3,18 @@ import {
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
+  CHINESE_CHECKERS_SPEC_ID,
+  CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   chineseCheckersCornerHoles,
   chineseCheckersHoleName,
   chineseCheckersHomeHoles,
   createChineseCheckersGame,
+  DAYS_PER_MOVE_OPTIONS,
+  gameSpecForId,
   getChineseCheckersDestinations,
+  isCorrespondenceRatedSpec,
+  isStudyEligibleSpecId,
+  RATED_TIME_CONTROLS,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Article } from './articles/types.js';
@@ -36,8 +43,10 @@ import {
   ccRulesStepPosition,
 } from './chinese-checkers-rules-diagrams.js';
 import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-route.js';
+import { t } from './i18n/catalog.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
+const RATED_TIME_CONTROL_IDS = new Set<string>(RATED_TIME_CONTROLS.map((tc) => tc.id));
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
 const RED_HOME = chineseCheckersHomeHoles('red', 10).map((id) => chineseCheckersHoleName(id));
 const BLUE_HOME = chineseCheckersHomeHoles('blue', 10).map((id) => chineseCheckersHoleName(id));
@@ -251,6 +260,31 @@ describe('Chinese checkers rules page: copy and shape', () => {
     // other two-seat game, and the page names the same three choices.
     expect(landing?.hideColorPicker).toBeUndefined();
     expect(prose).toContain('as Red, as Blue or on a side picked at random');
+  });
+
+  it('describes play between people, rated play, correspondence and studies as configured', () => {
+    const landing = webVariantTenantForSpecId('chinese-checkers')?.landing;
+    // Find opponent (lobby) and a friend link (pvp) beside the bot (pve), on
+    // the same clock list, every one of which can rate.
+    expect(landing?.modes).toEqual(['pve', 'pvp', 'lobby']);
+    expect(t('play.findOpponent')).toBe('Find opponent');
+    expect(prose).toContain('through Find opponent or with a link you send a friend');
+    expect(landing?.timePresetIds.every((id) => RATED_TIME_CONTROL_IDS.has(id))).toBe(true);
+    expect(prose).toContain('on the same clocks');
+    expect(landing?.capabilities?.supportsRated).toBe(true);
+    expect(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).rated).toBe(true);
+    expect(prose).toContain('When both players are signed in, the game can be rated or casual');
+    // Correspondence: playable while hidden (restricted to the flag), rated
+    // allowed, at the site's days-per-move choices.
+    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(DAYS_PER_MOVE_OPTIONS).toEqual([1, 2, 3, 7]);
+    expect(prose).toContain('1, 2, 3 or 7 days a move');
+    expect(prose).toContain('it can be rated or casual too');
+    // Studies: the spec takes study chapters, and the review menu names the row.
+    expect(isStudyEligibleSpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(t('review.newStudyFromGame')).toBe('New study from this game');
+    expect(prose).toContain('choose New study from this game');
   });
 
   it('stays out of the registry, so no prerender, index, sitemap or feed lists it', () => {

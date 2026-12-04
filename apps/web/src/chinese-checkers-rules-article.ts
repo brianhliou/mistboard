@@ -17,7 +17,8 @@ import {
 // chinese-checkers-rules-route.ts. Every rule sentence describes the kernel in
 // packages/game/src/variants-chinese-checkers.ts under the room's rules
 // (CHINESE_CHECKERS_DEFAULT_RULES); chinese-checkers-rules-article.test.ts
-// checks the diagrams and the numbers the text quotes.
+// checks the diagrams and the numbers the text quotes, and pins the ways to
+// play it names (bot, people, rated, correspondence, studies) to their config.
 export const CHINESE_CHECKERS_RULES_PLAY_HREF = '/?play=computer&gameSpecId=chinese-checkers';
 
 export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
@@ -131,7 +132,11 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: 'You play against the computer, at seven levels from 1 to 7, as Red, as Blue or on a side picked at random; these games are not rated.',
+          text: 'You can play the computer at seven levels from 1 to 7, as Red, as Blue or on a side picked at random; these games are not rated. You can also play another person, through Find opponent or with a link you send a friend, on the same clocks. When both players are signed in, the game can be rated or casual, and you pick which when you set it up.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'For a slower game, correspondence gives each player 1, 2, 3 or 7 days a move. It needs an account, and it can be rated or casual too. Any finished game can become a study: open its review and choose New study from this game.',
         },
       ],
     },
