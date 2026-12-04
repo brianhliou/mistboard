@@ -25,7 +25,10 @@ corpus using the existing `variant-postgame-fixtures.ts` legal random-self-play
 generator at base revision `385d23599`. These are kernel fixtures, not measured
 human games or engine-quality positions. The Three Kingdoms Banqi and Fanfanqi
 fixtures add their kernel enumerators and seeded setups to the same generator. Chinese
-checkers adds its kernel enumerator from its one fixed starting position. Gomoku uses the
+checkers adds its kernel enumerator from its one fixed starting position (the side-7
+diamond with 10 marbles a side; the median was 67 on the 15-marble star it replaced), and
+takes its own random-play entry rather than the finished-game seed fixture's search-driven
+one. Gomoku uses the
 generator's seeded public dealt openings and legal empty-point placements.
 
 Seeds are the explicitly listed integers 7–22, in order, with an 80-ply cap per
@@ -50,7 +53,7 @@ from the pinned seeds during tests; no network, database or native engine is use
 | three-kingdoms-banqi | 200 | 31 |
 | gomoku | 200 | 187 |
 | ffq-banqi | 200 | 18 |
-| chinese-checkers | 200 | 67 |
+| chinese-checkers | 200 | 48 |
 
 The calibration test regenerates and deduplicates the corpus, checks all twelve
 medians exactly, and checks reply-time variation. Duck counts full legal turns

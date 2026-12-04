@@ -88,7 +88,7 @@ export const PACING_LEGAL_MEDIANS = {
   'three-kingdoms-banqi': 31,
   gomoku: 187,
   'ffq-banqi': 18,
-  'chinese-checkers': 67,
+  'chinese-checkers': 48,
 } as const;
 
 export function botPacingEnabled(env: NodeJS.ProcessEnv, variant: string): boolean {

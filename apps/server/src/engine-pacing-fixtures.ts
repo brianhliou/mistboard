@@ -25,8 +25,17 @@ export type CalibrationPosition = { key: string; ply: number; legalCount: number
 
 /** Fail if the corpus is short; never cycle or pad it to meet the quota. */
 export function pacingCalibrationFixtures() {
+  // Chinese checkers is in VARIANTS for the finished-game seed fixture, where its
+  // enumerate returns only a seeded search pick so the game ends with a side
+  // home: one game whatever the seed, and a legal count of 1. Calibration needs
+  // the full legal list and random play, so it takes the entry below instead.
+  const ownSpecs = new Set<string>([chineseCheckersTenant.gameSpecId]);
   const specs: VariantSpec[] = [
-    ...VARIANTS.filter((spec) => Object.hasOwn(PACING_LEGAL_MEDIANS, spec.tenant.gameSpecId)),
+    ...VARIANTS.filter(
+      (spec) =>
+        Object.hasOwn(PACING_LEGAL_MEDIANS, spec.tenant.gameSpecId) &&
+        !ownSpecs.has(spec.tenant.gameSpecId),
+    ),
     {
       tenant: threeKingdomsBanqiTenant,
       enumerate: getThreeKingdomsBanqiLegalMoves,
