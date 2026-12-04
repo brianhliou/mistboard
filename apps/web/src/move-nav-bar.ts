@@ -203,9 +203,11 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
         row.el.classList.toggle('move-nav-menu__item--on', on);
       }
     }
-    const anyVisible =
-      opts.menuContent !== undefined ||
-      [...grid.children].some((child) => !(child as HTMLElement).hidden);
+    const visibleRows = rows.filter((row) => !row.el.hidden).length;
+    // A lone row takes the whole panel width rather than the left half of the
+    // two-column grid, so its label stays on one line when it fits.
+    grid.classList.toggle('move-nav-menu__grid--single', visibleRows === 1);
+    const anyVisible = opts.menuContent !== undefined || visibleRows > 0;
     menuButton.disabled = !anyVisible;
     if (!anyVisible) closeMenu();
   }
