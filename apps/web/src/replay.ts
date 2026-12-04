@@ -289,6 +289,10 @@ export type ReplayHandle = {
   /** Which move-order seat the board is drawn for (sits at the bottom). OPTIONAL;
    *  the embed card reads it to put its own seat rows the right way up. */
   bottomSeat?: () => 'first' | 'second';
+  /** Turn the mounted board over (true) or back (false) in place, at the same ply
+   *  and view, with no reload. OPTIONAL; the embed card's "Flip the board" uses it
+   *  when present and remounts the board with `flipped` otherwise. */
+  setFlipped?: (flipped: boolean) => void;
   /** Draw this overlay on the board at each ply (null clears), repainting the current
    *  ply now: arrows, and judgment badges pinned to a square. The squares are the board's
    *  own notation. OPTIONAL. The game embed's stored best-move arrows and move badges

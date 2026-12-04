@@ -30,14 +30,36 @@ type Readout = {
     generatedAt: string;
     trigger: string;
     periodStart: string;
+    periodEnd?: string;
   };
   summary?: ReadoutSummary;
   markdown: string;
 };
 class AdminRequiredError extends Error {}
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const WEEKLY_STALE_AFTER_DAYS = 8;
+
+/**
+ * Says so when the newest weekly is older than it should be. Weeks end on a
+ * Monday at 00:00 UTC and the weekly runs later that day, so a newest weekly
+ * whose week ended more than eight days ago means at least one Monday's
+ * weekly never ran (11-16 and 11-30 went missing without a word).
+ */
+export function weeklyReadoutStaleNotice(periodEnd: string | undefined, now: Date): string | null {
+  const end = periodEnd ? Date.parse(periodEnd) : Number.NaN;
+  if (!Number.isFinite(end)) return null;
+  const days = Math.floor((now.getTime() - end) / DAY_MS);
+  if (days <= WEEKLY_STALE_AFTER_DAYS) return null;
+  const last = new Date(end - DAY_MS).toISOString().slice(0, 10);
+  return `This weekly is out of date: its week ended ${last}, ${days} days ago. A newer week has no weekly readout, so the scheduled run may have stopped.`;
+}
 const count = (value: number) => value.toLocaleString('en-US');
 
-export async function mountReadoutsAdmin(root: HTMLElement): Promise<void> {
+export async function mountReadoutsAdmin(
+  root: HTMLElement,
+  options: { now?: () => Date } = {},
+): Promise<void> {
+  const now = options.now ?? (() => new Date());
   root.replaceChildren();
   root.classList.add('readouts-admin-page');
   const shell = element('main', '', 'site-section readouts-admin-shell');
@@ -72,6 +94,13 @@ export async function mountReadoutsAdmin(root: HTMLElement): Promise<void> {
       body.replaceChildren(
         report ? buildReport(report) : element('p', 'No weekly readout stored yet.'),
       );
+      // Only on the newest weekly: an old week picked from the list is old on purpose.
+      const stale = !id && report ? weeklyReadoutStaleNotice(report.report.periodEnd, now()) : null;
+      if (stale) {
+        const notice = element('p', stale, 'readouts-admin-stale');
+        notice.setAttribute('role', 'status');
+        body.prepend(notice);
+      }
     } catch (error) {
       if (version === requestVersion)
         body.textContent = errorText(error, 'Could not load the readout. Try again shortly.');

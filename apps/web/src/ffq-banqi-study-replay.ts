@@ -23,7 +23,7 @@ import {
 import { analysisMarks, type DecisionOverlay } from './review/analysis-marks.js';
 import { formatFFQBanqiBestMove } from './review/ffq-banqi-decisions.js';
 import { type FlipLuckDetail, flipLuckPieceSvg, publicFlipLuckDetail } from './review/flip-luck.js';
-import { attachLuckBadgeCard } from './review/luck-mark-card.js';
+import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { chapterAnnotations, GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
 import type { StudyChapterPayload } from './study-chapter-spec.js';
 
@@ -138,13 +138,20 @@ export function mountFFQBanqiStudyReplay(
       capture: { role: victim.role, color: victim.owner, count, total, pool: entries },
     };
   };
+  const luckPieceSvg = (role: Parameters<typeof flipLuckPieceSvg>[1], color: 'red' | 'black') =>
+    flipLuckPieceSvg('banqi', role, color);
   const detachLuck = attachLuckBadgeCard(
     host.closest<HTMLElement>('.embed-card') ?? host,
     (badge) => luckDetail(Number(badge.dataset.luckPath)),
-    (role, color) => flipLuckPieceSvg('banqi', role, color),
+    luckPieceSvg,
   );
   let ply = 0;
   let inLine = false;
+  // The die on the square a scored flip or covered capture landed on, as the
+  // review board draws it: mainline only, from the masked views shown here.
+  const detachMark = decisions?.byPly.size
+    ? attachLuckMarkCard(frame, () => (inLine ? null : luckDetail(ply)), luckPieceSvg)
+    : undefined;
   const render = (view = line.views[ply]!, hp = line.hp[ply]!, mainline = true) => {
     const glyph = mainline ? (line.annotations.glyphs[ply] ?? marks.get(ply)?.suffix) : undefined;
     const lastMove = view.lastMove;
@@ -159,6 +166,13 @@ export function mountFFQBanqiStudyReplay(
             },
           ]
         : [];
+    const luck = mainline ? luckDetail(ply) : null;
+    if (luck)
+      markers.push({
+        square: luck.square as BanqiBoardMarker['square'],
+        kind: 'luck',
+        luck: { luck: luck.luck },
+      });
     const bottom = perspective;
     topHp.replaceChildren(createFFQBanqiHpRow({ hp }, bottom === 'red' ? 'black' : 'red'));
     bottomHp.replaceChildren(createFFQBanqiHpRow({ hp }, bottom));
@@ -172,6 +186,7 @@ export function mountFFQBanqiStudyReplay(
   return {
     destroy: () => {
       detachLuck();
+      detachMark?.();
       host.replaceChildren();
     },
     jumpToPly: (next) => {

@@ -22,7 +22,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
   // Covered by prod:smoke:engines, which plays the fog-chess engine directly.
   'dark-chess': 'prod:smoke:engines',
   // Retired 2026-10-11: every create path answers 410, so there is no PvE to
-  // smoke. Their config rows and prod:smoke:<name> scripts are dead until deleted.
+  // smoke. Their dead config rows and prod:smoke:<name> scripts were removed.
   'fortress-xiangqi': 'retired',
   'atomic-xiangqi': 'retired',
   // The bot is a pure function run in the web process (packages/game

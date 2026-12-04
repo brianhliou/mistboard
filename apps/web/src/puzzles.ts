@@ -236,6 +236,7 @@ export async function mountPuzzles(
   let autoNextTimer: number | null = null;
   let loadToken = 0;
   let ratingToken = 0;
+  let prefetchedDetail: { id: string; promise: Promise<PuzzleDetail | null> } | null = null;
   setPuzzleRatedPref(ratedEnabled);
 
   // Like the variant picker, theme selection preserves this visit's frozen
@@ -479,7 +480,10 @@ export async function mountPuzzles(
     renderControls();
     renderPendingBoard(detail, t('puzzle.loading'));
     const token = ++loadToken;
-    const puzzle = await fetchPuzzleDetail(id);
+    // The puzzle a link named was asked for beside the list; use that answer once.
+    const prefetched = prefetchedDetail?.id === id ? prefetchedDetail.promise : null;
+    prefetchedDetail = null;
+    const puzzle = await (prefetched ?? fetchPuzzleDetail(id));
     if (token !== loadToken) return;
     if (!puzzle) {
       session = null;
@@ -544,6 +548,21 @@ export async function mountPuzzles(
 
   renderStatus(controls, t('puzzle.loading'));
   renderPendingBoard(detail, t('puzzle.loading'));
+  // First load needs the list, the player's rating (it orders the queue) and
+  // the first puzzle. The rating and a linked puzzle do not depend on the list,
+  // so they are asked for beside it rather than one round trip after another.
+  const firstRatings = new Map(
+    PUZZLE_VARIANT_FILTERS.map((variant) => [variant, fetchUserPuzzleRating(variant)] as const),
+  );
+  // Read once per page load, so it is taken here and used below.
+  const firstMountReload = selectedId ? isFirstMountReload() : false;
+  // Not when the link can still be turned away: a player set only opens its own
+  // puzzles, and a reload past a puzzle finished here opens the next one.
+  if (initialPuzzleId && !playerFilter && !(firstMountReload && solvedIds.has(initialPuzzleId))) {
+    const promise = fetchPuzzleDetail(initialPuzzleId);
+    promise.catch(() => {});
+    prefetchedDetail = { id: initialPuzzleId, promise };
+  }
   const puzzleList = await fetchPuzzleListWithAttempts(playerFilter);
   summaries = puzzleList.puzzles;
   themes = { motifs: puzzleList.themes, tagCounts: puzzleList.tagCounts };
@@ -560,7 +579,7 @@ export async function mountPuzzles(
   // back first. A reload past a finished puzzle starts at the head of the
   // fresh queue instead. A link opened from anywhere else is not a reload and
   // still opens the puzzle it names, finished or not.
-  if (selectedId && isFirstMountReload()) {
+  if (selectedId && firstMountReload) {
     const fullId = resolveToFullPuzzleId(selectedId, summaries);
     if (solvedIds.has(fullId) || puzzleList.attemptedIds.includes(fullId)) {
       selectedId = null;
@@ -568,7 +587,12 @@ export async function mountPuzzles(
   }
   await Promise.all(
     [...new Set(summaries.map((puzzle) => puzzle.variant))].map(async (variant) => {
-      const rating = await fetchUserPuzzleRating(variant);
+      let pending = firstRatings.get(variant as PuzzleVariantFilter);
+      if (!pending) {
+        pending = fetchUserPuzzleRating(variant);
+        firstRatings.set(variant as PuzzleVariantFilter, pending);
+      }
+      const rating = await pending;
       targetRatings.set(variant, rating?.rating ?? PUZZLE_NEW_PLAYER_RATING);
     }),
   );
@@ -590,8 +614,11 @@ export async function mountPuzzles(
     themeFilter = null;
     savePuzzleTheme(null);
   }
+  // The rating asked for above is this visit's; asking again cost a round trip.
+  const firstRating = firstRatings.get(variantFilter);
+  if (firstRating) userRating = await firstRating;
   renderControls();
-  void refreshUserRating();
+  if (!firstRating) void refreshUserRating();
 
   const queue = queueSummaries();
   const firstId =
@@ -1345,6 +1372,11 @@ async function submitMove(
   session.setupIntro = null;
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.checkingMove') };
+  // Draw the move now; the verdict (✓, ✗ and take-back, the reply) follows the
+  // server's answer. A move the client cannot replay waits for the answer.
+  session.pendingMove = positionAfterMove(session, session.state, move);
+  session.selectedSquare = null;
+  session.selectedDrop = null;
   renderSession();
   const beforeCount = puzzlePieceCount(session.state);
   const playedCountBefore = session.playedMoves.length;
@@ -1355,6 +1387,7 @@ async function submitMove(
     nextSolverMoves,
     session.qualitySessionId,
   ).catch((error: unknown) => {
+    session.pendingMove = null;
     if (session.locked) return null;
     if (error instanceof PuzzlePlayDisabledError) return PLAY_LOCKED;
     session.submitting = false;
@@ -1362,6 +1395,7 @@ async function submitMove(
     renderSession();
     return null;
   });
+  session.pendingMove = null;
   if (!submitted || session.locked) return;
   if (submitted === PLAY_LOCKED) return showPlayLocked(session, renderSession);
   const { attempt, rating } = submitted;
@@ -1417,7 +1451,7 @@ async function submitMove(
     // the answer out from the ply that went wrong, like a reveal.
     session.failed = true;
     session.wrongMove = { ply: session.playedMoves.length, move: attempt.move };
-    if (!opts.fast) session.wrongPreview = wrongPreviewOf(session, stateBefore, attempt.move);
+    if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
     showSolutionLine(session, solution, session.playedMoves.length);
     session.feedback = { kind: 'bad', text: t('puzzle.tryAnotherMove') };
     playSound('learn-failure');
@@ -1427,7 +1461,7 @@ async function submitMove(
     if (attempt.code === 'incorrect-move') {
       const ply = session.playedMoves.length;
       session.wrongTries = [...(session.wrongTries ?? []), { ply, move: attempt.move }];
-      if (!opts.fast) session.wrongPreview = wrongPreviewOf(session, stateBefore, attempt.move);
+      if (!opts.fast) session.wrongPreview = positionAfterMove(session, stateBefore, attempt.move);
     }
     // Persist the failed state so the escape hatches (hint / view solution /
     // next) survive the piece-select feedback reset on the next render.
@@ -1668,7 +1702,7 @@ function forgetPaintedPuzzle(): void {
 function puzzleMoveMarks(session: PuzzleSession): PuzzleMoveMark[] {
   if (session.exploration) return [];
   if (session.wrongPreview) return [{ square: session.wrongPreview.move.to, verdict: 'wrong' }];
-  if (session.setupIntro || session.viewPly < 1) return [];
+  if (session.pendingMove || session.setupIntro || session.viewPly < 1) return [];
   const index = session.viewPly - 1;
   const move = session.playedMoves[index];
   const revealedFrom = session.revealed ? (session.revealedFromPly ?? null) : null;
@@ -1677,7 +1711,7 @@ function puzzleMoveMarks(session: PuzzleSession): PuzzleMoveMark[] {
   return [{ square: move.to, verdict: 'right' }];
 }
 
-function wrongPreviewOf(
+function positionAfterMove(
   session: PuzzleSession,
   before: PuzzleState,
   move: PuzzleMove,
@@ -1895,6 +1929,7 @@ function puzzleReplayState(session: PuzzleSession): PuzzleState {
   const explored = explorationState(session);
   if (explored) return explored;
   if (session.wrongPreview) return session.wrongPreview.state;
+  if (session.pendingMove) return session.pendingMove.state;
   if (session.setupIntro) return session.setupIntro;
   if (session.viewPly >= session.playedMoves.length) return session.state;
   const adapter = puzzleBoardAdapter(session.puzzle.variant);

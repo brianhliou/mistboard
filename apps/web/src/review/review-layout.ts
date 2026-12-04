@@ -106,14 +106,15 @@ export type ReviewLayoutAdapter = {
   renderMoves?(ctx: ReviewRenderContext, jump: (ply: number) => void): void;
 };
 
-const NAV_AND_PADDING_PX = 122; // site nav + shell top/bottom padding
-const VIEWPORT_CHROME_PX = 108;
+const NAV_AND_PADDING_PX = 102; // site nav + shell top/bottom padding
+// Nav (49px above 600px) + shell paddings (10 top, 24 bottom) + 5px slack.
+const VIEWPORT_CHROME_PX = 88;
 /** The phone breakpoint the one-screen game review switches on (#619). */
 const PHONE_QUERY = '(max-width: 600px)';
 const RAILS_AND_GUTTERS_PX = 640;
 // Where a full-page review's cluster starts (site nav + shell top padding): an
 // embedded review below a taller host header gives the difference back.
-const EMBED_BASE_TOP_PX = 76;
+const EMBED_BASE_TOP_PX = 59;
 const EMBED_MIN_BOARD_H_PX = 440;
 // Matches the embedded shell's two-column container query (review-shell.css).
 const EMBED_TWO_COLUMN_MIN_PX = 640;

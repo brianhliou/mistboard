@@ -93,6 +93,10 @@ function firstGameSql(extra = ''): string {
      ORDER BY p.subject_id, g.ended_at, g.room_id`;
 }
 
+// The fog legacy badges close at midnight Pacific on 2026-12-08 even though the
+// fog bots stay: a win that ends at or after this moment earns nothing.
+export const FOG_LEGACY_BADGES_CLOSE_AT = '2026-12-08T08:00:00Z';
+
 const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKind; sql: string }> =
   {
     firstGame: { sourceKind: 'game', sql: firstGameSql() },
@@ -120,6 +124,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-chess'
+           AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
@@ -137,6 +142,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-xiangqi'
+           AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))

@@ -66,9 +66,9 @@ test('snapshot reads bind ids and latest cadence without affecting the generator
     },
   } as unknown as Pick<pg.Pool, 'query'>;
   assert.equal((await latestMistboardReadout(db))?.snapshotId, previous.snapshotId);
-  assert.deepEqual(calls[0].values, [null]);
+  assert.deepEqual(calls[0].values, [null, null]);
   await latestMistboardReadout(db, { trigger: 'weekly' });
-  assert.deepEqual(calls[1].values, ['weekly']);
+  assert.deepEqual(calls[1].values, ['weekly', null]);
   assert.match(calls[1].sql, /trigger = \$1/);
   await mistboardReadoutById("id' OR 1=1", db);
   assert.deepEqual(calls[2].values, ["id' OR 1=1"]);

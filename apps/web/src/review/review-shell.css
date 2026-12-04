@@ -25,11 +25,13 @@
   --uni-side-max: 300px;
   --uni-table-min: 240px;
   --uni-table-max: 400px;
-  /* Sticky .site-nav height + page paddings above/below the cluster. Together
-     these are the 114px of vertical chrome the board can never occupy (measured:
-     111px on the room shell; keep ~3px slack so pages never scroll). */
-  --uni-nav-h: 58px;
-  --uni-page-chrome: 56px;
+  /* Vertical chrome the board can never occupy. --uni-nav-h is the sticky
+     .site-nav's rendered height above 600px (48px bar + 1px hairline,
+     site-shell.css); --uni-page-chrome is the shell's paddings above and below
+     the cluster plus 3px slack so pages never scroll. The room shell's is 50px
+     measured (styles.css .shell); review pages set their own below. */
+  --uni-nav-h: 49px;
+  --uni-page-chrome: 53px;
   /* Side paddings + scrollbar reserve subtracted from the width budget. */
   --uni-page-reserve: 72px;
   /* Both shells cap the page at the same width so columns match exactly. */
@@ -62,12 +64,16 @@
   width: 100%;
   max-width: var(--uni-main-max);
   margin-inline: auto;
-  padding-top: clamp(10px, 1.4vw, 18px);
+  /* A 10px gap between the nav and the board at every width (lichess analyse
+     sits 10 to 15px under its bar); vertical space decides the board size. */
+  padding-top: 10px;
   padding-left: max(clamp(10px, 2vw, 24px), env(safe-area-inset-left));
   padding-right: max(clamp(10px, 2vw, 24px), env(safe-area-inset-right));
   /* Clear the home indicator so the last rail card is not sitting under it. */
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  /* The paddings above: 10px top + 24px bottom, plus the 3px slack. */
+  --uni-page-chrome: 37px;
   /* Review pages (NOT the live room, which shares the cluster classes but sits
      outside .review-shell): flexible rails, lichess analyse style (lila: side
      minmax(250,350), table minmax(240,400)). The table is biased wider so the
@@ -190,6 +196,41 @@
     align-content: start;
     min-height: calc(100svh - var(--uni-nav-h) - var(--uni-page-chrome));
     grid-template-rows: 1fr auto;
+  }
+}
+
+/* col2 on the scaffold pages (review, analysis): the side rail sits under the
+   move table, in the table's column, beside the tabs under the board. Spanning
+   the full width below left the table column empty beside those tabs and
+   stretched the game card and spectator room across the page. The table rail
+   takes its content height here so the arrows under the move list clear the
+   game card. Studies keep their own col2 (study.css). */
+@media (min-width: 800px) and (max-width: 1259.98px) {
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack {
+    grid-template-areas:
+      "board table"
+      "board side";
+    grid-template-rows: auto auto;
+    min-height: 0;
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack.review-shell__cluster--gauge {
+    grid-template-areas:
+      "board gauge table"
+      "board gauge side";
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-shell__right {
+    height: auto;
+  }
+  /* The rail takes its content height here, so the chat (flex-basis 0) would
+     shrink to its tab and input with no room for messages. */
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-spectator-chat {
+    min-height: 260px;
   }
 }
 
@@ -970,7 +1011,7 @@
   border-radius: 0;
 }
 /* Move rows run edge-to-edge inside the fused box (lichess): no inset padding,
-   no per-row rounding; the number gutter carries the left inset instead. */
+   no per-row rounding; the tinted number column is the left edge. */
 .review-rail-main > .review-move-list {
   padding: 4px 0 6px;
   gap: 4px;
@@ -979,26 +1020,18 @@
   border-radius: 0;
 }
 .review-rail-main .review-move-list__number {
-  padding-left: 10px;
+  padding-left: 0;
 }
 .review-rail-main > .review-scrubber {
   border-top: 1px solid var(--site-border);
 }
 /* Detached controls (game review, analysis): the bar sits below the analyse
-   table, as on lichess, so it closes itself as a small card with the panel's
-   border, radius and width. The fill and button states stay the band's own
-   (move-nav-bar.css), so it reads as the live room's tinted strip rather than a
-   bare one on the page. The outer buttons round with the card; the card cannot
-   clip them because the menu rises out of it. */
+   table as a plain row of buttons on the page, with no card, band fill or
+   hairlines (#1288). Hover and pressed states stay the bar's own
+   (move-nav-bar.css). */
 .review-rail-mainwrap + .review-controls {
-  border: 1px solid var(--site-border);
-  border-radius: 6px;
-}
-.review-rail-mainwrap + .review-controls > .move-nav-bar__button:first-child {
-  border-radius: 5px 0 0 5px;
-}
-.review-rail-mainwrap + .review-controls > .move-nav-bar__button:last-of-type {
-  border-radius: 0 5px 5px 0;
+  border: 0;
+  background: transparent;
 }
 
 /* On board-beside-table layouts the analyse table's bottom tracks the board's

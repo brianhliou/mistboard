@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { Readable, Writable } from 'node:stream';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { GAME_SPECS, type GameSpec, type GameSpecId } from '@mistboard/game';
 import { FLAIR_KEYS } from './flair.js';
+import { handleApiRequest } from './http-api.js';
+import { close, getPool, init } from './persistence-db.js';
 import { GAME_VARIANTS_BY_RATING_POOL } from './persistence-profiles.js';
+import type { HttpApiContext } from './routes/lib.js';
 import { isClientRoute } from './server-policy.js';
+import { SHARED_ROOM_HTTP_SURFACES } from './variant-room-surfaces.js';
 import './variant-tenant/register-tenants.js';
 import { registeredVariantTenants } from './variant-tenant/registry.js';
 
@@ -152,4 +158,175 @@ test('known flair gaps are live, public, and still absent from the server allowl
     assert.equal(spec?.flair, true);
     assert.equal((FLAIR_KEYS as readonly string[]).includes(`variant-${id}`), false);
   }
+});
+
+async function invokeApi(
+  ctx: HttpApiContext,
+  method: string,
+  url: string,
+  body?: Record<string, unknown>,
+): Promise<{ status: number; body: string }> {
+  const payload = body ? JSON.stringify(body) : '';
+  const request = Object.assign(Readable.from(payload ? [Buffer.from(payload)] : []), {
+    method,
+    url,
+    headers: {
+      cookie: 'mistboard_session=parity.token',
+      ...(payload ? { 'content-type': 'application/json' } : {}),
+    },
+  }) as unknown as IncomingMessage;
+  let status = 0;
+  let responseBody = '';
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const response = Object.assign(
+    new Writable({
+      write(chunk, _encoding, callback) {
+        responseBody += chunk.toString();
+        callback();
+      },
+    }),
+    {
+      setHeader() {
+        return this;
+      },
+      writeHead(code: number) {
+        status = code;
+        return this;
+      },
+    },
+  ) as unknown as ServerResponse;
+  response.on('finish', finish);
+  await handleApiRequest(ctx, request, response);
+  await done;
+  return { status, body: responseBody };
+}
+
+async function assertSharedRoomSurfaces(specs: readonly Declaration[]): Promise<void> {
+  const publicPlayable = specs.filter(
+    (s) => s.runtimeStatus === 'live' && s.publicSurface !== 'hidden' && s.routeBase !== null,
+  );
+  assert.ok(publicPlayable.length > 0, 'at least one public playable variant must be checked');
+  for (const spec of publicPlayable) {
+    const tenant = tenants.find((entry) => entry.gameSpecId === spec.id);
+    if (spec.id !== 'dark-chess') {
+      assert.ok(tenant?.roomIdPrefix, `${spec.id}: expected registered tenant roomIdPrefix`);
+    }
+    const roomId = `${tenant?.roomIdPrefix ?? ''}parity-room`;
+    const ctx = {
+      rooms: new Map(),
+      inMemoryGameSummary: (id: string) =>
+        id === roomId
+          ? {
+              roomId,
+              variant: spec.id,
+              mode: 'pvp',
+              result: 'draw',
+              termination: 'draw',
+              plyCount: 10,
+              startedAt: new Date(0),
+              endedAt: new Date(1),
+              rated: false,
+              visibility: 'public',
+              participants: [],
+            }
+          : null,
+    } as unknown as HttpApiContext;
+    for (const surface of SHARED_ROOM_HTTP_SURFACES) {
+      const path = surface.pathForRoom(roomId);
+      for (const method of surface.methods) {
+        const isReport = path.endsWith('/report');
+        const body = method === 'POST' ? (isReport ? {} : { text: 'good game' }) : undefined;
+        const result = await invokeApi(ctx, method, path, body);
+        const expected = isReport ? [400] : [200, 201];
+        assert.ok(
+          expected.includes(result.status),
+          `${spec.id} (${roomId}): ${surface.label} ${method} ${path} returned ${result.status} (${result.body})`,
+        );
+      }
+    }
+  }
+}
+
+function mockParityDb(t: test.TestContext): void {
+  init('postgres://mistboard@127.0.0.1:9/never-connect');
+  t.after(async () => {
+    await close();
+  });
+  t.mock.method(getPool(), 'query', async (sql: string, params: unknown[] = []) => {
+    if (sql.includes('UPDATE account_sessions')) {
+      return {
+        rows: [
+          {
+            id: 'parity-player',
+            handle: 'parity-player',
+            account_role: 'player',
+            created_at: new Date(0),
+          },
+        ],
+      };
+    }
+    if (sql.includes('FROM room_seat_tokens')) return { rowCount: 1, rows: [{ '?column?': 1 }] };
+    if (sql.includes('FROM chat_timeouts')) return { rows: [] };
+    if (sql.includes('FROM chat_lines') && sql.includes('COUNT(*)')) {
+      return { rows: [{ count: '0' }] };
+    }
+    if (sql.includes('FROM chat_lines')) return { rows: [] };
+    if (sql.includes('INSERT INTO chat_lines') || sql.includes('DELETE FROM chat_lines')) {
+      return { rowCount: 1, rows: [] };
+    }
+    if (sql.includes('FROM game_favorites') || sql.includes('INSERT INTO game_favorites')) {
+      return { rows: [{ accessible: true, favorited: false }] };
+    }
+    if (sql.includes('SELECT games.room_id')) {
+      const roomId = String(params[0] ?? '');
+      const variant =
+        tenants.find((entry) => entry.roomIdPrefix && roomId.startsWith(entry.roomIdPrefix))
+          ?.gameSpecId ?? 'dark-chess';
+      return {
+        rows: [
+          {
+            room_id: roomId,
+            variant,
+            mode: 'pvp',
+            result: 'draw',
+            termination: 'draw',
+            ply_count: 10,
+            started_at: new Date(0),
+            ended_at: new Date(1),
+            visibility: 'public',
+          },
+        ],
+      };
+    }
+    if (sql.includes('FROM game_participants')) return { rows: [] };
+    return { rows: [] };
+  });
+}
+
+test('variant parity: shared room HTTP surfaces (chat, favorite, crosstable) stay open for every public playable variant', async (t) => {
+  mockParityDb(t);
+  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
+  t.after(() => {
+    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
+  });
+  await assertSharedRoomSurfaces(declarations);
+});
+
+test('variant parity rejects a public variant whose HTTP guard closes room chat', async (t) => {
+  mockParityDb(t);
+  const previousFfq = process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+  process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'false';
+  t.after(() => {
+    if (previousFfq === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
+    else process.env.MISTBOARD_FFQ_BANQI_ENABLED = previousFfq;
+  });
+  await assert.rejects(() => assertSharedRoomSurfaces(declarations), {
+    code: 'ERR_ASSERTION',
+    message: /ffq-banqi.*player chat/,
+  });
 });

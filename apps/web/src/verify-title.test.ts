@@ -52,7 +52,9 @@ describe('verify-title page', () => {
     expect(groups.map((g) => g.childElementCount)).toEqual([5, 8]);
 
     expect(root.querySelector('textarea[name="evidence"]')).not.toBeNull();
-    expect(root.querySelector('.verify-title-help')?.textContent).toContain('federation profile');
+    expect(root.querySelector('.verify-title-help')?.textContent).toContain(
+      "federation's title list",
+    );
 
     // The form answers "how"; the pitch link answers "why".
     const pitch = root.querySelector<HTMLAnchorElement>('.verify-title-pitch a');

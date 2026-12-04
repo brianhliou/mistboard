@@ -16,7 +16,7 @@
 .notation-shell {
   /* Fallback only. notation-trainer-page.ts measures the real nav and sets this
      as an inline custom property, because the nav's height is not a constant. */
-  --notation-nav-height: 61px;
+  --notation-nav-height: 49px;
   --notation-page-height: calc(100dvh - var(--notation-nav-height));
   /* Room under the board for the progress bar, the ask line and (when naming)
      the keypad. Fixed per direction rather than content-derived, so the board

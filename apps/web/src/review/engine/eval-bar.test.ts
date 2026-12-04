@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { createEvalBar } from './eval-bar.js';
 
+const tickPositions = (el: HTMLElement): number[] =>
+  [...el.querySelectorAll<HTMLElement>('.review-eval-bar__tick')]
+    .map((t) => Number.parseFloat(t.style.bottom))
+    .sort((a, b) => a - b);
+
 describe('eval bar ruler', () => {
-  it('does not imply a linear scale with unlabelled ticks', () => {
-    expect(createEvalBar().el.querySelector('.review-eval-bar__tick')).toBeNull();
+  it('draws seven ticks at every eighth of the bar', () => {
+    expect(tickPositions(createEvalBar().el)).toEqual([12.5, 25, 37.5, 50, 62.5, 75, 87.5]);
+  });
+
+  it('keeps every gap identical, so unlabelled ticks read as equal steps', () => {
+    const positions = tickPositions(createEvalBar().el);
+    const gaps = positions.slice(1).map((p, i) => Number((p - (positions[i] ?? 0)).toFixed(4)));
+    expect(new Set(gaps)).toEqual(new Set([12.5]));
+  });
+
+  it('marks only the middle tick as the stronger equality line', () => {
+    const mids = createEvalBar().el.querySelectorAll<HTMLElement>('.review-eval-bar__tick--mid');
+    expect(mids).toHaveLength(1);
+    expect(mids[0]?.style.bottom).toBe('50.0%');
   });
 
   it('leaves the numeric evaluation to the larger engine headline', () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Set the Staff picks list, by study id.
+ * Set the Recommended list (formerly Staff picks), by study id.
  *
  *   DATABASE_URL=... node set-study-featured.mjs --ids a,b,c [--apply]
  *   DATABASE_URL=... node set-study-featured.mjs --ids a,b --add [--apply]
@@ -11,7 +11,7 @@
  * --add leaves the existing picks alone and only adds.
  *
  * featured_at is set with COALESCE, so re-running does not reorder a pick that
- * is already there (Staff picks sorts by featured_at DESC). Only a public study
+ * is already there (Recommended sorts by featured_at DESC). Only a public study
  * can be featured, which mirrors setStudyFeatured in persistence-studies.ts.
  * Prints what would change; nothing moves without --apply.
  */

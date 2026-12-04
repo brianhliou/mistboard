@@ -11,6 +11,60 @@ What changed on mistboard.com, month by month, newest first.
   docs-only commits do not.
 - The file starts at 2026-09-11. Earlier history is in `git log`.
 
+## 2026-12
+
+### Playing
+
+- the homepage play panel has a Correspondence tab listing open days-per-move games, for everyone ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- A server restart pauses live games and they resume where they stopped, with a notice when you are back, instead of new games being held before the restart ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Rated correspondence is available for Gomoku and Three Kingdoms Banqi ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Learning and puzzles
+
+- Article on Meng Fanrui's 2026 national title, with a study of all 17 knockout games ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- The study index list Staff picks is now Recommended, and study cards share one height and name up to six chapters ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Watching and review
+
+- A study embedded in an article fits one laptop screen, with the chart and side lines flush to the board ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Analysis and review boards get a plainer layout: a shorter site header, a styled variant list, a move list with a number column, and the opening book as its own button ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Engine lines are numbered and shown in your notation on every variant with a browser engine, and the engine settings add search time, threads and memory ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Three Kingdoms Banqi has an analysis board ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- A board opened from a position numbers its moves and engine lines from that position's move number ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- At checkmate the review eval bar fills for the winner, and captured pieces follow the team name in player strips ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Community
+
+- Players get an email when their title request is approved or rejected ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- The leaderboard has a correspondence column and hides games with no rated players ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Site
+
+- The statistics page no longer breaks games down by variant or by mode ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- The Chinese xiangqi analysis page says it is an online analysis board in its search title and description ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Every analysis board has Simplified and Traditional Chinese pages, and switching boards keeps the language in the address ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- The homepage shows how many players are online, and the online column on the players page fits its space ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The blog index has a denser grid and a Featured row ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Fixed
+
+- the provisional ? on leaderboard ratings is no longer cut off at the edge of the rating column ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- switching the /stats weekly chart to Versus people no longer makes the chart and the page below it jump ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Fog of war legacy bot badges close at midnight Pacific on December 8 ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Gomoku analysis no longer shows an error on an empty board, and its engine download shows progress ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+- Chat, favorites and the crosstable now open on Fanfanqi games ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- On mid-width windows the review page puts the game card and spectator room under the move list, and the spectator chat keeps room for messages ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The game search variant list now shows on first load instead of appearing with the results ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- Flipping the board in an embedded game is instant again, without the board and moves vanishing for a moment ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The luck die shows on the board in Three Kingdoms Banqi studies and reviews and in Fanfanqi studies ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The Puzzle Storm board sits in the centre of the page on desktop ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- A puzzle move lands on the board as soon as it is played, before the check answers ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+- The puzzles page shows its first puzzle sooner on first load ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
+
+### Technical
+
+- Releases keep the Mac awake and stop at once, with the drain cancelled, if it sleeps mid-drain or the drain is lost ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
+
 ## 2026-11
 
 ### Playing

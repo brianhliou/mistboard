@@ -11,6 +11,7 @@ import {
   isHashedBuildAssetPath,
   isIsolatedEngineAssetPath,
   isPageNavigationRequest,
+  isVersionedPieceSetAssetUrl,
   robotsTxt,
 } from './server-http.js';
 
@@ -504,6 +505,58 @@ test('hashed build assets are served immutable; HTML and missing chunks are not'
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('cache-control'), null);
     await page.text();
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
+test('versioned piece art: only /piece-sets/ files asked for with a ?v= qualify', () => {
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v=2'), true);
+  assert.equal(
+    isVersionedPieceSetAssetUrl('/piece-sets/xiangqi/international/red-general.png?x=1&v=18'),
+    true,
+  );
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v='), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?x=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/?v=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/rules/jungle?v=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/assets/piece-sets/x.png?v=2'), false);
+});
+
+// #1295: the sixteen Jungle animals were revalidated on every visit. Over the
+// real handler: a versioned piece is pinned for a year; the same file without
+// ?v=, and a versioned file this build lacks, keep today's absent header.
+test('versioned piece art is served immutable; unversioned and missing pieces are not', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  const pieces = join(staticDir, 'piece-sets', 'jungle', 'dobutsu');
+  await mkdir(pieces, { recursive: true });
+  await writeFile(join(staticDir, 'index.html'), '<!doctype html><title>x</title>', 'utf-8');
+  await writeFile(join(staticDir, 'home.html'), '<!doctype html><title>home</title>', 'utf-8');
+  await writeFile(join(pieces, 'red-rat.png'), 'png', 'utf-8');
+  const handler = createHttpRequestHandler({
+    staticDir,
+    publicHost: 'https://mistboard.com',
+    drainController: { isDraining: () => false },
+  } as unknown as Parameters<typeof createHttpRequestHandler>[0]);
+  const server = createServer(handler);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const versioned = await fetch(`${base}/piece-sets/jungle/dobutsu/red-rat.png?v=2`);
+    assert.equal(versioned.status, 200);
+    assert.equal(versioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    await versioned.text();
+
+    const bare = await fetch(`${base}/piece-sets/jungle/dobutsu/red-rat.png`);
+    assert.equal(bare.status, 200);
+    assert.equal(bare.headers.get('cache-control'), null);
+    await bare.text();
+
+    const missing = await fetch(`${base}/piece-sets/jungle/dobutsu/red-unicorn.png?v=2`);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get('cache-control'), null);
+    await missing.text();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }

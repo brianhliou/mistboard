@@ -35,7 +35,7 @@ command railway run -s Postgres -- sh run-seed-v2.sh \
 `--book` selects the manual (`shi-qing-ya-qu`, `ju-zhong-mi`). Volume count comes
 from the mined data, so a flat book seeds as one volume.
 
-Staff picks is set with `set-study-featured.mjs`, by study id, through the same
+The Recommended shelf (called Staff picks until 2026-11) is set with `set-study-featured.mjs`, by study id, through the same
 `railway run -s Postgres` wrapper as the visibility script:
 
 ```

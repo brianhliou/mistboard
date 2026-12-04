@@ -18,10 +18,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pveLabel, rosterLevelsBySpec } from './lib/variant-levels.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD_STATUS_URL = 'https://mistboard.com/api/server-status';
 const PROD_BOTS_URL = 'https://mistboard.com/api/bots';
+const PROD_ROSTERS_URL = 'https://mistboard.com/api/engines/playable';
 
 const SPECS = 'packages/game/src/game-specs.ts';
 const GATE = 'apps/server/src/game-spec-request-gate.ts';
@@ -233,6 +235,18 @@ async function fetchProdBots() {
   }
 }
 
+// How many levels each levelled bot offers. /api/bots shows only a bot's default
+// level per variant, so the count comes from the roster the setup dialog reads.
+async function fetchProdLevels() {
+  try {
+    const res = await fetch(PROD_ROSTERS_URL, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return { error: `HTTP ${res.status}` };
+    return rosterLevelsBySpec(await res.json());
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const wantProd = args.includes('--prod');
@@ -247,6 +261,7 @@ async function main() {
   const flags = parseFlags();
   const prod = wantProd ? await fetchProd() : null;
   const prodBots = wantProd ? await fetchProdBots() : null;
+  const prodLevels = wantProd ? await fetchProdLevels() : null;
 
   // An explicit gameSpecId wins. Otherwise fall back to the LONGEST spec id the
   // engine id contains: 'fortress-xiangqi' must beat 'xiangqi', or xiangqi
@@ -270,6 +285,7 @@ async function main() {
         registered,
         bots: botCount.get(spec.id) ?? 0,
         prodPve: pve ? [...pve] : [],
+        prodLevels: prodLevels?.levels?.get(spec.id) ?? null,
       };
     })
     .filter((row) => wantAll || row.status !== 'retired')
@@ -292,14 +308,7 @@ async function main() {
     // default like Misty DXQ on dark-xiangqi, so a blank here is 'none in the
     // tenant registry', never 'no bot'. --prod is the only honest answer.
     const tenantBots = row.bots > 0 ? `${row.bots} tenant bot${row.bots === 1 ? '' : 's'}` : '';
-    const pve = wantProd
-      ? (row.prodPve.length === 0
-          ? '—'
-          : row.prodPve.length > 2
-            ? `pve: ${row.prodPve.length} bots`
-            : `pve: ${row.prodPve.join('/')}`
-        ).padEnd(14)
-      : '';
+    const pve = wantProd ? pveLabel(row.prodPve, row.prodLevels ?? undefined).padEnd(26) : '';
     const name = row.publicName ? ` — ${row.publicName}` : '';
     console.log(
       `  ${row.id.padEnd(width)}  ${row.registered ? 'tenant' : '      '}  ${tenantBots.padEnd(14)}${pve}${name}`,
@@ -316,7 +325,8 @@ async function main() {
     'The tenant-bot count reads apps/web/src/variant-tenant/registry.ts only. It cannot\n' +
       'see the chess-stack path or a server-side route default, so a blank column is not\n' +
       '"no bot". Run with --prod for the pve column, which reads /api/bots and is the\n' +
-      'only source that knows what a player is actually offered.',
+      'only source that knows what a player is actually offered. It lists one level per\n' +
+      'bot: the level count beside it comes from /api/engines/playable.',
   );
 
   if (prod) {
@@ -327,6 +337,15 @@ async function main() {
       console.log(`  build ${prod.revision}`);
       for (const [k, v] of Object.entries(prod.flags)) console.log(`  ${k}: ${v}`);
       console.log(`  engine pools: ${prod.pools.join(', ') || 'none'}`);
+      if (prodLevels?.error) {
+        console.log(
+          `  /api/engines/playable unreachable: ${prodLevels.error} — level counts are missing, not one`,
+        );
+      } else if (prodLevels?.unknownKeys?.length) {
+        console.log(
+          `  level rosters with no spec mapping (add to scripts/lib/variant-levels.mjs): ${prodLevels.unknownKeys.join(', ')}`,
+        );
+      }
       if (prodBots?.error) {
         console.log(
           `  /api/bots unreachable: ${prodBots.error} — the pve column is blank, not false`,

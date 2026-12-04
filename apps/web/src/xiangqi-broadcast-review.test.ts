@@ -126,6 +126,48 @@ describe('broadcast board review seats', () => {
     expect(top?.querySelector('a')).toBeNull();
     expect(top?.querySelector('.review-seat__detail')?.textContent).toBe('常熟文旅酒店');
   });
+
+  it('reads dot, name, team, then the captured pieces', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+    const root = document.createElement('div');
+    mountBroadcastBoardReview(root, {
+      board: {
+        id: 'league-r01-b2',
+        tourSlug: 'league',
+        roundId: 'league-r01',
+        boardNumber: 2,
+        red: { name: '李家庆', nameEn: 'Li Jiaqing', federation: 'West Malaysia' },
+        black: { name: '刘柏宏', nameEn: 'Liu Baihong', federation: '常熟文旅酒店' },
+        result: '1-0',
+      },
+      // Red's cannon takes the black horse, so the bottom strip holds a capture.
+      timeline: [
+        { ply: 1, color: 'red', move: { from: 'h3', to: 'h10' } },
+        { ply: 2, color: 'black', move: { from: 'i10', to: 'h10' } },
+      ],
+    });
+
+    for (const strip of root.querySelectorAll('.review-seat')) {
+      const order = [...strip.children].map((child) =>
+        [
+          'review-seat__disc',
+          'review-seat__name',
+          'review-seat__detail',
+          'review-seat__material',
+        ].find((name) => child.classList.contains(name)),
+      );
+      expect(order).toEqual([
+        'review-seat__disc',
+        'review-seat__name',
+        'review-seat__detail',
+        'review-seat__material',
+      ]);
+    }
+    expect(root.querySelector('.review-seat--bottom .review-capture-piece')).not.toBeNull();
+  });
 });
 
 // A finished game the source published without its moves: the board view

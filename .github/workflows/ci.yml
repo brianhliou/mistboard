@@ -16,7 +16,6 @@ on:
       - "package-lock.json"
       - "tsconfig*.json"
       - "docker-compose.yml"
-      - "railway*.json"
       - ".railway/**"
       - "railpack.json"
 
@@ -30,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run_browser_smoke: ${{ steps.browser-smoke-plan.outputs.run_browser_smoke }}
+      run_perft_deep: ${{ steps.browser-smoke-plan.outputs.run_perft_deep }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -227,6 +227,8 @@ jobs:
   # hot path stop at depth 3.
   perft-deep:
     name: Deep perft gates
+    needs: [browser-smoke-plan]
+    if: needs.browser-smoke-plan.outputs.run_perft_deep == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -397,7 +399,9 @@ jobs:
           node <<'EOF'
           const needs = JSON.parse(process.env.NEEDS_JSON);
           const failures = Object.entries(needs).filter(([name, job]) => {
-            if (name === 'browser-smoke' && job.result === 'skipped') return false;
+            if ((name === 'browser-smoke' || name === 'perft-deep') && job.result === 'skipped') {
+              return false;
+            }
             return job.result !== 'success';
           });
           if (failures.length > 0) {

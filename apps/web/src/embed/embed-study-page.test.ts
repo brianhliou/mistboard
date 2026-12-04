@@ -24,6 +24,7 @@ import { duckXiangqiGhostSvg } from '../duck-xiangqi-board.js';
 import { ffqBanqiStudyLine, mountFFQBanqiStudyReplay } from '../ffq-banqi-study-replay.js';
 import { JUNGLE_ART } from '../jungle-art.js';
 import { jieqiMarkerSvg } from '../live-jieqi-render.js';
+import { ffqBanqiDecisionOverlay } from '../review/ffq-banqi-decisions.js';
 import { STUDY_VARIANTS } from '../study-catalog.js';
 import type { StudyChapterPayload, StudyTreeNode } from '../study-chapter-spec.js';
 import { threeKingdomsBanqiStudyLine } from '../three-kingdoms-banqi-study-replay.js';
@@ -156,6 +157,9 @@ describe('study embed phone notes', () => {
     expect(note!.closest('.embed-card-rail')).toBeNull();
     expect(note!.textContent).toBe(rootNote);
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
     expect(note!.hidden).toBe(false);
     root.querySelector<HTMLButtonElement>('[data-ply="2"]')!.click();
@@ -177,6 +181,9 @@ describe('study embed phone notes', () => {
     expect(note!.textContent).toBe('');
     root.querySelector<HTMLButtonElement>('.embed-card-solution-show')!.click();
     expect(note!.textContent).toBe(rootNote);
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
   });
@@ -231,6 +238,9 @@ async function mountAnnotatedDuck({ sideline = true, shapes = true } = {}) {
 describe('Duck study embed annotations', () => {
   it('pins the ply N glyph on the moved piece destination, not the duck', async () => {
     const root = await mountAnnotatedDuck();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     const expected = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     expected.innerHTML = xiangqiMarkerSvg(
@@ -1432,6 +1442,10 @@ describe('mountEmbedStudy', () => {
     // The ? on g7-g6 badges its own landing square one step on.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    // Both moves have a sideline: for each, one press asks which line and the
+    // next takes the game's move.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     expect(root.querySelector('.embed-card-status')?.textContent).toBe('4 / 6');
     expect(badgeAt(board(), '.xq-marker--mistake')).toEqual(expectedBadge('g6', '?', 'black'));
     expect(board()?.querySelector('.jieqi-board-arrows .xq-shape--green')).toBeNull();
@@ -2586,8 +2600,14 @@ describe('Fanfanqi study embed', () => {
     expect(root.querySelector('.embed-score-chart')?.getAttribute('data-ply')).toBe('1');
     expect([...root.querySelectorAll('progress')].map((p) => p.value)).toEqual([30, 60]);
     expect(root.querySelector('.embed-board .xq-marker--blunder')).not.toBeNull();
+    // The scored covered capture draws its die on the square it landed on.
+    expect(root.querySelectorAll('.embed-board .luck-mark')).toHaveLength(1);
+    expect(root.querySelector('.embed-board .luck-mark')?.getAttribute('data-luck-square')).toBe(
+      ffqBanqiStudyLine(chapter).played[0]!.to,
+    );
     root.querySelector<HTMLButtonElement>('[aria-label="Previous move"]')!.click();
     expect(root.querySelector('.embed-board')!.innerHTML).toBe(initial);
+    expect(root.querySelector('.embed-board .luck-mark')).toBeNull();
     expect(calls).toEqual(['/api/studies/s', '/api/studies/s/chapters/ffq/decisions']);
   });
   it('animates a forward step and a flip, never a step back or a jump', async () => {
@@ -2683,8 +2703,37 @@ describe('Fanfanqi study embed', () => {
     ).toBe('red');
     expect(board.bottomSeat?.()).toBe('second');
     expect(board.moveEntries?.()[3]?.line?.moves).toEqual(line.lines.get(4)?.labels);
+    // No decisions, no die, even on the mainline flip.
+    board.jumpToPly!(4);
+    expect(host.querySelector('.luck-mark')).toBeNull();
     board.destroy();
     expect(host.innerHTML).toBe('');
+
+    // A scored mainline flip draws its die on the flipped tile; its sideline draws none.
+    const decisions = ffqBanqiDecisionOverlay({
+      decisions: [
+        {
+          ply: 4,
+          mover: 'black',
+          bestWin: 70,
+          playedWin: 50,
+          realizedWin: 62,
+          playedRank: 1,
+          candidates: [{ move: 'b0b0', win: 50, played: true }],
+        },
+      ],
+    } as Parameters<typeof ffqBanqiDecisionOverlay>[0]);
+    const scored = mountFFQBanqiStudyReplay(host, line, decisions, hooks, 'black');
+    scored.jumpToPly!(3);
+    expect(host.querySelector('.luck-mark')).toBeNull();
+    scored.jumpToPly!(4);
+    expect(host.querySelectorAll('.luck-mark')).toHaveLength(1);
+    expect(host.querySelector('.luck-mark')?.getAttribute('data-luck-square')).toBe(
+      line.played[3]!.to,
+    );
+    scored.jumpToLine!(4, 1);
+    expect(host.querySelector('.luck-mark')).toBeNull();
+    scored.destroy();
   });
   it('serializes complete chapter and embed payloads identically when remaining covered deal pieces swap; planted leaks fail', () => {
     const deal = createFFQBanqiDeal(800);

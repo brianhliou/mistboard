@@ -27,10 +27,12 @@
 //       AND timestamp >= '2026-06-01' AND properties.gameId IN (<ids>)
 //     GROUP BY g) GROUP BY seats, countries
 //
-// /api/stats/public is the public figure and the database adds what that
-// endpoint cannot say: how many people the games came from. The two reads are
-// held to each other, and a disagreement writes nothing, so a record cannot
-// come from a filter that has drifted away from /stats.
+// /api/stats/public is the public figure (totals, accounts, the weekly and
+// daily series) and the database adds what that endpoint cannot say: how many
+// people the games came from, and the bot/people and per-variant splits, which
+// left the public endpoint on 2026-12-02. The two totals are held to each
+// other, and a disagreement writes nothing, so a record cannot come from a
+// filter that has drifted away from /stats.
 
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -104,6 +106,15 @@ const {
 } = await client.query(
   `SELECT count(*)::int AS count FROM games g WHERE ${countedPublicGame('g')}`,
 );
+const { rows: byMode } = await client.query(
+  `SELECT g.mode, count(*)::int AS count FROM games g WHERE ${countedPublicGame('g')} GROUP BY 1`,
+);
+const modeCount = (mode) => byMode.find((r) => r.mode === mode)?.count ?? 0;
+const { rows: variants } = await client.query(`
+  SELECT g.variant, count(*)::int AS games
+  FROM games g
+  WHERE ${countedPublicGame('g')}
+  GROUP BY 1 ORDER BY 2 DESC, 1 ASC`);
 // A win against a bot: the game has a winner, and it is not the bot's colour.
 const {
   rows: [{ count: gamesWonAgainstBots }],
@@ -168,9 +179,9 @@ for (const { room_id, player, ended_at } of seats) {
 const record = {
   capturedAt: stats.generatedAt,
   totalGames: stats.totalCompletedGames,
-  gamesAgainstBots: stats.modeTotals.pve,
+  gamesAgainstBots: modeCount('pve'),
   gamesWonAgainstBots,
-  gamesBetweenPeople: stats.modeTotals.pvp,
+  gamesBetweenPeople: modeCount('pvp'),
   countriesAndRegions,
   gamesSeenFromBothSides,
   gamesAcrossBorders,
@@ -196,7 +207,7 @@ const record = {
   firstThousandOn: firstDayAtLeast(stats.dailyCompletedGames, 1_000),
   tenThousandOn: firstDayAtLeast(stats.dailyCompletedGames, 10_000),
   weeks,
-  variants: stats.variantTotals.map((v) => ({ variant: v.variant, games: v.count })),
+  variants,
 };
 
 const text = `${JSON.stringify(record, null, 2)}\n`;

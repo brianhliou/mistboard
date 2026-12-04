@@ -12,7 +12,7 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { buildNav, buildNotice } from './site-shell.js';
 import { buildStaticPageLayout } from './static-page-shell.js';
-import { formatStatNumber, type PublicSiteStats, type PublicStatsMode } from './stats-charts.js';
+import { formatStatNumber, type PublicSiteStats } from './stats-charts.js';
 import { buildWeeklyChart, type WeeklySeries } from './weekly-chart.js';
 
 // The live variants shown on the public /stats surface: the public shelf
@@ -80,10 +80,25 @@ export type AdminMetricsWeek = {
   chatLines: number;
   gameChatLines: number;
   dmMessages: number;
-  correspondenceSeeks: number;
+  seeksTaken: number;
+  seeksExpired: number;
+  seeksCancelled: number;
+  seeksDeclined: number;
   newPatrons: number;
   eveGames: number;
   internalGames: number;
+};
+
+// Mirrors AdminVariantOutcome in persistence-admin-metrics.ts.
+export type AdminVariantOutcome = {
+  variant: string;
+  games: number;
+  botGames: number;
+  humanWins: number;
+  botWins: number;
+  moverGames: number;
+  firstMoverWins: number;
+  secondMoverWins: number;
 };
 
 export type AdminMetrics = {
@@ -103,8 +118,12 @@ export type AdminMetrics = {
   activePlayers28d: number;
   previousActivePlayers28d: number;
   activePatrons: number;
-  humanGamesByResult: Record<string, number>;
+  openCorrespondenceSeeks: number;
+  variantOutcomes: AdminVariantOutcome[];
+  variantOutcomeDays: number;
   humanGamesByVariant: Record<string, number>;
+  // Optional so a server without it (mid-deploy) still renders the page.
+  humanGamesByMode?: { pvp: number; pve: number };
   weekly: AdminMetricsWeek[];
   guestSignInConversion?: {
     weekStart: string;
@@ -196,17 +215,8 @@ async function mountPublicStats(root: HTMLElement): Promise<void> {
   if (weekly.length > 0) {
     parts.push(buildPublicWeeklyChart(publicStats, locale));
   }
-
-  const variantEntries = publicVariantEntries(publicStats, locale);
-  if (variantEntries.length > 0) {
-    parts.push(buildBreakdownSection(t('stats.byVariant', {}, locale), variantEntries));
-  }
-  parts.push(
-    buildBreakdownSection(
-      t('stats.byMode', {}, locale),
-      modeEntries(publicStats.modeTotals, locale),
-    ),
-  );
+  // No games-by-variant or games-by-mode breakdown here: decided 2026-12-02 to
+  // keep that split off the public page. Admin /metrics still shows it.
   body.replaceChildren(...parts);
   updateStatsAge(updated, publicStats.generatedAt, locale);
 }
@@ -283,15 +293,12 @@ async function mountAdminMetrics(root: HTMLElement): Promise<void> {
     .filter((entry) => STATS_VARIANTS.includes(entry.label))
     .map((entry) => ({ label: variantPublicName(entry.label, locale), count: entry.count }));
   if (variants.length) lifetime.push(buildBreakdownSection('Games by variant', variants));
-  if (publicStats)
+  const modes = admin.humanGamesByMode ? modeEntries(admin.humanGamesByMode, locale) : [];
+  if (modes.length) lifetime.push(buildBreakdownSection('Games by mode', modes));
+  if (admin.variantOutcomes?.length)
     lifetime.push(
-      buildBreakdownSection('Games by mode', modeEntries(publicStats.modeTotals, locale)),
+      buildVariantOutcomesSection(admin.variantOutcomes, admin.variantOutcomeDays, locale),
     );
-  const results = sortedEntries(admin.humanGamesByResult).map((entry) => ({
-    label: prettyResult(entry.label),
-    count: entry.count,
-  }));
-  if (results.length) lifetime.push(buildBreakdownSection('Games by result', results));
   const parts: HTMLElement[] = [];
   if (tab === 'play')
     parts.push(
@@ -674,15 +681,6 @@ function buildChartSection(title: string, chart: HTMLElement, extraClass?: strin
   return section;
 }
 
-export function publicVariantEntries(
-  publicStats: PublicSiteStats,
-  locale: Locale,
-): Array<{ label: string; count: number }> {
-  return publicStats.variantTotals
-    .filter((v) => STATS_VARIANTS.includes(v.variant))
-    .map((v) => ({ label: variantPublicName(v.variant, locale), count: v.count }));
-}
-
 // The weeks a public chart plots: every week but the one still in progress
 // (the series ends on the current Monday-start week), unless that is all there is.
 export function completedWeeks<T>(weeks: T[]): T[] {
@@ -759,6 +757,8 @@ function buildPublicWeeklyChart(stats: PublicSiteStats, locale: Locale): HTMLEle
         partialLast: false,
         locale,
         table: false,
+        reserveLegend: true,
+        fitNarrow: true,
       }),
     );
     const current = weeks.at(-1);
@@ -873,7 +873,7 @@ function buildWeeklySections(admin: AdminMetrics, locale: Locale): HTMLElement[]
         { key: 'studyChaptersCreated', label: 'Chapters added' },
         { key: 'practiceSolves', label: 'Practice solves' },
       ],
-      'Studies created, chapters added, and practice positions solved per week',
+      'Studies created and chapters added by counted accounts, and practice positions solved, per week',
     ),
     chart(
       'Community per week',
@@ -881,9 +881,18 @@ function buildWeeklySections(admin: AdminMetrics, locale: Locale): HTMLElement[]
         { key: 'chatLines', label: 'Lobby chat' },
         { key: 'gameChatLines', label: 'Game chat' },
         { key: 'dmMessages', label: 'Direct messages' },
-        { key: 'correspondenceSeeks', label: 'Correspondence seeks' },
       ],
-      'Lobby chat lines, chat lines in game rooms (players and spectators), direct messages, and correspondence seeks per week',
+      'Lobby chat lines, chat lines in game rooms (players and spectators), and direct messages per week, by counted accounts',
+    ),
+    chart(
+      `Correspondence seeks closed per week (${formatStatNumber(admin.openCorrespondenceSeeks ?? 0, locale)} open now)`,
+      [
+        { key: 'seeksTaken', label: 'Taken' },
+        { key: 'seeksExpired', label: 'Expired' },
+        { key: 'seeksCancelled', label: 'Cancelled' },
+        { key: 'seeksDeclined', label: 'Declined' },
+      ],
+      'Correspondence seeks closed each week by how they closed: taken by an opponent, expired, cancelled by the creator, or declined by the challenged player',
     ),
   ];
 }
@@ -989,10 +998,7 @@ function sectionHeading(text: string): HTMLElement {
 }
 
 // ── data ─────────────────────────────────────────────────────────────────────
-function modeEntries(
-  modeTotals: Record<PublicStatsMode, number>,
-  locale: Locale,
-): BreakdownEntry[] {
+function modeEntries(modeTotals: { pvp: number; pve: number }, locale: Locale): BreakdownEntry[] {
   const labels: Record<'pvp' | 'pve', I18nKey> = {
     pvp: 'about.modePvp',
     pve: 'about.modePve',
@@ -1028,26 +1034,67 @@ function variantPublicName(variant: string, locale: Locale): string {
     .join(' ');
 }
 
-function prettyResult(result: string): string {
-  const known: Record<string, string> = {
-    'red-win': 'Red win',
-    'red-wins': 'Red win',
-    'black-win': 'Black win',
-    'black-wins': 'Black win',
-    'white-win': 'White win',
-    'white-wins': 'White win',
-    draw: 'Draw',
-    // A null result (grouped under the "null" key) is a game with no recorded
-    // outcome: still running, aborted, or abandoned.
-    null: 'Unfinished',
-    abandoned: 'Abandoned',
-    aborted: 'Aborted',
-  };
-  if (known[result]) return known[result];
-  return result
-    .split('-')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
+// A share needs at least this many games behind it; under it the cell is a dash.
+export const MIN_OUTCOME_SAMPLE = 10;
+
+export function outcomeShareCell(
+  wins: [number, number],
+  n: number,
+  names: [string, string],
+): string {
+  if (n < MIN_OUTCOME_SAMPLE) return `- (n=${n})`;
+  const pct = (value: number) => `${Math.round((100 * value) / n)}%`;
+  return `${names[0]} ${pct(wins[0])} · ${names[1]} ${pct(wins[1])} (n=${n})`;
+}
+
+function buildVariantOutcomesSection(
+  rows: AdminVariantOutcome[],
+  days: number,
+  locale: Locale,
+): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'metrics-section metrics-variant-outcomes';
+  const title = `Who wins, by variant (last ${days} days)`;
+  section.append(sectionHeading(title));
+  const note = document.createElement('p');
+  note.className = 'metrics-section-note';
+  note.textContent = `Counted games that ended in the last ${days} days. Bot games: the share the person won and the share the bot won. Movers: the share won by the side that made the first move and by the side that moved second. Draws are in neither share. A cell with fewer than ${MIN_OUTCOME_SAMPLE} games shows a dash; n is the games behind it.`;
+  section.append(note);
+  const scroller = document.createElement('div');
+  scroller.className = 'metrics-retention-scroll';
+  scroller.tabIndex = 0;
+  scroller.setAttribute('role', 'region');
+  scroller.setAttribute('aria-label', title);
+  const table = document.createElement('table');
+  table.className = 'metrics-retention-table metrics-variant-outcomes-table';
+  const head = table.createTHead().insertRow();
+  for (const label of ['Variant', 'Games', 'Bot games won', 'Won by mover']) {
+    const th = document.createElement('th');
+    th.scope = 'col';
+    th.textContent = label;
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = variantPublicName(row.variant, locale);
+    tr.append(label);
+    tr.insertCell().textContent = formatStatNumber(row.games, locale);
+    tr.insertCell().textContent = outcomeShareCell([row.humanWins, row.botWins], row.botGames, [
+      'Human',
+      'Bot',
+    ]);
+    tr.insertCell().textContent = outcomeShareCell(
+      [row.firstMoverWins, row.secondMoverWins],
+      row.moverGames,
+      ['First', 'Second'],
+    );
+  }
+  scroller.append(table);
+  section.append(scroller);
+  return section;
 }
 
 async function fetchPublicStats(): Promise<PublicSiteStats | null> {

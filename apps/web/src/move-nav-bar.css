@@ -191,6 +191,18 @@
   color: inherit;
 }
 
+/* A toggle column ahead of the arrows (the review's opening book, #1288): six
+   columns, and the column reads pressed while its pane is open. */
+.move-nav-bar--with-toggle {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.move-nav-bar > .move-nav-bar__toggle--on,
+.move-nav-bar > .move-nav-bar__toggle--on:hover {
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong, var(--site-accent));
+}
+
 /* A bar with no extras (TV): four columns, no dead ☰. */
 .move-nav-bar--no-menu {
   grid-template-columns: repeat(4, minmax(0, 1fr));

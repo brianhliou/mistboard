@@ -772,7 +772,8 @@
   /* The last two tracks are FIXED, not auto: header and rows are separate
      grids, so content-sized tracks size independently and the labels drift off
      the cells they name (Pace sat 90px right of the paces). */
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px 76px;
+  /* 96px holds "3 days/move" on one line; 72px wrapped it. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 76px;
   cursor: default;
 }
 

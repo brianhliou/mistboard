@@ -3,6 +3,7 @@ import {
   clearRestartingBanner,
   mountRestartBanner,
   refreshRestartBanner,
+  restartBannerModeFrom,
   setRestartBanner,
 } from './restart-banner.js';
 
@@ -51,6 +52,24 @@ describe('restart-banner', () => {
     setRestartBanner('pending');
     expect(getBanner().hidden).toBe(false);
     expect(getLabelText()).toBe('Update pending');
+    expect(getHintText()).toBe('Active games can finish before the restart.');
+  });
+
+  it('a restart notice says games pause and continue, and drops a spent countdown', () => {
+    setRestartBanner('pending', Date.now() + 3_000, 'resume');
+    expect(getLabelText()).toBe('Update pending · 0:03');
+    expect(getHintText()).toBe(
+      'Games in progress pause for the restart and continue where they left off.',
+    );
+    vi.advanceTimersByTime(3_000);
+    expect(getLabelText()).toBe('Update pending');
+    expect(getBanner().hidden).toBe(false);
+  });
+
+  it('reads an unknown or missing mode as the hold drain', () => {
+    setRestartBanner('pending', null, restartBannerModeFrom(undefined));
+    expect(getHintText()).toBe('Active games can finish before the restart.');
+    setRestartBanner('pending', null, restartBannerModeFrom('later'));
     expect(getHintText()).toBe('Active games can finish before the restart.');
   });
 

@@ -80,3 +80,13 @@ test('a drain whose deadline passed shows no notice', () => {
     null,
   );
 });
+
+test('a restart notice marks the lobby notice as resume; a hold drain carries no mode', async () => {
+  const notice = drainController();
+  await notice.handleRequest(post({ mode: 'resume' }), sink(), '/admin/drain');
+  assert.equal(lobbyDrainNotice(notice)?.mode, 'resume');
+
+  const hold = drainController();
+  await hold.handleRequest(post(), sink(), '/admin/drain');
+  assert.equal('mode' in (lobbyDrainNotice(hold) ?? {}), false);
+});

@@ -90,6 +90,8 @@ export const EN_SHELL = {
   'home.gamesPlayedMonthTitle': 'Completed games in the last 30 days',
   'home.gameInPlay': 'game in play',
   'home.gamesInPlay': 'games in play',
+  'home.playerOnline': 'player online',
+  'home.playersOnline': 'players online',
   // Phone home (mobile pass #576): the TV strip over the board and the
   // shortcut tiles under the Play buttons.
   'home.tvLive': 'Live',
@@ -194,6 +196,8 @@ export const EN_SHELL = {
   // Server-restart drain banner (restart-banner.ts), shown on every page.
   'connection.restartPending': 'Update pending',
   'connection.restartPendingHint': 'Active games can finish before the restart.',
+  'connection.restartResumeHint':
+    'Games in progress pause for the restart and continue where they left off.',
   'connection.restartNow': 'Server restarting now',
   'connection.restartNowHint': 'Back in a few seconds.',
   'homePuzzle.ariaLabel': 'Puzzle of the day: {title}',
@@ -275,6 +279,8 @@ export const CRITICAL_SHELL_I18N_KEYS = [
   'home.gamesPlayedMonth',
   'home.gameInPlay',
   'home.gamesInPlay',
+  'home.playerOnline',
+  'home.playersOnline',
   'home.tvLive',
   'home.phoneTilesAria',
   'home.tileAnalysis',
@@ -358,6 +364,7 @@ export const CRITICAL_SHELL_I18N_KEYS = [
   'connection.ms',
   'connection.restartPending',
   'connection.restartPendingHint',
+  'connection.restartResumeHint',
   'connection.restartNow',
   'connection.restartNowHint',
   'homePuzzle.ariaLabel',

@@ -5,9 +5,9 @@
 }
 
 .shell:not(.debug-shell) {
-  /* Offset tracks the sticky .site-nav's rendered height (61px incl. border) so
+  /* Offset tracks the sticky .site-nav's rendered height (49px incl. border) so
      the room fits in one viewport. An undercount leaves page scroll. */
-  min-height: calc(100svh - 62px);
+  min-height: calc(100svh - 50px);
   display: grid;
   align-content: center;
 }

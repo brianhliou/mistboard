@@ -39,6 +39,7 @@ import { chineseCheckersEnabled } from './feature-flags.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
 import { editorHref } from './review/position-links.js';
 import type { AnalysisSource, TreeReviewConfig } from './review/tree-review.js';
 import { buildNav } from './site-shell.js';
@@ -211,9 +212,10 @@ export async function mountVariantAnalysisPage(
     analysis: null as AnalysisSource | null,
   };
   const summaryFor = (custom: boolean): string => (custom ? 'Custom position' : 'Play a move');
-  // A fresh random deal for the three hidden-deal variants (the same bag the
+  // A fresh random deal for the hidden-deal variants (the same bag the
   // server draws from). Reached by the bare route and by the "New deal" item.
-  const newDeal = (): void => window.location.assign(`/analysis/${id}`);
+  // localizedHref keeps a Chinese reader on the zh URL of the same board.
+  const newDeal = (): void => window.location.assign(localizedHref(`/analysis/${id}`));
 
   switch (id) {
     case 'gomoku': {
@@ -315,6 +317,46 @@ export async function mountVariantAnalysisPage(
         importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
         onLineChange: syncLineToUrl(codec),
         boardEditorHref: (node) => editorHref(id, banqiStateToEngineFen(node)),
+        newDeal,
+      });
+      return;
+    }
+    case 'three-kingdoms-banqi': {
+      // Banqi's contract (styles installer, dealt fen pinned, New deal), with
+      // no engine (the presentation has none) and no Board editor (no Three
+      // Kingdoms editor exists). The tree is rooted at a deal minted here or
+      // a fen from the URL; nothing is read from any game.
+      const [
+        { mountThreeKingdomsBanqiReview },
+        { makeThreeKingdomsBanqiTreeAdapter },
+        {
+          createInitialThreeKingdomsBanqiState,
+          parseThreeKingdomsBanqiFen,
+          threeKingdomsBanqiStateToDealtFen,
+        },
+        { installBanqiBoardStyles },
+      ] = await Promise.all([
+        import('./review/three-kingdoms-banqi-review.js'),
+        import('./review/three-kingdoms-banqi-tree-adapter.js'),
+        import('@mistboard/game'),
+        import('./live-banqi-render.js'),
+      ]);
+      installBanqiBoardStyles();
+      const { truth, custom } = seedRoot(
+        fenParam,
+        (fen) => parseThreeKingdomsBanqiFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random }),
+        () => createInitialThreeKingdomsBanqiState(ANALYSIS_GAME_ID, Math.random),
+      );
+      const fen = threeKingdomsBanqiStateToDealtFen(truth);
+      pinFenInUrl(fenParam, fen);
+      const codec = makeThreeKingdomsBanqiTreeAdapter();
+      mountThreeKingdomsBanqiReview(root, {
+        ...base,
+        summary: summaryFor(custom),
+        root: { truth, fen },
+        moves: movesFromParam(movesParam, codec, truth),
+        importPanel: { ...makeImportPanel(id, codec, truth), hint: t('analysis.dealtFenHint') },
+        onLineChange: syncLineToUrl(codec),
         newDeal,
       });
       return;

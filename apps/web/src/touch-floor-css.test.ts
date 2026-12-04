@@ -314,8 +314,8 @@ describe('coarse-pointer touch floor', () => {
       decl(profile, '.profile-relation-actions .landing-setup-start', 'min-height', null),
     ).toBe('32px');
     const embed = parse('src/embed/embed.css');
-    expect(decl(embed, '.embed-card-control', 'min-height', null)).toBe('38px');
-    expect(decl(embed, '.embed-card-result', 'min-height', null)).toBe('39px');
+    expect(decl(embed, '.embed-card-control', 'min-height', null)).toBe('34px');
+    expect(decl(embed, '.embed-card-result', 'min-height', null)).toBe('35px');
     expect(
       decl(parse('src/site-shell.css'), '.site-nav-quick-button', 'width', '(max-width: 600px)'),
     ).toBe('38px');

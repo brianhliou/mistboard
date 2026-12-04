@@ -8,7 +8,9 @@ import {
   GOMOKU_OPENINGS,
   type GomokuOpening,
   getChineseCheckersLegalMoves,
+  getThreeKingdomsBanqiLegalMoves,
   normalizeStartFen,
+  parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
@@ -531,10 +533,18 @@ describe('hidden-deal analysis boards', () => {
         expect(fen.split(' ')).toHaveLength(5);
         expect(fen).toBe(urlFen()!.split(' ').slice(0, 5).join(' '));
       });
+
+      it('New deal keeps a Chinese reader on the zh board', async () => {
+        const root = await mountAt(id);
+        const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+        window.history.replaceState(null, '', `/zh-hant/analysis/${id}${window.location.search}`);
+        menuItem(root, 'New deal')!.click();
+        expect(assign).toHaveBeenLastCalledWith(`/zh-hant/analysis/${id}`);
+      });
     });
   }
 
-  it('Set position pins a public paste as a dealt fen; Import moves keeps the fen', async () => {
+  it('the FEN box pins a public paste as a dealt fen on Enter; the moves box keeps the fen', async () => {
     const root = await mountAt('banqi');
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
     const box = fenBox(root);
@@ -552,13 +562,84 @@ describe('hidden-deal analysis boards', () => {
 
     const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves')!;
     movesBox.value = 'a4-a4, zz-zz';
-    const importButton = [...root.querySelectorAll<HTMLButtonElement>('.review-share__copy')].find(
-      (b) => b.textContent === 'Import moves',
-    )!;
-    importButton.click();
+    movesBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
     expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
     expect(importUrl.searchParams.get('fen')).toBe(urlFen());
+  });
+});
+
+// Three Kingdoms Banqi (#1299): banqi's hidden-deal contract on a board with no
+// engine and no position editor. Nothing here reads a game: the deal is minted
+// on the page or comes from ?fen=.
+describe('three kingdoms banqi analysis board', () => {
+  const id = 'three-kingdoms-banqi' as const;
+  const START = 'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
+
+  it('mints a legal dealt start and pins it as a six-field fen', async () => {
+    const root = await mountAt(id);
+    expect(root.querySelector('.review-move-list')).not.toBeNull();
+    const pinned = urlFen()!;
+    const fields = pinned.split(' ');
+    expect(fields).toHaveLength(6);
+    expect(fenBox(root).value).toBe(fields.slice(0, 5).join(' '));
+    expect(normalizeStartFen(id, pinned)).toEqual({ ok: true, fen: pinned });
+    const parsed = parseThreeKingdomsBanqiFen(pinned);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    // A fresh deal: every tile face down and the only legal moves are flips
+    // (from === to), one per tile.
+    expect(parsed.state.status.type).toBe('playing');
+    const legal = getThreeKingdomsBanqiLegalMoves(parsed.state);
+    expect(legal.length).toBe(32);
+    expect(legal.every((move) => move.from === move.to)).toBe(true);
+  });
+
+  it('a flip from the dealt start branches the tree and reaches ?moves=', async () => {
+    const root = await mountAt(id);
+    clickSquare(root, 'a1');
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1-a1');
+    expect(root.querySelector('.move-tree')?.textContent).toContain('a1');
+    // The FEN box follows the flipped tile: rank 1 is no longer all face down.
+    expect(fenBox(root).value.split(' ')[0]!.endsWith('/XXXX1XXXX')).toBe(false);
+    expect(urlFen()!.split(' ')).toHaveLength(6);
+  });
+
+  it('honours a dealt fen and its ?moves= verbatim', async () => {
+    const minted = await mountAt(id);
+    const dealt = urlFen()!;
+    minted.remove();
+    const root = await mountAt(id, `?fen=${encodeURIComponent(dealt)}&moves=a1-a1`);
+    expect(urlFen()).toBe(dealt);
+    expect(root.querySelector('.review-move-list__move--current')?.textContent).toContain('a1');
+    expect(root.textContent).not.toMatch(/Truncated import/i);
+  });
+
+  it('degrades an invalid ?fen= to a fresh deal', async () => {
+    const root = await mountAt(id, '?fen=not-a-fen');
+    expect(root.querySelector('.review-move-list')).not.toBeNull();
+    expect(urlFen()!.split(' ')).toHaveLength(6);
+  });
+
+  it('a public start fen is sampled once and pinned', async () => {
+    const root = await mountAt(id, `?fen=${encodeURIComponent(START)}`);
+    const pinned = urlFen()!;
+    expect(pinned.split(' ')).toHaveLength(6);
+    expect(pinned.startsWith(`${START} `)).toBe(true);
+    expect(fenBox(root).value).toBe(START);
+  });
+
+  it('mounts with no engine panel, offers New deal, and no Board editor', async () => {
+    const createCeval = vi.spyOn(ceval, 'createCeval');
+    const root = await mountAt(id);
+    expect(root.querySelector('.engine-panel')).toBeNull();
+    expect(root.querySelector('.engine-panel__switch')).toBeNull();
+    expect(createCeval).not.toHaveBeenCalled();
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    expect(menuItem(root, 'Analyse from here')).toBeUndefined();
+    expect(menuItem(root, 'Board editor')).toBeUndefined();
+    menuItem(root, 'New deal')!.click();
+    expect(assign).toHaveBeenLastCalledWith(`/analysis/${id}`);
   });
 });
 
@@ -582,6 +663,10 @@ describe('perfect-info analysis boards', () => {
     expect(root.querySelector('.move-tree')?.textContent).toContain('a1-a2');
     expect(root.querySelector('.move-tree')?.textContent).toContain('g9-g8');
     expect(root.textContent).not.toMatch(/Truncated import/i);
+    // The moves box shows the line on the board, numbered (#1291).
+    const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves');
+    expect(movesBox?.value).toMatch(/^1\. \S+ \S+$/);
+    expect(movesBox?.value).toContain('a1-a2');
   });
 
   it('jungle degrades an invalid ?fen= to the standard start', async () => {
@@ -619,7 +704,7 @@ describe('duck xiangqi analysis board', () => {
     // A perfect-info board leaves ?fen= as shared: no deal to pin.
     expect(urlFen()).toBe(DUCK_ON_E6);
     // The FEN box stays empty on an engine-less board (tree-review fills it from
-    // the engine presentation); the box is still editable for Set position.
+    // the engine presentation); the box is still editable, applying on Enter.
     expect(fenBox(root).readOnly).toBe(false);
   });
 
@@ -655,8 +740,12 @@ describe('import block', () => {
       const root = await mountAt(id);
       expect(root.querySelector('.review-import')).not.toBeNull();
       expect(fenBox(root).readOnly).toBe(false);
-      expect(root.textContent).toContain('Set position');
-      expect(root.textContent).toContain('Import moves');
+      // Both boxes apply on Enter (#1291): no standing Set position button,
+      // and the Import button waits for the moves box to take focus.
+      expect(root.textContent).not.toContain('Set position');
+      const importButton = root.querySelector<HTMLButtonElement>('.review-import__button--moves');
+      expect(importButton?.textContent).toBe('Import moves');
+      expect(importButton?.hidden).toBe(true);
     });
   }
 });

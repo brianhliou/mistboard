@@ -128,3 +128,90 @@ test('a desktop shot carries no phone verdict line', () => {
   assert.match(html, /<title>Desktop screens<\/title>/);
   assert.doesNotMatch(html, /No rule findings/);
 });
+
+// A compared run: home unchanged and clean on two devices, forum unchanged
+// with a warn, review changed and clean. Shots named per page for counting.
+function comparedRun(extra = {}) {
+  const clean = { verdict: 'pass', findings: [] };
+  const after = markUnchanged(
+    [
+      row({ ...clean, layout: 'h', shotFile: 'iphone-home.jpg' }),
+      row({ page: 'forum', layout: 'f', shotFile: 'iphone-forum.jpg' }),
+      row({ ...clean, page: 'review', layout: 'r2', shotFile: 'iphone-review.jpg' }),
+      row({ ...clean, page: 'home', device: 'desktop', layout: 'd', shotFile: 'desktop-home.jpg' }),
+    ],
+    [
+      row({ layout: 'h' }),
+      row({ page: 'forum', layout: 'f' }),
+      row({ page: 'review', layout: 'r1' }),
+      row({ page: 'home', device: 'desktop', layout: 'd' }),
+    ],
+  );
+  return renderSheet({
+    base: 'http://127.0.0.1:3360',
+    startedAt: 's',
+    results: after,
+    beforeBase: base,
+    beforeResults: [
+      row({ shotFile: 'before-iphone-home.jpg' }),
+      row({ page: 'forum', shotFile: 'before-iphone-forum.jpg' }),
+      row({ page: 'review', shotFile: 'before-iphone-review.jpg' }),
+      row({ page: 'home', device: 'desktop', shotFile: 'before-desktop-home.jpg' }),
+    ],
+    ...extra,
+  });
+}
+
+const imgs = (html, page) =>
+  (html.match(new RegExp(`<img src="shots/(before-)?[a-z]+-${page}\\.jpg"`, 'g')) ?? []).length;
+const hiddenLine = (html) => html.match(/<p class="hidden-list">([^<]*)<\/p>/)?.[1] ?? '';
+
+test('an unchanged screen with no findings gets no card, only a name in the not-shown line', () => {
+  const html = comparedRun();
+  assert.equal(imgs(html, 'home'), 0);
+  assert.doesNotMatch(html, /<h2>home/);
+  assert.equal(hiddenLine(html), 'Unchanged, not shown: home (iphone), home (desktop)');
+  assert.ok(
+    html.indexOf('<p class="hidden-list">') > html.indexOf('Dashed line') &&
+      html.indexOf('<p class="hidden-list">') < html.indexOf('<main'),
+    'listed after the summary, above the cards',
+  );
+  assert.match(html, /4 pages, 1 changed, 0 fail, 1 warn/, 'summary still counts every row');
+});
+
+test('an unchanged screen with a warn keeps a card with its after shot only', () => {
+  const html = comparedRun();
+  assert.match(html, /<h2>forum <span class="badge same">unchanged/);
+  assert.equal(imgs(html, 'forum'), 1);
+  assert.match(html, /<img src="shots\/iphone-forum\.jpg"/);
+  assert.match(html, /Unchanged from before\./);
+  assert.match(html, /<b>tiny-text<\/b>/);
+});
+
+test('showUnchanged restores the full pair for every screen', () => {
+  const html = comparedRun({ showUnchanged: true });
+  assert.equal(imgs(html, 'home'), 4);
+  assert.equal(imgs(html, 'forum'), 2);
+  assert.equal(hiddenLine(html), '');
+  assert.doesNotMatch(html, /Unchanged from before/);
+});
+
+// Planted failure: a changed screen with no findings must never be collapsed
+// into the not-shown line. If it is, the one screen a review exists for is
+// the one it hides.
+test('a changed screen is never listed as not shown', () => {
+  const html = comparedRun();
+  assert.doesNotMatch(hiddenLine(html), /review/);
+  assert.equal(imgs(html, 'review'), 2);
+  assert.match(html, /<h2>review <span class="badge diff">changed/);
+});
+
+test('a sheet without a baseline shows every screen as before', () => {
+  const html = renderSheet({
+    base,
+    startedAt: 's',
+    results: [row({ verdict: 'pass', findings: [], unchanged: true })],
+  });
+  assert.equal(imgs(html, 'home'), 1);
+  assert.doesNotMatch(html, /<p class="hidden-list">/);
+});

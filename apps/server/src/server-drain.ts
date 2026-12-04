@@ -23,6 +23,10 @@ export type DrainController = {
   deployGateCensus(): DeployGateCensus;
   drainDeadlineMs(): number | null;
   restartPhase(): DrainPhase | null;
+  // How the open window treats new games: 'hold' refuses them until live
+  // games finish (the old drain), 'resume' only announces the restart and
+  // lets every game through, relying on the shutdown pause (#1301).
+  restartMode(): DrainMode | null;
   handleRequest(
     request: IncomingMessage,
     response: ServerResponse,
@@ -41,17 +45,30 @@ export type DrainController = {
   // SIGTERM arrived. Closes the open drain's summary as 'shutdown', or records
   // that the server went down with no drain at all.
   finalizeOnShutdown(): Promise<void>;
+  // A POST the server is answering. The shutdown waits for the ones already in
+  // flight before it returns, so a create that passed refusesCreate lands its
+  // room before the pause walk (#1301).
+  trackRequest(response: ServerResponse): void;
 };
 
 export type DrainControllerOptions = {
   drainWindowDefaultMs: number;
   drainWindowMaxMs: number;
   rooms: Map<string, Room>;
+  // How long the shutdown waits for in-flight POSTs. Bounded well inside the
+  // process's shutdown grace (10s by default), which also covers the pause walk
+  // and the persistence flush.
+  inFlightShutdownWaitMs?: number;
 };
 
 type DrainState = {
   phase: DrainPhase | null;
+  mode: DrainMode | null;
   restartAt: number | null;
+  // When the window stops on its own if no restart came. For a hold drain it
+  // is restartAt. A restart notice counts down to the expected restart, which
+  // a slow build can overrun, so it stays up RESUME_NOTICE_SLACK_MS longer.
+  expiresAt: number | null;
   // Who asked for this drain. Set from the activating request so a cancel from
   // a DIFFERENT automated release cannot take it away: two sessions releasing
   // at once, where the first fails before pushing and runs its cleanup, used to
@@ -64,6 +81,7 @@ type DrainState = {
 // this is the row that answers "what did that deploy cost players".
 type DrainSession = {
   activatedAt: number;
+  mode: DrainMode;
   windowMs: number;
   owner: string | null;
   activeGamesAtStart: number;
@@ -78,6 +96,7 @@ export type DrainOutcome = 'cancelled' | 'lapsed' | 'shutdown';
 
 export type DrainSummaryPayload = {
   outcome: DrainOutcome;
+  mode: DrainMode;
   activatedAt: number;
   endedAt: number;
   durationMs: number;
@@ -109,6 +128,7 @@ export function drainSummaryPayload(
 ): DrainSummaryPayload {
   return {
     outcome,
+    mode: session.mode,
     activatedAt: session.activatedAt,
     endedAt,
     durationMs: endedAt - session.activatedAt,
@@ -125,15 +145,64 @@ export function drainSummaryPayload(
 }
 
 export type DrainPhase = 'pending' | 'restarting';
+export type DrainMode = 'hold' | 'resume';
+
+// How long a restart notice outlives its countdown before it clears itself.
+// The countdown is the release's estimate of the deploy (push to new revision,
+// about four minutes on 2026-11-30 to 12-02); a slow build overruns it, and
+// the notice should still be up when the restart lands.
+export const RESUME_NOTICE_SLACK_MS = 5 * 60_000;
 
 const drainRateLimit = 10;
 const drainRateWindowMs = 60_000;
 
 export function createDrainController(options: DrainControllerOptions): DrainController {
-  const drainState: DrainState = { phase: null, restartAt: null, owner: null };
+  const drainState: DrainState = {
+    phase: null,
+    mode: null,
+    restartAt: null,
+    expiresAt: null,
+    owner: null,
+  };
   const drainRateBuckets = new Map<string, number[]>();
   let session: DrainSession | null = null;
   let shuttingDown = false;
+  const inFlight = new Set<Promise<void>>();
+  const inFlightShutdownWaitMs = options.inFlightShutdownWaitMs ?? 3_000;
+
+  function trackRequest(response: ServerResponse): void {
+    let done: Promise<void> | null = null;
+    done = new Promise<void>((resolve) => {
+      response.once('close', () => {
+        if (done) inFlight.delete(done);
+        resolve();
+      });
+    });
+    inFlight.add(done);
+  }
+
+  async function waitForInFlight(): Promise<void> {
+    const pending = [...inFlight];
+    if (pending.length === 0) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const bound = new Promise<'timeout'>((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), inFlightShutdownWaitMs);
+      timer.unref?.();
+    });
+    const outcome = await Promise.race([Promise.all(pending).then(() => 'done' as const), bound]);
+    if (timer) clearTimeout(timer);
+    if (outcome === 'timeout') {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          kind: 'shutdown_in_flight_requests_timeout',
+          pending: inFlight.size,
+          waitedMs: inFlightShutdownWaitMs,
+          at: Date.now(),
+        }),
+      );
+    }
+  }
 
   async function closeSession(outcome: DrainOutcome, endedAt: number): Promise<void> {
     const closing = session;
@@ -149,17 +218,15 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
   // own (isDraining reads the clock), but nothing told the clients, so every
   // open tab kept its "Update pending" banner until a reload. Say so, and
   // close the summary as lapsed.
-  function armLapse(forSession: DrainSession, restartAt: number): void {
+  function armLapse(forSession: DrainSession, expiresAt: number): void {
     forSession.lapseTimer = setTimeout(
       () => {
         if (session !== forSession) return;
-        drainState.phase = null;
-        drainState.restartAt = null;
-        drainState.owner = null;
+        clearDrainState();
         broadcastDrainCancel(options.rooms);
         void closeSession('lapsed', Date.now());
       },
-      Math.max(0, restartAt - Date.now()),
+      Math.max(0, expiresAt - Date.now()),
     );
     forSession.lapseTimer.unref?.();
   }
@@ -177,6 +244,11 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     // would keep a running clock into the restart. The refusal is the same
     // 503 server_draining the client already retries through (#478).
     shuttingDown = true;
+    // A create that passed the gate just before this line is still awaiting
+    // its insert. Without a hold (#1301) that is a normal moment, not a rare
+    // one: wait for the POSTs already in flight, bounded, so their rooms exist
+    // when the caller walks the rooms to pause them.
+    await waitForInFlight();
     if (session) {
       await closeSession('shutdown', Date.now());
       return;
@@ -199,8 +271,16 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     });
   }
 
+  function clearDrainState(): void {
+    drainState.phase = null;
+    drainState.mode = null;
+    drainState.restartAt = null;
+    drainState.expiresAt = null;
+    drainState.owner = null;
+  }
+
   function isDraining(): boolean {
-    return drainState.restartAt !== null && drainState.restartAt > Date.now();
+    return drainState.expiresAt !== null && drainState.expiresAt > Date.now();
   }
 
   // Creates are refused only while the drain is still waiting for live games.
@@ -212,9 +292,15 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
   // does not look at the count again after the commit.
   //
   // A resumable PvE create is let through for the whole drain (step 2).
+  //
+  // A restart notice (mode 'resume', #1301) refuses only a bot game the
+  // restart cannot resume (create.nonResumablePve): every other live room is
+  // paused at shutdown and resumed on the new build, so the release no longer
+  // waits for games and players can start one up to the moment of the stop.
   function refusesCreate(create: DrainCreate = {}): boolean {
     if (shuttingDown) return true;
     if (!isDraining()) return false;
+    if (drainState.mode === 'resume') return create.nonResumablePve === true;
     if (drainState.phase === 'restarting') return false;
     return create.resumablePve !== true;
   }
@@ -225,6 +311,10 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
 
   function restartPhase(): DrainPhase | null {
     return isDraining() ? drainState.phase : null;
+  }
+
+  function restartMode(): DrainMode | null {
+    return isDraining() ? drainState.mode : null;
   }
 
   // Number of rooms a deploy would actually interrupt, across the chess map AND
@@ -309,9 +399,8 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       const cancelledAt = Date.now();
       const restartAt = drainState.restartAt;
       const phase = drainState.phase;
-      drainState.phase = null;
-      drainState.restartAt = null;
-      drainState.owner = null;
+      const mode = drainState.mode;
+      clearDrainState();
       if (hadDrain) broadcastDrainCancel(options.rooms);
       await recordRoomLifecycleAuditSafe({
         kind: 'drain_cancelled',
@@ -320,6 +409,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
           wasActive,
           hadDrain,
           phase,
+          mode,
           restartAt,
           owner,
           claimant,
@@ -354,12 +444,13 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       // so games made since are expected and paused at shutdown like any
       // other. Re-checking the count here would turn them into a 409 and put
       // a committed release back into a wait for games it already let in.
-      if (!idempotent && activeGames !== 0) {
+      // A restart notice never waited for the count, so it commits as is.
+      if (!idempotent && activeGames !== 0 && drainState.mode !== 'resume') {
         writeJson(response, 409, { error: 'active_games_remaining', activeGames });
         return;
       }
       drainState.phase = 'restarting';
-      if (!idempotent) broadcastRestartNow(options.rooms);
+      if (!idempotent) broadcastRestartNow(options.rooms, drainState.mode);
       const committedAt = Date.now();
       if (session && session.committedAt === null) session.committedAt = committedAt;
       await recordRoomLifecycleAuditSafe({
@@ -403,10 +494,17 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
         ok: true,
         draining: true,
         phase: drainState.phase,
+        mode: drainState.mode,
         restartAt: drainState.restartAt,
         owner: drainState.owner,
         idempotent: true,
       });
+      return;
+    }
+
+    const mode: DrainMode = body.mode === 'resume' ? 'resume' : 'hold';
+    if (body.mode !== undefined && body.mode !== 'resume' && body.mode !== 'hold') {
+      writeJson(response, 400, { error: 'invalid_mode' });
       return;
     }
 
@@ -423,7 +521,10 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     const windowMs = Math.min(requestedWindowMs, options.drainWindowMaxMs);
     const activatedAt = Date.now();
     drainState.phase = 'pending';
+    drainState.mode = mode;
     drainState.restartAt = activatedAt + windowMs;
+    drainState.expiresAt =
+      mode === 'resume' ? drainState.restartAt + RESUME_NOTICE_SLACK_MS : drainState.restartAt;
     drainState.owner = typeof body.owner === 'string' ? body.owner : null;
     // A lapsed-but-unclosed session cannot exist (the lapse timer closes it),
     // so any session here is stale state from a drain that ended some other
@@ -432,6 +533,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     const activeAtStart = activeGameCount();
     session = {
       activatedAt,
+      mode,
       windowMs,
       owner: drainState.owner,
       activeGamesAtStart: activeAtStart,
@@ -441,12 +543,13 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       refusedByRoute: {},
       lapseTimer: null,
     };
-    armLapse(session, drainState.restartAt);
-    broadcastDrainSchedule(options.rooms, drainState.restartAt);
+    armLapse(session, drainState.expiresAt);
+    broadcastDrainSchedule(options.rooms, drainState.restartAt, mode);
     await recordRoomLifecycleAuditSafe({
       kind: 'drain_activated',
       atMs: activatedAt,
       payload: {
+        mode,
         windowMs,
         restartAt: drainState.restartAt,
         requestedWindowMs,
@@ -459,6 +562,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       JSON.stringify({
         level: 'info',
         kind: 'drain_activated',
+        mode,
         windowMs,
         restartAt: drainState.restartAt,
         at: activatedAt,
@@ -468,6 +572,7 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
       ok: true,
       draining: true,
       phase: drainState.phase,
+      mode,
       restartAt: drainState.restartAt,
       owner: drainState.owner,
       idempotent: false,
@@ -479,10 +584,12 @@ export function createDrainController(options: DrainControllerOptions): DrainCon
     deployGateCensus,
     drainDeadlineMs,
     finalizeOnShutdown,
+    trackRequest,
     handleRequest,
     isDraining,
     noteRefusedCreate,
     refusesCreate,
+    restartMode,
     restartPhase,
   };
 }
@@ -497,15 +604,30 @@ function bearerToken(request: IncomingMessage): string | undefined {
 // Broadcast restart phase changes to every connected WS client, both chess
 // rooms and every registered variant tenant's rooms. Stand-alone messages
 // avoid waking every game's snapshot-broadcast path.
-function broadcastDrainSchedule(rooms: Map<string, Room>, restartAt: number): void {
-  const message = JSON.stringify({ type: 'server_restart_scheduled', phase: 'pending', restartAt });
+// `mode` rides along only for a restart notice. A client that predates it
+// reads the message as the old pending drain, which is the safe reading.
+function broadcastDrainSchedule(
+  rooms: Map<string, Room>,
+  restartAt: number,
+  mode: DrainMode,
+): void {
+  const message = JSON.stringify({
+    type: 'server_restart_scheduled',
+    phase: 'pending',
+    restartAt,
+    ...(mode === 'resume' ? { mode } : {}),
+  });
   sendDrainMessage(rooms, message);
 }
 
-function broadcastRestartNow(rooms: Map<string, Room>): void {
+function broadcastRestartNow(rooms: Map<string, Room>, mode: DrainMode | null): void {
   sendDrainMessage(
     rooms,
-    JSON.stringify({ type: 'server_restart_scheduled', phase: 'restarting' }),
+    JSON.stringify({
+      type: 'server_restart_scheduled',
+      phase: 'restarting',
+      ...(mode === 'resume' ? { mode } : {}),
+    }),
   );
 }
 

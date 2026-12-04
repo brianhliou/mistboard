@@ -258,7 +258,7 @@ describe('underboard Crosstable tab', () => {
 });
 
 describe('underboard initialTabId', () => {
-  function panelWithTools(initialTabId?: string): HTMLElement {
+  function panelWithTools(initialTabId?: string, preferredTabId?: string): HTMLElement {
     const lesson = document.createElement('div');
     return underboardPanel(document.createElement('div'), {
       hasAnalysis: false,
@@ -269,6 +269,7 @@ describe('underboard initialTabId', () => {
         { id: 'lesson', label: 'Lesson', body: lesson },
       ],
       ...(initialTabId ? { initialTabId } : {}),
+      ...(preferredTabId ? { preferredTabId } : {}),
     });
   }
   function activeTab(panel: HTMLElement): string | null | undefined {
@@ -283,6 +284,16 @@ describe('underboard initialTabId', () => {
     // Exactly one body is showing, and it is the second (Lesson) one.
     expect(hidden.filter((h) => !h).length).toBe(1);
     expect(hidden[1]).toBe(false);
+  });
+
+  it('opens on the tab the reader last chose, ahead of the chapter default', () => {
+    expect(activeTab(panelWithTools('lesson', 'comment'))).toBe('Comment');
+    expect(activeTab(panelWithTools(undefined, 'lesson'))).toBe('Lesson');
+  });
+
+  it('ignores a remembered tab this panel does not have', () => {
+    expect(activeTab(panelWithTools('lesson', 'crosstable'))).toBe('Lesson');
+    expect(activeTab(panelWithTools(undefined, 'crosstable'))).toBe('Comment');
   });
 
   it('falls back to the first tab when the id is absent or unknown', () => {

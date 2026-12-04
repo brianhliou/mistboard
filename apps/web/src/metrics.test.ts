@@ -14,71 +14,9 @@ const publicStats = {
     { weekStart: '2026-07-13', completedGames: 31 },
     { weekStart: '2026-07-20', completedGames: 4 },
   ],
-  weeklyByVariant: [
-    {
-      variant: 'xiangqi',
-      total: 402,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 12 },
-        { weekStart: '2026-07-13', completedGames: 20 },
-        { weekStart: '2026-07-20', completedGames: 3 },
-      ],
-    },
-    {
-      variant: 'dark-xiangqi',
-      total: 180,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 8 },
-        { weekStart: '2026-07-13', completedGames: 11 },
-        { weekStart: '2026-07-20', completedGames: 1 },
-      ],
-    },
-    {
-      variant: 'mini-xiangqi',
-      total: 25,
-      weeks: [
-        { weekStart: '2026-07-06', completedGames: 0 },
-        { weekStart: '2026-07-13', completedGames: 0 },
-        { weekStart: '2026-07-20', completedGames: 0 },
-      ],
-    },
-  ],
-  modeTotals: { pvp: 300, pve: 382, eve: 12 },
-  variantTotals: [
-    { variant: 'xiangqi', count: 402 },
-    { variant: 'dark-xiangqi', count: 180 },
-    // A retired id that must be filtered off the public breakdown + chart.
-    { variant: 'mini-xiangqi', count: 25 },
-  ],
   dailyCompletedGames: [
     { date: '2026-07-19', completedGames: 3, cumulativeGames: 679 },
     { date: '2026-07-20', completedGames: 3, cumulativeGames: 682 },
-  ],
-  variantDaily: [
-    {
-      variant: 'xiangqi',
-      total: 402,
-      days: [
-        { date: '2026-07-19', completedGames: 2, cumulativeGames: 400 },
-        { date: '2026-07-20', completedGames: 2, cumulativeGames: 402 },
-      ],
-    },
-    {
-      variant: 'dark-xiangqi',
-      total: 180,
-      days: [
-        { date: '2026-07-19', completedGames: 1, cumulativeGames: 179 },
-        { date: '2026-07-20', completedGames: 1, cumulativeGames: 180 },
-      ],
-    },
-    {
-      variant: 'mini-xiangqi',
-      total: 25,
-      days: [
-        { date: '2026-07-19', completedGames: 0, cumulativeGames: 25 },
-        { date: '2026-07-20', completedGames: 0, cumulativeGames: 25 },
-      ],
-    },
   ],
 };
 
@@ -105,7 +43,10 @@ const week = (weekStart: string, overrides: Record<string, number> = {}) => ({
   chatLines: 7,
   gameChatLines: 2,
   dmMessages: 1,
-  correspondenceSeeks: 0,
+  seeksTaken: 2,
+  seeksExpired: 1,
+  seeksCancelled: 0,
+  seeksDeclined: 0,
   newPatrons: 0,
   eveGames: 30,
   internalGames: 4,
@@ -125,9 +66,35 @@ const adminMetrics = {
   activePlayers28d: 12,
   previousActivePlayers28d: 9,
   activePatrons: 3,
-  humanGamesByResult: { 'red-win': 350, 'black-win': 300, draw: 32 },
+  openCorrespondenceSeeks: 5,
+  variantOutcomeDays: 90,
+  variantOutcomes: [
+    {
+      variant: 'xiangqi',
+      games: 40,
+      botGames: 20,
+      humanWins: 5,
+      botWins: 14,
+      moverGames: 40,
+      firstMoverWins: 22,
+      secondMoverWins: 16,
+    },
+    // Nine bot games and nine games with a recorded move: both shares are dashes.
+    {
+      variant: 'jieqi',
+      games: 9,
+      botGames: 9,
+      humanWins: 3,
+      botWins: 6,
+      moverGames: 9,
+      firstMoverWins: 4,
+      secondMoverWins: 5,
+    },
+  ],
   // Includes a deleted id (dark-draft960) that the live-shelf filter drops.
   humanGamesByVariant: { xiangqi: 402, 'dark-xiangqi': 180, 'dark-draft960': 60 },
+  // The mode split comes from the admin payload; /api/stats/public has none.
+  humanGamesByMode: { pvp: 300, pve: 382 },
   weekly: [week('2026-07-06'), week('2026-07-13'), week('2026-07-20', { players: 8 })],
   loginEmailDelivery: {
     last7d: {
@@ -564,13 +531,18 @@ describe('metrics page', () => {
       (n) => n.textContent,
     );
     // One chart: the cumulative "Games over time" was the same read, always rising.
-    expect(sectionTitles).toEqual(['Games per week', 'Games by variant', 'Games by mode']);
+    // No games-by-variant or games-by-mode breakdown on the public page
+    // (decided 2026-12-02): competitors get no running read of which variants
+    // and modes grow. Admin /metrics keeps both.
+    expect(sectionTitles).toEqual(['Games per week']);
     // Games per week is the weekly primitive with one series and no table
     // (the admin /metrics charts keep theirs), plotting full weeks only: the
     // in-progress week (07-20) is the line of text under the chart, not a
     // dashed dive at the end of the line.
     const weekly = root.querySelector('.metrics-weekly-section');
-    expect(weekly?.querySelector('.weekly-chart-legend')).toBeNull();
+    expect(
+      weekly?.querySelector('.weekly-chart-legend:not(.weekly-chart-legend-reserved)'),
+    ).toBeNull();
     expect(weekly?.querySelector('.weekly-chart-line-partial')).toBeNull();
     expect(weekly?.querySelector('.weekly-chart-table')).toBeNull();
     const allGamesLine = weekly?.querySelector('.weekly-chart-line')?.getAttribute('points');
@@ -578,29 +550,15 @@ describe('metrics page', () => {
     expect(weekly?.querySelector('.stats-weekly-so-far')?.textContent).toBe('4 so far this week');
     expect(root.querySelector('svg.stats-chart-svg')).toBeNull();
 
-    // Variant labels use the public-facing names (dark-xiangqi -> Fog Xiangqi).
-    expect(root.textContent).toContain('Fog Xiangqi');
-    expect(root.textContent).not.toContain('dark-xiangqi');
-    // Bot-vs-bot (EvE) is hidden from the public page, even though the API
-    // returns a non-zero eve count.
-    expect(root.textContent).toContain('Player vs player');
-    expect(root.textContent).not.toContain('Bot vs bot');
+    // Neither the variant split nor the mode split reaches the page text,
+    // though the fixture payload still carries both.
+    for (const text of ['Games by variant', 'Games by mode', 'Fog Xiangqi', 'Player vs player'])
+      expect(root.textContent).not.toContain(text);
+    expect(root.querySelector('.metrics-breakdown-label')).toBeNull();
 
-    // One line, all games: no variant chips (the breakdown below carries the split).
+    // One line, all games: no variant chips.
     expect(weekly?.querySelector('.stats-chart-filter')).toBeNull();
     expect(root.querySelector('.stats-chart-chip')).toBeNull();
-
-    const variantSection = [...root.querySelectorAll('.metrics-section')].find((s) =>
-      s.querySelector('.metrics-section-heading')?.textContent?.includes('Games by variant'),
-    );
-    const variantLabels = [
-      ...(variantSection?.querySelectorAll('.metrics-breakdown-label') ?? []),
-    ].map((n) => n.textContent);
-    expect(variantLabels).toEqual(['Xiangqi', 'Fog Xiangqi']);
-    // The server leaves retired variants' games out of every public number,
-    // so the breakdown carries no "retired games count toward the total" note.
-    expect(variantSection?.querySelector('p')).toBeNull();
-    expect(variantSection?.textContent).not.toContain('retired');
 
     expect(vi.mocked(fetch)).not.toHaveBeenCalledWith('/api/stats/admin', expect.anything());
   });
@@ -628,6 +586,39 @@ describe('metrics page', () => {
     );
   });
 
+  it('on phones, aligns the public cards on shared rows and stretches the view control', async () => {
+    const css = readFileSync('src/metrics.css', 'utf8');
+    const phone = css.slice(css.indexOf('/* Phones: the cards share three rows'));
+    const block = phone.slice(phone.indexOf('@media (max-width: 720px) {'));
+    // Number, label and sub-line rows shared across cards through a subgrid,
+    // scoped one class deeper than the base rules so bundle order cannot win.
+    expect(block).toMatch(
+      /\.stats-section \.stats-cards \{[^}]*grid-template-rows: auto auto auto/,
+    );
+    expect(block).toMatch(
+      /\.stats-section \.stats-cards > \.metrics-card \{[^}]*grid-row: span 3;[^}]*grid-template-rows: subgrid/,
+    );
+    // The All games / Versus people control drops its 300px cap: full width, two halves.
+    expect(block).toMatch(/\.metrics-weekly-section > \.stats-weekly-view \{[^}]*max-width: none/);
+    expect(css).toMatch(
+      /\.stats-weekly-view \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);[^}]*width: 100%/,
+    );
+
+    // Markup: each card keeps value then label then (optional) note, so the
+    // three rows line up; the control is a direct child of the weekly section.
+    stubFetch();
+    const root = mountRoot();
+    await mountMetrics(root, { admin: false });
+    const cards = [...root.querySelectorAll('.stats-cards > .metrics-card')];
+    expect(cards.length).toBeGreaterThan(1);
+    for (const card of cards) {
+      const order = [...card.children].map((child) => child.className);
+      expect(order.slice(0, 2)).toEqual(['metrics-card-value', 'metrics-card-label']);
+      expect(order.length).toBeLessThanOrEqual(3);
+    }
+    expect(root.querySelector('.metrics-weekly-section > .stats-weekly-view')).not.toBeNull();
+  });
+
   it('public /stats renders in Traditional Chinese', async () => {
     window.history.replaceState(null, '', '/zh-hant/stats');
     stubFetch();
@@ -637,11 +628,12 @@ describe('metrics page', () => {
     const cardLabels = [...root.querySelectorAll('.metrics-card-label')].map((n) => n.textContent);
     expect(cardLabels).toEqual(['已完成對局', '註冊玩家', '正在進行']);
     expect(root.textContent).toContain('每週對局數');
-    expect(root.textContent).toContain('玩家對玩家');
+    expect(root.textContent).not.toContain('玩家對玩家');
+    expect(root.textContent).not.toContain('按變體統計');
     window.history.replaceState(null, '', '/stats');
   });
 
-  it('admin /metrics adds player cards, weekly charts, the result split, and an engines block', async () => {
+  it('admin /metrics adds player cards, weekly charts, the per-variant winner table, and an engines block', async () => {
     stubFetch();
     const root = mountRoot();
     await mountMetrics(root, { admin: true });
@@ -684,10 +676,16 @@ describe('metrics page', () => {
       'Lifetime totals and live status',
       'Games by variant',
       'Games by mode',
-      'Games by result',
+      'Who wins, by variant (last 90 days)',
     ]);
     expect(root.querySelector('.metrics-details')).toBeNull();
-    expect(root.textContent).toContain('Red win');
+    const outcomeRows = [...root.querySelectorAll('.metrics-variant-outcomes-table tbody tr')].map(
+      (row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent),
+    );
+    expect(outcomeRows).toEqual([
+      ['Xiangqi', '40', 'Human 25% · Bot 70% (n=20)', 'First 55% · Second 40% (n=40)'],
+      ['Jieqi', '9', '- (n=9)', '- (n=9)'],
+    ]);
 
     // Weekly charts: one legend entry per series, the table carries the same
     // numbers newest first, and the current week is drawn as a partial segment.
@@ -714,6 +712,13 @@ describe('metrics page', () => {
       s.querySelector('.metrics-section-heading')?.textContent?.includes('Games by mode'),
     );
     expect(modeSection?.textContent).not.toContain('Bot vs bot');
+    expect(
+      [...(modeSection?.querySelectorAll('.metrics-breakdown-label') ?? [])].map(
+        (n) => n.textContent,
+      ),
+    ).toEqual(['Player vs player', 'Player vs engine']);
+    expect(modeSection?.textContent).toContain('382');
+    expect(modeSection?.textContent).toContain('300');
     // The "Games by variant" breakdown honors the live shelf on admin too, so a
     // retired id in humanGamesByVariant is dropped.
     const variantSection = [...root.querySelectorAll('.metrics-section')].find((s) =>
@@ -745,6 +750,13 @@ describe('metrics page', () => {
       'Puzzles started',
       'Solves',
       'Signed-in attempts',
+    ]);
+    expect(legendOf('Community per week')).toEqual(['Lobby chat', 'Game chat', 'Direct messages']);
+    expect(legendOf('Correspondence seeks closed per week (5 open now)')).toEqual([
+      'Taken',
+      'Expired',
+      'Cancelled',
+      'Declined',
     ]);
 
     window.history.replaceState(null, '', '/metrics?tab=operations');

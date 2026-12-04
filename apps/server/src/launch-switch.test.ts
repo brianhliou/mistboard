@@ -170,7 +170,7 @@ test('every server list agrees with the launch switch as it stands', () => {
   assert.deepEqual(xmjListedNow(), xmjListedUnder(isPublicGameSpec));
 });
 
-test('Gomoku is launched with a public live rating pool and casual correspondence', async () => {
+test('Gomoku is launched with a public rating pool, live and correspondence', async () => {
   assert.equal(isPublicGameSpec('gomoku'), true);
   assert.equal(articleIsIndexable('gomoku'), true);
   assert.equal(CANONICAL_VARIANT_ORDER.at(-1), 'gomoku');
@@ -179,7 +179,7 @@ test('Gomoku is launched with a public live rating pool and casual correspondenc
   assert.equal(isPublicRatingPool('gomoku'), true);
   assert.ok(!countedPublicGame('g').includes("'gomoku'"));
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes('gomoku'), true);
-  assert.equal(isCorrespondenceRatedSpec('gomoku'), false);
+  assert.equal(isCorrespondenceRatedSpec('gomoku'), true);
   assert.equal(isCorrespondenceAllowlistedSpec('gomoku'), false);
   const hidden = publicSpecPredicate(
     GAME_SPECS.map((spec) =>
@@ -288,7 +288,7 @@ function threeKingdomsListedUnder(isPublic: (id: GameSpecId) => boolean) {
   };
 }
 
-test('Three Kingdoms Banqi is launched and live-rated, with casual-only correspondence', async () => {
+test('Three Kingdoms Banqi is launched and rated, live and by correspondence', async () => {
   const id = 'three-kingdoms-banqi';
   assert.equal(isPublicGameSpec(id), true);
   assert.equal(articleIsIndexable(id), true);
@@ -296,9 +296,9 @@ test('Three Kingdoms Banqi is launched and live-rated, with casual-only correspo
   assert.equal(isAllowlistedGameSpec(id), false);
   assert.equal(await mayPlayVariant(null, id), true);
   assert.equal(ratingPoolForSpec(id), 'three_kingdoms_banqi');
-  // Correspondence follows launch (#1002 built it), casual only.
+  // Correspondence follows launch (#1002 built it), rated or casual since 2026-12-01.
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), true);
-  assert.equal(isCorrespondenceRatedSpec(id), false);
+  assert.equal(isCorrespondenceRatedSpec(id), true);
   assert.equal(isCorrespondenceAllowlistedSpec(id), false);
   assert.ok(!countedPublicGame('g').includes(`'${id}'`));
   const bot = { supportedGameSpecIds: [id, 'mahjong'] } as BotProfile;

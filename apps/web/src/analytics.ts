@@ -704,7 +704,9 @@ export function trackNotationChanged(from: string, to: string, path: string): vo
 // correspondence room starts playing, but nothing recorded the two steps before
 // it: a seek going up, and someone taking one. `surface` says which page did it
 // (the /correspondence inbox, the homepage lobby, a profile challenge, or the
-// /challenge accept page), which is the question behind making correspondence
+// /challenge accept page; `home` is the homepage play panel's Correspondence
+// tab, which draws the page's own cards and form, since 2026-12-02), which is
+// the question behind making correspondence
 // easier to find. Fired only on the server's 201, never on a re-post that
 // returned an existing seek.
 export type CorrespondenceSeekKind = 'public' | 'link' | 'direct';
@@ -713,7 +715,7 @@ export function trackCorrespondenceSeekPosted(props: {
   gameSpecId: string;
   daysPerMove: number;
   kind: CorrespondenceSeekKind;
-  surface: 'correspondence' | 'lobby' | 'profile' | 'home-button';
+  surface: 'correspondence' | 'lobby' | 'profile' | 'home-button' | 'home';
   source?: 'setup';
   send_to?: 'link' | 'player';
 }): void {
@@ -723,7 +725,14 @@ export function trackCorrespondenceSeekPosted(props: {
 export function trackCorrespondenceSeekAccepted(props: {
   gameSpecId: string;
   daysPerMove: number;
-  surface: 'correspondence' | 'challenge' | 'games' | 'home-lobby' | 'home-panel' | 'home-button';
+  surface:
+    | 'correspondence'
+    | 'challenge'
+    | 'games'
+    | 'home-lobby'
+    | 'home-panel'
+    | 'home-button'
+    | 'home';
 }): void {
   track('correspondence_seek_accepted', props);
 }

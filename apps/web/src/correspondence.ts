@@ -72,6 +72,7 @@ import {
   storedCorrespondenceGameType,
 } from './correspondence-game-type.js';
 import {
+  CORRESPONDENCE_NEW_SEEK_PARAM,
   type CorrespondenceGame,
   type CorrespondenceGamesResponse,
   correspondenceInProgress,
@@ -173,7 +174,21 @@ export type PageContext = {
   isConnected: () => boolean;
   handles: ReplayHandle[];
   tickers: Array<(now: number) => void>;
+  /** Which surface the seek cards' Accept reports (analytics); the page's own by default. */
+  seekSurface?: CorrespondenceSeekSurface;
+  /** Games on your move drawn ahead of the seeks in one grid (the homepage tab). */
+  leadGames?: SharedYourMove;
 };
+
+/** Your games on your move, with the public feed's boards, for another surface. */
+export type SharedYourMove = {
+  games: readonly CorrespondenceGame[];
+  current: ReadonlyMap<string, CurrentGame>;
+};
+
+/** The analytics surface of the page's seek flow: the page itself, or the
+ *  homepage play panel's Correspondence tab, which draws the same pieces. */
+export type CorrespondenceSeekSurface = 'correspondence' | 'home';
 
 export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   root.replaceChildren();
@@ -338,25 +353,14 @@ function buildSignedIn(
     // A link can carry the form's terms (the bell's "post it again" row for a
     // lapsed seek); the form opens in its dialog, set to them.
     const prefill = parseStartFormPrefill(location.search, webVariantOfferedInMenu);
-    let seekLauncher: Launcher | null = null;
     // A posted seek closes the dialog: it shows up in your seeks at the top of
     // the page, which is the confirmation.
-    const startForm = buildStartForm(() => {
-      refreshChallenges();
-      seekLauncher?.close();
-    }, prefill);
-    const formHeading = startForm.querySelector('h2');
-    if (formHeading) formHeading.textContent = t('correspondence.seekTileTitle');
-    const formStatus = startForm.querySelector<HTMLElement>('.correspondence-form-status');
-    seekLauncher = buildLauncher({
-      title: t('correspondence.seekTileTitle'),
-      body: t('correspondence.seekTileBody'),
-      buttonLabel: t('correspondence.seekTileButton'),
-      panel: startForm,
-      dialogClass: 'correspondence-dialog--setup',
-      onOpen: () => {
-        if (formStatus) formStatus.hidden = true;
+    const seekLauncher = buildSeekLauncher({
+      onPosted: (launcher) => {
+        refreshChallenges();
+        launcher.close();
       },
+      prefill,
     });
     const tiles = document.createElement('div');
     tiles.className = 'correspondence-launchers';
@@ -367,9 +371,12 @@ function buildSignedIn(
     if (data.games.length > 0) main.append(seekHost);
     else startRow.before(seekHost);
     refreshChallenges();
-    if (prefill) {
+    // ?new=1 (the homepage tab's New seek, after sign-in) opens the dialog
+    // once; the param leaves the address so a reload does not reopen it.
+    const openNew = takeNewSeekParam();
+    if (prefill || openNew) {
       requestAnimationFrame(() => {
-        if (seekLauncher?.tile.isConnected) seekLauncher.open();
+        if (seekLauncher.tile.isConnected) seekLauncher.open();
       });
     }
   }
@@ -381,6 +388,14 @@ function buildSignedIn(
   if (top.firstChild) shell.append(top);
   shell.append(main);
   return shell;
+}
+
+function takeNewSeekParam(): boolean {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get(CORRESPONDENCE_NEW_SEEK_PARAM) !== '1') return false;
+  url.searchParams.delete(CORRESPONDENCE_NEW_SEEK_PARAM);
+  history.replaceState(history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  return true;
 }
 
 function buildShell(subtitle: string): HTMLElement {
@@ -886,6 +901,7 @@ function buildSeekSidePicker(
 export function buildStartForm(
   onChanged: () => void,
   prefill: StartFormPrefill | null = null,
+  options: { surface?: CorrespondenceSeekSurface } = {},
 ): HTMLElement {
   const locale = currentLocale();
   const panel = document.createElement('section');
@@ -1066,7 +1082,7 @@ export function buildStartForm(
             daysPerMove: Number(days.value()),
             gameSpecId: currentVariant,
             kind: seekKind,
-            surface: 'correspondence',
+            surface: options.surface ?? 'correspondence',
           });
         }
         // A link lands on its challenge page, where the share link and copy
@@ -1282,12 +1298,28 @@ async function fetchCurrentList(): Promise<CurrentGame[]> {
   return body?.games ?? [];
 }
 
-async function fetchCurrentGames(): Promise<Map<string, CurrentGame>> {
+/** The public current-games feed by room, for the boards on your game cards. */
+export async function fetchCurrentGames(): Promise<Map<string, CurrentGame>> {
   return indexByRoom(await fetchCurrentList());
 }
 
 function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFeed): void {
   const seeks = feed.status === 'ok' ? othersSeeks(feed.seeks) : [];
+  const lead = ctx.leadGames;
+  if (lead && lead.games.length > 0) {
+    // Your games on your move lead one grid, the page's own Your move cards,
+    // and the open seeks follow them; one heading, the games'. A seek feed
+    // that failed leaves just the games.
+    const section = buildSection(t('correspondence.yourMove'), lead.games.length);
+    host.replaceChildren(...section.childNodes);
+    const grid = buildGrid('correspondence-seek-grid');
+    for (const game of lead.games) {
+      grid.append(buildInboxCard(ctx, game, lead.current.get(game.roomId), true));
+    }
+    for (const seek of seeks) grid.append(buildOpenSeekCard(ctx, host, seek));
+    host.append(grid);
+    return;
+  }
   const section = buildSection(
     t('correspondence.openSeeks'),
     feed.status === 'ok' ? seeks.length : null,
@@ -1316,6 +1348,68 @@ function renderOpenSeeks(ctx: PageContext, host: HTMLElement, feed: OpenSeeksFee
   host.append(grid);
 }
 
+const sharedHandles = new WeakMap<HTMLElement, ReplayHandle[]>();
+
+/** A seek row from GET /api/correspondence/seeks as another surface typed it
+ *  (landing-play.ts LobbyCorrespondenceSeek): the same rows, with the side and
+ *  age optional. */
+export type SharedOpenSeek = Omit<OpenSeek, 'preferredColor' | 'createdAt'> & {
+  preferredColor?: SeekPreferredColor;
+  createdAt?: string;
+};
+
+/** The page's Open seeks section (its heading and count, the seek cards with
+ *  Accept, or its empty line) drawn into `host` for another surface: the
+ *  homepage play panel's Correspondence tab (2026-12-02). Your own seeks are
+ *  left out, as on the page. With `yourMove` games, those lead the grid as the
+ *  page's Your move cards, under the Your move heading. */
+export function renderSharedOpenSeeks(
+  host: HTMLElement,
+  feed: { status: 'ok'; seeks: readonly SharedOpenSeek[] } | { status: 'disabled' | 'error' },
+  options: {
+    signedIn: boolean;
+    surface?: CorrespondenceSeekSurface;
+    yourMove?: SharedYourMove;
+  },
+): void {
+  // A repaint replaces the cards; their live boards go with them.
+  for (const handle of sharedHandles.get(host) ?? []) handle.destroy();
+  const ctx: PageContext = {
+    signedIn: options.signedIn,
+    seekSurface: options.surface,
+    isConnected: () => host.isConnected,
+    handles: [],
+    tickers: [],
+    leadGames: options.yourMove,
+  };
+  sharedHandles.set(host, ctx.handles);
+  if (feed.status === 'disabled' && (options.yourMove?.games.length ?? 0) > 0) {
+    renderOpenSeeks(ctx, host, { status: 'error' });
+    return;
+  }
+  if (feed.status === 'disabled') {
+    const soon = document.createElement('p');
+    soon.className = 'correspondence-panel correspondence-quiet-panel';
+    soon.textContent = t('lobby.corrComingSoon');
+    host.replaceChildren(soon);
+    return;
+  }
+  renderOpenSeeks(
+    ctx,
+    host,
+    feed.status === 'ok'
+      ? {
+          status: 'ok',
+          seeks: feed.seeks.map((seek) => ({
+            ...seek,
+            preferredColor: seek.preferredColor ?? 'random',
+            createdAt: seek.createdAt ?? '',
+          })),
+        }
+      : feed,
+  );
+}
+
 function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek): HTMLElement {
   const error = document.createElement('p');
   error.className = 'correspondence-row-error correspondence-seek-error';
@@ -1333,7 +1427,7 @@ function buildOpenSeekCard(ctx: PageContext, host: HTMLElement, seek: OpenSeek):
     seek,
     signedIn: ctx.signedIn,
     status: error,
-    surface: 'correspondence',
+    surface: ctx.seekSurface ?? 'correspondence',
   });
   // Accept sits in your seat under the board; a picked side turns the board to
   // it, and the seat discs say the colours (seek-card.ts).
@@ -1925,7 +2019,49 @@ function seekColorLabel(gameSpecId: string, color: SeekPreferredColor): string {
 // Two ways to start a game, each a small tile whose form opens in a dialog: as
 // two full-width forms they filled the first screen and pushed your games below
 // it (Brian, 2026-10-23).
-export type Launcher = { tile: HTMLElement; open: () => void; close: () => void };
+export type Launcher = {
+  tile: HTMLElement;
+  /** The tile's own button; another surface may take it (and the dialog) out of the tile. */
+  button: HTMLButtonElement;
+  dialog: HTMLDialogElement;
+  open: () => void;
+  close: () => void;
+};
+
+/** The Post a seek tile and its dialog (the start form). The page's create
+ *  card, and since 2026-12-02 the homepage play panel's Correspondence tab,
+ *  which takes the button and dialog out of the tile: one flow on both. */
+export function buildSeekLauncher(
+  options: {
+    onPosted?: (launcher: Launcher) => void;
+    prefill?: StartFormPrefill | null;
+    /** The analytics surface a post reports; the page's own by default. */
+    surface?: CorrespondenceSeekSurface;
+  } = {},
+): Launcher {
+  let launcher: Launcher | null = null;
+  const startForm = buildStartForm(
+    () => {
+      if (launcher) options.onPosted?.(launcher);
+    },
+    options.prefill ?? null,
+    { surface: options.surface },
+  );
+  const formHeading = startForm.querySelector('h2');
+  if (formHeading) formHeading.textContent = t('correspondence.seekTileTitle');
+  const formStatus = startForm.querySelector<HTMLElement>('.correspondence-form-status');
+  launcher = buildLauncher({
+    title: t('correspondence.seekTileTitle'),
+    body: t('correspondence.seekTileBody'),
+    buttonLabel: t('correspondence.seekTileButton'),
+    panel: startForm,
+    dialogClass: 'correspondence-dialog--setup',
+    onOpen: () => {
+      if (formStatus) formStatus.hidden = true;
+    },
+  });
+  return launcher;
+}
 
 function buildLauncher(opts: {
   title: string;
@@ -1985,7 +2121,7 @@ function buildLauncher(opts: {
   };
   button.addEventListener('click', open);
   tile.append(text, button, dialog);
-  return { tile, open, close };
+  return { tile, button, dialog, open, close };
 }
 
 // The host tile says why it cannot start a game (caps, or you are the host)
@@ -2053,7 +2189,7 @@ function registerHref(): string {
   return localizedHref(`/account?${params.toString()}`);
 }
 
-function buildAccountActions(): HTMLElement {
+export function buildAccountActions(): HTMLElement {
   const actions = document.createElement('div');
   actions.className = 'correspondence-signedout-actions';
   const register = document.createElement('a');

@@ -298,6 +298,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
     }
 
+    // Piece art the client asks for with a ?v= (jungle-art.ts PIECES_VERSION,
+    // the xiangqi sets' own versions) is versioned the same way: new art is a
+    // bumped ?v=, so a new URL. Without a header each visit revalidated all
+    // sixteen Jungle animals, one round trip each (#1295). A bare /piece-sets/
+    // URL keeps the edge default, since nothing promises its body is fixed.
+    if (isVersionedPieceSetAssetUrl(url)) {
+      setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
+    }
+
     // Page navigations carry the viewer's country (Cloudflare's CF-IPCountry)
     // to the client as a readable cookie, so the nav can skip links that are
     // dead ends there (Discord in mainland China). setHeader survives the
@@ -316,6 +325,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // Count the creates a drain turns away. Every create route answers 503
     // server_draining while draining, so the status is the signal and no route
     // has to remember to report itself.
+    // Every POST is tracked so the shutdown can let a create already past its
+    // gate land its room before the pause walk (#1301).
+    // (Optional call: handler tests pass a partial controller.)
+    if (request.method === 'POST') options.drainController.trackRequest?.(response);
     if (request.method === 'POST' && options.drainController.isDraining()) {
       response.once('finish', () => {
         if (response.statusCode === 503) options.drainController.noteRefusedCreate(pathname);
@@ -925,6 +938,15 @@ export function isHashedBuildAssetPath(pathname: string): boolean {
   return /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(pathname);
 }
 
+// A file under /piece-sets/ requested with a non-empty ?v= (the request URL,
+// query included).
+export function isVersionedPieceSetAssetUrl(url: string): boolean {
+  const query = url.indexOf('?');
+  if (query < 0 || !url.startsWith('/piece-sets/')) return false;
+  if (url.slice(0, query).endsWith('/')) return false;
+  return Boolean(new URLSearchParams(url.slice(query + 1)).get('v'));
+}
+
 // Set a header only if the response turns out to be a success (2xx or 304).
 // The static handler decides the status after this point, so the decision is
 // made at writeHead, which Node also calls for an implicit header flush.
@@ -990,6 +1012,7 @@ function buildApiContext(options: ServerHttpHandlerOptions): HttpApiContext {
     refusesCreate: options.drainController.refusesCreate,
     drainDeadlineMs: options.drainController.drainDeadlineMs,
     restartPhase: options.drainController.restartPhase,
+    restartMode: options.drainController.restartMode,
     activeGameCount: options.drainController.activeGameCount,
     deployGateCensus: options.drainController.deployGateCensus,
     persistenceHealth: () => currentPersistenceHealth(options.persistenceErrors),

@@ -945,14 +945,14 @@ try {
   const table = JSON.parse(
     await fs.readFile(resolve(distDir, '../../../config/prerender-routes.json'), 'utf8'),
   );
-  const { ANALYSIS_VARIANTS, UNRELEASED_ANALYSIS_VARIANT_IDS } = await server.ssrLoadModule(
-    '/src/analysis-catalog.ts',
-  );
+  const { ANALYSIS_VARIANTS, LOCALIZED_ANALYSIS_VARIANT_IDS, UNRELEASED_ANALYSIS_VARIANT_IDS } =
+    await server.ssrLoadModule('/src/analysis-catalog.ts');
   const { EDITOR_VARIANT_IDS } = await server.ssrLoadModule('/src/editor/editor-catalog.ts');
   const rows = expandPrerenderRoutes(table, {
     analysis: ANALYSIS_VARIANTS.map(({ id }) => id).filter(
       (id) => !UNRELEASED_ANALYSIS_VARIANT_IDS.includes(id),
     ),
+    analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
     editor: EDITOR_VARIANT_IDS,
   });
   const { newsMonthIds } = await server.ssrLoadModule('/src/news-page.ts');

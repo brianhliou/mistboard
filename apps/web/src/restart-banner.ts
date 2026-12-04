@@ -16,9 +16,18 @@ let hintEl: HTMLSpanElement | null = null;
 // (a zh page loaded mid-drain) can repaint it in the right language.
 let currentPhase: RestartBannerPhase | null = null;
 let currentRestartAt: number | null = null;
+let currentMode: RestartBannerMode = 'hold';
 let countdownTimer: number | null = null;
 
 export type RestartBannerPhase = 'pending' | 'restarting';
+// 'hold': the old drain, which refused new games until live ones finished.
+// 'resume': a restart notice (#1301). Nothing is refused; games in progress
+// pause for the restart and pick up again on the new build.
+export type RestartBannerMode = 'hold' | 'resume';
+
+export function restartBannerModeFrom(value: unknown): RestartBannerMode {
+  return value === 'resume' ? 'resume' : 'hold';
+}
 
 export function mountRestartBanner(): void {
   if (bannerEl && document.body.contains(bannerEl)) return;
@@ -39,10 +48,12 @@ export function mountRestartBanner(): void {
 export function setRestartBanner(
   phase: RestartBannerPhase | null,
   restartAt?: number | null,
+  mode: RestartBannerMode = 'hold',
 ): void {
   if (!bannerEl) mountRestartBanner();
   clearCountdown();
   currentPhase = phase;
+  currentMode = mode;
   currentRestartAt =
     phase === 'pending' && typeof restartAt === 'number' && Number.isFinite(restartAt)
       ? restartAt
@@ -78,12 +89,17 @@ function renderRestartBanner(): void {
       currentRestartAt === null
         ? null
         : Math.max(0, Math.ceil((currentRestartAt - Date.now()) / 1_000));
+    // A restart notice counts down to an estimate; once it runs out the
+    // restart is due any moment, and a frozen 0:00 would read as broken.
     const countdown =
-      seconds === null
+      seconds === null || (seconds === 0 && currentMode === 'resume')
         ? ''
         : ` · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
     if (labelEl) labelEl.textContent = t('connection.restartPending') + countdown;
-    if (hintEl) hintEl.textContent = t('connection.restartPendingHint');
+    if (hintEl)
+      hintEl.textContent = t(
+        currentMode === 'resume' ? 'connection.restartResumeHint' : 'connection.restartPendingHint',
+      );
     if (seconds === 0) clearCountdown();
   } else {
     if (labelEl) labelEl.textContent = t('connection.restartNow');

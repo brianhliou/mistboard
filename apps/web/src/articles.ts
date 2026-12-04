@@ -255,11 +255,45 @@ function articleTopicsWithPosts(entries: readonly Article[]): ArticleTopic[] {
   );
 }
 
+/**
+ * The posts in the Featured row on /blog, in their `pinned` order: evergreen
+ * posts search keeps sending readers to, so they stay findable once newer
+ * posts push them down the dated list (where they still appear).
+ */
+export function pinnedArticles(entries: readonly Article[]): Article[] {
+  return entries
+    .filter(
+      (article): article is Article & { kind: 'article'; pinned: number } =>
+        article.kind === 'article' && typeof article.pinned === 'number',
+    )
+    .sort((a, b) => a.pinned - b.pinned || a.title.localeCompare(b.title));
+}
+
+function buildFeaturedRow(
+  featured: readonly Article[],
+  lang: ArticleLang | undefined,
+  locale: Locale,
+): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'articles-featured';
+  const heading = document.createElement('h2');
+  heading.className = 'articles-featured-heading';
+  heading.id = 'articles-featured-heading';
+  heading.textContent = t('articles.featured', {}, locale);
+  section.setAttribute('aria-labelledby', heading.id);
+  const list = document.createElement('ul');
+  list.className = 'articles-featured-list';
+  for (const article of featured) list.append(articleCard(article, lang));
+  section.append(heading, list);
+  return section;
+}
+
 function buildArticleTopicChips(
   topics: readonly ArticleTopic[],
   list: HTMLElement,
   locale: Locale,
   activeTopicId: string | null,
+  featured: HTMLElement | null,
 ): HTMLElement {
   const nav = document.createElement('nav');
   nav.className = 'articles-topic-chips';
@@ -287,6 +321,9 @@ function buildArticleTopicChips(
 
   const select = (topicId: string | null): void => {
     applyArticleTopicFilter(list, topicId);
+    // Featured belongs to the whole blog; under a topic it would show posts
+    // outside the filter, so it steps aside until All is chosen again.
+    if (featured) featured.hidden = topicId !== null;
     for (const chip of chips) {
       if (chip.topicId === topicId) chip.link.setAttribute('aria-current', 'true');
       else chip.link.removeAttribute('aria-current');
@@ -374,15 +411,19 @@ function buildContentIndex(
     list.append(card);
   }
 
+  const pinned = kind === 'article' ? pinnedArticles(entries) : [];
+  const featured = pinned.length > 0 ? buildFeaturedRow(pinned, lang, locale) : null;
+
   // Chips only when they choose between something: All plus at least one topic
   // with posts in this view. An unknown or empty topic falls back to All.
   const topics = kind === 'article' ? articleTopicsWithPosts(entries) : [];
   if (topics.length > 0) {
     const activeTopicId = topics.some((entry) => entry.id === topic) ? (topic ?? null) : null;
-    headingBlock.append(buildArticleTopicChips(topics, list, locale, activeTopicId));
+    headingBlock.append(buildArticleTopicChips(topics, list, locale, activeTopicId, featured));
   }
 
   sheet.append(headingBlock);
+  if (featured) sheet.append(featured);
   if (kind !== 'article') {
     const intro = document.createElement('p');
     intro.className = 'articles-index-intro';
@@ -2892,6 +2933,8 @@ function renderTableBlock(block: TableBlock): HTMLElement {
   block.rows.forEach((row, i) => {
     const tr = document.createElement('tr');
     if (highlight.has(i)) tr.className = 'article-table-row-emphasis';
+    const tone = block.rowTones?.[i];
+    if (tone) tr.classList.add(`article-table-row-${tone}`);
     if (diagrams) tr.append(renderTableRowDiagram(diagrams[i]));
     row.forEach((cell, col) => {
       const td = document.createElement('td');
@@ -2900,6 +2943,13 @@ function renderTableBlock(block: TableBlock): HTMLElement {
       // Cells take the same inline markdown as paragraphs. They rendered as raw
       // textContent until 2026-08-27, so a [label](/href) in a cell showed its
       // own brackets.
+      const side = block.sideColumn?.column === col ? block.sideColumn.sides[i] : undefined;
+      if (side) {
+        const swatch = document.createElement('span');
+        swatch.className = `article-table-side article-table-side-${side}`;
+        swatch.setAttribute('aria-hidden', 'true');
+        td.append(swatch);
+      }
       appendRichText(td, cell);
       tr.append(td);
     });

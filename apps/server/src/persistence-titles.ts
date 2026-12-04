@@ -171,6 +171,33 @@ export async function decideTitleVerificationRequest(input: {
   });
 }
 
+// Who to tell about a decision: the requester's account email and handle, or
+// null for an unknown or closed account. emailVerifiedAt rides along so the
+// caller can refuse to mail an address the player never confirmed.
+export type TitleRequestRecipient = {
+  email: string;
+  emailVerifiedAt: Date | null;
+  handle: string;
+};
+
+export async function titleRequestRecipient(userId: string): Promise<TitleRequestRecipient | null> {
+  const { rows } = await getPool().query<{
+    email: string;
+    email_verified_at: Date | null;
+    handle: string;
+  }>(
+    `SELECT email, email_verified_at, handle
+     FROM users
+     WHERE id = $1 AND closed_at IS NULL
+     LIMIT 1`,
+    [userId],
+  );
+  const row = rows[0];
+  return row
+    ? { email: row.email, emailVerifiedAt: row.email_verified_at, handle: row.handle }
+    : null;
+}
+
 type TitleVerificationRequestRow = {
   id: string;
   user_id: string;

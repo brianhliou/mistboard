@@ -12,20 +12,6 @@ const stats = {
     weekStart: weeks[i],
     completedGames,
   })),
-  weeklyByVariant: [
-    ['jungle', 999999, [50, 200, 200, 9992]],
-    ['jieqi', 1000, [100, 300, 600, 2]],
-    ['xiangqi', 1200, [300, 400, 500, 2]],
-    ['banqi', 350, [50, 100, 200, 2]],
-    ['dark-chess', 3000, [500, 1000, 1500, 2]],
-  ].map(([variant, total, values]) => ({
-    variant,
-    total,
-    weeks: (values as number[]).map((completedGames, i) => ({
-      weekStart: weeks[i],
-      completedGames,
-    })),
-  })),
   weeklyByPlay: weeks.map((weekStart, i) => ({
     weekStart,
     vsBot: [983, 1970, 2957, 9992][i],
@@ -34,8 +20,6 @@ const stats = {
     casualCorrespondence: [3, 4, 5, 2][i],
     ratedCorrespondence: 1,
   })),
-  modeTotals: { pvp: 98, pve: 15902, eve: 0 },
-  variantTotals: [],
   dailyCompletedGames: [],
 };
 
@@ -105,7 +89,12 @@ describe('public weekly chart views', () => {
     );
     expect(root.querySelectorAll('.weekly-chart-line')).toHaveLength(1);
     expect(root.querySelector('.weekly-chart-line-partial')).toBeNull();
-    expect(root.querySelector('.weekly-chart-legend')).toBeNull();
+    // The legend row is held empty in this view so the chart does not jump
+    // when the people view brings its Casual / Rated legend in.
+    expect(root.querySelector('.weekly-chart-legend')?.classList).toContain(
+      'weekly-chart-legend-reserved',
+    );
+    expect(root.querySelector('.weekly-chart-legend')?.getAttribute('aria-hidden')).toBe('true');
     const points = root.querySelector('.weekly-chart-line')?.getAttribute('points');
     expect(hoverValues(root, 2)).toEqual([3000]);
     expect(root.querySelector('.stats-weekly-so-far')?.textContent).toBe('10,000 so far this week');
@@ -113,6 +102,10 @@ describe('public weekly chart views', () => {
     select(root, 'All games');
     expect(root.querySelector('.weekly-chart-line')?.getAttribute('points')).toBe(points);
     expect(root.querySelectorAll('.weekly-chart')).toHaveLength(1);
+    expect(root.querySelectorAll('.weekly-chart-legend')).toHaveLength(1);
+    expect(root.querySelector('.weekly-chart > :first-child')?.className).toContain(
+      'weekly-chart-legend',
+    );
   });
 
   it('sums live and correspondence play and scales only the people series', async () => {
@@ -120,6 +113,10 @@ describe('public weekly chart views', () => {
     select(root, 'Versus people');
     expect(root.querySelectorAll('.weekly-chart-line')).toHaveLength(2);
     expect(legend(root)).toEqual(['Casual', 'Rated']);
+    expect(root.querySelector('.weekly-chart-legend-reserved')).toBeNull();
+    expect(root.querySelector('.weekly-chart > :first-child')?.className).toBe(
+      'weekly-chart-legend',
+    );
     expect(hoverValues(root, 2)).toEqual([39, 4]);
     const ticks = [...root.querySelectorAll('.weekly-chart-y-axis text')].map((n) =>
       Number(n.textContent),

@@ -17,7 +17,11 @@ function database(options: { existing?: unknown; stored?: unknown } = {}) {
   const statements: string[] = [];
   const query = async (sql: string) => {
     statements.push(sql);
-    if (sql.includes('WHERE snapshot_key = $1'))
+    // Dailies are found by key, weeklies by the week they cover.
+    if (
+      sql.includes('WHERE snapshot_key = $1') ||
+      sql.includes("trigger = 'weekly' AND period_start")
+    )
       return { rows: options.existing ? [{ payload: options.existing }] : [] };
     if (sql.includes("payload->'content'"))
       return { rows: options.stored ? [{ payload: { content: options.stored } }] : [] };

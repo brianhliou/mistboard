@@ -87,6 +87,16 @@ export type TenantLifecycleRoom<
 
 // How long a paused game waits for its players after the server comes back
 // before the clock runs anyway. The chess stack's setting, so both wait alike.
+//
+// A mover who never returns (decided for #1301, when releases stopped holding
+// new games and every release began to pause games): nothing is added for it.
+// The window opens when the first seated player reconnects; when it runs out
+// the absent mover's clock runs, and the game ends on time like any other
+// disconnect. A game nobody returns to stays paused until the stale-pause
+// sweep (MISTBOARD_STALE_PAUSE_HOURS, 24h, checked every 15 minutes): tenant
+// rooms are resumed so the clock can flag the absent side, chess-stack rooms
+// are finalized by persistence. A restart therefore costs a present player
+// nothing, and an absent one no more than walking away would.
 export const TENANT_PAUSE_GRACE_MS = serverConfig.pauseGraceMs;
 
 export type TenantTimerKind = 'abort' | 'clock' | 'forfeit' | 'action' | 'pause' | 'resume';
