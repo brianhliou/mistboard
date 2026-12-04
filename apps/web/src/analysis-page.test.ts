@@ -16,6 +16,8 @@ const selectedRow = (root: ParentNode) =>
 
 beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+  // Fanfanqi's board answers to its build flag, on wherever it is offered.
+  vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
   setResolvedAdmin(false);
   vi.stubGlobal(
     'fetch',
@@ -196,6 +198,18 @@ describe('analysis variant picker', () => {
       expect(offered).toEqual(
         ANALYSIS_VARIANTS.map((variant) => variant.id).filter((id) => !hidden.includes(id)),
       );
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('drops Fanfanqi from the picker while its build flag is off', async () => {
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
+    const root = document.createElement('div');
+    document.body.append(root);
+    try {
+      await mountAnalysisPage(root, 'xiangqi');
+      expect(offeredIds(root)).not.toContain('ffq-banqi');
     } finally {
       root.remove();
     }

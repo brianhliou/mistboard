@@ -414,6 +414,20 @@
           "description": "免費的三國暗棋線上分析棋盤：在瀏覽器裡線上分析任意三國暗棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
         }
       },
+      "ffq-banqi": {
+        "en": {
+          "title": "Fanfanqi Analysis Board | Mistboard",
+          "description": "Analyse Fanfanqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "翻翻棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的翻翻棋在线分析棋盘：在浏览器里在线分析任意翻翻棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "翻翻棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的翻翻棋線上分析棋盤：在瀏覽器裡線上分析任意翻翻棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
       "duck-xiangqi": {
         "en": {
           "title": "Duck Xiangqi Analysis Board | Mistboard",

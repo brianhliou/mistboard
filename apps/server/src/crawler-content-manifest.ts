@@ -1837,7 +1837,12 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
 // a gated or retired board gets no zh entry and no sitemap line.
 function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
   // A function-local set: the manifest array above calls this at module load.
-  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['jieqi', 'banqi', 'gomoku']);
+  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set([
+    'jieqi',
+    'banqi',
+    'ffq-banqi',
+    'gomoku',
+  ]);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
   return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
     (['en', 'zh-hans', 'zh-hant'] as const).map(
@@ -1856,7 +1861,7 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         // Measured 2026-12-02: the prerender holds only the heading, board
         // picker and editor link. The English pages reach the floor on their
         // own (150-168 weighted chars) except the three with the shortest
-        // names; the zh pages stay at 78-100. The audit follows each page's
+        // names and Fanfanqi (127, no editor link); the zh pages stay at 78-100. The audit follows each page's
         // hreflang alternates one hop, so a passing English page still fails
         // through its zh pages: its gap says so, and the web prerender test
         // allows a gap on a passing page only when it names the alternates.

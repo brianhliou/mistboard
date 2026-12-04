@@ -40,6 +40,10 @@ export interface BanqiInteractiveBoardOptions {
   seatFor: (view: BanqiPlayerView) => BanqiSeat | null;
   enabled: () => boolean;
   onMove: (move: BanqiMove, view: BanqiPlayerView) => void;
+  /** A variant's own click rule over the same board (Fanfanqi's cannon takes a
+   *  covered tile, so a selected capture beats the one-click flip). Default:
+   *  banqi's banqiClickResult. */
+  clickResult?: typeof banqiClickResult;
 }
 
 export interface BanqiInteractiveBoard {
@@ -100,7 +104,7 @@ export function createBanqiInteractiveBoard(
       const view = opts.getInteractionView();
       if (view) {
         const seat = opts.seatFor(view);
-        const result = banqiClickResult(view, seat, selectedSquare, square);
+        const result = (opts.clickResult ?? banqiClickResult)(view, seat, selectedSquare, square);
         draggingFrom = null;
         switch (result.kind) {
           case 'move':
