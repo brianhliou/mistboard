@@ -253,3 +253,10 @@ test('only turning points carry a note; marked moves keep their glyph and line',
   assert.equal(notes.length, summary.turningPoints.length);
   for (const text of notes) assert.match(text, /turning point: .* goes from \d+% to \d+%\.$/i);
 });
+
+test('the summary names the first marked move, which the #1342 reopen check reads', () => {
+  const [chosen] = rankCandidates([game('big')]).ranked;
+  const { summary } = buildPlan(chosen, 1);
+  assert.equal(typeof summary.firstMarkedPly, 'number');
+  assert.ok(summary.firstMarkedPly >= 1 && summary.firstMarkedPly <= summary.plies);
+});

@@ -174,6 +174,13 @@ console.log(
   `  ${s.plies} plies, ${s.marked} marked moves, ${s.sidelines} engine lines, turning points at ` +
     `${s.turningPoints.map((t) => `ply ${t.ply} (${t.points} pts)`).join(', ') || 'none'}`,
 );
+// #1342 (closed, tracked): reopen the ?! recalibration if three of the first six
+// studies have no mark before move 40. Say so when this one is such a study.
+if (s.firstMarkedPly == null || s.firstMarkedPly > 79) {
+  console.log(
+    `  no mark before move 40 (first at ${s.firstMarkedPly == null ? 'none' : `move ${Math.ceil(s.firstMarkedPly / 2)}`}): counts toward reopening #1342`,
+  );
+}
 if (s.suspects.length) {
   console.log(
     `  scores the engine's own next move contradicts, after ply ${s.suspects.join(', ')}: ` +

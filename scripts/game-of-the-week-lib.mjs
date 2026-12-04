@@ -403,6 +403,7 @@ export function buildPlan(candidate, n) {
     summary: {
       plies: tokens.length,
       marked: judgedMoves(input).length,
+      firstMarkedPly: judgedMoves(input)[0]?.ply ?? null,
       sidelines: sidelines.length,
       turningPoints: turning.map((s) => ({ ply: s.ply, points: Math.round(s.lasting) })),
       trimmed,
