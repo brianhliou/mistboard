@@ -20,7 +20,9 @@ import {
 const side = (text: string) => parseMatchSide(text, chineseCheckersEngines);
 
 test('a tiny fixed-seed mirror match tallies by seat, and repeats exactly', async () => {
-  const options = { red: side('1'), blue: side('1'), games: 6, seed: 7, noSolo: true } as const;
+  // Seed 3 is one whose six level-1 games split 4-2; the level table decides
+  // that, so a level 1 change may need another seed (7 went 3-3 after one).
+  const options = { red: side('1'), blue: side('1'), games: 6, seed: 3, noSolo: true } as const;
   const records = await runFirstMoveMatch(options);
   const tally = tallyBySeat(records);
   assert.deepEqual(tally, { red: 4, blue: 2, draws: 0 });
