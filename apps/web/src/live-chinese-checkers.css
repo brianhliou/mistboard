@@ -56,3 +56,11 @@
   stroke: #14663f;
   opacity: 0.8;
 }
+
+/* The review's advantage chart names its second area for Blue's ink. The shared
+   chart only fills red, black and white areas, and an SVG path with no fill
+   paints black, so Blue's lead drew as a black area in both themes. Same ink as
+   the move-time bar beside it, lifted in the dark theme by seat-disc-ink.css. */
+.advantage-chart__area--blue {
+  fill: var(--ink-blue, #34557a);
+}
