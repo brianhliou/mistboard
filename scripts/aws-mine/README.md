@@ -62,8 +62,10 @@ and runs `bench`: anything but 1650882 nodes exits 3, writes `bench-mismatch`
 to its status object and powers off without mining.
 
 Then `box/run.mjs` runs `slots` claim loops (default 2), each mining a shard
-with concurrency = vCPUs. Search is node-limited, so oversubscription changes
-speed, not results.
+with concurrency = vCPUs / slots. Verification searches have a movetime cap as
+well as a node budget, so an oversubscribed box changes results: searches hit
+the clock and candidates end as `search-time-cap` (bench-v5-1000-1204 ran 64
+workers on 32 vCPUs and lost 11 of 287 candidates that way).
 
 S3 layout under `runs/<id>/`: `input/` (bundle, games, classification,
 optional prior store, manifest), `claims/`, `done/`, `shards/shard-NNNN/{out,store}/`,

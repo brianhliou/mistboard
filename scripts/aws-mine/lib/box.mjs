@@ -11,6 +11,19 @@ import { workLoop } from './lease.mjs';
  * concurrency = the box's vCPUs and the Linux build aliased to the Mac
  * engine id so the evidence store is shared.
  */
+/**
+ * Engine workers per shard. Slots share the box, so each gets its share of the
+ * vCPUs: verification searches carry a movetime cap as well as a node budget,
+ * and an oversubscribed box hits the clock first, turning puzzles into
+ * search-time-cap rejects (bench-v5-1000-1204: 64 workers on 32 vCPUs, 11 of
+ * 287 candidates, against 4 of 1,373 on Modal).
+ * @param {{ manifestConcurrency?: number, vcpus: number, slots?: number }} o
+ */
+export function workerConcurrency({ manifestConcurrency, vcpus, slots = 1 }) {
+  if (manifestConcurrency) return manifestConcurrency;
+  return Math.max(1, Math.floor(vcpus / Math.max(1, slots)));
+}
+
 export function minerArgs({ manifest, data, engineDir, concurrency, shard, root, out }) {
   return [
     manifest.miner,

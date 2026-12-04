@@ -20,7 +20,7 @@ import {
 } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join, relative } from 'node:path';
-import { minerArgs, runBox } from '../lib/box.mjs';
+import { minerArgs, runBox, workerConcurrency } from '../lib/box.mjs';
 import { runPrefix } from '../lib/config.mjs';
 import { shardName } from '../lib/lease.mjs';
 import { aws, s3Store } from '../lib/s3.mjs';
@@ -35,7 +35,11 @@ const log = (event) => console.log(JSON.stringify({ at: new Date().toISOString()
 
 const manifest = JSON.parse(await store.get(`${prefix}input/manifest.json`));
 const engine = JSON.parse(readFileSync(join(ENGINE_DIR, 'engine.json'), 'utf8'));
-const concurrency = manifest.concurrency || availableParallelism();
+const concurrency = workerConcurrency({
+  manifestConcurrency: manifest.concurrency,
+  vcpus: availableParallelism(),
+  slots: manifest.slots ?? 1,
+});
 const priorDir = join(DATA, 'prior');
 const syncers = new Map();
 

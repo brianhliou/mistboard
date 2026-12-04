@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { checkReceipt, estimateSpend } from './fetch.mjs';
 import { parseLaunchOptions, readDryRun, runInstancesArgs } from './launch.mjs';
-import { minerArgs, runBox } from './lib/box.mjs';
+import { minerArgs, runBox, workerConcurrency } from './lib/box.mjs';
 import { ENGINE_ID } from './lib/config.mjs';
 import { planShards, shardOf, stratifiedSample } from './lib/games.mjs';
 import {
@@ -361,4 +361,14 @@ test('spend estimate bills each box from launch to its last status', () => {
   });
   assert.equal(est.hours, 1.5 + 3);
   assert.equal(est.usd, 4.5);
+});
+
+test('slots split the box vCPUs, so a box never runs more engine workers than cores', () => {
+  // bench-v5-1000-1204: two slots on 32 vCPUs each took 32 workers, and
+  // movetime-capped searches turned into search-time-cap rejects.
+  assert.equal(workerConcurrency({ vcpus: 32, slots: 2 }), 16);
+  assert.equal(workerConcurrency({ vcpus: 64, slots: 2 }), 32);
+  assert.equal(workerConcurrency({ vcpus: 64, slots: 1 }), 64);
+  assert.equal(workerConcurrency({ vcpus: 3, slots: 8 }), 1);
+  assert.equal(workerConcurrency({ manifestConcurrency: 10, vcpus: 64, slots: 2 }), 10);
 });
