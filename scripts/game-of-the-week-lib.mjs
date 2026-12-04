@@ -430,13 +430,13 @@ export function newsEntry(candidate, n, { date, studyId }) {
     `From the ${eventName(game.tour, 'en')}. The game turned on move ${moveNo}, when ` +
     `${playerName(game[mover], 'en')} played ${said(states[turn.ply - 1], tokens[turn.ply - 1])} ` +
     `and went from ${pct(forMover(scores[turn.ply - 1]))} to ${pct(forMover(scores[turn.ply]))} ` +
-    "by Pikafish's count. The study marks every mistake and shows the engine's line beside it.";
+    "by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.";
   const zh = (l) => ({
     headline: `${l === 'zh-Hans' ? '每周名局' : '每週名局'} #${n}：${playerName(game.red, l)} ${l === 'zh-Hans' ? '对' : '對'} ${playerName(game.black, l)}。`,
     body:
       l === 'zh-Hans'
-        ? `选自${eventName(game.tour, l)}。第${moveNo}回合是转折点：按皮卡鱼的评估，${playerName(game[mover], l)}这步棋后胜率从${pct(forMover(scores[turn.ply - 1]))}降到${pct(forMover(scores[turn.ply]))}。研习标出了每一步失误，并在旁边给出引擎的变化。`
-        : `選自${eventName(game.tour, l)}。第${moveNo}回合是轉折點：按皮卡魚的評估，${playerName(game[mover], l)}這步棋後勝率從${pct(forMover(scores[turn.ply - 1]))}降到${pct(forMover(scores[turn.ply]))}。研習標出了每一步失誤，並在旁邊給出引擎的變化。`,
+        ? `选自${eventName(game.tour, l)}。第${moveNo}回合是转折点：按皮卡鱼的评估，${playerName(game[mover], l)}这步棋后胜率从${pct(forMover(scores[turn.ply - 1]))}降到${pct(forMover(scores[turn.ply]))}。研习标出了失误，并在每一步旁边给出引擎的变化。`
+        : `選自${eventName(game.tour, l)}。第${moveNo}回合是轉折點：按皮卡魚的評估，${playerName(game[mover], l)}這步棋後勝率從${pct(forMover(scores[turn.ply - 1]))}降到${pct(forMover(scores[turn.ply]))}。研習標出了失誤，並在每一步旁邊給出引擎的變化。`,
     cta: l === 'zh-Hans' ? '打开研习' : '打開研習',
   });
   const entry = {
