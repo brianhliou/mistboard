@@ -14,6 +14,7 @@ import {
   parseChineseCheckersPosition,
 } from '@mistboard/game';
 import type { CevalEffort, CevalRequest, CevalUpdate } from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
 
 /** Node budget per effort. The search runs about two million nodes a second
  *  on a laptop, so the default (standard) answers in well under a second and
@@ -29,9 +30,10 @@ export const CHINESE_CHECKERS_CEVAL_NODES: Record<Exclude<CevalEffort, 'infinite
 export const CHINESE_CHECKERS_CEVAL_FIRST_PASS = 20_000;
 
 /** The node budgets one request searches, smallest first. `maxDepth` (a fixed
- *  sweep) maps onto the effort bands as Rapfi's does; infinite is max. */
+ *  sweep) maps onto the effort bands as Rapfi's does; a search time picks its
+ *  effort's band (#1285); infinite is max. */
 export function chineseCheckersCevalLadder(
-  req: Pick<CevalRequest, 'maxDepth' | 'effort'>,
+  req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>,
 ): number[] {
   let effort: Exclude<CevalEffort, 'infinite'>;
   if (req.maxDepth !== undefined) {
@@ -46,7 +48,8 @@ export function chineseCheckersCevalLadder(
             ? 'deep'
             : 'max';
   } else {
-    effort = req.effort === 'infinite' ? 'max' : (req.effort ?? 'standard');
+    const requested = requestEffort(req);
+    effort = requested === 'infinite' ? 'max' : requested;
   }
   const nodes = CHINESE_CHECKERS_CEVAL_NODES[effort];
   return nodes > CHINESE_CHECKERS_CEVAL_FIRST_PASS
