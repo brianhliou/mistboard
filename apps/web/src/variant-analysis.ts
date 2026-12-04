@@ -38,8 +38,9 @@ import './landing.css';
 import './game-route.css';
 import './dark-xiangqi-postgame.css';
 import './drop-reserve.css';
-import { normalizeStartFen } from '@mistboard/game';
+import { type NormalizeStartFenResult, normalizeStartFen } from '@mistboard/game';
 import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog.js';
+import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -142,6 +143,7 @@ function makeImportPanel<Move, Truth>(
   id: VariantAnalysisId,
   codec: MoveCodec<Move, Truth>,
   rootTruth: Truth,
+  normalize: (fen: string) => NormalizeStartFenResult = (fen) => normalizeStartFen(id, fen),
 ): NonNullable<TreeReviewConfig<Move, Truth>['importPanel']> {
   return {
     onImport: (text) => {
@@ -157,7 +159,7 @@ function makeImportPanel<Move, Truth>(
     onImportFen: (fen) => {
       const trimmed = fen.trim();
       if (!trimmed) return t('analysis.pasteFenToSet');
-      const normalized = normalizeStartFen(id, trimmed);
+      const normalized = normalize(trimmed);
       if (!normalized.ok) return normalized.error;
       const url = new URL(window.location.href);
       url.searchParams.delete('moves');
@@ -177,9 +179,10 @@ function dealtImportPanel<Move, Truth>(
   rootTruth: Truth,
   error: string | undefined,
   dealtFen: (truth: Truth) => string,
+  normalize?: (fen: string) => NormalizeStartFenResult,
 ): NonNullable<TreeReviewConfig<Move, Truth>['importPanel']> {
   return {
-    ...makeImportPanel(id, codec, rootTruth),
+    ...makeImportPanel(id, codec, rootTruth, normalize),
     hint: t('analysis.dealtFenHint'),
     initialError: error,
     dealtFen,
@@ -217,11 +220,22 @@ type ShuffleDeal<Truth> = {
   hint?: string;
 };
 
+/** Every deal of the start shares one public position: offered while the root
+ *  is that position, and a re-deal is a fresh start. */
+function defaultReshuffle<Truth>(start: () => Truth, dealtFen: (truth: Truth) => string) {
+  const reference = dealtFen(start());
+  return {
+    offered: (truth: Truth) => dealShuffleOffered(dealtFen(truth), reference),
+    redeal: (_root: Truth) => start(),
+  };
+}
+
 /** Mount a dealt variant's free board so its Shuffle button can re-deal it in
- *  place (#1309): a fresh start from `start()`, the URL's fen re-pinned to the
- *  new deal (replaceState, no history entry), `?moves=` dropped, and the review
- *  re-mounted under a fresh nav (the study page swaps chapters the same way).
- *  The deal lives only in this page's state and its URL. Exported for tests. */
+ *  place (#1309): a fresh start from `start()` (or the variant's own re-deal),
+ *  the URL's fen re-pinned to the new deal (replaceState, no history entry),
+ *  `?moves=` dropped, and the review re-mounted under a fresh nav (the study
+ *  page swaps chapters the same way). The deal lives only in this page's state
+ *  and its URL. Exported for tests. */
 export function mountDealtAnalysis<Truth>(args: {
   root: HTMLElement;
   fenParam: string | null;
@@ -233,19 +247,26 @@ export function mountDealtAnalysis<Truth>(args: {
   /** Hover text of the Reshuffle button, when the variant's deal reads
    *  differently from "mix the pieces" (jieqi deals what is under them). */
   shuffleHint?: string;
+  /** A variant whose start is not one public position (Fanfanqi deals four
+   *  tiles face up) says when its root is a full start and re-deals only what
+   *  is face-down on it. Default: dealShuffleOffered against `start()`, and a
+   *  fresh `start()`. */
+  reshuffle?: { offered(rootTruth: Truth): boolean; redeal(rootTruth: Truth): Truth };
   mount: (
     seed: { truth: Truth; custom: boolean; error?: string; movesParam: string | null },
     shuffleDeal: ShuffleDeal<Truth>,
   ) => ReviewHandle;
 }): void {
   const { root, start, dealtFen, mount } = args;
-  const reference = dealtFen(start());
+  const reshuffle = args.reshuffle ?? defaultReshuffle(start, dealtFen);
   let handle: ReviewHandle | null = null;
+  let rootTruth = args.seeded.truth;
   const shuffleDeal: ShuffleDeal<Truth> = {
     hint: args.shuffleHint,
-    offered: (rootTruth) => dealShuffleOffered(dealtFen(rootTruth), reference),
+    offered: (truth) => reshuffle.offered(truth),
     onShuffle: () => {
-      const truth = start();
+      const truth = reshuffle.redeal(rootTruth);
+      rootTruth = truth;
       const url = new URL(window.location.href);
       url.searchParams.set('fen', dealtFen(truth));
       url.searchParams.delete('moves');
@@ -274,8 +295,9 @@ export async function mountVariantAnalysisPage(
 
   // Guard the mount itself, including callers that bypass the catalog loader.
   // This roomless board reads no game data; protected replays still go through
-  // the server's independent gomokuAdmits check.
-  if (id === 'gomoku' && !gomokuOffered()) {
+  // the server's independent gomokuAdmits check. Fanfanqi's board is behind
+  // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
+  if ((id === 'gomoku' && !gomokuOffered()) || (id === 'ffq-banqi' && !ffqBanqiOffered())) {
     const main = document.createElement('main');
     main.className = 'game-shell';
     const heading = document.createElement('h1');
@@ -504,6 +526,90 @@ export async function mountVariantAnalysisPage(
             onLineChange: syncLineToUrl(codec),
             // The free board only, as banqi's: the six-field form.
             boardEditorHref: (node) => editorHref(id, threeKingdomsBanqiStateToDealtFen(node)),
+            newDeal,
+          }),
+      });
+      return;
+    }
+    case 'ffq-banqi': {
+      // Three Kingdoms' contract (styles installer, dealt fen pinned, Shuffle,
+      // New deal) with no engine and no board editor yet. The tree is rooted at
+      // a deal minted here or a fen from the URL; nothing is read from any game.
+      // The URL carries the twelve-field dealt fen; the FEN box shows the
+      // eleven public fields.
+      const [
+        { mountFFQBanqiAnalysisReview },
+        { makeFFQBanqiAnalysisTreeAdapter },
+        {
+          createInitialFFQBanqiState,
+          FFQ_BANQI_FACE_UP_SQUARES,
+          ffqBanqiStateToDealtFen,
+          ffqBanqiStateToFen,
+          parseFFQBanqiFen,
+        },
+        { installBanqiBoardStyles },
+      ] = await Promise.all([
+        import('./review/ffq-banqi-review.js'),
+        import('./review/ffq-banqi-analysis-tree-adapter.js'),
+        import('@mistboard/game'),
+        import('./live-banqi-render.js'),
+      ]);
+      installBanqiBoardStyles();
+      const start = () => createInitialFFQBanqiState(ANALYSIS_GAME_ID, Math.random);
+      const parse = (fen: string) =>
+        parseFFQBanqiFen(fen, { gameId: ANALYSIS_GAME_ID, rng: Math.random });
+      // Not a start-fen variant (no study chapter starts from a Fanfanqi
+      // position), so the import box reads its own grammar: a dealt paste keeps
+      // its deal, a public one is sampled on load and then pinned.
+      const normalize = (fen: string) => {
+        const parsed = parse(fen);
+        if (!parsed.ok) return parsed;
+        return {
+          ok: true as const,
+          fen: parsed.sampled
+            ? ffqBanqiStateToFen(parsed.state)
+            : ffqBanqiStateToDealtFen(parsed.state),
+        };
+      };
+      const codec = makeFFQBanqiAnalysisTreeAdapter();
+      mountDealtAnalysis({
+        root,
+        fenParam,
+        movesParam,
+        seeded: seedRoot(fenParam, parse, start),
+        start,
+        dealtFen: ffqBanqiStateToDealtFen,
+        // The start deals four tiles face up, so no two starts share a public
+        // position: a full start is one where nothing has happened (ply 0, no
+        // captures, only the dealt four face up). Reshuffle keeps those four
+        // and draws the covered tiles from the pool again.
+        reshuffle: {
+          offered: (truth) =>
+            truth.ply === 0 &&
+            truth.captures.length === 0 &&
+            truth.board.every(
+              (piece, index) =>
+                piece !== null &&
+                piece.faceDown !== (FFQ_BANQI_FACE_UP_SQUARES as readonly number[]).includes(index),
+            ),
+          redeal: (truth) => {
+            const sampled = parse(ffqBanqiStateToFen(truth));
+            if (!sampled.ok) throw new Error(`ffq banqi: reshuffle failed: ${sampled.error}`);
+            return sampled.state;
+          },
+        },
+        nav: buildNav,
+        mount: ({ truth, custom, error, movesParam: moves }, shuffleDeal) =>
+          mountFFQBanqiAnalysisReview(root, {
+            ...base,
+            summary: summaryFor(custom),
+            root: { truth, fen: ffqBanqiStateToDealtFen(truth) },
+            moves: movesFromParam(moves, codec, truth),
+            importPanel: {
+              ...dealtImportPanel(id, codec, truth, error, ffqBanqiStateToDealtFen, normalize),
+              shuffleDeal,
+            },
+            onLineChange: syncLineToUrl(codec),
             newDeal,
           }),
       });

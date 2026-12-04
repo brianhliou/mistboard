@@ -1,3 +1,4 @@
+import type { ContentLanguage } from './language-pairs';
 import type { Article } from './types';
 
 // The person behind every article Mistboard publishes under its own name. One
@@ -20,10 +21,14 @@ export function hasSiteByline(article: Article): boolean {
 /**
  * The note in the byline saying how the text was made. English articles by
  * the site author say they were drafted with Claude; their zh renderings add
- * that they are machine translations of the English, and so do Vietnamese
- * pages (`sourceLang`), in Vietnamese. Guest pieces and rules pages get none.
+ * that they are machine translations of the English, and so do content-language
+ * pages (`sourceLang`), in their own language, because no interface locale
+ * carries those strings. Guest pieces and rules pages get none.
  */
-export const VI_DRAFTED_TRANSLATED = 'Soạn cùng Claude · Dịch máy từ tiếng Anh';
+export const CONTENT_LANGUAGE_DRAFTED_TRANSLATED: Record<ContentLanguage, string> = {
+  vi: 'Soạn cùng Claude · Dịch máy từ tiếng Anh',
+  pt: 'Redigido com Claude · Tradução automática do inglês',
+};
 
 export function articleMadeWithNote(
   article: Article,

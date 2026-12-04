@@ -404,6 +404,7 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',

@@ -37,7 +37,11 @@ import {
 import { xiangqiBoardAspect } from '../xiangqi-board-aspect.js';
 import { currentXiangqiNotationStyle, xiangqiNotationChangedEvent } from '../xiangqi-notation.js';
 import { capturedBetweenBoards, fillCapturedPoolWith } from './captured-pool.js';
-import { bestMoveArrow, engineArrowsFromLines } from './engine/engine-arrows.js';
+import {
+  bestMoveArrow,
+  engineArrowsFromLines,
+  threatArrowsFromLines,
+} from './engine/engine-arrows.js';
 import type { EnginePvLine, EnginePvPosition } from './engine/engine-panel.js';
 import type { NodeShape } from './game-tree.js';
 import { type HoverArrowTone, hoverArrowStyle } from './hover-arrow.js';
@@ -95,6 +99,7 @@ const xiangqiPresentation: TreePresentation<
     formatPvLine: formatXiangqiEnginePvLine,
     engineArrowsFromLines,
     bestMoveArrow,
+    threat: { fen: xiangqiThreatFen, arrowsFromLines: threatArrowsFromLines },
     // `!!` / `!` by the shared xiangqi rules. The server hands the whole-game PV
     // in our own square notation (same dialect as `best`), decoded to the first
     // token the rules engine cannot read.
@@ -191,6 +196,16 @@ const xiangqiPresentation: TreePresentation<
   // accuracy (heuristic; see xiangqi-phases.ts).
   gamePhases: xiangqiGamePhases,
 };
+
+/** The engine FEN of `state` with the other side to move (#1284), for threat
+ *  mode: what that side would play if it were its turn. Null when the side to
+ *  move is in check, where passing the move would leave a general capturable. */
+export function xiangqiThreatFen(state: XiangqiGameState): string | null {
+  if (standardXiangqiCheckedGeneral(state.board, state.status)) return null;
+  const fields = standardXiangqiEngineFen(state).split(' ');
+  fields[1] = fields[1] === 'b' ? 'w' : 'b';
+  return fields.join(' ');
+}
 
 export function mountXiangqiReview(
   root: HTMLElement,

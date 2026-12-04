@@ -10,6 +10,7 @@ import { prerenderMount } from './prerender-copy.js';
 import './analysis-picker.css';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { EDITOR_VARIANTS, type EditorVariantId, isEditorVariant } from './editor/editor-catalog.js';
+import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
 import { t } from './i18n/catalog.js';
@@ -27,6 +28,7 @@ const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   xiangqi: () => import('./xiangqi-analysis-page.js').then((m) => m.mountXiangqiAnalysisPage),
   banqi: () => variantMount('banqi'),
   'three-kingdoms-banqi': () => variantMount('three-kingdoms-banqi'),
+  'ffq-banqi': () => variantMount('ffq-banqi'),
   jungle: () => variantMount('jungle'),
   'jungle-flip': () => variantMount('jungle-flip'),
   'fortress-xiangqi': () => variantMount('fortress-xiangqi'),
@@ -88,11 +90,15 @@ export function buildVariantPicker(
   // would show a selection it does not contain. Gomoku additionally requires
   // its admin/build gate: neither catalog membership nor being current may
   // bypass it, and an admitted admin can find it from any analysis board.
+  // Fanfanqi likewise requires ffqBanqiOffered() (the build flag, and admin
+  // until it is public).
   const offered = (basePath === '/editor' ? EDITOR_VARIANTS : ANALYSIS_VARIANTS).filter(
     (variant) =>
       variant.id === 'gomoku'
         ? gomokuOffered()
-        : variant.id === current || variantPublicSurfaceEnabled(variant.id),
+        : variant.id === 'ffq-banqi'
+          ? ffqBanqiOffered()
+          : variant.id === current || variantPublicSurfaceEnabled(variant.id),
   );
   return variantPickerDropdown({
     current,

@@ -7,8 +7,8 @@
 // One template per language, filled with the site's published Chinese variant
 // name (apps/web/src/i18n/shell.zh-hans.ts / shell.zh-hant.ts, variant.*). A
 // board names an engine only when it runs one in the browser; the fog boards,
-// Duck Xiangqi and Three Kingdoms Banqi have none, so their copy says board,
-// import and branching.
+// Duck Xiangqi, Three Kingdoms Banqi and Fanfanqi have none, so their copy says
+// board, import and branching.
 //
 // The prerendered files carry the same text (config/prerender-routes.json,
 // metaByVariant); seo-meta-length.test.ts fails when the two differ.
@@ -34,6 +34,7 @@ const BOARD_FACTS: Readonly<Record<string, BoardFacts>> = {
     engine: false,
     imports: 'fen',
   },
+  'ffq-banqi': { 'zh-hans': '翻翻棋', 'zh-hant': '翻翻棋', engine: false, imports: 'fen' },
   'duck-xiangqi': {
     'zh-hans': '鸭子象棋',
     'zh-hant': '鴨子象棋',

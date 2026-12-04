@@ -16,6 +16,7 @@ let styles: HTMLStyleElement;
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+  vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {

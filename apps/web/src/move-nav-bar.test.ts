@@ -181,6 +181,22 @@ describe('move-nav keyboard map', () => {
     expect(second.toEnd).not.toHaveBeenCalled();
     controller.abort();
   });
+
+  it('x toggles threat mode where the surface has one (#1284)', () => {
+    const input = document.createElement('input');
+    document.body.append(input);
+    const controller = new AbortController();
+    const toggleThreat = vi.fn();
+    const steps = { stepBack: vi.fn(), stepForward: vi.fn(), toStart: vi.fn(), toEnd: vi.fn() };
+    installMoveNavKeyboard({ ...steps, toggleThreat }, controller.signal);
+    key({ key: 'x' });
+    key({ key: 'X' });
+    key({ key: 'x', metaKey: true });
+    key({ key: 'x' }, input);
+    expect(toggleThreat).toHaveBeenCalledTimes(2);
+    controller.abort();
+    input.remove();
+  });
 });
 
 describe('move-nav bar review styling', () => {

@@ -1,18 +1,26 @@
 import {
+  applyFFQBanqiMove,
   applyGomokuRoomMove,
   createGomokuRoomState,
+  createInitialFFQBanqiState,
+  FFQ_BANQI_FACE_UP_SQUARES,
+  type FFQBanqiState,
+  ffqBanqiStateToDealtFen,
+  ffqBanqiStateToFen,
   GOMOKU_DEALT_OPENINGS,
   GOMOKU_OPENINGS,
   type GomokuOpening,
   getThreeKingdomsBanqiLegalMoves,
   gomokuFen,
   normalizeStartFen,
+  parseFFQBanqiFen,
   parseGomokuFen,
   parseThreeKingdomsBanqiFen,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { seededRng } from './editor/editor-deal.js';
+import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import {
   createGomokuImportPanel,
   gomokuAnalysisHref,
@@ -696,6 +704,125 @@ describe('three kingdoms banqi analysis board', () => {
   });
 });
 
+// Fanfanqi (#1300): banqi's dealt-root model on an index board. The URL carries
+// the twelve-field dealt fen; the FEN box shows the eleven public fields.
+describe('fanfanqi analysis board', () => {
+  const id = 'ffq-banqi' as const;
+  // a1 is board index 0: covered on every start (the four face-up tiles are
+  // fixed squares elsewhere).
+  const deal = createInitialFFQBanqiState('t', 1300);
+  const DEALT_FEN = ffqBanqiStateToDealtFen(deal);
+  const afterFlip = (state: FFQBanqiState, index: number) =>
+    applyFFQBanqiMove(state, { from: index, to: index });
+  const enable = () => vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+
+  it('refuses the mount while the build flag is off, and the gate is the shared one', async () => {
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
+    expect(ffqBanqiOffered()).toBe(false);
+    const root = await mountAt(id);
+    expect(root.textContent).toMatch(/unavailable/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(urlFen()).toBeNull();
+    enable();
+    expect(ffqBanqiOffered()).toBe(true);
+  });
+
+  it('mints a dealt start, pins it as twelve fields and shows the eleven public ones', async () => {
+    enable();
+    const root = await mountAt(id);
+    expect(root.querySelector('.review-move-list')).not.toBeNull();
+    const pinned = urlFen()!;
+    const fields = pinned.split(' ');
+    expect(fields).toHaveLength(12);
+    expect(fenBox(root).value).toBe(fields.slice(0, 11).join(' '));
+    const parsed = parseFFQBanqiFen(pinned);
+    expect(parsed.ok && parsed.sampled).toBe(false);
+    if (!parsed.ok) return;
+    expect(parsed.state.ply).toBe(0);
+    expect(parsed.state.board.filter((piece) => piece && !piece.faceDown)).toHaveLength(
+      FFQ_BANQI_FACE_UP_SQUARES.length,
+    );
+  });
+
+  it('a flip resolves from the deal in the link: the FEN box shows the dealt piece', async () => {
+    enable();
+    const root = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    expect(urlFen()).toBe(DEALT_FEN);
+    clickSquare(root, 'a1');
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a1-a1');
+    expect(fenBox(root).value).toBe(ffqBanqiStateToFen(afterFlip(deal, 0)));
+    // The fen pin stays at the root.
+    expect(urlFen()).toBe(DEALT_FEN);
+  });
+
+  it('branches: back to the start, a second flip makes a side line beside the first', async () => {
+    enable();
+    const root = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    clickSquare(root, 'a1');
+    root.querySelector<HTMLButtonElement>('.review-controls [aria-label="First move"]')!.click();
+    clickSquare(root, 'a2');
+    const tree = root.querySelector('.move-tree')?.textContent ?? '';
+    expect(tree).toContain('a1');
+    expect(tree).toContain('a2');
+    expect(new URLSearchParams(window.location.search).get('moves')).toBe('a2-a2');
+    expect(fenBox(root).value).toBe(ffqBanqiStateToFen(afterFlip(deal, 1)));
+  });
+
+  it('round-trips a link: the dealt fen and ?moves= rebuild the same position', async () => {
+    enable();
+    const first = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    clickSquare(first, 'a1');
+    const link = window.location.search;
+    const shown = fenBox(first).value;
+    first.remove();
+    const root = await mountAt(id, link);
+    expect(urlFen()).toBe(DEALT_FEN);
+    expect(root.querySelector('.review-move-list__move--current')?.textContent).toContain('a1');
+    expect(fenBox(root).value).toBe(shown);
+    expect(root.textContent).not.toMatch(/Truncated import/i);
+  });
+
+  it('a public fen is sampled once and pinned; an invalid one says so', async () => {
+    enable();
+    const pub = ffqBanqiStateToFen(deal);
+    const root = await mountAt(id, `?fen=${encodeURIComponent(pub)}`);
+    expect(urlFen()!.startsWith(`${pub} `)).toBe(true);
+    expect(urlFen()!.split(' ')).toHaveLength(12);
+    expect(fenBox(root).value).toBe(pub);
+    root.remove();
+    const bad = await mountAt(id, '?fen=not-a-fen');
+    expect(urlFen()!.split(' ')).toHaveLength(12);
+    expect(bad.querySelector('.review-import__error')?.textContent).toMatch(/could not be read/);
+  });
+
+  it('Reshuffle keeps the four face-up tiles and re-deals the covered ones', async () => {
+    enable();
+    const root = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    const button = root.querySelector<HTMLButtonElement>('.review-import__button--shuffle')!;
+    expect(button.hidden).toBe(false);
+    vi.spyOn(Math, 'random').mockImplementation(seededRng(1300));
+    button.click();
+    const after = urlFen()!.split(' ');
+    expect(after).toHaveLength(12);
+    expect(after.slice(0, 11)).toEqual(DEALT_FEN.split(' ').slice(0, 11));
+    expect(after[11]).not.toBe(DEALT_FEN.split(' ')[11]);
+    clickSquare(root, 'a1');
+    expect(root.querySelector<HTMLButtonElement>('.review-import__button--shuffle')!.hidden).toBe(
+      true,
+    );
+  });
+
+  it('mounts with no engine panel and no board editor', async () => {
+    enable();
+    const createCeval = vi.spyOn(ceval, 'createCeval');
+    const root = await mountAt(id);
+    expect(root.querySelector('.engine-panel')).toBeNull();
+    expect(createCeval).not.toHaveBeenCalled();
+    expect(menuItem(root, 'Board editor')).toBeUndefined();
+    expect(menuItem(root, 'New deal')).toBeDefined();
+  });
+});
+
 // Shuffle (#1309): on the untouched full start of a dealt variant, re-deal the
 // hidden pieces in place. Same public position, new identities, and the URL,
 // the dealt copy and the editor link all follow the new deal.
@@ -945,6 +1072,7 @@ describe('import block', () => {
   );
   for (const id of ids) {
     it(`${id} carries an editable FEN box and a moves import`, async () => {
+      if (id === 'ffq-banqi') vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
       const root = await mountAt(id);
       expect(root.querySelector('.review-import')).not.toBeNull();
       expect(fenBox(root).readOnly).toBe(false);

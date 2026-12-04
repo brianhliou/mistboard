@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EnginePanel, EnginePanelEval, EnginePanelOptions } from './engine/engine-panel.js';
 import { formatScore } from './engine/engine-panel.js';
 import { sharedLocalEvalStore } from './engine/local-eval-store.js';
+import { computeGameAnalysis, type GameAnalysis } from './game-analysis.js';
 import { makeJieqiTreeAdapter } from './jieqi-tree-adapter.js';
 import { mountTreeReview, type TreePresentation } from './tree-review.js';
 
@@ -74,7 +75,7 @@ function presentation(): TreePresentation<
   };
 }
 
-function mount() {
+function mount(analysis: GameAnalysis | null = null) {
   const root = document.createElement('div');
   document.body.append(root);
   const handle = mountTreeReview(root, presentation(), {
@@ -83,7 +84,13 @@ function mount() {
     summary: '',
     moves: [{ from: 'a4', to: 'a5' }],
     initialPosition: 'start',
-    analysis: null,
+    analysis: analysis
+      ? {
+          requestLabel: 'Analyse',
+          fetchCached: async () => analysis,
+          run: async () => analysis,
+        }
+      : null,
   });
   const panel = panels.at(-1)!;
   const cellEval = () =>
@@ -140,6 +147,39 @@ describe('move list local engine evals', () => {
       expect(again.cellEval()?.classList.contains('review-move-list__eval--local')).toBe(true);
     } finally {
       again.handle.destroy();
+    }
+  });
+
+  it('keeps a whole-game analysis eval until a strictly deeper local search', async () => {
+    // The test above left a depth-12 local eval on this move: shallower, so the
+    // analysis (depth 16) keeps the slot.
+    const analysis = computeGameAnalysis({
+      engineId: 'pikafish-jieqi',
+      depth: 16,
+      plies: [
+        { ply: 0, cp: 20, mate: null, best: null, pv: [] },
+        { ply: 1, cp: 150, mate: null, best: null, pv: [] },
+      ],
+    });
+    const view = mount(analysis);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const server = view.cellEval()?.textContent;
+      expect(server).toBeTruthy();
+      expect(view.cellEval()?.classList.contains('review-move-list__eval--local')).toBe(false);
+
+      view.step('ArrowRight');
+      // Equal depth is not deeper: the analysis stays.
+      view.emit(16, -75);
+      expect(view.cellEval()?.textContent).toBe(server);
+
+      view.emit(22, -75);
+      expect(view.cellEval()?.textContent).toBe(formatScore('jieqi', -75, null));
+      expect(view.cellEval()?.title).toBe('Depth 22');
+      expect(view.cellEval()?.classList.contains('review-move-list__eval--local')).toBe(true);
+    } finally {
+      view.handle.destroy();
     }
   });
 });

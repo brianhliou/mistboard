@@ -14,7 +14,8 @@
 // union with `satisfies`. Membership here therefore asserts a tree-review stack
 // and nothing else.
 // Membership is a capability, not an offering: the Gomoku route and picker
-// additionally require gomokuOffered(), even when it is the current variant.
+// additionally require gomokuOffered(), and Fanfanqi's ffqBanqiOffered() (its
+// build flag), even when it is the current variant.
 
 import {
   type GameSpecId,
@@ -28,6 +29,7 @@ export type AnalysisVariantId =
   | 'xiangqi'
   | 'banqi'
   | 'three-kingdoms-banqi'
+  | 'ffq-banqi'
   | 'jungle'
   | 'jungle-flip'
   | 'fortress-xiangqi'
@@ -57,6 +59,7 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('xiangqi'),
   entry('jieqi'),
   entry('banqi'),
+  entry('ffq-banqi'),
   entry('three-kingdoms-banqi'),
   entry('duck-xiangqi'),
   entry('crazyhouse-xiangqi'),

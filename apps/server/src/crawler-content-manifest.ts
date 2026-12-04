@@ -15,7 +15,7 @@ export type CrawlerContentEntry = {
   minChars: number;
   phrase: string;
   phraseKey: string;
-  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi';
+  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi' | 'pt';
   h1: boolean;
   canonical: boolean;
   hreflang: readonly string[];
@@ -1361,6 +1361,22 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     baselineChars: 7323,
   },
   {
+    // The Portuguese twin of /rules/xiangqi, which names it as its pt alternate
+    // from the day it goes live. Until then the build leaves it unbaked and the
+    // floor waits on it (contractWaitsForSchedule).
+    routeId: '/blog/*',
+    path: '/blog/regras-do-xadrez-chines',
+    minChars: 4996,
+    phrase: 'O Vermelho joga primeiro, num tabuleiro de 9 colunas e 10 fileiras',
+    phraseKey: 'apps/web/src/articles/content/regras-do-xadrez-chines.ts#tldr',
+    locale: 'pt',
+    h1: true,
+    canonical: true,
+    hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi', 'pt'],
+    source: 'prerender',
+    baselineChars: 8328,
+  },
+  {
     routeId: '/puzzles/*',
     path: '/puzzles/crawler-puzzle',
     minChars: 254,
@@ -1899,7 +1915,12 @@ function launchedEditorBoardEntries(): CrawlerContentEntry[] {
 // a gated or retired board gets no zh entry and no sitemap line.
 function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
   // A function-local set: the manifest array above calls this at module load.
-  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set(['jieqi', 'banqi', 'gomoku']);
+  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set([
+    'jieqi',
+    'banqi',
+    'ffq-banqi',
+    'gomoku',
+  ]);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
   return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
     (['en', 'zh-hans', 'zh-hant'] as const).map(
@@ -1918,7 +1939,7 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         // Measured 2026-12-02: the prerender holds only the heading, board
         // picker and editor link. The English pages reach the floor on their
         // own (150-168 weighted chars) except the three with the shortest
-        // names; the zh pages stay at 78-100. The audit follows each page's
+        // names and Fanfanqi (127, no editor link); the zh pages stay at 78-100. The audit follows each page's
         // hreflang alternates one hop, so a passing English page still fails
         // through its zh pages: its gap says so, and the web prerender test
         // allows a gap on a passing page only when it names the alternates.

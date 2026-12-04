@@ -272,6 +272,9 @@ export const UNTRANSLATED_ARTICLE_SLUGS: Readonly<Record<string, string>> = {
   'luat-co-tuong': 'Vietnamese copy of xiangqi, whose zh pages exist.',
   'manh-phon-due-co-tuong': 'Vietnamese copy of meng-fanrui, whose zh pages exist.',
   'tan-cuoc-co-tuong': 'Vietnamese copy of xiangqi-endgames, whose zh pages exist.',
+  // Brazilian Portuguese renders, the same way (#1325).
+  'regras-do-xadrez-chines': 'Portuguese copy of xiangqi, whose zh pages exist.',
+  'xadrez-chines-contra-o-computador': 'Portuguese copy of pikafish, whose zh pages exist.',
 };
 
 const TRANSLATED_ARTICLE_SLUG_SET = new Set<string>(TRANSLATED_ARTICLE_SLUGS);

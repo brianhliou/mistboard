@@ -968,6 +968,8 @@ export const ZH_HANT_REVIEW = {
   'engine.multipleLines': '多路變著',
   'engine.searchTime': '搜尋時間',
   'engine.goDeeper': '繼續深入：不限搜尋時間繼續分析',
+  'engine.showThreat': '顯示威脅：若輪到對方走棋，對方會怎麼走（x）',
+  'engine.threatInCheck': '被將軍時無法查看威脅',
   'engine.searchTimeSeconds': '{seconds} 秒',
   'engine.threads': '執行緒',
   'engine.memory': '記憶體',

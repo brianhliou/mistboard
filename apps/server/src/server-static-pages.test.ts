@@ -1690,6 +1690,7 @@ test('every launched analysis board serves all three locales with its Chinese na
     jieqi: ['揭棋', '揭棋'],
     banqi: ['暗棋', '暗棋'],
     'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
+    'ffq-banqi': ['翻翻棋', '翻翻棋'],
     'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
     'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
     'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
@@ -1703,6 +1704,7 @@ test('every launched analysis board serves all three locales with its Chinese na
   // Boards with no engine in the browser never promise one.
   const engineless = new Set([
     'three-kingdoms-banqi',
+    'ffq-banqi',
     'duck-xiangqi',
     'dark-xiangqi',
     'dark-chess',

@@ -67,3 +67,7 @@
   -webkit-mask-image: url("/icons/ui/gauge.png");
   mask-image: url("/icons/ui/gauge.png");
 }
+.menu-glyph--target {
+  -webkit-mask-image: url("/icons/ui/target.png");
+  mask-image: url("/icons/ui/target.png");
+}

@@ -137,5 +137,8 @@ describe('non-English source articles', () => {
     const vietnamese = articles.filter((article) => article.sourceLang === 'vi');
     expect(vietnamese.length).toBeGreaterThan(0);
     expect(SUPPORTED_LOCALES).not.toContain('vi');
+    const portuguese = articles.filter((article) => article.sourceLang === 'pt');
+    expect(portuguese.length).toBeGreaterThan(0);
+    expect(SUPPORTED_LOCALES).not.toContain('pt');
   });
 });

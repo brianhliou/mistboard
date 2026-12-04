@@ -317,6 +317,13 @@
   stroke: #4a4a4a;
 }
 
+/* Threat mode (#1284): the other side's best move if it were its turn, in the
+   red of a drawn red arrow (ENGINE_THREAT_INK in engine-arrows.ts). */
+.xq-arrow--threat {
+  fill: #b91c1c;
+  stroke: #b91c1c;
+}
+
 /* Jungle and Flip Jungle are the only boards painted from photographic PNG
    terrain (jungle-render / jungle-flip-render), so the palette tuned against the
    tan xiangqi/fortress boards washes out on them. Deepen the hues and raise the

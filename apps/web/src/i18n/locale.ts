@@ -290,6 +290,7 @@ export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',

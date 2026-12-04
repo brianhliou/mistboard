@@ -216,6 +216,23 @@ export function engineArrowsFromLines(lines: readonly CevalLine[]): XiangqiBoard
   return engineArrowsFromLinesWithParser(lines, fsfUciToXiangqiSquares);
 }
 
+/** Threat-mode ink (#1284): the red of a drawn red arrow, so the other side's
+ *  threat never reads as the engine's pick. live-xiangqi.css paints
+ *  `.xq-arrow--threat` with it (engine-arrows.test.ts holds the two in step). */
+export const ENGINE_THREAT_INK = '#b91c1c';
+
+/** The threat line's first move as one red arrow, at the best arrow's weight:
+ *  the move the other side would play if it were its turn. */
+export function threatArrowsFromLines(lines: readonly CevalLine[]): XiangqiBoardArrow[] {
+  const best = [...lines].sort((a, b) => a.multipv - b.multipv)[0];
+  if (!best) return [];
+  return engineArrowsFromLines([best]).map((arrow) => ({
+    ...arrow,
+    className: 'xq-arrow--threat',
+    color: ENGINE_THREAT_INK,
+  }));
+}
+
 /** Single best-move arrow from a whole-game analysis ply (server Pikafish path
  *  or the client sweep — both hand back our square notation). Empty when the
  *  move does not parse. */

@@ -577,7 +577,7 @@ describe('FFQ banqi canonical web metadata', () => {
     expect(embedRendererKindForVariant('ffq-banqi')).toBeNull();
   });
 
-  it('supports casual play, rules and observed study embeds without ratings, correspondence, standalone analysis, editor or game embeds', () => {
+  it('supports casual play, rules, the analysis board and observed study embeds without ratings, correspondence, editor or game embeds', () => {
     const id = 'ffq-banqi';
     // It has a marker, like the hidden Three Kingdoms playtest; no listing below uses it.
     expect(variantMiniIdForGameSpec(id)).toBe(id);
@@ -590,7 +590,8 @@ describe('FFQ banqi canonical web metadata', () => {
     expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
     // Registered channel identity is available before the server lists it.
     expect(WATCH_CHANNEL_MINI_IDS[id]).toBe(id);
-    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(id);
+    // The analysis board (#1300) carries its deal in the link; no board editor yet.
+    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).toContain(id);
     expect(EDITOR_VARIANT_IDS as readonly string[]).not.toContain(id);
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(id);
     expect(rulesHrefForGameSpec(id)).toBe(isPublicGameSpec(id) ? '/rules/fanfanqi' : null);
