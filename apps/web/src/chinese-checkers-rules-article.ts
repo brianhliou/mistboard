@@ -61,7 +61,8 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         {
           kind: 'raw-svg',
           svg: CC_STAR_COMPARE_SVG,
-          caption: 'Both boards at their starting positions, drawn to the same scale.',
+          caption:
+            'Both boards at their starting positions, drawn to the same scale: 121 holes and 49 holes.',
         },
       ],
     },
