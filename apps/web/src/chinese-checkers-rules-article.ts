@@ -51,7 +51,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   ],
   sections: [
     {
-      heading: 'Each side starts with 10 pieces in its own corner of the diamond',
+      heading: 'The board and setup',
       blocks: [
         {
           kind: 'paragraph',
@@ -70,7 +70,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'A step moves a piece to a neighboring hole',
+      heading: 'Steps',
       blocks: [
         {
           kind: 'paragraph',
@@ -84,7 +84,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'A hop jumps one piece, and hops can be chained',
+      heading: 'Hops and chains',
       blocks: [
         {
           kind: 'paragraph',
@@ -116,7 +116,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'You win when your target is full',
+      heading: 'Winning',
       blocks: [
         {
           kind: 'paragraph',
@@ -144,7 +144,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
     },
     {
       // The starting-corner deadline (#1232): homeDeadlineMove in the kernel.
-      heading: `Every piece must leave your starting corner by move ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}`,
+      heading: `The move ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT} rule`,
       blocks: [
         {
           kind: 'paragraph',
@@ -157,7 +157,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'Repetition and long games are draws',
+      heading: 'Draws',
       blocks: [
         {
           kind: 'paragraph',
@@ -210,7 +210,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     playClosing({
-      heading: 'Play a game',
+      heading: 'Play on Mistboard',
       playLabel: 'Play the computer',
       playHref: CHINESE_CHECKERS_RULES_PLAY_HREF,
       secondary: [

@@ -421,6 +421,8 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(sections.length - 1).toBeGreaterThanOrEqual(5);
     expect(sections.length - 1).toBeLessThanOrEqual(7);
     for (const section of sections) expect(section.heading.length).toBeGreaterThan(0);
+    // Short topic labels, as on every other rules page (their longest is 40).
+    for (const section of sections) expect(section.heading.length).toBeLessThanOrEqual(30);
   });
 
   it('ends on the play pair, computer then friend, with nothing after it', () => {
@@ -490,9 +492,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
   });
 
   it('keeps the draw section to draws, resigning and the clock', () => {
-    const draws = CHINESE_CHECKERS_RULES_ARTICLE.sections.find((s) =>
-      s.heading.startsWith('Repetition'),
-    );
+    const draws = CHINESE_CHECKERS_RULES_ARTICLE.sections.find((s) => s.heading === 'Draws');
     expect(draws?.blocks).toEqual([
       {
         kind: 'paragraph',
