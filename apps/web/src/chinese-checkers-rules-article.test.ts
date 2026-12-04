@@ -26,7 +26,6 @@ import {
   CHINESE_CHECKERS_RULES_PLAY_HREF,
 } from './chinese-checkers-rules-article.js';
 import {
-  CC_BLOCKER_SVG,
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
@@ -38,7 +37,6 @@ import {
   CC_STAR_COMPARE_SVG,
   CC_START_SVG,
   CC_STEP_SVG,
-  ccRulesBlocker,
   ccRulesChainHop,
   ccRulesChainPosition,
   ccRulesFinish,
@@ -88,7 +86,7 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       diamondSide: 7,
       piecesPerSide: 10,
       mayEndInNeutralCorner: false,
-      winRule: 'filled-target',
+      winRule: 'all-pieces-home',
       noMoveRule: 'loss',
       maxPlies: 400,
     });
@@ -339,24 +337,35 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     );
   });
 
-  it('finish: filling the target wins, and the game ends there', () => {
+  it('finish: all 10 pieces in the target wins, and the game ends there', () => {
     const finish = ccRulesFinish();
     expect(finish.after.status).toEqual({ type: 'finished', winner: 'red', reason: 'home' });
+    const target = new Set(chineseCheckersHomeHoles('blue', 10));
+    expect(finish.after.board.every((side, id) => side !== 'red' || target.has(id))).toBe(true);
+    expect(prose).toContain('You win when all 10 of your pieces are in your target.');
   });
 
-  it('blocker: a Blue piece left in Red’s target does not stop Red winning', () => {
-    const blocker = ccRulesBlocker();
-    expect(blocker.after.board[ccRulesHole('b11')]).toBe('blue');
-    expect(blocker.after.status).toEqual({ type: 'finished', winner: 'red', reason: 'home' });
-    // Red has a piece outside its target and has still won.
-    const target = new Set(chineseCheckersHomeHoles('blue', 10));
-    expect(blocker.after.board.some((side, id) => side === 'red' && !target.has(id))).toBe(true);
+  it('a Blue piece left in Red’s target stops Red winning (the 2026-12-04 rule)', () => {
+    // Red fills every other hole of its target; the Blue piece on b11 means
+    // Red's tenth piece is still out, so the game goes on.
+    const blocked = ccRulesPlay(
+      ccRulesPosition(
+        [...BLUE_HOME.filter((name) => name !== 'd10' && name !== 'b11'), 'd9', 'd7'],
+        [...RED_HOME.filter((name) => !['d4', 'g4', 'f4'].includes(name)), 'b11', 'd6', 'e6'],
+      ),
+      'd9',
+      'd10',
+    );
+    expect(blocked.after.board[ccRulesHole('b11')]).toBe('blue');
+    expect(blocked.after.status).toEqual({ type: 'playing' });
+    expect(prose).toContain('All 10 pieces in your target have to be your own.');
+    expect(prose).not.toContain('do not all have to be yours');
   });
 
   it('the starting-corner deadline: a piece left home after move 50 loses, and the corner closes', () => {
     expect(CHINESE_CHECKERS_DEFAULT_RULES.homeDeadlineMove).toBe(50);
     expect(prose).toContain('Every piece has to be out of your starting corner by your 50th move.');
-    expect(prose).toContain('you lose, unless the same move wins the game');
+    expect(prose).toContain('If one of your pieces is still there when that move ends, you lose.');
     expect(prose).toContain('can hop through your starting corner but cannot stop there');
     // Red's tip piece never moves; otherwise both sides play seeded random moves.
     let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
@@ -375,8 +384,10 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     expect(state.ply).toBe(99);
   });
 
-  it('a move into your own starting triangle can win the game for your opponent', () => {
-    // Blue holds 9 of Red's 10 home holes; Red steps its own piece into the last one.
+  it('a move into your own starting triangle no longer wins the game for your opponent', () => {
+    // Blue holds 9 of Red's 10 home holes; Red steps its own piece into the
+    // last one. Under the filled-target rule this was Blue's win; under the
+    // default since 2026-12-04 Blue's tenth piece is still out.
     const state = ccRulesPosition(
       [...BLUE_HOME.filter((name) => name !== 'd10'), 'd5'],
       [...RED_HOME.filter((name) => name !== 'd4'), 'd7'],
@@ -386,10 +397,8 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       to: ccRulesHole('d4'),
     });
     if (!result.ok) throw new Error(result.reason);
-    expect(result.state.status).toEqual({ type: 'finished', winner: 'blue', reason: 'home' });
-    expect(prose).toContain(
-      'a move back into your own starting triangle can fill your opponent’s target and win the game for them',
-    );
+    expect(result.state.status).toEqual({ type: 'playing' });
+    expect(prose).not.toContain('win the game for them');
   });
 
   it('renders each figure with a title and its board', () => {
@@ -399,7 +408,6 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       CC_HOP_SVG,
       CC_CHAIN_SVG,
       CC_FINISH_SVG,
-      CC_BLOCKER_SVG,
       CC_MANY_HOPS_SVG,
     ]) {
       const html = svg();
@@ -608,7 +616,8 @@ describe('Chinese checkers rules page: rendered', () => {
     expect(rows[1]!.parentElement?.lastElementChild).toBe(rows[1]);
     // No other play buttons: the authored closing row was replaced, not doubled.
     expect(page.querySelectorAll('.article-cta-row')).toHaveLength(2);
-    expect(page.querySelectorAll('svg.cc-board')).toHaveLength(7);
+    // Six boards: the blocker figure went with the filled-target rule (2026-12-04).
+    expect(page.querySelectorAll('svg.cc-board')).toHaveLength(6);
     expect(page.querySelectorAll('svg.cc-star')).toHaveLength(1);
   });
 

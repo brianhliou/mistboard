@@ -43,9 +43,11 @@
 // destination only.
 //
 // Termination, in the order it is checked after each move:
-//   1. A win (CHINESE_CHECKERS_DEFAULT_RULES.winRule). The mover is checked
-//      first; under 'filled-target' the opponent can also win on the mover's
-//      move, when that move fills the opponent's target.
+//   1. A win (rules.winRule). The default, 'all-pieces-home' (decided
+//      2026-12-04), wins only with all of a side's own pieces in its target;
+//      'filled-target', kept as a kernel parameter, let a game end on move 3.
+//      The mover is checked first; under 'filled-target' the opponent can also
+//      win on the mover's move, when that move fills the opponent's target.
 //   2. The starting-corner deadline (rules.homeDeadlineMove): a side that
 //      ends its own move N with any of its pieces still in its starting
 //      corner loses. A win on that move, by either side, comes first. From
@@ -89,9 +91,12 @@ export type ChineseCheckersRules = {
   /** A hop chain may always pass through a neutral corner; this decides
    * whether a move may end in one. Only the star has neutral corners. */
   readonly mayEndInNeutralCorner: boolean;
-  /** 'filled-target': a side wins when every hole of its target is occupied,
-   * by either colour, and at least one of them is its own (anti-blocking).
-   * 'all-pieces-home': a side wins only when all its pieces are in its target. */
+  /** 'all-pieces-home' (the default since 2026-12-04): a side wins only when
+   * all its pieces are in its target. The starting-corner deadline is what
+   * stops a side blocking it: from its deadline move on, no piece of the other
+   * side may stand in that target. 'filled-target' (the default until then):
+   * a side wins when every hole of its target is occupied, by either colour,
+   * and at least one of them is its own; it let a game end on move 3. */
   readonly winRule: 'filled-target' | 'all-pieces-home';
   /** With no legal move, 'loss' ends the game for that side; 'pass' hands the
    * turn back, and a game where neither side can move is a draw. */
@@ -120,7 +125,7 @@ export const CHINESE_CHECKERS_DEFAULT_RULES: ChineseCheckersRules = Object.freez
   diamondSide: CHINESE_CHECKERS_DIAMOND_SIDE_DEFAULT,
   piecesPerSide: 10,
   mayEndInNeutralCorner: false,
-  winRule: 'filled-target',
+  winRule: 'all-pieces-home',
   noMoveRule: 'loss',
   maxPlies: 400,
   homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT,

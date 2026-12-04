@@ -2,7 +2,6 @@ import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
 import { playClosing } from './articles/diagrams.js';
 import type { Article } from './articles/types.js';
 import {
-  CC_BLOCKER_SVG,
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
@@ -42,7 +41,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
   intro: [
     {
       kind: 'paragraph',
-      text: 'Chinese Checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to fill the corner across the board wins.',
+      text: 'Chinese Checkers is a race. Two players, Red and Blue, each start with 10 pieces in one corner of a diamond-shaped board and take turns moving one piece at a time. Nothing is ever captured. The first player to get all 10 pieces into the corner across the board wins.',
     },
     {
       kind: 'paragraph',
@@ -120,21 +119,16 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'You win as soon as every hole of your target is filled and at least one of the pieces in it is yours. The game ends there, even if your opponent is one move from finishing.',
+          text: 'You win when all 10 of your pieces are in your target. The game ends on that move, even if your opponent is one move from finishing too.',
         },
         {
           kind: 'raw-svg',
           svg: CC_FINISH_SVG,
-          caption: 'Red fills its target and wins.',
+          caption: 'Red moves its last piece into its target and wins.',
         },
         {
           kind: 'paragraph',
-          text: 'The pieces in your target do not all have to be yours. If your opponent leaves a piece in its starting triangle to block you, fill every other hole and you win anyway. This works both ways: a move back into your own starting triangle can fill your opponent’s target and win the game for them.',
-        },
-        {
-          kind: 'raw-svg',
-          svg: CC_BLOCKER_SVG,
-          caption: 'A Blue piece left in Red’s target, and Red’s winning move.',
+          text: `All 10 pieces in your target have to be your own. While one of your opponent’s pieces sits in your target you cannot win, and the move ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT} rule below makes it leave.`,
         },
         {
           kind: 'paragraph',
@@ -148,11 +142,11 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move. If one of your pieces is still there when that move ends, you lose, unless the same move wins the game. After it, your pieces can hop through your starting corner but cannot stop there.`,
+          text: `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move. If one of your pieces is still there when that move ends, you lose. After it, your pieces can hop through your starting corner but cannot stop there.`,
         },
         {
           kind: 'paragraph',
-          text: 'The rule is there so that nobody can leave a piece at home to keep the other player from ever filling their target. The board warns you when the move is 10 moves away.',
+          text: 'The rule is there so that nobody can leave a piece at home to keep the other player from ever getting all their pieces home. The board warns you when the move is 10 moves away.',
         },
       ],
     },
@@ -193,7 +187,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
             },
             {
               question: 'What if my opponent never leaves their starting corner?',
-              answer: `They lose. Every piece has to be out of its starting corner by that player’s ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move, so nobody can sit in your target to keep you from filling it.`,
+              answer: `They lose. Every piece has to be out of its starting corner by that player’s ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move, so nobody can sit in your target to keep you from finishing.`,
             },
             {
               question: 'Why a diamond and not the star?',

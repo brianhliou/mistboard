@@ -30,7 +30,9 @@ const CORPUS_RULES = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null
  * budgets (they reach the race), and random games (crowded, odd shapes). */
 function corpus(): ChineseCheckersState[] {
   const out: ChineseCheckersState[] = [];
-  for (let g = 0; g < 48; g += 1) {
+  // Nine games a level: under the all-pieces-home rule (2026-12-04) one of
+  // the first 48 never reaches the race, and 48 left the race phase short.
+  for (let g = 0; g < 54; g += 1) {
     let state = createChineseCheckersGame(CORPUS_RULES);
     const level = (2 + (g % 6)) as 2 | 3 | 4 | 5 | 6 | 7;
     while (state.status.type === 'playing' && state.ply < 160) {

@@ -138,12 +138,14 @@ describe('Chinese checkers starting-corner deadline: the loss', () => {
     assert.equal(state.ply, 5);
   });
 
-  it('a win on the deadline move comes first', () => {
+  it('a win on the deadline move comes first (filled-target only)', () => {
     // Red fills its target's last hole (42, from 38) on its move 50 while a
-    // Red piece is still on its tip.
+    // Red piece is still on its tip. Under the default all-pieces-home rule
+    // the two cannot meet: a side with all its pieces home has none left in
+    // its starting corner.
     const red = [0, 38, 39, 40, 41, 24, 25, 26, 30, 31];
     const blue = [43, 44, 45, 46, 47, 48, 13, 14, 19, 20];
-    const last = at(red, blue, 'red', 98);
+    const last = at(red, blue, 'red', 98, { ...RULES, winRule: 'filled-target' });
     const after = play(last, { from: 38, to: 42 });
     assert.deepEqual(after.status, { type: 'finished', winner: 'red', reason: 'home' });
   });

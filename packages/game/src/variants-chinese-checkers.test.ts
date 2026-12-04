@@ -438,11 +438,11 @@ const others = (skip: string[]) => NORTH.filter((name) => !skip.includes(name));
 test('filled target: a blocker in the target does not stop the win', () => {
   // Blue never left g14; Red fills the last hole with nine pieces.
   const red = [...others(['g14', 'h14']), 'h13', 'i9'];
-  const blocked = setup(red, ['g14', 'm1']);
+  const blocked = setup(red, ['g14', 'm1'], 'red', { winRule: 'filled-target' });
   const won = play(blocked, 'h13-h14');
   assert.deepEqual(won.status, { type: 'finished', winner: 'red', reason: 'home' });
   assert.equal(game.chineseCheckersPiecesHome(won, 'red'), 9);
-  // The same move under the strict rule is not a win: i9 is still out.
+  // The same move under the default rule is not a win: i9 is still out.
   const strict = setup(red, ['g14', 'm1'], 'red', { winRule: 'all-pieces-home' });
   assert.deepEqual(play(strict, 'h13-h14').status, { type: 'playing' });
   // A target filled entirely by the opponent is not a win for anyone.
@@ -458,7 +458,8 @@ test('all pieces home wins under both rules', () => {
     assert.equal(game.chineseCheckersDistanceToTarget(won, 'red'), 20);
   }
   const fifteen = game.chineseCheckersTargetHoles('red', 15).map((id) => HOLES[id]!.name);
-  const state = setup([...fifteen.filter((n) => n !== 'i13'), 'i12'], ['i5'], 'red', {
+  // With 15 a side Blue's target takes in row 5, so Blue's lone piece waits on i9.
+  const state = setup([...fifteen.filter((n) => n !== 'i13'), 'i12'], ['i9'], 'red', {
     piecesPerSide: 15,
   });
   const won = play(state, 'i12-i13');
@@ -473,6 +474,8 @@ test('filled target: the mover can complete the opponent’s target', () => {
   const state = setup(
     ['j5', 'e17'],
     south.filter((n) => n !== 'j4'),
+    'red',
+    { winRule: 'filled-target' },
   );
   const result = play(state, 'j5-j4');
   assert.deepEqual(result.status, { type: 'finished', winner: 'blue', reason: 'home' });
@@ -504,8 +507,9 @@ test('the ply cap ends the game as a draw', () => {
 });
 
 test('no legal move: a loss by default, a pass under the pass rule', () => {
-  // Blue's lone piece on the north tip; Red closes the last hop landing.
-  const red = ['e16', 'f16', 'e15', 'g14'];
+  // Blue's lone piece on the north tip; Red closes the last hop landing. Red's
+  // fifth piece stays out on i9, so Red has not won by having all home.
+  const red = ['e16', 'f16', 'e15', 'g14', 'i9'];
   const loss = play(setup(red, ['e17']), 'g14-g15');
   assert.deepEqual(loss.status, { type: 'finished', winner: 'red', reason: 'no-moves' });
   const pass = play(setup(red, ['e17'], 'red', { noMoveRule: 'pass' }), 'g14-g15');

@@ -113,7 +113,7 @@ export function ccRulesChainHop(): CcRulesMove {
 /** The holes a hop chain can stop on before its last hop. */
 export const CC_RULES_CHAIN_STOPS = ['f7', 'd9'] as const;
 
-/** Red one step from filling its target; two holes of Blue's target still empty. */
+/** Red one step from having all 10 pieces in its target. */
 export function ccRulesFinishPosition(): ChineseCheckersState {
   return ccRulesPosition(
     [...without(BLUE_HOME, ['d10']), 'd9'],
@@ -157,18 +157,6 @@ export const CC_RULES_MANY_HOPS = {
 
 export function ccRulesManyHopsPosition(): ChineseCheckersState {
   return ccRulesPosition(CC_RULES_MANY_HOPS.red, CC_RULES_MANY_HOPS.blue, 'red');
-}
-
-/** A Blue piece left in Red's target at b11; Red fills every other hole. */
-export function ccRulesBlockerPosition(): ChineseCheckersState {
-  return ccRulesPosition(
-    [...without(BLUE_HOME, ['d10', 'b11']), 'd9', 'd7'],
-    [...without(RED_HOME, ['d4', 'g4', 'f4']), 'b11', 'd6', 'e6'],
-  );
-}
-
-export function ccRulesBlocker(): CcRulesMove {
-  return ccRulesPlay(ccRulesBlockerPosition(), 'd9', 'd10');
 }
 
 function figure(
@@ -228,17 +216,12 @@ export const CC_CHAIN_SVG = () => {
 
 export const CC_FINISH_SVG = () => {
   const finish = ccRulesFinish();
-  return figure(finish.after, 'Chinese Checkers board: Red has filled its target and won', {
-    lastMovePath: finish.path,
-  });
-};
-
-export const CC_BLOCKER_SVG = () => {
-  const blocker = ccRulesBlocker();
   return figure(
-    blocker.after,
-    'Chinese Checkers board: a Blue piece sits in Red’s target and Red has won anyway',
-    { lastMovePath: blocker.path },
+    finish.after,
+    'Chinese Checkers board: all of Red’s pieces are in its target and Red has won',
+    {
+      lastMovePath: finish.path,
+    },
   );
 };
 

@@ -66,9 +66,10 @@ export type MovementRulesId =
 export type ObjectiveRulesId =
   // Five or more consecutive stones in any of the four line directions.
   | 'five-in-a-row'
-  // Chinese checkers: fill the opposite corner (filled-target rule: every
-  // target hole occupied, at least one by the mover).
-  | 'filled-target'
+  // Chinese checkers: move all your pieces into the opposite corner (the
+  // kernel's 'all-pieces-home' rule, the default since 2026-12-04; the old
+  // filled-target rule stays a kernel parameter only).
+  | 'all-pieces-home'
   | 'king-capture'
   | 'general-capture'
   | 'checkmate'
@@ -854,7 +855,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     family: 'chinese-checkers',
     board: 'chinese-checkers-star-121',
     movement: 'chinese-checkers-hops',
-    objective: 'filled-target',
+    objective: 'all-pieces-home',
     visibility: 'open',
     setup: 'chinese-checkers-15',
     reserves: 'none',

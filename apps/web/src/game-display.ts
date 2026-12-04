@@ -565,7 +565,7 @@ const TERMINATION_KEYS: Record<string, I18nKey> = {
 };
 
 // The persisted goal-win code `race` is shared by three different rules: Gomoku's
-// five in a row, Jungle's den entry and Chinese checkers' filled target. Its label depends on the variant, so the
+// five in a row, Jungle's den entry and Chinese checkers' pieces home. Its label depends on the variant, so the
 // variant is a REQUIRED argument of terminationLabel/terminationReason and every
 // caller decides at compile time. It used to be optional with Jungle's "Den
 // entered" as the default, and every Gomoku game list read "by den entered". A

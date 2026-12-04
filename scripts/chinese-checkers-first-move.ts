@@ -91,15 +91,21 @@ function distanceAfter(
   return chineseCheckersDistanceToTarget({ board, rules: state.rules }, side);
 }
 
-/** True when every target hole is occupied and at least one by the side (filled-target). */
+/** True when every piece of the side stands in its target: the default
+ * all-pieces-home win (decided 2026-12-04; this read the filled-target rule
+ * until then). */
 export function fillsTarget(
   board: readonly (ChineseCheckersSide | null)[],
   side: ChineseCheckersSide,
 ): boolean {
+  const target = new Set(
+    chineseCheckersTargetHoles(side, CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide),
+  );
   let own = 0;
-  for (const id of chineseCheckersTargetHoles(side, CHINESE_CHECKERS_DEFAULT_RULES.piecesPerSide)) {
-    if (board[id] === null) return false;
-    if (board[id] === side) own += 1;
+  for (const [id, piece] of board.entries()) {
+    if (piece !== side) continue;
+    if (!target.has(id)) return false;
+    own += 1;
   }
   return own > 0;
 }

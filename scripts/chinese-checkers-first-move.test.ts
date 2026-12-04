@@ -56,8 +56,24 @@ test('the stronger side wins from either seat, and the tally follows the seat', 
   });
   assert.deepEqual(tallyBySeat(strongRed), { red: 3, blue: 0, draws: 0 });
   assert.deepEqual(tallyBySeat(strongBlue), { red: 0, blue: 3, draws: 0 });
-  for (const r of strongRed) assert.equal(r.redMoves, r.blueMoves + 1, 'Red wins on its own move');
-  for (const r of strongBlue) assert.equal(r.redMoves, r.blueMoves, 'Blue wins on equal moves');
+  // Since the all-pieces-home rule (2026-12-04) a level-1 piece left in the
+  // stronger side's target holds off its win until the move 50 rule ends the
+  // game on the weaker side's own 50th move; at seed 11 five of the six games
+  // end that way and one by all ten home.
+  for (const r of [...strongRed, ...strongBlue]) {
+    const redMovedLast = r.redMoves === r.blueMoves + 1;
+    if (r.reason === 'home') {
+      assert.equal(redMovedLast, r.winner === 'red', `${r.winner} wins on its own move`);
+    } else {
+      assert.equal(r.reason, 'home-deadline');
+      assert.equal(redMovedLast, r.winner === 'blue', `${r.winner} wins on the loser's move`);
+      assert.equal(r.winner === 'red' ? r.blueMoves : r.redMoves, 50, 'on the loser’s move 50');
+    }
+  }
+  assert.ok(
+    [...strongRed, ...strongBlue].some((r) => r.reason === 'home'),
+    'at least one game ends with all ten home',
+  );
 });
 
 test('summarize refuses records whose tally it cannot reproduce', () => {

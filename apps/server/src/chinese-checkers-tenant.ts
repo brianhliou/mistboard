@@ -1,5 +1,5 @@
 // Two-player Chinese checkers referee (#1232). The kernel owns legality and the
-// filled-target, no-move, repetition and ply-cap endings; the generic runtime
+// all-pieces-home, home-deadline, no-move, repetition and ply-cap endings; the generic runtime
 // owns seats, clocks, reconnects and event replay. Unlaunched and casual-only.
 import {
   applyChineseCheckersRoomMove,

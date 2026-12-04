@@ -4,7 +4,7 @@
 // `race` only for Gomoku and Jungle and threw for any other variant. The
 // earlier page test only had a resigned game.
 //
-// The record test replays a game Red won by filling its target
+// The record test replays a game Red won with all ten pieces home
 // (`review/fixtures/chinese-checkers-race-win.json`: a bot game on the
 // canonical diamond, regenerated 2026-12-02 when the board became the
 // 49-hole diamond; the first copy was the failing playtest game on the star).
@@ -42,6 +42,11 @@ const ROOM = 'ccp_endings';
 const NO_DEADLINE: ChineseCheckersRules = {
   ...CHINESE_CHECKERS_DEFAULT_RULES,
   homeDeadlineMove: null,
+};
+/** The win rule the room used before 2026-12-04, kept as a kernel parameter. */
+const FILLED_TARGET: ChineseCheckersRules = {
+  ...CHINESE_CHECKERS_DEFAULT_RULES,
+  winRule: 'filled-target',
 };
 
 type Player = (state: ChineseCheckersState) => ChineseCheckersMove | null;
@@ -154,8 +159,9 @@ const random =
   (state) =>
     randomChineseCheckersMove(state, seed);
 
-/** Plays any move that hands the opponent the game, else a random one: the
- *  side that fills its own home's last hole loses on its own move. */
+/** Plays any move that hands the opponent the game, else a random one: under
+ *  the filled-target rule the side that fills its own home's last hole loses
+ *  on its own move. */
 const giveaway =
   (seed: number): Player =>
   (state) =>
@@ -235,7 +241,7 @@ describe('Chinese checkers review page, every ending', () => {
     ).toHaveLength(plies);
   }
 
-  it('opens the recorded game Red won by filling its target', async () => {
+  it('opens the recorded game Red won with all ten pieces in its target', async () => {
     const moves = raceWin.moves.map(([from, to]) => ({ from: from!, to: to! }));
     const payload = record(moves, {
       roomId: raceWin.game.roomId,
@@ -268,31 +274,34 @@ describe('Chinese checkers review page, every ending', () => {
     label: RegExp;
     lastMover?: ChineseCheckersSide;
   }> = [
+    // Seeds re-picked 2026-12-04 for the all-pieces-home rule: a bot against
+    // a random mover now loses the random side's game by the move 50 rule
+    // before the bot gets all ten home, so both sides are bots.
     {
-      name: 'Red fills its target on its own move',
+      name: 'Red gets all its pieces home on its own move',
       reason: 'home',
       winner: 'red',
       lastMover: 'red',
       label: /target filled/i,
-      game: () => play({ red: bot(2), blue: random(2) }),
+      game: () => play({ red: bot(2), blue: bot(102) }),
     },
     {
-      name: 'Blue fills its target on its own move',
+      name: 'Blue gets all its pieces home on its own move',
       reason: 'home',
       winner: 'blue',
       lastMover: 'blue',
       label: /target filled/i,
-      game: () => play({ red: random(1), blue: bot(1) }),
+      game: () => play({ red: bot(1), blue: bot(101) }),
     },
     {
-      name: "Blue wins on Red's move (Red fills the last hole of its own home)",
+      // Only under the filled-target rule: under the default a side whose own
+      // move completes its opponent's target has not given the game away.
+      name: "Blue wins on Red's move under filled-target (Red fills its own home)",
       reason: 'home',
       winner: 'blue',
       lastMover: 'red',
       label: /target filled/i,
-      // Seeds re-picked after the 2026-12-02 ladder retune: at (1, 1) Blue now
-      // fills its target on its own move before Red can give the game away.
-      game: () => play({ red: giveaway(3), blue: bot(3) }),
+      game: () => play({ red: giveaway(3), blue: bot(3) }, Infinity, FILLED_TARGET),
     },
     {
       // Not reachable by play on the canonical board: walling in all ten Red

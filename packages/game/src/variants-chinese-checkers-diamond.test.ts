@@ -15,11 +15,19 @@ function hole(name: string): number {
 }
 const names = (ids: readonly number[]) => ids.map((id) => HOLES[id]!.name).sort();
 
-function setup(red: string[], blue: string[], turn: Side = 'red') {
+function setup(
+  red: string[],
+  blue: string[],
+  turn: Side = 'red',
+  rules: Partial<game.ChineseCheckersRules> = {},
+) {
   const board: (Side | null)[] = Array(game.CHINESE_CHECKERS_HOLE_COUNT).fill(null);
   for (const name of red) board[hole(name)] = 'red';
   for (const name of blue) board[hole(name)] = 'blue';
-  const parsed = game.parseChineseCheckersPosition(game.chineseCheckersPosition({ board, turn }));
+  const parsed = game.parseChineseCheckersPosition(
+    game.chineseCheckersPosition({ board, turn }),
+    rules,
+  );
   assert.ok(parsed.ok, JSON.stringify(parsed));
   return parsed.state;
 }
@@ -86,7 +94,7 @@ test('the defaults are the canonical rules: diamond, side 7, 10 pieces', () => {
     diamondSide: 7,
     piecesPerSide: 10,
     mayEndInNeutralCorner: false,
-    winRule: 'filled-target',
+    winRule: 'all-pieces-home',
     noMoveRule: 'loss',
     maxPlies: 400,
     homeDeadlineMove: 50,
@@ -110,6 +118,69 @@ test('the defaults are the canonical rules: diamond, side 7, 10 pieces', () => {
     assert.throws(() => game.createChineseCheckersGame(bad), /Invalid Chinese checkers rules/);
     assert.equal(game.parseChineseCheckersPosition('x r', bad).ok, false);
   }
+});
+
+/** Plays hole-id moves ("8-12") from the start under `rules`; the state after each. */
+function playIds(line: string, rules: Partial<game.ChineseCheckersRules> = {}) {
+  let state = game.createChineseCheckersGame(rules);
+  const states: game.ChineseCheckersState[] = [];
+  for (const move of line.split(' ')) {
+    const [from, to] = move.split('-').map(Number) as [number, number];
+    const result = game.applyChineseCheckersMove(state, { from, to });
+    assert.ok(result.ok, `${move}: ${JSON.stringify(result)}`);
+    state = result.state;
+    states.push(state);
+  }
+  return states;
+}
+
+test('the default win rule is all pieces home (decided 2026-12-04): no win by a filled corner', () => {
+  // Two games the old default ended early: Red fills Blue's corner around
+  // Blue's own pieces at ply 5, and Blue fills Red's at ply 14.
+  const early = [
+    { line: '8-12 43-34 1-17 34-29 12-43', winner: 'red' },
+    {
+      line: '8-13 42-37 13-19 37-31 6-8 45-14 19-13 31-24 8-6 48-36 13-18 40-17 5-8 14-5',
+      winner: 'blue',
+    },
+  ] as const;
+  for (const { line, winner } of early) {
+    const plies = line.split(' ').length;
+    const old = playIds(line, { winRule: 'filled-target' });
+    assert.deepEqual(old.at(-1)!.status, { type: 'finished', winner, reason: 'home' });
+    assert.ok(
+      old.slice(0, -1).every((s) => s.status.type === 'playing'),
+      'the old rule ends it only on the last move',
+    );
+    const now = playIds(line);
+    assert.equal(now.length, plies);
+    assert.ok(
+      now.every((s) => s.status.type === 'playing'),
+      `${line}: still playing under the default`,
+    );
+    assert.ok(game.getChineseCheckersLegalMoves(now.at(-1)!).length > 0);
+  }
+});
+
+test('all ten in the target wins; nine with the tenth outside does not', () => {
+  const target = names(game.chineseCheckersTargetHoles('red', 10));
+  const apex = 'a13';
+  assert.ok(target.includes(apex));
+  // Nine in the target, the tenth one step from its last empty hole.
+  const nine = target.filter((n) => n !== 'd10');
+  const state = setup([...nine, 'd9'], ['g6', 'f6'], 'red');
+  const won = play(state, 'd9-d10');
+  assert.deepEqual(won.status, { type: 'finished', winner: 'red', reason: 'home' });
+  assert.equal(game.chineseCheckersPiecesHome(won, 'red'), 10);
+  // A target filled with Blue's help is not a win: nine Red pieces and one
+  // Blue piece fill every hole.
+  const shared = setup([...nine, 'd8'], ['d9', 'g6'], 'blue');
+  const filled = play(shared, 'd9-d10');
+  assert.deepEqual(filled.status, { type: 'playing' });
+  assert.equal(game.chineseCheckersPiecesHome(filled, 'red'), 9);
+  // The same move under the old rule ends the game for Red.
+  const old = setup([...nine, 'd8'], ['d9', 'g6'], 'blue', { winRule: 'filled-target' });
+  assert.deepEqual(play(old, 'd9-d10').status, { type: 'finished', winner: 'red', reason: 'home' });
 });
 
 test('shape, side and count stay kernel parameters, each with its own hole names', () => {
@@ -167,15 +238,19 @@ test('a hop chain turns and stops after any hop, and stays on the diamond', () =
   }
 });
 
-test('filling the target wins; a blocker in it does not stop the win', () => {
+test('filled-target, kept as a kernel parameter: a blocker in the target does not stop the win', () => {
   const blue = game.chineseCheckersHomeHoles('blue', 10).map((id) => HOLES[id]!.name);
   // Red holds nine target holes, Blue holds one more target hole and pieces
   // elsewhere; Red's tenth piece steps into the last empty target hole.
   const empty = blue.find((name) => name === 'd10')!;
   assert.ok(empty);
   const redIn = blue.filter((name) => name !== empty && name !== 'a10');
-  const state = setup([...redIn, 'd9'], ['a10', 'g1', 'f2', 'g2', 'e3']);
+  const filledTarget = { winRule: 'filled-target' } as const;
+  const state = setup([...redIn, 'd9'], ['a10', 'g1', 'f2', 'g2', 'e3'], 'red', filledTarget);
   const won = play(state, 'd9-d10');
   assert.deepEqual(won.status, { type: 'finished', winner: 'red', reason: 'home' });
   assert.equal(game.chineseCheckersPiecesHome(won, 'red'), 9);
+  // Under the default the blocker stops it: one of Red's ten is still out.
+  const blocked = setup([...redIn, 'd9', 'g7'], ['a10', 'g1', 'f2', 'g2', 'e3']);
+  assert.deepEqual(play(blocked, 'd9-d10').status, { type: 'playing' });
 });
