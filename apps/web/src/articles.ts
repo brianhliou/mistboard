@@ -1331,6 +1331,17 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
     back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
     breadcrumb.append(back);
     sheet.append(breadcrumb);
+  } else if (article.kind === 'rules') {
+    // The way back to /rules where the rail is hidden (phones, tablets): the
+    // rail's own heading does this job from its breakpoint up, and articles.css
+    // hides this link at that same breakpoint so exactly one of the two shows.
+    const breadcrumb = document.createElement('p');
+    breadcrumb.className = 'article-breadcrumb article-rules-back';
+    const back = document.createElement('a');
+    back.href = localizedHref('/rules', locale);
+    back.textContent = `← ${t('rules.allRules', {}, locale)}`;
+    breadcrumb.append(back);
+    sheet.append(breadcrumb);
   }
   sheet.append(header);
 

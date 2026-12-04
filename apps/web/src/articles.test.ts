@@ -571,7 +571,9 @@ describe('article public listing gates', () => {
     expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).not.toBeNull();
 
     const page = buildArticlePage('banqi', 'zh-Hant');
-    expect(page.querySelector('.article-breadcrumb')).toBeNull();
+    // A rules page's only breadcrumb is the phone-width way back to /rules.
+    expect(page.querySelector('.article-breadcrumb:not(.article-rules-back)')).toBeNull();
+    expect(page.querySelector('.article-rules-back a')?.textContent).toBe('← 全部規則');
     expect(page.querySelector('.article-chip')).toBeNull();
     expect(page.querySelector('.article-meta-dates')?.textContent).toContain('發布於');
     expect(page.querySelector('.article-variant-sidebar')?.getAttribute('aria-label')).toBe(
@@ -834,7 +836,8 @@ describe('article public listing gates', () => {
 
     for (const slug of publicPlayableSlugs) {
       const page = buildArticlePage(slug);
-      expect(page.querySelector('.article-breadcrumb'), slug).toBeNull();
+      // Quiet: no blog breadcrumb; the rules back link shows only without the rail.
+      expect(page.querySelector('.article-breadcrumb:not(.article-rules-back)'), slug).toBeNull();
       expect(page.querySelector('.article-chip'), slug).toBeNull();
       const closing = [...page.querySelectorAll('h2')].find(
         (heading) => heading.textContent === 'Play on Mistboard',
