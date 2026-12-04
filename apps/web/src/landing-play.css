@@ -1434,10 +1434,22 @@ html.landing-setup-open body {
   overflow-wrap: anywhere;
 }
 
+/* Same chevron as the bot select's arrow (12px box, 1.6 stroke), turned to
+   point right: the row opens a sheet, the select opens in place. The '›'
+   text stays for old markup but is hidden. */
 .landing-variant-row-chevron {
   flex: none;
-  color: var(--site-muted);
-  font-size: 22px;
+  width: 12px;
+  height: 12px;
+  color: transparent;
+  font-size: 0;
+  background-color: var(--setup-chevron, #556);
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px 12px no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px 12px no-repeat;
   line-height: 1;
 }
 
@@ -2534,4 +2546,14 @@ html.landing-setup-open body {
   .landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
     transform: none;
   }
+}
+
+/* Dark mode: both field arrows (bot select, game row) in the dialog's muted
+   ink instead of the light-mode #556, which vanished on dark tiles. */
+:root[data-effective-theme="dark"] .landing-variant-row-chevron {
+  --setup-chevron: hsl(200, 7%, 62%);
+}
+
+:root[data-effective-theme="dark"] select.landing-engine-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4.5l4 4 4-4' fill='none' stroke='%23979fa5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
