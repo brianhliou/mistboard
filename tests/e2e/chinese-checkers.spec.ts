@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ChineseCheckersPlayerView } from '@mistboard/game';
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import pg from 'pg';
@@ -524,6 +529,332 @@ test('Chinese checkers: a correspondence game between the accounts reviews with 
   await expect(red.page.locator('.review-seat__clock')).toHaveCount(0);
   const text = await red.page.locator('main').innerText();
   expect(text).not.toMatch(/NaN|Infinity|\d{3,}:\d{2}:\d{2}/);
+  expectNoErrors(withoutClosedDoors(errors));
+});
+
+const REPO = new URL('../../', import.meta.url);
+
+// The committed postgame fixture: a 76-ply game Blue wins with all ten pieces
+// home under today's rule (its setup carries winRule all-pieces-home, as every
+// new game's does). Played again move by move through the real board.
+const ALL_HOME_MOVES = readFileSync(
+  new URL('apps/server/fixtures/variant-postgame/chinese-checkers.jsonl', REPO),
+  'utf8',
+)
+  .split('\n')
+  .filter((line) => line.trim())
+  .map((line) => JSON.parse(line) as { type: string; move?: { from: number; to: number } })
+  .flatMap((event) => (event.type === 'move-played' && event.move ? [event.move] : []));
+
+let homeRoomId = '';
+const homeAccounts: Account[] = [];
+
+test('Chinese checkers: a game played until all pieces are home ends so in the room and in review', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(300_000);
+  expect(ALL_HOME_MOVES).toHaveLength(76);
+  const origin = localOrigin(baseURL);
+  const red = await playerPage(browser, origin);
+  const blue = await playerPage(browser, origin);
+  homeAccounts.push(red, blue);
+  const errors = trackPageErrors(red.page, [], 'red');
+  trackPageErrors(blue.page, errors, 'blue');
+  const redWire = watchRoom(red.page);
+  const blueWire = watchRoom(blue.page);
+  const room = await startFriendGame(red.page, false);
+  await blue.page.goto(room.url);
+  await expect.poll(() => blueWire.seat).toBe('blue');
+
+  // The server closes a socket that sends more than 40 messages in 10 seconds
+  // (MISTBOARD_WS_MESSAGE_LIMIT), and 38 moves a side played at test speed,
+  // plus pings, can cross it. Pace each side to one move per 600 ms (about 17
+  // a window), still far faster than a person plays.
+  const lastMoveAt = { red: 0, blue: 0 };
+  for (const [i, move] of ALL_HOME_MOVES.entries()) {
+    const side = i % 2 === 0 ? 'red' : 'blue';
+    const [page, wire] = side === 'red' ? [red.page, redWire] : [blue.page, blueWire];
+    const wait = lastMoveAt[side] + 600 - Date.now();
+    if (wait > 0) await page.waitForTimeout(wait);
+    lastMoveAt[side] = Date.now();
+    await play(page, wire, move);
+    for (const w of [redWire, blueWire]) await expect.poll(() => w.view?.ply).toBe(i + 1);
+  }
+  for (const wire of [redWire, blueWire]) {
+    await expect
+      .poll(() => wire.view?.status)
+      .toEqual({ type: 'finished', winner: 'blue', reason: 'home' });
+  }
+  // The room names the finish in its result line, on both seats.
+  for (const page of [red.page, blue.page]) {
+    await expect(page.locator('main')).toContainText(/all pieces home/i);
+  }
+  await expect
+    .poll(async () => {
+      const game = await pool.query(
+        'SELECT result, termination, ply_count FROM games WHERE room_id = $1',
+        [room.roomId],
+      );
+      return game.rows[0] ?? null;
+    })
+    .toEqual({ result: 'blue-wins', termination: 'race', ply_count: 76 });
+
+  await red.page.goto(`/chinese-checkers/game/${room.roomId}`);
+  await expect(red.page.locator('.chinese-checkers-review')).toBeVisible();
+  await expect(red.page.locator('.game-meta-card__status')).toContainText('All pieces home');
+  await expect(red.page.locator('.game-meta-card__status')).toContainText(/Blue/);
+  homeRoomId = room.roomId;
+  expectNoErrors(withoutClosedDoors(errors));
+});
+
+test('Chinese checkers: each player finds the finished game on their own profile', async () => {
+  test.setTimeout(60_000);
+  expect(homeRoomId, 'runs after the all-pieces-home game').not.toBe('');
+  const [red, blue] = homeAccounts;
+  if (!red || !blue) throw new Error('no all-pieces-home accounts');
+  const errors = trackPageErrors(red.page, [], 'red');
+  trackPageErrors(blue.page, errors, 'blue');
+  const href = `/chinese-checkers/game/${homeRoomId}`;
+
+  for (const [account, tone] of [
+    [red, 'loss'],
+    [blue, 'win'],
+  ] as const) {
+    await account.page.goto(`/@/${account.handle}`);
+    // The profile opens on Activity; the rows are under the Games tab.
+    await account.page.locator('.profile-tab-list [role="tab"]', { hasText: 'Games' }).click();
+    const row = account.page.locator('.profile-game-row', {
+      has: account.page.locator(`a.profile-game-row-open[href="${href}"]`),
+    });
+    await expect(row).toHaveCount(1);
+    await expect(row.locator('.profile-game-variant')).toHaveText(/Chinese Checkers/);
+    await expect(row.locator(`.profile-game-outcome-${tone}`)).toBeVisible();
+  }
+
+  // The row opens the game's review page.
+  await red.page.locator(`a.profile-game-row-open[href="${href}"]`).click();
+  await expect(red.page).toHaveURL(new RegExp(`${href}$`));
+  await expect(red.page.locator('.chinese-checkers-review')).toBeVisible();
+
+  // While the variant is hidden, a player's Chinese checkers games are listed
+  // only to that player (profileListedHiddenSpecs, persistence-profiles.ts):
+  // Red, looking at Blue's profile, does not see it.
+  const loaded = red.page.waitForResponse(
+    (res) => new URL(res.url()).pathname === `/api/users/${blue.handle}/profile`,
+  );
+  await red.page.goto(`/@/${blue.handle}`);
+  const profile = await loaded;
+  expect(profile.status()).toBe(200);
+  expect(JSON.stringify(await profile.json())).not.toContain(homeRoomId);
+  await expect(red.page.locator('h1')).toContainText(blue.handle);
+  await expect(red.page.locator(`a.profile-game-row-open[href="${href}"]`)).toHaveCount(0);
+  expectNoErrors(withoutClosedDoors(errors));
+});
+
+test('Chinese checkers: no TV channel and no current-games channel while the variant is hidden', async ({
+  request,
+}) => {
+  // By design, not a gap: the spec's publicSurface is 'hidden', and
+  // watch-channels.ts lists a hidden spec nowhere (LISTED_ONLY_WHEN_PUBLIC), so
+  // /watch and /games carry no Chinese checkers channel even with the flag on.
+  // Rooms stay watchable by their URL (the signed-out visitor test above).
+  // This pins the rule; it is expected to change at launch.
+  for (const path of ['/api/watch', '/api/games/current']) {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    const body = (await res.json()) as { channels: Array<{ id: string; gameSpecIds: string[] }> };
+    expect(body.channels.length, `${path} lists channels`).toBeGreaterThan(1);
+    expect(body.channels.flatMap((c) => c.gameSpecIds)).not.toContain('chinese-checkers');
+    expect(body.channels.map((c) => c.id)).not.toContain('chinese-checkers');
+  }
+});
+
+// A game stored before the all-pieces-home rule: its setup has no winRule, so
+// it replays under the old filled-target rule, where Red's fifth ply (12-43)
+// fills Blue's corner tip and wins. Stored through the repo's own fixture
+// seeder, never hand-written SQL.
+const OLD_RULE_ROOM = 'ccp_e2e_oldrule';
+const OLD_RULE_MOVES: Array<[string, number, number]> = [
+  ['red', 8, 12],
+  ['blue', 43, 34],
+  ['red', 1, 17],
+  ['blue', 34, 29],
+  ['red', 12, 43],
+];
+
+test('Chinese checkers: a game stored under the old filled-target rule reviews as finished, Red won', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const at = Date.UTC(2026, 0, 1);
+  const lines = [
+    {
+      type: 'room-created',
+      at,
+      roomId: OLD_RULE_ROOM,
+      gameSpecId: 'chinese-checkers',
+      setup: { homeDeadlineMove: 50 },
+    },
+    ...OLD_RULE_MOVES.map(([color, from, to], i) => ({
+      type: 'move-played',
+      at: at + (i + 1) * 3000,
+      roomId: OLD_RULE_ROOM,
+      color,
+      move: { from, to },
+    })),
+  ];
+  const dir = mkdtempSync(join(tmpdir(), 'cc-oldrule-'));
+  try {
+    writeFileSync(
+      join(dir, 'chinese-checkers.jsonl'),
+      `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`,
+    );
+    const out = execFileSync(
+      fileURLToPath(new URL('node_modules/.bin/tsx', REPO)),
+      ['src/seed-variant-fixtures.ts', '--dir', dir],
+      {
+        cwd: fileURLToPath(new URL('apps/server/', REPO)),
+        env: { ...process.env, DATABASE_URL: DB, MISTBOARD_CHINESE_CHECKERS_ENABLED: 'true' },
+        encoding: 'utf8',
+        timeout: 90_000,
+      },
+    );
+    expect(out).toContain(`${OLD_RULE_ROOM} plies=5 red-wins / home`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+
+  const errors = trackPageErrors(page, [], 'old-rule');
+  const record = await page.request.get(`/api/chinese-checkers/games/${OLD_RULE_ROOM}`);
+  expect(record.status()).toBe(200);
+  expect((await record.json()).game).toMatchObject({ result: 'red-wins' });
+  await page.goto(`/chinese-checkers/game/${OLD_RULE_ROOM}`);
+  await expect(page.locator('.chinese-checkers-review')).toBeVisible();
+  await expect(page.locator('.game-meta-card__status')).toContainText(/Red is victorious/);
+  await expect(page.locator('.review-move-list__row > button.review-move-list__move')).toHaveCount(
+    OLD_RULE_MOVES.length,
+  );
+  expectNoErrors(withoutClosedDoors(errors));
+});
+
+test('Chinese checkers: the analysis board runs the browser engine and follows a played move', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const errors = trackPageErrors(page, [], 'analysis');
+  await page.goto('/analysis/chinese-checkers');
+  await expect(page.locator('.cc-live-board')).toBeVisible();
+  const panelEval = page.locator('.engine-panel__eval');
+  const line = page.locator('.engine-panel__line').first();
+  const arrow = page.locator('.cc-live-board .xq-arrow--pv1');
+  // Off until the player turns it on.
+  await expect(panelEval).toHaveText('–');
+  await expect(page.locator('.engine-panel__line')).toHaveCount(0);
+
+  await page.locator('.engine-panel__switch').click();
+  await expect(page.locator('.engine-panel__switch')).toHaveAttribute('aria-checked', 'true');
+  // An evaluation, a principal line from Red's first move, and the best move
+  // drawn on the board.
+  await expect(panelEval).toHaveText(/^[+-]?\d+(\.\d+)?$/, { timeout: 30_000 });
+  await expect(line).toHaveText(/^[+-]?\d+(\.\d+)?1\. [a-z]\d+-[a-z]\d+ /, { timeout: 30_000 });
+  await expect(arrow).toHaveCount(1);
+
+  // Red steps 3-12 on the board: the move is recorded (URL and move list) and
+  // the engine now searches for Blue, its line starting "1...".
+  const board = page.locator('.cc-live-board');
+  await board.locator('[data-hole="3"]').first().click();
+  await board.locator('[data-hole="12"]').first().click();
+  await expect(page).toHaveURL(/[?&]moves=[a-z]\d+-[a-z]\d+$/);
+  const played = new URL(page.url()).searchParams.get('moves') ?? '';
+  await expect(page.locator('.review-move-list__move--current')).toContainText(played);
+  await expect(line).toHaveText(/^[+-]?\d+(\.\d+)?1\.\.\. [a-z]\d+-[a-z]\d+ /, {
+    timeout: 30_000,
+  });
+  await expect(panelEval).toHaveText(/^[+-]?\d+(\.\d+)?$/);
+  await expect(arrow).toHaveCount(1);
+  expectNoErrors(errors);
+});
+
+test('Chinese checkers: a rated correspondence game starts from the form, opening on Casual', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = localOrigin(baseURL);
+  const red = await playerPage(browser, origin);
+  const blue = await playerPage(browser, origin);
+  const errors = trackPageErrors(red.page, [], 'red');
+  trackPageErrors(blue.page, errors, 'blue');
+  const redWire = watchRoom(red.page);
+  const blueWire = watchRoom(blue.page);
+
+  const authed = red.page.waitForResponse((res) => new URL(res.url()).pathname === '/api/auth/me');
+  await red.page.goto('/');
+  expect((await authed).status()).toBe(200);
+  await red.page.goto('/correspondence?gameSpecId=chinese-checkers');
+  const form = red.page.locator('#start');
+  await expect(
+    form
+      .getByRole('radiogroup', { name: 'Game' })
+      .getByRole('radio', { name: /Chinese Checkers$/ }),
+  ).toHaveAttribute('aria-checked', 'true');
+  // A player who has never picked opens on Casual.
+  const rating = form.getByRole('radiogroup', { name: 'Rating' });
+  await expect(rating.getByRole('radio', { name: 'Casual', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(rating.getByRole('radio', { name: 'Rated', exact: true })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await rating.getByRole('radio', { name: 'Rated', exact: true }).click();
+  await form
+    .getByRole('radiogroup', { name: 'You play' })
+    .getByRole('radio', { name: 'Red', exact: true })
+    .click();
+  await form
+    .getByRole('radiogroup', { name: 'Opponent' })
+    .getByRole('radio', { name: 'A link', exact: true })
+    .click();
+  const posting = red.page.waitForResponse(
+    (res) =>
+      new URL(res.url()).pathname === '/api/correspondence/seeks' &&
+      res.request().method() === 'POST',
+  );
+  await form.getByRole('button', { name: 'Create link', exact: true }).click();
+  const posted = await posting;
+  expect(posted.status()).toBe(201);
+  expect(posted.request().postDataJSON()).toMatchObject({
+    gameSpecId: 'chinese-checkers',
+    rated: true,
+  });
+  await expect(red.page).toHaveURL(/\/challenge\/[^/]+$/);
+  const challengeUrl = new URL(red.page.url()).pathname;
+
+  await blue.page.goto(challengeUrl);
+  await blue.page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(blue.page).toHaveURL(/\/room\/ccp_/);
+  const roomId = new URL(blue.page.url()).pathname.split('/').pop() ?? '';
+  await red.page.goto(`/room/${roomId}`);
+  await expect.poll(() => redWire.seat).toBe('red');
+  await expect.poll(() => blueWire.seat).toBe('blue');
+  // One move each, both confirmed and accepted by the server.
+  await playOpening(red.page, redWire, blue.page, blueWire, 2, true);
+
+  // The game is stored when it ends; resign to read it back as rated.
+  await red.page.locator('[data-game-action="resign"]').click();
+  await red.page.locator('[data-game-action="confirm-yes"]').click();
+  await expect.poll(() => redWire.view?.status.type).toBe('finished');
+  await expect
+    .poll(async () => {
+      const game = await pool.query('SELECT rated, mode, ply_count FROM games WHERE room_id = $1', [
+        roomId,
+      ]);
+      return game.rows[0] ?? null;
+    })
+    .toEqual({ rated: true, mode: 'pvp', ply_count: 2 });
   expectNoErrors(withoutClosedDoors(errors));
 });
 
