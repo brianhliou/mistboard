@@ -17,6 +17,21 @@
   line-height: 1.45;
 }
 
+/* The promise under the mission line, inside the same accent rule. */
+.about-section p.about-mission:has(+ p.about-promise) {
+  margin-bottom: 0;
+  padding-bottom: 6px;
+}
+
+.about-section p.about-promise {
+  margin: 0 0 20px;
+  padding-left: 14px;
+  border-left: 3px solid var(--site-accent);
+  color: var(--site-text);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
 .about-section p:last-child,
 .source-section p:last-child {
   margin-bottom: 0;

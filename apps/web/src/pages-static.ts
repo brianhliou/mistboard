@@ -594,6 +594,9 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
   const mission = aboutParagraph([t('about.mission', {}, locale)]);
   mission.className = 'about-mission';
 
+  const promise = aboutParagraph([t('about.promise', {}, locale)]);
+  promise.className = 'about-promise';
+
   const lede = aboutParagraph([t('about.lede', {}, locale)]);
 
   const whyHeading = aboutSubheading(t('about.whyHeading', {}, locale));
@@ -650,6 +653,7 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
   section.append(
     heading,
     mission,
+    promise,
     lede,
     whyHeading,
     whyP,

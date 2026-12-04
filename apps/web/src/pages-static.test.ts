@@ -48,6 +48,19 @@ describe('static pages', () => {
     document.body.innerHTML = '';
   });
 
+  it('states the promise right after the mission line', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    mountAbout(root);
+
+    const mission = root.querySelector('.about-mission');
+    const promise = mission?.nextElementSibling;
+    expect(promise?.classList.contains('about-promise')).toBe(true);
+    expect(promise?.textContent).toBe(
+      'Our promise: playing here stays free, and the code stays open.',
+    );
+  });
+
   it('renders the about page without fetching game totals', async () => {
     const fetchMock = vi.fn(async () => ({ ok: false }));
     vi.stubGlobal('fetch', fetchMock);

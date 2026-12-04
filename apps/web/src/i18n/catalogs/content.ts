@@ -247,6 +247,7 @@ export const EN_CONTENT = {
   'about.heading': 'About Mistboard',
   'about.mission':
     "Bring people together across cultures through Chinese chess and the world's classic strategy games.",
+  'about.promise': 'Our promise: playing here stays free, and the code stays open.',
   'about.lede':
     'Mistboard is a free, open-source place to play and study Chinese chess, in English, Simplified Chinese and Traditional Chinese.',
   'about.whyHeading': 'Chinese chess in three languages',
@@ -908,6 +909,7 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'contact.aboutPage',
   'about.heading',
   'about.mission',
+  'about.promise',
   'about.lede',
   'about.whyHeading',
   'about.whyBody',

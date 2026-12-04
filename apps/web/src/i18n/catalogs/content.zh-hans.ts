@@ -186,6 +186,7 @@ export const ZH_HANS_CONTENT = {
   'about.previousPages': '前面的页面',
   'about.morePages': '更多页面',
   'about.heading': '关于 Mistboard',
+  'about.promise': '我们的承诺：在这里下棋始终免费，代码始终开源。',
   'about.mission': '通过中国象棋与世界经典策略游戏，让不同文化背景的人走到一起。',
   'about.lede': 'Mistboard 是免费、开源的中国象棋对弈与学习网站，支持英文、简体中文和繁体中文。',
   'about.whyHeading': '三种语言的中国象棋',
