@@ -16,6 +16,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
 import { type GameSpecId, isRetiredGameSpec, ratingPoolForSpec } from '@mistboard/game';
 import { banqiTenant } from '../banqi-tenant.js';
+import { createChineseCheckersRoom } from '../chinese-checkers-registration.js';
+import { chineseCheckersTenant } from '../chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from '../crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from '../dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from '../duck-xiangqi-tenant.js';
@@ -151,14 +153,16 @@ test('lobby: every rated lobby threads the rated flag into the room it creates',
   }
 });
 
-// The mirror: a casual-only lobby (Chinese checkers, #1232) must not open a
-// rated room even when its factory is handed rated=true. Planted failure: a
-// casual-only createRoom that forwards the flag fails here.
-test('lobby: a casual-only lobby never creates a rated room, and Chinese checkers is one', async () => {
+// The mirror: a casual-only lobby must not open a rated room even when its
+// factory is handed rated=true. Planted failure: a casual-only createRoom that
+// forwards the flag fails here. Chinese checkers was the case until it got a
+// rating pool (#1232); it is now a rated lobby.
+test('lobby: a casual-only lobby never creates a rated room; Chinese checkers is rated', async () => {
   const casualOnly = lobbyTenants().filter((registration) => !registration.lobby?.supportsRated);
-  assert.ok(
+  assert.equal(
     casualOnly.some((registration) => registration.gameSpecId === 'chinese-checkers'),
-    'Chinese checkers has a lobby and is not offered rated',
+    false,
+    'Chinese checkers offers rated seeks',
   );
   for (const registration of casualOnly) {
     await withTenantEnabled(registration, async () => {
@@ -270,6 +274,55 @@ test('Three Kingdoms Banqi rates lobby and friend rooms at every rated pace; Mis
       assert.ok(bot.ok);
       assert.equal(bot.room.rated, false, 'a bot seat overrides a requested rated flag');
       assert.equal(bot.room.projection.rated, false);
+    }),
+  );
+});
+
+// Chinese checkers (#1232): rated lobby and friend rooms at all four paces while
+// its flag is on, and a bot seat never rates even when rated is asked for.
+test('Chinese checkers rates lobby and friend rooms at every rated pace; bots stay casual', async () => {
+  const registration = routingTenants().find(
+    (candidate) => candidate.gameSpecId === 'chinese-checkers',
+  );
+  assert.ok(registration?.lobby?.supportsRated);
+  await withRatedOn(() =>
+    withTenantEnabled(registration, async () => {
+      for (const timeControl of [
+        { initialMs: 60_000, incrementMs: 1_000 },
+        BLITZ,
+        { initialMs: 300_000, incrementMs: 5_000 },
+        { initialMs: 600_000, incrementMs: 5_000 },
+      ]) {
+        assert.equal(registration.lobby!.allowsTimeControl(timeControl), true);
+        const lobby = await registration.lobby!.createRoom(timeControl, true);
+        assert.equal(roomRated(registration.rooms.get(lobby.id)), true);
+        const friend = await createFriendRoom(
+          registration,
+          { mode: 'pvp', rated: true, timeControl },
+          ACCOUNT,
+        );
+        assert.equal(friend.status, 201, JSON.stringify(friend.json));
+        assert.equal(roomRated(registration.rooms.get(friend.json.roomId as string)), true);
+        const casual = await createFriendRoom(registration, { mode: 'pvp', timeControl }, ACCOUNT);
+        assert.equal(casual.status, 201, JSON.stringify(casual.json));
+        assert.notEqual(roomRated(registration.rooms.get(casual.json.roomId as string)), true);
+      }
+      const bot = await createChineseCheckersRoom(
+        BLITZ,
+        'red',
+        { engineId: 'chinese-checkers-level-1', seat: 'blue' },
+        true,
+      );
+      assert.ok(bot.ok);
+      assert.equal(bot.room.rated, false, 'a bot seat overrides a requested rated flag');
+      assert.equal(bot.room.projection.rated, false);
+      // A guest cannot open a rated friend room.
+      const guest = await createFriendRoom(
+        registration,
+        { mode: 'pvp', rated: true, timeControl: BLITZ },
+        null,
+      );
+      assert.notEqual(guest.status, 201, 'a guest opened a rated Chinese checkers room');
     }),
   );
 });
@@ -582,6 +635,7 @@ const RATED_LOBBY_TENANTS = [
   jungleFlipTenant,
   darkXiangqiTenant,
   xiangqiMahjongTenant,
+  chineseCheckersTenant,
 ] as unknown as readonly AnyTenant[];
 
 function userSeatToken(color: string, userId: string): TenantSeatTokenState<string> {

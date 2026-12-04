@@ -1,8 +1,10 @@
 import {
   DARK_CHESS_SPEC_ID,
   findTimeControl,
+  GAME_SPECS,
   type GameSpecId,
   isCorrespondenceRatedSpec,
+  isPublicGameSpec,
   isRatedPoolBase,
   maybeGameSpecForId,
   officialCorrespondenceDays,
@@ -100,13 +102,30 @@ export function bucketForGame(input: BucketInput): RatingBucket | null {
 // shown on NO public rating surface (leaderboard, profile, best-rating badges,
 // rating history) while the spec needs a grant. A variant nobody may see must
 // not surface through somebody's rating either.
+//
+// Also the pool of every live hidden spec rated in its own right (Chinese
+// checkers while unlaunched, #1232): its games rate behind its own flag, and its
+// pool comes onto the public surfaces when the spec turns public. Only a spec
+// with `rated: true` counts, never a spec borrowing another's pool (Standard
+// chess names the fog pool but is not rated), and never a retired spec, whose
+// old ratings stay where they are.
 export function privateRatingPoolsFor(
   allowlisted: readonly GameSpecId[],
+  isPublic: (id: GameSpecId) => boolean = isPublicGameSpec,
 ): readonly RatingVariant[] {
-  return allowlisted.flatMap((specId) => {
+  const hiddenRated = GAME_SPECS.flatMap((spec) =>
+    spec.rated === true &&
+    spec.runtimeStatus !== 'retired' &&
+    !isPublic(spec.id) &&
+    !allowlisted.includes(spec.id)
+      ? [spec.id]
+      : [],
+  );
+  const pools = [...allowlisted, ...hiddenRated].flatMap((specId) => {
     const pool = ratingPoolForSpec(specId);
     return pool ? [pool] : [];
   });
+  return [...new Set(pools)];
 }
 
 export const PRIVATE_RATING_POOLS: readonly RatingVariant[] =

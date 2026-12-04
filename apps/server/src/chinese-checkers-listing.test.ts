@@ -28,6 +28,7 @@ import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './ga
 import { collectLiveRoomStats } from './live-room-stats.js';
 import { notFFQBanqiGame } from './persistence-counted-games.js';
 import { profileActivitySpecIds, profileListedHiddenSpecs } from './persistence-profiles.js';
+import { isPublicRatingPool, parseRatingVariant, privateRatingPoolsFor } from './rating-buckets.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
 import { botPlayOptions } from './routes/bots.js';
 import type { HttpApiContext } from './routes/lib.js';
@@ -286,26 +287,28 @@ test('chinese checkers listing: a live and a finished game between people are li
   }
 });
 
-// Profile activity rows (#1232): a casual Chinese checkers record joins a
-// profile's rating rail the way FFQ banqi's does, only once the spec is public
-// and the flag is on. Planted: the same helper lists it with the spec treated
-// as public, so a list that never includes it fails the second assertion.
-test('chinese checkers listing: no profile activity row while hidden, one once public', () => {
+// Profile rows (#1232): Chinese checkers is rated in its own pool, so its games
+// reach a profile through the rating rail, never as a casual activity row, and
+// the pool is private while the spec is hidden. Planted: a spec treated as
+// public still yields no activity row for it, and the pool leaves the private
+// list once the spec is public.
+test('chinese checkers listing: no activity row, and a private rating pool while hidden', () => {
   assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'hidden');
-  assert.equal(profileActivitySpecIds().includes(CHINESE_CHECKERS_SPEC_ID), false, 'hidden');
-  const allPublic = () => true;
-  assert.equal(
-    profileActivitySpecIds(allPublic, () => true).includes(CHINESE_CHECKERS_SPEC_ID),
-    true,
-    'public with the flag on',
-  );
+  assert.deepEqual(profileActivitySpecIds(), [FFQ_BANQI_SPEC_ID]);
   assert.deepEqual(
-    profileActivitySpecIds(allPublic, () => false),
+    profileActivitySpecIds(() => true),
     [FFQ_BANQI_SPEC_ID],
-    'public with the flag off lists FFQ banqi only',
+    'public: still none',
   );
-  // The Games tab filter parameter narrows to the variant; it never lifts one.
-  assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), CHINESE_CHECKERS_SPEC_ID);
+  assert.equal(isPublicRatingPool('chinese_checkers'), false, 'hidden: the pool is private');
+  assert.equal(parseRatingVariant(CHINESE_CHECKERS_SPEC_ID), null, 'hidden: no public filter');
+  assert.deepEqual(
+    privateRatingPoolsFor([], () => true),
+    [],
+    'public: the pool opens',
+  );
+  // The Games tab activity parameter narrows to FFQ banqi only; it never lifts one.
+  assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), null);
   assert.equal(profileActivityVariantParam(FFQ_BANQI_SPEC_ID), FFQ_BANQI_SPEC_ID);
   assert.equal(profileActivityVariantParam('xiangqi'), null);
   assert.equal(profileActivityVariantParam(null), null);

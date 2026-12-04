@@ -32,7 +32,7 @@ const SMALL_MARKER_PX = 128;
 const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
-  it('gives Chinese checkers its own marker without a public variant row', () => {
+  it('gives Chinese checkers its own marker; its rated row stays off every public surface', () => {
     const id = 'chinese-checkers';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(variantMiniIdForGameSpec(id)).toBe(id);
@@ -40,7 +40,9 @@ describe('variant markers', () => {
     expect(renderVariantMarker(id)).toContain(
       "url('/variant-markers/final/128/chinese-checkers.png')",
     );
-    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
+    // A rated variant row since #1232, shown nowhere while the spec is hidden.
+    const row = VARIANTS.find((variant) => variant.gameSpecId === id);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
     expect(isPublicGameSpec(id)).toBe(false);
   });
 

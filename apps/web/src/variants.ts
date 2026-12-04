@@ -92,6 +92,7 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 // the spec rather than the web flag: before launch the flag is on for the
 // allowlisted playtest, and the server keeps the pool off every grid.
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
+const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -274,6 +275,19 @@ export const VARIANTS: VariantDef[] = [
     onLeaderboard: isPublicGameSpec(GOMOKU_SPEC_ID),
     onProfile: isPublicGameSpec(GOMOKU_SPEC_ID),
   },
+  // Chinese checkers (#1232): rated in its own pool, which the server keeps
+  // off every public rating surface while the spec is hidden. The grids open
+  // only once it is public and its flag is on.
+  {
+    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    apiParam: CHINESE_CHECKERS_SPEC_ID,
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    miniId: 'chinese-checkers',
+    enabled: false,
+    onLeaderboard: chineseCheckersOpen,
+    onProfile: chineseCheckersOpen,
+  },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface
   // lists them. Fortress: the authored open-information xiangqi variant.
@@ -311,16 +325,15 @@ export const profileRatingVariants = VARIANTS.filter((v) => v.onProfile);
 
 // Profile activity can exist without a rating pool. Keep this registry apart
 // from VARIANTS so casual-only games never reach ladders or champion crowns.
-// Chinese checkers (#1232) has no rating pool, so it can have no VARIANTS
-// entry; its casual games reach a profile through this list once its spec is
-// public and its flag is on.
-export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID | typeof CHINESE_CHECKERS_SPEC_ID;
+// Chinese checkers left this list when it got a rating pool (#1232): its games,
+// casual ones included, reach a profile through its VARIANTS entry.
+export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID;
 
 export interface ProfileActivityVariantDef {
   id: ProfileActivityVariantId;
   gameSpecId: ProfileActivityVariantId;
   miniId: VariantMiniId;
-  labelKey: 'variant.ffqBanqi.name' | 'variant.chineseCheckers.name';
+  labelKey: 'variant.ffqBanqi.name';
 }
 
 export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [
@@ -330,17 +343,10 @@ export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[]
     miniId: 'ffq-banqi',
     labelKey: 'variant.ffqBanqi.name',
   },
-  {
-    id: CHINESE_CHECKERS_SPEC_ID,
-    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
-    miniId: 'chinese-checkers',
-    labelKey: 'variant.chineseCheckers.name',
-  },
 ];
 
 function profileActivityVariantOpen(id: ProfileActivityVariantId): boolean {
-  if (!isPublicGameSpec(id)) return false;
-  return id === CHINESE_CHECKERS_SPEC_ID ? chineseCheckersEnabled() : true;
+  return isPublicGameSpec(id);
 }
 
 export const profileActivityVariants: readonly ProfileActivityVariantDef[] =

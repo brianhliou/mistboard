@@ -1,14 +1,15 @@
 // Chinese checkers between two people through the lobby (#1232): a Find
-// opponent seek and a named live challenge, both casual and real-time, behind
-// MISTBOARD_CHINESE_CHECKERS_ENABLED. Before the lobby block the named
-// challenge was refused as unsupported_game_spec (live-invites.ts accepts only
-// a tenant with a lobby) and a seek answered chinese_checkers_not_integrated.
+// opponent seek and a named live challenge, real-time, casual by default and
+// rated on the player's choice, behind MISTBOARD_CHINESE_CHECKERS_ENABLED.
+// Before the lobby block the named challenge was refused as
+// unsupported_game_spec (live-invites.ts accepts only a tenant with a lobby) and
+// a seek answered chinese_checkers_not_integrated.
 //
-// Planted failures: a rated seek or rated challenge must be refused, so a
-// lobby that advertised rated fails; the matched room must be casual even when
-// the factory is handed rated=true, so a createRoom that forwards the flag
-// fails; and the flag-off seek and challenge must both be refused, so a lobby
-// reachable with the game switched off fails.
+// Planted failures: a rated seek from a guest, or with rated play switched
+// off, must be refused, so a lobby that rated without an account fails; the
+// factory must open a rated room only when handed rated=true, so a createRoom
+// that drops or forces the flag fails; and the flag-off seek and challenge must
+// both be refused, so a lobby reachable with the game switched off fails.
 
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -92,10 +93,10 @@ async function postSeek(
 const SENDER = { id: 'user-a', handle: 'a', displayName: 'A' } as UserAccount;
 const TARGET = { id: 'user-b', handle: 'b', displayName: 'B' } as UserAccount;
 
-test('the registration offers a casual lobby and no rated seek', () => {
+test('the registration offers a lobby that rates on request', () => {
   const lobby = variantTenantForSpecId('chinese-checkers')?.lobby;
   assert.ok(lobby, 'Chinese checkers has a lobby');
-  assert.equal(lobby.supportsRated, false);
+  assert.equal(lobby.supportsRated, true);
   assert.equal(lobby.allowsTimeControl(TC), true, '3+2 is a lobby pace');
 });
 
@@ -116,19 +117,26 @@ test('two seeks match into one casual Chinese checkers room marked as a lobby ma
   assert.deepEqual(room.projection.timeControl, TC);
 });
 
-test('the lobby factory opens a casual room even when handed rated', async () => {
+test('the lobby factory opens a rated room only when handed rated', async () => {
   process.env[FLAG] = 'true';
   const lobby = variantTenantForSpecId('chinese-checkers')!.lobby!;
-  const created = await lobby.createRoom(TC, true);
-  assert.equal(chineseCheckersRooms.get(created.id)?.rated, false);
+  const rated = await lobby.createRoom(TC, true);
+  assert.equal(chineseCheckersRooms.get(rated.id)?.rated, true);
+  const casual = await lobby.createRoom(TC, false);
+  assert.equal(chineseCheckersRooms.get(casual.id)?.rated, false);
 });
 
-test('a rated seek is refused, and with the flag off every seek is', async () => {
+test('a guest rated seek, or one with rated play off, is refused; with the flag off every seek is', async () => {
   process.env[FLAG] = 'true';
   process.env[RATED_FLAG] = 'true';
-  const rated = await postSeek(lobbyContext(), { rated: true });
-  assert.equal(rated.status, 501);
-  assert.equal(rated.json.error, 'rated_unsupported_surface');
+  const guest = await postSeek(lobbyContext(), { rated: true });
+  assert.equal(guest.status, 401);
+  assert.equal(guest.json.error, 'rated_requires_account');
+  process.env[RATED_FLAG] = 'false';
+  const ratedOff = await postSeek(lobbyContext(), { rated: true });
+  assert.equal(ratedOff.status, 403);
+  assert.equal(ratedOff.json.error, 'rated_disabled');
+  assert.equal(chineseCheckersRooms.size, 0, 'no rated room was opened');
 
   process.env[FLAG] = 'false';
   const off = await postSeek(lobbyContext(), {});
@@ -137,7 +145,7 @@ test('a rated seek is refused, and with the flag off every seek is', async () =>
   assert.equal(chineseCheckersRooms.size, 0, 'no room was opened');
 });
 
-test('a named casual challenge is accepted; rated, or with the flag off, it is refused', async () => {
+test('a named challenge is accepted casual or rated; rated play off or the flag off refuses it', async () => {
   process.env[FLAG] = 'true';
   process.env[RATED_FLAG] = 'true';
   const terms: LiveInviteTerms = {
@@ -147,10 +155,24 @@ test('a named casual challenge is accepted; rated, or with the flag off, it is r
     rated: false,
   };
   assert.equal(await liveInviteTermsError(SENDER, TARGET, terms), null);
+  assert.equal(await liveInviteTermsError(SENDER, TARGET, { ...terms, rated: true }), null);
+  for (const timeControl of [
+    { initialMs: 60_000, incrementMs: 1_000 },
+    { initialMs: 300_000, incrementMs: 5_000 },
+    { initialMs: 600_000, incrementMs: 5_000 },
+  ]) {
+    assert.equal(
+      await liveInviteTermsError(SENDER, TARGET, { ...terms, timeControl, rated: true }),
+      null,
+      `${timeControl.initialMs}+${timeControl.incrementMs} rates`,
+    );
+  }
+  process.env[RATED_FLAG] = 'false';
   assert.equal(
     await liveInviteTermsError(SENDER, TARGET, { ...terms, rated: true }),
-    'rated_unsupported_surface',
+    'rated_disabled',
   );
+  process.env[RATED_FLAG] = 'true';
   assert.equal(
     await liveInviteTermsError(SENDER, TARGET, {
       ...terms,

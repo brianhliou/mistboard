@@ -1,8 +1,9 @@
-// Casual correspondence Chinese checkers (#1232). The game joins correspondence
-// as a restricted spec while it is hidden: the flag alone admits a seek, a
-// challenge or an accept (there is no grant and no role gate), a rated request
-// is refused before any write, and with the flag off an open seek is invisible
-// and every door refuses. The game itself runs under days-per-move clocks: Red
+// Correspondence Chinese checkers (#1232). The game joins correspondence as a
+// restricted spec while it is hidden: the flag alone admits a seek, a challenge
+// or an accept (there is no grant and no role gate), a rated request passes the
+// same rated switches as every other variant and rates in the game's own
+// correspondence pool, and with the flag off an open seek is invisible and
+// every door refuses, rated or not. The game itself runs under days-per-move clocks: Red
 // owes the first move, each move hands the deadline to the other seat, a
 // finished game replays and exports for its review page, and an unanswered
 // game aborts on the first deadline. The generic per-variant sweep (a lapsed
@@ -76,14 +77,15 @@ function registration() {
   return found;
 }
 
-test('Chinese checkers is a restricted, casual-only correspondence spec', () => {
+test('Chinese checkers is a restricted correspondence spec with a rated correspondence pool', () => {
   assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), true);
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(CHINESE_CHECKERS_SPEC_ID), false);
   assert.equal(isCorrespondenceAllowlistedSpec(CHINESE_CHECKERS_SPEC_ID), false, 'no grant');
-  assert.equal(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(CHINESE_CHECKERS_SPEC_ID), true);
+  assert.equal(ratedSeekError(CHINESE_CHECKERS_SPEC_ID, correspondenceTimeControl(3), true), null);
   assert.equal(
-    ratedSeekError(CHINESE_CHECKERS_SPEC_ID, correspondenceTimeControl(3), true),
-    'rated_unsupported_spec',
+    ratedSeekError(CHINESE_CHECKERS_SPEC_ID, correspondenceTimeControl(3), false),
+    'rated_disabled',
   );
   assert.equal(typeof registration().createCorrespondenceGameForSeek, 'function');
   assert.equal(typeof registration().sweepDueDeadline, 'function');
@@ -104,12 +106,24 @@ test('flag off: no seek is shown, none can be posted, and no game can be made', 
     ),
     { status: 403, body: { error: 'variant_not_granted' } },
   );
+  // Rated is no way round the hidden gate, with every rated switch on.
+  env(t, 'MISTBOARD_RATED_ENABLED', 'true');
+  env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'true');
+  assert.deepEqual(
+    await createSeekResult(
+      ctx,
+      player,
+      { gameSpecId: CHINESE_CHECKERS_SPEC_ID, daysPerMove: 3, rated: true },
+      'board',
+    ),
+    { status: 403, body: { error: 'variant_not_granted' } },
+  );
   const created = await registration().createCorrespondenceGameForSeek!(terms);
   assert.equal(created.ok, false, 'the factory refuses behind the flag too');
   assert.equal(chineseCheckersRooms.size, 0);
 });
 
-test('flag on: a signed-in player sees and posts a seek, a guest sees none, rated is refused', async (t) => {
+test('flag on: a signed-in player sees and posts a seek, a guest sees none, rated follows its switch', async (t) => {
   flag(t, true);
   const seeks = [{ gameSpecId: 'xiangqi' }, { gameSpecId: CHINESE_CHECKERS_SPEC_ID }];
   // A guest has no account, and correspondence needs one.
@@ -126,9 +140,8 @@ test('flag on: a signed-in player sees and posts a seek, a guest sees none, rate
     ),
     { status: 400, body: { error: 'invalid_days_per_move' } },
   );
-  // Rated is refused for the spec itself even with both rated switches on.
-  env(t, 'MISTBOARD_RATED_ENABLED', 'true');
-  env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'true');
+  // Rated correspondence held: refused before any write, as for every variant.
+  env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'false');
   assert.deepEqual(
     await createSeekResult(
       ctx,
@@ -136,7 +149,13 @@ test('flag on: a signed-in player sees and posts a seek, a guest sees none, rate
       { gameSpecId: CHINESE_CHECKERS_SPEC_ID, daysPerMove: 3, rated: true },
       'board',
     ),
-    { status: 501, body: { error: 'rated_unsupported_spec' } },
+    { status: 403, body: { error: 'rated_disabled' } },
+  );
+  // Switched on, the spec passes the rated gate (the write itself is
+  // persistence's; bucketForGame puts the result in the correspondence pool).
+  assert.equal(
+    ratedSeekError(CHINESE_CHECKERS_SPEC_ID, correspondenceTimeControl(3), true, player),
+    null,
   );
 });
 
@@ -172,14 +191,14 @@ function assertReplays(room: ChineseCheckersRuntimeRoom) {
 
 test('two players play by correspondence: seats, deadlines, a resignation, replay and export', async (t) => {
   flag(t, true);
-  // A rated request reaching the factory is still casual (casualOnly).
+  // A rated seek makes a rated room (#1232); the unanswered game below is casual.
   const created = await registration().createCorrespondenceGameForSeek!({ ...terms, rated: true });
   assert.ok(created.ok, JSON.stringify(created));
   assert.deepEqual(created.seats, { first: 'red', second: 'blue' });
-  assert.equal(created.room.rated, false);
+  assert.equal(created.room.rated, true);
   const room = chineseCheckersRooms.get(created.room.id)!;
   assert.ok(room);
-  assert.equal(room.rated, false);
+  assert.equal(room.rated, true);
   assert.equal(room.seatTokens.red?.userId, terms.first.userId);
   assert.equal(room.seatTokens.blue?.userId, terms.second.userId);
   assert.equal(room.projection.timeControl?.daysPerMove, 3);
@@ -231,6 +250,7 @@ test('an unanswered Chinese checkers correspondence game aborts on the first dea
   flag(t, true);
   const created = await registration().createCorrespondenceGameForSeek!(terms);
   assert.ok(created.ok);
+  assert.equal(created.room.rated, false, 'a seek that did not ask for rated is casual');
   const events = chineseCheckersRooms.get(created.room.id)!.events.map((event, index) => ({
     ...event,
     at: 1_000 + index * 1_000,
