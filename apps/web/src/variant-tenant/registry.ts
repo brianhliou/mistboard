@@ -520,12 +520,13 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         secondColor: 'black',
         secondGlyph: '●',
         secondLabel: 'Blue',
-        supportsRated: false,
+        // Rated between two signed-in accounts (#1232); bot games never rate.
+        supportsRated: true,
         supportsTimeControl: true,
       },
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
       // Find opponent seeks and friend games (invite link or a named
-      // challenge), all casual.
+      // challenge), casual or rated.
       modes: ['pve', 'pvp', 'lobby'],
       // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
       engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({

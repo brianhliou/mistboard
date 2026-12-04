@@ -169,8 +169,7 @@ export type RatingPoolBaseId =
   | 'atomic_xiangqi'
   // Migration 158 added it to the user_ratings CHECK.
   | 'crazyhouse_xiangqi'
-  // Reserved metadata only (#1232): casual bot play, excluded from RatingVariant
-  // and RATED_POOL_BASES, so ratingPoolForSpec answers null.
+  // Migration 220 added it to the user_ratings CHECK (#1232).
   | 'chinese_checkers';
 
 export type GameSpecId =
@@ -217,8 +216,8 @@ export type GameSpecId =
   | 'xiangqi-mahjong'
   // Two-player Chinese checkers (#1232). Unlaunched: publicSurface 'hidden',
   // reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
-  // VITE_CHINESE_CHECKERS_ENABLED (web). Casual only: bot, invite, lobby and
-  // correspondence. Rules engine: packages/game/src/variants-chinese-checkers.ts.
+  // VITE_CHINESE_CHECKERS_ENABLED (web). Bot, invite, lobby and correspondence;
+  // games between people may be rated. Rules engine: packages/game/src/variants-chinese-checkers.ts.
   | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
@@ -303,8 +302,8 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  // Chinese checkers (#1232): casual only, and restricted while its spec is
-  // hidden, so only a server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it.
+  // Chinese checkers (#1232): restricted while its spec is hidden, so only a
+  // server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it; rated allowed.
   CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
@@ -828,8 +827,10 @@ export const GAME_SPECS: readonly GameSpec[] = [
   },
   {
     // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
-    // flags admit play. Casual only: no `rated`, no shelf slot, no study or
-    // playtest list. Correspondence is restricted (casual) while hidden.
+    // flags admit play. No shelf slot, no study or playtest list. Rated live and
+    // correspondence play write its own pool, which stays off every public
+    // rating surface while the spec is hidden. Correspondence is restricted
+    // while hidden.
     id: CHINESE_CHECKERS_SPEC_ID,
     publicName: 'Chinese Checkers',
     family: 'chinese-checkers',
@@ -843,6 +844,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     ratingPoolBase: 'chinese_checkers',
     publicSurface: 'hidden',
     runtimeStatus: 'live',
+    rated: true,
   },
 ] as const;
 
@@ -1017,6 +1019,8 @@ export type RatingVariant = Extract<
   | 'xiangqi_mahjong'
   // Migration 188. Private while the spec is allowlisted.
   | 'gomoku'
+  // Migration 220 (#1232). Private while the spec is hidden.
+  | 'chinese_checkers'
 >;
 
 // The active rated-pool set, derived from the `rated` flag. This is the ONE
@@ -1044,14 +1048,23 @@ export function ratingPoolForSpec(id: GameSpecId): RatingVariant | null {
 // 'correspondence' time class, never a live one. THE single predicate every surface
 // asks (seek create, accept, the rating bucket, the web Rated toggle): a spec qualifies
 // when it is correspondence-eligible AND has an active rating pool, except Gomoku
-// and Three Kingdoms Banqi, whose correspondence stays casual-only.
+// and Three Kingdoms Banqi, whose correspondence stays casual-only. A restricted
+// spec that is not on the grant allowlist (Chinese checkers while hidden, #1232)
+// qualifies too: its own flag already decides who may play it, and its pool stays
+// off public rating surfaces while it is hidden. A granted playtest never rates.
 // The rating write is generic over pools and seat colors,
 // and the tenant seek factory carries `rated` into the room (createTenantCorrespondence
 // GameForSeek), which correspondence-eligibility.test.ts proves for every spec this
 // returns true for. A casual-only spec (no pool) is cleanly excluded.
 export function isCorrespondenceRatedSpec(id: string | null | undefined): boolean {
   if (id === GOMOKU_SPEC_ID || id === THREE_KINGDOMS_BANQI_SPEC_ID) return false;
-  if (!id || !CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id as GameSpecId)) return false;
+  if (!id) return false;
+  const specId = id as GameSpecId;
+  const offered =
+    CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(specId) ||
+    (CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(specId) &&
+      !CORRESPONDENCE_ALLOWLISTED_SPEC_IDS.includes(specId));
+  if (!offered) return false;
   const spec = maybeGameSpecForId(id);
   return spec !== null && ratingPoolForSpec(spec.id) !== null;
 }

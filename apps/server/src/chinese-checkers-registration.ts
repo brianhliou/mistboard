@@ -1,13 +1,15 @@
 // Flag-gated, unlaunched Chinese checkers rooms (#1232): casual games against
-// the bot, and casual games between two people started from an invite link
-// (the room URL; the second visitor takes the open seat), a Find opponent seek
-// or a named live challenge (the lobby block below). A finished game has a
+// the bot, and games between two people started from an invite link (the room
+// URL; the second visitor takes the open seat), a Find opponent seek or a named
+// live challenge (the lobby block below), casual or rated. A finished game has a
 // review page (/chinese-checkers/game/:id) and a JSON export, both refused
 // while the flag is off. A finished game has a share card (/og/game/:id.png),
 // drawn by the review board's renderer and also refused while the flag is off.
-// Correspondence seeks and named correspondence challenges are casual too
-// (restricted while the spec is hidden: the flag alone admits them). Nothing is
-// rated. The TV channel below is listed only once the spec is public
+// Correspondence seeks and named correspondence challenges may be rated too
+// (restricted while the spec is hidden: the flag alone admits them). Bot games
+// are never rated. Rated games write the chinese_checkers pool, which stays off
+// every public rating surface while the spec is hidden (PRIVATE_RATING_POOLS).
+// The TV channel below is listed only once the spec is public
 // (LISTED_ONLY_WHEN_PUBLIC in watch-channels.ts) and only while the flag is on;
 // until then the hidden spec keeps every game off the lists and off TV.
 import {
@@ -79,6 +81,7 @@ export async function createChineseCheckersRoom(
   timeControl?: RoomTimeControl,
   creatorPreference?: ChineseCheckersSide | 'random',
   engine?: TenantRoomEngineSeat<ChineseCheckersSide>,
+  rated = false,
 ) {
   if (!chineseCheckersEnabled())
     return { ok: false as const, error: 'chinese_checkers_disabled' as const };
@@ -105,8 +108,9 @@ export async function createChineseCheckersRoom(
       timeControl,
       creatorPreference,
       engine: engine ? { engineId: engine.engineId, seat: engine.seat } : undefined,
-      // Never rated, against the bot or between people.
-      rated: false,
+      // A bot game is never rated; a game between people only when asked
+      // (the rooms route and the lobby gate the request).
+      rated: engine ? false : rated,
     },
   );
   if (!created.ok && created.error === 'disabled')
@@ -116,7 +120,8 @@ export async function createChineseCheckersRoom(
 
 // Async seeks and challenges admit on the flag (correspondence-access.ts, the
 // default branch reads the registration's enabled), and the factory refuses
-// while it is off: the tenant's own enabled is always true. Never rated.
+// while it is off: the tenant's own enabled is always true. A seek may be rated
+// (isCorrespondenceRatedSpec admits the spec), writing its own pool.
 const chineseCheckersCorrespondence = tenantCorrespondenceBinding(
   { ...chineseCheckersTenant, enabled: chineseCheckersEnabled },
   {
@@ -131,7 +136,6 @@ const chineseCheckersCorrespondence = tenantCorrespondenceBinding(
     getOrLoadRoom: (roomId) =>
       getOrLoadTenantRoom(chineseCheckersTenant, chineseCheckersRooms, roomId),
     lifecycleCtx: chineseCheckersWs.lifecycleCtx,
-    casualOnly: true,
   },
 );
 
@@ -153,20 +157,17 @@ const route = createTenantRoomsRoute<
     isEngineClientId: isChineseCheckersPlayableEngineClientId,
     seats: ['red', 'blue'],
   },
-  createRoom: (ctx, { timeControl, preferredColor, engine }) =>
-    ctx.createChineseCheckersRoom(timeControl, preferredColor, engine),
+  createRoom: (ctx, { timeControl, preferredColor, engine, rated }) =>
+    ctx.createChineseCheckersRoom(timeControl, preferredColor, engine, rated),
 });
 
 export async function handleChineseCheckersCreate(...args: Parameters<typeof route.handleCreate>) {
   const [, response, body] = args;
-  // A room created here is casual and real time, against the bot or by invite:
-  // no rated game, no correspondence invite room and no rules options. A
-  // correspondence game starts from a seek or a challenge instead.
-  if (
-    (body.mode !== 'pve' && body.mode !== 'pvp') ||
-    body.rated === true ||
-    body.daysPerMove !== undefined
-  ) {
+  // A room created here is real time, against the bot or by invite: no
+  // correspondence invite room and no rules options. A correspondence game
+  // starts from a seek or a challenge instead. A rated request goes through the
+  // route's shared rated gate (PvP only, signed in, a rated pace).
+  if ((body.mode !== 'pve' && body.mode !== 'pvp') || body.daysPerMove !== undefined) {
     writeJson(response, chineseCheckersEnabled() ? 501 : 404, {
       error: chineseCheckersEnabled()
         ? 'chinese_checkers_unsupported_surface'
@@ -253,15 +254,14 @@ registerVariantTenant({
       at,
     ),
   clearRooms: () => chineseCheckersRooms.clear(),
-  // Find opponent and named live challenges: casual only, at the full real-time
-  // pace list, random first seat. A rematch between two people opens its room
-  // here too (the rematch swaps seats anyway), and stays casual.
+  // Find opponent and named live challenges, casual or rated, at the full
+  // real-time pace list, random first seat. A rematch between two people opens
+  // its room here too (the rematch swaps seats anyway).
   lobby: {
-    supportsRated: false,
+    supportsRated: true,
     allowsTimeControl: isAllowedFullTimeControl,
-    // `rated` is ignored: createChineseCheckersRoom never rates a room.
-    createRoom: async (timeControl) => {
-      const created = await createChineseCheckersRoom(timeControl, 'random');
+    createRoom: async (timeControl, rated) => {
+      const created = await createChineseCheckersRoom(timeControl, 'random', undefined, rated);
       if (!created.ok) throw new Error(`chinese_checkers_room_create_failed:${created.error}`);
       return { id: created.room.id, region: 'global' };
     },

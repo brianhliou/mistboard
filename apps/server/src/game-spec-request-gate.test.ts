@@ -207,9 +207,10 @@ test('game spec gate answers the deleted Draft960 ids as unknown', () => {
 // are casual: against the bot, or an invite room between two people. A rated
 // or correspondence request is refused rather than opened, and a legacy
 // selector never reaches the chess stack.
-test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual game', async () => {
+test('POST /api/rooms opens Chinese checkers only behind its flag; rated needs a pvp room and an account', async () => {
   const name = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
   const before = process.env[name];
+  const ratedBefore = process.env.MISTBOARD_RATED_ENABLED;
   const post = async (body: Record<string, unknown>) => {
     const request = Readable.from([
       Buffer.from(JSON.stringify(body)),
@@ -293,8 +294,26 @@ test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual game'
       } else {
         assert.deepEqual(invite, { status: 404, data: { error: 'chinese_checkers_disabled' } });
       }
+      // Rated PvP (#1232) is the generic rated gate's: refused with rated play
+      // off, and for a guest with it on; hidden behind the flag either way.
+      const ratedPvp = {
+        gameSpecId: 'chinese-checkers',
+        mode: 'pvp',
+        rated: true,
+        timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      };
+      for (const [rated, expected] of [
+        ['false', { status: 403, data: { error: 'rated_disabled' } }],
+        ['true', { status: 401, data: { error: 'rated_requires_account' } }],
+      ] as const) {
+        process.env.MISTBOARD_RATED_ENABLED = rated;
+        assert.deepEqual(
+          await post(ratedPvp),
+          enabled ? expected : { status: 404, data: { error: 'chinese_checkers_disabled' } },
+          `rated pvp with rated play ${rated}`,
+        );
+      }
       for (const refused of [
-        { gameSpecId: 'chinese-checkers', mode: 'pvp', rated: true },
         { gameSpecId: 'chinese-checkers', mode: 'pve', rated: true },
         { gameSpecId: 'chinese-checkers', mode: 'pvp', daysPerMove: 3 },
       ]) {
@@ -321,6 +340,8 @@ test('POST /api/rooms opens Chinese checkers only as a flag-enabled casual game'
     chineseCheckersRooms.clear();
     if (before === undefined) delete process.env[name];
     else process.env[name] = before;
+    if (ratedBefore === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = ratedBefore;
   }
 });
 

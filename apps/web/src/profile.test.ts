@@ -118,22 +118,30 @@ describe('profile ratings rail', () => {
   // Chinese checkers (#1232) is casual-only: its profile row is an activity
   // row like Fanfanqi's, open only once its spec is public and its flag is on.
   // Planted: the same payload draws the row with the spec flipped public.
-  it('lists Chinese checkers activity only once its spec is public and its flag on', async () => {
-    const activity = [
+  // #1232: Chinese checkers is rated in its own pool, so it reaches the rail as
+  // a rating row (never a casual activity row), only once its spec is public
+  // and its flag is on; the leaderboard picker follows the same gate.
+  it('shows the Chinese checkers rating row only once its spec is public and its flag on', async () => {
+    const ratings = [
       {
-        variant: 'chinese-checkers' as const,
+        variant: 'chinese_checkers' as const,
+        timeClass: 'blitz' as const,
+        eloRating: 1612,
+        ratedGamesPlayed: 4,
         totalGamesPlayed: 5,
-        wins: 3,
-        draws: 0,
-        losses: 2,
+        provisional: false,
       },
     ];
+    const ccRow = '.profile-rating-row[data-variant="chinese_checkers"]';
     vi.resetModules();
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     {
       const { buildProfileRatings } = await import('./profile.js');
-      const section = buildProfileRatings([], 'en', { activity });
+      const section = buildProfileRatings(ratings, 'en');
+      expect(section.querySelector(ccRow), 'hidden').toBeNull();
       expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+      const { leaderboardVariants } = await import('./variants.js');
+      expect(leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers')).toBe(false);
     }
     const { gameSpecForId } = await import('@mistboard/game');
     const spec = gameSpecForId('chinese-checkers');
@@ -149,18 +157,21 @@ describe('profile ratings rail', () => {
         const game = await import('@mistboard/game');
         game.gameSpecForId('chinese-checkers').publicSurface = 'casual';
         const { buildProfileRatings } = await import('./profile.js');
-        const row = buildProfileRatings([], 'en', { activity }).querySelector(
-          '.profile-rating-row[data-variant="chinese-checkers"]',
-        );
+        const section = buildProfileRatings(ratings, 'en');
+        const row = section.querySelector(ccRow);
         expect(row !== null, `flag ${flag}`).toBe(shown);
+        // Never a casual activity row as well.
+        expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
         if (shown) {
           expect(row?.textContent).toContain('Chinese Checkers');
-          expect(row?.textContent).toContain('5 games');
-          expect(row?.querySelector('.profile-rating-value, .champion-crown')).toBeNull();
+          expect(row?.textContent).toContain('1612');
         }
+        const { leaderboardVariants } = await import('./variants.js');
+        expect(
+          leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+          `leaderboard, flag ${flag}`,
+        ).toBe(shown);
       }
-      const { leaderboardVariants } = await import('./variants.js');
-      expect(leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers')).toBe(false);
     } finally {
       spec.publicSurface = surface;
       const game = await import('@mistboard/game');

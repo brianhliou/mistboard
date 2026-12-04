@@ -233,13 +233,16 @@ describe('correspondence Start a game: restricted banqi', () => {
 });
 
 describe('correspondence Start a game: Chinese checkers (#1232)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
+  });
   afterEach(() => {
     setRatedModeEnabled(false);
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
 
-  it('is offered only behind its flag, opens on Casual with Rated disabled, and posts casual', () => {
+  it('is offered only behind its flag, opens on Casual, and posts rated only when Rated is picked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
@@ -247,20 +250,30 @@ describe('correspondence Start a game: Chinese checkers (#1232)', () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     expect(offered()).toContain('chinese-checkers');
     setRatedModeEnabled(true, true);
-    const panel = buildStartForm(() => {}, { gameSpecId: 'chinese-checkers', rated: true });
+    const panel = buildStartForm(() => {}, { gameSpecId: 'chinese-checkers' });
     expect(panel.querySelector('select')?.value).toBe('chinese-checkers');
+    // Casual until the player picks (the shared sticky rule, unchanged).
     expect(gameTypeField(panel)?.querySelector('button.selected')?.textContent).toBe('Casual');
-    const ratedButton = [...gameTypeField(panel)!.querySelectorAll('button')].find(
-      (button) => button.textContent === 'Rated',
-    );
-    expect(ratedButton?.disabled).toBe(true);
     const sides = [...(setupRow(panel, 'side', 'You play')?.querySelectorAll('button') ?? [])];
     expect(sides.map((button) => button.textContent)).toEqual(['Red', 'Random', 'Blue']);
     const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
-    const body = postedBody(panel, fetchMock);
-    expect(body).toMatchObject({ gameSpecId: 'chinese-checkers' });
-    expect(body.rated).not.toBe(true);
+    const casual = postedBody(panel, fetchMock);
+    expect(casual).toMatchObject({ gameSpecId: 'chinese-checkers' });
+    expect(casual.rated).not.toBe(true);
+
+    const ratedPanel = buildStartForm(() => {}, { gameSpecId: 'chinese-checkers' });
+    const ratedButton = [...gameTypeField(ratedPanel)!.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Rated',
+    );
+    expect(ratedButton?.disabled).toBe(false);
+    ratedButton?.click();
+    const ratedFetch = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal('fetch', ratedFetch);
+    expect(postedBody(ratedPanel, ratedFetch)).toMatchObject({
+      gameSpecId: 'chinese-checkers',
+      rated: true,
+    });
   });
 });
 

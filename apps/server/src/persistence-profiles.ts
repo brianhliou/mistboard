@@ -5,7 +5,6 @@
 // Split out of persistence-accounts.ts; the shared users-row plumbing
 // (USER_COLUMNS, userFromRow) stays there.
 import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID, isPublicGameSpec } from '@mistboard/game';
-import { chineseCheckersEnabled } from './feature-flags.js';
 import type { FlairKey } from './flair.js';
 import type { GamePageCursor } from './game-page-cursor.js';
 import { PROVISIONAL_RD } from './glicko.js';
@@ -68,6 +67,7 @@ export const GAME_VARIANTS_BY_RATING_POOL = {
   atomic_xiangqi: ['atomic-xiangqi'],
   crazyhouse_xiangqi: ['crazyhouse-xiangqi'],
   xiangqi_mahjong: ['xiangqi-mahjong'],
+  chinese_checkers: ['chinese-checkers'],
 } as const satisfies Record<RatingVariant, readonly string[]>;
 
 const sqlString = (value: string): string => {
@@ -150,7 +150,7 @@ export type ProfilePuzzleRating = {
 
 // Activity is separate from rating pools: casual-only variants cannot become
 // ladder or champion candidates just because their games appear on profiles.
-export type ProfileActivitySpecId = typeof FFQ_BANQI_SPEC_ID | typeof CHINESE_CHECKERS_SPEC_ID;
+export type ProfileActivitySpecId = typeof FFQ_BANQI_SPEC_ID;
 
 export type ProfileVariantActivity = {
   variant: ProfileActivitySpecId;
@@ -160,13 +160,12 @@ export type ProfileVariantActivity = {
   losses: number;
 };
 
-// The casual-only variants a profile counts as activity rows. FFQ banqi once
-// public; Chinese checkers (#1232) once public and its flag is on. Neither has
-// a rating pool, so neither reaches a ladder or a crown through this list.
-export const PROFILE_ACTIVITY_SPEC_IDS: readonly ProfileActivitySpecId[] = [
-  FFQ_BANQI_SPEC_ID,
-  CHINESE_CHECKERS_SPEC_ID,
-];
+// The casual-only variants a profile counts as activity rows: FFQ banqi once
+// public. It has no rating pool, so it reaches no ladder or crown through this
+// list. Chinese checkers left it when it got a rating pool (#1232): its games
+// count on the rating rail (RATING_POOL_FROM_GAME_SQL), which keeps the pool
+// off every profile while the spec is hidden (isPublicRatingPool).
+export const PROFILE_ACTIVITY_SPEC_IDS: readonly ProfileActivitySpecId[] = [FFQ_BANQI_SPEC_ID];
 
 export function isProfileActivitySpecId(value: unknown): value is ProfileActivitySpecId {
   return PROFILE_ACTIVITY_SPEC_IDS.some((id) => id === value);
@@ -174,11 +173,8 @@ export function isProfileActivitySpecId(value: unknown): value is ProfileActivit
 
 export function profileActivitySpecIds(
   isPublic: (id: ProfileActivitySpecId) => boolean = isPublicGameSpec,
-  chineseCheckersOn: () => boolean = chineseCheckersEnabled,
 ): ProfileActivitySpecId[] {
-  return PROFILE_ACTIVITY_SPEC_IDS.filter(
-    (id) => isPublic(id) && (id !== CHINESE_CHECKERS_SPEC_ID || chineseCheckersOn()),
-  );
+  return PROFILE_ACTIVITY_SPEC_IDS.filter((id) => isPublic(id));
 }
 
 export type ProfilePuzzleModes = {
