@@ -150,7 +150,12 @@ describe('content-language list pages (#1332)', () => {
         const link = page.querySelector<HTMLAnchorElement>('a.article-breadcrumb-language');
         expect(link?.getAttribute('href'), slug).toBe(contentLanguageIndexPath(lang));
         expect(link?.lang).toBe(lang);
-        expect(link?.textContent).toBe(CONTENT_LANGUAGE_INDEXES[lang].linkText);
+        expect(link?.textContent).toBe(`← ${CONTENT_LANGUAGE_INDEXES[lang].linkText}`);
+        // The back link is the only one: no English "All articles" beside it.
+        expect(
+          [...page.querySelectorAll('.article-breadcrumb a')].map((el) => el.getAttribute('href')),
+          slug,
+        ).toEqual([contentLanguageIndexPath(lang)]);
         expect(listLinks(page), slug).toEqual([contentLanguageIndexPath(lang)]);
       }
     }
