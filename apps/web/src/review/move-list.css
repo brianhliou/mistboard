@@ -36,6 +36,10 @@
   grid-template-columns: 13% minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
 }
+/* One move per row: a game whose seats do not alternate (move-tree's 'single'). */
+.review-move-list__row--single {
+  grid-template-columns: 13% minmax(0, 1fr);
+}
 .review-move-list__number {
   display: flex;
   align-items: center;

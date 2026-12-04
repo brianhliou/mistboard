@@ -48,6 +48,7 @@ import { localizedHref } from './i18n/locale.js';
 import { editorHref } from './review/position-links.js';
 import type { AnalysisSource, TreeReviewConfig } from './review/tree-review.js';
 import { buildNav } from './site-shell.js';
+import { xmjAnalysisOffered } from './xiangqi-mahjong-analysis-access.js';
 
 type VariantAnalysisId = Exclude<AnalysisVariantId, 'xiangqi'>;
 
@@ -297,7 +298,13 @@ export async function mountVariantAnalysisPage(
   // This roomless board reads no game data; protected replays still go through
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
-  if ((id === 'gomoku' && !gomokuOffered()) || (id === 'ffq-banqi' && !ffqBanqiOffered())) {
+  // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
+  // hand.
+  if (
+    (id === 'gomoku' && !gomokuOffered()) ||
+    (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
+    (id === 'xiangqi-mahjong' && !xmjAnalysisOffered())
+  ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
     const heading = document.createElement('h1');
@@ -904,6 +911,35 @@ export async function mountVariantAnalysisPage(
         onLineChange: syncLineToUrl(crazyhouseXiangqiTreeAdapter),
         boardEditorHref: (node) => editorHref(id, crazyhouseXiangqiFen(node)),
       });
+      return;
+    }
+    case 'xiangqi-mahjong': {
+      // One hand, both seats the reader's, from a fresh deal (slice 1: no deal
+      // or moves in the link, no import panel). "New deal" reloads the bare
+      // route and is offered only before the first move.
+      const [
+        { mountXmjAnalysisReview },
+        { XMJ_TAI_TABLE, xmjAnalysisDeal, xmjHandToText, xmjShuffle },
+      ] = await Promise.all([
+        import('./review/xiangqi-mahjong-analysis-review.js'),
+        import('@mistboard/game'),
+      ]);
+      const deal = xmjAnalysisDeal(
+        xmjShuffle(Math.random),
+        Math.random() < 0.5 ? 0 : 1,
+        XMJ_TAI_TABLE,
+      );
+      if (!deal) throw new Error('xiangqi mahjong analysis: the shuffle is not a full wall');
+      mountXmjAnalysisReview(
+        root,
+        {
+          ...base,
+          summary: summaryFor(false),
+          root: { truth: deal, fen: xmjHandToText(deal) },
+          moves: [],
+        },
+        { onNewDeal: newDeal },
+      );
       return;
     }
     default: {

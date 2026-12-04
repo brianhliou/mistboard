@@ -18,6 +18,7 @@ import { localizedHref } from './i18n/locale.js';
 import { renderVariantMarker } from './variant-markers.js';
 import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
 import { variantMiniIdForGameSpec } from './variants.js';
+import { xmjAnalysisOffered } from './xiangqi-mahjong-analysis-access.js';
 
 type AnalysisMount = (root: HTMLElement, picker: HTMLElement) => void | Promise<void>;
 
@@ -39,6 +40,7 @@ const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   'atomic-xiangqi': () => variantMount('atomic-xiangqi'),
   'crazyhouse-xiangqi': () => variantMount('crazyhouse-xiangqi'),
   gomoku: () => variantMount('gomoku'),
+  'xiangqi-mahjong': () => variantMount('xiangqi-mahjong'),
 };
 
 function variantMount(id: Exclude<AnalysisVariantId, 'xiangqi'>): Promise<AnalysisMount> {
@@ -91,14 +93,17 @@ export function buildVariantPicker(
   // its admin/build gate: neither catalog membership nor being current may
   // bypass it, and an admitted admin can find it from any analysis board.
   // Fanfanqi likewise requires ffqBanqiOffered() (the build flag, and admin
-  // until it is public).
+  // until it is public). Xiangqi Mahjong's board asks xmjAnalysisOffered()
+  // (admin only), even on its own page.
   const offered = (basePath === '/editor' ? EDITOR_VARIANTS : ANALYSIS_VARIANTS).filter(
     (variant) =>
       variant.id === 'gomoku'
         ? gomokuOffered()
         : variant.id === 'ffq-banqi'
           ? ffqBanqiOffered()
-          : variant.id === current || variantPublicSurfaceEnabled(variant.id),
+          : variant.id === 'xiangqi-mahjong'
+            ? xmjAnalysisOffered()
+            : variant.id === current || variantPublicSurfaceEnabled(variant.id),
   );
   return variantPickerDropdown({
     current,

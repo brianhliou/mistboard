@@ -19,7 +19,11 @@ import {
   XIANGQI_MAHJONG_SPEC_ID,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ANALYSIS_VARIANTS } from './analysis-catalog.js';
+import {
+  ADMIN_ONLY_ANALYSIS_VARIANT_IDS,
+  ANALYSIS_VARIANTS,
+  LOCALIZED_ANALYSIS_VARIANT_IDS,
+} from './analysis-catalog.js';
 import { articles } from './articles-data.js';
 import { mountDevelopers } from './developers-page.js';
 import { EDITOR_VARIANT_IDS } from './editor/editor-catalog.js';
@@ -648,8 +652,10 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
 
 // Launch-playbook rule 3: a surface a variant is left off is left off on
 // purpose and pinned, so it fails closed. Xiangqi Mahjong has no position an
-// analysis board, editor or study can hold (hands are concealed tiles, not a
-// board). Its TV channel exists (spectators see only the public table; server
+// editor or study can hold (hands are concealed tiles, not a board). Its
+// analysis board (#1300) deals its own hand face up for one reader playing both
+// seats, admin-only, and reads no game: no finished game or review links to it,
+// so no wall is exposed (xiangqi-mahjong-analysis-links.test.ts). Its TV channel exists (spectators see only the public table; server
 // xiangqi-mahjong-spectate.test.ts) but is listed only once the spec is public
 // (server xiangqi-mahjong-listing.test.ts). Adding it to any of these is a
 // product decision: change the pin with it. Its homepage bot (Misty) and its web rating-grid row are in, each behind
@@ -657,8 +663,10 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
 describe('Xiangqi Mahjong deliberate exclusions', () => {
   const XMJ = 'xiangqi-mahjong';
 
-  it('is not an analysis, editor or study variant', () => {
-    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(XMJ);
+  it('has an admin-only analysis board, and is not an editor or study variant', () => {
+    expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).toContain(XMJ);
+    expect(ADMIN_ONLY_ANALYSIS_VARIANT_IDS).toEqual([XMJ]);
+    expect(LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).not.toContain(XMJ);
     expect(EDITOR_VARIANT_IDS as readonly string[]).not.toContain(XMJ);
     expect(STUDY_VARIANTS.map((variant) => variant.id)).not.toContain(XMJ);
   });

@@ -313,6 +313,38 @@ describe('Xiangqi Mahjong review page', () => {
     );
   }
 
+  // The analysis board (#1300) deals its own hand and is never reached from a
+  // game: a link from a finished match or a live room would be the first step
+  // to carrying a game's wall there. Pinned in the rendered pages and in the
+  // modules they are built from.
+  it('links nowhere into the analysis board, from the review page or the room', async () => {
+    // The site nav's own Analysis link (the xiangqi board) is the only one.
+    const pageLinks = (host: ParentNode) =>
+      [...host.querySelectorAll<HTMLElement>('[href*="/analysis"]')].filter(
+        (link) => !link.closest('.site-nav'),
+      );
+    const review = await mount(declarationFixture());
+    key('End');
+    expect(review.innerHTML).not.toContain('/analysis/xiangqi-mahjong');
+    expect(pageLinks(review)).toEqual([]);
+    await mountLive(xmjViewFor(claimStart(), 'east'));
+    expect(document.body.innerHTML).not.toContain('/analysis/xiangqi-mahjong');
+    expect(pageLinks(document.body)).toEqual([]);
+    const { readFileSync } = await import('node:fs');
+    for (const file of [
+      'live-xiangqi-mahjong.ts',
+      'xiangqi-mahjong-postgame.ts',
+      'watch-xiangqi-mahjong-replay.ts',
+      'xiangqi-mahjong-table.ts',
+      'xiangqi-mahjong-log.ts',
+      'current-games-xmj-card.ts',
+    ]) {
+      const source = readFileSync(`src/${file}`, 'utf8');
+      expect(source, file).not.toContain('/analysis');
+      expect(source, file).not.toContain('position-links');
+    }
+  });
+
   it('queues a claimant pass until the universal pause has ended', async () => {
     vi.useFakeTimers();
     const state = applyXmjMove(claimStart(), {

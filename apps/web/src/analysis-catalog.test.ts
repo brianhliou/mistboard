@@ -6,12 +6,14 @@ import {
 } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import {
+  ADMIN_ONLY_ANALYSIS_SLUGS,
   ANALYSIS_BOARD_SLUGS,
   isClientRoute,
   isReviewShellRoute,
   LOCALIZED_ANALYSIS_SLUGS,
 } from '../../server/src/server-policy.js';
 import {
+  ADMIN_ONLY_ANALYSIS_VARIANT_IDS,
   ANALYSIS_VARIANTS,
   analysisVariantFromPath,
   LOCALIZED_ANALYSIS_VARIANT_IDS,
@@ -62,6 +64,20 @@ describe('analysis catalog', () => {
     for (const id of LOCALIZED_ANALYSIS_VARIANT_IDS) {
       expect(isPublicGameSpec(id) && !isRetiredGameSpec(id)).toBe(true);
     }
+  });
+
+  // #1300: a launched game whose board is admin-only keeps one English URL,
+  // served by the client shell, and no zh URL. The web and server lists agree.
+  it('keeps the admin-only Xiangqi Mahjong board on its English URL alone', () => {
+    expect(ADMIN_ONLY_ANALYSIS_VARIANT_IDS).toEqual(['xiangqi-mahjong']);
+    expect(ADMIN_ONLY_ANALYSIS_SLUGS).toEqual(ADMIN_ONLY_ANALYSIS_VARIANT_IDS);
+    expect(isPublicGameSpec('xiangqi-mahjong')).toBe(true);
+    expect(LOCALIZED_ANALYSIS_SLUGS).not.toContain('xiangqi-mahjong');
+    expect(analysisVariantFromPath('/analysis/xiangqi-mahjong')).toBe('xiangqi-mahjong');
+    expect(analysisVariantFromPath('/zh-hans/analysis/xiangqi-mahjong')).toBeNull();
+    expect(analysisVariantFromPath('/zh-hant/analysis/xiangqi-mahjong')).toBeNull();
+    expect(isClientRoute('/analysis/xiangqi-mahjong')).toBe(true);
+    expect(isClientRoute('/zh-hans/analysis/xiangqi-mahjong')).toBe(false);
   });
 
   it('parses /analysis paths fail-closed', () => {

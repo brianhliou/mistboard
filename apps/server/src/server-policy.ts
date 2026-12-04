@@ -412,16 +412,23 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'xiangqi-mahjong',
   'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',
 ];
 
-/** The boards that also answer under /zh-hans and /zh-hant: the launched ones,
- *  read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
+/** Boards shown only to signed-in admins although their game is launched
+ *  (mirrors ADMIN_ONLY_ANALYSIS_VARIANT_IDS in apps/web/src/analysis-catalog.ts):
+ *  no zh URL, no head copy, no crawler entry and no sitemap line. */
+export const ADMIN_ONLY_ANALYSIS_SLUGS: readonly string[] = ['xiangqi-mahjong'];
+
+/** The boards that also answer under /zh-hans and /zh-hant: the launched ones
+ *  that are not admin-only, read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
  *  derives the same list). */
 export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.filter(
-  (slug) => isPublicGameSpec(slug) && !isRetiredGameSpec(slug),
+  (slug) =>
+    isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ADMIN_ONLY_ANALYSIS_SLUGS.includes(slug),
 );
 
 /** Every /editor/<slug> board, mirroring EDITOR_VARIANT_IDS in
