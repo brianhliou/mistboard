@@ -18,7 +18,8 @@ export const FINAL_VARIANT_MARKERS = {
   gomoku: {
     path: '/variant-markers/final/gomoku.png',
   },
-  // The diamond board in outline (#1232), from the image script. Unlaunched: drawn only on the
+  // The diamond board as a solid shape, 7 wide to 9 tall with sharp corners (#1232), drawn to
+  // the board's proportions rather than generated. Unlaunched: drawn only on the
   // surfaces its flag already opens.
   'chinese-checkers': {
     path: '/variant-markers/final/chinese-checkers.png',
