@@ -21,8 +21,11 @@ import {
   type ChineseCheckersRejection,
   type ChineseCheckersSide,
   type ChineseCheckersState,
+  chineseCheckersHomeDeadlineMovesLeft,
   chineseCheckersKernelState,
   chineseCheckersMoveRejection,
+  chineseCheckersRulesAsServed,
+  chineseCheckersStartingCornerPieces,
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersPlayerView,
@@ -81,6 +84,7 @@ const REJECTION_KEYS: Record<ChineseCheckersRejection, I18nKey> = {
   // referee refusing one (a client out of step) gets the plain refusal.
   unreachable: 'live.chineseCheckersRefused',
   'neutral-corner': 'live.chineseCheckersSideCorner',
+  'home-closed': 'live.chineseCheckersHomeClosed',
 };
 
 export function chineseCheckersRejectionText(reason: unknown): string {
@@ -106,6 +110,54 @@ function viewKernel(view: ChineseCheckersPlayerView): ChineseCheckersState {
 
 function positionKey(view: ChineseCheckersPlayerView): string {
   return `${view.id}:${view.ply}`;
+}
+
+/** Own moves before the deadline from which the room warns about it. */
+export const CHINESE_CHECKERS_DEADLINE_WARNING_MOVES = 10;
+
+/**
+ * The starting-corner deadline warning for the seated player on their turn:
+ * the hole of a piece still in their starting corner and the line to show
+ * there, from the last ten own moves before the deadline (the deadline move
+ * included) while any piece remains. Null otherwise, and always for a game
+ * whose rules set no deadline.
+ */
+export function chineseCheckersDeadlineNotice(
+  view: ChineseCheckersPlayerView,
+  seat: unknown,
+): { hole: number; text: string } | null {
+  if (!isChineseCheckersSide(seat) || seat !== view.perspective) return null;
+  if (view.status.type !== 'playing' || view.status.turn !== seat) return null;
+  const deadline = view.rules.homeDeadlineMove;
+  const left = chineseCheckersHomeDeadlineMovesLeft(view);
+  if (deadline === null || left === null || left > CHINESE_CHECKERS_DEADLINE_WARNING_MOVES)
+    return null;
+  const home = chineseCheckersStartingCornerPieces(view, seat);
+  if (home.length === 0) return null;
+  const count =
+    left === 1
+      ? t('live.chineseCheckersMovesLeftOne')
+      : t('live.chineseCheckersMovesLeft', { count: left });
+  return {
+    hole: home[0]!,
+    text: `${t('live.chineseCheckersHomeDeadlineWarning', { move: deadline })} ${count}`,
+  };
+}
+
+// The position the deadline warning was last shown on: once per position, so
+// a redraw (a tap, a resize) does not bring a dismissed one back.
+let deadlineNoticeKey: string | null = null;
+
+function maybeShowDeadlineNotice(): void {
+  if (!core?.refs.board.isConnected) return;
+  const view = core.state.view;
+  if (!view || !core.canActNow()) return;
+  const key = positionKey(view);
+  if (deadlineNoticeKey === key) return;
+  const notice = chineseCheckersDeadlineNotice(view, core.state.seat);
+  if (!notice) return;
+  deadlineNoticeKey = key;
+  showBubble(core.refs.board, notice.hole, notice.text);
 }
 
 // --- The board notice ------------------------------------------------------
@@ -192,6 +244,8 @@ const tenant: WebVariantTenant<ChineseCheckersSide> = {
         return 'result.repetition';
       case 'ply-cap':
         return 'result.moveLimit';
+      case 'home-deadline':
+        return 'result.homeDeadline';
       case 'agreement':
         return 'result.agreement';
       case 'timeout':
@@ -204,9 +258,28 @@ const tenant: WebVariantTenant<ChineseCheckersSide> = {
         return 'result.gameRules';
     }
   },
+  // The starting-corner deadline names the loser and the move it fell on; every
+  // other ending keeps the shared line.
+  finishedLine: (winner, reason) => chineseCheckersFinishedLine(winner, reason, core?.state.view),
   spectatorBody: 'live.spectatorFullBoard',
   selectInstruction: 'live.chineseCheckersSelect',
 };
+
+/** "Blue did not leave the starting corner by move 50", the move read from the
+ *  game's own rules; null for any other ending (the shared line). */
+export function chineseCheckersFinishedLine(
+  winner: ChineseCheckersSide | null,
+  reason: string,
+  view: Pick<ChineseCheckersPlayerView, 'rules'> | null | undefined,
+): string | null {
+  const move = view?.rules.homeDeadlineMove ?? null;
+  if (reason !== 'home-deadline' || winner === null || move === null) return null;
+  const loser = winner === 'red' ? 'blue' : 'red';
+  return t('result.chineseCheckersHomeDeadline', {
+    color: t(loser === 'red' ? 'setup.red' : 'setup.blue'),
+    move,
+  });
+}
 
 function isMoveEvent(
   event: TenantLiveEvent,
@@ -348,9 +421,11 @@ const client = createTenantLiveClient<
   // the start is the tenant client's own.
   onSnapshotApplied: () => {
     if (core) maybePlayChineseCheckersTerminalSound(core.state.view, core.state.seat);
+    maybeShowDeadlineNotice();
   },
   onEventApplied: () => {
     if (core) maybePlayChineseCheckersTerminalSound(core.state.view, core.state.seat);
+    maybeShowDeadlineNotice();
   },
   resetSounds: resetChineseCheckersSoundState,
   resetState: () => {
@@ -360,6 +435,7 @@ const client = createTenantLiveClient<
     selectionKey = null;
     draggingFrom = null;
     droppedMove = null;
+    deadlineNoticeKey = null;
     clearBubble();
   },
   renderExtras: () => {
@@ -598,7 +674,15 @@ const client = createTenantLiveClient<
   replayHistory: {
     rebuild: ({ events, view, state }) => {
       const perspective = isChineseCheckersSide(state.seat) ? state.seat : 'red';
-      let game = createChineseCheckersRoomState(view.id);
+      // The rules the game is played under, as served: a game recorded before
+      // the starting-corner deadline replays with none.
+      let rules: ReturnType<typeof chineseCheckersRulesAsServed>;
+      try {
+        rules = chineseCheckersRulesAsServed(view.rules);
+      } catch {
+        return null;
+      }
+      let game = createChineseCheckersRoomState(view.id, rules);
       const snapshots = [{ ply: 0, view: getChineseCheckersPlayerView(game, perspective) }];
       for (const event of events) {
         if (!isMoveEvent(event)) continue;

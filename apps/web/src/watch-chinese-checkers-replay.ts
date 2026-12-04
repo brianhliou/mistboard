@@ -16,6 +16,7 @@ import {
   type ChineseCheckersPlayerView,
   type ChineseCheckersSide,
   chineseCheckersHoleName,
+  chineseCheckersRulesAsServed,
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersPlayerView,
@@ -49,6 +50,10 @@ export type ChineseCheckersWatchPayload = Omit<WatchPostgameMeta, 'game' | 'time
     players?: Array<{ color: string; name: string }>;
   };
   history: { truth: Frame[] };
+  /** The position the record ends on; its `rules` are the ones the game was
+   *  played under (a game recorded before the starting-corner deadline has
+   *  none). */
+  view?: { rules?: unknown };
   timeline: Array<{
     type: string;
     at: number;
@@ -84,7 +89,17 @@ export function chineseCheckersWatchPositions(value: unknown): Loaded | null {
     event?.type === 'move-played' && event.move ? [event.move] : [],
   );
   if (moves.length !== payload.history.truth.length - 1) return null;
-  let state = createChineseCheckersRoomState(payload.game.roomId);
+  // The served rules, never today's defaults; rules the kernel refuses refuse
+  // the record.
+  let rules: ReturnType<typeof chineseCheckersRulesAsServed>;
+  try {
+    rules = chineseCheckersRulesAsServed(
+      payload.view?.rules as Parameters<typeof chineseCheckersRulesAsServed>[0],
+    );
+  } catch {
+    return null;
+  }
+  let state = createChineseCheckersRoomState(payload.game.roomId, rules);
   const views = [getChineseCheckersPlayerView(state, 'red', true)];
   for (const move of moves) {
     const next = applyChineseCheckersRoomMove(state, move);

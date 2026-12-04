@@ -1,3 +1,4 @@
+import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
 import { playClosing } from './articles/diagrams.js';
 import type { Article } from './articles/types.js';
 import {
@@ -139,6 +140,11 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'paragraph',
           text: 'A player who has no legal move on their turn loses.',
         },
+        {
+          // The starting-corner deadline (#1232): homeDeadlineMove in the kernel.
+          kind: 'paragraph',
+          text: `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move. If one of your pieces is still there when that move ends, you lose, unless the same move wins the game. After it, your pieces can hop through your starting corner but cannot stop there.`,
+        },
       ],
     },
     {
@@ -156,6 +162,35 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         {
           kind: 'faq',
           items: [
+            {
+              question: 'Are pieces captured when you hop over them?',
+              answer:
+                'No. A hop only moves your piece. Nothing is ever taken off the board, and you can hop over your own pieces as well as your opponent’s.',
+            },
+            {
+              question: 'Do I have to hop when I can?',
+              answer:
+                'No. A hop is never forced. You can always take a single step, or move a different piece, instead.',
+            },
+            {
+              question: 'Can I stop partway through a chain of hops?',
+              answer:
+                'Yes. You can end the move after any hop in the chain. You choose the hole the piece finishes on.',
+            },
+            {
+              question: 'Can a game end in a draw?',
+              answer:
+                'Yes, but it is rare. A game is drawn when the same position comes up three times, or when it runs to 400 moves between the two players.',
+            },
+            {
+              question: 'What if my opponent never leaves their starting corner?',
+              answer: `They lose. Every piece has to be out of its starting corner by that player’s ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move, so nobody can sit in your target to keep you from filling it.`,
+            },
+            {
+              question: 'Why a diamond and not the star?',
+              answer:
+                'The star has six corners so that up to six people can play. Two players only use two opposite corners and the holes between them, and that part of the star is this diamond.',
+            },
             {
               question: 'Is Chinese Checkers from China?',
               answer:

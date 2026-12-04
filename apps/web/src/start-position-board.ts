@@ -141,7 +141,7 @@ export async function renderStartPositionSvg(
         import('@mistboard/game'),
         import('@mistboard/board-render'),
       ]);
-      const state = game.createChineseCheckersRoomState(id);
+      const state = game.createChineseCheckersRoomState(id, game.CHINESE_CHECKERS_DEFAULT_RULES);
       return render.renderChineseCheckersBoardSvg({
         board: state.board,
         piecesPerSide: state.rules.piecesPerSide,

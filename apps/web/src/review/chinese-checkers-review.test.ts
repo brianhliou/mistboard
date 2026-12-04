@@ -1,5 +1,6 @@
 import { chineseCheckersHoleCenter } from '@mistboard/board-render';
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   chineseCheckersKernelState,
   createChineseCheckersRoomState,
@@ -54,10 +55,13 @@ function mount(move: ChineseCheckersMove): void {
     summary: 'test',
     moves: [move],
     analysis: null,
+    rules: CHINESE_CHECKERS_DEFAULT_RULES,
   });
 }
 
-const start = chineseCheckersKernelState(createChineseCheckersRoomState('t'));
+const start = chineseCheckersKernelState(
+  createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES),
+);
 const opening = getChineseCheckersLegalMoves(start);
 
 describe('Chinese checkers review glides', () => {

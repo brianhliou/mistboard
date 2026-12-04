@@ -3,7 +3,9 @@ import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
+  type ChineseCheckersRules,
   type ChineseCheckersSide,
+  chineseCheckersRulesAsServed,
   exportFormatsForVariant,
   officialCorrespondenceDays,
 } from '@mistboard/game';
@@ -73,6 +75,9 @@ export type ChineseCheckersPostgameResponse = {
 };
 
 export type ChineseCheckersPostgameModel = {
+  /** The rules the game was played under, as served (no deadline on a game
+   *  recorded before it). */
+  rules: ChineseCheckersRules;
   moves: ChineseCheckersMove[];
   moveTimes: number[];
   moveClocks: Array<{ first: number; second: number }> | undefined;
@@ -100,6 +105,8 @@ export function chineseCheckersPostgameModel(
   ) {
     throw new Error('invalid chinese checkers recording');
   }
+  // Throws on rules the kernel refuses, as on any other bad record.
+  const rules = chineseCheckersRulesAsServed(postgame.view.rules);
   const moveEvents = postgame.timeline.filter(
     (entry): entry is typeof entry & { move: ChineseCheckersMove } =>
       entry.type === 'move-played' && entry.move !== undefined,
@@ -138,6 +145,7 @@ export function chineseCheckersPostgameModel(
         ? { winner: t('setup.blue') }
         : gameOutcome(result, CHINESE_CHECKERS_SPEC_ID);
   return {
+    rules,
     moves: moveEvents.map((entry) => entry.move),
     moveTimes,
     moveClocks,
@@ -224,6 +232,7 @@ export async function mountChineseCheckersPostgame(
       metaCard,
       details,
       phoneInfoSheet: true,
+      rules: model.rules,
       moves: model.moves,
       moveTimes: model.moveTimes,
       firstMover: 'red',

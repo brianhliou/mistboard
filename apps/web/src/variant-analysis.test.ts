@@ -1,5 +1,6 @@
 import {
   applyGomokuRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   chineseCheckersKernelState,
   chineseCheckersPosition,
   createChineseCheckersRoomState,
@@ -153,7 +154,9 @@ describe('Jieqi standalone rule selection', () => {
 // through the kernel, the line mirrored into ?moves=, the engine fed the kernel
 // position string.
 describe('Chinese checkers analysis board', () => {
-  const start = chineseCheckersKernelState(createChineseCheckersRoomState('t'));
+  const start = chineseCheckersKernelState(
+    createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES),
+  );
   const clickHole = (root: HTMLElement, hole: number): void => {
     const hit = root.querySelector(`[data-hole="${hole}"]`);
     if (!hit) throw new Error(`hole ${hole} not found`);
@@ -232,15 +235,17 @@ describe('Chinese checkers analysis board', () => {
     const root = await mountAt('chinese-checkers');
     root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    // The position string, then the ply it is reached at and the
+    // starting-corner deadline (#1232), so the engine counts moves from the root.
     expect(evaluate.mock.lastCall![0]).toMatchObject({
-      initialFen: chineseCheckersPosition(start),
+      initialFen: `${chineseCheckersPosition(start)} 0 50`,
       movesUci: [],
     });
     const red = getChineseCheckersLegalMoves(start)[0]!;
     clickHole(root, red.from);
     clickHole(root, red.to);
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
-    expect(evaluate.mock.lastCall![0].initialFen?.split(' ').at(-1)).toBe('b');
+    expect(evaluate.mock.lastCall![0].initialFen?.split(' ').slice(-3)).toEqual(['b', '1', '50']);
   });
 
   it("draws the engine's first move while the engine is on, and nothing once it is off", async () => {

@@ -20,7 +20,11 @@ import {
   chineseCheckersReplySeed,
   workerMoveProvider,
 } from './chinese-checkers-engine.js';
-import { type ChineseCheckersEvent, chineseCheckersTenant } from './chinese-checkers-tenant.js';
+import {
+  type ChineseCheckersEvent,
+  chineseCheckersTenant,
+  createChineseCheckersSetup,
+} from './chinese-checkers-tenant.js';
 import type { VariantEveAdapter } from './variant-eve.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
 
@@ -41,6 +45,8 @@ export function createChineseCheckersEveAdapter(
     gameSpecId: CHINESE_CHECKERS_SPEC_ID,
     colors: ['red', 'blue'],
     tenant: chineseCheckersTenant,
+    // The same starting-corner deadline stamp as a live room.
+    createSetup: () => createChineseCheckersSetup(),
     tierFor: (engineId) =>
       chineseCheckersEngineLevel(engineId) === null
         ? null

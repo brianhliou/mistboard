@@ -15,6 +15,7 @@ import {
   chineseCheckersNeighbors,
   createChineseCheckersGame,
   getChineseCheckersDestinations,
+  randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Article } from './articles/types.js';
@@ -352,6 +353,28 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     expect(blocker.after.board.some((side, id) => side === 'red' && !target.has(id))).toBe(true);
   });
 
+  it('the starting-corner deadline: a piece left home after move 50 loses, and the corner closes', () => {
+    expect(CHINESE_CHECKERS_DEFAULT_RULES.homeDeadlineMove).toBe(50);
+    expect(prose).toContain('Every piece has to be out of your starting corner by your 50th move.');
+    expect(prose).toContain('you lose, unless the same move wins the game');
+    expect(prose).toContain('can hop through your starting corner but cannot stop there');
+    // Red's tip piece never moves; otherwise both sides play seeded random moves.
+    let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+    const tip = sorted(chineseCheckersHomeHoles('red', 10))[0]!;
+    let seed = 1;
+    while (state.status.type === 'playing') {
+      let move = randomChineseCheckersMove(state, seed++);
+      while (move && state.turn === 'red' && move.from === tip)
+        move = randomChineseCheckersMove(state, seed++);
+      const next = applyChineseCheckersMove(state, move!);
+      if (!next.ok) throw new Error(next.reason);
+      state = next.state;
+    }
+    expect(state.status).toEqual({ type: 'finished', winner: 'blue', reason: 'home-deadline' });
+    // Red's 50th move is the game's 99th.
+    expect(state.ply).toBe(99);
+  });
+
   it('a move into your own starting triangle can win the game for your opponent', () => {
     // Blue holds 9 of Red's 10 home holes; Red steps its own piece into the last one.
     const state = ccRulesPosition(
@@ -445,18 +468,23 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(sections.some((s) => s.heading === 'Is Chinese Checkers from China?')).toBe(false);
     const faq = sections.findIndex((s) => s.heading === 'Common questions');
     expect(faq).toBe(sections.length - 2);
-    expect(sections[faq]!.blocks).toEqual([
-      {
-        kind: 'faq',
-        items: [
-          {
-            question: 'Is Chinese Checkers from China?',
-            answer:
-              'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
-          },
-        ],
-      },
+    const blocks = sections[faq]!.blocks ?? [];
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0]!;
+    if (typeof block === 'string' || block.kind !== 'faq')
+      throw new Error('expected one faq block');
+    expect(block.items.map((item) => item.question)).toEqual([
+      'Are pieces captured when you hop over them?',
+      'Do I have to hop when I can?',
+      'Can I stop partway through a chain of hops?',
+      'Can a game end in a draw?',
+      'What if my opponent never leaves their starting corner?',
+      'Why a diamond and not the star?',
+      'Is Chinese Checkers from China?',
     ]);
+    expect(block.items.at(-1)!.answer).toBe(
+      'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
+    );
     expect(prose).toContain('Stern-Halma, a star-shaped version made in Germany in the 1890s');
     expect(prose).toContain('a trade name the game was given in the United States in the 1920s');
   });
@@ -589,5 +617,27 @@ describe('Chinese checkers rules page: rendered', () => {
     const { buildArticlePageFrom } = await import('./articles.js');
     const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
     expect(page.querySelectorAll('.article-play-cta')).toHaveLength(0);
+  });
+
+  it('carries the rules rail with itself last, named and marked, and joins no other page', async () => {
+    const { buildArticlePageFrom, buildArticlePage } = await import('./articles.js');
+    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
+    const links = [...page.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
+    expect(links.length).toBeGreaterThan(2);
+    const current = links.filter((link) => link.getAttribute('aria-current') === 'page');
+    expect(current).toHaveLength(1);
+    expect(current[0]).toBe(links.at(-1));
+    expect(current[0]?.textContent?.trim()).toBe('Chinese Checkers');
+    expect(current[0]?.querySelector('.variant-marker')?.getAttribute('aria-label')).toBe(
+      'Chinese Checkers marker',
+    );
+
+    // Unlaunched: no registered rules page links to it.
+    const other = buildArticlePage('gomoku');
+    const otherHrefs = [...other.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
+    expect(otherHrefs.length).toBeGreaterThan(2);
+    expect(otherHrefs.some((link) => link.getAttribute('href')?.includes('chinese-checkers'))).toBe(
+      false,
+    );
   });
 });

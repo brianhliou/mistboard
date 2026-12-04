@@ -3,6 +3,7 @@ import {
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
   type ChineseCheckersRoomState,
+  type ChineseCheckersRules,
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersPlayerView,
@@ -11,17 +12,17 @@ import {
 import type { VariantTreeAdapter } from './game-tree.js';
 
 /** The finished-game review's rules seam (#1232): perfect information, one view,
- *  every game from the one 15-piece setup. A move's label and key are its two
- *  hole names ("m4-k8"), the same text the JSON export writes; there is no
- *  notation standard for the game to follow instead. */
-export function makeChineseCheckersTreeAdapter(): VariantTreeAdapter<
-  ChineseCheckersMove,
-  ChineseCheckersRoomState,
-  ChineseCheckersPlayerView
-> {
+ *  every game from the one 15-piece setup, under the rules it was played by
+ *  (a game recorded before the starting-corner deadline replays with none). A
+ *  move's label and key are its two hole names ("m4-k8"), the same text the
+ *  JSON export writes; there is no notation standard for the game to follow
+ *  instead. */
+export function makeChineseCheckersTreeAdapter(
+  rules: ChineseCheckersRules,
+): VariantTreeAdapter<ChineseCheckersMove, ChineseCheckersRoomState, ChineseCheckersPlayerView> {
   return {
     mode: 'perfect-info',
-    initialTruth: () => createChineseCheckersRoomState('review'),
+    initialTruth: () => createChineseCheckersRoomState('review', rules),
     isLegal: (truth, move) => applyChineseCheckersRoomMove(truth, move).ok,
     applyMove: (truth, move) => {
       const next = applyChineseCheckersRoomMove(truth, move);

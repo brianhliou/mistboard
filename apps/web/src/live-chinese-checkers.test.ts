@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { chineseCheckersFlipFor } from '@mistboard/board-render';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersSide,
@@ -10,6 +11,7 @@ import {
   createChineseCheckersRoomState,
   getChineseCheckersLegalMoves,
   getChineseCheckersPlayerView,
+  randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -17,6 +19,11 @@ import {
   chineseCheckersMoveTiming,
 } from './chinese-checkers-anim.js';
 import { writeDisplayPreference } from './display-preferences.js';
+import {
+  CHINESE_CHECKERS_DEADLINE_WARNING_MOVES,
+  chineseCheckersDeadlineNotice,
+  chineseCheckersFinishedLine,
+} from './live-chinese-checkers.js';
 import type {
   TenantSocketClientOptions,
   TenantSocketFrame,
@@ -80,7 +87,7 @@ type Logged = { move: ChineseCheckersMove; color: ChineseCheckersSide };
 
 /** `plies` legal moves, each the side to move's first legal move. */
 function play(plies: number): { state: ChineseCheckersRoomState; log: Logged[] } {
-  let state = createChineseCheckersRoomState(ROOM);
+  let state = createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES);
   const log: Logged[] = [];
   for (let i = 0; i < plies; i += 1) {
     const seat = state.turn;
@@ -992,5 +999,131 @@ describe('Chinese checkers move animation', () => {
     expect(recorder.calls).toEqual([]);
     expect(marblesOnScreen()).toEqual(marblesOf(first.next));
     expect(document.querySelector('.cc-last-to')).not.toBeNull();
+  });
+});
+
+// The starting-corner deadline (#1232).
+describe('Chinese checkers starting-corner deadline in the room', () => {
+  const RED_HOME = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  /** A view at `ply` with Red's tip piece (hole 0) still home, Blue clear. */
+  function lateView(
+    ply: number,
+    rules = CHINESE_CHECKERS_DEFAULT_RULES,
+    redPieces = [0, 24, 25, 26, 30, 31, 32, 17, 18, 19],
+  ) {
+    const base = createChineseCheckersRoomState(ROOM, rules);
+    const board = base.board.map(() => null as ChineseCheckersSide | null);
+    for (const hole of redPieces) board[hole] = 'red';
+    for (const hole of [10, 11, 15, 16, 21, 22, 23, 28, 29, 34]) board[hole] = 'blue';
+    const turn: ChineseCheckersSide = ply % 2 === 0 ? 'red' : 'blue';
+    const state = {
+      ...base,
+      board,
+      ply,
+      turn,
+      moveNumber: 1 + Math.floor(ply / 2),
+      status: { type: 'playing', turn },
+    } as ChineseCheckersRoomState;
+    return getChineseCheckersPlayerView(state, 'red');
+  }
+
+  it('warns the seated player on their turn from ten moves out while a piece is home', () => {
+    expect(CHINESE_CHECKERS_DEADLINE_WARNING_MOVES).toBe(10);
+    // Red's move 41 (ply 80) is ten moves out, the deadline move included.
+    expect(chineseCheckersDeadlineNotice(lateView(80), 'red')).toEqual({
+      hole: 0,
+      text: 'Move every piece out of your starting corner by move 50. 10 moves left.',
+    });
+    expect(chineseCheckersDeadlineNotice(lateView(98), 'red')).toEqual({
+      hole: 0,
+      text: 'Move every piece out of your starting corner by move 50. 1 move left.',
+    });
+    // Eleven moves out, Blue's turn, a spectator, an empty corner, no deadline,
+    // and a finished game: nothing.
+    expect(chineseCheckersDeadlineNotice(lateView(78), 'red')).toBeNull();
+    expect(chineseCheckersDeadlineNotice(lateView(81), 'red')).toBeNull();
+    expect(chineseCheckersDeadlineNotice(lateView(80), 'blue')).toBeNull();
+    expect(chineseCheckersDeadlineNotice(lateView(80), null)).toBeNull();
+    expect(
+      chineseCheckersDeadlineNotice(
+        lateView(80, CHINESE_CHECKERS_DEFAULT_RULES, [12, 24, 25, 26, 30, 31, 32, 17, 18, 19]),
+        'red',
+      ),
+    ).toBeNull();
+    expect(
+      chineseCheckersDeadlineNotice(
+        lateView(80, { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null }),
+        'red',
+      ),
+    ).toBeNull();
+    const over = {
+      ...lateView(80),
+      status: { type: 'finished', winner: 'blue', reason: 'resignation' },
+    };
+    expect(chineseCheckersDeadlineNotice(over as ReturnType<typeof lateView>, 'red')).toBeNull();
+    // No em dash in the line.
+    expect(chineseCheckersDeadlineNotice(lateView(80), 'red')!.text).not.toContain('\u2014');
+    expect(RED_HOME).toContain(chineseCheckersDeadlineNotice(lateView(90), 'red')!.hole);
+  });
+
+  it('names the side that missed the deadline and its move in the result line', () => {
+    const view = lateView(80);
+    expect(chineseCheckersFinishedLine('red', 'home-deadline', view)).toBe(
+      'Blue did not leave the starting corner by move 50',
+    );
+    expect(chineseCheckersFinishedLine('blue', 'home-deadline', view)).toBe(
+      'Red did not leave the starting corner by move 50',
+    );
+    expect(chineseCheckersFinishedLine('red', 'home', view)).toBeNull();
+    expect(chineseCheckersFinishedLine(null, 'home-deadline', view)).toBeNull();
+  });
+
+  // The move list replays under the rules the game is played under, as
+  // served: a game with no deadline keeps a move back into its corner after
+  // move 50, which today's default would refuse.
+  it('steps through a game under its served rules, not today’s default', async () => {
+    const off = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+    const start = createChineseCheckersRoomState(ROOM, off).board;
+    let found: { states: ChineseCheckersRoomState[]; log: Logged[] } | null = null;
+    for (let seed = 1; seed < 40 && !found; seed += 1) {
+      let state = createChineseCheckersRoomState(ROOM, off);
+      const states = [state];
+      const log: Logged[] = [];
+      while (state.status.type === 'playing' && state.ply < 400) {
+        const color = state.turn;
+        const move = randomChineseCheckersMove(
+          chineseCheckersKernelState(state),
+          seed * 7919 + state.ply,
+        );
+        if (!move) break;
+        const next = applyChineseCheckersRoomMove(state, move);
+        if (!next.ok) throw new Error(next.reason);
+        state = next.state;
+        states.push(state);
+        log.push({ move, color });
+        if (state.ply > 101 && start[move.to] === color) {
+          found = { states, log };
+          break;
+        }
+      }
+    }
+    if (!found) throw new Error('no late re-entry found');
+    const { states, log } = found;
+    const last = states.at(-1)!;
+    // Planted: under the default deadline the last move is refused.
+    expect(
+      applyChineseCheckersRoomMove(
+        { ...states.at(-2)!, rules: CHINESE_CHECKERS_DEFAULT_RULES },
+        log.at(-1)!.move,
+      ),
+    ).toEqual({ ok: false, reason: 'home-closed' });
+    stubReducedMotion(true);
+    await mount(last, log);
+    const list = cells();
+    expect(list).toHaveLength(log.length);
+    list[log.length - 2]!.click();
+    expect(marblesOnScreen()).toEqual(marblesOf(states.at(-2)!));
+    cells()[log.length - 1]!.click();
+    expect(marblesOnScreen()).toEqual(marblesOf(last));
   });
 });

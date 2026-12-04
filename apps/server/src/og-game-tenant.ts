@@ -176,6 +176,7 @@ const TERMINATION_PHRASE: Record<string, string> = {
   'progress-clock': 'by the no-progress rule',
   'den-entered': 'by entering the den',
   points: 'on points',
+  'home-deadline': 'by the starting corner deadline',
 };
 
 /** A seat's score for the card: "1" / "0" for a decided game, "½" for a draw,
