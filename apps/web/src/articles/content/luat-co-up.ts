@@ -21,61 +21,20 @@
 // native read. Treat a native review as a prerequisite for publishing, not a
 // nice-to-have: rules copy that is subtly wrong is worse than no rules copy.
 
-import { cjkGlyphMark, xiangqiGlyph } from '../../xiangqi-piece-sets.js';
 import {
   JIEQI_CAPTURE_PRIVACY,
   JIEQI_REVEAL_PAIR,
   JIEQI_REVEALED_FREEDOMS,
+  JIEQI_FIRST_FLIP_THUMBNAIL,
   JIEQI_START_BOARD,
 } from '../diagrams.js';
-import { textCard } from '../text-card.js';
 import type { Article, ArticleBlock } from '../types.js';
 
-// Text card in the family TITLED_PLAYERS_THUMBNAIL started and the jieqi platform
-// page carried on: same 320x200 geometry, palette and type colours. Until now this
-// page had no thumbnail at all and rendered a blank grey card, which only became
-// visible once the footer ring started pointing Vietnamese readers at it.
-//
-// The mark is Vietnamese, not English. The champions card argues for an English
-// mark because its reader is a chess player who does not read hanzi; this page's
-// reader arrived from a search for `luat co up`, so the one legible thing at 158px
-// has to be the phrase they typed, under the game it belongs to (CỜ TƯỚNG), in the
-// page's language like every text card (text-card.ts).
-//
-// The bottom row is the departure from co-up's card, which sits beside this one in
-// the footer ring and is otherwise the same object: one piece turned over and four
-// still face down, because a rules page is about the flip and nothing else on the
-// card says so. Discs use the board renderer's own shrouded fills and the revealed
-// piece its real base fill, ring colour and baked glyph outline, so the card cannot
-// drift from the boards inside the article.
-//
-// The turned-over piece leads the row rather than ending it. The index card stamps
-// its DRAFT badge over the bottom-right corner, which landed squarely on the one
-// element that tells this card apart from co-up's.
-const LUAT_CO_UP_FLIP_ROW = [
-  '<circle cx="96" cy="172" r="12" fill="#f3e6c4" stroke="#b91c1c" stroke-width="2"/>',
-  ...[0, 1, 2, 3].map((i) => {
-    const red = i % 2 === 1;
-    return [
-      `<circle cx="${128 + i * 32}" cy="172" r="12" `,
-      `fill="${red ? '#a95f4a' : '#2f7d62'}" `,
-      `stroke="${red ? '#553025' : '#174536'}" stroke-width="2"/>`,
-    ].join('');
-  }),
-  '<g transform="translate(84 160) scale(0.24)">',
-  cjkGlyphMark(xiangqiGlyph('traditional', 'red', 'chariot'), '#b91c1c'),
-  '</g>',
-].join('');
-
-const LUAT_CO_UP_THUMBNAIL = textCard({
-  palette: 'xiangqi',
-  eyebrow: 'C\u1edc T\u01af\u1edaNG',
-  lead: 'C\u1edc \u00daP',
-  tagline: 'LU\u1eacT CH\u01a0I',
-  art: LUAT_CO_UP_FLIP_ROW,
-  ariaLabel: 'Thẻ đề Cờ úp, luật chơi, trên một hàng quân úp và một quân đã lật',
-});
-
+// The card is Red's half after the first move, drawn by the board renderer: one
+// piece turned over, the rest face down, no words in the picture. The title
+// under the card names the page, and co-up's card is six moves in, so the two
+// read apart on the Vietnamese list. It was a text card (CỜ ÚP, LUẬT CHƠI)
+// until 2026-12-04, which looked the same as co-up's at card size.
 export const luatCoUpArticle: Article = {
   slug: 'luat-co-up',
   kind: 'article',
@@ -83,7 +42,7 @@ export const luatCoUpArticle: Article = {
   boardFamily: 'xiangqi',
   sourceLang: 'vi',
   title: 'Luật cờ úp',
-  thumbnail: { kind: 'svg', svg: LUAT_CO_UP_THUMBNAIL },
+  thumbnail: { kind: 'svg', svg: JIEQI_FIRST_FLIP_THUMBNAIL },
   seoTitle: 'Luật cờ úp: cách chơi cờ úp đầy đủ',
   summary:
     'Luật cờ úp đầy đủ: cách bày quân, cách đi quân úp trước và sau khi lật, ăn quân úp, chiếu bí và các trường hợp hòa.',

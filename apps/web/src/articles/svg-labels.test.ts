@@ -1,3 +1,23 @@
+import { luatCoUpArticle } from './content/luat-co-up.js';
+import { jieqiPlatformArticle } from './content/jieqi-platform.js';
+import { deriveTranslation } from './derived-translation.js';
+import {
+  JIEQI_FIRST_FLIP_BOARD,
+  JIEQI_GAME_MOVE_5_ROWS,
+  JIEQI_GAME_MOVE_10_ROWS,
+  JIEQI_SIX_FLIPS_BOARD,
+} from './diagrams.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  type JieqiMove,
+  type JieqiSquare,
+  applyJieqiMove,
+  getJieqiPublicView,
+  parseJieqiFen,
+} from '@mistboard/game';
+
+type JieqiPlanNode = { uci: string; children: JieqiPlanNode[] };
 import { describe, expect, it } from 'vitest';
 import { buildArticlePage, renderArticleThumbnail } from '../articles.js';
 import { articles } from '../articles-data.js';
@@ -91,12 +111,81 @@ describe('index cards carry translated words', () => {
     expect(en).toEqual(['XIANGQI', 'CHAMPIONS', 'EVERY NATIONAL TITLE', 'SINCE 1956']);
   });
 
-  it('a Vietnamese derived card swaps its words inside the SVG', () => {
-    const svg = coUpArticle.thumbnail?.kind === 'svg' ? coUpArticle.thumbnail.svg : '';
+  it('a derived card swaps its words inside the SVG', () => {
+    // The mechanism, on the jieqi text card: co-up itself draws a board now.
+    const derived = deriveTranslation(jieqiPlatformArticle, {
+      slug: 'card-words-fixture',
+      sourceLang: 'vi',
+      dict: {
+        XIANGQI: 'CỜ TƯỚNG',
+        JIEQI: 'CỜ ÚP',
+        'HIDDEN PIECES, OPEN BOARD': 'QUÂN ÚP, BÀN CỜ MỞ',
+      },
+    });
+    const svg = derived.thumbnail?.kind === 'svg' ? derived.thumbnail.svg : '';
     // Whatever interface the reader saved: a zh one must not flip the layout.
     for (const locale of ['en', 'zh-Hant'] as const) {
       const markup = typeof svg === 'function' ? svg(locale) : svg;
       expect(svgTextLabels(markup), locale).toEqual(['CỜ TƯỚNG', 'CỜ ÚP', 'QUÂN ÚP, BÀN CỜ MỞ']);
     }
+  });
+
+  it('the two Vietnamese jieqi cards are boards with no words, and not the same board', () => {
+    const draw = (article: typeof coUpArticle) => {
+      const svg = article.thumbnail?.kind === 'svg' ? article.thumbnail.svg : '';
+      return typeof svg === 'function' ? svg('en') : svg;
+    };
+    const guide = draw(coUpArticle);
+    const rules = draw(luatCoUpArticle);
+    // The only text is the board's own river inscription, which the crop hides.
+    const words = (markup: string) => svgTextLabels(markup).filter((label) => !'楚河漢界'.includes(label));
+    expect(words(guide)).toEqual([]);
+    expect(words(rules)).toEqual([]);
+    expect(guide).not.toBe(rules);
+    // Both are the sample game on the rules page, as both players saw it after
+    // Black's 5th move and after Red's 10th.
+    const tree = JSON.parse(
+      // Vitest runs from apps/web.
+      readFileSync(
+        resolve(process.cwd(), '../../scripts/variant-lab/rules-page-games/plans/jieqi.plan.json'),
+        'utf8',
+      ),
+    ).create.chapter.tree as { rootFen: string; root: JieqiPlanNode };
+    const parsed = parseJieqiFen(tree.rootFen);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const letters = { general: 'k', advisor: 'a', elephant: 'b', horse: 'n', chariot: 'r', cannon: 'c', soldier: 'p' };
+    const rowsAt: string[] = [];
+    let state = parsed.state;
+    for (let node = tree.root.children[0]; node; node = node.children[0]) {
+      const [, from, to] = /^([a-i]\d+)([a-i]\d+)$/.exec(node.uci) ?? [];
+      const next = applyJieqiMove(state, { from, to } as JieqiMove);
+      expect(next, node.uci).not.toBe(state);
+      state = next;
+      const board = getJieqiPublicView(state).board;
+      const rows: string[] = [];
+      for (let rank = 10; rank >= 1; rank -= 1) {
+        rows.push(
+          [...'abcdefghi']
+            .map((file) => {
+              const cell = board[`${file}${rank}` as JieqiSquare];
+              if (!cell) return '.';
+              const char = cell.faceDown ? 'x' : letters[cell.role];
+              return cell.color === 'red' ? char.toUpperCase() : char;
+            })
+            .join(''),
+        );
+      }
+      rowsAt.push(rows.join('/'));
+    }
+    expect(JIEQI_GAME_MOVE_5_ROWS).toBe(rowsAt[9]);
+    expect(JIEQI_GAME_MOVE_10_ROWS).toBe(rowsAt[18]);
+    // Each card shows Black pieces in Red's half, and the guide shows more.
+    const blackInRedHalf = (board: typeof JIEQI_SIX_FLIPS_BOARD) =>
+      Object.entries(board).filter(([sq, cell]) => Number(sq.slice(1)) <= 5 && cell?.piece.color === 'black');
+    expect(blackInRedHalf(JIEQI_FIRST_FLIP_BOARD)).toHaveLength(1);
+    expect(blackInRedHalf(JIEQI_SIX_FLIPS_BOARD)).toHaveLength(3);
+    // Neither card puts a piece under the list's date pill or star.
+    expect(guide).not.toContain('data-tag-clash');
+    expect(rules).not.toContain('data-tag-clash');
   });
 });

@@ -2794,6 +2794,66 @@ export const JIEQI_RULES_THUMBNAIL = () =>
     ),
   );
 
+// Cards for the two Vietnamese jieqi pages: Red's half of the board, no words.
+// Both are positions from the sample game on the rules page (jqe as Red against
+// AB-JChess, scripts/variant-lab/rules-page-games/plans/jieqi.plan.json), as
+// both players saw them: ten ranks from Black's back rank down, upper case
+// Red, lower case Black, x a piece still face down. svg-labels.test.ts replays
+// the game and fails if either drifts from it.
+const JIEQI_CARD_ROLES: Readonly<Record<string, XiangqiPiece['role']>> = {
+  k: 'general',
+  a: 'advisor',
+  b: 'elephant',
+  n: 'horse',
+  r: 'chariot',
+  c: 'cannon',
+  p: 'soldier',
+};
+function jieqiCardBoard(rows: string): XiangqiPlayerView['board'] {
+  const board: Record<string, { piece: XiangqiPiece; shrouded: boolean }> = {};
+  rows.split('/').forEach((row, index) => {
+    [...row].forEach((char, file) => {
+      if (char === '.') return;
+      const lower = char.toLowerCase();
+      const color = char === lower ? 'black' : 'red';
+      // A face-down piece is drawn as a back; its role here is a placeholder.
+      board[`${'abcdefghi'[file]}${10 - index}`] =
+        lower === 'x'
+          ? { piece: { color, role: 'soldier' }, shrouded: true }
+          : { piece: { color, role: JIEQI_CARD_ROLES[lower]! }, shrouded: false };
+    });
+  });
+  return board as XiangqiPlayerView['board'];
+}
+function jieqiCard(id: string, board: XiangqiPlayerView['board'], ariaLabel: string): string {
+  const state = xqVisionDemoState(
+    id,
+    Object.fromEntries(Object.entries(board).map(([sq, cell]) => [sq, cell!.piece])) as Partial<
+      Record<XiangqiSquare, XiangqiPiece>
+    >,
+  );
+  return xqHalfBoardThumbnailSvg({
+    state,
+    view: xqStaticView(`${id}-view`, board),
+    half: 'bottom',
+    shroudedStyle: 'back',
+    ariaLabel,
+  });
+}
+// After Black's 5th move: Red has a chariot out, and a Black piece from the
+// cannon point has landed in Red's camp and turned up a soldier.
+export const JIEQI_GAME_MOVE_5_ROWS =
+  'x.xxk.x.x/....a..../.xn...p../x.R...x.x/....p..../.......R./..X.X.X../.X.....p./........./XXXXKXXXX';
+// After Red's 10th move: a Black horse and cannon have joined the soldier.
+export const JIEQI_GAME_MOVE_10_ROWS =
+  'x..xk.x.x/....a..../........./B.....R.x/....p..../.......R./.nX.c.X../PX.....p./........./.X.XKXXXX';
+export const JIEQI_FIRST_FLIP_BOARD = jieqiCardBoard(JIEQI_GAME_MOVE_5_ROWS);
+export const JIEQI_SIX_FLIPS_BOARD = jieqiCardBoard(JIEQI_GAME_MOVE_10_ROWS);
+export const JIEQI_FIRST_FLIP_THUMBNAIL = () =>
+  jieqiCard('jieqi-first-flip', JIEQI_FIRST_FLIP_BOARD, 'Cờ úp: quân Đen đầu tiên sang trận Đỏ');
+export const JIEQI_SIX_FLIPS_THUMBNAIL = () =>
+  jieqiCard('jieqi-six-flips', JIEQI_SIX_FLIPS_BOARD, 'Cờ úp: ba quân Đen trong trận Đỏ');
+
 export const JIEQI_REVEAL_BEFORE_BOARD: XiangqiPlayerView['board'] = {
   b1: { piece: { color: 'red', role: 'cannon' }, shrouded: true },
 };

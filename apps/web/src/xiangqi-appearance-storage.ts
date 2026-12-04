@@ -138,16 +138,33 @@ export function writeStoredXiangqiBoardLayout(layout: XiangqiBoardLayout): void 
 // Chinese as a second language, 2026-10-10), then Cloudflare's country cookie
 // as the tiebreak for an English browser in a Chinese-reading region: a lot of
 // that traffic runs an en-US work laptop. Anything else keeps the
-// international art.
+// international art. A Vietnamese entry in the language list also starts on
+// hanzi (decided 2026-12-04): Vietnamese sets print the same characters, and
+// the country cookie already covers a visitor inside Vietnam but not one abroad.
 export function inferredXiangqiPieceSet(
   locale: Locale = firstLocale(),
   country: string | null = viewerCountry(),
   languages: readonly string[] | null | undefined = browserLanguageList(),
 ): XiangqiPieceSet {
-  if (locale === 'zh-Hans' || locale === 'zh-Hant') return HANZI_INFERRED_XIANGQI_PIECE_SET;
-  if (listsChineseLanguage(languages)) return HANZI_INFERRED_XIANGQI_PIECE_SET;
-  if (country && HANZI_PIECE_COUNTRIES.has(country)) return HANZI_INFERRED_XIANGQI_PIECE_SET;
+  if (readsChineseOrLivesWhereHanziSetsAre(locale, country, languages)) {
+    return HANZI_INFERRED_XIANGQI_PIECE_SET;
+  }
+  if (listsVietnameseLanguage(languages)) return HANZI_INFERRED_XIANGQI_PIECE_SET;
   return defaultXiangqiPieceSet;
+}
+
+function readsChineseOrLivesWhereHanziSetsAre(
+  locale: Locale,
+  country: string | null,
+  languages: readonly string[] | null | undefined,
+): boolean {
+  if (locale === 'zh-Hans' || locale === 'zh-Hant') return true;
+  if (listsChineseLanguage(languages)) return true;
+  return Boolean(country && HANZI_PIECE_COUNTRIES.has(country));
+}
+
+function listsVietnameseLanguage(languages: readonly string[] | null | undefined): boolean {
+  return (languages ?? []).some((tag) => /^vi(-|$)/i.test(tag.trim()));
 }
 
 // True when any listed language maps to a Chinese locale (zh-*, and yue, which
@@ -552,16 +569,16 @@ export const xiangqiNotationOptions: ReadonlyArray<{
   { id: 'wxf', label: 'WXF', preview: 'C2.5' },
 ];
 
-/** The notation a reader with no stored choice sees: Chinese wherever the
- *  piece inference gives hanzi, algebraic everywhere else. */
+/** The notation a reader with no stored choice sees: Chinese for a Chinese
+ *  reader or a hanzi-set region, algebraic everywhere else. */
 export function inferredXiangqiNotation(
   locale: Locale = firstLocale(),
   country: string | null = viewerCountry(),
   languages: readonly string[] | null | undefined = browserLanguageList(),
 ): XiangqiNotationPreference {
-  return inferredXiangqiPieceSet(locale, country, languages) === 'traditional'
-    ? 'chinese'
-    : 'algebraic';
+  // Not the piece inference itself: a Vietnamese-language browser outside the
+  // hanzi regions gets the pieces but keeps algebraic move text.
+  return readsChineseOrLivesWhereHanziSetsAre(locale, country, languages) ? 'chinese' : 'algebraic';
 }
 
 /** The stored choice, or the inferred default when the reader has never

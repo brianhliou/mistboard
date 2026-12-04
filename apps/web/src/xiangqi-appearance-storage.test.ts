@@ -129,6 +129,18 @@ describe('xiangqi appearance storage normalization', () => {
     expect(inferredXiangqiRiverText('en', 'US', ['en-US', 'fr'])).toBe('off');
   });
 
+  it('a Vietnamese browser language gets hanzi pieces and river text, not Chinese move text', () => {
+    for (const languages of [['vi-VN', 'en-US'], ['en-US', 'vi'], ['VI']]) {
+      expect(inferredXiangqiPieceSet('en', 'US', languages)).toBe('traditional');
+      expect(inferredXiangqiRiverText('en', 'US', languages)).toBe('classic');
+      expect(inferredXiangqiNotation('en', 'US', languages)).toBe('algebraic');
+    }
+    // Inside Vietnam the country already gave both, and still does.
+    expect(inferredXiangqiNotation('en', 'VN', ['vi-VN'])).toBe('chinese');
+    // A tag that only starts with the same letters is not Vietnamese.
+    expect(inferredXiangqiPieceSet('en', 'US', ['vie-x', 'vic'])).toBe('international');
+  });
+
   it('falls back to locale and country when the language list is empty or missing', () => {
     for (const languages of [[], null, undefined]) {
       expect(inferredXiangqiPieceSet('en', 'US', languages)).toBe('international');

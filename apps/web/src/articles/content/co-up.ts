@@ -20,6 +20,7 @@
 // now inherits its status from jieqi-platform, so the pair publishes together.
 
 import { deriveTranslation } from '../derived-translation.js';
+import { JIEQI_SIX_FLIPS_THUMBNAIL } from '../diagrams.js';
 import { jieqiPlatformArticle } from './jieqi-platform.js';
 
 export const CO_UP_VI: Record<string, string> = {
@@ -130,4 +131,8 @@ export const coUpArticle = deriveTranslation(jieqiPlatformArticle, {
   slug: 'co-up',
   sourceLang: 'vi',
   dict: CO_UP_VI,
+  // The card is Red's half six moves in, one piece of each kind face up, with no
+  // words in the picture: the title under it says what the page is. The rules
+  // page's card is the first flip, so the two read apart on the Vietnamese list.
+  overrides: { thumbnail: { kind: 'svg', svg: JIEQI_SIX_FLIPS_THUMBNAIL } },
 });
