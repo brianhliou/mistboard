@@ -577,8 +577,10 @@ export function renderChineseCheckersBoardSvg(options: ChineseCheckersBoardOptio
     if (hole.id === lastTo) parts.push(labels.lastTo);
     const label = escapeXml(parts.join(', '));
     const acts = destinations.has(hole.id) || actionable.has(hole.id);
+    // An interactive hole is also a `[data-square]`, the key the shared board
+    // drag (installBoardDrag) finds a press and a drop by.
     const role = options.interactive
-      ? `role="button" aria-disabled="${!acts}"${acts ? ' tabindex="0"' : ''}`
+      ? `role="button" aria-disabled="${!acts}"${acts ? ' tabindex="0"' : ''} data-square="${hole.id}"`
       : 'role="img"';
     out.push(
       `<circle class="cc-hit" data-hole="${hole.id}" data-hole-name="${hole.name}" cx="${x}" cy="${y}" r="${R.hit}" fill="transparent" ${role} aria-label="${label}"/>`,

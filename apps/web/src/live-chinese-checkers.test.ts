@@ -536,6 +536,202 @@ describe('Chinese checkers hover ghost and destination dots', () => {
   });
 });
 
+const hit = (hole: number) => document.querySelector<Element>(`.cc-hit[data-hole="${hole}"]`);
+const marble = (hole: number) => document.querySelector(`.cc-piece[data-piece-hole="${hole}"]`);
+const moveSent = () => socket.sent.filter((frame) => (frame as { type?: string }).type === 'move');
+
+/** A left-button press on `from` that travels `distance` px and ends over the
+ *  hole `to` (null: off the board), or is taken by the browser (`'cancel'`).
+ *  The trailing click a browser fires after a press and release is sent too,
+ *  onto the hole under the pointer. `during` runs mid-gesture. */
+function dragHole(
+  from: number,
+  to: number | null | 'cancel',
+  { distance = 40, during }: { distance?: number; during?: () => void } = {},
+): PointerEvent {
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => (typeof to === 'number' ? hit(to) : null);
+  try {
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+      clientX: 100,
+      clientY: 100,
+    });
+    hit(from)?.dispatchEvent(down);
+    const at = { clientX: 100 + distance, clientY: 100 };
+    document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, ...at }));
+    during?.();
+    if (to === 'cancel') {
+      document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+      return down;
+    }
+    document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, ...at }));
+    const under = typeof to === 'number' ? hit(to) : null;
+    under?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    return down;
+  } finally {
+    document.elementFromPoint = original;
+  }
+}
+
+/** The board at rest: no ghost in hand, no marble hidden, nothing selected. */
+function expectAtRest(label: string): void {
+  expect(document.querySelectorAll('.board-drag-ghost'), label).toHaveLength(0);
+  expect(document.querySelectorAll('.cc-piece[visibility="hidden"]'), label).toHaveLength(0);
+  expect(document.querySelector('.cc-selected'), label).toBeNull();
+}
+
+// Drag and drop (#1232): a marble is dragged with the shared board drag every
+// other board uses (installBoardDrag: its 4px threshold, ghost, touch-action
+// and pointercancel). A drop is a tap on the hole it ends on, so it plays only a
+// legal move and picks a hop chain by its end hole; any other drop puts the
+// marble back and drops the selection, like the other boards. Click-click and
+// the keyboard are unchanged.
+describe('Chinese checkers drag and drop', () => {
+  afterEach(() => {
+    for (const ghost of document.querySelectorAll('.board-drag-ghost')) ghost.remove();
+  });
+
+  it('lifts the marble, shows its destinations, and plays the move it is dropped on', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from, destinations } = redChoice(state);
+    const to = destinations[0]!;
+    // Every interactive hole is a drag key; the shared drag finds holes by it.
+    expect(hit(from)?.getAttribute('data-square')).toBe(String(from));
+
+    const down = dragHole(from, to, {
+      during: () => {
+        const ghost = document.querySelector('.board-drag-ghost');
+        expect(ghost?.querySelector('svg circle')).not.toBeNull();
+        expect(marble(from)?.getAttribute('visibility')).toBe('hidden');
+        expect(document.querySelector('.cc-selected')).not.toBeNull();
+        expect(document.querySelectorAll('.cc-hints .cc-hint')).toHaveLength(destinations.length);
+        expect(moveSent()).toEqual([]);
+      },
+    });
+    // No native text selection starts from the press.
+    expect(down.defaultPrevented).toBe(true);
+    // One move, and the trailing click on the destination did not tap again.
+    expect(moveSent()).toEqual([{ type: 'move', from, to }]);
+    expectAtRest('after the drop');
+  });
+
+  it('chooses a hop chain by the hole it ends on, as a click does', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const chain = longestMove(state);
+    expect(
+      chineseCheckersMovePath(chineseCheckersKernelState(state), chain)!.length,
+    ).toBeGreaterThan(2);
+    dragHole(chain.from, chain.to);
+    expect(moveSent()).toEqual([{ type: 'move', from: chain.from, to: chain.to }]);
+  });
+
+  it('puts the marble back and sends nothing for an illegal drop, its own hole, off the board, or a cancel', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from, unreachable } = redChoice(state);
+    const blue = chineseCheckersKernelState(state).board.indexOf('blue');
+    const ownOther = chineseCheckersKernelState(state).board.findIndex(
+      (side, hole) => side === 'red' && hole !== from,
+    );
+    for (const [label, to] of [
+      ['unreachable hole', unreachable],
+      ["rival's marble", blue],
+      ['another own marble', ownOther],
+      ['its own hole', from],
+      ['off the board', null],
+      ['pointercancel', 'cancel'],
+    ] as const) {
+      dragHole(from, to, {
+        during: () => expect(document.querySelector('.board-drag-ghost'), label).not.toBeNull(),
+      });
+      expect(moveSent(), label).toEqual([]);
+      expectAtRest(label);
+    }
+  });
+
+  it('leaves a press that stays inside the threshold to click-click', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from, destinations } = redChoice(state);
+    // A 3px wobble is still a click: the marble is selected, no ghost.
+    dragHole(from, from, { distance: 3 });
+    expect(document.querySelectorAll('.board-drag-ghost')).toHaveLength(0);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    tapHole(destinations[0]!);
+    expect(moveSent()).toEqual([{ type: 'move', from, to: destinations[0] }]);
+  });
+
+  it('lands a dropped marble where it was dropped, with no slide back from its origin', async () => {
+    stubReducedMotion(false);
+    const recorder = recordMarbleAnimations();
+    try {
+      const { state, log } = play(2);
+      const options = await mount(state, log);
+      const chain = longestMove(state);
+      dragHole(chain.from, chain.to);
+      const echoed = moveFrame(state, chain, 3);
+      options.applyEvent(echoed.frame);
+      options.render();
+      expect(recorder.calls).toEqual([]);
+      expect(marblesOnScreen()).toEqual(marblesOf(echoed.next));
+      // The bot's reply still plays out.
+      const reply = moveFrame(
+        echoed.next,
+        getChineseCheckersLegalMoves(chineseCheckersKernelState(echoed.next))[0]!,
+        4,
+      );
+      options.applyEvent(reply.frame);
+      options.render();
+      expect(recorder.calls.map((call) => call.hole)).toEqual([String(reply.next.lastMove?.to)]);
+    } finally {
+      recorder.restore();
+    }
+  });
+
+  // The blue box (#1232 playtest): a hole is a focusable button, and Chrome
+  // drew its blue focus outline round a clicked or held marble. Pointer focus
+  // draws nothing; keyboard focus keeps a ring.
+  it('draws no focus outline for a click and a ring for the keyboard', () => {
+    const css = readFileSync('src/live-chinese-checkers.css', 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(css).toMatch(/\.cc-live-board \.cc-hit:focus\s*\{\s*outline:\s*none;\s*\}/);
+    expect(css).toMatch(/\.cc-live-board \.cc-hit:focus-visible\s*\{[^}]*stroke:/);
+    expect(css).toMatch(/\.cc-live-board\s*\{\s*-webkit-tap-highlight-color:\s*transparent;\s*\}/);
+  });
+
+  it("lifts nothing but the player's own marble on their turn", async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const blue = chineseCheckersKernelState(state).board.indexOf('blue');
+    const { unreachable } = redChoice(state);
+    for (const [label, hole] of [
+      ["rival's marble", blue],
+      ['empty hole', unreachable],
+    ] as const) {
+      const down = dragHole(hole, null);
+      expect(down.defaultPrevented, label).toBe(false);
+      expect(document.querySelectorAll('.board-drag-ghost'), label).toHaveLength(0);
+    }
+
+    // Off-turn: red has just moved and blue is to play.
+    const after = play(3);
+    await mount(after.state, after.log);
+    const red = chineseCheckersKernelState(after.state).board.indexOf('red');
+    const down = dragHole(red, null);
+    expect(down.defaultPrevented).toBe(false);
+    expect(document.querySelectorAll('.board-drag-ghost')).toHaveLength(0);
+    expect(moveSent()).toEqual([]);
+  });
+});
+
 type AnimateCall = { hole: string | null; frames: Keyframe[]; duration: number };
 
 /** Every animate() call a run makes on a marble, with its hole and keyframes. */

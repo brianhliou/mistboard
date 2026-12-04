@@ -401,6 +401,75 @@ test('Chinese checkers: a signed-out visitor watches a live game and sees moves 
   expectNoErrors(withoutClosedDoors(errors));
 });
 
+/** Drag a marble with the real mouse: press on its hole, move past the drag
+ *  threshold in steps, release over `to`. */
+async function dragMarble(page: Page, from: number, to: number): Promise<void> {
+  const board = page.locator('.cc-live-board');
+  const centre = async (hole: number) => {
+    const box = await board.locator(`.cc-hit[data-hole="${hole}"]`).boundingBox();
+    if (!box) throw new Error(`hole ${hole} is not on screen`);
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const a = await centre(from);
+  const b = await centre(to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await expect(page.locator('.board-drag-ghost')).toHaveCount(1);
+  await page.mouse.up();
+}
+
+test('Chinese checkers: a marble is dragged to its hole, and an illegal drop plays nothing', async ({
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(120_000);
+  const origin = localOrigin(baseURL);
+  const red = await playerPage(browser, origin);
+  const blue = await playerPage(browser, origin);
+  const errors = trackPageErrors(red.page, [], 'red');
+  trackPageErrors(blue.page, errors, 'blue');
+  const redWire = watchRoom(red.page);
+  const blueWire = watchRoom(blue.page);
+  const room = await startFriendGame(red.page, false);
+  await blue.page.goto(room.url);
+  await expect.poll(() => blueWire.seat).toBe('blue');
+  await expect.poll(() => redWire.view?.legalMoves.length ?? 0).toBeGreaterThan(0);
+
+  // An illegal drop: 3 onto a hole it cannot reach. Nothing is sent, the
+  // marble stays home, and nothing stays selected.
+  const unreachable = redWire.view?.board.findIndex(
+    (side, hole) =>
+      side === null && !redWire.view?.legalMoves.some((m) => m.from === 3 && m.to === hole),
+  );
+  expect(unreachable).toBeGreaterThanOrEqual(0);
+  await dragMarble(red.page, 3, unreachable!);
+  await expect(red.page.locator('.board-drag-ghost')).toHaveCount(0);
+  await expect(red.page.locator('.cc-selected')).toHaveCount(0);
+  await expect(red.page.locator('.cc-piece[data-piece-hole="3"]')).toBeVisible();
+  await red.page.waitForTimeout(500);
+  expect(redWire.view?.ply).toBe(0);
+
+  // A step and, two plies on, a hop chain chosen by its end hole (0-3-10).
+  for (const [i, move] of OPENING.entries()) {
+    if (i % 2 === 0) await dragMarble(red.page, move.from, move.to);
+    else await play(blue.page, blueWire, move);
+    for (const w of [redWire, blueWire]) {
+      await expect.poll(() => w.view?.ply).toBe(i + 1);
+      expect(w.view?.lastMove).toEqual(move);
+    }
+    await expect(red.page.locator(`.cc-piece[data-piece-hole="${move.to}"]`)).toBeVisible();
+    await expect(red.page.locator(`.cc-piece[data-piece-hole="${move.from}"]`)).toHaveCount(0);
+    await expect(red.page.locator('.board-drag-ghost')).toHaveCount(0);
+  }
+  // No focus box: the press focused no hole.
+  expect(await red.page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+  await red.page.locator('[data-game-action="resign"]').click();
+  await red.page.locator('[data-game-action="confirm-yes"]').click();
+  await expect.poll(() => redWire.view?.status.type).toBe('finished');
+  expectNoErrors(withoutClosedDoors(errors));
+});
+
 test('Chinese checkers: a correspondence game between the accounts reviews with no clock', async () => {
   test.setTimeout(120_000);
   const [red, blue] = accounts;

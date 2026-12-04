@@ -49,6 +49,7 @@ import {
 import './live-chinese-checkers.css';
 import './live-xiangqi.css';
 import type { LiveRefs } from './live-state.js';
+import { installBoardDrag } from './variant-tenant/board-drag.js';
 import {
   createTenantLiveClient,
   type TenantLiveClientContext,
@@ -63,6 +64,11 @@ let pveEngineId: string | null = null;
 let selection: ChineseCheckersSelection = CHINESE_CHECKERS_NO_SELECTION;
 // The position the selection was made on; any other position drops it.
 let selectionKey: string | null = null;
+// The hole a marble is being dragged from: drawn empty while the ghost is up.
+let draggingFrom: number | null = null;
+// The move a drag just sent: its marble already stands where it was dropped,
+// so it lands there without the slide back from its origin.
+let droppedMove: { from: number; to: number } | null = null;
 
 const REJECTION_KEYS: Record<ChineseCheckersRejection, I18nKey> = {
   'game-over': 'live.chineseCheckersRefused',
@@ -255,6 +261,10 @@ function showDestinations(): boolean {
  */
 function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): void {
   if (!showDestinations()) board.querySelector('.cc-hints')?.remove();
+  if (draggingFrom !== null)
+    board
+      .querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`)
+      ?.setAttribute('visibility', 'hidden');
   const from = selection.selected;
   if (from === null || selection.destinations.length === 0) return;
   const marble = board.querySelector(`.cc-piece[data-piece-hole="${from}"]`);
@@ -279,6 +289,34 @@ function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): voi
     group.append(ghost);
   }
   hits.parentNode.insertBefore(group, hits);
+}
+
+/** The marble on `hole` alone in its own SVG, for the drag ghost, with its
+ *  size in board units (the marble and its rim). */
+function marbleGhost(board: HTMLElement, hole: number): { html: string; units: number } | null {
+  const marble = board.querySelector(`.cc-piece[data-piece-hole="${hole}"]`);
+  if (!marble) return null;
+  const half = Number(marble.getAttribute('r')) + Number(marble.getAttribute('stroke-width')) / 2;
+  if (!(half > 0)) return null;
+  const copy = marble.cloneNode(false) as Element;
+  copy.removeAttribute('data-piece-hole');
+  copy.removeAttribute('visibility');
+  copy.setAttribute('cx', String(half));
+  copy.setAttribute('cy', String(half));
+  // A shaded marble's fill names the board's own gradient (url(#cc-marble-…)),
+  // which stays in the document under the ghost.
+  return {
+    html: `<svg xmlns="${SVG_NS}" viewBox="0 0 ${2 * half} ${2 * half}" aria-hidden="true">${copy.outerHTML}</svg>`,
+    units: 2 * half,
+  };
+}
+
+/** Board units to CSS pixels on the drawn board; 1 before layout. */
+function boardScale(board: HTMLElement): number {
+  const svg = board.querySelector('svg');
+  const units = svg?.viewBox?.baseVal?.width ?? 0;
+  const drawn = svg?.getBoundingClientRect().width ?? 0;
+  return units > 0 && drawn > 0 ? drawn / units : 1;
 }
 
 // The destination-dots setting redraws the board at once, like Gomoku's.
@@ -320,6 +358,8 @@ const client = createTenantLiveClient<
     pveEngineId = null;
     selection = CHINESE_CHECKERS_NO_SELECTION;
     selectionKey = null;
+    draggingFrom = null;
+    droppedMove = null;
     clearBubble();
   },
   renderExtras: () => {
@@ -382,6 +422,12 @@ const client = createTenantLiveClient<
     }
     const { move, color } = pending;
     const seated = isChineseCheckersSide(core?.state.seat);
+    const dropped = droppedMove;
+    droppedMove = null;
+    if (dropped?.from === move.from && dropped.to === move.to && color === view.perspective) {
+      if (seated) playChineseCheckersMoveSounds([0], () => false);
+      return 0;
+    }
     // Only on the position this move made (not an older ply being viewed); a
     // seated player looking back still hears the move arrive.
     if (view.lastMove?.from !== move.from || view.lastMove.to !== move.to) {
@@ -432,7 +478,10 @@ const client = createTenantLiveClient<
     ctx.refs.board.addEventListener('pointermove', hover);
     for (const name of ['pointerout', 'pointerleave', 'pointerdown', 'pointercancel'])
       ctx.refs.board.addEventListener(name, clearHover);
+    // The click a finished drag leaves behind is not a tap.
+    let dropped = false;
     const tap = (event: Event) => {
+      if (dropped) return;
       if (!(event.target instanceof Element) || !ctx.refs.board.contains(event.target)) return;
       const view = ctx.state.view;
       if (!view || !ctx.canActNow() || ctx.connection() !== 'connected') return;
@@ -449,6 +498,7 @@ const client = createTenantLiveClient<
       selection = result.selection;
       selectionKey = positionKey(view);
       if (result.move) {
+        droppedMove = null;
         ctx.send({ type: 'move', from: result.move.from, to: result.move.to });
         ctx.renderAll();
         return;
@@ -468,6 +518,64 @@ const client = createTenantLiveClient<
       }
     };
     ctx.refs.board.addEventListener('click', tap);
+    // Drag a marble onto a lit hole: the shared board drag of every other board
+    // (its threshold, ghost, touch handling and snap-back). A drop is a tap on
+    // the hole it ends on, so a hop chain is chosen by its end hole, as a click
+    // chooses it; any other drop puts the marble back and drops the selection.
+    const playable = (view: ChineseCheckersPlayerView | null): view is ChineseCheckersPlayerView =>
+      view !== null && ctx.canActNow() && ctx.connection() === 'connected';
+    installBoardDrag({
+      board: ctx.refs.board,
+      ghostSizePx: () => {
+        const ghost = draggingFrom === null ? null : marbleGhost(ctx.refs.board, draggingFrom);
+        return (ghost?.units ?? 0) * boardScale(ctx.refs.board);
+      },
+      // Clicks stay with `tap`, which also hears a click off the holes.
+      onSquareClick: () => {},
+      canDragFrom: (square) => {
+        const view = ctx.state.view;
+        return playable(view) && view.board[Number(square)] === view.perspective;
+      },
+      ghostHtml: (square) => marbleGhost(ctx.refs.board, Number(square))?.html ?? null,
+      onDragStart: (square) => {
+        const view = ctx.state.view;
+        if (!view) return;
+        const from = Number(square);
+        clearBubble();
+        clearHover();
+        if (selection.selected !== from || selectionKey !== positionKey(view)) {
+          selection = chineseCheckersTap(
+            CHINESE_CHECKERS_NO_SELECTION,
+            from,
+            chineseCheckersInputContext(viewKernel(view), view.perspective),
+          ).selection;
+        }
+        selectionKey = positionKey(view);
+        draggingFrom = from;
+        ctx.renderAll();
+      },
+      onDrop: (_from, to) => {
+        draggingFrom = null;
+        dropped = true;
+        setTimeout(() => {
+          dropped = false;
+        }, 0);
+        const view = ctx.state.view;
+        const move =
+          to !== null && playable(view) && selectionKey === positionKey(view)
+            ? chineseCheckersTap(
+                selection,
+                Number(to),
+                chineseCheckersInputContext(viewKernel(view), view.perspective),
+              ).move
+            : undefined;
+        selection = CHINESE_CHECKERS_NO_SELECTION;
+        selectionKey = null;
+        droppedMove = move ? { from: move.from, to: move.to } : null;
+        if (move) ctx.send({ type: 'move', from: move.from, to: move.to });
+        ctx.renderAll();
+      },
+    });
     ctx.refs.board.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
