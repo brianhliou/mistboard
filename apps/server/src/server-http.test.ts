@@ -246,6 +246,55 @@ test('page trailing slashes redirect before the generic shell, preserving querie
   }
 });
 
+test('legacy and renamed page redirects keep a tagged link’s utm_* query', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-redirect-query-'));
+  await writeFile(join(staticDir, 'index.html'), '<html><head><title>shell</title></head></html>');
+  await mkdir(join(staticDir, 'blog'), { recursive: true });
+  await writeFile(join(staticDir, 'blog', 'pikafish.html'), '<h1>Pikafish</h1>');
+  const server = createServer(
+    createHttpRequestHandler({
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      drainController: { isDraining: () => false },
+    } as unknown as Parameters<typeof createHttpRequestHandler>[0]),
+  );
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const query = '?utm_source=x&utm_campaign=y';
+  try {
+    for (const [path, status, target] of [
+      ['/news', 301, '/feed'],
+      ['/challenges', 301, '/champions'],
+      ['/zh-hant/challenges', 301, '/zh-hant/champions'],
+      ['/historical-xiangqi', 301, '/games/search'],
+      ['/players/teams/chinese-taipei', 301, '/players/teams/taiwan'],
+      ['/articles', 301, '/blog'],
+      ['/zh-hans/articles', 301, '/zh-hans/blog'],
+      ['/articles/pikafish', 301, '/blog/pikafish'],
+      ['/zh-hans/articles/pikafish', 301, '/zh-hans/blog/pikafish'],
+      ['/rules/pikafish', 301, '/blog/pikafish'],
+      ['/blog/xiangqi', 301, '/rules/xiangqi'],
+      ['/rules/xiangqi-rules-primer', 301, '/rules/xiangqi'],
+      ['/zh-hans/blog/pikafish', 302, '/blog/pikafish'],
+      ['/leaderboard', 308, '/player'],
+    ] as const) {
+      const response = await fetch(`${base}${path}${query}`, {
+        redirect: 'manual',
+        headers: { accept: HTML_ACCEPT },
+      });
+      assert.equal(response.status, status, path);
+      assert.equal(response.headers.get('location'), `${target}${query}`, path);
+      await response.text();
+    }
+    // No query in, no stray '?' out.
+    const bare = await fetch(`${base}/news`, { redirect: 'manual' });
+    assert.equal(bare.headers.get('location'), '/feed');
+    await bare.text();
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
 test('page navigation: extensionless GET asking for HTML → true', () => {
   assert.equal(
     isPageNavigationRequest({ method: 'GET', headers: { accept: HTML_ACCEPT } }, '/asdfasdf'),

@@ -40,6 +40,7 @@ import {
   recordMessageTimestamp,
   seatTokenFromProtocolHeader,
   withDelayedAir,
+  withRequestQuery,
 } from './server-policy.js';
 import { SITEMAP_STATIC_ROUTES, serveSpaShellWithRoutePreloads } from './server-static-pages.js';
 import { xmjBotMove } from './server-xiangqi-mahjong-bots.js';
@@ -1125,4 +1126,23 @@ test('unified Ops and the legacy report routes are client shells kept out of sea
     assert.equal(isClientRoute(path), true, path);
     assert.equal(isNoindexRoute(path), true, path);
   }
+});
+
+test('withRequestQuery carries a tagged link through a redirect target', () => {
+  assert.equal(withRequestQuery('/feed', ''), '/feed');
+  assert.equal(withRequestQuery('/feed', '?'), '/feed');
+  assert.equal(
+    withRequestQuery('/feed', '?utm_source=x&utm_campaign=y'),
+    '/feed?utm_source=x&utm_campaign=y',
+  );
+  // A target with its own query keeps it and gains the request's after it.
+  assert.equal(
+    withRequestQuery('/games/search?a=1', '?utm_source=x'),
+    '/games/search?a=1&utm_source=x',
+  );
+  // A fragment stays last.
+  assert.equal(
+    withRequestQuery('/changelog#2026-12', '?utm_source=x'),
+    '/changelog?utm_source=x#2026-12',
+  );
 });

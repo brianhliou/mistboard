@@ -291,6 +291,21 @@ export function roomViewPolicy(
 // is the database), so the hop now lands on /games/search. The per-game detail
 // path is deliberately absent: /historical-xiangqi/game/:id still serves the
 // archive review shell and the opening explorer links into it.
+// A permanent hop carries the request's query to its target. A published link
+// (a post, a video description, an outreach note) is tagged with utm_*, and a
+// redirect that drops the query loses the campaign the visit came from, plus
+// any shared position or filter. `search` is the raw '?...' part of the request
+// target ('' or '?' when there is none); a target that already has a query
+// gets the request's parameters appended after its own.
+export function withRequestQuery(location: string, search: string): string {
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  if (!query) return location;
+  const hashAt = location.indexOf('#');
+  const base = hashAt === -1 ? location : location.slice(0, hashAt);
+  const hash = hashAt === -1 ? '' : location.slice(hashAt);
+  return `${base}${base.includes('?') ? '&' : '?'}${query}${hash}`;
+}
+
 export function legacyPageRedirect(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/historical-xiangqi' || normalized === '/historical-xiangqi/games') {
