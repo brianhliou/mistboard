@@ -7641,10 +7641,10 @@ const ZH_HANS: Record<string, string> = {
     '在 **2026 年 12 月 8 日**前登录并战胜 Misty，留名徽章就会一直留在你的个人主页上。徽章在那天截止，但机器人会继续对局：',
   '**Fog Chess legacy** for a win at Fog Chess': '**迷雾国际象棋留名**：在迷雾国际象棋中获胜',
   '**Fog Xiangqi legacy** for a win at Fog Xiangqi': '**迷雾象棋留名**：在迷雾象棋中获胜',
-  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.':
-    '迷雾国际象棋留名徽章：盾牌上是一个从迷雾中升起的国际象棋王。文字是：在迷雾机器人于 2026 年 12 月退役前，在迷雾国际象棋中战胜过 Misty。',
-  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.':
-    '迷雾象棋留名徽章：盾牌上是一头从迷雾中升起的大象。文字是：在迷雾机器人于 2026 年 12 月退役前，在迷雾象棋中战胜过 Misty。',
+  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.':
+    '迷雾国际象棋留名徽章：盾牌上是一个从迷雾中升起的国际象棋王。文字是：在 2026 年 12 月 8 日前，在迷雾国际象棋中战胜过 Misty。',
+  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.':
+    '迷雾象棋留名徽章：盾牌上是一头从迷雾中升起的大象。文字是：在 2026 年 12 月 8 日前，在迷雾象棋中战胜过 Misty。',
   "Beat her at both and you hold both. Wins already on an account count, so juangamer10pro2 and rebirthfox333 have theirs. Guests can't hold badges, so sign in before your next game.":
     '两种都赢过，就两枚都有。账号里已有的胜局也算数，所以 juangamer10pro2 和 rebirthfox333 已经拿到了徽章。访客无法持有徽章，所以下一盘棋之前请先登录。',
   'A challenge for engine builders': '给引擎开发者的挑战',
@@ -15194,10 +15194,10 @@ const ZH_HANT: Record<string, string> = {
     '在 **2026 年 12 月 8 日**前登入並戰勝 Misty，留名徽章就會一直留在你的個人頁面上。徽章在那天截止，但機器人會繼續對局：',
   '**Fog Chess legacy** for a win at Fog Chess': '**迷霧西洋棋留名**：在迷霧西洋棋中獲勝',
   '**Fog Xiangqi legacy** for a win at Fog Xiangqi': '**迷霧象棋留名**：在迷霧象棋中獲勝',
-  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.':
-    '迷霧西洋棋留名徽章：盾牌上是一個從迷霧中升起的西洋棋國王。文字是：在迷霧機器人於 2026 年 12 月退役前，在迷霧西洋棋中戰勝過 Misty。',
-  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.':
-    '迷霧象棋留名徽章：盾牌上是一頭從迷霧中升起的大象。文字是：在迷霧機器人於 2026 年 12 月退役前，在迷霧象棋中戰勝過 Misty。',
+  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.':
+    '迷霧西洋棋留名徽章：盾牌上是一個從迷霧中升起的西洋棋國王。文字是：在 2026 年 12 月 8 日前，在迷霧西洋棋中戰勝過 Misty。',
+  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.':
+    '迷霧象棋留名徽章：盾牌上是一頭從迷霧中升起的大象。文字是：在 2026 年 12 月 8 日前，在迷霧象棋中戰勝過 Misty。',
   "Beat her at both and you hold both. Wins already on an account count, so juangamer10pro2 and rebirthfox333 have theirs. Guests can't hold badges, so sign in before your next game.":
     '兩種都贏過，就兩枚都有。帳號裡已有的勝局也算數，所以 juangamer10pro2 和 rebirthfox333 已經拿到了徽章。訪客無法持有徽章，所以下一盤棋之前請先登入。',
   'A challenge for engine builders': '給引擎開發者的挑戰',
