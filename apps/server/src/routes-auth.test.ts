@@ -24,6 +24,7 @@ mock.method(dns, 'resolveMx', async () => [{ exchange: 'mx.mail.test', priority:
 const {
   closeUserAccount,
   consumeEmailLoginChallenge,
+  createAccountSession,
   createEmailLoginChallenge,
   findUserByEmail,
   getEmailDeliveryAddress,
@@ -350,6 +351,63 @@ definePersistenceTests('auth routes', () => {
       (await findUserByEmail('route-login@example.com'))?.emailVerifiedAt instanceof Date,
       true,
     );
+  });
+
+  test('/api/auth/me slides a used session and its cookie, once a day, until sign-out', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const { user } = (await ensureUserForEmail('sliding-me@example.com', new Date())) as {
+      user: { id: string };
+    };
+    // A session from before #1317: thirty days from sign-in, two days ago.
+    const signedInExpiry = new Date(Date.now() + 28 * day);
+    await createAccountSession({
+      id: 'sliding-me-session',
+      userId: user.id,
+      tokenHash: hashSecret('sliding-me-token'),
+      expiresAt: signedInExpiry,
+    });
+    const cookie = 'mistboard_session=sliding-me-session.sliding-me-token';
+    const storedExpiry = async () =>
+      (
+        await getPool().query<{ expires_at: Date }>(
+          'SELECT expires_at FROM account_sessions WHERE id = $1',
+          ['sliding-me-session'],
+        )
+      ).rows[0]?.expires_at as Date;
+
+    const before = Date.now();
+    const first = captureResponse();
+    await tryHandle({}, getRequest(cookie), first, '/api/auth/me');
+    assert.equal(first.status, 200);
+    assert.equal((JSON.parse(first.body) as { user: { id: string } }).user.id, user.id);
+    const renewed = await storedExpiry();
+    assert.ok(renewed.getTime() >= before + 90 * day, 'the row slides to ninety days from now');
+    const setCookie = [first.headers['set-cookie'] ?? []].flat();
+    const issued = setCookie.find((value) =>
+      value.startsWith('mistboard_session=sliding-me-session.'),
+    );
+    assert.ok(issued, 'the renewed cookie is re-issued');
+    const maxAge = Number(/Max-Age=(\d+)/.exec(issued)?.[1]);
+    // The cookie and the row agree to the second.
+    assert.ok(Math.abs(Date.now() + maxAge * 1000 - renewed.getTime()) < 2000);
+    assert.equal(first.headers['cache-control'], 'private, no-store');
+
+    // Throttled: a second load the same day writes no expiry and sends no cookie.
+    const second = captureResponse();
+    await tryHandle({}, getRequest(cookie), second, '/api/auth/me');
+    assert.equal((JSON.parse(second.body) as { user: { id: string } }).user.id, user.id);
+    assert.equal(second.headers['set-cookie'], undefined);
+    assert.equal((await storedExpiry()).getTime(), renewed.getTime());
+
+    // Sign-out still ends the renewed session at once.
+    const logout = captureResponse();
+    const logoutRequest = jsonRequest({}, '198.51.100.40', { cookie });
+    await tryHandle({}, logoutRequest, logout, '/api/auth/logout');
+    assert.equal(logout.status, 200);
+    const after = captureResponse();
+    await tryHandle({}, getRequest(cookie), after, '/api/auth/me');
+    assert.deepEqual(JSON.parse(after.body), { user: null });
+    assert.equal(after.headers['set-cookie'], undefined);
   });
 
   test('email auth applies a durable resend cooldown per normalized email', async () => {
@@ -718,6 +776,14 @@ function jsonRequest(
   request.method = 'POST';
   request.headers = { ...headers };
   Object.defineProperty(request, 'socket', { value: { remoteAddress } });
+  return request;
+}
+
+function getRequest(cookie: string): IncomingMessage {
+  const request = Readable.from([]) as unknown as IncomingMessage;
+  request.method = 'GET';
+  request.headers = { cookie };
+  Object.defineProperty(request, 'socket', { value: { remoteAddress: '198.51.100.41' } });
   return request;
 }
 

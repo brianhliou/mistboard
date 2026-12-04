@@ -3,10 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { normalizeEmail } from './../account-identity.js';
 import {
   accountSessionCookie,
+  accountSessionIdleWindowMs,
   accountSessionsFromRequest,
-  accountSessionTtlMs,
   authEmailDeliveryEnabled,
-  currentAccountUser,
+  currentAccountUserWithRenewal,
   devAuthCodesEnabled,
   emailLoginCodeTtlMs,
   ensureUserForEmail,
@@ -66,11 +66,15 @@ export async function tryHandle(
 ): Promise<boolean> {
   if (pathname === '/api/auth/me') {
     if (!requireMethod(request, response, 'GET')) return true;
-    const user = await currentAccountUser(request);
-    if (!user) {
+    // Every page load asks this route, so it is where a session slides
+    // (#1317): at most once a day it renews the row and re-issues the cookie
+    // with the matching Max-Age, on a response no cache may keep.
+    const resolved = await currentAccountUserWithRenewal(request);
+    if (!resolved) {
       writeJson(response, 200, { user: null });
       return true;
     }
+    const { user, renewedCookie } = resolved;
     // The allowlisted variants (139) this account can take a seat at. The
     // client paints its play menu from this, so an account is offered exactly
     // the tables the seat check would let it sit at. Admins need no store; a
@@ -79,7 +83,17 @@ export async function tryHandle(
       user.accountRole === 'admin' || persistence.isInitialized()
         ? await persistence.playableAllowlistedSpecs(user)
         : [];
-    writeJson(response, 200, { user: { ...publicUser(user), variantGrants } });
+    writeJson(
+      response,
+      200,
+      { user: { ...publicUser(user), variantGrants } },
+      renewedCookie
+        ? {
+            'cache-control': 'private, no-store',
+            'set-cookie': withLegacyEviction(renewedCookie),
+          }
+        : {},
+    );
     return true;
   }
 
@@ -270,7 +284,7 @@ export async function tryHandle(
     const { user, isNew } = account;
     const sessionId = randomUUID();
     const sessionToken = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(now.getTime() + accountSessionTtlMs);
+    const expiresAt = new Date(now.getTime() + accountSessionIdleWindowMs);
     await persistence.createAccountSession({
       id: sessionId,
       userId: user.id,

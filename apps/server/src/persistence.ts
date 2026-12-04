@@ -544,12 +544,18 @@ export {
   upsertRoomSeatToken,
   verifyRoomSeatToken,
 } from './persistence-seat-tokens.js';
-export type { AccountSession, AccountSessionSummary } from './persistence-sessions.js';
+export type {
+  AccountSession,
+  AccountSessionRenewal,
+  AccountSessionSummary,
+  ResolvedAccountSession,
+} from './persistence-sessions.js';
 export {
   backfillUserAccountSessionAgent,
   createAccountSession,
   getUserByAccountSession,
   listActiveAccountSessions,
+  resolveAccountSession,
   revokeAccountSession,
   revokeOtherUserAccountSessions,
   revokeUserAccountSession,
