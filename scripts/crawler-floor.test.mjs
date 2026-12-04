@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   auditCrawlerRoute,
+  contractWaitsForSchedule,
   crawlerMinimumChars,
   pageFailures,
   ratchetFailures,
@@ -318,4 +319,22 @@ test('tool floors enforce a heading and nonempty description independently of bo
     ['missing meta description'],
   );
   assert.deepEqual(audit(html(description, content)), ['missing h1']);
+});
+
+test('only an article dated ahead of the build waits; every other contract is audited', () => {
+  const scheduled = new Set(['regras-do-xadrez-chines', 'future-rules']);
+  const waits = (path) => contractWaitsForSchedule({ ...entry, path }, scheduled);
+  assert.equal(waits('/blog/regras-do-xadrez-chines'), true);
+  assert.equal(waits('/rules/future-rules'), true);
+  assert.equal(waits('/zh-hans/blog/regras-do-xadrez-chines'), true);
+  // Planted: live pages, other routes and near-miss slugs are never skipped.
+  assert.equal(waits('/blog/luat-co-tuong'), false);
+  assert.equal(waits('/rules/xiangqi'), false);
+  assert.equal(waits('/blog/regras-do-xadrez-chines-extra'), false);
+  assert.equal(waits('/players/regras-do-xadrez-chines'), false);
+  assert.equal(waits('/blog/regras-do-xadrez-chines/edit'), false);
+  assert.equal(
+    contractWaitsForSchedule({ ...entry, path: '/blog/regras-do-xadrez-chines' }, new Set()),
+    false,
+  );
 });

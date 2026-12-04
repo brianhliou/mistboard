@@ -212,9 +212,7 @@ export const regrasDoXadrezChinesArticle = deriveTranslation(xiangqiArticle, {
     kind: 'article',
     publisher: 'mistboard',
     game: 'xiangqi',
-    // Placeholder far in the future: the page is reviewable in dev and stays
-    // out of production until the session dates it into the test window.
-    publishedAt: '2027-06-01',
+    publishedAt: '2026-12-05',
     // A new page: the source's rewrite note describes an edit this page never had.
     updatedAt: undefined,
     updateNote: undefined,

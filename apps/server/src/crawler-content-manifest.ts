@@ -15,7 +15,7 @@ export type CrawlerContentEntry = {
   minChars: number;
   phrase: string;
   phraseKey: string;
-  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi';
+  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi' | 'pt';
   h1: boolean;
   canonical: boolean;
   hreflang: readonly string[];
@@ -1358,6 +1358,22 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi'],
     source: 'prerender',
     baselineChars: 7323,
+  },
+  {
+    // The Portuguese twin of /rules/xiangqi, which names it as its pt alternate
+    // from the day it goes live. Until then the build leaves it unbaked and the
+    // floor waits on it (contractWaitsForSchedule).
+    routeId: '/blog/*',
+    path: '/blog/regras-do-xadrez-chines',
+    minChars: 4996,
+    phrase: 'O Vermelho joga primeiro, num tabuleiro de 9 colunas e 10 fileiras',
+    phraseKey: 'apps/web/src/articles/content/regras-do-xadrez-chines.ts#tldr',
+    locale: 'pt',
+    h1: true,
+    canonical: true,
+    hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi', 'pt'],
+    source: 'prerender',
+    baselineChars: 8328,
   },
   {
     routeId: '/puzzles/*',

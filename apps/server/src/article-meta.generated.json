@@ -754,8 +754,8 @@
     "kind": "article",
     "description": "As regras do xadrez chinês (xiangqi) para quem joga xadrez: palácio e rio, o anteparo do canhão, generais frente a frente, xeque perpétuo, notação e uma partida famosa. Jogue no Mistboard contra o Pikafish ou um amigo.",
     "status": "published",
-    "publishedAt": "2027-06-01",
-    "liveAt": 1811865600000
+    "publishedAt": "2026-12-05",
+    "liveAt": 1796486400000
   },
   "riverbank-cannon": {
     "title": "The Riverbank Cannon Problem",
@@ -926,8 +926,8 @@
     "kind": "article",
     "description": "Jogue xadrez chinês (xiangqi) contra o computador no navegador, grátis, sem conta e sem instalar nada: o Pikafish e oito níveis mais fáceis. Monte uma posição ou importe uma partida e o Pikafish mostra a avaliação e a melhor linha.",
     "status": "published",
-    "publishedAt": "2027-06-01",
-    "liveAt": 1811865600000
+    "publishedAt": "2026-12-05",
+    "liveAt": 1796486400000
   },
   "xiangqi": {
     "title": "Xiangqi Rules",

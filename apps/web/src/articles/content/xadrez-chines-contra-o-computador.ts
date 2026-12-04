@@ -180,9 +180,7 @@ export const xadrezChinesContraOComputadorArticle = deriveTranslation(pikafishAr
   sourceLang: 'pt',
   dict: XADREZ_CHINES_CONTRA_O_COMPUTADOR_PT,
   overrides: {
-    // Placeholder far in the future: the page is reviewable in dev and stays
-    // out of production until the session dates it into the test window.
-    publishedAt: '2027-06-01',
+    publishedAt: '2026-12-05',
     // A new page: the source's update note describes an edit this page never had.
     updatedAt: undefined,
     updateNote: undefined,
