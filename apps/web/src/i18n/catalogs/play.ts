@@ -175,7 +175,7 @@ export const EN_PLAY = {
   'live.chineseCheckersSideCorner': 'A piece cannot finish its move in a side corner.',
   'live.chineseCheckersNoPiece': 'There is no piece in that hole.',
   'live.chineseCheckersRefused': 'That move is not allowed.',
-  'result.allHome': 'target filled',
+  'result.allHome': 'all pieces home',
   'result.moveLimit': 'the move limit',
   'result.homeDeadline': 'the starting corner deadline',
   'result.chineseCheckersHomeDeadline': '{color} did not leave the starting corner by move {move}',

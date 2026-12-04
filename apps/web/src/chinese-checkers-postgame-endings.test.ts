@@ -262,7 +262,7 @@ describe('Chinese checkers review page, every ending', () => {
     const { root, model, summary } = await mount(payload);
     expect(model.moves).toHaveLength(raceWin.moves.length);
     expect(summary).toMatch(/Red/);
-    expect(summary).toMatch(/target filled/i);
+    expect(summary).toMatch(/all pieces home/i);
     expectReviewed(root, raceWin.moves.length);
   });
 
@@ -282,7 +282,7 @@ describe('Chinese checkers review page, every ending', () => {
       reason: 'home',
       winner: 'red',
       lastMover: 'red',
-      label: /target filled/i,
+      label: /all pieces home/i,
       game: () => play({ red: bot(2), blue: bot(102) }),
     },
     {
@@ -290,7 +290,7 @@ describe('Chinese checkers review page, every ending', () => {
       reason: 'home',
       winner: 'blue',
       lastMover: 'blue',
-      label: /target filled/i,
+      label: /all pieces home/i,
       game: () => play({ red: bot(1), blue: bot(101) }),
     },
     {
@@ -300,7 +300,7 @@ describe('Chinese checkers review page, every ending', () => {
       reason: 'home',
       winner: 'blue',
       lastMover: 'red',
-      label: /target filled/i,
+      label: /all pieces home/i,
       game: () => play({ red: giveaway(3), blue: bot(3) }, Infinity, FILLED_TARGET),
     },
     {

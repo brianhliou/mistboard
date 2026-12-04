@@ -222,7 +222,7 @@ export const EN_REVIEW = {
   'replay.endTruncated': 'Truncated',
   'replay.endRace': 'Den entered',
   'replay.endFive': 'Five in a row',
-  'replay.endTargetFilled': 'Target filled',
+  'replay.endTargetFilled': 'All pieces home',
   'replay.endHomeDeadline': 'Starting corner deadline',
   'replay.endChasing': 'Perpetual check',
   'replay.endPerpetualChase': 'Perpetual chase',

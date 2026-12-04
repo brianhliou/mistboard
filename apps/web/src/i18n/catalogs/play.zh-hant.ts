@@ -165,7 +165,7 @@ export const ZH_HANT_PLAY = {
   'live.chineseCheckersSideCorner': '棋子不能停在兩側的角上。',
   'live.chineseCheckersNoPiece': '該位置沒有棋子。',
   'live.chineseCheckersRefused': '不能這樣走。',
-  'result.allHome': '佔滿對方陣地',
+  'result.allHome': '全部棋子到達對方陣地',
   'result.moveLimit': '達到步數上限',
   'result.homeDeadline': '起始角期限',
   'result.chineseCheckersHomeDeadline': '{color}在第{move}步結束時仍有棋子留在起始角',
