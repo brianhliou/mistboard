@@ -5,6 +5,7 @@ import {
   type ChineseCheckersPlayerView,
   type ChineseCheckersSide,
   exportFormatsForVariant,
+  officialCorrespondenceDays,
 } from '@mistboard/game';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
@@ -115,9 +116,18 @@ export function chineseCheckersPostgameModel(
   const clocks = history.map((snapshot) =>
     readTenantWebClock(snapshot.clock, ['red', 'blue'] as const),
   );
-  const moveClocks = clocks.every((clock) => clock !== null)
-    ? clocks.map((clock) => ({ first: clock.remainingMs.red, second: clock.remainingMs.blue }))
-    : undefined;
+  // A correspondence game (days per move) records a clock too, holding the day
+  // allowance; like every other review, draw no clock for it (move-clocks.ts).
+  const correspondence =
+    officialCorrespondenceDays(postgame.game.initialMs, postgame.game.incrementMs) !== null ||
+    clocks.some(
+      (clock) =>
+        clock !== null && officialCorrespondenceDays(clock.initialMs, clock.incrementMs) !== null,
+    );
+  const moveClocks =
+    !correspondence && clocks.every((clock) => clock !== null)
+      ? clocks.map((clock) => ({ first: clock.remainingMs.red, second: clock.remainingMs.blue }))
+      : undefined;
   const { result } = postgame.game;
   // The room persists 'red-wins' or 'blue-wins'; the shared helper knows no
   // blue seat, so name the side here.
