@@ -14,6 +14,7 @@ import {
   type ChineseCheckersSide,
   type ChineseCheckersState,
   chineseCheckersBotMoves,
+  chineseCheckersEngines,
   chineseCheckersHomeDeadlineMovesLeft,
   chineseCheckersMovePath,
   chineseCheckersOwnMoveNumber,
@@ -377,6 +378,82 @@ describe('Chinese checkers starting-corner deadline: the bot', () => {
         state = next.state;
       }
       assert.equal(state.status.type === 'finished' && state.status.reason, 'home', `game ${g}`);
+    }
+  });
+  // The home-exit guard: from own move 16 under the 50-move deadline (the last
+  // 70% of it), a bot with a piece still in its starting corner plays a move
+  // that brings one nearer out whenever it has one, picked by its own ranking.
+  // Weak levels used to leave the corner late and were walled in by the
+  // opponent's arrivals (level 1 lost 18 of 30 to level 6 by the deadline).
+  // Here, on own move 30 with the tip piece home, levels 1 to 7 played another
+  // move in 18 of 28 picks for Red and 21 of 28 for Blue before the guard.
+  const guardCases = [
+    { side: 'red', red: RED_LAGGARD, blue: BLUE_CLEAR, ply: 58, tip: 0 },
+    { side: 'blue', red: RED_CLEAR, blue: BLUE_LAGGARD, ply: 59, tip: 48 },
+  ] as const;
+  const pick = (state: ChineseCheckersState, level: number, seed: number) => {
+    const result = chineseCheckersEngines
+      .forLevel(level as ChineseCheckersBotLevel)
+      .chooseMove(state, { level: level as ChineseCheckersBotLevel, seed, maxNodes: 2000 });
+    assert.ok(result && !(result instanceof Promise), 'the level engines answer synchronously');
+    return result.move;
+  };
+
+  it('near the deadline, every level moves its starting-corner piece out', () => {
+    for (const c of guardCases) {
+      const state = at(c.red, c.blue, c.side, c.ply);
+      assert.equal(chineseCheckersOwnMoveNumber(c.ply), 30);
+      for (let level = 1; level <= 7; level += 1) {
+        for (let seed = 1; seed <= 4; seed += 1) {
+          const move = pick(state, level, seed);
+          assert.equal(move.from, c.tip, `${c.side} level ${level} seed ${seed}: ${key(move)}`);
+        }
+      }
+    }
+  });
+
+  it('the guard starts at own move 16: on move 15 the bot plays as with no deadline', () => {
+    for (const c of guardCases) {
+      const ply = c.ply - 30;
+      assert.equal(chineseCheckersOwnMoveNumber(ply), 15);
+      const on = at(c.red, c.blue, c.side, ply);
+      const off = at(c.red, c.blue, c.side, ply, { ...RULES, homeDeadlineMove: null });
+      for (let level = 1; level <= 7; level += 1) {
+        for (let seed = 1; seed <= 4; seed += 1) {
+          assert.equal(key(pick(on, level, seed)), key(pick(off, level, seed)), `level ${level}`);
+        }
+      }
+    }
+  });
+
+  it('with the deadline off the guard is off: the same positions play as before it (pinned)', () => {
+    // Levels 1 to 7, seeds 1 to 4, from the commit before the guard.
+    const pinned = {
+      red: '26-37 0-1 31-36 31-36 26-37 0-1 25-38 25-36 30-36 0-1 32-38 0-2 0-2 0-2 0-2 0-2 31-36 0-2 31-36 30-36 31-36 31-36 31-36 31-36 31-36 31-36 31-36 31-36',
+      blue: '48-47 36-31 48-46 22-24 35-24 23-17 30-16 28-16 48-47 29-8 48-47 35-24 48-47 28-16 29-8 48-46 29-8 29-8 29-8 48-46 29-8 29-8 29-8 21-15 29-8 29-8 29-8 21-15',
+    };
+    for (const c of guardCases) {
+      const off = at(c.red, c.blue, c.side, c.ply, { ...RULES, homeDeadlineMove: null });
+      const moves: string[] = [];
+      for (let level = 1; level <= 7; level += 1)
+        for (let seed = 1; seed <= 4; seed += 1) moves.push(key(pick(off, level, seed)));
+      assert.equal(moves.join(' '), pinned[c.side]);
+    }
+  });
+
+  it('analysis is not guarded: its best move is the same with the deadline on and off', () => {
+    // Blue's case: at this budget analysis prefers a middle piece (29-8).
+    for (const c of [guardCases[1]]) {
+      const on = analyseChineseCheckersPosition(at(c.red, c.blue, c.side, c.ply), {
+        maxNodes: 3000,
+      });
+      const off = analyseChineseCheckersPosition(
+        at(c.red, c.blue, c.side, c.ply, { ...RULES, homeDeadlineMove: null }),
+        { maxNodes: 3000 },
+      );
+      assert.ok(on && off);
+      assert.equal(key(on.bestMove), key(off.bestMove));
+      assert.notEqual(on.bestMove.from, c.tip, 'the case would not show the guard');
     }
   });
 });

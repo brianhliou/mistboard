@@ -20,10 +20,11 @@ import {
 const side = (text: string) => parseMatchSide(text, chineseCheckersEngines);
 
 test('a tiny fixed-seed mirror match tallies by seat, and repeats exactly', async () => {
-  // Seed 12 is one whose six level-1 games split 4-2; the level table and the
+  // Seed 5 is one whose six level-1 games split 4-2; the level table and the
   // bot's search decide that, so a change to either may need another seed (7
-  // went 3-3 after a level 1 change, and 3 after the move 50 rule, 540466244).
-  const options = { red: side('1'), blue: side('1'), games: 6, seed: 12, noSolo: true } as const;
+  // went 3-3 after a level 1 change, 3 after the move 50 rule, 540466244, and
+  // 12 went 5-1 once the bot steers its last pieces out of its corner).
+  const options = { red: side('1'), blue: side('1'), games: 6, seed: 5, noSolo: true } as const;
   const records = await runFirstMoveMatch(options);
   const tally = tallyBySeat(records);
   assert.deepEqual(tally, { red: 4, blue: 2, draws: 0 });
@@ -58,8 +59,10 @@ test('the stronger side wins from either seat, and the tally follows the seat', 
   assert.deepEqual(tallyBySeat(strongBlue), { red: 0, blue: 3, draws: 0 });
   // Since the all-pieces-home rule (2026-12-04) a level-1 piece left in the
   // stronger side's target holds off its win until the move 50 rule ends the
-  // game on the weaker side's own 50th move; at seed 11 five of the six games
-  // end that way and one by all ten home.
+  // game on the weaker side's own 50th move. At seed 11 five of the six games
+  // ended that way until the bot learned to steer its last pieces out of its
+  // corner; now all six end by all ten home, and the deadline branch below
+  // checks any game that still ends by the move 50 rule.
   for (const r of [...strongRed, ...strongBlue]) {
     const redMovedLast = r.redMoves === r.blueMoves + 1;
     if (r.reason === 'home') {

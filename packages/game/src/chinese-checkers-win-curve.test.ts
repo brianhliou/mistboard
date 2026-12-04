@@ -100,7 +100,9 @@ describe('Chinese checkers win-chance curve', () => {
     // finish) with most of its pieces home and can step one of them back out
     // of the triangle. A late race is already a found finish either way, so
     // only a step back that hands the race over drops the win chance; seed
-    // 1235 reaches one at ply 64 with six pieces home.
+    // 1239 reaches one at ply 64 with six pieces home. (Seed 1235 did until
+    // the home-exit guard changed the game: it now reaches a race at ply 72
+    // whose first backward move keeps the win.)
     let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
     const target = new Set(chineseCheckersTargetHoles('red', 10));
     let planted: { state: ChineseCheckersState; move: ChineseCheckersMove } | null = null;
@@ -118,7 +120,7 @@ describe('Chinese checkers win-chance curve', () => {
       // ladder leaves this game as it is.
       const result = chooseChineseCheckersMove(state, {
         level: 4,
-        seed: 1235,
+        seed: 1239,
         maxNodes: 25_000,
         config: { nodes: 25_000, maxDepth: 64, noise: 5, randomShare: 0 },
       });
