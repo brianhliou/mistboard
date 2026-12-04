@@ -19,7 +19,7 @@ import {
   isFortressXiangqiLegalMove,
 } from '@mistboard/game';
 import { fortressXiangqiMoveLabel } from '../fortress-xiangqi-view.js';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 export const fortressXiangqiTreeAdapter: VariantTreeAdapter<
   FortressXiangqiMove,
@@ -27,6 +27,8 @@ export const fortressXiangqiTreeAdapter: VariantTreeAdapter<
   FortressXiangqiPlayerView
 > = {
   mode: 'perfect-info',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => createInitialFortressXiangqiState('analysis'),
   isLegal: (truth, move) =>
     truth.status.type === 'playing' && isFortressXiangqiLegalMove(truth, move),

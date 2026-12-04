@@ -71,7 +71,7 @@ describe('rules page rails', () => {
   });
 
   it('catches a planted offset that misses the nav by three pixels', () => {
-    const planted = readCss('articles.css').replace(/top: 101px;/, 'top: 98px;');
+    const planted = readCss('articles.css').replace(/top: 89px;/, 'top: 86px;');
     const natural = rulesRailNaturalTop(readCss('site-shell.css'), readCss('app-base.css'));
     expect(rulesRailStickyTop(planted)).not.toBe(natural);
   });

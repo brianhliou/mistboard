@@ -337,8 +337,46 @@ test('factory: a pending drain lets a resumable PvE create through and refuses P
     assert.equal(pvp.status, 503);
     assert.deepEqual(json(pvp), { error: 'server_draining', restartAt: 123 });
 
-    assert.deepEqual(asked, [{ resumablePve: true }, { resumablePve: false }]);
+    assert.deepEqual(asked, [
+      { resumablePve: true, nonResumablePve: false },
+      { resumablePve: false, nonResumablePve: false },
+    ]);
     assert.equal(created, 1, 'only the bot game was created');
+
+    // A bot game on a spec off the resumable list is flagged, so a restart
+    // notice (#1301) can refuse it while it lets PvP through.
+    const offList = createTenantRoomsRoute<
+      TenantRoomCreateBaseContext,
+      'red' | 'black' | 'random',
+      'red' | 'black'
+    >({
+      gameSpecId: 'gomoku',
+      errorPrefix: 'gomoku',
+      hasDisabledFlag: false,
+      preferredColors: ['red', 'black', 'random'],
+      engine: {
+        kind: 'seated',
+        defaultEngineId: GOOD_ENGINE,
+        isEngineClientId: (id) => id === GOOD_ENGINE,
+        seats: SEATS,
+      },
+      createRoom: (): Promise<TenantRoomCreateResult> =>
+        Promise.resolve({ ok: true, room: { id: 'gm_drain', gameSpecId: 'gomoku' } }),
+    });
+    const noticeAsked: unknown[] = [];
+    const notice: TenantRoomCreateBaseContext = {
+      databaseRequired: false,
+      refusesCreate: (create) => {
+        noticeAsked.push(create);
+        return create?.nonResumablePve === true;
+      },
+      drainDeadlineMs: () => 456,
+    };
+    const offListPve = captureResponse();
+    await offList.handleCreate(notice, offListPve, { gameSpecId: 'gomoku', mode: 'pve' });
+    assert.equal(offListPve.status, 503);
+    assert.deepEqual(json(offListPve), { error: 'server_draining', restartAt: 456 });
+    assert.deepEqual(noticeAsked, [{ resumablePve: false, nonResumablePve: true }]);
   });
 });
 

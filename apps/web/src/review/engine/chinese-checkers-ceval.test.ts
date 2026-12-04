@@ -62,6 +62,15 @@ describe('chineseCheckersCevalLadder', () => {
     );
     expect(() => chineseCheckersCevalLadder({ maxDepth: 0 })).toThrow();
   });
+
+  it('reads a search time as its effort band (#1285)', () => {
+    expect(chineseCheckersCevalLadder({ searchMs: 2_000 }).at(-1)).toBe(
+      CHINESE_CHECKERS_CEVAL_NODES.quick,
+    );
+    expect(chineseCheckersCevalLadder({ searchMs: 30_000 }).at(-1)).toBe(
+      CHINESE_CHECKERS_CEVAL_NODES.max,
+    );
+  });
 });
 
 describe('analyseChineseCheckersForCeval', () => {

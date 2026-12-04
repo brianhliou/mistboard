@@ -16,8 +16,8 @@ import { correspondenceTimeLeftLabel } from './web-utils.js';
 // correspondence card was tried and removed in October. It asks the server only
 // once auth has settled signed in, so an anonymous visitor costs no request.
 //
-// Desktop shows the same games as the Play panel's Your move tab instead
-// (2026-11-11), so the card only shows on a phone there. One feed loads them
+// Desktop shows the same games in the Play panel instead (2026-11-11; its
+// Correspondence tab since 2026-12-02), so the card only shows on a phone there. One feed loads them
 // for both: the homepage builds it once and hands it to the card and the panel.
 
 const MAX_GAMES = 4;

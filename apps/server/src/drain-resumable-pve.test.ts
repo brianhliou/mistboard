@@ -15,6 +15,7 @@ import test from 'node:test';
 import {
   getJieqiLegalMoves,
   getStandardXiangqiLegalMoves,
+  isRetiredGameSpec,
   type RoomTimeControl,
 } from '@mistboard/game';
 import {
@@ -38,6 +39,14 @@ import {
   scheduleTenantLifecycleTimers,
 } from './variant-tenant/lifecycle.js';
 import './variant-tenant/register-tenants.js';
+import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
+import { banqiTenant } from './banqi-tenant.js';
+import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
+import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
+import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { jungleFlipTenant } from './jungle-flip-tenant.js';
+import { jungleTenant } from './jungle-tenant.js';
+import { appendTenantEvent } from './variant-tenant/events.js';
 import {
   variantTenantDeployGateCensus,
   variantTenantForSpecId,
@@ -54,6 +63,9 @@ import { xiangqiTenant } from './xiangqi-tenant.js';
 
 process.env.MISTBOARD_XIANGQI_ENABLED = 'true';
 process.env.MISTBOARD_JIEQI_ENABLED = 'true';
+for (const flag of ['BANQI', 'JUNGLE', 'JUNGLE_FLIP', 'DUCK_XIANGQI', 'CRAZYHOUSE_XIANGQI']) {
+  process.env[`MISTBOARD_${flag}_ENABLED`] = 'true';
+}
 
 const LIVE_TC: RoomTimeControl = { initialMs: 180_000, incrementMs: 2_000 };
 const HUMAN = 'human-client';
@@ -421,3 +433,126 @@ test('jieqi PvE through a restart: the deal and face-down pieces stay hidden', a
   }
   clearTenantRuntimeTimers(restored as never);
 });
+
+// #1301: a release no longer holds new games, so every spec on the resumable
+// list must come back from a restart with its bot on move. One case per spec,
+// each with the engine seated on the first mover: paused by the shutdown walk,
+// rebuilt from its log, resumed when the human is back, and the resume append
+// hands the room to the engine scheduler (the tenant event writer calls
+// scheduleEngineMove after every append). Xiangqi's full search-and-move is
+// pinned above; this pins the hand-off for the rest.
+// biome-ignore lint/suspicious/noExplicitAny: one table over differently typed tenants
+const RESUMABLE_TENANTS: Record<string, { tenant: any; engineId: string }> = {
+  xiangqi: { tenant: xiangqiTenant, engineId: XIANGQI_DEFAULT_ENGINE_ID },
+  jieqi: { tenant: jieqiTenant, engineId: JIEQI_DEFAULT_ENGINE_ID },
+  banqi: { tenant: banqiTenant, engineId: 'misty-banqi' },
+  jungle: { tenant: jungleTenant, engineId: 'misty-jungle-level-2' },
+  'jungle-flip': { tenant: jungleFlipTenant, engineId: 'misty-jungle-flip' },
+  'duck-xiangqi': {
+    tenant: duckXiangqiTenant,
+    engineId: 'fairy-stockfish-duck-xiangqi-level-4',
+  },
+  'atomic-xiangqi': {
+    tenant: atomicXiangqiTenant,
+    engineId: 'fairy-stockfish-atomic-xiangqi-level-4',
+  },
+  'fortress-xiangqi': {
+    tenant: fortressXiangqiTenant,
+    engineId: 'fairy-stockfish-fortress-xiangqi-level-4',
+  },
+  'crazyhouse-xiangqi': {
+    tenant: crazyhouseXiangqiTenant,
+    engineId: 'fairy-stockfish-crazyhouse-xiangqi-level-4',
+  },
+};
+
+test('every resumable PvE spec has a restart case here', () => {
+  assert.deepEqual(
+    Object.keys(RESUMABLE_TENANTS).sort(),
+    [...RESUMABLE_PVE_GAME_SPECS].sort(),
+    'a spec added to RESUMABLE_PVE_GAME_SPECS needs its restart case in this table',
+  );
+});
+
+for (const spec of [...RESUMABLE_PVE_GAME_SPECS].sort()) {
+  test(`${spec} PvE through a restart: paused, restored, resumed, bot handed its turn`, async () => {
+    const entry = RESUMABLE_TENANTS[spec];
+    assert.ok(entry, `${spec} has a case`);
+    const { tenant, engineId } = entry;
+    assert.equal(tenant.gameSpecId, spec);
+    assert.ok(variantTenantForSpecId(spec), `${spec} is registered`);
+    assert.equal(tenant.engine?.isEngineClientId(engineId), true, `${engineId} is an engine id`);
+    const [botColor, humanColor] = tenant.colors as [string, string];
+
+    const roomId = `resume_${spec}`;
+    const start = Date.now() - 300_000;
+    const created = createTenantRuntimeRoom(tenant, roomId, { now: start, timeControl: LIVE_TC });
+    if (isRetiredGameSpec(spec)) {
+      // A retired spec takes no new game, so a release can never meet a live
+      // one; the entry only keeps an old room's census honest.
+      assert.equal(created.ok, false, `${spec}: retired, no new game`);
+      return;
+    }
+    if (!created.ok) throw new Error(`${spec}: ${created.error}`);
+    const before = created.room;
+    for (const [seat, clientId] of [
+      [botColor, engineId],
+      [humanColor, HUMAN],
+    ] as const) {
+      const seq = appendTenantRuntimeEvent(tenant, before, {
+        type: 'seat-assigned',
+        at: start + 1_000,
+        roomId,
+        clientId,
+        seat,
+      });
+      assert.ok(seq >= 0, `${spec}: seat ${seat} assigned`);
+    }
+    assert.equal(before.projection.state.status.type, 'playing');
+    assert.equal(before.projection.state.status.turn, botColor, `${spec}: the bot is on move`);
+    assert.ok(resumablePveRoomPredicate(tenant)?.(before), `${spec}: a resumable PvE room`);
+
+    const oldCtx = {
+      appendEvent: async (target: unknown, event: unknown) =>
+        appendTenantRuntimeEvent(tenant, target as never, event as never),
+      broadcastEventAppended: () => {},
+    };
+    assert.equal(
+      await pauseTenantRoomsOnShutdown(tenant, [before as never], oldCtx as never, start + 25_000),
+      1,
+      `${spec}: the shutdown walk pauses it`,
+    );
+
+    const hydrated = createTenantRuntimeRoomFromEvents(tenant, [...before.events]);
+    assert.ok(hydrated.ok, `${spec}: the paused log hydrates on the new build`);
+    const room = Object.assign(hydrated.room, {
+      clients: new Set([{ seat: humanColor, displaced: false }]),
+    });
+    assert.ok(room.projection.paused, `${spec}: restored paused`);
+
+    const appended: string[] = [];
+    const handedToEngine: string[] = [];
+    const ctx = {
+      now: () => Date.now(),
+      appendEvent: async (target: unknown, event: { type: string }) => {
+        const seq = await appendTenantEvent(tenant, target as never, event as never, {
+          scheduleEngineMove: (scheduled: { id: string; projection: { paused?: unknown } }) => {
+            if (!scheduled.projection.paused) handedToEngine.push(scheduled.id);
+          },
+        });
+        if (seq >= 0) appended.push(event.type);
+        return seq;
+      },
+      broadcastEventAppended: () => {},
+    };
+    scheduleTenantLifecycleTimers(tenant, room as never, ctx as never);
+    await settle();
+
+    assert.deepEqual(appended, ['clock-resumed'], `${spec}: the human back resumes it at once`);
+    assert.equal(room.projection.paused, undefined, `${spec}: no longer paused`);
+    assert.equal(room.projection.state.status.type, 'playing');
+    assert.equal(room.projection.state.status.turn, botColor, `${spec}: still the bot's turn`);
+    assert.deepEqual(handedToEngine, [roomId], `${spec}: the resume wakes the engine scheduler`);
+    clearTenantRuntimeTimers(room as never);
+  });
+}

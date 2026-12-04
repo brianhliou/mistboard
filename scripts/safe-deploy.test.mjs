@@ -55,7 +55,8 @@ test('safe deploy cancels instead of allowing a deploy when games remain', async
   const server = createServer(async (request, response) => {
     if (request.url === '/health') return json(response, 200, { ok: true });
     if (request.url === '/api/server-status') {
-      return json(response, 200, { activeGames: 1, restartAt: null });
+      // The drain stays open on the server for the whole (short) window.
+      return json(response, 200, { activeGames: 1, restartAt: Date.now() + 60_000 });
     }
     if (request.url === '/admin/drain/cancel') {
       cancelled = true;
@@ -85,6 +86,81 @@ test('safe deploy cancels instead of allowing a deploy when games remain', async
   assert.equal(cancelled, true);
   assert.match(result.stderr, /deployment blocked/);
   assert.match(result.stderr, /drain cancelled/);
+});
+
+// 2026-11-28: a drain that lapsed while the Mac slept left the wait polling a
+// site that was taking games again. A null restartAt mid-wait ends it at once.
+test('safe deploy fails fast when the server drops the drain mid-wait', async (t) => {
+  let polls = 0;
+  let cancelled = false;
+  const server = createServer(async (request, response) => {
+    if (request.url === '/health') return json(response, 200, { ok: true });
+    if (request.url === '/api/server-status') {
+      polls += 1;
+      return json(response, 200, { activeGames: 2, restartAt: null });
+    }
+    if (request.url === '/admin/drain/cancel') {
+      cancelled = true;
+      return json(response, 200, { ok: true, draining: false });
+    }
+    if (request.url === '/admin/drain') {
+      await requestBody(request);
+      return json(response, 200, { ok: true, phase: 'pending', restartAt: Date.now() + 60_000 });
+    }
+    json(response, 404, { error: 'not_found' });
+  });
+  const baseUrl = await listen(server);
+  t.after(() => server.close());
+
+  const result = await runScript([
+    '--base-url',
+    baseUrl,
+    '--window-ms',
+    '60000',
+    '--poll-ms',
+    '5',
+    '--yes',
+    '--commit',
+  ]);
+
+  assert.equal(result.status, 5, result.stderr);
+  // One baseline read plus a single poll: no waiting out the 60s window.
+  assert.equal(polls, 2);
+  assert.equal(cancelled, true);
+  assert.match(result.stderr, /restartAt is null/);
+});
+
+test('safe deploy refuses a drain start that returns no restartAt', async (t) => {
+  const server = createServer(async (request, response) => {
+    if (request.url === '/health') return json(response, 200, { ok: true });
+    if (request.url === '/api/server-status') {
+      return json(response, 200, { activeGames: 1, restartAt: null });
+    }
+    if (request.url === '/admin/drain/cancel') {
+      return json(response, 200, { ok: true, draining: false });
+    }
+    if (request.url === '/admin/drain') {
+      await requestBody(request);
+      return json(response, 200, { ok: true, phase: 'pending', restartAt: null });
+    }
+    json(response, 404, { error: 'not_found' });
+  });
+  const baseUrl = await listen(server);
+  t.after(() => server.close());
+
+  const result = await runScript([
+    '--base-url',
+    baseUrl,
+    '--window-ms',
+    '60000',
+    '--poll-ms',
+    '5',
+    '--yes',
+    '--commit',
+  ]);
+
+  assert.equal(result.status, 3, result.stderr);
+  assert.match(result.stderr, /no restartAt/);
 });
 
 // release-prod reads the hold off this file for its "new games held" line.

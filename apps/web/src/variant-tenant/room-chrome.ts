@@ -32,6 +32,7 @@ import { variantDisplayLabel } from '../game-display.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
+import { pausedOverlayKeys } from '../paused-overlay-copy.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
@@ -1581,8 +1582,13 @@ export function createTenantRoomChrome<C extends string>(
     if (paused) {
       const title = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-title]');
       const body = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-body]');
-      if (title) title.textContent = t('live.pausedTitle');
-      if (body) body.textContent = t('live.pausedBody');
+      // Tenant rooms pause only for a restart (#1301).
+      const keys = pausedOverlayKeys({
+        connected: ctx.connectionState() === 'connected',
+        pauseReason: 'shutdown',
+      });
+      if (title) title.textContent = t(keys.title);
+      if (body) body.textContent = t(keys.body);
     }
     refs.boardStatus.hidden = view !== null;
     if (view !== null) return;

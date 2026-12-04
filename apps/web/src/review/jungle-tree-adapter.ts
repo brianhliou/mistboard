@@ -17,7 +17,7 @@ import {
   type JunglePlayerView,
   type JungleSquare,
 } from '@mistboard/game';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 const JUNGLE_SQUARE_SET = new Set<string>(ALL_JUNGLE_SQUARES);
 
@@ -30,6 +30,8 @@ function parseJungleSquare(token: string): JungleSquare | null {
 export const jungleTreeAdapter: VariantTreeAdapter<JungleMove, JungleGameState, JunglePlayerView> =
   {
     mode: 'perfect-info',
+    // Plies before the root by its own move number: display only (#1307).
+    rootPly: moveNumberRootPly,
     initialTruth: () => createInitialJungleState('analysis'),
     isLegal: (truth, move) => truth.status.type === 'playing' && isJungleLegalMove(truth, move),
     // applyJungleMove returns `state` unchanged on an illegal move; the tree only

@@ -1,18 +1,19 @@
 import { parseArgs } from 'node:util';
 import { getBuildInfo } from './build-info.js';
+import { renderMistboardReadoutMarkdown } from './mistboard-readout.js';
+import { close, getPool, init } from './persistence-db.js';
 import {
-  type MistboardReadoutTrigger,
-  renderMistboardReadoutMarkdown,
-  scheduledReadoutTrigger,
-} from './mistboard-readout.js';
-import { close, init } from './persistence-db.js';
-import { generateMistboardReadout } from './persistence-mistboard-readout.js';
+  generateMistboardReadout,
+  resolveAutoReadoutTrigger,
+} from './persistence-mistboard-readout.js';
+import { parseReadoutCliArgs, readoutCliPlan } from './report-mistboard-readout-args.js';
 import { defaultXiangqiBroadcastFetch } from './xiangqi-broadcast-fetch.js';
 
 const { values } = parseArgs({
   options: {
     trigger: { type: 'string', default: 'manual' },
     format: { type: 'string', default: 'markdown' },
+    'period-end': { type: 'string' },
     'dry-run': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h', default: false },
   },
@@ -21,7 +22,10 @@ const { values } = parseArgs({
 if (values.help) {
   process.stdout.write(
     'Usage: npm run readout:mistboard -- ' +
-      '[--trigger auto|daily|weekly|manual] [--format markdown|json] [--dry-run]\n',
+      '[--trigger auto|daily|weekly|manual] [--period-end YYYY-MM-DD] ' +
+      '[--format markdown|json] [--dry-run]\n' +
+      '  --period-end backfills the weekly for the Monday-to-Monday UTC week ending on\n' +
+      '  that Monday. It sends no email and does not refresh bot calibration.\n',
   );
   process.exit(0);
 }
@@ -29,18 +33,14 @@ if (values.help) {
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is required');
 const now = new Date();
-const trigger = parseTrigger(values.trigger, now);
-if (!trigger) throw new Error('--trigger must be auto, daily, weekly, or manual');
-if (values.format !== 'markdown' && values.format !== 'json') {
-  throw new Error('--format must be markdown or json');
-}
+const args = parseReadoutCliArgs(values, now);
 
 init(databaseUrl);
 try {
+  const plan = await readoutCliPlan(args, now, (at) => resolveAutoReadoutTrigger(at, getPool()));
   const { report } = await generateMistboardReadout({
-    trigger,
-    now,
-    dryRun: values['dry-run'],
+    ...plan,
+    dryRun: args.dryRun,
     dpxqIndexFetch: defaultXiangqiBroadcastFetch,
     runtime: {
       revision: getBuildInfo().revision,
@@ -51,16 +51,8 @@ try {
     },
   });
   process.stdout.write(
-    values.format === 'json'
-      ? `${JSON.stringify(report)}\n`
-      : renderMistboardReadoutMarkdown(report),
+    args.format === 'json' ? `${JSON.stringify(report)}\n` : renderMistboardReadoutMarkdown(report),
   );
 } finally {
   await close();
-}
-
-function parseTrigger(value: string | undefined, now: Date): MistboardReadoutTrigger | null {
-  if (value === 'auto') return scheduledReadoutTrigger(now);
-  if (value === 'daily' || value === 'weekly' || value === 'manual') return value;
-  return null;
 }

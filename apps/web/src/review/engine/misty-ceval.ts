@@ -15,12 +15,14 @@
 //    redacted FEN (face-down tiles as X); the panel supplies initialFen, movesUci is empty.
 import type {
   CevalEffort,
+  CevalEngineLabel,
   CevalHandle,
   CevalLine,
   CevalRequest,
   CevalUpdate,
   CevalVariant,
 } from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
 
 // Vendored wasm assets live in public/ (like the FSF build) and are cache-busted by this
 // version query. The worker's own imports are unversioned (bare path), so the main thread
@@ -96,6 +98,8 @@ function limitField(noProgressLimit: number | undefined): { noProgressLimit?: nu
 
 /** A CevalHandle backed by a Misty wasm engine running in a dedicated module worker. */
 export class MistyCeval implements CevalHandle {
+  // Misty searches with a hand-written evaluation and ships no net.
+  readonly engineLabel: CevalEngineLabel = { kind: 'search' };
   private worker: Worker | null = null;
   private readyPromise: Promise<void> | null = null;
   private nextId = 1;
@@ -161,7 +165,8 @@ export class MistyCeval implements CevalHandle {
       throw new Error('misty-ceval: initialFen required (flip variants have no startpos)');
     }
     const multiPv = req.multiPv ?? 1;
-    const effort = req.effort ?? 'standard';
+    // Misty budgets by nodes: a search time picks its effort's budget.
+    const effort = requestEffort(req);
     const nodes =
       req.maxDepth !== undefined
         ? Math.max(80_000, req.maxDepth * 20_000)

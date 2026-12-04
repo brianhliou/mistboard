@@ -306,6 +306,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             properties: {
               playing: { type: 'integer' },
               online: { type: 'integer' },
+              playersOnline: {
+                type: 'integer',
+                description:
+                  'People online as /player shows them: public and unlisted accounts seen in the last 5 minutes plus anonymous room connections. Private profiles are not counted.',
+              },
               playingBySpec: {
                 type: 'object',
                 description:
@@ -389,7 +394,6 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
               publicGames: { type: 'integer' },
               accounts: { type: 'integer' },
               weeklyCompletedGames: { type: 'array', items: { type: 'object' } },
-              weeklyByVariant: { type: 'array', items: { type: 'object' } },
               weeklyByPlay: {
                 type: 'array',
                 items: {
@@ -412,8 +416,6 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                 },
               },
-              modeTotals: { type: 'object' },
-              variantTotals: { type: 'array', items: { type: 'object' } },
               dailyCompletedGames: { type: 'array', items: { type: 'object' } },
             },
           }),

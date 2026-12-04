@@ -155,7 +155,14 @@ test('study and SPA sitemap alternates match the links the server writes in the 
     join(dir, 'index.html'),
     '<html lang="en"><head><title>Mistboard</title></head><body><div id="app"></div></body></html>',
   );
-  for (const base of ['/study/CrawlerStudy', '/washington-xiangqi']) {
+  // The launched analysis boards beyond xiangqi joined the group on 2026-12-02;
+  // Gomoku has no position card, so its head comes from the route entry alone.
+  for (const base of [
+    '/study/CrawlerStudy',
+    '/washington-xiangqi',
+    '/analysis/banqi',
+    '/analysis/gomoku',
+  ]) {
     for (const alternate of localeAlternates(base).filter((a) => a.lang !== 'x-default')) {
       const capture = responseCapture();
       if (base.startsWith('/study/'))

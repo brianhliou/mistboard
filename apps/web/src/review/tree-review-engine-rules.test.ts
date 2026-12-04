@@ -85,6 +85,8 @@ describe('tree review forwards engine rules from the displayed truth', () => {
           true,
           undefined,
           'legacy',
+          null,
+          0,
         ]);
 
         document.body.dispatchEvent(
@@ -98,6 +100,8 @@ describe('tree review forwards engine rules from the displayed truth', () => {
           true,
           undefined,
           'jqe-v1',
+          null,
+          1,
         ]);
       } finally {
         handle.destroy();

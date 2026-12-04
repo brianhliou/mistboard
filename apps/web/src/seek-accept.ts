@@ -60,7 +60,9 @@ export type SeekAcceptSurface =
   | 'challenge'
   | 'games'
   | 'home-lobby'
-  | 'home-panel';
+  | 'home-panel'
+  // The homepage play panel's Correspondence tab (the page's seek cards there).
+  | 'home';
 
 export type SeekVisibility = 'public' | 'private';
 

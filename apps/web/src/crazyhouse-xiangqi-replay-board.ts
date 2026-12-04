@@ -9,6 +9,7 @@
 //
 // Tokens are the FSF UCI the study tree stores (crazyhouse-xiangqi-tree-adapter):
 // a board move is `h3e3`, a drop is `P@e5` (B = elephant).
+import { type MoveNumbering, moveNumberingFromPly, moveNumberRootPly } from './review/game-tree.js';
 import './live-xiangqi.css';
 import './drop-reserve.css';
 import {
@@ -95,6 +96,8 @@ export function mountCrazyhouseXiangqiReplayBoard(
     note?: string;
   }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
 } {
   const { states, played } = line;
   const total = played.length;
@@ -183,5 +186,6 @@ export function mountCrazyhouseXiangqiReplayBoard(
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(moveNumberRootPly(states[0]!)),
   };
 }

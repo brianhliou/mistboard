@@ -88,10 +88,13 @@ describe('mountEmbedLine', () => {
     expect(line.orientation).toBe('black');
     expect(lineToChapter({ variant: 'jieqi' }, line).orientation).toBe('black');
     await mountEmbedLine(root, { variant: 'jieqi' }, line, {});
-    const moves = Array.from(root.querySelectorAll('.review-move-list__move')).map((el) =>
-      el.textContent?.trim(),
-    );
-    expect(moves).toHaveLength(1);
+    const moves = Array.from(
+      root.querySelectorAll('.review-move-list__move:not(.review-move-list__move--gap)'),
+    ).map((el) => el.textContent?.trim());
+    expect(moves).toEqual(['a10-a1']);
+    // Black to move at move 28 (#1307): row 28 opens with a gap, Black's move second.
+    expect(root.querySelector('.review-move-list__number')?.textContent).toBe('28');
+    expect(root.querySelector('.review-move-list__move--gap')).not.toBeNull();
     expect(root.textContent).not.toContain('no dealt position');
     expect(root.querySelector('a[href="/analysis/jieqi"]')).not.toBeNull();
     // no arrow unless the frame asks for one

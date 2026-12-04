@@ -83,7 +83,14 @@ const root = JSON.stringify({
   ],
 });
 
-type Message = { type: string; line?: string; elapsedMs?: number; error?: string };
+type Message = {
+  type: string;
+  line?: string;
+  elapsedMs?: number;
+  error?: string;
+  loaded?: number;
+  total?: number;
+};
 class WorkerStub {
   static instances: WorkerStub[] = [];
   onmessage: ((event: MessageEvent<Message>) => void) | null = null;
@@ -177,7 +184,7 @@ describe('Rapfi shared ceval', () => {
     const w = latest();
     w.emit({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(0);
-    expect(w.url).toContain('/engine/rapfi/worker.js?v=1387d11312.2');
+    expect(w.url).toContain('/engine/rapfi/worker.js?v=1387d11312.3');
     expect(w.commands).toContain('YXNBEST 3');
     expect(w.commands).toContain('INFO show_detail 2');
     expect(w.commands).toContain('YXBOARD\n7,7,1\n7,8,2\n8,8,1\n8,7,2\n6,8,1\n6,7,2\nDONE');
@@ -231,7 +238,22 @@ describe('Rapfi shared ceval', () => {
     },
   );
 
-  it('preloads once and cancels even before initialization completes', async () => {
+  it('maps a search time onto the budget of its effort band (#1285)', async () => {
+    const budget = async (req: { effort?: 'deep'; searchMs?: number }) => {
+      const h = handle();
+      void h.evaluate({ movesUci: [], ...req });
+      latest().emit({ type: 'ready' });
+      await vi.advanceTimersByTimeAsync(0);
+      const found = latest().commands.filter(
+        (c) => c.startsWith('INFO max_node') || c.startsWith('INFO timeout_turn'),
+      );
+      h.stop();
+      return found;
+    };
+    expect(await budget({ searchMs: 8_000 })).toEqual(await budget({ effort: 'deep' }));
+  });
+
+  it('preloads once; a stop before the queued search starts keeps the loaded worker', async () => {
     const h = handle();
     const preload = h.preload();
     const second = h.preload();
@@ -252,34 +274,12 @@ describe('Rapfi shared ceval', () => {
     old.output();
     old.done();
     await vi.advanceTimersByTimeAsync(0);
-    expect(old.terminate).toHaveBeenCalledOnce();
+    // No search was posted, so the idle engine stays for the next position.
+    expect(old.commands).toEqual([]);
+    expect(old.terminate).not.toHaveBeenCalled();
     expect(updates).not.toHaveBeenCalled();
     expect(settled).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
-  });
-
-  it('cancels a cold search before ready, then starts only its replacement', async () => {
-    const h = handle();
-    const first = vi.fn();
-    let settled = false;
-    void h.evaluate({ movesUci: [], onUpdate: first }).then(() => {
-      settled = true;
-    });
-    const old = latest();
-    const stale = old.onmessage!;
-    h.stop();
-    const next = h.evaluate({ movesUci: ['h8'], multiPv: 1 });
-    stale({ data: { type: 'ready' } } as MessageEvent<Message>);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(old.commands).toEqual([]);
-    expect(latest().commands).toEqual([]);
-    latest().emit({ type: 'ready' });
-    await vi.advanceTimersByTimeAsync(0);
-    latest().output(forced(29989));
-    latest().done();
-    expect((await next).lines[0]).toMatchObject({ mate: 6, scoreCp: null });
-    expect(first).not.toHaveBeenCalled();
-    expect(settled).toBe(false);
   });
 
   it('rejects an error queued directly after ready without starting another search', async () => {
@@ -293,17 +293,23 @@ describe('Rapfi shared ceval', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('supersedes searches and ignores queued replies from their terminated worker', async () => {
+  it('supersedes a running search and ignores queued replies from its terminated worker', async () => {
     const h = handle();
     const first = vi.fn();
     void h.evaluate({ movesUci: [], onUpdate: first });
     const old = latest();
     const stale = old.onmessage!;
+    old.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(old.commands).not.toEqual([]);
+    // The search is synchronous inside the worker: only terminating stops it.
     const next = h.evaluate({ movesUci: ['h8'], multiPv: 1 });
+    expect(old.terminate).toHaveBeenCalledOnce();
     const w = latest();
-    stale({ data: { type: 'ready' } } as MessageEvent<Message>);
+    expect(w).not.toBe(old);
     for (const line of recorded.split('\n'))
       stale({ data: { type: 'line', line } } as MessageEvent<Message>);
+    stale({ data: { type: 'done', elapsedMs: 40 } } as MessageEvent<Message>);
     expect(first).not.toHaveBeenCalled();
     expect(w.commands).toEqual([]);
     w.emit({ type: 'ready' });
@@ -312,6 +318,47 @@ describe('Rapfi shared ceval', () => {
     w.output(forced(-29990));
     w.done();
     expect((await next).lines[0]).toMatchObject({ scoreCp: null, mate: -5 });
+  });
+
+  it('ignores engine lines that arrive while no search is running', async () => {
+    const h = handle();
+    const updates = vi.fn();
+    const next = h.evaluate({ movesUci: ['h8'], multiPv: 1, onUpdate: updates });
+    const w = latest();
+    w.output();
+    w.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(updates).not.toHaveBeenCalled();
+    w.output(forced(-29990));
+    w.done();
+    expect((await next).lines).toHaveLength(1);
+    expect((await next).lines[0]).toMatchObject({ scoreCp: null, mate: -5 });
+  });
+
+  // #1302: on an empty board Rapfi plays the centre at once and prints only the
+  // bare move line (the real worker, probed 2026-12-02: `OK`, `7,7`, done).
+  it('answers an empty board with the engine move instead of rejecting', async () => {
+    const result = handle().evaluate({ movesUci: [], multiPv: 3 });
+    const w = latest();
+    w.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.commands).toContain('YXNBEST 3');
+    w.output('OK\n7,7');
+    w.done();
+    const final = await result;
+    expect(final.lines).toEqual([
+      { multipv: 1, depth: 0, scoreCp: null, mate: null, pvUci: ['h8'] },
+    ]);
+  });
+
+  it('shows the empty-board move on the panel, not an engine error', async () => {
+    const { p } = panel();
+    await startPanel(p, [], JSON.stringify({ turn: 1, stones: [] }));
+    latest().output('OK\n7,7');
+    latest().done();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(p.el.textContent).not.toContain('Engine error');
+    expect(p.el.querySelector('.engine-panel__line')).not.toBeNull();
   });
 
   it('rejects malformed positions and occupied moves before allocating workers', async () => {
@@ -339,6 +386,114 @@ describe('Rapfi shared ceval', () => {
     latest().emit({ type: 'line', line: 'ERROR bad position' });
     await error;
     expect(WorkerStub.instances.every((w) => w.terminate.mock.calls.length === 1)).toBe(true);
+  });
+});
+
+// #1297: the 40 MB data file can take minutes on a slow connection. The load
+// fails on a stall, not on total time, reports bytes, and survives a stop.
+describe('Rapfi loading on a slow connection', () => {
+  const TOTAL = 41_645_447;
+  const progress = (w: WorkerStub, loaded: number) =>
+    w.emit({ type: 'progress', loaded, total: TOTAL });
+
+  it('reports download progress to preload listeners and to the panel', async () => {
+    const h = handle();
+    const listener = vi.fn();
+    const load = h.preload(listener);
+    progress(latest(), 6_000_000);
+    expect(listener).toHaveBeenLastCalledWith({ loaded: 6_000_000, total: TOTAL });
+    latest().emit({ type: 'ready' });
+    await load;
+
+    const { p } = panel();
+    p.setPosition([], root);
+    p.setOn(true);
+    progress(latest(), 12_000_000);
+    expect(p.el.querySelector('.engine-panel__sub')?.textContent).toBe(
+      'loading Rapfi · 12 / 42 MB',
+    );
+  });
+
+  it('keeps a slow download that is still progressing past 30 seconds, then warms up', async () => {
+    const load = handle().preload();
+    let failure: unknown;
+    load.catch((error: unknown) => {
+      failure = error;
+    });
+    for (let step = 1; step <= 6; step++) {
+      await vi.advanceTimersByTimeAsync(20_000);
+      progress(latest(), step * 6_000_000);
+    }
+    // Two minutes in: well past the old flat 30 s limit.
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(failure).toBeUndefined();
+    latest().emit({ type: 'warming' });
+    // Compiling and the first net load have their own allowance.
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(failure).toBeUndefined();
+    expect(latest().terminate).not.toHaveBeenCalled();
+    latest().emit({ type: 'ready' });
+    await load;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('times out a download that stalls for 30 seconds, and a warm-up that hangs', async () => {
+    const h = handle();
+    const stalled = expect(h.preload()).rejects.toThrow('initialization timed out');
+    await vi.advanceTimersByTimeAsync(20_000);
+    progress(latest(), 1_000_000);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(latest().terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await stalled;
+    expect(latest().terminate).toHaveBeenCalledOnce();
+
+    const hung = expect(h.preload()).rejects.toThrow('initialization timed out');
+    expect(WorkerStub.instances).toHaveLength(2);
+    latest().emit({ type: 'warming' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await hung;
+    expect(latest().terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the loading worker when a search is stopped before ready', async () => {
+    const h = handle();
+    const first = vi.fn();
+    let settled = false;
+    const mark = () => {
+      settled = true;
+    };
+    void h.evaluate({ movesUci: [], onUpdate: first }).then(mark, mark);
+    const w = latest();
+    progress(w, 20_000_000);
+    // Moving to another position stops the search; the download carries on.
+    h.stop();
+    expect(w.terminate).not.toHaveBeenCalled();
+    const next = h.evaluate({ movesUci: ['h8'], multiPv: 1 });
+    expect(WorkerStub.instances).toHaveLength(1);
+    progress(w, TOTAL);
+    w.emit({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+    // Only the replacement search reaches the engine.
+    expect(w.sent.filter((message) => message.type === 'commands')).toHaveLength(1);
+    expect(w.commands).toContain('YXBOARD\n7,7,2\nDONE');
+    w.output(forced(-29990));
+    w.done();
+    expect((await next).lines[0]).toMatchObject({ scoreCp: null, mate: -5 });
+    expect(first).not.toHaveBeenCalled();
+    expect(settled).toBe(false);
+    expect(w.terminate).not.toHaveBeenCalled();
+  });
+
+  it('still terminates on dispose during loading', async () => {
+    const h = handle();
+    const load = expect(h.preload()).rejects.toThrow('Rapfi stopped');
+    progress(latest(), 1_000_000);
+    h.dispose();
+    await load;
+    expect(latest().terminate).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

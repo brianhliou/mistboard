@@ -15,7 +15,7 @@ import {
   standardChessSan,
   standardChessVariant,
 } from '@mistboard/game';
-import type { ProjectedView, VariantTreeAdapter } from './game-tree.js';
+import { moveNumberRootPly, type ProjectedView, type VariantTreeAdapter } from './game-tree.js';
 
 const PROMOTION_UCI: Record<Exclude<PieceRole, 'king' | 'pawn'>, string> = {
   queen: 'q',
@@ -75,6 +75,8 @@ export function chessOpenView(truth: GameState): PlayerView {
 
 export const chessTreeAdapter: VariantTreeAdapter<Move, GameState, PlayerView> = {
   mode: 'perfect-info',
+  // Plies before the root by its own move number: display only (#1307).
+  rootPly: moveNumberRootPly,
   initialTruth: () => standardChessVariant.createInitialState('analysis'),
   isLegal: (truth, move) => {
     if (truth.status.type !== 'playing') return false;

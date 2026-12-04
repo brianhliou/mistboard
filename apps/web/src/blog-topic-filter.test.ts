@@ -30,11 +30,11 @@ const listed = (article: Article): boolean =>
 const deepDiveBase = realArticles.find((a) => listed(a) && a.homeRow === 'deep-dives');
 const plainBase = realArticles.find((a) => listed(a) && !a.homeRow);
 
-// A clone with no topic, so a base that happens to be an engineering post
-// cannot leak its tag into the player-facing fixtures.
+// A clone with no topic and no pin, so a base that happens to be an
+// engineering or Featured post cannot leak its tag into the fixtures.
 function playerFacing(article: Article): Article {
   if (article.kind !== 'article') return article;
-  const { topic: _topic, ...rest } = article;
+  const { topic: _topic, pinned: _pinned, ...rest } = article;
   return rest;
 }
 
@@ -282,5 +282,108 @@ describe('homepage article rows and engineering posts', () => {
     articles.push({ ...dive, topic: 'engineering', slug: 'fixture-eng-dive' });
     const dives = slugs(buildHomeArticleCards(20, 'en', { ...ALL, row: 'deep-dives' }));
     expect(dives).toEqual(['/blog/fixture-dive-1', '/blog/fixture-dive-0']);
+  });
+});
+
+describe('blog index Featured row', () => {
+  const featuredSlugs = (index: HTMLElement): string[] =>
+    [...index.querySelectorAll<HTMLAnchorElement>('.articles-featured .articles-index-card')].map(
+      (card) => card.getAttribute('href') ?? '',
+    );
+
+  // Pins three fixtures out of date order: plain-0 first, then dive-1, then dive-0.
+  function pinFixtures(): void {
+    const order: Record<string, number> = {
+      'fixture-dive-0': 3,
+      'fixture-plain-0': 1,
+      'fixture-dive-1': 2,
+    };
+    for (const [i, article] of articles.entries()) {
+      const pin = order[article.slug];
+      if (pin !== undefined && article.kind === 'article') {
+        articles[i] = { ...article, pinned: pin };
+      }
+    }
+  }
+
+  it('is absent when no post is pinned', () => {
+    useFixture(2, 3);
+    const index = buildArticlesIndex(undefined, 'mistboard');
+    expect(index.querySelector('.articles-featured')).toBeNull();
+  });
+
+  it('shows pinned posts in pin order, under a localized heading, above the list', () => {
+    useFixture(2, 3);
+    pinFixtures();
+    const index = buildArticlesIndex(undefined, 'mistboard');
+    const featured = index.querySelector<HTMLElement>('.articles-featured');
+    expect(featured?.hidden).toBe(false);
+    expect(featured?.querySelector('h2')?.textContent).toBe('Featured');
+    expect(featuredSlugs(index)).toEqual([
+      '/blog/fixture-plain-0',
+      '/blog/fixture-dive-1',
+      '/blog/fixture-dive-0',
+    ]);
+    // Above the dated list, in the same sheet: the prerender serializes this DOM.
+    const list = index.querySelector('.articles-index-list');
+    expect(
+      featured && list && featured.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(index.outerHTML).toContain('articles-featured');
+  });
+
+  it('keeps pinned posts in the dated list as well', () => {
+    useFixture(2, 3);
+    pinFixtures();
+    const index = buildArticlesIndex(undefined, 'mistboard');
+    expect(visibleSlugs(index)).toHaveLength(5);
+    expect(visibleSlugs(index)).toEqual(
+      expect.arrayContaining(['/blog/fixture-plain-0', '/blog/fixture-dive-0']),
+    );
+  });
+
+  it('is hidden under a topic filter and returns with All', () => {
+    useFixture(2, 3);
+    pinFixtures();
+    const filtered = buildArticlesIndex(undefined, 'mistboard', 'deep-dives');
+    expect(filtered.querySelector<HTMLElement>('.articles-featured')?.hidden).toBe(true);
+
+    const index = buildArticlesIndex(undefined, 'mistboard');
+    document.body.append(index);
+    try {
+      const featured = index.querySelector<HTMLElement>('.articles-featured');
+      chips(index)[1]?.click();
+      expect(featured?.hidden).toBe(true);
+      chips(index)[0]?.click();
+      expect(featured?.hidden).toBe(false);
+    } finally {
+      index.remove();
+    }
+  });
+
+  it('localizes the heading without an em dash', () => {
+    useFixture(1, 1);
+    pinFixtures();
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
+      const heading = buildArticlesIndex(lang, 'mistboard').querySelector(
+        '.articles-featured-heading',
+      )?.textContent;
+      expect(heading).toBeTruthy();
+      expect(heading).not.toBe('Featured');
+      expect(heading).not.toMatch(/—/);
+    }
+  });
+
+  it('features the four evergreen posts on the real blog, in order', () => {
+    const index = buildArticlesIndex(undefined, 'mistboard');
+    expect(featuredSlugs(index)).toEqual([
+      '/blog/xiangqi-world-championship',
+      '/blog/xiangqi-champions',
+      '/blog/pikafish',
+      '/blog/lai-ly-huynh',
+    ]);
+    expect(
+      buildArticlesIndex(undefined, 'community').querySelector('.articles-featured'),
+    ).toBeNull();
   });
 });

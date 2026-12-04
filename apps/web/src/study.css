@@ -791,6 +791,9 @@
 .study-about__game dd {
   margin: 0;
   color: var(--site-text);
+  /* A source URL has no break points: let it wrap inside the column. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* Solved tick, in the slot the row number occupies. Lives HERE, beside the rest
@@ -1306,6 +1309,7 @@
   .review-shell--study .review-rail-main .review-move-list__number {
     flex: none;
     padding: 0 0 0 6px;
+    background: none;
   }
   .review-shell--study .review-rail-main .review-move-list__move {
     flex: none;

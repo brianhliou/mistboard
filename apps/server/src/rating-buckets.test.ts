@@ -133,6 +133,15 @@ test('a rated correspondence game buckets into its variant pool under its OWN ti
       bucketForGame({ variant: DARK_CHESS_SPEC_ID, initialMs: tc.initialMs, incrementMs: 0 }),
       { variant: gameSpecForId(DARK_CHESS_SPEC_ID).ratingPoolBase, timeClass: 'correspondence' },
     );
+    // Gomoku and Three Kingdoms Banqi since 2026-12-01.
+    assert.deepEqual(
+      bucketForGame({ variant: 'gomoku', initialMs: tc.initialMs, incrementMs: 0 }),
+      { variant: 'gomoku', timeClass: 'correspondence' },
+    );
+    assert.deepEqual(
+      bucketForGame({ variant: 'three-kingdoms-banqi', initialMs: tc.initialMs, incrementMs: 0 }),
+      { variant: 'three_kingdoms_banqi', timeClass: 'correspondence' },
+    );
   }
   // Never a live class: the same variant at a live pace keeps its live bucket.
   assert.equal(

@@ -108,7 +108,7 @@ describe('study creator workspace', () => {
     expect(chapterDialog?.textContent).not.toContain('Delete chapter');
   });
 
-  it('lets an admin add a public study to Staff picks without owner controls', async () => {
+  it('lets an admin add a public study to Recommended without owner controls', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input.toString();
       if (url === '/api/studies/study1') {
@@ -158,12 +158,12 @@ describe('study creator workspace', () => {
     expect(like?.title).toBe('Like this study and save it to your Favorites');
     expect(like?.getAttribute('aria-label')).toBe(like?.title);
     const feature = root.querySelector<HTMLButtonElement>('.study-chapters__featured');
-    expect(feature?.getAttribute('aria-label')).toBe('Feature in Staff picks (admins only)');
+    expect(feature?.getAttribute('aria-label')).toBe('Add to Recommended (admins only)');
     expect(root.querySelector('.study-description')).toBeNull();
     feature?.click();
 
     await vi.waitFor(() => expect(feature?.getAttribute('aria-pressed')).toBe('true'));
-    expect(feature?.getAttribute('aria-label')).toBe('Remove from Staff picks (admins only)');
+    expect(feature?.getAttribute('aria-label')).toBe('Remove from Recommended (admins only)');
     const railStatus = root.querySelector<HTMLElement>('.study-chapters__status');
     expect(railStatus?.textContent).toBe('Featured');
     // The admin's readout opens as the hidden viewer one; curating must reveal it.

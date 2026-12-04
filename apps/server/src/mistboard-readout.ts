@@ -75,6 +75,9 @@ export type MistboardReadoutProduct = {
   previousHumanPlayers: number;
   // Of humanPlayers, how many had finished a game before this period started.
   returningPlayers: number;
+  // The same count for the week before: of previousHumanPlayers, how many had
+  // finished a game before that week. Optional so older snapshots parse.
+  previousReturningPlayers?: number;
   // The account share of humanPlayers.
   signedInPlayers: number;
   // Distinct counted players in the 28 days ending at periodEnd, and in the
@@ -90,9 +93,12 @@ export type MistboardReadoutProduct = {
   topPlayerGames?: number;
 };
 
-// One prior weekly period, oldest first, so a weekly readout carries a trend
-// instead of a two-point delta. Fields are nullable because v1 snapshots did
-// not record a player count.
+// One Monday-to-Monday UTC week, oldest first, so a weekly readout carries a
+// trend instead of a two-point delta. Since 2026-12-02 the points are counted
+// live from games (collectWeeklyTrend), so a week with no stored snapshot still
+// appears, and the last point is the report's own week when it is a weekly.
+// Older snapshots carry prior weekly snapshots only, without the report's own
+// week. Fields are nullable because v1 snapshots did not record a player count.
 export type MistboardReadoutTrendPoint = {
   periodEnd: string;
   completedGames: number | null;
@@ -275,8 +281,6 @@ export type MistboardReadoutKatagoJungle = {
 export const BOT_TIME_LOSS_ROOM_ID_CAP = 20;
 
 export const DEPLOY_HELD_CREATES_MS = 5 * 60 * 1000;
-// Brian's own bound: past this a deploy is the disruption he asked about.
-const DEPLOY_HELD_CREATES_ACTION_MS = 10 * 60 * 1000;
 
 export function isDisruptiveDrain(
   drain: Pick<MistboardReadoutDeployDrain, 'heldMs' | 'refusedCreates'>,
@@ -346,6 +350,10 @@ export type MistboardReadoutV1 = {
   previousPeriodStart: string;
   trigger: MistboardReadoutTrigger;
   verdict: MistboardReadoutVerdict;
+  // Set on a weekly built after the fact for a past week (`--period-end`).
+  // The sections listed measure only the live moment, so they were not
+  // collected and the renderers say so. Absent on every scheduled snapshot.
+  backfill?: { sections: MistboardReadoutBackfillSection[] };
   production: {
     revision: string | null;
     activeGames: number;
@@ -411,27 +419,61 @@ export type MistboardReadoutFacts = {
 
 export type MistboardReadoutRuntime = MistboardReadoutV1['production'];
 
+// Sections that only measure the live moment (lifetime counters, current
+// queue and worker state, the serving process). A backfilled week cannot see
+// them as they were, so they are left out and labelled rather than filled
+// with today's values.
+export const BACKFILL_UNAVAILABLE_SECTIONS = [
+  'puzzles',
+  'mining',
+  'broadcasts',
+  'feedback',
+  'engineWorkers',
+  'runtime',
+] as const;
+export type MistboardReadoutBackfillSection = (typeof BACKFILL_UNAVAILABLE_SECTIONS)[number];
+export const BACKFILL_UNAVAILABLE_TEXT = 'not available for a backfilled week';
+
 const DAY_MS = 24 * 60 * 60 * 1_000;
 
-export function readoutPeriods(now: Date): {
+function utcMidnight(now: Date): Date {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+/** The Monday 00:00 UTC at or before `now`: the end of the last completed
+ *  Monday-to-Monday UTC week. A Monday run gets that Monday. */
+export function weeklyPeriodEnd(now: Date): Date {
+  const midnight = utcMidnight(now);
+  const sinceMonday = (midnight.getUTCDay() + 6) % 7;
+  return new Date(midnight.getTime() - sinceMonday * DAY_MS);
+}
+
+// A weekly covers the last completed Monday-to-Monday UTC week whatever day it
+// runs on, so a late run (the scheduler landed on a Tuesday) reports the same
+// week the Monday run would have. Daily and manual reports keep the rolling
+// seven days ending at today's UTC midnight.
+export function readoutPeriods(
+  now: Date,
+  trigger: MistboardReadoutTrigger = 'daily',
+): {
   periodStart: Date;
   periodEnd: Date;
   previousPeriodStart: Date;
 } {
-  const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const periodEnd = trigger === 'weekly' ? weeklyPeriodEnd(now) : utcMidnight(now);
   const periodStart = new Date(periodEnd.getTime() - 7 * DAY_MS);
   const previousPeriodStart = new Date(periodStart.getTime() - 7 * DAY_MS);
   return { periodStart, periodEnd, previousPeriodStart };
 }
 
-export function scheduledReadoutTrigger(now: Date): Exclude<MistboardReadoutTrigger, 'manual'> {
-  return now.getUTCDay() === 1 ? 'weekly' : 'daily';
-}
-
+// Weekly keys name the period's end date. Until 2026-12-02 they named the ISO
+// week of the run day, so a Tuesday run took the key of a Monday-anchored week
+// it did not cover; the date form cannot collide with those old keys.
 export function readoutSnapshotKey(trigger: MistboardReadoutTrigger, now: Date): string | null {
   const date = now.toISOString().slice(0, 10);
   if (trigger === 'daily') return `readout:v1:daily:${date}`;
-  if (trigger === 'weekly') return `readout:v1:weekly:${isoWeekKey(now)}`;
+  if (trigger === 'weekly')
+    return `readout:v1:weekly-ending:${weeklyPeriodEnd(now).toISOString().slice(0, 10)}`;
   return null;
 }
 
@@ -439,11 +481,14 @@ export function buildMistboardReadout(input: {
   snapshotId: string;
   trigger: MistboardReadoutTrigger;
   now: Date;
+  /** A past weekly being backfilled: the period comes from here, not `now`. */
+  periodEnd?: Date;
   runtime: MistboardReadoutRuntime;
   facts: MistboardReadoutFacts;
   previousReport?: MistboardReadoutV1 | null;
 }): MistboardReadoutV1 {
-  const periods = readoutPeriods(input.now);
+  const asOf = input.periodEnd ?? input.now;
+  const periods = readoutPeriods(asOf, input.trigger);
   const collectorErrors = [...(input.facts.collectorErrors ?? [])].sort((a, b) =>
     a.section.localeCompare(b.section),
   );
@@ -461,13 +506,14 @@ export function buildMistboardReadout(input: {
     kind: 'mistboard-readout' as const,
     schemaVersion: MISTBOARD_READOUT_SCHEMA_VERSION,
     snapshotId: input.snapshotId,
-    snapshotKey: readoutSnapshotKey(input.trigger, input.now),
+    snapshotKey: readoutSnapshotKey(input.trigger, asOf),
     generatedAt: input.now.toISOString(),
     periodStart: periods.periodStart.toISOString(),
     periodEnd: periods.periodEnd.toISOString(),
     previousPeriodStart: periods.previousPeriodStart.toISOString(),
     trigger: input.trigger,
     verdict,
+    ...(input.periodEnd ? { backfill: { sections: [...BACKFILL_UNAVAILABLE_SECTIONS] } } : {}),
     production: input.runtime,
     milestones: input.facts.milestones,
     milestoneTotalsSeen: milestoneTotalsSeen(
@@ -987,7 +1033,9 @@ function deployDisruptionActions(
       : drain.endedAt > since,
   );
   if (fresh.length === 0) return [];
-  const worst = Math.max(...fresh.map((drain) => drain.heldMs));
+  // A hold alone is the cost of every release, so it is only a watch; a player
+  // actually turned away is the disruption, and that asks for action (2026-12-02).
+  const refused = fresh.reduce((sum, drain) => sum + drain.refusedCreates, 0);
   const list = fresh
     .map(
       (drain) =>
@@ -999,11 +1047,11 @@ function deployDisruptionActions(
   return [
     {
       code: 'deploy-held-creates',
-      severity: worst > DEPLOY_HELD_CREATES_ACTION_MS ? 'action' : 'watch',
+      severity: refused > 0 ? 'action' : 'watch',
       dedupeKey: `deploy-held-creates:${fresh.map((drain) => drain.activatedAt).join(',')}`,
       ownerIssue: null,
       text:
-        `${fresh.length} deploy drain${plural} turned new games away: ${list}. ` +
+        `${fresh.length} deploy drain${plural} ${refused > 0 ? 'turned new games away' : 'held new games, none refused'}: ${list}. ` +
         'See /metrics deploy history and npm run release:profile.',
     },
   ];
@@ -1301,24 +1349,24 @@ function decisionFingerprint(
   return createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
 }
 
-function isoWeekKey(now: Date): string {
-  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-  const day = date.getUTCDay() || 7;
-  date.setUTCDate(date.getUTCDate() + 4 - day);
-  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((date.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
-  return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
-}
-
 export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): string {
   const lines = [
     `# Mistboard Readout - ${report.generatedAt.slice(0, 10)}`,
     '',
     `**Verdict:** ${report.verdict.toUpperCase()}`,
     '',
-    '## Actions',
-    '',
   ];
+  if (report.trigger === 'weekly') {
+    lines.push(`**Week:** ${renderPeriod(report)} (UTC)`, '');
+  }
+  if (report.backfill) {
+    lines.push(
+      `**Backfilled:** built on ${report.generatedAt.slice(0, 10)} for a past week. ` +
+        `${backfillSectionNames(report.backfill.sections)} are ${BACKFILL_UNAVAILABLE_TEXT}.`,
+      '',
+    );
+  }
+  lines.push('## Actions', '');
   if (report.actions.length === 0) lines.push('No action needed.');
   else {
     report.actions.forEach((action, index) => {
@@ -1375,7 +1423,8 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
   }
 
   lines.push('', '## Puzzles', '');
-  if (!report.puzzles) lines.push('Puzzle quality unavailable.');
+  if (isBackfilled(report, 'puzzles')) lines.push(`Puzzles: ${BACKFILL_UNAVAILABLE_TEXT}.`);
+  else if (!report.puzzles) lines.push('Puzzle quality unavailable.');
   else {
     lines.push(
       `- ElephantChess pilot: ${report.puzzles.pilot.sessions} sessions, ${report.puzzles.pilot.starts} starts`,
@@ -1393,9 +1442,13 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
   } else if ('loginEmailDelivery' in report) {
     lines.push('- Login email delivery unavailable.');
   }
-  lines.push(
-    `- Production revision: \`${report.production.revision ?? 'unknown'}\`; active games: ${report.production.activeGames}`,
-  );
+  if (isBackfilled(report, 'runtime')) {
+    lines.push(`- Production runtime: ${BACKFILL_UNAVAILABLE_TEXT}.`);
+  } else {
+    lines.push(
+      `- Production revision: \`${report.production.revision ?? 'unknown'}\`; active games: ${report.production.activeGames}`,
+    );
+  }
   if (report.production.broadcastViewersPeak !== undefined) {
     lines.push(
       `- Broadcast viewers: peak ${report.production.broadcastViewersPeak} open streams today (UTC day, runtime counter)`,
@@ -1407,14 +1460,19 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
       `- Engines missing on the serving box: ${missingEngines.map(renderMissingEngine).join(', ')}`,
     );
   }
-  if (!report.mining) lines.push('- Mining status unavailable.');
+  if (isBackfilled(report, 'mining')) lines.push(`- Mining: ${BACKFILL_UNAVAILABLE_TEXT}.`);
+  else if (!report.mining) lines.push('- Mining status unavailable.');
   else {
     lines.push(
       `- Mining: ${report.mining.status}; ${report.mining.candidates.published ?? 0} published; ${report.mining.remainingGames} games remaining`,
     );
   }
   if (!report.engines) lines.push('- Engine status unavailable.');
-  else if (
+  else if (isBackfilled(report, 'engineWorkers')) {
+    lines.push(
+      `- Engines: ${report.engines.failedTasks} failed tasks in the week; workers ${BACKFILL_UNAVAILABLE_TEXT}`,
+    );
+  } else if (
     Object.values(report.engines.tasks).reduce((sum, count) => sum + count, 0) === 0 &&
     report.engines.activeWorkers === 0
   ) {
@@ -1432,7 +1490,9 @@ export function renderMistboardReadoutMarkdown(report: MistboardReadoutV1): stri
   }
   // Optional on the type because older snapshots predate the section; the
   // renderer meets those on /readouts.
-  if (report.broadcasts) {
+  if (isBackfilled(report, 'broadcasts')) {
+    lines.push(`- Broadcasts: ${BACKFILL_UNAVAILABLE_TEXT}.`);
+  } else if (report.broadcasts) {
     const untracked = report.broadcasts.untrackedEvents;
     lines.push(
       `- Broadcasts: ${report.broadcasts.boards} stored boards, ${report.broadcasts.unservableBoards} unservable` +
@@ -1512,13 +1572,41 @@ function signedDelta(value: number): string {
 // A two-point delta cannot tell a rebound from a new plateau, and every weekly
 // comment so far has carried only that. The stored snapshots already held the
 // history; nothing was reading them.
-function renderTrend(report: MistboardReadoutV1): string | null {
+// Since 2026-12-02 the trend is counted live per Monday week and already ends
+// with the report's own week; older snapshots end one week short, so the
+// current count is appended only when the last point is some other week.
+export function renderTrend(report: MistboardReadoutV1): string | null {
   if (report.trend.length === 0) return null;
-  const points = [
-    ...report.trend.map((point) => formatTrendCount(point.completedGames)),
-    String(report.product?.completedGames ?? 0),
-  ];
+  const points = report.trend.map((point) => formatTrendCount(point.completedGames));
+  const last = report.trend[report.trend.length - 1];
+  if (last && Date.parse(last.periodEnd) !== Date.parse(report.periodEnd)) {
+    points.push(String(report.product?.completedGames ?? 0));
+  }
   return `- Completed-game trend, oldest first: ${points.join(' ')}`;
+}
+
+function renderPeriod(report: MistboardReadoutV1): string {
+  const last = new Date(Date.parse(report.periodEnd) - DAY_MS).toISOString().slice(0, 10);
+  return `${report.periodStart.slice(0, 10)} to ${last}`;
+}
+
+const BACKFILL_SECTION_LABELS: Record<MistboardReadoutBackfillSection, string> = {
+  puzzles: 'Puzzles',
+  mining: 'mining',
+  broadcasts: 'broadcasts',
+  feedback: 'feedback',
+  engineWorkers: 'engine workers',
+  runtime: 'production runtime',
+};
+
+function backfillSectionNames(sections: readonly MistboardReadoutBackfillSection[]): string {
+  const names = sections.map((section) => BACKFILL_SECTION_LABELS[section]);
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+function isBackfilled(report: MistboardReadoutV1, section: MistboardReadoutBackfillSection) {
+  return report.backfill?.sections.includes(section) ?? false;
 }
 
 function formatTrendCount(value: number | null): string {
@@ -1546,7 +1634,11 @@ function renderPlayers(product: MistboardReadoutProduct): string | null {
   // signed-in share says how much of the week was accounts.
   const parts = [`- Players: ${product.humanPlayers}${delta}`];
   if (typeof product.returningPlayers === 'number') {
-    parts.push(`${product.returningPlayers} returning`);
+    parts.push(
+      typeof product.previousReturningPlayers === 'number'
+        ? `${product.returningPlayers} returning (${product.previousReturningPlayers} the week before)`
+        : `${product.returningPlayers} returning`,
+    );
   }
   if (typeof product.signedInPlayers === 'number') {
     parts.push(`${product.signedInPlayers} signed in`);

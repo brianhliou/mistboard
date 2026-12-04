@@ -166,7 +166,7 @@ describe('Three Kingdoms Banqi study replay animations', () => {
         if ((tile as { faceDown: boolean }).faceDown) expect(tile).toEqual({ faceDown: true });
   });
 
-  it('preserves the shared choice grade and move-list luck through a flip animation', () => {
+  it('preserves the shared choice grade and luck through a flip animation', () => {
     const decisions = threeKingdomsBanqiDecisionOverlay([
       {
         ply: 1,
@@ -194,6 +194,20 @@ describe('Three Kingdoms Banqi study replay animations', () => {
 
     expect(animateThreeKingdomsBanqiReveal).toHaveBeenCalledExactlyOnceWith(frame, 'a1');
     expect(frame.querySelector('.xq-marker--blunder')).not.toBeNull();
+    // The die sits on the flipped tile, as on the banqi study board.
+    expect(frame.querySelectorAll('.luck-mark')).toHaveLength(1);
+    expect(frame.querySelector('.luck-mark')?.getAttribute('data-luck-square')).toBe('a1');
+
+    // Off the flip, and on a sideline, there is no die.
+    handle.jumpToPly?.(2);
+    expect(frame.querySelector('.luck-mark')).toBeNull();
+    handle.jumpToLine?.(1, 1);
+    expect(frame.querySelector('.luck-mark')).toBeNull();
+  });
+
+  it('draws no die without decisions', () => {
+    const { handle, frame } = mount();
+    handle.jumpToPly?.(1);
     expect(frame.querySelector('.luck-mark')).toBeNull();
   });
 });

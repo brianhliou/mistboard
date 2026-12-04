@@ -31,6 +31,9 @@ function aggregate(
     signedInSolves: 0,
     rating: null,
     ratingDeviation: null,
+    countedRetryStarts: 0,
+    countedRetryWrongAttempts: 0,
+    countedRetryPlayers: 0,
     ...overrides,
   };
 }
@@ -56,6 +59,9 @@ test('quality report separates the pilot and flags only sample-gated outliers', 
         abandons: 14,
         bounces: 10,
         wrongAttempts: 50,
+        countedRetryStarts: 20,
+        countedRetryWrongAttempts: 50,
+        countedRetryPlayers: 15,
         votesUp: 1,
         votesDown: 8,
       }),
@@ -124,4 +130,24 @@ test('a landing puzzle that visitors leave without moving is bounce, not abandon
   assert.equal(report.pilot.bounceRate, 0.75);
   assert.equal(report.pilot.abandonmentRate, 2 / 6);
   assert.equal(report.pilot.terminalSessions, 5);
+});
+
+test('retry-heavy reads counted, capped wrong moves and waits for five players', () => {
+  const build = (overrides: Partial<PuzzleQualityAggregate>) =>
+    buildElephantChessPuzzleQualityReport({
+      aggregates: [aggregate('pilot-retry', 'pilot', { sessions: 40, starts: 20, ...overrides })],
+      pilotRunId: 'pilot',
+    }).outliers.flatMap((outlier) => outlier.flags);
+
+  // The owner's testing: raw wrong moves are huge, none of them counted.
+  assert.deepEqual(build({ wrongAttempts: 400, countedRetryStarts: 0 }), []);
+  // Four counted players failing hard is not yet a sample.
+  assert.deepEqual(
+    build({ countedRetryStarts: 4, countedRetryWrongAttempts: 20, countedRetryPlayers: 4 }),
+    [],
+  );
+  assert.deepEqual(
+    build({ countedRetryStarts: 5, countedRetryWrongAttempts: 15, countedRetryPlayers: 5 }),
+    ['retry-heavy'],
+  );
 });

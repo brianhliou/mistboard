@@ -89,6 +89,10 @@ test('readout generation parses auto cadence and returns rendered aggregate data
     { trigger: 'auto', dryRun: true },
     {
       now: () => now,
+      autoTrigger: async (at) => {
+        assert.equal(at, now);
+        return 'weekly' as const;
+      },
       verifyToken: async () => ({}),
       generate: async (input) => {
         assert.equal(input.trigger, 'weekly');
@@ -110,9 +114,50 @@ test('readout generation parses auto cadence and returns rendered aggregate data
   assert.deepEqual(result.payload.emailDelivery, { accepted: false, reason: 'dry-run' });
 });
 
+test('readout generation resolves auto from the stored weeklies, not the weekday', async () => {
+  // A Monday whose weekly is already stored: auto is the daily, not a second weekly.
+  const monday = new Date('2026-11-30T17:23:00Z');
+  const triggers: string[] = [];
+  const deps = (now: Date, stored: 'weekly' | 'daily') => ({
+    now: () => now,
+    autoTrigger: async () => stored,
+    verifyToken: async () => ({}),
+    generate: async (input: { trigger: string }) => {
+      triggers.push(input.trigger);
+      return {
+        report: buildMistboardReadout({
+          snapshotId: 'readout_auto',
+          trigger: 'daily',
+          now,
+          runtime: {
+            revision: null,
+            activeGames: 0,
+            databaseRequired: true,
+            persistence: 'enabled',
+            persistenceErrors: { count1m: 0, lastAt: null },
+          },
+          facts: { product: null, puzzles: null, mining: null, engines: null },
+        }),
+        reused: false,
+        previousAlertKey: null,
+      };
+    },
+    latest: async () => null,
+    list: async () => [],
+    email: async () => ({ send: false as const, reason: 'dry-run' as const }),
+    missingEngines: () => [],
+  });
+  await readoutGenerateForApi(ctx, { trigger: 'auto', dryRun: true }, deps(monday, 'daily'));
+  // A Tuesday after a missed Monday: auto is the weekly.
+  const tuesday = new Date('2026-12-01T17:23:00Z');
+  await readoutGenerateForApi(ctx, { dryRun: true }, deps(tuesday, 'weekly'));
+  assert.deepEqual(triggers, ['daily', 'weekly']);
+});
+
 test('readout generation rejects network-supplied targets and malformed dry-run values', async () => {
   const deps = {
     now: () => new Date('2026-07-22T17:23:00Z'),
+    autoTrigger: async () => 'daily' as const,
     verifyToken: async () => ({}),
     generate: async () => {
       throw new Error('must not generate');
@@ -144,6 +189,7 @@ test('readout generation fills the broadcast viewer peak from the context census
     { trigger: 'daily', dryRun: true },
     {
       now: () => now,
+      autoTrigger: async () => 'daily' as const,
       verifyToken: async () => ({}),
       generate: async (input) => {
         seen = input.runtime.broadcastViewersPeak;
@@ -176,6 +222,7 @@ test('readout generation carries the serving box missing engines into the runtim
     { trigger: 'daily', dryRun: true },
     {
       now: () => now,
+      autoTrigger: async () => 'daily' as const,
       verifyToken: async () => ({}),
       generate: async (input) => {
         seen = input.runtime.missingEngines;

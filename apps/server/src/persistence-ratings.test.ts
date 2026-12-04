@@ -29,7 +29,7 @@ import {
 import type { RatingVariant } from './rating-buckets.js';
 import { bucketForGame } from './rating-buckets.js';
 
-test('Three Kingdoms Banqi uses its own bullet, blitz and rapid pools, never correspondence', () => {
+test('Three Kingdoms Banqi uses its own bullet, blitz, rapid and correspondence pools', () => {
   for (const [initialMs, incrementMs, timeClass] of [
     [60_000, 1_000, 'bullet'],
     [180_000, 2_000, 'blitz'],
@@ -41,9 +41,10 @@ test('Three Kingdoms Banqi uses its own bullet, blitz and rapid pools, never cor
       timeClass,
     });
   }
-  assert.equal(
+  // Rated correspondence since 2026-12-01: its own pool, never a live class.
+  assert.deepEqual(
     bucketForGame({ variant: 'three-kingdoms-banqi', ...correspondenceTimeControl(1) }),
-    null,
+    { variant: 'three_kingdoms_banqi', timeClass: 'correspondence' },
   );
 });
 
@@ -64,6 +65,22 @@ test('Chinese checkers uses its own live pools and its own correspondence pool (
     { variant: 'chinese_checkers', timeClass: 'correspondence' },
   );
 });
+
+async function poolRows(client: InstanceType<typeof pg.Client>, timeClass: string) {
+  const result = await client.query<{ user_id: string; elo_rating: number }>(
+    'SELECT user_id, elo_rating FROM user_ratings WHERE time_class = $1 ORDER BY user_id',
+    [timeClass],
+  );
+  return result.rows;
+}
+
+async function poolVariants(client: InstanceType<typeof pg.Client>, timeClass: string) {
+  const result = await client.query<{ variant: string }>(
+    'SELECT DISTINCT variant FROM user_ratings WHERE time_class = $1 ORDER BY variant',
+    [timeClass],
+  );
+  return result.rows.map((row) => row.variant);
+}
 
 definePersistenceTests('ratings', () => {
   // #1232: red against blue. Before the blue seat was mapped, a rated Chinese
@@ -287,11 +304,76 @@ definePersistenceTests('ratings', () => {
       // not move either account. The real room factory also forces casual.
       await recordGameEnd('tk-pve', { ...summary, mode: 'pve' });
       assert.deepEqual((await ratings()).rows, before);
+      // A finished rated correspondence game (2026-12-01) moves both accounts in
+      // TK's own correspondence pool and leaves the live blitz rows alone.
       await recordGameEnd('tk-correspondence', {
         ...summary,
         ...correspondenceTimeControl(1),
       });
-      assert.deepEqual((await ratings()).rows, before);
+      assert.deepEqual(await poolRows(client, 'blitz'), before);
+      const correspondence = await poolRows(client, 'correspondence');
+      assert.deepEqual(
+        correspondence.map((row) => row.user_id),
+        ['tkfirst', 'tksecond'],
+      );
+      assert.deepEqual(await poolVariants(client, 'correspondence'), ['three_kingdoms_banqi']);
+      assert.ok(correspondence[0]!.elo_rating > 1500);
+      assert.ok(correspondence[1]!.elo_rating < 1500);
+    } finally {
+      await client.end();
+    }
+  });
+
+  test('a finished rated Gomoku correspondence game moves both accounts in its own correspondence pool', async () => {
+    const now = new Date();
+    for (const id of ['gkblack', 'gkwhite']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now,
+      });
+    }
+    await recordGameEnd('gomoku-rated-correspondence', {
+      variant: 'gomoku',
+      mode: 'pvp' as const,
+      rated: true,
+      result: 'black-wins' as const,
+      termination: 'resignation' as const,
+      plyCount: 9,
+      startedAt: now,
+      endedAt: now,
+      ...correspondenceTimeControl(3),
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: (['black', 'white'] as const).map((color) => ({
+        color,
+        displayName: color === 'black' ? 'gkblack' : 'gkwhite',
+        subjectType: 'user' as const,
+        subjectId: color === 'black' ? 'gkblack' : 'gkwhite',
+        visibility: 'public' as const,
+      })),
+    });
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      assert.deepEqual(await poolVariants(client, 'correspondence'), ['gomoku']);
+      const rows = await poolRows(client, 'correspondence');
+      assert.deepEqual(
+        rows.map((row) => row.user_id),
+        ['gkblack', 'gkwhite'],
+      );
+      assert.ok(rows[0]!.elo_rating > 1500, 'black won');
+      assert.ok(rows[1]!.elo_rating < 1500);
+      for (const timeClass of ['bullet', 'blitz', 'rapid']) {
+        assert.deepEqual(await poolRows(client, timeClass), [], timeClass);
+      }
     } finally {
       await client.end();
     }

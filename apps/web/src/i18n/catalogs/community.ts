@@ -262,14 +262,14 @@ export const EN_COMMUNITY = {
   'verifyTitle.titleChoose': 'Choose a title',
   'verifyTitle.evidenceLabel': 'Evidence',
   'verifyTitle.evidenceHelp':
-    'Link your federation profile (WXF, CXA, FIDE, or a national federation), include your real name, and mention the rating or results that support the claim. An admin reviews every request by hand.',
+    "Link your federation's title list or profile (WXF, CXA, FIDE, or a national federation) and give your name as it appears there. We review every request by hand, usually within a day, and may email you to confirm the account is yours. Please do not post ID documents here.",
   'verifyTitle.evidencePlaceholder': 'Federation profile link, real name, rating or results…',
   'verifyTitle.submit': 'Submit for review',
   'verifyTitle.submitting': 'Submitting…',
   'verifyTitle.currentTitle': 'You currently hold the {title} title.',
   'verifyTitle.statusPending': 'Your {title} request is waiting for review.',
   'verifyTitle.statusPendingBody':
-    'An admin will review it by hand. You can check back here any time.',
+    'We review by hand, usually within a day, and will email you when it is decided.',
   'verifyTitle.statusApproved': 'Your {title} title is verified.',
   'verifyTitle.statusApprovedBody': 'The badge now shows next to your name.',
   'verifyTitle.statusRejected': 'Your {title} request was declined.',

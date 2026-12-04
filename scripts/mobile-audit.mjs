@@ -26,6 +26,9 @@
 //
 // --before loads the same paths on a second build (main, usually prod) and
 // pairs each screen with its baseline on the sheet, changed screens first.
+// An unchanged screen with no fail or warn gets no card, only its name in one
+// "Unchanged, not shown" line; an unchanged one with findings shows its after
+// shot alone. --show-unchanged restores a full pair for every screen.
 // "desktop" is a 1280x720 Chromium window, "laptop" 1440x900 and "desktop-hd"
 // 1920x1080 (a 4K monitor at 200%); the phone rules judge none of them.
 //
@@ -180,6 +183,7 @@ export function parseArgs(argv) {
     sheet: false,
     notes: null,
     before: null,
+    showUnchanged: false,
     strict: false,
     list: false,
     concurrency: 3,
@@ -214,6 +218,7 @@ export function parseArgs(argv) {
       args.shots = true;
     } else if (a === '--notes') args.notes = next();
     else if (a === '--before') args.before = next();
+    else if (a === '--show-unchanged') args.showUnchanged = true;
     else if (a === '--strict') args.strict = true;
     else if (a === '--list') args.list = true;
     else if (a === '--concurrency')
@@ -238,7 +243,8 @@ export function parseArgs(argv) {
 export function readHelp() {
   return [
     `npm run mobile:audit -- [--base URL] [--only a,b] [--device ${Object.keys(DEVICES).join('|')}|all]`,
-    '                        [--shots] [--sheet [--notes file.json] [--before URL]] [--strict] [--list]',
+    '                        [--shots] [--sheet [--notes file.json] [--before URL [--show-unchanged]]]',
+    '                        [--strict] [--list]',
     '                        [--concurrency N] [--settle-ms MS]',
     '                        [--path <page>=/path ...]   (override a page URL, e.g. on a local pair)',
     '',
@@ -507,6 +513,7 @@ async function main() {
       notes,
       beforeBase: beforeBase?.origin ?? null,
       beforeResults,
+      showUnchanged: args.showUnchanged,
     });
     await writeFile(join(outDir, 'sheet.html'), html);
     console.log(`sheet: ${join(outDir, 'sheet.html')}`);

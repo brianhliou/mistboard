@@ -50,12 +50,12 @@ const CARD_BORDER_PX = 2;
 // The mat each board sits on (embed.css, .embed-card .embed-board
 // padding-inline): the board column is this much wider than the board drawn
 // in it, at the same height.
-const BOARD_MAT_INLINE_PX = 16;
+const BOARD_MAT_INLINE_PX = 0;
 // Two seat rows (39px each) frame the board, and the step-control row sits
 // under the bottom row. Reserved out of the box height so the board never
 // pushes them off the bottom.
-const SEAT_ROWS_PX = 78;
-const CONTROLS_PX = 39;
+const SEAT_ROWS_PX = 70;
+const CONTROLS_PX = 35;
 // In the stacked layout the sheet keeps at least this much height: the result
 // foot and three rows of moves (embed.css keeps the same number).
 const STACKED_MOVES_MIN_PX = 112;
@@ -117,6 +117,7 @@ export type EmbedBoardHandle = Pick<
   | 'moveEntries'
   | 'clockAtPly'
   | 'bottomSeat'
+  | 'setFlipped'
   | 'setBoardOverlay'
   | 'playedMoves'
 > & {
@@ -412,8 +413,11 @@ export async function mountEmbedCard(
   const status = document.createElement('span');
   status.className = 'embed-card-status';
   let underBoard = options.underBoard ?? null;
-  const boardFoot = underBoard ? [underBoard, controls] : [controls];
-  boardCol.append(seatTop.el, boardHost, seatBottom.el, ...boardFoot);
+  // Read at each rebuild, never captured: the pane under the board can arrive
+  // after the mount (setUnderBoard), and a list made here would drop it at the
+  // first flip.
+  const boardFoot = (): HTMLElement[] => (underBoard ? [underBoard, controls] : [controls]);
+  boardCol.append(seatTop.el, boardHost, seatBottom.el, ...boardFoot());
 
   const rail = document.createElement('div');
   rail.className = 'embed-card-rail';
@@ -528,8 +532,106 @@ export async function mountEmbedCard(
     currentNote.hidden = !text;
     fitBoard();
   }
+  // --- Branch chooser --------------------------------------------------------
+  // Stepping forward onto a move that has a sideline asks which way to go, as
+  // the article widget does (xiangqi-replay.ts openFork, same classes): the
+  // game's own move first and focused, the sideline under it. Up/down choose,
+  // right or Enter takes the choice, left or Escape closes.
+  let fork: { el: HTMLElement; at: number; picks: (() => void)[] } | null = null;
+  const closeFork = (): void => {
+    fork?.el.remove();
+    fork = null;
+  };
+  const openFork = (entry: MoveListEntry): void => {
+    closeFork();
+    const branch = entry.line;
+    if (!branch) return;
+    const el = document.createElement('div');
+    el.className = 'xq-replay-fork';
+    el.setAttribute('role', 'group');
+    el.setAttribute('aria-label', t('review.chooseLine'));
+    const title = document.createElement('div');
+    title.className = 'xq-replay-fork-title';
+    title.textContent = t('review.chooseLine');
+    el.append(title);
+    const picks = [() => jump(entry.ply), () => jumpLine(entry.ply, 1)];
+    const rows = [
+      { label: entry.label, mark: entry.suffix, tag: t('review.mainLine') },
+      { label: branch.moves[0] ?? '', mark: undefined, tag: branch.tag ?? '' },
+    ];
+    rows.forEach((row, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `xq-replay-fork-option${i === 0 ? ' is-main' : ''}`;
+      const move = document.createElement('span');
+      move.className = 'xq-replay-fork-move';
+      move.textContent = row.label;
+      if (row.mark) {
+        const mark = document.createElement('span');
+        mark.className = 'xq-replay-fork-mark';
+        mark.textContent = row.mark;
+        move.append(' ', mark);
+      }
+      const tag = document.createElement('span');
+      tag.className = 'xq-replay-fork-tag';
+      tag.textContent = row.tag;
+      button.append(move, tag);
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        picks[i]?.();
+      });
+      button.addEventListener('focus', () => {
+        if (fork) fork.at = i;
+      });
+      el.append(button);
+    });
+    boardHost.append(el);
+    fork = { el, at: 0, picks };
+    el.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+  };
+  /** One step forward: inside a sideline, through an open chooser, or on the game. */
+  const stepForward = (): void => {
+    if (fork) {
+      fork.picks[fork.at]?.();
+      return;
+    }
+    if (stepLine(1)) return;
+    const next = currentPly + 1;
+    const entry =
+      handle?.jumpToLine && !solutionCover && next <= maxPly
+        ? sheetEntries().find((e) => e.ply === next)
+        : undefined;
+    if (entry?.line?.moves.length) openFork(entry);
+    else jump(next);
+  };
+  const stepBack = (): void => {
+    if (fork) {
+      closeFork();
+      return;
+    }
+    if (!stepLine(-1)) jump(currentPly - 1);
+  };
+  const forkKey = (event: KeyboardEvent): boolean => {
+    if (!fork) return false;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const buttons = [...fork.el.querySelectorAll<HTMLButtonElement>('button')];
+      const to = (fork.at + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[to]?.focus({ preventScroll: true });
+      fork.at = to;
+    } else if (event.key === 'ArrowRight' || event.key === 'Enter') {
+      fork.picks[fork.at]?.();
+    } else if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+      closeFork();
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    return true;
+  };
+
   const clampPly = (ply: number): number => Math.max(0, Math.min(maxPly, ply));
   const jump = (ply: number): void => {
+    closeFork();
     if (line) {
       line = null;
       moveList?.highlightLine(null);
@@ -553,7 +655,7 @@ export async function mountEmbedCard(
     rowsForBottom = bottom;
     const top = bottom === 'first' ? seatTop : seatBottom;
     const under = bottom === 'first' ? seatBottom : seatTop;
-    boardCol.replaceChildren(top.el, boardHost, under.el, ...boardFoot);
+    boardCol.replaceChildren(top.el, boardHost, under.el, ...boardFoot());
   };
   // A clock is a game's; a study has none and the slot stays empty. Tenths
   // only under ten seconds, the way the live clocks show them.
@@ -566,6 +668,7 @@ export async function mountEmbedCard(
     handle?.moveEntries?.().find((e) => e.ply === atPly)?.line?.moves.length ?? 0;
   const jumpLine = (atPly: number, cursor: number): void => {
     if (!handle?.jumpToLine) return;
+    closeFork();
     const length = lineLength(atPly);
     if (cursor < 1 || cursor > length) return;
     line = { atPly, cursor, length };
@@ -787,13 +890,20 @@ export async function mountEmbedCard(
     });
     menu.append(item);
   };
-  // The card owns the flip for every variant whose board turns: it remounts
-  // the board with `hooks.flipped` set (#1258) and reorders the seat rows from
-  // the new handle's bottomSeat, so no page builds a flip of its own.
+  // The card owns the flip for every variant whose board turns (#1258), so no
+  // page builds a flip of its own. A board that can turn over in place does,
+  // and only the seat rows are reordered: no refetch, and the board and score
+  // sheet stay the same nodes. Any other board is remounted with
+  // `hooks.flipped` set, and the rows follow the new handle's bottomSeat.
   if (embedBoardFlips(options.specId)) {
     menuItem(t('review.flipBoard'), () => {
       flipped = !flipped;
-      void remountBoard();
+      if (handle?.setFlipped) {
+        handle.setFlipped(flipped);
+        orientRows();
+      } else {
+        void remountBoard();
+      }
     });
   }
   menuItem('Back to the start', () => jump(0));
@@ -803,22 +913,17 @@ export async function mountEmbedCard(
   });
   status.setAttribute('aria-live', 'polite');
   controls.append(
-    control('prev', 'Previous move', () => {
-      if (!stepLine(-1)) jump(currentPly - 1);
-    }),
+    control('prev', 'Previous move', stepBack),
     menuButton,
-    control('next', 'Next move', () => {
-      if (!stepLine(1)) jump(currentPly + 1);
-    }),
+    control('next', 'Next move', stepForward),
     status,
     menu,
   );
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'ArrowLeft') {
-      if (!stepLine(-1)) jump(currentPly - 1);
-    } else if (event.key === 'ArrowRight') {
-      if (!stepLine(1)) jump(currentPly + 1);
-    } else if (event.key === 'Home') jump(0);
+    if (forkKey(event)) return;
+    if (event.key === 'ArrowLeft') stepBack();
+    else if (event.key === 'ArrowRight') stepForward();
+    else if (event.key === 'Home') jump(0);
     else if (event.key === 'End') jump(maxPly);
     else if (event.key === 'Escape' && !menu.hidden) closeMenu();
     else return;
@@ -840,6 +945,7 @@ export async function mountEmbedCard(
     remounting = remounting.then(async () => {
       const at = currentPly;
       const inLine = line;
+      closeFork();
       handle?.destroy?.();
       handle = await options.mountBoard(boardHost, { onPlyChange, flipped });
       rowsForBottom = null;

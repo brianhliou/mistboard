@@ -440,6 +440,10 @@ export function isCorrespondenceSpecFor(
   return correspondenceSpecIdsFor(offered).includes(gameSpecId);
 }
 
+/** `/correspondence?new=1` opens the post-a-seek dialog once for a signed-in
+ *  player: the homepage tab's signed-out New seek signs in and returns there. */
+export const CORRESPONDENCE_NEW_SEEK_PARAM = 'new';
+
 export function parseStartFormPrefill(
   search: string,
   offered: CorrespondenceSpecOffer = NONE_OFFERED,

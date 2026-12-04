@@ -445,7 +445,7 @@ type PaceLadders = { timeClass: ProfileRatingTimeClass; summary: LeaderboardSumm
 // The rated pools a variant's leaderboard section lists: bullet, blitz and
 // rapid for every rated variant (all four live presets rate), plus
 // correspondence once rated correspondence is on and the variant's
-// correspondence rates (not Gomoku or Three Kingdoms Banqi).
+// correspondence rates (every rated variant since 2026-12-01).
 export function leaderboardPoolsForVariant(
   gameSpecId: GameSpecId,
   correspondenceShown: boolean,
@@ -495,12 +495,13 @@ export function isLeaderboardGroupEmpty(group: LeaderboardVariantGroup): boolean
   return group.pools.every((pool) => pool.entries !== null && pool.entries.length === 0);
 }
 
-// One section per launched variant, lichess /player style but grouped by
-// variant: a variant heading over a panel per rated pool, so bullet, blitz,
-// rapid and correspondence sit side by side. An empty pool says so instead of
-// disappearing; a variant with no player in any pool collapses to one line in
-// its place. Only when no pool anywhere has a player does the wall collapse
-// to the single "be the first" line.
+// One section per launched variant with a rated player, lichess /player style
+// but grouped by variant: a variant heading over a panel per rated pool, so
+// bullet, blitz, rapid and correspondence sit side by side in four columns. An
+// empty pool of a listed variant says so instead of disappearing; a variant
+// with no player in any pool is left off the page (decided 2026-12-01). Only
+// when no pool anywhere has a player does the wall collapse to the single
+// "be the first" line.
 function renderVariantSections(
   container: HTMLElement,
   paces: readonly PaceLadders[],
@@ -524,7 +525,7 @@ function renderVariantSections(
   }
   const sections: HTMLElement[] = [];
   for (const group of groups) {
-    if (group.pools.length === 0) continue;
+    if (group.pools.length === 0 || isLeaderboardGroupEmpty(group)) continue;
     const variantLabel = profileVariantLabel(group.variant, locale);
     const section = document.createElement('section');
     section.className = 'leaderboard-variant-section';
@@ -542,15 +543,6 @@ function renderVariantSections(
     const name = document.createElement('span');
     name.textContent = variantLabel;
     heading.append(name);
-    if (isLeaderboardGroupEmpty(group)) {
-      section.classList.add('leaderboard-variant-section-empty');
-      const empty = document.createElement('p');
-      empty.className = 'leaderboard-variant-empty';
-      empty.textContent = t('profile.leaderboardNoPlayers', {}, locale);
-      section.append(heading, empty);
-      sections.push(section);
-      continue;
-    }
     const grid = document.createElement('div');
     grid.className = 'leaderboard-grid';
     for (const pool of group.pools) {
