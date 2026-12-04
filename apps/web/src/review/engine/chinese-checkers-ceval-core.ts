@@ -7,6 +7,7 @@ import {
   analyseChineseCheckersForScore,
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
+  type ChineseCheckersRules,
   type ChineseCheckersState,
   createChineseCheckersGame,
   formatChineseCheckersMove,
@@ -58,32 +59,35 @@ export function chineseCheckersCevalLadder(
 }
 
 /** A request's `initialFen` split into the kernel position string and, when
- *  the review sends them (`chineseCheckersCevalPosition`), the ply and the
- *  starting-corner deadline ("-" for none). A bare position string keeps the
- *  current rules and counts from ply 0. Throws on a malformed tail. */
+ *  the review sends them (`chineseCheckersCevalPosition`), the ply, the
+ *  starting-corner deadline ("-" for none) and the win rule. A bare position
+ *  string keeps the current rules and counts from ply 0. Throws on a malformed
+ *  tail, an unknown win rule included. */
 export function chineseCheckersCevalFen(text: string): {
   position: string;
   ply: number;
-  rules: { homeDeadlineMove?: number | null };
+  rules: Partial<Pick<ChineseCheckersRules, 'homeDeadlineMove' | 'winRule'>>;
 } {
   const fields = text.trim().split(/\s+/);
   if (fields.length === 2) return { position: fields.join(' '), ply: 0, rules: {} };
-  const [board, turn, plyText, deadlineText] = fields;
+  const [board, turn, plyText, deadlineText, winRule] = fields;
   if (
-    fields.length !== 4 ||
+    fields.length !== 5 ||
     !/^\d+$/.test(plyText ?? '') ||
-    !(deadlineText === '-' || /^[1-9]\d*$/.test(deadlineText ?? ''))
+    !(deadlineText === '-' || /^[1-9]\d*$/.test(deadlineText ?? '')) ||
+    !(winRule === 'all-pieces-home' || winRule === 'filled-target')
   )
     throw new Error(`Invalid Chinese checkers position: ${text}`);
   return {
     position: `${board} ${turn}`,
     ply: Number(plyText),
-    rules: { homeDeadlineMove: deadlineText === '-' ? null : Number(deadlineText) },
+    rules: { homeDeadlineMove: deadlineText === '-' ? null : Number(deadlineText), winRule },
   };
 }
 
 /** The kernel position a request names: its `initialFen` (the kernel position
- *  string, `chineseCheckersPosition`, optionally with the ply and deadline) or
+ *  string, `chineseCheckersPosition`, optionally with the ply, deadline and
+ *  win rule) or
  *  the start, with `movesUci` played through the kernel. Throws on a bad
  *  position or an illegal move. */
 export function chineseCheckersCevalState(

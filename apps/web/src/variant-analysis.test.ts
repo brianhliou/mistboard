@@ -244,17 +244,23 @@ describe('Chinese checkers analysis board', () => {
     const root = await mountAt('chinese-checkers');
     root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
-    // The position string, then the ply it is reached at and the
-    // starting-corner deadline (#1232), so the engine counts moves from the root.
+    // The position string, then the ply it is reached at, the starting-corner
+    // deadline and the win rule (#1232), so the engine counts moves from the
+    // root and scores a win as the game does.
     expect(evaluate.mock.lastCall![0]).toMatchObject({
-      initialFen: `${chineseCheckersPosition(start)} 0 50`,
+      initialFen: `${chineseCheckersPosition(start)} 0 50 all-pieces-home`,
       movesUci: [],
     });
     const red = getChineseCheckersLegalMoves(start)[0]!;
     clickHole(root, red.from);
     clickHole(root, red.to);
     await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
-    expect(evaluate.mock.lastCall![0].initialFen?.split(' ').slice(-3)).toEqual(['b', '1', '50']);
+    expect(evaluate.mock.lastCall![0].initialFen?.split(' ').slice(-4)).toEqual([
+      'b',
+      '1',
+      '50',
+      'all-pieces-home',
+    ]);
   });
 
   it("draws the engine's first move while the engine is on, and nothing once it is off", async () => {

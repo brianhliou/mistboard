@@ -65,23 +65,40 @@ export function chineseCheckersMoveFromMessage(
 }
 
 /** The setup stamp a game is created with and replayed from: the
- *  starting-corner deadline it is played under (null: none). */
-export type ChineseCheckersSetup = { readonly homeDeadlineMove: number | null };
+ *  starting-corner deadline it is played under (null: none) and its win rule.
+ *  `winRule` is stamped from 2026-12-04; a stamp without it is a game played
+ *  under 'filled-target', the default until then. */
+export type ChineseCheckersSetup = {
+  readonly homeDeadlineMove: number | null;
+  readonly winRule?: ChineseCheckersRules['winRule'];
+};
+
+/** The win rule of a game whose stamp does not name one. */
+const UNSTAMPED_WIN_RULE: ChineseCheckersRules['winRule'] = 'filled-target';
 
 export function createChineseCheckersSetup(): ChineseCheckersSetup {
-  return { homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT };
+  return {
+    homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT,
+    winRule: CHINESE_CHECKERS_DEFAULT_RULES.winRule,
+  };
 }
 
 /**
  * The rules a room is played under, from its setup stamp. No stamp (a game
- * created before the deadline existed) replays with the deadline off, as it
- * was played; a malformed stamp throws rather than replaying other rules.
+ * created before the deadline existed) replays with the deadline off and the
+ * filled-target win, as it was played; a stamp without `winRule` replays under
+ * filled-target. A malformed stamp, an unknown win rule included, throws
+ * rather than replaying other rules.
  */
 export function chineseCheckersRulesFromSetup(setup: unknown): ChineseCheckersRules {
   if (setup === undefined || setup === null)
-    return { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
-  const deadline =
-    typeof setup === 'object' ? (setup as Record<string, unknown>).homeDeadlineMove : undefined;
+    return {
+      ...CHINESE_CHECKERS_DEFAULT_RULES,
+      homeDeadlineMove: null,
+      winRule: UNSTAMPED_WIN_RULE,
+    };
+  const stamp = typeof setup === 'object' ? (setup as Record<string, unknown>) : undefined;
+  const deadline = stamp?.homeDeadlineMove;
   if (
     !(
       deadline === null ||
@@ -89,7 +106,10 @@ export function chineseCheckersRulesFromSetup(setup: unknown): ChineseCheckersRu
     )
   )
     throw new Error('chinese-checkers: invalid setup');
-  return { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: deadline };
+  const winRule = stamp && 'winRule' in stamp ? stamp.winRule : UNSTAMPED_WIN_RULE;
+  if (winRule !== 'filled-target' && winRule !== 'all-pieces-home')
+    throw new Error('chinese-checkers: invalid setup');
+  return { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: deadline, winRule };
 }
 
 const TERMINATIONS: Record<string, GameTermination> = {

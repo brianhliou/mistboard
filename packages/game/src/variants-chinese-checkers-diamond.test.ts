@@ -162,6 +162,23 @@ test('the default win rule is all pieces home (decided 2026-12-04): no win by a 
   }
 });
 
+test('served rules without a win rule are read as filled-target, the rule they were played under', () => {
+  assert.equal(
+    game.chineseCheckersRulesAsServed({ homeDeadlineMove: 50 }).winRule,
+    'filled-target',
+  );
+  assert.equal(game.chineseCheckersRulesAsServed(undefined).winRule, 'filled-target');
+  assert.equal(
+    game.chineseCheckersRulesAsServed({ homeDeadlineMove: 50, winRule: 'all-pieces-home' }).winRule,
+    'all-pieces-home',
+  );
+  assert.throws(() =>
+    game.chineseCheckersRulesAsServed({
+      winRule: 'most-pieces-home' as game.ChineseCheckersRules['winRule'],
+    }),
+  );
+});
+
 test('all ten in the target wins; nine with the tenth outside does not', () => {
   const target = names(game.chineseCheckersTargetHoles('red', 10));
   const apex = 'a13';

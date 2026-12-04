@@ -34,7 +34,12 @@ import {
 } from './variant-tenant/runtime.js';
 
 const ROOM_ID = 'ccp_deadline-1';
-const NO_DEADLINE = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+// How a game with no stamp was played: no deadline, the filled-target win.
+const NO_DEADLINE = {
+  ...CHINESE_CHECKERS_DEFAULT_RULES,
+  homeDeadlineMove: null,
+  winRule: 'filled-target' as const,
+};
 
 /** Random moves with no deadline until, after Red's move 50, a move lands in
  *  the mover's own starting corner: legal then, illegal under the default. */
@@ -86,13 +91,17 @@ function log(moves: readonly ChineseCheckersMove[], setup?: unknown): ChineseChe
 test('a new room is stamped with the default deadline and plays under it', () => {
   assert.deepEqual(createChineseCheckersSetup(), {
     homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT,
+    winRule: 'all-pieces-home',
   });
   assert.equal(CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT, 50);
   const created = createTenantRuntimeRoom(chineseCheckersTenant, ROOM_ID, { now: 1_000 });
   assert.ok(created.ok);
   const first = created.room.events[0];
   assert.equal(first?.type, 'room-created');
-  assert.deepEqual((first as { setup?: unknown }).setup, { homeDeadlineMove: 50 });
+  assert.deepEqual((first as { setup?: unknown }).setup, {
+    homeDeadlineMove: 50,
+    winRule: 'all-pieces-home',
+  });
   assert.equal(created.room.projection.state.rules.homeDeadlineMove, 50);
 });
 
@@ -165,7 +174,7 @@ test('a stamped game that leaves a piece home past move 50 ends by the deadline'
   assert.equal(state.ply, 99);
   const projection = replayTenantEvents(
     chineseCheckersTenant,
-    log(moves, { homeDeadlineMove: 50 }),
+    log(moves, createChineseCheckersSetup()),
   );
   const kernel = chineseCheckersKernelState(projection.state);
   assert.deepEqual(kernel.status, { type: 'finished', winner: 'blue', reason: 'home-deadline' });

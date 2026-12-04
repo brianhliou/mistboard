@@ -493,8 +493,10 @@ export function validateChineseCheckersRules(rules: ChineseCheckersRules): strin
 /**
  * The rules a served game names, read as it was played: a rules object
  * without `homeDeadlineMove` (a game started before the deadline existed)
- * has no deadline, never today's default. Throws on rules the kernel refuses,
- * so a replay surface fails loudly rather than replaying other rules.
+ * has no deadline, and one without `winRule` wins by 'filled-target' (the
+ * default until 2026-12-04), never today's defaults. Throws
+ * on rules the kernel refuses, so a replay surface fails loudly rather than
+ * replaying other rules.
  */
 export function chineseCheckersRulesAsServed(
   rules: Partial<ChineseCheckersRules> | null | undefined,
@@ -503,6 +505,7 @@ export function chineseCheckersRulesAsServed(
   return resolveRules({
     ...given,
     homeDeadlineMove: given.homeDeadlineMove === undefined ? null : given.homeDeadlineMove,
+    winRule: given.winRule === undefined ? 'filled-target' : given.winRule,
   });
 }
 

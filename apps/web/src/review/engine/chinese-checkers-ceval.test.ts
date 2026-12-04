@@ -1,12 +1,15 @@
 import {
+  applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
   chineseCheckersEngines,
   chineseCheckersPosition,
   createChineseCheckersGame,
+  createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersLegalMoves,
 } from '@mistboard/game';
 import { describe, expect, it, vi } from 'vitest';
+import { chineseCheckersCevalPosition } from '../chinese-checkers-review.js';
 import { ChineseCheckersCeval, type ChineseCheckersCevalWorker } from './chinese-checkers-ceval.js';
 import {
   analyseChineseCheckersForCeval,
@@ -49,32 +52,71 @@ describe('chineseCheckersCevalState', () => {
   });
 });
 
-describe('chineseCheckersCevalFen (the starting-corner deadline)', () => {
-  it('reads the ply and the deadline the review sends, and keeps a bare position string', () => {
+describe('chineseCheckersCevalFen (the starting-corner deadline and the win rule)', () => {
+  it('reads the ply, the deadline and the win rule the review sends, and keeps a bare position string', () => {
     const position = chineseCheckersPosition(start);
-    expect(chineseCheckersCevalFen(`${position} 98 50`)).toEqual({
+    expect(chineseCheckersCevalFen(`${position} 98 50 all-pieces-home`)).toEqual({
       position,
       ply: 98,
-      rules: { homeDeadlineMove: 50 },
+      rules: { homeDeadlineMove: 50, winRule: 'all-pieces-home' },
     });
-    expect(chineseCheckersCevalFen(`${position} 7 -`)).toEqual({
+    expect(chineseCheckersCevalFen(`${position} 7 - filled-target`)).toEqual({
       position,
       ply: 7,
-      rules: { homeDeadlineMove: null },
+      rules: { homeDeadlineMove: null, winRule: 'filled-target' },
     });
     expect(chineseCheckersCevalFen(position)).toEqual({ position, ply: 0, rules: {} });
-    expect(() => chineseCheckersCevalFen(`${position} x 50`)).toThrow();
-    expect(() => chineseCheckersCevalFen(`${position} 9 0`)).toThrow();
+    expect(() => chineseCheckersCevalFen(`${position} x 50 all-pieces-home`)).toThrow();
+    expect(() => chineseCheckersCevalFen(`${position} 9 0 all-pieces-home`)).toThrow();
     expect(() => chineseCheckersCevalFen(`${position} 9`)).toThrow();
+    // The win rule is part of the tail: none, or one the kernel does not know,
+    // is refused rather than searched under another rule.
+    expect(() => chineseCheckersCevalFen(`${position} 9 50`)).toThrow();
+    expect(() => chineseCheckersCevalFen(`${position} 9 50 most-pieces-home`)).toThrow();
   });
 
-  it('builds the engine position at that ply under that deadline', () => {
+  it('builds the engine position at that ply under that deadline and win rule', () => {
     const position = chineseCheckersPosition(start);
-    const late = chineseCheckersCevalState({ initialFen: `${position} 98 50`, movesUci: [] });
+    const late = chineseCheckersCevalState({
+      initialFen: `${position} 98 50 all-pieces-home`,
+      movesUci: [],
+    });
     expect(late.ply).toBe(98);
     expect(late.rules.homeDeadlineMove).toBe(50);
-    const off = chineseCheckersCevalState({ initialFen: `${position} 98 -`, movesUci: [] });
+    expect(late.rules.winRule).toBe('all-pieces-home');
+    const off = chineseCheckersCevalState({
+      initialFen: `${position} 98 - filled-target`,
+      movesUci: [],
+    });
     expect(off.rules.homeDeadlineMove).toBeNull();
+    expect(off.rules.winRule).toBe('filled-target');
+  });
+
+  it("gets the game's stamped win rule from the review's engine position", () => {
+    // Red fills Blue's corner around Blue's own pieces at ply 5: a win under
+    // filled-target, play on under all-pieces-home.
+    const line = '8-12 43-34 1-17 34-29 12-43'.split(' ').map((m) => {
+      const [from, to] = m.split('-').map(Number) as [number, number];
+      return { from, to };
+    });
+    for (const winRule of ['filled-target', 'all-pieces-home'] as const) {
+      let room = createChineseCheckersRoomState('t', {
+        ...CHINESE_CHECKERS_DEFAULT_RULES,
+        winRule,
+      });
+      // The position before the last move, so the engine plays it itself.
+      for (const move of line.slice(0, -1)) {
+        const next = applyChineseCheckersRoomMove(room, move);
+        if (!next.ok) throw new Error(next.reason);
+        room = next.state;
+      }
+      const fen = chineseCheckersCevalPosition(room);
+      expect(fen.endsWith(` 4 50 ${winRule}`)).toBe(true);
+      const last = formatChineseCheckersMove(line.at(-1)!);
+      const after = chineseCheckersCevalState({ initialFen: fen, movesUci: [last] });
+      expect(after.rules.winRule).toBe(winRule);
+      expect(after.status.type).toBe(winRule === 'filled-target' ? 'finished' : 'playing');
+    }
   });
 });
 

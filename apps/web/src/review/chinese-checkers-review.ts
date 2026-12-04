@@ -80,12 +80,13 @@ export function chineseCheckersReviewPosition(truth: ChineseCheckersRoomState): 
   return chineseCheckersPosition(chineseCheckersKernelState(truth));
 }
 
-/** The engine panel's position: the kernel position string, then the ply and
- *  the starting-corner deadline ("-" for none), so the search counts each
- *  side's moves to the deadline as the game does. The Share box keeps the
- *  plain position string. */
+/** The engine panel's position: the kernel position string, then the ply, the
+ *  starting-corner deadline ("-" for none) and the win rule, so the search
+ *  counts each side's moves to the deadline and scores a win as the game does.
+ *  The Share box keeps the plain position string. */
 export function chineseCheckersCevalPosition(truth: ChineseCheckersRoomState): string {
-  return `${chineseCheckersReviewPosition(truth)} ${truth.ply} ${truth.rules.homeDeadlineMove ?? '-'}`;
+  const { homeDeadlineMove, winRule } = truth.rules;
+  return `${chineseCheckersReviewPosition(truth)} ${truth.ply} ${homeDeadlineMove ?? '-'} ${winRule}`;
 }
 
 /** An engine move ("m4-k8") as the two hole names an arrow joins, or null for
