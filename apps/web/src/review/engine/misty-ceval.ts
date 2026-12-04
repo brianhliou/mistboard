@@ -1,6 +1,6 @@
 // Client-side ("local") engine analysis for the Misty family of Rust engines, compiled to
-// WebAssembly: Banqi (MistyBanqi), Flip Jungle (MistyJungleFlip), and vanilla Jungle
-// (MistyJungle). This is the second ceval backend — the Fairy-Stockfish one in ceval.ts
+// WebAssembly: Banqi (MistyBanqi), Flip Jungle (MistyJungleFlip), vanilla Jungle
+// (MistyJungle), and Fanfanqi (MistyFFQ). This is the second ceval backend — the Fairy-Stockfish one in ceval.ts
 // drives xiangqi/fortress; this one drives the Rust-engine variants (the hidden-info flip
 // ones AND perfect-info Jungle), which are Rust, not FSF. Both satisfy the same CevalHandle
 // contract so the engine panel is backend-agnostic.
@@ -13,6 +13,7 @@
 //    move-ordering state.
 //  - FEN-per-position, not moves-from-startpos: a flip variant's position is fed as a
 //    redacted FEN (face-down tiles as X); the panel supplies initialFen, movesUci is empty.
+import { FFQ_BANQI_WIN_PCT_K } from '@mistboard/game';
 import type {
   CevalEffort,
   CevalEngineLabel,
@@ -34,7 +35,8 @@ import { requestEffort } from './ceval-types.js';
 // (#430, 2026-09-21); a cached old wasm would analyse a different game than the bot plays.
 // -banqi-limit: the misty-banqi wasm was rebuilt to take the game's no-progress draw
 // limit (analyze_with_limit / set_no_progress_limit, 2026-10-17).
-const MISTY_ASSET_VERSION = '0.2.6-banqi-limit';
+// -ffq: adds the misty-ffq-banqi build (#1330, 2026-12-03).
+const MISTY_ASSET_VERSION = '0.2.7-ffq';
 
 interface MistyEngineConfig {
   /** Public base path of the vendored wasm build. */
@@ -45,6 +47,15 @@ interface MistyEngineConfig {
   engineName: string;
   /** Product effort → node budget. Misty searches by nodes rather than a fixed depth. */
   nodesForEffort: Record<Exclude<CevalEffort, 'infinite'>, number>;
+  /** Fitted win-curve constant for the eval bar, when the engine has one. */
+  winK?: number;
+  /** Most lines the engine reports; 1 hides the panel's line-count setting. */
+  maxMultiPv?: number;
+  /** Scores are centipawn-like (shown /100), not Misty's value * 1000. */
+  centipawnScale?: boolean;
+  /** A single search can run for seconds (no bounded slices), so a stop or a new
+   *  position terminates a busy worker instead of queueing behind it. */
+  restartWhenBusy?: boolean;
 }
 
 const MISTY_EFFORT_NODES: Record<Exclude<CevalEffort, 'infinite'>, number> = {
@@ -74,11 +85,35 @@ const MISTY_CONFIGS: Record<string, MistyEngineConfig> = {
     engineName: 'MistyJungle',
     nodesForEffort: MISTY_EFFORT_NODES,
   },
+  // Fanfanqi. Its search keeps an exact value only for the best root move, so it reports
+  // one line. Its score is the server analysis's cp (a won game is 10000), drawn on the
+  // FFQ win curve fitted 2026-11-13.
+  'ffq-banqi': {
+    base: '/engine/misty-ffq-banqi/',
+    moduleName: 'ffq_banqi_wasm',
+    engineName: 'MistyFFQ',
+    nodesForEffort: MISTY_EFFORT_NODES,
+    winK: FFQ_BANQI_WIN_PCT_K,
+    maxMultiPv: 1,
+    centipawnScale: true,
+    restartWhenBusy: true,
+  },
 };
 
 /** Variants served by a Misty wasm backend (vs the FSF backend in ceval.ts). */
 export function isMistyCevalVariant(variant: CevalVariant): boolean {
-  return variant === 'banqi' || variant === 'jungleflip' || variant === 'jungle';
+  return (
+    variant === 'banqi' ||
+    variant === 'jungleflip' ||
+    variant === 'jungle' ||
+    variant === 'ffq-banqi'
+  );
+}
+
+/** Misty variants whose score is the normalized value * 1000 (shown /1000). MistyFFQ
+ *  reports a centipawn-like score and is shown like Fairy-Stockfish's. */
+export function usesMistyScoreScale(variant: CevalVariant): boolean {
+  return isMistyCevalVariant(variant) && !MISTY_CONFIGS[variant]?.centipawnScale;
 }
 
 export function mistyEngineName(variant: CevalVariant): string | null {
@@ -108,11 +143,15 @@ export class MistyCeval implements CevalHandle {
   private nextSessionId = 1;
   private activeSessionId: number | null = null;
   private readonly config: MistyEngineConfig;
+  readonly winK?: number;
+  readonly maxMultiPv?: number;
 
   constructor(readonly variant: CevalVariant) {
     const config = MISTY_CONFIGS[variant];
     if (!config) throw new Error(`misty-ceval: no config for variant ${variant}`);
     this.config = config;
+    if (config.winK !== undefined) this.winK = config.winK;
+    if (config.maxMultiPv !== undefined) this.maxMultiPv = config.maxMultiPv;
   }
 
   /** Spin up the worker and initialize the wasm (idempotent). */
@@ -157,6 +196,7 @@ export class MistyCeval implements CevalHandle {
   }
 
   async evaluate(req: CevalRequest): Promise<CevalUpdate> {
+    this.interruptBusyWorker();
     await this.preload();
     const myToken = ++this.token; // supersede any in-flight evaluate
     const fen = req.initialFen;
@@ -213,6 +253,8 @@ export class MistyCeval implements CevalHandle {
         if (this.token !== token) break;
         latest = parseMistyUpdate(json, latest.nodes + CONTINUOUS_SLICE_NODES);
         req.onUpdate?.(latest);
+        // An engine that says more budget will not change its answer ends the session.
+        if (mistyStepDone(json)) break;
       }
       return this.token === token ? latest : { ...latest, lines: [] };
     } finally {
@@ -275,6 +317,22 @@ export class MistyCeval implements CevalHandle {
       this.worker?.postMessage({ type: 'cancel', sessionId: this.activeSessionId });
       this.activeSessionId = null;
     }
+    this.interruptBusyWorker();
+  }
+
+  /** MistyFFQ's continuous analysis re-searches up to 32M nodes in one call (about 15s
+   *  in the browser), so a busy worker is terminated rather than waited on. The wasm is
+   *  small and starts again in milliseconds on the next evaluate. */
+  private interruptBusyWorker(): void {
+    if (!this.config.restartWhenBusy || !this.worker || this.pending.size === 0) return;
+    this.worker.terminate();
+    this.worker = null;
+    this.readyPromise = null;
+    this.activeSessionId = null;
+    for (const entry of this.pending.values()) {
+      entry.reject(new Error('misty-ceval: interrupted'));
+    }
+    this.pending.clear();
   }
 
   dispose(): void {
@@ -286,6 +344,16 @@ export class MistyCeval implements CevalHandle {
       entry.reject(new Error('misty-ceval: disposed'));
     }
     this.pending.clear();
+  }
+}
+
+/** True when a continuous-analysis step says further steps would repeat it (MistyFFQ's
+ *  `"done":true`). The other Misty engines never send it and keep stepping. */
+export function mistyStepDone(json: string): boolean {
+  try {
+    return (JSON.parse(json) as { done?: unknown }).done === true;
+  } catch {
+    return false;
   }
 }
 

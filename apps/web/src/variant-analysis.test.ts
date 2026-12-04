@@ -812,12 +812,33 @@ describe('fanfanqi analysis board', () => {
     );
   });
 
-  it('mounts with no engine panel and no board editor', async () => {
+  it('mounts the MistyFFQ engine panel, fed the public FEN only, and no board editor', async () => {
     enable();
-    const createCeval = vi.spyOn(ceval, 'createCeval');
-    const root = await mountAt(id);
-    expect(root.querySelector('.engine-panel')).toBeNull();
-    expect(createCeval).not.toHaveBeenCalled();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 0,
+      seldepth: 0,
+      nodes: 0,
+      nps: 0,
+      lines: [],
+    }));
+    const createCeval = vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'ffq-banqi',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    // The link carries the deal (twelfth field); the engine must never see it.
+    const root = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    expect(root.querySelector('.engine-panel')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(createCeval).toHaveBeenCalledWith('ffq-banqi');
+    const sent = evaluate.mock.lastCall![0];
+    expect(sent.initialFen).toBe(ffqBanqiStateToFen(deal));
+    expect(sent.initialFen?.split(' ')).toHaveLength(11);
+    expect(JSON.stringify(evaluate.mock.calls)).not.toContain(DEALT_FEN.split(' ')[11]!);
     expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'New deal')).toBeDefined();
   });

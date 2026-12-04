@@ -256,9 +256,10 @@ describe('FFQ masked review', () => {
       analysis: null,
     });
     destroy.push(handle.destroy);
-    // No engine, so no eval bar: the spacer keeps the columns where an engine
-    // page puts them.
-    expect(host.querySelectorAll('.review-shell__gauge-spacer')).toHaveLength(1);
+    // The browser MistyFFQ (#1330) gives the page an eval bar in the gauge
+    // track, where banqi and Three Kingdoms put theirs.
+    expect(host.querySelectorAll('.review-eval-bar')).toHaveLength(1);
+    expect(host.querySelectorAll('.review-shell__gauge-spacer')).toHaveLength(0);
     expect(host.querySelectorAll('.review-fork-picker')).toHaveLength(1);
   });
 
