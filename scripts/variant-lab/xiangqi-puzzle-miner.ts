@@ -7,6 +7,7 @@ import {
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
   type XiangqiLineMateProfile,
   type XiangqiLineMateProof,
 } from './xiangqi-puzzle-verification.ts';
@@ -1235,7 +1236,7 @@ export async function buildDefenceProvedLine(
     }
     let turn: Awaited<ReturnType<typeof verifyXiangqiSolverTurnV4>>;
     try {
-      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate);
+      turn = await verifyXiangqiSolverTurnV4(engine, cur, pv.length, gate, profile);
     } catch (error) {
       return reject(error instanceof Error ? error.message : 'search-error');
     }
@@ -1380,6 +1381,15 @@ export const buildNodeBoundedDefenceProvedLine = (
     opts,
     XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
   );
+
+/** The node-bounded line with no automatic 100M search on a mating key
+ * (`XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5`, 2026-12-04). */
+export const buildV5DefenceProvedLine = (
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  postBlunderState: XiangqiGameState,
+  opts: XiangqiPuzzleMinerOptions,
+): Promise<GatedLineResult> =>
+  buildDefenceProvedLine(engine, postBlunderState, opts, XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5);
 
 function bumpReject(metrics: XiangqiPuzzleMinerMetrics, reason: string): void {
   metrics.rejects[reason] = (metrics.rejects[reason] ?? 0) + 1;

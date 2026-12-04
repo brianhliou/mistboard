@@ -28,10 +28,12 @@ import {
   DPXQ_RESERVE_MINING_PROFILE_V2,
   DPXQ_RESERVE_MINING_PROFILE_V3,
   DPXQ_RESERVE_MINING_PROFILE_V4,
+  DPXQ_RESERVE_MINING_PROFILE_V5,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5,
   longestMatePerLine,
   runXiangqiCorpusMining,
   scanXiangqiCorpusGame,
@@ -41,6 +43,7 @@ import {
   XiangqiCorpusResultStore,
   XiangqiCorpusVerifyCache,
   xiangqiBroadcastBoardIndex,
+  xiangqiCorpusBoardEvidenceKey,
   xiangqiCorpusCandidates,
   xiangqiCorpusGatedLine,
   xiangqiCorpusMinerOptions,
@@ -55,6 +58,7 @@ import {
   buildDefenceProvedLine,
   buildGatedLine,
   buildNodeBoundedDefenceProvedLine,
+  buildV5DefenceProvedLine,
   type GatedLineResult,
   loadDpxqJsonlGames,
   type MinedPuzzleRecord,
@@ -122,7 +126,7 @@ test('the v2 profiles admit long mates under new ids and pins; v1 is untouched (
   assert.equal(xiangqiCorpusProfileFor('v2', false), reserve2);
   assert.equal(xiangqiCorpusProfileFor('v2', true), site2);
   assert.equal(xiangqiCorpusProfileFor('v1', false), profile);
-  assert.throws(() => xiangqiCorpusProfileFor('v5', false), /Unknown profile/);
+  assert.throws(() => xiangqiCorpusProfileFor('v6', false), /Unknown profile/);
 });
 
 test('the v3 profiles bound every kernel mate proof by nodes, under new ids and pins (#1310)', () => {
@@ -212,6 +216,40 @@ test('the v4 profiles end advantage lines at their material, under new ids and p
     xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3.id, reserve4),
     false,
   );
+});
+
+test('the v5 profiles drop the automatic 100M search on a mating key, under new ids and pins (2026-12-04)', () => {
+  const reserve4 = DPXQ_RESERVE_MINING_PROFILE_V4;
+  const reserve5 = DPXQ_RESERVE_MINING_PROFILE_V5;
+  const site5 = DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5;
+  assert.equal(reserve5.id, 'dpxq-reserve-2026-11-v5');
+  assert.equal(site5.id, 'dpxq-site-analysis-2026-11-v5');
+  assert.equal(
+    xiangqiCorpusProfileHash(reserve5),
+    '66fd8f4a0e1d1931397b001af0da9bc7f142a080a1adacd3a77a051864fb56f9',
+  );
+  assert.equal(
+    xiangqiCorpusProfileHash(site5),
+    '0fa3ff9df193bb12f8c7c0f4422e73fe5f2018ef7eb2e537a820f2bd6272a650',
+  );
+  assert.equal(xiangqiCorpusVerifyPolicyHash(reserve5), '58f1d315e0548d30');
+  assert.equal(xiangqiCorpusVerifyPolicyHash(site5), xiangqiCorpusVerifyPolicyHash(reserve5));
+  assert.notEqual(xiangqiCorpusVerifyPolicyHash(reserve5), xiangqiCorpusVerifyPolicyHash(reserve4));
+  // Only the verification's version and its mate-key switch change.
+  const { version, mateKeyEscalation, ...rest } = reserve5.verification;
+  const { version: v4, mateKeyEscalation: m4, ...rest4 } = reserve4.verification;
+  assert.equal(version, 'cc0-25m-defence-proof-goal-rule-v5-node-bounded');
+  assert.equal(mateKeyEscalation, false);
+  assert.equal(m4, true);
+  assert.deepEqual(rest, rest4);
+  for (const key of ['scan', 'candidate', 'solution', 'admission', 'networkSha256'] as const)
+    assert.deepEqual(reserve5[key], reserve4[key]);
+  assert.equal(xiangqiCorpusGatedLine(reserve5), buildV5DefenceProvedLine);
+  assert.equal(xiangqiCorpusGatedLine(site5), buildV5DefenceProvedLine);
+  assert.equal(xiangqiCorpusProfileFor('v5', false), reserve5);
+  assert.equal(xiangqiCorpusProfileFor('v5', true), site5);
+  assert.equal(xiangqiCorpusRederivableFrom(reserve4.id, reserve5), true);
+  assert.equal(xiangqiCorpusRederivableFrom(DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4.id, site5), true);
 });
 
 test('a from-store run re-derives only across profiles that share their plies (#1310)', () => {
@@ -754,8 +792,8 @@ test('planted: evidence from another engine, hash or history is refused, never r
     assert.equal(run.searches.length, first.searches.length);
     assert.equal(run.result.metrics.evidenceHits, 0);
   }
-  // Another history of the same board: a different no-progress clock or move
-  // number is another position command, so another key.
+  // Another history of the same board: a different no-progress clock is
+  // another position command, so another key.
   const fen = (first.searches[0] as string).split('|')[0] as string;
   const parts = fen.split(' ');
   const otherHistory = [...parts.slice(0, 4), '9', '40'].join(' ');
@@ -780,6 +818,51 @@ test('planted: evidence from another engine, hash or history is refused, never r
     () =>
       new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64).engine(searchingEngine(16).engine),
     /64 MB hash cannot come from a 16 MB engine/,
+  );
+});
+
+test('a board searched at one move number answers it at another, never at another no-progress clock (#1310)', async () => {
+  // The 12-03 re-mine: dpxq-45437 reached one board at moves 69 and 71. The
+  // verdict cache, keyed on the history-free board, answered 71 from 69, so
+  // only 69's searches were recorded and the v4 replay found 71's missing.
+  const root = mkdtempSync(join(tmpdir(), 'corpus-evidence-move-number-'));
+  const fen = (clock: number, move: number) =>
+    `3k5/5P3/3a5/9/3r5/9/9/4B4/1R2K4/2B6 w - - ${clock} ${move}`;
+  const fake = searchingEngine();
+  const writer = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'w1').engine(
+    fake.engine,
+  );
+  await writer.newGame();
+  const lines = await writer.analyzeFen(fen(0, 69), { nodes: 5_000, movetimeMs: 30_000 }, 3);
+  const store = new XiangqiCorpusEvidenceStore(root, 'pikafish-test', 64, 'w2');
+  const replay = store.engine(searchingEngine().engine, { readOnly: true });
+  await replay.newGame();
+  assert.deepEqual(
+    await replay.analyzeFen(fen(0, 71), { nodes: 5_000, movetimeMs: 30_000 }, 3),
+    lines,
+  );
+  assert.equal(store.hits, 1);
+  assert.equal(store.moveNumberHits, 1);
+  // The no-progress clock changes what the engine may claim, so it stays in the key.
+  await replay.newGame();
+  await assert.rejects(
+    replay.analyzeFen(fen(7, 71), { nodes: 5_000, movetimeMs: 30_000 }, 3),
+    /evidence missing/,
+  );
+  // So do the search budget and a move list.
+  await replay.newGame();
+  await assert.rejects(
+    replay.analyzeFen(fen(0, 71), { nodes: 25_000, movetimeMs: 90_000 }, 3),
+    /evidence missing/,
+  );
+  assert.equal(store.missing, 2);
+  assert.equal(
+    xiangqiCorpusBoardEvidenceKey('e', 64, {
+      position: `position fen ${fen(0, 69)} moves b1b9`,
+      go: 'go nodes 1',
+      multipv: 1,
+    }),
+    null,
   );
 });
 

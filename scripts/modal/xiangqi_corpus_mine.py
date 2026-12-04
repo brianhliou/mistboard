@@ -83,6 +83,7 @@ GAMES_PER_SHARD = 10
 SHARD_BUDGET_SECONDS = 10800
 MAX_SHARD_SECONDS = 21600
 MAX_ATTEMPTS = 3
+MAX_ATTEMPTS_CEILING = 8  # --max-attempts: a relaunch may grant a reclaimed shard more tries
 # Billed time the container cannot see: cold start, image pull, the gap since
 # the last heartbeat on a preemption, the scaledown window.
 ATTEMPT_OVERHEAD_SECONDS = 60
@@ -647,6 +648,7 @@ def merge_shards(shard_dirs: list[Path], out: Path) -> dict:
 # --------------------------------------------------------------- container --
 
 def run_shard_body(*, base: Path, inputs: dict, total: int, rungs: str, budget_seconds: int,
+                   max_attempts: int = MAX_ATTEMPTS,
                    miner_cmd: list[str], binary: str, net: str, cwd: Path,
                    commit=lambda: None, now=time.monotonic) -> dict:
     """One shard's work, Modal or not. `base` persists across attempts: the
@@ -659,7 +661,7 @@ def run_shard_body(*, base: Path, inputs: dict, total: int, rungs: str, budget_s
     usage_path = base / "usage.json"
     usage = json.loads(usage_path.read_text()) if usage_path.exists() else {"attempts": []}
     prior = sum(a["seconds"] for a in usage["attempts"]) + len(usage["attempts"]) * ATTEMPT_OVERHEAD_SECONDS
-    if len(usage["attempts"]) >= MAX_ATTEMPTS or prior + ATTEMPT_OVERHEAD_SECONDS >= budget_seconds:
+    if len(usage["attempts"]) >= min(max_attempts, MAX_ATTEMPTS_CEILING) or prior + ATTEMPT_OVERHEAD_SECONDS >= budget_seconds:
         raise RuntimeError(f"shard {index}: attempt or second budget spent ({usage})")
     attempt = {"n": len(usage["attempts"]) + 1, "seconds": 0, "state": "running"}
     usage["attempts"].append(attempt)
@@ -802,13 +804,13 @@ if modal is not None:
                   timeout=MAX_SHARD_SECONDS + 600, scaledown_window=2,
                   volumes={str(VOLUME_MOUNT): volume})
     def mine_shard(run_id: str, inputs: dict, total: int, rungs: str, budget_seconds: int,
-                   expected_sources: dict[str, str]) -> dict:
+                   expected_sources: dict[str, str], max_attempts: int = MAX_ATTEMPTS) -> dict:
         verified_engine(expected_sources)
         base = VOLUME_MOUNT / VOLUME_PREFIX / run_id / f"shard-{inputs['shard']:04d}"
         volume.reload()
         return run_shard_body(
             base=base, inputs=inputs, total=total, rungs=rungs,
-            budget_seconds=min(budget_seconds, MAX_SHARD_SECONDS),
+            budget_seconds=min(budget_seconds, MAX_SHARD_SECONDS), max_attempts=max_attempts,
             miner_cmd=[TSX, MINER], binary=str(ENGINE), net=str(NET), cwd=REMOTE,
             commit=volume.commit,
         )
@@ -844,16 +846,19 @@ if modal is not None:
     def main(games: str, out: str, classification: str = DEFAULT_CLASSIFICATION, rungs: str = "1-3",
              limit: int = 0, games_per_shard: int = GAMES_PER_SHARD, max_usd: float = DEFAULT_MAX_USD,
              max_parallel: int = MAX_CONTAINERS, store_root: str = DEFAULT_STORE_ROOT,
-             ledger: str = DEFAULT_LEDGER, shard_seconds: int = SHARD_BUDGET_SECONDS):
+             ledger: str = DEFAULT_LEDGER, shard_seconds: int = SHARD_BUDGET_SECONDS,
+             max_attempts: int = MAX_ATTEMPTS):
         launch(games=Path(games).expanduser(), out=Path(out).expanduser(),
                classification=Path(classification).expanduser(), rungs=rungs, limit=limit,
                games_per_shard=games_per_shard, max_usd=max_usd, max_parallel=min(max_parallel, MAX_CONTAINERS),
                store_root=Path(store_root).expanduser(), ledger=Path(ledger).expanduser(),
-               shard_seconds=min(shard_seconds, MAX_SHARD_SECONDS))
+               shard_seconds=min(shard_seconds, MAX_SHARD_SECONDS),
+               max_attempts=min(max_attempts, MAX_ATTEMPTS_CEILING))
 
 
 def launch(*, games: Path, out: Path, classification: Path, rungs: str, limit: int, games_per_shard: int,
-           max_usd: float, max_parallel: int, store_root: Path, ledger: Path, shard_seconds: int) -> None:
+           max_usd: float, max_parallel: int, store_root: Path, ledger: Path, shard_seconds: int,
+           max_attempts: int = MAX_ATTEMPTS) -> None:
     lines = read_game_lines(games, limit)
     inputs = build_shard_inputs(lines, classification, store_root, games_per_shard)
     sources = source_hashes(ROOT, COPIED)
@@ -901,7 +906,7 @@ def launch(*, games: Path, out: Path, classification: Path, rungs: str, limit: i
 
     def submit(index: int):
         return pool.submit(mine_shard.remote, run_id, by_index[index], inputs["total"], rungs,
-                           shard_seconds, sources)
+                           shard_seconds, sources, max_attempts)
 
     def on_done(index: int, future) -> float | None:
         error = future.exception()

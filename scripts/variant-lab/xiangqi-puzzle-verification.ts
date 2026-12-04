@@ -34,6 +34,7 @@ export {
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 import {
@@ -42,6 +43,7 @@ import {
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
   type XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  type XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 const unknown = new Set([
@@ -275,8 +277,9 @@ export type XiangqiSolverTurnV4 = {
 /**
  * One solver turn under `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`: the v3
  * search ladder and the lichess rule (`judgeXiangqiSearchEvidence`), with no
- * kernel shortcut. A turn the engine scores as mate always takes the 100M
- * search, so a runner-up that also mates is read at the deepest budget. The
+ * kernel shortcut. Under a profile with `mateKeyEscalation`, a turn the
+ * engine scores as mate always takes the 100M search, so a runner-up that
+ * also mates is read at the deepest budget. The
  * caller proves the returned move on the board.
  */
 export async function verifyXiangqiSolverTurnV4(
@@ -285,8 +288,8 @@ export async function verifyXiangqiSolverTurnV4(
   state: XiangqiGameState,
   solutionPly: number,
   gate: XiangqiSolverUniquenessOptions = XIANGQI_SOLVER_GATE_DEFAULTS,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<XiangqiSolverTurnV4> {
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
   if (engine.hashMb !== undefined && engine.hashMb !== profile.hashMb)
     throw new Error(`Puzzle verification requires engine hash ${profile.hashMb} MB`);
   const searches: XiangqiSolverPlyAnalysis[] = [];
@@ -394,7 +397,8 @@ export type XiangqiLineMateProof = {
 /** The profiles whose board proofs `proveXiangqiLineMateMove` runs. */
 export type XiangqiLineMateProfile =
   | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4
-  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED;
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5;
 
 /**
  * Prove that `move` forces mate within `mateIn` against every defence. Up to

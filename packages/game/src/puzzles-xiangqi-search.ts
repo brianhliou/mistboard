@@ -136,6 +136,21 @@ export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED = {
   defenceProof: { ...XIANGQI_DEFENCE_MATE_PROFILE, kernelLeafMaxTimeMs: null },
 } as const;
 
+/**
+ * v4 node-bounded without the automatic 100M search on a mating key
+ * (decided 2026-12-04). A key the engine scores as mate is judged at 25M,
+ * lichess-puzzler's limit; the 100M search still runs when the baseline
+ * searches disagree, fall short, or hit their clock. Replayed from stored
+ * searches over the 1,538-game re-mine, the 100M search changed 12 of 4,149
+ * uniqueness verdicts in both directions and no puzzle among the 1,511 games
+ * the replay could judge, while taking 71% of verification time.
+ */
+export const XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5 = {
+  ...XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  version: 'cc0-25m-defence-proof-goal-rule-v5-node-bounded',
+  mateKeyEscalation: false,
+} as const;
+
 const unknown = new Set([
   'missing-best',
   'missing-alternative',

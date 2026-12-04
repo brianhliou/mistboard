@@ -167,8 +167,10 @@ before it mines.
   local receipt are skipped. Shards that finished in the Volume after the client
   was lost are downloaded, and the rest run again. A shard stops at
   `--shard-seconds` (default 10,800) summed over its attempts, at most three
-  attempts, and keeps its partial store. A relaunch with a larger
-  `--shard-seconds` (up to 21,600) lets it finish.
+  attempts, and keeps its partial store. Attempts count across launches, so a
+  shard preempted three times stays refused until a relaunch passes
+  `--max-attempts` (up to 8); a larger `--shard-seconds` (up to 21,600) raises
+  only the time limit.
 - **Spend ceiling.** `--max-usd` defaults to 5.50. The estimate is container
   seconds times $0.0000131 per core-second plus $0.00000222 per GiB-second, with
   60 seconds of unseen overhead per attempt and a 300-second image-build

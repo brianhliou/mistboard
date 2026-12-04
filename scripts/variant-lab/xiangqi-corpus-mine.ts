@@ -74,6 +74,7 @@ import {
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_SCORE_PROFILE,
   type XiangqiBlunderCandidate,
@@ -89,6 +90,7 @@ import {
   buildDefenceProvedLine,
   buildGatedLine,
   buildNodeBoundedDefenceProvedLine,
+  buildV5DefenceProvedLine,
   type GatedLineResult,
   judgeXiangqiMinerCandidates,
   loadDpxqJsonlGames,
@@ -189,12 +191,24 @@ export const DPXQ_RESERVE_MINING_PROFILE_V4 = deepFreeze({
   solution: MATERIAL_END_SOLUTION,
 });
 
+/** The Reserve v4 profile without the automatic 100M search on a mating key
+ * (decided 2026-12-04, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5`). Scan,
+ * candidate, solution and admission are v4's, so v4's scans and stored
+ * engine searches are reusable (`--from-store`). Never edit it; the test pins
+ * its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V5 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V4,
+  id: 'dpxq-reserve-2026-11-v5',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
+});
+
 /** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
 export type XiangqiCorpusScanProfile =
   | typeof DPXQ_RESERVE_MINING_PROFILE
   | typeof DPXQ_RESERVE_MINING_PROFILE_V2
   | typeof DPXQ_RESERVE_MINING_PROFILE_V3
-  | typeof DPXQ_RESERVE_MINING_PROFILE_V4;
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V4
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V5;
 
 /** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
 export const XIANGQI_SITE_ANALYSIS = deepFreeze({
@@ -261,12 +275,22 @@ export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 = deepFreeze({
   solution: MATERIAL_END_SOLUTION,
 });
 
+/** The site-analysis v4 profile without the automatic 100M search on a
+ * mating key (2026-12-04); shares the Reserve v5 verify policy hash. Never
+ * edit it; the test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
+  id: 'dpxq-site-analysis-2026-11-v5',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
+});
+
 /** A profile whose plies come from stored site analysis, never a scan. */
 export type XiangqiCorpusSiteProfile =
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3
-  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4;
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5;
 
 export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
 
@@ -281,6 +305,7 @@ export function xiangqiCorpusGatedLine(
   profile: XiangqiCorpusMiningProfile,
 ): XiangqiGatedLineBuilder {
   const version = profile.verification.version;
+  if (version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5.version) return buildV5DefenceProvedLine;
   if (version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED.version)
     return buildNodeBoundedDefenceProvedLine;
   return version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
@@ -288,7 +313,7 @@ export function xiangqiCorpusGatedLine(
     : buildGatedLine;
 }
 
-/** `--profile v1|v2|v3|v4` with or without `--analysis-export`. */
+/** `--profile v1|v2|v3|v4|v5` with or without `--analysis-export`. */
 export function xiangqiCorpusProfileFor(
   version: string,
   siteAnalysis: boolean,
@@ -301,7 +326,9 @@ export function xiangqiCorpusProfileFor(
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 : DPXQ_RESERVE_MINING_PROFILE_V3;
   if (version === 'v4')
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 : DPXQ_RESERVE_MINING_PROFILE_V4;
-  throw new Error(`Unknown profile version ${version}; use v1, v2, v3 or v4`);
+  if (version === 'v5')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5 : DPXQ_RESERVE_MINING_PROFILE_V5;
+  throw new Error(`Unknown profile version ${version}; use v1, v2, v3, v4 or v5`);
 }
 
 const ALL_PROFILES: readonly XiangqiCorpusMiningProfile[] = [
@@ -309,10 +336,12 @@ const ALL_PROFILES: readonly XiangqiCorpusMiningProfile[] = [
   DPXQ_RESERVE_MINING_PROFILE_V2,
   DPXQ_RESERVE_MINING_PROFILE_V3,
   DPXQ_RESERVE_MINING_PROFILE_V4,
+  DPXQ_RESERVE_MINING_PROFILE_V5,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
   DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5,
 ];
 
 /**
@@ -1017,6 +1046,26 @@ export type XiangqiCorpusVerifyEngine = Pick<PikafishEngine, 'newGame' | 'analyz
  * (`cacheableVerdict` refuses it). */
 export const XIANGQI_CORPUS_EVIDENCE_MISSING = 'evidence missing';
 
+/**
+ * The same request with the FEN's move number dropped, or null when the
+ * position carries a move list. Pikafish reads the move number only to budget
+ * a clock (`TimeManagement::init` returns before it when no side has time
+ * left, as with every node and movetime search here), so a search of one board
+ * and no-progress clock answers it at any move number. The verdict cache
+ * already keys on the history-free board; this lets the evidence agree, so a
+ * board that repeats at another move number needs no second search.
+ */
+export function xiangqiCorpusBoardEvidenceKey(
+  engineId: string,
+  hashMb: number,
+  request: XiangqiCorpusEvidenceRequest,
+): string | null {
+  const board = /^position fen (\S+ [wb] \S+ \S+ \d+) \d+$/.exec(request.position)?.[1];
+  return board
+    ? xiangqiCorpusEvidenceKey(engineId, hashMb, { ...request, position: `board ${board}` })
+    : null;
+}
+
 function maxNodes(rawInfo: readonly string[]): number {
   return Math.max(0, ...rawInfo.map((line) => Number(/\bnodes (\d+)/.exec(line)?.[1] ?? 0)));
 }
@@ -1032,11 +1081,15 @@ function maxNodes(rawInfo: readonly string[]): number {
 export class XiangqiCorpusEvidenceStore {
   readonly dir: string;
   readonly #records = new Map<string, XiangqiCorpusEvidenceRecord>();
+  /** The first record for each board, any move number (`xiangqiCorpusBoardEvidenceKey`). */
+  readonly #byBoard = new Map<string, XiangqiCorpusEvidenceRecord>();
   readonly #part: string;
   readonly malformedLines: number;
   readonly refusedRows: number;
-  /** Searches answered from the store. */
+  /** Searches answered from the store, at any move number. */
   hits = 0;
+  /** Of those, searches answered by a record of the same board at another move number. */
+  moveNumberHits = 0;
   /** Searches sent to the engine and recorded. */
   searchesRun = 0;
   /** Searches a read-only store could not answer. */
@@ -1073,7 +1126,7 @@ export class XiangqiCorpusEvidenceStore {
       return { own, row: r };
     });
     for (const { own, row } of rows) {
-      if (own && !this.#records.has(row.key)) this.#records.set(row.key, row);
+      if (own && !this.#records.has(row.key)) this.#index(row);
     }
     this.malformedLines = bad;
     this.refusedRows = refused;
@@ -1091,11 +1144,28 @@ export class XiangqiCorpusEvidenceStore {
     return this.#records.get(xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request));
   }
 
+  #index(record: XiangqiCorpusEvidenceRecord): void {
+    this.#records.set(record.key, record);
+    const board = xiangqiCorpusBoardEvidenceKey(this.engineId, this.hashMb, record.request);
+    if (board && !this.#byBoard.has(board)) this.#byBoard.set(board, record);
+  }
+
+  /** The record for this exact request, else one for the same board at another move number. */
+  #lookup(
+    request: XiangqiCorpusEvidenceRequest,
+  ): { record: XiangqiCorpusEvidenceRecord; exact: boolean } | undefined {
+    const exact = this.#records.get(xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request));
+    if (exact) return { record: exact, exact: true };
+    const board = xiangqiCorpusBoardEvidenceKey(this.engineId, this.hashMb, request);
+    const sibling = board ? this.#byBoard.get(board) : undefined;
+    return sibling ? { record: sibling, exact: false } : undefined;
+  }
+
   #put(record: XiangqiCorpusEvidenceRecord): void {
     if (this.#records.has(record.key)) return;
     mkdirSync(this.dir, { recursive: true });
     appendFileSync(this.#part, `${JSON.stringify(record)}\n`);
-    this.#records.set(record.key, record);
+    this.#index(record);
   }
 
   /**
@@ -1134,9 +1204,11 @@ export class XiangqiCorpusEvidenceStore {
         cleared = false;
         const request = { position: `position fen ${fen}`, go: goCommand(limits), multipv };
         const key = xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request);
-        const stored = this.#records.get(key);
-        if (stored) {
+        const found = this.#lookup(request);
+        if (found) {
+          const stored = found.record;
           this.hits += 1;
+          if (!found.exact) this.moveNumberHits += 1;
           const { nodes, elapsedMs, bestmove } = stored.result;
           if (nodes !== null && elapsedMs !== null)
             wrapper.lastSearch = {
@@ -1280,6 +1352,8 @@ export type XiangqiCorpusRunMetrics = XiangqiPuzzleMinerMetrics & {
   verifyCacheMisses: number;
   /** Verification searches answered from the evidence store (#1310). */
   evidenceHits: number;
+  /** Of those, answered by the same board searched at another move number. */
+  evidenceMoveNumberHits: number;
   /** Verification searches sent to the engine and recorded. */
   evidenceSearchesRun: number;
   /** Searches a from-store run could not answer from evidence. */
@@ -1385,6 +1459,7 @@ export async function runXiangqiCorpusMining(
     verifyCacheHits: 0,
     verifyCacheMisses: 0,
     evidenceHits: 0,
+    evidenceMoveNumberHits: 0,
     evidenceSearchesRun: 0,
     evidenceMissing: 0,
     evidencePassthrough: 0,
@@ -1488,6 +1563,7 @@ export async function runXiangqiCorpusMining(
   metrics.verifyCacheMisses = cache.misses;
   if (evidence) {
     metrics.evidenceHits = evidence.hits;
+    metrics.evidenceMoveNumberHits = evidence.moveNumberHits;
     metrics.evidenceSearchesRun = evidence.searchesRun;
     metrics.evidenceMissing = evidence.missing;
     metrics.evidencePassthrough = evidence.passthrough;
@@ -1626,7 +1702,7 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v4|v2|v1 (v3: long mates, node-bounded board proofs, the default; v4: v3 with advantage lines ended at their material)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v4|v5|v2|v1 (v3: long mates, node-bounded board proofs, the default; v4: v3 with advantage lines ended at their material; v5: v4 without the automatic 100M search on a mating key)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }

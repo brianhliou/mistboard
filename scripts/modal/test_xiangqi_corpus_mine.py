@@ -451,6 +451,23 @@ def test_container_body_refuses_past_its_attempts(tmp_path):
                          miner_cmd=["false"], binary="", net="", cwd=tmp_path)
 
 
+def test_relaunch_with_more_attempts_runs_a_reclaimed_shard(tmp_path):
+    # Shard 30 of the 12-03 re-mine was preempted three times; a relaunch with
+    # a larger --shard-seconds still refused it, because attempts count across
+    # launches. --max-attempts lets the relaunch try again, up to a ceiling.
+    base = tmp_path / "shard"
+    base.mkdir()
+    (base / "usage.json").write_text(json.dumps({"attempts": [{"seconds": 1}] * m.MAX_ATTEMPTS}))
+    kwargs = dict(base=base, inputs={"shard": 0}, total=1, rungs="1-3", budget_seconds=7200,
+                  miner_cmd=["false"], binary="", net="", cwd=tmp_path)
+    # past the attempt check it reads the shard's games, which this bare input lacks
+    with pytest.raises(KeyError, match="games"):
+        m.run_shard_body(**kwargs, max_attempts=m.MAX_ATTEMPTS + 1)
+    (base / "usage.json").write_text(json.dumps({"attempts": [{"seconds": 1}] * m.MAX_ATTEMPTS_CEILING}))
+    with pytest.raises(RuntimeError, match="budget spent"):
+        m.run_shard_body(**kwargs, max_attempts=m.MAX_ATTEMPTS_CEILING + 5)
+
+
 def test_store_is_keyed_on_the_mac_build_and_the_miner_is_told():
     # The stored scans were made by the Mac build; the Linux build shares its
     # bench signature, so it reads and writes that store under its id.
