@@ -1102,7 +1102,7 @@ describe('rules variant sidebar', () => {
     // Xiangqi pivot: the mini trio is de-listed; the rail leads with standard
     // Xiangqi as the open-info anchor.
     const page = buildArticlePage('dark-chess');
-    const links = [...page.querySelectorAll('.article-variant-sidebar a')];
+    const links = [...page.querySelectorAll('.article-variant-sidebar a.article-variant-link')];
     expect(links[0]?.getAttribute('href')).toBe('/rules/xiangqi');
     expect(
       page.querySelector('.article-variant-sidebar a[href="/rules/dark-mini-xiangqi"]'),
@@ -1123,9 +1123,9 @@ describe('rules variant sidebar', () => {
     expect(landing.querySelector('.rules-landing-paragraph')).not.toBeNull();
     expect(landing.querySelector('.rules-landing-group-title')).toBeNull();
 
-    const railHrefs = [...landing.querySelectorAll('.article-variant-sidebar a')].map((link) =>
-      link.getAttribute('href'),
-    );
+    const railHrefs = [
+      ...landing.querySelectorAll('.article-variant-sidebar a.article-variant-link'),
+    ].map((link) => link.getAttribute('href'));
     const tileHrefs = [...landing.querySelectorAll('.rules-landing-tile')].map((tile) =>
       tile.getAttribute('href'),
     );

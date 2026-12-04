@@ -977,6 +977,30 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   }
 }
 
+/* A rules page brings its variant rail in below the three-column layout, so
+   a reader can move between games without going back to /rules. The sheet
+   column is pinned at the width this range already gives it (.site-section's
+   760px cap less 16px padding a side), so the rail adds a column and never
+   narrows the article: rail (about 205px, the longest English name) + 28px gap
+   + 728px + 32px padding is about 995px, and 1100px leaves room for a classic
+   scrollbar and a longer name. The TOC stays hidden here, and the /rules
+   landing keeps its tile grid (it has no .article-page-with-rail). */
+@media (min-width: 1100px) and (max-width: 1279.98px) {
+  .article-shell.article-page-with-rail {
+    max-width: none;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 728px);
+    grid-template-areas: "variants sheet";
+    justify-content: center;
+    column-gap: 28px;
+    align-items: start;
+  }
+
+  .article-page-with-rail > .article-sheet {
+    grid-area: sheet;
+  }
+}
+
 .article-breadcrumb {
   margin: 0 0 16px;
 }
@@ -1212,8 +1236,44 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   }
 }
 
+/* The rules page's rail in the narrower range: the same pinned rail as above. */
+@media (min-width: 1100px) and (max-width: 1279.98px) {
+  .article-page-with-rail > .article-variant-sidebar {
+    display: block;
+    grid-area: variants;
+    position: sticky;
+    top: 89px;
+    max-height: calc(100vh - 109px);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  .article-page-with-rail > .article-variant-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 .article-toc-sticky {
   padding: 4px 0;
+}
+
+/* The rail's way back to /rules, set like the TOC's "On this page" title. */
+.article-variant-rail-heading {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--site-muted);
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+.article-variant-rail-heading:hover,
+.article-variant-rail-heading:focus-visible,
+.article-variant-rail-heading[aria-current="page"] {
+  color: var(--site-heading);
 }
 
 /* Variant rail entries: finalized markers read like lichess/playstrategy
