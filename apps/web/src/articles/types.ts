@@ -23,6 +23,7 @@ import type { Locale } from '../i18n/locale.js';
 import type { JieqiReplaySpec } from '../jieqi-replay.js';
 import type { PlayerTitle } from '../player-titles.js';
 import type { XiangqiReplaySpec } from '../xiangqi-replay.js';
+import type { ContentLanguage } from './language-pairs.js';
 
 export type ParagraphBlock = { kind: 'paragraph'; text: string };
 
@@ -615,7 +616,7 @@ type ArticleBase = {
    * A page with this set has no zh variants: it is not a translation of an
    * English original, it is its own document.
    */
-  sourceLang?: 'vi';
+  sourceLang?: ContentLanguage;
   summary: string;
   /**
    * Guest byline. Set when someone other than Mistboard wrote the piece: a

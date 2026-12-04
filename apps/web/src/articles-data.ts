@@ -23,6 +23,7 @@ import { banqiPerpetualChaseArticle } from './articles/content/banqi-perpetual-c
 import { setUpYourBoardArticle } from './articles/content/set-up-your-board.js';
 import { chessArticle } from './articles/content/chess.js';
 import { choiCoTuongVoiMayArticle } from './articles/content/choi-co-tuong-voi-may.js';
+import { xadrezChinesContraOComputadorArticle } from './articles/content/xadrez-chines-contra-o-computador.js';
 import { coUpArticle } from './articles/content/co-up.js';
 import { luatCoUpArticle } from './articles/content/luat-co-up.js';
 import { jieqiPlatformArticle } from './articles/content/jieqi-platform.js';
@@ -84,6 +85,7 @@ import { xiangqiMatchFixingArticle } from './articles/content/xiangqi-match-fixi
 import { xiangqiWorldChampionshipArticle } from './articles/content/xiangqi-world-championship.js';
 import { xiangqiArticle } from './articles/content/xiangqi.js';
 import { luatCoTuongArticle } from './articles/content/luat-co-tuong.js';
+import { regrasDoXadrezChinesArticle } from './articles/content/regras-do-xadrez-chines.js';
 import { xiangqiEndgamesArticle } from './articles/content/xiangqi-endgames.js';
 import { tanCuocCoTuongArticle } from './articles/content/tan-cuoc-co-tuong.js';
 import { helpmatesInXiangqiArticle } from './articles/content/helpmates-in-xiangqi.js';
@@ -134,6 +136,7 @@ export const articles: Article[] = [
   unstyledFirstPaintArticle,
   pikafishArticle,
   choiCoTuongVoiMayArticle,
+  xadrezChinesContraOComputadorArticle,
   jieqiPlatformArticle,
   coUpArticle,
   luatCoUpArticle,
@@ -150,6 +153,7 @@ export const articles: Article[] = [
   khaiCuocCoUpArticle,
   xiangqiArticle,
   luatCoTuongArticle,
+  regrasDoXadrezChinesArticle,
   xiangqiChampionsArticle,
   yinShengArticle,
   caoYanleiArticle,
