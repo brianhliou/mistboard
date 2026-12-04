@@ -1359,6 +1359,14 @@ function defaultCorrespondenceGameSpecId(locale: Locale): LandingGameSpecId {
   return eligible[0] ?? DARK_CHESS_SPEC_ID;
 }
 
+/** Whether the server opens a guest's direct correspondence room for this
+ *  variant (POST /api/rooms, #1059): public variants only. A hidden one
+ *  (Chinese checkers, FFQ banqi before launch) is for signed-in accounts and
+ *  answers 501 there, so a guest is asked to sign in instead (#1232). */
+function guestCorrespondenceRoomOpen(gameSpecId: LandingGameSpecId): boolean {
+  return (CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).includes(gameSpecId);
+}
+
 // Centered empty state for the correspondence tab: the "no open games" line plus
 // a primary CTA that opens the Find-opponent setup dialog ON THE CORRESPONDENCE
 // segment (posting an open seek there is what populates this very tab). It used
@@ -2018,13 +2026,16 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
   // Rated always needs an account. Correspondence does too, except a guest's
-  // casual friend invite, which opens a direct room (#1059); there only an
-  // expired session (the server said so) asks for sign-in.
+  // casual friend invite on a public variant, which opens a direct room
+  // (#1059); there only an expired session (the server said so) asks for
+  // sign-in. A hidden variant has no guest room (#1232), so it asks up front.
   const ratedPicked = () =>
     rated && (selectedCorrespondenceDays === null || correspondenceRatedOffered());
   const correspondenceNeedsAccount = () =>
     selectedCorrespondenceDays !== null &&
-    (choice.mode === 'pvp' ? accountRequiredByServer : isGuest());
+    (choice.mode === 'pvp' && guestCorrespondenceRoomOpen(selectedGameSpecId)
+      ? accountRequiredByServer
+      : isGuest());
   const needsAccount = () =>
     accountRequiredByServer || (isGuest() && ratedPicked()) || correspondenceNeedsAccount();
   let openSetupSection = (_id: string) => {};
@@ -3484,7 +3495,7 @@ async function createCorrespondenceFromPlay(
     // Signed out, a casual invite is a direct room the guest sits in at once
     // (#1059); they are asked to sign in only once the friend has sat. A link
     // challenge needs an account to post, which walled off most guests who tried.
-    if (!targetHandle && !rated && !isLikelySignedIn()) {
+    if (!targetHandle && !rated && !isLikelySignedIn() && guestCorrespondenceRoomOpen(gameSpecId)) {
       await createGuestCorrespondenceRoom(button, status, {
         gameSpecId,
         daysPerMove,
