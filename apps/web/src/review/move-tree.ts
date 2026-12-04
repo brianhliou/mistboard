@@ -25,6 +25,10 @@ export interface MoveTreeAnnotation {
   eval?: string;
   /** Tooltip on the eval, for a score that needs a sentence (a rule verdict in place of "#1"). */
   evalTitle?: string;
+  /** Search depth behind `eval` (a whole-game analysis's depth). A local engine
+   *  eval strictly deeper than this takes the slot instead (#1281). Absent: the
+   *  annotation's eval always keeps the slot (a rule verdict is not a search). */
+  evalDepth?: number;
   /** Luck readout for a chance (reveal) move, e.g. '🎲 -11%'. Shown inline next to the move. */
   luck?: string;
   /** Tone hook for the luck badge → .review-move-list__luck--<tone>. */
@@ -71,6 +75,8 @@ export interface MoveTree {
 export interface MoveTreeLocalEval {
   text: string;
   title?: string;
+  /** Search depth, compared with an annotation's `evalDepth`. */
+  depth?: number;
 }
 
 export interface MoveTreeOptions<M = unknown, T = unknown> {
@@ -88,8 +94,9 @@ export interface MoveTreeOptions<M = unknown, T = unknown> {
    *  printed numbers and the red/black columns only. Absent = 0. */
   plyOffset?: number;
   /** The browser engine's deepest eval for the position after `node`, if the
-   *  reader has had the engine on there (#1281). Shown only where the
-   *  annotation carries no eval: a whole-game analysis eval wins. */
+   *  reader has had the engine on there (#1281). Shown where the annotation
+   *  carries no eval, or where it is strictly deeper than the annotation's
+   *  `evalDepth`; otherwise the whole-game analysis eval keeps the slot. */
   localEval?(node: GameTreeNode<M, T>): MoveTreeLocalEval | null;
 }
 
@@ -216,16 +223,22 @@ export function createMoveTree<M, T, V>(
   ): void {
     evalEl.classList.remove('review-move-list__eval--local');
     evalEl.removeAttribute('title');
-    if (ann?.eval) {
+    const local = opts.localEval?.(node) ?? null;
+    if (ann?.eval && !localOutranks(local, ann)) {
       evalEl.textContent = ann.eval;
       if (ann.evalTitle) evalEl.title = ann.evalTitle;
       return;
     }
-    const local = opts.localEval?.(node) ?? null;
     evalEl.textContent = local?.text ?? '';
     if (!local) return;
     evalEl.classList.add('review-move-list__eval--local');
     if (local.title) evalEl.title = local.title;
+  }
+
+  // An analysis eval with no depth (a rule verdict) is never outranked; a local
+  // one replaces it only when it searched strictly deeper.
+  function localOutranks(local: MoveTreeLocalEval | null, ann: MoveTreeAnnotation): boolean {
+    return local?.depth !== undefined && ann.evalDepth !== undefined && local.depth > ann.evalDepth;
   }
 
   function emptyCell(): HTMLElement {

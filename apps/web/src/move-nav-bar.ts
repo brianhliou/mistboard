@@ -372,6 +372,8 @@ export type MoveNavKeyboardHandlers = {
   escape?(): void;
   /** Optional: `a` toggles the engine's on-board arrows (lichess parity). */
   toggleArrows?(): void;
+  /** Optional: `x` toggles the engine's threat mode (lichess parity, #1284). */
+  toggleThreat?(): void;
   /** Optional: Space plays the local engine's top move; false keeps Space's
    *  normal behaviour. */
   playBestMove?(): boolean;
@@ -403,6 +405,9 @@ export function installMoveNavKeyboard(
       } else if ((event.key === 'a' || event.key === 'A') && handlers.toggleArrows) {
         event.preventDefault();
         handlers.toggleArrows();
+      } else if ((event.key === 'x' || event.key === 'X') && handlers.toggleThreat) {
+        event.preventDefault();
+        handlers.toggleThreat();
       } else if (
         (event.key === ' ' || event.code === 'Space') &&
         !event.repeat &&

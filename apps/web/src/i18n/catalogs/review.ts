@@ -1054,6 +1054,8 @@ export const EN_REVIEW = {
   'engine.multipleLines': 'Multiple lines',
   'engine.searchTime': 'Search time',
   'engine.goDeeper': 'Go deeper: keep searching with no time limit',
+  'engine.showThreat': 'Show threat: what the other side would play if it were its turn (x)',
+  'engine.threatInCheck': 'No threat while the side to move is in check',
   'engine.searchTimeSeconds': '{seconds}s',
   'engine.threads': 'Threads',
   'engine.memory': 'Memory',

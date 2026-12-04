@@ -1273,3 +1273,172 @@ describe('createEnginePanel go deeper and search progress (#1283)', () => {
     }
   });
 });
+
+describe('createEnginePanel threat mode (#1284)', () => {
+  const BASE = 'rheakaehr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RHEAKAEHR w - - 0 1';
+  const FLIPPED = BASE.replace(' w ', ' b ');
+  const LINE = { multipv: 1, depth: 10, scoreCp: 35, mate: null, pvUci: ['h7e7'] };
+  const update = (): ceval.CevalUpdate => ({
+    depth: 10,
+    seldepth: 10,
+    nodes: 1000,
+    nps: 0,
+    lines: [LINE],
+  });
+  type Offer = { fen: string } | { inCheck: true } | null;
+
+  function mount(offer: { current: Offer }, withHook = true) {
+    vi.useFakeTimers();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const searches: { request: ceval.CevalRequest; finish(result: ceval.CevalUpdate): void }[] = [];
+    const evaluate = vi.fn(
+      (request: ceval.CevalRequest) =>
+        new Promise<ceval.CevalUpdate>((resolve) => {
+          searches.push({ request, finish: resolve });
+        }),
+    );
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'xiangqi',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const onLines = vi.fn();
+    const onEval = vi.fn();
+    const panel = createEnginePanel({
+      variant: 'xiangqi',
+      onLines,
+      onEval,
+      ...(withHook ? { threat: () => offer.current } : {}),
+    });
+    const button = () => panel.el.querySelector<HTMLButtonElement>('.engine-panel__threat')!;
+    const last = () => searches[searches.length - 1]!;
+    return { panel, evaluate, button, last, onLines, onEval };
+  }
+  function cleanup(panel: { dispose(): void }) {
+    panel.dispose();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  }
+
+  it('is a target icon with a spoken name, not a word in the head', () => {
+    const { panel, button } = mount({ current: { fen: FLIPPED } });
+    try {
+      expect(button().querySelector('.menu-glyph--target')).not.toBeNull();
+      expect(button().textContent).toBe('');
+      expect(button().getAttribute('aria-label')).toBeTruthy();
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('searches the same position with the other side to move and flags its lines', async () => {
+    const { panel, button, last, onLines, onEval } = mount({ current: { fen: FLIPPED } });
+    try {
+      panel.setPosition(['h2e2'], BASE, true, undefined, undefined, null, 1);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ movesUci: ['h2e2'], initialFen: BASE });
+      expect(button().hidden).toBe(false);
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+
+      button().click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(last().request).toMatchObject({ movesUci: [], initialFen: FLIPPED });
+      expect(button().getAttribute('aria-pressed')).toBe('true');
+      expect(panel.el.classList.contains('engine-panel--threat')).toBe(true);
+
+      onEval.mockClear();
+      last().request.onUpdate?.(update());
+      expect(onLines).toHaveBeenLastCalledWith([LINE], { threat: true });
+      // The threat score belongs to no position in the game: never kept.
+      expect(onEval).not.toHaveBeenCalled();
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('toggleThreat (the x key) starts the engine when it is off and toggles back', async () => {
+    const { panel, evaluate, last } = mount({ current: { fen: FLIPPED } });
+    try {
+      panel.setPosition([], BASE);
+      expect(evaluate).not.toHaveBeenCalled();
+      panel.toggleThreat?.();
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ movesUci: [], initialFen: FLIPPED });
+      panel.toggleThreat?.();
+      await vi.advanceTimersByTimeAsync(151);
+      expect(last().request).toMatchObject({ movesUci: [], initialFen: BASE });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('switches off on any navigation and stays on when the same position is set again', async () => {
+    const offer: { current: Offer } = { current: { fen: FLIPPED } };
+    const { panel, button, last } = mount(offer);
+    try {
+      panel.setPosition([], BASE);
+      panel.setOn(true);
+      await vi.advanceTimersByTimeAsync(151);
+      button().click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(last().request).toMatchObject({ initialFen: FLIPPED });
+
+      // A repaint of the same position keeps threat mode.
+      panel.setPosition([], BASE);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(button().getAttribute('aria-pressed')).toBe('true');
+      expect(last().request).toMatchObject({ initialFen: FLIPPED });
+
+      // A step to another position ends it: a normal search of the new position.
+      offer.current = { fen: 'other b - - 0 1' };
+      panel.setPosition(['h2e2'], BASE);
+      await vi.advanceTimersByTimeAsync(151);
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+      expect(panel.el.classList.contains('engine-panel--threat')).toBe(false);
+      expect(last().request).toMatchObject({ movesUci: ['h2e2'], initialFen: BASE });
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('is disabled, saying why, when the side to move is in check', async () => {
+    const offer: { current: Offer } = { current: { inCheck: true } };
+    const { panel, button, evaluate } = mount(offer);
+    try {
+      panel.setPosition([], BASE);
+      expect(button().hidden).toBe(false);
+      expect(button().disabled).toBe(true);
+      expect(button().title).toBe('No threat while the side to move is in check');
+      expect(button().getAttribute('aria-label')).toBe(
+        'No threat while the side to move is in check',
+      );
+      panel.toggleThreat?.();
+      await vi.advanceTimersByTimeAsync(151);
+      expect(evaluate).not.toHaveBeenCalled();
+      expect(button().getAttribute('aria-pressed')).toBe('false');
+
+      // Out of check, the control is live again with its own description.
+      offer.current = { fen: FLIPPED };
+      panel.setPosition(['h2e2'], BASE);
+      expect(button().disabled).toBe(false);
+      expect(button().title).toBe(
+        'Show threat: what the other side would play if it were its turn (x)',
+      );
+    } finally {
+      cleanup(panel);
+    }
+  });
+
+  it('has no button where the surface offers no threat mode', () => {
+    const { panel, button } = mount({ current: null }, false);
+    try {
+      panel.setPosition([], BASE);
+      expect(button().hidden).toBe(true);
+    } finally {
+      cleanup(panel);
+    }
+  });
+});
