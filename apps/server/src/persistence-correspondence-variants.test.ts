@@ -12,6 +12,7 @@ import {
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   DAY_MS,
+  gameSpecForId,
   isRetiredGameSpec,
   type RoomTimeControl,
 } from '@mistboard/game';
@@ -187,6 +188,12 @@ definePersistenceTests('correspondence variants e2e', () => {
           (game) => game.roomId === created.room.id,
         );
         // Public Fanfanqi correspondence lists like any variant (decided 2026-11-15).
+        // A hidden restricted spec (Chinese checkers, #1232) is listed nowhere,
+        // flag on or off, until its spec goes public.
+        if (gameSpecForId(specId).publicSurface === 'hidden') {
+          assert.equal(game, undefined, `${specId}: hidden spec not listed on /games`);
+          continue;
+        }
         assert.ok(game, `${specId}: listed on /games`);
         assert.equal(game.players.length, 2);
         for (const [color, id] of [
