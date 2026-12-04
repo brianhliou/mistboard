@@ -450,6 +450,7 @@ export const ZH_HANT_PLAY = {
   'puzzle.sessionCurrentFailed': '當前題目，已查看答案',
   'puzzle.backToCurrent': '返回當前題目',
   'puzzle.practiceAttempt': '練習模式，保留第一次的結果。',
+  'puzzle.practiceUnrated': '練習，不計分',
   'puzzle.streakBackToRun': '返回本輪',
   'puzzle.streakContinueFailed': '無法繼續本輪。請重試，或開始新一輪。',
   'puzzle.streakPlayDisabled': '此帳號無法解題。',

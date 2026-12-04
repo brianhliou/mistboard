@@ -724,6 +724,7 @@ export const EN_PLAY = {
   'puzzle.sessionCurrentFailed': 'Current puzzle, solution shown',
   'puzzle.backToCurrent': 'Back to current',
   'puzzle.practiceAttempt': 'Practice attempt. Your first result is kept.',
+  'puzzle.practiceUnrated': 'Practice, unrated',
   'puzzle.streakBackToRun': 'Back to the run',
   'puzzle.streakContinueFailed': 'Could not continue the run. Try again or start a new run.',
   'puzzle.streakPlayDisabled': 'Puzzle play is disabled for this account.',
@@ -1311,6 +1312,7 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'puzzle.sessionCurrentFailed',
   'puzzle.backToCurrent',
   'puzzle.practiceAttempt',
+  'puzzle.practiceUnrated',
   'puzzle.streakBackToRun',
   // The tenant live room (#427): every visitor who plays a game reads these.
   'variant.mahjong.name',

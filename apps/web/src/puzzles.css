@@ -1197,6 +1197,20 @@ a.puzzle-streak-chip:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* A practice board (a past session chip reopened): the Rated switch reads off
+   and is locked until the player is back on the puzzle in play. */
+.puzzle-toggle--disabled,
+.puzzle-pm-row.puzzle-toggle--disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.puzzle-rating-practice {
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* The engine's score on the phone's move strip (puzzleEvalChip); desktop and
    the embed show the engine panel itself. */
 .puzzle-eval-chip {

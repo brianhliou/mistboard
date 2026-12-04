@@ -439,6 +439,7 @@ export async function mountPuzzles(
       selectedComplete: session !== null && isPuzzleComplete(session),
       autoNext,
       ratedEnabled,
+      practice: session?.practice === true,
       userRating,
       ratingDelta,
       selectedSource: session

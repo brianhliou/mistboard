@@ -44,6 +44,10 @@ export type QueuePanelProps = {
   selectedComplete?: boolean;
   autoNext: boolean;
   ratedEnabled: boolean;
+  // A past session chip reopened: this board books nothing, so the switch
+  // reads off and cannot be changed. `ratedEnabled` (the stored setting) is
+  // untouched and shows again once the player is back on the puzzle in play.
+  practice?: boolean;
   userRating: UserPuzzleRating | null;
   ratingDelta: number | null;
   // The open puzzle's detail attribution: the list summaries carry no source
@@ -63,13 +67,14 @@ export function renderQueuePanel(host: HTMLElement, props: QueuePanelProps): voi
     variantFilters,
     selectedComplete = false,
     autoNext,
-    ratedEnabled,
+    practice = false,
     userRating,
     ratingDelta,
     onVariantChange,
     onAutoNextChange,
     onRatedChange,
   } = props;
+  const ratedEnabled = props.ratedEnabled && !practice;
   host.replaceChildren();
 
   const currentIndex = Math.max(
@@ -109,7 +114,10 @@ export function renderQueuePanel(host: HTMLElement, props: QueuePanelProps): voi
   ratedInput.type = 'checkbox';
   ratedInput.checked = ratedEnabled;
   ratedInput.dataset.puzzleRated = 'true';
-  ratedInput.addEventListener('change', () => onRatedChange(ratedInput.checked));
+  if (practice) {
+    ratedInput.disabled = true;
+    ratedToggle.classList.add('puzzle-toggle--disabled');
+  } else ratedInput.addEventListener('change', () => onRatedChange(ratedInput.checked));
   const ratedSwitch = document.createElement('span');
   ratedSwitch.className = 'puzzle-toggle-switch';
   ratedSwitch.setAttribute('aria-hidden', 'true');
@@ -147,7 +155,15 @@ export function renderQueuePanel(host: HTMLElement, props: QueuePanelProps): voi
     ratingSummary.append(ratingValue, ratingMeta);
     ratingHead.append(ratingSummary);
   }
-  if (!ratedEnabled) {
+  if (practice) {
+    const state = document.createElement('span');
+    state.className = 'puzzle-rating-practice';
+    state.id = 'puzzle-rating-practice-state';
+    state.dataset.puzzlePractice = 'true';
+    state.textContent = t('puzzle.practiceUnrated');
+    ratingHead.append(state);
+    ratedInput.setAttribute('aria-describedby', state.id);
+  } else if (!ratedEnabled) {
     const ratedNote = document.createElement('p');
     ratedNote.className = 'puzzle-rated-note';
     ratedNote.textContent = t('puzzle.ratingNote');

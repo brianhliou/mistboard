@@ -43,7 +43,16 @@ it('shows the puzzle in play as a pending slot that tracks a mistake and a failu
     expect(slot?.dataset.currentState).toBe(state ?? 'pending');
     expect(slot?.getAttribute('aria-current')).toBe('step');
     expect(slot?.getAttribute('aria-label')).toBe(label);
+    expect(slot?.textContent).toBe('');
   }
+});
+
+it('leaves the pending slot empty in an index row too', () => {
+  const nav = puzzleResultChips(results, 'xq-z', { label: 'Run', text: 'index' });
+  const slot = nav.querySelector<HTMLElement>('.puzzle-streak-chip--current');
+  expect(slot?.textContent).toBe('');
+  expect(slot?.getAttribute('aria-label')).toBe('Current puzzle');
+  expect(items(nav)[0]?.textContent).toBe('1');
 });
 
 it('rings the practised chip and offers Back to current', () => {

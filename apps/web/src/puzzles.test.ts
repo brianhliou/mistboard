@@ -3081,10 +3081,12 @@ describe('standard xiangqi puzzles', () => {
   it('Back to current leaves a practice board for the puzzle in play', async () => {
     const threes = XIANGQI_PUZZLES.filter((puzzle) => puzzle.solution.length === 3);
     const [first, second] = [threes[0]!, threes[1]!];
-    stubWindowLocalStorage(
-      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }) }),
-    );
+    const storage = memoryStorage({
+      'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }),
+    });
+    stubWindowLocalStorage(storage);
     vi.stubGlobal('fetch', xiangqiFetchMock([first, second]));
+    const ratedSwitch = () => root.querySelector<HTMLInputElement>('input[data-puzzle-rated]');
     const root = document.createElement('div');
     document.body.append(root);
 
@@ -3102,18 +3104,31 @@ describe('standard xiangqi puzzles', () => {
     const [opening] = solverMovesOf(second);
     await clickMove(root, opening!);
     await vi.waitFor(() => expect(root.textContent).toContain(moveLabel(opening!)));
+    expect(ratedSwitch()?.checked).toBe(true);
+    expect(ratedSwitch()?.disabled).toBe(false);
     root
       .querySelector<HTMLAnchorElement>('.puzzle-session-chips a.puzzle-streak-chip--solved')
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await vi.waitFor(() =>
       expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(first.id),
     );
+    // The practice board books nothing, so the Rated switch reads off and is
+    // locked, with the state named beside it; the stored setting is untouched.
+    await vi.waitFor(() => expect(ratedSwitch()?.checked).toBe(false));
+    expect(ratedSwitch()?.disabled).toBe(true);
+    expect(root.querySelector('[data-puzzle-practice]')?.textContent).toBe('Practice, unrated');
+    expect(root.querySelector('.puzzle-rating-card .puzzle-rated-note')).toBeNull();
+    expect(storage.getItem('mistboard:puzzles:rated')).toBeNull();
 
     root.querySelector<HTMLButtonElement>('[data-puzzle-back-to-current]')?.click();
     await vi.waitFor(() =>
       expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
     );
     expect(window.location.pathname).toBe(`/puzzles/${second.id}`);
+    // Back on the puzzle in play, the player's own setting shows again.
+    expect(ratedSwitch()?.checked).toBe(true);
+    expect(ratedSwitch()?.disabled).toBe(false);
+    expect(root.querySelector('[data-puzzle-practice]')).toBeNull();
     // The paused puzzle comes back as it was left, still without a result.
     expect(root.textContent).toContain(moveLabel(opening!));
     expect(

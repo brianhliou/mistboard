@@ -450,6 +450,7 @@ export const ZH_HANS_PLAY = {
   'puzzle.sessionCurrentFailed': '当前题目，已查看答案',
   'puzzle.backToCurrent': '返回当前题目',
   'puzzle.practiceAttempt': '练习模式，保留第一次的结果。',
+  'puzzle.practiceUnrated': '练习，不计分',
   'puzzle.streakBackToRun': '返回本轮',
   'puzzle.streakContinueFailed': '无法继续本轮。请重试，或开始新一轮。',
   'puzzle.streakPlayDisabled': '此账号无法解题。',

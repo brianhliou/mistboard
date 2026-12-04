@@ -191,6 +191,12 @@ it('plays through a solve, one skip, and a terminal miss with review and mode te
       ),
     ].map((c) => c.className),
   ).toEqual([expect.stringContaining('--solved'), expect.stringContaining('--current')]);
+  // The pending slot is empty, as on /puzzles; its name is its label.
+  const pending = root.querySelector<HTMLElement>(
+    '.puzzle-streak-run-chips .puzzle-streak-chip--current',
+  );
+  expect(pending?.textContent).toBe('');
+  expect(pending?.getAttribute('aria-label')).toBe('Current puzzle');
   const skip = root.querySelector<HTMLButtonElement>('[data-streak-skip]');
   expect(skip?.className).toBe('puzzle-streak-skip');
   expect(skip?.textContent).toBe('Skip · 1 left');

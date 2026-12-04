@@ -121,7 +121,7 @@ export function puzzleResultChips(
       chip.addEventListener('click', () => onCurrent?.());
     }
     if (!practising) chip.setAttribute('aria-current', 'step');
-    if (options.text === 'index') chip.textContent = String(results.length + 1);
+    // Empty on every surface: the slot is the inset ring, the name is its label.
     chip.setAttribute('aria-label', t(CURRENT_KEYS[state]));
     chip.title = t(CURRENT_KEYS[state]);
     nav.append(chip);
