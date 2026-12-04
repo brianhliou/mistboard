@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analysisVariantFromPath } from './analysis-catalog.js';
 import { allAnnouncements } from './announcements.js';
+import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { editorVariantFromPath } from './editor/editor-catalog.js';
 import { localizedHref, SUPPORTED_LOCALES } from './i18n/locale.js';
 import type { NavItem } from './nav-items.js';
@@ -60,7 +61,11 @@ const parsers = parserNames.map(([name, dispatch, argument = 'path']) => {
   const fn = new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm').exec(source)?.[0];
   expect(fn, `${name} must exist in main.ts`).toBeDefined();
   const js = stripTypeScriptTypes(fn!);
-  return new Function(`${js}; return ${name};`)() as (path: string) => unknown;
+  // A parser may call a module import; hand the real one in by name (#1332:
+  // the article parser asks which slugs are a content language's list page).
+  return new Function('contentLanguageIndexForSlug', `${js}; return ${name};`)(
+    contentLanguageIndexForSlug,
+  ) as (path: string) => unknown;
 });
 for (const name of ['analysisVariantFromPath', 'editorVariantFromPath']) {
   expect(declarations.some(({ expression }) => expression === `${name}(path)`)).toBe(true);
