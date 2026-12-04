@@ -1016,6 +1016,28 @@ a.articles-community-pitch-idea:hover .articles-community-pitch-example {
   text-decoration: underline;
 }
 
+/* A rules page's way back to /rules below the rail's breakpoint. The link box
+   is a 44px tap target; the negative top margin keeps the text where a plain
+   14px line would sit, so the box adds no gap above the title. */
+.article-rules-back {
+  margin: -12px 0 4px;
+}
+
+.article-rules-back a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* From the rail's breakpoint up, the rail's All rules heading takes over.
+   Keep this min-width equal to the rail's narrower range below (and in the
+   variant rail block); rules-rail.test.ts fails if they drift apart. */
+@media (min-width: 1100px) {
+  .article-page-with-rail .article-rules-back {
+    display: none;
+  }
+}
+
 /* Centered header block (lichess ublog grammar): fluid regular-weight
    title, quiet meta row, summary as lede. The body below stays left-set. */
 .article-header {

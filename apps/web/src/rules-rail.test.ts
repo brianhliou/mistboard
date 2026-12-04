@@ -141,8 +141,71 @@ describe('rules page rail gating', () => {
   });
 });
 
+describe('rules page back link', () => {
+  it.each(LOCALES)('links a rules page to $prefix/rules', ({ lang, prefix }) => {
+    for (const slug of ['xiangqi', 'gomoku']) {
+      const page = buildArticlePage(slug, lang);
+      const links = page.querySelectorAll<HTMLAnchorElement>(
+        '.article-sheet .article-rules-back a',
+      );
+      expect(links, slug).toHaveLength(1);
+      expect(links[0]?.getAttribute('href')).toBe(`${prefix}/rules`);
+      // Same words as the rail's heading, in the page's language.
+      const heading = page.querySelector('.article-variant-sidebar a.article-variant-rail-heading');
+      expect(links[0]?.textContent).toBe(`← ${heading?.textContent}`);
+      // It sits at the top of the sheet, before the title.
+      expect(page.querySelector('.article-sheet')?.firstElementChild?.classList).toContain(
+        'article-rules-back',
+      );
+    }
+  });
+
+  it('is not on a blog article or the /rules list', () => {
+    const post = buildArticlePage('fog-chess-concepts');
+    expect(post.querySelector('.article-rules-back')).toBeNull();
+    expect(post.querySelector('a[href="/rules"]')).toBeNull();
+    for (const lang of LOCALES.map((l) => l.lang)) {
+      expect(buildRulesIndex(lang).querySelector('.article-rules-back')).toBeNull();
+    }
+  });
+});
+
 describe('rules rail styles', () => {
   const css = readFileSync('src/articles.css', 'utf8');
+
+  function px(value: string | undefined): number {
+    if (!value) throw new Error('breakpoint not found in articles.css');
+    return Number(value);
+  }
+
+  // The back link and the rail must swap at one width: both shown wastes the
+  // top of the page, both hidden leaves a rules page with no way back to
+  // /rules. Each value is read where it is declared, so moving one without the
+  // other fails here.
+  it('hides the back link exactly where the rail starts', () => {
+    const narrowRail = css.match(
+      /@media \(min-width: (\d+)px\) and \(max-width: (\d+(?:\.\d+)?)px\) \{\s*\.article-page-with-rail > \.article-variant-sidebar \{[^}]*display: block;/,
+    );
+    const wideRail = css.match(
+      /@media \(min-width: (\d+)px\) \{\s*\.article-toc-sidebar,\s*\.article-variant-sidebar \{/,
+    );
+    const linkHidden = css.match(
+      /@media \(min-width: (\d+)px\) \{\s*\.article-page-with-rail \.article-rules-back \{\s*display: none;/,
+    );
+    const railStart = px(narrowRail?.[1]);
+    // The narrow range runs up to where the wide rail begins, with no gap.
+    expect(px(narrowRail?.[2])).toBeLessThan(px(wideRail?.[1]));
+    expect(px(narrowRail?.[2])).toBeGreaterThan(px(wideRail?.[1]) - 1);
+    expect(px(linkHidden?.[1])).toBe(railStart);
+    // Nothing else may show or hide the link at another width.
+    expect(css.match(/\.article-rules-back/g)?.length).toBe(3);
+  });
+
+  it('gives the back link a 44px tap target', () => {
+    const block = css.match(/\.article-rules-back a \{([^}]*)\}/);
+    expect(block?.[1]).toMatch(/min-height:\s*44px;/);
+    expect(block?.[1]).toMatch(/display:\s*inline-flex;/);
+  });
 
   // The rail's narrower range must keep the sheet at the width the range gave
   // it before the rail (.site-section's 760px cap less 16px padding a side).
