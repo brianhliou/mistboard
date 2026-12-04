@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { existsSync, readFileSync } from 'node:fs';
 import { type XmjHandState, type XmjTile, xmjAnalysisDeal } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { mountXmjAnalysisTable } from './xiangqi-mahjong-analysis-table.js';
@@ -126,5 +127,17 @@ describe('xiangqi mahjong analysis table', () => {
     expect(host.dataset.xmjActing).toBe('west');
     expect(text()).toMatch(/East discarded .*West can claim it\./i);
     expect(text()).not.toMatch(/Your turn|Hand \d+ of|your discards/i);
+  });
+});
+
+describe('the analysis table brings its own stylesheet', () => {
+  // The live room imports xiangqi-mahjong.css, and /analysis never loads the
+  // live room: without this import the table drew as bare, page-wide tiles.
+  it('imports the table stylesheet', () => {
+    const path = [
+      'src/xiangqi-mahjong-analysis-table.ts',
+      'apps/web/src/xiangqi-mahjong-analysis-table.ts',
+    ].find((p) => existsSync(p));
+    expect(readFileSync(path as string, 'utf8')).toMatch(/^import '\.\/xiangqi-mahjong\.css';$/m);
   });
 });

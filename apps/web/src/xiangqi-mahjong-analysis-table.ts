@@ -21,6 +21,9 @@ import {
   xmjAnalysisView,
 } from '@mistboard/game';
 import { xiangqiMahjongTableHtml, xmjActingSeat } from './xiangqi-mahjong-table.js';
+// The table's stylesheet: the live room imports it, and this page never loads
+// the live room.
+import './xiangqi-mahjong.css';
 
 export interface XmjAnalysisTableOptions {
   /** The seat drawn at the foot of the table. */
