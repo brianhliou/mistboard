@@ -10,6 +10,7 @@ import {
 } from '@mistboard/game';
 import {
   FFQ_BANQI_RANDOM_ENGINE_ID,
+  FFQ_BANQI_STRONGEST_ENGINE_ID,
   ffqBanqiEngineAvailable,
   ffqBanqiEngineTierFor,
   ffqBanqiLiveEngineMove,
@@ -49,5 +50,5 @@ export const ffqBanqiEveAdapter: VariantEveAdapter<
   },
   // Workers fail closed without the native binary.
   requiredCapability: 'ffq_banqi_engine',
-  available: () => ffqBanqiEngineAvailable('misty-ffq-banqi-level-8'),
+  available: () => ffqBanqiEngineAvailable(FFQ_BANQI_STRONGEST_ENGINE_ID),
 };

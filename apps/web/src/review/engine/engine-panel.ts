@@ -34,7 +34,7 @@ import { engineUnsupportedCopy } from './engine-unsupported-copy.js';
 import type { EvalBar } from './eval-bar.js';
 import { formatEval, formatMistyEval } from './eval-format.js';
 import { formatGomokuEval } from './gomoku-eval-format.js';
-import { isMistyCevalVariant } from './misty-ceval.js';
+import { usesMistyScoreScale } from './misty-ceval.js';
 import { rapfiCevalPosition } from './rapfi-ceval.js';
 
 export interface EnginePanel {
@@ -488,6 +488,10 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     el.classList.toggle('engine-panel--threat', threatOn);
   }
 
+  // An unlimited search that stopped on its own (MistyFFQ ends once more budget
+  // would not change its answer): the status drops "analyzing".
+  let searchEnded = false;
+
   function unlimited(): boolean {
     return searchMs === null || goingDeeper;
   }
@@ -573,9 +577,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       opts.variant === 'gomoku' && update.nodes
         ? ` · ${t('engine.nodes', { nodes: update.nodes })}`
         : '';
-    const activeStatus = unlimited()
-      ? `${status}${nodes} · ${t('engine.analyzing')}`
-      : status + nodes;
+    const activeStatus =
+      unlimited() && !searchEnded ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
@@ -802,6 +805,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     sub.textContent = t('engine.loading');
     if (!threat) opts.evalBar?.setLoading();
     setDeeperShown(false);
+    searchEnded = false;
     setProgress(limitMs === null ? null : 0);
     void handle!
       .evaluate({
@@ -840,6 +844,18 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           if (limitMs !== null) {
             setProgress(1);
             setDeeperShown(cevalSupportsInfinite(opts.variant));
+          } else {
+            // An unlimited search that came back is finished: stop saying it runs.
+            searchEnded = true;
+            if (lastPainted) {
+              render(
+                lastPainted.update,
+                lastPainted.side,
+                lastPainted.position,
+                lastPainted.serial,
+                lastPainted.threat,
+              );
+            }
           }
           return;
         }
@@ -1255,7 +1271,7 @@ function renderLine(
 // Chip tone by who's ahead (Red POV), matching the on-board eval bar's palette:
 // Red-ahead reads light, Black-ahead dark, near-even neutral.
 function evalTone(cp: number | null, mate: number | null, variant: CevalVariant): string {
-  const scale = isMistyCevalVariant(variant) ? 1000 : 100;
+  const scale = usesMistyScoreScale(variant) ? 1000 : 100;
   const value = mate != null ? (mate > 0 ? 1 : -1) : (cp ?? 0) / scale;
   if (value > 0.15) return 'is-red';
   if (value < -0.15) return 'is-black';
@@ -1268,7 +1284,7 @@ export function formatScore(variant: CevalVariant, cp: number | null, mate: numb
   // Gomoku's short form ("W in 7") keeps the headline one width as a lead
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });
-  return isMistyCevalVariant(variant) ? formatMistyEval(cp, mate) : formatEval(cp, mate);
+  return usesMistyScoreScale(variant) ? formatMistyEval(cp, mate) : formatEval(cp, mate);
 }
 
 function isUnboundFlipPosition(variant: CevalVariant, fen?: string): boolean {

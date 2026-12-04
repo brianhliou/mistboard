@@ -128,8 +128,10 @@ describe('Gomoku analysis admission and offerings', () => {
 describe('analysis page', () => {
   for (const variant of ANALYSIS_VARIANTS) {
     it(`mounts the ${variant.id} analysis board with the variant picker`, async () => {
-      // Capability coverage includes the hidden board, under its real gate.
-      setResolvedAdmin(variant.id === 'gomoku');
+      // Capability coverage includes the hidden boards, under their real gate:
+      // Gomoku's and Xiangqi Mahjong's both open for an admin.
+      const admin = variant.id === 'gomoku' || variant.id === 'xiangqi-mahjong';
+      setResolvedAdmin(admin);
       const root = document.createElement('div');
       document.body.append(root);
       try {
@@ -141,8 +143,8 @@ describe('analysis page', () => {
         // launched yet. The dropdown stopped being "one option per catalog
         // entry" when unlaunched boards became reachable but unadvertised.
         const expected = ANALYSIS_VARIANTS.filter((entry) =>
-          entry.id === 'gomoku'
-            ? variant.id === 'gomoku'
+          entry.id === 'gomoku' || entry.id === 'xiangqi-mahjong'
+            ? admin
             : entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
         );
         expect(offeredIds(root)).toHaveLength(expected.length);
@@ -163,7 +165,11 @@ describe('analysis page', () => {
         // Lichess minimalism: the dropdown IS the left rail — no meta card.
         expect(root.querySelector('.game-meta-card')).toBeNull();
         // Gomoku imports its JSON export, with no FEN importer/editor.
-        if (variant.id === 'gomoku') {
+        if (variant.id === 'xiangqi-mahjong') {
+          // One hand from a fresh deal; its import is a later slice.
+          expect(root.querySelector('.review-import')).toBeNull();
+          expect(root.querySelector('.xmj-table')).not.toBeNull();
+        } else if (variant.id === 'gomoku') {
           expect(root.querySelector('.review-import textarea')).not.toBeNull();
           expect(root.querySelector('.review-import input')).toBeNull();
         } else {
@@ -193,7 +199,7 @@ describe('analysis variant picker', () => {
     try {
       await mountAnalysisPage(root, 'xiangqi');
       const offered = offeredIds(root);
-      const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku'];
+      const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku', 'xiangqi-mahjong'];
       for (const id of hidden) expect(offered).not.toContain(id);
       expect(offered).toEqual(
         ANALYSIS_VARIANTS.map((variant) => variant.id).filter((id) => !hidden.includes(id)),

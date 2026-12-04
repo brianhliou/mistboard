@@ -734,6 +734,28 @@ export const ARTICLES_INDEX_META: Record<
   },
 };
 
+// Each content language's list page (#1332), /blog/<slug>. A copy of
+// CONTENT_LANGUAGE_INDEXES in apps/web/src/articles/content-language-index.ts
+// for the shell fallback (the server cannot import web code); the web
+// seo-meta-length test fails when the two disagree.
+export const CONTENT_LANGUAGE_INDEX_META: Record<
+  string,
+  { title: string; description: string; htmlLang: 'vi' | 'pt' }
+> = {
+  'co-tuong': {
+    title: 'Bài viết tiếng Việt về cờ tướng và cờ úp | Mistboard',
+    description:
+      'Các bài viết của Mistboard bằng tiếng Việt về cờ tướng và cờ úp: luật chơi cho người mới học, khai cuộc, tàn cuộc, kỳ thủ nổi tiếng và chơi cờ với máy.',
+    htmlLang: 'vi',
+  },
+  'xadrez-chines': {
+    title: 'Artigos em português sobre xadrez chinês | Mistboard',
+    description:
+      'Os artigos do Mistboard em português sobre xadrez chinês (xiangqi): as regras explicadas para quem está começando e como jogar contra o computador no navegador.',
+    htmlLang: 'pt',
+  },
+};
+
 export const RULES_INDEX_META: Record<
   'en' | 'zh-hans' | 'zh-hant',
   { title: string; description: string; htmlLang: string }
@@ -2049,6 +2071,38 @@ export async function serveArticlesIndexPage(params: {
   params.response.end(
     await supplementArticleIndex(html, params.staticDir, 'article', langKey, params.view),
   );
+}
+
+/**
+ * /blog/co-tuong and /blog/xadrez-chines (#1332). The baked file is served as
+ * it is: the client re-renders the list on mount with its own clock, so a page
+ * that went live since the build shows to readers at once and to crawlers from
+ * the next build. Without a baked file, the shell in the page's language with
+ * its meta and a self-referencing canonical; no hreflang, as baked.
+ */
+export async function serveContentLanguageIndexPage(params: {
+  slug: string;
+  response: ServerResponse;
+  publicHost: string;
+  staticDir: string;
+}): Promise<void> {
+  const meta = CONTENT_LANGUAGE_INDEX_META[params.slug];
+  if (!meta) throw new Error(`not a content-language index: ${params.slug}`);
+  const prerendered = await fs
+    .readFile(resolve(params.staticDir, `blog/${params.slug}.html`), 'utf-8')
+    .catch(() => null);
+  if (prerendered !== null) {
+    params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    params.response.end(prerendered);
+    return;
+  }
+  const url = `${params.publicHost}/blog/${params.slug}`;
+  let html = await fs.readFile(resolve(params.staticDir, 'index.html'), 'utf-8');
+  html = html.replace('<html lang="en">', `<html lang="${meta.htmlLang}">`);
+  html = injectPageMeta(html, { title: meta.title, description: meta.description, url });
+  html = html.replace('</head>', `<link rel="canonical" href="${url}"></head>`);
+  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  params.response.end(html);
 }
 
 export async function serveRulesIndexPage(params: {

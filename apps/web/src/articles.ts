@@ -18,7 +18,16 @@ import {
 } from '@mistboard/game';
 import { track } from './analytics.js';
 import { articleListable } from './articles/blog-listing.js';
-import { LANGUAGE_ENDONYMS, languagePartnersOf } from './articles/language-pairs.js';
+import {
+  CONTENT_LANGUAGE_INDEXES,
+  contentLanguageIndexPath,
+  contentLanguagePosts,
+} from './articles/content-language-index.js';
+import {
+  type ContentLanguage,
+  LANGUAGE_ENDONYMS,
+  languagePartnersOf,
+} from './articles/language-pairs.js';
 import { articleIsLive } from './articles/publish-time.js';
 import {
   articleMadeWithNote,
@@ -358,6 +367,53 @@ function applyArticleTopicFilter(list: HTMLElement, topicId: string | null): voi
 
 export function buildRulesIndex(lang?: ArticleLang): HTMLElement {
   return buildRulesLanding(lang);
+}
+
+/**
+ * /blog/co-tuong and /blog/xadrez-chines (#1332): every article in one content
+ * language, newest first, as the same cards /blog shows. The heading, intro
+ * and machine-translation note are in that language and carry its `lang`; the
+ * cards' dates and the chrome stay English, like the article pages themselves.
+ */
+export function buildContentLanguageIndex(lang: ContentLanguage): HTMLElement {
+  const index = CONTENT_LANGUAGE_INDEXES[lang];
+  const main = document.createElement('main');
+  main.className = 'site-section article-shell articles-index content-language-index';
+  main.lang = lang;
+
+  const sheet = document.createElement('div');
+  sheet.className = 'article-sheet';
+
+  const headingBlock = document.createElement('div');
+  headingBlock.className = 'articles-index-heading';
+  const heading = document.createElement('h1');
+  heading.className = 'site-section-heading';
+  heading.textContent = index.heading;
+  headingBlock.append(heading);
+
+  const intro = document.createElement('p');
+  intro.className = 'articles-index-intro';
+  intro.textContent = index.intro;
+  const note = document.createElement('p');
+  note.className = 'articles-index-intro article-meta-drafted';
+  note.textContent = CONTENT_LANGUAGE_DRAFTED_TRANSLATED[lang];
+
+  const list = document.createElement('ul');
+  list.className = 'articles-index-list';
+  for (const article of contentLanguagePosts(articles, lang, isArticleVisibleInThisEnv)) {
+    const card = articleCard(article);
+    // The card's date is chrome (English); its title and summary are the page's.
+    for (const el of card.querySelectorAll<HTMLElement>(
+      '.articles-index-card-title, .articles-index-card-summary',
+    ))
+      el.lang = lang;
+    card.querySelector('.articles-index-card-date')?.setAttribute('lang', 'en');
+    list.append(card);
+  }
+
+  sheet.append(headingBlock, intro, note, list);
+  main.append(sheet);
+  return main;
 }
 
 function buildContentIndex(
@@ -1327,10 +1383,23 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   if (article.kind === 'article') {
     const breadcrumb = document.createElement('p');
     breadcrumb.className = 'article-breadcrumb';
-    const back = document.createElement('a');
-    back.href = localizedHref('/blog', locale);
-    back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
-    breadcrumb.append(back);
+    // /blog never lists a content-language page, so a page in Vietnamese or
+    // Portuguese goes back to its own language's list (#1332), in that
+    // language, and not to the English /blog. The only links to those lists
+    // are these; the English page is linked from the byline.
+    if (base.sourceLang) {
+      const own = document.createElement('a');
+      own.className = 'article-breadcrumb-language';
+      own.href = contentLanguageIndexPath(base.sourceLang);
+      own.lang = base.sourceLang;
+      own.textContent = `← ${CONTENT_LANGUAGE_INDEXES[base.sourceLang].linkText}`;
+      breadcrumb.append(own);
+    } else {
+      const back = document.createElement('a');
+      back.href = localizedHref('/blog', locale);
+      back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
+      breadcrumb.append(back);
+    }
     sheet.append(breadcrumb);
   }
   sheet.append(header);

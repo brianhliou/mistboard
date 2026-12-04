@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import {
+  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   gameSpecForId,
@@ -636,9 +637,9 @@ describe('homepage play panel', () => {
           return Response.json({
             ffqBanqiEngines:
               availability === 'listed'
-                ? Array.from({ length: 8 }, (_, i) => ({
-                    id: `misty-ffq-banqi-level-${i + 1}`,
-                    name: `Misty Level ${i + 1}`,
+                ? FFQ_BANQI_LADDER.map((rung) => ({
+                    id: rung.id,
+                    name: `Misty Level ${rung.level}`,
                     familyName: 'Misty',
                     kind: 'builtin',
                   }))

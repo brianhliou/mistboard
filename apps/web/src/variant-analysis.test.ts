@@ -812,12 +812,33 @@ describe('fanfanqi analysis board', () => {
     );
   });
 
-  it('mounts with no engine panel and no board editor', async () => {
+  it('mounts the MistyFFQ engine panel, fed the public FEN only, and no board editor', async () => {
     enable();
-    const createCeval = vi.spyOn(ceval, 'createCeval');
-    const root = await mountAt(id);
-    expect(root.querySelector('.engine-panel')).toBeNull();
-    expect(createCeval).not.toHaveBeenCalled();
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 0,
+      seldepth: 0,
+      nodes: 0,
+      nps: 0,
+      lines: [],
+    }));
+    const createCeval = vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'ffq-banqi',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    // The link carries the deal (twelfth field); the engine must never see it.
+    const root = await mountAt(id, `?fen=${encodeURIComponent(DEALT_FEN)}`);
+    expect(root.querySelector('.engine-panel')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    expect(createCeval).toHaveBeenCalledWith('ffq-banqi');
+    const sent = evaluate.mock.lastCall![0];
+    expect(sent.initialFen).toBe(ffqBanqiStateToFen(deal));
+    expect(sent.initialFen?.split(' ')).toHaveLength(11);
+    expect(JSON.stringify(evaluate.mock.calls)).not.toContain(DEALT_FEN.split(' ')[11]!);
     expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'New deal')).toBeDefined();
   });
@@ -1066,9 +1087,59 @@ describe('duck xiangqi analysis board', () => {
   });
 });
 
+describe('Xiangqi Mahjong analysis board', () => {
+  it.each([undefined, false])('shows the unlaunched-variant page for admin=%s', async (admin) => {
+    setResolvedAdmin(admin);
+    const root = await mountAt('xiangqi-mahjong');
+    expect(root.textContent).toContain('Xiangqi Mahjong unavailable');
+    expect(root.querySelector('.xmj-table')).toBeNull();
+    expect(root.querySelector('.review-shell')).toBeNull();
+  });
+
+  it('deals one hand face up for an admin, with New deal only before the first move', async () => {
+    setResolvedAdmin(true);
+    const root = await mountAt('xiangqi-mahjong');
+    expect(root.querySelector('.xmj-table')).not.toBeNull();
+    // Both racks face up; no import panel, no hand count and no turn line.
+    expect(root.querySelectorAll('.xmj-tile--back')).toHaveLength(0);
+    expect(root.querySelector('.review-import')).toBeNull();
+    expect(root.textContent).not.toMatch(/Hand \d+ of|Your turn/);
+    const deal = root.querySelector<HTMLElement>('.xmj-analysis-deal');
+    expect(deal?.hidden).toBe(false);
+    expect(deal?.textContent).toBe('New deal');
+
+    // The dealer discards: one row in the move list, and New deal goes.
+    const acting = root
+      .querySelector<HTMLElement>('.xmj-table')
+      ?.closest<HTMLElement>('[data-xmj-acting]')?.dataset.xmjActing;
+    expect(acting === 'east' || acting === 'west').toBe(true);
+    root
+      .querySelector<HTMLElement>(`.xmj-seat[data-xmj-seat="${acting}"] [data-xmj-tile]`)!
+      .click();
+    expect(root.querySelectorAll('.review-move-list__row--single').length).toBeGreaterThan(0);
+    expect(root.querySelector('.review-move-list')?.textContent).toContain(
+      acting === 'east' ? 'East' : 'West',
+    );
+    expect(deal?.hidden).toBe(true);
+    // Nothing went into the link (slice 1 keeps no deal or moves there).
+    expect(window.location.search).toBe('');
+  });
+
+  it('flips which seat sits at the foot', async () => {
+    setResolvedAdmin(true);
+    const root = await mountAt('xiangqi-mahjong');
+    const foot = () => root.querySelector('.xmj-seat--self')?.getAttribute('data-xmj-seat') ?? null;
+    expect(foot()).toBe('east');
+    menuItem(root, 'Flip board')!.click();
+    expect(foot()).toBe('west');
+  });
+});
+
 describe('import block', () => {
+  // Xiangqi Mahjong's board has no import yet (#1300 slice 2).
   const ids = ANALYSIS_VARIANTS.map((variant) => variant.id).filter(
-    (id): id is Exclude<VariantId, 'gomoku'> => id !== 'xiangqi' && id !== 'gomoku',
+    (id): id is Exclude<VariantId, 'gomoku' | 'xiangqi-mahjong'> =>
+      id !== 'xiangqi' && id !== 'gomoku' && id !== 'xiangqi-mahjong',
   );
   for (const id of ids) {
     it(`${id} carries an editable FEN box and a moves import`, async () => {

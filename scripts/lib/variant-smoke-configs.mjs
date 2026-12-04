@@ -83,8 +83,9 @@ export const VARIANT_SMOKE_CONFIGS = {
     usage: 'npm run prod:smoke:ffq-banqi -- [options]',
     gameSpecId: 'ffq-banqi',
     defaultTimeoutMs: 30_000,
-    // Accept any rung so changing the default level does not break the probe.
-    engineSeat: { prefix: 'misty-ffq-banqi-level-' },
+    // Accept any rung so changing the default level does not break the probe:
+    // the numbered L1-L4 and the classical L5-L7 ids (#1331).
+    engineSeat: { prefixes: ['misty-ffq-banqi-level-', 'misty-ffq-banqi-classical-level-'] },
   },
   jieqi: {
     name: 'jieqi',

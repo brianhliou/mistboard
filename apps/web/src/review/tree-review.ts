@@ -471,6 +471,10 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  travels. Omit for variants whose review has no retry loop (chance moves,
    *  fog, no local engine). */
   retro?: { moveSquares(move: Move): { orig: string; dest: string } | null };
+  /** 'single': the move list gives each move its own numbered row instead of
+   *  pairing plies into red/black columns, for a game whose seats do not take
+   *  strict turns (Xiangqi Mahjong). Omit for the default pairs. */
+  moveListLayout?: 'pairs' | 'single';
 }
 
 export type AnalysisSource = {
@@ -1704,6 +1708,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     result: config.result,
     plyOffset: rootPly,
     localEval: localEvalFor,
+    layout: presentation.moveListLayout,
   });
   presentation.moveListLuck?.({
     list: moveTree.el,

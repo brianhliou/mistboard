@@ -20,6 +20,7 @@ import {
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   DUCK_XIANGQI_SPEC_ID,
+  FFQ_BANQI_DEFAULT_ENGINE_ID,
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
@@ -419,7 +420,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       get defaultEngineId() {
         const options = ffqBanqiEngineOptions();
         return (
-          options?.find((engine) => engine.id === 'misty-ffq-banqi-level-4')?.id ?? options?.[0]?.id
+          options?.find((engine) => engine.id === FFQ_BANQI_DEFAULT_ENGINE_ID)?.id ??
+          options?.[0]?.id
         );
       },
     },

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import test from 'node:test';
-import { gameSpecForId } from '@mistboard/game';
+import { FFQ_BANQI_LADDER, gameSpecForId } from '@mistboard/game';
 import { close, getPool, init } from '../persistence-db.js';
 import { clearPresence } from '../presence.js';
 import { tryHandle } from './engines.js';
 
-const LEVELS = Array.from({ length: 8 }, (_, i) => `misty-ffq-banqi-level-${i + 1}`);
+const LEVELS = FFQ_BANQI_LADDER.map((rung) => rung.id);
+// The eight-level ladder's L5-L8 ids (#1331), retired: never on the roster.
+const RETIRED = [5, 6, 7, 8].map((level) => `misty-ffq-banqi-level-${level}`);
 const REAL_ENGINE = process.env.MISTBOARD_FFQ_BANQI_ENGINE_PATH;
 
 test('FFQ playable roster follows hidden and public live admission; missing binary offers only L1 and never leaks into public fields', async (t) => {
@@ -39,7 +41,7 @@ test('FFQ playable roster follows hidden and public live admission; missing bina
         const admitted = flag === 'true' && (surface === 'casual' || role === 'admin');
         process.env.MISTBOARD_FFQ_BANQI_ENABLED = flag;
         process.env.MISTBOARD_FFQ_BANQI_ENGINE_PATH = '/nonexistent/ffq-banqi-engine';
-        process.env.MISTBOARD_EXTRA_PLAYABLE_ENGINES = LEVELS.join(',');
+        process.env.MISTBOARD_EXTRA_PLAYABLE_ENGINES = [...LEVELS, ...RETIRED].join(',');
         const request = {
           method: 'GET',
           headers: role ? { cookie: `mistboard_session=${role}.fixture` } : {},
@@ -72,6 +74,7 @@ test('FFQ playable roster follows hidden and public live admission; missing bina
             full.ffqBanqiEngines.map((e: { id: string }) => e.id),
             LEVELS,
           );
+          for (const id of RETIRED) assert.ok(!body.includes(`"${id}"`), id);
         }
       }
 });

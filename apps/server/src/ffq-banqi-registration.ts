@@ -1,9 +1,18 @@
 /** FFQ live and casual correspondence share play admission, separate from insider reads. */
-import { type BanqiColor, FFQ_BANQI_SPEC_ID, type RoomTimeControl } from '@mistboard/game';
+import {
+  type BanqiColor,
+  FFQ_BANQI_DEFAULT_ENGINE_ID,
+  FFQ_BANQI_SPEC_ID,
+  type RoomTimeControl,
+} from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
 import { ffqBanqiEnabled } from './feature-flags.js';
 import { ffqBanqiAdmits, isFFQBanqiRequest } from './ffq-banqi-access.js';
-import { ffqBanqiEngineAvailable, isFFQBanqiEngineClientId } from './ffq-banqi-engine.js';
+import {
+  ffqBanqiEngineAvailable,
+  isFFQBanqiEngineClientId,
+  isFFQBanqiLadderEngineId,
+} from './ffq-banqi-engine.js';
 import { ffqBanqiExport } from './ffq-banqi-game-export.js';
 import { type FFQBanqiRuntimeRoom, ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
@@ -40,6 +49,8 @@ export async function createFFQBanqiRoom(
   if (!ffqBanqiAdmits(accountUser)) {
     return { ok: false, error: 'ffq_banqi_disabled' } as const;
   }
+  if (engine && !isFFQBanqiLadderEngineId(engine.engineId))
+    return { ok: false, error: 'invalid_engine' } as const;
   if (engine && !ffqBanqiEngineAvailable(engine.engineId))
     return { ok: false, error: 'ffq_banqi_engine_disabled' } as const;
   return createTenantLiveRoom(
@@ -73,10 +84,11 @@ const route = createTenantRoomsRoute<
   preferredColors: ['red', 'black', 'random'],
   engine: {
     kind: 'seated',
-    defaultEngineId: 'misty-ffq-banqi-level-4',
-    isEngineClientId: isFFQBanqiEngineClientId,
+    defaultEngineId: FFQ_BANQI_DEFAULT_ENGINE_ID,
+    // A new game seats the current ladder only; a retired rung (#1331) is a 400.
+    isEngineClientId: isFFQBanqiLadderEngineId,
     heldEngineError: (id) =>
-      isFFQBanqiEngineClientId(id) && !ffqBanqiEngineAvailable(id)
+      isFFQBanqiLadderEngineId(id) && !ffqBanqiEngineAvailable(id)
         ? 'ffq_banqi_engine_disabled'
         : undefined,
     seats: ['red', 'black'],

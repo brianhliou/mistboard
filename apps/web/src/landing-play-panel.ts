@@ -5,6 +5,7 @@ import {
   DAYS_PER_MOVE_OPTIONS,
   DEFAULT_DAYS_PER_MOVE,
   defaultEngineTimeControl,
+  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   type GameSpecId,
   isPublicGameSpec,
@@ -771,7 +772,7 @@ export function buildPlayPanel(
       gameSpecId === THREE_KINGDOMS_BANQI_SPEC_ID
         ? threeKingdomsBanqiEngineIds
         : gameSpecId === FFQ_BANQI_SPEC_ID && ffqRowPending()
-          ? new Set(Array.from({ length: 8 }, (_, i) => `misty-ffq-banqi-level-${i + 1}`))
+          ? new Set(FFQ_BANQI_LADDER.map((rung) => rung.id))
           : new Set([
               ...playableEngines,
               ...(ffqBanqiEngineOptions() ?? []).map((engine) => engine.id),
