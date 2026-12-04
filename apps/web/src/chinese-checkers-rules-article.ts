@@ -157,6 +157,31 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'faq',
           items: [
             {
+              question: 'Are pieces captured when you hop over them?',
+              answer:
+                'No. A hop only moves your piece. Nothing is ever taken off the board, and you can hop over your own pieces as well as your opponent’s.',
+            },
+            {
+              question: 'Do I have to hop when I can?',
+              answer:
+                'No. A hop is never forced. You can always take a single step, or move a different piece, instead.',
+            },
+            {
+              question: 'Can I stop partway through a chain of hops?',
+              answer:
+                'Yes. You can end the move after any hop in the chain. You choose the hole the piece finishes on.',
+            },
+            {
+              question: 'Can a game end in a draw?',
+              answer:
+                'Yes, but it is rare. A game is drawn when the same position comes up three times, or when it runs to 400 moves between the two players.',
+            },
+            {
+              question: 'Why a diamond and not the star?',
+              answer:
+                'The star has six corners so that up to six people can play. Two players only use two opposite corners and the holes between them, and that part of the star is this diamond.',
+            },
+            {
               question: 'Is Chinese Checkers from China?',
               answer:
                 'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
