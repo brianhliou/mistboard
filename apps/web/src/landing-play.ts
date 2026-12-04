@@ -2923,7 +2923,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       const last = focusable.at(-1);
       if (!first || !last) return;
       const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
@@ -3357,14 +3357,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   document.body.append(overlay);
   activeDialogClose = close;
   syncSeekPrompt();
-  if (openLayout) {
-    // Focus the panel itself: focusing Start drew a focus ring around it the
-    // moment the panel opened, which read as a stray border.
-    dialog.tabIndex = -1;
-    dialog.focus({ preventScroll: true });
-  } else {
-    startButton.focus();
-  }
+  // Focus the panel itself, desktop and phone sheet alike: focusing Start drew
+  // its keyboard ring the moment the panel opened (a script focus with no
+  // pointer input yet counts as keyboard focus), which read as a stray border.
+  // Tab from the panel reaches the first control.
+  dialog.tabIndex = -1;
+  dialog.focus({ preventScroll: true });
 }
 
 /** Lays the setup dialog out as a phone bottom sheet: grabber, header, a
