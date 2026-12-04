@@ -5,7 +5,7 @@
 // normalised to the first ink's POV (Red, or Black in Gomoku), regardless of turn.
 // Before a flip game binds ink ownership, the same seat is labelled P1 instead.
 import { t } from '../../i18n/catalog.js';
-import { gearIconSvg } from '../../theme.js';
+import { menuGlyphMarkup } from '../../menu-glyph.js';
 import {
   type CevalEffort,
   type CevalEngineLabel,
@@ -100,6 +100,11 @@ export interface EnginePanelOptions {
    *  whenever the output clears — toggle off, or a position change before new
    *  results arrive. Drives the on-board PV arrows. */
   onLines?: (lines: CevalLine[] | null) => void;
+  /** Fires with the best line's score on every engine update (#1281), on the
+   *  panel's score axis and with the request it answers, so the owner can keep
+   *  the deepest result per position. Not fired while the panel scores from the
+   *  first player's seat (a flip game before its colours are bound). */
+  onEval?: (result: EnginePanelEval) => void;
   /** Initial state of the best-move arrow setting. The OWNER renders the
    *  control (the board menu's row) and decides what it gates (the review
    *  surface also hides its whole-game best-move arrow). */
@@ -111,7 +116,42 @@ export interface EnginePanelOptions {
    *  arrow shows only while the engine is on, so a board with the engine off
    *  carries no derived ink at all. */
   onToggle?: (on: boolean) => void;
+  /** How much of a line, from its first move, a click can play on the board
+   *  (#1279). Asked only for lines painted for the position on screen. Omit,
+   *  or omit onPlayPv, and every line stays plain text. */
+  pvPlayable?: (pvUci: readonly string[]) => EnginePvPlayable;
+  /** Play a line on the board: the moves from its first through the one clicked. */
+  onPlayPv?: (pvUci: readonly string[]) => void;
+  /** A mouse pointer rests on a playable move (#1286): the line from its first
+   *  move through the hovered one, or null when it leaves. Only moves a click
+   *  could play are ever passed, so a hidden-piece line never goes past the
+   *  move that turns a piece up. Touch and pen pointers never fire it. */
+  onPvHover?: (pvUci: readonly string[] | null) => void;
 }
+
+/** One update's best score, Red POV (Black in Gomoku), and what was searched. */
+export interface EnginePanelEval {
+  readonly depth: number;
+  readonly cp: number | null;
+  readonly mate: number | null;
+  readonly input: {
+    readonly movesUci: readonly string[];
+    readonly initialFen?: string;
+    readonly noProgressLimit?: number;
+    readonly jieqiRule?: CevalRequest['jieqiRule'];
+  };
+}
+
+/** The part of a line a click can play (#1279). */
+export interface EnginePvPlayable {
+  /** Moves from the line's start a click can play (0 = none). */
+  readonly length: number;
+  /** The last playable move turns a hidden piece face up, so the moves after
+   *  it depend on a piece nobody has seen: they stay text, and say so. */
+  readonly stopsAtReveal: boolean;
+}
+
+const NOT_PLAYABLE: EnginePvPlayable = { length: 0, stopsAtReveal: false };
 
 /** The position a PV starts from: the request the panel sent the engine. */
 export interface EnginePvPosition {
@@ -157,8 +197,8 @@ const DEFAULT_SEARCH_MS = 5_000;
 const DECIDED_CP = 30000;
 
 // Switch-knob glyphs (✕ off / ✓ on), inline so the head renders without
-// icon-font or asset dependencies. Lucide paths (MIT). The settings gear is the
-// site-wide canonical gear (theme.ts gearIconSvg), not a one-off.
+// icon-font or asset dependencies. Lucide paths (MIT). The settings gear is a
+// generated glyph (menu-glyph.ts).
 const KNOB_OFF_ICON =
   '<svg class="engine-panel__knob-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
 const KNOB_ON_ICON =
@@ -182,7 +222,23 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const expandedRows = new Set<number>();
   // The last update painted, so a notation change or an expand toggle can
   // repaint it without waiting for the engine.
-  let lastPainted: { update: CevalUpdate; side: Side; position: EnginePvPosition } | null = null;
+  let lastPainted: {
+    update: CevalUpdate;
+    side: Side;
+    position: EnginePvPosition;
+    serial: number;
+  } | null = null;
+  // Bumped by every setPosition. Lines painted under an older serial stay on
+  // screen until fresh ones stream in, but belong to a position the board has
+  // left, so none of their moves can be played (#1279).
+  let positionSerial = 0;
+  // What a click can play of each line at this position, by its moves.
+  const playableCache = new Map<string, EnginePvPlayable>();
+  const linesPlayable = Boolean(opts.pvPlayable && opts.onPlayPv);
+  // The playable move a mouse rests on (#1286), by its line and place in it,
+  // so a repaint mid-search keeps the hover; and the line last sent for it.
+  let hovered: { multipv: number; index: number } | null = null;
+  let hoverSent: string | null = null;
 
   const el = document.createElement('section');
   el.className = 'engine-panel';
@@ -240,8 +296,26 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   gear.className = 'engine-panel__gear';
   gear.setAttribute('aria-label', t('engine.settings'));
   gear.setAttribute('aria-expanded', 'false');
-  gear.innerHTML = gearIconSvg(16);
-  head.append(toggle, evalLabel, id, gear);
+  gear.innerHTML = menuGlyphMarkup('gear', 16);
+  // Go deeper (#1283): once a timed search finishes, carry on at this position
+  // with no time limit. Hidden for an engine that cannot search unbounded.
+  const deeperButton = document.createElement('button');
+  deeperButton.type = 'button';
+  deeperButton.className = 'engine-panel__deeper';
+  deeperButton.textContent = '+';
+  deeperButton.setAttribute('aria-label', t('engine.goDeeper'));
+  deeperButton.title = t('engine.goDeeper');
+  deeperButton.hidden = true;
+  // A thin bar along the head's bottom edge: how much of the search time a
+  // timed search has used. Moved by engine reports only, never on its own.
+  const progress = document.createElement('div');
+  progress.className = 'engine-panel__progress';
+  progress.setAttribute('aria-hidden', 'true');
+  progress.hidden = true;
+  const progressFill = document.createElement('span');
+  progressFill.className = 'engine-panel__progress-fill';
+  progress.append(progressFill);
+  head.append(toggle, evalLabel, id, deeperButton, gear, progress);
 
   // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV,
   // search time, and the threads and memory the engine can honour. Out of flow,
@@ -268,6 +342,8 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     (value) => {
       searchMs = tickAt(timeTicks, value);
       writeEngineSearchMs(searchMs);
+      // A new limit ends a go-deeper run: the search starts again under it.
+      goingDeeper = false;
       if (on) evaluateNow();
     },
   );
@@ -289,6 +365,32 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   const lines = document.createElement('ol');
   lines.className = 'engine-panel__lines';
+  if (linesPlayable && opts.onPvHover) {
+    // Delegated, on the list that outlives every repaint (#1286). Gaps and
+    // move numbers inside a line, and the gaps around and between rows, keep
+    // the last hover, so the board does not blink between two moves or two
+    // lines; anything else in the list (a score, a toggle) drops it.
+    lines.addEventListener('pointerover', (event) => {
+      if (event.pointerType !== 'mouse') return;
+      const target = event.target instanceof Element ? event.target : null;
+      const move = target?.closest<HTMLElement>('.engine-panel__pv-move');
+      if (move?.classList.contains('engine-panel__pv-move--playable')) {
+        const multipv = Number(move.closest<HTMLElement>('.engine-panel__line')?.dataset.multipv);
+        const index = Number(move.dataset.pvIndex);
+        setHover(Number.isFinite(multipv) && Number.isFinite(index) ? { multipv, index } : null);
+      } else if (
+        move ||
+        !(
+          target?.closest('.engine-panel__line-pv') ||
+          target === lines ||
+          target?.classList.contains('engine-panel__line')
+        )
+      ) {
+        setHover(null);
+      }
+    });
+    lines.addEventListener('pointerleave', () => setHover(null));
+  }
 
   // Block wrapper so the absolutely-positioned settings dropdown anchors to the
   // head's bottom edge (as a direct flex child its static position would be the
@@ -321,6 +423,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   // keeps updating while the reader steps through moves (a position change
   // bumps searchGeneration).
   let loadGeneration = 0;
+  // The reader pressed Go deeper at this position: the search runs with no
+  // limit until the position, the search time or the switch changes.
+  let goingDeeper = false;
+
+  function unlimited(): boolean {
+    return searchMs === null || goingDeeper;
+  }
+
+  // Fraction of the limit used, or null to hide the bar (no timed search).
+  function setProgress(fraction: number | null): void {
+    progress.hidden = fraction === null;
+    const clamped = Math.max(0, Math.min(1, fraction ?? 0));
+    progressFill.style.width = `${Math.round(clamped * 1000) / 10}%`;
+  }
+
+  function setDeeperShown(shown: boolean): void {
+    deeperButton.hidden = !shown;
+  }
 
   function sideToMove(moves: string[]): Side {
     const flipped = moves.length % 2 === 1;
@@ -341,8 +461,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     evalLabel.removeAttribute('title');
     lines.replaceChildren();
     lastPainted = null;
+    setHover(null);
     opts.evalBar?.reset();
     opts.onLines?.(null);
+    setProgress(null);
+    setDeeperShown(false);
   }
 
   // A position with no search to run. One with no legal move has a winner the
@@ -361,8 +484,13 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
     opts.evalBar?.setIdle(false);
   }
 
-  function render(update: CevalUpdate, side: Side, position: EnginePvPosition): void {
-    lastPainted = { update, side, position };
+  function render(
+    update: CevalUpdate,
+    side: Side,
+    position: EnginePvPosition,
+    serial: number,
+  ): void {
+    lastPainted = { update, side, position, serial };
     const firstPlayer = currentPerspective === 'first-player';
     const best = update.lines[0];
     if (best) {
@@ -381,8 +509,9 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       opts.variant === 'gomoku' && update.nodes
         ? ` · ${t('engine.nodes', { nodes: update.nodes })}`
         : '';
-    const activeStatus =
-      searchMs === null ? `${status}${nodes} · ${t('engine.analyzing')}` : status + nodes;
+    const activeStatus = unlimited()
+      ? `${status}${nodes} · ${t('engine.analyzing')}`
+      : status + nodes;
     sub.textContent = topFlipsTied(update.lines)
       ? `${activeStatus} · Top flips tied`
       : activeStatus;
@@ -392,14 +521,22 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   function paintLines(): void {
     if (!lastPainted) return;
-    const { update, side, position } = lastPainted;
+    const { update, side, position, serial } = lastPainted;
     const firstPlayer = currentPerspective === 'first-player';
     lines.replaceChildren(
       ...update.lines.map((line) => {
         const expanded = expandedRows.has(line.multipv);
         const count = expanded ? PV_MOVES_EXPANDED : PV_MOVES_COLLAPSED;
+        const shown = line.pvUci.slice(0, count);
         return renderLine(line, side, opts.variant, firstPlayer, {
-          text: formatPvText(line.pvUci.slice(0, count), position),
+          moves: formatPvMoves(shown, position),
+          playable: serial === positionSerial ? playableOf(shown) : NOT_PLAYABLE,
+          onPlay: (index) => {
+            // The board may have moved on since this row was painted.
+            if (serial !== positionSerial) return;
+            if (index >= playableOf(shown).length) return;
+            opts.onPlayPv?.(shown.slice(0, index + 1));
+          },
           expanded,
           onToggle: () => {
             if (expandedRows.has(line.multipv)) expandedRows.delete(line.multipv);
@@ -409,16 +546,72 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         });
       }),
     );
+    // A deeper search rewrites the line under a resting pointer: follow it.
+    syncHover();
+  }
+
+  function setHover(next: { multipv: number; index: number } | null): void {
+    hovered = next;
+    syncHover();
+  }
+
+  // Mark the hovered move and send its line, when it changed. Only a move a
+  // click could play from the position on screen is sent (#1286).
+  function syncHover(): void {
+    if (!opts.onPvHover) return;
+    let pv: readonly string[] | null = null;
+    let index = -1;
+    if (hovered && lastPainted && lastPainted.serial === positionSerial) {
+      const line = lastPainted.update.lines.find((l) => l.multipv === hovered?.multipv);
+      if (line) {
+        const count = expandedRows.has(line.multipv) ? PV_MOVES_EXPANDED : PV_MOVES_COLLAPSED;
+        const shown = line.pvUci.slice(0, count);
+        if (hovered.index < playableOf(shown).length) {
+          pv = shown.slice(0, hovered.index + 1);
+          index = hovered.index;
+        }
+      }
+    }
+    for (const span of lines.querySelectorAll<HTMLElement>('.engine-panel__pv-move')) {
+      const row = span.closest<HTMLElement>('.engine-panel__line');
+      span.classList.toggle(
+        'engine-panel__pv-move--hovered',
+        pv !== null &&
+          row?.dataset.multipv === String(hovered?.multipv) &&
+          span.dataset.pvIndex === String(index),
+      );
+    }
+    const key = pv ? pv.join(' ') : null;
+    if (key === hoverSent) return;
+    hoverSent = key;
+    opts.onPvHover(pv);
   }
 
   // One numbering for every variant: the variant formats the moves (a whole
   // line, or move by move), and the move list's ply numbers them, so a line
   // reads like the rows of the move list beside it.
-  function formatPvText(pvUci: readonly string[], position: EnginePvPosition): string {
+  function formatPvMoves(pvUci: readonly string[], position: EnginePvPosition): PvMoveText[] {
     const formatted = pvUci.length ? opts.formatPvLine?.(pvUci, position) : null;
     const moves = formatted?.moves ?? pvUci.map(formatMove);
     const startPly = position.ply ?? formatted?.startPly;
-    return startPly === undefined ? moves.join(' ') : numberPvMoves(moves, startPly);
+    return startPly === undefined
+      ? moves.map((text) => ({ prefix: '', text }))
+      : numberPvMoveTexts(moves, startPly);
+  }
+
+  // How much of a line (the moves on screen) a click can play from the
+  // position on screen; the caller walks the rules, once per line per position.
+  function playableOf(pvUci: readonly string[]): EnginePvPlayable {
+    if (!linesPlayable || pvUci.length === 0) return NOT_PLAYABLE;
+    const key = pvUci.join(' ');
+    let playable = playableCache.get(key);
+    if (!playable) {
+      const asked = opts.pvPlayable?.(pvUci) ?? NOT_PLAYABLE;
+      const length = Math.max(0, Math.min(pvUci.length, Math.trunc(asked.length) || 0));
+      playable = { length, stopsAtReveal: asked.stopsAtReveal && length < pvUci.length };
+      playableCache.set(key, playable);
+    }
+    return playable;
   }
 
   // The reader changed notation: repaint the lines on screen in the new one.
@@ -515,8 +708,24 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
       ...(currentPly !== undefined ? { ply: currentPly } : {}),
     };
     const generation = ++searchGeneration;
+    const input: EnginePanelEval['input'] = {
+      movesUci: moves,
+      ...(currentFen !== undefined ? { initialFen: currentFen } : {}),
+      ...(currentNoProgressLimit !== undefined ? { noProgressLimit: currentNoProgressLimit } : {}),
+      ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
+    };
+    const bound = currentPerspective !== 'first-player';
+    const serial = positionSerial;
+    // The limit this search runs to: the search time, or none.
+    const limitMs = unlimited() ? null : searchMs;
+    const startedAt = Date.now();
+    const reportProgress = (): void => {
+      if (limitMs !== null) setProgress((Date.now() - startedAt) / limitMs);
+    };
     sub.textContent = t('engine.loading');
     opts.evalBar?.setLoading();
+    setDeeperShown(false);
+    setProgress(limitMs === null ? null : 0);
     void handle!
       .evaluate({
         movesUci: moves,
@@ -526,11 +735,20 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           : {}),
         ...(currentJieqiRule !== undefined ? { jieqiRule: currentJieqiRule } : {}),
         multiPv,
-        ...(searchMs === null ? { effort: 'infinite' as const } : { searchMs }),
+        ...(limitMs === null ? { effort: 'infinite' as const } : { searchMs: limitMs }),
         ...(threads !== undefined ? { threads } : {}),
         ...(hashMb !== undefined ? { hashMb } : {}),
         onUpdate: (update) => {
-          if (generation === searchGeneration && on) render(update, side, position);
+          if (generation !== searchGeneration || !on) return;
+          render(update, side, position, serial);
+          reportProgress();
+          const best = update.lines[0];
+          if (bound && best && opts.onEval) {
+            const { cp, mate } = redPov(best, side);
+            if (cp !== null || mate !== null) {
+              opts.onEval({ depth: best.depth || update.depth, cp, mate, input });
+            }
+          }
         },
       })
       .then((final) => {
@@ -540,16 +758,31 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
         // variant without canEvaluatePosition, a mate the rules see only as
         // "no moves"). Say so instead of leaving "thinking…" up for good.
         if (generation !== searchGeneration || !on) return;
-        if (final.lines.some((line) => line.pvUci.length > 0)) return;
+        if (final.lines.some((line) => line.pvUci.length > 0)) {
+          // The timed search reached its limit (or ended sooner on its own).
+          if (limitMs !== null) {
+            setProgress(1);
+            setDeeperShown(cevalSupportsInfinite(opts.variant));
+          }
+          return;
+        }
         showGameOver();
       })
       .catch((err: unknown) => {
-        if (generation === searchGeneration && on)
-          sub.textContent = t('engine.error', {
-            error: (err as Error).message ?? t('engine.failed'),
-          });
+        if (generation !== searchGeneration || !on) return;
+        setProgress(null);
+        sub.textContent = t('engine.error', {
+          error: (err as Error).message ?? t('engine.failed'),
+        });
       });
   }
+
+  function goDeeper(): void {
+    if (!on || !currentSearchable || unlimited() || !cevalSupportsInfinite(opts.variant)) return;
+    goingDeeper = true;
+    evaluateNow();
+  }
+  deeperButton.addEventListener('click', goDeeper);
 
   function setPosition(
     movesUci: string[],
@@ -580,6 +813,19 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
           : 'red';
     currentPerspective = isUnboundFlipPosition(opts.variant, initialFen) ? 'first-player' : 'bound';
     opts.evalBar?.setNeutral(currentPerspective === 'first-player');
+    // Lines still on screen were searched for the position just left: repaint
+    // them as plain text so no click plays them from the wrong place.
+    positionSerial += 1;
+    playableCache.clear();
+    // A hover belongs to the position it was made on: the next line under a
+    // resting pointer waits for the pointer to move (#1286).
+    hovered = null;
+    if (linesPlayable && on) paintLines();
+    else syncHover();
+    // Go deeper belongs to the position it was pressed on.
+    goingDeeper = false;
+    setDeeperShown(false);
+    setProgress(null);
     if (!on || !supported) return;
     searchGeneration += 1;
     handle?.stop();
@@ -637,6 +883,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
 
   function turnOff(): void {
     on = false;
+    goingDeeper = false;
     opts.onToggle?.(false);
     syncToggle();
     searchGeneration += 1;
@@ -648,10 +895,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   }
 
   function onVisibilityChange(): void {
-    if (!on || searchMs !== null) return;
+    if (!on || !unlimited()) return;
     if (document.hidden) {
       searchGeneration += 1;
       handle?.stop();
+      setProgress(null);
       sub.textContent = t('engine.pausedInactive');
       return;
     }
@@ -800,14 +1048,25 @@ function sliderRow(
 /** Number a formatted PV from the ply it starts at: "12. X Y 13. Z", or
  *  "12... Y 13. Z Y" when the second side moves first. */
 export function numberPvMoves(moves: readonly string[], startPly: number): string {
-  return moves
-    .map((move, index) => {
-      const ply = startPly + index;
-      const moveNumber = Math.floor(ply / 2) + 1;
-      if (ply % 2 === 0) return `${moveNumber}. ${move}`;
-      return index === 0 ? `${moveNumber}... ${move}` : move;
-    })
+  return numberPvMoveTexts(moves, startPly)
+    .map((move) => move.prefix + move.text)
     .join(' ');
+}
+
+/** One move of a printed line: the move number before it ("12. ", "12... "
+ *  or nothing) and the move itself, kept apart so only the move is a target. */
+interface PvMoveText {
+  readonly prefix: string;
+  readonly text: string;
+}
+
+function numberPvMoveTexts(moves: readonly string[], startPly: number): PvMoveText[] {
+  return moves.map((text, index) => {
+    const ply = startPly + index;
+    const moveNumber = Math.floor(ply / 2) + 1;
+    if (ply % 2 === 0) return { prefix: `${moveNumber}. `, text };
+    return { prefix: index === 0 ? `${moveNumber}... ` : '', text };
+  });
 }
 
 function renderLine(
@@ -815,10 +1074,17 @@ function renderLine(
   side: Side,
   variant: CevalVariant,
   neutral: boolean,
-  pvRow: { text: string; expanded: boolean; onToggle: () => void },
+  pvRow: {
+    moves: readonly PvMoveText[];
+    playable: EnginePvPlayable;
+    onPlay: (index: number) => void;
+    expanded: boolean;
+    onToggle: () => void;
+  },
 ): HTMLElement {
   const li = document.createElement('li');
   li.className = 'engine-panel__line';
+  li.dataset.multipv = String(line.multipv);
   li.classList.toggle('engine-panel__line--expanded', pvRow.expanded);
   const { cp, mate } = redPov(line, side);
   const score = document.createElement('span');
@@ -826,7 +1092,29 @@ function renderLine(
   score.textContent = formatScore(variant, cp, mate);
   const pv = document.createElement('span');
   pv.className = 'engine-panel__line-pv';
-  pv.textContent = pvRow.text;
+  // The row reads as one string ("12. X Y 13. Z"); each move is its own span
+  // so a playable one can take a click, and numbers and spaces stay text.
+  const { length, stopsAtReveal } = pvRow.playable;
+  pvRow.moves.forEach((move, index) => {
+    if (index > 0) pv.append(' ');
+    if (move.prefix) pv.append(move.prefix);
+    const span = document.createElement('span');
+    span.className = 'engine-panel__pv-move';
+    span.dataset.pvIndex = String(index);
+    span.textContent = move.text;
+    if (index < length) {
+      span.classList.add('engine-panel__pv-move--playable');
+      span.title = t('engine.playLineTo');
+      span.addEventListener('click', (event) => {
+        event.stopPropagation();
+        pvRow.onPlay(index);
+      });
+    } else if (stopsAtReveal) {
+      span.classList.add('engine-panel__pv-move--past-reveal');
+      span.title = t('engine.pvPastReveal');
+    }
+    pv.append(span);
+  });
   li.append(score, pv);
   if (line.pvUci.length > 0) {
     const toggle = document.createElement('button');
@@ -853,7 +1141,9 @@ function evalTone(cp: number | null, mate: number | null, variant: CevalVariant)
   return 'is-even';
 }
 
-function formatScore(variant: CevalVariant, cp: number | null, mate: number | null): string {
+/** A score as the panel headline writes it (no "P1" prefix): the move list's
+ *  local evals reuse it so the two always read the same (#1281). */
+export function formatScore(variant: CevalVariant, cp: number | null, mate: number | null): string {
   // Gomoku's short form ("W in 7") keeps the headline one width as a lead
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });

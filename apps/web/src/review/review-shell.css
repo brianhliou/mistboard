@@ -1016,6 +1016,10 @@
   padding: 4px 0 6px;
   gap: 4px;
 }
+/* Under the engine panel the first move row starts on the panel's hairline. */
+.review-rail-main > .engine-panel + .review-move-list {
+  padding-top: 0;
+}
 .review-rail-main .review-move-list__row {
   border-radius: 0;
 }
@@ -1032,6 +1036,50 @@
 .review-rail-mainwrap + .review-controls {
   border: 0;
   background: transparent;
+}
+
+/* Desktop: the row hangs directly under the analyse table (lichess). Taller
+   buttons, larger marks with the two single-step arrows largest, a rounded
+   tab on hover, and a pressed toggle or open menu that joins the table above
+   with a flat top. */
+@media (min-width: 800px) {
+  .review-rail-mainwrap + .review-controls {
+    margin-top: -12px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button {
+    height: 46px;
+    border-radius: 0 0 14px 14px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button svg {
+    width: 24px;
+    height: 24px;
+  }
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__button:is([data-replay="prev"], [data-replay="next"])
+    svg {
+    width: 30px;
+    height: 30px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:hover:not(:disabled),
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:focus-visible {
+    border-radius: 14px;
+    background: color-mix(
+      in srgb,
+      var(--site-accent, #237960) 22%,
+      var(--site-panel, var(--site-surface))
+    );
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on:hover,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__menu-button[aria-expanded="true"],
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
+    border-radius: 0 0 14px 14px;
+    background: var(--site-accent, #237960);
+    color: var(--site-on-accent, #fff);
+  }
 }
 
 /* On board-beside-table layouts the analyse table's bottom tracks the board's
@@ -1574,6 +1622,24 @@
   .review-shell__cluster--gauge .review-shell__right .review-rail-mainwrap > .review-rail-overlay {
     border-bottom-left-radius: 0;
   }
+}
+/* The ☰ menu docked as the moves box's bottom section (#1290; the scaffold
+   docks it on wide screens, review-layout.ts). It carries .review-rail-overlay,
+   so it takes the explorer's section rules above: the box keeps the board's
+   height and the move list shrinks to make room. Here it drops the popup's
+   placement and shadow, and sits above the retro footer (z-index 7) while open.
+   Selectors carry the wrapper so they outrank .move-nav-menu's own rules. */
+.review-rail-mainwrap > .move-nav-menu.move-nav-menu--panel {
+  position: relative;
+  inset: auto;
+  z-index: 8;
+  box-shadow: none;
+}
+/* One section at a time: while the menu is open, the explorer that shares the
+   slot steps aside (still open, so it comes back when the menu closes). A host
+   class set by the bar, not :has() (review-css-has-guard.test.ts). */
+.review-rail-mainwrap.move-nav-menu-host--open > .review-rail-overlay:not(.move-nav-menu) {
+  display: none;
 }
 /* Footer host: a panel that rises over the bottom of the list, sized to its
    content and pinned to the box's bottom edge, which is the board's bottom

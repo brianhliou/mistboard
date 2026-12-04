@@ -99,6 +99,9 @@ function makeBanqiPresentation(
       noProgressLimit: banqiNoProgressLimitOf,
       formatPvMove: formatBanqiEngineMove,
       moveFromEngineUci: engineUciToBanqiMove,
+      // A flip turns up a piece the engine only guessed at (#1279).
+      pvStopsAfter: (truth, move) =>
+        move.from === move.to && truth.board[move.from]?.faceDown === true,
       engineArrowsFromLines: (lines) =>
         engineArrowsFromLinesWithParser(lines, engineUciToBanqiMove),
       engineMarkersFromLines: (lines) =>

@@ -196,6 +196,44 @@ test('a player page names the player in both scripts, the standing and the recor
   );
 });
 
+// #1314: the index and each player page answer under /zh-hans and /zh-hant
+// with a Chinese head and the English page's body; the teams pages do not.
+test('the player index and a player page have Chinese URLs with a Chinese head', async () => {
+  for (const [prefix, lang, points] of [
+    ['/zh-hans', 'zh-Hans', '象协竞赛积分第 1 名'],
+    ['/zh-hant', 'zh-Hant', '象協競賽積分第 1 名'],
+  ] as const) {
+    const index = await playerPageFor(`${prefix}/players`, sources());
+    assert.equal(index?.meta?.urlPath, `${prefix}/players`);
+    assert.equal(index?.meta?.localeGroup, '/players');
+    assert.equal(index?.meta?.htmlLang, lang);
+    assert.match(index?.meta?.title ?? '', /^象棋棋手 · 象[协協]/u);
+    assert.match(index?.meta?.description ?? '', /共 3 名棋手/u);
+    assert.equal(index?.body, (await playerPageFor('/players', sources()))?.body);
+
+    const page = await playerPageFor(`${prefix}/players/meng-fanrui`, sources());
+    assert.ok(page?.meta);
+    assert.equal(page.meta.title, '孟繁睿 · 象棋棋手 | Mistboard');
+    assert.equal(page.meta.urlPath, `${prefix}/players/meng-fanrui`);
+    assert.equal(page.meta.localeGroup, '/players/meng-fanrui');
+    assert.equal(page.meta.htmlLang, lang);
+    assert.match(page.meta.description, new RegExp(points, 'u'));
+    assert.match(page.meta.description, /12 [盘盤][对對]局（6[胜勝]5和1[负負]）/u);
+    assert.ok(page.meta.description.length >= 60, page.meta.description);
+    assert.doesNotMatch(`${page.meta.title}${page.meta.description}`, /—/);
+    assert.ok(page.body?.includes('孟繁睿'));
+
+    assert.equal(await playerPageFor(`${prefix}/players/teams`, sources()), null);
+    assert.equal(await playerPageFor(`${prefix}/players/teams/zhejiang`, sources()), null);
+    assert.deepEqual(await playerPageFor(`${prefix}/players/nobody`, sources()), {
+      noindex: true,
+    });
+  }
+  const english = await playerPageFor('/players/meng-fanrui', sources());
+  assert.equal(english?.meta?.localeGroup, '/players/meng-fanrui');
+  assert.equal(english?.meta?.htmlLang, undefined);
+});
+
 // #605: Taiwan was split by whichever federation name a source printed, and its
 // players' names rendered in the sources' simplified characters.
 test('Taiwan is one team, and a Taiwan player is named in traditional characters', async () => {

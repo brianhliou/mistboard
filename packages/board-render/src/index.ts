@@ -76,6 +76,7 @@ export {
 } from './chinese-checkers-star.js';
 export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
+export { JUNGLE_GLYPH_PATHS } from './generated/jungle-glyph-paths.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';
 export type {
   GridArrowRef,

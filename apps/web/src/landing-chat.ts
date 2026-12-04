@@ -149,9 +149,12 @@ async function hydrateChat(mount: HTMLElement, mode: LandingChatMode): Promise<v
 }
 
 // "N online" in the header, beside the mute toggle, so a visitor sees the room
-// is not empty before typing. The number is /api/live-stats `online` (distinct
-// humans connected to a game room), the read the homepage activity block
-// already polls: the label takes the shared read once (cached, so normally no
+// is not empty before typing. The number is /api/live-stats `playersOnline`,
+// the same count as the homepage "N players online" line (the people /player
+// lists plus its anonymous line), on the read the homepage activity block
+// already polls. Not `online`: that is the admin room-socket census, which
+// counts nobody browsing outside a room and so disagreed with the homepage
+// line beside it. The label takes the shared read once (cached, so normally no
 // request) and then rides every later one through onLiveStats, with no timer
 // of its own. It sits in the header row, so showing or hiding it never moves
 // the feed or the composer. Hidden while the count is unknown or zero: an
@@ -171,7 +174,7 @@ export function buildChatOnlineCount(locale: Locale): HTMLElement {
       unsubscribe();
       return;
     }
-    if (data) setChatOnlineCount(label, data.online, locale);
+    if (data) setChatOnlineCount(label, data.playersOnline, locale);
   };
   const unsubscribe = onLiveStats(apply);
   void fetchLiveStats().then(apply);

@@ -17,6 +17,7 @@ import {
 } from './chinese-checkers-review.js';
 import { createChineseCheckersReviewBoard } from './chinese-checkers-review-board.js';
 import type { CevalLine } from './engine/ceval-types.js';
+import { BEST_STYLE } from './engine/engine-arrows.js';
 
 // The engine's first move on the Chinese checkers analysis board (#1232): the
 // line maps to the best-move arrow every analysis board draws, and the board
@@ -129,7 +130,7 @@ describe('Chinese checkers engine arrows', () => {
     expect(shaft).toHaveLength(path.length - 1);
     expect(group!.querySelector('polygon')).not.toBeNull();
     // One group carries the opacity; the head's own group does not add to it.
-    expect(group!.getAttribute('opacity')).toBe('0.4');
+    expect(group!.getAttribute('opacity')).toBe(String(BEST_STYLE.opacity));
     expect(group!.querySelector('g')!.getAttribute('opacity')).toBe('1');
   });
 

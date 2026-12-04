@@ -25,7 +25,11 @@ import type { XiangqiPlayerRecord } from './persistence-xiangqi-players.js';
 import { playerPageFor } from './player-pages.js';
 import { EMPTY_PLAYER_REFERENCE } from './player-reference.js';
 import { recordPuzzleReport, resetPuzzleStoreForTests } from './puzzle-store.js';
-import { isClientRoute, LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+import {
+  isClientRoute,
+  LOCALIZED_ANALYSIS_SLUGS,
+  LOCALIZED_EDITOR_SLUGS,
+} from './server-policy.js';
 import {
   articleIndexUpdates,
   injectPageMeta,
@@ -1685,6 +1689,7 @@ test('every launched analysis board serves all three locales with its Chinese na
   const names: Record<string, readonly [string, string]> = {
     jieqi: ['揭棋', '揭棋'],
     banqi: ['暗棋', '暗棋'],
+    'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
     'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
     'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
     'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
@@ -1696,7 +1701,12 @@ test('every launched analysis board serves all three locales with its Chinese na
   const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
   // Boards with no engine in the browser never promise one.
-  const engineless = new Set(['duck-xiangqi', 'dark-xiangqi', 'dark-chess']);
+  const engineless = new Set([
+    'three-kingdoms-banqi',
+    'duck-xiangqi',
+    'dark-xiangqi',
+    'dark-chess',
+  ]);
   for (const slug of others) {
     const group = `/analysis/${slug}`;
     for (const [route, lang, name] of [
@@ -1822,6 +1832,71 @@ test('the unreleased Chinese Checkers board has zh head copy only behind its fla
   }
 });
 
+// #1314: until 2026-12-03 only the xiangqi editor had zh URLs; the other
+// launched boards' editors (摆局) were English-only.
+test('every launched board editor serves all three locales with its Chinese name', async () => {
+  const staticDir = await staticDirWithPreloadManifest();
+  const names: Record<string, readonly [string, string]> = {
+    jieqi: ['揭棋', '揭棋'],
+    banqi: ['暗棋', '暗棋'],
+    'duck-xiangqi': ['鸭子象棋', '鴨子象棋'],
+    'crazyhouse-xiangqi': ['疯狂屋象棋', '瘋狂屋象棋'],
+    'dark-xiangqi': ['迷雾象棋', '迷霧象棋'],
+    'dark-chess': ['迷雾国际象棋', '迷霧西洋棋'],
+    jungle: ['斗兽棋', '鬥獸棋'],
+    'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
+    'three-kingdoms-banqi': ['三国暗棋', '三國暗棋'],
+  };
+  const others = LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi');
+  assert.deepEqual([...others].sort(), Object.keys(names).sort());
+  for (const slug of others) {
+    const group = `/editor/${slug}`;
+    for (const [route, lang, name] of [
+      [group, 'en', null],
+      [`/zh-hans${group}`, 'zh-Hans', names[slug]![0]],
+      [`/zh-hant${group}`, 'zh-Hant', names[slug]![1]],
+    ] as const) {
+      assert.ok(isClientRoute(route), route);
+      assert.ok(SITEMAP_STATIC_ROUTES.includes(route), `${route} is not in the sitemap`);
+      const response = captureResponse();
+      await serveSpaShellWithRoutePreloads({
+        response,
+        staticDir,
+        pathname: route,
+        publicHost: 'https://mistboard.com',
+      });
+      const title = response.body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+      const description =
+        response.body.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? '';
+      assert.match(response.body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(
+        response.body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+        `${route} has no self canonical`,
+      );
+      for (const [alt, href] of [
+        ['en', group],
+        ['zh-Hans', `/zh-hans${group}`],
+        ['zh-Hant', `/zh-hant${group}`],
+        ['x-default', group],
+      ]) {
+        assert.ok(
+          response.body.includes(
+            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+          ),
+          `${route} is missing the ${alt} alternate`,
+        );
+      }
+      if (name) {
+        assert.ok(title.startsWith(lang === 'zh-Hans' ? `${name}摆局` : `${name}擺局`), title);
+        assert.ok(description.includes(name), `${route}: ${description}`);
+      } else {
+        assert.match(title, / Board Editor \| Mistboard$/, route);
+      }
+      assert.doesNotMatch(title + description, /\u2014/, `${route} has an em dash`);
+    }
+  }
+});
+
 test('a zh xiangqi board keeps its FEN card, and only launched boards have zh board URLs', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
@@ -1852,7 +1927,8 @@ test('a zh xiangqi board keeps its FEN card, and only launched boards have zh bo
     '/zh-hans/analysis/fortress-xiangqi',
     '/zh-hant/analysis/atomic-xiangqi',
     '/zh-hans/analysis/chess960',
-    '/zh-hant/editor/jieqi',
+    '/zh-hant/editor/fortress-xiangqi',
+    '/zh-hans/editor/gomoku',
     '/zh-hans/analysis',
     '/zh-hans/editor',
   ]) {
@@ -3263,6 +3339,153 @@ test('a renamed player slug 301s to the corrected one, and only once the data mo
     before.body,
     /<link rel="canonical" href="https:\/\/mistboard\.com\/players\/fan-zhi">/,
   );
+});
+
+// #1314: the player index and each player page in three languages. One self
+// canonical per page and the same four alternates, from the live page or (with
+// no archive, as in-memory dev) from the route table.
+test('the player index and a player page serve all three locales with one canonical', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const meng: XiangqiPlayerRecord = {
+    slug: 'meng-fanrui',
+    name: '孟繁睿',
+    nameEn: 'Meng Fanrui',
+    federation: '浙江',
+    federationEn: 'Zhejiang',
+    games: 4,
+    wins: 2,
+    draws: 1,
+    losses: 1,
+    events: [],
+    firstPlayedOn: '2026-07-01',
+    lastPlayedOn: '2026-07-03',
+  };
+  const serve = async (pathname: string, live: boolean) => {
+    const response = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname,
+      publicHost: 'https://mistboard.com',
+      playerPage: live
+        ? (path, locale) =>
+            playerPageFor(
+              path,
+              {
+                listPlayers: async () => [meng],
+                listBoards: async () => [],
+                reference: async () => EMPTY_PLAYER_REFERENCE,
+              },
+              locale,
+            )
+        : async () => null,
+      broadcastPage: async () => null,
+    });
+    return response;
+  };
+  for (const live of [true, false])
+    for (const group of live ? ['/players', '/players/meng-fanrui'] : ['/players']) {
+      for (const [route, lang, titleStart] of [
+        [group, 'en', null],
+        [`/zh-hans${group}`, 'zh-Hans', group === '/players' ? '象棋棋手 · ' : '孟繁睿 · '],
+        [`/zh-hant${group}`, 'zh-Hant', group === '/players' ? '象棋棋手 · ' : '孟繁睿 · '],
+      ] as const) {
+        assert.ok(isClientRoute(route), route);
+        const { body } = await serve(route, live);
+        const where = `${route} (${live ? 'live' : 'no archive'})`;
+        assert.match(body, new RegExp(`<html lang="${lang}">`), where);
+        assert.equal(body.match(/rel="canonical"/g)?.length, 1, where);
+        assert.ok(
+          body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+          where,
+        );
+        for (const [alt, href] of [
+          ['en', group],
+          ['zh-Hans', `/zh-hans${group}`],
+          ['zh-Hant', `/zh-hant${group}`],
+          ['x-default', group],
+        ])
+          assert.ok(
+            body.includes(
+              `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+            ),
+            `${where} is missing the ${alt} alternate`,
+          );
+        const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+        if (titleStart) assert.ok(title.startsWith(titleStart), `${where}: ${title}`);
+        else assert.match(title, /Xiangqi player/, where);
+        assert.doesNotMatch(body.match(/<head>[\s\S]*<\/head>/)?.[0] ?? '', /\u2014/, where);
+      }
+    }
+  // The teams pages stay English-only.
+  for (const route of ['/zh-hans/players/teams', '/zh-hant/players/teams/zhejiang'])
+    assert.equal(isClientRoute(route), false, route);
+});
+
+test('the broadcast index and an event page serve all three locales with one canonical', async () => {
+  const { tours, sources } = broadcastDiscoveryFixture();
+  const tour = tours.find((entry) => entry.listed)!;
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const serve = async (pathname: string, live: boolean) => {
+    const response = captureResponse();
+    await serveSpaShellWithRoutePreloads({
+      response,
+      staticDir,
+      pathname,
+      publicHost: 'https://mistboard.com',
+      playerPage: async () => null,
+      gameMeta: async () => null,
+      broadcastPage: live ? (path) => broadcastPageFor(path, sources) : async () => null,
+    });
+    return response;
+  };
+  const event = `/broadcast/xiangqi/${tour.slug}`;
+  for (const live of [true, false])
+    for (const group of live ? ['/broadcast/xiangqi', event] : ['/broadcast/xiangqi']) {
+      const index = group === '/broadcast/xiangqi';
+      for (const [route, lang, titleStart] of [
+        [group, 'en', null],
+        [`/zh-hans${group}`, 'zh-Hans', index ? '象棋赛事直播 · ' : `${tour.name} · `],
+        [`/zh-hant${group}`, 'zh-Hant', index ? '象棋賽事直播 · ' : `${tour.name} · `],
+      ] as const) {
+        assert.ok(isClientRoute(route), route);
+        const { body } = await serve(route, live);
+        const where = `${route} (${live ? 'live' : 'no archive'})`;
+        assert.match(body, new RegExp(`<html lang="${lang}">`), where);
+        assert.equal(body.match(/rel="canonical"/g)?.length, 1, where);
+        assert.ok(
+          body.includes(`<link rel="canonical" href="https://mistboard.com${route}">`),
+          where,
+        );
+        for (const [alt, href] of [
+          ['en', group],
+          ['zh-Hans', `/zh-hans${group}`],
+          ['zh-Hant', `/zh-hant${group}`],
+          ['x-default', group],
+        ])
+          assert.ok(
+            body.includes(
+              `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+            ),
+            `${where} is missing the ${alt} alternate`,
+          );
+        const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+        if (titleStart) assert.ok(title.startsWith(titleStart), `${where}: ${title}`);
+        else assert.doesNotMatch(title, /象棋/, where);
+        assert.doesNotMatch(body.match(/<head>[\s\S]*<\/head>/)?.[0] ?? '', /\u2014/, where);
+      }
+    }
+  // Rounds, boards and the section's own pages stay English-only.
+  for (const route of [
+    '/zh-hans/broadcast/xiangqi/calendar',
+    '/zh-hant/broadcast/xiangqi/about',
+    '/zh-hans/broadcast/xiangqi/ops',
+    '/zh-hans/broadcast/xiangqi/board/abc',
+    `/zh-hans${event}/round/r1`,
+  ])
+    assert.equal(isClientRoute(route), false, route);
 });
 
 test('the sitemap index lists the players and broadcasts sections', () => {

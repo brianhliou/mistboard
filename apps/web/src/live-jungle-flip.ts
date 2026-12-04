@@ -49,6 +49,7 @@ import {
 } from './live-jungle-flip-sound.js';
 import { playSound } from './live-sound.js';
 import type { LiveRefs } from './live-state.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 import {
   annotationOwner,
   type BoardAnnotations,
@@ -220,6 +221,9 @@ const client = createTenantLiveClient<JungleFlipSeat, JungleFlipWireView, Jungle
     core = ctx;
     installJungleFlipBoardInteraction(ctx.refs);
     placeHiddenPoolUnderBoard(ctx.refs);
+    // Repaint when the viewer changes their Jungle piece set in settings; the
+    // board renders from the stored set, so a live game hot-reloads it.
+    window.addEventListener(xiangqiAppearanceChangedEvent, ctx.renderAll);
     installSelectionClickAway({
       roots: () => [core?.refs.board],
       hasSelection: () => selectedSquare !== null,

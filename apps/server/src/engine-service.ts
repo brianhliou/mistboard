@@ -36,6 +36,12 @@ export type EngineHttpService = {
 
 export type EngineHttpServiceOptions = {
   handler?: EngineTurnHandler;
+  /**
+   * Extra fields for the unauthenticated /health body (the fog engine service
+   * reports process memory here for the hosting probe). Must hold nothing
+   * secret: /health answers anyone who can reach the port.
+   */
+  healthDetails?: () => Record<string, unknown>;
   host?: string;
   liveEngineSeats?: number;
   poolSize?: number;
@@ -63,6 +69,7 @@ export async function startEngineHttpService(
   const server = createServer((req, res) => {
     void handleRequest(req, res, {
       handler,
+      healthDetails: options.healthDetails,
       limiter,
       lifecycle,
       reservations,
@@ -200,6 +207,7 @@ async function handleRequest(
   res: ServerResponse,
   context: {
     handler: EngineTurnHandler;
+    healthDetails?: () => Record<string, unknown>;
     limiter: AsyncLimiter;
     lifecycle: { draining: boolean };
     reservations: EngineReservationStore;
@@ -213,11 +221,12 @@ async function handleRequest(
       writeJson(res, 503, { ok: false, service: 'engine-worker', draining: true }, { close: true });
       return;
     }
+    const details = context.healthDetails?.() ?? {};
     if (!context.ready()) {
-      writeJson(res, 503, { ok: false, service: 'engine-worker', ready: false });
+      writeJson(res, 503, { ok: false, service: 'engine-worker', ready: false, ...details });
       return;
     }
-    writeJson(res, 200, { ok: true, service: 'engine-worker' });
+    writeJson(res, 200, { ok: true, service: 'engine-worker', ...details });
     return;
   }
   if (context.lifecycle.draining) {
@@ -549,7 +558,8 @@ function parseComputeBudget(req: IncomingMessage, watchdogTimeoutMs: number): nu
   return Math.max(1, Math.min(parsed, watchdogTimeoutMs));
 }
 
-function engineServicePoolSize(): number {
+/** Workers per Python engine pool: MISTBOARD_PYTHON_POOL_SIZE, else 4. Turns and the fog boot warmup share it. */
+export function engineServicePoolSize(): number {
   const raw = process.env.MISTBOARD_PYTHON_POOL_SIZE;
   if (!raw) return DEFAULT_ENGINE_SERVICE_POOL_SIZE;
   const parsed = Number.parseInt(raw, 10);

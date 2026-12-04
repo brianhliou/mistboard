@@ -12,16 +12,12 @@ import {
   releaseEngineGameTaskClaim,
   stopWorkerRun,
 } from './engine-experiments.js';
-import {
-  DARK_XIANGQI_DEFAULT_ENGINE_ID,
-  loadEngine,
-  playableLiveEngines,
-} from './engine-registry.js';
 import { runRandomLegalEngineGame } from './engine-runner.js';
 import { type EngineHttpService, startEngineHttpService } from './engine-service.js';
+import { warmupLiveEnginePools } from './live-engine-warmup.js';
 import { runMigrations } from './migrate.js';
 import { startObservability } from './obs.js';
-import { disposeAllPythonPools, getPythonPool } from './python-pool.js';
+import { disposeAllPythonPools } from './python-pool.js';
 import { eveWorkerCapabilities } from './variant-eve-registry.js';
 import { createWorkerPool, isWorkerDbConnectionError } from './worker-db.js';
 
@@ -91,7 +87,7 @@ try {
     // room 81e7b246), we refuse to come up: the port never binds, the bad deploy
     // fails, and the previous healthy worker keeps serving. No broken config
     // reaches a live game.
-    await warmupLiveEnginePools();
+    await warmupLiveEnginePools(log);
     engineHttpService = await startEngineHttpService({
       host: engineHttpHost,
       port: engineHttpPort,
@@ -257,57 +253,6 @@ try {
   await closeEngineHttpService();
   disposeAllPythonPools();
   await pool.end();
-}
-
-async function warmupLiveEnginePools(): Promise<void> {
-  // R1-prevent boot check. Eagerly spawns each production-routable Python
-  // engine's pool, which forces the worker self-test (one real move: rust +
-  // Stockfish/search/variant adapter) so a worker that can't serve fails at
-  // startup, not on a live game.
-  // getPythonPool() throws only when ALL workers in a pool fail to start (the
-  // global-misconfig case we want to catch); a partial failure serves degraded
-  // and is logged by the pool. Set MISTBOARD_ENGINE_WARMUP_DISABLED=1 to skip.
-  if (process.env.MISTBOARD_ENGINE_WARMUP_DISABLED === '1') {
-    log('engine_warmup_disabled', {});
-    return;
-  }
-  const warmupEngines = Array.from(
-    new Map(
-      [...playableLiveEngines(), loadEngine(DARK_XIANGQI_DEFAULT_ENGINE_ID)].map((engine) => [
-        engine.id,
-        engine,
-      ]),
-    ).values(),
-  );
-  const pythonEngines = warmupEngines.filter(
-    (engine) => engine.config.kind === 'python-subprocess',
-  );
-  for (const engine of pythonEngines) {
-    try {
-      const pool = await getPythonPool(engine.id);
-      if (!pool) {
-        // Pooling is off entirely (MISTBOARD_PYTHON_POOL_SIZE unset) — nothing
-        // to warm; live moves would spawn per-request. Don't block boot.
-        log('engine_warmup_skipped', { engineId: engine.id, reason: 'pooling-disabled' });
-        return;
-      }
-      log('engine_warmup_ok', { engineId: engine.id });
-    } catch (err) {
-      const error = (err as Error).message;
-      // Loud, distinct alert event (R3 picks this up); the non-zero exit via the
-      // outer catch is what actually fails the deploy.
-      log('engine_alert', {
-        severity: 'critical',
-        kind_detail: 'boot_warmup_failed',
-        engineId: engine.id,
-        error,
-      });
-      throw new Error(`engine warmup failed for ${engine.id}: ${error}`);
-    }
-  }
-  log('engine_warmup_complete', {
-    engineIds: pythonEngines.map((engine) => engine.id),
-  });
 }
 
 async function migrate(connectionString: string): Promise<void> {

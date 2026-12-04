@@ -113,12 +113,44 @@
 }
 
 .move-nav-menu__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: var(--site-on-accent, #fff);
   background: var(--site-accent, #237960);
+}
+
+/* A control at the header's right end (the review's settings gear, #1290):
+   on the accent strip, so it takes the strip's colour, and a 32px target that
+   the strip's own padding absorbs. */
+.move-nav-menu__header > .move-nav-menu__header-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.move-nav-menu__header > .move-nav-menu__header-action:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.move-nav-menu__header > .move-nav-menu__header-action:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
 .move-nav-menu__grid {

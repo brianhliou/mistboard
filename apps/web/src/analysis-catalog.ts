@@ -84,10 +84,6 @@ export function analysisVariantLabel(id: AnalysisVariantId): string {
   return gameSpecForId(id).publicName;
 }
 
-/** Launched boards whose zh pages are not written yet; the server holds the
- *  same set (server-policy.ts ENGLISH_ONLY_ANALYSIS_SLUGS). */
-const ENGLISH_ONLY_ANALYSIS_IDS: ReadonlySet<AnalysisVariantId> = new Set(['three-kingdoms-banqi']);
-
 /** The boards that also answer under /zh-hans and /zh-hant (象棋AI分析,
  *  揭棋在线分析, ...): every launched catalog member, read from the spec's own
  *  launch switch. A retired board (fortress, atomic) and a hidden one stay on
@@ -95,9 +91,7 @@ const ENGLISH_ONLY_ANALYSIS_IDS: ReadonlySet<AnalysisVariantId> = new Set(['thre
  *  derives the same list (server-policy.ts localizedAnalysisSlugs). */
 export const LOCALIZED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ANALYSIS_VARIANTS.map(
   (variant) => variant.id,
-).filter(
-  (id) => isPublicGameSpec(id) && !isRetiredGameSpec(id) && !ENGLISH_ONLY_ANALYSIS_IDS.has(id),
-);
+).filter((id) => isPublicGameSpec(id) && !isRetiredGameSpec(id));
 
 /** Unreleased boards whose zh URLs answer behind their build flag only. Never
  *  in LOCALIZED_ANALYSIS_VARIANT_IDS, so nothing is prerendered for them; the

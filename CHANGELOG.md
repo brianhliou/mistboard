@@ -15,17 +15,26 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Fog bots start faster after a quiet spell, waking as you open the bot setup ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- Jungle has a character piece set, picked in a Pieces panel grouped by game family ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - the homepage play panel has a Correspondence tab listing open days-per-move games, for everyone ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - A server restart pauses live games and they resume where they stopped, with a notice when you are back, instead of new games being held before the restart ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - Rated correspondence is available for Gomoku and Three Kingdoms Banqi ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
 
 ### Learning and puzzles
 
+- The Rapfi vs KataGomo article counts all 200 games of the match and re-reads the openings ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Article on Meng Fanrui's 2026 national title, with a study of all 17 knockout games ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - The study index list Staff picks is now Recommended, and study cards share one height and name up to six chapters ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
 
 ### Watching and review
 
+- Analysis board engine lines can be clicked to play the line, hovered to preview it on a small board, and searched deeper with a progress bar ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- The analysis move list shows the local engine's evaluation beside each move ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- Best-move arrows are green and ranked by weight, and the analysis menu opens in the move-list column with new icons ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- The analysis board on phones has a More sheet, one engine line under the move strip, and a board that stays put when the engine turns on ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- The board editor covers Three Kingdoms Banqi, sets what is under a face-down piece, and can shuffle the hidden deal ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- Gomoku analysis starts from a dealt opening, with New deal ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - A study embedded in an article fits one laptop screen, with the chart and side lines flush to the board ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - Analysis and review boards get a plainer layout: a shorter site header, a styled variant list, a move list with a number column, and the opening book as its own button ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - Engine lines are numbered and shown in your notation on every variant with a browser engine, and the engine settings add search time, threads and memory ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
@@ -40,6 +49,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- Chinese pages for every launched board editor, the player pages and the broadcast index and events ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- Links to the About pages and the mahjong rules keep the reader's language ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
+- Chinese analysis pages for Three Kingdoms Banqi ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - The statistics page no longer breaks games down by variant or by mode ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - The Chinese xiangqi analysis page says it is an online analysis board in its search title and description ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - Every analysis board has Simplified and Traditional Chinese pages, and switching boards keeps the language in the address ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
@@ -48,6 +60,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The lobby chat header shows the same players-online count as the homepage ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - the provisional ? on leaderboard ratings is no longer cut off at the edge of the rating column ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - switching the /stats weekly chart to Versus people no longer makes the chart and the page below it jump ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - Fog of war legacy bot badges close at midnight Pacific on December 8 ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))

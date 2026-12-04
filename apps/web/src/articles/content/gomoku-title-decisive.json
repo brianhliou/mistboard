@@ -1,10 +1,10 @@
 {
- "$comment": "Why the Gomoku title match games are decisive: read from the equal-time match logs (mistboard-engine lab/gomoku-title-match-2026-11/run-equal-3s, 199 counted games) on 2026-11-11. Rapfi win chances are its own per-move evals as logged in the match, on its win curve (1/(1+exp(-eval/200)), a forced five as 0 or 1). Stone counts include the five dealt opening stones; game lengths are moves after the opening. KataGomo logged no evals in the match; katagomoView is a re-read on 2026-11-11 with the match's KataGomo build and net: every opening at 400 visits, and in 30 of Rapfi's wins (chosen by seed) the position with KataGomo to move one ply before Rapfi's eval jumped to won, at 140 visits (its match budget; it repeated its match move in 22 of 30) and 1,400. In trajectory, games is how many games had a Rapfi reading in that bin of stones and readings is how many readings were averaged (about two per game).",
- "games": 199,
+ "$comment": "Why the Gomoku title match games are decisive: read from the equal-time match logs (mistboard-engine lab/gomoku-title-match-2026-11/run-equal-3s, 200 counted games) on 2026-11-11. Rapfi win chances are its own per-move evals as logged in the match, on its win curve (1/(1+exp(-eval/200)), a forced five as 0 or 1). Stone counts include the five dealt opening stones; game lengths are moves after the opening. KataGomo logged no evals in the match; katagomoView is a re-read with the match's KataGomo build and net: every opening at 400 visits (re-read 2026-12-03, katagomo-opening-reads.json, after the 2026-11-11 opening reads were found not to have been kept), and in 30 of Rapfi's wins (chosen by seed, 2026-11-11) the position with KataGomo to move one ply before Rapfi's eval jumped to won, at 140 visits (its match budget; it repeated its match move in 22 of 30) and 1,400. In trajectory, games is how many games had a Rapfi reading in that bin of stones and readings is how many readings were averaged (about two per game).",
+ "games": 200,
  "lengths": {
   "decisive": 138,
   "decisiveMedian": 44.5,
-  "draws": 61,
+  "draws": 62,
   "drawMoves": 220,
   "drawMovesMin": 220,
   "binMoves": 10,
@@ -189,117 +189,117 @@
   "draws": [
    {
     "stones": 8,
-    "games": 61,
-    "chance": 0.4945,
-    "readings": 122
+    "games": 62,
+    "chance": 0.4946,
+    "readings": 124
    },
    {
     "stones": 12,
-    "games": 61,
-    "chance": 0.5015,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5024,
+    "readings": 124
    },
    {
     "stones": 16,
-    "games": 61,
-    "chance": 0.5146,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5148,
+    "readings": 124
    },
    {
     "stones": 20,
-    "games": 61,
+    "games": 62,
     "chance": 0.5167,
-    "readings": 122
+    "readings": 124
    },
    {
     "stones": 24,
-    "games": 61,
-    "chance": 0.5233,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5234,
+    "readings": 124
    },
    {
     "stones": 28,
-    "games": 61,
-    "chance": 0.5358,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5351,
+    "readings": 124
    },
    {
     "stones": 32,
-    "games": 61,
-    "chance": 0.545,
-    "readings": 122
+    "games": 62,
+    "chance": 0.544,
+    "readings": 124
    },
    {
     "stones": 36,
-    "games": 61,
-    "chance": 0.5503,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5495,
+    "readings": 124
    },
    {
     "stones": 40,
-    "games": 61,
-    "chance": 0.5568,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5559,
+    "readings": 124
    },
    {
     "stones": 44,
-    "games": 61,
-    "chance": 0.569,
-    "readings": 122
+    "games": 62,
+    "chance": 0.568,
+    "readings": 124
    },
    {
     "stones": 48,
-    "games": 61,
-    "chance": 0.5829,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5815,
+    "readings": 124
    },
    {
     "stones": 52,
-    "games": 61,
-    "chance": 0.5856,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5842,
+    "readings": 124
    },
    {
     "stones": 56,
-    "games": 61,
-    "chance": 0.5948,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5933,
+    "readings": 124
    },
    {
     "stones": 60,
-    "games": 61,
-    "chance": 0.6097,
-    "readings": 122
+    "games": 62,
+    "chance": 0.608,
+    "readings": 124
    },
    {
     "stones": 64,
-    "games": 61,
-    "chance": 0.6108,
-    "readings": 122
+    "games": 62,
+    "chance": 0.6091,
+    "readings": 124
    },
    {
     "stones": 68,
-    "games": 61,
-    "chance": 0.6131,
-    "readings": 122
+    "games": 62,
+    "chance": 0.6116,
+    "readings": 124
    },
    {
     "stones": 72,
-    "games": 61,
-    "chance": 0.5992,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5981,
+    "readings": 124
    },
    {
     "stones": 76,
-    "games": 61,
-    "chance": 0.5903,
-    "readings": 122
+    "games": 62,
+    "chance": 0.5893,
+    "readings": 124
    },
    {
     "stones": 80,
-    "games": 61,
-    "chance": 0.5727,
-    "readings": 122
+    "games": 62,
+    "chance": 0.572,
+    "readings": 124
    }
   ],
   "losses": [
@@ -431,36 +431,36 @@
  },
  "attack": {
   "rapfi": {
-   "moves": 10386,
-   "fours": 1728,
+   "moves": 10496,
+   "fours": 1745,
    "doubleThreats": 113
   },
   "katagomo": {
-   "moves": 10336,
-   "fours": 1181,
+   "moves": 10446,
+   "fours": 1187,
    "doubleThreats": 41
   }
  },
  "edges": {
-  "colour": 0.036,
-  "engine": 0.221
+  "colour": 0.035,
+  "engine": 0.22
  },
  "katagomoView": {
   "openings": {
-   "read": 99,
+   "read": 100,
    "visits": 400,
-   "blackMin": 0.124,
-   "blackMax": 0.891,
-   "outsideFortySixty": 34,
+   "blackMin": 0.12,
+   "blackMax": 0.9,
+   "outsideFortySixty": 42,
    "high": {
     "over": 0.6,
-    "openings": 22,
-    "blackScore": 0.602
+    "openings": 29,
+    "blackScore": 0.586
    },
    "low": {
     "under": 0.4,
-    "openings": 12,
-    "blackScore": 0.396
+    "openings": 13,
+    "blackScore": 0.423
    }
   },
   "rapfiWins": {
@@ -473,8 +473,8 @@
   }
  },
  "draws": {
-  "$comment": "Rapfi's logged match evals in the 61 draws: the last stone at which its reading was outside 38-62% (|eval| > 100). 8 draws never left that band. featured is game 2 (index 1, Rapfi Black), re-read by both engines for the study (scripts/variant-lab/gomoku-title-evals.ts): the last move after the opening at which either engine's chance for Black was more than 10 points from even.",
-  "games": 61,
+  "$comment": "Rapfi's logged match evals in the 62 draws: the last stone at which its reading was outside 38-62% (|eval| > 100). 9 draws never left that band. featured is game 2 (index 1, Rapfi Black), re-read by both engines for the study (scripts/variant-lab/gomoku-title-evals.ts): the last move after the opening at which either engine's chance for Black was more than 10 points from even.",
+  "games": 62,
   "leftBand": 53,
   "settledMedianMove": 66,
   "featured": {

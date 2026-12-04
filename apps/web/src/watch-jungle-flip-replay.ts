@@ -29,6 +29,7 @@ import {
   viewAtPly,
 } from './live-jungle-flip-postgame.js';
 import type { ReplayHandle } from './replay.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 import { watchJungleFlipMoveSound } from './watch-move-sound.js';
 import {
   mountTenantWatchReplay,
@@ -55,6 +56,8 @@ export function mountJungleFlipWatchReplay(
   >(root, roomId, options, {
     variant: 'jungle-flip',
     installStyles: () => {},
+    // A piece-set change repaints the board in place (the TV sits on one ply).
+    appearanceEvent: xiangqiAppearanceChangedEvent,
     loadPostgame: loadJungleFlipPostgame,
     maxPly: replayMaxPly,
     viewEntries: () => [{ key: 'truth', label: t('watch.truth') }],

@@ -31,6 +31,7 @@ export function hoverArrowStyle(
 ): SvgBoardArrowStyle & { className: string } {
   return {
     width: BEST_STYLE.width,
+    head: BEST_STYLE.head,
     opacity: HOVER_OPACITY,
     color: HOVER_ARROW_INK[tone],
     className: `${classPrefix}--hover ${classPrefix}--hover-${tone}`,

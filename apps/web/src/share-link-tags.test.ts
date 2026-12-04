@@ -103,6 +103,11 @@ const CENSUS: Record<string, { calls: number; tagged: number; why: string }> = {
   'correspondence.ts': { calls: 1, tagged: 1, why: 'own link challenge Copy link' },
   'live-room-actions.ts': { calls: 1, tagged: 1, why: 'room invite link' },
   'replay-meta.ts': { calls: 1, tagged: 1, why: 'replay Share (game)' },
+  'review/tree-review.ts': {
+    calls: 1,
+    tagged: 0,
+    why: 'analysis board copies a dealt FEN (#1308): text, not a link',
+  },
   'review/underboard-tabs.ts': {
     calls: 2,
     tagged: 1,

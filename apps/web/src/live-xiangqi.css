@@ -290,23 +290,25 @@
 }
 
 /* Engine candidate arrows. The renderer paints a default blue as presentation
-   attributes (lowest CSS precedence), so these class rules win. Best move keeps
-   the blue; alternates go neutral grey so "the engine's move" and "another move
+   attributes (lowest CSS precedence), so these class rules win. Best move is
+   green; alternates go neutral grey so "the engine's move" and "another move
    worth a look" are two categories rather than one fading gradient. Their
    relative strength is carried by shaft width alone (review/engine/
-   engine-arrows.ts), never by colour or opacity. */
+   engine-arrows.ts). The green is the site's brand green, at an opacity where the
+   best move out-inks the grey against the board (ENGINE_BEST_INK in engine-arrows.ts,
+   which a test keeps equal to these rules). */
 .xq-arrow--pv1,
 .xq-arrow--best {
-  fill: #2b6cb8;
-  stroke: #2b6cb8;
+  fill: #1f6f5b;
+  stroke: #1f6f5b;
 }
 
 /* The best action with no travel (a drop, the duck's point): a ring in the same
-   blue. The xiangqi board draws rings with no stroke of its own, so without this
+   green. The xiangqi board draws rings with no stroke of its own, so without this
    rule the ring is in the DOM and invisible. */
 .xq-marker.engine-marker--best {
   fill: none;
-  stroke: #2b6cb8;
+  stroke: #1f6f5b;
   stroke-opacity: 0.95;
 }
 
