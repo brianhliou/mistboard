@@ -18,6 +18,7 @@ export type {
 } from './chinese-checkers-board.js';
 export {
   CHINESE_CHECKERS_DEFAULT_LABELS,
+  CHINESE_CHECKERS_PAGE_COLORS,
   CHINESE_CHECKERS_RADII,
   CHINESE_CHECKERS_SPACING,
   CHINESE_CHECKERS_VIEWBOX,
@@ -61,6 +62,14 @@ export {
   parseChineseCheckersRowFraction,
   setChineseCheckersRowFraction,
 } from './chinese-checkers-rows.js';
+export type { ChineseCheckersStarDiagramOptions } from './chinese-checkers-star.js';
+export {
+  CHINESE_CHECKERS_STAR_SPEC,
+  chineseCheckersStarHoleCenter,
+  chineseCheckersStarOutline,
+  chineseCheckersStarViewBox,
+  renderChineseCheckersStarDiagramSvg,
+} from './chinese-checkers-star.js';
 export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';

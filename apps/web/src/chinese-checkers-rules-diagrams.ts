@@ -1,8 +1,15 @@
-import { CHINESE_CHECKERS_SPACING, renderChineseCheckersBoardSvg } from '@mistboard/board-render';
+import {
+  CHINESE_CHECKERS_PAGE_COLORS,
+  chineseCheckersStarViewBox,
+  chineseCheckersViewBox,
+  renderChineseCheckersBoardSvg,
+  renderChineseCheckersStarDiagramSvg,
+} from '@mistboard/board-render';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
+  type ChineseCheckersCorner,
   type ChineseCheckersHole,
   type ChineseCheckersSide,
   type ChineseCheckersState,
@@ -215,82 +222,47 @@ export function ccRulesStarHoles(): {
   };
 }
 
-/** The star drawn equilateral, as the classic board is, with the diamond's
- * holes picked out on a plate of their own. The page board's colours. */
-export const CC_STAR_SVG = () => {
-  const S = CHINESE_CHECKERS_SPACING;
-  const ROW = (S * Math.sqrt(3)) / 2;
-  const INK = 'var(--xq-live-ink, #5a3a14)';
-  const BOARD = 'var(--xq-live-board-bg, #f5dca8)';
-  const mix = (percent: number, base: string) => `color-mix(in srgb, ${INK} ${percent}%, ${base})`;
-  const DIM = mix(9, BOARD);
-  const r2 = (value: number) => Math.round(value * 100) / 100 || 0;
-  const at = (q: number, r: number) => ({ x: r2((q + r / 2) * S), y: r2(-r * ROW) });
-  const pts = (corners: readonly (readonly [number, number])[]) =>
-    corners
-      .map(([q, r]) => at(q, r))
-      .map(({ x, y }) => `${x},${y}`)
-      .join(' ');
-  const { star, diamond } = ccRulesStarHoles();
-  // The two triangles whose union is the star, through their tip holes, and
-  // the diamond through its four corner holes; each plate is a wide
-  // round-joined stroke, an ink pass under a fill pass for a hairline edge.
-  const triangles = [
-    pts([
-      [4, 4],
-      [4, -8],
-      [-8, 4],
-    ]),
-    pts([
-      [-4, -4],
-      [-4, 8],
-      [8, -4],
-    ]),
-  ];
-  const ours = star.filter((hole) => diamond.has(hole.id));
-  const corner = (key: (hole: ChineseCheckersHole) => number) =>
-    ours.reduce((best, hole) => (key(hole) > key(best) ? hole : best));
-  const diamondCorners = pts(
-    [
-      corner((h) => h.r),
-      corner((h) => h.q - h.s),
-      corner((h) => -h.r),
-      corner((h) => h.s - h.q),
-    ].map((hole) => [hole.q, hole.r] as const),
+/** The marble colours of the star figure, one per point: the board's own Red
+ * and Blue where our two sides start, and four more for this figure only
+ * (the live game has two sides and two colours). Each is at least 3:1 against
+ * the plate (chinese-checkers-rules-article.test.ts). */
+export const CC_RULES_STAR_COLORS = {
+  south: CHINESE_CHECKERS_PAGE_COLORS.red,
+  north: CHINESE_CHECKERS_PAGE_COLORS.blue,
+  southeast: '#287a3a',
+  northwest: '#8c6400',
+  northeast: '#6a3d9a',
+  southwest: '#333333',
+} as const satisfies Record<ChineseCheckersCorner, string>;
+
+const STAR_LABEL = 'The classic star, for up to six';
+const DIAMOND_LABEL = 'This site’s diamond, for two';
+
+/** The classic star with six full points beside the site's diamond at its
+ * start, as two boards at one hole spacing: each board's column is as wide as
+ * its viewBox, so a viewBox unit is the same number of pixels in both, and
+ * the holes and marbles are the same size. */
+export const CC_STAR_COMPARE_SVG = () => {
+  const star = chineseCheckersStarViewBox();
+  const diamond = chineseCheckersViewBox();
+  const starSvg = renderChineseCheckersStarDiagramSvg({
+    points: CC_RULES_STAR_COLORS,
+    title:
+      'The classic six-pointed star board of 121 holes, each of its six points filled with 10 pieces of one colour',
+    style: 'width:100%;height:auto;display:block',
+  });
+  const diamondSvg = CC_START_SVG().replace(
+    'style="width:min(100%,420px);margin:0 auto"',
+    'style="width:100%;height:auto;display:block"',
   );
-  const plate = 0.75 * S * 2;
-  const field = 0.45 * S * 2;
-  const halfX = 6 * S + plate / 2 + 2;
-  const halfY = 8 * ROW + plate / 2 + 2;
-  const label =
-    'The classic six-pointed star board of 121 holes, with the 49-hole diamond this site plays on marked in the middle';
-  const out = [
-    `<svg style="width:min(100%,420px);margin:0 auto" class="cc-star" viewBox="${r2(-halfX)} ${r2(-halfY)} ${r2(2 * halfX)} ${r2(2 * halfY)}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}">`,
-    `<title>${label}</title>`,
-    '<g class="cc-star-plate" stroke-linejoin="round" aria-hidden="true">',
-    ...triangles.map(
-      (points) =>
-        `<polygon points="${points}" style="fill:${INK};stroke:${INK}" stroke-width="${plate + 2.4}"/>`,
-    ),
-    ...triangles.map(
-      (points) =>
-        `<polygon points="${points}" style="fill:${DIM};stroke:${DIM}" stroke-width="${plate}"/>`,
-    ),
-    '</g>',
-    '<g class="cc-star-diamond" stroke-linejoin="round" aria-hidden="true">',
-    `<polygon points="${diamondCorners}" style="fill:${INK};stroke:${INK}" stroke-width="${field + 3}"/>`,
-    `<polygon points="${diamondCorners}" style="fill:${BOARD};stroke:${BOARD}" stroke-width="${field}"/>`,
-    '</g>',
-    '<g class="cc-star-holes" aria-hidden="true">',
-  ];
-  for (const hole of star) {
-    const { x, y } = at(hole.q, hole.r);
-    const inside = diamond.has(hole.id);
-    const base = inside ? BOARD : DIM;
-    out.push(
-      `<circle class="cc-star-hole${inside ? ' cc-star-hole--diamond' : ''}" cx="${x}" cy="${y}" r="${inside ? 0.14 * S : 0.12 * S}" style="fill:${base};stroke:${mix(inside ? 60 : 30, base)}" stroke-width="${inside ? 1.3 : 1}"/>`,
-    );
-  }
-  out.push('</g></svg>');
-  return out.join('');
+  const label = (text: string) =>
+    `<span class="cc-star-compare-label" style="align-self:start;text-align:center;font-size:13px;line-height:1.35;color:var(--site-muted)">${text}</span>`;
+  return [
+    `<div class="cc-star-compare" style="display:grid;grid-template-columns:minmax(0,${star.width}fr) minmax(0,${diamond.width}fr);column-gap:clamp(12px,4%,32px);row-gap:6px;align-items:center;width:100%;max-width:720px;margin:0 auto">`,
+    starSvg,
+    diamondSvg,
+    label(STAR_LABEL),
+    label(DIAMOND_LABEL),
+    '</div>',
+  ].join('');
 };

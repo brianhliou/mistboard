@@ -340,6 +340,16 @@ const TOKEN_PALETTE: Palette = {
   mix: (color, percent, base) => `color-mix(in srgb, ${color} ${percent}%, ${base})`,
 };
 
+/** The page board's plate, ink and side colours as CSS (the site's tokens with
+ * light-theme fallbacks), for a figure drawn beside the board in the same
+ * colours (chinese-checkers-star.ts). */
+export const CHINESE_CHECKERS_PAGE_COLORS = Object.freeze({
+  ink: TOKEN_PALETTE.ink,
+  boardBg: TOKEN_PALETTE.boardBg,
+  red: TOKEN_PALETTE.red,
+  blue: TOKEN_PALETTE.blue,
+});
+
 function hexChannels(hex: string): [number, number, number] {
   const digits = hex.slice(1);
   const full = digits.length === 3 ? [...digits].map((d) => d + d).join('') : digits;

@@ -1,3 +1,4 @@
+import { chineseCheckersHoleCenter, chineseCheckersStarHoleCenter } from '@mistboard/board-render';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -23,7 +24,8 @@ import {
   CC_FINISH_SVG,
   CC_HOP_SVG,
   CC_RULES_CHAIN_STOPS,
-  CC_STAR_SVG,
+  CC_RULES_STAR_COLORS,
+  CC_STAR_COMPARE_SVG,
   CC_START_SVG,
   CC_STEP_SVG,
   ccRulesBlocker,
@@ -175,10 +177,69 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     expect(prose).toContain(
       'stopping two rows short of each tip and leaving out the four side points',
     );
-    // The star figure draws every star hole once and marks the 49.
-    const svg = CC_STAR_SVG();
-    expect(svg.match(/<circle class="cc-star-hole/g)).toHaveLength(121);
-    expect(svg.match(/cc-star-hole--diamond/g)).toHaveLength(49);
+  });
+
+  it('star figure: the classic six-player start beside the diamond, at one spacing', () => {
+    const html = CC_STAR_COMPARE_SVG();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const star = doc.querySelector('.cc-star-compare > svg.cc-star');
+    const diamond = doc.querySelector('.cc-star-compare > svg.cc-board');
+    if (!star || !diamond) throw new Error('the figure needs both boards');
+    // Every star hole once, and 60 marbles: 10 in each of the six points.
+    expect(star.querySelectorAll('circle.cc-star-hole')).toHaveLength(121);
+    const marbles = [...star.querySelectorAll('circle.cc-star-marble')];
+    expect(marbles).toHaveLength(60);
+    const { star: starHoles } = ccRulesStarHoles();
+    for (const corner of Object.keys(CC_RULES_STAR_COLORS)) {
+      expect(marbles.filter((m) => m.getAttribute('data-point') === corner)).toHaveLength(10);
+    }
+    expect(starHoles.filter((hole) => hole.corner !== null)).toHaveLength(60);
+    // Six distinct colours, Red and Blue the board's own.
+    const fills = new Set(
+      marbles.map((m) => /fill:([^;]+);/.exec(m.getAttribute('style') ?? '')?.[1]),
+    );
+    expect(fills.size).toBe(6);
+    expect(CC_RULES_STAR_COLORS.south).toContain('--cc-red');
+    expect(CC_RULES_STAR_COLORS.north).toContain('--cc-blue');
+    // Each colour, or its light-theme fallback, at least 3:1 on the plate.
+    const luminance = (css: string) => {
+      const hex = /#[0-9a-f]{6}/i.exec(css)![0];
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const plate = luminance('var(--xq-live-board-bg, #f5dca8)');
+    for (const colour of Object.values(CC_RULES_STAR_COLORS)) {
+      expect((plate + 0.05) / (luminance(colour) + 0.05)).toBeGreaterThanOrEqual(3);
+    }
+    // The diamond beside it is the start: 20 pieces.
+    expect(diamond.querySelectorAll('circle.cc-piece')).toHaveLength(20);
+    // One spacing: every diamond hole is drawn where the star draws the hole
+    // at the same (q, r), relative to the middle hole, so the holes are the
+    // same distance apart in both...
+    for (const hole of CHINESE_CHECKERS_HOLES) {
+      const twin = starHoles.find((h) => h.q === hole.q && h.r === hole.r)!;
+      expect(chineseCheckersStarHoleCenter(twin.id)).toEqual(chineseCheckersHoleCenter(hole.id));
+    }
+    // ...the marbles are the same size...
+    const radius = (svg: Element, selector: string) =>
+      Number(svg.querySelector(selector)?.getAttribute('r'));
+    expect(radius(star, 'circle.cc-star-marble')).toBeCloseTo(
+      radius(diamond, 'circle.cc-piece'),
+      2,
+    );
+    // ...and each board's grid column is as wide as its viewBox, so a viewBox
+    // unit is the same number of pixels in both.
+    const width = (svg: Element) => Number(svg.getAttribute('viewBox')?.split(' ')[2]);
+    expect(doc.querySelector('.cc-star-compare')?.getAttribute('style')).toContain(
+      `grid-template-columns:minmax(0,${width(star)}fr) minmax(0,${width(diamond)}fr)`,
+    );
+    // Two labels, star first.
+    expect([...doc.querySelectorAll('.cc-star-compare-label')].map((el) => el.textContent)).toEqual(
+      ['The classic star, for up to six', 'This site’s diamond, for two'],
+    );
   });
 
   it('finish: filling the target wins, and the game ends there', () => {
@@ -227,8 +288,8 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       );
     }
     expect(CC_CHAIN_SVG().match(/class="cc-last-hop"/g)).toHaveLength(2);
-    expect(CC_STAR_SVG()).toMatch(
-      /^<svg style="width:min\(100%,420px\);margin:0 auto" class="cc-star"[^>]*><title>The classic six-pointed star board/,
+    expect(CC_STAR_COMPARE_SVG()).toMatch(
+      /<svg class="cc-star"[^>]*><title>The classic six-pointed star board/,
     );
     expect(CC_STEP_SVG().match(/class="cc-hint"/g)?.length ?? 0).toBeGreaterThan(0);
   });

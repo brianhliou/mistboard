@@ -197,6 +197,35 @@ const OUTLINE_OFFSET = 0.52;
  * left the last row's marbles hanging over the edge (#1232). */
 const HOME_REACH = 0.5;
 
+/** The numbers a line look draws with, for a figure drawn outside this
+ * module from the same recipe (the rules page's classic star,
+ * chinese-checkers-star.ts): lattice, holes, home tint and outline, and the
+ * outline and home margins in spacings. Read only; the board does not use it. */
+export function chineseCheckersLookMetrics(look: ChineseCheckersLineLook): {
+  readonly latticeInk: number;
+  readonly latticeWidth: number;
+  readonly holeRadius: number;
+  readonly holeInk: number;
+  readonly holeStroke: number;
+  readonly homeTint: number;
+  readonly outlineWidth: number;
+  readonly outlineOffset: number;
+  readonly homeReach: number;
+} {
+  const spec = SPECS[look];
+  return {
+    latticeInk: spec.latticeInk,
+    latticeWidth: spec.latticeWidth,
+    holeRadius: spec.holeRadius,
+    holeInk: spec.holeInk,
+    holeStroke: spec.holeStroke,
+    homeTint: spec.homeTint,
+    outlineWidth: spec.outlineWidth,
+    outlineOffset: OUTLINE_OFFSET,
+    homeReach: HOME_REACH,
+  };
+}
+
 type Cube = readonly [number, number, number];
 
 const Q_LO = Math.min(...CHINESE_CHECKERS_HOLES.map((h) => h.q));

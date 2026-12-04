@@ -5,8 +5,7 @@ import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
-  CC_STAR_SVG,
-  CC_START_SVG,
+  CC_STAR_COMPARE_SVG,
   CC_STEP_SVG,
 } from './chinese-checkers-rules-diagrams.js';
 
@@ -53,12 +52,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'The classic board is a six-pointed star of 121 holes, and up to six people play on it, each starting from one point. This site plays the two-player game on a diamond made for two. It is the middle of the star between two opposite points, at the same spacing: 49 of its holes, stopping two rows short of each tip and leaving out the four side points.',
-        },
-        {
-          kind: 'raw-svg',
-          svg: CC_STAR_SVG,
-          caption: 'The diamond’s 49 holes are the light ones in the middle.',
+          text: 'The classic board is a six-pointed star of 121 holes, and up to six people play on it, each starting with 10 pieces in one point. This site plays the two-player game on a diamond made for two. It is the middle of the star between two opposite points, at the same spacing: 49 of its holes, stopping two rows short of each tip and leaving out the four side points.',
         },
         {
           kind: 'paragraph',
@@ -66,8 +60,9 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         },
         {
           kind: 'raw-svg',
-          svg: CC_START_SVG,
-          caption: 'The starting position.',
+          svg: CC_STAR_COMPARE_SVG,
+          caption:
+            'Both boards set up to start, at the same hole spacing: the star’s 121 holes beside the diamond’s 49 holes.',
         },
       ],
     },
