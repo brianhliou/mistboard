@@ -29,9 +29,9 @@ export const jungleFlipArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-06-30',
-  updatedAt: '2026-11-30',
+  updatedAt: '2026-12-03',
   updateNote:
-    'Rewrote the rules in a visual reference layout with before-and-after capture and equal-rank trade diagrams, an endings table, background on the game and expanded common questions.',
+    'Corrected a common question: standard Jungle Chess lets an elephant capture a rat standing in a trap, so the two games differ there.',
   playableOnMistboard: true,
   tldr: [
     'All sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.',
@@ -219,7 +219,7 @@ export const jungleFlipArticle: Article = {
             {
               question: 'Can the elephant capture the rat in Flip Jungle?',
               answer:
-                'No. Just like in standard Jungle Chess, the rat captures the elephant and the elephant can never capture a rat.',
+                'No. The rat captures the elephant, and the elephant can never capture a rat. Standard Jungle Chess lets an elephant take a rat standing in one of its traps, but Flip Jungle has no traps.',
             },
             {
               question: 'Are there rivers, traps or dens in Flip Jungle?',

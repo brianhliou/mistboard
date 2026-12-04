@@ -38,9 +38,9 @@ export const threeKingdomsBanqiArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-10',
-  updatedAt: '2026-11-30',
+  updatedAt: '2026-12-03',
   updateNote:
-    'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.',
+    'Corrected the elephant and advisor moves: neither can reach every point, and one elephant reaches only 4 to 8 of the 45.',
   thumbnail: { kind: 'svg', svg: TK_THUMBNAIL },
   tldr: [
     'All thirty-two pieces start face-down on a 9 by 5 grid. On your turn, flip one tile or move one of your face-up pieces.',
@@ -135,7 +135,7 @@ export const threeKingdomsBanqiArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.',
+          text: '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and no river keeps an elephant on its own side. Each two-point step lands on the same small set of points, so one elephant can reach only 4 to 8 of the board’s 45 points.',
         },
         { kind: 'sub-heading', text: 'Advisor and soldier' },
         {
@@ -147,7 +147,7 @@ export const threeKingdomsBanqiArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.',
+          text: '**The advisor steps one point diagonally with no palace to keep it in, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.',
         },
       ],
     },
