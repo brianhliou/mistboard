@@ -1,24 +1,33 @@
 // Jungle-family appearance resolution, split from theme.ts so the renderers can
 // read the current look without importing the whole theme module.
 //
-// There is NO settings UI for these yet (decision 2026-07-26): the product ships
-// one opinionated default, and the query hooks below are how alternatives get
-// compared. Adding a picker is a product call, not a prerequisite — the axes are
-// separate here so a future picker is a UI change, not a rendering change.
+// PIECES have a setting (2026-12-03): the gear's Pieces panel has a Jungle
+// heading with Dobutsu and Character (jungle-piece-set.ts holds the stored
+// pick). The BOARD axis still has no picker; its query hook is how the
+// alternatives get compared.
 //
 //   ?jungleBoard=illustrated|bare
-//   ?junglePieces=animals|characters
+//   ?junglePieces=animals|characters   (a preview; wins over the stored pick)
 //
 // Mirrors the existing `?xqPieces=` preview hook.
 
+import { type JunglePieceSet, readStoredJunglePieceSet } from './jungle-piece-set.js';
 import {
   DEFAULT_JUNGLE_BOARD_SKIN,
-  DEFAULT_JUNGLE_PIECE_SKIN,
   isJungleBoardSkin,
   isJunglePieceSkin,
   type JungleBoardSkin,
   type JunglePieceSkin,
 } from './jungle-skins.js';
+
+const SKIN_FOR_SET: Record<JunglePieceSet, JunglePieceSkin> = {
+  dobutsu: 'animals',
+  character: 'characters',
+};
+
+export function junglePieceSkinForSet(set: JunglePieceSet): JunglePieceSkin {
+  return SKIN_FOR_SET[set];
+}
 
 function queryParam(name: string): string | null {
   try {
@@ -35,5 +44,6 @@ export function currentJungleBoardSkin(): JungleBoardSkin {
 
 export function currentJunglePieceSkin(): JunglePieceSkin {
   const value = queryParam('junglePieces');
-  return isJunglePieceSkin(value) ? value : DEFAULT_JUNGLE_PIECE_SKIN;
+  if (isJunglePieceSkin(value)) return value;
+  return SKIN_FOR_SET[readStoredJunglePieceSet()];
 }

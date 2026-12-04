@@ -13,6 +13,7 @@ import {
   isClientRoute,
   isNoindexRoute,
   LOCALIZED_ANALYSIS_SLUGS,
+  LOCALIZED_EDITOR_SLUGS,
 } from './server-policy.js';
 import { SITEMAP_STATIC_ROUTES } from './server-static-pages.js';
 
@@ -183,4 +184,21 @@ test('the unlisted rating distribution is noindex and out of the sitemap', () =>
   // /player itself stays indexed and in the sitemap.
   assert.ok(!isNoindexRoute('/player'));
   assert.ok(SITEMAP_STATIC_ROUTES.includes('/player'));
+});
+
+// #1314: the launched board editors joined the analysis boards on 2026-12-03.
+test('every launched board editor has a contract in all three languages, and no other editor', () => {
+  const editors = CRAWLER_CONTENT_MANIFEST.filter((entry) =>
+    /^(?:\/zh-han[st])?\/editor\/[a-z0-9-]+$/.test(entry.path),
+  );
+  const expected = LOCALIZED_EDITOR_SLUGS.flatMap((slug) => [
+    `/editor/${slug}`,
+    `/zh-hans/editor/${slug}`,
+    `/zh-hant/editor/${slug}`,
+  ]);
+  assert.ok(expected.includes('/zh-hans/editor/jieqi'));
+  assert.deepEqual(editors.map((entry) => entry.path).sort(), [...expected].sort());
+  for (const path of expected) assert.ok(SITEMAP_STATIC_ROUTES.includes(path), path);
+  for (const path of ['/zh-hans/editor/fortress-xiangqi', '/zh-hant/editor/gomoku'])
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(path), path);
 });

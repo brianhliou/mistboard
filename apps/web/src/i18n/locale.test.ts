@@ -182,7 +182,7 @@ describe('locale helpers', () => {
     );
     expect(localizedHref('/zh-hans/study', 'en')).toBe('/study');
     // Every launched analysis board has zh URLs; a retired board, an unknown
-    // slug, the other editors and the alias stay English.
+    // slug and the aliases stay English.
     expect(localizedHref('/analysis/banqi?fen=abc', 'zh-Hans')).toBe(
       '/zh-hans/analysis/banqi?fen=abc',
     );
@@ -193,7 +193,27 @@ describe('locale helpers', () => {
     );
     expect(localizedHref('/analysis/atomic-xiangqi', 'zh-Hant')).toBe('/analysis/atomic-xiangqi');
     expect(localizedHref('/analysis/chess960', 'zh-Hans')).toBe('/analysis/chess960');
-    expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/editor/jieqi');
+    expect(localizedHref('/editor/jieqi', 'zh-Hans')).toBe('/zh-hans/editor/jieqi');
+    expect(localizedHref('/editor/fortress-xiangqi', 'zh-Hans')).toBe('/editor/fortress-xiangqi');
+    expect(localizedHref('/editor', 'zh-Hans')).toBe('/editor');
+    // #1314: the player index and each player page; the teams pages stay English.
+    expect(localizedHref('/players', 'zh-Hant')).toBe('/zh-hant/players');
+    expect(localizedHref('/players/yin-sheng', 'zh-Hans')).toBe('/zh-hans/players/yin-sheng');
+    expect(localizedHref('/players/teams', 'zh-Hans')).toBe('/players/teams');
+    expect(localizedHref('/players/teams/zhejiang', 'zh-Hans')).toBe('/players/teams/zhejiang');
+    expect(localizedHref('/broadcast/xiangqi', 'zh-Hans')).toBe('/zh-hans/broadcast/xiangqi');
+    expect(localizedHref('/broadcast/xiangqi/crawler-cup', 'zh-Hant')).toBe(
+      '/zh-hant/broadcast/xiangqi/crawler-cup',
+    );
+    expect(localizedHref('/broadcast/xiangqi/calendar', 'zh-Hans')).toBe(
+      '/broadcast/xiangqi/calendar',
+    );
+    expect(localizedHref('/broadcast/xiangqi/board/abc', 'zh-Hans')).toBe(
+      '/broadcast/xiangqi/board/abc',
+    );
+    expect(localizedHref('/broadcast/xiangqi/crawler-cup/round/r1', 'zh-Hans')).toBe(
+      '/broadcast/xiangqi/crawler-cup/round/r1',
+    );
     expect(localizedHref('/analysis', 'zh-Hans')).toBe('/analysis');
     expect(localizedHref('/zh-hans/analysis/xiangqi', 'en')).toBe('/analysis/xiangqi');
   });

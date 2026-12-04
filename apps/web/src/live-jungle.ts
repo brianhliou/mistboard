@@ -31,6 +31,7 @@ import {
 } from './live-jungle-sound.js';
 import { playSound } from './live-sound.js';
 import type { LiveRefs } from './live-state.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 import {
   annotationOwner,
   type BoardAnnotations,
@@ -192,6 +193,9 @@ const client = createTenantLiveClient<JungleColor, JungleWireView, JungleMove>({
   setup: (ctx) => {
     core = ctx;
     installJungleBoardInteraction(ctx.refs);
+    // Repaint when the viewer changes their Jungle piece set in settings; the
+    // board renders from the stored set, so a live game hot-reloads it.
+    window.addEventListener(xiangqiAppearanceChangedEvent, ctx.renderAll);
     installSelectionClickAway({
       roots: () => [core?.refs.board],
       hasSelection: () => selectedSquare !== null,

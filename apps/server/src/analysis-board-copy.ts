@@ -1,7 +1,8 @@
-// Head copy for the launched analysis boards other than xiangqi, in the three
-// URL languages: /analysis/<slug>, /zh-hans/analysis/<slug>,
-// /zh-hant/analysis/<slug>. Xiangqi keeps its hand-written entries in
-// SPA_ROUTE_META (象棋AI is a search term of its own).
+// Head copy for the launched analysis boards and board editors other than
+// xiangqi, in the three URL languages: /analysis/<slug>, /zh-hans/analysis/<slug>,
+// /zh-hant/analysis/<slug>, and the same for /editor/<slug>. Xiangqi keeps its
+// hand-written entries in SPA_ROUTE_META (象棋AI and 摆残局 are search terms of
+// their own).
 //
 // One template per language, filled with the site's published Chinese variant
 // name (apps/web/src/i18n/shell.zh-hans.ts / shell.zh-hant.ts, variant.*). A
@@ -13,7 +14,7 @@
 // metaByVariant); seo-meta-length.test.ts fails when the two differ.
 
 import { maybeGameSpecForId } from '@mistboard/game';
-import { LOCALIZED_ANALYSIS_SLUGS } from './server-policy.js';
+import { LOCALIZED_ANALYSIS_SLUGS, LOCALIZED_EDITOR_SLUGS } from './server-policy.js';
 
 type BoardFacts = {
   'zh-hans': string;
@@ -134,6 +135,58 @@ export function analysisBoardRouteMeta(
     };
     entries[`/zh-hant/analysis/${slug}`] = {
       ...traditionalCopy(facts),
+      htmlLang: 'zh-Hant',
+      localeGroup,
+    };
+  }
+  return entries;
+}
+
+function editorEnglishCopy(slug: string): { title: string; description: string } {
+  const label = maybeGameSpecForId(slug)?.publicName;
+  if (!label) throw new Error(`board editor ${slug} is not a game spec`);
+  return {
+    title: `${label} Board Editor | Mistboard`,
+    description: `Set up any ${label} position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free ${label} analysis board.`,
+  };
+}
+
+function editorSimplifiedCopy(facts: BoardFacts): { title: string; description: string } {
+  const name = facts['zh-hans'];
+  return {
+    title: `${name}摆局 · 免费棋盘编辑器 | Mistboard`,
+    description: `在棋盘编辑器里摆出任意${name}局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到${name}分析棋盘${facts.engine ? '让引擎分析' : '继续研究'}。免费，无需注册。`,
+  };
+}
+
+function editorTraditionalCopy(facts: BoardFacts): { title: string; description: string } {
+  const name = facts['zh-hant'];
+  return {
+    title: `${name}擺局 · 免費棋盤編輯器 | Mistboard`,
+    description: `在棋盤編輯器裡擺出任意${name}局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到${name}分析棋盤${facts.engine ? '讓引擎分析' : '繼續研究'}。免費，無需註冊。`,
+  };
+}
+
+/** The route entries for every launched board editor but xiangqi, keyed by
+ *  path. Fail-closed like analysisBoardRouteMeta: a launched editor with no
+ *  board facts throws at load. */
+export function editorBoardRouteMeta(
+  slugs: readonly string[] = LOCALIZED_EDITOR_SLUGS,
+): Record<string, AnalysisBoardRouteMeta> {
+  const entries: Record<string, AnalysisBoardRouteMeta> = {};
+  for (const slug of slugs) {
+    if (slug === 'xiangqi') continue;
+    const facts = BOARD_FACTS[slug];
+    if (!facts) throw new Error(`board editor ${slug} has a zh URL but no head copy`);
+    const localeGroup = `/editor/${slug}`;
+    entries[localeGroup] = { ...editorEnglishCopy(slug), localeGroup };
+    entries[`/zh-hans/editor/${slug}`] = {
+      ...editorSimplifiedCopy(facts),
+      htmlLang: 'zh-Hans',
+      localeGroup,
+    };
+    entries[`/zh-hant/editor/${slug}`] = {
+      ...editorTraditionalCopy(facts),
       htmlLang: 'zh-Hant',
       localeGroup,
     };

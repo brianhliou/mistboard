@@ -56,6 +56,14 @@ const baseAnnouncements: Announcement[] = [
     cta: 'Read the article',
   },
   {
+    date: '2026-12-03',
+    kind: 'update',
+    headline: 'The fog bots are staying.',
+    body: 'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.',
+    href: '/blog/fog-future',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-11-26',
     kind: 'update',
     headline: 'A Bold piece set, and Green and Pine boards.',

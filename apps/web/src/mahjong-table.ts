@@ -20,6 +20,7 @@
 
 import type { MahjongPlayerView, MahjongSeat, MahjongSeatView } from '@mistboard/mahjong';
 import { isHonour, MAHJONG_SEATS, suitOf } from '@mistboard/mahjong';
+import { localizedHref } from './i18n/locale.js';
 import { mahjongFlowerFace, mahjongTileFace, mahjongTileName } from './mahjong-tile.js';
 
 const SEAT_WINDS: Record<MahjongSeat, string> = {
@@ -329,7 +330,7 @@ function centreHtml(view: MahjongPlayerView): string {
       <div class="mj-centre-wind" aria-label="round wind">${SEAT_WINDS[MAHJONG_SEATS[view.roundWind - 27] ?? 'east']}</div>
       <div class="mj-centre-wall">${view.wallRemaining}<span class="mj-centre-wall-label">tiles left</span></div>
       ${claimed}
-      <a class="mj-centre-rules" href="/rules/mahjong" target="_blank" rel="noopener">how to play</a>
+      <a class="mj-centre-rules" href="${localizedHref('/rules/mahjong')}" target="_blank" rel="noopener">how to play</a>
     </div>`;
 }
 
