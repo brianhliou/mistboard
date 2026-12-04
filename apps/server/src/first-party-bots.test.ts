@@ -11,6 +11,7 @@ import {
   firstPartyBotForId,
   liveSeatEngineName,
   liveSeatProfileIdentity,
+  MISTY_RELEVELLED_ENGINE_LEVELS,
   mistyLevelForEngine,
   persistedSeatDisplayName,
 } from './first-party-bots.js';
@@ -87,7 +88,8 @@ test('Misty owns every Three Kingdoms and FFQ tier with its exact seat label and
         }),
         label,
       );
-      assert.equal(mistyLevelForEngine(variant, tier.id), tier.level ?? null);
+      const retired = 'retired' in tier && tier.retired;
+      if (!retired) assert.equal(mistyLevelForEngine(variant, tier.id), tier.level ?? null);
       const otherVariant = variant === 'ffq-banqi' ? 'three-kingdoms-banqi' : 'ffq-banqi';
       assert.equal(mistyLevelForEngine(otherVariant, tier.id), null);
     }
@@ -98,6 +100,33 @@ test('Misty owns every Three Kingdoms and FFQ tier with its exact seat label and
     ]) {
       assert.equal(firstPartyBotForEngine(id), null, id);
     }
+  }
+});
+
+test('a re-levelled Fanfanqi id counts only under a level that plays at its strength (#1331)', () => {
+  // Old L5-L7 (5k, 10k, 25k nodes) match no rung of the seven-level ladder;
+  // old L8 (50k) is today's L7.
+  const expected: Record<string, number | null> = {
+    'misty-ffq-banqi-level-5': null,
+    'misty-ffq-banqi-level-6': null,
+    'misty-ffq-banqi-level-7': null,
+    'misty-ffq-banqi-level-8': 7,
+  };
+  for (const [engineId, level] of Object.entries(expected)) {
+    assert.equal(mistyLevelForEngine('ffq-banqi', engineId), level, engineId);
+  }
+  assert.deepEqual(
+    MISTY_RELEVELLED_ENGINE_LEVELS.map((row) => [row.engineId, row.level]),
+    Object.entries(expected),
+  );
+  for (let level = 1; level <= 4; level += 1) {
+    assert.equal(mistyLevelForEngine('ffq-banqi', `misty-ffq-banqi-level-${level}`), level);
+  }
+  for (const level of [5, 6, 7]) {
+    assert.equal(
+      mistyLevelForEngine('ffq-banqi', `misty-ffq-banqi-classical-level-${level}`),
+      level,
+    );
   }
 });
 

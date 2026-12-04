@@ -1,5 +1,8 @@
 import { defaultEngineTimeControl } from '@mistboard/game';
-import { MISTY_LEVELLED_GAME_SPEC_IDS } from './first-party-bots.js';
+import {
+  MISTY_LEVELLED_GAME_SPEC_IDS,
+  MISTY_RELEVELLED_ENGINE_LEVELS,
+} from './first-party-bots.js';
 import type { GamePageCursor } from './game-page-cursor.js';
 import { PROVISIONAL_RD } from './glicko.js';
 import { countedPublicGame, seatWonGame } from './persistence-counted-games.js';
@@ -448,15 +451,20 @@ async function queryBotLevelRecordsByGameSpecId(
   const byBot = new Map<string, Record<string, BotLevelRecord[]>>();
   const misty = bots.find((bot) => bot.id === 'misty');
   if (!misty) return byBot;
+  // A re-levelled engine id counts under the level it maps to today, not the
+  // level stored when its game was written (#1331), so no level mixes games
+  // played at two strengths.
   const { rows } = await getPool().query<{
     variant: string;
-    bot_level: number | null;
+    record_level: number | null;
     games_total: string;
     wins: string;
     losses: string;
     draws: string;
   }>(
-    `SELECT games.variant, game_participants.bot_level,
+    `SELECT games.variant,
+            CASE WHEN relevelled.engine_id IS NULL THEN game_participants.bot_level
+                 ELSE relevelled.mapped_level END AS record_level,
             COUNT(*)::text AS games_total,
             COUNT(*) FILTER (WHERE games.result = 'draw')::text AS draws,
             COUNT(*) FILTER (WHERE ${BOT_SEAT_WON})::text AS wins,
@@ -465,15 +473,21 @@ async function queryBotLevelRecordsByGameSpecId(
             )::text AS losses
        FROM game_participants
        JOIN games ON games.room_id = game_participants.game_id
+       LEFT JOIN unnest($2::text[], $3::smallint[]) AS relevelled(engine_id, mapped_level)
+         ON relevelled.engine_id = game_participants.engine_id
       WHERE game_participants.subject_type = 'bot'
         AND game_participants.subject_id = 'misty'
         AND game_participants.visibility = 'public'
         AND games.visibility = 'public'
         AND ${countedPublicGame('games')}
         AND games.variant = ANY($1::text[])
-      GROUP BY games.variant, game_participants.bot_level
-      ORDER BY games.variant, game_participants.bot_level NULLS LAST`,
-    [MISTY_LEVELLED_GAME_SPEC_IDS],
+      GROUP BY games.variant, record_level
+      ORDER BY games.variant, record_level NULLS LAST`,
+    [
+      MISTY_LEVELLED_GAME_SPEC_IDS,
+      MISTY_RELEVELLED_ENGINE_LEVELS.map((row) => row.engineId),
+      MISTY_RELEVELLED_ENGINE_LEVELS.map((row) => row.level),
+    ],
   );
   // Every variant whose Misty seats record a level, Three Kingdoms Banqi and
   // Fanfanqi included since #1157 moved their engine seats onto her profile.
@@ -486,7 +500,7 @@ async function queryBotLevelRecordsByGameSpecId(
   );
   for (const row of rows) {
     const bucket = records[row.variant] ?? [];
-    bucket.push({ level: row.bot_level, ...recordFromRow(row) });
+    bucket.push({ level: row.record_level, ...recordFromRow(row) });
     records[row.variant] = bucket;
   }
   byBot.set('misty', records);
