@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chineseCheckersBoardHoles } from '@mistboard/game';
+import { chineseCheckersBoardHoles, chineseCheckersNeighbors } from '@mistboard/game';
+import { CHINESE_CHECKERS_SPACING } from './chinese-checkers-board.js';
 import { CHINESE_CHECKERS_ROW_FRACTION } from './chinese-checkers-rows.js';
 import {
+  CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION,
   CHINESE_CHECKERS_STAR_SPEC,
   chineseCheckersStarHoleCenter,
   chineseCheckersStarOutline,
@@ -63,4 +65,36 @@ test('star diagram: fills the points it is given with 10 marbles each', () => {
   assert.match(svg, /cc-star-point--south"[^>]*fill:color-mix\(in srgb, #2b5fa8/);
   assert.ok(svg.includes('<title>Star &amp; points</title>'));
   assert.ok(svg.includes('stroke-linejoin="miter"'));
+});
+
+test('star diagram: on the equilateral lattice every neighbour is one spacing away', () => {
+  const rows = CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION;
+  for (const hole of HOLES) {
+    const p = chineseCheckersStarHoleCenter(hole.id, rows);
+    for (const other of chineseCheckersNeighbors(hole.id, CHINESE_CHECKERS_STAR_SPEC)) {
+      const q = chineseCheckersStarHoleCenter(other, rows);
+      assert.ok(Math.abs(Math.hypot(p.x - q.x, p.y - q.y) - CHINESE_CHECKERS_SPACING) < 0.05);
+    }
+  }
+  // Planted: on the board's own flatter rows a diagonal neighbour is closer.
+  const middle = HOLES.find((hole) => hole.q === 0 && hole.r === 0)!;
+  const up = HOLES.find((hole) => hole.q === 0 && hole.r === 1)!;
+  const a = chineseCheckersStarHoleCenter(middle.id, CHINESE_CHECKERS_ROW_FRACTION);
+  const b = chineseCheckersStarHoleCenter(up.id, CHINESE_CHECKERS_ROW_FRACTION);
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < CHINESE_CHECKERS_SPACING - 1);
+});
+
+test('star diagram: sizeScale sets the marble size and a point may carry its own outline', () => {
+  const svg = renderChineseCheckersStarDiagramSvg({
+    title: 'Star',
+    rowFraction: CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION,
+    sizeScale: 0.5,
+    points: { south: { fill: '#ffffff', stroke: '#333333' }, north: '#2b5fa8' },
+  });
+  const radius = Number(/class="cc-star-marble"[^>]* r="([\d.]+)"/.exec(svg)?.[1]);
+  assert.equal(radius, 0.4 * CHINESE_CHECKERS_SPACING * 0.5);
+  assert.match(svg, /data-point="south"[^>]*style="fill:#ffffff;stroke:#333333"/);
+  // A plain colour keeps the derived outline; the tint uses the fill.
+  assert.match(svg, /data-point="north"[^>]*style="fill:#2b5fa8;stroke:color-mix/);
+  assert.match(svg, /cc-star-point--north"[^>]*fill:color-mix\(in srgb, #ffffff/);
 });

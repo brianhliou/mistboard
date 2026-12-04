@@ -1,5 +1,9 @@
 import {
+  CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION,
   CHINESE_CHECKERS_PAGE_COLORS,
+  type ChineseCheckersStarMarble,
+  chineseCheckersNeighbourScale,
+  chineseCheckersRowFraction,
   chineseCheckersStarViewBox,
   chineseCheckersViewBox,
   renderChineseCheckersBoardSvg,
@@ -121,6 +125,40 @@ export function ccRulesFinish(): CcRulesMove {
   return ccRulesPlay(ccRulesFinishPosition(), 'd9', 'd10');
 }
 
+/** A busy middle game where one piece has many places to go: found by
+ * self-play search (bots at levels 4 to 6, plies 16 to 40, the position where
+ * one piece of the side to move had the most destinations), then hard-coded.
+ * The test recomputes its destinations from the kernel. */
+export const CC_RULES_MANY_HOPS = {
+  red: ['e5', 'f5', 'c6', 'e6', 'f6', 'b8', 'd8', 'a10', 'b11', 'b12'],
+  blue: ['g2', 'g4', 'g6', 'b7', 'd7', 'a8', 'c8', 'f8', 'c9', 'b10'],
+  piece: 'e5',
+  /** Every hole the piece can reach this turn, as the figure marks them. */
+  destinations: [
+    'd5',
+    'd6',
+    'f4',
+    'e4',
+    'g5',
+    'e7',
+    'g7',
+    'g3',
+    'c7',
+    'e9',
+    'g1',
+    'a7',
+    'a9',
+    'c5',
+    'a11',
+    'c11',
+    'a13',
+  ],
+} as const;
+
+export function ccRulesManyHopsPosition(): ChineseCheckersState {
+  return ccRulesPosition(CC_RULES_MANY_HOPS.red, CC_RULES_MANY_HOPS.blue, 'red');
+}
+
 /** A Blue piece left in Red's target at b11; Red fills every other hole. */
 export function ccRulesBlockerPosition(): ChineseCheckersState {
   return ccRulesPosition(
@@ -204,11 +242,23 @@ export const CC_BLOCKER_SVG = () => {
   );
 };
 
+export const CC_MANY_HOPS_SVG = () =>
+  figure(
+    ccRulesManyHopsPosition(),
+    `Chinese Checkers board: a middle-game position where one Red piece can move to ${CC_RULES_MANY_HOPS.destinations.length} holes`,
+    {
+      selected: ccRulesHole(CC_RULES_MANY_HOPS.piece),
+      destinations: CC_RULES_MANY_HOPS.destinations.map(ccRulesHole),
+    },
+  );
+
 /** The classic star (the kernel's 'star' board, 121 holes) and which of its
  * holes the site's diamond is. Both boards use the same cube coordinates
  * centred on the middle hole, so a diamond hole is the star hole at the same
  * (q, r): the diamond is 49 of the star's holes at the same spacing, not a
- * resized copy (chinese-checkers-rules-article.test.ts holds this). */
+ * resized copy (chinese-checkers-rules-article.test.ts holds this). The figure
+ * draws the star on a true triangular lattice and the diamond as the live
+ * board draws it, a little flatter. */
 export function ccRulesStarHoles(): {
   readonly star: readonly ChineseCheckersHole[];
   readonly diamond: ReadonlySet<number>;
@@ -222,31 +272,45 @@ export function ccRulesStarHoles(): {
   };
 }
 
-/** The marble colours of the star figure, one per point: the board's own Red
- * and Blue where our two sides start, and four more for this figure only
- * (the live game has two sides and two colours). Each is at least 3:1 against
- * the plate (chinese-checkers-rules-article.test.ts). */
+/** The marble colours of the star figure, one per point, from the common
+ * six-colour marble set: the board's own Red and Blue where our two sides
+ * start, and green, yellow, black and white for this figure only (the live
+ * game has two sides and two colours). White and yellow carry a dark outline,
+ * since their fill all but vanishes on the parchment plate; each marble's fill
+ * or outline is at least 3:1 against the plate
+ * (chinese-checkers-rules-article.test.ts). */
 export const CC_RULES_STAR_COLORS = {
   south: CHINESE_CHECKERS_PAGE_COLORS.red,
   north: CHINESE_CHECKERS_PAGE_COLORS.blue,
-  southeast: '#287a3a',
-  northwest: '#8c6400',
-  northeast: '#6a3d9a',
-  southwest: '#333333',
-} as const satisfies Record<ChineseCheckersCorner, string>;
+  southeast: '#2a8a3e',
+  northwest: { fill: '#f2c318', stroke: '#6b5200' },
+  northeast: { fill: '#ffffff', stroke: '#3d3d3d' },
+  southwest: '#222222',
+} as const satisfies Record<ChineseCheckersCorner, string | ChineseCheckersStarMarble>;
+
+/** The star's rows: a true triangular lattice, so the star is regular. */
+export const CC_RULES_STAR_ROW_FRACTION = CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION;
+/** The diamond's neighbour scale, applied to the star's marbles and margins so
+ * both boards have marbles of one size. */
+export const ccRulesStarSizeScale = () =>
+  chineseCheckersNeighbourScale(chineseCheckersRowFraction());
 
 const STAR_LABEL = 'The classic star, for up to six';
 const DIAMOND_LABEL = 'This site’s diamond, for two';
 
 /** The classic star with six full points beside the site's diamond at its
- * start, as two boards at one hole spacing: each board's column is as wide as
- * its viewBox, so a viewBox unit is the same number of pixels in both, and
- * the holes and marbles are the same size. */
+ * start, at one horizontal hole spacing: each board's column is as wide as its
+ * viewBox, so a viewBox unit is the same number of pixels in both, and the
+ * holes and marbles are the same size. The star's rows are a true triangular
+ * lattice; the diamond's are the live board's flatter rows. */
 export const CC_STAR_COMPARE_SVG = () => {
-  const star = chineseCheckersStarViewBox();
+  const sizeScale = ccRulesStarSizeScale();
+  const star = chineseCheckersStarViewBox(CC_RULES_STAR_ROW_FRACTION, sizeScale);
   const diamond = chineseCheckersViewBox();
   const starSvg = renderChineseCheckersStarDiagramSvg({
     points: CC_RULES_STAR_COLORS,
+    rowFraction: CC_RULES_STAR_ROW_FRACTION,
+    sizeScale,
     title:
       'The classic six-pointed star board of 121 holes, each of its six points filled with 10 pieces of one colour',
     style: 'width:100%;height:auto;display:block',

@@ -62,8 +62,12 @@ export {
   parseChineseCheckersRowFraction,
   setChineseCheckersRowFraction,
 } from './chinese-checkers-rows.js';
-export type { ChineseCheckersStarDiagramOptions } from './chinese-checkers-star.js';
+export type {
+  ChineseCheckersStarDiagramOptions,
+  ChineseCheckersStarMarble,
+} from './chinese-checkers-star.js';
 export {
+  CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION,
   CHINESE_CHECKERS_STAR_SPEC,
   chineseCheckersStarHoleCenter,
   chineseCheckersStarOutline,

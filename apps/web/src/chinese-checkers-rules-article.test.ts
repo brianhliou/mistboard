@@ -1,4 +1,9 @@
-import { chineseCheckersHoleCenter, chineseCheckersStarHoleCenter } from '@mistboard/board-render';
+import {
+  CHINESE_CHECKERS_PAGE_COLORS,
+  chineseCheckersHoleCenter,
+  chineseCheckersStarHoleCenter,
+  renderChineseCheckersStarDiagramSvg,
+} from '@mistboard/board-render';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -7,6 +12,7 @@ import {
   chineseCheckersCornerHoles,
   chineseCheckersHoleName,
   chineseCheckersHomeHoles,
+  chineseCheckersNeighbors,
   createChineseCheckersGame,
   getChineseCheckersDestinations,
 } from '@mistboard/game';
@@ -23,8 +29,11 @@ import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
+  CC_MANY_HOPS_SVG,
   CC_RULES_CHAIN_STOPS,
+  CC_RULES_MANY_HOPS,
   CC_RULES_STAR_COLORS,
+  CC_RULES_STAR_ROW_FRACTION,
   CC_STAR_COMPARE_SVG,
   CC_START_SVG,
   CC_STEP_SVG,
@@ -34,6 +43,7 @@ import {
   ccRulesFinish,
   ccRulesHole,
   ccRulesHopPosition,
+  ccRulesManyHopsPosition,
   ccRulesPlay,
   ccRulesPosition,
   ccRulesSingleHop,
@@ -62,6 +72,8 @@ function articleText(article: Article): string {
     if (typeof block === 'string') parts.push(block);
     else if (block.kind === 'paragraph') parts.push(block.text);
     else if (block.kind === 'raw-svg' && block.caption) parts.push(block.caption);
+    else if (block.kind === 'faq')
+      for (const item of block.items) parts.push(item.question, item.answer);
   }
   return parts.join('\n');
 }
@@ -142,6 +154,45 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     }
   });
 
+  it('many hops: the figure marks exactly the kernel’s destinations for the one piece', () => {
+    const state = ccRulesManyHopsPosition();
+    expect(state.turn).toBe('red');
+    const from = ccRulesHole(CC_RULES_MANY_HOPS.piece);
+    expect(state.board[from]).toBe('red');
+    const reach = getChineseCheckersDestinations(state, from);
+    expect(sorted(reach)).toEqual(sorted(CC_RULES_MANY_HOPS.destinations.map(ccRulesHole)));
+    // The figure draws one dot per destination, on the destination's hole.
+    const svg = CC_MANY_HOPS_SVG();
+    const dotsOf = (markup: string) =>
+      [...markup.matchAll(/class="cc-hint" cx="([-\d.]+)" cy="([-\d.]+)"/g)]
+        .map(([, x, y]) => `${x},${y}`)
+        .sort();
+    const expected = reach
+      .map((id) => {
+        const c = chineseCheckersHoleCenter(id);
+        return `${c.x},${c.y}`;
+      })
+      .sort();
+    expect(dotsOf(svg)).toEqual(expected);
+    // Planted: a figure missing one dot fails the same comparison.
+    expect(dotsOf(svg.replace(/<circle class="cc-hint"[^>]*\/>/, ''))).not.toEqual(expected);
+    // The caption states the count, and the copy's claims hold: backward,
+    // sideways and forward (Red moves up the board, toward higher r).
+    expect(reach.length).toBe(17);
+    expect(prose).toContain(
+      `Each dot is a hole the highlighted Red piece can move to this turn: ${reach.length} in all.`,
+    );
+    const r = (id: number) => CHINESE_CHECKERS_HOLES[id]!.r;
+    expect(reach.some((id) => r(id) < r(from))).toBe(true);
+    expect(reach.some((id) => r(id) === r(from))).toBe(true);
+    expect(reach.some((id) => r(id) > r(from))).toBe(true);
+    // A busy middle game: no side still has its whole starting triangle.
+    for (const side of ['red', 'blue'] as const) {
+      const home = chineseCheckersHomeHoles(side, 10);
+      expect(home.filter((id) => state.board[id] === side).length).toBeLessThan(10);
+    }
+  });
+
   it('the diamond has no side points: every hole is open to both sides', () => {
     for (const corner of ['northeast', 'southeast', 'northwest', 'southwest'] as const)
       expect(chineseCheckersCornerHoles(corner)).toEqual([]);
@@ -201,7 +252,16 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     expect(fills.size).toBe(6);
     expect(CC_RULES_STAR_COLORS.south).toContain('--cc-red');
     expect(CC_RULES_STAR_COLORS.north).toContain('--cc-blue');
-    // Each colour, or its light-theme fallback, at least 3:1 on the plate.
+    // The common marble set: Red and Blue the board's own, then green,
+    // yellow, black and white, each in the point it is drawn in.
+    expect(CC_RULES_STAR_COLORS).toMatchObject({
+      southeast: '#2a8a3e',
+      northwest: { fill: '#f2c318' },
+      northeast: { fill: '#ffffff' },
+      southwest: '#222222',
+    });
+    // What a reader sees: each marble's fill, or else its outline, at least
+    // 3:1 against the plate (light-theme fallbacks), read off the drawn marbles.
     const luminance = (css: string) => {
       const hex = /#[0-9a-f]{6}/i.exec(css)![0];
       const [r, g, b] = [1, 3, 5].map((i) => {
@@ -210,19 +270,55 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       });
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
-    const plate = luminance('var(--xq-live-board-bg, #f5dca8)');
-    for (const colour of Object.values(CC_RULES_STAR_COLORS)) {
-      expect((plate + 0.05) / (luminance(colour) + 0.05)).toBeGreaterThanOrEqual(3);
+    const plate = luminance(CHINESE_CHECKERS_PAGE_COLORS.boardBg);
+    const contrast = (css: string) => (plate + 0.05) / (luminance(css) + 0.05);
+    const readsOnPlate = (style: string) => {
+      const fill = /fill:([^;]+);/.exec(style)?.[1] ?? '';
+      const stroke = /stroke:(#[0-9a-f]{6})/i.exec(style)?.[1];
+      return contrast(fill) >= 3 || (stroke !== undefined && contrast(stroke) >= 3);
+    };
+    for (const corner of Object.keys(CC_RULES_STAR_COLORS)) {
+      const style = marbles
+        .find((m) => m.getAttribute('data-point') === corner)
+        ?.getAttribute('style');
+      expect(readsOnPlate(style ?? ''), corner).toBe(true);
     }
+    // Planted: a white marble with only the derived outline (or none) does not read.
+    const bare = renderChineseCheckersStarDiagramSvg({ title: 't', points: { south: '#ffffff' } });
+    const bareStyle = /class="cc-star-marble"[^>]*style="([^"]+)"/.exec(bare)![1]!;
+    expect(readsOnPlate(bareStyle)).toBe(false);
+    expect(readsOnPlate('fill:#f2c318;stroke:#f2c318')).toBe(false);
     // The diamond beside it is the start: 20 pieces.
     expect(diamond.querySelectorAll('circle.cc-piece')).toHaveLength(20);
-    // One spacing: every diamond hole is drawn where the star draws the hole
-    // at the same (q, r), relative to the middle hole, so the holes are the
-    // same distance apart in both...
+    // One horizontal spacing: every diamond hole is drawn at the same x as the
+    // star hole at the same (q, r), relative to the middle hole...
+    const starCentre = (id: number) =>
+      chineseCheckersStarHoleCenter(id, CC_RULES_STAR_ROW_FRACTION);
     for (const hole of CHINESE_CHECKERS_HOLES) {
       const twin = starHoles.find((h) => h.q === hole.q && h.r === hole.r)!;
-      expect(chineseCheckersStarHoleCenter(twin.id)).toEqual(chineseCheckersHoleCenter(hole.id));
+      expect(starCentre(twin.id).x).toBeCloseTo(chineseCheckersHoleCenter(hole.id).x, 1);
     }
+    // ...the star's rows are a true triangular lattice, every neighbour one
+    // spacing away, so it is a regular star; the diamond keeps the live
+    // board's flatter rows, where a diagonal neighbour is closer...
+    expect(CC_RULES_STAR_ROW_FRACTION).toBeCloseTo(Math.sqrt(3) / 2, 6);
+    const spacing =
+      chineseCheckersHoleCenter(ccRulesHole('e7')).x -
+      chineseCheckersHoleCenter(ccRulesHole('d7')).x;
+    for (const hole of starHoles) {
+      for (const other of chineseCheckersNeighbors(hole.id, {
+        ...CHINESE_CHECKERS_DEFAULT_RULES,
+        board: 'star',
+      })) {
+        const p = starCentre(hole.id);
+        const q = starCentre(other);
+        expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeCloseTo(spacing, 1);
+      }
+    }
+    const [d7, d8] = [ccRulesHole('d7'), ccRulesHole('d8')].map((id) =>
+      chineseCheckersHoleCenter(id),
+    );
+    expect(Math.hypot(d7!.x - d8!.x, d7!.y - d8!.y)).toBeLessThan(spacing - 1);
     // ...the marbles are the same size...
     const radius = (svg: Element, selector: string) =>
       Number(svg.querySelector(selector)?.getAttribute('r'));
@@ -281,6 +377,7 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
       CC_CHAIN_SVG,
       CC_FINISH_SVG,
       CC_BLOCKER_SVG,
+      CC_MANY_HOPS_SVG,
     ]) {
       const html = svg();
       expect(html).toMatch(
@@ -336,16 +433,30 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(everything.join('\n')).not.toMatch(/Chinese checkers/);
   });
 
-  it('opens with the game’s Chinese name and answers where it comes from in its own section', () => {
+  it('opens with the game’s Chinese name and answers where it comes from in the common questions', () => {
     const intro = (CHINESE_CHECKERS_RULES_ARTICLE.intro ?? []).map((block) =>
       typeof block === 'string' ? block : block.kind === 'paragraph' ? block.text : '',
     );
     expect(intro.join('\n')).toContain('In China it is called tiaoqi (跳棋), "jump chess"');
     expect(intro.join('\n')).not.toMatch(/Despite the name/);
     const sections = CHINESE_CHECKERS_RULES_ARTICLE.sections;
-    const origin = sections.findIndex((s) => s.heading === 'Is Chinese Checkers from China?');
-    // Just before the closing call to play.
-    expect(origin).toBe(sections.length - 2);
+    // Not a body section: an FAQ block, as the other rules pages do it, just
+    // before the closing call to play.
+    expect(sections.some((s) => s.heading === 'Is Chinese Checkers from China?')).toBe(false);
+    const faq = sections.findIndex((s) => s.heading === 'Common questions');
+    expect(faq).toBe(sections.length - 2);
+    expect(sections[faq]!.blocks).toEqual([
+      {
+        kind: 'faq',
+        items: [
+          {
+            question: 'Is Chinese Checkers from China?',
+            answer:
+              'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
+          },
+        ],
+      },
+    ]);
     expect(prose).toContain('Stern-Halma, a star-shaped version made in Germany in the 1890s');
     expect(prose).toContain('a trade name the game was given in the United States in the 1920s');
   });
@@ -469,7 +580,7 @@ describe('Chinese checkers rules page: rendered', () => {
     expect(rows[1]!.parentElement?.lastElementChild).toBe(rows[1]);
     // No other play buttons: the authored closing row was replaced, not doubled.
     expect(page.querySelectorAll('.article-cta-row')).toHaveLength(2);
-    expect(page.querySelectorAll('svg.cc-board')).toHaveLength(6);
+    expect(page.querySelectorAll('svg.cc-board')).toHaveLength(7);
     expect(page.querySelectorAll('svg.cc-star')).toHaveLength(1);
   });
 

@@ -14,7 +14,13 @@
 // colour of the opposite point, the side that travels there, as on the board.
 //
 // Marble colours are the caller's, one per point; the board's own Red and Blue
-// are CHINESE_CHECKERS_PAGE_COLORS.red and .blue.
+// are CHINESE_CHECKERS_PAGE_COLORS.red and .blue. A light marble (white,
+// yellow) can carry its own outline colour so it reads on the plate.
+//
+// The row height is the caller's too: the rules page draws the star on the
+// true triangular lattice (CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION) beside
+// the live board's flatter diamond, and passes the diamond's neighbour scale
+// as `sizeScale` so the marbles and margins match the board's.
 
 import {
   CHINESE_CHECKERS_DIAMOND_SIDE_DEFAULT,
@@ -47,6 +53,9 @@ export const CHINESE_CHECKERS_STAR_SPEC: ChineseCheckersBoardSpec = Object.freez
 });
 
 const S = CHINESE_CHECKERS_SPACING;
+/** Row height over spacing on a true triangular lattice: every neighbour one
+ * spacing away, so the star is a regular six-pointed star. */
+export const CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION = Math.sqrt(3) / 2;
 /** Room beyond the outline's sharp corners, stroke and miter included (the board's). */
 const AIR = 0.12 * S;
 const LOOK = chineseCheckersLookMetrics(
@@ -109,9 +118,9 @@ type StarGeometry = {
   readonly marble: number;
 };
 
-function starGeometry(rowFraction: number): StarGeometry {
+function starGeometry(rowFraction: number, sizeScale: number | null): StarGeometry {
   const row = rowFraction;
-  const scale = chineseCheckersNeighbourScale(rowFraction);
+  const scale = sizeScale ?? chineseCheckersNeighbourScale(rowFraction);
   // One unit of q or s is `across` spacings square to its edge; one unit of r
   // is a row.
   const across = rowFraction / Math.hypot(0.5, rowFraction);
@@ -185,22 +194,30 @@ function starGeometry(rowFraction: number): StarGeometry {
   };
 }
 
-const GEOMETRIES = new Map<number, StarGeometry>();
-function geometry(rowFraction: number = chineseCheckersRowFraction()): StarGeometry {
-  let found = GEOMETRIES.get(rowFraction);
+const GEOMETRIES = new Map<string, StarGeometry>();
+function geometry(
+  rowFraction: number = chineseCheckersRowFraction(),
+  sizeScale: number | null = null,
+): StarGeometry {
+  const key = `${rowFraction}|${sizeScale ?? ''}`;
+  let found = GEOMETRIES.get(key);
   if (!found) {
-    found = starGeometry(rowFraction);
-    GEOMETRIES.set(rowFraction, found);
+    found = starGeometry(rowFraction, sizeScale);
+    GEOMETRIES.set(key, found);
   }
   return found;
 }
 
 /** The star figure's viewBox, centred on the middle hole like the board's. */
-export function chineseCheckersStarViewBox(rowFraction?: number | null): ChineseCheckersViewBox {
-  return geometry(rowFraction ?? undefined).viewBox;
+export function chineseCheckersStarViewBox(
+  rowFraction?: number | null,
+  sizeScale?: number | null,
+): ChineseCheckersViewBox {
+  return geometry(rowFraction ?? undefined, sizeScale ?? null).viewBox;
 }
 
-/** A star hole's centre in viewBox units (same spacing and rows as the board). */
+/** A star hole's centre in viewBox units (same horizontal spacing as the board;
+ * rows at the given row fraction, the board's own when absent). */
 export function chineseCheckersStarHoleCenter(id: number, rowFraction?: number | null): Point {
   const centre = geometry(rowFraction ?? undefined).centres[id];
   if (!centre) throw new Error('Invalid Chinese checkers star hole');
@@ -208,20 +225,31 @@ export function chineseCheckersStarHoleCenter(id: number, rowFraction?: number |
 }
 
 /** The star's outline corners in viewBox units, in turn around the middle. */
-export function chineseCheckersStarOutline(rowFraction?: number | null): readonly Point[] {
-  return geometry(rowFraction ?? undefined).outline;
+export function chineseCheckersStarOutline(
+  rowFraction?: number | null,
+  sizeScale?: number | null,
+): readonly Point[] {
+  return geometry(rowFraction ?? undefined, sizeScale ?? null).outline;
 }
+
+/** A marble colour with its own outline, for a light marble on the plate. */
+export type ChineseCheckersStarMarble = { readonly fill: string; readonly stroke: string };
 
 export type ChineseCheckersStarDiagramOptions = {
   /** A CSS colour for each point whose 10 holes hold marbles; a point left
    * out is empty and untinted. */
-  readonly points: Partial<Readonly<Record<ChineseCheckersCorner, string>>>;
+  readonly points: Partial<
+    Readonly<Record<ChineseCheckersCorner, string | ChineseCheckersStarMarble>>
+  >;
   /** Accessible name. */
   readonly title: string;
   readonly className?: string;
   readonly style?: string;
   /** Row height over spacing; absent is the one boards draw with now. */
   readonly rowFraction?: number | null;
+  /** Scale for what is sized against the nearest neighbour (marble, outline
+   * margin, tint reach); absent is the row fraction's own. */
+  readonly sizeScale?: number | null;
   readonly marbles?: ChineseCheckersMarbleStyle | null;
 };
 
@@ -235,13 +263,17 @@ const escapeXml = (text: string) =>
 export function renderChineseCheckersStarDiagramSvg(
   options: ChineseCheckersStarDiagramOptions,
 ): string {
-  const shape = geometry(options.rowFraction ?? undefined);
+  const shape = geometry(options.rowFraction ?? undefined, options.sizeScale ?? null);
   const { minX, minY, width, height } = shape.viewBox;
   const { ink, boardBg } = CHINESE_CHECKERS_PAGE_COLORS;
   const marbles = options.marbles ?? CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE;
   const pts = (points: readonly Point[]) => points.map((p) => `${p.x},${p.y}`).join(' ');
+  const fillOf = (corner: ChineseCheckersCorner): string | undefined => {
+    const point = options.points[corner];
+    return typeof point === 'object' ? point.fill : point;
+  };
   const tintOf = (corner: ChineseCheckersCorner): string | null => {
-    const travelling = options.points[OPPOSITE[corner]];
+    const travelling = fillOf(OPPOSITE[corner]);
     return options.points[corner] && travelling ? mix(travelling, LOOK.homeTint, '#ffffff') : null;
   };
   const zoneFill = (hole: ChineseCheckersHole) => (hole.corner && tintOf(hole.corner)) || boardBg;
@@ -253,8 +285,11 @@ export function renderChineseCheckersStarDiagramSvg(
   ];
 
   const colours = CORNERS.flatMap((corner) => {
-    const colour = options.points[corner];
-    return colour ? [[corner, colour] as const] : [];
+    const point = options.points[corner];
+    if (!point) return [];
+    const colour = typeof point === 'object' ? point.fill : point;
+    const stroke = typeof point === 'object' ? point.stroke : null;
+    return [[corner, colour, stroke] as const];
   });
   if (marbles === 'shaded') {
     out.push('<defs>');
@@ -320,11 +355,11 @@ export function renderChineseCheckersStarDiagramSvg(
   // Marbles, painted as the board paints its own.
   out.push('<g class="cc-star-marbles" aria-hidden="true">');
   const radius = r2(shape.marble);
-  for (const [corner, colour] of colours) {
+  for (const [corner, colour, outline] of colours) {
     const paint =
       marbles === 'shaded'
-        ? `fill:url(#cc-star-marble-${corner});stroke:${mix(colour, 50, '#000000')}`
-        : `fill:${colour};stroke:${mix(colour, 55, '#000')}`;
+        ? `fill:url(#cc-star-marble-${corner});stroke:${outline ?? mix(colour, 50, '#000000')}`
+        : `fill:${colour};stroke:${outline ?? mix(colour, 55, '#000')}`;
     const strokeWidth = marbles === 'shaded' ? 1.2 : 1.5;
     for (const hole of HOLES) {
       if (hole.corner !== corner) continue;

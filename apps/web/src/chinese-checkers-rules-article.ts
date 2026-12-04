@@ -5,6 +5,8 @@ import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
   CC_HOP_SVG,
+  CC_MANY_HOPS_SVG,
+  CC_RULES_MANY_HOPS,
   CC_STAR_COMPARE_SVG,
   CC_STEP_SVG,
 } from './chinese-checkers-rules-diagrams.js';
@@ -62,7 +64,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'raw-svg',
           svg: CC_STAR_COMPARE_SVG,
           caption:
-            'Both boards at their starting positions, drawn to the same scale: 121 holes and 49 holes.',
+            'Both boards at their starting positions: 121 holes and 49 holes. This site draws its diamond a little flatter than the star.',
         },
       ],
     },
@@ -100,6 +102,15 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
           kind: 'raw-svg',
           svg: CC_CHAIN_SVG,
           caption: 'Three hops in one move, with the path marked.',
+        },
+        {
+          kind: 'paragraph',
+          text: 'In a busy middle game, chains of hops give a single piece a lot of choice. The Red piece below can reach holes all over the board, backward and sideways as well as forward.',
+        },
+        {
+          kind: 'raw-svg',
+          svg: CC_MANY_HOPS_SVG,
+          caption: `Each dot is a hole the highlighted Red piece can move to this turn: ${CC_RULES_MANY_HOPS.destinations.length} in all.`,
         },
       ],
     },
@@ -140,11 +151,17 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'Is Chinese Checkers from China?',
+      heading: 'Common questions',
       blocks: [
         {
-          kind: 'paragraph',
-          text: 'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
+          kind: 'faq',
+          items: [
+            {
+              question: 'Is Chinese Checkers from China?',
+              answer:
+                'No. It comes from Halma by way of Stern-Halma, a star-shaped version made in Germany in the 1890s. "Chinese Checkers" is a trade name the game was given in the United States in the 1920s.',
+            },
+          ],
         },
       ],
     },
