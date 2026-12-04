@@ -312,7 +312,11 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   nameLabel.append(nameText, engineDetail);
   const sub = document.createElement('div');
   sub.className = 'engine-panel__sub';
-  id.append(nameLabel, sub);
+  // The depth line's row: Go deeper sits before the text, as on Lichess.
+  const subRow = document.createElement('div');
+  subRow.className = 'engine-panel__sub-row';
+  subRow.append(sub);
+  id.append(nameLabel, subRow);
   const gear = document.createElement('button');
   gear.type = 'button';
   gear.className = 'engine-panel__gear';
@@ -328,6 +332,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   deeperButton.setAttribute('aria-label', t('engine.goDeeper'));
   deeperButton.title = t('engine.goDeeper');
   deeperButton.hidden = true;
+  subRow.prepend(deeperButton);
   // Threat (#1284): search the position as if the other side were to move, to
   // show what it threatens. Plain text, shown only where the owner offers it.
   const threatButton = document.createElement('button');
@@ -346,7 +351,7 @@ export function createEnginePanel(opts: EnginePanelOptions): EnginePanel {
   const progressFill = document.createElement('span');
   progressFill.className = 'engine-panel__progress-fill';
   progress.append(progressFill);
-  head.append(toggle, evalLabel, id, threatButton, deeperButton, gear, progress);
+  head.append(toggle, evalLabel, id, threatButton, gear, progress);
 
   // Settings dropdown (lichess ceval menu): labelled slider rows for MultiPV,
   // search time, and the threads and memory the engine can honour. Out of flow,

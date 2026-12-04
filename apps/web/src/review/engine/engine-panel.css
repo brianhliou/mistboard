@@ -200,38 +200,54 @@
 
 /* Go deeper (#1283): a ghost "+" beside the gear, shown once a timed search
    has finished. Same box as the gear. */
+.engine-panel__sub-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+/* Go deeper (#1283): a small blue square with a plus before the depth, as on
+   Lichess. The hit area is wider than the square. */
 .engine-panel__deeper {
   appearance: none;
+  position: relative;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border: none;
-  border-radius: var(--site-radius-sm, 8px);
-  background: transparent;
-  color: var(--site-muted);
+  border-radius: 3px;
+  background: #3b82c4;
+  color: #fff;
   font: inherit;
-  font-size: 20px;
+  font-size: 14px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
+}
+.engine-panel__deeper::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
 }
 .engine-panel__deeper[hidden] {
   display: none;
 }
 @media (pointer: coarse) {
   .engine-panel__deeper {
-    width: 44px;
-    height: 44px;
+    width: 18px;
+    height: 18px;
+  }
+  .engine-panel__deeper::after {
+    inset: -13px;
   }
 }
 .engine-panel__deeper:hover,
 .engine-panel__deeper:focus-visible {
-  color: var(--site-text);
-  background: var(--site-surface);
+  background: #4f97d8;
 }
 /* Threat mode (#1284): a plain text toggle in the head. On, the button, the
    head's eval and the lines read in the red of a drawn red arrow, so the other
