@@ -682,15 +682,13 @@ function buildRulesLanding(lang?: ArticleLang): HTMLElement {
   body.textContent = t('rules.body1', {}, locale);
   sheet.append(body);
 
-  const entries = articles.filter(
-    (article) => article.kind === 'rules' && isArticleListedInThisEnv(article),
-  );
+  const entries = listedRulesArticles();
   const grid = document.createElement('ul');
   grid.className = 'rules-landing-grid';
   // Rail order, not the index's own sort: this grid IS the rail at a narrower
   // width, and two orders for one list is what a reader notices when the
   // layout swaps under them.
-  for (const article of buildRulesArticleRailEntries(entries)) {
+  for (const article of entries) {
     const articleLang = publishedArticleLang(article.slug, lang);
     const localized = articleLang ? translateArticle(article, articleLang) : article;
     const li = document.createElement('li');
@@ -1424,7 +1422,12 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
 
   if (article.kind === 'rules') {
     const variantNav = buildVariantSidebar(base.slug, articleLang);
-    if (variantNav) main.append(variantNav);
+    if (variantNav) {
+      main.append(variantNav);
+      // Opts this page into the rail's narrower breakpoint (articles.css); the
+      // /rules landing keeps its tile grid there instead.
+      main.classList.add('article-page-with-rail');
+    }
   }
   sheet.append(body);
   const footer = buildArticleFooter(base, articleLang);
@@ -1601,24 +1604,39 @@ function isXiangqiDeepDive(article: BlogArticle): boolean {
 // nothing is highlighted and the page reads as "other games on this site."
 function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HTMLElement | null {
   const locale = articleLocale(lang);
-  const entries = articles.filter(
-    (article) =>
-      article.kind === 'rules' &&
-      (isArticleListedInThisEnv(article) ||
-        (article.slug === currentSlug &&
-          article.showInIndex !== false &&
-          rulesSlugPublicSurfaceEnabled(article.slug))),
-  );
+  const listed = listedRulesArticles();
+  const current =
+    currentSlug && !listed.some((article) => article.slug === currentSlug)
+      ? articles.find(
+          (article) =>
+            article.kind === 'rules' &&
+            article.slug === currentSlug &&
+            article.showInIndex !== false &&
+            rulesSlugPublicSurfaceEnabled(article.gameSpecId ?? article.slug),
+        )
+      : undefined;
+  const entries = current ? [...listed, current] : listed;
   if (entries.length < 2) return null;
 
-  const aside = document.createElement('aside');
-  aside.className = 'article-variant-sidebar';
-  aside.setAttribute('aria-label', t('rules.navigation', {}, locale));
+  // One labelled landmark: the rail is navigation, so the outer element is the
+  // <nav> a screen reader lists, not an aside wrapping an unnamed nav.
+  const rail = document.createElement('nav');
+  rail.className = 'article-variant-sidebar';
+  rail.setAttribute('aria-label', t('rules.navigation', {}, locale));
 
   const box = document.createElement('div');
   box.className = 'article-toc-sticky';
 
-  const nav = document.createElement('nav');
+  // The way back to /rules from any rules page, in the TOC title's voice. On
+  // /rules itself it names the page you are on.
+  const heading = document.createElement('a');
+  heading.className = 'article-variant-rail-heading';
+  heading.href = localizedHref('/rules', locale);
+  heading.textContent = t('rules.allRules', {}, locale);
+  if (currentSlug === null) heading.setAttribute('aria-current', 'page');
+  box.append(heading);
+
+  const nav = document.createElement('div');
   nav.className = 'article-toc-nav';
   const list = document.createElement('ul');
   for (const entry of buildRulesArticleRailEntries(entries)) {
@@ -1643,8 +1661,17 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
   nav.append(list);
   box.append(nav);
 
-  aside.append(box);
-  return aside;
+  rail.append(box);
+  return rail;
+}
+
+/** The rules pages /rules lists, in its order: the one source for the landing
+ *  grid and the rail, so the two cannot disagree. Gated, retired and unlisted
+ *  pages drop out here (isArticleListedInThisEnv). */
+export function listedRulesArticles(): Article[] {
+  return buildRulesArticleRailEntries(
+    articles.filter((article) => article.kind === 'rules' && isArticleListedInThisEnv(article)),
+  );
 }
 
 // Sidebar labels are variant names, not page titles. Page titles carry search
