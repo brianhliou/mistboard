@@ -62,7 +62,7 @@ const VARIANT_FLAIR_IDS = [
   'dark-xiangqi',
   'dark-chess',
   'gomoku',
-  'chinese-checkers',
+  // 'chinese-checkers' joins at launch, with the server key (apps/server/src/flair.ts).
 ] as const satisfies readonly VariantMiniId[];
 const VARIANT_FLAIR: Record<string, { specId: string; path: string }> = Object.fromEntries(
   VARIANT_FLAIR_IDS.map((id) => [

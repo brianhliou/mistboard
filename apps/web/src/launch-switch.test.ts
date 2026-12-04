@@ -136,29 +136,17 @@ it.each(['hidden', 'casual'] as const)(
   },
 );
 
-it.each(['hidden', 'casual'] as const)(
-  'Chinese Checkers flair is offered in the picker only when its publicSurface %s is public',
-  async (surface) => {
-    const isPublic = publicSpecPredicate(
-      GAME_SPECS.map((spec) =>
-        spec.id === 'chinese-checkers' ? { ...spec, publicSurface: surface } : spec,
-      ),
-    );
-    vi.resetModules();
-    vi.doMock('@mistboard/game', async (importOriginal) => ({
-      ...(await importOriginal<typeof Game>()),
-      isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
-    }));
-    const flair = await import('./flair.js');
-    expect(flair.isFlairKey('variant-chinese-checkers')).toBe(true);
-    expect(flair.flairOfferedInPicker('variant-chinese-checkers')).toBe(surface === 'casual');
-    const icon = flair.buildFlairIcon('variant-chinese-checkers', { labelled: true });
-    expect(
-      icon.querySelector<HTMLElement>('.flair-mask')?.style.getPropertyValue('--flair-mask'),
-    ).toBe("url('/variant-markers/final/chinese-checkers.png')");
-    expect(icon.getAttribute('aria-label')).toBe('Chinese Checkers');
-  },
-);
+it('Chinese Checkers flair stays off the allowlist while its spec is hidden', async () => {
+  // A hidden live spec owes no flair key (apps/server/src/variant-parity.test.ts);
+  // the key joins on both sides when the launch switch makes the spec public.
+  const game = await import('@mistboard/game');
+  expect(game.gameSpecForId('chinese-checkers')).toMatchObject({
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
+  });
+  const flair = await import('./flair.js');
+  expect(flair.isFlairKey('variant-chinese-checkers')).toBe(false);
+});
 
 async function gomokuListedOnWeb() {
   const surfaces = await import('./variant-public-surfaces.js');

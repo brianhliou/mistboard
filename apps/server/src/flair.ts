@@ -35,9 +35,9 @@ const VARIANT_FLAIR_KEYS = [
   'variant-dark-xiangqi',
   'variant-dark-chess',
   'variant-gomoku',
-  // Unreleased (#1232): valid to store, offered in the web picker only once
-  // the spec is public (apps/web/src/flair.ts flairOfferedInPicker).
-  'variant-chinese-checkers',
+  // Chinese Checkers (#1232) joins at launch, on both sides: while its spec is
+  // hidden and live, variant-parity.test.ts requires the key absent, and once
+  // the spec is public it fails until the key is here.
 ] as const;
 
 const XIANGQI_INKS = ['red', 'black'] as const;
