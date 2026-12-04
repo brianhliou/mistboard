@@ -478,6 +478,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
       'Do I have to hop when I can?',
       'Can I stop partway through a chain of hops?',
       'Can a game end in a draw?',
+      'What if my opponent never leaves their starting corner?',
       'Why a diamond and not the star?',
       'Is Chinese Checkers from China?',
     ]);

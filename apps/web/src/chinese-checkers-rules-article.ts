@@ -183,6 +183,10 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
                 'Yes, but it is rare. A game is drawn when the same position comes up three times, or when it runs to 400 moves between the two players.',
             },
             {
+              question: 'What if my opponent never leaves their starting corner?',
+              answer: `They lose. Every piece has to be out of its starting corner by that player’s ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move, so nobody can sit in your target to keep you from filling it.`,
+            },
+            {
               question: 'Why a diamond and not the star?',
               answer:
                 'The star has six corners so that up to six people can play. Two players only use two opposite corners and the holes between them, and that part of the star is this diamond.',
