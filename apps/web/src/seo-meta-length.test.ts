@@ -3,9 +3,14 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
+import { CONTENT_LANGUAGE_INDEX_LIST } from './articles/content-language-index.js';
 import { articles } from './articles-data.js';
 import { clubWashingtonPrerenderHead } from './club-washington-page.js';
-import { articlesIndexPrerenderHead, rulesIndexPrerenderHead } from './pages-static.js';
+import {
+  articlesIndexPrerenderHead,
+  contentLanguageIndexPrerenderHead,
+  rulesIndexPrerenderHead,
+} from './pages-static.js';
 import {
   SEO_DESCRIPTION_MIN,
   SEO_TITLE_MIN,
@@ -83,6 +88,14 @@ describe('prerendered page meta is long enough to describe the page', () => {
       pages.push({ page: head.url.replace('https://mistboard.com', ''), ...head });
     }
   }
+  // Each content language's list page (#1332), baked once in its own language.
+  const languageIndexPaths = new Set<string>();
+  for (const index of CONTENT_LANGUAGE_INDEX_LIST) {
+    const head = contentLanguageIndexPrerenderHead('https://mistboard.com', index);
+    const page = head.url.replace('https://mistboard.com', '');
+    languageIndexPaths.add(page);
+    pages.push({ page, title: head.title, description: head.description });
+  }
   // Pages whose meta the prerender script spells out as literals: the two zh
   // homepages. /player, /feed, /changelog, /learn/xiangqi, /puzzles and /patron
   // now bake from the server's SPA_ROUTE_META, which the server's own
@@ -104,11 +117,15 @@ describe('prerendered page meta is long enough to describe the page', () => {
     expect(literal.length).toBeGreaterThanOrEqual(2);
   });
 
-  // The server's ARTICLES_INDEX_META and RULES_INDEX_META serve the same three
-  // indexes when the baked file is missing; a copy edit has to land in both.
+  // The server's ARTICLES_INDEX_META, RULES_INDEX_META and
+  // CONTENT_LANGUAGE_INDEX_META serve the same indexes when the baked file is
+  // missing; a copy edit has to land in both.
   it('the index meta matches the server shell fallback', () => {
     const server = readFileSync(resolve(appsDir, 'server/src/server-static-pages.ts'), 'utf-8');
-    for (const p of pages.filter((p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page))) {
+    expect(languageIndexPaths).toEqual(new Set(['/blog/co-tuong', '/blog/xadrez-chines']));
+    for (const p of pages.filter(
+      (p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page) || languageIndexPaths.has(p.page),
+    )) {
       expect(server, `${p.page} title`).toContain(`title: '${p.title}'`);
       expect(server, `${p.page} description`).toContain(`'${p.description}'`);
     }

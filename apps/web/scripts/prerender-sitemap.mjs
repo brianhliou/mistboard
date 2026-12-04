@@ -52,6 +52,15 @@ export function contentSources(path) {
     '/': [shell, 'apps/web/src/announcements.ts', 'apps/web/src/articles/content'],
     '/blog': [catalog, 'apps/web/src/articles/content', 'apps/web/src/article-i18n.ts'],
     '/rules': [catalog, 'apps/web/src/articles/content', 'apps/web/src/article-i18n.ts'],
+    // Each content language's list (#1332): its page text and the articles it lists.
+    '/blog/co-tuong': [
+      'apps/web/src/articles/content-language-index.ts',
+      'apps/web/src/articles/content',
+    ],
+    '/blog/xadrez-chines': [
+      'apps/web/src/articles/content-language-index.ts',
+      'apps/web/src/articles/content',
+    ],
     '/feed': ['apps/web/src/announcements.ts', 'apps/web/src/articles/content'],
     '/changelog': ['CHANGELOG.md'],
     '/washington-xiangqi': [catalog, 'apps/web/src/club-washington-page.ts'],

@@ -732,3 +732,42 @@ test('Washington Xiangqi serves each locale prerender and localized fallback met
     await new Promise<void>((done) => server.close(() => done()));
   }
 });
+
+// /blog/co-tuong and /blog/xadrez-chines (#1332) are reserved blog paths, like
+// /blog/community: the list page answers, not the article route's 404. The
+// interface locales have no copy, so a zh prefix stays an unknown article.
+test('the content-language list pages are routed ahead of the article route', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-language-index-route-'));
+  await writeFile(
+    join(staticDir, 'index.html'),
+    '<html lang="en"><head><title>shell</title></head><body><div id="app"></div></body></html>',
+  );
+  const server = createServer(
+    createHttpRequestHandler({
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      drainController: { isDraining: () => false },
+    } as unknown as Parameters<typeof createHttpRequestHandler>[0]),
+  );
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const [path, lang] of [
+      ['/blog/co-tuong', 'vi'],
+      ['/blog/xadrez-chines', 'pt'],
+    ] as const) {
+      const response = await fetch(`${base}${path}`, { headers: { accept: HTML_ACCEPT } });
+      const body = await response.text();
+      assert.equal(response.status, 200, path);
+      assert.match(body, new RegExp(`<html lang="${lang}">`), path);
+      assert.ok(body.includes(`<link rel="canonical" href="https://mistboard.com${path}">`), path);
+    }
+    const prefixed = await fetch(`${base}/zh-hans/blog/co-tuong`, {
+      headers: { accept: HTML_ACCEPT },
+    });
+    await prefixed.text();
+    assert.equal(prefixed.status, 404);
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
