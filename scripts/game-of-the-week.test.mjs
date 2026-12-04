@@ -198,13 +198,16 @@ test('the plan creates an annotated public @mistboard study study:edit accepts',
   );
   const blunder = mainline[3];
   assert.deepEqual(blunder.annotations.glyphs, [4]);
-  assert.match(blunder.annotations.comments[0].text, /turning point/);
-  assert.match(blunder.annotations.comments[0].text, /the horse from b1 to c3/);
+  assert.match(blunder.annotations.comments[0].text, /turning point/i);
+  assert.match(
+    blunder.annotations.comments[0].text,
+    /^Turning point: .+ goes from \d+% to \d+%\.$/,
+  );
   const before = mainline[2];
   assert.equal(before.children.length, 2);
   const side = before.children[1];
   assert.equal(side.uci, 'b1c3');
-  assert.match(side.annotations.comments[0].text, /Pikafish's line/);
+  assert.equal(side.annotations?.comments, undefined, 'the line speaks for itself');
   let tail = side;
   while (tail.children.length) tail = tail.children[0];
   assert.equal(tail.annotations.glyphs.length, 1);
@@ -228,4 +231,25 @@ test('the copy has no em dashes and says points, not squares', () => {
   assert.equal(news.entry.kind, 'update');
   assert.match(news.entry.headline, /^Game of the Week #1: Red Player vs Black Player\.$/);
   assert.equal(titles(chosen.game, 1).en, plan.create.name);
+});
+
+test('the chapter starts from the standard position without spelling it out, so it gets a chart', () => {
+  const [chosen] = rankCandidates([game('big')]).ranked;
+  const { plan } = buildPlan(chosen, 1);
+  assert.equal(plan.create.chapter.tree.rootFen, undefined);
+  assert.ok(plan.create.chapter.tree.root);
+});
+
+test('only turning points carry a note; marked moves keep their glyph and line', () => {
+  const [chosen] = rankCandidates([game('big')]).ranked;
+  const { plan, summary } = buildPlan(chosen, 1);
+  const notes = [];
+  const walk = (node) => {
+    for (const c of node.annotations?.comments ?? []) notes.push(c.text);
+    for (const child of node.children ?? []) walk(child);
+  };
+  for (const child of plan.create.chapter.tree.root.children) walk(child);
+  assert.ok(summary.marked >= 1);
+  assert.equal(notes.length, summary.turningPoints.length);
+  for (const text of notes) assert.match(text, /turning point: .* goes from \d+% to \d+%\.$/i);
 });

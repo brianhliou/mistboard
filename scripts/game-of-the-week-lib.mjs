@@ -21,7 +21,7 @@ import {
 import { annotateFromEngine, judgedMoves } from './study-annotate.ts';
 
 /** Moves shown in an engine line; longer lines bury the game. */
-export const SIDELINE_PLIES = 8;
+export const SIDELINE_PLIES = 20;
 /** A swing of at least this many points of win chance is a turning point. */
 export const TURNING_POINT_POINTS = 10;
 /** Turning points commented, largest first. */
@@ -308,30 +308,22 @@ export function buildPlan(candidate, n) {
       ply: at,
       moves: line,
       redScoreEnd: scores[at],
-      comment: `Pikafish's line, which keeps ${mark.mover === 'red' ? 'Red' : 'Black'} at ${pct(mark.before)}.`,
     });
   }
-  const withLine = new Set(sidelines.map((s) => s.ply + 1));
 
   const turning = swings(scores, { moves: tokens, best })
     .filter((s) => s.lasting >= TURNING_POINT_POINTS)
     .slice(0, TURNING_POINTS_SHOWN);
-  const turningLead = new Map(
-    turning.map((s, i) => [
-      s.ply,
-      i === 0 ? 'The turning point of the game.' : 'Another turning point.',
-    ]),
-  );
-  const judged = new Set(judgedMoves(input).map((m) => m.ply));
+  // Only the turning points get words. Every other marked move speaks through
+  // its glyph and the engine line beside it; a sentence on each was noise.
   const comments = {};
-  for (const s of turning) {
-    if (judged.has(s.ply)) continue;
+  turning.forEach((s, i) => {
     const mover = s.ply % 2 === 1 ? 'red' : 'black';
     const forMover = (red) => (mover === 'red' ? red : 1 - red);
     comments[s.ply] =
-      `${turningLead.get(s.ply)} By Pikafish's count ${sideName(game, mover)} goes from ` +
+      `${i === 0 ? 'Turning point' : 'Another turning point'}: ${sideName(game, mover)} goes from ` +
       `${pct(forMover(scores[s.ply - 1]))} to ${pct(forMover(scores[s.ply]))}.`;
-  }
+  });
 
   const title = titles(game, n);
   const date =
@@ -340,15 +332,6 @@ export function buildPlan(candidate, n) {
     ...input,
     sidelines,
     comments,
-    judgedComment: (m) => {
-      const lead = turningLead.get(m.ply) ? `${turningLead.get(m.ply)} ` : '';
-      const choice = m.best ? ` Pikafish preferred ${said(states[m.ply - 1], m.best)}` : '';
-      const beside = m.best ? (withLine.has(m.ply) ? ', the line beside this move.' : '.') : '';
-      return (
-        `${lead}${m.glyph} By Pikafish's count this move takes ${sideName(game, m.mover)} ` +
-        `from ${pct(m.before)} to ${pct(m.after)}.${choice}${beside}`
-      );
-    },
     intro:
       `${playerName(game.red, 'en')} has Red, ${playerName(game.black, 'en')} Black, at the ` +
       `${eventName(game.tour, 'en')}${date ? ` on ${date}` : ''}. ${resultLine(game.result)} ` +
@@ -356,6 +339,10 @@ export function buildPlan(candidate, n) {
       'A move that costs the mover 5 points is marked ?!, 10 points ?, and 15 points ??, ' +
       "with Pikafish's own line beside it.",
   });
+  // A broadcast game starts from the standard position, and a tree that spells
+  // that position out reads as a set-up one: study:analyse skips those, so the
+  // chapter would get no advantage chart. Leave it out, as hand-made chapters do.
+  delete tree.rootFen;
 
   const description = {
     en:
@@ -415,7 +402,7 @@ export function buildPlan(candidate, n) {
     title,
     summary: {
       plies: tokens.length,
-      marked: judged.size,
+      marked: judgedMoves(input).length,
       sidelines: sidelines.length,
       turningPoints: turning.map((s) => ({ ply: s.ply, points: Math.round(s.lasting) })),
       trimmed,

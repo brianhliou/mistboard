@@ -7,7 +7,7 @@
 //   node scripts/game-of-the-week.mjs --week 2026-09-14     # the Monday week holding that date
 //   node scripts/game-of-the-week.mjs --pick 2              # build the plan for the second-ranked game
 //   node scripts/game-of-the-week.mjs --number 4 --out /tmp/gotw.json
-//   node scripts/game-of-the-week.mjs --apply               # create the study (study:edit --apply)
+//   node scripts/game-of-the-week.mjs --apply               # create the study and store its chart
 //
 // Against production, through the tunnel wrapper (read-only without --apply):
 //
@@ -204,6 +204,19 @@ if (values.apply) {
   process.stderr.write(run.stderr);
   if (run.status !== 0) process.exit(run.status ?? 1);
   studyId = /created (\S+)/.exec(run.stdout)?.[1];
+  // The underboard advantage chart reads study_chapter_analysis. A chapter of a
+  // relayed game copies the broadcast's stored evals, so this runs no engine.
+  if (studyId) {
+    const chart = spawnSync(
+      'npx',
+      ['tsx', 'apps/server/src/study-analysis-cli.ts', '--study', studyId, '--apply'],
+      { cwd: new URL('..', import.meta.url).pathname, env: process.env, encoding: 'utf8' },
+    );
+    process.stdout.write(chart.stdout);
+    process.stderr.write(chart.stderr);
+    if (chart.status !== 0)
+      console.error(`chart not stored: npm run study:analyse -- --study ${studyId} --apply`);
+  }
 } else {
   console.log(
     `\ndry run: nothing written. To create it: npm run study:edit -- --plan ${out} --apply`,
