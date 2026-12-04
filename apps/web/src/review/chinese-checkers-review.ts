@@ -136,7 +136,8 @@ export function animateChineseCheckersReviewMove(
  *  (CHINESE_CHECKERS_WIN_PCT_K): a graded move's better move is drawn as an
  *  arrow on the position it was missed from. With `analysisBoard` it is the
  *  analysis board instead: the side to move plays on the board and the engine
- *  panel runs. Mounted only by flag-gated routes. */
+ *  panel runs; a study chapter mounts it that way too, from its own root.
+ *  Mounted only by flag-gated routes. */
 export function mountChineseCheckersReview(
   root: HTMLElement,
   config: ChineseCheckersReviewConfig,
@@ -196,8 +197,14 @@ export function mountChineseCheckersReview(
   };
   // The review's two slots are named red and black; the second one plays Blue,
   // so every slot-painted surface (strips, move-time bars and totals) says so.
+  // A study chapter rooted at a hand-set position may have Blue to move first,
+  // which is the second slot.
+  const chapterRoot = treeConfig.root?.truth;
   const handle = mountTreeReview(root, presentation, {
-    firstMover: 'red',
+    firstMover:
+      chapterRoot?.status.type === 'playing' && chapterRoot.status.turn === 'blue'
+        ? 'black'
+        : 'red',
     seatColors: { red: 'red', black: 'blue' },
     ...treeConfig,
     ...(analysisBoard

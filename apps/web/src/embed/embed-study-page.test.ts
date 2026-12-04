@@ -32,7 +32,11 @@ import { embedStudyRouteFromPath } from './embed-route.js';
 import { CHAPTER_EMBED_VARIANTS, mountEmbedStudy } from './embed-study-page.js';
 
 /** Study variants the embed card deliberately refuses by name, each with why. */
-const EMBED_REFUSED_STUDY_VARIANTS: Readonly<Record<string, string>> = {};
+const EMBED_REFUSED_STUDY_VARIANTS: Readonly<Record<string, string>> = {
+  // Unlaunched (#1232): an embed is a public framing surface, and the server
+  // hides every Chinese checkers study from crawlers until launch.
+  'chinese-checkers': 'unlaunched; studies are flag-gated and never framed before launch',
+};
 
 const CHAPTER = {
   id: 'Ue0EgpS7',

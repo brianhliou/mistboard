@@ -10,7 +10,9 @@ import {
   GAME_SPECS,
   type GameSpecId,
   GOMOKU_SPEC_ID,
+  hasStartFen,
   isAdminOnlyStudySpecId,
+  isFlagGatedStudySpecId,
   isPublicGameSpec,
   isRetiredGameSpec,
   MAHJONG_SPEC_ID,
@@ -108,6 +110,27 @@ describe('Chinese checkers renderer integration', () => {
     expect(embedRendererKindForVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
     expect(specIdForShowcaseVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
     expect(WATCH_CHANNEL_MINI_IDS[CHINESE_CHECKERS_SPEC_ID]).toBe(CHINESE_CHECKERS_SPEC_ID);
+  });
+
+  // Studies (#1232): eligible, rooted at a kernel position, offered only while
+  // the flag is on, never admin-only, and never framed by the embed card.
+  it('gates Chinese checkers studies on its flag', () => {
+    expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
+    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(hasStartFen(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    const offered = () =>
+      [...buildStudyVariantSelect('variant', 'xiangqi', () => true).options].map(
+        (option) => option.value,
+      );
+    try {
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+      expect(offered()).not.toContain(CHINESE_CHECKERS_SPEC_ID);
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+      expect(offered()).toContain(CHINESE_CHECKERS_SPEC_ID);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('loads the Chinese checkers watch renderer with compact/embed options intact', async () => {

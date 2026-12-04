@@ -258,6 +258,15 @@ export async function mountChineseCheckersPostgame(
       shareExtra: [
         downloadRow(gameExportLinks(roomId, exportFormatsForVariant(CHINESE_CHECKERS_SPEC_ID))),
       ],
+      // "Study" in the review menu: the game becomes a private study chapter
+      // from the start position, its moves the mainline. The route and the
+      // study API both sit behind the same flag.
+      studyExport: {
+        variant: CHINESE_CHECKERS_SPEC_ID,
+        name:
+          model.red?.name && model.blue?.name ? `${model.red.name} vs ${model.blue.name}` : variant,
+        label: t('review.newStudyFromGame'),
+      },
     });
     const onPageHide = (event: PageTransitionEvent): void => {
       if (event.persisted) return;

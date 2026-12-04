@@ -67,7 +67,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
-import { studyHasAdminOnlyChapter } from './study-admin-only.js';
+import { studyHiddenFromCrawlers } from './study-admin-only.js';
 import {
   chapterPageMeta,
   renderStudyBody,
@@ -1392,7 +1392,7 @@ export async function serveStudyPage(params: {
   );
   // An admin-only variant's study (#628) gets the bare shell: its meta and
   // card would publish it to crawlers, which are never admins.
-  if (study && study.visibility === 'public' && !studyHasAdminOnlyChapter(study)) {
+  if (study && study.visibility === 'public' && !studyHiddenFromCrawlers(study)) {
     const chapter = params.chapterId
       ? study.chapters.find((c) => c.id === params.chapterId)
       : undefined;
@@ -1470,7 +1470,7 @@ export async function serveStudyPage(params: {
     // it is about), so the preview names it: title and description only, the
     // same words the page shows anyone holding the link. No canonical, crawler
     // copy or board card (og-image.ts serves none for a non-public study).
-    if (study && study.visibility === 'unlisted' && !studyHasAdminOnlyChapter(study)) {
+    if (study && study.visibility === 'unlisted' && !studyHiddenFromCrawlers(study)) {
       const meta = studyPageMeta({ study, locale });
       html = injectPageMeta(html, {
         title: meta.title,
@@ -1648,7 +1648,7 @@ async function studySitemapEntries(): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   for (const summary of await listEveryPublicStudy()) {
     const study = await persistence.getStudyById(summary.id);
-    if (study?.visibility !== 'public' || studyHasAdminOnlyChapter(study)) continue;
+    if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
     const basePath = `/study/${encodeURIComponent(study.id)}`;
     const alternates = localeAlternates(basePath);
     const group: SitemapEntry[] = [];

@@ -31,7 +31,7 @@ import {
   OEMBED_ENDPOINT,
 } from '@mistboard/game';
 import * as persistence from './../persistence.js';
-import { studyHasAdminOnlyChapter } from './../study-admin-only.js';
+import { studyHiddenFromCrawlers } from './../study-admin-only.js';
 import { postgamePlayers, requirePersistence, writeJson } from './lib.js';
 import { puzzleById } from './puzzles.js';
 
@@ -119,7 +119,7 @@ export async function tryHandle(
       // studies.
       // An admin-only variant's study (#628) is not embeddable either: the
       // request is anonymous, so it answers as the study read does a guest.
-      if (!study || study.visibility === 'private' || studyHasAdminOnlyChapter(study)) {
+      if (!study || study.visibility === 'private' || studyHiddenFromCrawlers(study)) {
         writeJson(response, 404, { error: 'not_found' });
         return true;
       }
