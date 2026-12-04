@@ -47,6 +47,7 @@ export const MOVE_ENDED_TERMINATIONS: ReadonlySet<string> = new Set([
   'chasing',
   'perpetual-chase',
   'dead-position',
+  'home-deadline',
 ]);
 
 // Plies played while the clock is still frozen (each side's first move). Two-seat

@@ -4,6 +4,7 @@ import {
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
   type ChineseCheckersRoomState,
+  type ChineseCheckersRules,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
   chineseCheckersPosition,
@@ -43,6 +44,9 @@ export type ChineseCheckersReviewConfig = TreeReviewConfig<
    *  runs the variant's search in a worker. Off: the finished-game review,
    *  which only steps the record. */
   analysisBoard?: boolean;
+  /** The rules the game is played under: a finished game's as served, today's
+   *  defaults on the analysis board and in a study. */
+  rules: ChineseCheckersRules;
 };
 
 const ENGINE_CHOICE = 'mistboard.review.chinesecheckers.localEngine';
@@ -74,6 +78,14 @@ export function chineseCheckersAnalysisHref(moves: readonly ChineseCheckersMove[
 /** The kernel position string of a node, the engine's position input. */
 export function chineseCheckersReviewPosition(truth: ChineseCheckersRoomState): string {
   return chineseCheckersPosition(chineseCheckersKernelState(truth));
+}
+
+/** The engine panel's position: the kernel position string, then the ply and
+ *  the starting-corner deadline ("-" for none), so the search counts each
+ *  side's moves to the deadline as the game does. The Share box keeps the
+ *  plain position string. */
+export function chineseCheckersCevalPosition(truth: ChineseCheckersRoomState): string {
+  return `${chineseCheckersReviewPosition(truth)} ${truth.ply} ${truth.rules.homeDeadlineMove ?? '-'}`;
 }
 
 /** An engine move ("m4-k8") as the two hole names an arrow joins, or null for
@@ -142,7 +154,7 @@ export function mountChineseCheckersReview(
   root: HTMLElement,
   config: ChineseCheckersReviewConfig,
 ): TreeReviewHandle {
-  const { analysisBoard = false, ...treeConfig } = config;
+  const { analysisBoard = false, rules, ...treeConfig } = config;
   const presentation: TreePresentation<
     ChineseCheckersMove,
     ChineseCheckersRoomState,
@@ -151,12 +163,13 @@ export function mountChineseCheckersReview(
     SvgBoardSquareArrow,
     NodeShape
   > = {
-    adapter: makeChineseCheckersTreeAdapter(),
+    adapter: makeChineseCheckersTreeAdapter(rules),
+    ...(analysisBoard ? { fen: chineseCheckersReviewPosition } : {}),
     engine: analysisBoard
       ? {
           panelVariant: 'chinesecheckers',
           positionMode: 'fen',
-          fen: chineseCheckersReviewPosition,
+          fen: chineseCheckersCevalPosition,
           canEvaluatePosition: (truth) => truth.status.type === 'playing',
           formatPvMove: (uci) => uci,
           // The line's first move as an arrow; every move travels, so no

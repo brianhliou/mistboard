@@ -260,16 +260,22 @@ export async function mountVariantAnalysisPage(
     case 'chinese-checkers': {
       // The analysis board (#1232): the start position (the one setup; no
       // ?fen= yet), both sides moved by hand, the search in a worker.
-      const [{ mountChineseCheckersReview }, { makeChineseCheckersTreeAdapter }] =
-        await Promise.all([
-          import('./review/chinese-checkers-review.js'),
-          import('./review/chinese-checkers-tree-adapter.js'),
-        ]);
-      const codec = makeChineseCheckersTreeAdapter();
+      const [
+        { mountChineseCheckersReview },
+        { makeChineseCheckersTreeAdapter },
+        { CHINESE_CHECKERS_DEFAULT_RULES },
+      ] = await Promise.all([
+        import('./review/chinese-checkers-review.js'),
+        import('./review/chinese-checkers-tree-adapter.js'),
+        import('@mistboard/game'),
+      ]);
+      // Today's rules, the starting-corner deadline included.
+      const codec = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
       const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
       mountChineseCheckersReview(root, {
         ...base,
         analysisBoard: true,
+        rules: CHINESE_CHECKERS_DEFAULT_RULES,
         title,
         ariaLabel: title,
         boardAriaLabel: t('live.chineseCheckersBoard'),

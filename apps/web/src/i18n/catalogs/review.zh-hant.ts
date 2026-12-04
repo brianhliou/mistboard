@@ -462,6 +462,7 @@ export const ZH_HANT_REVIEW = {
   'replay.endFive': '五子連線',
   'replay.endChasing': '長將',
   'replay.endPerpetualChase': '長捉',
+  'replay.endHomeDeadline': '起始角期限',
   'replay.endDenEntered': '入獸穴',
   'replay.endPiecesCaptured': '吃光全部棋子',
   'replay.endDeadPosition': '死局',

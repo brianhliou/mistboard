@@ -3,6 +3,7 @@
 // may draw one: the seek card keeps its plain tile for those.
 import { renderChineseCheckersBoardSvg } from '@mistboard/board-render';
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   createChineseCheckersRoomState,
@@ -61,7 +62,10 @@ describe('renderStartPositionSvg', () => {
 
   // Chinese checkers (#1232): the kernel's full start, turned for Blue.
   it('draws Chinese checkers from its kernel, turned for the second seat', async () => {
-    const state = createChineseCheckersRoomState('start-chinese-checkers');
+    const state = createChineseCheckersRoomState(
+      'start-chinese-checkers',
+      CHINESE_CHECKERS_DEFAULT_RULES,
+    );
     const drawn = (flip: boolean) =>
       renderChineseCheckersBoardSvg({
         board: state.board,

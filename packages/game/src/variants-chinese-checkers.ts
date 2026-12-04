@@ -46,10 +46,18 @@
 //   1. A win (CHINESE_CHECKERS_DEFAULT_RULES.winRule). The mover is checked
 //      first; under 'filled-target' the opponent can also win on the mover's
 //      move, when that move fills the opponent's target.
-//   2. Threefold repetition: the same occupancy with the same side to move
+//   2. The starting-corner deadline (rules.homeDeadlineMove): a side that
+//      ends its own move N with any of its pieces still in its starting
+//      corner loses. A win on that move, by either side, comes first. From
+//      its move N + 1 a side may not end a move in its starting corner; a hop
+//      chain may still pass through it.
+//   3. Threefold repetition: the same occupancy with the same side to move
 //      for the third time, counted from the game's root, is a draw.
-//   3. The ply cap: the game is drawn when the ply count reaches maxPlies.
-//   4. The side to move has no legal move (rules.noMoveRule).
+//   4. The ply cap: the game is drawn when the ply count reaches maxPlies.
+//   5. The side to move has no legal move (rules.noMoveRule).
+//
+// A side's own move number is floor(ply / 2) + 1 at the ply it moves from,
+// passes included, counted from the root (ply 0 for a parsed position).
 
 export type ChineseCheckersBoardShape = 'star' | 'diamond';
 /** The canonical board. */
@@ -94,10 +102,17 @@ export type ChineseCheckersRules = {
   readonly board: ChineseCheckersBoardShape;
   /** Diamond side in holes, 5 to 9; read only when board is 'diamond'. */
   readonly diamondSide: number;
+  /** A side that ends its own move with this number while any of its pieces
+   * is in its starting corner loses, and from its next move a move may not end
+   * in that corner (a hop may pass through it). Null: no deadline. */
+  readonly homeDeadlineMove: number | null;
 };
 
 /** The board a rules object names. */
 export type ChineseCheckersBoardSpec = Pick<ChineseCheckersRules, 'board' | 'diamondSide'>;
+
+/** The own move by which every piece must have left its starting corner. */
+export const CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT = 50;
 
 /** The canonical rules. */
 export const CHINESE_CHECKERS_DEFAULT_RULES: ChineseCheckersRules = Object.freeze({
@@ -108,6 +123,7 @@ export const CHINESE_CHECKERS_DEFAULT_RULES: ChineseCheckersRules = Object.freez
   winRule: 'filled-target',
   noMoveRule: 'loss',
   maxPlies: 400,
+  homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT,
 });
 
 export type ChineseCheckersMove = { readonly from: number; readonly to: number };
@@ -120,7 +136,7 @@ export type ChineseCheckersStatus =
   | {
       readonly type: 'finished';
       readonly winner: ChineseCheckersSide;
-      readonly reason: 'home' | 'no-moves';
+      readonly reason: 'home' | 'no-moves' | 'home-deadline';
     }
   | {
       readonly type: 'finished';
@@ -150,7 +166,8 @@ export type ChineseCheckersRejection =
   | 'not-your-piece'
   | 'occupied'
   | 'unreachable'
-  | 'neutral-corner';
+  | 'neutral-corner'
+  | 'home-closed';
 
 export type ChineseCheckersApplyResult =
   | { readonly ok: true; readonly state: ChineseCheckersState }
@@ -460,7 +477,33 @@ export function validateChineseCheckersRules(rules: ChineseCheckersRules): strin
     return 'noMoveRule must be loss or pass.';
   if (!Number.isInteger(rules.maxPlies) || rules.maxPlies < 1)
     return 'maxPlies must be a positive integer.';
+  if (
+    rules.homeDeadlineMove !== null &&
+    (!Number.isInteger(rules.homeDeadlineMove) || rules.homeDeadlineMove < 1)
+  )
+    return 'homeDeadlineMove must be a positive integer or null.';
   return null;
+}
+
+/**
+ * The rules a served game names, read as it was played: a rules object
+ * without `homeDeadlineMove` (a game started before the deadline existed)
+ * has no deadline, never today's default. Throws on rules the kernel refuses,
+ * so a replay surface fails loudly rather than replaying other rules.
+ */
+export function chineseCheckersRulesAsServed(
+  rules: Partial<ChineseCheckersRules> | null | undefined,
+): ChineseCheckersRules {
+  const given = rules ?? {};
+  return resolveRules({
+    ...given,
+    homeDeadlineMove: given.homeDeadlineMove === undefined ? null : given.homeDeadlineMove,
+  });
+}
+
+/** A side's own move number when it moves from this ply (1 at ply 0 and 1). */
+export function chineseCheckersOwnMoveNumber(ply: number): number {
+  return Math.floor(ply / 2) + 1;
 }
 
 function resolveRules(rules: Partial<ChineseCheckersRules>): ChineseCheckersRules {
@@ -516,13 +559,14 @@ function rootState(
   board: (ChineseCheckersSide | null)[],
   turn: ChineseCheckersSide,
   rules: ChineseCheckersRules,
+  ply = 0,
 ): ChineseCheckersState {
   return {
     rules,
     board,
     turn,
     status: { type: 'playing' },
-    ply: 0,
+    ply,
     moves: [],
     repetitions: { [positionKey(geometryOf(rules), board, turn)]: 1 },
   };
@@ -543,14 +587,17 @@ export type ParseChineseCheckersPositionResult =
   | { readonly ok: true; readonly state: ChineseCheckersState }
   | { readonly ok: false; readonly error: string };
 
-/** A study or test root with a fresh history (ply 0). Each side may have from
- * 1 to piecesPerSide pieces, so endgame drills fit; a position that is
- * already won or leaves the side to move without a legal move is refused, as
- * is a piece standing in a neutral corner when moves may not end there. */
+/** A study or test root with a fresh history (ply 0, or `ply` when given, so
+ * an analysis of a game position keeps its deadline count). Each side may
+ * have from 1 to piecesPerSide pieces, so endgame drills fit; a position that
+ * is already won or leaves the side to move without a legal move is refused,
+ * as is a piece standing in a neutral corner when moves may not end there. */
 export function parseChineseCheckersPosition(
   text: string,
   rules: Partial<ChineseCheckersRules> = {},
+  ply = 0,
 ): ParseChineseCheckersPositionResult {
+  if (!Number.isInteger(ply) || ply < 0) return { ok: false, error: 'Invalid ply.' };
   let resolved: ChineseCheckersRules;
   try {
     resolved = resolveRules(rules);
@@ -596,10 +643,10 @@ export function parseChineseCheckersPosition(
   if (hasWon(geometry, board, 'red', resolved) || hasWon(geometry, board, 'blue', resolved)) {
     return { ok: false, error: 'The position is already won.' };
   }
-  if (!hasLegalMove(geometry, board, turn, resolved)) {
+  if (!hasLegalMove(geometry, board, turn, resolved, ply)) {
     return { ok: false, error: 'The side to move has no legal move.' };
   }
-  return { ok: true, state: rootState(board, turn, resolved) };
+  return { ok: true, state: rootState(board, turn, resolved, ply) };
 }
 
 // Scratch for move generation, sized to the largest board. Stamps avoid
@@ -626,13 +673,15 @@ function loadOccupancy(geometry: Geometry, board: readonly (ChineseCheckersSide 
 }
 
 /** Destinations of the piece on `origin` (occ loaded). With `withParents`,
- * `parent` holds the hop tree for path recovery. */
+ * `parent` holds the hop tree for path recovery. A hole set in `closed` is
+ * hopped through but never output (a starting corner past the deadline). */
 function collectDestinations(
   geometry: Geometry,
   origin: number,
   allowNeutral: boolean,
   out: number[],
   withParents = false,
+  closed: Uint8Array | null = null,
 ): void {
   const { neighbor: NEIGHBOR, jump: JUMP, neutral: NEUTRAL } = geometry;
   const mark = nextStamp();
@@ -644,7 +693,7 @@ function collectDestinations(
     const n = NEIGHBOR[base + d]!;
     if (n < 0 || occ[n] !== 0) continue;
     destSeen[n] = mark;
-    if (allowNeutral || NEUTRAL[n] === 0) out.push(n);
+    if ((allowNeutral || NEUTRAL[n] === 0) && (closed === null || closed[n] === 0)) out.push(n);
   }
   let head = 0;
   let tail = 0;
@@ -662,11 +711,43 @@ function collectDestinations(
       queue[tail++] = land;
       if (destSeen[land] !== mark) {
         destSeen[land] = mark;
-        if (allowNeutral || NEUTRAL[land] === 0) out.push(land);
+        if ((allowNeutral || NEUTRAL[land] === 0) && (closed === null || closed[land] === 0))
+          out.push(land);
       }
     }
   }
   occ[origin] = 1;
+}
+
+/** The starting corner of `side` when a move from `ply` may not end in it
+ * (past its deadline move), else null. */
+function closedCorner(
+  geometry: Geometry,
+  rules: ChineseCheckersRules,
+  side: ChineseCheckersSide,
+  ply: number,
+): Uint8Array | null {
+  const deadline = rules.homeDeadlineMove;
+  if (deadline === null || chineseCheckersOwnMoveNumber(ply) <= deadline) return null;
+  // A side's starting corner is its opponent's target.
+  return geometry.targetMasks[chineseCheckersOpponent(side)][rules.piecesPerSide];
+}
+
+/** Whether `side`, having just made its move from `ply`, still has a piece in
+ * its starting corner at or past its deadline move. */
+function missedHomeDeadline(
+  geometry: Geometry,
+  board: readonly (ChineseCheckersSide | null)[],
+  side: ChineseCheckersSide,
+  rules: ChineseCheckersRules,
+  ply: number,
+): boolean {
+  const deadline = rules.homeDeadlineMove;
+  if (deadline === null || chineseCheckersOwnMoveNumber(ply) < deadline) return false;
+  for (const id of geometry.homes[side][rules.piecesPerSide]) {
+    if (board[id] === side) return true;
+  }
+  return false;
 }
 
 function hasLegalMove(
@@ -674,12 +755,14 @@ function hasLegalMove(
   board: readonly (ChineseCheckersSide | null)[],
   side: ChineseCheckersSide,
   rules: ChineseCheckersRules,
+  ply: number,
 ): boolean {
   loadOccupancy(geometry, board);
   const out: number[] = [];
+  const closed = closedCorner(geometry, rules, side, ply);
   for (let id = 0; id < geometry.holeCount; id += 1) {
     if (board[id] !== side) continue;
-    collectDestinations(geometry, id, rules.mayEndInNeutralCorner, out);
+    collectDestinations(geometry, id, rules.mayEndInNeutralCorner, out, false, closed);
     if (out.length > 0) return true;
   }
   return false;
@@ -693,10 +776,11 @@ export function getChineseCheckersLegalMoves(state: ChineseCheckersState): Chine
   loadOccupancy(geometry, state.board);
   const moves: ChineseCheckersMove[] = [];
   const out: number[] = [];
+  const closed = closedCorner(geometry, state.rules, state.turn, state.ply);
   for (let from = 0; from < geometry.holeCount; from += 1) {
     if (state.board[from] !== state.turn) continue;
     out.length = 0;
-    collectDestinations(geometry, from, state.rules.mayEndInNeutralCorner, out);
+    collectDestinations(geometry, from, state.rules.mayEndInNeutralCorner, out, false, closed);
     for (const to of out) moves.push({ from, to });
   }
   return moves;
@@ -711,7 +795,14 @@ export function getChineseCheckersDestinations(
   const geometry = geometryOf(state.rules);
   loadOccupancy(geometry, state.board);
   const out: number[] = [];
-  collectDestinations(geometry, from, state.rules.mayEndInNeutralCorner, out);
+  collectDestinations(
+    geometry,
+    from,
+    state.rules.mayEndInNeutralCorner,
+    out,
+    false,
+    closedCorner(geometry, state.rules, state.turn, state.ply),
+  );
   return out;
 }
 
@@ -778,6 +869,8 @@ export function chineseCheckersMoveRejection(
   if (!out.includes(move.to)) return 'unreachable';
   if (!state.rules.mayEndInNeutralCorner && geometry.neutral[move.to] === 1)
     return 'neutral-corner';
+  const closed = closedCorner(geometry, state.rules, state.turn, state.ply);
+  if (closed && closed[move.to] === 1) return 'home-closed';
   return null;
 }
 
@@ -834,9 +927,14 @@ export function applyChineseCheckersMove(
       ok: true,
       state: finish(next, { type: 'finished', winner: opponent, reason: 'home' }),
     };
+  if (missedHomeDeadline(geometry, board, mover, rules, state.ply))
+    return {
+      ok: true,
+      state: finish(next, { type: 'finished', winner: opponent, reason: 'home-deadline' }),
+    };
   const draw = drawStatus(next);
   if (draw) return { ok: true, state: finish(next, draw) };
-  if (hasLegalMove(geometry, board, opponent, rules)) return { ok: true, state: next };
+  if (hasLegalMove(geometry, board, opponent, rules, next.ply)) return { ok: true, state: next };
   if (rules.noMoveRule === 'loss') {
     return {
       ok: true,
@@ -848,7 +946,7 @@ export function applyChineseCheckersMove(
   if (drawAfterPass) return { ok: true, state: finish(next, drawAfterPass) };
   // Unreachable from a legal game: neither side can move. Kept so a pass
   // can never leave a playing game with no legal move.
-  if (!hasLegalMove(geometry, board, mover, rules)) {
+  if (!hasLegalMove(geometry, board, mover, rules, next.ply)) {
     return {
       ok: true,
       state: finish(next, { type: 'finished', winner: null, reason: 'no-moves' }),
@@ -885,4 +983,27 @@ export function chineseCheckersPiecesHome(
     if (state.board[id] === side && target[id] === 1) count += 1;
   }
   return count;
+}
+
+/** The holes of a side's starting corner that its own pieces still stand on. */
+export function chineseCheckersStartingCornerPieces(
+  state: Pick<ChineseCheckersState, 'board' | 'rules'>,
+  side: ChineseCheckersSide,
+): number[] {
+  const geometry = geometryOf(state.rules);
+  return geometry.homes[side][state.rules.piecesPerSide].filter((id) => state.board[id] === side);
+}
+
+/**
+ * The own moves the side to move has left to empty its starting corner, this
+ * move included (1 on its deadline move), or null when the rules set no
+ * deadline or the deadline has passed.
+ */
+export function chineseCheckersHomeDeadlineMovesLeft(
+  state: Pick<ChineseCheckersState, 'rules' | 'ply'>,
+): number | null {
+  const deadline = state.rules.homeDeadlineMove;
+  if (deadline === null) return null;
+  const left = deadline - chineseCheckersOwnMoveNumber(state.ply) + 1;
+  return left >= 1 ? left : null;
 }

@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as game from './index.js';
 
 test('a new room is the kernel default game, red to move', () => {
-  const room = game.createChineseCheckersRoomState('ccx_1');
+  const room = game.createChineseCheckersRoomState('ccx_1', game.CHINESE_CHECKERS_DEFAULT_RULES);
   assert.deepEqual(room.status, { type: 'playing', turn: 'red' });
   assert.equal(room.moveNumber, 1);
   assert.equal(room.lastMove, null);
@@ -14,7 +14,7 @@ test('a new room is the kernel default game, red to move', () => {
 });
 
 test('a legal move advances the turn, keeps the id and records the path', () => {
-  const room = game.createChineseCheckersRoomState('ccx_1');
+  const room = game.createChineseCheckersRoomState('ccx_1', game.CHINESE_CHECKERS_DEFAULT_RULES);
   const [move] = game.getChineseCheckersLegalMoves(game.chineseCheckersKernelState(room));
   assert.ok(move);
   const result = game.applyChineseCheckersRoomMove(room, move);
@@ -29,7 +29,7 @@ test('a legal move advances the turn, keeps the id and records the path', () => 
 });
 
 test('an illegal move is refused with the kernel reason and the state is unchanged', () => {
-  const room = game.createChineseCheckersRoomState('ccx_1');
+  const room = game.createChineseCheckersRoomState('ccx_1', game.CHINESE_CHECKERS_DEFAULT_RULES);
   const blue = room.board.indexOf('blue');
   const empty = room.board.indexOf(null);
   const result = game.applyChineseCheckersRoomMove(room, { from: blue, to: empty });
@@ -37,7 +37,7 @@ test('an illegal move is refused with the kernel reason and the state is unchang
 });
 
 test('a finished room refuses every move', () => {
-  const room = game.createChineseCheckersRoomState('ccx_1');
+  const room = game.createChineseCheckersRoomState('ccx_1', game.CHINESE_CHECKERS_DEFAULT_RULES);
   const done: game.ChineseCheckersRoomState = {
     ...room,
     status: { type: 'finished', winner: 'blue', reason: 'resignation' },
@@ -51,7 +51,7 @@ test('a finished room refuses every move', () => {
 });
 
 test('the view lists moves only for the seat to move and drops the repetition table', () => {
-  const room = game.createChineseCheckersRoomState('ccx_1');
+  const room = game.createChineseCheckersRoomState('ccx_1', game.CHINESE_CHECKERS_DEFAULT_RULES);
   const red = game.getChineseCheckersPlayerView(room, 'red');
   assert.ok(red.legalMoves.length > 0);
   assert.equal('repetitions' in red, false);
@@ -82,7 +82,7 @@ test('players are offered levels 1 to 7; level 8 stays a known id but is not pla
 });
 
 test('a bot game played through the room wrapper ends with a kernel result', () => {
-  let room = game.createChineseCheckersRoomState('ccx_bot');
+  let room = game.createChineseCheckersRoomState('ccx_bot', game.CHINESE_CHECKERS_DEFAULT_RULES);
   for (let i = 0; i < 400 && room.status.type === 'playing'; i += 1) {
     const choice = game.chooseChineseCheckersMove(game.chineseCheckersKernelState(room), {
       level: 2,

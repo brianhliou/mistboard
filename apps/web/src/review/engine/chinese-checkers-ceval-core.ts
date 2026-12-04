@@ -57,15 +57,42 @@ export function chineseCheckersCevalLadder(
     : [nodes];
 }
 
+/** A request's `initialFen` split into the kernel position string and, when
+ *  the review sends them (`chineseCheckersCevalPosition`), the ply and the
+ *  starting-corner deadline ("-" for none). A bare position string keeps the
+ *  current rules and counts from ply 0. Throws on a malformed tail. */
+export function chineseCheckersCevalFen(text: string): {
+  position: string;
+  ply: number;
+  rules: { homeDeadlineMove?: number | null };
+} {
+  const fields = text.trim().split(/\s+/);
+  if (fields.length === 2) return { position: fields.join(' '), ply: 0, rules: {} };
+  const [board, turn, plyText, deadlineText] = fields;
+  if (
+    fields.length !== 4 ||
+    !/^\d+$/.test(plyText ?? '') ||
+    !(deadlineText === '-' || /^[1-9]\d*$/.test(deadlineText ?? ''))
+  )
+    throw new Error(`Invalid Chinese checkers position: ${text}`);
+  return {
+    position: `${board} ${turn}`,
+    ply: Number(plyText),
+    rules: { homeDeadlineMove: deadlineText === '-' ? null : Number(deadlineText) },
+  };
+}
+
 /** The kernel position a request names: its `initialFen` (the kernel position
- *  string, `chineseCheckersPosition`) or the start, with `movesUci` played
- *  through the kernel. Throws on a bad position or an illegal move. */
+ *  string, `chineseCheckersPosition`, optionally with the ply and deadline) or
+ *  the start, with `movesUci` played through the kernel. Throws on a bad
+ *  position or an illegal move. */
 export function chineseCheckersCevalState(
   req: Pick<CevalRequest, 'initialFen' | 'movesUci'>,
 ): ChineseCheckersState {
   let state: ChineseCheckersState;
   if (req.initialFen) {
-    const parsed = parseChineseCheckersPosition(req.initialFen);
+    const { position, ply, rules } = chineseCheckersCevalFen(req.initialFen);
+    const parsed = parseChineseCheckersPosition(position, rules, ply);
     if (!parsed.ok) throw new Error(`Invalid Chinese checkers position: ${parsed.error}`);
     state = parsed.state;
   } else {

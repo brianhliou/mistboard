@@ -89,6 +89,7 @@ test('the defaults are the canonical rules: diamond, side 7, 10 pieces', () => {
     winRule: 'filled-target',
     noMoveRule: 'loss',
     maxPlies: 400,
+    homeDeadlineMove: 50,
   });
   assert.equal(game.isChineseCheckersDefaultBoard(game.CHINESE_CHECKERS_DEFAULT_RULES), true);
   assert.equal(game.isChineseCheckersDefaultBoard({ board: 'diamond', diamondSide: 8 }), false);

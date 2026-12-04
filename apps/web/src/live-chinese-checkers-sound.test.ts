@@ -1,4 +1,5 @@
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLES,
   type ChineseCheckersPlayerView,
   createChineseCheckersRoomState,
@@ -184,7 +185,10 @@ function view(
   status: ChineseCheckersPlayerView['status'],
   moveNumber = 30,
 ): ChineseCheckersPlayerView {
-  const base = getChineseCheckersPlayerView(createChineseCheckersRoomState('ccp_test'), 'red');
+  const base = getChineseCheckersPlayerView(
+    createChineseCheckersRoomState('ccp_test', CHINESE_CHECKERS_DEFAULT_RULES),
+    'red',
+  );
   return { ...base, status, moveNumber };
 }
 

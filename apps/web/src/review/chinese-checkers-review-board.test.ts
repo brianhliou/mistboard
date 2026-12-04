@@ -1,5 +1,6 @@
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   chineseCheckersKernelState,
@@ -39,7 +40,7 @@ const pathOf = (room: ChineseCheckersRoomState, move: ChineseCheckersMove): numb
 /** A position whose side to move has a hop chain, reached by always playing the
  *  move that travels through the most holes. Deterministic. */
 function chainPosition(): { room: ChineseCheckersRoomState; chain: ChineseCheckersMove } {
-  let room = createChineseCheckersRoomState('t');
+  let room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
   for (let ply = 0; ply < 60; ply += 1) {
     const moves = getChineseCheckersLegalMoves(chineseCheckersKernelState(room));
     const chain = moves.find((move) => pathOf(room, move).length > 2);
@@ -74,7 +75,7 @@ const layer = (board: HTMLElement) => board.querySelector('.cc-arrows')!;
 
 describe('Chinese checkers engine arrows', () => {
   it('maps the line to its first move in the best-move ink, and nothing without a line', () => {
-    const room = createChineseCheckersRoomState('t');
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
     const [first, second] = getChineseCheckersLegalMoves(chineseCheckersKernelState(room));
     const token = formatChineseCheckersMove(first!);
     const [from, to] = token.split('-');
@@ -90,7 +91,7 @@ describe('Chinese checkers engine arrows', () => {
   });
 
   it('draws a step as one arrow under the tap targets and clears on an empty set', () => {
-    const room = createChineseCheckersRoomState('t');
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
     const step = getChineseCheckersLegalMoves(chineseCheckersKernelState(room)).find(
       (move) => pathOf(room, move).length === 2,
     )!;
@@ -108,7 +109,7 @@ describe('Chinese checkers engine arrows', () => {
   });
 
   it('keeps the arrow through a redraw of the same position', () => {
-    const room = createChineseCheckersRoomState('t');
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
     const step = getChineseCheckersLegalMoves(chineseCheckersKernelState(room))[0]!;
     const { board, handle } = mountBoard(room);
     handle.setArrows(chineseCheckersEngineArrows([line([formatChineseCheckersMove(step)])]));
@@ -133,7 +134,7 @@ describe('Chinese checkers engine arrows', () => {
   });
 
   it('draws nothing for a move that is not legal on the shown position', () => {
-    const room = createChineseCheckersRoomState('t');
+    const room = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
     const red = getChineseCheckersLegalMoves(chineseCheckersKernelState(room))[0]!;
     const next = applyChineseCheckersRoomMove(room, red);
     if (!next.ok) throw new Error('setup');

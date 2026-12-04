@@ -572,6 +572,11 @@ type Mutant = 'hop-over-empty' | 'no-turn' | 'no-neutral-transit';
 function referenceMoves(state: State, mutant?: Mutant): string[] {
   const out: string[] = [];
   const allowNeutral = state.rules.mayEndInNeutralCorner;
+  // Past its deadline move a side may not stop in the corner it started in
+  // (read off the opening board, not the kernel's corner tables).
+  const deadline = state.rules.homeDeadlineMove;
+  const startBoard = game.createChineseCheckersGame(state.rules).board;
+  const closed = deadline !== null && Math.floor(state.ply / 2) + 1 > deadline;
   for (const origin of HOLES) {
     if (state.board[origin.id] !== state.turn) continue;
     const vacant = (id: number) => id === origin.id || state.board[id] === null;
@@ -598,6 +603,7 @@ function referenceMoves(state: State, mutant?: Mutant): string[] {
     reached.delete(origin.id);
     for (const to of reached) {
       if (!allowNeutral && NEUTRAL[to]) continue;
+      if (closed && startBoard[to] === state.turn) continue;
       out.push(`${origin.name}-${HOLES[to]!.name}`);
     }
   }

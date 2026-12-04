@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { after, before, test } from 'node:test';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersBotLevelConfig,
   chineseCheckersKernelState,
@@ -240,7 +241,7 @@ test('flag on: the record steps from the start position to the final board', asy
     .filter((entry) => entry.type === 'move-played')
     .map((entry) => entry.move!);
   assert.equal(moves.length, 4);
-  let state = createChineseCheckersRoomState(ROOM_ID);
+  let state = createChineseCheckersRoomState(ROOM_ID, CHINESE_CHECKERS_DEFAULT_RULES);
   for (const move of moves) {
     const next = applyChineseCheckersRoomMove(state, move);
     assert.ok(next.ok);
@@ -367,7 +368,7 @@ test('export: JSON only, each ply its two hole names, replaying to the final boa
   const payload = JSON.parse(resolved.body);
   assert.equal(payload.source.game_url, `https://mistboard.com/chinese-checkers/game/${ROOM_ID}`);
   assert.equal(payload.ply_count, 4);
-  let state = createChineseCheckersRoomState(ROOM_ID);
+  let state = createChineseCheckersRoomState(ROOM_ID, CHINESE_CHECKERS_DEFAULT_RULES);
   for (const ply of payload.plies as Array<{ uci: string; mover: string }>) {
     assert.match(ply.uci, /^[a-q]\d{1,2}-[a-q]\d{1,2}$/);
     assert.equal(state.status.type === 'playing' && state.status.turn, ply.mover);

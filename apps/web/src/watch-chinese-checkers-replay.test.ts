@@ -4,6 +4,7 @@
 // the embed's flip. A record whose moves do not replay is refused.
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   type ChineseCheckersSide,
   chineseCheckersKernelState,
@@ -11,6 +12,7 @@ import {
   formatChineseCheckersMove,
   getChineseCheckersLegalMoves,
   getChineseCheckersPlayerView,
+  randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountReplay, type ReplayHandle } from './replay.js';
@@ -34,7 +36,7 @@ const handles: ReplayHandle[] = [];
 /** A game of `count` plies, each the first legal move, with the final board as a
  *  spectator sees it. */
 function fixture(count = 4) {
-  let state = createChineseCheckersRoomState(ROOM);
+  let state = createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES);
   const truth: ChineseCheckersWatchPayload['history']['truth'] = [{ ply: 0, at: BASE }];
   const timeline: ChineseCheckersWatchPayload['timeline'] = [];
   for (let ply = 1; ply <= count; ply += 1) {
@@ -68,6 +70,55 @@ function fixture(count = 4) {
   };
   const finalBoard = getChineseCheckersPlayerView(state, 'red', true).board;
   return { payload, finalBoard };
+}
+
+/** A game played with no starting-corner deadline that ends on a move back
+ *  into the mover's own starting corner after both sides' move 50: legal as
+ *  played, refused under today's default deadline. */
+function lateReentryFixture() {
+  const off = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+  const start = createChineseCheckersRoomState(ROOM, off).board;
+  for (let seed = 1; seed < 40; seed += 1) {
+    let state = createChineseCheckersRoomState(ROOM, off);
+    const truth: ChineseCheckersWatchPayload['history']['truth'] = [{ ply: 0, at: BASE }];
+    const timeline: ChineseCheckersWatchPayload['timeline'] = [];
+    while (state.status.type === 'playing' && state.ply < 400) {
+      const color = state.status.turn;
+      const move = randomChineseCheckersMove(
+        chineseCheckersKernelState(state),
+        seed * 7919 + state.ply,
+      );
+      if (!move) break;
+      const next = applyChineseCheckersRoomMove(state, move);
+      if (!next.ok) throw new Error(next.reason);
+      state = next.state;
+      const at = BASE + state.ply * 1_000;
+      timeline.push({ type: 'move-played', at, color, move, ply: state.ply });
+      truth.push({ ply: state.ply, at });
+      if (state.ply > 101 && start[move.to] === color) {
+        const payload: ChineseCheckersWatchPayload = {
+          game: {
+            roomId: ROOM,
+            variant: 'chinese-checkers',
+            mode: 'pvp',
+            result: 'in-progress',
+            termination: 'in-progress',
+            plyCount: state.ply,
+            initialMs: null,
+            incrementMs: null,
+            rated: false,
+            startedAt: new Date(BASE).toISOString(),
+          },
+          state: {},
+          history: { truth },
+          view: { rules: getChineseCheckersPlayerView(state, 'red', true).rules },
+          timeline,
+        };
+        return { payload, state, move };
+      }
+    }
+  }
+  throw new Error('no late re-entry found');
 }
 
 function finish(payload: ChineseCheckersWatchPayload, winner: ChineseCheckersSide) {
@@ -140,7 +191,11 @@ describe('Chinese checkers watch replay', () => {
   it('steps from the start position through every ply', async () => {
     const { payload } = fixture();
     const { root, handle } = await mount(payload);
-    const start = getChineseCheckersPlayerView(createChineseCheckersRoomState(ROOM), 'red', true);
+    const start = getChineseCheckersPlayerView(
+      createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES),
+      'red',
+      true,
+    );
     expect(drawn(root)).toEqual(holesOf(start.board));
     const positions = chineseCheckersWatchPositions(payload)!;
     expect(positions.views).toHaveLength(5);
@@ -214,5 +269,37 @@ describe('Chinese checkers watch replay', () => {
     expect(root.querySelector('.watch-empty')).not.toBeNull();
     expect(root.querySelector('svg.cc-board')).toBeNull();
     expect(chineseCheckersWatchPositions(payload)).not.toBeNull();
+  });
+
+  // The starting-corner deadline (#1232): the replay is built under the rules
+  // the record was played under, as served, never today's defaults.
+  it('replays under the served rules: a game with no deadline keeps its late re-entry', async () => {
+    const { payload, state, move } = lateReentryFixture();
+    expect(payload.view?.rules).toMatchObject({ homeDeadlineMove: null });
+    const positions = chineseCheckersWatchPositions(payload);
+    expect(positions).not.toBeNull();
+    expect(positions!.views.at(-1)!.board).toEqual(
+      getChineseCheckersPlayerView(state, 'red', true).board,
+    );
+    // Under today's deadline the last move is refused, so the record would not
+    // replay: planted by serving the default rules for the same moves.
+    const before = positions!.views.at(-2)!;
+    const { perspective: _p, legalMoves: _l, ...room } = before;
+    expect(
+      applyChineseCheckersRoomMove(
+        { ...room, repetitions: {}, rules: CHINESE_CHECKERS_DEFAULT_RULES },
+        move,
+      ),
+    ).toEqual({ ok: false, reason: 'home-closed' });
+    const stamped = { ...payload, view: { rules: CHINESE_CHECKERS_DEFAULT_RULES } };
+    expect(chineseCheckersWatchPositions(stamped)).toBeNull();
+    // Rules the kernel refuses refuse the record.
+    expect(
+      chineseCheckersWatchPositions({ ...payload, view: { rules: { homeDeadlineMove: 0 } } }),
+    ).toBeNull();
+    // An unstamped record (no rules served) replays with the deadline off.
+    expect(chineseCheckersWatchPositions({ ...payload, view: undefined })).not.toBeNull();
+    const { root } = await mount(payload, { followEnd: true });
+    expect(drawn(root)).toEqual(holesOf(getChineseCheckersPlayerView(state, 'red', true).board));
   });
 });

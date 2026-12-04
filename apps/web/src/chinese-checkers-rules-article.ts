@@ -1,3 +1,4 @@
+import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
 import { playClosing } from './articles/diagrams.js';
 import type { Article } from './articles/types.js';
 import {
@@ -138,6 +139,11 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
         {
           kind: 'paragraph',
           text: 'A player who has no legal move on their turn loses.',
+        },
+        {
+          // The starting-corner deadline (#1232): homeDeadlineMove in the kernel.
+          kind: 'paragraph',
+          text: `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move. If one of your pieces is still there when that move ends, you lose, unless the same move wins the game. After it, your pieces can hop through your starting corner but cannot stop there.`,
         },
       ],
     },

@@ -11,12 +11,14 @@
 import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersRoomState,
   chineseCheckersKernelState,
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersLegalMoves,
   getChineseCheckersPlayerView,
+  randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -55,7 +57,10 @@ const PLIES = 6;
 
 /** Six moves (the last legal move each time), then Blue resigns. */
 function fixture(): ChineseCheckersPostgameResponse {
-  let state: ChineseCheckersRoomState = createChineseCheckersRoomState(ROOM);
+  let state: ChineseCheckersRoomState = createChineseCheckersRoomState(
+    ROOM,
+    CHINESE_CHECKERS_DEFAULT_RULES,
+  );
   const view = (s: ChineseCheckersRoomState) => getChineseCheckersPlayerView(s, 'red', true);
   const history: ChineseCheckersPostgameResponse['history']['truth'] = [{ ply: 0, at: 1_000 }];
   const timeline: ChineseCheckersPostgameResponse['timeline'] = [
@@ -122,7 +127,7 @@ function withClocks(
 /** The board after each ply (0 is the start), replayed from the timeline
  *  through the room rules, independent of the review's tree adapter. */
 function replayedBoards(payload: ChineseCheckersPostgameResponse) {
-  let state = createChineseCheckersRoomState(ROOM);
+  let state = createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES);
   const boards = [state.board];
   for (const entry of payload.timeline) {
     if (entry.type !== 'move-played' || !entry.move) continue;
@@ -149,7 +154,7 @@ describe('Chinese checkers postgame model', () => {
     expect(model.outcome).toEqual({ winner: 'Red' });
     expect(model.red?.name).toBe('Alice');
     expect(model.blue?.name).toBe('Bot Level 3');
-    const adapter = makeChineseCheckersTreeAdapter();
+    const adapter = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
     const tree = createGameTree(adapter, model.moves);
     const mainline = tree.mainlinePath();
     expect(mainline).toHaveLength(PLIES);
@@ -166,6 +171,75 @@ describe('Chinese checkers postgame model', () => {
     expect(adapter.moveLabel(model.moves[0]!, tree.root.truth)).toMatch(
       /^[a-q]\d{1,2}-[a-q]\d{1,2}$/,
     );
+  });
+
+  // The starting-corner deadline (#1232): the review replays under the rules
+  // the game was played under, as served, never today's defaults.
+  it('carries the served rules: stamped, unstamped as no deadline, and refuses bad ones', () => {
+    expect(chineseCheckersPostgameModel(fixture(), ROOM).rules).toEqual(
+      CHINESE_CHECKERS_DEFAULT_RULES,
+    );
+    const unstamped = fixture();
+    const { homeDeadlineMove: _dropped, ...rest } = unstamped.view.rules;
+    unstamped.view = { ...unstamped.view, rules: rest as typeof unstamped.view.rules };
+    expect(chineseCheckersPostgameModel(unstamped, ROOM).rules.homeDeadlineMove).toBeNull();
+    const bad = fixture();
+    bad.view = { ...bad.view, rules: { ...bad.view.rules, homeDeadlineMove: 0 } };
+    expect(() => chineseCheckersPostgameModel(bad, ROOM)).toThrow();
+  });
+
+  it('replays a game with no deadline through a move back into the corner after move 50', () => {
+    const off = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+    const start = createChineseCheckersRoomState(ROOM, off).board;
+    for (let seed = 1; seed < 40; seed += 1) {
+      let state = createChineseCheckersRoomState(ROOM, off);
+      const history: ChineseCheckersPostgameResponse['history']['truth'] = [{ ply: 0, at: 1_000 }];
+      const timeline: ChineseCheckersPostgameResponse['timeline'] = [
+        { type: 'room-created', at: 1_000 },
+      ];
+      let lateReentry = false;
+      while (state.status.type === 'playing' && state.ply < 400 && !lateReentry) {
+        const color = state.turn;
+        const move = randomChineseCheckersMove(
+          chineseCheckersKernelState(state),
+          seed * 7919 + state.ply,
+        );
+        if (!move) break;
+        const next = applyChineseCheckersRoomMove(state, move);
+        if (!next.ok) throw new Error(next.reason);
+        state = next.state;
+        timeline.push({ type: 'move-played', at: 1_000 + state.ply * 2_000, color, move });
+        history.push({ ply: state.ply, at: 1_000 + state.ply * 2_000 });
+        lateReentry = state.ply > 101 && start[move.to] === color;
+      }
+      if (!lateReentry) continue;
+      const payload = fixture();
+      payload.game.plyCount = state.ply;
+      payload.history = { truth: history };
+      payload.timeline = [...timeline, { type: 'seat-resigned', at: 1_000_000, color: 'blue' }];
+      payload.view = getChineseCheckersPlayerView(
+        {
+          ...state,
+          status: { type: 'finished', winner: 'red', reason: 'resignation' },
+        } as ChineseCheckersRoomState,
+        'red',
+        true,
+      );
+      const model = chineseCheckersPostgameModel(payload, ROOM);
+      expect(model.rules.homeDeadlineMove).toBeNull();
+      const adapter = makeChineseCheckersTreeAdapter(model.rules);
+      const tree = createGameTree(adapter, model.moves);
+      expect(tree.mainlinePath()).toHaveLength(model.moves.length);
+      expect(tree.nodeAt(tree.mainlinePath())!.truth.board).toEqual(payload.view.board);
+      // Planted: today's default refuses the last move from the same position.
+      const before = tree.nodeAt(tree.mainlinePath().slice(0, -1))!.truth;
+      const strict = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
+      expect(
+        strict.isLegal({ ...before, rules: CHINESE_CHECKERS_DEFAULT_RULES }, model.moves.at(-1)!),
+      ).toBe(false);
+      return;
+    }
+    throw new Error('no late re-entry found');
   });
 
   it('names a Blue win and reads the recorded clocks', () => {
@@ -416,7 +490,7 @@ describe('Chinese checkers finished-game page', () => {
   // `gradeMoves: false` back in the presentation, the glyph, summary and arrow
   // checks fail.
   function storedAnalysis() {
-    let state = createChineseCheckersRoomState(ROOM);
+    let state = createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES);
     const bests: string[] = [];
     for (const entry of fixture().timeline) {
       if (entry.type !== 'move-played' || !entry.move) continue;

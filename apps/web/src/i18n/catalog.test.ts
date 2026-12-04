@@ -85,6 +85,13 @@ describe('app i18n catalog', () => {
       'live.chineseCheckersRefused',
       'result.allHome',
       'result.moveLimit',
+      'result.homeDeadline',
+      'result.chineseCheckersHomeDeadline',
+      'live.chineseCheckersHomeDeadlineWarning',
+      'live.chineseCheckersMovesLeft',
+      'live.chineseCheckersMovesLeftOne',
+      'live.chineseCheckersHomeClosed',
+      'replay.endHomeDeadline',
     ] as const;
 
     describe.each(['zh-Hans', 'zh-Hant'] as const)('%s', (locale) => {

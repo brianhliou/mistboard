@@ -27,7 +27,15 @@ for (const piecesPerSide of [10, 15] as const) {
   for (const winRule of ['filled-target', 'all-pieces-home'] as const) {
     for (const mayEndInNeutralCorner of [false, true]) {
       for (const noMoveRule of ['loss', 'pass'] as const) {
-        RULE_SETS.push({ piecesPerSide, winRule, mayEndInNeutralCorner, noMoveRule });
+        // Without the deadline, whose own tests are below: its random and
+        // noisy playouts would otherwise end before the race.
+        RULE_SETS.push({
+          piecesPerSide,
+          winRule,
+          mayEndInNeutralCorner,
+          noMoveRule,
+          homeDeadlineMove: null,
+        });
       }
     }
   }

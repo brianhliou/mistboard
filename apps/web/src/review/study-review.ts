@@ -285,7 +285,7 @@ export async function mountStudyReview(
       if (!chineseCheckersEnabled()) throw new Error('unsupported study variant: chinese-checkers');
       const [
         { mountChineseCheckersReview, chineseCheckersReviewPosition },
-        { chineseCheckersRoomStateFromPosition },
+        { chineseCheckersRoomStateFromPosition, CHINESE_CHECKERS_DEFAULT_RULES },
       ] = await Promise.all([import('./chinese-checkers-review.js'), import('@mistboard/game')]);
       // The kernel's own position string is the root; its room state re-spells
       // it canonically for the engine.
@@ -295,6 +295,8 @@ export async function mountStudyReview(
         // A study is worked on by hand: both sides move on the board and the
         // engine panel runs, as on the analysis board.
         analysisBoard: true,
+        // Today's rules; a chapter's deadline counts from its root.
+        rules: CHINESE_CHECKERS_DEFAULT_RULES,
         root: parsed ? { truth: parsed, fen: chineseCheckersReviewPosition(parsed) } : undefined,
       });
     }
