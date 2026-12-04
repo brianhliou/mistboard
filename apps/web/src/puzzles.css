@@ -183,13 +183,27 @@ a.puzzle-streak-signin:hover,
   font-weight: 700;
 }
 
-/* The run's puzzles: small numbered chips, solved green, failed red, skipped
-   dashed and muted, the puzzle in play filled blue (Lichess's session row).
-   The regular page's session row under the board is the same chip. */
+/* The run's puzzles: small chips, solved green ✓, solved after a mistake
+   amber ✓, failed red ✗, skipped dashed and muted. The puzzle in play is an
+   empty slot with a blue inset border, amber once a mistake is made and red
+   once failed. The chip on the board carries an inset ring, inside the chip
+   box so a scrolling row cannot clip it. The regular page's session row under
+   the board is the same chip. */
 .puzzle-streak-chips {
+  --puzzle-chip-solved: #2b8a57;
+  --puzzle-chip-recovered: #b26b00;
+  --puzzle-chip-failed: #b03636;
+  --puzzle-chip-current: #3692e7;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+:root[data-effective-theme="dark"] .puzzle-streak-chips {
+  --puzzle-chip-solved: #2f9460;
+  --puzzle-chip-recovered: #c07a12;
+  --puzzle-chip-failed: #c04545;
+  --puzzle-chip-current: #4a9fee;
 }
 
 .puzzle-streak-chip {
@@ -209,12 +223,17 @@ a.puzzle-streak-signin:hover,
 }
 
 .puzzle-streak-chip--solved {
-  background: #2b8a57;
+  background: var(--puzzle-chip-solved);
+  color: #fff;
+}
+
+.puzzle-streak-chip--recovered {
+  background: var(--puzzle-chip-recovered);
   color: #fff;
 }
 
 .puzzle-streak-chip--failed {
-  background: #b03636;
+  background: var(--puzzle-chip-failed);
   color: #fff;
 }
 
@@ -224,15 +243,59 @@ a.puzzle-streak-signin:hover,
   color: var(--site-muted);
 }
 
+/* The puzzle in play: an empty slot, never a filled chip. */
 .puzzle-streak-chip--current {
-  background: #3692e7;
-  color: #fff;
+  background: transparent;
+  color: var(--site-muted);
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-current);
 }
 
-a.puzzle-streak-chip[aria-current="step"] {
+.puzzle-streak-chip--current[data-current-state="mistake"] {
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-recovered);
+}
+
+.puzzle-streak-chip--current[data-current-state="failed"] {
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-failed);
+}
+
+button.puzzle-streak-chip--current {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The chip on the board: a blue ring with a thin page-coloured line inside it,
+   both inset so overflow never clips them. */
+.puzzle-streak-chip--selected {
   box-shadow:
-    0 0 0 2px var(--site-bg, #fff),
-    0 0 0 4px #3692e7;
+    inset 0 0 0 2px var(--puzzle-chip-current),
+    inset 0 0 0 3px var(--site-bg, #fff);
+}
+
+/* Practising a past puzzle: the way back leads the row and stays in view
+   while the row scrolls. */
+.puzzle-session-back {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--puzzle-chip-current);
+  border-radius: 4px;
+  background: var(--site-bg);
+  color: var(--site-text, inherit);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-session-back:focus-visible,
+button.puzzle-streak-chip:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
 }
 
 /* Under the board, from its left edge, a ✓ or ✗ per puzzle finished this
@@ -256,7 +319,7 @@ a.puzzle-streak-chip:hover {
 
 a.puzzle-streak-chip:focus-visible {
   outline: 2px solid var(--site-accent);
-  outline-offset: 2px;
+  outline-offset: -4px;
 }
 
 /* In the run: the regular prompt (the side's general, "Black to move" over
@@ -1895,6 +1958,10 @@ a.puzzle-tag--link:hover {
     min-width: 24px;
     height: 24px;
     font-size: 13px;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips .puzzle-session-back {
+    height: 24px;
   }
 
   .puzzle-trainer-panel {

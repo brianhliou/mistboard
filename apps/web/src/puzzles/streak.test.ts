@@ -478,3 +478,109 @@ it('does not create a run while the page is prerendered or hidden', async () => 
     delete (document as { prerendering?: boolean }).prerendering;
   }
 });
+
+it('a run chip opens an unrated review in place and Back to the run resumes the puzzle', async () => {
+  let index = 0;
+  let score = 0;
+  let moves: XiangqiMove[] = [];
+  const results: { id: string; outcome: string }[] = [];
+  const fetchSpy = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(url);
+    if (path.includes('/quality')) return json({});
+    const reviewed = puzzles.find((p) => path === `/api/puzzles/${p.id}`);
+    if (reviewed) return json({ puzzle: detail(reviewed) });
+    const attempted = puzzles.find((p) => path === `/api/puzzles/${p.id}/attempt`);
+    if (attempted) {
+      const body = JSON.parse(String(init?.body));
+      return json({ attempt: attemptStandardXiangqiPuzzleLine(attempted, body.moves) });
+    }
+    expect(path).toBe('/api/puzzles/streak');
+    const body = JSON.parse(String(init?.body));
+    let attempt: ReturnType<typeof attemptStandardXiangqiPuzzleLine> | undefined;
+    if (body.action === 'move') {
+      moves.push(body.move);
+      attempt = attemptStandardXiangqiPuzzleLine(puzzles[index]!, moves);
+      if (attempt.ok && attempt.complete) {
+        score++;
+        results.push({ id: puzzles[index]!.id, outcome: 'solved' });
+        index++;
+        moves = [];
+      }
+    }
+    return json({
+      runId: 'run',
+      score,
+      best: 4,
+      skipUsed: false,
+      finished: false,
+      results,
+      puzzle: detail(puzzles[index]!),
+      attempt,
+    });
+  });
+  vi.stubGlobal('fetch', fetchSpy);
+  const root = document.createElement('div');
+  document.body.append(root);
+  await mountPuzzles(root);
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(puzzles[0]!.id),
+  );
+  for (const m of puzzles[0]!.solution.filter((_, i) => i % 2 === 0)) {
+    const count = fetchSpy.mock.calls.length;
+    await move(root, m);
+    await vi.waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThan(count));
+  }
+  await vi.waitFor(() => expect(root.textContent).toContain('Next puzzle'));
+  click(root, 'Next puzzle');
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(puzzles[1]!.id),
+  );
+  // One move into the second puzzle, then a look back at the first.
+  const before = fetchSpy.mock.calls.length;
+  await move(root, puzzles[1]!.solution[0]!);
+  await vi.waitFor(() => expect(fetchSpy.mock.calls.length).toBeGreaterThan(before));
+  const views = () =>
+    fetchSpy.mock.calls.filter(
+      ([url, init]) =>
+        String(url).includes('/quality') && JSON.parse(String(init?.body)).event === 'view',
+    ).length;
+  const viewsBefore = views();
+  const streakCalls = actions(fetchSpy).length;
+
+  const chip = root.querySelector<HTMLAnchorElement>(
+    '.puzzle-streak-run-chips a.puzzle-streak-chip',
+  );
+  expect(chip?.getAttribute('href')).toBe(`/puzzles/${puzzles[0]!.id}`);
+  chip?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(puzzles[0]!.id),
+  );
+  // Still on the run's page, the reviewed chip ringed, the run untouched.
+  expect(window.location.search).toBe('?mode=streak');
+  expect(root.querySelector('.puzzle-streak-review')).not.toBeNull();
+  const ringed = root.querySelector('.puzzle-streak-run-chips .puzzle-streak-chip--selected');
+  expect(ringed?.getAttribute('href')).toBe(`/puzzles/${puzzles[0]!.id}`);
+  // A practice move goes to the plain attempt route, unrated and with no
+  // quality id; the run's own requests do not move.
+  await move(root, puzzles[0]!.solution[0]!);
+  const practiceRoute = `/api/puzzles/${puzzles[0]!.id}/attempt`;
+  await vi.waitFor(() =>
+    expect(fetchSpy.mock.calls.some(([url]) => String(url) === practiceRoute)).toBe(true),
+  );
+  for (const [, init] of fetchSpy.mock.calls.filter(([url]) => String(url) === practiceRoute)) {
+    const body = JSON.parse(String(init?.body));
+    expect(body.rated).toBe(false);
+    expect(body.qualitySessionId).toBeUndefined();
+  }
+  expect(actions(fetchSpy)).toHaveLength(streakCalls);
+
+  click(root, 'Back to the run');
+  await vi.waitFor(() =>
+    expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(puzzles[1]!.id),
+  );
+  // The puzzle in play comes back with its first move, no second view counted.
+  expect(root.querySelector('.puzzle-streak-review')).toBeNull();
+  expect(root.querySelector('.puzzle-move-list .puzzle-move-item')).not.toBeNull();
+  expect(views()).toBe(viewsBefore);
+  expect(actions(fetchSpy)).toHaveLength(streakCalls);
+});
