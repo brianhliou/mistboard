@@ -168,7 +168,9 @@ definePersistenceTests('bot profiles', () => {
     }
     // The moved seats keep their levels, so /bots splits these games by level
     // as it does Banqi's: one win at each level, the second Level 4 win on the
-    // already-attributed FFQ seat, and the unnumbered TK engine apart.
+    // already-attributed FFQ seat, and the unnumbered TK engine apart. FFQ's
+    // eight-level rungs were re-levelled (#1331): old L8 counts as today's L7,
+    // old L5-L7 under no level.
     const win = (level: number | null, games = 1) => ({
       level,
       games,
@@ -179,13 +181,92 @@ definePersistenceTests('bot profiles', () => {
     const levels = [1, 2, 3, 4, 5, 6, 7, 8];
     const expectedLevels = {
       'three-kingdoms-banqi': [...levels.map((level) => win(level)), win(null)],
-      'ffq-banqi': levels.map((level) => win(level, level === 4 ? 2 : 1)),
+      'ffq-banqi': [win(1), win(2), win(3), win(4, 2), win(7), win(null, 3)],
     };
     for (const variant of variants) {
       assert.deepEqual(profile?.levelRecordsByGameSpecId[variant], expectedLevels[variant]);
       assert.deepEqual(listed?.levelRecordsByGameSpecId[variant], expectedLevels[variant]);
       assert.deepEqual(bot.levelRecordsByGameSpecId[variant], expectedLevels[variant]);
     }
+  });
+
+  test("a Fanfanqi level record counts only games at the level's current strength (#1331)", async (t) => {
+    const spec = gameSpecForId('ffq-banqi');
+    const previous = spec.publicSurface;
+    spec.publicSurface = 'casual';
+    t.after(() => {
+      spec.publicSurface = previous;
+    });
+    await insertBotProfile('misty', 'Misty', 'public', {
+      supportedGameSpecIds: ['dark-chess', 'ffq-banqi'],
+    });
+    const seed = (id: string, engineId: string, result: 'black-wins' | 'white-wins') =>
+      recordGameEnd(id, {
+        variant: 'ffq-banqi',
+        mode: 'pve',
+        result,
+        termination: 'resignation',
+        plyCount: 20,
+        startedAt: new Date('2026-11-20T00:00:00Z'),
+        endedAt: new Date('2026-11-20T00:10:00Z'),
+        whiteClient: 'human',
+        blackClient: engineId,
+        whiteName: 'Guest',
+        blackName: 'Misty',
+        corpusId: null,
+        rated: false,
+        visibility: 'public',
+        participants: [
+          {
+            color: 'red',
+            displayName: 'Guest',
+            subjectType: 'guest',
+            subjectId: null,
+            visibility: 'public',
+          },
+          {
+            color: 'black',
+            displayName: 'Misty',
+            subjectType: 'bot',
+            subjectId: 'misty',
+            engineId,
+            engineVersion: '0.1.0',
+            visibility: 'public',
+          },
+        ],
+      });
+    await seed('ffq-old-7', 'misty-ffq-banqi-level-7', 'white-wins');
+    await seed('ffq-old-8', 'misty-ffq-banqi-level-8', 'black-wins');
+    await seed('ffq-new-7', 'misty-ffq-banqi-classical-level-7', 'black-wins');
+    // Rows written before the re-level stored the old ladder's level.
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      await client.query(
+        `UPDATE game_participants
+            SET bot_level = substring(engine_id FROM '-level-([1-8])$')::smallint
+          WHERE game_id IN ('ffq-old-7', 'ffq-old-8') AND color = 'black'`,
+      );
+    } finally {
+      await client.end();
+    }
+    const listed = (await listPublicBots()).find((bot) => bot.id === 'misty');
+    const profile = await getPublicBotProfile('misty');
+    const expected = [
+      // The new Level 7 (50k nodes) and old Level 8, the same setting.
+      { level: 7, games: 2, wins: 2, losses: 0, draws: 0 },
+      // The old 25k-node Level 7 counts under no level.
+      { level: null, games: 1, wins: 0, losses: 1, draws: 0 },
+    ];
+    assert.deepEqual(listed?.levelRecordsByGameSpecId['ffq-banqi'], expected);
+    assert.deepEqual(profile?.levelRecordsByGameSpecId['ffq-banqi'], expected);
+    // The variant total still counts every game.
+    assert.deepEqual(profile?.recordsByGameSpecId['ffq-banqi'], {
+      games: 3,
+      wins: 2,
+      losses: 1,
+      draws: 0,
+    });
   });
 
   test('unlists retired Rapfi from /api/bots while preserving finished strongest games', async (t) => {
