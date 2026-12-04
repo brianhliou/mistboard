@@ -177,6 +177,14 @@ export const EN_PLAY = {
   'live.chineseCheckersRefused': 'That move is not allowed.',
   'result.allHome': 'target filled',
   'result.moveLimit': 'the move limit',
+  'result.homeDeadline': 'the starting corner deadline',
+  'result.chineseCheckersHomeDeadline': '{color} did not leave the starting corner by move {move}',
+  'live.chineseCheckersHomeDeadlineWarning':
+    'Move every piece out of your starting corner by move {move}.',
+  'live.chineseCheckersMovesLeft': '{count} moves left.',
+  'live.chineseCheckersMovesLeftOne': '1 move left.',
+  'live.chineseCheckersHomeClosed':
+    'Your starting corner is closed. A piece can pass through it but not stop there.',
   'variant.darkXiangqi.name': 'Fog Xiangqi',
   'variant.fortressXiangqi.name': 'Fortress Xiangqi',
   'variant.duckXiangqi.name': 'Duck Xiangqi',

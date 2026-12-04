@@ -15,6 +15,7 @@ import {
   chineseCheckersNeighbors,
   createChineseCheckersGame,
   getChineseCheckersDestinations,
+  randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Article } from './articles/types.js';
@@ -350,6 +351,28 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
     // Red has a piece outside its target and has still won.
     const target = new Set(chineseCheckersHomeHoles('blue', 10));
     expect(blocker.after.board.some((side, id) => side === 'red' && !target.has(id))).toBe(true);
+  });
+
+  it('the starting-corner deadline: a piece left home after move 50 loses, and the corner closes', () => {
+    expect(CHINESE_CHECKERS_DEFAULT_RULES.homeDeadlineMove).toBe(50);
+    expect(prose).toContain('Every piece has to be out of your starting corner by your 50th move.');
+    expect(prose).toContain('you lose, unless the same move wins the game');
+    expect(prose).toContain('can hop through your starting corner but cannot stop there');
+    // Red's tip piece never moves; otherwise both sides play seeded random moves.
+    let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+    const tip = sorted(chineseCheckersHomeHoles('red', 10))[0]!;
+    let seed = 1;
+    while (state.status.type === 'playing') {
+      let move = randomChineseCheckersMove(state, seed++);
+      while (move && state.turn === 'red' && move.from === tip)
+        move = randomChineseCheckersMove(state, seed++);
+      const next = applyChineseCheckersMove(state, move!);
+      if (!next.ok) throw new Error(next.reason);
+      state = next.state;
+    }
+    expect(state.status).toEqual({ type: 'finished', winner: 'blue', reason: 'home-deadline' });
+    // Red's 50th move is the game's 99th.
+    expect(state.ply).toBe(99);
   });
 
   it('a move into your own starting triangle can win the game for your opponent', () => {

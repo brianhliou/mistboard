@@ -559,6 +559,7 @@ const TERMINATION_KEYS: Record<string, I18nKey> = {
   'perpetual-chase': 'replay.endPerpetualChase',
   'dead-position': 'replay.endDeadPosition',
   points: 'replay.endPoints',
+  'home-deadline': 'replay.endHomeDeadline',
   'den-entered': 'replay.endDenEntered',
   'pieces-captured': 'replay.endPiecesCaptured',
 };

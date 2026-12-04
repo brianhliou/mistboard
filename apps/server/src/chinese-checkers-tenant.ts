@@ -3,11 +3,14 @@
 // owns seats, clocks, reconnects and event replay. Unlaunched and casual-only.
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
+  CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT,
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,
   type ChineseCheckersPlayerView,
   type ChineseCheckersRoomState,
+  type ChineseCheckersRules,
   type ChineseCheckersSide,
   chineseCheckersEngineLevel,
   chineseCheckersEngines,
@@ -61,8 +64,37 @@ export function chineseCheckersMoveFromMessage(
   return null;
 }
 
+/** The setup stamp a game is created with and replayed from: the
+ *  starting-corner deadline it is played under (null: none). */
+export type ChineseCheckersSetup = { readonly homeDeadlineMove: number | null };
+
+export function createChineseCheckersSetup(): ChineseCheckersSetup {
+  return { homeDeadlineMove: CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT };
+}
+
+/**
+ * The rules a room is played under, from its setup stamp. No stamp (a game
+ * created before the deadline existed) replays with the deadline off, as it
+ * was played; a malformed stamp throws rather than replaying other rules.
+ */
+export function chineseCheckersRulesFromSetup(setup: unknown): ChineseCheckersRules {
+  if (setup === undefined || setup === null)
+    return { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+  const deadline =
+    typeof setup === 'object' ? (setup as Record<string, unknown>).homeDeadlineMove : undefined;
+  if (
+    !(
+      deadline === null ||
+      (typeof deadline === 'number' && Number.isInteger(deadline) && deadline >= 1)
+    )
+  )
+    throw new Error('chinese-checkers: invalid setup');
+  return { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: deadline };
+}
+
 const TERMINATIONS: Record<string, GameTermination> = {
   home: 'race',
+  'home-deadline': 'home-deadline',
   'no-moves': 'no-legal-moves',
   repetition: 'repetition',
   'ply-cap': 'draw',
@@ -93,7 +125,9 @@ export const chineseCheckersTenant: VariantTenant<
   // bot room), and two people rematch into a fresh casual room through the
   // registration's lobby factory.
   rules: {
-    createInitialState: (id) => createChineseCheckersRoomState(id),
+    createSetup: () => createChineseCheckersSetup(),
+    createInitialState: (id, setup) =>
+      createChineseCheckersRoomState(id, chineseCheckersRulesFromSetup(setup)),
     applyMove: (state, move) => {
       const next = applyChineseCheckersRoomMove(state, move);
       if (!next.ok)

@@ -22,12 +22,16 @@ function advance(state: ChineseCheckersState, move: { from: number; to: number }
   return next.state;
 }
 
+/** The corpus is played without the starting-corner deadline, which would
+ * end most of its random and noisy games before the race. */
+const CORPUS_RULES = { ...CHINESE_CHECKERS_DEFAULT_RULES, homeDeadlineMove: null };
+
 /** Every position of seeded games: bot games at a few levels and small
  * budgets (they reach the race), and random games (crowded, odd shapes). */
 function corpus(): ChineseCheckersState[] {
   const out: ChineseCheckersState[] = [];
   for (let g = 0; g < 48; g += 1) {
-    let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+    let state = createChineseCheckersGame(CORPUS_RULES);
     const level = (2 + (g % 6)) as 2 | 3 | 4 | 5 | 6 | 7;
     while (state.status.type === 'playing' && state.ply < 160) {
       out.push(state);
@@ -44,7 +48,7 @@ function corpus(): ChineseCheckersState[] {
     }
   }
   for (let g = 0; g < 24; g += 1) {
-    let state = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+    let state = createChineseCheckersGame(CORPUS_RULES);
     while (state.status.type === 'playing' && state.ply < 120) {
       out.push(state);
       const move = randomChineseCheckersMove(state, 104729 * g + state.ply);

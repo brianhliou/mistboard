@@ -35,7 +35,10 @@ export type GameTermination =
   | 'perpetual-chase'
   | 'dead-position'
   // Xiangqi Mahjong: the match ran its hands and one seat had more points.
-  | 'points';
+  | 'points'
+  // Chinese checkers: a side still had a piece in its starting corner after
+  // its deadline move.
+  | 'home-deadline';
 export type GameReviewStatus = 'unreviewed' | 'flagged' | 'reviewed' | 'training' | 'rejected';
 export type GameVisibility = 'private' | 'link' | 'unlisted' | 'public';
 

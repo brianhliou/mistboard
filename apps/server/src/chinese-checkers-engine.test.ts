@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import {
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   CHINESE_CHECKERS_HOLE_COUNT,
   type ChineseCheckersMove,
   type ChineseCheckersSide,
@@ -84,8 +85,11 @@ test('the bot plays a legal reply and hands the turn back', async () => {
   assert.equal(paced[0]!.correspondence, false);
   assert.equal(
     paced[0]!.legalCount,
-    getChineseCheckersLegalMoves(chineseCheckersKernelState(createChineseCheckersRoomState('x')))
-      .length,
+    getChineseCheckersLegalMoves(
+      chineseCheckersKernelState(
+        createChineseCheckersRoomState('x', CHINESE_CHECKERS_DEFAULT_RULES),
+      ),
+    ).length,
   );
   assert.ok(paced[0]!.computeMs >= 0 && paced[0]!.computeMs < 1_000);
 });
@@ -152,7 +156,7 @@ test('with shared pacing off, a reply still waits a beat that shrinks with the c
 // an illegal move (here the human's own piece, then a hole it cannot reach)
 // must never land as a move; it ends the game as an engine failure.
 test('an illegal bot reply is refused and aborts as an engine failure', async () => {
-  const start = createChineseCheckersRoomState('x');
+  const start = createChineseCheckersRoomState('x', CHINESE_CHECKERS_DEFAULT_RULES);
   const blueFrom = start.board.indexOf('blue');
   const redFrom = start.board.indexOf('red');
   const bad: ChineseCheckersMove[] = [
@@ -201,7 +205,7 @@ test('a human turn, a finished game or an empty seat never asks the bot', async 
 });
 
 test('the worker thread searches off the event loop and returns a legal move', async () => {
-  const state = createChineseCheckersRoomState('ccp_worker');
+  const state = createChineseCheckersRoomState('ccp_worker', CHINESE_CHECKERS_DEFAULT_RULES);
   let ticks = 0;
   const timer = setInterval(() => ticks++, 5);
   try {
@@ -217,7 +221,7 @@ test('the worker thread searches off the event loop and returns a legal move', a
 });
 
 test('the referee tells the mover why a move was refused, and nothing for a legal one', () => {
-  const state = createChineseCheckersRoomState('ccp_reject');
+  const state = createChineseCheckersRoomState('ccp_reject', CHINESE_CHECKERS_DEFAULT_RULES);
   const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(state))[0]!;
   const reject = chineseCheckersTenant.wire?.rejectionFor;
   assert.ok(reject);

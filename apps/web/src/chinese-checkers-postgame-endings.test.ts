@@ -20,9 +20,11 @@ import { readFileSync } from 'node:fs';
 import {
   applyChineseCheckersMove,
   applyChineseCheckersRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   type ChineseCheckersRoomState,
   type ChineseCheckersRoomStatus,
+  type ChineseCheckersRules,
   type ChineseCheckersSide,
   type ChineseCheckersState,
   chineseCheckersKernelState,
@@ -37,6 +39,10 @@ import type { ChineseCheckersPostgameResponse } from './chinese-checkers-postgam
 import raceWin from './review/fixtures/chinese-checkers-race-win.json';
 
 const ROOM = 'ccp_endings';
+const NO_DEADLINE: ChineseCheckersRules = {
+  ...CHINESE_CHECKERS_DEFAULT_RULES,
+  homeDeadlineMove: null,
+};
 
 type Player = (state: ChineseCheckersState) => ChineseCheckersMove | null;
 type Finished = Extract<ChineseCheckersRoomStatus, { type: 'finished' }>;
@@ -55,11 +61,19 @@ function serverTerminations(): Record<string, string> {
  *  when the moves themselves did not end it (a clock, a resignation). */
 function record(
   moves: readonly ChineseCheckersMove[],
-  options: { ending?: Finished; at?: (ply: number) => number; roomId?: string } = {},
+  options: {
+    ending?: Finished;
+    at?: (ply: number) => number;
+    roomId?: string;
+    rules?: ChineseCheckersRules;
+  } = {},
 ): ChineseCheckersPostgameResponse {
   const roomId = options.roomId ?? ROOM;
   const at = options.at ?? ((ply: number) => 1_000 + ply * 1_000);
-  let state: ChineseCheckersRoomState = createChineseCheckersRoomState(roomId);
+  let state: ChineseCheckersRoomState = createChineseCheckersRoomState(
+    roomId,
+    options.rules ?? CHINESE_CHECKERS_DEFAULT_RULES,
+  );
   const view = (s: ChineseCheckersRoomState) => getChineseCheckersPlayerView(s, 'red', true);
   const history: ChineseCheckersPostgameResponse['history']['truth'] = [{ ply: 0, at: at(0) }];
   const timeline: ChineseCheckersPostgameResponse['timeline'] = [];
@@ -102,9 +116,13 @@ function record(
 }
 
 /** Plays from the start until the kernel ends the game, or `maxPlies` moves. */
-function play(players: Record<ChineseCheckersSide, Player>, maxPlies = Infinity) {
+function play(
+  players: Record<ChineseCheckersSide, Player>,
+  maxPlies = Infinity,
+  rules: ChineseCheckersRules = CHINESE_CHECKERS_DEFAULT_RULES,
+) {
   let state: ChineseCheckersState = chineseCheckersKernelState(
-    createChineseCheckersRoomState(ROOM),
+    createChineseCheckersRoomState(ROOM, rules),
   );
   const moves: ChineseCheckersMove[] = [];
   let lastMover: ChineseCheckersSide | null = null;
@@ -117,7 +135,7 @@ function play(players: Record<ChineseCheckersSide, Player>, maxPlies = Infinity)
     state = next.state;
     moves.push(move);
   }
-  return { moves, status: state.status, lastMover };
+  return { moves, status: state.status, lastMover, rules };
 }
 
 const bot =
@@ -245,7 +263,7 @@ describe('Chinese checkers review page, every ending', () => {
   const endings: Array<{
     name: string;
     reason: string;
-    game: () => { moves: ChineseCheckersMove[]; ending?: Finished };
+    game: () => { moves: ChineseCheckersMove[]; ending?: Finished; rules?: ChineseCheckersRules };
     winner: ChineseCheckersSide | null;
     label: RegExp;
     lastMover?: ChineseCheckersSide;
@@ -298,10 +316,20 @@ describe('Chinese checkers review page, every ending', () => {
       game: () => play({ red: shuffler(), blue: shuffler() }),
     },
     {
+      // A game with no starting-corner deadline (#1232): random play under
+      // today's default loses by the deadline long before the cap.
       name: 'the ply cap is reached',
       reason: 'ply-cap',
       winner: null,
       label: /draw/i,
+      game: () => play({ red: random(1), blue: random(100) }, Infinity, NO_DEADLINE),
+    },
+    {
+      name: 'Red ends its move 50 with a piece in its starting corner',
+      reason: 'home-deadline',
+      winner: 'blue',
+      lastMover: 'red',
+      label: /starting corner/i,
       game: () => play({ red: random(1), blue: random(100) }),
     },
     ...(
@@ -331,7 +359,10 @@ describe('Chinese checkers review page, every ending', () => {
 
   it.each(endings)('opens a game where $name', async (ending) => {
     const game = ending.game();
-    const payload = record(game.moves, { ending: game.ending });
+    const payload = record(game.moves, {
+      ...(game.ending ? { ending: game.ending } : {}),
+      ...(game.rules ? { rules: game.rules } : {}),
+    });
     const status = payload.view.status as Finished;
     expect(status.reason).toBe(ending.reason);
     expect(status.winner).toBe(ending.winner);

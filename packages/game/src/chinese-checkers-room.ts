@@ -1,14 +1,17 @@
 // Live-room wrapper around the Chinese checkers kernel (#1232): the shape the
 // server's generic tenant runtime reads (status with `turn`, moveNumber,
-// lastMove) and the player view a client renders. One rule set: the kernel
-// defaults, filled-target win. Perfect information, so the view hides nothing
-// but the repetition table, which is bookkeeping the client never needs.
+// lastMove) and the player view a client renders. One rule set, the kernel
+// defaults, except the starting-corner deadline, which a game takes from its
+// setup stamp (a game recorded before the stamp has none). Perfect
+// information, so the view hides nothing but the repetition table, which is
+// bookkeeping the client never needs.
 import type { AbortReason } from './types.js';
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
   type ChineseCheckersMove,
   type ChineseCheckersRejection,
+  type ChineseCheckersRules,
   type ChineseCheckersSide,
   type ChineseCheckersState,
   type ChineseCheckersStatus,
@@ -101,19 +104,27 @@ function roomStatus(state: ChineseCheckersState): ChineseCheckersRoomStatus {
   return state.status.type === 'playing' ? { type: 'playing', turn: state.turn } : state.status;
 }
 
-export function createChineseCheckersRoomState(id: string): ChineseCheckersRoomState {
-  const initial = createChineseCheckersGame(CHINESE_CHECKERS_DEFAULT_RULES);
+/** A new room at the start. The rules are required: a replay builds from the
+ *  rules the game was played under (its served `rules` or setup stamp), never
+ *  from today's defaults. */
+export function createChineseCheckersRoomState(
+  id: string,
+  rules: ChineseCheckersRules,
+): ChineseCheckersRoomState {
+  const initial = createChineseCheckersGame(rules);
   return { ...initial, id, moveNumber: 1, lastMove: null, status: roomStatus(initial) };
 }
 
 /** A room state at a hand-set position (a study chapter's root): the kernel
- *  position string read back, Red or Blue to move, no last move. Null for a
- *  string the kernel refuses. */
+ *  position string read back, Red or Blue to move, no last move, under the
+ *  current rules unless others are given (its deadline counts from the root).
+ *  Null for a string the kernel refuses. */
 export function chineseCheckersRoomStateFromPosition(
   id: string,
   position: string,
+  rules: ChineseCheckersRules = CHINESE_CHECKERS_DEFAULT_RULES,
 ): ChineseCheckersRoomState | null {
-  const parsed = parseChineseCheckersPosition(position);
+  const parsed = parseChineseCheckersPosition(position, rules);
   if (!parsed.ok) return null;
   const state = parsed.state;
   return {
@@ -135,6 +146,7 @@ export function chineseCheckersKernelState(state: ChineseCheckersRoomState): Chi
         ? { type: 'playing' }
         : status.type === 'finished' &&
             (status.reason === 'home' ||
+              status.reason === 'home-deadline' ||
               status.reason === 'no-moves' ||
               status.reason === 'repetition' ||
               status.reason === 'ply-cap')

@@ -32,7 +32,21 @@
 // 2026-12-02): its tables are built once from that board, and a state on any
 // other board is refused. On it, the bot reads every rule option the kernel
 // accepts (10 or 15 pieces, both win rules, the neutral-corner rule, which
-// is moot on a board with no side points, both no-move rules and the ply cap) from the state; it has no default of its own.
+// is moot on a board with no side points, both no-move rules, the ply cap and
+// the starting-corner deadline) from the state; it has no default of its own.
+//
+// Starting-corner deadline. The search sees the loss (a move that ends the
+// mover's deadline move with a piece still in its starting corner) as a
+// terminal loss, never generates a move into a closed corner, and from
+// DEADLINE_WINDOW own moves before the deadline charges every piece still in
+// the starting corner a penalty that grows each move. Only the searching side's
+// own pieces are charged: charging the opponent's too made a bot value keeping
+// them in, and its filling of its own target walled them in (self-play at
+// level 4 lost 5 games in 100 to the deadline that way, 22 with the window
+// doubled; none with the charge one-sided). While the deadline can
+// still matter, transposition-table scores are not reused (a position's value
+// then depends on the move number, which the hash does not hold). At the root,
+// a move that loses by the deadline is never chosen while another exists.
 
 import {
   applyChineseCheckersMove,
@@ -43,6 +57,7 @@ import {
   type ChineseCheckersRules,
   type ChineseCheckersSide,
   type ChineseCheckersState,
+  chineseCheckersOwnMoveNumber,
   chineseCheckersTargetHoles,
   formatChineseCheckersMove,
   getChineseCheckersLegalMoves,
@@ -232,6 +247,33 @@ const TARGETS = {
   10: [targetMask(0, 10), targetMask(1, 10)],
   15: [targetMask(0, 15), targetMask(1, 15)],
 } as const;
+/** Steps from each hole of a corner to the nearest hole outside it (0 outside),
+ * on an empty board: how far a piece left in its starting corner is from out. */
+const exitSteps = (corner: Uint8Array) => {
+  const steps = new Int8Array(N);
+  let frontier: number[] = [];
+  for (let id = 0; id < N; id += 1) if (corner[id]) steps[id] = -1;
+  for (let id = 0; id < N; id += 1) if (!corner[id]) frontier.push(id);
+  for (let k = 1; frontier.length > 0; k += 1) {
+    const next: number[] = [];
+    for (const id of frontier) {
+      for (let d = 0; d < 6; d += 1) {
+        const nb = NEIGHBOR[6 * id + d]!;
+        if (nb >= 0 && steps[nb] === -1) {
+          steps[nb] = k;
+          next.push(nb);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return steps;
+};
+// Side s starts in the other side's target.
+const EXITS = {
+  10: [exitSteps(TARGETS[10][1]), exitSteps(TARGETS[10][0])],
+  15: [exitSteps(TARGETS[15][1]), exitSteps(TARGETS[15][0])],
+} as const;
 
 // Zobrist keys, two 32-bit halves, from a fixed seed.
 function mulberry32(seed: number): () => number {
@@ -270,10 +312,27 @@ let hashLo = 0;
 let hashHi = 0;
 let stm = 0;
 let masks: readonly [Uint8Array, Uint8Array] = TARGETS[10];
+let exits: readonly [Int8Array, Int8Array] = EXITS[10];
 let targetSize = 10;
 let rules: ChineseCheckersRules;
 let allowNeutral = false;
 let basePly = 0;
+/** The starting-corner deadline's own-move number; 0 when the rules have none. */
+let deadlineMove = 0;
+/** Whether a transposition-table score may cut the search (off while the
+ * deadline can still change a position's value). */
+let ttCutoffs = true;
+
+/** Own moves before the deadline from which a piece left in the starting
+ * corner is charged. */
+const DEADLINE_WINDOW = 15;
+/** The charge per step a piece in the starting corner is from out, times the
+ * square of how far into the window the side's next move is: one distance
+ * unit (10) at 15 moves left, 1,210 with 5 left, 2,250 on the deadline move. */
+const DEADLINE_PENALTY = 10;
+/** Own moves past the root a search is taken to see, for when the deadline
+ * window can reach its leaves (the searches complete about 6 to 12 plies). */
+const DEADLINE_REACH = 10;
 
 // Progress term state. Hop components: two empty holes are joined when a
 // marble on one could hop to the other (an occupied hole between them), and a
@@ -297,7 +356,9 @@ function loadState(state: ChineseCheckersState): void {
   assertDefaultBoard(state);
   rules = state.rules;
   allowNeutral = rules.mayEndInNeutralCorner;
+  deadlineMove = rules.homeDeadlineMove ?? 0;
   masks = TARGETS[rules.piecesPerSide];
+  exits = EXITS[rules.piecesPerSide];
   targetSize = rules.piecesPerSide;
   basePly = state.ply;
   pieceCount[0] = 0;
@@ -374,6 +435,40 @@ function won(s: number): boolean {
   return filled[s] === targetSize && ownIn[s]! > 0;
 }
 
+/** Side s's pieces still in its starting corner (the other side's target). */
+function homeIn(s: number): number {
+  return filled[s ^ 1]! - ownIn[s ^ 1]!;
+}
+
+/** Whether the side moving at absolute ply `absPly` may no longer end a move
+ * in its starting corner (its deadline move is behind it). */
+function cornerClosed(absPly: number): boolean {
+  return deadlineMove > 0 && chineseCheckersOwnMoveNumber(absPly) > deadlineMove;
+}
+
+/** Whether the move just made by `mover`, which began at absolute ply
+ * `preAbsPly`, loses by the starting-corner deadline (the kernel's rule). */
+function missedDeadline(mover: number, preAbsPly: number): boolean {
+  return (
+    deadlineMove > 0 && chineseCheckersOwnMoveNumber(preAbsPly) >= deadlineMove && homeIn(mover) > 0
+  );
+}
+
+/** Side s's charge for pieces left in its starting corner, given the absolute
+ * ply of its next move: each piece's steps from out, so every step towards the
+ * corner's edge pays, growing as the deadline nears. */
+function deadlineCharge(s: number, nextAbsPly: number): number {
+  if (deadlineMove === 0 || homeIn(s) === 0) return 0;
+  const left = deadlineMove - chineseCheckersOwnMoveNumber(nextAbsPly) + 1;
+  if (left < 1 || left > DEADLINE_WINDOW) return 0;
+  const exit = exits[s]!;
+  const list = pieces[s];
+  let steps = 0;
+  for (let i = 0; i < pieceCount[s]!; i += 1) steps += exit[list[i]!]!;
+  const urgency = DEADLINE_WINDOW + 1 - left;
+  return steps * DEADLINE_PENALTY * urgency * urgency;
+}
+
 // Move buffers: MAX_PLY plies of up to MOVES_PER_PLY moves each.
 const MAX_PLY = 64;
 const MOVES_PER_PLY = 2048;
@@ -385,11 +480,14 @@ const destSeen = new Uint32Array(N);
 const bfs = new Int16Array(N);
 let genStamp = 0;
 
-/** Every legal move of side s into the buffers at `base`; returns the count. */
-function generate(s: number, base: number): number {
+/** Every legal move of side s into the buffers at `base`; returns the count.
+ * With `closed`, a move may pass through the side's starting corner but not
+ * end there (its deadline move is behind it). */
+function generate(s: number, base: number, closed: boolean): number {
   let n = base;
   const color = s + 1;
   const list = pieces[s];
+  const home = masks[s ^ 1]!;
   for (let i = 0; i < pieceCount[s]!; i += 1) {
     const origin = list[i]!;
     genStamp += 1;
@@ -407,7 +505,7 @@ function generate(s: number, base: number): number {
       const nb = NEIGHBOR[o6 + d]!;
       if (nb < 0 || board[nb] !== 0) continue;
       destSeen[nb] = mark;
-      if (allowNeutral || NEUTRAL[nb] === 0) {
+      if ((allowNeutral || NEUTRAL[nb] === 0) && !(closed && home[nb])) {
         moveFrom[n] = origin;
         moveTo[n] = nb;
         n += 1;
@@ -428,7 +526,7 @@ function generate(s: number, base: number): number {
         bfs[tail++] = land;
         if (destSeen[land] !== mark) {
           destSeen[land] = mark;
-          if (allowNeutral || NEUTRAL[land] === 0) {
+          if ((allowNeutral || NEUTRAL[land] === 0) && !(closed && home[land])) {
             moveFrom[n] = origin;
             moveTo[n] = land;
             n += 1;
@@ -466,7 +564,8 @@ function setEvaluation(weights: ChineseCheckersEvalWeights): void {
   wLadder = weights.ladder;
 }
 
-function sideScore(s: number): number {
+/** Side s's static score; `nextAbsPly` is the absolute ply of its next move. */
+function sideScore(s: number, nextAbsPly: number): number {
   const list = pieces[s];
   const dist = DIST[s];
   const count = pieceCount[s]!;
@@ -498,7 +597,8 @@ function sideScore(s: number): number {
     wWidth * width +
     wIn * ownIn[s]! -
     wCentre * centre +
-    wLadder * ladder
+    wLadder * ladder -
+    (s === rootSide ? deadlineCharge(s, nextAbsPly) : 0)
   );
 }
 
@@ -650,8 +750,8 @@ function bestGainReference(s: number): number {
 }
 
 /** A race leaf: side s's own progress, its best next move included. */
-function raceScore(s: number): number {
-  const base = sideScore(s);
+function raceScore(s: number, nextAbsPly: number): number {
+  const base = sideScore(s, nextAbsPly);
   if (wProgress === 0) return base;
   newProgressBoard();
   return base + wProgress * bestGain(s);
@@ -671,10 +771,10 @@ function noise(): number {
   return (h % (2 * noiseAmp + 1)) - noiseAmp;
 }
 
-/** Static score from the side to move. */
-function evaluate(): number {
+/** Static score from the side to move, at absolute ply `absPly`. */
+function evaluate(absPly: number): number {
   const n = noise();
-  let diff = sideScore(stm) - sideScore(stm ^ 1);
+  let diff = sideScore(stm, absPly) - sideScore(stm ^ 1, absPly + 1);
   if (wProgress !== 0) {
     newProgressBoard();
     diff += wProgress * (bestGain(stm) - bestGain(stm ^ 1));
@@ -798,10 +898,13 @@ function pickNext(i: number, end: number): void {
   }
 }
 
-/** Score after the mover's move from the mover's side, or null when play goes on. */
+/** Score after the mover's move from the mover's side, or null when play goes
+ * on. `ply` is the search ply after the move. A win comes first, as in the
+ * kernel, then the starting-corner deadline. */
 function terminalAfterMove(mover: number, ply: number): number | null {
   if (won(mover)) return WIN - ply;
   if (rules.winRule === 'filled-target' && won(mover ^ 1)) return -(WIN - ply);
+  if (missedDeadline(mover, basePly + ply - 1)) return -(WIN - ply);
   return null;
 }
 
@@ -817,13 +920,13 @@ function search(
   pathHi[ply] = hashHi;
   if (isRepetitionDraw(ply)) return 0;
   if (basePly + ply >= rules.maxPlies) return 0;
-  if (depth <= 0 || ply >= MAX_PLY - 1) return evaluate();
+  if (depth <= 0 || ply >= MAX_PLY - 1) return evaluate(basePly + ply);
 
   const i = hashLo & TT_MASK;
   let ttBest = -1;
   if (ttGen[i] === generation && ttKey[i] === hashHi) {
     ttBest = ttMove[i]!;
-    if (ttDepth[i]! >= depth) {
+    if (ttCutoffs && ttDepth[i]! >= depth) {
       const score = fromTT(ttScore[i]!, ply);
       const flag = ttFlag[i]!;
       if (flag === EXACT) return score;
@@ -834,7 +937,7 @@ function search(
 
   const s = stm;
   const base = ply * MOVES_PER_PLY;
-  const count = generate(s, base);
+  const count = generate(s, base, cornerClosed(basePly + ply));
   if (count === 0) {
     if (rules.noMoveRule === 'loss') return -(WIN - ply);
     if (afterPass) return 0;
@@ -880,18 +983,21 @@ function search(
 // Race: single-agent search for side s's own fastest finish.
 const RACE_WIDTH = 12;
 
+// `ply` counts the side's own moves; its move at race ply r is played at
+// absolute ply basePly + 2r.
 function raceSearch(s: number, depth: number, ply: number): number {
   if (tick()) return 0;
-  if (depth <= 0 || ply >= MAX_PLY - 1) return evalSign * raceScore(s) + raceNoise();
+  const absPly = basePly + 2 * ply;
+  if (depth <= 0 || ply >= MAX_PLY - 1) return evalSign * raceScore(s, absPly) + raceNoise();
   const i = hashLo & TT_MASK;
   let ttBest = -1;
   if (ttGen[i] === generation && ttKey[i] === hashHi) {
     ttBest = ttMove[i]!;
-    if (ttDepth[i]! >= depth) return fromTT(ttScore[i]!, ply);
+    if (ttCutoffs && ttDepth[i]! >= depth) return fromTT(ttScore[i]!, ply);
   }
   const base = ply * MOVES_PER_PLY;
-  const count = generate(s, base);
-  if (count === 0) return evalSign * raceScore(s) + raceNoise();
+  const count = generate(s, base, cornerClosed(absPly));
+  if (count === 0) return evalSign * raceScore(s, absPly) + raceNoise();
   scoreMoves(s, base, count, ply, ttBest);
   const end = base + Math.min(count, RACE_WIDTH);
   let best = -INF;
@@ -902,7 +1008,11 @@ function raceSearch(s: number, depth: number, ply: number): number {
     const to = moveTo[m]!;
     make(from, to);
     passTurn(); // the opponent does not move in a race
-    const score = won(s) ? WIN - (ply + 1) : raceSearch(s, depth - 1, ply + 1);
+    const score = won(s)
+      ? WIN - (ply + 1)
+      : missedDeadline(s, absPly)
+        ? -(WIN - (ply + 1))
+        : raceSearch(s, depth - 1, ply + 1);
     passTurn();
     make(to, from);
     if (aborted) return 0;
@@ -988,7 +1098,7 @@ function assertDefaultBoard(state: ChineseCheckersState): void {
 export function chineseCheckersBotMoves(state: ChineseCheckersState): ChineseCheckersMove[] {
   if (state.status.type !== 'playing') return [];
   loadState(state);
-  const count = generate(stm, 0);
+  const count = generate(stm, 0, cornerClosed(basePly));
   const moves: ChineseCheckersMove[] = [];
   for (let m = 0; m < count; m += 1) moves.push({ from: moveFrom[m]!, to: moveTo[m]! });
   return moves;
@@ -1035,12 +1145,19 @@ export function chooseChineseCheckersMove(
     mode: ChineseCheckersBotInfo['mode'],
     depth: number,
     score: number,
+    preference: readonly ChineseCheckersMove[] = legal,
   ): ChineseCheckersBotResult => {
-    const chosen = legal.find((m) => m.from === move.from && m.to === move.to);
+    let chosen = legal.find((m) => m.from === move.from && m.to === move.to);
     // The bot's generator mirrors the kernel's; a disagreement is a bug to
     // surface, never a move to substitute.
     if (!chosen)
       throw new Error(`Chinese checkers bot chose an illegal move ${move.from}-${move.to}`);
+    // Root guard: never a move that loses by the starting-corner deadline while
+    // another exists (a search cut short at depth 1 can leave one first).
+    if (losesByDeadline(state, chosen)) {
+      const safe = preference.find((m) => !losesByDeadline(state, m));
+      if (safe) chosen = legal.find((m) => m.from === safe.from && m.to === safe.to) ?? chosen;
+    }
     return {
       move: chosen,
       notation: formatChineseCheckersMove(chosen),
@@ -1085,8 +1202,17 @@ export function chooseChineseCheckersMove(
 
   const s = stm;
   const race = separated();
+  // A position's value depends on the move number while either side still has
+  // a piece in its starting corner and the deadline window is within the
+  // search's reach; the hash holds no move number, so the table then only
+  // orders moves.
+  ttCutoffs = !(
+    deadlineMove > 0 &&
+    (homeIn(0) > 0 || homeIn(1) > 0) &&
+    deadlineMove - chineseCheckersOwnMoveNumber(basePly) < DEADLINE_WINDOW + DEADLINE_REACH
+  );
   const rootBase = 0;
-  const count = generate(s, rootBase);
+  const count = generate(s, rootBase, cornerClosed(basePly));
   scoreMoves(s, rootBase, count, 0, -1);
   // Root moves in ordering order; re-sorted by each completed iteration.
   const order: { from: number; to: number; score: number }[] = [];
@@ -1109,7 +1235,11 @@ export function chooseChineseCheckersMove(
       let score: number;
       if (race) {
         passTurn();
-        score = won(s) ? WIN - 1 : raceSearch(s, depth - 1, 1);
+        score = won(s)
+          ? WIN - 1
+          : missedDeadline(s, basePly)
+            ? -(WIN - 1)
+            : raceSearch(s, depth - 1, 1);
         passTurn();
       } else {
         score = terminalAfterMove(s, 1) ?? -search(depth - 1, -INF, -alpha, 1, false);
@@ -1148,6 +1278,18 @@ export function chooseChineseCheckersMove(
     race ? 'race' : 'search',
     completedDepth,
     bestScore,
+    order,
+  );
+}
+
+/** Whether `move` ends the mover's game by the starting-corner deadline. */
+function losesByDeadline(state: ChineseCheckersState, move: ChineseCheckersMove): boolean {
+  if (state.rules.homeDeadlineMove === null) return false;
+  const result = applyChineseCheckersMove(state, move);
+  return (
+    result.ok &&
+    result.state.status.type === 'finished' &&
+    result.state.status.reason === 'home-deadline'
   );
 }
 
@@ -1192,13 +1334,15 @@ function principalLine(
   step(first.from, first.to);
   while (line.length < maxLength && basePly + line.length < rules.maxPlies) {
     if (won(0) || won(1)) break;
+    // The line ends where a move lost by the deadline.
+    if (missedDeadline(race ? stm : stm ^ 1, basePly + (race ? 2 : 1) * (line.length - 1))) break;
     const i = hashLo & TT_MASK;
     if (ttGen[i] !== generation || ttKey[i] !== hashHi) break;
     const packed = ttMove[i]!;
     if (packed < 0) break;
     const from = Math.floor(packed / 128);
     const to = packed % 128;
-    const count = generate(stm, 0);
+    const count = generate(stm, 0, cornerClosed(basePly + (race ? 2 : 1) * line.length));
     let legal = false;
     for (let m = 0; m < count && !legal; m += 1) legal = moveFrom[m] === from && moveTo[m] === to;
     if (!legal) break;
@@ -1303,7 +1447,7 @@ export function chineseCheckersProgressWalkForTest(
         make(toStack.pop()!, fromStack.pop()!);
       } else {
         const base = depth * MOVES_PER_PLY;
-        const count = generate(stm, base);
+        const count = generate(stm, base, false);
         if (count === 0) continue;
         const m = base + Math.floor((rng() / 0x100000000) * count);
         fromStack.push(moveFrom[m]!);

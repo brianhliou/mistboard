@@ -1,4 +1,5 @@
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   chineseCheckersKernelState,
   chineseCheckersMovePath,
   chineseCheckersRoomStateFromPosition,
@@ -28,7 +29,7 @@ function move(text: string) {
 }
 
 describe('Chinese checkers study tree', () => {
-  const adapter = makeChineseCheckersTreeAdapter();
+  const adapter = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
 
   it('accepts a hop chain and refuses moves the kernel does not allow', () => {
     const truth = chineseCheckersRoomStateFromPosition('study', HOP_ROOT)!;
@@ -38,7 +39,7 @@ describe('Chinese checkers study tree', () => {
     expect(chineseCheckersMovePath(kernel, chain)).toHaveLength(3);
     expect(adapter.isLegal(truth, chain)).toBe(true);
 
-    const start = createChineseCheckersRoomState('study');
+    const start = createChineseCheckersRoomState('study', CHINESE_CHECKERS_DEFAULT_RULES);
     // A Blue marble while Red is to move, a jump over nothing, a step onto a
     // marble, a hole off the board.
     for (const illegal of ['a10-b9', 'e3-e7', 'e4-e3', 'z9-e5']) {

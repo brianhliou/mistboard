@@ -12,6 +12,7 @@ import {
   analyseChineseCheckersForCeval,
   CHINESE_CHECKERS_CEVAL_FIRST_PASS,
   CHINESE_CHECKERS_CEVAL_NODES,
+  chineseCheckersCevalFen,
   chineseCheckersCevalLadder,
   chineseCheckersCevalState,
 } from './chinese-checkers-ceval-core.js';
@@ -45,6 +46,35 @@ describe('chineseCheckersCevalState', () => {
     expect(() => chineseCheckersCevalState({ initialFen: 'nonsense', movesUci: [] })).toThrow(
       /Invalid Chinese checkers position/,
     );
+  });
+});
+
+describe('chineseCheckersCevalFen (the starting-corner deadline)', () => {
+  it('reads the ply and the deadline the review sends, and keeps a bare position string', () => {
+    const position = chineseCheckersPosition(start);
+    expect(chineseCheckersCevalFen(`${position} 98 50`)).toEqual({
+      position,
+      ply: 98,
+      rules: { homeDeadlineMove: 50 },
+    });
+    expect(chineseCheckersCevalFen(`${position} 7 -`)).toEqual({
+      position,
+      ply: 7,
+      rules: { homeDeadlineMove: null },
+    });
+    expect(chineseCheckersCevalFen(position)).toEqual({ position, ply: 0, rules: {} });
+    expect(() => chineseCheckersCevalFen(`${position} x 50`)).toThrow();
+    expect(() => chineseCheckersCevalFen(`${position} 9 0`)).toThrow();
+    expect(() => chineseCheckersCevalFen(`${position} 9`)).toThrow();
+  });
+
+  it('builds the engine position at that ply under that deadline', () => {
+    const position = chineseCheckersPosition(start);
+    const late = chineseCheckersCevalState({ initialFen: `${position} 98 50`, movesUci: [] });
+    expect(late.ply).toBe(98);
+    expect(late.rules.homeDeadlineMove).toBe(50);
+    const off = chineseCheckersCevalState({ initialFen: `${position} 98 -`, movesUci: [] });
+    expect(off.rules.homeDeadlineMove).toBeNull();
   });
 });
 

@@ -34,6 +34,7 @@ import { threeKingdomsBanqiStateToDealtFen } from './three-kingdoms-banqi-fen.js
 import { darkChessVariant, parseDarkChessFen } from './variants.js';
 import { createInitialBanqiState } from './variants-banqi.js';
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   chineseCheckersPosition,
   getChineseCheckersLegalMoves,
 } from './variants-chinese-checkers.js';
@@ -126,14 +127,18 @@ test('a Chinese checkers study root is the kernel position string, re-spelled', 
   // The kernel's own writer is the canonical spelling: the start it writes is
   // the start the study stores, and whitespace around a paste is dropped.
   assert.equal(
-    chineseCheckersPosition(chineseCheckersKernelState(createChineseCheckersRoomState('t'))),
+    chineseCheckersPosition(
+      chineseCheckersKernelState(
+        createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES),
+      ),
+    ),
     start,
   );
   assert.deepEqual(normalizeStartFen('chinese-checkers', `  ${start}\n`), { ok: true, fen: start });
 });
 
 test('a Chinese checkers root with Blue to move round-trips through the room state', () => {
-  const opened = createChineseCheckersRoomState('t');
+  const opened = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
   const move = getChineseCheckersLegalMoves(chineseCheckersKernelState(opened))[0]!;
   const after = applyChineseCheckersRoomMove(opened, move);
   assert.ok(after.ok);
