@@ -261,6 +261,15 @@
     flex: 1 1 0px;
     max-height: none;
   }
+  /* At game end the result (~74px) closes the list inside this same window
+     and the post-game actions take their height from it, which left 77px
+     (two rows and a cut one) above the result at 1200x900. Keep three 32px
+     rows plus the result; the box grows by the difference instead. */
+  .live-review__cluster:not(:is(.live-route--mahjong, .live-route--xiangqi-mahjong) *)
+    .replay-console
+    .game-table-moves:has(> .game-result:not([hidden])) {
+    min-height: calc(3 * 32px + 76px);
+  }
   .live-review__cluster .replay-console .move-list {
     flex: 0 0 auto;
     min-height: 0;
