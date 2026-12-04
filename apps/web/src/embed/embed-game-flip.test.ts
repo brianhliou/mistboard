@@ -165,8 +165,14 @@ describe('Flip the board on every game embed', () => {
     await vi.waitFor(() => expect(mounts).toHaveLength(2));
     const flipped = mounts[1]!;
     expect(flipped.path).toBe(first.path);
-    expect(first.options.orientation).toBe('white');
-    expect(flipped.options.orientation).toBe('black');
+    if (flipped.path === 'chess') {
+      expect(first.options.orientation).toBe('white');
+      expect(flipped.options.orientation).toBe('black');
+    } else {
+      // Chinese checkers remounts with a flipped flag (#1232).
+      expect(first.options.flipped).toBe(false);
+      expect(flipped.options.flipped).toBe(true);
+    }
     await vi.waitFor(() => expect(seatOrder(root)).toEqual([...before].reverse()));
     // And back.
     flipItem(root)!.click();
