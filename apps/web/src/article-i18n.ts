@@ -6766,10 +6766,10 @@ const ZH_HANS: Record<string, string> = {
     '下方示范对局的最后局面。红方把兵打入 e9（圈出处）将死对方。双方的持子画在各自一侧：黑方在棋盘上方，红方在下方。',
   'Brian H. Liou designed this version in 2026 as a Mistboard original. Drop rules for xiangqi have been proposed before, in Moshe Callen’s Drop-Xiangqi (2007) and in Fairy-Stockfish’s built-in xiangqihouse, but none became a settled standard. This one is a complete rule set, tested in well over 1,600 engine games across more than 40 candidate rule sets.':
     'Brian H. Liou 于 2026 年设计了这一版本，作为 Mistboard 原创。此前已有人为象棋提出过打入规则，如 Moshe Callen 的 Drop-Xiangqi（2007）和 Fairy-Stockfish 内置的 xiangqihouse，但都没有成为公认的标准。这一版是一套完整的规则，经过 40 多套候选规则、远超 1,600 盘引擎对局的检验。',
-  'Advisors and elephants start in hand': '士和象开局在持子里',
+  'Advisors and elephants in hand': '持子里的士和象',
   'The start. Black’s hand is above the board and Red’s below, two advisors and two elephants each.':
     '开局。黑方的持子在棋盘上方，红方的在下方，各有两士两象。',
-  'Advisors and elephants move anywhere on their own half': '士和象可以在己方半盘任意行走',
+  'How advisors and elephants move': '士和象的走法',
   'An advisor steps one point diagonally and an elephant two, as in xiangqi, and an elephant is still blocked when the point between (its eye) is occupied. What changes is where they may go: an advisor is no longer held to the palace, nor an elephant to its seven points. Both may go anywhere on their own side of the river, and neither ever crosses it.':
     '和象棋一样，士斜走一格，象斜走两格；中间那个点（象眼）被占时，象仍然不能走。变化在于它们能去的地方：士不再限于九宫，象也不再限于原来的七个点。两者都可以在己方河界这一侧任意行走，但永远不能过河。',
   'Left, an advisor on c2, outside the palace, steps to any of four points. Right, on the river bank at e5 it has two; the crosses are the points the river keeps it from.':
@@ -6778,20 +6778,19 @@ const ZH_HANS: Record<string, string> = {
     '打入到原来七个点之外的象，从那里起照样斜走两格，而且永远回不到那七个点上。',
   'Left, an elephant dropped on d3 reaches b1, b5, f1 and f5, none of them a point a xiangqi elephant ever stands on. Right, a soldier on e4 fills its eye, and the step to f5 is gone.':
     '左图：打入 d3 的象可以走到 b1、b5、f1 和 f5，这些都不是象棋里的象能站的点。右图：e4 的兵塞住了象眼，走向 f5 的那一步就没有了。',
-  'Each turn is a move or a drop': '每一步要么走子，要么打入',
+  'Moves and drops': '走子与打入',
   'On your turn you do one thing: move a piece on the board, or take a piece from your hand and put it on an empty point. A drop is the whole turn, and dropping is never required.':
     '轮到你时，只做一件事：在棋盘上走一枚棋子，或者从持子中取出一枚棋子放到一个空点上。打入就是这一步的全部，而且从来不是必须的。',
   'Two ways to start. Left, Red moves the cannon from h3 to e3. Right, Red drops an elephant on e3 instead, and Red’s hand is one elephant lighter.':
     '两种开局方式。左图：红方把炮从 h3 走到 e3。右图：红方改为把一只象打入 e3，红方持子里就少了一只象。',
-  'Captured pieces join your hand': '吃掉的棋子进入你的持子',
   'Red’s chariot takes the black horse on c7, and a red horse joins the soldier already in Red’s hand.':
     '红车吃掉 c7 的黑马，红方持子里原有一个兵，现在又多了一匹红马。',
-  'Where each piece may drop': '每种棋子可以打入的位置',
+  'Where pieces may drop': '打入的位置',
   'A piece may be dropped on any empty point, with one limit: advisors and elephants stay on your own half of the board. Chariots, horses, cannons and soldiers may go anywhere, the enemy palace and your own back rank included.':
     '棋子可以打入任何空点，只有一个限制：士和象只能留在己方半盘。车、马、炮、兵可以打入任何地方，包括对方九宫和己方底线。',
   'Red’s drop zones on an empty board: 45 points for an advisor or elephant, all 90 for a chariot, horse, cannon or soldier. Black’s are the mirror image.':
     '红方在空棋盘上的打入区域：士或象 45 个点，车、马、炮、兵全部 90 个点。黑方的区域与之上下对称。',
-  'A drop may give check and mate': '打入可以将军，也可以将死',
+  'Drops that give check': '打入将军',
   'The dropped piece may attack the general itself, or become the screen one of your own cannons fires over. A drop may also block a check. The one drop you may not make is one that leaves your own general in check, such as a piece that becomes the screen an enemy cannon fires over at your general.':
     '打入的棋子可以自己攻击对方将帅，也可以成为己方某个炮隔着打将的炮架。打入也可以挡将。唯一不允许的打入，是让己方将帅处于被将军状态的打入，例如打入的棋子成了对方炮隔着打己方将帅的炮架。',
   'Left, a horse dropped on d8 checks the general on e10. Right, a soldier dropped on e6 gives Red’s cannon on e3 its screen.':
@@ -7212,6 +7211,7 @@ const ZH_HANS: Record<string, string> = {
   'Corrected a line that overlooked Lại Lý Huynh’s 2022 world rapid title.':
     '更正了一句漏掉赖理兄 2022 年世界快棋冠军的话。',
   'Added a short summary at the top.': '在文章顶部添加了简短摘要。',
+  'Shortened the section titles.': '缩短了各节标题。',
   '200 games of MistyBanqi against itself at ten million nodes a move, under the Taiwanese competition rules with the forty-ply no-progress draw.':
     'MistyBanqi 自我对弈 200 盘，每步一千万节点，采用台湾比赛规则和 40 个半回合无进展和棋。',
   'Every game a fresh deal, with both seats the same engine at the same search.':
@@ -14482,10 +14482,10 @@ const ZH_HANT: Record<string, string> = {
     '下方示範對局的最後局面。紅方把兵打入 e9（圈出處）將死對方。雙方的持子畫在各自一側：黑方在棋盤上方，紅方在下方。',
   'Brian H. Liou designed this version in 2026 as a Mistboard original. Drop rules for xiangqi have been proposed before, in Moshe Callen’s Drop-Xiangqi (2007) and in Fairy-Stockfish’s built-in xiangqihouse, but none became a settled standard. This one is a complete rule set, tested in well over 1,600 engine games across more than 40 candidate rule sets.':
     'Brian H. Liou 於 2026 年設計了這一版本，作為 Mistboard 原創。此前已有人為象棋提出過打入規則，如 Moshe Callen 的 Drop-Xiangqi（2007）和 Fairy-Stockfish 內建的 xiangqihouse，但都沒有成為公認的標準。這一版是一套完整的規則，經過 40 多套候選規則、遠超 1,600 盤引擎對局的檢驗。',
-  'Advisors and elephants start in hand': '士和象開局在持子裡',
+  'Advisors and elephants in hand': '持子裡的士和象',
   'The start. Black’s hand is above the board and Red’s below, two advisors and two elephants each.':
     '開局。黑方的持子在棋盤上方，紅方的在下方，各有兩士兩象。',
-  'Advisors and elephants move anywhere on their own half': '士和象可以在己方半盤任意行走',
+  'How advisors and elephants move': '士和象的走法',
   'An advisor steps one point diagonally and an elephant two, as in xiangqi, and an elephant is still blocked when the point between (its eye) is occupied. What changes is where they may go: an advisor is no longer held to the palace, nor an elephant to its seven points. Both may go anywhere on their own side of the river, and neither ever crosses it.':
     '和象棋一樣，士斜走一格，象斜走兩格；中間那個點（象眼）被佔時，象仍然不能走。變化在於它們能去的地方：士不再限於九宮，象也不再限於原來的七個點。兩者都可以在己方河界這一側任意行走，但永遠不能過河。',
   'Left, an advisor on c2, outside the palace, steps to any of four points. Right, on the river bank at e5 it has two; the crosses are the points the river keeps it from.':
@@ -14494,20 +14494,19 @@ const ZH_HANT: Record<string, string> = {
     '打入到原來七個點之外的象，從那裡起照樣斜走兩格，而且永遠回不到那七個點上。',
   'Left, an elephant dropped on d3 reaches b1, b5, f1 and f5, none of them a point a xiangqi elephant ever stands on. Right, a soldier on e4 fills its eye, and the step to f5 is gone.':
     '左圖：打入 d3 的象可以走到 b1、b5、f1 和 f5，這些都不是象棋裡的象能站的點。右圖：e4 的兵塞住了象眼，走向 f5 的那一步就沒有了。',
-  'Each turn is a move or a drop': '每一步要麼走子，要麼打入',
+  'Moves and drops': '走子與打入',
   'On your turn you do one thing: move a piece on the board, or take a piece from your hand and put it on an empty point. A drop is the whole turn, and dropping is never required.':
     '輪到你時，只做一件事：在棋盤上走一枚棋子，或者從持子中取出一枚棋子放到一個空點上。打入就是這一步的全部，而且從來不是必須的。',
   'Two ways to start. Left, Red moves the cannon from h3 to e3. Right, Red drops an elephant on e3 instead, and Red’s hand is one elephant lighter.':
     '兩種開局方式。左圖：紅方把炮從 h3 走到 e3。右圖：紅方改為把一隻象打入 e3，紅方持子裡就少了一隻象。',
-  'Captured pieces join your hand': '吃掉的棋子進入你的持子',
   'Red’s chariot takes the black horse on c7, and a red horse joins the soldier already in Red’s hand.':
     '紅車吃掉 c7 的黑馬，紅方持子裡原有一個兵，現在又多了一匹紅馬。',
-  'Where each piece may drop': '每種棋子可以打入的位置',
+  'Where pieces may drop': '打入的位置',
   'A piece may be dropped on any empty point, with one limit: advisors and elephants stay on your own half of the board. Chariots, horses, cannons and soldiers may go anywhere, the enemy palace and your own back rank included.':
     '棋子可以打入任何空點，只有一個限制：士和象只能留在己方半盤。車、馬、炮、兵可以打入任何地方，包括對方九宮和己方底線。',
   'Red’s drop zones on an empty board: 45 points for an advisor or elephant, all 90 for a chariot, horse, cannon or soldier. Black’s are the mirror image.':
     '紅方在空棋盤上的打入區域：士或象 45 個點，車、馬、炮、兵全部 90 個點。黑方的區域與之上下對稱。',
-  'A drop may give check and mate': '打入可以將軍，也可以將死',
+  'Drops that give check': '打入將軍',
   'The dropped piece may attack the general itself, or become the screen one of your own cannons fires over. A drop may also block a check. The one drop you may not make is one that leaves your own general in check, such as a piece that becomes the screen an enemy cannon fires over at your general.':
     '打入的棋子可以自己攻擊對方將帥，也可以成為己方某個炮隔著打將的炮架。打入也可以擋將。唯一不允許的打入，是讓己方將帥處於被將軍狀態的打入，例如打入的棋子成了對方炮隔著打己方將帥的炮架。',
   'Left, a horse dropped on d8 checks the general on e10. Right, a soldier dropped on e6 gives Red’s cannon on e3 its screen.':
@@ -14700,6 +14699,7 @@ const ZH_HANT: Record<string, string> = {
   'Corrected a line that overlooked Lại Lý Huynh’s 2022 world rapid title.':
     '更正了一句漏掉賴理兄 2022 年世界快棋冠軍的話。',
   'Added a short summary at the top.': '在文章頂部新增了簡短摘要。',
+  'Shortened the section titles.': '縮短了各節標題。',
   '200 games of MistyBanqi against itself at ten million nodes a move, under the Taiwanese competition rules with the forty-ply no-progress draw.':
     'MistyBanqi 自我對弈 200 盤，每步一千萬節點，採用台灣比賽規則和 40 個半回合無進展和棋。',
   'Every game a fresh deal, with both seats the same engine at the same search.':
