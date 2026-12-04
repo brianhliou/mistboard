@@ -9,6 +9,7 @@ import {
   renderArticleThumbnail,
 } from './articles.js';
 import { articles } from './articles-data.js';
+import { homeArticleThumbSrc } from './home-article-thumb.js';
 import type { Locale } from './i18n/locale.js';
 
 // Publishing an article puts it on the homepage row. The row used to render a
@@ -38,6 +39,7 @@ const HOUR_MS = 60 * 60 * 1000;
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 const isEngineering = (article: (typeof articles)[number]): boolean =>
@@ -76,7 +78,9 @@ describe('the homepage article row', () => {
           if (thumb?.kind !== 'image') continue;
           photoCount += 1;
           const image = card.querySelector<HTMLElement>('.articles-index-card-thumb')!;
-          expect(image.style.backgroundImage).toContain(thumb.src);
+          // The photo waits for the mount, and then reads the small homepage copy.
+          expect(image.style.backgroundImage).toBe('');
+          expect(image.dataset.lazyBg).toBe(homeArticleThumbSrc(thumb.src));
           expect(image.style.backgroundSize).toBe('cover');
           expect(image.style.backgroundPosition).toBe(thumb.position ?? '50% 50%');
           expect(image.getAttribute('role')).toBe(thumb.alt ? 'img' : null);
@@ -87,8 +91,16 @@ describe('the homepage article row', () => {
         const serialized = document.createElement('div');
         serialized.innerHTML = cards!.outerHTML;
         expect(serialized.querySelector('img[src*="/article-thumbs/"]')).toBeNull();
+        expect(serialized.innerHTML).not.toContain('background-image');
+        // No IntersectionObserver: the mount sets every photo at once.
+        vi.stubGlobal('IntersectionObserver', undefined);
         mountArticleThumbnails(cards!);
         expect(cards!.querySelector('img[src*="/article-thumbs/"]')).toBeNull();
+        for (const box of cards!.querySelectorAll<HTMLElement>('.articles-index-card-thumb')) {
+          if (box.style.backgroundSize !== 'cover') continue;
+          expect(box.style.backgroundImage).toContain('/article-thumbs/home/');
+          expect(box.dataset.lazyBg).toBeUndefined();
+        }
       }
       expect(photoCount).toBeGreaterThanOrEqual(5);
     },

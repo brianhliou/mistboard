@@ -3,6 +3,7 @@ import './landing-play.css';
 import './landing.css';
 import './hover-grammar.css';
 import './game-route.css';
+import { afterFirstPaint, whenNearViewport } from './after-first-paint.js';
 import type * as ArticlesModule from './articles.js';
 import type * as ArticlesDataModule from './articles-data.js';
 import { setCreateGameOpener } from './create-game-nav.js';
@@ -967,7 +968,11 @@ export function buildLandingStage(
     // Pending in the prerendered shell too, so first paint already holds the
     // cards' room.
     eventBanners.classList.add(BROADCAST_SLOT_PENDING_CLASS);
-    if (!opts.skipLiveWidgets) void loadBroadcastBanners(eventBanners, locale);
+    if (!opts.skipLiveWidgets) {
+      void loadBroadcastBanners(eventBanners, locale, {
+        beforeFetch: () => new Promise((resolve) => afterFirstPaint(resolve)),
+      });
+    }
     playColumn.append(eventBanners);
   }
 
@@ -980,8 +985,10 @@ export function buildLandingStage(
   const studiesColumn = document.createElement('div');
   studiesColumn.className = 'landing-studies-column';
   if (!phone) {
-    forumColumn.append(buildLandingForumPreview({ hydrate: !opts.skipLiveWidgets }));
-    studiesColumn.append(buildTopStudiesWidget({ hydrate: !opts.skipLiveWidgets }));
+    // Band 3 sits below the first screen: fetch when it nears the viewport.
+    const schedule = (box: HTMLElement, start: () => void) => whenNearViewport(box, start);
+    forumColumn.append(buildLandingForumPreview({ hydrate: !opts.skipLiveWidgets, schedule }));
+    studiesColumn.append(buildTopStudiesWidget({ hydrate: !opts.skipLiveWidgets, schedule }));
   }
 
   // ── Band 2 center, second row (grid-area: blogs): the blog row between the
@@ -1047,17 +1054,19 @@ export function buildLandingStage(
     const cachedPuzzle = cachedHomeDailyPuzzle();
     let puzzleEl: HTMLElement | null = cachedPuzzle ? renderHomePuzzleWidget(cachedPuzzle) : null;
     if (puzzleEl) puzzleColumn.append(puzzleEl);
-    void loadHomeDailyPuzzle().then((daily) => {
-      if (!daily) return; // API failed: keep the cached render
-      if (cachedPuzzle && daily.puzzle.id === cachedPuzzle.puzzle.id) return; // same day
-      const fresh = renderHomePuzzleWidget(daily);
-      if (puzzleEl) {
-        puzzleEl.replaceWith(fresh);
-      } else {
-        puzzleColumn.append(fresh);
-      }
-      puzzleEl = fresh;
-    });
+    void new Promise<void>((resolve) => afterFirstPaint(resolve))
+      .then(() => loadHomeDailyPuzzle())
+      .then((daily) => {
+        if (!daily) return; // API failed: keep the cached render
+        if (cachedPuzzle && daily.puzzle.id === cachedPuzzle.puzzle.id) return; // same day
+        const fresh = renderHomePuzzleWidget(daily);
+        if (puzzleEl) {
+          puzzleEl.replaceWith(fresh);
+        } else {
+          puzzleColumn.append(fresh);
+        }
+        puzzleEl = fresh;
+      });
   }
 
   // Swap the play panel in place once the real playable engines arrive (the shell

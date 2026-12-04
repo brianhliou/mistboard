@@ -30,6 +30,7 @@ import {
   xiangqiBroadcastBoardExportForApi,
   xiangqiBroadcastBoardForApi,
   xiangqiBroadcastBoardStreamForApi,
+  xiangqiBroadcastHomeIndex,
   xiangqiBroadcastIndexForApi,
   xiangqiBroadcastOpsIndexForApi,
   xiangqiBroadcastRoundForApi,
@@ -231,6 +232,33 @@ test('broadcast index API summarizes tournaments and sync status', async () => {
   assert.equal(entry.lastSyncLog?.kind, 'poll_ok');
   assert.equal(Object.hasOwn(entry.lastSyncLog ?? {}, 'payload'), false);
   assert.equal(Object.hasOwn(entry.lastSyncLog ?? {}, 'message'), false);
+});
+
+test('the homepage view of the broadcast index keeps only what its cards read', async () => {
+  const full = await xiangqiBroadcastIndexForApi(deps());
+  const home = xiangqiBroadcastHomeIndex(full);
+  assert.deepEqual(home, {
+    tours: [
+      {
+        tour: {
+          slug: tour.slug,
+          name: tour.name,
+          nameEn: tour.nameEn,
+          startsAt: tour.startsAt,
+          endsAt: tour.endsAt,
+        },
+        boardCount: 1,
+        liveBoardCount: 0,
+        recordedBoardCount: 1,
+      },
+    ],
+  });
+  // The heavy fields the ops page and /broadcast read stay out.
+  const serialized = JSON.stringify(home);
+  for (const field of ['featuredBoard', 'players', 'lastSyncLog', 'rounds']) {
+    assert.equal(serialized.includes(`"${field}"`), false, field);
+  }
+  assert.ok(JSON.stringify(full).includes('"featuredBoard"'));
 });
 
 test('broadcast index does not count a result without moves as a recorded game', async () => {

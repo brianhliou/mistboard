@@ -104,6 +104,11 @@ import {
   mountFortressXiangqiReplay,
 } from './fortress-xiangqi-replay.js';
 import {
+  homeArticleThumbSrc,
+  LAZY_BACKGROUND_DATASET_KEY,
+  mountLazyBackgrounds,
+} from './home-article-thumb.js';
+import {
   type HordeXiangqiReplayController,
   mountHordeXiangqiReplay,
 } from './horde-xiangqi-replay.js';
@@ -3510,7 +3515,10 @@ export function renderArticleThumbnail(
     // images, in both the prerender and the client render. Other listings keep
     // lazy img elements. The existing wrapper still reserves the same box.
     if (options.imageAsBackground) {
-      wrap.style.backgroundImage = `url(${JSON.stringify(thumb.src)})`;
+      // The photo itself is a small WebP set only once the card nears the
+      // viewport (mountArticleThumbnails), so the baked homepage does not
+      // fetch ~480 KB of photos ahead of its first paint (2026-12-04).
+      wrap.dataset[LAZY_BACKGROUND_DATASET_KEY] = homeArticleThumbSrc(thumb.src);
       wrap.style.backgroundSize = 'cover';
       wrap.style.backgroundPosition = thumb.position ?? '50% 50%';
       if (thumb.alt) {
@@ -3594,6 +3602,7 @@ function variantMarkerThumb(markerHtml: string): HTMLElement {
 }
 
 export function mountArticleThumbnails(root: HTMLElement): ThumbnailBoardController[] {
+  mountLazyBackgrounds(root);
   const controllers: ThumbnailBoardController[] = [];
   const hosts = root.querySelectorAll<HTMLElement>('.articles-thumb-board.cg-wrap');
   hosts.forEach((host) => {

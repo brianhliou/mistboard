@@ -8,6 +8,7 @@ import {
   gameSpecAnalyticsProps,
   isInternalBrowser,
   markInternalBrowser,
+  navigationTimingProps,
   pairingAnalyticsProps,
   puzzleAttemptedProps,
   resetIdentity,
@@ -774,5 +775,37 @@ describe('pairingAnalyticsProps', () => {
     expect(pairingAnalyticsProps(undefined, 'correspondence-board')).toEqual({
       pairing: 'correspondence-board',
     });
+  });
+});
+
+describe('navigationTimingProps', () => {
+  it('reads time to first byte, DOMContentLoaded, document size and link type', () => {
+    const entry = {
+      entryType: 'navigation',
+      responseStart: 412.6,
+      domContentLoadedEventEnd: 2_310.2,
+      transferSize: 31_204,
+      encodedBodySize: 30_904,
+      name: 'https://mistboard.com/?email=someone@example.com',
+    } as unknown as PerformanceEntry;
+    expect(navigationTimingProps(entry, { effectiveType: '3g' })).toEqual({
+      nav_ttfb_ms: 413,
+      nav_dom_content_loaded_ms: 2_310,
+      nav_transfer_size: 31_204,
+      nav_encoded_body_size: 30_904,
+      nav_effective_type: '3g',
+    });
+  });
+
+  it('leaves out what the browser has not measured yet', () => {
+    const entry = {
+      responseStart: 120,
+      domContentLoadedEventEnd: 0,
+      transferSize: 0,
+      encodedBodySize: 0,
+    } as unknown as PerformanceEntry;
+    // A document from cache crossed no wire: transfer size 0 is kept.
+    expect(navigationTimingProps(entry)).toEqual({ nav_ttfb_ms: 120, nav_transfer_size: 0 });
+    expect(navigationTimingProps(undefined, {})).toEqual({});
   });
 });

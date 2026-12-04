@@ -1306,7 +1306,7 @@
   width: 15px;
   height: 15px;
   flex: 0 0 auto;
-  background: url("/icons/mist-heart.png") center / contain no-repeat;
+  background: url("/icons/mist-heart-48.webp") center / contain no-repeat;
 }
 
 .profile-role-patron:hover {

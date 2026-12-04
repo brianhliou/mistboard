@@ -1429,6 +1429,13 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       get: {
         tags: ['Xiangqi'],
         summary: 'Broadcast tournaments',
+        parameters: [
+          query(
+            'view',
+            { type: 'string', enum: ['home'] },
+            '`home` returns only each tour’s slug, names, dates and board counts, as the homepage cards read them.',
+          ),
+        ],
         responses: {
           '200': OK({
             type: 'object',

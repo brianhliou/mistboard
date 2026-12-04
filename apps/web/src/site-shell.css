@@ -259,7 +259,7 @@ a.site-nav-link[hidden],
   width: 20px;
   height: 20px;
   flex: 0 0 auto;
-  background: url("/icons/mist-heart.png") center / contain no-repeat;
+  background: url("/icons/mist-heart-48.webp") center / contain no-repeat;
 }
 
 .site-nav-links > .site-nav-link-donate:hover,
