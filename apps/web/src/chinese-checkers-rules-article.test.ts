@@ -243,8 +243,10 @@ describe('Chinese checkers rules page: copy and shape', () => {
       [1, 2, 3, 4, 5, 6, 7].map((level) => `Bot Level ${level}`),
     );
     expect(prose).toContain('seven levels from 1 to 7');
-    expect(landing?.capabilities?.supportsRated).toBe(false);
-    expect(prose).toContain('not rated');
+    // Rated play exists between two accounts (#1232); the page's sentence is
+    // about games against the computer, which never rate.
+    expect(landing?.capabilities?.supportsRated).toBe(true);
+    expect(prose).toContain('these games are not rated');
     // The dialog shows its Red/Random/Blue row for this variant, as for every
     // other two-seat game, and the page names the same three choices.
     expect(landing?.hideColorPicker).toBeUndefined();
