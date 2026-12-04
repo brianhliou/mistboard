@@ -1,0 +1,50 @@
+/* Sign in without leaving the page (#1321): the /account form in a dialog over
+   the page, above the setup dialog (z-index 60) and the site menus (100). */
+.inline-sign-in-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  overflow: auto;
+  background: rgba(20, 25, 22, 0.56);
+}
+
+.inline-sign-in-dialog {
+  position: relative;
+  width: min(100%, 460px);
+}
+
+.inline-sign-in-body[aria-busy="true"] {
+  min-height: 240px;
+  border-radius: 8px;
+  background: var(--site-panel);
+}
+
+.inline-sign-in-dialog .account-auth-panel {
+  margin: 0;
+}
+
+.inline-sign-in-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--site-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.inline-sign-in-close:hover,
+.inline-sign-in-close:focus-visible {
+  background: var(--site-accent-soft);
+  outline: 2px solid var(--site-focus);
+}

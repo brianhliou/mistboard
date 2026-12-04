@@ -58,6 +58,7 @@ import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { isPlainLinkClick, openInlineSignIn, signInInPlaceOnClick } from './inline-sign-in.js';
 import {
   LANDING_HERO_BOT_GAME_SPEC_IDS,
   landingBotLineup,
@@ -2714,6 +2715,25 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const signInButton = document.createElement('a');
   signInButton.className = 'landing-setup-start';
   signInButton.textContent = t('correspondence.hostSignIn', {}, locale);
+  // Sign in over this dialog (#1321): a success keeps every pick, Rated
+  // included, and swaps the sign-in link back to Start; a cancel leaves the
+  // dialog as it was. The href stays the /account fallback.
+  signInButton.addEventListener('click', (event) => {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    openInlineSignIn({
+      source: selectedCorrespondenceDays !== null ? 'correspondence' : 'rated-toggle',
+      fallbackHref: signInButton.href,
+      locale,
+      onSignedIn: () => {
+        if (closed) return;
+        accountRequiredByServer = false;
+        syncRatedToggle();
+        syncAccountRequirement();
+        if (!startButton.hidden) startButton.focus({ preventScroll: true });
+      },
+    });
+  });
   const requireAccount = () => {
     accountRequiredByServer = true;
     startButton.disabled = false;
@@ -3676,6 +3696,12 @@ function showCorrespondenceFailure(
     const link = document.createElement('a');
     link.href = loginHrefWithReferrer(playSetupPath(setup, locale), locale, 'correspondence');
     link.textContent = t('correspondence.signIn', {}, locale);
+    // Signed in over the page, the player presses the same button again.
+    signInInPlaceOnClick(link, {
+      source: 'correspondence',
+      locale,
+      onSignedIn: () => status.replaceChildren(),
+    });
     status.append(t('setup.correspondenceNeedsAccount', {}, locale), ' ', link);
   } else if (failure.error === 'invalid_days_per_move') {
     status.textContent = t(

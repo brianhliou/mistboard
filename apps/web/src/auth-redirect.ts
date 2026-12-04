@@ -157,3 +157,17 @@ export function authContextForOpen(): AuthContext {
   }
   return context;
 }
+
+/** The entry points that open the sign-in form in place (#1321): the form's
+ *  funnel events name them as the /account page's `?source=` would. */
+export type InlineAuthSource = 'post-game' | 'rated-toggle' | 'correspondence';
+
+/** The funnel context for a sign-in form opened in place on the current page:
+ *  the entry point the caller names and this page's route shape. */
+export function inlineAuthContext(source: InlineAuthSource): AuthContext & { inline: true } {
+  return {
+    source: safeAuthSource(source) ?? 'route',
+    path: authRoute(window.location.pathname),
+    inline: true,
+  };
+}
