@@ -34,7 +34,7 @@ import {
   banqiEngineTierFor,
 } from './banqi-engine.js';
 import { type EngineConfig, knownEngineIds, loadEngine } from './engine-registry.js';
-import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
+import { FFQ_BANQI_ALL_ENGINE_TIERS } from './ffq-banqi-engine.js';
 import {
   JUNGLE_FLIP_ENGINE_VERSION,
   JUNGLE_FLIP_PLAYABLE_ENGINES,
@@ -54,7 +54,7 @@ type TierSyncCase = {
 // list (see the exemptions below) a row here would only echo the generator, so
 // only the hand-written entries are covered.
 const TIER_SYNC_CASES: readonly TierSyncCase[] = [
-  ...FFQ_BANQI_PLAYABLE_ENGINES.map(
+  ...FFQ_BANQI_ALL_ENGINE_TIERS.map(
     (tier): TierSyncCase => ({
       family: 'ffq-banqi',
       engineId: tier.id,

@@ -4,6 +4,7 @@ import {
   canonicalVariantOrderIndex,
   DUCK_XIANGQI_SPEC_ID,
   defaultEngineTimeControl,
+  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
@@ -383,12 +384,11 @@ export function landingBotLadder(
   playableEngines: ReadonlySet<string> = NO_PLAYABLE_BOTS,
 ): readonly LandingBotRung[] {
   if (gameSpecId === FFQ_BANQI_SPEC_ID) {
-    return Array.from(
-      { length: 8 },
-      (_, i): LandingBotRung => ({
-        engineId: `misty-ffq-banqi-level-${i + 1}`,
-        level: i + 1,
-        name: `Misty Level ${i + 1}`,
+    return FFQ_BANQI_LADDER.map(
+      (rung): LandingBotRung => ({
+        engineId: rung.id,
+        level: rung.level,
+        name: `Misty Level ${rung.level}`,
         engine: 'Misty',
         net: null,
         gated: true,

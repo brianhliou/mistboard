@@ -102,7 +102,7 @@ export function createFFQBanqiAnalysisRoutes(
       engineBinary: {
         available:
           options.engineAvailable ?? (() => ffqBanqiEngineAvailable(FFQ_BANQI_ANALYSIS_TIER)),
-        label: 'Misty FFQ level 7 classical engine',
+        label: 'Misty FFQ classical engine (25k nodes)',
       },
       loadInputs: async (roomId) => (await loadFinishedGame(roomId, deps))?.events ?? null,
       countPlies: (events) => events.filter((event) => event.type === 'move-played').length,

@@ -24,10 +24,10 @@ import {
   type DuckXiangqiEngineTier,
 } from '../duck-xiangqi-fsf-engine.js';
 import {
+  FFQ_BANQI_ALL_ENGINE_TIERS,
   FFQ_BANQI_ENGINE_ID,
   FFQ_BANQI_ENGINE_NAME,
   FFQ_BANQI_ENGINE_VERSION,
-  FFQ_BANQI_PLAYABLE_ENGINES,
   ffqBanqiEngineDisplayName,
 } from '../ffq-banqi-engine.js';
 import {
@@ -1392,7 +1392,9 @@ const THREE_KINGDOMS_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fr
 );
 
 const FFQ_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fromEntries(
-  FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => {
+  // Retired rungs keep their entries and signatures: engine-version rows and
+  // participant rows name them (#1331).
+  FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => {
     const random = tier.evaluation === 'random';
     const signature = `${tier.id}-${FFQ_BANQI_ENGINE_VERSION}-nodes-${tier.nodes}-ms-${tier.movetimeCapMs}`;
     return [
@@ -1409,7 +1411,9 @@ const FFQ_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fromEntries(
         config: random
           ? { kind: 'builtin', strategy: 'random-legal', version: 1 }
           : { kind: 'ffq-banqi-uci', nodes: tier.nodes, movetime_ms: tier.movetimeCapMs },
-        notes: 'Hidden admin-only FFQ playtest. Provisional node rungs; calibration pending.',
+        notes: tier.retired
+          ? `Retired level ${tier.level} of the eight-level FFQ ladder (to 2026-12-03, #1331): ${tier.nodes}-node classical search. Resolvable for history; never offered.`
+          : 'Hidden admin-only FFQ playtest. Provisional node rungs; calibration pending.',
       } satisfies EngineDefinition,
     ];
   }),

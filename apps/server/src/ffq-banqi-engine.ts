@@ -1,11 +1,12 @@
 // Hidden admin FFQ playtest (#809). No release asset is installed yet.
 import { accessSync, constants, statSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type {
-  EngineTurnRequest,
-  EngineTurnResponse,
-  FFQBanqiMove,
-  FFQBanqiPlayerView,
+import {
+  type EngineTurnRequest,
+  type EngineTurnResponse,
+  FFQ_BANQI_LADDER,
+  type FFQBanqiMove,
+  type FFQBanqiPlayerView,
 } from '@mistboard/game';
 import type { EngineId } from './engines/types.js';
 import { runUciEval, UciEnginePool, type UciEval } from './uci-engine-harness.js';
@@ -19,27 +20,58 @@ export const FFQ_BANQI_ENGINE_MOVETIME_CAP_MS = 3_000;
 export const FFQ_BANQI_RANDOM_ENGINE_ID = 'misty-ffq-banqi-level-1';
 export type FFQBanqiEngineTier = {
   id: EngineId;
+  /** The level the id was offered as; a retired tier keeps its old level. */
   level: number;
   nodes: number;
   movetimeCapMs: number;
   evaluation: 'random' | 'classical';
+  /** A rung of the eight-level ladder (to 2026-12-03): resolvable, never offered. */
+  retired?: true;
 };
-// Provisional, as TK's first ladder was: calibrate with paired EvE runs later.
-// These are the engine README's exposed defaults, not measured rating claims.
-export const FFQ_BANQI_PLAYABLE_ENGINES: readonly FFQBanqiEngineTier[] = [
-  0, 128, 512, 2_000, 5_000, 10_000, 25_000, 50_000,
-].map((nodes, i) => ({
-  id: `misty-ffq-banqi-level-${i + 1}` as EngineId,
-  level: i + 1,
+// Seven classical levels; level 8 is held for a trained net (#1331). Provisional,
+// as TK's first ladder was: calibrate with paired EvE runs before any rating claim.
+export const FFQ_BANQI_PLAYABLE_ENGINES: readonly FFQBanqiEngineTier[] = FFQ_BANQI_LADDER.map(
+  (rung) => ({
+    id: rung.id,
+    level: rung.level,
+    nodes: rung.nodes,
+    movetimeCapMs: FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
+    evaluation: rung.nodes === 0 ? 'random' : 'classical',
+  }),
+);
+// The eight-level ladder's L5-L8, whose node budgets the re-level changed. Games,
+// participant rows and engine-version rows store these ids, so each keeps the
+// level and search it was played at; a room still on one keeps playing it. The
+// stored review analysis also runs on level-7 (25k nodes, ffq-banqi-analysis.ts).
+export const FFQ_BANQI_RETIRED_ENGINES: readonly FFQBanqiEngineTier[] = (
+  [
+    [5, 5_000],
+    [6, 10_000],
+    [7, 25_000],
+    [8, 50_000],
+  ] as const
+).map(([level, nodes]) => ({
+  id: `misty-ffq-banqi-level-${level}`,
+  level,
   nodes,
   movetimeCapMs: FFQ_BANQI_ENGINE_MOVETIME_CAP_MS,
-  evaluation: i === 0 ? 'random' : 'classical',
+  evaluation: 'classical',
+  retired: true,
 }));
+export const FFQ_BANQI_ALL_ENGINE_TIERS: readonly FFQBanqiEngineTier[] = [
+  ...FFQ_BANQI_PLAYABLE_ENGINES,
+  ...FFQ_BANQI_RETIRED_ENGINES,
+];
+/** Resolves every FFQ id a room or record may hold, retired rungs included. */
 export function ffqBanqiEngineTierFor(id: string | undefined): FFQBanqiEngineTier | null {
-  return FFQ_BANQI_PLAYABLE_ENGINES.find((tier) => tier.id === id) ?? null;
+  return FFQ_BANQI_ALL_ENGINE_TIERS.find((tier) => tier.id === id) ?? null;
 }
+/** An FFQ engine seat (live rooms, replays, records), retired rungs included. */
 export const isFFQBanqiEngineClientId = (id: string | undefined): boolean =>
   ffqBanqiEngineTierFor(id) !== null;
+/** An id a new game may seat: the current ladder only. */
+export const isFFQBanqiLadderEngineId = (id: string | undefined): boolean =>
+  FFQ_BANQI_PLAYABLE_ENGINES.some((tier) => tier.id === id);
 export const ffqBanqiEngineDisplayName = (id: string): string => {
   const tier = ffqBanqiEngineTierFor(id);
   return tier ? `Misty Level ${tier.level}` : id;
@@ -65,7 +97,9 @@ export function ffqBanqiEnginePath(
     : [resolve(cwd, 'bin', FFQ_BANQI_ENGINE_BINARY), `/app/bin/${FFQ_BANQI_ENGINE_BINARY}`];
   return candidates.find(executable) ?? null;
 }
-export function ffqBanqiEngineAvailable(id = 'misty-ffq-banqi-level-8'): boolean {
+/** The ladder's strongest level, which the EvE worker capability checks. */
+export const FFQ_BANQI_STRONGEST_ENGINE_ID = FFQ_BANQI_PLAYABLE_ENGINES.at(-1)!.id;
+export function ffqBanqiEngineAvailable(id: string = FFQ_BANQI_STRONGEST_ENGINE_ID): boolean {
   const tier = ffqBanqiEngineTierFor(id);
   return tier !== null && (tier.evaluation === 'random' || ffqBanqiEnginePath() !== null);
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CRAZYHOUSE_XIANGQI_PLAYABLE_ENGINES } from './crazyhouse-xiangqi-fsf-engine.js';
 import { DUCK_XIANGQI_PLAYABLE_ENGINES } from './duck-xiangqi-fsf-engine.js';
-import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
+import { FFQ_BANQI_ALL_ENGINE_TIERS } from './ffq-banqi-engine.js';
 import {
   botEngineAttributions,
   FIRST_PARTY_BOT_PROFILES,
@@ -64,7 +64,7 @@ test('Misty level snapshots resolve only engines offered for that variant', () =
 test('Misty owns every Three Kingdoms and FFQ tier with its exact seat label and level', () => {
   for (const [variant, tiers] of [
     ['three-kingdoms-banqi', THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS],
-    ['ffq-banqi', FFQ_BANQI_PLAYABLE_ENGINES],
+    ['ffq-banqi', FFQ_BANQI_ALL_ENGINE_TIERS],
   ] as const) {
     assert.equal(firstPartyBotEngineFor('misty', variant), `misty-${variant}-level-4`);
     for (const tier of tiers) {

@@ -420,8 +420,12 @@ test('Fanfanqi smoke waits for its engine opening, then confirms pregame abort',
   assert.ok(config, 'Fanfanqi needs a production PvE smoke');
   const lastMove = { from: 0, to: 0 };
   const state = playingState({ ply: 1, lastMove });
-  for (let level = 1; level <= 8; level++) {
-    const seats = { red: `misty-ffq-banqi-level-${level}` };
+  const engineIds = [
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((level) => `misty-ffq-banqi-level-${level}`),
+    ...[5, 6, 7].map((level) => `misty-ffq-banqi-classical-level-${level}`),
+  ];
+  for (const engineId of engineIds) {
+    const seats = { red: engineId };
     assert.deepEqual(
       evaluateSmokeMessage(config, CONTEXT(), {
         seats,

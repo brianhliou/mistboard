@@ -25,7 +25,7 @@ import {
   banqiEngineDisplayName,
   banqiEngineTierFor,
 } from './banqi-engine.js';
-import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
+import { FFQ_BANQI_ALL_ENGINE_TIERS } from './ffq-banqi-engine.js';
 import type { FlairKey } from './flair.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from './jungle-engine.js';
 import { JUNGLE_FLIP_PLAYABLE_ENGINES } from './jungle-flip-engine.js';
@@ -66,7 +66,8 @@ const MISTY_LEVEL_TIERS: Readonly<
   'jungle-flip': JUNGLE_FLIP_PLAYABLE_ENGINES,
   jungle: JUNGLE_PLAYABLE_MISTY_TIERS,
   'three-kingdoms-banqi': THREE_KINGDOMS_BANQI_PLAYABLE_ENGINES,
-  'ffq-banqi': FFQ_BANQI_PLAYABLE_ENGINES,
+  // Retired rungs included: a game keeps the level it was played at (#1331).
+  'ffq-banqi': FFQ_BANQI_ALL_ENGINE_TIERS,
 };
 
 /** The variants whose Misty seats record a level (game_participants.bot_level):
@@ -156,7 +157,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     defaultGameSpecId: 'dark-chess',
     attributionEngineIds: [
       ...JUNGLE_PLAYABLE_MISTY_TIERS.filter((tier) => tier.level !== 7).map((tier) => tier.id),
-      ...FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => tier.id),
+      ...FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => tier.id),
       ...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS.map((tier) => tier.id),
       'python-v2-v1.0',
       'python-v2-v1.1',
@@ -179,7 +180,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     ],
     seatNamesByEngineId: Object.fromEntries([
       ...JUNGLE_PLAYABLE_MISTY_TIERS.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
-      ...FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
+      ...FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
       ...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS.map((tier) => [
         tier.id,
         threeKingdomsBanqiEngineDisplayName(tier.id),
