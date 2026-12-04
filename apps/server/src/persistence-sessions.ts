@@ -238,3 +238,63 @@ export async function getWeeklyGuestSignIns(
     complete: row.complete,
   }));
 }
+
+export type SignedInPlayersWeek = {
+  weekStart: string;
+  // Accounts, not stats-excluded, with a counted human game finished in the
+  // UTC Monday week.
+  signedInPlayers: number;
+  // Guest browsers with a counted human game finished in the same week.
+  guestBrowsers: number;
+  // signedInPlayers / (signedInPlayers + guestBrowsers), whole percent; null
+  // in a week with no players.
+  signedInShare: number | null;
+  complete: boolean;
+};
+
+// The sign-in headline (#1323): how many of a week's players played signed
+// in. A person who played both signed in and as a guest in one week is in
+// both counts, the same floor as the admin players series.
+export async function getWeeklySignedInPlayers(
+  { now = new Date(), weeks = 26 }: { now?: Date; weeks?: number } = {},
+  db: Pick<pg.Pool, 'query'> = getPool(),
+): Promise<SignedInPlayersWeek[]> {
+  const { rows } = await db.query<{
+    week_start: string;
+    signed_in: number;
+    guests: number;
+    complete: boolean;
+  }>(
+    `WITH axis AS (
+       SELECT generate_series(
+         date_trunc('week', $1::timestamptz AT TIME ZONE 'UTC') - ($2::int - 1) * interval '1 week',
+         date_trunc('week', $1::timestamptz AT TIME ZONE 'UTC'), interval '1 week'
+       ) AT TIME ZONE 'UTC' AS week_start
+     ), players AS (
+       SELECT DISTINCT
+              date_trunc('week', g.ended_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS week_start,
+              p.subject_type,
+              p.subject_id
+       FROM games g JOIN game_participants p ON p.game_id = g.room_id
+       WHERE ${countedHumanGame('g')} AND ${countedPlayerSeat('p')}
+         AND g.ended_at >= (SELECT min(week_start) FROM axis) AND g.ended_at < $1::timestamptz
+     )
+     SELECT to_char(a.week_start AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS week_start,
+            count(p.subject_id) FILTER (WHERE p.subject_type = 'user')::int AS signed_in,
+            count(p.subject_id) FILTER (WHERE p.subject_type = 'guest')::int AS guests,
+            a.week_start + interval '168 hours' <= $1::timestamptz AS complete
+     FROM axis a LEFT JOIN players p USING (week_start)
+     GROUP BY a.week_start ORDER BY a.week_start`,
+    [now, weeks],
+  );
+  return rows.map((row) => {
+    const total = row.signed_in + row.guests;
+    return {
+      weekStart: row.week_start,
+      signedInPlayers: row.signed_in,
+      guestBrowsers: row.guests,
+      signedInShare: total ? Math.round((100 * row.signed_in) / total) : null,
+      complete: row.complete,
+    };
+  });
+}

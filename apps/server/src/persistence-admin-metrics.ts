@@ -24,7 +24,12 @@ import {
   type LoginEmailDeliveryMetrics,
 } from './persistence-email-delivery.js';
 import { PATRON_ACTIVE_STATUSES, patronQualifyingRowSql } from './persistence-patron.js';
-import { type GuestSignInWeek, getWeeklyGuestSignIns } from './persistence-sessions.js';
+import {
+  type GuestSignInWeek,
+  getWeeklyGuestSignIns,
+  getWeeklySignedInPlayers,
+  type SignedInPlayersWeek,
+} from './persistence-sessions.js';
 import { SITE_STATS_TIME_ZONE } from './persistence-site-stats.js';
 
 // Admin /metrics, Postgres-true. Everything in `weekly` and the headline
@@ -170,6 +175,9 @@ export interface AdminMetrics {
   weekly: AdminMetricsWeek[];
   retentionCohorts: AdminRetentionCohort[];
   guestSignInConversion?: GuestSignInWeek[];
+  // The sign-in headline (#1323): accounts and guest browsers playing each
+  // UTC Monday week, and the share signed in.
+  signedInPlayers?: SignedInPlayersWeek[];
   loginEmailDelivery: LoginEmailDeliveryMetrics;
   engines: AdminMetricsEngines;
 }
@@ -217,6 +225,7 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     loginEmailDelivery,
     gamePace,
     guestSignInConversion,
+    signedInPlayers,
   ] = await Promise.all([
     weekAxis(pool, now, weeks),
     collectHeadline(pool, now),
@@ -230,6 +239,7 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     getLoginEmailDeliveryMetrics(now),
     collectGamePace(pool, now),
     getWeeklyGuestSignIns({ now, weeks }),
+    getWeeklySignedInPlayers({ now, weeks }),
   ]);
 
   const weekly = axis.map((weekStart): AdminMetricsWeek => {
@@ -277,6 +287,7 @@ export async function getAdminMetrics(options: AdminMetricsOptions = {}): Promis
     weekly,
     retentionCohorts,
     guestSignInConversion,
+    signedInPlayers,
     loginEmailDelivery,
     gamePace,
     engines,

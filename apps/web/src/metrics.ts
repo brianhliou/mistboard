@@ -131,6 +131,14 @@ export type AdminMetrics = {
     signedInWithin7d: number;
     complete: boolean;
   }[];
+  // The sign-in headline (#1323). Optional for a server without it.
+  signedInPlayers?: {
+    weekStart: string;
+    signedInPlayers: number;
+    guestBrowsers: number;
+    signedInShare: number | null;
+    complete: boolean;
+  }[];
   retentionCohorts: AdminRetentionCohort[];
   loginEmailDelivery: LoginEmailDeliveryMetrics;
   engines: {
@@ -417,6 +425,27 @@ function buildWeekReview(admin: AdminMetrics): HTMLElement {
         card.classList.add('is-up');
       grid.append(card);
     }
+    // The sign-in headline (#1323): accounts that finished a counted game
+    // this week, beside the guest browsers that did.
+    const signedIn = admin.signedInPlayers?.find((week) => week.weekStart === selected?.weekStart);
+    const signedInBefore = previous
+      ? admin.signedInPlayers?.find((week) => week.weekStart === previous.weekStart)
+      : undefined;
+    let signedInShare: HTMLParagraphElement | null = null;
+    if (signedIn) {
+      let change = 'Comparison unavailable';
+      if (signedInBefore) {
+        const before = signedInBefore.signedInPlayers;
+        const difference = signedIn.signedInPlayers - before;
+        change = `${signedDelta(difference)}${before ? ` (${Math.round((difference / before) * 100) > 0 ? '+' : ''}${Math.round((difference / before) * 100)}%)` : difference ? ' (new)' : ' (flat)'} vs ${formatStatNumber(before)}`;
+      }
+      const card = statCard('Signed-in players', signedIn.signedInPlayers, change);
+      card.classList.add('metrics-signed-in-players');
+      grid.append(card);
+      signedInShare = document.createElement('p');
+      signedInShare.className = 'metrics-section-note metrics-signed-in-share';
+      signedInShare.textContent = `Signed in: ${formatStatNumber(signedIn.signedInPlayers)} accounts and ${formatStatNumber(signedIn.guestBrowsers)} guest browsers played a counted game${signedIn.signedInShare === null ? '' : ` (${signedIn.signedInShare}% signed in)`}. Games carried onto a new account count as the guest browser that played them.`;
+    }
     const split = document.createElement('p');
     split.className = 'metrics-section-note';
     split.textContent = `Games: ${formatStatNumber(selected.pvpGames)} vs people · ${formatStatNumber(selected.pveGames)} vs bots. New accounts count sign-ups whether or not they played.`;
@@ -427,7 +456,14 @@ function buildWeekReview(admin: AdminMetrics): HTMLElement {
     signIns.className = 'metrics-section-note';
     if (conversion)
       signIns.textContent = `Guest sign-in after playing a person: ${conversion.signedInWithin7d} of ${conversion.guests} guest browsers signed in within 7 days${conversion.guests ? ` (${Math.round((100 * conversion.signedInWithin7d) / conversion.guests)}%)` : ''}. Counted once per UTC game-finish week.${conversion.complete ? '' : ' Window still open.'} Browser links start at deployment; earlier sign-ins cannot be backfilled.`;
-    review.replaceChildren(heading, note, grid, split, signIns);
+    review.replaceChildren(
+      heading,
+      note,
+      grid,
+      split,
+      ...(signedInShare ? [signedInShare] : []),
+      signIns,
+    );
   };
   picker.addEventListener('change', () => {
     selected = weeks.find((week) => week.weekStart === picker.value);

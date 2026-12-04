@@ -190,6 +190,44 @@ describe('metrics page', () => {
     expect(root.textContent).not.toContain('Guest sign-in after playing a person');
   });
 
+  it('shows weekly signed-in players beside guest browsers, compared with the week before', async () => {
+    window.history.replaceState(null, '', '/metrics?week=2026-07-13');
+    stubFetch({
+      '/api/stats/admin': () =>
+        json({
+          ...adminMetrics,
+          signedInPlayers: [
+            {
+              weekStart: '2026-07-06',
+              signedInPlayers: 4,
+              guestBrowsers: 6,
+              signedInShare: 40,
+              complete: true,
+            },
+            {
+              weekStart: '2026-07-13',
+              signedInPlayers: 6,
+              guestBrowsers: 2,
+              signedInShare: 75,
+              complete: true,
+            },
+          ],
+        }),
+    });
+    const root = mountRoot();
+    await mountMetrics(root, { admin: true });
+    const card = root.querySelector('.metrics-signed-in-players');
+    expect(card?.textContent).toContain('Signed-in players');
+    expect(card?.textContent).toContain('6');
+    expect(card?.textContent).toContain('vs 4');
+    expect(root.querySelector('.metrics-signed-in-share')?.textContent).toBe(
+      'Signed in: 6 accounts and 2 guest browsers played a counted game (75% signed in). Games carried onto a new account count as the guest browser that played them.',
+    );
+    stubFetch();
+    await mountMetrics(root, { admin: true });
+    expect(root.querySelector('.metrics-signed-in-players')).toBeNull();
+  });
+
   it('renders login delivery counts for both windows only with admin data', async () => {
     window.history.replaceState(null, '', '/metrics?tab=operations');
     stubFetch();
