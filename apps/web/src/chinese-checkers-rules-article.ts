@@ -1,6 +1,6 @@
 import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
 import { playClosing } from './articles/diagrams.js';
-import type { Article } from './articles/types.js';
+import type { Article, ArticleSection } from './articles/types.js';
 import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
@@ -24,7 +24,100 @@ import {
 export const CHINESE_CHECKERS_RULES_PLAY_HREF = '/?play=computer&gameSpecId=chinese-checkers';
 export const CHINESE_CHECKERS_RULES_FRIEND_HREF = '/?play=friend&gameSpecId=chinese-checkers';
 
-export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
+export type ChineseCheckersShowcase = { readonly study: string; readonly chapter: string };
+
+/**
+ * The showcase study's ids on prod: Level 7 against Level 6, built by
+ * scripts/chinese-checkers-study.ts (`--plan`, applied with study:edit). Null
+ * until that study exists on prod, and while it is null the page has no game
+ * section. A local pair previews one by setting
+ * VITE_CHINESE_CHECKERS_SHOWCASE_STUDY and VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER.
+ */
+export const CHINESE_CHECKERS_SHOWCASE_STUDY: ChineseCheckersShowcase | null = null;
+
+const STUDY_ID = /^[A-Za-z0-9_-]{4,32}$/;
+
+/** The constant, else the local preview's env pair, else null. */
+export function chineseCheckersShowcase(
+  env: Record<string, unknown> = import.meta.env,
+  fixed: ChineseCheckersShowcase | null = CHINESE_CHECKERS_SHOWCASE_STUDY,
+): ChineseCheckersShowcase | null {
+  if (fixed) return fixed;
+  const study = env.VITE_CHINESE_CHECKERS_SHOWCASE_STUDY;
+  const chapter = env.VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER;
+  if (typeof study !== 'string' || typeof chapter !== 'string') return null;
+  return STUDY_ID.test(study) && STUDY_ID.test(chapter) ? { study, chapter } : null;
+}
+
+/**
+ * The game the section describes: the study's first chapter. Every number
+ * here is the replay's (scripts/data/chinese-checkers-study.json, games[0]);
+ * chinese-checkers-rules-article.test.ts holds them to it.
+ */
+export const CHINESE_CHECKERS_SHOWCASE_GAME: {
+  readonly red: 'Level 7' | 'Level 6';
+  readonly blue: 'Level 7' | 'Level 6';
+  readonly winner: 'red' | 'blue';
+  readonly plies: number;
+  readonly loserHome: number;
+  readonly loserStepsLeft: number;
+  readonly longestChain: { readonly hops: number; readonly ply: number; readonly move: string };
+} = {
+  red: 'Level 6',
+  blue: 'Level 7',
+  winner: 'blue',
+  plies: 68,
+  loserHome: 9,
+  loserStepsLeft: 1,
+  longestChain: { hops: 5, ply: 26, move: 'b10-d4' },
+};
+
+export const CHINESE_CHECKERS_SHOWCASE_HEADING = 'A game between the bots';
+
+const showcaseText = (): string => {
+  const game = CHINESE_CHECKERS_SHOWCASE_GAME;
+  const side = (color: 'red' | 'blue') => (color === 'red' ? 'Red' : 'Blue');
+  const level = (color: 'red' | 'blue') => (color === 'red' ? game.red : game.blue);
+  const loser = game.winner === 'red' ? 'blue' : 'red';
+  const chainSide = game.longestChain.ply % 2 === 1 ? 'red' : 'blue';
+  const steps = game.loserStepsLeft === 1 ? 'one step' : `${game.loserStepsLeft} steps`;
+  const l7 = game.red === 'Level 7' ? 'red' : 'blue';
+  return [
+    `Level 7 plays ${side(l7)} against Level 6 here. ${level(game.winner)} gets its last piece home on move ${Math.ceil(game.plies / 2)}, when ${level(loser)} has ${game.loserHome} of its 10 pieces home and is ${steps} from finishing.`,
+    `Watch ${side(chainSide)}’s move ${Math.ceil(game.longestChain.ply / 2)}: one piece makes ${game.longestChain.hops} hops in a single move.`,
+  ].join(' ');
+};
+
+export function chineseCheckersShowcaseSection(showcase: ChineseCheckersShowcase): ArticleSection {
+  return {
+    heading: CHINESE_CHECKERS_SHOWCASE_HEADING,
+    blocks: [
+      { kind: 'paragraph', text: showcaseText() },
+      {
+        kind: 'embed',
+        path: `/embed/study/${showcase.study}/${showcase.chapter}`,
+        title: 'Chinese Checkers: Level 7 against Level 6, annotated',
+        aspect: [702, 700],
+      },
+      {
+        kind: 'paragraph',
+        text: `Every move is graded for both sides by the same analysis as a finished game’s review. The [full study](/study/${showcase.study}) has three games between the two bots.`,
+      },
+    ],
+  };
+}
+
+/** The page, with the game section before the common questions when there is a study. */
+export function chineseCheckersRulesArticle(showcase: ChineseCheckersShowcase | null): Article {
+  const sections = [...RULES_ARTICLE.sections];
+  if (showcase) {
+    const at = sections.findIndex((s) => s.heading === 'Common questions');
+    sections.splice(at, 0, chineseCheckersShowcaseSection(showcase));
+  }
+  return { ...RULES_ARTICLE, sections };
+}
+
+const RULES_ARTICLE: Article = {
   slug: 'chinese-checkers',
   gameSpecId: 'chinese-checkers',
   kind: 'rules',
@@ -213,3 +306,7 @@ export const CHINESE_CHECKERS_RULES_ARTICLE: Article = {
     }),
   ],
 };
+
+export const CHINESE_CHECKERS_RULES_ARTICLE: Article = chineseCheckersRulesArticle(
+  chineseCheckersShowcase(),
+);

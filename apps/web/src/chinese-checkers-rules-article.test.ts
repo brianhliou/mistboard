@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   CHINESE_CHECKERS_PAGE_COLORS,
   chineseCheckersHoleCenter,
@@ -24,6 +27,11 @@ import {
   CHINESE_CHECKERS_RULES_ARTICLE,
   CHINESE_CHECKERS_RULES_FRIEND_HREF,
   CHINESE_CHECKERS_RULES_PLAY_HREF,
+  CHINESE_CHECKERS_SHOWCASE_GAME,
+  CHINESE_CHECKERS_SHOWCASE_HEADING,
+  CHINESE_CHECKERS_SHOWCASE_STUDY,
+  chineseCheckersRulesArticle,
+  chineseCheckersShowcase,
 } from './chinese-checkers-rules-article.js';
 import {
   CC_CHAIN_SVG,
@@ -78,6 +86,7 @@ function articleText(article: Article): string {
 }
 
 const prose = articleText(CHINESE_CHECKERS_RULES_ARTICLE);
+const SHOWCASE_FIXTURE = { study: 'StudyAb1', chapter: 'Chapt_r2' } as const;
 
 describe('Chinese checkers rules: the numbers and rules the text states', () => {
   it('the room plays 10 pieces a side on a 49-hole diamond, Red first', () => {
@@ -424,13 +433,19 @@ describe('Chinese checkers rules: the numbers and rules the text states', () => 
 });
 
 describe('Chinese checkers rules page: copy and shape', () => {
-  it('has five to seven sections before the closing call to play, each with a heading', () => {
-    const sections = CHINESE_CHECKERS_RULES_ARTICLE.sections;
-    expect(sections.length - 1).toBeGreaterThanOrEqual(5);
-    expect(sections.length - 1).toBeLessThanOrEqual(7);
-    for (const section of sections) expect(section.heading.length).toBeGreaterThan(0);
-    // Short topic labels, as on every other rules page (their longest is 40).
-    for (const section of sections) expect(section.heading.length).toBeLessThanOrEqual(30);
+  it('has five to eight sections before the closing call to play, each with a heading', () => {
+    // Eight with the game between the bots, seven without it.
+    for (const article of [
+      chineseCheckersRulesArticle(null),
+      chineseCheckersRulesArticle(SHOWCASE_FIXTURE),
+    ]) {
+      const sections = article.sections;
+      expect(sections.length - 1).toBeGreaterThanOrEqual(5);
+      expect(sections.length - 1).toBeLessThanOrEqual(8);
+      for (const section of sections) expect(section.heading.length).toBeGreaterThan(0);
+      // Short topic labels, as on every other rules page (their longest is 40).
+      for (const section of sections) expect(section.heading.length).toBeLessThanOrEqual(30);
+    }
   });
 
   it('ends on the play pair, computer then friend, with nothing after it', () => {
@@ -522,6 +537,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
   });
 
   it('writes plain American English with no em dashes, squares or Chinese characters', () => {
+    const prose = articleText(chineseCheckersRulesArticle(SHOWCASE_FIXTURE));
     expect(prose).not.toMatch(/\u2014/);
     expect(prose).not.toMatch(/\bsquares?\b/i);
     // The one Chinese term, with its pinyin and gloss beside it.
@@ -585,6 +601,122 @@ describe('Chinese checkers rules route gate', () => {
         chineseCheckersRulesArticleForRoute(slug, lang, pathname, open),
       ).resolves.toBeNull();
     }
+  });
+});
+
+describe('Chinese checkers rules page: the game between the bots', () => {
+  type ShowcaseData = {
+    games: {
+      red: string;
+      blue: string;
+      facts: {
+        plies: number;
+        winner: string;
+        loserHome: number;
+        loserStepsLeft: number;
+        longestChain: { hops: number; ply: number; move: string };
+      };
+    }[];
+  };
+  const data = JSON.parse(
+    readFileSync(
+      resolve(
+        dirname(fileURLToPath(import.meta.url)),
+        '../../../scripts/data/chinese-checkers-study.json',
+      ),
+      'utf8',
+    ),
+  ) as ShowcaseData;
+  const headings = (article: Article) => article.sections.map((s) => s.heading);
+
+  it('has no game section and no embed while the study id is unset', () => {
+    // The committed state until the study exists on prod; a launch sets the constant.
+    expect(chineseCheckersShowcase({}, null)).toBeNull();
+    const article = chineseCheckersRulesArticle(null);
+    expect(headings(article)).not.toContain(CHINESE_CHECKERS_SHOWCASE_HEADING);
+    expect(article.sections.flatMap((s) => s.blocks ?? []).some((b) => b.kind === 'embed')).toBe(
+      false,
+    );
+    if (
+      CHINESE_CHECKERS_SHOWCASE_STUDY === null &&
+      !import.meta.env.VITE_CHINESE_CHECKERS_SHOWCASE_STUDY
+    )
+      expect(CHINESE_CHECKERS_RULES_ARTICLE.sections).toEqual(article.sections);
+  });
+
+  it('puts the game right before the common questions, with its embed and study link, once set', () => {
+    const article = chineseCheckersRulesArticle(SHOWCASE_FIXTURE);
+    const at = headings(article).indexOf(CHINESE_CHECKERS_SHOWCASE_HEADING);
+    expect(at).toBeGreaterThan(0);
+    expect(headings(article)[at + 1]).toBe('Common questions');
+    const blocks = article.sections[at]!.blocks ?? [];
+    expect(blocks.find((b) => b.kind === 'embed')).toMatchObject({
+      path: '/embed/study/StudyAb1/Chapt_r2',
+    });
+    const text = blocks.flatMap((b) => (b.kind === 'paragraph' ? [b.text] : [])).join(' ');
+    expect(text).toContain('(/study/StudyAb1)');
+    // Nothing else moved.
+    expect(headings(article).filter((h) => h !== CHINESE_CHECKERS_SHOWCASE_HEADING)).toEqual(
+      headings(chineseCheckersRulesArticle(null)),
+    );
+  });
+
+  it('takes the id from the constant first, else a well-formed local env pair', () => {
+    const env = {
+      VITE_CHINESE_CHECKERS_SHOWCASE_STUDY: 'LocalSt1',
+      VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER: 'LocalCh1',
+    };
+    expect(chineseCheckersShowcase(env, null)).toEqual({ study: 'LocalSt1', chapter: 'LocalCh1' });
+    expect(chineseCheckersShowcase(env, SHOWCASE_FIXTURE)).toEqual(SHOWCASE_FIXTURE);
+    // Half a pair, or anything that is not an id, gives no section.
+    expect(
+      chineseCheckersShowcase({ VITE_CHINESE_CHECKERS_SHOWCASE_STUDY: 'LocalSt1' }, null),
+    ).toBeNull();
+    expect(
+      chineseCheckersShowcase({ ...env, VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER: '../x"y' }, null),
+    ).toBeNull();
+  });
+
+  it('states the first chapter’s numbers as the replay has them', () => {
+    const facts = data.games[0]!.facts;
+    const game = CHINESE_CHECKERS_SHOWCASE_GAME;
+    expect({ red: game.red, blue: game.blue }).toEqual({
+      red: data.games[0]!.red,
+      blue: data.games[0]!.blue,
+    });
+    expect({
+      winner: game.winner,
+      plies: game.plies,
+      loserHome: game.loserHome,
+      loserStepsLeft: game.loserStepsLeft,
+      longestChain: game.longestChain,
+    }).toEqual({
+      winner: facts.winner,
+      plies: facts.plies,
+      loserHome: facts.loserHome,
+      loserStepsLeft: facts.loserStepsLeft,
+      longestChain: {
+        hops: facts.longestChain.hops,
+        ply: facts.longestChain.ply,
+        move: facts.longestChain.move,
+      },
+    });
+    const article = chineseCheckersRulesArticle(SHOWCASE_FIXTURE);
+    const section = article.sections.find((s) => s.heading === CHINESE_CHECKERS_SHOWCASE_HEADING)!;
+    const text = (section.blocks ?? [])
+      .flatMap((b) => (b.kind === 'paragraph' ? [b.text] : []))
+      .join(' ');
+    expect(text).toContain(`move ${Math.ceil(facts.longestChain.ply / 2)}`);
+    expect(text).toContain(`${facts.longestChain.hops} hops`);
+  });
+
+  it('renders the embed frame on the page', async () => {
+    const { buildArticlePageFrom } = await import('./articles.js');
+    const page = buildArticlePageFrom(chineseCheckersRulesArticle(SHOWCASE_FIXTURE));
+    const frames = [...page.querySelectorAll<HTMLIFrameElement>('iframe.article-embed-frame')];
+    expect(frames.map((f) => f.getAttribute('src'))).toEqual(['/embed/study/StudyAb1/Chapt_r2']);
+    const none = buildArticlePageFrom(chineseCheckersRulesArticle(null));
+    expect(none.querySelectorAll('iframe.article-embed-frame')).toHaveLength(0);
   });
 });
 
