@@ -482,3 +482,38 @@ test('a resume may change slots and box scripts, never the miner', () => {
     /1-8/,
   );
 });
+
+test('a terminated box reads as silent, and its stale shards need no resume while another box mines', async () => {
+  const now = fakeClock();
+  const store = memoryStore({ clock: now });
+  await store.put(
+    `${P}input/manifest.json`,
+    JSON.stringify({ runId: 't', shardCount: 3, games: 30 }),
+  );
+  const box = (owner, active) =>
+    store.put(
+      `${P}boxes/${owner}.json`,
+      JSON.stringify({
+        owner,
+        phase: 'mining',
+        lastSeen: new Date(now()).toISOString(),
+        active,
+        done: [],
+      }),
+    );
+  // The old box held shard 0, then was terminated mid-shard.
+  await store.put(`${P}claims/shard-0000.json`, JSON.stringify({ owner: 'old' }));
+  await box('old', [0]);
+  now.advance(20 * 60 * 1000);
+  await store.put(`${P}claims/shard-0001.json`, JSON.stringify({ owner: 'new' }));
+  await box('new', [1]);
+  const status = await runStatus(store, { prefix: P, now: now() });
+  assert.deepEqual(status.stale, [0]);
+  assert.equal(status.boxes.find((b) => b.owner === 'old').phase, 'silent');
+  assert.equal(status.needsResume, false);
+  // Planted failure: once the new box falls silent too, the run needs a resume.
+  now.advance(20 * 60 * 1000);
+  const later = await runStatus(store, { prefix: P, now: now() });
+  assert.equal(later.boxes.find((b) => b.owner === 'new').phase, 'silent');
+  assert.equal(later.needsResume, true);
+});

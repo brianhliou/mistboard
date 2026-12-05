@@ -27,7 +27,7 @@ export async function runStatus(store, { prefix, now = Date.now() }) {
   const launches = [];
   for (const object of await store.list(`${prefix}launches/`))
     launches.push(JSON.parse((await store.get(object.key)) ?? '{}'));
-  return {
+  const status = {
     runId: manifest.runId,
     shardCount: manifest.shardCount,
     games: manifest.games,
@@ -38,7 +38,9 @@ export async function runStatus(store, { prefix, now = Date.now() }) {
     totals,
     boxes: boxes.map((b) => ({
       owner: b.owner,
-      phase: b.phase,
+      // A box that stopped reporting (terminated, reclaimed) never writes its
+      // own end; past the stale window it is silent, not mining.
+      phase: b.phase === 'mining' && now - Date.parse(b.lastSeen) > staleMs ? 'silent' : b.phase,
       lastSeen: b.lastSeen,
       active: b.active,
       done: b.done?.length ?? 0,
@@ -47,6 +49,11 @@ export async function runStatus(store, { prefix, now = Date.now() }) {
     launched: launches.reduce((n, l) => n + (l.count ?? 0), 0),
     complete: state.done.length === manifest.shardCount,
   };
+  status.needsResume =
+    !status.complete &&
+    (status.stale.length > 0 || status.pending > 0) &&
+    !status.boxes.some((b) => b.phase === 'mining');
+  return status;
 }
 
 function print(s) {
@@ -63,8 +70,10 @@ function print(s) {
       `    ${b.owner} ${b.phase} last seen ${b.lastSeen} active [${(b.active ?? []).join(' ')}] done ${b.done}${b.failed.length ? ` failed [${b.failed.join(' ')}]` : ''}`,
     );
   if (s.complete) console.log('  complete: fetch with scripts/aws-mine/fetch.mjs');
-  else if (s.stale.length || (s.pending && !s.boxes.some((b) => b.phase === 'mining')))
+  else if (s.needsResume)
     console.log('  unfinished shards and no box mining: launch.mjs --resume to finish them');
+  else if (s.stale.length)
+    console.log('  stale shards are taken over by a mining box once no pending shard is left');
 }
 
 async function main(argv) {
