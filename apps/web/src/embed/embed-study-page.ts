@@ -28,6 +28,11 @@ import {
   replayChess,
 } from '../chess-study-replay.js';
 import {
+  chineseCheckersStudyRoot,
+  mountChineseCheckersReplayBoard,
+  replayChineseCheckersLine,
+} from '../chinese-checkers-replay-board.js';
+import {
   mountCrazyhouseXiangqiReplayBoard,
   replayCrazyhouseXiangqiLine,
 } from '../crazyhouse-xiangqi-replay-board.js';
@@ -228,6 +233,9 @@ export const CHAPTER_EMBED_VARIANTS: ReadonlySet<string> = new Set([
   'gomoku',
   'three-kingdoms-banqi',
   'ffq-banqi',
+  // Unlaunched (#1232): drawn only while its build flag is on, as the study
+  // page mounts it; with the flag off the card refuses it by name.
+  'chinese-checkers',
 ]);
 
 /**
@@ -288,6 +296,10 @@ export async function mountChapterEmbed(
   }
   if (variant === 'gomoku') {
     await mountGomokuEmbed(root, credit, chapter, options);
+    return;
+  }
+  if (variant === 'chinese-checkers') {
+    await mountChineseCheckersEmbed(root, credit, chapter, options);
     return;
   }
   // Only these three share the xiangqi spec; a newly listed variant must
@@ -632,6 +644,70 @@ async function mountGomokuEmbed(
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
       mountGomokuReplayBoard(host, line, hooks, { glyphs, notes, lines, assessments, shapes }),
+  });
+  document.title = `${chapter.name ?? 'Study'} · Mistboard`;
+}
+
+async function mountChineseCheckersEmbed(
+  root: HTMLElement,
+  credit: EmbedCredit,
+  chapter: StudyChapterPayload,
+  options: ChapterEmbedOptions,
+): Promise<void> {
+  // Unlaunched (#1232): the server hides every Chinese Checkers study while
+  // its flag is off, and the card refuses one too, so a stale frame cannot
+  // draw it before launch.
+  const { chineseCheckersEnabled } = await import('../feature-flags.js');
+  if (!chineseCheckersEnabled()) {
+    note(root, 'A chinese-checkers game cannot be framed yet.');
+    return;
+  }
+  const start = chineseCheckersStudyRoot(chapter.root?.rootFen);
+  if (!start) {
+    note(root, 'This chapter’s Chinese Checkers position is invalid.');
+    return;
+  }
+  // Perfect information, so the chapter's whole argument rides along, as on
+  // the study page: glyphs and verdicts on the sheet, comments, each move's
+  // first sideline (steppable) and the drawn arrows.
+  const { moves, glyphs, notes, lines, assessments, shapes } = chapterAnnotations(chapter);
+  if (options.hideSolution) delete shapes[0];
+  const line = replayChineseCheckersLine(start, moves);
+  const tags = chapter.tags ?? {};
+  const status = line.states.at(-1)!.status;
+  const result =
+    tags.result === '1-0'
+      ? 'red-wins'
+      : tags.result === '0-1'
+        ? 'blue-wins'
+        : tags.result === '1/2-1/2'
+          ? 'draw'
+          : status.type === 'finished'
+            ? (`${status.winner}-wins` as const)
+            : null;
+  await mountStudyEmbedCard(root, chapter, options, {
+    header: tags.event ? displayEventName(tags.event) : (chapter.name ?? 'Study'),
+    // The study tree keeps the second seat's tag as `black`; on this board it
+    // plays Blue.
+    seats: {
+      first: { name: tags.red ?? t('setup.red'), ink: 'red' },
+      second: { name: tags.black ?? t('setup.blue'), ink: 'blue' },
+    },
+    inkFamily: seatInkFamily('chinese-checkers'),
+    result: result ? reviewResultLabel(result, 'chinese-checkers') : '',
+    credit,
+    aspect: boardAspectForSpec('chinese-checkers'),
+    railWidthPx: embedRailWidthPx('chinese-checkers'),
+    specId: 'chinese-checkers',
+    startPly: options.startPly ?? 0,
+    ...solutionCardOptions(options),
+    mountBoard: async (host, hooks) =>
+      mountChineseCheckersReplayBoard(
+        host,
+        line,
+        { ...hooks, orientation: chapter.orientation === 'black' ? 'blue' : 'red' },
+        { glyphs, notes, lines, assessments, shapes },
+      ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
 }
