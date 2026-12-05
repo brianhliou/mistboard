@@ -269,10 +269,16 @@ export async function mountPuzzles(
     if (next && next.id !== paused.puzzle.id) void selectPuzzle(next.id, true);
     else returnToFrontier(true);
   };
+  // Only a chip with a booked result reopens as practice. A skipped puzzle has
+  // none, and the server keeps the first completed attempt per puzzle, so it
+  // reopens as a normal attempt: practising it would book the practice instead.
   const pickSessionPuzzle = (id: string): void => {
     if (id === session?.puzzle.id) return;
     if (frontier && id === frontier.puzzle.id) returnToFrontier(true);
-    else void selectPuzzle(id, true, true);
+    else {
+      const outcome = sessionResults.find((result) => result.id === id)?.outcome;
+      void selectPuzzle(id, true, outcome !== undefined && outcome !== 'skipped');
+    }
   };
   const solvedIds = loadSolvedPuzzleIds();
   const seenPuzzles = loadSeenPuzzles();
@@ -500,7 +506,14 @@ export async function mountPuzzles(
     const navigation: PuzzleNavigation = frontier
       ? { ...queueNavigation, hasNext: true, goNext: nextFromPractice }
       : navigationFor(queueSummaries(), selectedId, selectPuzzle);
+    const shown = session;
     renderPuzzleDetail(detail, session, renderSession, navigation, (id) => {
+      // A practice solve books nothing, so the queue keeps the booked result.
+      if (shown.practice) {
+        renderControls();
+        scheduleAutoNext(navigation);
+        return;
+      }
       solvedIds.add(id);
       saveSolvedPuzzleIds(solvedIds);
       markPuzzleSeen(id);
