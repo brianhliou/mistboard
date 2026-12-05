@@ -157,6 +157,10 @@ describe('phone home widget set', () => {
 
   it('on desktop, still mounts every widget and fetches its data', async () => {
     stubViewport(false);
+    // Forum and studies fetch when they near the viewport (2026-12-04);
+    // happy-dom's observer never fires, so take the no-observer path, which
+    // fetches after the first paint.
+    vi.stubGlobal('IntersectionObserver', undefined);
     const stage = buildLandingStage(fallbackPlayableEngines());
 
     for (const selector of DESKTOP_ONLY_SELECTORS) {

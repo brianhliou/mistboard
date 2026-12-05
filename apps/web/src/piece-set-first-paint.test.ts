@@ -461,11 +461,11 @@ describe('piece-set first-paint script', () => {
       );
 
     const STARTING = internationalStartingPieceHrefs();
-    const HOME = [...STARTING, ...internationalCrossedSoldierHrefs()];
+    const ANALYSIS = { ...CLEAN, path: '/analysis/xiangqi' };
 
-    it('preloads every piece the home boards draw at high priority, at the URLs they draw', () => {
-      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), CLEAN);
-      expect(preloads()).toEqual(HOME.map((href) => [href, 'high']));
+    it('preloads every piece the analysis board draws at high priority, at the URLs it draws', () => {
+      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), ANALYSIS);
+      expect(preloads()).toEqual(STARTING.map((href) => [href, 'high']));
       expect(STARTING).toHaveLength(14);
       expect(STARTING).toContain('/piece-sets/xiangqi/international/black-soldier.png?v=18');
       // The board's own <image> asks for the same URL, so it reuses the preload.
@@ -486,10 +486,12 @@ describe('piece-set first-paint script', () => {
       );
     });
 
+    // 2026-12-04: the homepage's first paint on a phone is text, and its
+    // sixteen high-priority piece PNGs held that text back on Slow 4G.
     it.each([
-      ['/', HOME],
-      ['/zh-hant', HOME],
-      ['/zh-hans/', HOME],
+      ['/', []],
+      ['/zh-hant', []],
+      ['/zh-hans/', []],
       ['/analysis/xiangqi', STARTING],
       ['/zh-hant/analysis/xiangqi', STARTING],
     ])('preloads the pieces %s opens on', (path, expected) => {
@@ -510,11 +512,11 @@ describe('piece-set first-paint script', () => {
       [
         'another set',
         {
-          ...CLEAN,
+          ...ANALYSIS,
           storage: { 'mistboard.xiangqiPieceSet': 'wood', 'mistboard.xiangqiPieceSetVersion': '4' },
         },
       ],
-      ['a set it could not work out', { ...CLEAN, languages: undefined }],
+      ['a set it could not work out', { ...ANALYSIS, languages: undefined }],
     ] as const)('preloads nothing for %s', (_name, env) => {
       runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), env);
       expect(preloads()).toEqual([]);

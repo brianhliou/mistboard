@@ -370,17 +370,27 @@ function upcomingLine(banner: EventBanner): HTMLElement {
  *  beside it down (it moved 57px on prod, 2026-10-27). */
 export const BROADCAST_SLOT_PENDING_CLASS = 'landing-event-banners--pending';
 
+export const BROADCAST_HOME_INDEX_URL = '/api/xiangqi/broadcasts?view=home';
+
 /** Fill the slot: from this browser's last copy of the index at once when it
  *  has one, then from the API. Failures leave the slot as it was: a missing
  *  banner is never an error on the home page. */
-export async function loadBroadcastBanners(host: HTMLElement, locale: Locale): Promise<void> {
+export async function loadBroadcastBanners(
+  host: HTMLElement,
+  locale: Locale,
+  options: { beforeFetch?: () => Promise<void> } = {},
+): Promise<void> {
   const cached = readCachedTours(Date.now());
   if (cached) {
     renderBroadcastSlot(host, broadcastBanners(cached, locale), locale);
     host.classList.remove(BROADCAST_SLOT_PENDING_CLASS);
   }
   try {
-    const resp = await fetch('/api/xiangqi/broadcasts');
+    // The homepage waits for its first paint; the cached copy above does not.
+    if (options.beforeFetch) await options.beforeFetch();
+    // `view=home`: only the fields BroadcastTourSummary reads, not the full
+    // index with every tour's featured board and players.
+    const resp = await fetch(BROADCAST_HOME_INDEX_URL);
     if (!resp.ok) return;
     const data = (await resp.json()) as { tours?: BroadcastTourSummary[] };
     const tours = data.tours ?? [];

@@ -144,6 +144,25 @@ function injectPageMeta(html, meta) {
   return out;
 }
 
+// The homepage's baked text paints once its stylesheets are in, and nothing on
+// it waits for the entry script. Vite writes the entry script and its
+// modulepreloads ahead of the stylesheets, so on a connection that opens few
+// streams (HTTP/1.1, an old proxy) the ~700 KB entry graph took the
+// connections first and the stylesheets queued behind it (2026-12-04: Slow 4G,
+// first paint at 8.0 s with the entry ahead, 5.7 s with the stylesheets ahead).
+// Moving the entry tags to the end of the head lets the stylesheets go out
+// first; a module script is deferred, so it still runs after parsing as before.
+function moveEntryScriptsAfterStylesheets(html) {
+  const headEnd = html.indexOf('</head>');
+  if (headEnd < 0) return html;
+  const head = html.slice(0, headEnd);
+  const entryTags =
+    /<script type="module" crossorigin src="[^"]+"><\/script>|<link rel="modulepreload" crossorigin href="[^"]+">/g;
+  const moved = head.match(entryTags) ?? [];
+  if (moved.length === 0) return html;
+  return `${head.replace(entryTags, '')}${moved.join('')}${html.slice(headEnd)}`;
+}
+
 // --- route-chunk CSS + modulepreload baking -----------------------------------
 // The prerendered pages carry real route markup, but Vite code-splits each
 // route's CSS into its JS chunk, so without these links the markup paints
@@ -170,14 +189,14 @@ function collectRouteAssets(manifest, entryId) {
   return { css: [...css], js: [...js] };
 }
 
-function routeAssetLinks(manifest, entryId, shellHtml) {
+function routeAssetLinks(manifest, entryId, shellHtml, { preloadJs = true } = {}) {
   const { css, js } = collectRouteAssets(manifest, entryId);
   const links = [];
   for (const file of css) {
     if (shellHtml.includes(file)) continue; // already linked by the entry shell
     links.push(`<link rel="stylesheet" crossorigin href="/${file}">`);
   }
-  for (const file of js) {
+  for (const file of preloadJs ? js : []) {
     if (shellHtml.includes(file)) continue; // the entry script itself
     links.push(`<link rel="modulepreload" crossorigin href="/${file}">`);
   }
@@ -377,7 +396,14 @@ try {
   // loadLandingContent) so the board does not wait on the article table. Their
   // markup is baked, so their stylesheets are linked; their scripts are not
   // preloaded, which would put the same bytes back ahead of the board.
-  let landingAssetLinks = routeAssetLinks(manifest, 'src/landing.ts', shell);
+  // landing.ts's own graph (replay, review, TV, the boards: ~60 chunks, ~490 KB)
+  // is not preloaded either (2026-12-04): on Slow 4G those preloads shared the
+  // wire with the stylesheets the baked text waits on and held first paint back
+  // by seconds. main.ts imports landing.js as soon as the entry runs, and Vite's
+  // preload helper fetches the graph then, after the page has painted.
+  let landingAssetLinks = routeAssetLinks(manifest, 'src/landing.ts', shell, {
+    preloadJs: false,
+  });
   for (const chunk of ['articles', 'articles-data', 'landing-announcements']) {
     landingAssetLinks += dynamicChunkAssetLinks(
       manifest,
@@ -817,6 +843,7 @@ try {
       '</head>',
       `<link rel="canonical" href="${url}" />${homeHreflang}${homeLd}${landingAssetLinks}</head>`,
     );
+    homeHtml = moveEntryScriptsAfterStylesheets(homeHtml);
     await fs.writeFile(resolve(distDir, variant.file), homeHtml, 'utf-8');
     console.log(`prerendered ${variant.path} (${variant.file}, lang=${variant.htmlLang})`);
   }

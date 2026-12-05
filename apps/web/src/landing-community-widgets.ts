@@ -58,15 +58,25 @@ const studiesFillClass = 'landing-community-body--fill';
 /** Standalone Top studies box: the homepage band-2 slot (replaced Top players
  *  2026-07-21 — with no rated liquidity yet, curated studies are the stronger
  *  front-door proof; players return when the ladder has depth). */
-export function buildTopStudiesWidget(options: { hydrate?: boolean } = {}): HTMLElement {
+export function buildTopStudiesWidget(options: StudyWidgetOptions = {}): HTMLElement {
   return buildStudyWidget(options);
 }
 
-function buildStudyWidget(options: { hydrate?: boolean }): HTMLElement {
+type StudyWidgetOptions = {
+  hydrate?: boolean;
+  /** When to fetch: the homepage waits until the box nears the viewport. */
+  schedule?: (box: HTMLElement, start: () => void) => void;
+};
+
+function buildStudyWidget(options: StudyWidgetOptions): HTMLElement {
   const { box, body } = buildSiteBox({ title: t('home.latestStudies'), href: '/study' });
   box.classList.add('landing-study-widget', 'landing-community-widget');
   body.append(statusRow(t('home.loadingStudies')));
-  if (options.hydrate !== false) void hydrateStudies(body);
+  if (options.hydrate !== false) {
+    const start = () => void hydrateStudies(body);
+    if (options.schedule) options.schedule(box, start);
+    else start();
+  }
   return box;
 }
 

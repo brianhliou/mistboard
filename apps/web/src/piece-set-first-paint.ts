@@ -67,7 +67,6 @@ import {
 } from './xiangqi-appearance-storage.js';
 import {
   DEFAULT_XIANGQI_PIECE_SET,
-  internationalCrossedSoldierHrefs,
   internationalStartingPieceHrefs,
   RETIRED_XIANGQI_PIECE_SETS,
   XIANGQI_PIECE_SETS,
@@ -76,9 +75,11 @@ import {
 export const PIECE_SET_PENDING_ATTRIBUTE = 'data-piece-set-pending';
 /** The id of the <style> element the script adds; syncNavQuickPieces removes it. */
 export const PIECE_SET_FIRST_PAINT_STYLE_ID = 'piece-set-first-paint';
-/** Pages whose first view is a xiangqi board, and the piece art each preloads. */
+/** Pages whose first view is a xiangqi board, and the piece art each preloads.
+ *  The homepage is left out (2026-12-04): its first paint on a phone is text,
+ *  and sixteen high-priority PNGs (~220 KB) held that text back on Slow 4G.
+ *  Its TV and puzzle boards fetch their pieces when they mount. */
 export const PIECE_PRELOADS: Readonly<Record<string, readonly string[]>> = {
-  '/': [...internationalStartingPieceHrefs(), ...internationalCrossedSoldierHrefs()],
   '/analysis/xiangqi': internationalStartingPieceHrefs(),
 };
 /** Pages whose first view is a Jungle board: their art does not depend on the

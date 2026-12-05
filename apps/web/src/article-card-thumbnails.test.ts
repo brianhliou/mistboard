@@ -34,6 +34,8 @@ function hasArt(box: Element | null): boolean {
   if (!box || box.classList.contains('is-empty')) return false;
   return (
     !!box.querySelector<HTMLElement>('.articles-index-card-thumb')?.style.backgroundImage ||
+    // A homepage photo is set as the background once the card nears the viewport.
+    !!box.querySelector<HTMLElement>('.articles-index-card-thumb')?.dataset.lazyBg ||
     box.querySelector(
       'svg, img, .articles-thumb-board, .variant-marker[data-variant-marker-id], .variant-marker[data-variant-marker-placeholder]',
     ) !== null

@@ -725,6 +725,29 @@ const cachedXiangqiBroadcastIndex = staleWhileRevalidate(() => xiangqiBroadcastI
   staleMs: 10 * 60_000,
 });
 
+/** `?view=home`: only what the homepage's broadcast cards read
+ *  (apps/web/src/landing-event-banners.ts BroadcastTourSummary). The full index
+ *  carries each tour's featured board, players and rounds, ~400 KB on prod
+ *  (2026-12-04), which the homepage fetched and dropped. */
+export function xiangqiBroadcastHomeIndex(
+  index: Awaited<ReturnType<typeof xiangqiBroadcastIndexForApi>>,
+) {
+  return {
+    tours: index.tours.map(({ tour, boardCount, liveBoardCount, recordedBoardCount }) => ({
+      tour: {
+        slug: tour.slug,
+        name: tour.name,
+        nameEn: tour.nameEn,
+        startsAt: tour.startsAt,
+        endsAt: tour.endsAt,
+      },
+      boardCount,
+      liveBoardCount,
+      recordedBoardCount,
+    })),
+  };
+}
+
 export async function xiangqiBroadcastRoundStreamForApi(
   tourSlug: string,
   roundId: string,
@@ -1295,7 +1318,9 @@ export async function tryHandle(
   if (pathname === '/api/xiangqi/broadcasts') {
     if (!requireMethod(request, response, 'GET')) return true;
     if (!requirePersistence(response)) return true;
-    writeJson(response, 200, await cachedXiangqiBroadcastIndex());
+    const index = await cachedXiangqiBroadcastIndex();
+    const home = _parsedUrl.searchParams.get('view') === 'home';
+    writeJson(response, 200, home ? xiangqiBroadcastHomeIndex(index) : index);
     return true;
   }
 

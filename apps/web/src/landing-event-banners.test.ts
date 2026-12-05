@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  BROADCAST_HOME_INDEX_URL,
   BROADCAST_SLOT_PENDING_CLASS,
   type BroadcastTourSummary,
   broadcastBanners,
@@ -488,6 +489,21 @@ describe('the broadcast slot', () => {
     await loading;
     // The fresh answer replaces the cached rows, never adds to them.
     expect(host.querySelectorAll('.landing-event-banner')).toHaveLength(2);
+  });
+
+  it('reads the slim homepage index, and only once the page says go', async () => {
+    vi.useFakeTimers({ now: at, toFake: ['Date'] });
+    const fetchSpy = stubIndex([tour('League', { liveBoardCount: 3 })]);
+    let go: () => void = () => {};
+    const loading = loadBroadcastBanners(buildLandingEventBanners([]), 'en', {
+      beforeFetch: () => new Promise<void>((resolve) => (go = resolve)),
+    });
+    await Promise.resolve();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    go();
+    await loading;
+    expect(fetchSpy).toHaveBeenCalledWith(BROADCAST_HOME_INDEX_URL);
+    expect(BROADCAST_HOME_INDEX_URL).toBe('/api/xiangqi/broadcasts?view=home');
   });
 });
 

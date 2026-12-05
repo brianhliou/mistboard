@@ -784,8 +784,8 @@ describe('article public listing gates', () => {
       '.landing-article-card[href="/blog/misty"] .articles-index-card-thumb',
     );
     expect(homeThumb?.querySelector('img')).toBeNull();
-    expect(homeThumb?.style.backgroundImage).toContain(
-      '/article-thumbs/misty-engine-belief-20260708.jpg',
+    expect(homeThumb?.dataset.lazyBg).toBe(
+      '/article-thumbs/home/misty-engine-belief-20260708.webp',
     );
   });
 
