@@ -73,7 +73,11 @@ import {
   type PuzzleVariant,
   puzzleBoardAdapter,
 } from './puzzles/registry.js';
-import { type PuzzleChipResult, puzzleResultChips } from './puzzles/result-chips.js';
+import {
+  type PuzzleChipOutcome,
+  type PuzzleChipResult,
+  puzzleResultChips,
+} from './puzzles/result-chips.js';
 import {
   loadAutoNextEnabled,
   loadPuzzleDifficulty,
@@ -181,7 +185,12 @@ export async function mountPuzzles(
   if (new URLSearchParams(window.location.search).get('mode') === 'streak') {
     const { mountPuzzleStreak } = await import('./puzzles/streak.js');
     await mountPuzzleStreak({ shell, detail, controls }, (puzzle, opts) =>
-      mountPuzzleSolver(detail, puzzle, { ...opts, mode: 'streak', analysis: false }),
+      // A reviewed past chip mounts as a plain solver, as Storm's review does.
+      mountPuzzleSolver(detail, puzzle, {
+        ...opts,
+        ...(opts.practice ? {} : { mode: 'streak' as const }),
+        analysis: false,
+      }),
     );
     return;
   }
@@ -205,19 +214,71 @@ export async function mountPuzzles(
   let session: PuzzleSession | null = null;
   // This visit's puzzles, in the order they were finished, for the chip row
   // under the board. The first outcome sticks: a puzzle reopened from its chip
-  // and solved clean the second time was still missed the first.
+  // is a practice attempt and never changes it.
   const sessionResults: PuzzleChipResult[] = [];
+  // The puzzle in play, paused while a past chip is practised. Back to current
+  // (or Next, while it is unfinished) returns to it as it was left.
+  let frontier: PuzzleSession | null = null;
   const recordResult = (played: PuzzleSession, leaving: boolean): void => {
+    if (played.practice) return;
     if (sessionResults.some((result) => result.id === played.puzzle.id)) return;
     const complete = isPuzzleComplete(played);
-    if (!complete && !(leaving && played.failed)) return;
-    sessionResults.push({
-      id: played.puzzle.id,
-      outcome: played.failed || played.revealed ? 'failed' : 'solved',
-    });
+    if (!complete && !leaving) return;
+    sessionResults.push({ id: played.puzzle.id, outcome: sessionOutcome(played) });
   };
+  // Leaving practice for somewhere else: the practice board goes and the
+  // puzzle in play becomes the outgoing session again, to be recorded and,
+  // when unfinished, abandoned like any other.
+  const resumeFrontierQuietly = (): void => {
+    if (!frontier) return;
+    session?.analysis?.dispose();
+    session = frontier;
+    frontier = null;
+  };
+  // Back from a practised puzzle to the one in play. The practice board goes.
+  const returnToFrontier = (pushUrl: boolean): void => {
+    const paused = frontier;
+    if (!paused) return;
+    clearAutoNextTimer();
+    ++loadToken;
+    session?.analysis?.dispose();
+    frontier = null;
+    session = paused;
+    selectedId = paused.puzzle.id;
+    const summary = summaries.find((puzzle) => puzzle.id === paused.puzzle.id);
+    if (summary && !queueSummaries().some((puzzle) => puzzle.id === summary.id)) {
+      variantFilter = summary.variant;
+      themeFilter = null;
+      savePuzzleTheme(null);
+    }
+    if (pushUrl) pushPuzzleUrl(paused.puzzle.id);
+    renderSession();
+  };
+  // Next from a practised puzzle: the puzzle in play when it is unfinished,
+  // else the queue's next after it, as if the old chip was never opened.
+  const nextFromPractice = (): void => {
+    const paused = frontier;
+    if (!paused) return;
+    if (!isPuzzleComplete(paused)) {
+      returnToFrontier(true);
+      return;
+    }
+    const queue = queueSummaries();
+    const index = queue.findIndex((puzzle) => puzzle.id === paused.puzzle.id);
+    const next = queue[(index + 1) % Math.max(1, queue.length)];
+    if (next && next.id !== paused.puzzle.id) void selectPuzzle(next.id, true);
+    else returnToFrontier(true);
+  };
+  // Only a chip with a booked result reopens as practice. A skipped puzzle has
+  // none, and the server keeps the first completed attempt per puzzle, so it
+  // reopens as a normal attempt: practising it would book the practice instead.
   const pickSessionPuzzle = (id: string): void => {
-    if (id !== selectedId) void selectPuzzle(id, true);
+    if (id === session?.puzzle.id) return;
+    if (frontier && id === frontier.puzzle.id) returnToFrontier(true);
+    else {
+      const outcome = sessionResults.find((result) => result.id === id)?.outcome;
+      void selectPuzzle(id, true, outcome !== undefined && outcome !== 'skipped');
+    }
   };
   const solvedIds = loadSolvedPuzzleIds();
   const seenPuzzles = loadSeenPuzzles();
@@ -302,6 +363,8 @@ export async function mountPuzzles(
     else {
       clearAutoNextTimer();
       ++loadToken;
+      resumeFrontierQuietly();
+      if (session) recordResult(session, true);
       if (session && !isPuzzleComplete(session)) {
         void sendPuzzleQualityEvent(session.puzzle.id, session.qualitySessionId, 'abandon').catch(
           () => {},
@@ -382,6 +445,7 @@ export async function mountPuzzles(
       selectedComplete: session !== null && isPuzzleComplete(session),
       autoNext,
       ratedEnabled,
+      practice: session?.practice === true,
       userRating,
       ratingDelta,
       selectedSource: session
@@ -436,20 +500,35 @@ export async function mountPuzzles(
 
   const renderSession = (): void => {
     if (!session) return;
-    const navigation = navigationFor(queueSummaries(), selectedId, selectPuzzle);
+    const inPlay = frontier ?? session;
+    const queueNavigation = navigationFor(queueSummaries(), inPlay.puzzle.id, selectPuzzle);
+    // Practising a past chip: Next returns to where the player was.
+    const navigation: PuzzleNavigation = frontier
+      ? { ...queueNavigation, hasNext: true, goNext: nextFromPractice }
+      : navigationFor(queueSummaries(), selectedId, selectPuzzle);
+    const shown = session;
     renderPuzzleDetail(detail, session, renderSession, navigation, (id) => {
+      // A practice solve books nothing, so the queue keeps the booked result.
+      if (shown.practice) {
+        renderControls();
+        scheduleAutoNext(navigation);
+        return;
+      }
       solvedIds.add(id);
       saveSolvedPuzzleIds(solvedIds);
       markPuzzleSeen(id);
       renderControls();
       scheduleAutoNext(navigation);
     });
-    recordResult(session, false);
-    const chips = puzzleResultChips(sessionResults, session.puzzle.id, {
+    recordResult(inPlay, false);
+    const chips = puzzleResultChips(sessionResults, inPlay.puzzle.id, {
       label: t('puzzle.sessionHistory'),
       text: 'mark',
       className: 'puzzle-session-chips',
       onPick: pickSessionPuzzle,
+      currentState: inPlay.revealed ? 'failed' : inPlay.failed ? 'mistake' : 'pending',
+      selectedId: session.puzzle.id,
+      onCurrent: () => returnToFrontier(true),
     });
     detail.querySelector('.puzzle-board-panel')?.append(chips);
     // The row scrolls sideways once it is full; keep the puzzle in play in view.
@@ -457,13 +536,19 @@ export async function mountPuzzles(
     renderControls();
   };
 
-  const selectPuzzle = async (id: string, pushUrl: boolean): Promise<void> => {
+  // `practice`: a past session chip reopened. The puzzle in play is paused,
+  // not recorded or abandoned, and the new board books nothing.
+  const selectPuzzle = async (id: string, pushUrl: boolean, practice = false): Promise<void> => {
     clearAutoNextTimer();
     ratingDelta = null;
     // A deep link (or popstate) may carry a short code (Puzzle #bMpKA) instead
     // of the full id. Normalize to the full id up front so selection, queue
     // matching, the pushed URL, and solved-state keys all use the canonical id.
     id = resolveToFullPuzzleId(id, summaries);
+    if (frontier && id === frontier.puzzle.id) {
+      returnToFrontier(pushUrl);
+      return;
+    }
     const summary = summaries.find((puzzle) => puzzle.id === id);
     // A URL or history entry cannot escape the fetched player pool.
     if (playerFilter && !summary) {
@@ -493,18 +578,31 @@ export async function mountPuzzles(
     if (pushUrl) pushPuzzleUrl(id);
     // Tear down the outgoing puzzle's engine (worker + arrows) before swapping
     // in the next session, so a stale ceval handle does not outlive its board.
-    if (session) recordResult(session, true);
-    if (session && !isPuzzleComplete(session)) {
-      void sendPuzzleQualityEvent(session.puzzle.id, session.qualitySessionId, 'abandon').catch(
-        () => {},
-      );
-      trackPuzzleAttempted(session, 'abandoned');
+    if (practice && session) {
+      if (frontier) session.analysis?.dispose();
+      else {
+        frontier = session;
+        frontier.analysis?.dispose();
+        frontier.analysis = null;
+      }
+    } else {
+      resumeFrontierQuietly();
+      if (session) recordResult(session, true);
+      if (session && !isPuzzleComplete(session)) {
+        void sendPuzzleQualityEvent(session.puzzle.id, session.qualitySessionId, 'abandon').catch(
+          () => {},
+        );
+        trackPuzzleAttempted(session, 'abandoned');
+      }
+      session?.analysis?.dispose();
     }
-    session?.analysis?.dispose();
     const opened = createPuzzleSession(puzzle, { history: true });
+    if (practice && frontier) opened.practice = true;
     session = opened;
-    void sendPuzzleQualityEvent(puzzle.id, opened.qualitySessionId, 'view').catch(() => {});
-    markPuzzleSeen(id);
+    if (!opened.practice) {
+      void sendPuzzleQualityEvent(puzzle.id, opened.qualitySessionId, 'view').catch(() => {});
+      markPuzzleSeen(id);
+    }
     renderSession();
     renderControls();
     playSetupIntro(opened, renderSession, () => session === opened);
@@ -651,6 +749,7 @@ export async function mountPuzzles(
       loadedPlayer = undefined;
       summaries = [];
       sessionResults.length = 0;
+      resumeFrontierQuietly();
       if (session && !isPuzzleComplete(session)) {
         void sendPuzzleQualityEvent(session.puzzle.id, session.qualitySessionId, 'abandon').catch(
           () => {},
@@ -682,11 +781,12 @@ export async function mountPuzzles(
   });
 
   window.addEventListener('pagehide', () => {
-    if (!session || isPuzzleComplete(session)) return;
-    void sendPuzzleQualityEvent(session.puzzle.id, session.qualitySessionId, 'abandon').catch(
+    const inPlay = frontier ?? session;
+    if (!inPlay || isPuzzleComplete(inPlay)) return;
+    void sendPuzzleQualityEvent(inPlay.puzzle.id, inPlay.qualitySessionId, 'abandon').catch(
       () => {},
     );
-    trackPuzzleAttempted(session, 'abandoned');
+    trackPuzzleAttempted(inPlay, 'abandoned');
   });
 
   // The variant boards render pieces as inline SVG, so a live piece-set or
@@ -857,6 +957,7 @@ function renderPuzzleDetail(
               () => void revealSolution(session, renderSession),
             ),
           onVote: (vote) => {
+            if (session.practice) return;
             void sendPuzzleQualityEvent(
               session.puzzle.id,
               session.qualitySessionId,
@@ -1337,7 +1438,19 @@ function showPlayLocked(session: PuzzleSession, renderSession: () => void): void
   renderSession();
 }
 
+// The session row's chip for a puzzle left or finished: the solution shown is
+// failed; solved after a wrong move or a hint is recovered (client-side only,
+// the server booked it failed); solved clean is solved; left unfinished is
+// failed after a mistake, else skipped.
+export function sessionOutcome(played: PuzzleSession): PuzzleChipOutcome {
+  if (played.revealed) return 'failed';
+  if (isPuzzleComplete(played)) return played.failed ? 'recovered' : 'solved';
+  return played.failed ? 'failed' : 'skipped';
+}
+
 function trackPuzzleAttempted(session: PuzzleSession, outcome: PuzzleAttemptOutcome): void {
+  // A practice attempt at a past chip is not a new attempt.
+  if (session.practice) return;
   track(
     'puzzle_attempted',
     puzzleAttemptedProps({
@@ -1382,10 +1495,11 @@ async function submitMove(
   const playedCountBefore = session.playedMoves.length;
   const stateBefore = session.state;
   const nextSolverMoves = [...session.solverMoves, move];
-  const submitted = await (opts.submitAttempt ?? submitPuzzleAttempt)(
-    session.puzzle.id,
-    nextSolverMoves,
-    session.qualitySessionId,
+  const submitted = await (opts.submitAttempt
+    ? opts.submitAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId)
+    : session.practice
+      ? submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, undefined, false)
+      : submitPuzzleAttempt(session.puzzle.id, nextSolverMoves, session.qualitySessionId)
   ).catch((error: unknown) => {
     session.pendingMove = null;
     if (session.locked) return null;
@@ -1537,10 +1651,9 @@ async function requestHint(session: PuzzleSession, renderSession: () => void): P
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.fetchingHint') };
   renderSession();
-  const hinted = await fetchPuzzleHint(
-    session.puzzle.id,
-    session.playedMoves.length,
-    session.qualitySessionId,
+  const hinted = await (session.practice
+    ? fetchPuzzleHint(session.puzzle.id, session.playedMoves.length, undefined, false)
+    : fetchPuzzleHint(session.puzzle.id, session.playedMoves.length, session.qualitySessionId)
   ).catch(playLockRefusal);
   if (session.locked) return;
   if (hinted === PLAY_LOCKED) return showPlayLocked(session, renderSession);
@@ -1577,9 +1690,10 @@ async function revealSolution(session: PuzzleSession, renderSession: () => void)
   session.submitting = true;
   session.feedback = { kind: 'pending', text: t('puzzle.loadingSolution') };
   renderSession();
-  const revealed = await fetchPuzzleSolution(session.puzzle.id, session.qualitySessionId).catch(
-    playLockRefusal,
-  );
+  const revealed = await (session.practice
+    ? fetchPuzzleSolution(session.puzzle.id, undefined, false)
+    : fetchPuzzleSolution(session.puzzle.id, session.qualitySessionId)
+  ).catch(playLockRefusal);
   if (session.locked) return;
   if (revealed === PLAY_LOCKED) return showPlayLocked(session, renderSession);
   const { solution, rating } = revealed;
@@ -2136,6 +2250,12 @@ export type PuzzleSolverOptions = {
   // replies. Restoring it sends no request, callbacks, or analytics.
   initialAttempt?: Extract<PuzzleAttempt, { ok: true }> | null;
   analysis?: boolean;
+  // A practice board (a past streak chip reviewed in place): attempts, hints
+  // and reveals go out unrated without a quality id, and no view is counted.
+  practice?: boolean;
+  // The same puzzle shown again (a streak board after a review): no second
+  // view event.
+  quietVisit?: boolean;
   feedback?: (session: PuzzleSession) => HTMLElement;
   // A replacement attempt submitter. One that also returns `solution` on a
   // terminal wrong move gets the line played out on the locked board.
@@ -2180,6 +2300,7 @@ export function mountPuzzleSolver(
     fast: opts.fast,
   });
   session.mode = opts.mode ?? 'embed';
+  if (opts.practice) session.practice = true;
   if (opts.initialAttempt) {
     const progress = opts.initialAttempt;
     session.setupIntro = null;
@@ -2189,7 +2310,7 @@ export function mountPuzzleSolver(
     session.viewPly = progress.playedMoves.length;
     session.solved = progress.complete;
   }
-  if (opts.mode === 'streak' || opts.recordVisit) {
+  if ((opts.mode === 'streak' || opts.recordVisit) && !opts.practice && !opts.quietVisit) {
     void sendPuzzleQualityEvent(puzzle.id, session.qualitySessionId, 'view').catch(() => {});
   }
   // Without a caller's queue, the feedback panel offers no previous/next.

@@ -133,6 +133,8 @@ export async function submitPuzzleAttempt(
   id: string,
   moves: readonly PuzzleMove[],
   qualitySessionId?: string,
+  // A practice attempt (a past session chip reopened) passes false.
+  rated: boolean = puzzleRatedPref,
 ): Promise<{
   attempt: PuzzleAttempt;
   rating: PuzzleAttemptRating | null;
@@ -142,7 +144,7 @@ export async function submitPuzzleAttempt(
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       moves,
-      rated: puzzleRatedPref,
+      rated,
       qualitySessionId,
       timeZone: browserTimeZone(),
     }),
@@ -162,11 +164,12 @@ export async function submitPuzzleAttempt(
 export async function fetchPuzzleSolution(
   id: string,
   qualitySessionId?: string,
+  rated: boolean = puzzleRatedPref,
 ): Promise<{ solution: PuzzleMove[] | null; rating: PuzzleAttemptRating | null }> {
   const response = await fetch(`/api/puzzles/${encodeURIComponent(id)}/reveal`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ mode: 'solution', rated: puzzleRatedPref, qualitySessionId }),
+    body: JSON.stringify({ mode: 'solution', rated, qualitySessionId }),
   });
   await throwIfPlayDisabled(response);
   if (!response.ok) throw new Error(`Puzzle reveal failed: ${response.status}`);
@@ -184,6 +187,7 @@ export async function fetchPuzzleHint(
   id: string,
   playedPlyCount: number,
   qualitySessionId?: string,
+  rated: boolean = puzzleRatedPref,
 ): Promise<{ move: PuzzleMove | null; rating: PuzzleAttemptRating | null }> {
   const response = await fetch(`/api/puzzles/${encodeURIComponent(id)}/reveal`, {
     method: 'POST',
@@ -191,7 +195,7 @@ export async function fetchPuzzleHint(
     body: JSON.stringify({
       mode: 'hint',
       playedPlyCount,
-      rated: puzzleRatedPref,
+      rated,
       qualitySessionId,
     }),
   });

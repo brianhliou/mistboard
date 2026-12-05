@@ -135,6 +135,10 @@ export type PuzzleSession = {
   // Fresh for every puzzle view and never reused across puzzles. This lets the
   // server aggregate anonymous quality outcomes without a cross-puzzle identity.
   qualitySessionId: string;
+  // A past session chip reopened on the trainer page: attempts go out unrated
+  // and without the quality id, so neither the rating nor the quality cohort
+  // (#156) sees it, and the chip keeps its first result.
+  practice?: boolean;
   puzzle: PuzzleDetail;
   state: PuzzleState;
   playedMoves: PuzzleMove[];
