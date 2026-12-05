@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Fanfanqi bots run from Level 1 to Level 7, and Level 7 is the strongest setting ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- Signing in from the rated toggle, a finished game or correspondence now happens on the same page, and you pick up where you left off ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- A browser set to Vietnamese starts on the traditional xiangqi pieces and river text ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Fog bots start faster after a quiet spell, waking as you open the bot setup ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Jungle has a character piece set, picked in a Pieces panel grouped by game family ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - the homepage play panel has a Correspondence tab listing open days-per-move games, for everyone ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
@@ -23,12 +26,21 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The xiangqi rules and the play against the computer guide are available in Portuguese ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The Vietnamese and Portuguese articles each have a list page, linked from every article in that language ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The two Vietnamese jieqi articles have board thumbnails taken from the sample game ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The Crazyhouse Xiangqi rules page has shorter section titles ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- Game of the Week, an annotated study of one tournament game each week, starts with Yin Sheng vs Zhang Xuechao ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The Rapfi vs KataGomo article counts all 200 games of the match and re-reads the openings ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Article on Meng Fanrui's 2026 national title, with a study of all 17 knockout games ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - The study index list Staff picks is now Recommended, and study cards share one height and name up to six chapters ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
 
 ### Watching and review
 
+- Fanfanqi has an analysis board, with the deal carried in the link so flips turn up the same pieces ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The analysis engine can show the threat, the other side's best move if it were their turn, from a target button or the x key ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- A plus button beside the depth lets the analysis engine search deeper, and a deeper local evaluation replaces the stored one in the move list ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The Fanfanqi analysis board and review have an engine that runs in the browser ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Analysis board engine lines can be clicked to play the line, hovered to preview it on a small board, and searched deeper with a progress bar ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - The analysis move list shows the local engine's evaluation beside each move ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Best-move arrows are green and ranked by weight, and the analysis menu opens in the move-list column with new icons ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
@@ -44,11 +56,17 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Your profile's Activity tab shows who followed you and your puzzle rating change each day ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Players get an email when their title request is approved or rejected ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - The leaderboard has a correspondence column and hides games with no rated players ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
 
 ### Site
 
+- The play setup dialog has a calmer dark mode, larger side pieces of one size, and matching field arrows ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The homepage now leads with how many players are online ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- You stay signed in while you keep visiting, and a session ends only after 90 days without a visit instead of 30 days after sign-in ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- Rules pages show the list of games beside the page on narrower windows, and link back to all rules on phones ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The about page states our promise under the mission: playing here stays free, and the code stays open ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Chinese pages for every launched board editor, the player pages and the broadcast index and events ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Links to the About pages and the mahjong rules keep the reader's language ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - Chinese analysis pages for Three Kingdoms Banqi ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
@@ -60,6 +78,13 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The Jungle and Three Kingdoms Banqi rules articles describe elephant moves and captures correctly ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The Fog Chess and Fog Xiangqi legacy badge pictures in The Future of Fog no longer say the fog bots retired ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- Old and renamed links such as /news, /challenges, /articles and /leaderboard keep their tracking tags when they redirect ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- Profile flair offers Fanfanqi, Three Kingdoms Banqi and Xiangqi Mahjong, and the Variants row follows the site's variant order ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- On a phone, a finished game's result is no longer cut off at the end of the move strip ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- The move list beside the board keeps three rows visible when a game ends on a short window ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
+- A lone Review from this move row in the move menu spans the whole panel instead of wrapping in its left half ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The lobby chat header shows the same players-online count as the homepage ([3f2421a2](https://github.com/brianhliou/mistboard/commit/3f2421a2))
 - the provisional ? on leaderboard ratings is no longer cut off at the edge of the rating column ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - switching the /stats weekly chart to Versus people no longer makes the chart and the page below it jump ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
