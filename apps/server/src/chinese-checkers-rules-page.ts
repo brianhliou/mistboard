@@ -19,19 +19,19 @@ export function servesChineseCheckersRulesPage(slug: string): boolean {
 }
 
 /**
- * /rules/chinese-checkers while the variant is unlaunched (#1232). The page is
- * outside the article registry (no ARTICLE_META entry, prerender, sitemap,
- * feed or index link). With the flag on, the plain path gets the app shell
- * with the marker above, uncached and noindex; a locale prefix (the page is
- * English only) gets the not-found shell.
+ * /rules/chinese-checkers (and its zh-hans / zh-hant pages) while the variant
+ * is unlaunched (#1232). The page is outside the article registry (no
+ * ARTICLE_META entry, prerender, sitemap, feed or index link). With the flag
+ * on, the English and zh paths get the app shell with the marker above,
+ * uncached and noindex; any other locale prefix gets the not-found shell.
  */
 export async function serveChineseCheckersRulesPage(params: {
   response: ServerResponse;
   staticDir: string;
   langPrefix: string | undefined;
 }): Promise<void> {
-  const { response, staticDir } = params;
-  if (params.langPrefix) {
+  const { response, staticDir, langPrefix } = params;
+  if (langPrefix && langPrefix !== 'zh-hans' && langPrefix !== 'zh-hant') {
     await serveNotFoundShell({ response, staticDir });
     return;
   }

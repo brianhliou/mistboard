@@ -119,8 +119,10 @@ test('the chapter tree: the moves as played, graded for both sides, a sideline o
 });
 
 test('the graph: one value per position plus the result, and the plan carries it', () => {
+  assert.equal(data.games[0]!.name, 'Level 7 wins on move 34');
   for (const game of data.games) {
     const series = scoreSeriesFor(game);
+    assert.equal(series.series[0]!.name, 'Mistboard search (400k nodes)');
     assert.equal(series.series[0]!.values.length, game.moves.length + 1);
     assert.equal(series.series[0]!.values.at(-1), game.result === '1-0' ? 1 : 0);
   }

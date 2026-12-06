@@ -7,7 +7,7 @@
  * Per game it records the result, the plies, and the loser's margin at the
  * end: the loser's pieces in its target, its distance excess (the kernel's
  * chineseCheckersDistanceToTarget minus the filled value, 0 when done), whether
- * the loser had a move that fills its target on the final board with the
+ * the loser had a move that gets all ten of its own pieces home on the final board with the
  * winner's pieces frozen (a game decided by exactly one tempo; for a Red win it
  * is also the draw the "equal turns" rule would give), and the loser's solo
  * moves to finish: the same engine and level playing the loser alone on the
@@ -136,7 +136,7 @@ function freshState(
   };
 }
 
-/** Does `side` have a move that fills its target on this board (the other side frozen)? */
+/** Does `side` have a move that gets all ten of its own pieces home on this board (the other side frozen)? */
 export function hasFillingMove(
   board: readonly (ChineseCheckersSide | null)[],
   side: ChineseCheckersSide,

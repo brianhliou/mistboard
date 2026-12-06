@@ -334,7 +334,7 @@ export async function mountArticle(
   applyArticleChrome(modules, slug, lang);
   if (ccRules) document.title = `${ccRules.title} | Mistboard`;
   const articlePage = ccRules
-    ? modules.articles.buildArticlePageFrom(ccRules)
+    ? modules.articles.buildArticlePageFrom(ccRules, lang ?? undefined)
     : modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.

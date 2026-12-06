@@ -591,9 +591,25 @@ describe('Chinese checkers rules route gate', () => {
     meta.remove();
   });
 
-  it('gives nothing to a locale prefix, another slug or another path', async () => {
+  it('mounts zh-Hans and zh-Hant pages on their matching paths and refuses mismatched paths or other slugs', async () => {
+    const zhHans = await chineseCheckersRulesArticleForRoute(
+      'chinese-checkers',
+      'zh-Hans',
+      '/zh-hans/rules/chinese-checkers',
+      open,
+    );
+    expect(zhHans?.title).toBe('中国跳棋规则');
+    const zhHant = await chineseCheckersRulesArticleForRoute(
+      'chinese-checkers',
+      'zh-Hant',
+      '/zh-hant/rules/chinese-checkers',
+      open,
+    );
+    expect(zhHant?.title).toBe('中國跳棋規則');
     for (const [slug, lang, pathname] of [
-      ['chinese-checkers', 'zh-hans', '/zh-hans/rules/chinese-checkers'],
+      ['chinese-checkers', 'zh-Hans', '/rules/chinese-checkers'],
+      ['chinese-checkers', 'zh-Hant', '/zh-hans/rules/chinese-checkers'],
+      ['chinese-checkers', 'vi', '/vi/rules/chinese-checkers'],
       ['chinese-checkers', null, '/rules/chinese-checkers/extra'],
       ['go', null, '/rules/go'],
     ] as const) {
@@ -601,6 +617,36 @@ describe('Chinese checkers rules route gate', () => {
         chineseCheckersRulesArticleForRoute(slug, lang, pathname, open),
       ).resolves.toBeNull();
     }
+  });
+
+  it('translates every string of the rules page (including the showcase section) in zh-Hans and zh-Hant', async () => {
+    const { articleProse } = await import('./article-prose.js');
+    const {
+      hasChineseCheckersRulesTranslation,
+      translateChineseCheckersRulesArticle,
+      translateChineseCheckersRulesText,
+    } = await import('./chinese-checkers-rules-i18n.js');
+    const full = chineseCheckersRulesArticle(SHOWCASE_FIXTURE);
+    const missing: string[] = [];
+    for (const { path: fieldPath, text } of articleProse(full)) {
+      for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
+        if (!hasChineseCheckersRulesTranslation(lang, text)) {
+          missing.push(`[${lang}] ${fieldPath}: ${text}`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+
+    const hans = translateChineseCheckersRulesArticle(full, 'zh-Hans');
+    const hant = translateChineseCheckersRulesArticle(full, 'zh-Hant');
+    expect(articleText(hans)).not.toBe(articleText(hant));
+    const simplifiedOnly = /[将帅马车过双应这个们时说对开关门问题见长无从为国让选级复盘与条样难]/;
+    const leaked = [...articleProse(full)].filter(({ text }) => {
+      const s = translateChineseCheckersRulesText('zh-Hans', text);
+      const t = translateChineseCheckersRulesText('zh-Hant', text);
+      return s === t && simplifiedOnly.test(t);
+    });
+    expect(leaked).toEqual([]);
   });
 });
 

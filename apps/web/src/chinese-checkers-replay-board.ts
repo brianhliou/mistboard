@@ -11,6 +11,7 @@ import {
   parseChineseCheckersMove,
   parseChineseCheckersPosition,
 } from '@mistboard/game';
+import { animateChineseCheckersMove } from './chinese-checkers-anim.js';
 import type { EmbedBoardHandle } from './embed/embed-card.js';
 import { t } from './i18n/catalog.js';
 import { chineseCheckersArrowSvg } from './review/chinese-checkers-review-board.js';
@@ -150,10 +151,11 @@ export function mountChineseCheckersReplayBoard(
         )
       : svg;
   };
-  const render = (): void => {
+  const render = (animPath?: readonly number[] | null): void => {
     if (inLine) {
       const side = sidelines.get(inLine.atPly)!;
       draw(side.states[inLine.cursor]!, side.paths[inLine.cursor - 1] ?? null, '');
+      if (animPath && animPath.length >= 2) animateChineseCheckersMove(frame, animPath, flip);
       return;
     }
     const state = line.states[ply]!;
@@ -162,6 +164,7 @@ export function mountChineseCheckersReplayBoard(
       ply > 0 ? (line.paths[ply - 1] ?? null) : null,
       shapeArrows(notes.shapes?.[ply], state, flip),
     );
+    if (animPath && animPath.length >= 2) animateChineseCheckersMove(frame, animPath, flip);
     hooks.onPlyChange(ply, total);
   };
   render();
@@ -169,15 +172,48 @@ export function mountChineseCheckersReplayBoard(
     destroy: () => host.replaceChildren(),
     jumpToPly: (next) => {
       if (!Number.isFinite(next)) return;
+      const prevPly = ply;
+      const prevInLine = inLine;
+      const target = Math.max(0, Math.min(total, Math.trunc(next)));
+      let animPath: number[] | null = null;
+      if (!prevInLine && target === prevPly + 1) {
+        animPath = line.paths[target - 1] ?? null;
+      } else if (!prevInLine && target === prevPly - 1) {
+        const path = line.paths[prevPly - 1];
+        animPath = path ? [...path].reverse() : null;
+      } else if (prevInLine && prevInLine.cursor === 1 && target === prevInLine.atPly - 1) {
+        const path = sidelines.get(prevInLine.atPly)?.paths[0];
+        animPath = path ? [...path].reverse() : null;
+      }
       inLine = null;
-      ply = Math.max(0, Math.min(total, Math.trunc(next)));
-      render();
+      ply = target;
+      render(animPath);
     },
     jumpToLine: (atPly, cursor) => {
       const side = sidelines.get(atPly);
       if (!side) return;
-      inLine = { atPly, cursor: Math.max(1, Math.min(side.played.length, Math.trunc(cursor))) };
-      render();
+      const prevPly = ply;
+      const prevInLine = inLine;
+      const targetCursor = Math.max(1, Math.min(side.played.length, Math.trunc(cursor)));
+      let animPath: number[] | null = null;
+      if (!prevInLine && prevPly === atPly - 1 && targetCursor === 1) {
+        animPath = side.paths[0] ?? null;
+      } else if (
+        prevInLine &&
+        prevInLine.atPly === atPly &&
+        targetCursor === prevInLine.cursor + 1
+      ) {
+        animPath = side.paths[targetCursor - 1] ?? null;
+      } else if (
+        prevInLine &&
+        prevInLine.atPly === atPly &&
+        targetCursor === prevInLine.cursor - 1
+      ) {
+        const path = side.paths[prevInLine.cursor - 1];
+        animPath = path ? [...path].reverse() : null;
+      }
+      inLine = { atPly, cursor: targetCursor };
+      render(animPath);
     },
     plyCount: () => total,
     moveEntries: () =>

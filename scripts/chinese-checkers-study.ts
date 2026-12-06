@@ -291,7 +291,7 @@ export function noteFor(game: Pick<StudyGame, 'red' | 'blue'>, facts: GameFacts)
 
 export function chapterName(game: Pick<StudyGame, 'red' | 'blue'>, facts: GameFacts): string {
   const winner = facts.winner === 'red' ? game.red : game.blue;
-  return `${winner} wins in ${facts.plies} moves`;
+  return `${winner} wins on move ${ownMoveNumber(facts.plies)}`;
 }
 
 async function analyse(moves: readonly string[]): Promise<StudyGame['analysis']> {
@@ -470,7 +470,7 @@ export function scoreSeriesFor(game: StudyGame) {
     side: 'red',
     series: [
       {
-        name: 'Analysis',
+        name: 'Mistboard search (400k nodes)',
         color: 'a',
         values: [...game.analysis.plies.map((p) => p.redScore), game.analysis.final],
       },

@@ -3,7 +3,7 @@
   "description": "3 Chinese Checkers games between the Level 7 and Level 6 bots, each won by getting all ten pieces home. Moves are graded for both sides by the same analysis as a finished game's review, and the graph shows Red's chances. Rules: /rules/chinese-checkers",
   "games": [
     {
-      "name": "Level 7 wins in 68 moves",
+      "name": "Level 7 wins on move 34",
       "seed": 15,
       "red": "Level 6",
       "blue": "Level 7",
@@ -482,7 +482,7 @@
       }
     },
     {
-      "name": "Level 7 wins in 77 moves",
+      "name": "Level 7 wins on move 39",
       "seed": 4,
       "red": "Level 7",
       "blue": "Level 6",
@@ -995,7 +995,7 @@
       }
     },
     {
-      "name": "Level 7 wins in 75 moves",
+      "name": "Level 7 wins on move 38",
       "seed": 30,
       "red": "Level 7",
       "blue": "Level 6",

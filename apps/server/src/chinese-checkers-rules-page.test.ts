@@ -124,21 +124,18 @@ test('Chinese checkers rules page: the comparison catches the page leaking with 
   assert.notDeepEqual(differences(leaked, unknown), []);
 });
 
-test('Chinese checkers rules page, flag on: the plain path gets the marked shell, uncached and noindex', async (t) => {
+test('Chinese checkers rules page, flag on: English and zh paths get the marked shell, uncached and noindex', async (t) => {
   const handler = await fixture(t, true);
-  const page = await invoke(handler, '/rules/chinese-checkers');
-  assert.equal(page.status, 200);
-  assert.ok(
-    page.body.includes(CHINESE_CHECKERS_RULES_PAGE_META),
-    'the client mounts only under it',
-  );
-  assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/);
-  assert.equal(page.headers['cache-control'], 'no-store');
-  assert.equal(page.headers['x-robots-tag'], 'noindex');
-  for (const path of PAGE_PATHS.slice(1)) {
-    const localized = await invoke(handler, path);
-    assert.equal(localized.status, 404, path);
-    assert.ok(!localized.body.includes(CHINESE_CHECKERS_RULES_PAGE_META), path);
+  for (const path of PAGE_PATHS) {
+    const page = await invoke(handler, path);
+    assert.equal(page.status, 200, path);
+    assert.ok(
+      page.body.includes(CHINESE_CHECKERS_RULES_PAGE_META),
+      `the client mounts only under it (${path})`,
+    );
+    assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/);
+    assert.equal(page.headers['cache-control'], 'no-store', path);
+    assert.equal(page.headers['x-robots-tag'], 'noindex', path);
   }
 });
 

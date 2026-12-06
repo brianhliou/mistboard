@@ -1,7 +1,13 @@
+import type { ArticleLang } from './article-i18n.js';
 import type { Article } from './articles/types.js';
 import { chineseCheckersEnabled } from './feature-flags.js';
 
 export const CHINESE_CHECKERS_RULES_HREF = '/rules/chinese-checkers';
+
+const LOCALIZED_PATHS: Readonly<Record<ArticleLang, string>> = {
+  'zh-Hans': '/zh-hans/rules/chinese-checkers',
+  'zh-Hant': '/zh-hant/rules/chinese-checkers',
+};
 
 /** Set by the server on a flag-on /rules/chinese-checkers response
  *  (apps/server/src/chinese-checkers-rules-page.ts). */
@@ -29,8 +35,7 @@ const defaultGate: ChineseCheckersRulesRouteGate = {
  * It is not in the article registry, so /rules/chinese-checkers is otherwise
  * the not-found page. With the server flag off the server answers the path
  * with the not-found shell, which carries no marker, so a client built with
- * the flag on still shows not-found. English only: a locale prefix gets
- * nothing.
+ * the flag on still shows not-found. Supports English, zh-Hans and zh-Hant.
  */
 export async function chineseCheckersRulesArticleForRoute(
   slug: string,
@@ -38,7 +43,15 @@ export async function chineseCheckersRulesArticleForRoute(
   pathname: string,
   gate: ChineseCheckersRulesRouteGate = defaultGate,
 ): Promise<Article | null> {
-  if (slug !== 'chinese-checkers' || lang || pathname !== CHINESE_CHECKERS_RULES_HREF) return null;
+  if (slug !== 'chinese-checkers') return null;
+  const articleLang: ArticleLang | null =
+    lang === 'zh-Hans' || lang === 'zh-Hant' ? lang : lang ? null : null;
+  if (lang && !articleLang) return null;
+  const expectedPath = articleLang ? LOCALIZED_PATHS[articleLang] : CHINESE_CHECKERS_RULES_HREF;
+  if (pathname !== expectedPath) return null;
   if (!gate.offered() || !gate.admitted()) return null;
-  return (await import('./chinese-checkers-rules-article.js')).CHINESE_CHECKERS_RULES_ARTICLE;
+  const base = (await import('./chinese-checkers-rules-article.js')).CHINESE_CHECKERS_RULES_ARTICLE;
+  if (!articleLang) return base;
+  const { translateChineseCheckersRulesArticle } = await import('./chinese-checkers-rules-i18n.js');
+  return translateChineseCheckersRulesArticle(base, articleLang);
 }
