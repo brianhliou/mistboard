@@ -65,11 +65,17 @@ function engineToMove(room: DarkXiangqiLiveRoom, seat: XiangqiColor): boolean {
   return status.type === 'playing' && status.turn === seat && bothSeatsFilled(room);
 }
 
+function movePly(room: DarkXiangqiLiveRoom): number {
+  return room.events.reduce((n, e) => (e.type === 'move-played' ? n + 1 : n), 0);
+}
+
+const thinking = new WeakSet<DarkXiangqiLiveRoom>();
+
 export function scheduleDarkXiangqiEngineMove(
   ctx: DarkXiangqiEngineContext,
   room: DarkXiangqiLiveRoom,
 ): void {
-  if (room.engineTimer) return;
+  if (room.engineTimer || thinking.has(room)) return;
   const seat = darkXiangqiEngineSeatFor(room);
   if (seat === null || !engineToMove(room, seat)) return;
   room.engineTimer = setTimeout(() => {
@@ -114,6 +120,7 @@ export async function playDarkXiangqiEngineMoveIfReady(
   ctx: DarkXiangqiEngineContext,
   room: DarkXiangqiLiveRoom,
 ): Promise<void> {
+  if (thinking.has(room)) return;
   const seat = darkXiangqiEngineSeatFor(room);
   if (seat === null || !engineToMove(room, seat)) return;
   const engineId = room.projection.seats[seat]!;
@@ -125,147 +132,146 @@ export async function playDarkXiangqiEngineMoveIfReady(
   const incrementMs = clock?.incrementMs ?? 0;
   if (remainingMs !== null && remainingMs <= 0) return;
 
-  const ply = room.events.reduce((n, e) => (e.type === 'move-played' ? n + 1 : n), 0);
-  const request = buildXiangqiEngineTurnRequest({
-    gameId: room.id,
-    engineId,
-    engineSecret: ENGINE_SECRET,
-    engineColor: seat,
-    state: room.projection.state,
-    events: room.events,
-    ply,
-    clockRemainingMs: remainingMs,
-    incrementMs,
-  });
-  const { computeBudgetMs, watchdogTimeoutMs } = budgetFor(
-    remainingMs,
-    incrementMs,
-    engine.livePolicy?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-  );
-
-  let response: EngineTurnResponse;
-  const turnStartedAt = Date.now();
+  thinking.add(room);
   try {
-    response = await requestLiveEngineTurnWithRenewal({
-      holder: liveEngineReservationForSeat(room, seat),
-      request,
-      budget: { computeBudgetMs, watchdogTimeoutMs },
-      // Re-derive from the clock left now: an outage spends the engine's time.
-      rebudget: () =>
-        budgetFor(
-          remainingMs === null ? null : Math.max(0, remainingMs - (Date.now() - turnStartedAt)),
-          incrementMs,
-          engine.livePolicy?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-        ),
-      stillNeeded: () => room.projection.state.status.type === 'playing',
+    const ply = movePly(room);
+    const request = buildXiangqiEngineTurnRequest({
+      gameId: room.id,
+      engineId,
+      engineSecret: ENGINE_SECRET,
+      engineColor: seat,
+      state: room.projection.state,
+      events: room.events,
+      ply,
+      clockRemainingMs: remainingMs,
+      incrementMs,
     });
-  } catch (err) {
-    const error = (err as Error).message;
-    // The worker names a known signature in its 500 body; a web-side transport
-    // timeout on a fog turn is the same belief blow-up seen from this side.
-    const knownFailure =
-      knownEngineFailureOf(err) ??
-      classifyKnownEngineFailure({ gameSpecId: request.gameSpecId, timedOut: isTimeoutish(error) });
-    if (knownFailure) {
-      // Data, not a page (engine-known-failures.ts): the fallback counter would
-      // fire the critical engine alert.
-      engineCounters.recordKnownFailure(knownFailure);
-      logger.warn(
-        {
-          kind: 'dxq_engine_request_failed',
-          room_id: room.id,
-          engine_id: engineId,
-          error,
-          known_failure: knownFailure,
-        },
-        'dxq engine request failed (known signature)',
-      );
-    } else {
-      logger.error(
-        { kind: 'dxq_engine_request_failed', room_id: room.id, engine_id: engineId, error },
-        'dxq engine request failed',
-      );
-      engineCounters.recordMove(true);
-    }
-    await forfeitDarkXiangqiEngine(ctx, room, seat, error, knownFailure);
-    return;
-  }
+    const { computeBudgetMs, watchdogTimeoutMs } = budgetFor(
+      remainingMs,
+      incrementMs,
+      engine.livePolicy?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    );
 
-  if (!engineToMove(room, seat)) return;
-  const legal = getXiangqiLegalMoves(room.projection.state);
-  let chosen = legal.find((m) => m.from === response.move.from && m.to === response.move.to);
-  const fellBackToLegal = chosen === undefined;
-  if (!chosen) {
-    chosen = legal[0] ?? null;
-    if (!chosen) {
-      engineCounters.recordMove(true);
-      logger.error(
-        { kind: 'dxq_engine_no_legal_move', room_id: room.id, move: response.move },
-        'dxq engine returned an illegal move and no legal fallback exists',
-      );
-      await forfeitDarkXiangqiEngine(ctx, room, seat, 'no legal fallback for illegal move');
+    let response: EngineTurnResponse;
+    const turnStartedAt = Date.now();
+    try {
+      response = await requestLiveEngineTurnWithRenewal({
+        holder: liveEngineReservationForSeat(room, seat),
+        request,
+        budget: { computeBudgetMs, watchdogTimeoutMs },
+        // Re-derive from the clock left now: an outage spends the engine's time.
+        rebudget: () =>
+          budgetFor(
+            remainingMs === null ? null : Math.max(0, remainingMs - (Date.now() - turnStartedAt)),
+            incrementMs,
+            engine.livePolicy?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+          ),
+        stillNeeded: () => room.projection.state.status.type === 'playing' && movePly(room) === ply,
+      });
+    } catch (err) {
+      if (movePly(room) !== ply) return;
+      const error = (err as Error).message;
+      // The worker names a known signature in its 500 body; a web-side transport
+      // timeout on a fog turn is the same belief blow-up seen from this side.
+      const knownFailure =
+        knownEngineFailureOf(err) ??
+        classifyKnownEngineFailure({
+          gameSpecId: request.gameSpecId,
+          timedOut: isTimeoutish(error),
+        });
+      if (knownFailure) {
+        // Data, not a page (engine-known-failures.ts): the fallback counter would
+        // fire the critical engine alert.
+        engineCounters.recordKnownFailure(knownFailure);
+        logger.warn(
+          {
+            kind: 'dxq_engine_request_failed',
+            room_id: room.id,
+            engine_id: engineId,
+            error,
+            known_failure: knownFailure,
+          },
+          'dxq engine request failed (known signature)',
+        );
+      } else {
+        logger.error(
+          { kind: 'dxq_engine_request_failed', room_id: room.id, engine_id: engineId, error },
+          'dxq engine request failed',
+        );
+        engineCounters.recordMove(true);
+      }
+      await forfeitDarkXiangqiEngine(ctx, room, seat, error, knownFailure);
       return;
     }
-    // Fog: a move illegal in the TRUE position can be a legitimate consequence of
-    // hidden information (e.g. a slider blocked by a hidden piece), so we keep the
-    // true-legal fallback rather than resign — but make it observable (counted +
-    // full record) so it is never a silent strength regression.
-    reportObservedFallback(
-      buildEngineDecisionRecord({
-        variant: 'dark-xiangqi',
-        roomId: room.id,
-        engineId,
-        engineVersion: 'internal',
-        movetimeMs: computeBudgetMs,
-        ply,
-        toMove: seat,
-        inCheck: false,
-        history: [],
-        legalUci: legal.map((m) => `${m.from}${m.to}`),
-        attempts: [
-          {
-            attempt: 1,
-            uci: `${response.move.from}${response.move.to}`,
-            error: null,
-            reason: 'illegal-move',
-          },
-        ],
-      }),
-      'dxq_engine_illegal_move_fallback',
-      'dxq engine returned a fog-pseudo-legal move; using a true-legal fallback (observed)',
-    );
-  } else {
+
+    if (!engineToMove(room, seat) || movePly(room) !== ply) return;
+    const legal = getXiangqiLegalMoves(room.projection.state);
+    const chosen = legal.find((m) => m.from === response.move.from && m.to === response.move.to);
+    if (!chosen) {
+      // Request already supplies the seat's exact legal moves (`getXiangqiPlayerView`),
+      // so an illegal move is always an engine or protocol defect. Fail closed by
+      // forfeiting rather than silently playing `legal[0]`.
+      const badUci = `${response.move.from}${response.move.to}`;
+      reportObservedFallback(
+        buildEngineDecisionRecord({
+          variant: 'dark-xiangqi',
+          roomId: room.id,
+          engineId,
+          engineVersion: 'internal',
+          movetimeMs: computeBudgetMs,
+          ply,
+          toMove: seat,
+          inCheck: false,
+          history: [],
+          legalUci: legal.map((m) => `${m.from}${m.to}`),
+          attempts: [
+            {
+              attempt: 1,
+              uci: badUci,
+              error: null,
+              reason: 'illegal-move',
+            },
+          ],
+        }),
+        'dxq_engine_illegal_move',
+        'dxq engine returned an illegal move; forfeiting seat',
+      );
+      await forfeitDarkXiangqiEngine(ctx, room, seat, `illegal move: ${badUci}`);
+      return;
+    }
     reportEngineMoveOk();
+
+    queueEngineDecision(room, {
+      engineId,
+      seat,
+      ply,
+      // What the SERVER allotted. The engine reports its own self-budget and the
+      // time it actually spent inside `diagnostics`; the gap between the three is
+      // the whole question when a fog move looks too fast or too slow.
+      computeBudgetMs,
+      remainingMs,
+      incrementMs,
+      move: `${chosen.from}${chosen.to}`,
+      requestedMove: `${response.move.from}${response.move.to}`,
+      fallbackUsed: false,
+      legalCount: legal.length,
+      // Opaque per-engine telemetry (belief size, iterations, elapsed, decision
+      // source, leaf evaluator). Free-form by protocol contract, stored as-is.
+      diagnostics: response.diagnostics ?? null,
+    });
+
+    const event: DarkXiangqiEvent = {
+      type: 'move-played',
+      at: Date.now(),
+      roomId: room.id,
+      color: seat,
+      move: chosen,
+    };
+    const seq = await ctx.appendEvent(room, event);
+    ctx.broadcastEventAppended(room, event, seq);
+  } finally {
+    thinking.delete(room);
   }
-
-  queueEngineDecision(room, {
-    engineId,
-    seat,
-    ply,
-    // What the SERVER allotted. The engine reports its own self-budget and the
-    // time it actually spent inside `diagnostics`; the gap between the three is
-    // the whole question when a fog move looks too fast or too slow.
-    computeBudgetMs,
-    remainingMs,
-    incrementMs,
-    move: `${chosen.from}${chosen.to}`,
-    requestedMove: `${response.move.from}${response.move.to}`,
-    fallbackUsed: fellBackToLegal,
-    legalCount: legal.length,
-    // Opaque per-engine telemetry (belief size, iterations, elapsed, decision
-    // source, leaf evaluator). Free-form by protocol contract, stored as-is.
-    diagnostics: response.diagnostics ?? null,
-  });
-
-  const event: DarkXiangqiEvent = {
-    type: 'move-played',
-    at: Date.now(),
-    roomId: room.id,
-    color: seat,
-    move: chosen,
-  };
-  const seq = await ctx.appendEvent(room, event);
-  ctx.broadcastEventAppended(room, event, seq);
 }
 
 async function forfeitDarkXiangqiEngine(

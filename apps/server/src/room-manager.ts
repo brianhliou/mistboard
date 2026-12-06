@@ -1328,10 +1328,17 @@ async function recordLiveEngineFailureArtifact(
   }
 }
 
+const engineThinking = new WeakSet<Room>();
+
+function movePlyOf(room: Room): number {
+  return room.events.filter((event) => event.type === 'move-played').length;
+}
+
 export async function playRandomEngineMoveIfReady(
   ctx: RoomManagerContext,
   room: Room,
 ): Promise<void> {
+  if (engineThinking.has(room)) return;
   if (!room.randomEngine) return;
   const engine = loadEngine(room.pveEngineId ?? ctx.pveBuiltinEngineClientId);
   if (room.projection.variant !== 'dark-chess') return;
@@ -1342,161 +1349,169 @@ export async function playRandomEngineMoveIfReady(
   if (engineSeat === null) return;
   if (room.projection.state.status.turn !== engineSeat) return;
 
-  const now = Date.now();
-  if (
-    room.projection.state.clock &&
-    clockRemainingMs(room.projection.state.clock, engineSeat, now) <= 0
-  ) {
-    await expireActiveClock(ctx, room, engineSeat, now);
-    return;
-  }
+  engineThinking.add(room);
+  try {
+    const now = Date.now();
+    if (
+      room.projection.state.clock &&
+      clockRemainingMs(room.projection.state.clock, engineSeat, now) <= 0
+    ) {
+      await expireActiveClock(ctx, room, engineSeat, now);
+      return;
+    }
 
-  const moves = variantForId(room.projection.variant).getLegalMoves(
-    room.projection.state,
-    engineSeat,
-  );
-  if (moves.length === 0) {
-    // Unreachable since 2026-09-30: applyFogMove finishes the game as a draw
-    // ('no-legal-moves') on the move that leaves the engine with none. If a
-    // rules change reopens it, the room must not sit silent: page it. A timed
-    // room still ends on the engine's clock.
-    logger.error(
-      {
-        kind: 'engine_no_legal_moves_while_playing',
-        room_id: room.id,
-        color: engineSeat,
-        engine_id: room.pveEngineId ?? null,
-        move_number: room.projection.state.moveNumber,
-      },
-      'engine to move with no legal moves in a playing room',
+    const moves = variantForId(room.projection.variant).getLegalMoves(
+      room.projection.state,
+      engineSeat,
     );
-    void sendEngineAlertNotification({
-      severity: 'critical',
-      alert_kind: 'engine_no_legal_moves_while_playing',
-      variant: room.projection.variant,
-      room_id: room.id,
-      color: engineSeat,
-      engine_id: room.pveEngineId ?? undefined,
-    }).catch(() => {});
-    return;
-  }
-  const clock = room.projection.state.clock;
-  const context = {
-    baseThinkTimeMs: ctx.pveEngineMoveDelayMs,
-    clockRemainingMs: clock ? clockRemainingMs(clock, engineSeat, now) : undefined,
-    events: room.events,
-    incrementMs: clock?.incrementMs,
-    engineReservation: room,
-    engineReservationStillNeeded: () => room.projection.state.status.type === 'playing',
-    state: room.projection.state,
-    color: engineSeat,
-    legalMoves: moves,
-    roomId: room.id,
-    seed: liveEngineMoveSeed(room),
-    ply: room.events.filter((event) => event.type === 'move-played').length,
-  } as const;
-  // Read the allocation BEFORE the move so the artifact records the budget this
-  // turn actually ran under: the allocator is a function of the clock, and the
-  // clock has moved by the time the decision comes back. Pure arithmetic, no
-  // I/O — it does not touch the engine or the timing of the move below.
-  const engineBudgetMs = liveEngineComputeBudgetMs(engine, context, ctx.liveEngineTimeoutMs);
-  const startedAt = Date.now();
-  let fallbackEvent: LiveEngineFallbackEvent | null = null;
-  const result = await chooseLiveEngineMove({
-    context,
-    engine,
-    timeoutMs: ctx.liveEngineTimeoutMs,
-    onFallback(event) {
-      fallbackEvent = event;
+    if (moves.length === 0) {
+      // Unreachable since 2026-09-30: applyFogMove finishes the game as a draw
+      // ('no-legal-moves') on the move that leaves the engine with none. If a
+      // rules change reopens it, the room must not sit silent: page it. A timed
+      // room still ends on the engine's clock.
       logger.error(
         {
-          kind: 'live_engine_fallback',
-          game_id: room.id,
-          engine_id: event.engineId,
-          fallback_engine_id: event.fallbackEngineId,
-          ply: event.ply,
-          reason: event.reason,
-          timeout_ms: event.timeoutMs,
-          duration_ms: event.durationMs,
-          diagnostics: event.diagnostics,
+          kind: 'engine_no_legal_moves_while_playing',
+          room_id: room.id,
+          color: engineSeat,
+          engine_id: room.pveEngineId ?? null,
+          move_number: room.projection.state.moveNumber,
         },
-        'live engine fallback',
+        'engine to move with no legal moves in a playing room',
       );
-    },
-  });
-  const computeMs = Date.now() - startedAt;
-  const engineThinkTimeMs = result.decision.thinkTimeMs ?? computeMs;
-  await sleepEngineThinkTime(startedAt, engineThinkTimeMs);
-  const decisionAt = Date.now();
-  if (room.projection.state.status.type !== 'playing') return;
-  if (room.projection.state.status.turn !== engineSeat) return;
-  // The room can pause while the engine thinks: a shutdown lands mid-turn. A
-  // reply appended after the pause would play a move on a frozen clock and
-  // restart the human's clock running through the outage (the reducer does not
-  // refuse moves while paused). Drop it; the resume re-schedules the turn.
-  if (room.projection.paused) return;
-  if (
-    room.projection.state.clock &&
-    clockRemainingMs(room.projection.state.clock, engineSeat, decisionAt) <= 0
-  ) {
-    await expireActiveClock(ctx, room, engineSeat, decisionAt);
-    return;
-  }
-  engineCounters.recordMove(result.fallback);
-  logger.info(
-    {
-      kind: 'live_engine_move',
-      game_id: room.id,
-      requested_engine_id: engine.id,
-      engine_id: result.engineId,
+      void sendEngineAlertNotification({
+        severity: 'critical',
+        alert_kind: 'engine_no_legal_moves_while_playing',
+        variant: room.projection.variant,
+        room_id: room.id,
+        color: engineSeat,
+        engine_id: room.pveEngineId ?? undefined,
+      }).catch(() => {});
+      return;
+    }
+    const startPly = movePlyOf(room);
+    const clock = room.projection.state.clock;
+    const context = {
+      baseThinkTimeMs: ctx.pveEngineMoveDelayMs,
+      clockRemainingMs: clock ? clockRemainingMs(clock, engineSeat, now) : undefined,
+      events: room.events,
+      incrementMs: clock?.incrementMs,
+      engineReservation: room,
+      engineReservationStillNeeded: () =>
+        room.projection.state.status.type === 'playing' && movePlyOf(room) === startPly,
+      state: room.projection.state,
+      color: engineSeat,
+      legalMoves: moves,
+      roomId: room.id,
+      seed: liveEngineMoveSeed(room),
+      ply: startPly,
+    } as const;
+    // Read the allocation BEFORE the move so the artifact records the budget this
+    // turn actually ran under: the allocator is a function of the clock, and the
+    // clock has moved by the time the decision comes back. Pure arithmetic, no
+    // I/O — it does not touch the engine or the timing of the move below.
+    const engineBudgetMs = liveEngineComputeBudgetMs(engine, context, ctx.liveEngineTimeoutMs);
+    const startedAt = Date.now();
+    let fallbackEvent: LiveEngineFallbackEvent | null = null;
+    const result = await chooseLiveEngineMove({
+      context,
+      engine,
+      timeoutMs: ctx.liveEngineTimeoutMs,
+      onFallback(event) {
+        fallbackEvent = event;
+        logger.error(
+          {
+            kind: 'live_engine_fallback',
+            game_id: room.id,
+            engine_id: event.engineId,
+            fallback_engine_id: event.fallbackEngineId,
+            ply: event.ply,
+            reason: event.reason,
+            timeout_ms: event.timeoutMs,
+            duration_ms: event.durationMs,
+            diagnostics: event.diagnostics,
+          },
+          'live engine fallback',
+        );
+      },
+    });
+    const computeMs = Date.now() - startedAt;
+    const engineThinkTimeMs = result.decision.thinkTimeMs ?? computeMs;
+    await sleepEngineThinkTime(startedAt, engineThinkTimeMs);
+    const decisionAt = Date.now();
+    if (room.projection.state.status.type !== 'playing') return;
+    if (room.projection.state.status.turn !== engineSeat) return;
+    if (movePlyOf(room) !== startPly) return;
+    // The room can pause while the engine thinks: a shutdown lands mid-turn. A
+    // reply appended after the pause would play a move on a frozen clock and
+    // restart the human's clock running through the outage (the reducer does not
+    // refuse moves while paused). Drop it; the resume re-schedules the turn.
+    if (room.projection.paused) return;
+    if (
+      room.projection.state.clock &&
+      clockRemainingMs(room.projection.state.clock, engineSeat, decisionAt) <= 0
+    ) {
+      await expireActiveClock(ctx, room, engineSeat, decisionAt);
+      return;
+    }
+    engineCounters.recordMove(result.fallback);
+    logger.info(
+      {
+        kind: 'live_engine_move',
+        game_id: room.id,
+        requested_engine_id: engine.id,
+        engine_id: result.engineId,
+        fallback: result.fallback,
+        ply: context.ply,
+        compute_ms: computeMs,
+        total_ms: decisionAt - startedAt,
+        think_time_ms: engineThinkTimeMs,
+        move: result.decision.move,
+      },
+      'live engine move',
+    );
+    const move = result.decision.move;
+    if (!move) return;
+    const nextState = variantForId(room.projection.variant).applyMove(room.projection.state, move);
+    if (nextState === room.projection.state) return;
+    const nextClock = nextClockForMove(
+      room.projection.state.clock,
+      decisionAt,
+      engineSeat,
+      room.projection.state.moveNumber,
+      nextState.status,
+    );
+    const captured = capturedRoleFor(room.projection.state, nextState.lastMove ?? move);
+    await appendEvent(ctx, room, {
+      type: 'move-played',
+      at: decisionAt,
+      roomId: room.id,
+      clock: nextClock,
+      color: engineSeat,
+      move,
+      thinkTimeMs: engineThinkTimeMs,
+      ...(captured ? { capturedRole: captured } : {}),
+    });
+    await recordLiveEngineDecisionArtifact(room, {
+      contextPly: context.ply,
+      durationMs: Date.now() - startedAt,
+      engineId: result.engineId,
       fallback: result.fallback,
-      ply: context.ply,
-      compute_ms: computeMs,
-      total_ms: decisionAt - startedAt,
-      think_time_ms: engineThinkTimeMs,
-      move: result.decision.move,
-    },
-    'live engine move',
-  );
-  const move = result.decision.move;
-  if (!move) return;
-  const nextState = variantForId(room.projection.variant).applyMove(room.projection.state, move);
-  if (nextState === room.projection.state) return;
-  const nextClock = nextClockForMove(
-    room.projection.state.clock,
-    decisionAt,
-    engineSeat,
-    room.projection.state.moveNumber,
-    nextState.status,
-  );
-  const captured = capturedRoleFor(room.projection.state, nextState.lastMove ?? move);
-  await appendEvent(ctx, room, {
-    type: 'move-played',
-    at: decisionAt,
-    roomId: room.id,
-    clock: nextClock,
-    color: engineSeat,
-    move,
-    thinkTimeMs: engineThinkTimeMs,
-    ...(captured ? { capturedRole: captured } : {}),
-  });
-  await recordLiveEngineDecisionArtifact(room, {
-    contextPly: context.ply,
-    durationMs: Date.now() - startedAt,
-    engineId: result.engineId,
-    fallback: result.fallback,
-    fallbackEvent,
-    move,
-    requestedEngineId: engine.id,
-    scores: result.decision.scores,
-    thinkTimeMs: engineThinkTimeMs,
-    budgetMs: engineBudgetMs,
-    ...(result.decision.diagnostics ? { engineDiagnostics: result.decision.diagnostics } : {}),
-  });
+      fallbackEvent,
+      move,
+      requestedEngineId: engine.id,
+      scores: result.decision.scores,
+      thinkTimeMs: engineThinkTimeMs,
+      budgetMs: engineBudgetMs,
+      ...(result.decision.diagnostics ? { engineDiagnostics: result.decision.diagnostics } : {}),
+    });
+  } finally {
+    engineThinking.delete(room);
+  }
 }
 
 export function scheduleRandomEngineMove(ctx: RoomManagerContext, room: Room): void {
-  if (room.engineTimer) return;
+  if (room.engineTimer || engineThinking.has(room)) return;
   if (!room.randomEngine) return;
   if (room.projection.variant !== 'dark-chess') return;
   if (room.projection.state.status.type !== 'playing') return;

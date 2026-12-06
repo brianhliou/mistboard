@@ -1923,3 +1923,44 @@ test('playRandomEngineMoveIfReady: engine with no moves in a playing room append
 
   assert.equal(room.events.length, before);
 });
+
+test('playRandomEngineMoveIfReady: suppresses duplicate scheduling while thinking and drops stale ply', async () => {
+  const roomId = 'fog-stale-ply-guard';
+  const engineId = 'builtin-random-legal';
+  const room = makeRoom(roomId, 'dark-chess', [
+    { type: 'room-created', at: 1, roomId, variant: 'dark-chess' },
+    { type: 'seat-assigned', at: 1, roomId, clientId: engineId, seat: 'white' },
+    { type: 'seat-assigned', at: 1, roomId, clientId: 'human-black', seat: 'black' },
+  ]);
+  room.mode = 'pve';
+  room.randomEngine = true;
+  room.pveEngineId = engineId;
+  const ctx = { ...makeCtx(), pveEngineMoveDelayMs: 40 };
+
+  const inFlight = playRandomEngineMoveIfReady(ctx, room);
+  // Immediately after starting, engine is thinking: reschedule must be a no-op.
+  scheduleRandomEngineMove(ctx, room);
+  assert.equal(room.engineTimer, null, 'must not schedule a second timer while engine is thinking');
+
+  // Advance two plies (white e2e4, black e7e5) so white is to move again at ply 2.
+  await appendEvent(ctx, room, {
+    type: 'move-played',
+    at: 2,
+    roomId,
+    color: 'white',
+    move: { from: 'e2', to: 'e4' },
+  });
+  await appendEvent(ctx, room, {
+    type: 'move-played',
+    at: 3,
+    roomId,
+    color: 'black',
+    move: { from: 'e7', to: 'e5' },
+  });
+  const eventsBefore = room.events.length;
+
+  await inFlight;
+
+  assert.equal(room.events.length, eventsBefore, 'stale ply-0 response must not append on ply 2');
+  assert.deepEqual(room.projection.state.status, { type: 'playing', turn: 'white' });
+});
