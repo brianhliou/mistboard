@@ -118,6 +118,7 @@ const FIRST_MOVE: Record<(typeof DEALT)[number], { clicks: string[]; token: stri
 
 afterEach(() => {
   window.dispatchEvent(new Event('pagehide'));
+  window.localStorage?.clear?.();
   setResolvedAdmin(undefined);
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
