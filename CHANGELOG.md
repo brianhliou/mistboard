@@ -26,6 +26,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The session chips mark a puzzle solved after a mistake in amber and a skipped one as a dashed chip, a past chip opens an unrated practice attempt with Back to current, and Streak chips open their review in place ([59b0fecd](https://github.com/brianhliou/mistboard/commit/59b0fecd))
 - The xiangqi rules and the play against the computer guide are available in Portuguese ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The Vietnamese and Portuguese articles each have a list page, linked from every article in that language ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The two Vietnamese jieqi articles have board thumbnails taken from the sample game ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -62,6 +63,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The homepage paints sooner on slow phones: stylesheets load ahead of scripts, no piece image preloads, smaller lazy article photos, and a lighter broadcast read after first paint ([59b0fecd](https://github.com/brianhliou/mistboard/commit/59b0fecd))
 - The play setup dialog has a calmer dark mode, larger side pieces of one size, and matching field arrows ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The homepage now leads with how many players are online ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - You stay signed in while you keep visiting, and a session ends only after 90 days without a visit instead of 30 days after sign-in ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
