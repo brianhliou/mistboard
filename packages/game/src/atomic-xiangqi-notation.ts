@@ -13,9 +13,9 @@
 import {
   type AtomicXiangqiGameState,
   type AtomicXiangqiMove,
+  type AtomicXiangqiSquare,
   applyAtomicXiangqiMove,
   createInitialAtomicXiangqiState,
-  getAtomicXiangqiLegalMoves,
   isAtomicXiangqiGeneralInCheck,
   isAtomicXiangqiLegalMove,
   oppositeAtomicXiangqiColor,
@@ -37,24 +37,52 @@ function asXiangqiState(state: AtomicXiangqiGameState): XiangqiGameState {
   return state as unknown as XiangqiGameState;
 }
 
+/** Only same-color, same-role pieces that can legally reach `move.to` matter
+ *  for algebraic disambiguation (xiangqiAlgebraicMoveBody). */
+function disambiguationRivals(
+  state: AtomicXiangqiGameState,
+  move: AtomicXiangqiMove,
+): AtomicXiangqiMove[] {
+  const piece = state.board[move.from];
+  if (!piece) return [];
+  const rivals: AtomicXiangqiMove[] = [];
+  for (const [square, other] of Object.entries(state.board) as [
+    AtomicXiangqiSquare,
+    { color: string; role: string } | undefined,
+  ][]) {
+    if (!other || square === move.from) continue;
+    if (other.color !== piece.color || other.role !== piece.role) continue;
+    const candidate: AtomicXiangqiMove = { from: square, to: move.to };
+    if (isAtomicXiangqiLegalMove(state, candidate)) rivals.push(candidate);
+  }
+  return rivals;
+}
+
 /**
  * One atomic move in the reader's style. Algebraic marks `#` on the move that
  * wins outright (mate, or the blast that takes the general) and `+` when the
  * opponent's general can be removed next move, by capture or by a blast.
+ * Callers that already applied `move` may pass `precomputedAfter` to avoid
+ * replaying it a second time.
  */
 export function formatAtomicXiangqiMove(
   state: AtomicXiangqiGameState,
   move: AtomicXiangqiMove,
   style: XiangqiNotationStyle,
+  precomputedAfter?: AtomicXiangqiGameState,
 ): string {
   if (style !== 'algebraic') return formatXiangqiMove(asXiangqiState(state), move, style);
-  if (state.status.type !== 'playing' || !isAtomicXiangqiLegalMove(state, move)) {
+  if (
+    state.status.type !== 'playing' ||
+    precomputedAfter === state ||
+    (!precomputedAfter && !isAtomicXiangqiLegalMove(state, move))
+  ) {
     return coordinateXiangqiLabel(move);
   }
   const mover = state.status.turn;
-  const body = xiangqiAlgebraicMoveBody(state.board, move, getAtomicXiangqiLegalMoves(state));
+  const body = xiangqiAlgebraicMoveBody(state.board, move, disambiguationRivals(state, move));
   if (body === null) return coordinateXiangqiLabel(move);
-  const after = applyAtomicXiangqiMove(state, move);
+  const after = precomputedAfter ?? applyAtomicXiangqiMove(state, move);
   let suffix = '';
   if (
     after.status.type === 'finished' &&
@@ -81,8 +109,9 @@ export function formatAtomicXiangqiMoves(
   let state: AtomicXiangqiGameState | null = startState;
   return moves.map((move) => {
     if (state?.status.type === 'playing' && isAtomicXiangqiLegalMove(state, move)) {
-      const label = formatAtomicXiangqiMove(state, move, style);
-      state = applyAtomicXiangqiMove(state, move);
+      const after = applyAtomicXiangqiMove(state, move);
+      const label = formatAtomicXiangqiMove(state, move, style, after);
+      state = after;
       return label;
     }
     state = null;

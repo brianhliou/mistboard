@@ -208,7 +208,7 @@ export function boardTextLine(params: BoardTextParams): Line {
           game.fsfUciToXiangqiSquares,
           game.applyAtomicXiangqiMove,
           game.atomicXiangqiFen,
-          (s, m) => game.formatAtomicXiangqiMove(s, m, style),
+          (s, m, after) => game.formatAtomicXiangqiMove(s, m, style, after),
         );
       case 'chess':
         return replay(
