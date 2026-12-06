@@ -1,5 +1,6 @@
 import {
   CANONICAL_VARIANT_ORDER,
+  CHINESE_CHECKERS_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   type GameFamilyId,
@@ -7,6 +8,7 @@ import {
   isRetiredGameSpec,
   maybeGameSpecForId,
 } from '@mistboard/game';
+import { isChineseCheckersGame } from './chinese-checkers-access.js';
 import { isFFQBanqiGame } from './ffq-banqi-access.js';
 import type { GameMode } from './persistence-game-lifecycle.js';
 import { registeredVariantTenants } from './variant-tenant/registry.js';
@@ -176,6 +178,7 @@ const LISTED_ONLY_WHEN_PUBLIC: ReadonlySet<string> = new Set([
   'gomoku',
   'three-kingdoms-banqi',
   FFQ_BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
 ]);
 
 /** Public listing policy follows each variant's launch surface. */
@@ -184,13 +187,18 @@ export function listedOnSurface(gameSpecId: string): boolean {
 }
 
 // Live and correspondence listings share the public launch gate. TV enforces
-// its own all-variant correspondence exclusion independently.
+// its own all-variant correspondence exclusion independently. Chinese checkers
+// (#1232) is a hidden playtest under the same rule: its games are
+// listed nowhere until its spec goes public.
 export function isUnlistedFFQBanqiGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {
     timeControl?: { daysPerMove?: number } | null;
   },
 ): boolean {
-  return isFFQBanqiGame(game) && !gameSpecIsPublic(FFQ_BANQI_SPEC_ID);
+  return (
+    (isFFQBanqiGame(game) && !gameSpecIsPublic(FFQ_BANQI_SPEC_ID)) ||
+    (isChineseCheckersGame(game) && !gameSpecIsPublic(CHINESE_CHECKERS_SPEC_ID))
+  );
 }
 
 export function listWatchChannels(): readonly WatchChannel[] {

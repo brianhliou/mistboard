@@ -6,7 +6,7 @@
 // All reads/writes no-op (null / no-op) when persistence is disabled.
 
 import { randomBytes } from 'node:crypto';
-import { ADMIN_ONLY_STUDY_SPEC_IDS } from '@mistboard/game';
+import { ADMIN_ONLY_STUDY_SPEC_IDS, FLAG_GATED_STUDY_SPEC_IDS } from '@mistboard/game';
 import { getPool, isInitialized } from './persistence-db.js';
 import {
   STUDY_PREVIEW_PLIES,
@@ -305,18 +305,30 @@ function nameFilter(q: string | undefined, paramIndex: number): { clause: string
 
 /** Who a list is for. Admin-only study variants (ADMIN_ONLY_STUDY_SPEC_IDS,
  *  #628) stay out of every list unless the caller says the reader is an admin,
- *  so a list call that forgets the option hides them rather than leaks them. */
-export type StudyListAccess = { includeAdminOnly?: boolean };
+ *  so a list call that forgets the option hides them rather than leaks them.
+ *  Flag-gated variants (FLAG_GATED_STUDY_SPEC_IDS, #1232) likewise stay out
+ *  unless the caller names them as switched on (study-admin-only.ts). */
+export type StudyListAccess = {
+  includeAdminOnly?: boolean;
+  includeFlagGated?: readonly string[];
+};
 
 /** ` AND NOT EXISTS (...)` dropping a study with any chapter in an admin-only
- *  variant, for a study aliased `s`. The ids are spliced as literals: they are
- *  constants checked to be plain slugs (game-specs.test.ts), never input. */
+ *  variant, or in a flag-gated one the caller did not switch on, for a study
+ *  aliased `s`. The ids are spliced as literals: they are constants checked to
+ *  be plain slugs (game-specs.test.ts), never input. */
 export function adminOnlyStudyFilter(access: StudyListAccess | undefined): string {
-  if (access?.includeAdminOnly || ADMIN_ONLY_STUDY_SPEC_IDS.length === 0) return '';
-  const ids = ADMIN_ONLY_STUDY_SPEC_IDS.map((id) => {
-    if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`unsafe study variant id: ${id}`);
-    return `'${id}'`;
-  }).join(', ');
+  const hidden: string[] = [
+    ...(access?.includeAdminOnly ? [] : ADMIN_ONLY_STUDY_SPEC_IDS),
+    ...FLAG_GATED_STUDY_SPEC_IDS.filter((id) => !access?.includeFlagGated?.includes(id)),
+  ];
+  if (hidden.length === 0) return '';
+  const ids = hidden
+    .map((id) => {
+      if (!/^[a-z0-9-]+$/.test(id)) throw new Error(`unsafe study variant id: ${id}`);
+      return `'${id}'`;
+    })
+    .join(', ');
   return ` AND NOT EXISTS (SELECT 1 FROM study_chapters admin_only
                     WHERE admin_only.study_id = s.id AND admin_only.variant IN (${ids}))`;
 }

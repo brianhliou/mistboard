@@ -35,7 +35,10 @@ import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 // (flairOfferedInPicker in apps/web/src/flair.ts).
 //
 // The web mirror is derived from the marker art (FINAL_VARIANT_MARKERS), so a
-// variant with a marker and no key here fails flair-sync.test.ts.
+// public or retired variant with a marker and no key here fails
+// flair-sync.test.ts. Chinese Checkers (#1232) joins at launch: while its spec
+// is hidden and live, variant-parity.test.ts requires the key absent, and once
+// the spec is public it fails until the key is here.
 const VARIANT_FLAIR_SPEC_IDS = [
   'xiangqi',
   'jieqi',

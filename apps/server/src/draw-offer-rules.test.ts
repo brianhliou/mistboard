@@ -27,6 +27,7 @@ import {
 import type { WebSocket } from 'ws';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkChessTenant } from './dark-chess-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
@@ -79,6 +80,7 @@ const DRAWING_TENANTS: readonly AnyTenant[] = [
   fortressXiangqiTenant,
   threeKingdomsBanqiTenant,
   ffqBanqiTenant,
+  chineseCheckersTenant,
 ] as unknown as AnyTenant[];
 
 // Two-seat tenants with no draw by agreement, each with its reason.

@@ -1,15 +1,21 @@
 import {
   applyFFQBanqiMove,
   applyGomokuRoomMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  chineseCheckersKernelState,
+  chineseCheckersPosition,
+  createChineseCheckersRoomState,
   createGomokuRoomState,
   createInitialFFQBanqiState,
   FFQ_BANQI_FACE_UP_SQUARES,
   type FFQBanqiState,
   ffqBanqiStateToDealtFen,
   ffqBanqiStateToFen,
+  formatChineseCheckersMove,
   GOMOKU_DEALT_OPENINGS,
   GOMOKU_OPENINGS,
   type GomokuOpening,
+  getChineseCheckersLegalMoves,
   getThreeKingdomsBanqiLegalMoves,
   gomokuFen,
   normalizeStartFen,
@@ -158,6 +164,144 @@ describe('Jieqi standalone rule selection', () => {
       expect(evaluate.mock.lastCall![0].jieqiRule).toBe('jqe-v1');
       expect(evaluate.mock.lastCall![0].initialFen?.split(' ')[3]).toBe('86');
     }
+  });
+});
+
+// Chinese checkers (#1232): the flag-gated board, both sides moved by hand
+// through the kernel, the line mirrored into ?moves=, the engine fed the kernel
+// position string.
+describe('Chinese checkers analysis board', () => {
+  const start = chineseCheckersKernelState(
+    createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES),
+  );
+  const clickHole = (root: HTMLElement, hole: number): void => {
+    const hit = root.querySelector(`[data-hole="${hole}"]`);
+    if (!hit) throw new Error(`hole ${hole} not found`);
+    hit.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  };
+  const movesParam = (): string | null => new URLSearchParams(window.location.search).get('moves');
+
+  it('refuses the direct mount with the flag off', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+    const root = await mountAt('chinese-checkers');
+    expect(root.textContent).toMatch(/Chinese checkers unavailable/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(root.querySelector('[data-hole]')).toBeNull();
+  });
+
+  it('plays both sides through the kernel and mirrors the line into ?moves=', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const root = await mountAt('chinese-checkers');
+    const red = getChineseCheckersLegalMoves(start)[0]!;
+    // An illegal destination (the marble's own neighbour across the board) does
+    // nothing: the kernel lights only legal holes, so a stray tap is ignored.
+    clickHole(root, red.from);
+    const blueHole = start.board.findIndex((side) => side === 'blue');
+    clickHole(root, blueHole);
+    expect(movesParam()).toBeNull();
+    clickHole(root, red.from);
+    clickHole(root, red.to);
+    const redToken = formatChineseCheckersMove(red);
+    expect(movesParam()).toBe(redToken);
+    // Blue is now to move on the same board.
+    const afterRed = getChineseCheckersLegalMoves({
+      ...start,
+      board: start.board.map((side, hole) =>
+        hole === red.from ? null : hole === red.to ? 'red' : side,
+      ),
+      turn: 'blue',
+      ply: 1,
+    });
+    const blue = afterRed[0]!;
+    clickHole(root, blue.from);
+    clickHole(root, blue.to);
+    expect(movesParam()).toBe(`${redToken} ${formatChineseCheckersMove(blue)}`);
+    const tree = root.querySelector('.move-tree, .review-move-list')?.textContent ?? '';
+    expect(tree).toContain(redToken);
+    expect(tree).toContain(formatChineseCheckersMove(blue));
+  });
+
+  it('seeds ?moves= in either spelling and drops what the kernel refuses', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const red = getChineseCheckersLegalMoves(start)[0]!;
+    const token = formatChineseCheckersMove(red);
+    const root = await mountAt('chinese-checkers', `?moves=${token.replace('-', '')}`);
+    expect(root.querySelector('.review-move-list')?.textContent).toContain(token);
+    const refused = await mountAt('chinese-checkers', `?moves=${token} ${token}`);
+    const list = refused.querySelector('.review-move-list')?.textContent ?? '';
+    expect(list.split(token).length - 1).toBe(1);
+  });
+
+  it('feeds the engine the kernel position string and restarts it after a move', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
+      depth: 6,
+      seldepth: 6,
+      nodes: 20_000,
+      nps: 1_000_000,
+      lines: [{ multipv: 1, depth: 6, scoreCp: 40, mate: null, pvUci: ['m4-k8'] }],
+    }));
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'chinesecheckers',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const root = await mountAt('chinese-checkers');
+    root.querySelector<HTMLButtonElement>('.engine-panel__switch')!.click();
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalled());
+    // The position string, then the ply it is reached at, the starting-corner
+    // deadline and the win rule (#1232), so the engine counts moves from the
+    // root and scores a win as the game does.
+    expect(evaluate.mock.lastCall![0]).toMatchObject({
+      initialFen: `${chineseCheckersPosition(start)} 0 50 all-pieces-home`,
+      movesUci: [],
+    });
+    const red = getChineseCheckersLegalMoves(start)[0]!;
+    clickHole(root, red.from);
+    clickHole(root, red.to);
+    await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
+    expect(evaluate.mock.lastCall![0].initialFen?.split(' ').slice(-4)).toEqual([
+      'b',
+      '1',
+      '50',
+      'all-pieces-home',
+    ]);
+  });
+
+  it("draws the engine's first move while the engine is on, and nothing once it is off", async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
+    const best = formatChineseCheckersMove(getChineseCheckersLegalMoves(start)[0]!);
+    // The panel draws what the search streams, so the stub streams its line.
+    const evaluate = vi.fn(async (request: ceval.CevalRequest) => {
+      const update = {
+        depth: 6,
+        seldepth: 6,
+        nodes: 20_000,
+        nps: 1_000_000,
+        lines: [{ multipv: 1, depth: 6, scoreCp: 40, mate: null, pvUci: [best] }],
+      };
+      request.onUpdate?.(update);
+      return update;
+    });
+    vi.spyOn(ceval, 'createCeval').mockReturnValue({
+      variant: 'chinesecheckers',
+      preload: async () => {},
+      evaluate,
+      stop: vi.fn(),
+      dispose: vi.fn(),
+    });
+    const root = await mountAt('chinese-checkers');
+    const arrow = () => root.querySelector('.cc-arrows .xq-arrow--pv1');
+    expect(arrow()).toBeNull();
+    const toggle = root.querySelector<HTMLButtonElement>('.engine-panel__switch')!;
+    toggle.click();
+    await vi.waitFor(() => expect(arrow()).not.toBeNull());
+    toggle.click();
+    await vi.waitFor(() => expect(arrow()).toBeNull());
   });
 });
 
@@ -1138,8 +1282,8 @@ describe('Xiangqi Mahjong analysis board', () => {
 describe('import block', () => {
   // Xiangqi Mahjong's board has no import yet (#1300 slice 2).
   const ids = ANALYSIS_VARIANTS.map((variant) => variant.id).filter(
-    (id): id is Exclude<VariantId, 'gomoku' | 'xiangqi-mahjong'> =>
-      id !== 'xiangqi' && id !== 'gomoku' && id !== 'xiangqi-mahjong',
+    (id): id is Exclude<VariantId, 'gomoku' | 'xiangqi-mahjong' | 'chinese-checkers'> =>
+      id !== 'xiangqi' && id !== 'gomoku' && id !== 'xiangqi-mahjong' && id !== 'chinese-checkers',
   );
   for (const id of ids) {
     it(`${id} carries an editable FEN box and a moves import`, async () => {

@@ -1,4 +1,10 @@
-import { type Color, TIME_CONTROLS, type TimeClass, type XiangqiColor } from '@mistboard/game';
+import {
+  type ChineseCheckersSide,
+  type Color,
+  TIME_CONTROLS,
+  type TimeClass,
+  type XiangqiColor,
+} from '@mistboard/game';
 import type { MahjongSeat } from '@mistboard/mahjong';
 import { emitAchievementTrigger } from './achievement-triggers.js';
 import { engineVersionDisplayName } from './engine-registry.js';
@@ -56,20 +62,22 @@ const MIN_TV_PVP_PLY_COUNT = 30;
 // doubling up on.
 const CURATED_MIN_PLY = 20;
 
-// Kept in lockstep with games_result_check (140). A value outside the
-// constraint fails the whole recordGameEnd transaction, participants included.
-// The four wind values are mahjong's: a hand has one winner, or nobody.
+// Kept in lockstep with games_result_check (140, widened by 210). A value outside
+// the constraint fails the whole recordGameEnd transaction, participants included.
+// The four wind values are mahjong's: a hand has one winner, or nobody. Blue is
+// Chinese checkers' second seat.
 export type GameResult =
   | 'white-wins'
   | 'black-wins'
   | 'red-wins'
+  | 'blue-wins'
   | 'east-wins'
   | 'south-wins'
   | 'west-wins'
   | 'north-wins'
   | 'draw';
-// Kept in lockstep with game_participants_color_check (140).
-export type GameParticipantColor = Color | XiangqiColor | MahjongSeat;
+// Kept in lockstep with game_participants_color_check (140, widened by 210).
+export type GameParticipantColor = Color | XiangqiColor | MahjongSeat | ChineseCheckersSide;
 export type GameParticipantSubjectType =
   | 'guest'
   | 'user'
@@ -1685,6 +1693,12 @@ function ratedParticipantColors(participants: readonly { color: GameParticipantC
   // list version rated only the variants someone remembered to add, and every
   // other rated red/black game recorded rated=true and moved nobody's rating
   // (xiangqi at the #151 flip, then atomic, duck, dark xiangqi and both jungles).
+  // Chinese checkers (#1232) seats red against blue; red, the first mover,
+  // takes the white slot and blue the black one (blue-wins -> black-wins below).
+  // Checked before red/black, whose second seat would otherwise be looked up as
+  // black and not found, so the game would move nobody's rating.
+  if (participants.some((participant) => participant.color === 'blue'))
+    return { white: 'red', black: 'blue' };
   if (participants.some((participant) => participant.color === 'red'))
     return { white: 'red', black: 'black' };
   // Xiangqi mahjong seats east and west; east, the first dealer, takes the
@@ -1696,7 +1710,7 @@ function ratedParticipantColors(participants: readonly { color: GameParticipantC
 
 function ratedResultForGame(result: GameResult): RatedResult {
   if (result === 'red-wins' || result === 'east-wins') return 'white-wins';
-  if (result === 'west-wins') return 'black-wins';
+  if (result === 'west-wins' || result === 'blue-wins') return 'black-wins';
   if (result === 'white-wins' || result === 'black-wins' || result === 'draw') return result;
   return 'draw';
 }

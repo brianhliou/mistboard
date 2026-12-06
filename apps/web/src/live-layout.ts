@@ -43,6 +43,7 @@ export function setLiveLayoutGameSpec(target: HTMLElement, gameSpecId: string | 
   target.classList.toggle('live-route--jungle-flip', gameSpecId === 'jungle-flip');
   target.classList.toggle('live-route--mahjong', gameSpecId === 'mahjong');
   target.classList.toggle('live-route--gomoku', gameSpecId === 'gomoku');
+  target.classList.toggle('live-route--chinese-checkers', gameSpecId === 'chinese-checkers');
   target.classList.toggle('live-route--xiangqi-mahjong', gameSpecId === 'xiangqi-mahjong');
 }
 

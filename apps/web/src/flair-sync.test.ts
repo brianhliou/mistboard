@@ -1,4 +1,4 @@
-import { CANONICAL_VARIANT_ORDER, isRetiredGameSpec } from '@mistboard/game';
+import { CANONICAL_VARIANT_ORDER, isPublicGameSpec, isRetiredGameSpec } from '@mistboard/game';
 import { beforeEach, describe, expect, it } from 'vitest';
 // The web bundle cannot import server code, so apps/web/src/flair.ts
 // hand-maintains a mirror of the server's flair allowlist
@@ -227,10 +227,11 @@ describe('flair Variants row', () => {
     }
   });
 
-  it('gives every marker a flair key, on both sides', () => {
+  it('gives every public or retired marker a flair key, on both sides', () => {
     for (const id of Object.keys(FINAL_VARIANT_MARKERS)) {
-      expect(WEB_FLAIR_KEYS, id).toContain(`variant-${id}`);
-      expect(serverIsFlairKey(`variant-${id}`), id).toBe(true);
+      const expected = isPublicGameSpec(id) || isRetiredGameSpec(id);
+      expect(WEB_FLAIR_KEYS.includes(`variant-${id}`), id).toBe(expected);
+      expect(serverIsFlairKey(`variant-${id}`), id).toBe(expected);
     }
   });
 

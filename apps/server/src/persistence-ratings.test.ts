@@ -1,4 +1,9 @@
-import { correspondenceTimeControl, GAME_SPECS, ratingPoolForSpec } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_SPEC_ID,
+  correspondenceTimeControl,
+  GAME_SPECS,
+  ratingPoolForSpec,
+} from '@mistboard/game';
 import {
   abortRunningGame,
   createUser,
@@ -43,6 +48,24 @@ test('Three Kingdoms Banqi uses its own bullet, blitz, rapid and correspondence 
   );
 });
 
+test('Chinese checkers uses its own live pools and its own correspondence pool (#1232)', () => {
+  for (const [initialMs, incrementMs, timeClass] of [
+    [60_000, 1_000, 'bullet'],
+    [180_000, 2_000, 'blitz'],
+    [300_000, 5_000, 'rapid'],
+    [600_000, 5_000, 'rapid'],
+  ] as const) {
+    assert.deepEqual(bucketForGame({ variant: CHINESE_CHECKERS_SPEC_ID, initialMs, incrementMs }), {
+      variant: 'chinese_checkers',
+      timeClass,
+    });
+  }
+  assert.deepEqual(
+    bucketForGame({ variant: CHINESE_CHECKERS_SPEC_ID, ...correspondenceTimeControl(3) }),
+    { variant: 'chinese_checkers', timeClass: 'correspondence' },
+  );
+});
+
 async function poolRows(client: InstanceType<typeof pg.Client>, timeClass: string) {
   const result = await client.query<{ user_id: string; elo_rating: number }>(
     'SELECT user_id, elo_rating FROM user_ratings WHERE time_class = $1 ORDER BY user_id',
@@ -60,6 +83,162 @@ async function poolVariants(client: InstanceType<typeof pg.Client>, timeClass: s
 }
 
 definePersistenceTests('ratings', () => {
+  // #1232: red against blue. Before the blue seat was mapped, a rated Chinese
+  // checkers game looked for a black seat, found none, and moved nobody; a Blue
+  // win would also have scored as a draw. Planted: each assertion below fails
+  // on that mapping.
+  test('Chinese checkers rates both seats in its own pool; draws, casual, PvE and bots do not leak', async () => {
+    const now = new Date();
+    for (const id of ['ccred', 'ccblue', 'ccother']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        now,
+      });
+    }
+    const seats = (red: string, blue: string) =>
+      (['red', 'blue'] as const).map((color) => {
+        const id = color === 'red' ? red : blue;
+        return {
+          color,
+          displayName: id,
+          subjectType: 'user' as const,
+          subjectId: id,
+          visibility: 'public' as const,
+        };
+      });
+    const summary = {
+      variant: CHINESE_CHECKERS_SPEC_ID,
+      mode: 'pvp' as const,
+      rated: true,
+      result: 'blue-wins' as const,
+      termination: 'race' as const,
+      plyCount: 40,
+      startedAt: now,
+      endedAt: now,
+      initialMs: 180_000,
+      incrementMs: 2_000,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: seats('ccred', 'ccblue'),
+    };
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const ratings = async () =>
+        (
+          await client.query<{
+            user_id: string;
+            variant: string;
+            time_class: string;
+            elo_rating: number;
+            games_played: number;
+          }>(
+            `SELECT user_id, variant, time_class, elo_rating, games_played FROM user_ratings
+             WHERE user_id IN ('ccred', 'ccblue', 'ccother') ORDER BY user_id, time_class`,
+          )
+        ).rows;
+
+      // A rated live game: Blue won, so Blue gains and Red loses, in the CC pool.
+      await recordGameEnd('cc-rated-blitz', summary);
+      const afterWin = await ratings();
+      assert.deepEqual(
+        afterWin.map((row) => [row.user_id, row.variant, row.time_class]),
+        [
+          ['ccblue', 'chinese_checkers', 'blitz'],
+          ['ccred', 'chinese_checkers', 'blitz'],
+        ],
+      );
+      assert.ok(afterWin.find((row) => row.user_id === 'ccblue')!.elo_rating > 1500);
+      assert.ok(afterWin.find((row) => row.user_id === 'ccred')!.elo_rating < 1500);
+      const participants = await client.query<{ color: string; elo_after: number | null }>(
+        'SELECT color, elo_after FROM game_participants WHERE game_id = $1 ORDER BY color',
+        ['cc-rated-blitz'],
+      );
+      assert.deepEqual(
+        participants.rows.map((row) => [row.color, row.elo_after !== null]),
+        [
+          ['blue', true],
+          ['red', true],
+        ],
+      );
+
+      // A move-limit draw is rated as a draw: both seats move (the lower-rated
+      // Red gains), and each plays a second rated game.
+      await recordGameEnd('cc-rated-draw', {
+        ...summary,
+        result: 'draw',
+        termination: 'draw',
+      });
+      const afterDraw = await ratings();
+      const redDraw = afterDraw.find((row) => row.user_id === 'ccred')!;
+      const blueDraw = afterDraw.find((row) => row.user_id === 'ccblue')!;
+      assert.equal(redDraw.games_played, 2);
+      assert.equal(blueDraw.games_played, 2);
+      assert.ok(redDraw.elo_rating > afterWin.find((row) => row.user_id === 'ccred')!.elo_rating);
+      assert.ok(blueDraw.elo_rating < afterWin.find((row) => row.user_id === 'ccblue')!.elo_rating);
+
+      // Casual, PvE (even a malformed rated one) and a bot seat move nobody.
+      await recordGameEnd('cc-casual', { ...summary, rated: false });
+      await recordGameEnd('cc-pve', { ...summary, mode: 'pve' });
+      await recordGameEnd('cc-bot', {
+        ...summary,
+        mode: 'pve',
+        participants: [
+          seats('ccred', 'ccblue')[0]!,
+          {
+            color: 'blue' as const,
+            displayName: 'Level 1',
+            subjectType: 'bot' as const,
+            subjectId: 'chinese-checkers-level-1',
+            visibility: 'public' as const,
+          },
+        ],
+      });
+      assert.deepEqual(await ratings(), afterDraw);
+
+      // Rated correspondence writes the CC correspondence pool, never a live one.
+      await recordGameEnd('cc-rated-correspondence', {
+        ...summary,
+        participants: seats('ccother', 'ccblue'),
+        result: 'red-wins',
+        ...correspondenceTimeControl(3),
+      });
+      const afterCorrespondence = await ratings();
+      const correspondenceRows = afterCorrespondence.filter(
+        (row) => row.time_class === 'correspondence',
+      );
+      assert.deepEqual(
+        correspondenceRows.map((row) => [row.user_id, row.variant]),
+        [
+          ['ccblue', 'chinese_checkers'],
+          ['ccother', 'chinese_checkers'],
+        ],
+      );
+      assert.ok(correspondenceRows.find((row) => row.user_id === 'ccother')!.elo_rating > 1500);
+      assert.deepEqual(
+        afterCorrespondence.filter((row) => row.time_class !== 'correspondence'),
+        afterDraw,
+        'the live blitz pool is untouched by a correspondence game',
+      );
+
+      // Hidden: the pool stays off the ladders and the profile rail.
+      const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
+      assert.ok(!ladders.some((entry) => entry.variant === 'chinese_checkers'));
+      const profile = await getUserProfileByHandle('ccblue', null);
+      assert.ok(!profile?.ratings.some((rating) => rating.variant === 'chinese_checkers'));
+    } finally {
+      await client.end();
+    }
+  });
+
   test('Three Kingdoms Banqi moves both accounts into its public pool; PvE never moves ratings', async () => {
     const now = new Date();
     for (const id of ['tkfirst', 'tksecond']) {
@@ -394,7 +573,9 @@ definePersistenceTests('ratings', () => {
       const pool = ratingPoolForSpec(spec.id)!;
       const [firstColor, secondColor] = spec.board.startsWith('chess-')
         ? (['white', 'black'] as const)
-        : (['red', 'black'] as const);
+        : spec.id === CHINESE_CHECKERS_SPEC_ID
+          ? (['red', 'blue'] as const)
+          : (['red', 'black'] as const);
       const firstId = `user_pool_${index}_first`;
       const secondId = `user_pool_${index}_second`;
       for (const [slot, id] of [firstId, secondId].entries()) {
@@ -412,7 +593,7 @@ definePersistenceTests('ratings', () => {
         variant: spec.id,
         mode: 'pvp',
         rated: true,
-        result: 'black-wins',
+        result: secondColor === 'blue' ? 'blue-wins' : 'black-wins',
         termination: 'resignation',
         plyCount: 3,
         startedAt: now,

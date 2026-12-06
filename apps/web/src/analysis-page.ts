@@ -10,6 +10,7 @@ import { prerenderMount } from './prerender-copy.js';
 import './analysis-picker.css';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { EDITOR_VARIANTS, type EditorVariantId, isEditorVariant } from './editor/editor-catalog.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
@@ -41,6 +42,7 @@ const LOADERS: Record<AnalysisVariantId, () => Promise<AnalysisMount>> = {
   'crazyhouse-xiangqi': () => variantMount('crazyhouse-xiangqi'),
   gomoku: () => variantMount('gomoku'),
   'xiangqi-mahjong': () => variantMount('xiangqi-mahjong'),
+  'chinese-checkers': () => variantMount('chinese-checkers'),
 };
 
 function variantMount(id: Exclude<AnalysisVariantId, 'xiangqi'>): Promise<AnalysisMount> {
@@ -94,7 +96,8 @@ export function buildVariantPicker(
   // bypass it, and an admitted admin can find it from any analysis board.
   // Fanfanqi likewise requires ffqBanqiOffered() (the build flag, and admin
   // until it is public). Xiangqi Mahjong's board asks xmjAnalysisOffered()
-  // (admin only), even on its own page.
+  // (admin only), even on its own page. Chinese Checkers is listed only with
+  // its build flag on (#1232).
   const offered = (basePath === '/editor' ? EDITOR_VARIANTS : ANALYSIS_VARIANTS).filter(
     (variant) =>
       variant.id === 'gomoku'
@@ -103,7 +106,9 @@ export function buildVariantPicker(
           ? ffqBanqiOffered()
           : variant.id === 'xiangqi-mahjong'
             ? xmjAnalysisOffered()
-            : variant.id === current || variantPublicSurfaceEnabled(variant.id),
+            : variant.id === 'chinese-checkers'
+              ? chineseCheckersEnabled()
+              : variant.id === current || variantPublicSurfaceEnabled(variant.id),
   );
   return variantPickerDropdown({
     current,

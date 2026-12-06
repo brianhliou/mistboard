@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { isRapfiEngineId } from '@mistboard/game';
+import { isChineseCheckersEngineId, isRapfiEngineId } from '@mistboard/game';
 import type pg from 'pg';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
 import { firstPartyBotEngineFor } from './first-party-bots.js';
@@ -65,8 +65,9 @@ export function loadBotRatingPins(engineIds: Iterable<string>): BotRatingPins {
   const policies: Record<string, string> = {};
   const known = new Set<string>(knownEngineIds());
   for (const id of new Set(engineIds)) {
-    if (id === 'misty-xiangqi-mahjong') {
-      nets[id] = null; // In-process tile bot, no external weights.
+    if (id === 'misty-xiangqi-mahjong' || isChineseCheckersEngineId(id)) {
+      // In-process bots (the tile bot, the Chinese checkers search), no external weights.
+      nets[id] = null;
       continue;
     }
     // Community engines have no local pin. Missing current provenance is stale,

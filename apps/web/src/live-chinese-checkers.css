@@ -1,0 +1,84 @@
+/* The Chinese checkers room (#1232): the side-7 diamond at its own aspect
+   (CHINESE_CHECKERS_VIEWBOX, 312 x 381.6 with the default flatter rows) in
+   the shared live layout. */
+.live-route--chinese-checkers {
+  --uni-board-aspect: calc(312 / 381.6);
+  --uni-board-max: 640px;
+}
+
+.cc-live-board {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 312 / 381.6;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* Dev only: ?ccRows redraws the board with other rows
+   (chinese-checkers-board-look.ts), which sets the new shape's aspect here. */
+:root[data-cc-rows] .live-route--chinese-checkers {
+  --uni-board-aspect: var(--cc-board-aspect);
+}
+
+:root[data-cc-rows] .cc-live-board {
+  aspect-ratio: var(--cc-board-aspect);
+}
+
+/* The watch replay's one-board layout (watch-chinese-checkers-replay.ts), as
+   Gomoku's .gomoku-watch-layout. */
+.cc-watch-layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
+}
+
+.cc-live-board .cc-board {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The hover ghost of the selected marble over a lit hole: Gomoku's hover
+   stone (.gomoku-ghost), the same marble at low opacity, never a target. */
+.cc-live-board .cc-ghost {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.cc-live-board .cc-hit[role="button"][aria-disabled="false"] {
+  cursor: pointer;
+}
+
+/* A hole is a focusable button so the keyboard can play, and Chrome paints a
+   mouse-focused one with its blue focus box (outline: auto) for as long as the
+   button is held, which a drag makes the whole gesture. Pointer and touch get
+   no mark at all, like the other boards; the keyboard gets Gomoku's ring
+   (.gomoku-hit:focus) round the hole. */
+.cc-live-board {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cc-live-board .cc-hit:focus {
+  outline: none;
+}
+
+.cc-live-board .cc-hit:focus-visible {
+  stroke: #315e9c;
+  stroke-width: 2;
+}
+
+/* The engine's best move. The shared arrow is a pale blue made for wood boards
+   and vanishes over a blue marble, so this board draws it in dark green, which
+   neither side's marbles nor the home tints use. */
+.cc-arrows .xq-arrow.xq-arrow--pv1 {
+  fill: #14663f;
+  stroke: #14663f;
+  opacity: 0.8;
+}
+
+/* The review's advantage chart names its second area for Blue's ink. The shared
+   chart only fills red, black and white areas, and an SVG path with no fill
+   paints black, so Blue's lead drew as a black area in both themes. Same ink as
+   the move-time bar beside it, lifted in the dark theme by seat-disc-ink.css. */
+.advantage-chart__area--blue {
+  fill: var(--ink-blue, #34557a);
+}

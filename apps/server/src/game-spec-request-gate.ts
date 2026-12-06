@@ -2,6 +2,7 @@ import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
 import {
   atomicXiangqiEnabled,
   banqiEnabled,
+  chineseCheckersEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
@@ -139,6 +140,13 @@ const GATED_GAME_SPECS = {
     enabled: xiangqiMahjongEnabled,
     disabledError: 'xiangqi_mahjong_disabled',
     notIntegratedError: 'xiangqi_mahjong_not_integrated',
+  },
+  // Unlaunched (#1232): its tenant serves casual bot games only while the
+  // flag is on; the chess stack always rejects it.
+  'chinese-checkers': {
+    enabled: chineseCheckersEnabled,
+    disabledError: 'chinese_checkers_disabled',
+    notIntegratedError: 'chinese_checkers_not_integrated',
   },
   // Study-only by design, not by omission: there is no flag to flip. Every
   // room request answers 501 and that is the intended, permanent answer.

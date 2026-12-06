@@ -1,6 +1,8 @@
 import {
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
+  CORRESPONDENCE_RESTRICTED_SPEC_IDS,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
   XIANGQI_SPEC_ID,
@@ -19,6 +21,7 @@ import {
   liveMatchupNames,
   matchupLabel,
   matchupSeats,
+  outcomeLabel,
   seatNameForGame,
   secondMoverColorName,
   terminationLabel,
@@ -42,6 +45,45 @@ describe('Gomoku display name', () => {
       expect(variantNameKeyForSpecId('gomoku')).toBe('variant.gomoku.name');
       expect(variantDisplayLabel('gomoku')).toBe(label);
       expect(watchChannelLabel({ id: 'gomoku', label: 'Gomoku' })).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
+// Unlaunched (#1232), but its rooms and records name it in all three scripts.
+describe('Chinese checkers display name', () => {
+  it.each([
+    ['/en/watch', 'Chinese Checkers'],
+    ['/zh-hans/watch', '中国跳棋'],
+    ['/zh-hant/watch', '中國跳棋'],
+  ])('localizes the game name at %s', (path, label) => {
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(variantNameKeyForSpecId('chinese-checkers')).toBe('variant.chineseCheckers.name');
+      expect(variantDisplayLabel('chinese-checkers')).toBe(label);
+    } finally {
+      window.history.replaceState(null, '', previousPath);
+    }
+  });
+});
+
+// Chinese checkers stores blue-wins (#1232). It went to the humanized
+// fallback, so every locale read the English "Blue wins".
+describe('gameOutcome for Chinese checkers', () => {
+  it.each([
+    ['/en/watch', 'en', 'Blue wins', 'Red wins'],
+    ['/zh-hans/watch', 'zh-Hans', '蓝方获胜', '红方获胜'],
+    ['/zh-hant/watch', 'zh-Hant', '藍方獲勝', '紅方獲勝'],
+  ] as const)('names the winner through the catalog at %s', async (path, locale, blue, red) => {
+    if (locale !== 'en') await ensureLocaleCatalog(locale);
+    const previousPath = window.location.pathname;
+    window.history.pushState(null, '', path);
+    try {
+      expect(gameOutcome('blue-wins', CHINESE_CHECKERS_SPEC_ID)).not.toHaveProperty('label');
+      expect(outcomeLabel(gameOutcome('blue-wins', CHINESE_CHECKERS_SPEC_ID))).toBe(blue);
+      expect(outcomeLabel(gameOutcome('red-wins', CHINESE_CHECKERS_SPEC_ID))).toBe(red);
     } finally {
       window.history.replaceState(null, '', previousPath);
     }
@@ -371,6 +413,15 @@ describe('correspondence side names', () => {
     // and goes by its catalog name, so zh readers see 象棋麻将, not the English.
     expect(variantNameKeyForSpecId('xiangqi-mahjong')).toBe('variant.xiangqiMahjong.name');
     expect(firstMoverColorName('no-such-spec')).toBe('White');
+  });
+
+  // Chinese checkers (#1232) is restricted correspondence while hidden: its
+  // inbox and seek rows name its own marbles, red moving first.
+  it('names Chinese checkers Red and Blue', () => {
+    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(
+      `${firstMoverColorName(CHINESE_CHECKERS_SPEC_ID)}/${secondMoverColorName(CHINESE_CHECKERS_SPEC_ID)}`,
+    ).toBe('Red/Blue');
   });
 });
 

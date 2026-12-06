@@ -12,12 +12,15 @@
 // Deterministic: same seed -> byte-identical output. No network, no DB.
 
 import {
+  chineseCheckersKernelState,
+  chooseChineseCheckersMove,
   createBanqiDeal,
   createJieqiDeal,
   createJungleFlipDeal,
   GOMOKU_DEALT_OPENINGS,
   getAtomicXiangqiLegalMoves,
   getBanqiLegalMoves,
+  getChineseCheckersLegalMoves,
   getCrazyhouseXiangqiLegalMoves,
   getDuckXiangqiLegalTurns,
   getFortressXiangqiLegalMoves,
@@ -30,6 +33,7 @@ import {
 } from '@mistboard/game';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
@@ -108,6 +112,28 @@ export const VARIANTS: VariantSpec[] = [
         GOMOKU_DEALT_OPENINGS[Math.floor(rng() * GOMOKU_DEALT_OPENINGS.length)]!;
       return { stones, turn };
     },
+  },
+  // Uniform random play never gets ten pieces home: every seed tried ran to
+  // the kernel's ply cap as a draw. The enumerator returns one bot move
+  // instead, from a fixed search pinned here rather than read from the level
+  // table (a retune of the ladder must not move this fixture), node-limited
+  // with no clock and seeded from the ply, so the game is deterministic and
+  // ends with a side home.
+  {
+    tenant: chineseCheckersTenant,
+    enumerate: (s) => {
+      const state = chineseCheckersKernelState(s);
+      const pick = chooseChineseCheckersMove(state, {
+        level: 1,
+        config: { nodes: 800, maxDepth: 64, noise: 5, randomShare: 0 },
+        seed: state.ply,
+        maxNodes: 800,
+      });
+      return pick ? [pick.move] : getChineseCheckersLegalMoves(state);
+    },
+    // The setup is the fixed rules stamp a new room carries (the move 50 home
+    // deadline), with no randomness, so the fixture plays under today's rules.
+    makeSetup: () => chineseCheckersTenant.rules.createSetup!(),
   },
 ];
 

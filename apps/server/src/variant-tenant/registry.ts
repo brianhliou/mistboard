@@ -249,10 +249,26 @@ export type VariantTenantGomokuCard = {
   finalPosition(events: readonly unknown[], roomId: string): GomokuCardPosition | null;
 };
 
+/** Chinese checkers has hole occupancy rather than FEN (#1232). Only the
+ * finished public board, its home size and the last move's path cross here. */
+export type ChineseCheckersCardPosition = {
+  board: readonly ('red' | 'blue' | null)[];
+  piecesPerSide: 10 | 15;
+  lastMovePath: readonly number[] | null;
+};
+
+export type VariantTenantChineseCheckersCard = {
+  layout: 'chinese-checkers';
+  variant: 'chinese-checkers';
+  label: string;
+  finalPosition(events: readonly unknown[], roomId: string): ChineseCheckersCardPosition | null;
+};
+
 export type VariantTenantCard =
   | VariantTenantBoardCard
   | VariantTenantMatchCard
-  | VariantTenantGomokuCard;
+  | VariantTenantGomokuCard
+  | VariantTenantChineseCheckersCard;
 
 export type VariantTenantRegistration = {
   kind: string;
@@ -376,6 +392,12 @@ export type VariantTenantRegistration = {
       rated: boolean,
     ): Promise<{ id: string; region: string }>;
   } | null;
+  // Rematch room factory for a tenant with no lobby, whose games between people
+  // start from an invite link only (Chinese checkers, #1232). Unused when
+  // `lobby` is set; a rematch made here is always casual.
+  rematchRoom?: {
+    createRoom(timeControl: RoomTimeControl | undefined): Promise<{ id: string }>;
+  };
   // Correspondence capability; null = the tenant hosts no days-per-move
   // rooms. Implementations hydrate the room, re-derive its deadline from the
   // event log (never trusting the room_deadlines row), and when actually due

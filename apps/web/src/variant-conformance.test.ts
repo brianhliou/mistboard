@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   DAYS_PER_MOVE_OPTIONS,
   exportFormatsForVariant,
@@ -9,7 +10,9 @@ import {
   GAME_SPECS,
   type GameSpecId,
   GOMOKU_SPEC_ID,
+  hasStartFen,
   isAdminOnlyStudySpecId,
+  isFlagGatedStudySpecId,
   isPublicGameSpec,
   isRetiredGameSpec,
   MAHJONG_SPEC_ID,
@@ -74,9 +77,81 @@ import {
   variantMiniIdForGameSpec,
 } from './variants.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
+import { mountChineseCheckersWatchReplay } from './watch-chinese-checkers-replay.js';
 import { mountGomokuWatchReplay } from './watch-gomoku-replay.js';
 
 vi.mock('./watch-gomoku-replay.js', () => ({ mountGomokuWatchReplay: vi.fn() }));
+vi.mock('./watch-chinese-checkers-replay.js', () => ({
+  mountChineseCheckersWatchReplay: vi.fn(),
+}));
+
+describe('Chinese checkers renderer integration', () => {
+  it('documents the Chinese checkers TV channel only when public and enabled', () => {
+    const spec = maybeGameSpecForId(CHINESE_CHECKERS_SPEC_ID)!;
+    const original = spec.publicSurface;
+    try {
+      expect(original).toBe('hidden');
+      for (const surface of ['hidden', 'casual'] as const) {
+        spec.publicSurface = surface;
+        for (const enabled of ['false', 'true']) {
+          vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', enabled);
+          const root = document.createElement('div');
+          mountDevelopers(root);
+          expect(root.textContent?.includes('chinese-checkers'), `${surface}, ${enabled}`).toBe(
+            surface === 'casual' && enabled === 'true',
+          );
+        }
+      }
+    } finally {
+      spec.publicSurface = original;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('resolves showcase and game embeds to Chinese checkers, not the chess fallback', () => {
+    expect(showcaseRendererKindForSpec(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(showcaseRendererKindForSpec(CHINESE_CHECKERS_SPEC_ID)).not.toBe('chess');
+    expect(embedRendererKindForVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(specIdForShowcaseVariant(CHINESE_CHECKERS_SPEC_ID)).toBe(CHINESE_CHECKERS_SPEC_ID);
+    expect(WATCH_CHANNEL_MINI_IDS[CHINESE_CHECKERS_SPEC_ID]).toBe(CHINESE_CHECKERS_SPEC_ID);
+  });
+
+  // Studies (#1232): eligible, rooted at a kernel position, offered only while
+  // the flag is on, never admin-only, and never framed by the embed card.
+  it('gates Chinese checkers studies on its flag', () => {
+    expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
+    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(hasStartFen(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    const offered = () =>
+      [...buildStudyVariantSelect('variant', 'xiangqi', () => true).options].map(
+        (option) => option.value,
+      );
+    try {
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+      expect(offered()).not.toContain(CHINESE_CHECKERS_SPEC_ID);
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+      expect(offered()).toContain(CHINESE_CHECKERS_SPEC_ID);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('loads the Chinese checkers watch renderer with compact/embed options intact', async () => {
+    const root = document.createElement('div');
+    const options = {
+      compact: true,
+      autoplay: false,
+      pov: 'black' as const,
+      flipped: true,
+      metadataByRoomId: {},
+    };
+    const watch = webVariantTenantForSpecId(CHINESE_CHECKERS_SPEC_ID)?.watch;
+    expect(watch?.family).toBe(CHINESE_CHECKERS_SPEC_ID);
+    await watch?.mountReplay(root, 'ccp_test', options);
+    expect(mountChineseCheckersWatchReplay).toHaveBeenCalledWith(root, 'ccp_test', options);
+  });
+});
 
 describe('Gomoku renderer integration', () => {
   it('documents the Gomoku TV channel only when public and enabled', () => {
@@ -276,12 +351,14 @@ describe('variant correspondence conformance', () => {
 // take only the spec and look the marker up in variants.ts; these pin that.
 describe('variant marker conformance', () => {
   // HK mahjong is behind a flag and never shown as a variant: no marker, no icon.
-  // FFQ also stays without a public rating row in its admin test.
+  // FFQ also stays without a public rating row in its admin test. Chinese
+  // checkers (#1232) is unlaunched; its marker art comes before launch.
   const markedTenants = webVariantTenants().filter(
     (tenant) =>
       tenant.gameSpecId !== MAHJONG_SPEC_ID &&
       tenant.gameSpecId !== FFQ_BANQI_SPEC_ID &&
-      tenant.gameSpecId !== GOMOKU_SPEC_ID,
+      tenant.gameSpecId !== GOMOKU_SPEC_ID &&
+      tenant.gameSpecId !== CHINESE_CHECKERS_SPEC_ID,
   );
 
   it('marks Xiangqi Mahjong with its own tile marker', () => {
@@ -486,9 +563,42 @@ describe('finished-game review conformance', () => {
     expect(checked.length).toBeGreaterThan(10);
   });
 
+  // The spectator chat (2026-12-02, #1232 playtest). Chinese checkers' review
+  // page turned its chat off with `spectatorChat: false` while every other
+  // board variant's page carried it, and nothing failed. A tree-review page
+  // takes the meta card's `details` (the chat panel) into its review mount and
+  // never switches the chat off, unless it names its reason here.
+  const NO_SPECTATOR_CHAT: Partial<Record<string, string>> = {
+    [FFQ_BANQI_SPEC_ID]: 'a private game: its HTTP boundary closes chat and favorites',
+  };
+
+  it('every board variant review page carries the spectator chat', () => {
+    const offenders: string[] = [];
+    let checked = 0;
+    for (const tenant of webVariantTenants()) {
+      const id = tenant.gameSpecId;
+      if (NO_TREE_REVIEW[id] || NO_SPECTATOR_CHAT[id] || !tenant.mountPostgame) continue;
+      const moduleName = postgameModule(tenant.mountPostgame);
+      if (!moduleName) continue;
+      checked += 1;
+      const source = readFileSync(join(srcDir, `${moduleName}.ts`), 'utf8');
+      if (/\bspectatorChat\s*:\s*false\b/.test(source)) {
+        offenders.push(`${id}: ${moduleName} turns the spectator chat off`);
+      }
+      if (!/\{[^}]*\bdetails\b[^}]*\}\s*=\s*buildReviewMeta\(/.test(source)) {
+        offenders.push(`${id}: ${moduleName} does not take the meta card's details`);
+      } else if (!/^\s*details(?:,|\s*:)/m.test(source)) {
+        offenders.push(`${id}: ${moduleName} does not pass details to its review`);
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(checked).toBeGreaterThan(10);
+  });
+
   it('every exemption names a registered tenant', () => {
     const ids = new Set(webVariantTenants().map((tenant) => tenant.gameSpecId));
     for (const id of Object.keys(NO_TREE_REVIEW)) expect(ids, id).toContain(id);
+    for (const id of Object.keys(NO_SPECTATOR_CHAT)) expect(ids, id).toContain(id);
   });
 });
 
@@ -502,6 +612,8 @@ describe('rules link conformance', () => {
     const rulesSlugs = new Set(articles.filter((a) => a.kind === 'rules').map((a) => a.slug));
     for (const spec of GAME_SPECS) {
       if (isRetiredGameSpec(spec.id) || spec.id === 'chess' || spec.id === GOMOKU_SPEC_ID) continue;
+      // Unlaunched (#1232); its rules page comes before launch.
+      if (spec.id === CHINESE_CHECKERS_SPEC_ID) continue;
       const slug = rulesSlugForGameSpec(spec.id);
       expect(rulesSlugs.has(slug), `${spec.id}: no /rules/${slug}`).toBe(true);
       expect(gameSpecIdFromRulesSlug(slug), slug).toBe(spec.id);
@@ -660,6 +772,25 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
 // (server xiangqi-mahjong-listing.test.ts). Adding it to any of these is a
 // product decision: change the pin with it. Its homepage bot (Misty) and its web rating-grid row are in, each behind
 // the same gate as the variant itself; pinned below.
+// Chinese checkers (#1232) is unlaunched: its finished game links its own
+// review page, and the census above checks that page is a tree review.
+describe('Chinese checkers finished-game link', () => {
+  it('links a finished game to its review page, not the room', () => {
+    const tenant = webVariantTenants().find((each) => each.gameSpecId === CHINESE_CHECKERS_SPEC_ID);
+    expect(tenant?.gameRouteBase).toBe('/chinese-checkers/game');
+    expect(tenant?.reviewRouteBase).toBe('/chinese-checkers/game');
+    expect(tenant?.mountPostgame).toBeDefined();
+    expect(tenant?.finishedGameOpensRoom).toBeUndefined();
+    expect(finishedGameHref('ccp_done', CHINESE_CHECKERS_SPEC_ID)).toBe(
+      '/chinese-checkers/game/ccp_done',
+    );
+    // An escaped id stays one path segment.
+    expect(finishedGameHref('ccp_a/b', CHINESE_CHECKERS_SPEC_ID)).toBe(
+      '/chinese-checkers/game/ccp_a%2Fb',
+    );
+  });
+});
+
 describe('Xiangqi Mahjong deliberate exclusions', () => {
   const XMJ = 'xiangqi-mahjong';
 

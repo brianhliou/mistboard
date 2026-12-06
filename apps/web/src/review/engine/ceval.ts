@@ -37,6 +37,7 @@ import {
   searchMsForEffort,
   uciGoCommand,
 } from './ceval-types.js';
+import { CHINESE_CHECKERS_ENGINE_NAME, ChineseCheckersCeval } from './chinese-checkers-ceval.js';
 import { isMistyCevalVariant, MistyCeval, mistyEngineName } from './misty-ceval.js';
 import { createMultiPvBurstCollector, createThrottledEmitter } from './multipv-burst.js';
 import {
@@ -134,6 +135,8 @@ function snapshotAssets(assets: FsfEngineAssets): FsfEngineAssets {
  *  the threaded-engine requirement for backward compatibility. */
 export function cevalSupported(variant?: CevalVariant): boolean {
   if (variant === 'gomoku') return typeof Worker === 'function' && typeof WebAssembly === 'object';
+  // Plain JavaScript in a worker: no WebAssembly or SharedArrayBuffer.
+  if (variant === 'chinesecheckers') return typeof Worker === 'function';
   if (variant && isMistyCevalVariant(variant)) return true;
   return (
     typeof SharedArrayBuffer === 'function' &&
@@ -145,6 +148,7 @@ export function cevalSupported(variant?: CevalVariant): boolean {
 /** Human label for the engine backing `variant`. */
 export function cevalEngineName(variant: CevalVariant): string {
   if (variant === 'gomoku') return 'Rapfi';
+  if (variant === 'chinesecheckers') return CHINESE_CHECKERS_ENGINE_NAME;
   if (variant === 'jieqi' && abjchessCevalEnabled()) return ABJCHESS_ENGINE_NAME;
   return (
     mistyEngineName(variant) ??
@@ -451,6 +455,8 @@ export function createCeval(
   switch (variant) {
     case 'gomoku':
       return new RapfiCeval();
+    case 'chinesecheckers':
+      return new ChineseCheckersCeval();
     case 'fortressxiangqi':
     case 'atomicxiangqi':
     case 'crazyhousexiangqi':

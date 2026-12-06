@@ -58,7 +58,9 @@ function flags(t: TestContext, enabled: boolean) {
 }
 
 test('restricted correspondence membership is derived, casual and fail-closed', () => {
-  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, restricted);
+  // Chinese checkers (#1232) is the other restricted spec, covered in
+  // chinese-checkers-correspondence.test.ts.
+  assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [...restricted, 'chinese-checkers']);
   for (const spec of specs) {
     assert.equal(isCorrespondenceRatedSpec(spec), ratesCorrespondence(spec), spec);
     assert.equal(

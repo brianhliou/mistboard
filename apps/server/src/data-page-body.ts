@@ -52,6 +52,7 @@ const VARIANT_KEYS: Record<string, CopyKey> = {
   'atomic-xiangqi': 'variant.atomicXiangqi.name',
   chess: 'variant.chess.name',
   gomoku: 'variant.gomoku.name',
+  'chinese-checkers': 'variant.chineseCheckers.name',
   'xiangqi-mahjong': 'variant.xiangqiMahjong.name',
   'three-kingdoms-banqi': 'variant.threeKingdomsBanqi.name',
 };

@@ -1736,6 +1736,69 @@ describe('landing play panel', () => {
     });
   }
 
+  // #1232: the server opens no guest invite room for a hidden variant (its
+  // correspondence is for signed-in accounts only, and POST /api/rooms answers
+  // 501 for it). A guest's Chinese checkers friend invite asks for sign-in up
+  // front, with the same notice and sign-in action a guest sees on Find
+  // opponent, instead of posting a room the server refuses. Gomoku, public,
+  // still opens the guest room. Planted failure: before the fix the Chinese
+  // checkers guest got the Create room button, which posted /api/rooms.
+  it('signed out, a hidden variant friend invite asks for sign-in; Gomoku opens a room', async () => {
+    vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    setResolvedSignedIn(false);
+    const navigated: string[] = [];
+    setRoomNavigator((url) => {
+      navigated.push(url);
+    });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/api/rooms') {
+        return jsonResponse({ roomId: 'gm_guest', url: '/room/gm_guest' }, { status: 201 });
+      }
+      return jsonResponse({ playing: 0, online: 0 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const notice = () =>
+      document.querySelector<HTMLElement>('.landing-setup-correspondence-notice');
+    const signIn = () => document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
+    const start = () => document.querySelector<HTMLButtonElement>('button.landing-setup-start');
+    const roomPosts = () =>
+      fetchSpy.mock.calls.filter(([url]) => String(url) === '/api/rooms').length;
+
+    openLandingSetupDialog({
+      mode: 'pvp',
+      initialGameSpecId: 'chinese-checkers',
+      initialRated: false,
+      initialTimeMode: 'correspondence',
+    });
+    expect(notice()?.hidden).toBe(false);
+    expect(notice()?.textContent).toBe(t('setup.correspondenceAccountExplanation'));
+    expect(signIn()?.hidden).toBe(false);
+    expect(signIn()?.textContent).toBe(t('correspondence.hostSignIn'));
+    expect(signIn()?.getAttribute('href')).toContain('chinese-checkers');
+    expect(start()?.hidden).toBe(true);
+    start()?.click();
+    await flushPromises();
+    expect(roomPosts()).toBe(0);
+    expect(navigated).toEqual([]);
+
+    document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+    openLandingSetupDialog({
+      mode: 'pvp',
+      initialGameSpecId: 'gomoku',
+      initialRated: false,
+      initialTimeMode: 'correspondence',
+    });
+    expect(notice()?.hidden).toBe(true);
+    expect(signIn()?.hidden).toBe(true);
+    expect(start()?.hidden).toBe(false);
+    start()?.click();
+    await flushPromises();
+    expect(roomPosts()).toBe(1);
+    expect(navigated).toEqual(['/room/gm_guest']);
+  });
+
   // #1055: a stale signed-in hint (the session expired) gets a sign-in link
   // whose referrer reopens the dialog with the same setup.
   it('the correspondence sign-in link brings the player back to the same setup', async () => {

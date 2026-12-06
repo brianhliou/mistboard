@@ -1,6 +1,12 @@
 import type { VariantId } from './types.js';
 
-export type GameFamilyId = 'chess' | 'xiangqi' | 'jungle' | 'mahjong' | 'gomoku';
+export type GameFamilyId =
+  | 'chess'
+  | 'xiangqi'
+  | 'jungle'
+  | 'mahjong'
+  | 'gomoku'
+  | 'chinese-checkers';
 export type BoardGeometryId =
   | 'chess-8x8'
   | 'xiangqi-9x10'
@@ -10,6 +16,8 @@ export type BoardGeometryId =
   | 'jungle-flip-4x4'
   | 'three-kingdoms-banqi-9x5'
   | 'gomoku-15x15'
+  // Two-player Chinese checkers: the 121-hole six-pointed star.
+  | 'chinese-checkers-star-121'
   | 'xiangqi-7x8'
   // Mahjong has no board. This dimension names the material instead: the 144
   // tiles, being the 136 core plus eight flowers. Forcing a geometry here would
@@ -20,6 +28,9 @@ export type BoardGeometryId =
 export type MovementRulesId =
   // Freestyle: place a stone on an empty intersection; stones never move.
   | 'gomoku-freestyle'
+  // Chinese checkers: one step to an adjacent hole, or a chain of hops over
+  // single pieces of either colour.
+  | 'chinese-checkers-hops'
   // Draw, discard, and claim out of turn. Nothing moves on a board.
   | 'mahjong-hk'
   | 'xiangqi-mahjong'
@@ -55,6 +66,10 @@ export type MovementRulesId =
 export type ObjectiveRulesId =
   // Five or more consecutive stones in any of the four line directions.
   | 'five-in-a-row'
+  // Chinese checkers: move all your pieces into the opposite corner (the
+  // kernel's 'all-pieces-home' rule, the default since 2026-12-04; the old
+  // filled-target rule stays a kernel parameter only).
+  | 'all-pieces-home'
   | 'king-capture'
   | 'general-capture'
   | 'checkmate'
@@ -83,6 +98,8 @@ export type VisibilityRulesId = 'dark' | 'open' | 'hidden-identity' | 'concealed
 export type SetupRulesId =
   | 'empty'
   | 'standard'
+  // Chinese checkers: fifteen pieces each in opposite corners.
+  | 'chinese-checkers-15'
   | 'double-fischer-random'
   | 'jieqi-deal'
   | 'banqi-deal'
@@ -152,7 +169,9 @@ export type RatingPoolBaseId =
   // Migration 147 added it to the user_ratings CHECK.
   | 'atomic_xiangqi'
   // Migration 158 added it to the user_ratings CHECK.
-  | 'crazyhouse_xiangqi';
+  | 'crazyhouse_xiangqi'
+  // Migration 220 added it to the user_ratings CHECK (#1232).
+  | 'chinese_checkers';
 
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
@@ -196,6 +215,11 @@ export type GameSpecId =
   | 'mahjong'
   // Xiangqi mahjong (象棋麻將), the 32-tile two-player Taiwan game.
   | 'xiangqi-mahjong'
+  // Two-player Chinese checkers (#1232). Unlaunched: publicSurface 'hidden',
+  // reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
+  // VITE_CHINESE_CHECKERS_ENABLED (web). Bot, invite, lobby and correspondence;
+  // games between people may be rated. Rules engine: packages/game/src/variants-chinese-checkers.ts.
+  | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
   // never playable here: no tenant on either side, the request gate answers
@@ -244,6 +268,7 @@ export const ATOMIC_XIANGQI_SPEC_ID = 'atomic-xiangqi' satisfies GameSpecId;
 export const CRAZYHOUSE_XIANGQI_SPEC_ID = 'crazyhouse-xiangqi' satisfies GameSpecId;
 export const CHESS_SPEC_ID = 'chess' satisfies GameSpecId;
 export const GOMOKU_SPEC_ID = 'gomoku' satisfies GameSpecId;
+export const CHINESE_CHECKERS_SPEC_ID = 'chinese-checkers' satisfies GameSpecId;
 
 // Specs that may be played by correspondence (days-per-move), in display order. The
 // SINGLE source of truth shared by the server's fail-closed allowlist
@@ -278,6 +303,9 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
+  // Chinese checkers (#1232): restricted while its spec is hidden, so only a
+  // server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it; rated allowed.
+  CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
   // binding and its tests, so opening it again is adding XIANGQI_MAHJONG_SPEC_ID here.
@@ -331,6 +359,11 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
+  // Chinese checkers (#1232): a tree-review stack (review/chinese-checkers-
+  // review.ts) and the kernel's position string as its start. Unlaunched, so
+  // FLAG_GATED_STUDY_SPEC_IDS below hides every study of it while its flag is
+  // off. Off the shelf, so it sorts after the shelf like the retired ones.
+  CHINESE_CHECKERS_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -360,6 +393,19 @@ export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
 
 export function isAdminOnlyStudySpecId(value: string): boolean {
   return (ADMIN_ONLY_STUDY_SPEC_IDS as readonly string[]).includes(value);
+}
+
+// Study-eligible specs of an unlaunched variant that sits behind its own
+// feature flag (#1232). While the flag is off a study of one does not exist
+// for anyone, admins included: refused on create, 404 on every read, absent
+// from every list, the sitemap and the share cards. Which flag belongs to which
+// id, and whether it is on, is the server's and the web client's to say
+// (their feature-flags.ts); this list only names the ids so every surface
+// checks the same set. Plain [a-z0-9-] slugs, which the list queries rely on.
+export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [CHINESE_CHECKERS_SPEC_ID];
+
+export function isFlagGatedStudySpecId(value: string): boolean {
+  return (FLAG_GATED_STUDY_SPEC_IDS as readonly string[]).includes(value);
 }
 
 // Single source of truth for variant DISPLAY order across every surface: the
@@ -798,6 +844,27 @@ export const GAME_SPECS: readonly GameSpec[] = [
     runtimeStatus: 'live',
     rated: true,
   },
+  {
+    // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
+    // flags admit play. No shelf slot, no playtest list. Studies are flag-gated
+    // (FLAG_GATED_STUDY_SPEC_IDS). Rated live and correspondence play write its
+    // own pool, which stays off every public rating surface while the spec is
+    // hidden. Correspondence is restricted while hidden.
+    id: CHINESE_CHECKERS_SPEC_ID,
+    publicName: 'Chinese Checkers',
+    family: 'chinese-checkers',
+    board: 'chinese-checkers-star-121',
+    movement: 'chinese-checkers-hops',
+    objective: 'all-pieces-home',
+    visibility: 'open',
+    setup: 'chinese-checkers-15',
+    reserves: 'none',
+    dropPolicy: 'none',
+    ratingPoolBase: 'chinese_checkers',
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
+    rated: true,
+  },
 ] as const;
 
 const gameSpecsById = new Map<GameSpecId, GameSpec>(GAME_SPECS.map((spec) => [spec.id, spec]));
@@ -971,6 +1038,8 @@ export type RatingVariant = Extract<
   | 'xiangqi_mahjong'
   // Migration 188. Private while the spec is allowlisted.
   | 'gomoku'
+  // Migration 220 (#1232). Private while the spec is hidden.
+  | 'chinese_checkers'
 >;
 
 // The active rated-pool set, derived from the `rated` flag. This is the ONE
@@ -998,13 +1067,22 @@ export function ratingPoolForSpec(id: GameSpecId): RatingVariant | null {
 // 'correspondence' time class, never a live one. THE single predicate every surface
 // asks (seek create, accept, the rating bucket, the web Rated toggle): a spec qualifies
 // when it is correspondence-eligible AND has an active rating pool, with no per-variant
-// exceptions (Gomoku and Three Kingdoms Banqi joined on 2026-12-01).
+// exceptions (Gomoku and Three Kingdoms Banqi joined on 2026-12-01). A restricted
+// spec that is not on the grant allowlist (Chinese checkers while hidden, #1232)
+// qualifies too: its own flag already decides who may play it, and its pool stays
+// off public rating surfaces while it is hidden. A granted playtest never rates.
 // The rating write is generic over pools and seat colors,
 // and the tenant seek factory carries `rated` into the room (createTenantCorrespondence
 // GameForSeek), which correspondence-eligibility.test.ts proves for every spec this
 // returns true for. A casual-only spec (no pool) is cleanly excluded.
 export function isCorrespondenceRatedSpec(id: string | null | undefined): boolean {
-  if (!id || !CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id as GameSpecId)) return false;
+  if (!id) return false;
+  const specId = id as GameSpecId;
+  const offered =
+    CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(specId) ||
+    (CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(specId) &&
+      !CORRESPONDENCE_ALLOWLISTED_SPEC_IDS.includes(specId));
+  if (!offered) return false;
   const spec = maybeGameSpecForId(id);
   return spec !== null && ratingPoolForSpec(spec.id) !== null;
 }

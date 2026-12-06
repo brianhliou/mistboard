@@ -1,6 +1,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
@@ -177,7 +178,9 @@ export type LandingGameSpecId =
   | typeof MAHJONG_SPEC_ID
   | typeof XIANGQI_MAHJONG_SPEC_ID
   | typeof FFQ_BANQI_SPEC_ID
-  | typeof THREE_KINGDOMS_BANQI_SPEC_ID;
+  | typeof THREE_KINGDOMS_BANQI_SPEC_ID
+  // Unlaunched (#1232): reached only by its flag-gated ?play=computer deep link.
+  | typeof CHINESE_CHECKERS_SPEC_ID;
 type LandingTimePresetId = TimeControlId;
 type LandingTimePreset = {
   id: LandingTimePresetId;
@@ -346,9 +349,14 @@ function parseLandingGameSpecId(value: string): LandingGameSpecId {
 // door, and the soft-link branch in the dialog exists to seat it.
 /** Whether a play deep link can name this spec, i.e. whether the dialog will
  *  actually open ON it rather than falling through to the player's stored
- *  preference. The post-game invite gates on this so the two cannot disagree. */
-export function landingPlayDeepLinkAccepts(variant: string): boolean {
-  return deepLinkInitialVariant(variant, 'pvp') !== undefined;
+ *  preference. The post-game invite gates on this so the two cannot disagree.
+ *  `mode` is the dialog mode the link opens in: a bot-only variant (Go 9x9)
+ *  accepts a Computer link and refuses a friend or lobby one. */
+export function landingPlayDeepLinkAccepts(
+  variant: string,
+  mode: LandingPlayMode = 'pvp',
+): boolean {
+  return deepLinkInitialVariant(variant, mode) !== undefined;
 }
 
 // `tc=corr&days=<n>` on a play deep link reopens setup on Correspondence at that
@@ -1374,6 +1382,14 @@ function defaultCorrespondenceGameSpecId(locale: Locale): LandingGameSpecId {
   return eligible[0] ?? DARK_CHESS_SPEC_ID;
 }
 
+/** Whether the server opens a guest's direct correspondence room for this
+ *  variant (POST /api/rooms, #1059): public variants only. A hidden one
+ *  (Chinese checkers, FFQ banqi before launch) is for signed-in accounts and
+ *  answers 501 there, so a guest is asked to sign in instead (#1232). */
+function guestCorrespondenceRoomOpen(gameSpecId: LandingGameSpecId): boolean {
+  return (CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).includes(gameSpecId);
+}
+
 // Centered empty state for the correspondence tab: the "no open games" line plus
 // a primary CTA that opens the Find-opponent setup dialog ON THE CORRESPONDENCE
 // segment (posting an open seek there is what populates this very tab). It used
@@ -2035,13 +2051,16 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
   // Rated always needs an account. Correspondence does too, except a guest's
-  // casual friend invite, which opens a direct room (#1059); there only an
-  // expired session (the server said so) asks for sign-in.
+  // casual friend invite on a public variant, which opens a direct room
+  // (#1059); there only an expired session (the server said so) asks for
+  // sign-in. A hidden variant has no guest room (#1232), so it asks up front.
   const ratedPicked = () =>
     rated && (selectedCorrespondenceDays === null || correspondenceRatedOffered());
   const correspondenceNeedsAccount = () =>
     selectedCorrespondenceDays !== null &&
-    (choice.mode === 'pvp' ? accountRequiredByServer : isGuest());
+    (choice.mode === 'pvp' && guestCorrespondenceRoomOpen(selectedGameSpecId)
+      ? accountRequiredByServer
+      : isGuest());
   const needsAccount = () =>
     accountRequiredByServer || (isGuest() && ratedPicked()) || correspondenceNeedsAccount();
   let openSetupSection = (_id: string) => {};
@@ -3520,7 +3539,7 @@ async function createCorrespondenceFromPlay(
     // Signed out, a casual invite is a direct room the guest sits in at once
     // (#1059); they are asked to sign in only once the friend has sat. A link
     // challenge needs an account to post, which walled off most guests who tried.
-    if (!targetHandle && !rated && !isLikelySignedIn()) {
+    if (!targetHandle && !rated && !isLikelySignedIn() && guestCorrespondenceRoomOpen(gameSpecId)) {
       await createGuestCorrespondenceRoom(button, status, {
         gameSpecId,
         daysPerMove,
@@ -4491,6 +4510,22 @@ export function roomCreationRequestBody(
       ...(mode === 'pve' && engineId ? { engineId } : {}),
     };
   }
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
+    // The seats are red and blue; the picker's second slot (black) is Blue.
+    return {
+      mode,
+      gameSpecId,
+      timeControl: setup.timeControl,
+      rated,
+      preferredColor:
+        setup.preferredColor === 'red' || setup.preferredColor === 'white'
+          ? 'red'
+          : setup.preferredColor === 'black'
+            ? 'blue'
+            : 'random',
+      ...(mode === 'pve' && engineId ? { engineId } : {}),
+    };
+  }
   if (setup.gameSpecId === DARK_XIANGQI_SPEC_ID) {
     return {
       // Xiangqi fog engines are defaulted server-side, so no engine id is sent.
@@ -4534,8 +4569,11 @@ export function roomCreationGameSpecId(
   | typeof DUCK_XIANGQI_SPEC_ID
   | typeof ATOMIC_XIANGQI_SPEC_ID
   | typeof CRAZYHOUSE_XIANGQI_SPEC_ID
+  | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
+  // Unlaunched bot-only game (#1232); the server refuses it unless flagged on.
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_SPEC_ID) return XIANGQI_SPEC_ID;

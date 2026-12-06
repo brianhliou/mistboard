@@ -136,6 +136,18 @@ it.each(['hidden', 'casual'] as const)(
   },
 );
 
+it('Chinese Checkers flair stays off the allowlist while its spec is hidden', async () => {
+  // A hidden live spec owes no flair key (apps/server/src/variant-parity.test.ts);
+  // the key joins on both sides when the launch switch makes the spec public.
+  const game = await import('@mistboard/game');
+  expect(game.gameSpecForId('chinese-checkers')).toMatchObject({
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
+  });
+  const flair = await import('./flair.js');
+  expect(flair.isFlairKey('variant-chinese-checkers')).toBe(false);
+});
+
 async function gomokuListedOnWeb() {
   const surfaces = await import('./variant-public-surfaces.js');
   const variants = await import('./variants.js');

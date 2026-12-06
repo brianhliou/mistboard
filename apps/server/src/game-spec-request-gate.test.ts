@@ -3,7 +3,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { GAME_SPECS, gameSpecForId, RETIRED_GAME_SPEC_IDS } from '@mistboard/game';
-import { gomokuEnabled } from './feature-flags.js';
+import { chineseCheckersRooms } from './chinese-checkers-registration.js';
+import { chineseCheckersEnabled, gomokuEnabled } from './feature-flags.js';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
 import { gomokuRooms } from './gomoku-registration.js';
 import type { HttpApiContext } from './routes/lib.js';
@@ -199,6 +200,148 @@ test('game spec gate answers the deleted Draft960 ids as unknown', () => {
   for (const gameSpecId of ['fog-draft960', 'dark-draft960']) {
     const decision = gateGameSpecRequest({ gameSpecId });
     assert.equal(decision.type === 'reject' && decision.error, 'unknown_game_spec', gameSpecId);
+  }
+});
+
+// Unlaunched (#1232): the flag is the only door, and behind it the only rooms
+// are casual: against the bot, or an invite room between two people. A rated
+// or correspondence request is refused rather than opened, and a legacy
+// selector never reaches the chess stack.
+test('POST /api/rooms opens Chinese checkers only behind its flag; rated needs a pvp room and an account', async () => {
+  const name = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
+  const before = process.env[name];
+  const ratedBefore = process.env.MISTBOARD_RATED_ENABLED;
+  const post = async (body: Record<string, unknown>) => {
+    const request = Readable.from([
+      Buffer.from(JSON.stringify(body)),
+    ]) as unknown as IncomingMessage;
+    request.method = 'POST';
+    request.headers = {};
+    let status = 0;
+    let payload = '';
+    const response = {
+      writeHead(code: number) {
+        status = code;
+      },
+      end(text: string) {
+        payload = text;
+      },
+    } as unknown as ServerResponse;
+    assert.equal(
+      await tryHandle(
+        {
+          databaseRequired: false,
+          refusesCreate: () => false,
+          drainDeadlineMs: () => null,
+        } as unknown as HttpApiContext,
+        request,
+        response,
+        '/api/rooms',
+      ),
+      true,
+    );
+    return { status, data: JSON.parse(payload) as Record<string, unknown> };
+  };
+  try {
+    for (const value of [undefined, 'false', '1', 'true']) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+      const enabled = value === 'true';
+      assert.equal(chineseCheckersEnabled(), enabled);
+      for (const input of [{ gameSpecId: 'chinese-checkers' }, { variant: 'chinese-checkers' }]) {
+        assert.deepEqual(gateGameSpecRequest(input), {
+          type: 'reject',
+          httpStatus: enabled ? 501 : 404,
+          error: enabled ? 'chinese_checkers_not_integrated' : 'chinese_checkers_disabled',
+          wsCloseReason: enabled ? 'game spec not integrated' : 'game spec disabled',
+        });
+      }
+      const bot = await post({
+        gameSpecId: 'chinese-checkers',
+        mode: 'pve',
+        preferredColor: 'red',
+        engineId: 'chinese-checkers-level-1',
+      });
+      if (enabled) {
+        assert.equal(bot.status, 201);
+        assert.match(String(bot.data.roomId), /^ccp_/);
+        assert.equal(bot.data.gameSpecId, 'chinese-checkers');
+        assert.equal(bot.data.mode, 'pve');
+        assert.equal(bot.data.rated, false);
+      } else {
+        assert.deepEqual(bot, { status: 404, data: { error: 'chinese_checkers_disabled' } });
+      }
+      // An invite room between two people: casual, its URL the link to send.
+      const invite = await post({
+        gameSpecId: 'chinese-checkers',
+        mode: 'pvp',
+        preferredColor: 'random',
+        timeControl: { initialMs: 300_000, incrementMs: 5_000 },
+      });
+      if (enabled) {
+        assert.equal(invite.status, 201, JSON.stringify(invite.data));
+        assert.match(String(invite.data.roomId), /^ccp_/);
+        assert.equal(invite.data.url, `/room/${invite.data.roomId}`);
+        assert.equal(invite.data.mode, 'pvp');
+        assert.equal(invite.data.rated, false);
+        const room = chineseCheckersRooms.get(String(invite.data.roomId));
+        assert.ok(room, 'the invite room is live');
+        assert.equal(
+          room.events.some((event) => event.type === 'seat-assigned'),
+          false,
+          'no bot takes the second seat of an invite room',
+        );
+      } else {
+        assert.deepEqual(invite, { status: 404, data: { error: 'chinese_checkers_disabled' } });
+      }
+      // Rated PvP (#1232) is the generic rated gate's: refused with rated play
+      // off, and for a guest with it on; hidden behind the flag either way.
+      const ratedPvp = {
+        gameSpecId: 'chinese-checkers',
+        mode: 'pvp',
+        rated: true,
+        timeControl: { initialMs: 180_000, incrementMs: 2_000 },
+      };
+      for (const [rated, expected] of [
+        ['false', { status: 403, data: { error: 'rated_disabled' } }],
+        ['true', { status: 401, data: { error: 'rated_requires_account' } }],
+      ] as const) {
+        process.env.MISTBOARD_RATED_ENABLED = rated;
+        assert.deepEqual(
+          await post(ratedPvp),
+          enabled ? expected : { status: 404, data: { error: 'chinese_checkers_disabled' } },
+          `rated pvp with rated play ${rated}`,
+        );
+      }
+      for (const refused of [
+        { gameSpecId: 'chinese-checkers', mode: 'pve', rated: true },
+        { gameSpecId: 'chinese-checkers', mode: 'pvp', daysPerMove: 3 },
+      ]) {
+        assert.deepEqual(
+          await post(refused),
+          enabled
+            ? { status: 501, data: { error: 'chinese_checkers_unsupported_surface' } }
+            : { status: 404, data: { error: 'chinese_checkers_disabled' } },
+          JSON.stringify(refused),
+        );
+      }
+      assert.deepEqual(await post({ variant: 'chinese-checkers', mode: 'pve' }), {
+        status: enabled ? 501 : 404,
+        data: { error: enabled ? 'chinese_checkers_not_integrated' : 'chinese_checkers_disabled' },
+      });
+      if (enabled) {
+        assert.deepEqual(
+          await post({ gameSpecId: 'chinese-checkers', mode: 'pve', engineId: 'rapfi-level-1' }),
+          { status: 400, data: { error: 'invalid_engine' } },
+        );
+      }
+    }
+  } finally {
+    chineseCheckersRooms.clear();
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+    if (ratedBefore === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = ratedBefore;
   }
 });
 

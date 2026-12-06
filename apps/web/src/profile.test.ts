@@ -115,6 +115,70 @@ describe('profile ratings rail', () => {
     }
   });
 
+  // Chinese checkers (#1232) is casual-only: its profile row is an activity
+  // row like Fanfanqi's, open only once its spec is public and its flag is on.
+  // Planted: the same payload draws the row with the spec flipped public.
+  // #1232: Chinese checkers is rated in its own pool, so it reaches the rail as
+  // a rating row (never a casual activity row), only once its spec is public
+  // and its flag is on; the leaderboard picker follows the same gate.
+  it('shows the Chinese checkers rating row only once its spec is public and its flag on', async () => {
+    const ratings = [
+      {
+        variant: 'chinese_checkers' as const,
+        timeClass: 'blitz' as const,
+        eloRating: 1612,
+        ratedGamesPlayed: 4,
+        totalGamesPlayed: 5,
+        provisional: false,
+      },
+    ];
+    const ccRow = '.profile-rating-row[data-variant="chinese_checkers"]';
+    vi.resetModules();
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    {
+      const { buildProfileRatings } = await import('./profile.js');
+      const section = buildProfileRatings(ratings, 'en');
+      expect(section.querySelector(ccRow), 'hidden').toBeNull();
+      expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+      const { leaderboardVariants } = await import('./variants.js');
+      expect(leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers')).toBe(false);
+    }
+    const { gameSpecForId } = await import('@mistboard/game');
+    const spec = gameSpecForId('chinese-checkers');
+    const surface = spec.publicSurface;
+    try {
+      spec.publicSurface = 'casual';
+      for (const [flag, shown] of [
+        ['false', false],
+        ['true', true],
+      ] as const) {
+        vi.resetModules();
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        const game = await import('@mistboard/game');
+        game.gameSpecForId('chinese-checkers').publicSurface = 'casual';
+        const { buildProfileRatings } = await import('./profile.js');
+        const section = buildProfileRatings(ratings, 'en');
+        const row = section.querySelector(ccRow);
+        expect(row !== null, `flag ${flag}`).toBe(shown);
+        // Never a casual activity row as well.
+        expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+        if (shown) {
+          expect(row?.textContent).toContain('Chinese Checkers');
+          expect(row?.textContent).toContain('1612');
+        }
+        const { leaderboardVariants } = await import('./variants.js');
+        expect(
+          leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+          `leaderboard, flag ${flag}`,
+        ).toBe(shown);
+      }
+    } finally {
+      spec.publicSurface = surface;
+      const game = await import('@mistboard/game');
+      game.gameSpecForId('chinese-checkers').publicSurface = surface;
+    }
+  });
+
   it.each([
     ['en', ['Xiangqi blitz champion', 'Flip Jungle correspondence champion']],
     ['zh-Hans', ['象棋闪电冠军', '翻翻兽棋通信对局冠军']],

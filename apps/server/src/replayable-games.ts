@@ -14,7 +14,10 @@
 // it, marked, so their history stays whole (markUnavailableGames). FFQ
 // playtests stay excluded until launch; public correspondence follows the same gate.
 
+import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID } from '@mistboard/game';
+import { isChineseCheckersGame } from './chinese-checkers-access.js';
 import { crosstableReviewUrl } from './crosstable.js';
+import { isFFQBanqiGame } from './ffq-banqi-access.js';
 import * as persistence from './persistence.js';
 import type { GameUnavailableReason } from './persistence-games.js';
 import {
@@ -62,14 +65,32 @@ export async function filterReplayableGames<T extends { roomId: string; variant?
  * else 'old-rules' when the stored log no longer replays. For the lists that
  * belong to a person (their profile, their favorites, a bot's record), where a
  * game that silently vanished would misstate their history; the discovery
- * surfaces keep filterReplayableGames. Prelaunch FFQ needs an authorized caller to opt in.
+ * surfaces keep filterReplayableGames. A hidden playtest needs an authorized
+ * caller to opt in: `true` keeps every hidden spec's rows (a caller whose SQL
+ * already scoped them), a list keeps only those specs' rows (the profile:
+ * FFQ banqi for insiders, the owner's own Chinese checkers games, #1232).
  */
+// A hidden row is lifted when the spec hiding it is on the list. Matched by
+// the same predicates that hide it (room prefix included), so a lift keeps
+// every row the hide would drop for that spec, never only those whose variant
+// string agrees.
+function liftedHiddenRow(row: { roomId: string; variant: string }, lifted: readonly string[]) {
+  if (isFFQBanqiGame(row) && !lifted.includes(FFQ_BANQI_SPEC_ID)) return false;
+  if (isChineseCheckersGame(row) && !lifted.includes(CHINESE_CHECKERS_SPEC_ID)) return false;
+  return true;
+}
+
 export async function markUnavailableGames<T extends { roomId: string; variant: string }>(
   rows: readonly T[],
   deps: ReplayableGameDeps = liveDeps,
-  includeFFQ = false,
+  includeFFQ: boolean | readonly string[] = false,
 ): Promise<Array<T & { unavailable?: GameUnavailableReason }>> {
-  rows = rows.filter((row) => includeFFQ || !isUnlistedFFQBanqiGame(row));
+  rows = rows.filter(
+    (row) =>
+      includeFFQ === true ||
+      !isUnlistedFFQBanqiGame(row) ||
+      (Array.isArray(includeFFQ) && liftedHiddenRow(row, includeFFQ)),
+  );
   const gamePageUrl = deps.gamePageUrl ?? liveDeps.gamePageUrl!;
   const unsupported = new Set(
     rows.filter((row) => gamePageUrl(row.roomId, row.variant) === null).map((row) => row.roomId),

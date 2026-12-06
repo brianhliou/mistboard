@@ -16,6 +16,8 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
@@ -41,6 +43,7 @@ import {
 } from '@mistboard/game';
 import {
   atomicXiangqiEnabled,
+  chineseCheckersEnabled,
   correspondenceEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
@@ -473,6 +476,73 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // as Three Kingdoms banqi, for a friend room or the browser bot.
       offerInMenu: gomokuEnabled,
       acceptsDeepLink: gomokuOffered,
+    },
+  },
+  {
+    // Chinese checkers (#1232), unlaunched: casual rooms against the server's
+    // bot, or between two people by invite link (?play=friend), Find opponent
+    // (?play=lobby) or a named challenge, behind
+    // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
+    // VITE_CHINESE_CHECKERS_ENABLED (this build; dev.mjs mirrors the server one).
+    // A finished game opens its review at /chinese-checkers/game/:id (no engine,
+    // no grades). Its watch replay draws /watch, the homepage viewer, the
+    // /games cards, the correspondence inbox and game embeds; the server lists
+    // its channel only once the spec is public. The play menus offer it only
+    // while the build flag is on.
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    roomIdPrefix: 'ccp_',
+    enabled: chineseCheckersEnabled,
+    liveRoomServerGated: true,
+    gameRouteBase: '/chinese-checkers/game',
+    reviewRouteBase: '/chinese-checkers/game',
+    pageTitleKey: 'live.chineseCheckersTitle',
+    mountPostgame: (root, roomId) =>
+      import('../chinese-checkers-postgame.js').then(({ mountChineseCheckersPostgame }) =>
+        mountChineseCheckersPostgame(root, roomId),
+      ),
+    loadLiveRoomClient: () =>
+      import('../live-chinese-checkers.js').then(
+        ({ bootstrapChineseCheckersLiveRoom }) => bootstrapChineseCheckersLiveRoom,
+      ),
+    watch: {
+      family: 'chinese-checkers',
+      mountReplay: (root, roomId, options) =>
+        import('../watch-chinese-checkers-replay.js').then(({ mountChineseCheckersWatchReplay }) =>
+          mountChineseCheckersWatchReplay(root, roomId, options),
+        ),
+    },
+    landing: {
+      capabilities: {
+        // The setup's seat slots; the room seats red and blue, and the request
+        // body turns the picker's second slot into blue.
+        firstColor: 'red',
+        firstGlyph: '●',
+        firstLabel: 'Red',
+        glyphClass: 'marble',
+        secondColor: 'black',
+        secondGlyph: '●',
+        secondLabel: 'Blue',
+        // Rated between two signed-in accounts (#1232); bot games never rate.
+        supportsRated: true,
+        supportsTimeControl: true,
+      },
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      // Find opponent seeks and friend games (invite link or a named
+      // challenge), casual or rated.
+      modes: ['pve', 'pvp', 'lobby'],
+      // Levels 1 to 7; level 8 is reserved for a future bot and not offered.
+      engineOptions: CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map((level) => ({
+        id: `chinese-checkers-level-${level}`,
+        name: `Bot Level ${level}`,
+        familyName: 'Bot',
+        kind: 'container',
+      })),
+      defaultEngineId: 'chinese-checkers-level-1',
+      // Offered in the play menus while the build flag is on, as Go is to
+      // admins: the correspondence start form, the setup's Correspondence pace
+      // and the profile challenge list all key on this.
+      offerInMenu: chineseCheckersEnabled,
+      acceptsDeepLink: chineseCheckersEnabled,
     },
   },
   {

@@ -40,6 +40,7 @@ import './dark-xiangqi-postgame.css';
 import './drop-reserve.css';
 import { type NormalizeStartFenResult, normalizeStartFen } from '@mistboard/game';
 import { type AnalysisVariantId, analysisVariantLabel } from './analysis-catalog.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import { variantDisplayLabel } from './game-display.js';
 import { gomokuOffered } from './gomoku-access.js';
@@ -299,11 +300,12 @@ export async function mountVariantAnalysisPage(
   // the server's independent gomokuAdmits check. Fanfanqi's board is behind
   // its own build flag (ffqBanqiOffered) the same way; it reads no game either.
   // Xiangqi Mahjong's board is admin-only (xmjAnalysisOffered) and deals its own
-  // hand.
+  // hand. Chinese Checkers's board is behind chineseCheckersEnabled().
   if (
     (id === 'gomoku' && !gomokuOffered()) ||
     (id === 'ffq-banqi' && !ffqBanqiOffered()) ||
-    (id === 'xiangqi-mahjong' && !xmjAnalysisOffered())
+    (id === 'xiangqi-mahjong' && !xmjAnalysisOffered()) ||
+    (id === 'chinese-checkers' && !chineseCheckersEnabled())
   ) {
     const main = document.createElement('main');
     main.className = 'game-shell';
@@ -432,6 +434,34 @@ export async function mountVariantAnalysisPage(
               // New opening stands only on the untouched deal, like Reshuffle.
               if (line.length > 0) newOpening?.remove();
             },
+      });
+      return;
+    }
+    case 'chinese-checkers': {
+      // The analysis board (#1232): the start position (the one setup; no
+      // ?fen= yet), both sides moved by hand, the search in a worker.
+      const [
+        { mountChineseCheckersReview },
+        { makeChineseCheckersTreeAdapter },
+        { CHINESE_CHECKERS_DEFAULT_RULES },
+      ] = await Promise.all([
+        import('./review/chinese-checkers-review.js'),
+        import('./review/chinese-checkers-tree-adapter.js'),
+        import('@mistboard/game'),
+      ]);
+      // Today's rules, the starting-corner deadline included.
+      const codec = makeChineseCheckersTreeAdapter(CHINESE_CHECKERS_DEFAULT_RULES);
+      const title = t('analysis.pageTitle', { variant: variantDisplayLabel(id) });
+      mountChineseCheckersReview(root, {
+        ...base,
+        analysisBoard: true,
+        rules: CHINESE_CHECKERS_DEFAULT_RULES,
+        title,
+        ariaLabel: title,
+        boardAriaLabel: t('live.chineseCheckersBoard'),
+        summary: t('analysis.playAMove'),
+        moves: movesFromParam(movesParam, codec, codec.initialTruth()),
+        onLineChange: syncLineToUrl(codec),
       });
       return;
     }

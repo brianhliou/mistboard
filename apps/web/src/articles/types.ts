@@ -690,6 +690,12 @@ export type Article = ArticleBase &
         kind: 'rules';
         /** One short line under the game's name on /rules. */
         tagline?: string;
+        /** The play row's two buttons, shown under the header and again as the
+         *  page's last block. Unset: "Play {game}" and "Play a friend" at the
+         *  top only. 'computer-and-friend': "Play the computer" and "Play a
+         *  friend", with the closing section's button row replaced by the
+         *  same row, so the two cannot drift apart. */
+        playButtons?: 'computer-and-friend';
       }
     | {
         kind: 'article';

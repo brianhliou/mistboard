@@ -153,6 +153,9 @@ describe('web variant launch registry', () => {
       // XMJ closes the public shelf ahead of the retired tail.
       [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
       ['gomoku', 'gomoku'],
+      // Rated but hidden (#1232): a row for its rating pool, shown nowhere
+      // until the spec is public and its flag is on.
+      ['chinese-checkers', 'chinese-checkers'],
       // Retired 2026-10-11: off the canonical order, kept at the tail so
       // labels and finished games resolve, and on no rating surface.
       [FORTRESS_XIANGQI_SPEC_ID, 'fortress-xiangqi'],

@@ -14,7 +14,7 @@ import type {
 import { mountEmbedGame } from './embed-game-page.js';
 
 type Mount = {
-  path: 'tenant' | 'gomoku' | 'chess';
+  path: 'tenant' | 'gomoku' | 'chinese-checkers' | 'chess';
   variant?: string;
   options: Record<string, unknown>;
 };
@@ -75,6 +75,16 @@ vi.mock('../watch-gomoku-replay.js', () => ({
     return stubHandle(options, () => options.flipped === true);
   },
 }));
+vi.mock('../watch-chinese-checkers-replay.js', () => ({
+  mountChineseCheckersWatchReplay: async (
+    _root: HTMLElement,
+    _id: string,
+    options: Record<string, unknown>,
+  ) => {
+    mounts.push({ path: 'chinese-checkers', options });
+    return stubHandle(options, () => options.flipped === true);
+  },
+}));
 vi.mock('../replay.js', () => ({
   mountReplay: async (_root: HTMLElement, _id: string, options: Record<string, unknown>) => {
     mounts.push({ path: 'chess', options });
@@ -117,6 +127,7 @@ describe('Flip the board on every game embed', () => {
     expect(EMBEDDABLE.length).toBeGreaterThan(8);
     expect(EMBEDDABLE).toContain('xiangqi');
     expect(EMBEDDABLE).toContain('gomoku');
+    expect(EMBEDDABLE).toContain('chinese-checkers');
   });
 
   it.each(EMBEDDABLE)('%s: the card menu flips the board and its seat rows', async (variant) => {
@@ -154,8 +165,14 @@ describe('Flip the board on every game embed', () => {
     await vi.waitFor(() => expect(mounts).toHaveLength(2));
     const flipped = mounts[1]!;
     expect(flipped.path).toBe(first.path);
-    expect(first.options.orientation).toBe('white');
-    expect(flipped.options.orientation).toBe('black');
+    if (flipped.path === 'chess') {
+      expect(first.options.orientation).toBe('white');
+      expect(flipped.options.orientation).toBe('black');
+    } else {
+      // Chinese checkers remounts with a flipped flag (#1232).
+      expect(first.options.flipped).toBe(false);
+      expect(flipped.options.flipped).toBe(true);
+    }
     await vi.waitFor(() => expect(seatOrder(root)).toEqual([...before].reverse()));
     // And back.
     flipItem(root)!.click();

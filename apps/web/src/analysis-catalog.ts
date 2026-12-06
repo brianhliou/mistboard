@@ -18,7 +18,8 @@
 // build flag), even when it is the current variant. Xiangqi Mahjong's board
 // (#1300) is admin-only although the game is public: xmjAnalysisOffered(), and
 // ADMIN_ONLY_ANALYSIS_VARIANT_IDS keeps it off the zh URLs, the prerender and
-// the sitemap.
+// the sitemap. Chinese Checkers (unreleased, #1232) requires
+// chineseCheckersEnabled().
 
 import {
   type GameSpecId,
@@ -26,6 +27,7 @@ import {
   isPublicGameSpec,
   isRetiredGameSpec,
 } from '@mistboard/game';
+import { chineseCheckersEnabled } from './feature-flags.js';
 
 /** Variants with a standalone analysis board. Slugs double as GameSpecIds. */
 export type AnalysisVariantId =
@@ -41,6 +43,7 @@ export type AnalysisVariantId =
   | 'dark-chess'
   | 'gomoku'
   | 'xiangqi-mahjong'
+  | 'chinese-checkers'
   | 'duck-xiangqi'
   | 'atomic-xiangqi'
   | 'crazyhouse-xiangqi';
@@ -73,11 +76,17 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('jungle-flip'),
   entry('xiangqi-mahjong'),
   entry('gomoku'),
+  entry('chinese-checkers'),
   // Retired 2026-10-11, off the canonical order so at the tail: kept so
   // /analysis/<slug> still opens a board for a finished game's position.
   entry('fortress-xiangqi'),
   entry('atomic-xiangqi'),
 ];
+
+/** Catalog members not yet released: their board answers by URL behind a
+ *  build flag, but no static page is prerendered for them, so no crawler,
+ *  sitemap or logged-out visitor is served their name. */
+export const UNRELEASED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ['chinese-checkers'];
 
 export function analysisVariantLabel(id: AnalysisVariantId): string {
   return gameSpecForId(id).publicName;
@@ -102,14 +111,24 @@ export const LOCALIZED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ANAL
     isPublicGameSpec(id) && !isRetiredGameSpec(id) && !ADMIN_ONLY_ANALYSIS_VARIANT_IDS.includes(id),
 );
 
+/** Unreleased boards whose zh URLs answer behind their build flag only. Never
+ *  in LOCALIZED_ANALYSIS_VARIANT_IDS, so nothing is prerendered for them; the
+ *  server gates the same URLs (server-policy.ts UNRELEASED_LOCALIZED_ANALYSIS). */
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Partial<Record<AnalysisVariantId, () => boolean>>> = {
+  'chinese-checkers': chineseCheckersEnabled,
+};
+
 export function isLocalizedAnalysisVariant(slug: string): slug is AnalysisVariantId {
-  return (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(slug);
+  return (
+    (LOCALIZED_ANALYSIS_VARIANT_IDS as readonly string[]).includes(slug) ||
+    UNRELEASED_LOCALIZED_ANALYSIS[slug as AnalysisVariantId]?.() === true
+  );
 }
 
 /** Parse an /analysis path: bare /analysis opens the flagship (xiangqi); a known
  *  slug opens that variant; anything else is null (the caller 404s). A launched
- *  board also answers under /zh-hans and /zh-hant; the prefix sets the locale,
- *  as on /zh-hans/bots. */
+ *  board, and an unreleased one with its flag on, also answers under /zh-hans
+ *  and /zh-hant; the prefix sets the locale, as on /zh-hans/bots. */
 export function analysisVariantFromPath(path: string): AnalysisVariantId | null {
   if (path === '/analysis') return 'xiangqi';
   const localized = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);

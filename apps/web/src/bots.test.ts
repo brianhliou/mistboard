@@ -1693,11 +1693,13 @@ describe('/bots covers every launched bot variant', () => {
     );
     const { maybeGameSpecForId } = await import('@mistboard/game');
     // As /api/bots serves them: every first-party bot, every spec it has an
-    // engine for (all playable), hidden specs dropped as botPlayOptions does.
-    const bots = FIRST_PARTY_BOT_PROFILES.map((bot) => {
+    // engine for (all playable), hidden specs dropped as botPlayOptions does,
+    // and a bot left with none omitted as the route's playable filter does.
+    const bots = FIRST_PARTY_BOT_PROFILES.flatMap((bot) => {
       const specs = Object.keys(bot.engines).filter(
         (id) => maybeGameSpecForId(id)?.publicSurface !== 'hidden',
       );
+      if (specs.length === 0) return [];
       return misty({
         id: bot.id,
         displayName: bot.displayName,

@@ -434,7 +434,9 @@ export function tenantAbortPhaseFor<
     if (!room.projection.seats[color]) return 'unjoined';
   }
   const first = firstSeat({ colors: tenantTurnOrder(tenant, room.projection.state) });
-  return lastMove === undefined ? `${first}-1` : `${seatAfter(tenant, first)}-1`;
+  // No move yet is `undefined` for most kernels and `null` for Chinese checkers
+  // (#1232); `=== undefined` named its second seat as owing the first move.
+  return lastMove == null ? `${first}-1` : `${seatAfter(tenant, first)}-1`;
 }
 
 // The durable (sweeper-enforced) deadline of a days-per-move room: who must

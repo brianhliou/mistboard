@@ -177,7 +177,8 @@ test('a jieqi card FEN is the public spelling: no deal field, face-down pieces s
   const card = variantTenantForRoomId(JQ_ROOM)?.card;
   assert.ok(card, 'jieqi registers a card');
   assert.notEqual(card.layout, 'match');
-  if (card.layout === 'match' || card.layout === 'gomoku') return;
+  if (card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'chinese-checkers')
+    return;
   const events = finishedJieqiEvents();
   for (const ply of [0, 1]) {
     const fen = card.fenAtPly(events, JQ_ROOM, ply);
@@ -424,7 +425,11 @@ test('the card draws the analysed turning point, else the final position, else t
   const entry = await tenantGameCard(XQ_ROOM, base);
   assert.ok(entry);
   assert.deepEqual(entry.players, ['alice', 'bob']);
-  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku')
+  if (
+    entry.card.layout === 'match' ||
+    entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'chinese-checkers'
+  )
     assert.fail('xiangqi uses a board card');
 
   // Analysed: Red POV collapses at ply 2 -> the position after ply 1 is drawn.
@@ -479,7 +484,11 @@ test('a jieqi card never carries a glyph on a face-down piece', async () => {
     }),
   );
   assert.ok(entry);
-  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku')
+  if (
+    entry.card.layout === 'match' ||
+    entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'chinese-checkers'
+  )
     assert.fail('jieqi uses a board card');
   assert.equal(entry.card.analysis, null, 'jieqi picks no analysed ply');
   const svg = await renderTenantGameCard(
@@ -661,7 +670,7 @@ test('tenants with review URLs bind cards except Fanfanqi, which exports without
   const { registeredVariantTenants } = await import('./variant-tenant/registry.js');
   let cards = 0;
   for (const entry of registeredVariantTenants()) {
-    if (entry.card?.layout === 'gomoku') {
+    if (entry.card?.layout === 'gomoku' || entry.card?.layout === 'chinese-checkers') {
       assert.ok(
         entry.finishedGameOpensRoom || entry.reviewRouteBase,
         `${entry.kind}: a card needs a page`,

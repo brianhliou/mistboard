@@ -134,7 +134,9 @@ export type WebVariantTenant<C extends string> = {
   ratedPregameTimeoutForfeits?: true;
   oppositeColor(color: C): C;
   enabled(): boolean;
-  reviewUrl(roomId: string): string;
+  // null: the variant has no review page, so the finished room offers no
+  // Review or analysis link.
+  reviewUrl(roomId: string): string | null;
   // The wire's termination reason as an in-sentence phrase key. Total by
   // construction: a tenant's default branch returns 'result.gameRules'.
   reasonPhrase(reason: string): TenantReasonKey;
@@ -177,8 +179,9 @@ export type WebVariantTenant<C extends string> = {
   // Optional: the whole finished-game line (meta card status, the result under the
   // move list, the notice body), already localized and capitalized. For a tenant
   // whose winner is a player name, so the line can say "You win on points" rather
-  // than slot a name into the colour template.
-  finishedLine?(winner: C | null, reason: string): string;
+  // than slot a name into the colour template. Null keeps the default line for
+  // that ending (Chinese checkers words only its starting-corner deadline).
+  finishedLine?(winner: C | null, reason: string): string | null;
   // Optional: mark the side-to-move on the unarmed (pregame) clock rows, so the opening
   // "to move" is clear before the clock starts. Default off; banqi opts in because its
   // colors do not exist until the first flip, making the mover otherwise ambiguous.
@@ -661,7 +664,8 @@ export function createTenantRoomChrome<C extends string>(
   ): string {
     // A tenant's own line is a finished sentence, often led by a handle
     // ("brianhliou wins on points"), so it is not capitalized.
-    if (tenant.finishedLine) return tenant.finishedLine(status.winner, status.reason);
+    const own = tenant.finishedLine?.(status.winner, status.reason) ?? null;
+    if (own !== null) return own;
     return capitalize(
       status.winner
         ? t('result.colorVictorious', {
@@ -1258,9 +1262,8 @@ export function createTenantRoomChrome<C extends string>(
     if (lobbyOpponentMissing()) return t('live.roomWaitingOpponentConnect');
     if (inviteWindowOpen()) return t('live.roomInviteBody');
     if (view.status.type === 'finished') {
-      if (tenant.finishedLine) {
-        return `${tenant.finishedLine(view.status.winner, view.status.reason)}.`;
-      }
+      const own = tenant.finishedLine?.(view.status.winner, view.status.reason) ?? null;
+      if (own !== null) return `${own}.`;
       const reason = reasonText(view.status.reason);
       return view.status.winner
         ? t('result.colorWinsBy', { color: seatName(view.status.winner), reason })

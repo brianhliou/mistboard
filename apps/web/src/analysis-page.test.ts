@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
   // Fanfanqi's board answers to its build flag, on wherever it is offered.
   vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
   setResolvedAdmin(false);
   vi.stubGlobal(
     'fetch',
@@ -41,6 +42,51 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.body.replaceChildren();
   window.history.replaceState(null, '', '/');
+});
+
+// Chinese checkers (#1232) is unreleased: the route parses, but with the build
+// flag off the board does not mount (no worker starts) and no picker offers it,
+// not even its own page's; an admin gets nothing extra.
+describe('Chinese checkers analysis gate', () => {
+  it.each([false, true])('refuses the board with the flag off (admin=%s)', async (admin) => {
+    setResolvedAdmin(admin);
+    const worker = vi.fn();
+    vi.stubGlobal('Worker', worker);
+    expect(analysisVariantFromPath('/analysis/chinese-checkers')).toBe('chinese-checkers');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'chinese-checkers');
+    expect(root.querySelector('h1')?.textContent).toMatch(/^Chinese checkers unavailable$/i);
+    expect(root.querySelector('.review-shell')).toBeNull();
+    expect(root.querySelector('.analysis-variant-picker')).toBeNull();
+    expect(worker).not.toHaveBeenCalled();
+    expect(
+      buildVariantPicker('xiangqi').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).toBeNull();
+  });
+
+  it('mounts the board and offers it in the picker with the flag on', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountAnalysisPage(root, 'chinese-checkers');
+    expect(root.querySelector('.review-shell--analysis')).not.toBeNull();
+    expect(root.querySelector('.cc-board, svg [data-hole]')).not.toBeNull();
+    expect(selectedRow(root)?.dataset.variant).toBe('chinese-checkers');
+    expect(
+      buildVariantPicker('xiangqi').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).not.toBeNull();
+    // The editor has no Chinese checkers board, so its picker never lists it.
+    expect(
+      buildVariantPicker('xiangqi', '/editor').querySelector(
+        '[role="option"][data-variant="chinese-checkers"]',
+      ),
+    ).toBeNull();
+  });
 });
 
 describe('Gomoku analysis admission and offerings', () => {
@@ -128,10 +174,12 @@ describe('Gomoku analysis admission and offerings', () => {
 describe('analysis page', () => {
   for (const variant of ANALYSIS_VARIANTS) {
     it(`mounts the ${variant.id} analysis board with the variant picker`, async () => {
-      // Capability coverage includes the hidden boards, under their real gate:
-      // Gomoku's and Xiangqi Mahjong's both open for an admin.
+      // Capability coverage includes the hidden boards, under their real gates:
+      // Gomoku's and Xiangqi Mahjong's open for an admin; Chinese Checkers
+      // opens under its build flag.
       const admin = variant.id === 'gomoku' || variant.id === 'xiangqi-mahjong';
       setResolvedAdmin(admin);
+      if (variant.id === 'chinese-checkers') vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
       const root = document.createElement('div');
       document.body.append(root);
       try {
@@ -145,7 +193,9 @@ describe('analysis page', () => {
         const expected = ANALYSIS_VARIANTS.filter((entry) =>
           entry.id === 'gomoku' || entry.id === 'xiangqi-mahjong'
             ? admin
-            : entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
+            : entry.id === 'chinese-checkers'
+              ? variant.id === 'chinese-checkers'
+              : entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
         );
         expect(offeredIds(root)).toHaveLength(expected.length);
 
@@ -172,6 +222,9 @@ describe('analysis page', () => {
         } else if (variant.id === 'gomoku') {
           expect(root.querySelector('.review-import textarea')).not.toBeNull();
           expect(root.querySelector('.review-import input')).toBeNull();
+        } else if (variant.id === 'chinese-checkers') {
+          // One start position and no position format to paste yet.
+          expect(root.querySelector('.review-import')).toBeNull();
         } else {
           expect(root.querySelector('.review-import'), 'import block').not.toBeNull();
           expect(root.querySelector<HTMLInputElement>('.review-import input')?.readOnly).toBe(
@@ -199,7 +252,13 @@ describe('analysis variant picker', () => {
     try {
       await mountAnalysisPage(root, 'xiangqi');
       const offered = offeredIds(root);
-      const hidden = ['fortress-xiangqi', 'atomic-xiangqi', 'gomoku', 'xiangqi-mahjong'];
+      const hidden = [
+        'fortress-xiangqi',
+        'atomic-xiangqi',
+        'gomoku',
+        'xiangqi-mahjong',
+        'chinese-checkers',
+      ];
       for (const id of hidden) expect(offered).not.toContain(id);
       expect(offered).toEqual(
         ANALYSIS_VARIANTS.map((variant) => variant.id).filter((id) => !hidden.includes(id)),

@@ -26,8 +26,9 @@ import type { BotPlayTarget } from './bot-play.js';
 // One small merchandising policy shared by the Lobby rows and Quick Pairing's
 // Computer chips. Room creation remains server-authoritative.
 
-// Standard chess is study-only, with no play setup or bot.
-export type LandingBotGameSpecId = Exclude<GameSpecId, 'chess'>;
+// Standard chess is study-only, with no play setup or bot. Chinese checkers
+// (#1232) is unlaunched; it joins the shelf only by removing it here.
+export type LandingBotGameSpecId = Exclude<GameSpecId, 'chess' | 'chinese-checkers'>;
 
 export type LandingBotOffer = {
   botId: string;
@@ -44,7 +45,7 @@ export const LANDING_BOT_GAME_SPEC_IDS: readonly LandingBotGameSpecId[] = GAME_S
   (spec) => spec.runtimeStatus === 'live' && isPublicGameSpec(spec.id),
 )
   .map((spec) => spec.id)
-  .filter((id): id is LandingBotGameSpecId => id !== 'chess')
+  .filter((id): id is LandingBotGameSpecId => id !== 'chess' && id !== 'chinese-checkers')
   .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b));
 
 // Each bucket shows xiangqi and jieqi plus four of these six, keeping six

@@ -8,6 +8,7 @@ import {
   type ThumbnailBoardController,
 } from '@mistboard/board-render/interactive';
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   type Color,
   canonicalVariantOrderIndex,
   EMBED_DEFAULT_HEIGHT,
@@ -35,6 +36,7 @@ import {
   hasSiteByline,
   SITE_AUTHOR,
 } from './articles/site-author.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
@@ -140,6 +142,7 @@ import {
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
+  GATED_RULES_PAGES,
   gameSpecIdFromRulesSlug,
   isGameSpecId,
   rulesSlugPublicSurfaceEnabled,
@@ -1208,6 +1211,15 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   const locale = articleLocale(articleLang);
   if (!base) return buildArticleNotFound(locale);
   if (!isArticleVisibleInThisEnv(base)) return buildArticleNotFound(locale);
+  return buildArticlePageFrom(base, articleLang);
+}
+
+/** The page for an article already in hand. buildArticlePage looks one up in
+ *  the registry; a page kept out of the registry (the unlaunched Chinese
+ *  checkers rules, chinese-checkers-rules-article.ts) is built from its own
+ *  module after its caller has checked that it may be shown. */
+export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
+  const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
 
   const main = document.createElement('main');
@@ -1422,7 +1434,7 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
   // game already knows they want it, and should not have to read to the bottom
   // to find the board.
   if (article.kind === 'rules') {
-    const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+    const playCta = buildRulesPlayCta(base.slug, article.title, locale, article.playButtons);
     if (playCta) sheet.append(playCta);
   }
 
@@ -1490,10 +1502,16 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
       if (
         (base.slug === 'gomoku' ||
           base.slug === 'three-kingdoms-banqi' ||
-          base.slug === 'fanfanqi') &&
+          base.slug === 'fanfanqi' ||
+          (article.kind === 'rules' && article.playButtons !== undefined)) &&
         node.classList.contains('article-cta-row')
       ) {
-        const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+        const playCta = buildRulesPlayCta(
+          base.slug,
+          article.title,
+          locale,
+          article.kind === 'rules' ? article.playButtons : undefined,
+        );
         if (playCta) body.append(playCta);
         continue;
       }
@@ -1504,8 +1522,15 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
     }
   }
 
+  // The variant rail lists the registered rules pages. An unregistered page
+  // (its caller has checked it may be shown) joins the rail on its own page
+  // only, so a reader there can still move between games.
   if (article.kind === 'rules') {
-    const variantNav = buildVariantSidebar(base.slug, articleLang);
+    const variantNav = buildVariantSidebar(
+      base.slug,
+      articleLang,
+      findArticle(base.slug) ? undefined : base,
+    );
     if (variantNav) {
       main.append(variantNav);
       // Opts this page into the rail's narrower breakpoint (articles.css); the
@@ -1686,7 +1711,11 @@ function isXiangqiDeepDive(article: BlogArticle): boolean {
 // highlighted — but NOT when it opted out of listings via showInIndex:false
 // (a guest page like shogi4): those render the rail without self-including, so
 // nothing is highlighted and the page reads as "other games on this site."
-function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HTMLElement | null {
+function buildVariantSidebar(
+  currentSlug: string | null,
+  lang?: ArticleLang,
+  unregisteredCurrent?: Article,
+): HTMLElement | null {
   const locale = articleLocale(lang);
   const listed = listedRulesArticles();
   const current =
@@ -1699,7 +1728,8 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
             rulesSlugPublicSurfaceEnabled(article.gameSpecId ?? article.slug),
         )
       : undefined;
-  const entries = current ? [...listed, current] : listed;
+  const entries = current ? [...listed, current] : [...listed];
+  if (unregisteredCurrent) entries.push(unregisteredCurrent);
   if (entries.length < 2) return null;
 
   // One labelled landmark: the rail is navigation, so the outer element is the
@@ -1765,6 +1795,7 @@ export function listedRulesArticles(): Article[] {
 // column off centre. Strip the search freight first, then the "Rules" suffix.
 export function variantNavLabel(title: string): string {
   return title
+    .replace(/^How to play\s+/i, '')
     .replace(/：.*$/u, '')
     .replace(/\s*\([^)]*\)\s*$/u, '')
     .replace(/\s*Rules$/i, '')
@@ -3142,14 +3173,21 @@ function buildRulesPlayCta(
   slug: string,
   title: string,
   locale: Locale,
+  playButtons?: 'computer-and-friend',
   rosterSettled = false,
 ): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
-  // offers the board, and a hidden variant (mahjong) still does not.
-  if (!variantPublicSurfaceEnabled(gameSpecId) && !variantPlaytestSurfaceEnabled(gameSpecId)) {
+  // offers the board, and a hidden variant (mahjong) still does not. A
+  // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
+  // and its setup offers the variant on that same flag.
+  if (
+    !variantPublicSurfaceEnabled(gameSpecId) &&
+    !variantPlaytestSurfaceEnabled(gameSpecId) &&
+    !GATED_RULES_PAGES[gameSpecId]?.enabled()
+  ) {
     return null;
   }
 
@@ -3177,7 +3215,10 @@ function buildRulesPlayCta(
   const spec = encodeURIComponent(gameSpecId);
   if (hasBot || rosterPending) {
     buttons.push({
-      label: t('articles.playThisGame', { game }, locale),
+      label:
+        playButtons === 'computer-and-friend' && hasBot
+          ? t('articles.playVsComputer', {}, locale)
+          : t('articles.playThisGame', { game }, locale),
       href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
       emphasis: 'primary',
     });
@@ -3214,7 +3255,7 @@ function buildRulesPlayCta(
   if (rosterPending && loadRoster) {
     void loadRoster().then(() => {
       if (!row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale, true);
+      const fresh = buildRulesPlayCta(slug, title, locale, playButtons, true);
       if (fresh) row.replaceWith(fresh);
     });
   }
@@ -3238,7 +3279,10 @@ function playCtaOpenToViewer(href: string): boolean {
     id === null ||
     variantPublicSurfaceEnabled(id) ||
     variantPlaytestSurfaceEnabled(id) ||
-    hasLikelyVariantGrant(id)
+    hasLikelyVariantGrant(id) ||
+    // Chinese checkers is unlaunched (#1232): its rules page mounts only with
+    // the flag on, and the setup offers it on the same flag.
+    (id === CHINESE_CHECKERS_SPEC_ID && chineseCheckersEnabled())
   );
 }
 
@@ -3660,6 +3704,7 @@ export function renderArticleThumbnail(
 // marker: off the rail it keeps its own board thumbnail.
 const VARIANT_MINI_BY_SLUG: Record<string, VariantMiniId> = {
   gomoku: 'gomoku',
+  'chinese-checkers': 'chinese-checkers',
   'fog-chess': 'dark-chess',
   xiangqi: 'xiangqi',
   'fog-xiangqi': 'dark-xiangqi',

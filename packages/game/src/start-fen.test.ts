@@ -18,6 +18,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { banqiStateToDealtFen } from './banqi-fen.js';
+import {
+  applyChineseCheckersRoomMove,
+  chineseCheckersKernelState,
+  chineseCheckersRoomStateFromPosition,
+  createChineseCheckersRoomState,
+} from './chinese-checkers-room.js';
 import { duckXiangqiFen } from './duck-xiangqi-fen.js';
 import { isStudyEligibleSpecId } from './game-specs.js';
 import { jieqiStateToDealtFen } from './jieqi-fen.js';
@@ -27,6 +33,11 @@ import { hasStartFen, normalizeStartFen, START_FEN_SPEC_IDS } from './start-fen.
 import { threeKingdomsBanqiStateToDealtFen } from './three-kingdoms-banqi-fen.js';
 import { darkChessVariant, parseDarkChessFen } from './variants.js';
 import { createInitialBanqiState } from './variants-banqi.js';
+import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  chineseCheckersPosition,
+  getChineseCheckersLegalMoves,
+} from './variants-chinese-checkers.js';
 import {
   crazyhouseXiangqiFen,
   createInitialCrazyhouseXiangqiState,
@@ -59,6 +70,7 @@ test('every start-fen spec round-trips its own standard start', () => {
     'dark-chess': 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     chess: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     gomoku: `${Array(15).fill('15').join('/')} b`,
+    'chinese-checkers': 'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R r',
     // Duck Xiangqi: the standard six fields plus a SEVENTH naming the duck's
     // point, '-' at the start because the duck enters on Red's first turn.
     'duck-xiangqi': duckXiangqiFen(createInitialDuckXiangqiState('t')),
@@ -104,6 +116,67 @@ test('Gomoku start FEN trims whitespace and preserves its explicit turn', () => 
   }
   assert.equal(normalizeStartFen('gomoku', `${rows.join('/')} r`).ok, false);
   assert.equal(normalizeStartFen('gomoku', 'anything').ok, false);
+});
+
+// ── Chinese checkers (#1232) ─────────────────────────────────────────────────
+
+test('a Chinese checkers study root is the kernel position string, re-spelled', () => {
+  const start = 'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R r';
+  assert.equal(hasStartFen('chinese-checkers'), true);
+  assert.equal(isStudyEligibleSpecId('chinese-checkers'), true);
+  // The kernel's own writer is the canonical spelling: the start it writes is
+  // the start the study stores, and whitespace around a paste is dropped.
+  assert.equal(
+    chineseCheckersPosition(
+      chineseCheckersKernelState(
+        createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES),
+      ),
+    ),
+    start,
+  );
+  assert.deepEqual(normalizeStartFen('chinese-checkers', `  ${start}\n`), { ok: true, fen: start });
+});
+
+test('a Chinese checkers root with Blue to move round-trips through the room state', () => {
+  const opened = createChineseCheckersRoomState('t', CHINESE_CHECKERS_DEFAULT_RULES);
+  const move = getChineseCheckersLegalMoves(chineseCheckersKernelState(opened))[0]!;
+  const after = applyChineseCheckersRoomMove(opened, move);
+  assert.ok(after.ok);
+  const position = chineseCheckersPosition(chineseCheckersKernelState(after.state));
+  assert.match(position, / b$/);
+  const normalized = normalizeStartFen('chinese-checkers', position);
+  assert.deepEqual(normalized, { ok: true, fen: position });
+  const root = chineseCheckersRoomStateFromPosition('study', position);
+  assert.ok(root);
+  assert.equal(root.id, 'study');
+  assert.equal(root.lastMove, null);
+  assert.deepEqual(root.status, { type: 'playing', turn: 'blue' });
+  assert.deepEqual(root.board, after.state.board);
+  assert.equal(chineseCheckersPosition(chineseCheckersKernelState(root)), position);
+  // The root takes moves through the kernel: a legal Blue move applies.
+  const blue = getChineseCheckersLegalMoves(chineseCheckersKernelState(root))[0]!;
+  assert.equal(applyChineseCheckersRoomMove(root, blue).ok, true);
+});
+
+test('a Chinese checkers root the kernel refuses is refused, not defaulted', () => {
+  const refused = [
+    '',
+    'anything',
+    // Wrong side-to-move letter and a chess-style FEN.
+    'B/BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R w',
+    'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    // A rank too long, an unknown piece letter, one rank missing.
+    'B/BB/BBB/BBBB/6/6/7/6/5/RRRR/RRR/RR/R r',
+    'B/BB/BBB/BBBX/5/6/7/6/5/RRRR/RRR/RR/R r',
+    'BB/BBB/BBBB/5/6/7/6/5/RRRR/RRR/RR/R r',
+    // Red with no pieces at all.
+    'B/BB/BBB/BBBB/5/6/7/6/5/4/3/2/1 r',
+  ];
+  for (const text of refused) {
+    const result = normalizeStartFen('chinese-checkers', text);
+    assert.equal(result.ok, false, `accepted ${JSON.stringify(text)}`);
+    assert.equal(chineseCheckersRoomStateFromPosition('t', text), null);
+  }
 });
 
 test('standard chess keeps the rule fog drops: the side not to move may not be in check', () => {

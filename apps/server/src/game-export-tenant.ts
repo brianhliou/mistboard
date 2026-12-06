@@ -19,6 +19,9 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
 //                                   `revealed` (hidden-piece-record.ts).
 //   drop        "<ROLE>@<square>"   a piece placed from hand (fortress xiangqi),
 //                                   role letter as in the fortress puzzle labels.
+//   hole move   "<from>-<to>"       Chinese checkers: hole names joined by a dash,
+//                                   e.g. "m4-k8" (formatChineseCheckersMove); one
+//                                   move may hop through several holes.
 //   duck turn   "<from><to>@<duck>" both halves of a Duck Xiangqi turn, e.g.
 //                                   "b3e3@e6". A turn capturing the general ends
 //                                   the game before the duck moves and writes the

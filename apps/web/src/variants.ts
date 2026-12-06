@@ -11,6 +11,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
@@ -33,6 +34,7 @@ import {
 } from '@mistboard/game';
 import {
   banqiEnabled,
+  chineseCheckersEnabled,
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
@@ -90,6 +92,7 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 // the spec rather than the web flag: before launch the flag is on for the
 // allowlisted playtest, and the server keeps the pool off every grid.
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
+const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -120,6 +123,9 @@ export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniI
   'three-kingdoms-banqi': 'three-kingdoms-banqi',
   // Study-only (game-specs.ts): never playable, so never a variant marker.
   chess: null,
+  // Unlaunched (#1232): its marker, without a public play or rating row, like
+  // FFQ; only the surfaces its flag opens draw it.
+  'chinese-checkers': 'chinese-checkers',
 };
 
 // Public variants lead in the shared CANONICAL_VARIANT_ORDER (packages/game);
@@ -269,6 +275,19 @@ export const VARIANTS: VariantDef[] = [
     onLeaderboard: isPublicGameSpec(GOMOKU_SPEC_ID),
     onProfile: isPublicGameSpec(GOMOKU_SPEC_ID),
   },
+  // Chinese checkers (#1232): rated in its own pool, which the server keeps
+  // off every public rating surface while the spec is hidden. The grids open
+  // only once it is public and its flag is on.
+  {
+    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    apiParam: CHINESE_CHECKERS_SPEC_ID,
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    miniId: 'chinese-checkers',
+    enabled: false,
+    onLeaderboard: chineseCheckersOpen,
+    onProfile: chineseCheckersOpen,
+  },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface
   // lists them. Fortress: the authored open-information xiangqi variant.
@@ -306,13 +325,37 @@ export const profileRatingVariants = VARIANTS.filter((v) => v.onProfile);
 
 // Profile activity can exist without a rating pool. Keep this registry apart
 // from VARIANTS so casual-only games never reach ladders or champion crowns.
-export const profileActivityVariants = [
+// Chinese checkers left this list when it got a rating pool (#1232): its games,
+// casual ones included, reach a profile through its VARIANTS entry.
+export type ProfileActivityVariantId = typeof FFQ_BANQI_SPEC_ID;
+
+export interface ProfileActivityVariantDef {
+  id: ProfileActivityVariantId;
+  gameSpecId: ProfileActivityVariantId;
+  miniId: VariantMiniId;
+  labelKey: 'variant.ffqBanqi.name';
+}
+
+export const PROFILE_ACTIVITY_VARIANT_DEFS: readonly ProfileActivityVariantDef[] = [
   {
     id: FFQ_BANQI_SPEC_ID,
     gameSpecId: FFQ_BANQI_SPEC_ID,
-    miniId: 'ffq-banqi' as const,
-  } as const,
-].filter((v) => isPublicGameSpec(v.gameSpecId));
+    miniId: 'ffq-banqi',
+    labelKey: 'variant.ffqBanqi.name',
+  },
+];
+
+function profileActivityVariantOpen(id: ProfileActivityVariantId): boolean {
+  return isPublicGameSpec(id);
+}
+
+export const profileActivityVariants: readonly ProfileActivityVariantDef[] =
+  PROFILE_ACTIVITY_VARIANT_DEFS.filter((v) => profileActivityVariantOpen(v.id));
+
+/** A casual-only profile activity variant id (listed or not). */
+export function isProfileActivityVariantId(value: string): value is ProfileActivityVariantId {
+  return PROFILE_ACTIVITY_VARIANT_DEFS.some((v) => v.id === value);
+}
 
 /** Variants selectable in the lobby. */
 export const enabledVariants = VARIANTS.filter((v) => v.enabled);
