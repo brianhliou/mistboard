@@ -22,7 +22,6 @@ import {
   type PieceRole as ChessPieceRole,
   canonicalVariantOrderIndex,
   isPublicGameSpec,
-  isRetiredGameSpec,
   type JungleColor,
   type JunglePieceRole,
   type XiangqiColor,
@@ -47,19 +46,24 @@ import { xiangqiCharacter } from './xiangqi-pieces.js';
 // and variant-markers.css paints it by masking `currentColor`. Rendering one in
 // an <img> shows a blank white square on a light panel, which is exactly what
 // the first cut of this file did.
-// Each variant flair is `variant-<marker id>`: every public or retired variant
-// marker is a flair (hidden/unreleased markers join at launch, matching
-// variant-parity.test.ts on the server), and its mask path is read from
+// Markers for unreleased variants that join at launch (matching server
+// VARIANT_FLAIR_SPEC_IDS in apps/server/src/flair.ts). Explicit rather than
+// reading `isPublicGameSpec` so hiding an already-launched variant never
+// invalidates existing wearers.
+const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set(['chinese-checkers']);
+
+// Each variant flair is `variant-<marker id>`: every launched or retired
+// variant marker is a flair, and its mask path is read from
 // FINAL_VARIANT_MARKERS rather than a second copy of the file names, so a flair
-// can only point at a marker that exists and a new public marker cannot ship
-// without its flair (flair-sync.test.ts holds the server allowlist to the same
-// set). Order is the site's shelf order (canonicalVariantOrderIndex, behind
+// can only point at a marker that exists and a new marker cannot ship without
+// its flair (flair-sync.test.ts holds the server allowlist to the same set).
+// Order is the site's shelf order (canonicalVariantOrderIndex, behind
 // CANONICAL_VARIANT_ORDER), never a hand list; retired variants sort after the
 // shelf. It must match the server list.
 const VARIANT_FLAIR_IDS: readonly VariantMiniId[] = (
   Object.keys(FINAL_VARIANT_MARKERS) as VariantMiniId[]
 )
-  .filter((id) => isPublicGameSpec(id) || isRetiredGameSpec(id))
+  .filter((id) => !UNRELEASED_VARIANT_FLAIR_IDS.has(id))
   .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b));
 const VARIANT_FLAIR: Record<string, { specId: string; path: string }> = Object.fromEntries(
   VARIANT_FLAIR_IDS.map((id) => [
