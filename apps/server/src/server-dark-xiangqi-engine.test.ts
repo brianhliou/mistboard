@@ -7,13 +7,14 @@ import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import {
   type DarkXiangqiEngineContext,
   playDarkXiangqiEngineMoveIfReady,
+  scheduleDarkXiangqiEngineMove,
 } from './server-dark-xiangqi-engine.js';
 import type { DarkXiangqiLiveRoom } from './server-ws-dark-xiangqi.js';
 import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 
 const darkXiangqiFlag = 'MISTBOARD_DARK_XIANGQI_ENABLED';
 
-test('Dark Xiangqi engine loop falls back on fog-pseudo-legal output', async () => {
+test('Dark Xiangqi engine loop fails closed (forfeits) on illegal move output', async () => {
   await withFlag(async () => {
     const previousUrl = process.env.MISTBOARD_INTERNAL_ENGINE_URL;
     const previousToken = process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN;
@@ -42,9 +43,139 @@ test('Dark Xiangqi engine loop falls back on fog-pseudo-legal output', async () 
       await playDarkXiangqiEngineMoveIfReady(ctx, room);
 
       const last = room.events.at(-1);
-      assert.equal(last?.type, 'move-played');
-      assert.equal(last?.type === 'move-played' && last.color, 'red');
-      assert.deepEqual(room.projection.state.status, { type: 'playing', turn: 'black' });
+      assert.equal(last?.type, 'seat-forfeited');
+      assert.equal(last?.type === 'seat-forfeited' && last.color, 'red');
+      assert.equal(room.projection.state.status.type, 'finished');
+    } finally {
+      restoreEnv('MISTBOARD_INTERNAL_ENGINE_URL', previousUrl);
+      restoreEnv('MISTBOARD_INTERNAL_ENGINE_TOKEN', previousToken);
+      await close(service);
+    }
+  });
+});
+
+test('Dark Xiangqi engine loop suppresses duplicate dispatch while thinking', async () => {
+  await withFlag(async () => {
+    const previousUrl = process.env.MISTBOARD_INTERNAL_ENGINE_URL;
+    const previousToken = process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN;
+    let requestCount = 0;
+    let releaseFirst!: () => void;
+    const firstReached = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    let allowRespond!: () => void;
+    const respondGate = new Promise<void>((resolve) => {
+      allowRespond = resolve;
+    });
+
+    const service = createServer(async (req, res) => {
+      requestCount += 1;
+      const request = JSON.parse(await readBody(req)) as { gameId: string; sessionId: string };
+      if (requestCount === 1) {
+        releaseFirst();
+        await respondGate;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          protocolVersion: '1',
+          gameId: request.gameId,
+          sessionId: request.sessionId,
+          move: { from: 'b3', to: 'e3' },
+        }),
+      );
+    });
+    await listen(service);
+
+    try {
+      process.env.MISTBOARD_INTERNAL_ENGINE_URL = `http://127.0.0.1:${serverPort(service)}`;
+      process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN = 'test-token';
+      const room = pveRoom('red');
+      const ctx = engineCtx(room);
+
+      const first = playDarkXiangqiEngineMoveIfReady(ctx, room);
+      await firstReached;
+
+      // Simulate a reconnect/reschedule while the engine is still thinking.
+      scheduleDarkXiangqiEngineMove(ctx, room);
+      assert.equal(room.engineTimer, null, 'must not schedule a timer while a turn is in flight');
+      await playDarkXiangqiEngineMoveIfReady(ctx, room);
+      assert.equal(requestCount, 1, 'must not dispatch a duplicate engine turn');
+
+      allowRespond();
+      await first;
+
+      assert.equal(requestCount, 1);
+      assert.equal(room.events.at(-1)?.type, 'move-played');
+    } finally {
+      restoreEnv('MISTBOARD_INTERNAL_ENGINE_URL', previousUrl);
+      restoreEnv('MISTBOARD_INTERNAL_ENGINE_TOKEN', previousToken);
+      await close(service);
+    }
+  });
+});
+
+test('Dark Xiangqi engine loop drops a stale response when ply has already advanced', async () => {
+  await withFlag(async () => {
+    const previousUrl = process.env.MISTBOARD_INTERNAL_ENGINE_URL;
+    const previousToken = process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN;
+    let firstReached!: () => void;
+    const reached = new Promise<void>((resolve) => {
+      firstReached = resolve;
+    });
+    let allowRespond!: () => void;
+    const respondGate = new Promise<void>((resolve) => {
+      allowRespond = resolve;
+    });
+
+    const service = createServer(async (req, res) => {
+      const request = JSON.parse(await readBody(req)) as { gameId: string; sessionId: string };
+      firstReached();
+      await respondGate;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      // Legal on ply 0 (b3 -> e3), illegal once ply has advanced to 2 after b3e3 + b8e8.
+      res.end(
+        JSON.stringify({
+          protocolVersion: '1',
+          gameId: request.gameId,
+          sessionId: request.sessionId,
+          move: { from: 'b3', to: 'e3' },
+        }),
+      );
+    });
+    await listen(service);
+
+    try {
+      process.env.MISTBOARD_INTERNAL_ENGINE_URL = `http://127.0.0.1:${serverPort(service)}`;
+      process.env.MISTBOARD_INTERNAL_ENGINE_TOKEN = 'test-token';
+      const room = pveRoom('red');
+      const ctx = engineCtx(room);
+
+      const inFlight = playDarkXiangqiEngineMoveIfReady(ctx, room);
+      await reached;
+
+      // Advance two plies (red plays b3->e3, black replies b8->e8): red is to move again at ply 2.
+      appendTenantRuntimeEvent(darkXiangqiTenant, room, {
+        type: 'move-played',
+        at: 10,
+        roomId: room.id,
+        color: 'red',
+        move: { from: 'b3', to: 'e3' },
+      });
+      appendTenantRuntimeEvent(darkXiangqiTenant, room, {
+        type: 'move-played',
+        at: 20,
+        roomId: room.id,
+        color: 'black',
+        move: { from: 'b8', to: 'e8' },
+      });
+      const eventsBefore = room.events.length;
+
+      allowRespond();
+      await inFlight;
+
+      assert.equal(room.events.length, eventsBefore, 'stale ply-0 response must be ignored');
+      assert.deepEqual(room.projection.state.status, { type: 'playing', turn: 'red' });
     } finally {
       restoreEnv('MISTBOARD_INTERNAL_ENGINE_URL', previousUrl);
       restoreEnv('MISTBOARD_INTERNAL_ENGINE_TOKEN', previousToken);
