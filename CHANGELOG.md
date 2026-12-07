@@ -80,6 +80,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Guard Fog Xiangqi and Fog Chess bot loops against duplicate turns and stale plies, and forfeit Fog Xiangqi on illegal bot moves ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - The Jungle and Three Kingdoms Banqi rules articles describe elephant moves and captures correctly ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The Fog Chess and Fog Xiangqi legacy badge pictures in The Future of Fog no longer say the fog bots retired ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Old and renamed links such as /news, /challenges, /articles and /leaderboard keep their tracking tags when they redirect ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -103,6 +104,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Speed up Atomic Xiangqi study page rendering by removing redundant move generation ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - Releases keep the Mac awake and stop at once, with the drain cancelled, if it sleeps mid-drain or the drain is lost ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 
 ## 2026-11
