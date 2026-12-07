@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import type { XiangqiPuzzle } from '../../packages/game/src/puzzles-xiangqi.ts';
 import {
   proveXiangqiMateGoal,
@@ -8,6 +8,7 @@ import {
   proveXiangqiMateMove,
 } from '../../packages/game/src/puzzles-xiangqi-mate.ts';
 import { XIANGQI_SOLVER_GATE_DEFAULTS } from '../../packages/game/src/puzzles-xiangqi-mining.ts';
+import { XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 import {
   positionRepetitionKey,
   type XiangqiGameState,
@@ -19,7 +20,10 @@ import {
 import { auditXiangqiCorpusPuzzle } from './xiangqi-corpus-quality-audit.ts';
 import { parseXiangqiScoredLines } from './xiangqi-pikafish-uci.ts';
 import { buildGatedLine, type XiangqiPuzzleMinerOptions } from './xiangqi-puzzle-miner.ts';
-import { verifyXiangqiSolverTurn } from './xiangqi-puzzle-verification.ts';
+import {
+  proveXiangqiLineMateMove,
+  verifyXiangqiSolverTurn,
+} from './xiangqi-puzzle-verification.ts';
 
 const fixtures = JSON.parse(
   readFileSync(new URL('./fixtures/mate-goal-regressions.json', import.meta.url), 'utf8'),
@@ -231,6 +235,59 @@ test('only exhausted mate-in-three proofs receive one tested retry; both receipt
     });
     assert.equal(calls, 1, 'a conclusive or invalid proof is not retried');
   }
+});
+
+/** Run `fn` on a machine where every clock read is 100 ms after the last, so
+ * any wall-clock cap is hit within a few dozen nodes. */
+function onSlowMachine<T>(fn: () => T): T {
+  let now = 0;
+  const clock = mock.method(performance, 'now', () => (now += 100));
+  try {
+    return fn();
+  } finally {
+    clock.mock.restore();
+  }
+}
+
+test('a node-bounded v3 kernel proof reaches the same verdict on a slow machine (#1310)', async () => {
+  const p = fixtures.n6sE3!;
+  const kp = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED.kernelProof;
+  const budgets = {
+    first: { maxNodes: kp.maxNodes, maxTimeMs: kp.maxTimeMs },
+    retry: { maxNodes: kp.retryMaxNodes, maxTimeMs: kp.retryMaxTimeMs },
+  };
+  const here = proveXiangqiMateGoalWithRetry(p.initial, 3, undefined, budgets);
+  assert.equal(here.proof.verdict, 'unique');
+  assert.deepEqual(here.proof.winningMoves, [p.solution[0]]);
+  assert.equal(here.proof.limits.maxNodes, 120_000);
+  assert.equal(here.proof.limits.maxTimeMs, null);
+  // The v2 caps: 3 s then 30 s. On the slow machine both run out, and the
+  // verdict a cache would keep is the machine's, not the position's.
+  const v2Slow = onSlowMachine(() => proveXiangqiMateGoalWithRetry(p.initial, 3));
+  assert.equal(v2Slow.proof.verdict, 'unresolved');
+  assert.equal(v2Slow.proof.reason, 'mate-goal-budget-exhausted');
+  assert.equal(v2Slow.attempts.length, 2);
+  // v3 never reads the clock: the same receipt, node for node.
+  const v3Slow = onSlowMachine(() =>
+    proveXiangqiMateGoalWithRetry(p.initial, 3, undefined, budgets),
+  );
+  assert.deepEqual(v3Slow, here);
+  // And through the miner's line proof, with no engine to fall back on.
+  const noOracle = async () => {
+    throw new Error('the kernel decides a mate in three on its own');
+  };
+  const line = () =>
+    proveXiangqiLineMateMove(
+      p.initial,
+      p.solution[0]!,
+      3,
+      noOracle,
+      undefined,
+      XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+    );
+  const lineHere = await line();
+  assert.equal(lineHere.verdict, 'pass');
+  assert.deepEqual(await onSlowMachine(line), lineHere);
 });
 
 test('forcing move ordering agrees with exhaustive natural-order proofs, including quiet defences', () => {

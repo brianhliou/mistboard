@@ -16,9 +16,19 @@
 //   2. CANDIDATES. A pure function of a stored record and the frozen profile
 //      (`xiangqiCorpusCandidates`), so a threshold change costs no engine time.
 //   3. VERIFY. The line builder the profile names, cached by position, engine
-//      and verification policy under verify-cache/: v2 profiles (the default
-//      from 2026-11-29, #1254) run `buildDefenceProvedLine`, which admits mates
-//      to mate in 15; `--profile v1` keeps the 25M gate (`buildGatedLine`).
+//      and verification policy under verify-cache/: v2 profiles (#1254) run
+//      `buildDefenceProvedLine`, which admits mates to mate in 15; v3 (the
+//      default from 2026-12-03, #1310) is v2 with every kernel mate proof
+//      bounded by nodes, not the clock; v4 (2026-12-03) is v3 with a line
+//      that has no mating key ended once its material is won, at the last
+//      capture before a turn with more than one good move, under a material
+//      guard (`xiangqiAdvantageLineEndAtMaterial`); `--profile v1` keeps the
+//      25M gate (`buildGatedLine`).
+//      Under the verdicts, every verification search is kept in an evidence
+//      store (evidence/<engine>/h<hash>-t1/, #1310), keyed by the position and
+//      request the engine was given, never by policy: a verdict under a new
+//      policy re-runs the gate over stored searches and calls the engine only
+//      for searches it has not made before.
 //   4. RUN. "Every selected game with no result for this engine and budget":
 //      the same command is the bulk run and the drip. It runs in shards
 //      (--shard i/n, by a hash of the game id) and resumes after a crash, since
@@ -63,6 +73,8 @@ import {
   XIANGQI_PUZZLE_MAX_MATE_SOLUTION_PLIES,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
   XIANGQI_SOLVER_GATE_DEFAULTS,
   XIANGQI_SOLVER_SCORE_PROFILE,
   type XiangqiBlunderCandidate,
@@ -74,16 +86,19 @@ import {
   xiangqiPuzzleCreditYear,
   xiangqiUciScoreToCp,
 } from '../../packages/game/src/index.ts';
-import { PikafishEngine } from './xiangqi-pikafish-uci.ts';
+import { goCommand, PikafishEngine, type XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
 import {
   buildDefenceProvedLine,
   buildGatedLine,
+  buildNodeBoundedDefenceProvedLine,
+  buildV5DefenceProvedLine,
   type GatedLineResult,
   judgeXiangqiMinerCandidates,
   loadDpxqJsonlGames,
   type MinedPuzzleRecord,
   parseRungs,
   replayXiangqiMinerGame,
+  XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE,
   type XiangqiGatedLineBuilder,
   type XiangqiPuzzleMinerGame,
   type XiangqiPuzzleMinerJudgment,
@@ -145,10 +160,56 @@ export const DPXQ_RESERVE_MINING_PROFILE_V2 = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
 });
 
+/** The Reserve v2 profile with every kernel mate proof bounded by nodes
+ * alone (#1310, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED`), so a
+ * verdict does not depend on the machine that reached it. Everything else is
+ * v2's, so v2's scans and stored engine searches are reusable. Never edit it;
+ * the test pins its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V3 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V2,
+  id: 'dpxq-reserve-2026-11-v3',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+});
+
+/** Solution for the v4 profiles (decided 2026-12-03): v3's, and a line with
+ * no mating key ends once its material is won. A later solver turn with more
+ * than one good move ends the line at the solver's last capture instead of
+ * rejecting it, when that capture won at least
+ * `XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE` of the root advantage
+ * (`xiangqiAdvantageLineEndAtMaterial`). Mating lines are unchanged. */
+const MATERIAL_END_SOLUTION = {
+  ...LONG_MATE_SOLUTION,
+  advantageEndsAtMaterial: { minMaterialShare: XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE },
+};
+
+/** The Reserve v3 profile with advantage lines ended at their material
+ * (2026-12-03). Scan, candidate and verification are v3's, so v3's scans and
+ * stored engine searches are reusable (`--from-store`). Never edit it; the
+ * test pins its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V4 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V3,
+  id: 'dpxq-reserve-2026-11-v4',
+  solution: MATERIAL_END_SOLUTION,
+});
+
+/** The Reserve v4 profile without the automatic 100M search on a mating key
+ * (decided 2026-12-04, `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5`). Scan,
+ * candidate, solution and admission are v4's, so v4's scans and stored
+ * engine searches are reusable (`--from-store`). Never edit it; the test pins
+ * its hash. */
+export const DPXQ_RESERVE_MINING_PROFILE_V5 = deepFreeze({
+  ...DPXQ_RESERVE_MINING_PROFILE_V4,
+  id: 'dpxq-reserve-2026-11-v5',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
+});
+
 /** A profile whose plies come from its own scan (`scanXiangqiCorpusGame`). */
 export type XiangqiCorpusScanProfile =
   | typeof DPXQ_RESERVE_MINING_PROFILE
-  | typeof DPXQ_RESERVE_MINING_PROFILE_V2;
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V2
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V3
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V4
+  | typeof DPXQ_RESERVE_MINING_PROFILE_V5;
 
 /** The site's whole-game analysis (`game_analysis`, apps/server/src/xiangqi-analysis.ts). */
 export const XIANGQI_SITE_ANALYSIS = deepFreeze({
@@ -198,10 +259,39 @@ export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 = deepFreeze({
   admission: XIANGQI_PUZZLE_ADMISSION_PROFILE_V2,
 });
 
+/** The site-analysis v2 profile, node-bounded (#1310); shares the Reserve v3
+ * verify policy hash. Never edit it; the test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  id: 'dpxq-site-analysis-2026-11-v3',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+});
+
+/** The site-analysis v3 profile with advantage lines ended at their material
+ * (2026-12-03); shares the Reserve v4 verify policy hash. Never edit it; the
+ * test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+  id: 'dpxq-site-analysis-2026-11-v4',
+  solution: MATERIAL_END_SOLUTION,
+});
+
+/** The site-analysis v4 profile without the automatic 100M search on a
+ * mating key (2026-12-04); shares the Reserve v5 verify policy hash. Never
+ * edit it; the test pins its hash. */
+export const DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5 = deepFreeze({
+  ...DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
+  id: 'dpxq-site-analysis-2026-11-v5',
+  verification: XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
+});
+
 /** A profile whose plies come from stored site analysis, never a scan. */
 export type XiangqiCorpusSiteProfile =
   | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE
-  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2;
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4
+  | typeof DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5;
 
 export type XiangqiCorpusMiningProfile = XiangqiCorpusScanProfile | XiangqiCorpusSiteProfile;
 
@@ -215,12 +305,16 @@ export function isXiangqiCorpusScanProfile(
 export function xiangqiCorpusGatedLine(
   profile: XiangqiCorpusMiningProfile,
 ): XiangqiGatedLineBuilder {
-  return profile.verification.version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
+  const version = profile.verification.version;
+  if (version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5.version) return buildV5DefenceProvedLine;
+  if (version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED.version)
+    return buildNodeBoundedDefenceProvedLine;
+  return version === XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.version
     ? buildDefenceProvedLine
     : buildGatedLine;
 }
 
-/** `--profile v1|v2` with or without `--analysis-export`. */
+/** `--profile v1|v2|v3|v4|v5` with or without `--analysis-export`. */
 export function xiangqiCorpusProfileFor(
   version: string,
   siteAnalysis: boolean,
@@ -229,7 +323,56 @@ export function xiangqiCorpusProfileFor(
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE : DPXQ_RESERVE_MINING_PROFILE;
   if (version === 'v2')
     return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2 : DPXQ_RESERVE_MINING_PROFILE_V2;
-  throw new Error(`Unknown profile version ${version}; use v1 or v2`);
+  if (version === 'v3')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3 : DPXQ_RESERVE_MINING_PROFILE_V3;
+  if (version === 'v4')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4 : DPXQ_RESERVE_MINING_PROFILE_V4;
+  if (version === 'v5')
+    return siteAnalysis ? DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5 : DPXQ_RESERVE_MINING_PROFILE_V5;
+  throw new Error(`Unknown profile version ${version}; use v1, v2, v3, v4 or v5`);
+}
+
+const ALL_PROFILES: readonly XiangqiCorpusMiningProfile[] = [
+  DPXQ_RESERVE_MINING_PROFILE,
+  DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_RESERVE_MINING_PROFILE_V3,
+  DPXQ_RESERVE_MINING_PROFILE_V4,
+  DPXQ_RESERVE_MINING_PROFILE_V5,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V2,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V3,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V4,
+  DPXQ_SITE_ANALYSIS_MINING_PROFILE_V5,
+];
+
+/**
+ * Whether a run under `profile` may re-derive its verdicts from a prior run's
+ * store (`--from-store`) made under `priorProfileId`: the same profile, or one
+ * whose candidates come from the same plies (same source, network, scan or
+ * site analysis and candidate rule). Only the gate may differ, and the gate is
+ * re-run over the stored searches; a search the prior run never made fails
+ * the candidate as `evidence missing`, never a fresh engine call. This is how
+ * v2's verdicts are re-judged under v3 without an engine (#1310).
+ */
+export function xiangqiCorpusRederivableFrom(
+  priorProfileId: string,
+  profile: XiangqiCorpusMiningProfile,
+): boolean {
+  if (priorProfileId === profile.id) return true;
+  const prior = ALL_PROFILES.find((p) => p.id === priorProfileId);
+  if (!prior) return false;
+  const plies = (p: XiangqiCorpusMiningProfile) =>
+    stableJson({
+      minerVersion: p.minerVersion,
+      source: p.source,
+      set: p.set,
+      output: p.output,
+      networkSha256: p.networkSha256,
+      plies: isXiangqiCorpusScanProfile(p) ? { scan: p.scan } : { analysis: p.analysis },
+      verifyEngine: isXiangqiCorpusScanProfile(p) ? null : p.verifyEngine,
+      candidate: p.candidate,
+    });
+  return plies(prior) === plies(profile);
 }
 
 export function stableJson(value: unknown): string {
@@ -317,6 +460,9 @@ export function xiangqiCorpusMinerOptions(
     minSolutionPlies: profile.solution.minSolutionPlies,
     quietKey: profile.solution.quietKey,
     floorAfterTrim: profile.solution.floorAfterTrim,
+    ...('advantageEndsAtMaterial' in profile.solution
+      ? { advantageEndsAtMaterial: { ...profile.solution.advantageEndsAtMaterial } }
+      : {}),
     perGame: profile.candidate.perGame,
     emitSeed: null,
     insertDb: false,
@@ -762,7 +908,9 @@ export function xiangqiCorpusCandidates(
 export function cacheableVerdict(result: GatedLineResult): boolean {
   return (
     result.ok ||
-    !/timed out|error|EPIPE|killed|exited|^defence-(time-cap|run-budget)$/i.test(result.reason)
+    !/timed out|error|EPIPE|killed|exited|evidence missing|^defence-(time-cap|run-budget)$/i.test(
+      result.reason,
+    )
   );
 }
 
@@ -804,7 +952,10 @@ export class XiangqiCorpusVerifyCache {
   }
 
   /** `buildGatedLine` behind the cache, for `judgeXiangqiMinerCandidates`. */
-  wrap(gate: XiangqiGatedLineBuilder = buildGatedLine): XiangqiGatedLineBuilder {
+  wrap(
+    gate: XiangqiGatedLineBuilder = buildGatedLine,
+    { write = true }: { write?: boolean } = {},
+  ): XiangqiGatedLineBuilder {
     return async (engine, state, opts) => {
       const key = XiangqiCorpusVerifyCache.key(state);
       const cached = this.#entries.get(key);
@@ -815,13 +966,289 @@ export class XiangqiCorpusVerifyCache {
       }
       this.misses += 1;
       const result = await gate(engine, state, opts);
-      if (cacheableVerdict(result)) {
+      if (write && cacheableVerdict(result)) {
         mkdirSync(this.dir, { recursive: true });
         appendFileSync(this.#part, `${JSON.stringify({ key, result })}\n`);
         this.#entries.set(key, result);
       }
       return result;
     };
+  }
+}
+
+// ── 3b. Verify evidence (#1310) ─────────────────────────────────────────────
+//
+// The verdict cache above is keyed by policy, so any change to a threshold
+// starts it empty and every search runs again. The evidence store keeps the
+// searches themselves: one record per engine search, keyed by what the engine
+// was given and never by the policy that asked. A verdict is then a function
+// of evidence and policy: the gate runs as before against `evidence.engine()`,
+// which answers a search it has stored and sends only the missing ones to the
+// engine. The verdict cache stays as a memo on top.
+
+/** Everything a cleared-hash search's answer depends on, besides the engine. */
+export type XiangqiCorpusEvidenceRequest = {
+  /** The exact UCI `position` command: board, side to move, no-progress
+   * clock, move number and any move list. It is the whole history the
+   * engine sees. */
+  position: string;
+  /** The exact `go` command: nodes, movetime, depth. */
+  go: string;
+  multipv: number;
+};
+
+export type XiangqiCorpusEvidenceRecord = {
+  v: 1;
+  key: string;
+  engineId: string;
+  hashMb: number;
+  threads: 1;
+  request: XiangqiCorpusEvidenceRequest;
+  result: {
+    /** Parsed MultiPV lines (score, PV, depth, nodes), as `analyzeFen` returned them. */
+    lines: XiangqiScoredLine[];
+    bestmove: string | null;
+    /** The transcript fields the ladders read (their time-cap check); null
+     * when the engine kept no transcript. */
+    nodes: number | null;
+    elapsedMs: number | null;
+  };
+  /** Provenance only, never part of the key: the game whose verification first
+   * asked for this search, so a shard can upload the evidence for its games. */
+  gameId?: string;
+};
+
+/** The id of one search: engine (binary and net by content), hash size,
+ * threads, a cleared hash, the position with its history, and the request
+ * (nodes, movetime, MultiPV). A retry at another budget is another request. */
+export function xiangqiCorpusEvidenceKey(
+  engineId: string,
+  hashMb: number,
+  request: XiangqiCorpusEvidenceRequest,
+): string {
+  return sha256(
+    stableJson({
+      engineId,
+      hashMb,
+      threads: 1,
+      clearHash: true,
+      position: request.position,
+      go: request.go,
+      multipv: request.multipv,
+    }),
+  );
+}
+
+/** What the verification ladders call, plus the transcript fields they read. */
+export type XiangqiCorpusVerifyEngine = Pick<PikafishEngine, 'newGame' | 'analyzeFen'> &
+  Partial<Pick<PikafishEngine, 'hashMb' | 'lastSearch'>>;
+
+/** The message for a search a read-only store does not hold; never a verdict
+ * (`cacheableVerdict` refuses it). */
+export const XIANGQI_CORPUS_EVIDENCE_MISSING = 'evidence missing';
+
+/**
+ * The same request with the FEN's move number dropped, or null when the
+ * position carries a move list. Pikafish reads the move number only to budget
+ * a clock (`TimeManagement::init` returns before it when no side has time
+ * left, as with every node and movetime search here), so a search of one board
+ * and no-progress clock answers it at any move number. The verdict cache
+ * already keys on the history-free board; this lets the evidence agree, so a
+ * board that repeats at another move number needs no second search.
+ */
+export function xiangqiCorpusBoardEvidenceKey(
+  engineId: string,
+  hashMb: number,
+  request: XiangqiCorpusEvidenceRequest,
+): string | null {
+  const board = /^position fen (\S+ [wb] \S+ \S+ \d+) \d+$/.exec(request.position)?.[1];
+  return board
+    ? xiangqiCorpusEvidenceKey(engineId, hashMb, { ...request, position: `board ${board}` })
+    : null;
+}
+
+function maxNodes(rawInfo: readonly string[]): number {
+  return Math.max(0, ...rawInfo.map((line) => Number(/\bnodes (\d+)/.exec(line)?.[1] ?? 0)));
+}
+
+/**
+ * Append-only store of verification searches for one engine and hash size,
+ * under evidence/<engineId>/h<hashMb>-t1/. The first record for a key wins and
+ * nothing is overwritten. A row is refused on load unless its engine, hash,
+ * threads and key all match what this store would write for its request, so
+ * a row from another engine, or for another position or history, is never
+ * answered.
+ */
+export class XiangqiCorpusEvidenceStore {
+  readonly dir: string;
+  readonly #records = new Map<string, XiangqiCorpusEvidenceRecord>();
+  /** The first record for each board, any move number (`xiangqiCorpusBoardEvidenceKey`). */
+  readonly #byBoard = new Map<string, XiangqiCorpusEvidenceRecord>();
+  readonly #part: string;
+  readonly malformedLines: number;
+  readonly refusedRows: number;
+  /** Searches answered from the store, at any move number. */
+  hits = 0;
+  /** Of those, searches answered by a record of the same board at another move number. */
+  moveNumberHits = 0;
+  /** Searches sent to the engine and recorded. */
+  searchesRun = 0;
+  /** Searches a read-only store could not answer. */
+  missing = 0;
+  /** Searches made without a cleared hash: they depend on what ran before,
+   * so they go to the engine unrecorded. */
+  passthrough = 0;
+
+  constructor(
+    root: string,
+    readonly engineId: string,
+    readonly hashMb: number,
+    worker = `${process.pid}`,
+  ) {
+    this.dir = join(root, 'evidence', engineId, `h${hashMb}-t1`);
+    let refused = 0;
+    const { rows, bad } = readParts(this.dir, (value) => {
+      const r = value as XiangqiCorpusEvidenceRecord;
+      if (
+        r?.v !== 1 ||
+        typeof r.key !== 'string' ||
+        typeof r.request?.position !== 'string' ||
+        typeof r.request.go !== 'string' ||
+        typeof r.request.multipv !== 'number' ||
+        !Array.isArray(r.result?.lines)
+      )
+        return null;
+      const own =
+        r.engineId === engineId &&
+        r.hashMb === hashMb &&
+        r.threads === 1 &&
+        r.key === xiangqiCorpusEvidenceKey(engineId, hashMb, r.request);
+      if (!own) refused += 1;
+      return { own, row: r };
+    });
+    for (const { own, row } of rows) {
+      if (own && !this.#records.has(row.key)) this.#index(row);
+    }
+    this.malformedLines = bad;
+    this.refusedRows = refused;
+    this.#part = join(
+      this.dir,
+      `part-${new Date().toISOString().replace(/[:.]/g, '-')}-${worker}.jsonl`,
+    );
+  }
+
+  get size(): number {
+    return this.#records.size;
+  }
+
+  get(request: XiangqiCorpusEvidenceRequest): XiangqiCorpusEvidenceRecord | undefined {
+    return this.#records.get(xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request));
+  }
+
+  #index(record: XiangqiCorpusEvidenceRecord): void {
+    this.#records.set(record.key, record);
+    const board = xiangqiCorpusBoardEvidenceKey(this.engineId, this.hashMb, record.request);
+    if (board && !this.#byBoard.has(board)) this.#byBoard.set(board, record);
+  }
+
+  /** The record for this exact request, else one for the same board at another move number. */
+  #lookup(
+    request: XiangqiCorpusEvidenceRequest,
+  ): { record: XiangqiCorpusEvidenceRecord; exact: boolean } | undefined {
+    const exact = this.#records.get(xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request));
+    if (exact) return { record: exact, exact: true };
+    const board = xiangqiCorpusBoardEvidenceKey(this.engineId, this.hashMb, request);
+    const sibling = board ? this.#byBoard.get(board) : undefined;
+    return sibling ? { record: sibling, exact: false } : undefined;
+  }
+
+  #put(record: XiangqiCorpusEvidenceRecord): void {
+    if (this.#records.has(record.key)) return;
+    mkdirSync(this.dir, { recursive: true });
+    appendFileSync(this.#part, `${JSON.stringify(record)}\n`);
+    this.#index(record);
+  }
+
+  /**
+   * The engine a gate searches through. A stored search is answered here; a
+   * missing one goes to `inner`, after its hash is cleared, and is recorded.
+   * `readOnly` refuses a missing search instead. The gate keeps its own call
+   * order, so a verdict reached through this is the verdict the engine alone
+   * would give for the same answers.
+   */
+  engine(
+    inner: XiangqiCorpusVerifyEngine,
+    options: { readOnly?: boolean; gameId?: string } = {},
+  ): XiangqiCorpusVerifyEngine & { hashMb: number } {
+    if (inner.hashMb !== undefined && inner.hashMb !== this.hashMb)
+      throw new Error(
+        `Evidence for a ${this.hashMb} MB hash cannot come from a ${inner.hashMb} MB engine`,
+      );
+    let cleared = false;
+    const wrapper: XiangqiCorpusVerifyEngine & { hashMb: number } = {
+      hashMb: this.hashMb,
+      lastSearch: undefined,
+      // Deferred: a search answered from the store needs no engine.
+      newGame: async () => {
+        cleared = true;
+      },
+      analyzeFen: async (fen, limits, multipv) => {
+        wrapper.lastSearch = undefined;
+        if (!cleared) {
+          this.passthrough += 1;
+          if (options.readOnly)
+            throw new Error(`${XIANGQI_CORPUS_EVIDENCE_MISSING}: a search without a cleared hash`);
+          const lines = await inner.analyzeFen(fen, limits, multipv);
+          wrapper.lastSearch = inner.lastSearch;
+          return lines;
+        }
+        cleared = false;
+        const request = { position: `position fen ${fen}`, go: goCommand(limits), multipv };
+        const key = xiangqiCorpusEvidenceKey(this.engineId, this.hashMb, request);
+        const found = this.#lookup(request);
+        if (found) {
+          const stored = found.record;
+          this.hits += 1;
+          if (!found.exact) this.moveNumberHits += 1;
+          const { nodes, elapsedMs, bestmove } = stored.result;
+          if (nodes !== null && elapsedMs !== null)
+            wrapper.lastSearch = {
+              limits: { ...limits },
+              multipv,
+              elapsedMs,
+              rawInfo: [`info nodes ${nodes}`, `bestmove ${bestmove ?? '(none)'}`],
+            };
+          return structuredClone(stored.result.lines);
+        }
+        if (options.readOnly) {
+          this.missing += 1;
+          throw new Error(`${XIANGQI_CORPUS_EVIDENCE_MISSING}: ${request.position} ${request.go}`);
+        }
+        await inner.newGame();
+        const lines = await inner.analyzeFen(fen, limits, multipv);
+        const transcript = inner.lastSearch;
+        wrapper.lastSearch = transcript;
+        this.searchesRun += 1;
+        this.#put({
+          v: 1,
+          key,
+          engineId: this.engineId,
+          hashMb: this.hashMb,
+          threads: 1,
+          request,
+          result: {
+            lines: structuredClone(lines),
+            bestmove:
+              transcript?.rawInfo.find((l) => l.startsWith('bestmove'))?.split(/\s+/)[1] ?? null,
+            nodes: transcript ? maxNodes(transcript.rawInfo) : null,
+            elapsedMs: transcript ? transcript.elapsedMs : null,
+          },
+          ...(options.gameId ? { gameId: options.gameId } : {}),
+        });
+        return lines;
+      },
+    };
+    return wrapper;
   }
 }
 
@@ -928,6 +1355,16 @@ export type XiangqiCorpusRunMetrics = XiangqiPuzzleMinerMetrics & {
   analysisMissing: Record<string, number>;
   verifyCacheHits: number;
   verifyCacheMisses: number;
+  /** Verification searches answered from the evidence store (#1310). */
+  evidenceHits: number;
+  /** Of those, answered by the same board searched at another move number. */
+  evidenceMoveNumberHits: number;
+  /** Verification searches sent to the engine and recorded. */
+  evidenceSearchesRun: number;
+  /** Searches a from-store run could not answer from evidence. */
+  evidenceMissing: number;
+  /** Searches made without a cleared hash, run unrecorded. */
+  evidencePassthrough: number;
   positionOnlyRefused: number;
   reviewPackets: number;
   wallMs: number;
@@ -947,6 +1384,14 @@ export type XiangqiCorpusRunInput = {
    */
   sources?: readonly XiangqiCorpusAnalysisSource[];
   cache: XiangqiCorpusVerifyCache;
+  /**
+   * Verification searches (#1310). The gate searches through it: a stored
+   * search costs no engine call and a new one is recorded. In a from-store
+   * run it is read-only, so a verdict the cache lacks is derived from it.
+   */
+  evidence?: XiangqiCorpusEvidenceStore;
+  /** The gate, when not the profile's own: a policy under test. */
+  gatedLine?: XiangqiGatedLineBuilder;
   concurrency: number;
   createEngine: () => Promise<
     XiangqiCorpusEngine & { quit?: () => void | Promise<void>; kill?: () => void }
@@ -1018,16 +1463,27 @@ export async function runXiangqiCorpusMining(
     analysisMissing: {},
     verifyCacheHits: 0,
     verifyCacheMisses: 0,
+    evidenceHits: 0,
+    evidenceMoveNumberHits: 0,
+    evidenceSearchesRun: 0,
+    evidenceMissing: 0,
+    evidencePassthrough: 0,
     positionOnlyRefused: 0,
     reviewPackets: 0,
   };
   const byGame = new Map<string, MinedPuzzleRecord[]>();
   const seenPositions = new Set<string>();
-  const gate = input.fromStore
-    ? cache.wrap(async () => {
-        throw new Error('no cached verdict (from-store run)');
-      })
-    : cache.wrap(xiangqiCorpusGatedLine(profile));
+  const { evidence } = input;
+  const policyGate = input.gatedLine ?? xiangqiCorpusGatedLine(profile);
+  // A from-store run writes nothing. With evidence it derives a verdict the
+  // cache lacks from stored searches alone; without, it needs the cached verdict.
+  const gate = !input.fromStore
+    ? cache.wrap(policyGate)
+    : evidence
+      ? cache.wrap(policyGate, { write: false })
+      : cache.wrap(async () => {
+          throw new Error('no cached verdict (from-store run)');
+        });
   const queue = [...input.games];
   const worker = async () => {
     let engine = await input.createEngine();
@@ -1077,8 +1533,11 @@ export async function runXiangqiCorpusMining(
           if (!record) throw new Error('no analysis');
           const candidates = xiangqiCorpusCandidates(record, states, profile);
           metrics.candidates += candidates.length;
+          const verifyEngine = evidence
+            ? evidence.engine(engine, { readOnly: input.fromStore === true, gameId: game.id })
+            : engine;
           const records = await judgeXiangqiMinerCandidates(
-            engine,
+            verifyEngine,
             game,
             states,
             candidates,
@@ -1107,10 +1566,22 @@ export async function runXiangqiCorpusMining(
   );
   metrics.verifyCacheHits = cache.hits;
   metrics.verifyCacheMisses = cache.misses;
-  if (input.fromStore && (metrics.gamesFailed > 0 || cache.misses > 0))
-    throw new Error(
-      `from-store run is incomplete: ${metrics.gamesFailed} games failed, ${cache.misses} verdicts not cached`,
-    );
+  if (evidence) {
+    metrics.evidenceHits = evidence.hits;
+    metrics.evidenceMoveNumberHits = evidence.moveNumberHits;
+    metrics.evidenceSearchesRun = evidence.searchesRun;
+    metrics.evidenceMissing = evidence.missing;
+    metrics.evidencePassthrough = evidence.passthrough;
+  }
+  if (input.fromStore) {
+    const unanswered = evidence ? evidence.missing + evidence.passthrough : cache.misses;
+    if (metrics.gamesFailed > 0 || unanswered > 0)
+      throw new Error(
+        `from-store run is incomplete: ${metrics.gamesFailed} games failed, ${
+          evidence ? `${unanswered} searches not in evidence` : `${unanswered} verdicts not cached`
+        }`,
+      );
+  }
 
   const puzzles: XiangqiCorpusRunResult['puzzles'] = [];
   const sourceGames: XiangqiPuzzleMinerGame[] = [];
@@ -1236,14 +1707,14 @@ async function main(): Promise<void> {
     (values['analysis-export'] && !values['broadcast-list'])
   ) {
     console.error(
-      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v2|v1 (v2: long mates, the default)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
+      'usage: xiangqi-corpus-mine.ts --games local-games.jsonl --classification game-classifications.jsonl --rungs 1-3 (--binary PIKAFISH --net CC0.nnue [--engine-id-as ID] | --from-store PRIOR_RUN_DIR) [--broadcast-list import-list.tsv [--archive DIR]] [--analysis-export broadcast-analysis.jsonl (needs --broadcast-list)] [--profile v3|v4|v5|v2|v1 (v3: long mates, node-bounded board proofs, the default; v4: v3 with advantage lines ended at their material; v5: v4 without the automatic 100M search on a mating key)] [--shard i/n] [--limit N] [--offset N] [--concurrency N] [--root DIR] [--out DIR]',
     );
     process.exit(1);
   }
   const started = Date.now();
   const analysisExport = values['analysis-export'] ? resolve(values['analysis-export']) : null;
   // v2 (long mates, #1254) from 2026-11-29; v1 reads runs made before it.
-  const profile = xiangqiCorpusProfileFor(values.profile ?? 'v2', analysisExport !== null);
+  const profile = xiangqiCorpusProfileFor(values.profile ?? 'v3', analysisExport !== null);
   let engineId: string;
   let binarySha: string;
   let engineFiles: { binary: string; net: string } | null = null;
@@ -1256,8 +1727,13 @@ async function main(): Promise<void> {
       engineId?: string;
       binarySha256?: string;
     };
-    if (prior.profileId !== profile.id || !prior.engineId || !prior.binarySha256)
-      throw new Error(`${fromStore}/review.json is not a ${profile.id} run`);
+    if (
+      !prior.profileId ||
+      !xiangqiCorpusRederivableFrom(prior.profileId, profile) ||
+      !prior.engineId ||
+      !prior.binarySha256
+    )
+      throw new Error(`${fromStore}/review.json is not a run ${profile.id} can be re-derived from`);
     engineId = prior.engineId;
     binarySha = prior.binarySha256;
   } else {
@@ -1306,6 +1782,16 @@ async function main(): Promise<void> {
     xiangqiCorpusVerifyPolicyHash(profile),
     worker,
   );
+  const evidence = new XiangqiCorpusEvidenceStore(
+    root,
+    engineId,
+    xiangqiCorpusEngineHashMb(profile),
+    worker,
+  );
+  if (evidence.refusedRows > 0)
+    console.error(
+      `[corpus-mine] ${evidence.refusedRows} evidence rows refused (another engine, hash or key) in ${evidence.dir}`,
+    );
   const out = resolve(
     values.out ??
       join(root, 'mining-runs', profile.id, new Date().toISOString().replace(/[:.]/g, '-')),
@@ -1344,7 +1830,7 @@ async function main(): Promise<void> {
   }
   const judgments = join(out, 'judgments.jsonl');
   console.error(
-    `[corpus-mine] ${profile.id} engine ${engineId} budget ${budget} shard ${values.shard}: ${games.length} games (${store ? `${store.size} scans stored` : 'no scans'}, ${cache.size} verdicts cached) -> ${out}`,
+    `[corpus-mine] ${profile.id} engine ${engineId} budget ${budget} shard ${values.shard}: ${games.length} games (${store ? `${store.size} scans stored` : 'no scans'}, ${cache.size} verdicts cached, ${evidence.size} searches in evidence) -> ${out}`,
   );
   const result = await runXiangqiCorpusMining({
     games,
@@ -1352,6 +1838,7 @@ async function main(): Promise<void> {
     ...(store ? { store } : {}),
     sources,
     cache,
+    evidence,
     // One worker in a re-derivation: duplicate positions resolve in game order.
     concurrency: fromStore ? 1 : Math.max(1, Number(values.concurrency) || 1),
     createEngine: async () => {

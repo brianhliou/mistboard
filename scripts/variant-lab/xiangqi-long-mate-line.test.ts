@@ -18,6 +18,7 @@ import {
 } from '../../packages/game/src/index.ts';
 import {
   DPXQ_RESERVE_MINING_PROFILE_V2,
+  DPXQ_RESERVE_MINING_PROFILE_V4,
   xiangqiCorpusMinerOptions,
 } from './xiangqi-corpus-mine.ts';
 import type { XiangqiScoredLine } from './xiangqi-pikafish-uci.ts';
@@ -198,6 +199,35 @@ test('planted: a runner-up that mates later in the line is followup-not-unique',
   const result = await buildDefenceProvedLine(engine, gameAt52(), opts);
   assert.equal(result.ok, false);
   assert.equal(!result.ok && result.reason, 'followup-not-unique');
+});
+
+// Decided 2026-12-03: v4 ends an advantage line once the material is won. A
+// mate line is not an advantage line, so v4 rejects it on ambiguity exactly as
+// before, at the root and later in the line.
+const optsV4 = xiangqiCorpusMinerOptions(DPXQ_RESERVE_MINING_PROFILE_V4);
+
+test('v4: a mate line with a second mate three moves from the end still rejects as mate-not-unique', async () => {
+  const result = await buildDefenceProvedLine(scriptedEngine(), gameAt52(), optsV4);
+  assert.equal(result.ok, false);
+  assert.equal(!result.ok && result.reason, 'mate-not-unique');
+});
+
+test('v4: a mate line with a runner-up that mates later still rejects as followup-not-unique', async () => {
+  const engine = scriptedEngine({
+    solverLines: (fen, honest) =>
+      fen !== rootFen && tree.solver.get(fen)?.mate === 4
+        ? [honest[0]!, { ...honest[1]!, score: { cp: null, mate: 4 } }, honest[2]!]
+        : honest,
+  });
+  const result = await buildDefenceProvedLine(engine, gameAt52(), optsV4);
+  assert.equal(result.ok, false);
+  assert.equal(!result.ok && result.reason, 'followup-not-unique');
+});
+
+test('v4: a mate line whose runner-up mates at the root still rejects before any proof', async () => {
+  const result = await buildDefenceProvedLine(atRoot({ cp: null, mate: 6 }), gameAt52(), optsV4);
+  assert.equal(result.ok, false);
+  assert.equal(!result.ok && result.reason, 'mate-not-unique');
 });
 
 test('planted: an engine claiming mate with a move that does not mate is not admitted', async () => {
