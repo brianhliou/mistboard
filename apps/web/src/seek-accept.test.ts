@@ -118,6 +118,39 @@ describe('accept error copy', () => {
       );
     }
   });
+
+  it('formats host_spec_active and host_full refusals cleanly and disables retry on standing seeks', async () => {
+    expect(seekAcceptErrorText('host_spec_active', 'public', 'en')).toBe(
+      'You already have an active game in this variant with Brian H. Liou. Finish it to start another.',
+    );
+    expect(seekAcceptErrorText('host_spec_active', 'public', 'en', { gameSpecId: 'xiangqi' })).toBe(
+      'You already have an active Xiangqi game with Brian H. Liou. Finish it to start another.',
+    );
+    expect(seekAcceptErrorText('host_full', 'public', 'en', { limit: 15 })).toBe(
+      'Brian H. Liou has 15 games going, the most at once. Try again in a few days.',
+    );
+
+    stubAccept(409, { error: 'host_spec_active', gameSpecId: 'xiangqi' });
+    const status = document.createElement('p');
+    status.hidden = true;
+    const gone = vi.fn();
+    const button = buildSeekAcceptAction({
+      seek: { id: 'host-standing:xiangqi', gameSpecId: 'xiangqi', daysPerMove: 2 },
+      surface: 'correspondence',
+      className: 'is-accept',
+      signedIn: true,
+      status,
+      onGone: gone,
+    }) as HTMLButtonElement;
+    button.click();
+    await flush();
+    expect(status.hidden).toBe(false);
+    expect(status.textContent).toBe(
+      'You already have an active Xiangqi game with Brian H. Liou. Finish it to start another.',
+    );
+    expect(button.disabled).toBe(true);
+    expect(gone).not.toHaveBeenCalled();
+  });
 });
 
 describe('/games seek card', () => {

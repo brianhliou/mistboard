@@ -204,6 +204,32 @@ describe('buildSeekCard', () => {
     expect(card.querySelector('.current-game-start-board')).not.toBe(first);
     card.remove();
   });
+
+  it('styles standing host seeks with Brian photo, HOST_NAME, profile link and Site creator badge', () => {
+    const card = buildSeekCard(
+      {
+        id: 'host-standing:xiangqi',
+        gameSpecId: 'xiangqi',
+        daysPerMove: 2,
+        creatorName: 'brianhliou-dev',
+        creatorHandle: 'brianhliou-dev',
+        isHostStanding: true,
+      },
+      { action: accept(), color: 'random', href: '/challenge/host-standing%3Axiangqi' },
+    );
+    expect(card.classList.contains('is-seek')).toBe(true);
+    expect(card.classList.contains('is-host-standing')).toBe(true);
+    const photo = card.querySelector<HTMLImageElement>('img.current-game-host-photo');
+    expect(photo).not.toBeNull();
+    expect(photo?.getAttribute('src')).toBe('/brand/brian-h-liou.jpg');
+    expect(photo?.getAttribute('alt')).toBe('');
+    const link = card.querySelector<HTMLAnchorElement>(
+      '.current-game-seat-who a.current-game-seat-name',
+    );
+    expect(link?.textContent).toBe('Brian H. Liou');
+    expect(link?.getAttribute('href')).toBe('/@/brianhliou-dev');
+    expect(card.querySelector('.current-game-host-badge')?.textContent).toBe('Site creator');
+  });
 });
 
 describe('seek card styles', () => {
@@ -248,5 +274,14 @@ describe('seek card styles', () => {
     // A 40px button in the seat row, overhanging into the board's 6px margin.
     expect(px(seat, 'min-height') - 2 * px(action, 'margin-block')).toBeGreaterThanOrEqual(40);
     expect(-px(action, 'margin-block')).toBeLessThan(6);
+  });
+
+  it('defines standing host seek frame, photo, badge and muted self-view styles', () => {
+    expect(body('.current-game-card.is-seek.is-host-standing')).toContain('--site-accent');
+    expect(body('.current-game-host-photo')).toContain('border-radius: 50%');
+    expect(body('.current-game-host-badge')).toContain('border-radius: 999px');
+    expect(body('.current-game-card .current-game-seek-slot > .is-host-standing-mine')).toContain(
+      'cursor: default',
+    );
   });
 });

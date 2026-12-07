@@ -41,6 +41,7 @@ export const ZH_HANT_PLAY = {
   'setup.challengePlayersFailed': '無法載入棋手，請重試。',
   'setup.noPlayersFound': '沒有符合的棋手。',
   'setup.sendChallengeTo': '向 @{handle} 傳送挑戰',
+  'setup.hostAllSpecsActiveShort': '每個變體都已有對局',
   'setup.correspondenceAccountExplanation':
     '我們會將通信對局儲存到你的帳號，並在輪到你走棋時寄送電子郵件。',
   'play.findOpponent': '尋找對手',
@@ -661,6 +662,14 @@ export const ZH_HANT_PLAY = {
   'correspondence.hostSignIn': '登入後對弈',
   'correspondence.hostSignInVariant': '登入後下{variant}',
   'correspondence.hostPlayerLimit': '你已經與 {name} 同時進行 {limit} 盤對局。下完一盤後再開新局。',
+  'correspondence.hostSpecActive':
+    '你已經與 {name} 有一盤進行中的{variant}對局。下完這盤後再開新局。',
+  'correspondence.hostSpecActiveGeneric':
+    '你已經與 {name} 在該變體中有一盤進行中的對局。下完這盤後再開新局。',
+  'correspondence.hostAllSpecsActive':
+    '你已經與 {name} 在他下棋的每個變體中都有進行中的對局。下完一盤後再開新局。',
+  'correspondence.hostBadge': '開發者',
+  'correspondence.yourStandingSeek': '你的常駐求戰',
   'correspondence.hostFull': '{name} 已有 {limit} 盤對局在進行，達到上限。請過幾天再試。',
   'correspondence.hostIsYou': '這是你。已登入的棋手可以在這裡向你發起對局。',
   'correspondence.hostCouldNotStart': '無法開始該對局，請重試。',

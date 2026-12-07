@@ -1606,8 +1606,13 @@ describe('landing play panel', () => {
       expect(visibleCorrespondenceOptions()).toEqual(['1 day', '2 days', '3 days', '7 days']);
     });
 
-    it('turns his choice off with the reason on it once the player is at the cap', async () => {
-      stubHost({ ...HOST_INFO, canPlay: false, reason: 'player_limit_reached' });
+    it('turns his choice off with the reason on it once every variant is active with the host', async () => {
+      stubHost({
+        ...HOST_INFO,
+        activeSpecsWithYou: ['xiangqi', 'jieqi'],
+        canPlay: false,
+        reason: 'host_spec_active',
+      });
       const panel = buildLandingPlayPanel([]);
       document.body.append(panel);
 
@@ -1617,9 +1622,9 @@ describe('landing play panel', () => {
 
       expect(hostRowShown()).toBe(true);
       expect(hostButton()?.disabled).toBe(true);
-      expect(hostButton()?.textContent).toContain('You have 2 games going');
+      expect(hostButton()?.textContent).toContain('Active game in every variant');
       expect(hostButton()?.title).toBe(
-        t('correspondence.hostPlayerLimit', { name: 'Brian H. Liou', limit: 2 }, 'en'),
+        t('correspondence.hostAllSpecsActive', { name: 'Brian H. Liou' }, 'en'),
       );
       expect(
         document

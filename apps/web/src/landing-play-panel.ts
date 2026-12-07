@@ -1452,7 +1452,11 @@ export function buildPlayPanel(
       );
     }
     // Each mode lists the correspondence seeks of its own kind, like the live offers.
-    for (const seek of corrSeeks.filter((s) => (s.rated === true) === (mode === 'rated'))) {
+    // Standing host seeks belong on the Correspondence tab and /correspondence, not
+    // the live Play a person offers strip.
+    for (const seek of corrSeeks.filter(
+      (s) => !s.isHostStanding && (s.rated === true) === (mode === 'rated'),
+    )) {
       let action: HTMLElement;
       if (seek.isMine) {
         action = document.createElement('span');
@@ -1660,7 +1664,8 @@ export function buildPlayPanel(
   };
 
   const renderBadge = (): void => {
-    const count = visibleRequests().length + corrSeeks.filter((s) => !s.isMine).length;
+    const count =
+      visibleRequests().length + corrSeeks.filter((s) => !s.isMine && !s.isHostStanding).length;
     badge.hidden = count === 0;
     badge.textContent = count > 0 ? String(count) : '';
   };
@@ -1714,8 +1719,9 @@ export function buildPlayPanel(
               : [];
           renderOffers();
           renderBadge();
-          // One feed fills both: the Open games chips and the Correspondence tab.
-          corrFeed = feed.status === 'ok' ? { status: 'ok', seeks: corrSeeks } : feed;
+          // Play a person's live offers stay within the panel's live variant set;
+          // the Correspondence tab mirrors /correspondence's full Open seeks feed.
+          corrFeed = feed;
           paintCorrespondence();
         })
         .catch(() => {});

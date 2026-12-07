@@ -1,4 +1,5 @@
 import './challenge.css';
+import { HOST_NAME } from './correspondence-host.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
@@ -34,6 +35,9 @@ export type ChallengeView = {
   // means the name renders as plain text (profile-link.ts, fail-closed).
   challengerHandle?: string | null;
   isMine: boolean;
+  isHostStanding?: boolean;
+  hostFull?: boolean;
+  hostSpecActive?: boolean;
   canAccept: boolean;
   canDecline: boolean;
   expired: boolean;
@@ -281,7 +285,8 @@ function buildHeading(view: ChallengeView): HTMLElement {
     heading.textContent = isPublic ? t('challenge.yourSeek') : t('challenge.yourChallenge');
     return heading;
   }
-  if (!view.challengerName) {
+  const challengerDisplayName = view.isHostStanding ? HOST_NAME : view.challengerName;
+  if (!challengerDisplayName) {
     heading.textContent = isPublic
       ? t('challenge.someoneLookingForGame')
       : t('challenge.youHaveBeenChallenged');
@@ -294,7 +299,7 @@ function buildHeading(view: ChallengeView): HTMLElement {
         ? t('challenge.nameLookingForGame', { name: token })
         : t('challenge.nameChallengedYou', { name: token }),
     playerNameEl(
-      view.challengerName,
+      challengerDisplayName,
       profileTargetFor({ handle: view.challengerHandle }),
       'challenge-heading-name',
     ),
@@ -463,7 +468,10 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
   status.className = 'challenge-status';
   status.hidden = true;
 
-  if (view.isMine) {
+  if (view.isMine && view.isHostStanding) {
+    status.textContent = t('correspondence.yourStandingSeek');
+    status.hidden = false;
+  } else if (view.isMine) {
     // A public seek is already on the open board; its creator needs a way to
     // take it down, not a link to pass around.
     const cancel = document.createElement('button');
@@ -536,6 +544,16 @@ export function buildChallengeCard(view: ChallengeView): HTMLElement {
     } else {
       actions.prepend(copy);
     }
+  }
+
+  if (!view.isMine && !view.canAccept && view.isHostStanding) {
+    status.textContent = view.hostFull
+      ? t('correspondence.hostFull', { name: HOST_NAME, limit: 15 })
+      : t('correspondence.hostSpecActive', {
+          name: HOST_NAME,
+          variant: specLabel(view.gameSpecId),
+        });
+    status.hidden = false;
   }
 
   if (view.canAccept) {

@@ -46,6 +46,7 @@ import {
   fetchHostInfo,
   HOST_NAME,
   type HostInfo,
+  hostAvailableSpecIds,
   hostOfferedSpecIds,
   startHostGame,
 } from './correspondence-host.js';
@@ -1571,6 +1572,7 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  isHostStanding?: boolean;
   // The poster's side; the play panel's seek cards turn the board to it.
   preferredColor?: 'first' | 'second' | 'random';
 };
@@ -1606,7 +1608,7 @@ export function corrSeekRow(
   const row = document.createElement('div');
   row.className = 'landing-lobby-trow landing-lobby-trow-corr';
   const who = playerNameEl(
-    seek.creatorName ?? t('lobby.anonymous', {}, locale),
+    seek.isHostStanding ? HOST_NAME : (seek.creatorName ?? t('lobby.anonymous', {}, locale)),
     profileTargetFor({ handle: seek.creatorHandle }),
     'landing-lobby-td landing-lobby-td-game',
   );
@@ -2189,6 +2191,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         )
       : [];
   };
+  const hostPlayableSpecs = (): LandingGameSpecId[] => {
+    const info = hostOpponent.info();
+    return info
+      ? hostAvailableSpecIds(
+          info,
+          variantOptions.map((option) => option.gameSpecId),
+        )
+      : [];
+  };
   const hostRowVisible = () =>
     landingHostRowVisible({
       mode: choice.mode,
@@ -2620,14 +2631,14 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     hostOpponent.section.hidden = !showHostRow;
     hostOpponent.section.style.display = showHostRow ? '' : 'none';
     const withHost = hostActive();
-    const hostSpecs = hostOfferedSpecs();
+    const hostSpecs = hostPlayableSpecs();
     for (const tile of variantTiles) {
       const offTheOffer = withHost && !hostSpecs.includes(tile.gameSpecId);
       tile.el.hidden = offTheOffer;
       // The cards are grids too, so `[hidden]` alone leaves them showing.
       tile.el.style.display = offTheOffer ? 'none' : '';
     }
-    if (withHost && !hostSpecs.includes(selectedGameSpecId)) {
+    if (withHost && hostSpecs.length > 0 && !hostSpecs.includes(selectedGameSpecId)) {
       selectedGameSpecId = hostSpecs[0]!;
       // Re-runs this sync on a variant his offer allows.
       syncGameSpecificSections();
@@ -2915,7 +2926,20 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
         break;
       case 'refused':
         status.textContent = outcome.message;
-        if (outcome.capped) {
+        if (outcome.error === 'host_spec_active') {
+          const activeSpec = outcome.gameSpecId ?? selectedGameSpecId;
+          const nextActive = Array.from(new Set([...(info.activeSpecsWithYou ?? []), activeSpec]));
+          const remaining = hostAvailableSpecIds(
+            { ...info, activeSpecsWithYou: nextActive },
+            variantOptions.map((option) => option.gameSpecId),
+          );
+          hostOpponent.setInfo({
+            ...info,
+            activeSpecsWithYou: nextActive,
+            canPlay: remaining.length > 0,
+            reason: remaining.length > 0 ? null : 'host_spec_active',
+          });
+        } else if (outcome.capped) {
           hostOpponent.setInfo({
             ...info,
             canPlay: false,

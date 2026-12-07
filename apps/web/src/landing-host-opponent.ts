@@ -70,9 +70,11 @@ export function buildLandingHostOpponent(options: {
       const hint = document.createElement('small');
       hint.className = 'landing-setup-option-hint';
       hint.textContent =
-        reason === 'player_limit_reached'
-          ? t('setup.hostPlayerLimitShort', { limit: info.limits.perPlayer }, locale)
-          : t('setup.hostFullShort', {}, locale);
+        reason === 'host_spec_active'
+          ? t('setup.hostAllSpecsActiveShort', {}, locale)
+          : reason === 'player_limit_reached'
+            ? t('setup.hostPlayerLimitShort', { limit: info.limits.perPlayer ?? 1 }, locale)
+            : t('setup.hostFullShort', {}, locale);
       text.append(hint);
       host.title = hostRefusalText(reason, info, undefined, locale);
     } else {

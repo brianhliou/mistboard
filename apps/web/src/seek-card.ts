@@ -10,6 +10,7 @@
 // disc split between both inks on both seats. Styles live in
 // current-games.css, which both pages load.
 
+import { buildHostPhoto, HOST_NAME } from './correspondence-host.js';
 import { seatInkForVariant, variantSeatsHaveInk } from './flip-seat-ink.js';
 import {
   displayLiveName,
@@ -36,6 +37,7 @@ export type SeekCardSeek = {
   // means the name renders as plain text (profile-link.ts, fail-closed).
   creatorHandle?: string | null;
   rated?: boolean;
+  isHostStanding?: boolean;
 };
 
 export type SeekCardOptions = {
@@ -124,12 +126,17 @@ export function seekMetaParts(
 }
 
 export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTMLElement {
+  const hostStanding = seek.isHostStanding === true;
   const article = document.createElement('article');
-  article.className = 'current-game-card is-seek';
+  article.className = hostStanding
+    ? 'current-game-card is-seek is-host-standing'
+    : 'current-game-card is-seek';
   article.dataset.kind = 'seek';
   article.dataset.seekId = seek.id;
   const variant = variantDisplayLabel(seek.gameSpecId);
-  const creator = displayLiveName(seek.creatorName, t('games.anonymous'));
+  const creator = hostStanding
+    ? HOST_NAME
+    : displayLiveName(seek.creatorName, t('games.anonymous'));
   const color = seekColor(options.color);
   const discs = color !== null && variantSeatsHaveInk(seek.gameSpecId);
   // The seat the accepter takes, and the side the board is drawn from.
@@ -210,6 +217,9 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   const who = document.createElement('span');
   who.className = 'current-game-seat-who';
   if (discs) who.append(seekSeatDisc(seek.gameSpecId, poster ?? 'random'));
+  if (hostStanding) {
+    who.append(buildHostPhoto(20, 'current-game-host-photo'));
+  }
   // The creator's profile link sits above the card-wide .current-game-open
   // overlay (current-games.css), a sibling rather than a child of it, so the two
   // anchors never nest.
@@ -233,6 +243,15 @@ export function buildSeekCard(seek: SeekCardSeek, options: SeekCardOptions): HTM
   meta.title = meta.textContent ?? terms;
 
   article.append(seat, board, empty, meta);
+  if (hostStanding) {
+    const hostRow = document.createElement('div');
+    hostRow.className = 'current-game-host-row';
+    const badge = document.createElement('span');
+    badge.className = 'current-game-host-badge';
+    badge.textContent = t('correspondence.hostBadge');
+    hostRow.append(badge);
+    article.append(hostRow);
+  }
   if (options.notice) article.append(options.notice);
   if (options.status) article.append(options.status);
   return article;
