@@ -19,10 +19,23 @@ import {
 } from '@mistboard/game';
 
 export const XIANGQI_POSITION_PACKET_VERSION = 'xiangqi-position-packet-v1';
+export const XIANGQI_POSITION_PACKET_V2_VERSION = 'xiangqi-position-packet-v2';
 export const XIANGQI_POSITION_PACKET_ENGINE = {
   binarySha256: '68bc5d9520797dcf5895ffc4acc9f300f8bc6a41a389b73e68da558230ff2e90',
   networkSha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256,
 } as const;
+export const XIANGQI_POSITION_PACKET_V2_PROFILE = {
+  profileId: 'dpxq-reserve-2026-11-v5',
+  profileHash: '66fd8f4a0e1d1931397b001af0da9bc7f142a080a1adacd3a77a051864fb56f9',
+} as const;
+export const XIANGQI_POSITION_PACKET_V2_ENGINE = {
+  engineId: 'pikafish-e5c4810e9889-c07e94a5c7cb',
+  networkSha256: XIANGQI_SOLVER_SCORE_PROFILE.networkSha256,
+} as const;
+export const XIANGQI_POSITION_PACKET_V2_MAX_ITEMS = 5000;
+const RUN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,119}$/;
+const V2_MIN_ADVANTAGE_BEST_CP = 300;
+const V2_MIN_ADVANTAGE_SEPARATION_CP = 200;
 type Turn = {
   solutionPly: number;
   reason: string;
@@ -36,7 +49,7 @@ export type XiangqiPositionPublicationItem = {
   audit: XiangqiPositionReceipt;
   review: { puzzleHash: string; note: string };
 };
-export type XiangqiPositionPacket = {
+export type XiangqiPositionPacketV1 = {
   version: typeof XIANGQI_POSITION_PACKET_VERSION;
   source: 'dpxq';
   engine: typeof XIANGQI_POSITION_PACKET_ENGINE;
@@ -44,6 +57,41 @@ export type XiangqiPositionPacket = {
   verificationProfile: typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE;
   items: XiangqiPositionPublicationItem[];
 };
+export type XiangqiPositionV2Proof = {
+  move: { from: string; to: string };
+  mateIn: number;
+  method: 'kernel' | 'defences';
+  verdict: 'pass';
+  reason: 'unique-within-mate-goal' | 'proved-against-every-defence';
+  oracleCalls?: number;
+  defenderNodes?: number;
+  elapsedMs?: number;
+};
+export type XiangqiPositionV2Verdict = {
+  puzzleHash: string;
+  runId: string;
+  evals: number;
+  verifyBestCp: number;
+  verifySecondCp: number;
+  solutionPlies: number;
+  proofs: XiangqiPositionV2Proof[];
+};
+export type XiangqiPositionV2PublicationItem = {
+  puzzle: XiangqiPuzzle;
+  verdict: XiangqiPositionV2Verdict;
+  review: { puzzleHash: string; note: string };
+};
+export type XiangqiPositionPacketV2 = {
+  version: typeof XIANGQI_POSITION_PACKET_V2_VERSION;
+  source: 'dpxq';
+  profile: typeof XIANGQI_POSITION_PACKET_V2_PROFILE;
+  engine: typeof XIANGQI_POSITION_PACKET_V2_ENGINE;
+  items: XiangqiPositionV2PublicationItem[];
+};
+export type XiangqiPositionAnyPublicationItem =
+  | XiangqiPositionPublicationItem
+  | XiangqiPositionV2PublicationItem;
+export type XiangqiPositionPacket = XiangqiPositionPacketV1 | XiangqiPositionPacketV2;
 export const xiangqiPositionPuzzleHash = (puzzle: XiangqiPuzzle) =>
   createHash('sha256')
     .update(JSON.stringify(readXiangqiPositionOnlyPuzzle(puzzle)))
@@ -293,7 +341,96 @@ export function sealXiangqiPositionAudit(
   return receipt;
 }
 
-export function readXiangqiPositionPacket(value: unknown): XiangqiPositionPacket {
+export function validateXiangqiPositionV2Verdict(
+  puzzle: XiangqiPuzzle,
+  value: unknown,
+): asserts value is XiangqiPositionV2Verdict {
+  fields(
+    value,
+    ['puzzleHash', 'runId', 'evals', 'verifyBestCp', 'verifySecondCp', 'solutionPlies', 'proofs'],
+    'v2 verdict',
+  );
+  if (
+    value.puzzleHash !== xiangqiPositionPuzzleHash(puzzle) ||
+    typeof value.runId !== 'string' ||
+    !RUN_ID_PATTERN.test(value.runId) ||
+    !Number.isSafeInteger(value.evals) ||
+    Number(value.evals) < 0 ||
+    typeof value.verifyBestCp !== 'number' ||
+    !Number.isFinite(value.verifyBestCp) ||
+    typeof value.verifySecondCp !== 'number' ||
+    !Number.isFinite(value.verifySecondCp) ||
+    !(value.verifyBestCp > value.verifySecondCp) ||
+    value.solutionPlies !== puzzle.solution.length ||
+    !Array.isArray(value.proofs)
+  )
+    throw new Error('Invalid v2 verification verdict');
+  if (puzzle.goal.type === 'checkmate') {
+    const expectedProofs = (puzzle.solution.length - 1) / 2;
+    if (value.proofs.length !== expectedProofs)
+      throw new Error('Incomplete v2 mate proof coverage');
+    for (const [index, proof] of value.proofs.entries()) {
+      fields(
+        proof,
+        [
+          'move',
+          'mateIn',
+          'method',
+          'verdict',
+          'reason',
+          'oracleCalls',
+          'defenderNodes',
+          'elapsedMs',
+        ],
+        'v2 mate proof',
+      );
+      fields(proof.move, ['from', 'to'], 'v2 proof move');
+      const expectedMove = puzzle.solution[index * 2];
+      const expectedMateIn = (puzzle.solution.length + 1) / 2 - index;
+      if (
+        !expectedMove ||
+        proof.move.from !== expectedMove.from ||
+        proof.move.to !== expectedMove.to ||
+        proof.mateIn !== expectedMateIn ||
+        proof.verdict !== 'pass'
+      )
+        throw new Error('v2 mate proof does not bind solution move');
+      if (proof.method === 'kernel') {
+        if (
+          proof.reason !== 'unique-within-mate-goal' ||
+          expectedMateIn > 3 ||
+          'oracleCalls' in proof ||
+          'defenderNodes' in proof ||
+          'elapsedMs' in proof
+        )
+          throw new Error('Invalid v2 kernel mate proof');
+      } else if (proof.method === 'defences') {
+        if (
+          proof.reason !== 'proved-against-every-defence' ||
+          expectedMateIn < 4 ||
+          !Number.isSafeInteger(proof.oracleCalls) ||
+          Number(proof.oracleCalls) < 0 ||
+          !Number.isSafeInteger(proof.defenderNodes) ||
+          Number(proof.defenderNodes) < 1 ||
+          !Number.isSafeInteger(proof.elapsedMs) ||
+          Number(proof.elapsedMs) < 0
+        )
+          throw new Error('Invalid v2 defence mate proof');
+      } else {
+        throw new Error('Unknown v2 mate proof method');
+      }
+    }
+  } else {
+    if (
+      value.proofs.length !== 0 ||
+      value.verifyBestCp < V2_MIN_ADVANTAGE_BEST_CP ||
+      value.verifyBestCp - value.verifySecondCp < V2_MIN_ADVANTAGE_SEPARATION_CP
+    )
+      throw new Error('Invalid v2 winning-advantage verdict');
+  }
+}
+
+function readXiangqiPositionPacketV1(value: Record<string, unknown>): XiangqiPositionPacketV1 {
   fields(
     value,
     ['version', 'source', 'engine', 'admissionProfile', 'verificationProfile', 'items'],
@@ -344,6 +481,56 @@ export function readXiangqiPositionPacket(value: unknown): XiangqiPositionPacket
     verificationProfile: structuredClone(XIANGQI_PUZZLE_VERIFICATION_PROFILE),
     items,
   };
+}
+
+function readXiangqiPositionPacketV2(value: Record<string, unknown>): XiangqiPositionPacketV2 {
+  fields(value, ['version', 'source', 'profile', 'engine', 'items'], 'position packet');
+  if (
+    value.version !== XIANGQI_POSITION_PACKET_V2_VERSION ||
+    value.source !== 'dpxq' ||
+    !exact(value.profile, XIANGQI_POSITION_PACKET_V2_PROFILE) ||
+    !exact(value.engine, XIANGQI_POSITION_PACKET_V2_ENGINE) ||
+    !Array.isArray(value.items) ||
+    value.items.length < 1 ||
+    value.items.length > XIANGQI_POSITION_PACKET_V2_MAX_ITEMS
+  )
+    throw new Error('Incompatible position-packet profile');
+  const seen = new Set<string>();
+  const items = value.items.map((item) => {
+    fields(item, ['puzzle', 'verdict', 'review'], 'v2 packet item');
+    const puzzle = readXiangqiPositionOnlyPuzzle(item.puzzle);
+    if (seen.has(puzzle.id)) throw new Error('Duplicate packet puzzle id');
+    seen.add(puzzle.id);
+    validateXiangqiPositionV2Verdict(puzzle, item.verdict);
+    fields(item.review, ['puzzleHash', 'note'], 'editorial review');
+    if (
+      item.review.puzzleHash !== xiangqiPositionPuzzleHash(puzzle) ||
+      typeof item.review.note !== 'string' ||
+      !item.review.note.trim() ||
+      item.review.note.length > 1000
+    )
+      throw new Error('Missing exact-puzzle editorial approval');
+    return {
+      puzzle,
+      verdict: JSON.parse(JSON.stringify(item.verdict)) as XiangqiPositionV2Verdict,
+      review: { puzzleHash: item.review.puzzleHash, note: item.review.note },
+    };
+  });
+  return {
+    version: XIANGQI_POSITION_PACKET_V2_VERSION,
+    source: 'dpxq',
+    profile: { ...XIANGQI_POSITION_PACKET_V2_PROFILE },
+    engine: { ...XIANGQI_POSITION_PACKET_V2_ENGINE },
+    items,
+  };
+}
+
+export function readXiangqiPositionPacket(value: unknown): XiangqiPositionPacket {
+  if (!obj(value)) throw new Error('Incompatible position-packet profile');
+  if (value.version === XIANGQI_POSITION_PACKET_VERSION) return readXiangqiPositionPacketV1(value);
+  if (value.version === XIANGQI_POSITION_PACKET_V2_VERSION)
+    return readXiangqiPositionPacketV2(value);
+  throw new Error('Incompatible position-packet profile');
 }
 
 export function xiangqiPositionPacketHash(packet: XiangqiPositionPacket): string {

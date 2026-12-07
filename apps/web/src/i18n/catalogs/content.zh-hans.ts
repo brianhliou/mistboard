@@ -355,7 +355,7 @@ export const ZH_HANS_CONTENT = {
     '大多数对局都可以在观战页实时观看。揭棋和暗棋的观众看到的就是棋盘的实际样子，背面朝上的棋子也一样。迷雾对局在进行中不能观战，这样没有人能在对局中把完整棋盘告诉玩家。任何对局结束后，都可以从任一方视角，或在完整揭示状态下复盘。',
   'faq.libraryQuestion': '棋谱库里的对局从哪里来？',
   'faq.libraryAnswer':
-    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, events whose records we take from a public archive, and games played here. Every event we broadcast is shown in full, as are some past top events from the archive, with the source credited on the page. We don't show the archive's other games. We use them for puzzles and for the opening explorer's counts, and a puzzle taken from one names the event, both players and the year, with a link to the game on the archive.",
+    '公有领域古谱、赛事转播、注明出处的公开棋谱记录，以及在本站下的对局。题目和开局统计同样取材于注明出处的公开记录，并链接回原赛事和棋手。',
   'faq.libraryExplorer':
     '开局库另外使用了一份获授权的匿名网络对局数据，所以它统计的局数比棋谱库列出的要多。',
   'faq.ratedQuestion': '计分对局如何运作？',
