@@ -355,7 +355,7 @@ export const ZH_HANT_CONTENT = {
     '大多數對局都可以在觀戰頁即時觀看。揭棋和暗棋的觀眾看到的就是棋盤的實際樣子，背面朝上的棋子也一樣。迷霧對局在進行中不能觀戰，這樣沒有人能在對局中把完整棋盤告訴玩家。任何對局結束後，都可以從任一方視角，或在完整揭示狀態下復盤。',
   'faq.libraryQuestion': '棋譜庫裡的對局從哪裡來？',
   'faq.libraryAnswer':
-    '四個來源：我們自己重新錄入的公有領域古譜、經主辦方同意轉播的比賽、從公開棋譜庫取得並在頁面上註明出處的個別賽事，以及在本站下的對局。我們不轉載其他網站的棋譜庫。別處有規模很大的象棋資料庫，複製過來並不難。那些是建庫的人的成果，所以我們先徵求同意。這樣棋譜庫會比原本可以達到的規模小，但裡面每一局的來源都說得清楚。',
+    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, events whose records we take from a public archive, and games played here. Every event we broadcast is shown in full, as are some past top events from the archive, with the source credited on the page. We don't show the archive's other games. We use them for puzzles and for the opening explorer's counts, and a puzzle taken from one names the event, both players and the year, with a link to the game on the archive.",
   'faq.libraryExplorer':
     '開局庫另外使用了一份獲授權的匿名網路對局資料，所以它統計的局數比棋譜庫列出的要多。',
   'faq.ratedQuestion': '計分對局如何運作？',

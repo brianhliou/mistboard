@@ -507,6 +507,18 @@ test('a mined Reserve puzzle becomes position-only with its credit, and planted 
   );
 });
 
+test('a Reserve credit carries the year the archive dates the game, and only the year', () => {
+  const { record, game: source } = minedRecord();
+  const dated = (playedOn: string | null) =>
+    toXiangqiPositionOnlyPuzzle(record, { ...source, meta: { ...source.meta, playedOn } }).credit;
+  assert.equal(dated('1998-04-12')?.year, 1998);
+  assert.equal(dated('1998')?.year, 1998);
+  assert.equal(dated(null)?.year, undefined);
+  assert.equal(dated('')?.year, undefined);
+  assert.equal(dated('unknown')?.year, undefined);
+  assert.equal(dated('19980412')?.year, undefined);
+});
+
 test('a game whose event is a broadcast here names its board, beside the archive link (#1251)', () => {
   const { record, game: source } = minedRecord();
   const url = 'http://www.dpxq.com/hldcg/search/view_m_7.html';
