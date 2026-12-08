@@ -109,7 +109,7 @@
 
 .live-review__cluster .rail-material .captures-row {
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: 4px;
 }
 
 /* The board fills the grid's board column, capped by the height budget (col1
@@ -649,10 +649,19 @@
      first capture does not push the board down under a finger. The console is
      no longer a box, so cqw has no container here; size in px. */
   .live-review__cluster .rail-material {
-    --capture-piece-size: 20px;
+    --capture-piece-size: 23px;
     min-height: calc(var(--capture-piece-size) + 4px);
     height: auto;
     padding: 0;
+  }
+  /* The phone's 23px discs take the small count badge, the same size as the
+     phone seat bars' (seat-labels.css explains the centring). Scoped to
+     .captures-row so drop pockets keep their own sizing. */
+  .live-review__cluster .rail-material .captures-row .captures-count-badge {
+    min-width: 13px;
+    height: 13px;
+    padding: 0 2.5px;
+    font-size: 9.5px;
   }
 
   /* Fortress hands are drop sources the player taps, so they keep full-size
@@ -872,6 +881,11 @@
   .live-review__cluster .captures-strip-bottom:not(.drop-mini-reserve-strip) > * {
     flex-shrink: 0;
     flex-wrap: nowrap;
+  }
+
+  .live-review__cluster .captures-strip-top:not(.drop-mini-reserve-strip) > .captures-row,
+  .live-review__cluster .captures-strip-bottom:not(.drop-mini-reserve-strip) > .captures-row {
+    padding-right: 2px;
   }
 
   /* Drop pockets (crazyhouse xiangqi) are a line of their own outside each
