@@ -27,10 +27,11 @@ type InboxRenderState = {
   threadsLoadFailed: boolean;
   query: string;
   onlineHandles: Set<string>;
+  presenceSeq: number;
 };
 
 const CONVO_POLL_MS = 4000;
-const ONLINE_POLL_MS = 60_000;
+const ONLINE_POLL_MS = 30_000;
 const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const SEND_ICON =
   '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M5 3.8 20.4 12 5 20.2v-6.1L13.2 12 5 9.9z"/></svg>';
@@ -69,6 +70,7 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
     threadsLoadFailed: false,
     query: '',
     onlineHandles: new Set(),
+    presenceSeq: 0,
   };
 
   const side = document.createElement('section');
@@ -86,17 +88,36 @@ export async function mountInbox(root: HTMLElement, handle: string | null): Prom
   convo.className = 'inbox-convo';
   shell.append(side, convo);
 
+  const syncOnlinePresence = async (): Promise<void> => {
+    const updated = await refreshOnlinePresence(state);
+    if (updated) syncPresenceAvatars(shell, state.onlineHandles);
+  };
+
   await Promise.all([loadThreads(state), refreshOnlinePresence(state)]);
   renderThreadContent(threadContent, handle, locale, state);
-  window.setInterval(() => {
+
+  const onlinePollId = window.setInterval(() => {
+    if (!shell.isConnected) {
+      window.clearInterval(onlinePollId);
+      return;
+    }
     if (document.visibilityState !== 'visible') return;
-    void refreshOnlinePresence(state).then(() => {
-      renderThreadContent(threadContent, handle, locale, state);
-    });
+    void syncOnlinePresence();
   }, ONLINE_POLL_MS);
 
+  const onVisibilityChange = () => {
+    if (!shell.isConnected) {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      return;
+    }
+    if (document.visibilityState === 'visible') {
+      void syncOnlinePresence();
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   if (handle) {
-    await openConversation(convo, threadContent, state, handle, locale);
+    await openConversation(convo, threadContent, state, handle, locale, syncOnlinePresence);
   }
 }
 
@@ -136,11 +157,14 @@ async function loadThreads(state: InboxRenderState): Promise<void> {
   state.threadsLoadFailed = false;
 }
 
-async function refreshOnlinePresence(state: InboxRenderState): Promise<void> {
+async function refreshOnlinePresence(state: InboxRenderState): Promise<boolean> {
+  const seq = ++state.presenceSeq;
   const resp = await fetch('/api/players/online').catch(() => null);
-  if (!resp?.ok) return;
+  if (!resp?.ok || seq !== state.presenceSeq) return false;
   const data = (await resp.json()) as { players: OnlinePlayer[] };
+  if (seq !== state.presenceSeq) return false;
   state.onlineHandles = new Set(data.players.map((player) => player.handle.toLowerCase()));
+  return true;
 }
 
 function renderThreadContent(
@@ -191,7 +215,7 @@ function renderThreadContent(
     return;
   }
 
-  if (canStart) container.append(buildStartConversationRow(query));
+  if (canStart) container.append(buildStartConversationRow(query, state.onlineHandles));
   if (visibleThreads.length === 0) {
     if (query.length > 0 && !canStart) {
       const empty = document.createElement('p');
@@ -242,11 +266,14 @@ function renderThreadContent(
   container.append(list);
 }
 
-function buildStartConversationRow(handle: string): HTMLElement {
+function buildStartConversationRow(
+  handle: string,
+  onlineHandles: ReadonlySet<string>,
+): HTMLElement {
   const link = document.createElement('a');
   link.className = 'inbox-thread inbox-thread-new';
   link.href = `/inbox/${encodeURIComponent(handle)}`;
-  const avatar = buildPresenceAvatar(handle, new Set());
+  const avatar = buildPresenceAvatar(handle, onlineHandles);
   const body = document.createElement('span');
   body.className = 'inbox-thread-body';
   const title = document.createElement('span');
@@ -260,13 +287,33 @@ function buildStartConversationRow(handle: string): HTMLElement {
   return link;
 }
 
-function buildPresenceAvatar(handle: string, onlineHandles: Set<string>): HTMLElement {
+function syncPresenceAvatar(
+  avatar: HTMLElement,
+  handle: string,
+  onlineHandles: ReadonlySet<string>,
+): void {
+  const normalized = handle.toLowerCase();
+  avatar.dataset.presenceHandle = normalized;
+  const online = onlineHandles.has(normalized);
+  avatar.classList.toggle('inbox-presence-online', online);
+  const label = online ? 'Online' : 'Offline';
+  avatar.title = label;
+  avatar.setAttribute('aria-label', label);
+}
+
+function syncPresenceAvatars(container: ParentNode, onlineHandles: ReadonlySet<string>): void {
+  for (const avatar of container.querySelectorAll<HTMLElement>(
+    '.inbox-presence-avatar[data-presence-handle]',
+  )) {
+    const handle = avatar.dataset.presenceHandle;
+    if (handle) syncPresenceAvatar(avatar, handle, onlineHandles);
+  }
+}
+
+function buildPresenceAvatar(handle: string, onlineHandles: ReadonlySet<string>): HTMLElement {
   const avatar = document.createElement('span');
   avatar.className = 'inbox-presence-avatar';
-  const online = onlineHandles.has(handle.toLowerCase());
-  if (online) avatar.classList.add('inbox-presence-online');
-  avatar.title = online ? 'Online' : 'Offline';
-  avatar.setAttribute('aria-label', online ? 'Online' : 'Offline');
+  syncPresenceAvatar(avatar, handle, onlineHandles);
   return avatar;
 }
 
@@ -284,6 +331,7 @@ async function openConversation(
   state: InboxRenderState,
   handle: string,
   locale: Locale,
+  syncOnlinePresence: () => Promise<void>,
 ): Promise<void> {
   convo.replaceChildren();
 
@@ -305,6 +353,18 @@ async function openConversation(
     messages: DmMessage[];
   };
   void refreshNotifications();
+
+  // Opening a conversation marks it read on the server; clear the unread state
+  // in the already-rendered contacts rail so the active row matches right away.
+  const normalizedOther = data.other.handle.toLowerCase();
+  let clearedUnread = false;
+  for (const thread of state.threads) {
+    if (thread.other.handle.toLowerCase() === normalizedOther && thread.unread) {
+      thread.unread = false;
+      clearedUnread = true;
+    }
+  }
+  if (clearedUnread) renderThreadContent(threadContent, handle, locale, state);
 
   const header = document.createElement('header');
   header.className = 'inbox-convo-header';
@@ -347,7 +407,11 @@ async function openConversation(
 
   // Poll while visible. Page-scoped interval: navigation is a full page load
   // in this client, so there is nothing to tear down beyond tab lifetime.
-  window.setInterval(async () => {
+  const convoPollId = window.setInterval(async () => {
+    if (!convo.isConnected) {
+      window.clearInterval(convoPollId);
+      return;
+    }
     if (document.visibilityState !== 'visible') return;
     const refresh = await fetch(`/api/inbox/${encodeURIComponent(handle)}`).catch(() => null);
     if (!refresh?.ok) return;
@@ -357,7 +421,10 @@ async function openConversation(
     for (const message of incoming) knownIds.add(message.id);
     appendMessages(feed, incoming, locale);
     void refreshNotifications();
-    void loadThreads(state).then(() => renderThreadContent(threadContent, handle, locale, state));
+    void Promise.all([loadThreads(state), syncOnlinePresence()]).then(() => {
+      renderThreadContent(threadContent, handle, locale, state);
+      syncPresenceAvatars(convo, state.onlineHandles);
+    });
   }, CONVO_POLL_MS);
 }
 

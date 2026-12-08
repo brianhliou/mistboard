@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 describe('fitComposerInput', () => {
@@ -90,6 +92,148 @@ describe('inbox page', () => {
       '/inbox/new_player',
     );
     expect(root.textContent).toContain('Start a new conversation');
+  });
+
+  it('reflects live onlineHandles on the start-new-conversation row', async () => {
+    let onlinePlayers = [{ handle: 'New_Player', displayName: 'New Player' }];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: testUser('dev-testing') });
+        if (url === '/api/players/online') return jsonResponse({ players: onlinePlayers });
+        if (url === '/api/inbox') return jsonResponse({ threads: [] });
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, null);
+
+    const search = root.querySelector<HTMLInputElement>('.inbox-search-input');
+    search!.value = 'new_player';
+    search!.dispatchEvent(new Event('input', { bubbles: true }));
+
+    const newRowAvatar = root.querySelector<HTMLElement>(
+      '.inbox-thread-new .inbox-presence-avatar',
+    );
+    expect(newRowAvatar?.classList.contains('inbox-presence-online')).toBe(true);
+    expect(newRowAvatar?.getAttribute('aria-label')).toBe('Online');
+
+    onlinePlayers = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(newRowAvatar?.classList.contains('inbox-presence-online')).toBe(false);
+    expect(newRowAvatar?.getAttribute('aria-label')).toBe('Offline');
+  });
+
+  it('syncs both the rail and open conversation header on poll, visibilitychange, and incoming messages', async () => {
+    let onlinePlayers: { handle: string; displayName: string }[] = [
+      { handle: 'Ana', displayName: 'Ana' },
+    ];
+    let messages = [
+      {
+        id: 'm1',
+        fromMe: false,
+        bodyText: 'hello',
+        createdAt: '2026-07-05T20:00:00Z',
+      },
+    ];
+    let threadUnread = true;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/auth/me') return jsonResponse({ user: testUser('dev-testing') });
+        if (url === '/api/players/online') return jsonResponse({ players: onlinePlayers });
+        if (url === '/api/inbox') {
+          return jsonResponse({
+            threads: [thread('ana', 'Ana', messages.at(-1)?.bodyText ?? '', threadUnread)],
+          });
+        }
+        if (url === '/api/inbox/ana') {
+          threadUnread = false;
+          return jsonResponse({
+            other: { handle: 'ana', displayName: 'Ana' },
+            messages,
+          });
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const { mountInbox } = await import('./inbox.js');
+    const root = document.querySelector<HTMLElement>('#app');
+    if (!root) throw new Error('missing root');
+
+    await mountInbox(root, 'ana');
+
+    const railAvatar = () =>
+      root.querySelector<HTMLElement>('.inbox-thread .inbox-presence-avatar');
+    const headerAvatar = () => root.querySelector<HTMLElement>('.inbox-convo-avatar');
+
+    // Opening the unread conversation clears the sidebar unread state too.
+    expect(root.querySelector('.inbox-thread-unread')).toBeNull();
+
+    // Initial load: both avatars show online (matched case-insensitively).
+    expect(railAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+    expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+    expect(headerAvatar()?.getAttribute('aria-label')).toBe('Online');
+
+    // 1. Presence poll: Ana goes offline -> both rail and header update together.
+    onlinePlayers = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(railAvatar()?.classList.contains('inbox-presence-online')).toBe(false);
+    expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(false);
+    expect(railAvatar()?.getAttribute('aria-label')).toBe('Offline');
+    expect(headerAvatar()?.getAttribute('aria-label')).toBe('Offline');
+
+    // 2. Returning to a visible tab immediately refreshes both avatars.
+    onlinePlayers = [{ handle: 'ana', displayName: 'Ana' }];
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => {
+      expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+    });
+    expect(railAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+
+    // 3. Incoming message during the 4s conversation poll refreshes presence immediately.
+    onlinePlayers = [];
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(false);
+
+    onlinePlayers = [{ handle: 'ana', displayName: 'Ana' }];
+    messages = [
+      ...messages,
+      {
+        id: 'm2',
+        fromMe: false,
+        bodyText: 'back online!',
+        createdAt: '2026-07-05T21:01:00Z',
+      },
+    ];
+    await vi.advanceTimersByTimeAsync(4000);
+    await vi.waitFor(() => {
+      expect(railAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+      expect(headerAvatar()?.classList.contains('inbox-presence-online')).toBe(true);
+    });
+  });
+
+  it('uses a left-edge accent bar instead of a circular dot for unread threads', () => {
+    const css = readFileSync(resolve(__dirname, 'inbox.css'), 'utf-8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(css).not.toContain('.inbox-thread-unread .inbox-thread-handle::after');
+    expect(css).toContain('.inbox-thread-unread {');
+    expect(css).toContain('box-shadow: inset 3px 0 0 var(--site-accent);');
   });
 });
 

@@ -90,6 +90,14 @@
   border-bottom: 1px solid color-mix(in srgb, var(--site-border) 70%, transparent);
 }
 
+/* Unread cue: left edge accent bar + subtle tint + bolder typography. Green
+   circles belong strictly to online presence avatars so an unread row never
+   reads as a second presence dot beside the handle. */
+.inbox-thread-unread {
+  background: color-mix(in srgb, var(--site-accent-soft) 45%, var(--site-panel));
+  box-shadow: inset 3px 0 0 var(--site-accent);
+}
+
 .inbox-thread:hover,
 .inbox-thread:focus-visible {
   background: color-mix(in srgb, var(--site-accent-soft) 68%, var(--site-panel));
@@ -129,21 +137,19 @@
   white-space: nowrap;
 }
 
-.inbox-thread-unread .inbox-thread-handle::after {
-  content: "";
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 6px;
-  border-radius: 50%;
-  background: var(--site-accent);
-  vertical-align: middle;
+.inbox-thread-unread .inbox-thread-handle {
+  font-weight: 700;
 }
 
 .inbox-thread-date {
   font-size: 13px;
   white-space: nowrap;
   color: color-mix(in srgb, var(--site-muted) 86%, transparent);
+}
+
+.inbox-thread-unread .inbox-thread-date {
+  color: var(--site-accent-strong);
+  font-weight: 600;
 }
 
 /* Clips its overflow, so the line box must hold the glyph's descenders (#543). */
