@@ -33,10 +33,12 @@ import {
 import {
   articleIndexUpdates,
   CONTENT_LANGUAGE_INDEX_META,
+  DYNAMIC_SITEMAP_SECTIONS,
   injectPageMeta,
   positionRouteMeta,
   routePreloadLinksForPath,
   SITEMAP_CACHE_CONTROL,
+  SITEMAP_SECTION_FRESH_MS,
   SITEMAP_SECTIONS,
   SITEMAP_STATIC_ROUTES,
   SPA_ROUTE_META,
@@ -52,7 +54,9 @@ import {
   serveSpaShellWithRoutePreloads,
   serveStudyPage,
   setRobotsMeta,
+  sitemapSectionCache,
   sitemapSectionFromPath,
+  warmSitemaps,
 } from './server-static-pages.js';
 import type { TenantManagedRoom } from './variant-tenant/registry.js';
 
@@ -4194,4 +4198,81 @@ test('sitemaps are cacheable for an hour', async () => {
     assert.equal(response.status, 200, section);
     assert.equal(response.headers['cache-control'], SITEMAP_CACHE_CONTROL, section);
   }
+});
+
+// #1347: sitemap-broadcasts took 9.4 s on prod because it rendered every event
+// page inside the request, as players did. Only a section's first build may
+// wait; after the fresh window the last copy comes back at once while one
+// rebuild runs, and a failed rebuild keeps it.
+test('a sitemap section serves its last copy while the rebuild is pending', async () => {
+  let clock = 0;
+  let loads = 0;
+  let fail = false;
+  const rebuild: { release?: (entries: Array<{ path: string }>) => void } = {};
+  const first = [{ path: '/broadcast/xiangqi' }];
+  const second = [{ path: '/broadcast/xiangqi' }, { path: '/broadcast/xiangqi/new-event' }];
+  const read = sitemapSectionCache('broadcasts', '/static', {
+    load: () => {
+      loads += 1;
+      if (fail) return Promise.reject(new Error('db down'));
+      if (loads === 1) return Promise.resolve(first);
+      return new Promise((resolve) => {
+        rebuild.release = resolve;
+      });
+    },
+    now: () => clock,
+  });
+  assert.equal(await read(), first);
+  clock = SITEMAP_SECTION_FRESH_MS;
+  assert.equal(await read(), first);
+  assert.equal(loads, 1, 'fresh for the whole window');
+
+  clock = SITEMAP_SECTION_FRESH_MS + 1;
+  const pending = Symbol('pending');
+  const stale = await Promise.race([
+    read(),
+    new Promise<symbol>((resolve) => setImmediate(() => resolve(pending))),
+  ]);
+  assert.equal(stale, first, 'the stale read does not wait on the rebuild');
+  assert.equal(await read(), first);
+  assert.equal(loads, 2, 'one rebuild, not one per read');
+  assert.ok(rebuild.release, 'the rebuild is running');
+  rebuild.release(second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second);
+
+  clock += 10 * 60 * 60_000;
+  fail = true;
+  assert.equal(await read(), second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second, 'a failed rebuild keeps the last copy');
+  assert.equal(loads, 4, 'and the next read retries it');
+});
+
+test('warmSitemaps builds every dynamic section once, one at a time', async () => {
+  assert.deepEqual(
+    [...DYNAMIC_SITEMAP_SECTIONS].sort(),
+    SITEMAP_SECTIONS.filter((section) => section !== 'pages').sort(),
+  );
+  const started: string[] = [];
+  let running = 0;
+  let overlapped = false;
+  const { timer, done } = warmSitemaps('/static', {
+    delayMs: 0,
+    read: async (section) => {
+      started.push(section);
+      running += 1;
+      if (running > 1) overlapped = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      running -= 1;
+      // A failing section must not stop the ones after it.
+      if (section === 'broadcasts') throw new Error('db down');
+      return [];
+    },
+  });
+  assert.equal(started.length, 0, 'nothing runs on the boot path');
+  await done;
+  clearTimeout(timer);
+  assert.deepEqual(started, [...DYNAMIC_SITEMAP_SECTIONS]);
+  assert.equal(overlapped, false);
 });
