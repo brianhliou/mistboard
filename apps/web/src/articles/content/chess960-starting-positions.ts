@@ -107,6 +107,7 @@ export const chess960StartingPositionsArticle: Article = {
         'Stockfish 18 evaluations of all 960 Chess960 (Fischer Random) starting positions, one row per position: Scharnagl id, back rank, FEN, centipawn score or mate, best move, principal variation, depth and nodes.',
       contentPath: CSV_HREF,
       encodingFormat: 'text/csv',
+      license: 'https://creativecommons.org/licenses/by/4.0/',
     },
   ],
   updatedAt: '2026-11-25',
