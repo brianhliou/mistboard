@@ -1297,6 +1297,34 @@ test('serveSpaShellWithRoutePreloads serves route meta even with no preload mani
   assert.match(response.body, /<title>Learn Chinese Chess \(Xiangqi\) \| Mistboard<\/title>/);
 });
 
+test('/correspondence previews the house game in its title, description and share card', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const response = captureResponse();
+  const served = await serveSpaShellWithRoutePreloads({
+    response,
+    staticDir,
+    pathname: '/correspondence',
+    publicHost: 'https://mistboard.com',
+  });
+  assert.equal(served, true);
+  const title = 'Play Brian H. Liou by Correspondence | Mistboard';
+  assert.match(response.body, new RegExp(`<title>${title.replace(/[|()]/g, '\\$&')}</title>`));
+  for (const tag of ['property="og:title"', 'name="twitter:title"']) {
+    assert.ok(response.body.includes(`<meta ${tag} content="${title}"`), tag);
+  }
+  for (const tag of [
+    'name="description"',
+    'property="og:description"',
+    'name="twitter:description"',
+  ]) {
+    const content = response.body.match(new RegExp(`<meta\\s+${tag}\\s+content="([^"]*)"`))?.[1];
+    assert.match(content ?? '', /Brian H\. Liou at 2 days per move/, tag);
+  }
+  // Still a play surface, not a search landing page.
+  assert.match(response.body, /<meta name="robots" content="noindex/);
+});
+
 for (const [pathname, title, description] of [
   [
     '/play',

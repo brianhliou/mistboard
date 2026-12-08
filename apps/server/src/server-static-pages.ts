@@ -544,6 +544,13 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     description:
       'Every xiangqi (Chinese chess) and variant game in progress on Mistboard right now: live games with clocks, and correspondence games waiting on a move.',
   },
+  // The house correspondence offer (#1058). The page stays noindex; this head
+  // is what a shared link previews instead of the site's default card.
+  '/correspondence': {
+    title: 'Play Brian H. Liou by Correspondence | Mistboard',
+    description:
+      'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
+  },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across
     // every lane, so it is a live content page rather than a search form. That

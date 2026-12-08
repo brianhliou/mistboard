@@ -321,7 +321,7 @@ a.site-nav-link[hidden],
 .site-nav-link-register {
   min-height: 40px;
   border-radius: 7px;
-  background: var(--site-accent);
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
   font-size: 14px;
   font-weight: 700;
@@ -335,7 +335,7 @@ a.site-nav-link[hidden],
 
 .site-nav-link-register:hover,
 .site-nav-link-register:focus-visible {
-  background: color-mix(in srgb, var(--site-accent) 82%, white);
+  background: var(--site-accent-fill-hover, color-mix(in srgb, var(--site-accent) 82%, white));
   color: var(--site-on-accent);
 }
 

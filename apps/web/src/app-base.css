@@ -218,6 +218,14 @@
   --site-brand-accent-strong: hsl(165, 46%, 62%);
   --site-brand-accent-soft: hsl(165, 24%, 15%);
   --site-brand-on-accent: #ffffff;
+  /* A primary button's fill under white text. The lifted accent above reads on
+     the dark field as text and borders, but white on it is 3.0:1; this is the
+     same hue-165 green at 34% lightness (hsl(165, 44%, 34%)), 4.9:1. Light mode
+     leaves it unset and the fills fall back to --site-accent
+     (app-base-accent-fill.test.ts). */
+  --site-accent-fill: #317d6a;
+  /* Its hover goes darker, not lighter, so the label keeps its contrast (5.9:1). */
+  --site-accent-fill-hover: #2b6e5d;
   /* Brand green, lifted for legibility on the dark field (matches the link
      collapse in the light :root). */
   --site-link: hsl(165, 48%, 55%);

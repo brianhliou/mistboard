@@ -398,18 +398,32 @@ describe('correspondence move deadline at commitment', () => {
     vi.unstubAllEnvs();
   });
 
+  // The house game is casual, so its card promises the reminder email instead
+  // of the forfeit line every other accept control carries.
   const locales = [
     [
       'en',
       '/',
       (days: number) =>
         `You'll have ${days} ${days === 1 ? 'day' : 'days'} for each move. Miss one and you lose the game.`,
+      (days: number) =>
+        `You'll have ${days} ${days === 1 ? 'day' : 'days'} for each move. We'll email you a reminder before time runs out.`,
     ],
-    ['zh-Hans', '/zh-hans/', (days: number) => `你每步有 ${days} 天时间。超时未走就会判负。`],
-    ['zh-Hant', '/zh-hant/', (days: number) => `你每步有 ${days} 天時間。超時未走就會判負。`],
+    [
+      'zh-Hans',
+      '/zh-hans/',
+      (days: number) => `你每步有 ${days} 天时间。超时未走就会判负。`,
+      (days: number) => `你每步有 ${days} 天时间。时间快到时，我们会发邮件提醒你。`,
+    ],
+    [
+      'zh-Hant',
+      '/zh-hant/',
+      (days: number) => `你每步有 ${days} 天時間。超時未走就會判負。`,
+      (days: number) => `你每步有 ${days} 天時間。時間快到時，我們會寄電子郵件提醒你。`,
+    ],
   ] as const;
 
-  for (const [locale, path, copy] of locales) {
+  for (const [locale, path, copy, hostCopy] of locales) {
     it.each([1, 3, 7])(
       `renders the room's deadline beside each single accept control (${locale}, %s days)`,
       (daysPerMove) => {
@@ -444,7 +458,8 @@ describe('correspondence move deadline at commitment', () => {
         ];
         for (const surface of surfaces) {
           const notice = surface.querySelector('.correspondence-deadline-notice');
-          expect(notice?.textContent, surface.className).toBe(copy(daysPerMove));
+          const expected = surface.classList.contains('correspondence-host') ? hostCopy : copy;
+          expect(notice?.textContent, surface.className).toBe(expected(daysPerMove));
           expect(notice?.closest('button, a, dialog')).toBeNull();
           expect(surface.querySelectorAll('.correspondence-deadline-notice')).toHaveLength(1);
         }

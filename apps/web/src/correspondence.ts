@@ -1356,7 +1356,14 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   accordion.append(rows.variant.wrapper, rows.days.wrapper, rows.side.wrapper);
   const actions = document.createElement('div');
   actions.className = 'landing-setup-actions';
-  actions.append(buildCorrespondenceDeadlineNotice(info.daysPerMove), submit, status);
+  // A casual game with the host: the pace and the reminder email, not "Miss one
+  // and you lose" (a miss still loses; the deadline email warns first).
+  const deadline = buildCorrespondenceDeadlineNotice(info.daysPerMove);
+  deadline.textContent = t(
+    info.daysPerMove === 1 ? 'correspondence.hostDeadlineDay' : 'correspondence.hostDeadline',
+    { days: info.daysPerMove },
+  );
+  actions.append(deadline, submit, status);
   form.append(accordion, actions);
   panel.append(form);
   return panel;
@@ -2274,7 +2281,9 @@ function buildSignedOut(
     shell.append(seekHost);
   }
   shell.append(buildHowItWorks());
-  if (inPlay.length === 0 && seeks.length === 0 && seeksFeed.status !== 'disabled') {
+  // "Nobody has a seek up right now" contradicts the host card above it: with
+  // the host offer on, there is always a game to start.
+  if (!hostInfo && inPlay.length === 0 && seeks.length === 0 && seeksFeed.status !== 'disabled') {
     shell.append(buildFirstGameInvite());
   }
   return shell;

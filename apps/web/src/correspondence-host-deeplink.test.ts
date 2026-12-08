@@ -229,3 +229,42 @@ describe('correspondence page ?play=host', () => {
     expect(hostDialog(root)?.open).toBe(false);
   });
 });
+
+// Signed out with no seeks up, the page used to add "be the first to post a
+// seek" under the host card, which reads as "nobody to play" beside a game that
+// starts right away. It shows only when the host offer is off.
+describe('signed-out first-game invite', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+    signedIn = false;
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('is left out while the host offer is on', async () => {
+    window.history.replaceState(null, '', '/correspondence');
+    stubFetch();
+    const root = await mount();
+    expect(
+      root.querySelector('.correspondence-shell.is-signed-out .correspondence-host'),
+    ).not.toBeNull();
+    expect(root.querySelector('.correspondence-first')).toBeNull();
+  });
+
+  it('still shows when the host offer is off', async () => {
+    window.history.replaceState(null, '', '/correspondence');
+    stubFetch();
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) =>
+        String(input).startsWith('/api/correspondence/host')
+          ? new Response(JSON.stringify({ error: 'host_disabled' }), { status: 404 })
+          : base(input),
+      ),
+    );
+    const root = await mount();
+    expect(root.querySelector('.correspondence-host')).toBeNull();
+    expect(root.querySelector('.correspondence-first')).not.toBeNull();
+  });
+});
