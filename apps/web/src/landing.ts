@@ -1201,11 +1201,14 @@ function buildGameExportLinks(roomId: string): HTMLElement | null {
   pgnLink.href = `/api/games/${encoded}/export.pgn`;
   pgnLink.textContent = 'PGN';
   pgnLink.setAttribute('download', `mistboard-${roomId}.pgn`);
+  // Files, never pages: crawlers stay off them (robots.txt carries the rule, #1348).
+  pgnLink.rel = 'nofollow';
 
   const jsonLink = document.createElement('a');
   jsonLink.href = `/api/games/${encoded}/export.json`;
   jsonLink.textContent = 'JSON';
   jsonLink.setAttribute('download', `mistboard-${roomId}.json`);
+  jsonLink.rel = 'nofollow';
 
   section.append(heading, pgnLink, jsonLink);
   return section;
