@@ -18,7 +18,7 @@ export const fortressAndAtomicXiangqiOnHoldArticle: Article = {
   kind: 'article',
   publisher: 'mistboard',
   title: 'Back to the drawing board: Fortress and Atomic Xiangqi',
-  seoTitle: 'Back to the drawing board: Fortress Xiangqi and Atomic Xiangqi',
+  seoTitle: 'Fortress Xiangqi and Atomic Xiangqi: both on hold',
   cardTitle: 'Fortress and Atomic on hold',
   summary:
     'On 11 October we stopped new games of Fortress Xiangqi and Atomic Xiangqi so we can redesign them. In Fortress the drops took over a small board; Atomic only stopped looping after the cannon got its own exception. Finished games still replay.',

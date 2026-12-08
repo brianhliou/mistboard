@@ -56,7 +56,7 @@ export const xiangqiMatchFixingArticle: Article = {
   // The card keeps the short title.
   title: 'The Xiangqi Match-Fixing Case',
   cardTitle: 'The Xiangqi Match-Fixing Case',
-  seoTitle: 'Why Wang Tianyi 王天一 and Zheng Weitong 郑惟桐 Were Banned',
+  seoTitle: 'Why Wang Tianyi 王天一 & Zheng Weitong 郑惟桐 Were Banned',
   summary:
     'Wang Tianyi, China’s top-rated xiangqi player from 2014 to 2023, was banned for life in 2024 and sentenced to 2 years 9 months for bribery. Why he, Zheng Weitong and 47 others were sanctioned, the 12 games prosecutors named, and where the banned players are now.',
   status: 'published',

@@ -27,6 +27,7 @@ import {
   TITLE_WORDS,
 } from './player-reference.js';
 import { playerPuzzleCount } from './puzzle-store.js';
+import { fitTitle } from './seo-title-fit.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { escapeHtml } from './study-page-body.js';
 
@@ -195,6 +196,32 @@ export function bothScripts(entity: Named, locale = 'en'): string {
 const english = (entity: Named): string => entity.nameEn?.trim() || entity.nameOwn || entity.name;
 
 const teamLabel = (team: Pick<PlayerTeam, 'name' | 'nameEn'>): string => team.nameEn ?? team.name;
+
+// The script names in parentheses, which a long name loses first (#1351).
+const DROP_PARENTHETICAL = (name: string): string => name.replace(/\s*[(（][^()（）]*[)）]$/u, '');
+
+/** "Meng Fanrui (孟繁睿) · Xiangqi player · Mistboard", held to the title
+ *  ceiling: a long one drops the parenthetical, then is cut at a word. */
+export function playerPageTitle(player: Named): string {
+  return fitTitle(
+    bothScripts(player),
+    [(name) => `${name} · Xiangqi player · Mistboard`],
+    [DROP_PARENTHETICAL],
+  );
+}
+
+/** "Taiwan (台灣) · Xiangqi team · Mistboard". A long name drops the Chinese
+ *  name, then its own trailing parenthetical, then a closing "Team" (the
+ *  label says it), then is cut at a word. */
+export function teamPageTitle(team: Pick<PlayerTeam, 'name' | 'nameEn'>): string {
+  const label = teamLabel(team);
+  const full = team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label;
+  return fitTitle(
+    full,
+    [(name) => `${name} · Xiangqi team · Mistboard`],
+    [() => label, DROP_PARENTHETICAL, (name) => name.replace(/ Team$/u, '')],
+  );
+}
 
 function recordLine(r: { wins: number; draws: number; losses: number }): string {
   return `${plural(r.wins, 'win')}, ${plural(r.draws, 'draw')}, ${plural(r.losses, 'loss', 'losses')}`;
@@ -649,10 +676,9 @@ export async function playerPageFor(
     case 'team': {
       const team = teamsOf(players).find((entry) => entry.key === route.key);
       if (!team) return { noindex: true };
-      const label = teamLabel(team);
       return {
         meta: {
-          title: `${team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label} · Xiangqi team · Mistboard`,
+          title: teamPageTitle(team),
           description: teamDescription(team, reference),
           urlPath: teamHref(team.key),
         },
@@ -669,8 +695,10 @@ export async function playerPageFor(
       return {
         meta: {
           title: zh
-            ? `${bothScripts(player, zh)} · ${ZH_PLAYER_COPY[zh].player} | Mistboard`
-            : `${bothScripts(player)} · Xiangqi player · Mistboard`,
+            ? fitTitle(bothScripts(player, zh), [
+                (name) => `${name} · ${ZH_PLAYER_COPY[zh].player} | Mistboard`,
+              ])
+            : playerPageTitle(player),
           description: zh
             ? playerDescriptionZh(player, reference, zh)
             : playerDescription(player, reference),

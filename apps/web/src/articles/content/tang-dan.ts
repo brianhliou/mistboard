@@ -248,7 +248,7 @@ export const tangDanArticle: Article = {
   publisher: 'mistboard',
   boardFamily: 'xiangqi',
   title: "Tang Dan 唐丹",
-  seoTitle: "Tang Dan 唐丹, ten-time Chinese women's xiangqi champion: games and analysis",
+  seoTitle: "Tang Dan 唐丹, 10-time women's xiangqi champion: her games",
   summary: "Ten national titles, more than any other woman, and the 2025 women's world title. Her season from Shanghai to the Asian title in Manila, five games on the board, 50 games analysed.",
   showSummaryOnPage: false,
   status: "published",

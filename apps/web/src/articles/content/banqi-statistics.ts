@@ -35,7 +35,7 @@ export const banqiStatisticsArticle: Article = {
   boardFamily: 'xiangqi',
   playableOnMistboard: true,
   title: 'Banqi by the Numbers',
-  seoTitle: 'Banqi Statistics: How Big a Lead Is Safe, and When a Game Is Decided',
+  seoTitle: 'Banqi Statistics: Safe Leads and When a Game Is Decided',
   summary:
     'MistyBanqi played itself 200 times at ten million nodes a move under the Taiwanese competition rules. On the engine\u2019s own point scale, a lead under ten points is a coin flip at every stage of the game, and the side that loses its general first loses 87% of the time.',
   showSummaryOnPage: false,

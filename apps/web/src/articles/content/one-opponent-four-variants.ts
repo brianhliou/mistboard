@@ -41,7 +41,7 @@ export const oneOpponentFourVariantsArticle: Article = {
   publisher: 'mistboard',
   title: 'Won the fog game, lost the other three',
   cardTitle: 'Won the fog game, lost three',
-  seoTitle: 'Fog Xiangqi, banqi, jieqi and Duck Xiangqi: four games against one opponent',
+  seoTitle: 'Fog Xiangqi, banqi, jieqi and Duck Xiangqi vs one opponent',
   summary:
     'Four correspondence games against one player, in Fog Xiangqi, banqi, jieqi and Duck Xiangqi, with every move scored by an engine and every flip split into choice and luck.',
   showSummaryOnPage: false,

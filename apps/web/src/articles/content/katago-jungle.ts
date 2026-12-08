@@ -151,7 +151,7 @@ export const katagoJungleArticle: Article = {
   game: 'jungle',
   title: 'KataGo, a stronger Jungle Chess bot',
   cardTitle: 'KataGo, a stronger Jungle bot',
-  seoTitle: 'KataGo for Jungle Chess: 82 wins, 118 draws and no losses against Misty',
+  seoTitle: 'KataGo for Jungle Chess: 82 wins, no losses against Misty',
   summary:
     'A Jungle Chess engine that learned by playing itself now sits above Misty. In 200 games against Misty it won 82, lost none and drew 118.',
   showSummaryOnPage: false,

@@ -20,6 +20,13 @@ export function seoTextLength(text: string): number {
 
 /** Floor for a full <title>, " | Mistboard" included. */
 export const SEO_TITLE_MIN = 25;
+/**
+ * Ceiling for a full <title>, " | Mistboard" included. Google cuts a result's
+ * title at about 600px, roughly 60 Latin characters; past 70 the cut lands
+ * mid-phrase. The 2026-12-08 review found /bot/misty at 153 (it listed every
+ * game) and three articles near 80 (#1349).
+ */
+export const SEO_TITLE_MAX = 70;
 /** Floor for a meta description. */
 export const SEO_DESCRIPTION_MIN = 100;
 /**
@@ -40,6 +47,7 @@ export function seoMetaLengthProblems(
   const t = seoTextLength(meta.title);
   const d = seoTextLength(meta.description);
   if (t < SEO_TITLE_MIN) problems.push(`${page}: title ${t} < ${SEO_TITLE_MIN}: ${meta.title}`);
+  if (t > SEO_TITLE_MAX) problems.push(`${page}: title ${t} > ${SEO_TITLE_MAX}: ${meta.title}`);
   if (d < SEO_DESCRIPTION_MIN) {
     problems.push(`${page}: description ${d} < ${SEO_DESCRIPTION_MIN}: ${meta.description}`);
   } else {

@@ -35,7 +35,7 @@ export const banqiChariotEndgameArticle: Article = {
   boardFamily: 'xiangqi',
   title: 'A Solved Banqi Endgame: Chariot and Horse Against Chariot, Horse and Soldier',
   cardTitle: 'A Solved Banqi Endgame',
-  seoTitle: 'Banqi Endgame: Chariot and Horse vs Chariot, Horse and Soldier',
+  seoTitle: 'Banqi Endgame: Chariot, Horse vs Chariot, Horse, Soldier',
   summary:
     'A Mistboard player told us our 40-move draw rule was too short for the endings where three pieces beat two. We solved one: a chariot, horse and soldier beat a chariot and horse in 67 moves, and nothing is captured in the first 43. Banqi on Mistboard now draws at 60 moves. The win is in a study, move by move, with the tablebase beside the board.',
   showSummaryOnPage: false,

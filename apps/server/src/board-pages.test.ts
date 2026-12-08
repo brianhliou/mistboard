@@ -95,6 +95,21 @@ test('fixture pages satisfy their actual crawler contracts, socketlessly, inside
   }
 });
 
+test('a long historical game title drops the event to fit (#1351)', async () => {
+  // The one archive game over the ceiling on the 2026-12-08 crawl (92 wide);
+  // with the year it would still be 75.
+  const page = await historicalBoardPage('/historical-xiangqi/game/hxq_long', 'en', async () => ({
+    ...CRAWLER_HISTORICAL_GAME,
+    eventName: 'ElephantChess PvP',
+    redNameRaw: 'ElephantChess:keyx0FvidnE3',
+    blackNameRaw: 'ElephantChess:ESys3G8NouRa',
+  }));
+  assert.equal(
+    page?.meta?.title,
+    'ElephantChess:keyx0FvidnE3 vs ElephantChess:ESys3G8NouRa | Mistboard',
+  );
+});
+
 test('historical games use public archive facts and fix the default title', async () => {
   const page = await historicalBoardPage(
     '/historical-xiangqi/game/hxq_crawler',

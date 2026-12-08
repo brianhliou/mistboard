@@ -18,7 +18,12 @@
 
 import { boardTextParts } from './board-text-body.js';
 import type { BoardLocale } from './board-text-copy.js';
-import { broadcastPageMeta } from './og-broadcast.js';
+import {
+  broadcastBoardTitle,
+  broadcastPageMeta,
+  broadcastRoundTitle,
+  broadcastTourTitle,
+} from './og-broadcast.js';
 import * as persistence from './persistence.js';
 import type {
   StoredXiangqiBroadcastBoard,
@@ -26,6 +31,7 @@ import type {
   StoredXiangqiBroadcastTour,
 } from './persistence-xiangqi-broadcasts.js';
 import { cachedPlayers, playerHref } from './player-pages.js';
+import { EVENT_NAME_STEPS, fitTitle } from './seo-title-fit.js';
 import { escapeHtml } from './study-page-body.js';
 import { roundNumberFromRoundId } from './xiangqi-broadcast-discovery.js';
 import { isDpxqBroadcastBoard } from './xiangqi-broadcast-source-origin.js';
@@ -273,7 +279,12 @@ const ZH_BROADCAST_COPY = {
     indexTitle: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
     index: (n: number) =>
       `象棋（中国象棋）赛事直播，共 ${n} 项赛事：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在线复盘，并附引擎评估。`,
-    tourTitle: (name: string) => `${name} · 象棋赛事直播 | Mistboard`,
+    tourTitle: (name: string) =>
+      fitTitle(
+        name,
+        [(n) => `${n} · 象棋赛事直播 | Mistboard`, (n) => `${n} | Mistboard`],
+        EVENT_NAME_STEPS,
+      ),
     tour: (name: string, when: string, games: number) =>
       `${name}${when ? `，${when}` : ''}。${games > 0 ? `共 ${games} 盘对局，` : ''}每一轮的对阵和赛果，每盘棋都附引擎评估，可在 Mistboard 在线复盘。`,
   },
@@ -281,7 +292,12 @@ const ZH_BROADCAST_COPY = {
     indexTitle: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
     index: (n: number) =>
       `象棋（中國象棋）賽事直播，共 ${n} 項賽事：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可線上覆盤，並附引擎評估。`,
-    tourTitle: (name: string) => `${name} · 象棋賽事直播 | Mistboard`,
+    tourTitle: (name: string) =>
+      fitTitle(
+        name,
+        [(n) => `${n} · 象棋賽事直播 | Mistboard`, (n) => `${n} | Mistboard`],
+        EVENT_NAME_STEPS,
+      ),
     tour: (name: string, when: string, games: number) =>
       `${name}${when ? `，${when}` : ''}。${games > 0 ? `共 ${games} 盤對局，` : ''}每一輪的對陣和賽果，每盤棋都附引擎評估，可在 Mistboard 線上覆盤。`,
   },
@@ -519,7 +535,7 @@ export async function broadcastPageFor(
         meta: {
           title: zh
             ? ZH_BROADCAST_COPY[zh].tourTitle(tour.name)
-            : (share?.title ?? `${english(tour)} | Mistboard broadcast`),
+            : (share?.title ?? broadcastTourTitle(tour)),
           description: zh
             ? ZH_BROADCAST_COPY[zh].tour(tour.name, whenAndWhere(tour), games)
             : (share?.description ?? tourDescription(tour, games)),
@@ -543,7 +559,7 @@ export async function broadcastPageFor(
       const share = await sources.shareMeta(urlPath).catch(() => null);
       return {
         meta: {
-          title: share?.title ?? `${english(round)} · ${english(tour)} | Mistboard`,
+          title: share?.title ?? broadcastRoundTitle(round, tour),
           description: share?.description ?? roundDescription(tour, round, boards),
           urlPath,
           ...(share?.imagePath ? { imagePath: share.imagePath } : {}),
@@ -562,7 +578,7 @@ export async function broadcastPageFor(
       const share = await sources.shareMeta(urlPath).catch(() => null);
       return {
         meta: {
-          title: share?.title ?? `${english(board.red)} vs ${english(board.black)} | Mistboard`,
+          title: share?.title ?? broadcastBoardTitle(board, null, null),
           description: share?.description ?? boardDescription(board, tour, round),
           urlPath,
           ...(share?.imagePath ? { imagePath: share.imagePath } : {}),

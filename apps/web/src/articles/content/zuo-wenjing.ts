@@ -246,7 +246,7 @@ export const zuoWenjingArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: "Zuo Wenjing 左文静",
-  seoTitle: "Zuo Wenjing 左文静, the 2022 women's world xiangqi champion: games and analysis",
+  seoTitle: "Zuo Wenjing 左文静, 2022 women's world xiangqi champion",
   summary: "The 2022 women's world champion and a double gold medallist at the 2023 Asian Games. Her title run in Kuching and her 2026 season, five games on the board, 32 games analysed.",
   showSummaryOnPage: false,
   status: "published",
