@@ -185,7 +185,7 @@ describe('content-language list pages (#1332)', () => {
 
   // The DOM checks above see the pages they build; this sees every module, so
   // a nav, footer or homepage row that learned the path would fail here.
-  it('only the article breadcrumb builds a link to a list page', () => {
+  it('only the article breadcrumb and its JSON-LD build a link to a list page', () => {
     const src = resolve(dirname(fileURLToPath(import.meta.url)), '..');
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -203,6 +203,8 @@ describe('content-language list pages (#1332)', () => {
       })
       .map((file) => relative(src, file))
       .sort();
-    expect(users).toEqual(['articles.ts']);
+    // The breadcrumb's JSON-LD (#1353) names the same list page as the visible
+    // breadcrumb, so it is the one other module allowed to build the path.
+    expect(users).toEqual(['article-structured-data.ts', 'articles.ts']);
   });
 });
