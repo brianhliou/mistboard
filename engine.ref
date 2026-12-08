@@ -1,5 +1,14 @@
-11cac5f
+0750da9
 # ^ The mistboard-engine commit the prod build checks out (railpack build step).
+# Fog xiangqi v1.3 (2026-12-08, #1346): 0750da9 mints python-fdx-v1.3, the
+# v1.2 bundle plus a commit-guard invariant (94716df): no commit guard may
+# raise the general-capture fraction above the search's own pick. ed08b0d logs
+# which guard replaced the search's move (diagnostics.commitGuards).
+# Also rides along, all off unless their env flag is set: ca97ad7, f6e15d3,
+# 8961247 (FOW_BOTTOMK_LOW_WATERMARK, FOW_BOTTOMK_APPEND, FOW_PSTATE_COMPACT).
+# LIVE-MOVE RISK: v1.0-v1.2 play unchanged; v1.3 is reached only by its id.
+# Rollback target: 11cac5f (the previous pin).
+#
 # analyze_job vendor path (2026-09-05): dfa6d88 puts /vendor on sys.path in
 # scripts/analyze_job.py, the way live_move_worker.py and the other
 # container-run scripts already do. The prod build installs dependencies with
