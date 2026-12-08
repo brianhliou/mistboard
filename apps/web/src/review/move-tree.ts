@@ -197,13 +197,15 @@ export function createMoveTree<M, T, V>(
       const shrank = height < lastHeight;
       lastHeight = height;
       if (!shrank) return;
-      const current = rows.querySelector<HTMLElement>('.review-move-list__move--current');
-      if (current) reveal(current);
+      if (currentCell) reveal(currentCell, currentNote);
     }).observe(rows);
   }
 
   // path key → its move cell, rebuilt each render.
   let cells = new Map<string, HTMLButtonElement>();
+  // path key → the authored note printed under that move (a study on a wide
+  // screen), rebuilt each render. Stepping onto the move reveals the note too.
+  let notes = new Map<string, HTMLElement>();
   let annotations = new Map<string, MoveTreeAnnotation>();
 
   const isRed = (ply: number): boolean => ply % 2 === 1;
@@ -429,6 +431,7 @@ export function createMoveTree<M, T, V>(
     const li = document.createElement('li');
     li.className = `move-tree__comment${ann?.commentClass ? ` move-tree__comment--${ann.commentClass}` : ''}`;
     li.textContent = ann?.comment ?? '';
+    trackNote(node, ann, li);
     return li;
   }
 
@@ -462,6 +465,7 @@ export function createMoveTree<M, T, V>(
         const note = document.createElement('span');
         note.className = `move-tree__inline-comment${ann.commentClass ? ` move-tree__inline-comment--${ann.commentClass}` : ''}`;
         note.textContent = ann.comment;
+        trackNote(node, ann, note);
         container.append(note);
         start = true;
       }
@@ -478,6 +482,16 @@ export function createMoveTree<M, T, V>(
     }
   }
 
+  /** Remember an authored note so stepping onto its move scrolls it into view;
+   *  engine advice rows keep the move-only reveal. */
+  function trackNote(
+    node: GameTreeNode<M, T>,
+    ann: MoveTreeAnnotation | undefined,
+    el: HTMLElement,
+  ): void {
+    if (ann?.commentClass === 'user') notes.set(pathKey(pathOf(node)), el);
+  }
+
   /** A variation whose first node carries `hideLine` is left out entirely. */
   function visibleLine(firstNode: GameTreeNode<M, T>): boolean {
     return !annotations.get(pathKey(pathOf(firstNode)))?.hideLine;
@@ -492,7 +506,9 @@ export function createMoveTree<M, T, V>(
 
   function rebuild(): void {
     cells = new Map();
+    notes = new Map();
     currentCell = undefined;
+    currentNote = undefined;
     rows.replaceChildren();
     const main = tree.root.children[0];
     if (!main) {
@@ -521,16 +537,21 @@ export function createMoveTree<M, T, V>(
   // of toggling every cell in a long game (#608). A rebuild makes fresh cells
   // without the class, so it resets this; the next setCurrent marks the new one.
   let currentCell: HTMLButtonElement | undefined;
+  // The current move's authored note, if the list prints one under it.
+  let currentNote: HTMLElement | undefined;
 
   function setCurrent(path: TreePath): void {
-    const current = cells.get(pathKey(path));
+    const key = pathKey(path);
+    const current = cells.get(key);
     if (currentCell && currentCell !== current) {
       currentCell.classList.remove('review-move-list__move--current');
     }
     currentCell = current;
+    currentNote = current ? notes.get(key) : undefined;
     if (!current) return;
     current.classList.add('review-move-list__move--current');
-    reveal(current);
+    // The move and its whole note, not the move alone with the note cut off.
+    reveal(current, currentNote);
   }
 
   function annotate(byPathKey: Map<string, MoveTreeAnnotation>): void {

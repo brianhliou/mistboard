@@ -465,10 +465,14 @@
 .study-review .move-tree__inline-comment--user {
   color: color-mix(in srgb, var(--site-text) 86%, transparent);
 }
-.study-review .move-tree__comment--user {
-  padding-top: 4px;
-  padding-bottom: 4px;
-  line-height: 1.55;
+/* A note after a red move resumes the reply on an "N…" row whose red cell is
+   empty: mark it with a muted ellipsis (lichess) rather than a blank cell. Only
+   the cell right after the number is a continuation; the trailing placeholder
+   of a red move awaiting its reply stays blank. The phone strip hides empty
+   cells, so this is desktop only. */
+.study-review .review-move-list__number + .review-move-list__move--empty::before {
+  content: "…";
+  color: color-mix(in srgb, var(--site-muted) 70%, transparent);
 }
 
 /* Right rail ends at the board line (study surface).

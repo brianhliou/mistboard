@@ -49,7 +49,9 @@
    rule and the wash, loses the rounded top, and drops the left margin that a
    standalone variation carries. Only the ADJACENT line joins — a second, unrelated
    variation on the same ply stays its own indented row. */
-.move-tree__comment + .move-tree__variation {
+/* An authored note is prose, not a verdict: the variation under it is not the
+   line it recommends, so it stays its own row. */
+.move-tree__comment:not(.move-tree__comment--user) + .move-tree__variation {
   margin-top: 0;
   margin-left: 0;
   border-radius: 0 0 3px 3px;
@@ -125,13 +127,23 @@
   color: var(--site-muted);
 }
 
-/* An authored study comment is body text, not a verdict: no severity colouring,
-   and it keeps neither the rule nor the wash. */
+/* An authored study note is body text, not a verdict: no severity colouring. It
+   reads as a compact paragraph set between the move rows (lichess): a thin
+   neutral rule down the left edge and a faint wash, no card and no hairlines,
+   so a note costs its text height plus a few pixels. */
 .move-tree__comment--user {
-  border-left-color: var(--site-border);
-  background: transparent;
+  margin: 1px 0;
+  padding: 3px 8px 4px 10px;
+  border: 0;
+  border-left: 2px solid color-mix(in srgb, var(--site-muted) 40%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--site-text) 3%, transparent);
+  font-size: 12.5px;
   font-weight: 400;
+  line-height: 1.4;
   color: var(--site-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* Comment flowing inside a variation line. */
 .move-tree__inline-comment {
@@ -140,7 +152,11 @@
   color: var(--site-muted);
 }
 .move-tree__inline-comment--user {
+  font-size: 12.5px;
+  line-height: 1.4;
   color: var(--site-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Terminal result block at the end of the list (lichess): score + termination. */
