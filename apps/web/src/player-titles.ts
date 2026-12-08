@@ -2,7 +2,7 @@
 // pipeline. HAND-MAINTAINED MIRROR of the server vocabulary in
 // apps/server/src/persistence-titles.ts (the web workspace cannot import
 // server code) and of the CHECK constraints in
-// apps/server/migrations/223_rename_xnm_title_to_xfm.sql: when a title is added or removed
+// apps/server/migrations/224_rename_xnm_title_to_xfm.sql: when a title is added or removed
 // there, update this list too. Unknown values are dropped fail-closed here (no
 // badge is rendered for a title the client does not know).
 //
