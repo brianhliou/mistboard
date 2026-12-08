@@ -82,7 +82,7 @@ export const shortestStalemateXiangqiArticle: Article = {
   boardFamily: 'xiangqi',
   title: 'The Shortest Xiangqi Stalemate We Know',
   cardTitle: 'A 21-Ply Xiangqi Stalemate',
-  seoTitle: 'The Shortest Known Stalemate in Xiangqi (Chinese Chess): 21 Plies',
+  seoTitle: 'Shortest Stalemate in Xiangqi (Chinese Chess): 21 Plies',
   summary:
     'In xiangqi a side with no legal move loses. The shortest stalemate we know takes 21 plies: after Red’s 11th move, Black has eight pieces and none of them can move.',
   showSummaryOnPage: false,

@@ -19,6 +19,7 @@ import type { TenantGamePageMeta } from './og-game-tenant.js';
 import { resolvePositionOg } from './og-position.js';
 import { createPngCache, redirectToDefault, svgToPng, writePng } from './og-raster.js';
 import * as persistence from './persistence.js';
+import { EVENT_NAME_STEPS, fitTitle } from './seo-title-fit.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
 // v4 (2026-10-15): the international pieces with smooth edges, one line width on the straight figures.
@@ -30,6 +31,44 @@ type Named = { name: string; nameEn?: string };
 
 function english(entity: Named): string {
   return entity.nameEn?.trim() || entity.name;
+}
+
+/** "<event> | Mistboard broadcast", held to the title ceiling (#1351): it
+ *  first loses " broadcast", then the parts of the event name a title can
+ *  spare, then is cut at a word. */
+export function broadcastTourTitle(tour: Named): string {
+  return fitTitle(
+    english(tour),
+    [(name) => `${name} | Mistboard broadcast`, (name) => `${name} | Mistboard`],
+    EVENT_NAME_STEPS,
+  );
+}
+
+/** "Round N · <event> | Mistboard", the event name shortened the same way. */
+export function broadcastRoundTitle(round: Named, tour: Named): string {
+  const roundName = english(round);
+  return fitTitle(
+    english(tour),
+    [(name) => `${roundName} · ${name} | Mistboard`],
+    EVENT_NAME_STEPS,
+  );
+}
+
+/** "Red vs Black · Round N · <event> | Mistboard"; a long one drops the
+ *  event, then the round. */
+export function broadcastBoardTitle(
+  board: { red: Named; black: Named },
+  round: Named | null | undefined,
+  tour: Named | null | undefined,
+): string {
+  const where = [round ? english(round) : null, tour ? english(tour) : null].filter(
+    (part): part is string => !!part,
+  );
+  const frames = [where, where.slice(0, 1), []].map(
+    (parts) => (name: string) =>
+      `${name}${parts.length > 0 ? ` · ${parts.join(' · ')}` : ''} | Mistboard`,
+  );
+  return fitTitle(`${english(board.red)} vs ${english(board.black)}`, frames);
 }
 
 /** The position after the last legal move in the source record. */
@@ -123,9 +162,7 @@ export function broadcastEventFallbackMeta(
   const when = [eventDateRange(tour.startsAt, tour.endsAt), tour.location?.trim() || null]
     .filter(Boolean)
     .join(', ');
-  const title = round
-    ? `${english(round)} · ${english(tour)} | Mistboard`
-    : `${english(tour)} | Mistboard broadcast`;
+  const title = round ? broadcastRoundTitle(round, tour) : broadcastTourTitle(tour);
   return {
     title,
     description: `${english(tour)}${when ? `, ${when}` : ''}. Follow every round in English with results, standings and engine evals, on Mistboard.`,
@@ -165,9 +202,8 @@ export async function broadcastPageMeta(pathname: string): Promise<TenantGamePag
     const tour = await persistence.getXiangqiBroadcastTour(board.tourSlug);
     const rounds = tour ? await persistence.listXiangqiBroadcastRounds(tour.slug) : [];
     const round = rounds.find((entry) => entry.id === board.roundId);
-    const where = [round ? english(round) : null, tour ? english(tour) : null].filter(Boolean);
     return {
-      title: `${english(board.red)} vs ${english(board.black)}${where.length > 0 ? ` · ${where.join(' · ')}` : ''} | Mistboard`,
+      title: broadcastBoardTitle(board, round, tour),
       description: broadcastBoardDescription(board),
       urlPath: pathname,
       imagePath: imagePath(board.id, board.moves.length),
@@ -192,9 +228,7 @@ export async function broadcastPageMeta(pathname: string): Promise<TenantGamePag
     if (!shown) continue;
     const games = `${boards.length} ${boards.length === 1 ? 'game' : 'games'}`;
     return {
-      title: roundId
-        ? `${english(round)} · ${english(tour)} | Mistboard`
-        : `${english(tour)} | Mistboard broadcast`,
+      title: roundId ? broadcastRoundTitle(round, tour) : broadcastTourTitle(tour),
       description: roundId
         ? `${games} of ${english(round)}, in English, with an engine eval on every board and the standings, on Mistboard.`
         : `Every game of ${english(tour)} in English, with engine evals, results and standings, on Mistboard.`,

@@ -684,6 +684,8 @@ export const MOVED_POSTS_ZH_HANS: Readonly<Record<string, string>> = {
   // dou-shou-qi-engine: restored 2026-10-24, not native-reviewed; 61 strings reused from the brianhliou.com zh-hans and zh-hant posts where they still say what the moved English says, 4 machine-drafted for text the move changed or added.
   'A Dou Shou Qi (Jungle Chess) Engine: Classical Search Beat the Learned Eval':
     '斗兽棋引擎：经典搜索胜过学习型评估',
+  // seoTitle (#1351): the zh title already fits, so it stays.
+  'Dou Shou Qi (Jungle Chess) Engine: Classical Search Wins': '斗兽棋引擎：经典搜索胜过学习型评估',
   "Building an engine for Jungle, also called Animal Chess: alpha-beta search and a hand-written evaluation went 11-2 with 187 draws against the strongest open-source engine I could run. A learned evaluation and a tablebase didn't help.":
     '为斗兽棋（英文又叫 Jungle 或 Animal Chess）打造引擎：alpha-beta 搜索加手写评估，对阵我所能运行的最强开源引擎取得 11 胜 2 负 187 和。学习型评估和残局库都没有帮助。',
   'MistyJungle, a classical Rust engine for Dou Shou Qi (Jungle), scored W11-L2-D187 against the strongest open-source engine I could run, about +16 Elo.':
@@ -1595,6 +1597,8 @@ export const MOVED_POSTS_ZH_HANT: Readonly<Record<string, string>> = {
   // dou-shou-qi-engine: restored 2026-10-24, not native-reviewed; 61 strings reused from the brianhliou.com zh-hans and zh-hant posts where they still say what the moved English says, 4 machine-drafted for text the move changed or added.
   'A Dou Shou Qi (Jungle Chess) Engine: Classical Search Beat the Learned Eval':
     '鬥獸棋引擎：經典搜尋勝過學習式評估',
+  // seoTitle (#1351): the zh title already fits, so it stays.
+  'Dou Shou Qi (Jungle Chess) Engine: Classical Search Wins': '鬥獸棋引擎：經典搜尋勝過學習式評估',
   "Building an engine for Jungle, also called Animal Chess: alpha-beta search and a hand-written evaluation went 11-2 with 187 draws against the strongest open-source engine I could run. A learned evaluation and a tablebase didn't help.":
     '為鬥獸棋（英文又稱 Jungle 或 Animal Chess）打造引擎：alpha-beta 搜尋加上手寫評估，對上我能執行的最強開源引擎拿下 11 勝 2 負 187 和。學習式評估與殘局庫都沒幫上忙。',
   'MistyJungle, a classical Rust engine for Dou Shou Qi (Jungle), scored W11-L2-D187 against the strongest open-source engine I could run, about +16 Elo.':

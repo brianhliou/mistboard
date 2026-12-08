@@ -13,6 +13,7 @@ import { variantName } from './player-email.js';
 import { puzzleDetailSourceFields, type SourceGameLoader } from './puzzle-setup-move.js';
 import { botPlayOptions } from './routes/bots.js';
 import type { PublicPuzzle } from './routes/puzzles.js';
+import { fitTitle } from './seo-title-fit.js';
 
 function isPublicVariant(id: string): boolean {
   const spec = maybeGameSpecForId(id);
@@ -40,8 +41,14 @@ export async function historicalBoardPage(
     const red = game.redNameRaw || boardCopy(locale, 'replay.red');
     const black = game.blackNameRaw || boardCopy(locale, 'replay.black');
     const heading = `${red} ${boardCopy(locale, 'study.gameVs')} ${black}`;
-    const context = [game.eventName, game.playedOn?.slice(0, 4)].filter(Boolean).join(' ');
-    const title = `${heading}${context ? `, ${context}` : ''} | Mistboard`;
+    const year = game.playedOn?.slice(0, 4);
+    const context = [game.eventName, year].filter(Boolean).join(' ');
+    // A long title drops the event, then the year, then is cut (#1351).
+    const title = fitTitle(heading, [
+      (name) => `${name}${context ? `, ${context}` : ''} | Mistboard`,
+      (name) => `${name}${year ? `, ${year}` : ''} | Mistboard`,
+      (name) => `${name} | Mistboard`,
+    ]);
     return {
       noindex: game.visibility !== 'public',
       meta: {

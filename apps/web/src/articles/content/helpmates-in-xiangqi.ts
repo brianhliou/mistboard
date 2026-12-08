@@ -359,7 +359,7 @@ export const helpmatesInXiangqiArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: 'Helpmates in Xiangqi',
-  seoTitle: 'Helpmates in Xiangqi (Chinese Chess): 164 Two-Move Problems',
+  seoTitle: '164 Two-Move Helpmates in Xiangqi (Chinese Chess)',
   summary:
     'In a helpmate both sides cooperate so Red can mate. A search found 164 helpmates in two for xiangqi; try the best ten, solutions hidden until you ask.',
   showSummaryOnPage: false,

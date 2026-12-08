@@ -40,39 +40,9 @@ it('describes the searched rules in the zh-Hant banqi search snippet', () => {
 // waiting on its own retitle through a shorter seoTitle. Remove a page here
 // when its title is fixed; the test fails on a listed page that now fits and
 // on any page over the ceiling that is not listed, so the list only shrinks.
-const OVER_TITLE_CEILING: ReadonlySet<string> = new Set([
-  '/blog/banqi-chariot-endgame',
-  '/blog/banqi-statistics',
-  '/blog/benedict-xiangqi',
-  '/blog/chariot-cannon-repetition-key',
-  '/blog/choi-co-tuong-voi-may',
-  '/blog/dou-shou-qi-engine',
-  '/blog/flip-jungle-skill-ceiling',
-  '/blog/fortress-and-atomic-xiangqi-on-hold',
-  '/blog/general-blunder-challenge',
-  '/blog/helpmates-in-xiangqi',
-  '/blog/jqe',
-  '/blog/katago-jungle',
-  '/blog/manh-phon-due-co-tuong',
-  '/blog/meng-fanrui-2026-national-title',
-  '/blog/meng-fanrui',
-  '/blog/one-opponent-four-variants',
-  '/blog/pikafish-reveal-bug',
-  '/blog/puzzles-with-more-than-one-solution',
-  '/blog/set-up-your-board',
-  '/blog/shortest-stalemate-xiangqi',
-  '/blog/skill-vs-luck',
-  '/blog/tan-cuoc-co-tuong',
-  '/blog/tang-dan',
-  '/blog/tony-fung-ga-zen',
-  '/blog/xadrez-chines-contra-o-computador',
-  '/blog/xiangqi-endgames',
-  '/blog/xiangqi-match-fixing',
-  '/blog/xiangqi-world-championship',
-  '/blog/zuo-wenjing',
-  '/zh-hans/blog/general-blunder-challenge',
-  '/zh-hant/blog/general-blunder-challenge',
-]);
+// Emptied by #1351, when the last 31 blog pages got shorter seoTitles; it
+// stays so a future ceiling change can land the same way.
+const OVER_TITLE_CEILING: ReadonlySet<string> = new Set<string>();
 
 describe('seoTextLength', () => {
   // Planted failure: /bot/misty's title before #1349, which listed every game.

@@ -168,7 +168,7 @@ export const jqeArticle: Article = {
   publisher: 'mistboard',
   game: 'jieqi',
   title: 'jqe, the new top jieqi bot',
-  seoTitle: 'jqe: the open-source jieqi engine that beat AB-JChess 171 to 114',
+  seoTitle: 'jqe: open-source jieqi engine that beat AB-JChess',
   summary:
     "jqe, an open-source jieqi engine by Devin O'Keefe, is now the top jieqi bot on Mistboard. It beat AB-JChess 0.2d 171 to 114 over 300 games, with a network about 90 times smaller.",
   showSummaryOnPage: false,

@@ -32,7 +32,7 @@ export const flipJungleSkillCeilingArticle: Article = {
   game: 'jungle',
   title: 'Flip Jungle: 512 times the search still loses 23% of games',
   cardTitle: "Flip Jungle's skill ceiling",
-  seoTitle: 'Flip Jungle skill vs luck: 512× more search still loses 23% of games',
+  seoTitle: 'Flip Jungle skill vs luck: 512× the search still loses 23%',
   summary:
     'Flip Jungle is 4×4 Jungle Chess with every animal face-down. A near-perfect engine shows how much skill survives the flips: 512 times the search buys about 242 Elo and still loses 23% of its games.',
   showSummaryOnPage: false,

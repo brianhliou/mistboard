@@ -41,7 +41,7 @@ export const puzzleTwoAnswersArticle: Article = {
   readNext: ['how-puzzle-mining-works', 'solver-audit', 'xiangqi-endgames'],
   title: 'Puzzles with more than one solution',
   cardTitle: 'Multi-solution puzzles',
-  seoTitle: 'Handling xiangqi puzzles with multiple solutions: why 382 were pulled',
+  seoTitle: 'Xiangqi puzzles with more than one solution: 382 pulled',
   summary:
     'A solver found a real mate and was told to try again. 382 served puzzles could do that. How the miner admitted them, the patch that half-fixed it, the rule lichess uses instead, and what came out of the corpus.',
   thumbnail: { kind: 'svg', svg: PTA_THUMBNAIL },

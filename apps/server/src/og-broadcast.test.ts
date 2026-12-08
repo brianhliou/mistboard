@@ -90,10 +90,8 @@ test('an event with no game yet previews as itself, not as the homepage', () => 
     endsAt: '2026-10-08T23:59:59+08:00',
   };
   const meta = broadcastEventFallbackMeta(tour, '/broadcast/xiangqi/2026-asian-individual-men');
-  assert.equal(
-    meta.title,
-    '2026 21st Asian Xiangqi Individual Championship Men | Mistboard broadcast',
-  );
+  // " broadcast" would take it past the title ceiling (#1351).
+  assert.equal(meta.title, '2026 21st Asian Xiangqi Individual Championship Men | Mistboard');
   assert.equal(
     meta.description,
     '2026 21st Asian Xiangqi Individual Championship Men, 2-8 Oct 2026, Philippines. Follow every round in English with results, standings and engine evals, on Mistboard.',

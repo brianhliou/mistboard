@@ -55,7 +55,7 @@ export const XADREZ_CHINES_CONTRA_O_COMPUTADOR_PT: Record<string, string> = {
   'Pikafish on Mistboard': 'Xadrez chinês contra o computador: Pikafish no Mistboard',
   'Play Pikafish online': 'Xadrez chinês contra o computador',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
-    'Xadrez chinês contra o computador: jogue com o Pikafish grátis',
+    'Xadrez chinês contra o computador: Pikafish grátis',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     'Jogue xadrez chinês (xiangqi) contra o computador no navegador, grátis, sem conta e sem instalar nada: o Pikafish e oito níveis mais fáceis. Monte uma posição ou importe uma partida e o Pikafish mostra a avaliação e a melhor linha.',
   'Xiangqi players looking for somewhere to play or analyze with Pikafish.':

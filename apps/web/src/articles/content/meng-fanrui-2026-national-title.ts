@@ -130,7 +130,7 @@ export const mengFanrui2026NationalTitleArticle: Article = {
   homeRow: 'deep-dives',
   title: "How Meng Fanrui, 18, won China's national xiangqi title",
   cardTitle: 'How Meng Fanrui won the title',
-  seoTitle: 'Meng Fanrui, 2026 national xiangqi champion: all 17 knockout games',
+  seoTitle: 'Meng Fanrui, 2026 national xiangqi champion: his 17 games',
   summary:
     "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
   showSummaryOnPage: false,
