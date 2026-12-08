@@ -2539,8 +2539,13 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (timeHint) {
       // The chips name the days, so in correspondence the hint says what a miss costs. It
       // sits under Time rather than above Start so the dialog keeps one height in both paces.
+      // A casual game with the host says the reminder instead (still true: a miss still loses).
       timeHint.textContent = t(
-        corrActive ? 'correspondence.moveDeadlineShort' : 'setup.timeUnits',
+        corrActive
+          ? withHost
+            ? 'correspondence.hostDeadlineShort'
+            : 'correspondence.moveDeadlineShort'
+          : 'setup.timeUnits',
         {},
         locale,
       );

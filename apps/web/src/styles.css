@@ -1600,8 +1600,8 @@ a.replay-game-id:focus-visible {
 }
 
 .landing-setup-start {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -1615,7 +1615,7 @@ a.replay-game-id:focus-visible {
 
 .landing-setup-start:hover:not(:disabled),
 .landing-setup-start:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .landing-setup-start:disabled {
