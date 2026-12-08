@@ -115,7 +115,7 @@ function formatMonth(month: string, locale: BoardLocale): string {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 function download(file: DataFileEntry, locale: BoardLocale): string {
-  return `<a href="${escapeHtml(file.path)}" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
+  return `<a href="${escapeHtml(file.path)}" rel="nofollow" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
 }
 export function dataPageBody(
   listing: DataListing,

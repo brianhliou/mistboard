@@ -78,6 +78,8 @@ test('downloads mirror the selected monthly files, sizes and checksums without u
   };
   const body = dataPageBody(listing, 'en', '', new Date('2026-11-07'));
   assert.match(body, /download="2026-10-all.jsonl.gz">JSONL 2 kB<\/a>/);
+  // Files, never pages: no crawler follows them (#1348).
+  assert.match(body, /rel="nofollow" download="2026-10-all.jsonl.gz"/);
   assert.match(body, /abcdef0 Copy/);
   assert.match(body, /Engine games/);
   assert.doesNotMatch(body, /2026-11-01T|private-collection-sentinel|download="2026-10-xiangqi/);

@@ -189,6 +189,8 @@ describe('underboard Share & export downloads', () => {
       'mistboard-r1.pgn',
       'mistboard-r1.json',
     ]);
+    // Files, never pages: no crawler follows them (#1348).
+    expect(anchors.map((a) => a.getAttribute('rel'))).toEqual(['nofollow', 'nofollow']);
     for (const anchor of anchors)
       expect(anchor.classList.contains('review-share__copy')).toBe(true);
   });

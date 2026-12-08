@@ -24,6 +24,7 @@ import {
   chunkReloadPending,
   clearChunkReloadAttempt,
   installGlobalChunkLoadRecovery,
+  mountFailureText,
   reloadForChunkLoadError,
   stylesheetServedDespiteFailure,
 } from './chunk-load-recovery.js';
@@ -1175,7 +1176,7 @@ async function mountOrReport(run: () => Promise<void>): Promise<void> {
     heading.className = 'site-section-heading';
     heading.textContent = 'Page failed to load';
     const detail = document.createElement('pre');
-    detail.textContent = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    detail.textContent = mountFailureText(err);
     const reload = document.createElement('button');
     reload.type = 'button';
     reload.className = 'landing-cta-primary';

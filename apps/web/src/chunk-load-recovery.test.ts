@@ -5,6 +5,7 @@ import {
   clearChunkReloadAttempt,
   installGlobalChunkLoadRecovery,
   isChunkLoadError,
+  mountFailureText,
   shouldReloadForChunkLoadError,
   stylesheetServedDespiteFailure,
 } from './chunk-load-recovery.js';
@@ -72,6 +73,33 @@ describe('chunk load recovery', () => {
       }
     },
   );
+});
+
+// Google parsed stack frames on the failure panel as links and fetched
+// /assets/preload-helper-<hash>.js:2:906 (#1348).
+describe('mountFailureText', () => {
+  it('shows the message and no stack frame a crawler could read as a URL', () => {
+    const err = new TypeError(
+      'Failed to fetch dynamically imported module: https://mistboard.com/assets/watch-AbCd1234.js',
+    );
+    err.stack = [
+      `TypeError: ${err.message}`,
+      '    at https://mistboard.com/assets/preload-helper-Xy12AbCd.js:2:906',
+      '    at async run (https://mistboard.com/assets/index-Qw12Er34.js:14:2210)',
+    ].join('\n');
+    const text = mountFailureText(err);
+    expect(text).toBe(err.message);
+    expect(text).not.toMatch(/\.js:\d+/);
+    expect(text).not.toContain('preload-helper');
+  });
+
+  it('cuts a line and column left inside a message, and handles non-errors', () => {
+    expect(mountFailureText(new Error('boom at /assets/a-1.js:2:906 and /x/b.mjs:7'))).toBe(
+      'boom at /assets/a-1.js and /x/b.mjs',
+    );
+    expect(mountFailureText('plain failure')).toBe('plain failure');
+    expect(mountFailureText(new RangeError(''))).toBe('RangeError');
+  });
 });
 
 describe('installGlobalChunkLoadRecovery', () => {

@@ -946,11 +946,31 @@ export function answerApiFailure(
   }
 }
 
+// Paths no crawler should spend a fetch on: each answers a file download or a
+// noindex frame, never a page that could rank. Search Console's "Crawled,
+// currently not indexed" list on 2026-12-08 was 427 of its first 500 rows game
+// exports (#1348). `*` and a closing `$` are honoured by Google and Bing alike.
+// JSON the client pages render from stays crawlable and keeps its
+// x-robots-tag: a crawler that cannot fetch it renders an empty page.
+// /room/ is noindex,follow, not disallowed: the noindex landed 2026-11-27 and
+// the crawler has to keep fetching rooms to see it.
+export const ROBOTS_DISALLOW: readonly string[] = [
+  // The /data downloads, built in the live web process on first request.
+  '/api/data/',
+  // Per-game downloads: export.pgn and export.json.
+  '/api/games/*/export.',
+  '/api/historical-xiangqi/games/*/export.',
+  '/api/xiangqi/broadcasts/boards/*/export$',
+  // Frame-only widgets (noindex, without indexifembedded, so a framing article
+  // never drew on their content); the full pages rank instead.
+  '/embed/',
+];
+
 export function robotsTxt(publicHost: string): string {
   return [
     'User-agent: *',
     'Allow: /',
-    'Disallow: /api/data/',
+    ...ROBOTS_DISALLOW.map((path) => `Disallow: ${path}`),
     `Sitemap: ${publicHost}/sitemap.xml`,
     '',
   ].join('\n');
