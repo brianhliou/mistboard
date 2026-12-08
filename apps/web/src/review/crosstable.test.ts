@@ -56,7 +56,7 @@ describe('crosstable rendering', () => {
       {
         ...base,
         players: [
-          { name: 'brian', kind: 'account', handle: 'brian', title: 'xnm' },
+          { name: 'brian', kind: 'account', handle: 'brian', title: 'xfm' },
           base.players[1],
         ],
       },
@@ -65,7 +65,7 @@ describe('crosstable rendering', () => {
     const rows = [...el.querySelectorAll('tr')];
     const link = rows[0]?.querySelector('a.player-name-link');
     expect(link?.getAttribute('href')).toBe('/@/brian');
-    expect(link?.firstElementChild?.textContent).toBe('XNM');
+    expect(link?.firstElementChild?.textContent).toBe('XFM');
     expect(link?.querySelector('.player-name-text')?.textContent).toBe('brian');
     expect(rows[1]?.querySelector('.title-badge')).toBeNull();
   });

@@ -405,6 +405,7 @@ export const EN_REVIEW = {
   'broadcast.lastRatingList': 'CXA rating, last list {list}',
   'broadcast.vs': ' vs ',
   'broadcast.titleFm': 'Federation master (WXF)',
+  'broadcast.titleNm': 'Xiangqi National Master',
   'broadcast.loadingBroadcasts': 'Loading broadcasts',
   'broadcast.loadingBroadcast': 'Loading broadcast',
   'broadcast.loadingRound': 'Loading round',

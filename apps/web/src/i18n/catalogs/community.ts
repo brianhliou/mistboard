@@ -285,7 +285,7 @@ export const EN_COMMUNITY = {
   // the uppercase abbreviation. Vocabulary mirror: player-titles.ts.
   'title.xgm': 'Xiangqi Grandmaster',
   'title.xim': 'Xiangqi International Master',
-  'title.xnm': 'Xiangqi National Master',
+  'title.xfm': 'Xiangqi Federation Master',
   'title.xwgm': 'Xiangqi Woman Grandmaster',
   'title.xwim': 'Xiangqi Woman International Master',
   'title.gm': 'Grandmaster',

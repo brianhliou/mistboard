@@ -3323,8 +3323,10 @@ const ZH_HANS: Record<string, string> = {
     '通过认证的头衔棋手，名字旁会显示金色徽章，可以开设让学员找得到的教练主页，首页今后也会刊登他们的作品。认证大约只需要两分钟。',
   'Verified titled players get a gold badge beside their name, a coaching page students can find, and a front page that will carry their work. Verification takes about two minutes: start at [mistboard.com/verify-title](/verify-title).':
     '通过认证的头衔棋手，名字旁会显示金色徽章，可以开设让学员找得到的教练主页，首页今后也会刊登你的作品。认证大约只需两分钟：请前往 [mistboard.com/verify-title](/verify-title)。',
-  'Mistboard accepts WXF and CXA titles (XGM, XIM, XNM, XWGM, XWIM) and FIDE titles (GM, IM, FM, CM, WGM, WIM, WFM, WCM). Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.':
-    'Mistboard 接受世界象棋联合会（WXF）与中国象棋协会（CXA）的头衔（XGM、XIM、XNM、XWGM、XWIM），以及国际棋联（FIDE）的头衔（GM、IM、FM、CM、WGM、WIM、WFM、WCM）。请附上你的协会个人页面链接、写明真实姓名，并说明支持该头衔的成绩，每份申请都由管理员亲自审核。',
+  "Mistboard accepts five xiangqi titles and eight FIDE titles. The xiangqi ones are XGM, XIM and XFM, the WXF's grandmaster, international master and federation master titles, plus XWGM and XWIM; the chess ones are GM, IM, FM, CM, WGM, WIM, WFM and WCM. Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.":
+    'Mistboard 接受五个象棋头衔和八个国际棋联（FIDE）头衔。象棋头衔是 XGM、XIM 和 XFM，即世界象棋联合会（WXF）的特级大师、国际大师和棋联大师，另有 XWGM 和 XWIM；国际象棋头衔是 GM、IM、FM、CM、WGM、WIM、WFM 和 WCM。请附上你的协会个人页面链接、写明真实姓名，并说明支持该头衔的成绩，每份申请都由管理员亲自审核。',
+  'Replaced the XNM title with XFM, the WXF federation master title.':
+    '将 XNM 头衔换成了 XFM，即世界象棋联合会的棋联大师头衔。',
   'What you get': '你能获得什么',
   '**The badge.** Gold, beside your name, everywhere you appear: games, profile, ladders, forum, studies. Every player who sees you play sees the title first.':
     '**头衔徽章。** 金色，就在你的名字旁边，出现在你所到之处：对局、资料页、排行榜、论坛、研习。每一个看你下棋的人，都会先看到你的头衔。',
@@ -11372,8 +11374,10 @@ const ZH_HANT: Record<string, string> = {
     '通過認證的頭銜棋手，名字旁會顯示金色徽章，可以開設讓學員找得到的教練主頁，首頁今後也會刊登他們的作品。認證大約只需要兩分鐘。',
   'Verified titled players get a gold badge beside their name, a coaching page students can find, and a front page that will carry their work. Verification takes about two minutes: start at [mistboard.com/verify-title](/verify-title).':
     '通過認證的頭銜棋手，名字旁會顯示金色徽章，可以開設讓學員找得到的教練主頁，首頁今後也會刊登你的作品。認證大約只需兩分鐘：請前往 [mistboard.com/verify-title](/verify-title)。',
-  'Mistboard accepts WXF and CXA titles (XGM, XIM, XNM, XWGM, XWIM) and FIDE titles (GM, IM, FM, CM, WGM, WIM, WFM, WCM). Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.':
-    'Mistboard 接受世界象棋聯合會（WXF）與中國象棋協會（CXA）的頭銜（XGM、XIM、XNM、XWGM、XWIM），以及國際棋聯（FIDE）的頭銜（GM、IM、FM、CM、WGM、WIM、WFM、WCM）。請附上你的協會個人頁面連結、寫明真實姓名，並說明支持該頭銜的成績，每份申請都由管理員親自審核。',
+  "Mistboard accepts five xiangqi titles and eight FIDE titles. The xiangqi ones are XGM, XIM and XFM, the WXF's grandmaster, international master and federation master titles, plus XWGM and XWIM; the chess ones are GM, IM, FM, CM, WGM, WIM, WFM and WCM. Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.":
+    'Mistboard 接受五個象棋頭銜和八個國際棋聯（FIDE）頭銜。象棋頭銜是 XGM、XIM 和 XFM，即世界象棋聯合會（WXF）的特級大師、國際大師和棋聯大師，另有 XWGM 和 XWIM；西洋棋頭銜是 GM、IM、FM、CM、WGM、WIM、WFM 和 WCM。請附上你的協會個人頁面連結、寫明真實姓名，並說明支持該頭銜的成績，每份申請都由管理員親自審核。',
+  'Replaced the XNM title with XFM, the WXF federation master title.':
+    '將 XNM 頭銜換成了 XFM，即世界象棋聯合會的棋聯大師頭銜。',
   'What you get': '你能獲得什麼',
   '**The badge.** Gold, beside your name, everywhere you appear: games, profile, ladders, forum, studies. Every player who sees you play sees the title first.':
     '**頭銜徽章。** 金色，就在你的名字旁邊，出現在你所到之處：對局、資料頁、排行榜、論壇、研習。每一個看你下棋的人，都會先看到你的頭銜。',

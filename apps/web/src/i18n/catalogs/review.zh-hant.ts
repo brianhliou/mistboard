@@ -630,6 +630,7 @@ export const ZH_HANT_REVIEW = {
   'broadcast.lastRatingList': '協會等級分，最後榜單：{list}',
   'broadcast.vs': ' 對 ',
   'broadcast.titleFm': '棋聯大師（世界象棋聯合會）',
+  'broadcast.titleNm': '象棋國家大師',
   'broadcast.loadingBroadcasts': '正在載入賽事直播',
   'broadcast.loadingBroadcast': '正在載入賽事',
   'broadcast.loadingRound': '正在載入輪次',

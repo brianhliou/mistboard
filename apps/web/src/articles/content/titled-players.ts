@@ -17,7 +17,7 @@ const TITLED_PLAYERS_THUMBNAIL = [
   // theme-aware and the fallback matches the xiangqi board.
   '<rect x="0" y="0" width="320" height="200" fill="var(--xq-diagram-bg, #d9bd82)"/>',
   '<text x="160" y="100" text-anchor="middle" font-family="Roboto, system-ui, sans-serif" font-size="64" font-weight="700" letter-spacing="2" fill="#b9832f" translate="no">XGM</text>',
-  '<text x="160" y="138" text-anchor="middle" font-family="Roboto, system-ui, sans-serif" font-size="17" font-weight="600" letter-spacing="1.5" fill="#b9832f" opacity="0.62" translate="no">XIM \u00b7 XNM \u00b7 GM \u00b7 IM \u00b7 FM</text>',
+  '<text x="160" y="138" text-anchor="middle" font-family="Roboto, system-ui, sans-serif" font-size="17" font-weight="600" letter-spacing="1.5" fill="#b9832f" opacity="0.62" translate="no">XIM \u00b7 XFM \u00b7 GM \u00b7 IM \u00b7 FM</text>',
   '<text x="160" y="166" text-anchor="middle" font-family="Roboto, system-ui, sans-serif" font-size="12" letter-spacing="2.4" fill="#5a4626" opacity="0.72">VERIFIED TITLES</text>',
   '</svg>',
 ].join('');
@@ -49,6 +49,8 @@ export const titledPlayersArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-08-27',
+  updatedAt: '2026-12-08',
+  updateNote: 'Replaced the XNM title with XFM, the WXF federation master title.',
   thumbnail: { kind: 'svg', svg: TITLED_PLAYERS_THUMBNAIL },
   audience:
     'Titled xiangqi players (WXF, CXA, national federations) and titled chess players curious about xiangqi.',
@@ -59,7 +61,7 @@ export const titledPlayersArticle: Article = {
     },
     {
       kind: 'paragraph',
-      text: 'Mistboard accepts WXF and CXA titles (XGM, XIM, XNM, XWGM, XWIM) and FIDE titles (GM, IM, FM, CM, WGM, WIM, WFM, WCM). Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.',
+      text: 'Mistboard accepts five xiangqi titles and eight FIDE titles. The xiangqi ones are XGM, XIM and XFM, the WXF\'s grandmaster, international master and federation master titles, plus XWGM and XWIM; the chess ones are GM, IM, FM, CM, WGM, WIM, WFM and WCM. Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.',
     },
   ],
   sections: [

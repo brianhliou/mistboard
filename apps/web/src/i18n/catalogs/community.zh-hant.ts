@@ -213,7 +213,7 @@ export const ZH_HANT_COMMUNITY = {
   'profile.founder': '創辦人',
   'title.xgm': '象棋特級大師',
   'title.xim': '象棋國際大師',
-  'title.xnm': '象棋國家大師',
+  'title.xfm': '象棋棋聯大師',
   'title.xwgm': '象棋女子特級大師',
   'title.xwim': '象棋女子國際大師',
   'title.gm': '西洋棋特級大師',

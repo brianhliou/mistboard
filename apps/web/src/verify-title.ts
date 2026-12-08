@@ -25,7 +25,7 @@ const EVIDENCE_MAX = 4000;
 // missing from REQUESTABLE_PLAYER_TITLES is skipped, and an empty group is not
 // rendered, so re-narrowing the requestable list needs no change here.
 const TITLE_GROUPS: readonly { labelKey: I18nKey; titles: readonly PlayerTitle[] }[] = [
-  { labelKey: 'setup.xiangqi', titles: ['xgm', 'xim', 'xnm', 'xwgm', 'xwim'] },
+  { labelKey: 'setup.xiangqi', titles: ['xgm', 'xim', 'xfm', 'xwgm', 'xwim'] },
   { labelKey: 'setup.chess', titles: ['gm', 'im', 'fm', 'cm', 'wgm', 'wim', 'wfm', 'wcm'] },
 ];
 
