@@ -160,6 +160,40 @@ describe('createScrollRevealer (#608)', () => {
     outer.remove();
   });
 
+  it('brings a note under the cell into view with it, the cell first when both do not fit', () => {
+    const { outer, list, cell } = scroller();
+    const note = document.createElement('li');
+    list.append(note);
+    let noteHeight = 60;
+    note.getBoundingClientRect = () =>
+      ({
+        top: 320 - list.scrollTop,
+        bottom: 320 + noteHeight - list.scrollTop,
+        width: 200,
+        height: noteHeight,
+      }) as DOMRect;
+    const reveal = createScrollRevealer(list);
+
+    // Move 300-320, note 320-380: the note's bottom lands on the list's bottom.
+    reveal(cell, note);
+    expect(list.scrollTop).toBe(280);
+    // Both already in view: no scroll.
+    list.scrollTop = 290;
+    reveal(cell, note);
+    expect(list.scrollTop).toBe(290);
+    // Move and note taller than the list: the move sits at the top.
+    list.scrollTop = 0;
+    noteHeight = 300;
+    reveal(cell, note);
+    expect(list.scrollTop).toBe(300);
+    // A hidden note (display: none measures as an empty box) is ignored.
+    list.scrollTop = 0;
+    note.getBoundingClientRect = () => ({ top: 0, bottom: 0, width: 0, height: 0 }) as DOMRect;
+    reveal(cell, note);
+    expect(list.scrollTop).toBe(220);
+    outer.remove();
+  });
+
   it('never scrolls the page: no inner scroller means no scroll at all', () => {
     const { outer, list, cell } = scroller();
     list.style.overflowY = 'visible';

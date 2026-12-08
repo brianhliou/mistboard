@@ -109,11 +109,14 @@ export type MoveListOptions = {
  *  on col1 — where the move list has no scroller of its own and the page is the
  *  only thing that scrolls — highlighting the current ply dragged the whole page
  *  down and cropped the top of the board on load. If no inner scroller exists,
- *  do nothing: on a phone the move list is read by scrolling the page anyway. */
-export function revealInScroller(cell: HTMLElement): void {
+ *  do nothing: on a phone the move list is read by scrolling the page anyway.
+ *  `extent`, when given, is content that belongs with the cell below it (a
+ *  study note printed under its move): it is brought into view too, as far as
+ *  the cell itself stays in view. */
+export function revealInScroller(cell: HTMLElement, extent?: HTMLElement | null): void {
   for (let node = cell.parentElement; node && node !== document.body; node = node.parentElement) {
     if (!isScrollCapable(node)) continue;
-    if (scrollToReveal(node, cell)) return;
+    if (scrollToReveal(node, cell, extent)) return;
   }
 }
 
@@ -122,13 +125,28 @@ function isScrollCapable(node: HTMLElement): boolean {
 }
 
 /** Scroll `node` so `cell` is inside it, when `node` actually overflows. Returns
- *  false (and leaves it alone) when it has nothing to scroll. */
-function scrollToReveal(node: HTMLElement, cell: HTMLElement): boolean {
+ *  false (and leaves it alone) when it has nothing to scroll. With an `extent`,
+ *  the span from the cell's top to the extent's bottom is revealed; when that
+ *  span is taller than the box, the cell lands at the top and the rest of the
+ *  extent runs below the fold. */
+function scrollToReveal(
+  node: HTMLElement,
+  cell: HTMLElement,
+  extent?: HTMLElement | null,
+): boolean {
   if (node.scrollHeight <= node.clientHeight + 1) return false;
   const box = node.getBoundingClientRect();
   const target = cell.getBoundingClientRect();
+  const tail = extent?.getBoundingClientRect();
+  // A hidden extent (display: none) measures as an empty box at 0,0: ignore it.
+  const bottom =
+    tail && (tail.width > 0 || tail.height > 0)
+      ? Math.max(target.bottom, tail.bottom)
+      : target.bottom;
   if (target.top < box.top) node.scrollTop -= box.top - target.top;
-  else if (target.bottom > box.bottom) node.scrollTop += target.bottom - box.bottom;
+  else if (bottom > box.bottom) {
+    node.scrollTop += Math.min(bottom - box.bottom, target.top - box.top);
+  }
   return true;
 }
 
@@ -158,12 +176,14 @@ function currentLayoutEpoch(): number {
  *  `revealInScroller`: the first cached scroller that overflows takes the scroll,
  *  and the page itself never scrolls. A cell outside `list`, or a list not yet in
  *  the document, falls back to the uncached walk. */
-export function createScrollRevealer(list: HTMLElement): (cell: HTMLElement) => void {
+export function createScrollRevealer(
+  list: HTMLElement,
+): (cell: HTMLElement, extent?: HTMLElement | null) => void {
   let scrollers: HTMLElement[] | null = null;
   let cachedEpoch = -1;
-  return (cell) => {
+  return (cell, extent) => {
     if (!list.isConnected || !list.contains(cell)) {
-      revealInScroller(cell);
+      revealInScroller(cell, extent);
       return;
     }
     const epoch = currentLayoutEpoch();
@@ -176,7 +196,7 @@ export function createScrollRevealer(list: HTMLElement): (cell: HTMLElement) => 
       cachedEpoch = epoch;
     }
     for (const node of scrollers) {
-      if (scrollToReveal(node, cell)) return;
+      if (scrollToReveal(node, cell, extent)) return;
     }
   };
 }
