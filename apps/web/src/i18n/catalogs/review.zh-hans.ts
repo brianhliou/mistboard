@@ -630,6 +630,7 @@ export const ZH_HANS_REVIEW = {
   'broadcast.lastRatingList': '协会等级分，最后榜单：{list}',
   'broadcast.vs': ' 对 ',
   'broadcast.titleFm': '棋联大师（世界象棋联合会）',
+  'broadcast.titleNm': '象棋国家大师',
   'broadcast.loadingBroadcasts': '正在加载赛事直播',
   'broadcast.loadingBroadcast': '正在加载赛事',
   'broadcast.loadingRound': '正在加载轮次',

@@ -227,7 +227,7 @@ test('deciding an unknown or already-decided request is a 404', async () => {
 
 test('admin list defaults to pending, supports decided, rejects unknown filters', async () => {
   const { deps } = makeFake();
-  await submitTitleVerificationForApi(untitled, { title: 'xnm', evidence: 'e' }, deps);
+  await submitTitleVerificationForApi(untitled, { title: 'xfm', evidence: 'e' }, deps);
   await submitTitleVerificationForApi(
     { id: 'user-2', title: null },
     { title: 'xwgm', evidence: 'e2' },

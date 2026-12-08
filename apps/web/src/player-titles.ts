@@ -2,7 +2,7 @@
 // pipeline. HAND-MAINTAINED MIRROR of the server vocabulary in
 // apps/server/src/persistence-titles.ts (the web workspace cannot import
 // server code) and of the CHECK constraints in
-// apps/server/migrations/088_user_titles.sql: when a title is added or removed
+// apps/server/migrations/223_rename_xnm_title_to_xfm.sql: when a title is added or removed
 // there, update this list too. Unknown values are dropped fail-closed here (no
 // badge is rendered for a title the client does not know).
 //
@@ -14,10 +14,11 @@ import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 
 export const PLAYER_TITLES = [
-  // Xiangqi (WXF/CXA style)
+  // Xiangqi: the WXF ladder X-prefixed (XGM = IGM, XIM = IM, XFM = FM) plus
+  // the women's XWGM and XWIM. The server list documents each one.
   'xgm',
   'xim',
-  'xnm',
+  'xfm',
   'xwgm',
   'xwim',
   // Chess (FIDE)
@@ -46,7 +47,7 @@ export const REQUESTABLE_PLAYER_TITLES: readonly PlayerTitle[] = PLAYER_TITLES;
 const TITLE_NAME_KEYS: Record<PlayerTitle, I18nKey> = {
   xgm: 'title.xgm',
   xim: 'title.xim',
-  xnm: 'title.xnm',
+  xfm: 'title.xfm',
   xwgm: 'title.xwgm',
   xwim: 'title.xwim',
   gm: 'title.gm',

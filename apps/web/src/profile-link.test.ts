@@ -123,10 +123,10 @@ describe('playerNameEl: titled and flaired members', () => {
 
   it('review seat strips pass title and flair through on the right seat', () => {
     const { red, black } = reviewSeatProfiles([
-      { color: 'red', handle: 'ann', title: 'xnm' },
+      { color: 'red', handle: 'ann', title: 'xfm' },
       { color: 'black', handle: 'bob', flair: FLAIR },
     ]);
-    expect(parts(playerNameEl('Ann', red, 'x'))).toEqual(['badge:XNM', 'name:Ann']);
+    expect(parts(playerNameEl('Ann', red, 'x'))).toEqual(['badge:XFM', 'name:Ann']);
     expect(parts(playerNameEl('Bob', black, 'x'))).toEqual(['name:Bob', 'flair']);
   });
 

@@ -38,7 +38,7 @@ export const TITLE_EMAIL_REPLY_TO = 'contact@mistboard.com';
 const TITLE_FULL_NAMES: Record<PlayerTitle, string> = {
   xgm: 'Xiangqi Grandmaster',
   xim: 'Xiangqi International Master',
-  xnm: 'Xiangqi National Master',
+  xfm: 'Xiangqi Federation Master',
   xwgm: 'Xiangqi Woman Grandmaster',
   xwim: 'Xiangqi Woman International Master',
   gm: 'Grandmaster',

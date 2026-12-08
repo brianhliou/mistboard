@@ -186,7 +186,7 @@ export const ZH_HANS_COMMUNITY = {
   'profile.founder': '创始人',
   'title.xgm': '象棋特级大师',
   'title.xim': '象棋国际大师',
-  'title.xnm': '象棋国家大师',
+  'title.xfm': '象棋棋联大师',
   'title.xwgm': '象棋女子特级大师',
   'title.xwim': '象棋女子国际大师',
   'title.gm': '国际象棋特级大师',

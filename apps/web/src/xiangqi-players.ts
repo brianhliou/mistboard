@@ -1016,9 +1016,14 @@ function titleTag(title: PlayerTitle | null): HTMLElement | null {
   tag.className = 'xqp-title';
   tag.textContent = localTitle(title);
   tag.title = t(
-    ({ GM: 'title.xgm', IM: 'title.xim', FM: 'broadcast.titleFm', NM: 'title.xnm' } as const)[
-      title
-    ],
+    (
+      {
+        GM: 'title.xgm',
+        IM: 'title.xim',
+        FM: 'broadcast.titleFm',
+        NM: 'broadcast.titleNm',
+      } as const
+    )[title],
   );
   return tag;
 }
