@@ -72,6 +72,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { studyHiddenFromCrawlers } from './study-admin-only.js';
 import {
   chapterPageMeta,
@@ -1710,12 +1711,20 @@ export function sitemapSectionFromPath(pathname: string): SitemapSection | null 
   return SITEMAP_SECTIONS.find((known) => known === section) ?? null;
 }
 
+// Sitemaps change when content lands, a few times a day at most, and a crawler
+// fetching one should not wait on the server: an hour at the edge and in the
+// crawler's cache (#1347). A section whose read failed is sent no-store.
+export const SITEMAP_CACHE_CONTROL = 'public, max-age=3600';
+
 export function serveSitemapIndex(params: { response: ServerResponse; publicHost: string }): void {
   const body = SITEMAP_SECTIONS.map(
     (section) => `  <sitemap><loc>${params.publicHost}/sitemap-${section}.xml</loc></sitemap>`,
   ).join('\n');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': SITEMAP_CACHE_CONTROL,
+  });
   params.response.end(xml);
 }
 
@@ -1773,24 +1782,70 @@ export async function serveSitemap(params: {
   section: SitemapSection;
 }): Promise<void> {
   let entries: SitemapEntry[];
+  let cacheControl = SITEMAP_CACHE_CONTROL;
   if (params.section === 'pages') {
     entries = await pageSitemapEntries(params.staticDir);
   } else {
     const loaders: Record<Exclude<SitemapSection, 'pages'>, () => Promise<SitemapEntry[]>> = {
       studies: studySitemapEntries,
-      players: () => playerSectionEntries(params.staticDir),
+      players: () => cachedPlayerSectionEntries(params.staticDir),
       broadcasts: broadcastSectionEntries,
       historical: () => archiveSitemapEntries('historical', undefined, params.staticDir),
       puzzles: () => archiveSitemapEntries('puzzles', undefined, params.staticDir),
     };
-    entries = await loaders[params.section]().catch(() => [] as SitemapEntry[]);
+    let failed = false;
+    entries = await loaders[params.section]().catch(() => {
+      failed = true;
+      return [] as SitemapEntry[];
+    });
+    // An empty section standing in for a failed read must not sit at the edge
+    // for an hour; the next fetch should try again.
+    if (failed) cacheControl = 'no-store';
   }
   const xml = sitemapXml(
     entries.filter((entry) => sitemapPathIsTracked(entry.path)),
     params.publicHost,
   );
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': cacheControl,
+  });
   params.response.end(xml);
+}
+
+// The player section renders every player and team page to check it against
+// the body floor: about 600 pages and 18-20 s on prod even with the player
+// index warm (2026-12-08, #1347). Built once per process (at boot, by
+// warmPlayerSitemap), then served from the last good copy while one rebuild
+// runs behind it; a failed rebuild keeps the old copy.
+export const PLAYER_SITEMAP_FRESH_MS = 30 * 60_000;
+const playerSitemapCaches = new Map<string, () => Promise<SitemapEntry[]>>();
+
+function cachedPlayerSectionEntries(staticDir: string): Promise<SitemapEntry[]> {
+  // Absent persistence there is nothing to cache, and a test that initializes
+  // it later in the same process must not get an empty copy.
+  if (!persistence.isInitialized()) return Promise.resolve([]);
+  let read = playerSitemapCaches.get(staticDir);
+  if (!read) {
+    read = staleWhileRevalidate(() => playerSectionEntries(staticDir), {
+      freshMs: PLAYER_SITEMAP_FRESH_MS,
+      staleMs: Number.POSITIVE_INFINITY,
+    });
+    playerSitemapCaches.set(staticDir, read);
+  }
+  return read();
+}
+
+/** Build the player sitemap (and so the player index) once, off the boot path:
+ *  the first crawler fetch after a deploy then reads a warm copy. The timer is
+ *  unref'd so it never holds a process open, and a failure is left for the
+ *  first request to retry. Returns the timer so a caller can clear it. */
+export function warmPlayerSitemap(staticDir: string, delayMs = 10_000): NodeJS.Timeout {
+  const timer = setTimeout(() => {
+    void cachedPlayerSectionEntries(staticDir).catch(() => {});
+  }, delayMs);
+  timer.unref();
+  return timer;
 }
 
 // Absent persistence (in-memory dev) there is no archive and both are empty.

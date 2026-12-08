@@ -2,7 +2,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { broadcastRecordsCredit, xiangqiBroadcastRoundStart } from '@mistboard/game';
 import { clientIpForRateLimit, createAuthRateLimiter } from '../auth-rate-limit.js';
 import * as persistence from './../persistence.js';
+import { cachedPlayers } from '../player-pages.js';
 import { playerPuzzleCount } from '../puzzle-store.js';
+import { staleWhileRevalidate } from '../stale-while-revalidate.js';
 import { XIANGQI_ANALYSIS_ENGINE_ID, XIANGQI_ANALYSIS_REQUEST_DEPTH } from '../xiangqi-analysis.js';
 import { handleXiangqiBroadcastAnalysisRoutes } from '../xiangqi-broadcast-analysis.js';
 import { roundNumberFromRoundId } from '../xiangqi-broadcast-discovery.js';
@@ -654,70 +656,6 @@ function boardEvaluation(
   return null;
 }
 
-// The player index folds every stored board, so a board page does not rebuild it
-// per view: a minute's staleness only delays a brand-new player's link.
-const PLAYER_INDEX_TTL_MS = 60_000;
-let playerIndexCache: {
-  at: number;
-  players: Promise<Awaited<ReturnType<typeof persistence.listXiangqiPlayers>>>;
-} | null = null;
-
-function cachedXiangqiPlayers() {
-  const now = Date.now();
-  if (!playerIndexCache || now - playerIndexCache.at > PLAYER_INDEX_TTL_MS) {
-    const players = persistence.listXiangqiPlayers();
-    // A failed read must not stick for a minute; the next view retries.
-    players.catch(() => {
-      if (playerIndexCache?.players === players) playerIndexCache = null;
-    });
-    playerIndexCache = { at: now, players };
-  }
-  return playerIndexCache.players;
-}
-
-/**
- * A stale-while-revalidate wrapper for a slow, public read. The broadcast index
- * folds every board of every tour (~850ms warm on prod, 1-2s cold), and the
- * homepage asks for it on every visit, so its cards arrived a second after the
- * page. A value younger than `freshMs` is served as is; an older one up to
- * `staleMs` is served at once while one refresh runs behind it; past that the
- * caller waits. A failed load never sticks.
- */
-export function staleWhileRevalidate<T>(
-  load: () => Promise<T>,
-  opts: { freshMs: number; staleMs: number; now?: () => number },
-): () => Promise<T> {
-  const now = opts.now ?? Date.now;
-  let settled: { at: number; value: T } | null = null;
-  let pending: Promise<T> | null = null;
-  const refresh = (): Promise<T> => {
-    if (pending) return pending;
-    const started = now();
-    const run = load().then(
-      (value) => {
-        settled = { at: started, value };
-        pending = null;
-        return value;
-      },
-      (error: unknown) => {
-        pending = null;
-        throw error;
-      },
-    );
-    pending = run;
-    return run;
-  };
-  return () => {
-    const age = settled ? now() - settled.at : Number.POSITIVE_INFINITY;
-    if (settled && age <= opts.freshMs) return Promise.resolve(settled.value);
-    if (settled && age <= opts.staleMs) {
-      refresh().catch(() => {});
-      return Promise.resolve(settled.value);
-    }
-    return refresh();
-  };
-}
-
 // Live counts on a card may trail by up to 15s; a board page and its stream
 // read the boards directly, so nothing a viewer watches is stale.
 const cachedXiangqiBroadcastIndex = staleWhileRevalidate(() => xiangqiBroadcastIndexForApi(), {
@@ -1248,7 +1186,7 @@ export async function tryHandle(
     }
     // Each side's player page, for the name strips around the board. The same
     // name -> slug match the player page uses for its opponents.
-    const players = await cachedXiangqiPlayers();
+    const players = await cachedPlayers();
     const slugOf = (name: string): string | null =>
       players.find((player) => player.name === name)?.slug ?? null;
     writeJson(response, 200, {
@@ -1302,7 +1240,7 @@ export async function tryHandle(
     }
     // Each player's page, by Chinese name, for the Players tab's links (lichess
     // opens a player from there). Only players who have a page are listed.
-    const players = await cachedXiangqiPlayers();
+    const players = await cachedPlayers();
     const slugByName = new Map(players.map((player) => [player.name, player.slug]));
     const playerSlugs: Record<string, string> = {};
     for (const board of payload.boards) {

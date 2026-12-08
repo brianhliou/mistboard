@@ -36,6 +36,7 @@ import {
   injectPageMeta,
   positionRouteMeta,
   routePreloadLinksForPath,
+  SITEMAP_CACHE_CONTROL,
   SITEMAP_SECTIONS,
   SITEMAP_STATIC_ROUTES,
   SPA_ROUTE_META,
@@ -4172,5 +4173,25 @@ test('forum link previews reject malformed routes without reading forum data', a
     assert.equal(reads, 0);
     assert.match(response.body, /<title>Mistboard<\/title>/);
     assert.match(response.body, /name="robots" content="noindex, follow"/);
+  }
+});
+
+// #1347: the player sitemap took 18-46 s and went out DYNAMIC, so every crawler
+// fetch paid the rebuild. The index and every section are cacheable for an hour.
+// (A section whose read failed goes out no-store; no section here can be made
+// to fail without persistence, so that branch is not exercised.)
+test('sitemaps are cacheable for an hour', async () => {
+  const index = captureResponse();
+  serveSitemapIndex({ response: index, publicHost: 'https://mistboard.test' });
+  assert.equal(index.headers['cache-control'], SITEMAP_CACHE_CONTROL);
+  assert.match(SITEMAP_CACHE_CONTROL, /\bpublic\b/);
+  assert.match(SITEMAP_CACHE_CONTROL, /max-age=3600\b/);
+
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-sitemap-cache-'));
+  for (const section of SITEMAP_SECTIONS) {
+    const response = captureResponse();
+    await serveSitemap({ response, publicHost: 'https://mistboard.test', staticDir, section });
+    assert.equal(response.status, 200, section);
+    assert.equal(response.headers['cache-control'], SITEMAP_CACHE_CONTROL, section);
   }
 });
