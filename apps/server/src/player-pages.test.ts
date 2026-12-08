@@ -9,11 +9,13 @@ import type {
 } from './persistence-xiangqi-players.js';
 import {
   bothScripts,
+  PLAYERS_FRESH_MS,
   type PlayerPageSources,
   parsePlayerRoute,
   playerCardContent,
   playerCardPath,
   playerDescription,
+  playerIndexCache,
   playerPageFor,
   playerPageTitle,
   playerSitemapEntries,
@@ -516,4 +518,55 @@ test('a long team or player title drops the Chinese name, then its parenthetical
     seoTextLength(`${xinjiang.nameEn} (${xinjiang.name}) · Xiangqi team · Mistboard`) >
       SEO_TITLE_MAX,
   );
+});
+
+// #1347: the index used to be rebuilt inside the request whenever a 60 s TTL
+// lapsed (18-46 s on prod), and a failed read emptied it. Only the first read
+// may wait; after that the last good index comes back at once.
+test('player index: a stale read returns the last index while the refresh is pending, and a failed refresh keeps it', async () => {
+  let clock = 0;
+  let loads = 0;
+  const refresh: { release?: (players: XiangqiPlayerRecord[]) => void } = {};
+  let fail = false;
+  const first = [player({})];
+  const second = [player({}), player({ slug: 'new-player', name: '新人', nameEn: 'New Player' })];
+  const read = playerIndexCache(
+    () => {
+      loads += 1;
+      if (fail) return Promise.reject(new Error('db down'));
+      if (loads === 1) return Promise.resolve(first);
+      return new Promise<XiangqiPlayerRecord[]>((resolve) => {
+        refresh.release = resolve;
+      });
+    },
+    () => clock,
+  );
+  assert.equal(await read(), first);
+  assert.equal(loads, 1);
+
+  // Past the fresh window: the old index comes back without waiting on the
+  // refresh, which is still pending, and a second read joins that refresh.
+  clock = PLAYERS_FRESH_MS + 1;
+  const pending = Symbol('pending');
+  const stale = await Promise.race([
+    read(),
+    new Promise<symbol>((resolve) => setImmediate(() => resolve(pending))),
+  ]);
+  assert.equal(stale, first);
+  assert.equal(await read(), first);
+  assert.equal(loads, 2, 'one refresh, not one per read');
+  assert.ok(refresh.release, 'the refresh is running');
+  refresh.release(second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second);
+
+  // Hours later a refresh fails: the reader still gets the last good index,
+  // not an error and not an empty list.
+  clock += 10 * 60 * 60_000;
+  fail = true;
+  assert.equal(await read(), second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(loads, 3);
+  assert.equal(await read(), second, 'a failed refresh does not wipe the index');
+  assert.equal(loads, 4, 'and the next read retries it');
 });

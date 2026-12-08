@@ -28,6 +28,7 @@ import {
 } from './player-reference.js';
 import { playerPuzzleCount } from './puzzle-store.js';
 import { fitTitle } from './seo-title-fit.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { escapeHtml } from './study-page-body.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
@@ -593,23 +594,28 @@ export type PlayerPageSources = {
   puzzleCount?(slug: string): Promise<number>;
 };
 
-// The index folds every stored board; a page view (meta and body are one
-// fold) and a crawler walking the sitemap should not each rebuild it. A
-// minute's staleness only delays a new player's page, as on the API.
-const PLAYERS_TTL_MS = 60_000;
-let playersCache: { at: number; players: Promise<XiangqiPlayerRecord[]> } | null = null;
+// The index folds every stored board, and player pages, broadcast pages, the
+// board API and the player sitemap all read it. It used to be rebuilt inside
+// the request whenever a 60 s TTL had lapsed (#1347). Now only the first read
+// of the process waits: after that the last good index is served at once while
+// one refresh runs behind it, and a failed refresh keeps it. New players arrive
+// only when a broadcast imports, so five minutes before a refresh is due only
+// delays a brand-new player's link.
+export const PLAYERS_FRESH_MS = 5 * 60_000;
 
-export function cachedPlayers(): Promise<XiangqiPlayerRecord[]> {
-  const now = Date.now();
-  if (!playersCache || now - playersCache.at > PLAYERS_TTL_MS) {
-    const players = persistence.listXiangqiPlayers();
-    players.catch(() => {
-      if (playersCache?.players === players) playersCache = null;
-    });
-    playersCache = { at: now, players };
-  }
-  return playersCache.players;
+/** The player index cache over any loader and clock (tests pass their own). */
+export function playerIndexCache(
+  load: () => Promise<XiangqiPlayerRecord[]>,
+  now?: () => number,
+): () => Promise<XiangqiPlayerRecord[]> {
+  return staleWhileRevalidate(load, {
+    freshMs: PLAYERS_FRESH_MS,
+    staleMs: Number.POSITIVE_INFINITY,
+    ...(now ? { now } : {}),
+  });
 }
+
+export const cachedPlayers = playerIndexCache(() => persistence.listXiangqiPlayers());
 
 export function livePlayerSources(staticDir: string): PlayerPageSources {
   return {

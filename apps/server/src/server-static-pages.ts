@@ -72,6 +72,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
 import { studyHiddenFromCrawlers } from './study-admin-only.js';
 import {
   chapterPageMeta,
@@ -1710,12 +1711,20 @@ export function sitemapSectionFromPath(pathname: string): SitemapSection | null 
   return SITEMAP_SECTIONS.find((known) => known === section) ?? null;
 }
 
+// Sitemaps change when content lands, a few times a day at most, and a crawler
+// fetching one should not wait on the server: an hour at the edge and in the
+// crawler's cache (#1347). A section whose read failed is sent no-store.
+export const SITEMAP_CACHE_CONTROL = 'public, max-age=3600';
+
 export function serveSitemapIndex(params: { response: ServerResponse; publicHost: string }): void {
   const body = SITEMAP_SECTIONS.map(
     (section) => `  <sitemap><loc>${params.publicHost}/sitemap-${section}.xml</loc></sitemap>`,
   ).join('\n');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': SITEMAP_CACHE_CONTROL,
+  });
   params.response.end(xml);
 }
 
@@ -1773,24 +1782,127 @@ export async function serveSitemap(params: {
   section: SitemapSection;
 }): Promise<void> {
   let entries: SitemapEntry[];
+  let cacheControl = SITEMAP_CACHE_CONTROL;
   if (params.section === 'pages') {
     entries = await pageSitemapEntries(params.staticDir);
   } else {
-    const loaders: Record<Exclude<SitemapSection, 'pages'>, () => Promise<SitemapEntry[]>> = {
-      studies: studySitemapEntries,
-      players: () => playerSectionEntries(params.staticDir),
-      broadcasts: broadcastSectionEntries,
-      historical: () => archiveSitemapEntries('historical', undefined, params.staticDir),
-      puzzles: () => archiveSitemapEntries('puzzles', undefined, params.staticDir),
-    };
-    entries = await loaders[params.section]().catch(() => [] as SitemapEntry[]);
+    let failed = false;
+    entries = await cachedSectionEntries(params.section, params.staticDir).catch(() => {
+      failed = true;
+      return [] as SitemapEntry[];
+    });
+    // An empty section standing in for a failed read must not sit at the edge
+    // for an hour; the next fetch should try again.
+    if (failed) cacheControl = 'no-store';
   }
   const xml = sitemapXml(
     entries.filter((entry) => sitemapPathIsTracked(entry.path)),
     params.publicHost,
   );
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': cacheControl,
+  });
   params.response.end(xml);
+}
+
+// Every section but 'pages' renders each of its pages to check it against the
+// body floor, inside the request: on prod (2026-12-08, #1347) players took
+// 18-20 s even with the player index warm, broadcasts 9.4 s, puzzles 3.0 s,
+// studies 2.6 s, historical 1.1 s. Each section is built once per process (at
+// boot, by warmSitemaps), then served from the last good copy while one
+// rebuild runs behind it; a failed rebuild keeps the old copy. Only a section
+// that has never built makes a request wait, and only its failure goes out
+// no-store. Sitemaps change when content lands, and the response itself is
+// cached for an hour, so half an hour before a rebuild is due costs nothing.
+export const SITEMAP_SECTION_FRESH_MS = 30 * 60_000;
+
+type DynamicSitemapSection = Exclude<SitemapSection, 'pages'>;
+
+// The order warmSitemaps builds them in: slowest first, since players and
+// broadcasts are what a crawler fetching straight after a deploy would wait on.
+export const DYNAMIC_SITEMAP_SECTIONS: readonly DynamicSitemapSection[] = [
+  'players',
+  'broadcasts',
+  'puzzles',
+  'studies',
+  'historical',
+];
+
+function sectionLoader(
+  section: DynamicSitemapSection,
+  staticDir: string,
+): () => Promise<SitemapEntry[]> {
+  switch (section) {
+    case 'studies':
+      return studySitemapEntries;
+    case 'players':
+      return () => playerSectionEntries(staticDir);
+    case 'broadcasts':
+      return broadcastSectionEntries;
+    case 'historical':
+      return () => archiveSitemapEntries('historical', undefined, staticDir);
+    case 'puzzles':
+      return () => archiveSitemapEntries('puzzles', undefined, staticDir);
+  }
+}
+
+/** One section's stale-while-revalidate cache. serveSitemap keeps one per
+ *  section and staticDir; tests pass their own loader and clock. */
+export function sitemapSectionCache(
+  section: DynamicSitemapSection,
+  staticDir: string,
+  opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
+): () => Promise<SitemapEntry[]> {
+  return staleWhileRevalidate(opts.load ?? sectionLoader(section, staticDir), {
+    freshMs: SITEMAP_SECTION_FRESH_MS,
+    staleMs: Number.POSITIVE_INFINITY,
+    ...(opts.now ? { now: opts.now } : {}),
+  });
+}
+
+const sitemapSectionCaches = new Map<string, () => Promise<SitemapEntry[]>>();
+
+function cachedSectionEntries(
+  section: DynamicSitemapSection,
+  staticDir: string,
+): Promise<SitemapEntry[]> {
+  // Absent persistence there is nothing to cache, and a test that initializes
+  // it later in the same process must not get an empty copy.
+  if (!persistence.isInitialized()) return Promise.resolve([]);
+  const key = `${section}\n${staticDir}`;
+  let read = sitemapSectionCaches.get(key);
+  if (!read) {
+    read = sitemapSectionCache(section, staticDir);
+    sitemapSectionCaches.set(key, read);
+  }
+  return read();
+}
+
+/** Build every dynamic section once, off the boot path, so the first crawler
+ *  fetch after a deploy reads a warm copy. One section at a time, so boot is
+ *  not hit with five page-rendering walks at once; a failure is left for the
+ *  first request to retry and the next section still builds. The timer is
+ *  unref'd so it never holds a process open. Returns the timer and the chain's
+ *  completion, so a caller can clear the one or await the other. */
+export function warmSitemaps(
+  staticDir: string,
+  opts: {
+    delayMs?: number;
+    read?: (section: DynamicSitemapSection) => Promise<SitemapEntry[]>;
+  } = {},
+): { timer: NodeJS.Timeout; done: Promise<void> } {
+  const read = opts.read ?? ((section) => cachedSectionEntries(section, staticDir));
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const done = started.then(async () => {
+    for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
+  });
+  const timer = setTimeout(start, opts.delayMs ?? 10_000);
+  timer.unref();
+  return { timer, done };
 }
 
 // Absent persistence (in-memory dev) there is no archive and both are empty.
