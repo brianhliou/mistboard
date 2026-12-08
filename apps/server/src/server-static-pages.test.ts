@@ -4299,6 +4299,9 @@ test('warmSitemaps builds every dynamic section once, one at a time', async () =
     },
   });
   assert.equal(started.length, 0, 'nothing runs on the boot path');
+  // The server unrefs this timer so it never holds a process open; here it
+  // must, or the runner can see an empty event loop before it fires (CI).
+  timer.ref();
   await done;
   clearTimeout(timer);
   assert.deepEqual(started, [...DYNAMIC_SITEMAP_SECTIONS]);
