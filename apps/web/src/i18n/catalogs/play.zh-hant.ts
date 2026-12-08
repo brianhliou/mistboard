@@ -973,4 +973,9 @@ export const ZH_HANT_PLAY = {
   'live.ffq.hp': '{hp}/{max} 生命值',
   'live.ffq.adminOnly': '此試玩需要管理員帳號，並啟用 FFQ 暗棋功能開關。',
   'result.hp': '生命值耗盡',
+  'live.botLadderCleared': '{variant}機器人階梯：已擊敗 {bot}',
+  'live.botLadderMastered': '{variant}機器人階梯已通關！',
+  'live.botLadderViewAchievements': '查看成就',
+  'live.botLadderChallengeNext': '挑戰 {bot} →',
+  'live.botLadderGuestSignIn': '登入以儲存你的機器人階梯進度',
 } satisfies Partial<Record<PlayI18nKey, string>>;

@@ -1,7 +1,19 @@
 import './notification-nav.css';
+import {
+  botLadderByFamilyId,
+  botLadderForGameSpec,
+  getAchievementDefinition,
+  getAchievementLevel,
+} from '@mistboard/game';
 import { readAccountPreferences } from './account-preferences.js';
+import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { startFormPrefillHref } from './correspondence-model.js';
 import { terminationLabel, terminationVariant, variantDisplayLabel } from './game-display.js';
+import {
+  type GuestBotLadderUnlock,
+  markGuestBotLadderUnlocksSeen,
+  readGuestBotLadderUnlocks,
+} from './guest-bot-ladder.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { finishedGameHref } from './variant-tenant/registry.js';
 
@@ -18,11 +30,13 @@ import { finishedGameHref } from './variant-tenant/registry.js';
 
 // The panel groups rows by what they ask of the user. 'waiting' is live state
 // that stays until acted on (your move, a challenge, unread messages); 'new' is
-// a watermarked feed told once (followers, forum replies, lapsed seeks); 'link'
-// is a plain shortcut in the footer (Inbox, Correspondence with nothing
-// pending), never a row. Left unset, a row takes 'new' from a source that has
-// markSeen and 'waiting' from one that does not.
-export type NotificationSection = 'waiting' | 'new' | 'link';
+// a watermarked feed told once (followers, forum replies, lapsed seeks). Left
+// unset, a row takes 'new' from a source that has markSeen and 'waiting' from
+// one that does not. The footer is one fixed link to /notifications, the full
+// history; idle shortcuts (Inbox, Correspondence with nothing pending) left it
+// on 2026-12-07, since the nav already reaches both.
+export type NotificationSection = 'waiting' | 'new';
+export const NOTIFICATIONS_PAGE_HREF = '/notifications';
 // Picks the row's icon.
 export type NotificationKind =
   | 'move'
@@ -32,7 +46,8 @@ export type NotificationKind =
   | 'reply'
   | 'quote'
   | 'expired'
-  | 'ended';
+  | 'ended'
+  | 'achievement';
 
 export type NotificationEntry = {
   label: string;
@@ -99,6 +114,14 @@ export type CorrespondenceEndedNotification = {
   opponent: { handle: string | null; displayName: string } | null;
 };
 
+// One newly earned achievement (or the highest unseen rung of a bot ladder /
+// leveling family), linking straight to the player's achievements page.
+export type AchievementNotification = {
+  achievementId: string;
+  awardedAt: string;
+  handle: string;
+};
+
 // Mirrors the payload of GET /api/notifications (apps/server/src/routes/notifications.ts).
 export type NotificationCounts = {
   inboxUnread: number;
@@ -119,6 +142,10 @@ export type NotificationCounts = {
   // server-side). Same watermark as the /correspondence page's "New" tag.
   correspondenceFinished: number;
   correspondenceFinishedGames: CorrespondenceEndedNotification[];
+  // Newly earned achievements since achievements_seen_at (223), collapsed per
+  // leveling family so skipping levels counts as 1.
+  newAchievements: number;
+  achievementsUnlocked: AchievementNotification[];
 };
 
 const EMPTY_COUNTS: NotificationCounts = {
@@ -133,6 +160,8 @@ const EMPTY_COUNTS: NotificationCounts = {
   seekExpired: [],
   correspondenceFinished: 0,
   correspondenceFinishedGames: [],
+  newAchievements: 0,
+  achievementsUnlocked: [],
 };
 
 export type NotificationSource = {
@@ -172,7 +201,12 @@ function plural(count: number, one: string, many: string): string {
 }
 
 async function markKindSeen(
-  kind: 'followers' | 'forum-replies' | 'seek-expiries' | 'correspondence-finished',
+  kind:
+    | 'followers'
+    | 'forum-replies'
+    | 'seek-expiries'
+    | 'correspondence-finished'
+    | 'achievements',
 ): Promise<void> {
   await fetch('/api/notifications/seen', {
     method: 'POST',
@@ -181,39 +215,47 @@ async function markKindSeen(
   }).catch(() => null);
 }
 
-// Games awaiting the player's move. The panel always offers the dashboard link
-// so the bell is the entry point to /correspondence regardless of count.
+/** Mark unseen achievement notifications as seen and refresh the nav bell. */
+export async function markAchievementsNotificationsSeen(): Promise<void> {
+  await markKindSeen('achievements');
+  await refreshNotifications();
+}
+
+// Games awaiting the player's move: a row only while one is waiting.
 export const correspondenceNotificationSource: NotificationSource = {
   read: (counts) => {
     if (!readAccountPreferences().correspondenceBell) return { count: 0, entries: [] };
     const count = counts.correspondenceYourMove;
-    const entry: NotificationEntry =
-      count > 0
-        ? {
-            label: `${count} ${plural(count, 'game needs', 'games need')} your move`,
-            href: '/correspondence',
-            kind: 'move',
-          }
-        : { label: 'Correspondence', href: '/correspondence', section: 'link' };
-    return { count, entries: [entry] };
+    if (count === 0) return { count: 0, entries: [] };
+    return {
+      count,
+      entries: [
+        {
+          label: `${count} ${plural(count, 'game needs', 'games need')} your move`,
+          href: '/correspondence',
+          kind: 'move',
+        },
+      ],
+    };
   },
 };
 
-// Unread DM threads. The panel always offers the inbox link so the bell doubles
-// as the /inbox entry point.
+// Unread DM threads: a row only while one is unread.
 export const inboxNotificationSource: NotificationSource = {
   read: (counts) => {
     if (!readAccountPreferences().inboxBell) return { count: 0, entries: [] };
     const count = counts.inboxUnread;
-    const entry: NotificationEntry =
-      count > 0
-        ? {
-            label: `${count} unread ${plural(count, 'message', 'messages')}`,
-            href: '/inbox',
-            kind: 'message',
-          }
-        : { label: 'Inbox', href: '/inbox', section: 'link' };
-    return { count, entries: [entry] };
+    if (count === 0) return { count: 0, entries: [] };
+    return {
+      count,
+      entries: [
+        {
+          label: `${count} unread ${plural(count, 'message', 'messages')}`,
+          href: '/inbox',
+          kind: 'message',
+        },
+      ],
+    };
   },
 };
 
@@ -227,11 +269,7 @@ export const followersNotificationSource: NotificationSource = {
     if (!readAccountPreferences().followersBell) return { count: 0, entries: [] };
     const count = counts.newFollowers;
     if (count === 0) return { count: 0, entries: [] };
-    const entries: NotificationEntry[] = counts.followedBy.slice(0, count).map((follower) => ({
-      label: t('following.bellFollowedYou', { name: follower.displayName }),
-      href: follower.handle ? `/@/${encodeURIComponent(follower.handle)}` : FOLLOWERS_LIST_HREF,
-      kind: 'follower',
-    }));
+    const entries: NotificationEntry[] = counts.followedBy.slice(0, count).map(followerRow);
     const more = count - entries.length;
     if (more > 0) {
       const key: I18nKey =
@@ -254,6 +292,14 @@ export const followersNotificationSource: NotificationSource = {
   kind: 'follower',
 };
 
+export function followerRow(follower: NewFollowerNotification): NotificationEntry {
+  return {
+    label: t('following.bellFollowedYou', { name: follower.displayName }),
+    href: follower.handle ? `/@/${encodeURIComponent(follower.handle)}` : FOLLOWERS_LIST_HREF,
+    kind: 'follower',
+  };
+}
+
 // Unread replies in topics the user watches (their own threads, threads they
 // replied in, threads they chose to follow). One row per topic, deep-linked to
 // the first unread reply, plus a single overflow row when the server capped
@@ -267,7 +313,7 @@ export const forumNotificationSource: NotificationSource = {
     // so a long title never wraps the row to three bold lines.
     const entries: NotificationEntry[] = counts.forumWatched.map((row) => ({
       label: row.quote
-        ? `${row.quote.by ?? 'Someone'} quoted you`
+        ? t('notifications.forumQuoted', { name: row.quote.by ?? t('notifications.someone') })
         : `${row.unread} new ${plural(row.unread, 'reply', 'replies')}`,
       detail: row.title,
       href: `/forum/redirect/post/${encodeURIComponent(row.quote?.postId ?? row.firstUnreadPostId)}`,
@@ -318,11 +364,7 @@ export const seekExpiryNotificationSource: NotificationSource = {
     if (!readAccountPreferences().correspondenceBell) return { count: 0, entries: [] };
     const count = counts.seekExpiries;
     if (count === 0) return { count: 0, entries: [] };
-    const entries: NotificationEntry[] = counts.seekExpired.map((notice) => ({
-      label: `Your open ${variantDisplayLabel(notice.gameSpecId)} game expired`,
-      detail: `No taker in ${notice.ttlDays} days. Post it again`,
-      href: startFormPrefillHref(notice),
-    }));
+    const entries: NotificationEntry[] = counts.seekExpired.map(seekExpiryRow);
     const more = count - entries.length;
     if (more > 0) {
       entries.push({
@@ -335,6 +377,14 @@ export const seekExpiryNotificationSource: NotificationSource = {
   markSeen: () => markKindSeen('seek-expiries'),
   kind: 'expired',
 };
+
+export function seekExpiryRow(notice: SeekExpiryNotification): NotificationEntry {
+  return {
+    label: `Your open ${variantDisplayLabel(notice.gameSpecId)} game expired`,
+    detail: `No taker in ${notice.ttlDays} days. Post it again`,
+    href: startFormPrefillHref(notice),
+  };
+}
 
 // Correspondence games that ended while the player was away (Brian,
 // 2026-10-14: a lost game simply vanished). One row per game (the server caps
@@ -349,26 +399,7 @@ export const correspondenceFinishedNotificationSource: NotificationSource = {
     if (count === 0) return { count: 0, entries: [] };
     const entries: NotificationEntry[] = counts.correspondenceFinishedGames
       .slice(0, count)
-      .map((game) => {
-        const opponent = game.opponent
-          ? game.opponent.handle
-            ? `@${game.opponent.handle}`
-            : game.opponent.displayName
-          : t('correspondence.bellEndedOpponent');
-        const key: I18nKey =
-          game.outcome === 'won'
-            ? 'correspondence.bellEndedWon'
-            : game.outcome === 'lost'
-              ? 'correspondence.bellEndedLost'
-              : 'correspondence.bellEndedDraw';
-        const reason = terminationLabel(game.termination, terminationVariant(game.gameSpecId));
-        const variant = variantDisplayLabel(game.gameSpecId);
-        return {
-          label: t(key, { opponent }),
-          detail: reason ? `${reason} · ${variant}` : variant,
-          href: finishedGameHref(game.roomId, game.gameSpecId),
-        };
-      });
+      .map(correspondenceEndedRow);
     const more = count - entries.length;
     if (more > 0) {
       const key: I18nKey =
@@ -385,6 +416,95 @@ export const correspondenceFinishedNotificationSource: NotificationSource = {
   },
   markSeen: () => markKindSeen('correspondence-finished'),
   kind: 'ended',
+};
+
+export function correspondenceEndedRow(game: CorrespondenceEndedNotification): NotificationEntry {
+  const opponent = game.opponent
+    ? game.opponent.handle
+      ? `@${game.opponent.handle}`
+      : game.opponent.displayName
+    : t('correspondence.bellEndedOpponent');
+  const key: I18nKey =
+    game.outcome === 'won'
+      ? 'correspondence.bellEndedWon'
+      : game.outcome === 'lost'
+        ? 'correspondence.bellEndedLost'
+        : 'correspondence.bellEndedDraw';
+  const reason = terminationLabel(game.termination, terminationVariant(game.gameSpecId));
+  const variant = variantDisplayLabel(game.gameSpecId);
+  return {
+    label: t(key, { opponent }),
+    detail: reason ? `${reason} · ${variant}` : variant,
+    href: finishedGameHref(game.roomId, game.gameSpecId),
+  };
+}
+
+export function achievementBellRow(row: AchievementNotification): NotificationEntry | null {
+  const href = `/@/${encodeURIComponent(row.handle)}/achievements`;
+  const level = getAchievementLevel(row.achievementId);
+  if (level) {
+    if (level.family.kind === 'bot-ladder') {
+      const ladder = botLadderByFamilyId(level.family.id);
+      const rung = ladder?.rungs[level.index];
+      if (!ladder || !rung) return null;
+      const variant = variantDisplayLabel(ladder.gameSpecId);
+      const mastered = level.index === ladder.rungs.length - 1;
+      return {
+        label: mastered
+          ? t('profile.bellBotLadderMastered', { variant })
+          : t('profile.bellBotLadderCleared', { variant, bot: rung.shortLabel }),
+        detail: t('profile.achievementBotLadderDesc', { variant, bot: rung.name }),
+        href,
+        kind: 'achievement',
+      };
+    }
+    return {
+      label: t(level.family.titleKey as I18nKey, { count: level.level.threshold }),
+      detail: t('profile.bellAchievementUnlocked'),
+      href,
+      kind: 'achievement',
+    };
+  }
+  const definition = getAchievementDefinition(row.achievementId);
+  if (!definition) return null;
+  return {
+    label: t(definition.titleKey as I18nKey),
+    detail: t('profile.bellAchievementUnlocked'),
+    href,
+    kind: 'achievement',
+  };
+}
+
+// Newly earned achievements since the player last opened the bell or visited
+// their achievements page. Simultaneous levels of the same family collapse on
+// the server to one row for the highest level reached.
+export const achievementsNotificationSource: NotificationSource = {
+  read: (counts) => {
+    const count = counts.newAchievements;
+    if (count === 0) return { count: 0, entries: [] };
+    const entries: NotificationEntry[] = [];
+    for (const row of counts.achievementsUnlocked.slice(0, count)) {
+      const entry = achievementBellRow(row);
+      if (entry) entries.push(entry);
+    }
+    const more = count - entries.length;
+    if (more > 0) {
+      const handle = counts.achievementsUnlocked[0]?.handle;
+      const href = handle ? `/@/${encodeURIComponent(handle)}/achievements` : '/account';
+      const key: I18nKey =
+        entries.length > 0
+          ? more === 1
+            ? 'profile.bellAchievementsMoreOne'
+            : 'profile.bellAchievementsMoreMany'
+          : more === 1
+            ? 'profile.bellAchievementsNewOne'
+            : 'profile.bellAchievementsNewMany';
+      entries.push({ label: t(key, { count: more }), href, kind: 'achievement' });
+    }
+    return { count, entries };
+  },
+  markSeen: () => markKindSeen('achievements'),
+  kind: 'achievement',
 };
 
 export function mountNotificationBell(nav: HTMLElement): void {
@@ -486,7 +606,7 @@ function panelEntry(entry: NotificationEntry, source: NotificationSource): Panel
     ...entry,
     ...(kind ? { kind } : {}),
     section,
-    unread: watermarked && section !== 'link',
+    unread: watermarked,
   };
 }
 
@@ -512,7 +632,32 @@ async function fetchNotificationCounts(): Promise<NotificationCounts> {
     seekExpired: readSeekExpired(data.seekExpired),
     correspondenceFinished: read(data.correspondenceFinished),
     correspondenceFinishedGames: readCorrespondenceFinished(data.correspondenceFinishedGames),
+    newAchievements: read(data.newAchievements),
+    achievementsUnlocked: readAchievementsUnlocked(data.achievementsUnlocked),
   };
+}
+
+function readAchievementsUnlocked(value: unknown): AchievementNotification[] {
+  if (!Array.isArray(value)) return [];
+  const rows: AchievementNotification[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue;
+    const row = item as Record<string, unknown>;
+    if (
+      typeof row.achievementId !== 'string' ||
+      row.achievementId === '' ||
+      typeof row.handle !== 'string' ||
+      row.handle === ''
+    ) {
+      continue;
+    }
+    rows.push({
+      achievementId: row.achievementId,
+      awardedAt: typeof row.awardedAt === 'string' ? row.awardedAt : '',
+      handle: row.handle,
+    });
+  }
+  return rows;
 }
 
 // Defensive parse of the ended-game rows, same posture as readForumWatched: a
@@ -657,7 +802,7 @@ function applySnapshot(control: HTMLElement): void {
   panel.replaceChildren(...renderPanel(lastSnapshot.entries));
 }
 
-const SECTION_TITLES: Record<Exclude<NotificationSection, 'link'>, string> = {
+const SECTION_TITLES: Record<NotificationSection, string> = {
   waiting: 'Waiting on you',
   new: 'New',
 };
@@ -692,26 +837,37 @@ function renderPanel(entries: PanelEntry[]): HTMLElement[] {
     nodes.push(empty);
   }
 
-  const links = entries.filter((entry) => entry.section === 'link');
-  if (links.length > 0) {
-    const footer = document.createElement('div');
-    footer.className = 'notif-nav-footer';
-    footer.setAttribute('role', 'group');
-    footer.setAttribute('aria-label', 'Shortcuts');
-    for (const entry of links) {
-      const link = document.createElement('a');
-      link.className = 'notif-nav-link';
-      link.href = entry.href;
-      link.setAttribute('role', 'menuitem');
-      link.textContent = entry.label;
-      footer.append(link);
-    }
-    nodes.push(footer);
-  }
+  nodes.push(renderFooter([{ label: t('notifications.allLink'), href: NOTIFICATIONS_PAGE_HREF }]));
   return nodes;
 }
 
-function renderRow(entry: PanelEntry): HTMLElement {
+function renderFooter(links: Array<{ label: string; href: string }>): HTMLElement {
+  const footer = document.createElement('div');
+  footer.className = 'notif-nav-footer';
+  footer.setAttribute('role', 'group');
+  footer.setAttribute('aria-label', 'Shortcuts');
+  for (const entry of links) {
+    const link = document.createElement('a');
+    link.className = 'notif-nav-link';
+    link.href = entry.href;
+    link.setAttribute('role', 'menuitem');
+    link.textContent = entry.label;
+    footer.append(link);
+  }
+  return footer;
+}
+
+// The bell's row, for the /notifications page: same icon, label, detail and
+// unread dot, without the menu role.
+export function renderNotificationRow(
+  entry: NotificationEntry & { unread: boolean },
+): HTMLAnchorElement {
+  const row = renderRow({ ...entry, section: entry.section ?? 'new' });
+  row.removeAttribute('role');
+  return row;
+}
+
+function renderRow(entry: PanelEntry): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'notif-nav-item';
   link.href = entry.href;
@@ -750,7 +906,139 @@ function renderRow(entry: PanelEntry): HTMLElement {
 function closeBell(control: HTMLElement): void {
   control.classList.remove('notif-nav-open');
   control.querySelector('.notif-nav-trigger')?.setAttribute('aria-expanded', 'false');
-  applySnapshot(control);
+  if (control.dataset.guestNotificationNav !== undefined) applyGuestPanel(control);
+  else applySnapshot(control);
+}
+
+// The guest bell (decided 2026-12-07). A signed-out player has no account bell;
+// after they beat a ladder bot, this session gets one: a trophy row per ladder
+// (the highest rung beaten) linking to the next bot, and a sign-in link to keep
+// progress. It reads only sessionStorage (guest-bot-ladder.ts), never the
+// network, and account-nav removes it on sign-in.
+export function guestBotLadderRow(unlock: GuestBotLadderUnlock): NotificationEntry | null {
+  const ladder = botLadderForGameSpec(unlock.gameSpecId);
+  const rung = ladder?.rungs[unlock.rungIndex];
+  if (!ladder || !rung) return null;
+  const variant = variantDisplayLabel(ladder.gameSpecId);
+  const next = ladder.rungs[unlock.rungIndex + 1];
+  const base = `/?play=computer&gameSpecId=${encodeURIComponent(ladder.gameSpecId)}`;
+  return {
+    label: next
+      ? t('profile.bellBotLadderCleared', { variant, bot: rung.shortLabel })
+      : t('profile.bellBotLadderMastered', { variant }),
+    ...(next ? { detail: t('live.botLadderChallengeNext', { bot: next.name }) } : {}),
+    href: next ? `${base}&engineId=${encodeURIComponent(next.engineId)}` : base,
+    kind: 'achievement',
+  };
+}
+
+export function guestSignInHref(): string {
+  return loginHrefForCurrentPage();
+}
+
+export function mountGuestNotificationBell(nav: HTMLElement): void {
+  const utilities = nav.querySelector<HTMLElement>('.site-nav-utilities');
+  if (!utilities) return;
+  const scope = utilities.closest<HTMLElement>('.site-nav') ?? utilities;
+  // Idempotent and silent: account-nav calls this on every DOM mutation while
+  // signed out, so it changes nothing unless a bell is missing and owed.
+  if (scope.querySelector('[data-guest-notification-nav]')) return;
+  if (readGuestBotLadderUnlocks().length === 0) return;
+
+  const control = document.createElement('div');
+  control.className = 'notif-nav';
+  control.dataset.guestNotificationNav = '';
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'notif-nav-trigger';
+  trigger.setAttribute('aria-label', 'Notifications');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.innerHTML = BELL_ICON;
+  const badge = document.createElement('span');
+  badge.className = 'notif-nav-badge';
+  badge.hidden = true;
+  trigger.append(badge);
+
+  const panel = document.createElement('div');
+  panel.className = 'notif-nav-panel';
+  panel.setAttribute('role', 'menu');
+  panel.setAttribute('aria-label', 'Notifications');
+
+  trigger.addEventListener('click', () => {
+    if (control.classList.contains('notif-nav-open')) {
+      closeBell(control);
+      return;
+    }
+    for (const other of document.querySelectorAll<HTMLElement>('.notif-nav-open')) {
+      if (other !== control) closeBell(other);
+    }
+    control.classList.add('notif-nav-open');
+    trigger.setAttribute('aria-expanded', 'true');
+    // Opening is the read receipt: the badge clears now, the dots on close.
+    markGuestBotLadderUnlocksSeen();
+    badge.hidden = true;
+    badge.textContent = '0';
+  });
+
+  control.append(trigger, panel);
+  const account = scope.querySelector<HTMLElement>('[data-account-nav], [data-account-slot]');
+  if (account) account.before(control);
+  else utilities.append(control);
+  ensureDismiss();
+  applyGuestPanel(control);
+}
+
+// Repaint mounted guest bells and mount any that are now owed (after a guest
+// wins a ladder game).
+export function refreshGuestNotificationBells(): void {
+  for (const nav of document.querySelectorAll<HTMLElement>('.site-nav')) {
+    mountGuestNotificationBell(nav);
+  }
+  for (const control of document.querySelectorAll<HTMLElement>('[data-guest-notification-nav]')) {
+    applyGuestPanel(control);
+  }
+}
+
+export function clearGuestNotificationBells(): void {
+  for (const el of document.querySelectorAll('[data-guest-notification-nav]')) el.remove();
+}
+
+function applyGuestPanel(control: HTMLElement): void {
+  const unlocks = readGuestBotLadderUnlocks();
+  const unseen = unlocks.filter((unlock) => !unlock.seen).length;
+  const badge = control.querySelector<HTMLElement>('.notif-nav-badge');
+  if (badge) {
+    badge.textContent = String(unseen);
+    badge.hidden = unseen === 0;
+  }
+  if (control.classList.contains('notif-nav-open')) return;
+  const panel = control.querySelector<HTMLElement>('.notif-nav-panel');
+  if (!panel) return;
+  const header = document.createElement('div');
+  header.className = 'notif-nav-header';
+  header.setAttribute('aria-hidden', 'true');
+  header.textContent = 'Notifications';
+  const group = document.createElement('div');
+  group.className = 'notif-nav-section';
+  group.dataset.section = 'new';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', t('notifications.guestSession'));
+  const title = document.createElement('div');
+  title.className = 'notif-nav-section-title';
+  title.setAttribute('aria-hidden', 'true');
+  title.textContent = t('notifications.guestSession');
+  group.append(title);
+  for (const unlock of unlocks) {
+    const entry = guestBotLadderRow(unlock);
+    if (entry) group.append(renderRow({ ...entry, section: 'new', unread: !unlock.seen }));
+  }
+  panel.replaceChildren(
+    header,
+    group,
+    renderFooter([{ label: t('live.botLadderGuestSignIn'), href: guestSignInHref() }]),
+  );
 }
 
 function ensureDismiss(): void {
@@ -816,5 +1104,9 @@ const KIND_ICONS: Record<NotificationKind | 'generic', string> = {
   ),
   // A flag: the game is over.
   ended: icon('<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>'),
+  // A trophy: an achievement or bot-ladder rung was unlocked.
+  achievement: icon(
+    '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+  ),
   generic: icon(BELL_SHAPE),
 };

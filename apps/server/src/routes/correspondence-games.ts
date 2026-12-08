@@ -330,6 +330,20 @@ export async function unseenFinishedCorrespondenceGames(
   };
 }
 
+// The /notifications history's ended games: every game in the window that the
+// bell would have told the player about (not ended by their own act), read or
+// not, with unread meaning still past the shared watermark.
+export async function correspondenceEndedHistory(
+  userId: string,
+  options: { since: Date; limit: number },
+  deps: Pick<FinishedCorrespondenceDeps, 'list' | 'seenAt'> = defaultFinishedDeps,
+): Promise<Array<CorrespondenceEndedNotificationJson & { unread: boolean }>> {
+  const [games, seenAt] = await Promise.all([deps.list(userId, options), deps.seenAt(userId)]);
+  return games
+    .filter((game) => isNewFinishedGame(game, new Date(0)))
+    .map((game) => ({ ...endedNotificationJson(game), unread: isNewFinishedGame(game, seenAt) }));
+}
+
 function endedNotificationJson(game: ProfileGameRecord): CorrespondenceEndedNotificationJson {
   const opponent = game.participants.find((seat) => seat.color !== game.playerColor);
   return {

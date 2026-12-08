@@ -1,0 +1,389 @@
+/* /notifications as an inbox (notifications-page.ts). The bell's rows grow up:
+   each day group is one panel card (the achievements page's 12px card on
+   --site-panel), rows are split by hairlines, a 36px tinted tile carries the
+   icon or the achievement's own art, and the right column holds a compact
+   time and the unread dot. Unread rows get a faint accent wash and a bolder
+   title; hover is a calm panel tint. Nothing moves on its own. */
+.notifications-shell {
+  --notif-gold: hsl(42, 70%, 52%);
+  --notif-gold-ink: hsl(38, 75%, 32%);
+  --notif-bronze: hsl(26, 52%, 52%);
+  --notif-bronze-ink: hsl(24, 55%, 36%);
+  --notif-silver: hsl(210, 8%, 66%);
+  --notif-silver-ink: hsl(210, 8%, 38%);
+  --notif-platinum: hsl(195, 22%, 72%);
+  --notif-platinum-ink: hsl(200, 25%, 34%);
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+:root[data-effective-theme="dark"] .notifications-shell {
+  --notif-gold: hsl(42, 62%, 48%);
+  --notif-gold-ink: hsl(43, 72%, 66%);
+  --notif-bronze: hsl(26, 45%, 46%);
+  --notif-bronze-ink: hsl(26, 60%, 66%);
+  --notif-silver: hsl(210, 6%, 58%);
+  --notif-silver-ink: hsl(210, 10%, 76%);
+  --notif-platinum: hsl(195, 18%, 66%);
+  --notif-platinum-ink: hsl(195, 30%, 80%);
+}
+
+/* Header: title with a "N new" pill, a muted subtitle, and the quiet
+   "Mark all as read" action on the right. */
+.notifications-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 8px;
+}
+
+.notifications-titles {
+  min-width: 0;
+}
+
+.notifications-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.notifications-new-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--site-accent) 14%, var(--site-panel));
+  color: var(--site-accent-strong, var(--site-accent));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-subtitle {
+  margin: 6px 0 0;
+  color: var(--site-muted);
+  font-size: 14px;
+}
+
+.notifications-mark-all {
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.notifications-mark-all:hover:not(:disabled) {
+  border-color: var(--site-accent);
+  background: var(--site-panel-soft);
+}
+
+.notifications-mark-all:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+.notifications-mark-all:disabled {
+  color: var(--site-muted);
+  cursor: progress;
+}
+
+/* Day groups */
+.notifications-section {
+  margin-top: 22px;
+}
+
+.notifications-section-title {
+  margin: 0 0 8px 4px;
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.notifications-list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--site-panel);
+}
+
+.notifications-item + .notifications-item {
+  border-top: 1px solid var(--site-border-soft);
+}
+
+/* The row: the bell's grid, widened to tile | text | meta. Two classes beat
+   the bell's single-class .notif-nav-item rules whichever sheet loads last. */
+.notifications-list .notifications-row {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  column-gap: 14px;
+  padding: 12px 16px;
+  border-radius: 0;
+  transition: background 120ms ease;
+}
+
+.notifications-list .notifications-row:hover {
+  background: var(--site-panel-soft);
+}
+
+.notifications-list .notifications-row[data-unread] {
+  background: color-mix(in srgb, var(--site-accent) 6%, var(--site-panel));
+}
+
+.notifications-list .notifications-row[data-unread]:hover {
+  background: color-mix(in srgb, var(--site-accent) 11%, var(--site-panel));
+}
+
+.notifications-list .notifications-row .notif-nav-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.notifications-list .notifications-row[data-unread] .notif-nav-label {
+  font-weight: 700;
+}
+
+.notifications-list .notifications-row .notif-nav-detail {
+  display: -webkit-box;
+  font-size: 13px;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Icon tile: a soft disc in the row's tone. --notif-tone is the tint, and
+   --notif-ink the glyph colour (the tone itself unless a metal sets a
+   darker or lighter ink for contrast). */
+.notifications-row {
+  --notif-tone: var(--site-muted);
+  --notif-ink: var(--notif-tone);
+}
+
+.notifications-row[data-kind="follower"] {
+  --notif-tone: var(--ink-blue);
+}
+
+.notifications-row[data-kind="reply"],
+.notifications-row[data-kind="quote"],
+.notifications-row[data-kind="move"],
+.notifications-row[data-kind="challenge"],
+.notifications-row[data-kind="message"],
+.notifications-row[data-kind="achievement"],
+.notifications-row[data-outcome="won"] {
+  --notif-tone: var(--site-accent);
+}
+
+.notifications-row[data-outcome="lost"] {
+  --notif-tone: var(--ink-red);
+}
+
+.notifications-row[data-metal="bronze"] {
+  --notif-tone: var(--notif-bronze);
+  --notif-ink: var(--notif-bronze-ink);
+}
+
+.notifications-row[data-metal="silver"] {
+  --notif-tone: var(--notif-silver);
+  --notif-ink: var(--notif-silver-ink);
+}
+
+.notifications-row[data-metal="gold"] {
+  --notif-tone: var(--notif-gold);
+  --notif-ink: var(--notif-gold-ink);
+}
+
+.notifications-row[data-metal="platinum"] {
+  --notif-tone: var(--notif-platinum);
+  --notif-ink: var(--notif-platinum-ink);
+}
+
+.notifications-list .notifications-row .notif-nav-icon {
+  align-self: center;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--notif-tone) 15%, var(--site-panel));
+  color: var(--notif-ink);
+}
+
+.notifications-list .notifications-row .notif-nav-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* An achievement's own art sits in a metal ring, like the medallion on the
+   achievements page. */
+.notifications-list .notifications-row .notif-nav-icon[data-art] {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--notif-tone) 70%, transparent);
+}
+
+.notifications-row-marker {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+}
+
+.notifications-row-marker > * {
+  width: 26px;
+  height: 26px;
+}
+
+.notifications-list .notifications-row .notif-nav-icon .notifications-row-marker svg,
+.notifications-list .notifications-row .notif-nav-icon .notifications-row-marker img {
+  width: 26px;
+  height: 26px;
+}
+
+/* Right column: time, then the dot. */
+.notifications-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 8px;
+}
+
+.notifications-time {
+  color: var(--site-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.notifications-row[data-unread] .notifications-time {
+  color: var(--site-text);
+  font-weight: 600;
+}
+
+/* Empty, signed-out and failure states: one centred card. */
+.notifications-state-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 40px 24px 36px;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--site-panel);
+  text-align: center;
+}
+
+.notifications-state-art {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--site-accent) 12%, var(--site-panel));
+  color: var(--site-accent);
+}
+
+.notifications-state-art svg {
+  width: 26px;
+  height: 26px;
+}
+
+.notifications-state-title {
+  margin: 0;
+  color: var(--site-heading);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.notifications-state-hint {
+  max-width: 42ch;
+  margin: 0 0 10px;
+  color: var(--site-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.notifications-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--site-radius);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
+}
+
+.notifications-button-primary {
+  background: var(--site-accent);
+  color: var(--site-on-accent, #fff);
+}
+
+.notifications-button-primary:hover {
+  background: var(--site-accent-strong, var(--site-accent));
+}
+
+.notifications-button-secondary {
+  border-color: var(--site-border);
+  color: var(--site-text);
+}
+
+.notifications-button-secondary:hover {
+  background: var(--site-panel-soft);
+}
+
+.notifications-button:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+
+p.notifications-empty {
+  margin-top: 22px;
+  color: var(--site-muted);
+}
+
+/* Phone: a little tighter, and the action drops under the title. */
+@media (max-width: 600px) {
+  .notifications-header {
+    align-items: flex-start;
+  }
+
+  .notifications-list .notifications-row {
+    column-gap: 12px;
+    padding: 12px 12px;
+  }
+
+  .notifications-list {
+    border-radius: 10px;
+  }
+
+  .notifications-state-card {
+    padding: 32px 18px 28px;
+  }
+}

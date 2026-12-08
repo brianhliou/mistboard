@@ -33,6 +33,7 @@ import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
 import { pausedOverlayKeys } from '../paused-overlay-copy.js';
+import { createPostGameBotLadderController } from '../postgame-bot-ladder.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
@@ -342,6 +343,7 @@ export function createTenantRoomChrome<C extends string>(
   // control to focus after the next rebuild of that row.
   let pendingConfirm: ConfirmAction | null = null;
   let focusNext: string | null = null;
+  const botLadder = createPostGameBotLadderController();
 
   function seatColor(): C | null {
     const seat = ctx.seat();
@@ -394,6 +396,7 @@ export function createTenantRoomChrome<C extends string>(
     clockDisplayTime = createClockDisplayTime();
     pendingConfirm = null;
     focusNext = null;
+    botLadder.reset();
   }
 
   // Hide/clear the chess-only panels of the shared live shell so a tenant room
@@ -870,8 +873,10 @@ export function createTenantRoomChrome<C extends string>(
       // gets the tenant's mutual rematch block (jieqi: tenant-rematch.ts);
       // tenants without one (rematchControls defaults to null) get New
       // opponent and Review.
-      const seated = seatColor() !== null;
+      const seat = seatColor();
+      const seated = seat !== null;
       const mode = ctx.roomMode();
+      const variant = tenantSpecId();
       const rematch = !seated
         ? null
         : mode === 'pvp'
@@ -879,12 +884,35 @@ export function createTenantRoomChrome<C extends string>(
           : mode === 'pve'
             ? playAgainButton()
             : null;
+      const ladder = botLadder.build({
+        roomId: ctx.room(),
+        variant,
+        mode,
+        seated,
+        playerWon: seated && view.status.winner !== null && view.status.winner === seat,
+        engineId: ctx.pveEngineId?.() ?? null,
+        buildChallengeBody: (nextEngineId) => ({
+          ...playAgainBody(),
+          mode: 'pve',
+          engineId: nextEngineId,
+        }),
+        postRoom: (body) =>
+          postWithBrowserIdentity('/api/rooms', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+        onChange: () => renderRoomActions(),
+      });
       renderPostGameActions(refs.roomActions, {
-        variant: tenantSpecId(),
+        variant,
         mode,
         seated,
         rematch,
         reviewHref: tenant.reviewUrl(ctx.room()),
+        botLadderBanner: ladder.banner,
+        nextBotChallenge: ladder.nextBotButton,
+        guestSignInNote: ladder.guestSignInNote,
       });
       return;
     }

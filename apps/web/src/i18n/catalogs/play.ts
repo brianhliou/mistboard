@@ -1057,6 +1057,11 @@ export const EN_PLAY = {
   'lobby.panelMoreGames': '+{count} more',
   'lobby.panelDaysSignIn': 'Sign in for days per move',
   'lobby.panelSignInRatedDays': 'Sign in for rated games and days per move',
+  'live.botLadderCleared': '{variant} Bot Ladder: {bot} cleared',
+  'live.botLadderMastered': '{variant} Bot Ladder mastered!',
+  'live.botLadderViewAchievements': 'View achievements',
+  'live.botLadderChallengeNext': 'Challenge {bot} →',
+  'live.botLadderGuestSignIn': 'Sign in to save your bot ladder progress',
 } as const;
 
 export type PlayI18nKey = keyof typeof EN_PLAY;

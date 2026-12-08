@@ -314,6 +314,15 @@
     min-height: 40px;
     margin-bottom: 4px;
   }
+  .live-review__cluster
+    .round-table__box
+    .room-actions
+    .postgame-actions
+    > button.postgame-actions__next-bot {
+    min-height: 36px;
+    margin-bottom: 3px;
+    font-size: 13px;
+  }
   /* Board pins to the top of its column — aligned with the left meta card — and
      stays there on resize, instead of floating to the vertical centre
      (review-shell.css align-items: center) when a side rail is taller than the
@@ -1751,6 +1760,30 @@
     .postgame-actions
     > a.postgame-actions__review {
     border-width: 0;
+  }
+
+  .live-review__cluster
+    .round-table__box
+    .room-actions
+    .postgame-sheet
+    .postgame-actions
+    > button.postgame-actions__next-bot {
+    border-width: 0;
+  }
+
+  .live-review__cluster
+    .round-table__box
+    .room-actions
+    .postgame-sheet
+    .postgame-actions
+    :is(.postgame-ladder-banner__link, .postgame-actions__guest-link) {
+    display: inline;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    font-size: 13px;
   }
 
   .postgame-sheet .room-rematch-buttons {
