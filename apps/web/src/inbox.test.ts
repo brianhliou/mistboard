@@ -36,6 +36,22 @@ describe('fitComposerInput', () => {
   });
 });
 
+describe('formatDay', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('writes today the same way as earlier days', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 8, 6, 23));
+    const { formatDay } = await import('./inbox.js');
+    const today = formatDay(new Date(2026, 11, 8, 6, 23).toISOString(), 'en');
+    const earlier = formatDay(new Date(2026, 11, 6, 20, 51).toISOString(), 'en');
+    expect(earlier).toBe('Dec 6, 2026');
+    expect(today).toBe('Dec 8, 2026');
+  });
+});
+
 describe('inbox page', () => {
   beforeEach(() => {
     vi.useFakeTimers();
