@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ArticleLang, translateArticle } from './article-i18n.js';
+import { type ArticleLang, translateArticle, translateArticleText } from './article-i18n.js';
 import { type Article, articles } from './articles-data.js';
 
 // The dictionary matches whole strings, so a bare word translates one way
@@ -45,6 +45,32 @@ describe('per-article dictionary overrides', () => {
       const cells = tableCells(translateArticle(bySlug('flip-jungle-skill-ceiling'), lang));
       expect(cells).toContain(lang === 'zh-Hans' ? '子数' : '子數');
       expect(cells).not.toContain('棋子');
+    });
+
+    // The xiangqi page names each piece red first with black's name in
+    // brackets; the bare global 将 / 卒 stay for every other article's labels.
+    it(`${lang}: xiangqi piece headings pair the red and black names`, () => {
+      const headings: string[] = [];
+      const walk = (value: unknown) => {
+        if (Array.isArray(value)) for (const v of value) walk(v);
+        else if (value && typeof value === 'object') {
+          const record = value as Record<string, unknown>;
+          if (record.kind === 'sub-heading') headings.push(record.text as string);
+          for (const v of Object.values(record)) walk(v);
+        }
+      };
+      walk(translateArticle(bySlug('xiangqi'), lang));
+      const hans = lang === 'zh-Hans';
+      expect(headings).toEqual(
+        expect.arrayContaining([
+          hans ? '帅（将）' : '帥（將）',
+          '仕（士）',
+          '相（象）',
+          '兵（卒）',
+        ]),
+      );
+      expect(headings).not.toContain('卒');
+      expect(translateArticleText(lang, 'Soldier')).toBe('卒');
     });
   }
 });
