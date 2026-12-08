@@ -109,7 +109,7 @@ describe('article BreadcrumbList', () => {
 });
 
 describe('article Dataset', () => {
-  it('the chess960 CSV is a Dataset with a CSV DataDownload and no invented license', () => {
+  it('the chess960 CSV is a Dataset with a CSV DataDownload under CC BY 4.0', () => {
     const post = article('chess960-starting-positions');
     const url = `${host}/blog/chess960-starting-positions`;
     const docs = articleDatasetsLd(host, post, url).map(parsed);
@@ -129,7 +129,7 @@ describe('article Dataset', () => {
       ],
     });
     expect(String(docs[0]?.description)).toContain('960');
-    expect(docs[0]).not.toHaveProperty('license');
+    expect(docs[0]?.license).toBe('https://creativecommons.org/licenses/by/4.0/');
   });
 
   it('an article without datasets emits none', () => {

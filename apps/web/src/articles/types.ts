@@ -576,7 +576,10 @@ export type ArticleDataset = {
   /** Site path of the file, e.g. /article-data/<name>.csv. */
   contentPath: string;
   encodingFormat: 'text/csv';
-  /** The license URL, only when the page states one. Never inferred. */
+  /**
+   * The license URL, only when the page states one or the site decided it
+   * (chess960: CC BY 4.0, decided 2026-12-08, matching /data). Never inferred.
+   */
   license?: string;
 };
 
