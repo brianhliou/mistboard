@@ -123,7 +123,7 @@
     .review-shell
     .review-shell__cluster:has(.review-board-wrap--captures)
     .analysis-engine-bar {
-    margin: -28px 0 28px;
+    margin: -32px 0 32px;
   }
   /* Since #1312 the row sits under the move strip (tree-review.ts appends it to
      the rail), as on the analysis board, and is kept while the engine is off,

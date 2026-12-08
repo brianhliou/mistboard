@@ -4,7 +4,7 @@
    host = variant has no pool (every non-flip room) and the slot vanishes. */
 .hidden-pool {
   --capture-piece-size: clamp(22px, calc((100cqw - 56px) / 8), 30px);
-  --capture-row-gap: 2px;
+  --capture-row-gap: 3px;
 
   display: flex;
   flex-direction: column;
@@ -47,7 +47,7 @@
 .hidden-pool__pieces {
   flex: 1 1 auto;
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: 4px;
   overflow: visible;
 }
 

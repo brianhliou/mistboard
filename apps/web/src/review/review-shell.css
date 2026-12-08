@@ -780,9 +780,10 @@
    rows collapse to nothing. */
 .review-material-row {
   --capture-piece-size: 26px;
+  --capture-row-gap: 3px;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 3px;
   min-height: 0;
 }
 .review-material-row:empty {
@@ -790,7 +791,7 @@
 }
 .review-material-row .captures-row {
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: 4px;
   max-width: 100%;
 }
 

@@ -61,6 +61,6 @@
     margin: -26px 0 16px;
   }
   .review-shell__cluster:has(.review-board-wrap--captures) .analysis-engine-bar {
-    margin: -28px 0 18px;
+    margin: -32px 0 22px;
   }
 }
