@@ -467,13 +467,13 @@ describe('appearance family gating', () => {
     ].map((h) => h.textContent);
     expect(headings).toEqual(['Xiangqi', 'Jungle']);
 
-    // A page change under the mounted menu reorders on the next open.
+    // Even on Jungle routes, Xiangqi stays above Jungle in the Pieces menu.
     window.history.replaceState(null, '', '/jungle-flip/game/abc');
     document
       .querySelector<HTMLButtonElement>('[data-theme-control] .appearance-submenu-back')
       ?.click();
     open();
-    expect(families()).toEqual(['jungle', 'xiangqi']);
+    expect(families()).toEqual(['xiangqi', 'jungle']);
 
     // Picking Character stores the Jungle set only.
     window.localStorage.setItem('mistboard.xiangqiPieceSet', 'wood');
@@ -491,6 +491,59 @@ describe('appearance family gating', () => {
         )
         ?.getAttribute('aria-checked'),
     ).toBe('true');
+
+    // Jungle rank numbers toggle sits in the Jungle section, defaults on, and
+    // repaints the Jungle tile previews live.
+    const rankOn = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-theme-control] [data-piece-family="jungle"] [data-jungle-rank-numbers="on"]',
+      );
+    const rankOff = () =>
+      document.querySelector<HTMLButtonElement>(
+        '[data-theme-control] [data-piece-family="jungle"] [data-jungle-rank-numbers="off"]',
+      );
+    const previewRankCount = () =>
+      document.querySelectorAll(
+        '[data-theme-control] .theme-tile-preview-junglepiece [data-jungle-rank]',
+      ).length;
+
+    expect(rankOn()?.getAttribute('aria-checked')).toBe('true');
+    expect(rankOff()?.getAttribute('aria-checked')).toBe('false');
+    expect(previewRankCount()).toBe(2);
+
+    let appearanceEvents = 0;
+    const onAppearance = () => {
+      appearanceEvents += 1;
+    };
+    window.addEventListener('mistboard:xiangqi-appearance-changed', onAppearance);
+    try {
+      rankOff()?.click();
+      expect(window.localStorage.getItem('mistboard.jungleRankNumbers')).toBe('off');
+      expect(document.documentElement.dataset.jungleRankNumbers).toBe('off');
+      expect(rankOn()?.getAttribute('aria-checked')).toBe('false');
+      expect(rankOff()?.getAttribute('aria-checked')).toBe('true');
+      expect(previewRankCount()).toBe(0);
+      expect(appearanceEvents).toBe(1);
+
+      rankOn()?.click();
+      expect(window.localStorage.getItem('mistboard.jungleRankNumbers')).toBeNull();
+      expect(document.documentElement.dataset.jungleRankNumbers).toBe('on');
+      expect(rankOn()?.getAttribute('aria-checked')).toBe('true');
+      expect(rankOff()?.getAttribute('aria-checked')).toBe('false');
+      expect(previewRankCount()).toBe(2);
+      expect(appearanceEvents).toBe(2);
+
+      // Cross-tab storage sync updates controls and previews.
+      window.localStorage.setItem('mistboard.jungleRankNumbers', 'off');
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'mistboard.jungleRankNumbers', newValue: 'off' }),
+      );
+      expect(document.documentElement.dataset.jungleRankNumbers).toBe('off');
+      expect(rankOff()?.getAttribute('aria-checked')).toBe('true');
+      expect(previewRankCount()).toBe(0);
+    } finally {
+      window.removeEventListener('mistboard:xiangqi-appearance-changed', onAppearance);
+    }
   });
 
   it('offers board coordinates in the gear, off by default, for a guest too', async () => {

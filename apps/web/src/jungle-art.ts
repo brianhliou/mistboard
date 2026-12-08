@@ -7,6 +7,7 @@
 // source of truth. No copy lives elsewhere: the jungle posts that drew a blog widget
 // moved to mistboard articles (2026-10), which render through this recipe.
 
+import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
 import {
   JUNGLE_COLORS,
   JUNGLE_JUMP_DIRS,
@@ -122,6 +123,62 @@ export function jungleCoverImage(href: string, x: number, y: number, w: number, 
   return `<image href="${href}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`;
 }
 
+/** Side inks used for character tokens and corner rank numerals. Red is the
+ *  Jungle red; the second side is a clear blue matching the Blue side branding
+ *  so the sides read distinctly on the cream face. */
+export const JUNGLE_CHARACTER_INK: Record<JungleColor, string> = {
+  red: '#b5322b',
+  black: '#2b5a87',
+};
+
+// Placement in units of the token size (the baked glyphs are in a 100-unit box).
+// Sized for a phone board so a ~44 px token keeps a ~9 px digit.
+const RANK_SCALE = 0.0066;
+const RANK_OFFSET = [-0.3, -0.3] as const;
+// Cream halo painted behind the fill (in the baked glyph's 100-unit box) so the
+// corner digit stays crisp when an elephant ear or lion mane passes near it.
+const RANK_HALO_ATTRS = ` paint-order="stroke" stroke="${JUNGLE_ART.discFill}" stroke-width="11" stroke-linejoin="round"`;
+
+export function bakedJungleGlyph(
+  ch: string,
+  cx: number,
+  cy: number,
+  scale: number,
+  fill: string,
+  attrs = '',
+  extraAttrs = '',
+): string {
+  const glyph = JUNGLE_GLYPH_PATHS[ch];
+  if (!glyph) throw new Error(`jungle glyph ${ch} is not baked`);
+  const [x1, y1, x2, y2] = glyph.box;
+  const f = (n: number) => Number(n.toFixed(3));
+  return (
+    `<path${attrs} d="${glyph.d}" fill="${fill}" transform="translate(${f(cx)} ${f(cy)}) ` +
+    `scale(${f(scale)}) translate(${f(-(x1 + x2) / 2)} ${f(-(y1 + y2) / 2)})"${extraAttrs}/>`
+  );
+}
+
+/** Crisp top-left capture rank numeral (1-8) from the baked Noto Sans SC Bold paths. */
+export function jungleRankGlyphSvg(
+  cx: number,
+  cy: number,
+  size: number,
+  ink: JungleColor,
+  role: JunglePieceRole,
+  opts: { halo?: boolean } = {},
+): string {
+  const rank = String(JUNGLE_RANK[role]);
+  return bakedJungleGlyph(
+    rank,
+    cx + size * RANK_OFFSET[0],
+    cy + size * RANK_OFFSET[1],
+    size * RANK_SCALE,
+    JUNGLE_CHARACTER_INK[ink],
+    ` data-jungle-rank="${rank}"`,
+    opts.halo ? RANK_HALO_ATTRS : '',
+  );
+}
+
 export type FramedTokenOptions = {
   /** Token centre. */
   cx: number;
@@ -141,20 +198,36 @@ export type FramedTokenOptions = {
   /** The size the river badge is drawn from, when it should not grow with the token
    *  (the boards keep the badge at its pre-2026-10-14 size). Defaults to `size`. */
   badgeSize?: number;
+  /** Draw the top-left capture rank numeral (1-8). Defaults to true. */
+  showRank?: boolean;
 };
 
-/** The framed dobutsu token: cream rounded square + cutout (trimmed per role) + ring. */
+/** The framed dobutsu token: cream rounded square + cutout (trimmed per role) + rank + ring. */
 export function framedTokenSvg(opts: FramedTokenOptions): string {
-  const { cx, cy, size, ink, role, ringStrokeRatio, filterId, cueBadge, cueBadgeOverrides } = opts;
+  const {
+    cx,
+    cy,
+    size,
+    ink,
+    role,
+    ringStrokeRatio,
+    filterId,
+    cueBadge,
+    cueBadgeOverrides,
+    showRank = true,
+  } = opts;
   const faceHalf = size * JUNGLE_ART.discRadiusRatio;
   const ringHalf = size * JUNGLE_ART.ringRadiusRatio;
   const ringW = size * (ringStrokeRatio ?? JUNGLE_ART.ringStrokeRatio);
-  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1);
+  const imgSize = size * (JUNGLE_ART.fit[role] ?? 1) * (showRank ? 0.94 : 1);
+  const imgDx = showRank ? size * 0.025 : 0;
+  const imgDy = showRank ? size * 0.03 : 0;
   const open = filterId ? `<g filter="url(#${filterId})">` : '<g>';
   return [
     open,
     jungleTokenSquare(cx, cy, faceHalf, `fill="${JUNGLE_ART.discFill}"`),
-    `<image href="${jungleDobutsuPieceHref(ink, role)}" x="${cx - imgSize / 2}" y="${cy - imgSize / 2}" width="${imgSize}" height="${imgSize}" preserveAspectRatio="xMidYMid meet"/>`,
+    `<image href="${jungleDobutsuPieceHref(ink, role)}" x="${cx + imgDx - imgSize / 2}" y="${cy + imgDy - imgSize / 2}" width="${imgSize}" height="${imgSize}" preserveAspectRatio="xMidYMid meet"/>`,
+    showRank ? jungleRankGlyphSvg(cx, cy, size, ink, role, { halo: true }) : '',
     jungleTokenSquare(
       cx,
       cy,

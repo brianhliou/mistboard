@@ -6,8 +6,11 @@ import type { Locale } from './i18n/locale.js';
 import {
   type JunglePieceSet,
   junglePieceSetStorageKey,
+  jungleRankNumbersStorageKey,
   readStoredJunglePieceSet,
+  readStoredJungleRankNumbers,
   writeStoredJunglePieceSet,
+  writeStoredJungleRankNumbers,
 } from './jungle-piece-set.js';
 import { reorderPieceFamilySections } from './piece-family-order.js';
 import { isLikelySignedIn } from './signed-in-state.js';
@@ -189,6 +192,7 @@ export function initializeThemeSettings(): void {
   applyBanqiTile3d(readStoredBanqiTile3d());
   applyPieceEdge(readStoredPieceEdgeThick());
   applyXiangqiPieceSet(readStoredXiangqiPieceSet());
+  applyJungleRankNumbers(readStoredJungleRankNumbers());
   if (!document.documentElement.dataset.boardFamily) {
     document.documentElement.dataset.boardFamily = defaultBoardFamily;
   }
@@ -210,7 +214,12 @@ export function initializeThemeSettings(): void {
 function watchForXiangqiAppearanceInOtherDocuments(): void {
   window.addEventListener('storage', (event) => {
     const key = event.key;
-    if (key !== null && !key.startsWith('mistboard.xiangqi') && key !== junglePieceSetStorageKey)
+    if (
+      key !== null &&
+      !key.startsWith('mistboard.xiangqi') &&
+      key !== junglePieceSetStorageKey &&
+      key !== jungleRankNumbersStorageKey
+    )
       return;
     applyXiangqiBoardLayout(readStoredXiangqiBoardLayout());
     applyXiangqiBoardTheme(readStoredXiangqiBoardTheme());
@@ -222,6 +231,7 @@ function watchForXiangqiAppearanceInOtherDocuments(): void {
     applyBanqiTile3d(readStoredBanqiTile3d());
     applyPieceEdge(readStoredPieceEdgeThick());
     applyXiangqiPieceSet(readStoredXiangqiPieceSet());
+    applyJungleRankNumbers(readStoredJungleRankNumbers());
     syncThemeControls();
     dispatchXiangqiAppearanceChanged();
     window.dispatchEvent(new Event(xiangqiNotationChangedEvent));
@@ -355,6 +365,10 @@ export function applyBoardCoordinates(on: boolean): void {
 
 function applyXiangqiPieceSet(pieceSet: XiangqiPieceSet): void {
   document.documentElement.dataset.xiangqiPieceSet = pieceSet;
+}
+
+function applyJungleRankNumbers(on: boolean): void {
+  document.documentElement.dataset.jungleRankNumbers = on ? 'on' : 'off';
 }
 
 // --- high-level preference setters ---------------------------------------------
@@ -502,6 +516,13 @@ export function setXiangqiPieceSetPreference(pieceSet: XiangqiPieceSet): void {
 // the same appearance event.
 export function setJunglePieceSetPreference(pieceSet: JunglePieceSet): void {
   writeStoredJunglePieceSet(pieceSet);
+  syncThemeControls();
+  dispatchXiangqiAppearanceChanged();
+}
+
+export function setJungleRankNumbersPreference(on: boolean): void {
+  applyJungleRankNumbers(on);
+  writeStoredJungleRankNumbers(on);
   syncThemeControls();
   dispatchXiangqiAppearanceChanged();
 }
@@ -793,6 +814,12 @@ function syncThemeControls(): void {
   syncTileRow('piece', pieceSet);
   syncTileRow('xqpiece', readStoredXiangqiPieceSet());
   syncTileRow('junglepiece', readStoredJunglePieceSet());
+  const jungleRanks = readStoredJungleRankNumbers() ? 'on' : 'off';
+  document.querySelectorAll<HTMLElement>('[data-jungle-rank-numbers]').forEach((button) => {
+    const isActive = button.dataset.jungleRankNumbers === jungleRanks;
+    button.setAttribute('aria-checked', String(isActive));
+    button.classList.toggle('selected', isActive);
+  });
   syncXiangqiBoardColorControls(readStoredXiangqiBoardColor());
   const riverText = readStoredXiangqiRiverText();
   document.querySelectorAll<HTMLElement>('[data-xq-river-text]').forEach((button) => {

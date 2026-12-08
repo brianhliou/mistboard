@@ -393,7 +393,7 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** Window event whose fire forces a full re-render (variants that render pieces
    *  inline as SVG need this on a piece-set change; variants that pick up their set
    *  via CSS omit it). */
-  appearanceEvent?: string;
+  appearanceEvent?: string | readonly string[];
   /** Placement boards keep their coordinates and chrome in one orientation. */
   fixedOrientation?: boolean;
   /** Board orientation for a flipped/unflipped state. */
@@ -3553,14 +3553,16 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // event). Reuse the per-mount abort signal so a re-mount drops the stale
   // listener rather than stacking.
   if (presentation.appearanceEvent) {
-    window.addEventListener(
-      presentation.appearanceEvent,
-      () => {
-        render();
-        scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
-      },
-      { signal: keyboardAbort.signal },
-    );
+    const events = Array.isArray(presentation.appearanceEvent)
+      ? presentation.appearanceEvent
+      : [presentation.appearanceEvent];
+    const onAppearance = () => {
+      render();
+      scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
+    };
+    for (const eventName of events) {
+      window.addEventListener(eventName, onAppearance, { signal: keyboardAbort.signal });
+    }
   }
   if (presentation.labelsEvent) {
     window.addEventListener(

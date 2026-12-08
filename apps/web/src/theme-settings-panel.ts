@@ -24,9 +24,11 @@ import {
 } from './i18n/locale.js';
 import { junglePieceSkinForSet } from './jungle-appearance-storage.js';
 import {
+  isJunglePieceSet,
   JUNGLE_PIECE_SETS,
   type JunglePieceSet,
   readStoredJunglePieceSet,
+  readStoredJungleRankNumbers,
 } from './jungle-piece-set.js';
 import { junglePieceTilePreview } from './jungle-skins.js';
 import { currentPieceFamily, orderPieceFamilies, type PieceFamily } from './piece-family-order.js';
@@ -53,6 +55,7 @@ import {
   setBanqiTile3dPreference,
   setBoardCoordinatesPreference,
   setJunglePieceSetPreference,
+  setJungleRankNumbersPreference,
   setPieceAnimationPreference,
   setPieceEdgePreference,
   setSiteThemePreference,
@@ -69,6 +72,7 @@ import {
   siteThemeOptions,
   type TileKind,
   type XiangqiBoardChoice,
+  xiangqiAppearanceChangedEvent,
   xiangqiAppearanceEnabled,
 } from './theme.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
@@ -198,7 +202,63 @@ function createPieceFamilySection(
           false,
         );
   section.append(heading, field);
+  if (family === 'jungle') {
+    section.append(createJungleRankNumbersField(locale));
+  }
   return section;
+}
+
+let junglePreviewSyncBound = false;
+
+function bindJunglePreviewSync(): void {
+  if (junglePreviewSyncBound || typeof window === 'undefined') return;
+  junglePreviewSyncBound = true;
+  window.addEventListener(xiangqiAppearanceChangedEvent, syncJungleTilePreviews);
+}
+
+function syncJungleTilePreviews(): void {
+  const showRank = readStoredJungleRankNumbers();
+  document
+    .querySelectorAll<HTMLElement>('.theme-tile-preview-junglepiece[data-id]')
+    .forEach((preview) => {
+      const id = preview.dataset.id;
+      if (!isJunglePieceSet(id)) return;
+      preview.innerHTML = junglePieceTilePreview(junglePieceSkinForSet(id), showRank);
+    });
+}
+
+function createJungleRankNumbersField(locale: Locale): HTMLDivElement {
+  const field = document.createElement('div');
+  field.className = 'theme-segment-field jungle-rank-numbers-field';
+  const name = document.createElement('span');
+  name.className = 'theme-segment-label';
+  name.textContent = t('prefs.jungleRankNumbers', {}, locale);
+
+  const row = document.createElement('div');
+  row.className = 'theme-segment-row';
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', t('prefs.jungleRankNumbers', {}, locale));
+
+  const active = readStoredJungleRankNumbers();
+  const options: ReadonlyArray<{ value: boolean; id: 'on' | 'off'; label: string }> = [
+    { value: true, id: 'on', label: t('prefs.optionOn', {}, locale) },
+    { value: false, id: 'off', label: t('prefs.optionOff', {}, locale) },
+  ];
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'theme-mode-option';
+    button.dataset.jungleRankNumbers = option.id;
+    button.textContent = option.label;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(option.value === active));
+    if (option.value === active) button.classList.add('selected');
+    button.addEventListener('click', () => setJungleRankNumbersPreference(option.value));
+    row.append(button);
+  }
+
+  field.append(name, row);
+  return field;
 }
 
 // The appearance controls as a lichess-style drill-in menu: a compact list of
@@ -469,8 +529,10 @@ function createTileField<T extends string>(
     if (kind === 'xqpiece') {
       preview.innerHTML = xiangqiPieceTilePreview(option.id as XiangqiPieceSet).markup;
     } else if (kind === 'junglepiece') {
+      bindJunglePreviewSync();
       preview.innerHTML = junglePieceTilePreview(
         junglePieceSkinForSet(option.id as JunglePieceSet),
+        readStoredJungleRankNumbers(),
       );
     }
     tile.append(preview);

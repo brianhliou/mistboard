@@ -307,7 +307,14 @@ const JUNGLE_FLAIR_TOKEN_SIZE =
   JUNGLE_FLAIR_OUTER / (2 * JUNGLE_ART.ringRadiusRatio + JUNGLE_ART.ringStrokeRatio);
 
 function jungleFlairSvg(ink: JungleColor, role: JunglePieceRole): string {
-  const token = framedTokenSvg({ cx: 50, cy: 50, size: JUNGLE_FLAIR_TOKEN_SIZE, ink, role });
+  const token = framedTokenSvg({
+    cx: 50,
+    cy: 50,
+    size: JUNGLE_FLAIR_TOKEN_SIZE,
+    ink,
+    role,
+    showRank: false,
+  });
   return `<svg class="flair-piece-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${token}</svg>`;
 }
 
