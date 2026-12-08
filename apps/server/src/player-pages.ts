@@ -29,6 +29,7 @@ import {
 import { playerPuzzleCount } from './puzzle-store.js';
 import { fitTitle } from './seo-title-fit.js';
 import { staleWhileRevalidate } from './stale-while-revalidate.js';
+import type { PathCrumb } from './structured-data.js';
 import { escapeHtml } from './study-page-body.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
@@ -292,6 +293,9 @@ export type PlayerPage = {
   noindex?: boolean;
   /** A renamed player's old path: answer with a 301 to this path instead. */
   redirect?: string;
+  /** Home > players > player (#1353), as paths; the shell writes the
+   *  BreadcrumbList with its host. */
+  breadcrumb?: PathCrumb[];
 };
 
 export function playerDescription(player: XiangqiPlayerRecord, reference: PlayerReference): string {
@@ -707,6 +711,16 @@ export async function playerPageFor(
           localeGroup: playerHref(player.slug),
           ...(zh ? { htmlLang: zh } : {}),
         },
+        // Home > players index > player, named as the index page and this
+        // page's own title name them, in the URL's locale.
+        breadcrumb: [
+          { name: 'Mistboard', path: prefix || '/' },
+          { name: zh ? ZH_PLAYER_COPY[zh].player : 'Xiangqi players', path: `${prefix}/players` },
+          {
+            name: zh ? bothScripts(player, zh) : bothScripts(player),
+            path: `${prefix}${playerHref(player.slug)}`,
+          },
+        ],
         body: renderPlayerBody(
           player,
           boards,
