@@ -625,6 +625,32 @@ const PYTHON_ENGINES: Record<string, EngineDefinition> = {
       'v1.1: configHash is persisted into eve_games play signatures, so mutating a ' +
       'shipped bundle would make old rows describe a config that never ran.',
   },
+  'python-fdx-v1.3': {
+    id: 'python-fdx-v1.3',
+    engineId: 'v2',
+    engineName: 'Misty DXQ',
+    name: 'Misty DXQ 1.3',
+    kind: 'container',
+    gameSpecId: 'dark-xiangqi',
+    configHash: 'fdx-v1.3-guarded-timed-i32-20m-gsafe',
+    playSignature: 'fdx-v1.3-guarded-timed-i32-20m-gsafe',
+    config: {
+      kind: 'python-subprocess',
+      strategy: 'v2-xiangqi',
+      version: '1.3',
+      config: 'fdx-guarded-timed-i32-20m-gsafe-pikafish-d1',
+      config_hash: 'guarded-timed-i32-20m-gsafe',
+      engine_pin: 'fdx-v1.3-local',
+    },
+    livePolicy: { timeoutMs: 60_000 },
+    notes:
+      'Misty DXQ 1.3 — v1.2 plus the commit-guard general-danger invariant: no ' +
+      'commit guard may replace the search pick with a move that leaves the general ' +
+      'capturable in more belief worlds (prod game dxq_1d6e48b8 ply 12, where a ' +
+      'guard traded the general for a piece). Same search, same time bound, same ' +
+      'eval. A new id rather than an edit to v1.2, for the same reason v1.2 was: ' +
+      'configHash is persisted into eve_games play signatures.',
+  },
   'python-tier1-v0.9.1': {
     id: 'python-tier1-v0.9.1',
     engineId: 'tier1',
