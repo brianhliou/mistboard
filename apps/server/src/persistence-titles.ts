@@ -2,7 +2,7 @@
 //
 // PLAYER_TITLES is the server-side source of truth for which titles exist.
 // Two surfaces must stay in lockstep with it: the CHECK constraints (first in
-// migrations/088_user_titles.sql, replaced by 223_rename_xnm_title_to_xfm.sql)
+// migrations/088_user_titles.sql, replaced by 224_rename_xnm_title_to_xfm.sql)
 // and the web mirror in apps/web/src/player-titles.ts (the web workspace
 // cannot import server code). Unknown values are rejected fail-closed
 // everywhere: the API 400s, the DB CHECK refuses, and the client select only
