@@ -673,14 +673,14 @@ function formatMessageTime(value: string, locale: Locale): string {
   );
 }
 
-function formatDay(value: string, locale: Locale): string {
+// Every day divider uses one written form ("Dec 8, 2026"); today's used to be
+// numeric ("12/8/2026") beside written ones for earlier days.
+export function formatDay(value: string, locale: Locale): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return '';
-  const sameDay = new Date().toDateString() === date.toDateString();
-  return new Intl.DateTimeFormat(
-    LOCALE_META[locale].dateLocale,
-    sameDay ? { month: 'numeric', day: 'numeric', year: 'numeric' } : { dateStyle: 'medium' },
-  ).format(date);
+  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, { dateStyle: 'medium' }).format(
+    date,
+  );
 }
 
 function formatWhen(value: string, locale: Locale): string {
