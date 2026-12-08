@@ -1,4 +1,4 @@
--- 223_rename_xnm_title_to_xfm.sql
+-- 224_rename_xnm_title_to_xfm.sql
 -- Rename the xiangqi title 'xnm' ("Xiangqi National Master") to 'xfm'
 -- (Xiangqi Federation Master, the WXF's FM). Decided 2026-12-08: 'xnm' matched
 -- no World Xiangqi Federation title. The account titles are the WXF ladder
