@@ -22,7 +22,12 @@ import { escapeHtml } from './crawler-html.js';
 import { DATA_PAGE_COPY } from './data-page-copy.js';
 import type { StudyChapterRecord, StudyRecord, StudyWithChapters } from './persistence-studies.js';
 import { variantName } from './player-email.js';
-import { SEO_TITLE_MIN, seoMetaLengthProblems, seoTextLength } from './seo-meta-length.js';
+import {
+  SEO_TITLE_MAX,
+  SEO_TITLE_MIN,
+  seoMetaLengthProblems,
+  seoTextLength,
+} from './seo-meta-length.js';
 
 export type StudyPageLocale = 'en' | 'zh-Hans' | 'zh-Hant';
 
@@ -294,6 +299,31 @@ function truncateChars(text: string, max: number): string {
     .replace(/[\s,.;:，、。；：·|-]+$/u, '')}…`;
 }
 
+/** `${name} | Mistboard study`, held to SEO_TITLE_MAX (#1349): a long name
+ *  first loses " study", then a trailing "(@a vs @b)" parenthetical, then is
+ *  cut at a word boundary with an ellipsis. Width is counted the CJK-aware way
+ *  the ceiling is. The page's own heading keeps the full name. */
+function longStudyTitle(name: string): string {
+  const fits = (title: string) => seoTextLength(title) <= SEO_TITLE_MAX;
+  const studyTitle = `${name} | Mistboard study`;
+  if (fits(studyTitle)) return studyTitle;
+  if (fits(`${name}${SITE_SUFFIX}`)) return `${name}${SITE_SUFFIX}`;
+  const bare = name.replace(/\s*\([^()]*\)$/u, '').trim();
+  if (bare && fits(`${bare}${SITE_SUFFIX}`)) return `${bare}${SITE_SUFFIX}`;
+  const room = SEO_TITLE_MAX - seoTextLength(`…${SITE_SUFFIX}`);
+  let cut = '';
+  for (const ch of bare || name) {
+    if (seoTextLength(cut + ch) > room) break;
+    cut += ch;
+  }
+  const atWord = cut.replace(/\s+\S*$/u, '');
+  const head = (atWord.length >= cut.length / 2 ? atWord : cut).replace(
+    /[\s,.;:，、。；：·|-]+$/u,
+    '',
+  );
+  return `${head}…${SITE_SUFFIX}`;
+}
+
 /** A study is single-variant (routes/studies.ts refuses a mismatched chapter),
  *  so the first chapter's variant is the study's; it is the chip on the page.
  *  `prose` lowercases common-noun names for English running text. */
@@ -369,7 +399,7 @@ export function studyPageMeta(params: { study: StudyWithChapters; locale: StudyP
   const plies = chapters.reduce((sum, c) => sum + mainlinePlies(c.root), 0);
   const titleVariant = studyVariantName(study, locale, false);
 
-  let title = `${name} | Mistboard study`;
+  let title = longStudyTitle(name);
   if (seoTextLength(title) < SEO_TITLE_MIN) {
     title = `${name} · ${copy.titleLabel(titleVariant)}${SITE_SUFFIX}`;
     if (seoTextLength(title) < SEO_TITLE_MIN) {

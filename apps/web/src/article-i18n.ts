@@ -2268,7 +2268,7 @@ const ZH_HANS: Record<string, string> = {
   'While writing this post we found a bug in how our Pikafish bot scored reveals. It is fixed; [a follow-up post](/blog/pikafish-reveal-bug) covers what it was and what it cost.':
     '写这篇文章的过程中，我们发现我们的皮卡鱼电脑在给翻子打分时有一个错误。现已修复，[后续文章](/blog/pikafish-reveal-bug)讲清楚了这个错误是什么、造成了多大影响。',
   'AB-JChess, a stronger jieqi bot': 'AB-JChess：更强的揭棋电脑',
-  'AB-JChess: the open-source jieqi engine that beat Pikafish 248 to 136':
+  'AB-JChess: open-source jieqi engine that beat Pikafish':
     'AB-JChess：以 248 比 136 战胜皮卡鱼的开源揭棋引擎',
   'AB-JChess, an open-source jieqi engine with its own neural network, now sits above Pikafish Level 8 on Mistboard. It beat full-strength Pikafish 248 to 136 in 400 games.':
     'AB-JChess 是一个自带神经网络的开源揭棋引擎，现在在 Mistboard 上排在皮卡鱼第 8 级之上。它在 400 盘中以 248 比 136 战胜全力的皮卡鱼。',
@@ -2508,8 +2508,7 @@ const ZH_HANS: Record<string, string> = {
   // two 羊城晚报 quotes are his own words from the Chinese original, not back-translated.
   // Shared keys (title, Event, Dates, W, D, L, Opponent, Red, Black, the players'
   // names) already exist above and are reused.
-  'Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis':
-    '赖理兄，世界象棋冠军：对局与分析',
+  'Lại Lý Huynh 赖理兄, world xiangqi champion: his games': '赖理兄，世界象棋冠军：对局与分析',
   'The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.':
     '第一位来自中国以外的世界冠军，上海世锦赛一局未输，决赛执黑取胜。他的夺冠之路和此后一年，盘面上五盘胜局，38 局附引擎分析。',
   'Lại Lý Huynh at the board.': '对局中的赖理兄。',
@@ -4362,7 +4361,7 @@ const ZH_HANS: Record<string, string> = {
   // seoTitle: drives the localized <title> and og:title. It sits OUTSIDE
   // articleProse, so the coverage contract cannot see it missing; the zh
   // pages shipped an English <title> over Chinese prose until this landed.
-  'Every Xiangqi Champion: Chinese Chess Title Holders and Their Games':
+  'Every Xiangqi (Chinese Chess) Champion and Their Games':
     '历届全国象棋冠军：中国象棋冠军名录与对局讲解',
   'Every Xiangqi Champion': '历届全国象棋冠军',
   'Every winner of the Chinese national xiangqi championship since 1956, and an annotated game for thirteen of them. Plus the nine hundred years before the title existed, and the decade that has been struck from the record.':
@@ -6574,7 +6573,7 @@ const ZH_HANS: Record<string, string> = {
   // banqi rules page re-cut 2026-11-28: lists beside the diagrams, a cannon
   // capture before and after. Machine-drafted, not native-reviewed.
   'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又称盲棋，用三十二颗[象棋](/rules/xiangqi)棋子全部盖着，放在半张象棋盘上来下。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
+    '暗棋也叫盲棋、半盘或小盘，用三十二颗[象棋](/rules/xiangqi)棋子全部盖着，放在半张象棋盘上来下。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
   'Before the first flip.': '第一次翻子之前。',
   'After the first flip. The tint marks the tile just turned over.':
     '第一次翻子之后。底色标出刚翻开的那颗子。',
@@ -10173,7 +10172,7 @@ const ZH_HANT: Record<string, string> = {
   'While writing this post we found a bug in how our Pikafish bot scored reveals. It is fixed; [a follow-up post](/blog/pikafish-reveal-bug) covers what it was and what it cost.':
     '寫這篇文章的過程中，我們發現我們的皮卡魚電腦在給翻子打分時有一個錯誤。現已修復，[後續文章](/blog/pikafish-reveal-bug)講清楚了這個錯誤是什麼、造成了多大影響。',
   'AB-JChess, a stronger jieqi bot': 'AB-JChess：更強的揭棋電腦',
-  'AB-JChess: the open-source jieqi engine that beat Pikafish 248 to 136':
+  'AB-JChess: open-source jieqi engine that beat Pikafish':
     'AB-JChess：以 248 比 136 戰勝皮卡魚的開源揭棋引擎',
   'AB-JChess, an open-source jieqi engine with its own neural network, now sits above Pikafish Level 8 on Mistboard. It beat full-strength Pikafish 248 to 136 in 400 games.':
     'AB-JChess 是一個自帶神經網路的開源揭棋引擎，現在在 Mistboard 上排在皮卡魚第 8 級之上。它在 400 盤中以 248 比 136 戰勝全力的皮卡魚。',
@@ -10410,8 +10409,7 @@ const ZH_HANT: Record<string, string> = {
   'Meng Chen': '孟辰',
   // lai-ly-huynh (zh-Hant), machine-drafted 2026-10-01, not native-reviewed. After the
   // spread, like cao-yanlei's.
-  'Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis':
-    '賴理兄，世界象棋冠軍：對局與分析',
+  'Lại Lý Huynh 赖理兄, world xiangqi champion: his games': '賴理兄，世界象棋冠軍：對局與分析',
   'The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.':
     '第一位來自中國以外的世界冠軍，上海世錦賽一局未輸，決賽執黑取勝。他的奪冠之路和此後一年，盤面上五盤勝局，38 局附引擎分析。',
   'Lại Lý Huynh at the board.': '對局中的賴理兄。',
@@ -12030,7 +12028,7 @@ const ZH_HANT: Record<string, string> = {
   'Orthodox xiangqi forbids facing generals. Fog Xiangqi allows the position; if one general sees the other on a clear file, it can capture across that file.':
     '正統象棋禁止將帥照面。迷霧象棋允許這個局面；如果一方將帥在同一條縱線上看見對方且中間無子阻擋，就可以沿這條線直接擒獲。',
   'Banqi Rules': '暗棋規則',
-  'Banqi Rules (Chinese Dark Chess)': '暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃',
+  'Banqi Rules (Chinese Dark Chess)': '暗棋規則與玩法：大小順序、炮怎麼吃、能不能連吃',
   'All thirty-two xiangqi pieces start face-down on half a xiangqi board. On your turn you flip one tile or move one revealed piece one square.':
     '三十二顆象棋棋子全部蓋著，鋪在半張象棋盤上。輪到你時，翻開一顆暗子，或把一顆已翻開的己方棋子走一格。',
   'A piece captures an enemy of equal or lower rank, general down to soldier, except that the soldier takes the general and the general cannot take a soldier.':
@@ -12381,7 +12379,7 @@ const ZH_HANT: Record<string, string> = {
   // conversion renders 体育项目 as 體育專案, the software sense of "project").
   // Champion names were masked through the conversion, so 杨官璘 stays 杨官璘.
   // Only values that actually fork appear here; the rest inherit via the spread.
-  'Every Xiangqi Champion: Chinese Chess Title Holders and Their Games':
+  'Every Xiangqi (Chinese Chess) Champion and Their Games':
     '歷屆中國全國象棋冠軍：冠軍名錄與對局講解',
   'Every Xiangqi Champion': '歷屆全國象棋冠軍',
   'Every winner of the Chinese national xiangqi championship since 1956, and an annotated game for thirteen of them. Plus the nine hundred years before the title existed, and the decade that has been struck from the record.':
@@ -14290,7 +14288,7 @@ const ZH_HANT: Record<string, string> = {
   // banqi rules page re-cut 2026-11-28 (zh-Hant: 炮、暗子、炮架、大小順序).
   // Section headings keep their Taiwan search questions through ARTICLE_SCOPED_DICTS.
   'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又稱盲棋，用三十二顆[象棋](/rules/xiangqi)棋子全部蓋著，放在半張象棋盤上來下。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
+    '暗棋也叫盲棋、半盤或小盤，用三十二顆[象棋](/rules/xiangqi)棋子全部蓋著，放在半張象棋盤上來下。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
   'Before the first flip.': '第一次翻子之前。',
   'After the first flip. The tint marks the tile just turned over.':
     '第一次翻子之後。底色標出剛翻開的那顆子。',
