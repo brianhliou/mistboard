@@ -1,6 +1,11 @@
+import { achievementLevelId, getAchievementLevel } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordGuestBotLadderWin } from './guest-bot-ladder.js';
-import { mountNotificationsPage, type NotificationHistory } from './notifications-page.js';
+import {
+  mountNotificationsPage,
+  type NotificationHistory,
+  unreadBellCount,
+} from './notifications-page.js';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -239,5 +244,42 @@ describe('/notifications page', () => {
     await mountNotificationsPage(root);
     expect(root.querySelector('.notifications-empty')?.textContent).toBeTruthy();
     expect(root.querySelectorAll('.notif-nav-item')).toHaveLength(0);
+  });
+});
+
+describe('unreadBellCount', () => {
+  const award = (achievementId: string, unread = true) => ({
+    kind: 'achievement' as const,
+    at: TODAY_9,
+    unread,
+    achievementId,
+    awardedAt: TODAY_9,
+    handle: 'me',
+  });
+  const post = (postId: string, topicId: string, unread = true) => ({
+    kind: 'forum-post' as const,
+    at: TODAY_9,
+    unread,
+    postId,
+    topicId,
+    title: 'Opening ideas',
+    by: 'Bob',
+    quotesMe: false,
+  });
+
+  it('counts in the bell units: one per achievement family and one per forum topic', () => {
+    const levels = [1, 2, 3].map((n) => achievementLevelId('bot-ladder-xiangqi', n));
+    for (const id of levels) expect(getAchievementLevel(id)).not.toBeNull();
+    const items: NotificationHistory['items'] = [
+      ...levels.map((id) => award(id)),
+      post('p1', 'topic_a'),
+      post('p2', 'topic_a'),
+      post('p3', 'topic_b'),
+      post('p4', 'topic_c', false),
+      { ...HISTORY.items[1], unread: true },
+    ];
+    // 7 unread rows, but the bell shows 1 family + 2 topics + 1 follower.
+    expect(items.filter((item) => item.unread)).toHaveLength(7);
+    expect(unreadBellCount(items)).toBe(4);
   });
 });

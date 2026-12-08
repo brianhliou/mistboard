@@ -18,6 +18,7 @@ import './seat-disc-ink.css';
 import './notifications-page.css';
 import {
   botLadderByFamilyId,
+  collapseAchievementNotifications,
   getAchievementDefinition,
   getAchievementLevel,
 } from '@mistboard/game';
@@ -172,7 +173,7 @@ function buildHeader(locale: Locale, history: NotificationHistory | null): HTMLE
   heading.textContent = t('notifications.title', {}, locale);
   titles.append(heading);
   if (history) {
-    const unread = history.items.filter((item) => item.unread).length;
+    const unread = unreadBellCount(history.items);
     if (unread > 0) {
       const pill = document.createElement('span');
       pill.className = 'notifications-new-pill';
@@ -186,6 +187,28 @@ function buildHeader(locale: Locale, history: NotificationHistory | null): HTMLE
   }
   header.append(titles);
   return header;
+}
+
+// The "N new" pill counts in the bell's units, so the two never disagree:
+// unseen levels of one achievement family are 1 (the bell's collapse), and
+// unread replies in one forum topic are 1 (the bell counts topics). The rows
+// below still list every award and every post.
+export function unreadBellCount(items: readonly HistoryItem[]): number {
+  const unread = items.filter((item) => item.unread);
+  const achievements = collapseAchievementNotifications(
+    unread.flatMap((item) =>
+      item.kind === 'achievement'
+        ? [{ achievementId: item.achievementId, awardedAt: new Date(item.awardedAt) }]
+        : [],
+    ),
+  ).length;
+  const topics = new Set(
+    unread.flatMap((item) => (item.kind === 'forum-post' ? [item.topicId] : [])),
+  ).size;
+  const rest = unread.filter(
+    (item) => item.kind !== 'achievement' && item.kind !== 'forum-post',
+  ).length;
+  return achievements + topics + rest;
 }
 
 function buildSignedOut(locale: Locale, now: Date): HTMLElement[] {
