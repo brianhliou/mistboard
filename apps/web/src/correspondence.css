@@ -362,6 +362,25 @@
   margin: 0;
 }
 
+/* A ?play=host link points at the host card (or its tile, signed in): a ring
+   in the accent for a moment, then it fades back to the panel's border. */
+.correspondence-host,
+.correspondence-launcher {
+  transition: box-shadow 600ms ease;
+}
+
+.correspondence-host.is-linked,
+.correspondence-launcher.is-linked {
+  box-shadow: 0 0 0 2px var(--site-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .correspondence-host,
+  .correspondence-launcher {
+    transition: none;
+  }
+}
+
 .correspondence-host-photo {
   flex: none;
   width: 56px;

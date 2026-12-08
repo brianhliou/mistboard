@@ -44,6 +44,33 @@ export function hostOfferedSpecIds<T extends string>(info: HostInfo, offered: re
   return offered.filter((id) => host.has(id));
 }
 
+// A link that opens the host card (2026-12-08): /correspondence?play=host, and
+// with &game=<gameSpecId> that variant picked in it. Another site's "Play me"
+// tiles land here. The game is only a request: hostDeepLinkGame keeps it only
+// when the card offers it, and never maps an unknown id to another variant.
+export const HOST_PLAY_PARAM = 'play';
+export const HOST_PLAY_VALUE = 'host';
+export const HOST_GAME_PARAM = 'game';
+
+export type HostDeepLink = { gameSpecId: string | null };
+
+/** ?play=host[&game=<id>], or null when the address does not ask for the host. */
+export function parseHostDeepLink(search: string): HostDeepLink | null {
+  const params = new URLSearchParams(search);
+  if (params.get(HOST_PLAY_PARAM) !== HOST_PLAY_VALUE) return null;
+  const game = params.get(HOST_GAME_PARAM)?.trim();
+  return { gameSpecId: game ? game : null };
+}
+
+/** The link's game when it is one of the card's variants, else null. */
+export function hostDeepLinkGame(
+  gameSpecId: string | null | undefined,
+  cardSpecIds: readonly string[],
+): string | null {
+  if (!gameSpecId) return null;
+  return cardSpecIds.includes(gameSpecId) ? gameSpecId : null;
+}
+
 export function hostRefusalText(
   code: string | null | undefined,
   info: HostInfo,

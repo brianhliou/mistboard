@@ -621,6 +621,7 @@ export const ZH_HANT_PLAY = {
     '與本站開發者下一盤休閒對局，每步 {days} 天。選擇變體和執子方，對局立即開始。',
   'correspondence.hostPlay': '與 {name} 對弈',
   'correspondence.hostSignIn': '登入後對弈',
+  'correspondence.hostSignInVariant': '登入後下{variant}',
   'correspondence.hostPlayerLimit': '你已經與 {name} 同時進行 {limit} 盤對局。下完一盤後再開新局。',
   'correspondence.hostFull': '{name} 已有 {limit} 盤對局在進行，達到上限。請過幾天再試。',
   'correspondence.hostIsYou': '這是你。已登入的棋手可以在這裡向你發起對局。',

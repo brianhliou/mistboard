@@ -392,6 +392,7 @@ export const EN_PLAY = {
     'A casual game at {days} days per move against the person who builds the site. Pick a variant and a side, and the game starts right away.',
   'correspondence.hostPlay': 'Play {name}',
   'correspondence.hostSignIn': 'Sign in to play',
+  'correspondence.hostSignInVariant': 'Sign in to play {variant}',
   'correspondence.hostPlayerLimit':
     'You already have {limit} games going with {name}. Finish one to start another.',
   'correspondence.hostFull':
