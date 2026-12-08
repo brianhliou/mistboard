@@ -184,9 +184,9 @@ test('profile founder boolean depends only on the founder username', async (t) =
   for (const [handle, isFounder] of [
     ['brianhliou', true],
     ['BRIANHLIOU', true],
-    // The pre-2026-12-08 handle and the dormant account's new one are not the founder.
+    // The pre-2026-12-08 handle and the owner's test account are not the founder.
     ['brianhliou-dev', false],
-    ['brianhliou-old', false],
+    ['brianhliou-test', false],
     ['other-admin', false],
     ['player', false],
   ] as const) {

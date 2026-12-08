@@ -620,7 +620,7 @@ test("the owner's old handle redirects to his profile, and only that handle", ()
   assert.equal(legacyPageRedirect('/@/brianhliou-dev/achievements'), '/@/brianhliou/achievements');
   for (const path of [
     '/@/brianhliou',
-    '/@/brianhliou-old',
+    '/@/brianhliou-test',
     '/@/brianhliou-devx',
     '/@/x/brianhliou-dev',
   ]) {
