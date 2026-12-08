@@ -552,6 +552,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/inbox',
   '/inbox/abc123',
   '/following',
+  '/notifications',
   '/correspondence',
   '/challenge/abc123',
   '/lag',

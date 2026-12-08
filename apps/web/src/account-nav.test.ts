@@ -94,6 +94,35 @@ describe('account nav', () => {
     expect(document.querySelector('.site-nav-link-register')?.textContent).toBe('Register');
   });
 
+  it('shows the guest ladder bell signed out and clears it and its record on sign-in', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ user: null })),
+    );
+    window.sessionStorage.clear();
+    const { recordGuestBotLadderWin, readGuestBotLadderUnlocks } = await import(
+      './guest-bot-ladder.js'
+    );
+    const { buildNav } = await import('./site-shell.js');
+    const { setAccountNavUser } = await import('./account-nav.js');
+    document.body.append(buildNav());
+
+    setAccountNavUser(null);
+    expect(document.querySelector('[data-guest-notification-nav]')).toBeNull();
+
+    recordGuestBotLadderWin('xiangqi', 'fairy-stockfish-xiangqi-level-2');
+    setAccountNavUser(null);
+    expect(document.querySelectorAll('[data-guest-notification-nav]')).toHaveLength(1);
+
+    setAccountNavUser(testUser('misty'));
+    expect(document.querySelector('[data-guest-notification-nav]')).toBeNull();
+    expect(readGuestBotLadderUnlocks()).toEqual([]);
+
+    setAccountNavUser(null);
+    expect(document.querySelector('[data-guest-notification-nav]')).toBeNull();
+    window.sessionStorage.clear();
+  });
+
   it('restores the signed-out gear when a stale auth hint resolves signed out', async () => {
     vi.stubGlobal(
       'fetch',

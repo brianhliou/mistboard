@@ -481,9 +481,9 @@ export function variantNameKeyForSpecId(gameSpecId: string): I18nKey | null {
 // through maybeGameSpecForId, so the catalog name covers them too; everything
 // else derives from the canonical spec so new variants are labelled without
 // editing here.
-export function variantDisplayLabel(variant: string): string {
+export function variantDisplayLabel(variant: string, locale?: Locale): string {
   const key = variantNameKeyForSpecId(variant);
-  if (key) return t(key);
+  if (key) return t(key, {}, locale);
   return maybeGameSpecForId(variant)?.publicName ?? variant;
 }
 

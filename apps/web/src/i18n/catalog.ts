@@ -88,6 +88,7 @@ const APP_I18N_DOMAIN_DEFS: readonly AppI18nDomainDef[] = [
       'inbox',
       'friends',
       'following',
+      'notifications',
       'chat',
       'title',
       'verifyTitle',

@@ -94,19 +94,38 @@ export type PostGameActionsInput = {
   /** The caller's rematch control (PvP offer widget or PvE new-game button), seated only. */
   rematch: HTMLElement | null;
   reviewHref: string | null;
+  /** Celebratory bot-ladder unlock strip (signed-in PvE win on a new highest rung). */
+  botLadderBanner?: HTMLElement | null;
+  /** One-click next-rung challenge button (PvE win when a stronger rung exists). */
+  nextBotChallenge?: HTMLElement | null;
+  /** Subtle guest sign-in prompt (signed-out PvE win on a ladder bot). */
+  guestSignInNote?: HTMLElement | null;
+};
+
+type MobilePostGameExtras = {
+  botLadderBanner: HTMLElement | null;
+  nextBotChallenge: HTMLElement | null;
+  guestSignInNote: HTMLElement | null;
 };
 
 type PostGameSheet = {
-  update(actions: HTMLElement): void;
+  update(actions: HTMLElement, extras: MobilePostGameExtras): void;
   dispose(): void;
 };
 const sheets = new WeakMap<HTMLElement, PostGameSheet>();
 
 /** Move the same controls into a phone dialog. Keep its dismissal across the
  * room's snapshots, rematch offers, and retry renders. Desktop keeps the
- * original direct-child action grid and its handlers. */
+ * original direct-child action grid untouched (no bot-ladder extras, preserving
+ * the 400px right-column height floor); mobile half-sheet carries the optional
+ * bot-ladder congratulations, next-bot challenge, and guest sign-in note. */
 export function renderPostGameActions(host: HTMLElement, input: PostGameActionsInput): void {
-  const actions = postGameActions(input);
+  const actions = postGameActions({
+    ...input,
+    botLadderBanner: null,
+    nextBotChallenge: null,
+    guestSignInNote: null,
+  });
   if (!input.seated || !actions.childElementCount) {
     clearPostGameSheet(host);
     host.replaceChildren(actions);
@@ -118,7 +137,11 @@ export function renderPostGameActions(host: HTMLElement, input: PostGameActionsI
     sheet = createPostGameSheet(host);
     sheets.set(host, sheet);
   }
-  sheet.update(actions);
+  sheet.update(actions, {
+    botLadderBanner: input.botLadderBanner ?? null,
+    nextBotChallenge: input.nextBotChallenge ?? null,
+    guestSignInNote: input.guestSignInNote ?? null,
+  });
 }
 
 export function clearPostGameSheet(host: HTMLElement): void {
@@ -162,8 +185,34 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
   dialog.append(header, result);
   host.replaceChildren(trigger, dialog);
   let actions: HTMLElement | null = null;
+  let extras: MobilePostGameExtras = {
+    botLadderBanner: null,
+    nextBotChallenge: null,
+    guestSignInNote: null,
+  };
   let presented = false;
   let disposed = false;
+
+  function detachExtras(): void {
+    extras.botLadderBanner?.remove();
+    extras.nextBotChallenge?.remove();
+    extras.guestSignInNote?.remove();
+  }
+
+  function attachExtras(target: HTMLElement): void {
+    if (extras.botLadderBanner) {
+      target.prepend(extras.botLadderBanner);
+    }
+    if (extras.nextBotChallenge) {
+      const rematch = target.querySelector(':scope > .postgame-actions__rematch');
+      if (rematch) rematch.after(extras.nextBotChallenge);
+      else if (extras.botLadderBanner) extras.botLadderBanner.after(extras.nextBotChallenge);
+      else target.prepend(extras.nextBotChallenge);
+    }
+    if (extras.guestSignInNote) {
+      target.append(extras.guestSignInNote);
+    }
+  }
 
   function open(): void {
     if (disposed || !media.matches || !host.isConnected || dialog.open) return;
@@ -179,8 +228,10 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
     if (!actions) return;
     trigger.hidden = !media.matches;
     dialog.hidden = !media.matches;
+    detachExtras();
     if (media.matches) {
       host.dataset.postgameSheet = '';
+      attachExtras(actions);
       dialog.append(actions);
       if (!presented) {
         open();
@@ -230,14 +281,17 @@ function createPostGameSheet(host: HTMLElement): PostGameSheet {
   });
   media.addEventListener('change', sync);
   return {
-    update(next) {
+    update(next, nextExtras) {
+      detachExtras();
       actions?.remove();
       actions = next;
+      extras = nextExtras;
       syncSheetResult(host);
       sync();
     },
     dispose() {
       disposed = true;
+      detachExtras();
       close();
       media.removeEventListener('change', sync);
     },
@@ -250,10 +304,18 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
   const report = (action: string) => () =>
     track('postgame_action', { action, variant: input.variant ?? null, mode: input.mode });
 
+  if (input.seated && input.botLadderBanner) {
+    box.append(input.botLadderBanner);
+  }
+
   if (input.seated && input.rematch) {
     input.rematch.classList.add('postgame-actions__rematch');
     input.rematch.addEventListener('click', report('rematch'));
     box.append(input.rematch);
+  }
+
+  if (input.seated && input.nextBotChallenge) {
+    box.append(input.nextBotChallenge);
   }
 
   // Review game rides second, right under the rematch, as an accent outline:
@@ -278,6 +340,10 @@ export function postGameActions(input: PostGameActionsInput): HTMLDivElement {
       invite.addEventListener('click', report('challenge_friend'));
       box.append(invite);
     }
+  }
+
+  if (input.seated && input.guestSignInNote) {
+    box.append(input.guestSignInNote);
   }
   // One action and nothing else (a spectator's or signed-out viewer's Review
   // game): the phone room puts it in the bottom bar beside the move arrows,

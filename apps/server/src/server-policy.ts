@@ -591,6 +591,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/inbox'),
   prefix('/inbox/'),
   exact('/following'),
+  exact('/notifications'),
   exact('/correspondence'),
   prefix('/challenge/'),
   exact('/player'),
@@ -797,6 +798,7 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/inbox' ||
     normalized.startsWith('/inbox/') ||
     normalized === '/following' ||
+    normalized === '/notifications' ||
     normalized === '/correspondence' ||
     normalized.startsWith('/challenge/') ||
     // Utility pages with nothing to find in search: the connection-lag

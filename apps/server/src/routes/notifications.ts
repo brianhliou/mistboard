@@ -1,5 +1,6 @@
-// GET  /api/notifications        every bell count in one round-trip
-// POST /api/notifications/seen   advance a watermark ({ kind })
+// GET  /api/notifications          every bell count in one round-trip
+// POST /api/notifications/seen     advance a watermark ({ kind })
+// GET  /api/notifications/history  the /notifications page: recent rows, read or not
 //
 // The bell used to poll one endpoint per source, so each new notification kind
 // cost every signed-in client another request on every refresh. This aggregates
@@ -17,6 +18,7 @@ import { currentAccountUser } from './../account-session.js';
 import * as persistence from './../persistence.js';
 import {
   type CorrespondenceEndedNotificationJson,
+  correspondenceEndedHistory,
   unseenFinishedCorrespondenceGames,
 } from './correspondence-games.js';
 import { readJsonBody, requireMethod, requirePersistence, writeJson } from './lib.js';
@@ -34,6 +36,16 @@ export type NotificationCounts = {
   // Correspondence games that ended since the player last looked, and not by
   // their own act (167; the /correspondence page's "New" tag, same watermark).
   correspondenceFinished: number;
+  // Newly earned achievements since users.achievements_seen_at (223), collapsed
+  // per leveling family so skipping levels counts as 1.
+  newAchievements: number;
+};
+
+export type AchievementNotificationJson = {
+  achievementId: string;
+  awardedAt: string;
+  /** The signed-in recipient's handle, so the bell row links directly to /@/<handle>/achievements. */
+  handle: string;
 };
 
 // One lapsed board seek, with its terms so the bell can offer to post it again.
@@ -73,12 +85,44 @@ export type NotificationsPayload = NotificationCounts & {
   forumWatched: ForumWatchNotificationJson[];
   seekExpired: SeekExpiryNotificationJson[];
   correspondenceFinishedGames: CorrespondenceEndedNotificationJson[];
+  achievementsUnlocked: AchievementNotificationJson[];
+};
+
+// One row of the /notifications history. Every kind carries when it happened
+// and whether it is still past its watermark; the fields after that are the
+// bell row's own, so the page renders with the bell's row builders.
+export type NotificationHistoryItemJson = { at: string; unread: boolean } & (
+  | ({ kind: 'achievement' } & AchievementNotificationJson)
+  | ({ kind: 'follower' } & NewFollowerNotificationJson)
+  | {
+      kind: 'forum-post';
+      postId: string;
+      topicId: string;
+      title: string;
+      by: string | null;
+      quotesMe: boolean;
+    }
+  | ({ kind: 'seek-expired' } & SeekExpiryNotificationJson)
+  | ({ kind: 'correspondence-ended' } & CorrespondenceEndedNotificationJson)
+);
+
+export type NotificationHistoryPayload = {
+  windowDays: number;
+  // Live state, as on the bell: still waiting, so never "read".
+  waiting: {
+    correspondenceYourMove: number;
+    incomingChallenges: number;
+    inboxUnread: number;
+  };
+  // Newest first, capped at NOTIFICATION_HISTORY_LIMIT.
+  items: NotificationHistoryItemJson[];
 };
 
 const FORUM_BELL_ROWS = 5;
 const FOLLOWER_BELL_ROWS = 5;
 const SEEK_EXPIRY_BELL_ROWS = 3;
 const FINISHED_BELL_ROWS = 3;
+const ACHIEVEMENT_BELL_ROWS = 5;
 const SEEK_TTL_DAYS = Math.round(persistence.CORRESPONDENCE_SEEK_TTL_MS / DAY_MS);
 
 // Read receipts the bell can send: the users.*_seen_at watermarks, plus the
@@ -116,6 +160,7 @@ export async function tryHandle(
       incomingChallenges,
       seekExpired,
       correspondenceFinished,
+      achievementsUnlocked,
     ] = await Promise.all([
       countOrZero(persistence.countUnreadDmThreads(user.id)),
       countOrZero(
@@ -137,6 +182,9 @@ export async function tryHandle(
         total: 0,
         games: [] as CorrespondenceEndedNotificationJson[],
       })),
+      persistence
+        .unseenAchievements(user.id, { limit: ACHIEVEMENT_BELL_ROWS })
+        .catch((): persistence.UnseenAchievements => ({ total: 0, achievements: [] })),
     ]);
 
     const payload: NotificationsPayload = {
@@ -163,8 +211,33 @@ export async function tryHandle(
       })),
       correspondenceFinished: correspondenceFinished.total,
       correspondenceFinishedGames: correspondenceFinished.games,
+      newAchievements: achievementsUnlocked.total,
+      achievementsUnlocked: achievementsUnlocked.achievements.map((award) => ({
+        achievementId: award.achievementId,
+        awardedAt: award.awardedAt.toISOString(),
+        handle: user.handle,
+      })),
     };
     writeJson(response, 200, payload);
+    return true;
+  }
+
+  if (pathname === '/api/notifications/history') {
+    if (!requireMethod(request, response, 'GET')) return true;
+    if (!requirePersistence(response)) return true;
+    const user = await currentAccountUser(request);
+    if (!user) {
+      writeJson(
+        response,
+        401,
+        { error: 'not_signed_in' },
+        { 'cache-control': 'private, no-store' },
+      );
+      return true;
+    }
+    writeJson(response, 200, await notificationHistoryFor(user), {
+      'cache-control': 'private, no-store',
+    });
     return true;
   }
 
@@ -193,4 +266,98 @@ export async function tryHandle(
   }
 
   return false;
+}
+
+export async function notificationHistoryFor(
+  user: { id: string; handle: string },
+  now: Date = new Date(),
+): Promise<NotificationHistoryPayload> {
+  const windowDays = persistence.NOTIFICATION_HISTORY_WINDOW_DAYS;
+  const limit = persistence.NOTIFICATION_HISTORY_LIMIT;
+  const since = new Date(now.getTime() - windowDays * DAY_MS);
+  const emptyFeeds: persistence.NotificationHistoryFeeds = {
+    achievements: [],
+    followers: [],
+    forumPosts: [],
+    seekExpiries: [],
+  };
+  const [inboxUnread, correspondenceYourMove, incomingChallenges, feeds, ended] = await Promise.all(
+    [
+      countOrZero(persistence.countUnreadDmThreads(user.id)),
+      countOrZero(
+        persistence
+          .listCorrespondenceGamesForUser(user.id)
+          .then((games) => games.reduce((count, game) => count + (game.isYourMove ? 1 : 0), 0)),
+      ),
+      countOrZero(persistence.countIncomingChallenges(user.id)),
+      persistence.notificationHistoryFeeds(user.id, { limit, windowDays }).catch(() => emptyFeeds),
+      correspondenceEndedHistory(user.id, { since, limit }).catch(
+        () => [] as Array<CorrespondenceEndedNotificationJson & { unread: boolean }>,
+      ),
+    ],
+  );
+
+  const items: NotificationHistoryItemJson[] = [
+    ...feeds.achievements.map(
+      (award): NotificationHistoryItemJson => ({
+        kind: 'achievement',
+        at: award.awardedAt.toISOString(),
+        unread: award.unread,
+        achievementId: award.achievementId,
+        awardedAt: award.awardedAt.toISOString(),
+        handle: user.handle,
+      }),
+    ),
+    ...feeds.followers.map(
+      (follower): NotificationHistoryItemJson => ({
+        kind: 'follower',
+        at: follower.followedAt.toISOString(),
+        unread: follower.unread,
+        handle: follower.handle,
+        displayName: follower.displayName,
+        followedAt: follower.followedAt.toISOString(),
+      }),
+    ),
+    ...feeds.forumPosts.map(
+      (post): NotificationHistoryItemJson => ({
+        kind: 'forum-post',
+        at: post.createdAt.toISOString(),
+        unread: post.unread,
+        postId: post.postId,
+        topicId: post.topicId,
+        title: post.title,
+        by: post.by,
+        quotesMe: post.quotesMe,
+      }),
+    ),
+    ...feeds.seekExpiries.map(
+      (notice): NotificationHistoryItemJson => ({
+        kind: 'seek-expired',
+        at: notice.expiredAt.toISOString(),
+        unread: notice.unread,
+        seekId: notice.seekId,
+        gameSpecId: notice.gameSpecId,
+        daysPerMove: notice.daysPerMove,
+        preferredColor: notice.preferredColor,
+        rated: notice.rated,
+        expiredAt: notice.expiredAt.toISOString(),
+        ttlDays: SEEK_TTL_DAYS,
+      }),
+    ),
+    ...ended.map(
+      ({ unread, ...game }): NotificationHistoryItemJson => ({
+        kind: 'correspondence-ended',
+        at: game.endedAt,
+        unread,
+        ...game,
+      }),
+    ),
+  ];
+  items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
+  return {
+    windowDays,
+    waiting: { correspondenceYourMove, incomingChallenges, inboxUnread },
+    items: items.slice(0, limit),
+  };
 }
