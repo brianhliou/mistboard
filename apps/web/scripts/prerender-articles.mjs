@@ -343,6 +343,13 @@ try {
   const { articleIsNoindex } = await server.ssrLoadModule('/src/variant-public-surfaces.ts');
   // The same author the page's byline names (articles/site-author.ts).
   const { articleJsonLdAuthor } = await server.ssrLoadModule('/src/articles/site-author.ts');
+  // Breadcrumbs and Datasets (#1353). The zh breadcrumb labels are nav keys
+  // from the lazy zh catalog chunks, so both load before the first page.
+  const { articleBreadcrumbLd, articleDatasetsLd } = await server.ssrLoadModule(
+    '/src/article-structured-data.ts',
+  );
+  const { ensureLocaleCatalog } = await server.ssrLoadModule('/src/i18n/catalog.ts');
+  await Promise.all([ensureLocaleCatalog('zh-Hans'), ensureLocaleCatalog('zh-Hant')]);
   const { articleIsLive, articleGoesLiveAt } = await server.ssrLoadModule(
     '/src/articles/publish-time.ts',
   );
@@ -700,7 +707,13 @@ try {
               })),
             }
           : null;
-      const ldScript = [jsonLd, ...(article.structuredData?.() ?? []), ...(faqLd ? [faqLd] : [])]
+      const ldScript = [
+        jsonLd,
+        articleBreadcrumbLd(host, localized, v.lang, url),
+        ...articleDatasetsLd(host, localized, url),
+        ...(article.structuredData?.() ?? []),
+        ...(faqLd ? [faqLd] : []),
+      ]
         .map(
           (doc) =>
             `<script type="application/ld+json">${JSON.stringify(doc).replace(/</g, '\\u003c')}</script>`,

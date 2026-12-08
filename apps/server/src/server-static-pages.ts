@@ -26,7 +26,7 @@ import { type BoardLocale, boardCopy, boardTimeClass } from './board-text-copy.j
 import { botPageMeta } from './bot-page-meta.js';
 import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
-import { type DataPageSources, dataRouteBody } from './data-page-body.js';
+import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import { broadcastPageMeta } from './og-broadcast.js';
 import {
@@ -72,6 +72,7 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
+import { jsonLdScripts, pathBreadcrumbLd, studyBreadcrumbLd } from './structured-data.js';
 import { studyHiddenFromCrawlers } from './study-admin-only.js';
 import {
   chapterPageMeta,
@@ -1382,6 +1383,17 @@ export async function serveSpaShellWithRoutePreloads(params: {
     html = setRobotsMeta(html, nofollow ? 'noindex, nofollow' : 'noindex, follow');
   }
   if (links) html = html.replace('</head>', `${links}</head>`);
+  const structuredData = [
+    ...(playerPage?.breadcrumb && params.publicHost
+      ? [pathBreadcrumbLd(params.publicHost, playerPage.breadcrumb)]
+      : []),
+    ...(dataBody && params.publicHost
+      ? await dataRouteStructuredData(params.pathname, locale, params.publicHost, params.dataPages)
+      : []),
+  ];
+  if (structuredData.length > 0) {
+    html = html.replace('</head>', `${jsonLdScripts(structuredData)}</head>`);
+  }
   // A client route that exists to answer a search (/bots) also carries its text
   // in the HTML, for a crawler that does not run the bundle. The client clears
   // the root on mount, so the two never show together.
@@ -1545,6 +1557,14 @@ export async function serveStudyPage(params: {
         `title="Mistboard study chapter">`;
       html = html.replace('</head>', `${discovery}</head>`);
     }
+    const crumbs = studyBreadcrumbLd({
+      host: params.publicHost,
+      study,
+      chapter,
+      locale,
+      localePath,
+    });
+    html = html.replace('</head>', `${jsonLdScripts([crumbs])}</head>`);
     // Bake the text into the shell so a crawler gets real content instead of
     // an empty #app. mountStudy() replaceChildren()s the root
     // on boot, so this markup never coexists with the client render.
