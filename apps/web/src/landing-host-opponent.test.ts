@@ -4,7 +4,7 @@ import { t } from './i18n/catalog.js';
 import { buildLandingHostOpponent, landingHostRowVisible } from './landing-host-opponent.js';
 
 const INFO: HostInfo = {
-  host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+  host: { handle: 'brianhliou', displayName: 'Brian' },
   daysPerMove: 2,
   gameSpecIds: ['xiangqi', 'jieqi'],
   limits: { perPlayer: 2, total: 15 },

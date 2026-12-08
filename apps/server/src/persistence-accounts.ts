@@ -267,6 +267,28 @@ export async function findUserByHandle(handle: string): Promise<UserAccount | nu
   return rows[0] ? userFromRow(rows[0]) : null;
 }
 
+// findUserByHandle, then the open account holding an unexpired reservation on
+// the handle. A renamed account keeps its old handle reserved (90 days after a
+// settings rename; migration 225 reserved @brianhliou-dev for ten years), so a
+// handle stored in config keeps naming the same account after a rename.
+export async function findUserByHandleOrReservation(handle: string): Promise<UserAccount | null> {
+  const current = await findUserByHandle(handle);
+  if (current) return current;
+  const { rows } = await getPool().query<UserRow>(
+    `SELECT ${USER_COLUMNS}
+     FROM users
+     WHERE id = (
+         SELECT user_id FROM user_handle_reservations
+         WHERE lower(handle) = lower($1) AND expires_at > now()
+         ORDER BY reserved_at DESC
+         LIMIT 1
+       )
+       AND closed_at IS NULL`,
+    [handle],
+  );
+  return rows[0] ? userFromRow(rows[0]) : null;
+}
+
 export async function createUser(user: {
   id: string;
   email: string;

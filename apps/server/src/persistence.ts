@@ -17,6 +17,7 @@ export {
   DM_POLICIES,
   findUserByEmail,
   findUserByHandle,
+  findUserByHandleOrReservation,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,

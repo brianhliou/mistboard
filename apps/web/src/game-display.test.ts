@@ -132,11 +132,11 @@ describe('matchupLabel', () => {
     expect(
       matchupLabel(
         game(XIANGQI_SPEC_ID, [
-          participant('red', 'brianhliou-dev'),
+          participant('red', 'brianhliou'),
           participant('black', 'PikaJieqi - Strong'),
         ]),
       ),
-    ).toBe('brianhliou-dev vs PikaJieqi - Strong');
+    ).toBe('brianhliou vs PikaJieqi - Strong');
   });
 
   it('falls back to red/black seat words for xiangqi rows with no name data', () => {

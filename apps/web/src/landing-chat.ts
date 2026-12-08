@@ -828,7 +828,7 @@ function mockChatState(): ChatState {
       },
       {
         id: 'mock_chat_2',
-        handle: 'brianhliou-dev',
+        handle: 'brianhliou',
         text: 'Congrats on the Pikafish win @rebirthfox333, not easy',
         createdAt: ago(9),
       },

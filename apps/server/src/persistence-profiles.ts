@@ -40,7 +40,8 @@ import {
   visibleRatingTimeClasses,
 } from './rating-buckets.js';
 
-const FOUNDER_USERNAMES = new Set(['brianhliou-dev']);
+// The site owner's one account; @brianhliou-dev until migration 225 (2026-12-08).
+const FOUNDER_USERNAMES = new Set(['brianhliou']);
 
 // Maps a stored `games.variant` to its rating pool, IN SQL. Extracted so the
 // profile's per-variant game COUNT (the rating rail) and its per-variant game

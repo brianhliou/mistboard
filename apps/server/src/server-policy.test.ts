@@ -611,6 +611,23 @@ test('the announcement archive is indexable and answers on one URL', () => {
   assert.equal(isClientRoute('/feed/anything'), false);
 });
 
+// Migration 225 (2026-12-08) renamed the owner's @brianhliou-dev to @brianhliou;
+// old profile links follow, and no other handle does.
+test("the owner's old handle redirects to his profile, and only that handle", () => {
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/BrianHLiou-Dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/achievements'), '/@/brianhliou/achievements');
+  for (const path of [
+    '/@/brianhliou',
+    '/@/brianhliou-old',
+    '/@/brianhliou-devx',
+    '/@/x/brianhliou-dev',
+  ]) {
+    assert.equal(legacyPageRedirect(path), null, path);
+  }
+});
+
 // Site-played finished games had no canonical and served indexable until
 // 2026-10-17; the archive's games are real events and stay indexable.
 test('a site-played game page is noindexed; an archive game and the lists are not', () => {
