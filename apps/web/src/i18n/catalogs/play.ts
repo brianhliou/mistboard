@@ -181,6 +181,9 @@ export const EN_PLAY = {
   'result.goPoints': 'points',
   'result.goWinsByPoints': '{color} wins by {margin} points',
   'result.goPointsBreakdown': '{line}: {count}',
+  // The info card's line: the winner phrase, then the totals after a middle dot.
+  'result.goWinsByMargin': '{color} wins by {margin}',
+  'result.goTotals': '{winner} to {loser}',
   'result.five': 'five in a row',
   'result.boardFull': 'a full board',
   // Chinese checkers (#1232), unlaunched. Short board labels and notices,

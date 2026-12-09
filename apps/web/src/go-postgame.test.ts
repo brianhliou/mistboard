@@ -129,9 +129,15 @@ describe('Go postgame review', () => {
   it("a scored game ends on the room's count and the dead stones both players accepted", async () => {
     const { root, fetchSpy } = await mount(fixture('score'), true);
     expect(fetchSpy).toHaveBeenCalledWith(`/api/go/games/${ROOM}`);
-    expect(root.textContent).toContain(
-      'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)',
+    // One line in the info card: the winner phrase, then the totals muted after
+    // a middle dot; the komi working is the line's hover text, not inline.
+    const status = root.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(status?.textContent).toBe('Black wins by 73.5 · 81 to 7.5');
+    expect(status?.querySelector('.game-meta-card__status-detail')?.textContent).toBe(
+      '· 81 to 7.5',
     );
+    expect(status?.title).toBe('Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)');
+    expect(root.textContent).not.toContain('komi');
     toEnd();
     const dead = [...root.querySelectorAll('[data-go-dead]')].map((el) =>
       Number(el.getAttribute('data-go-dead')),
@@ -141,9 +147,24 @@ describe('Go postgame review', () => {
     expect(root.querySelector('.go-territory--white')).toBeNull();
   });
 
+  it("White's total leads when White wins, komi already in it", async () => {
+    const { currentLocale } = await import('./i18n/locale.js');
+    const { ensureLocaleCatalog } = await import('./i18n/catalog.js');
+    await ensureLocaleCatalog(currentLocale());
+    const { goCardResult } = await import('./go-result.js');
+    expect(goCardResult('white', { black: 25, white: 56, komi: 7.5, margin: 38.5 })).toEqual({
+      line: 'White wins by 38.5',
+      detail: '63.5 to 25',
+      title: 'White wins by 38.5 points: Black 25, White 63.5 (56 + 7.5 komi)',
+    });
+  });
+
   it('a resigned game shows the recorded result and no count', async () => {
     const { root } = await mount(fixture('resignation'), true);
     expect(root.textContent).not.toContain('points');
+    const status = root.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(status?.querySelector('.game-meta-card__status-detail')).toBeNull();
+    expect(status?.hasAttribute('title')).toBe(false);
     toEnd();
     expect(root.querySelector('[data-go-stone="40"]')).not.toBeNull();
     expect(root.querySelector('[data-go-dead]')).toBeNull();

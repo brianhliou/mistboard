@@ -116,13 +116,15 @@ export type GameMetaCardConfig = {
   status?: string | null;
   /** Hover text for the status line: detail kept off it so it stays one line. */
   statusTitle?: string | null;
+  /** Secondary text after the status, muted behind a middle dot (Go's totals). */
+  statusDetail?: string | null;
 };
 
 export type GameMetaCard = {
   el: HTMLElement;
   setSubline(text: string | null): void;
   setPlayers(players: GameMetaPlayer[]): void;
-  setStatus(text: string | null, title?: string | null): void;
+  setStatus(text: string | null, title?: string | null, detail?: string | null): void;
 };
 
 export function createGameMetaCard(config: GameMetaCardConfig): GameMetaCard {
@@ -240,8 +242,18 @@ export function createGameMetaCard(config: GameMetaCardConfig): GameMetaCard {
     }
   }
 
-  function setStatus(text: string | null, title: string | null = null): void {
+  function setStatus(
+    text: string | null,
+    title: string | null = null,
+    detail: string | null = null,
+  ): void {
     statusEl.textContent = text ?? '';
+    if (text && detail) {
+      const muted = document.createElement('span');
+      muted.className = 'game-meta-card__status-detail';
+      muted.textContent = `· ${detail}`;
+      statusEl.append(' ', muted);
+    }
     statusEl.hidden = !text;
     if (text && title) statusEl.title = title;
     else statusEl.removeAttribute('title');
@@ -249,7 +261,7 @@ export function createGameMetaCard(config: GameMetaCardConfig): GameMetaCard {
 
   setSubline(config.subline ?? null);
   setPlayers(config.players ?? []);
-  setStatus(config.status ?? null, config.statusTitle ?? null);
+  setStatus(config.status ?? null, config.statusTitle ?? null, config.statusDetail ?? null);
 
   return { el, setSubline, setPlayers, setStatus };
 }

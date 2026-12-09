@@ -202,6 +202,13 @@ export type WebVariantTenant<C extends string> = {
   // Optional: a second line under the result at the end of the move list, for
   // detail a phone player cannot hover for. Go shows its point count. Null for none.
   finishedDetail?(winner: C | null, reason: string): string | null;
+  // Optional: the meta card's own status line, a lead and a muted detail after a
+  // middle dot, with its hover text. Go reads "White wins by 38.5 · 63.5 to 25".
+  // Null keeps finishedLine and finishedTitle there.
+  finishedCardLine?(
+    winner: C | null,
+    reason: string,
+  ): { line: string; detail: string | null; title: string | null } | null;
   // Optional: mark the side-to-move on the unarmed (pregame) clock rows, so the opening
   // "to move" is clear before the clock starts. Default off; banqi opts in because its
   // colors do not exist until the first flip, making the mover otherwise ambiguous.
@@ -746,7 +753,16 @@ export function createTenantRoomChrome<C extends string>(
     let subline: string | null = null;
     let statusLine: string | null = null;
     let statusTitle: string | null = null;
-    if (status?.type === 'finished') {
+    let statusDetail: string | null = null;
+    const cardLine =
+      status?.type === 'finished'
+        ? (tenant.finishedCardLine?.(status.winner, status.reason) ?? null)
+        : null;
+    if (cardLine) {
+      statusLine = cardLine.line;
+      statusTitle = cardLine.title;
+      statusDetail = cardLine.detail;
+    } else if (status?.type === 'finished') {
       // Capitalized like the result under the move list and the review card: the
       // two panels showed "points" and "Points" for the same game.
       statusLine = finishedStatusLine(status);
@@ -832,6 +848,7 @@ export function createTenantRoomChrome<C extends string>(
       }),
       status: statusLine,
       statusTitle,
+      statusDetail,
     });
     refs.gameInfo.replaceChildren(card.el);
     if (ctx.debugRequested()) {

@@ -41,6 +41,7 @@ import {
 } from '@mistboard/game';
 import { GAME_ACTION_ICON_CHECK, GAME_ACTION_ICON_CROSS } from './game-action-icons.js';
 import './go-live.css';
+import { goCardResult, goCountLines, goPointsBreakdown } from './go-result.js';
 import { t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import type { LiveRefs } from './live-state.js';
@@ -262,22 +263,6 @@ function colorWord(color: GoColor): string {
   return t(color === 'black' ? 'setup.black' : 'setup.white');
 }
 
-type GoCount = { readonly black: number; readonly white: number; readonly komi: number };
-
-/** Each side's total, komi already added to White's, so nobody has to add:
- *  "Black 50, White 38.5", with "(31 + 7.5 komi)" as the explanation. */
-function goCountLines(score: GoCount): { totals: string; komi: string | null } {
-  return {
-    totals: t('live.goScoreLine', {
-      black: String(score.black),
-      white: String(score.white + score.komi),
-    }),
-    komi: score.komi
-      ? t('live.goScoreKomi', { white: String(score.white), komi: String(score.komi) })
-      : null,
-  };
-}
-
 function seatedLiveView(): { view: GoView; seat: GoColor } | null {
   const view = core?.state.view ?? null;
   const seat = core?.state.seat;
@@ -445,9 +430,9 @@ const tenant: WebVariantTenant<GoColor> = {
   finishedLine: (winner, reason) => {
     const score = core?.state.view?.score;
     if (winner && reason === 'score' && score) {
-      // "Black wins by 73.5 points": one line in the ~300px card and under the
-      // move list. The counts follow as a second line under the move list
-      // (finishedDetail) and as the card's hover text (finishedTitle).
+      // "Black wins by 73.5 points" under the move list and in the notice. The
+      // counts follow as a second line under the move list (finishedDetail) and
+      // as its hover text (finishedTitle); the info card has finishedCardLine.
       return t('result.goWinsByPoints', {
         color: colorWord(winner),
         margin: String(score.margin),
@@ -466,14 +451,14 @@ const tenant: WebVariantTenant<GoColor> = {
     const score = core?.state.view?.score;
     if (!winner || reason !== 'score' || !score) return null;
     // "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)".
-    const count = goCountLines(score);
-    return t('result.goPointsBreakdown', {
-      line: t('result.goWinsByPoints', {
-        color: colorWord(winner),
-        margin: String(score.margin),
-      }),
-      count: count.komi ? `${count.totals} ${count.komi}` : count.totals,
-    });
+    return goPointsBreakdown(winner, score);
+  },
+  // "White wins by 38.5 · 63.5 to 25" on one line in the ~300px card, the komi
+  // working as its hover text.
+  finishedCardLine: (winner, reason) => {
+    const score = core?.state.view?.score;
+    if (!winner || reason !== 'score' || !score) return null;
+    return goCardResult(winner, score);
   },
   finishedDetail: (winner, reason) => {
     const score = core?.state.view?.score;

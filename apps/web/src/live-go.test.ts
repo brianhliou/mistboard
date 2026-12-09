@@ -321,18 +321,21 @@ describe('Go live room', () => {
     }
     expect(state.status.type).toBe('finished');
     await mount(state, log, 'black');
-    // One line in the card and under the move list; the counts are the card's
-    // hover text and a second line under the move list, which a phone can read.
+    // The info card reads on one line, the totals muted after a middle dot; the
+    // komi working is its hover text. Under the move list the result keeps its
+    // second line, which a phone can read without a hover.
     const breakdown = 'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)';
     expect(document.body.textContent).not.toContain(breakdown);
+    const card = document.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(card?.textContent).toBe('Black wins by 73.5 · 81 to 7.5');
+    expect(card?.querySelector('.game-meta-card__status-detail')?.textContent).toBe('· 81 to 7.5');
+    expect(card?.title).toBe(breakdown);
     expect(document.querySelector('.game-result__detail')?.textContent).toBe(
       'Black 81, White 7.5 (0 + 7.5 komi)',
     );
-    for (const selector of ['.game-meta-card__status', '.game-result__summary']) {
-      const line = document.querySelector<HTMLElement>(selector);
-      expect(line?.textContent, selector).toBe('Black wins by 73.5 points');
-      expect(line?.title, selector).toBe(breakdown);
-    }
+    const summary = document.querySelector<HTMLElement>('.game-result__summary');
+    expect(summary?.textContent).toBe('Black wins by 73.5 points');
+    expect(summary?.title).toBe(breakdown);
     expect(document.querySelector('[data-go-pass]')).toBeNull();
     expect(document.querySelector('[data-go-scoring-panel]')).toBeNull();
   });
