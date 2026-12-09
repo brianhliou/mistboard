@@ -11,7 +11,6 @@ import {
   type VisibilityRulesId,
   xiangqiEndgamePracticeRouteFromPath,
 } from '@mistboard/game';
-import { chineseCheckersEnabled } from './feature-flags.js';
 
 // Visibility rule: a finished game is public via replay endpoints; a LIVE game
 // is observable only when its spec hides nothing (liveObservePolicy === 'open').
@@ -428,11 +427,9 @@ export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
   'xiangqi-mahjong',
   'gomoku',
-  // Chinese checkers (#1232): hidden, so never in LOCALIZED_ANALYSIS_SLUGS; its
-  // zh URLs answer only behind its flag (UNRELEASED_LOCALIZED_ANALYSIS below).
-  'chinese-checkers',
   'fortress-xiangqi',
   'atomic-xiangqi',
 ];
@@ -455,9 +452,9 @@ export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.
  *  LOCALIZED_ANALYSIS_SLUGS, so no sitemap or crawler row names them; with the
  *  flag off a zh prefix on one is an unknown path, and with it on every
  *  language of the board is noindex. The web mirrors it in analysis-catalog.ts. */
-const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Record<string, () => boolean>> = {
-  'chinese-checkers': chineseCheckersEnabled,
-};
+// Empty since Chinese Checkers launched (#1232); its zh URLs come from its
+// launch switch through LOCALIZED_ANALYSIS_SLUGS like every launched board.
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Record<string, () => boolean>> = {};
 
 /** The unreleased boards whose zh URLs answer right now (their flag is on). */
 export function unreleasedLocalizedAnalysisSlugs(): string[] {
@@ -815,8 +812,8 @@ export function isNoindexRoute(pathname: string): boolean {
     // previews keep their own og: meta; only search drops them.
     /^\/room\/[^/]+$/.test(normalized) ||
     isSitePlayedGamePage(normalized) ||
-    // An unreleased analysis board (#1232), in any language: reachable by URL
-    // for testers, never a search landing page.
+    // An unreleased analysis board, in any language: reachable by URL for
+    // testers, never a search landing page.
     isUnreleasedAnalysisPath(normalized)
   );
 }

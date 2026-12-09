@@ -40,9 +40,8 @@ const STUDY_VARIANT_IDS = [
   'dark-chess',
   'jungle',
   'jungle-flip',
-  'gomoku',
-  // Unlaunched (#1232): offered and opened only while its flag is on.
   'chinese-checkers',
+  'gomoku',
   // Retired 2026-10-11, off the canonical order so at the tail: existing
   // studies in these variants keep opening.
   'fortress-xiangqi',

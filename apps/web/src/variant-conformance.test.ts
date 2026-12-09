@@ -86,11 +86,13 @@ vi.mock('./watch-chinese-checkers-replay.js', () => ({
 }));
 
 describe('Chinese checkers renderer integration', () => {
-  it('documents the Chinese checkers TV channel only when public and enabled', () => {
+  // Launched: the channel is documented while the flag is on; the flag stays
+  // its kill switch, and a spec flipped back to hidden drops it either way.
+  it('documents the launched Chinese checkers TV channel while its flag is on', () => {
     const spec = maybeGameSpecForId(CHINESE_CHECKERS_SPEC_ID)!;
     const original = spec.publicSurface;
     try {
-      expect(original).toBe('hidden');
+      expect(original).toBe('casual');
       for (const surface of ['hidden', 'casual'] as const) {
         spec.publicSurface = surface;
         for (const enabled of ['false', 'true']) {
@@ -116,22 +118,24 @@ describe('Chinese checkers renderer integration', () => {
     expect(WATCH_CHANNEL_MINI_IDS[CHINESE_CHECKERS_SPEC_ID]).toBe(CHINESE_CHECKERS_SPEC_ID);
   });
 
-  // Studies (#1232): eligible, rooted at a kernel position, offered only while
-  // the flag is on, never admin-only, and never framed by the embed card.
-  it('gates Chinese checkers studies on its flag', () => {
+  // Studies (#1232): eligible, rooted at a kernel position, launched (so
+  // offered whatever the flag says and no longer flag-gated on the server),
+  // never admin-only.
+  it('offers launched Chinese checkers studies without a flag gate', () => {
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(CHINESE_CHECKERS_SPEC_ID);
     expect(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
-    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
     expect(hasStartFen(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
-    const offered = () =>
-      [...buildStudyVariantSelect('variant', 'xiangqi', () => true).options].map(
+    const offered = (isAdmin: boolean) =>
+      [...buildStudyVariantSelect('variant', 'xiangqi', () => isAdmin).options].map(
         (option) => option.value,
       );
     try {
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-      expect(offered()).not.toContain(CHINESE_CHECKERS_SPEC_ID);
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
-      expect(offered()).toContain(CHINESE_CHECKERS_SPEC_ID);
+      for (const flag of ['false', 'true']) {
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        expect(offered(false), `flag ${flag}`).toContain(CHINESE_CHECKERS_SPEC_ID);
+        expect(offered(true), `flag ${flag}`).toContain(CHINESE_CHECKERS_SPEC_ID);
+      }
     } finally {
       vi.unstubAllEnvs();
     }

@@ -179,7 +179,7 @@ export type LandingGameSpecId =
   | typeof XIANGQI_MAHJONG_SPEC_ID
   | typeof FFQ_BANQI_SPEC_ID
   | typeof THREE_KINGDOMS_BANQI_SPEC_ID
-  // Unlaunched (#1232): reached only by its flag-gated ?play=computer deep link.
+  // Chinese Checkers (#1232): offered while its build flag is on.
   | typeof CHINESE_CHECKERS_SPEC_ID;
 type LandingTimePresetId = TimeControlId;
 type LandingTimePreset = {
@@ -1383,9 +1383,9 @@ function defaultCorrespondenceGameSpecId(locale: Locale): LandingGameSpecId {
 }
 
 /** Whether the server opens a guest's direct correspondence room for this
- *  variant (POST /api/rooms, #1059): public variants only. A hidden one
- *  (Chinese checkers, FFQ banqi before launch) is for signed-in accounts and
- *  answers 501 there, so a guest is asked to sign in instead (#1232). */
+ *  variant (POST /api/rooms, #1059): public variants only. A restricted one
+ *  (FFQ banqi) is for signed-in accounts and answers 501 there, so a guest is
+ *  asked to sign in instead (#1232). */
 function guestCorrespondenceRoomOpen(gameSpecId: LandingGameSpecId): boolean {
   return (CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).includes(gameSpecId);
 }
@@ -4577,7 +4577,7 @@ export function roomCreationGameSpecId(
   | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
-  // Unlaunched bot-only game (#1232); the server refuses it unless flagged on.
+  // Chinese Checkers (#1232); the server refuses it while its kill switch is off.
   if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;

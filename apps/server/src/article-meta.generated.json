@@ -167,6 +167,18 @@
       "zh-hant": "Stockfish 評出的西洋棋960開局局面排名"
     }
   },
+  "chinese-checkers": {
+    "title": "How to play Chinese Checkers",
+    "kind": "rules",
+    "description": "The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.",
+    "status": "published",
+    "publishedAt": "2026-12-09",
+    "liveAt": 1796832000000,
+    "zhTitles": {
+      "zh-hans": "中国跳棋规则",
+      "zh-hant": "中國跳棋規則"
+    }
+  },
   "choi-co-tuong-voi-may": {
     "title": "Chơi cờ tướng với máy: Pikafish trên Mistboard",
     "kind": "article",

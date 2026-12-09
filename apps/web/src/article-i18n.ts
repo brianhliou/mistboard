@@ -15,6 +15,7 @@ import { hasOwnKey } from '@mistboard/game';
 import { MOVED_POSTS_ZH_HANS, MOVED_POSTS_ZH_HANT } from './article-i18n-moved-posts.js';
 import { endgamePageDictionary } from './articles/xiangqi-endgames-text.js';
 import type { Article } from './articles-data.js';
+import { chineseCheckersRulesDictionary } from './chinese-checkers-rules-i18n.js';
 import { contentLocalePrefix, type Locale, localizedHref } from './i18n/locale.js';
 
 export type ArticleLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
@@ -250,6 +251,9 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   // Machine-drafted 2026-11-14, not native-reviewed, from the signed-off English.
   // Piece names follow the banqi rules translations.
   'three-kingdoms-banqi',
+  // Machine-drafted 2026-12-05, not native-reviewed, from the English signed off
+  // that day (chinese-checkers-rules-i18n.ts); listed with the launch (#1232).
+  'chinese-checkers',
 ] as const;
 
 // Published articles that deliberately have no zh pages, each with its reason.
@@ -300,6 +304,9 @@ export function localizedArticleHref(article: Article, locale: Locale): string {
 }
 
 const ZH_HANS: Record<string, string> = {
+  // First, so a short label the flat dictionary already holds keeps its site-wide
+  // value; the page's own wording comes back through ARTICLE_SCOPED_DICTS.
+  ...chineseCheckersRulesDictionary('zh-Hans'),
   // #1150 rules summaries: machine-drafted Simplified, using existing rules terminology.
   'Each turn, move a piece or drop one from your hand. Captured pieces join your hand in your color.':
     '每回合走一枚棋子，或从持子中打入一枚。吃掉的棋子变成己方颜色，加入持子。',
@@ -7971,6 +7978,7 @@ const ZH_HANS: Record<string, string> = {
 
 const ZH_HANT: Record<string, string> = {
   ...ZH_HANS,
+  ...chineseCheckersRulesDictionary('zh-Hant'),
   // #1150 rules summaries: machine-drafted Traditional, using existing rules terminology.
   'Each turn, move a piece or drop one from your hand. Captured pieces join your hand in your color.':
     '每回合走一枚棋子，或從持子中打入一枚。吃掉的棋子變成己方顏色，加入持子。',
@@ -15557,6 +15565,8 @@ const ARTICLE_SCOPED_DICTS: Record<
 > = {
   'zh-Hans': {
     'set-up-your-board': { Pieces: '棋子' },
+    // The page's own dictionary: its "The board and setup" is 棋盘与开局.
+    'chinese-checkers': chineseCheckersRulesDictionary('zh-Hans'),
     // The game table's result column: the global Lost is a loss of material.
     'meng-fanrui-2026-national-title': { Lost: '负' },
     // The xiangqi rules page heads each piece with its red name and the black
@@ -15570,6 +15580,7 @@ const ARTICLE_SCOPED_DICTS: Record<
   },
   'zh-Hant': {
     'set-up-your-board': { Pieces: '棋子' },
+    'chinese-checkers': chineseCheckersRulesDictionary('zh-Hant'),
     'meng-fanrui-2026-national-title': { Lost: '負' },
     xiangqi: {
       General: '帥（將）',

@@ -49,8 +49,8 @@ import { xiangqiCharacter } from './xiangqi-pieces.js';
 // Markers for unreleased variants that join at launch (matching server
 // VARIANT_FLAIR_SPEC_IDS in apps/server/src/flair.ts). Explicit rather than
 // reading `isPublicGameSpec` so hiding an already-launched variant never
-// invalidates existing wearers.
-const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set(['chinese-checkers']);
+// invalidates existing wearers. Empty since Chinese Checkers launched (#1232).
+const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set<VariantMiniId>([]);
 
 // Each variant flair is `variant-<marker id>`: every launched or retired
 // variant marker is a flair, and its mask path is read from

@@ -365,17 +365,11 @@ export async function mountArticle(
     translateArticle: (await import('./article-i18n.js')).translateArticle,
     theme: await import('./theme.js'),
   };
-  const ccRules = await (
-    await import('./chinese-checkers-rules-route.js')
-  ).chineseCheckersRulesArticleForRoute(slug, lang, location.pathname);
   mountedArticle?.teardown();
   root.replaceChildren();
   root.classList.add(...ARTICLE_ROUTE_CLASS.split(' '));
   applyArticleChrome(modules, slug, lang);
-  if (ccRules) document.title = `${ccRules.title} | Mistboard`;
-  const articlePage = ccRules
-    ? modules.articles.buildArticlePageFrom(ccRules, lang ?? undefined)
-    : modules.articles.buildArticlePage(slug, lang ?? undefined);
+  const articlePage = modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);

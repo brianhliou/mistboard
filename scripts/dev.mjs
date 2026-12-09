@@ -46,8 +46,8 @@ for (const flag of [
 ]) {
   if (childEnv[flag] === undefined) childEnv[flag] = 'true';
 }
-// Chinese checkers (#1232) stays off in dev too; its one server flag turns on
-// the page as well.
+// Chinese Checkers (#1232): its product-profile server flag turns on the page
+// flag as well; set MISTBOARD_CHINESE_CHECKERS_ENABLED=false to check it off.
 if (
   childEnv.MISTBOARD_CHINESE_CHECKERS_ENABLED === 'true' &&
   childEnv.VITE_CHINESE_CHECKERS_ENABLED === undefined

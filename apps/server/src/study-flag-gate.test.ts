@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FLAG_GATED_STUDY_SPEC_IDS, type GameSpecId } from '@mistboard/game';
 import { adminOnlyStudyFilter } from './persistence-studies.js';
 import {
   gatedOffStudyVariants,
@@ -8,9 +9,11 @@ import {
   studyVariantGatedOff,
 } from './study-admin-only.js';
 
-// Flag-gated study variants (#1232), without a database: the list filter and
-// the per-study checks follow MISTBOARD_CHINESE_CHECKERS_ENABLED, fail closed
-// when no access is named, and crawler surfaces never serve the variant.
+// Flag-gated study variants (#1232), without a database. Chinese checkers left
+// FLAG_GATED_STUDY_SPEC_IDS at its launch, so its studies follow no flag and
+// crawler surfaces serve them like any other. The gate itself still works for
+// an id put back on the list: the planted case below re-gates Chinese checkers
+// and expects the old behaviour, so an emptied gate cannot pass by accident.
 
 function withFlag(t: { after(fn: () => void): void }, value: string | undefined) {
   const saved = process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED;
@@ -22,42 +25,48 @@ function withFlag(t: { after(fn: () => void): void }, value: string | undefined)
   else process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = value;
 }
 
+/** Puts Chinese checkers back on the gated list for one test. */
+function regate(t: { after(fn: () => void): void }) {
+  const list = FLAG_GATED_STUDY_SPEC_IDS as GameSpecId[];
+  list.push('chinese-checkers');
+  t.after(() => {
+    list.splice(list.indexOf('chinese-checkers'), 1);
+  });
+}
+
 const cc = { chapters: [{ variant: 'chinese-checkers' }] };
 const gomoku = { chapters: [{ variant: 'gomoku' }] };
 
-test('the list filter hides Chinese checkers unless the caller switches it on', () => {
-  assert.match(adminOnlyStudyFilter(undefined), /'chinese-checkers'/);
-  assert.match(adminOnlyStudyFilter({ includeAdminOnly: true }), /'chinese-checkers'/);
-  assert.match(
-    adminOnlyStudyFilter({ includeAdminOnly: true, includeFlagGated: [] }),
-    /'chinese-checkers'/,
-  );
-  assert.doesNotMatch(
-    adminOnlyStudyFilter({ includeAdminOnly: false, includeFlagGated: ['chinese-checkers'] }),
-    /'chinese-checkers'/,
-  );
-  // Admin and switched on: nothing left to hide, so no clause at all.
-  assert.equal(
-    adminOnlyStudyFilter({ includeAdminOnly: true, includeFlagGated: ['chinese-checkers'] }),
-    '',
-  );
+test('launched: no study variant is flag-gated, so the list filter has no clause', () => {
+  assert.deepEqual(FLAG_GATED_STUDY_SPEC_IDS, []);
+  assert.equal(adminOnlyStudyFilter(undefined), '');
+  assert.equal(adminOnlyStudyFilter({ includeAdminOnly: true, includeFlagGated: [] }), '');
 });
 
-test('flag off: a Chinese checkers study is gated off; other variants are not', (t) => {
+test('launched: a Chinese checkers study is open with the flag off, and to crawlers', (t) => {
+  withFlag(t, undefined);
+  assert.equal(studyVariantGatedOff('chinese-checkers'), false);
+  assert.deepEqual(gatedOffStudyVariants(), []);
+  assert.equal(studyHasGatedOffChapter(cc), false);
+  assert.equal(studyHiddenFromCrawlers(cc), false);
+  assert.equal(studyHiddenFromCrawlers(gomoku), false);
+  assert.equal(studyHasGatedOffChapter(null), false);
+});
+
+test('planted: a re-gated variant is hidden with its flag off and from crawlers', (t) => {
+  regate(t);
   withFlag(t, undefined);
   assert.equal(studyVariantGatedOff('chinese-checkers'), true);
   assert.deepEqual(gatedOffStudyVariants(), ['chinese-checkers']);
   assert.equal(studyHasGatedOffChapter(cc), true);
-  assert.equal(studyVariantGatedOff('gomoku'), false);
   assert.equal(studyHasGatedOffChapter(gomoku), false);
-  assert.equal(studyHasGatedOffChapter(null), false);
-});
-
-test('flag on: open to readers, still hidden from crawlers', (t) => {
-  withFlag(t, 'true');
-  assert.equal(studyVariantGatedOff('chinese-checkers'), false);
-  assert.deepEqual(gatedOffStudyVariants(), []);
-  assert.equal(studyHasGatedOffChapter(cc), false);
   assert.equal(studyHiddenFromCrawlers(cc), true);
-  assert.equal(studyHiddenFromCrawlers(gomoku), false);
+  assert.match(adminOnlyStudyFilter(undefined), /'chinese-checkers'/);
+  assert.equal(
+    adminOnlyStudyFilter({ includeAdminOnly: true, includeFlagGated: ['chinese-checkers'] }),
+    '',
+  );
+  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
+  assert.equal(studyVariantGatedOff('chinese-checkers'), false);
+  assert.equal(studyHiddenFromCrawlers(cc), true);
 });
