@@ -20,13 +20,14 @@ type Calls = {
   posts: Array<{ host: UserAccount; body: Record<string, unknown> }>;
   accepts: Array<{ player: UserAccount; seekId: string }>;
   cancels: string[];
+  started: Array<{ player: UserAccount; game: Record<string, unknown> }>;
 };
 
 function harness(overrides: Partial<HostDeps> & { counts?: HostCounts } = {}): {
   deps: HostDeps;
   calls: Calls;
 } {
-  const calls: Calls = { posts: [], accepts: [], cancels: [] };
+  const calls: Calls = { posts: [], accepts: [], cancels: [], started: [] };
   const counts = overrides.counts ?? { total: 0, withPlayer: 0 };
   const deps: HostDeps = {
     correspondenceEnabled: () => true,
@@ -47,6 +48,9 @@ function harness(overrides: Partial<HostDeps> & { counts?: HostCounts } = {}): {
     },
     cancel: async (_host, seekId) => {
       calls.cancels.push(seekId);
+    },
+    started: (player, game) => {
+      calls.started.push({ player, game });
     },
     ...overrides,
   };
@@ -241,4 +245,15 @@ test('the host plays FFQ once players may, and never while its flag is off', () 
     if (before === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
     else process.env.MISTBOARD_FFQ_BANQI_ENABLED = before;
   }
+});
+
+test('a started host game is recorded once for the funnel; a refused one is not', async () => {
+  const ok = harness();
+  await hostChallengeResult(me, { gameSpecId: 'xiangqi', side: 'first' }, ok.deps);
+  assert.deepEqual(ok.calls.started, [
+    { player: me, game: { gameSpecId: 'xiangqi', side: 'first', roomId: 'room_1' } },
+  ]);
+  const refused = harness({ accept: async () => ({ status: 409, body: { error: 'nope' } }) });
+  await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, refused.deps);
+  assert.deepEqual(refused.calls.started, []);
 });
