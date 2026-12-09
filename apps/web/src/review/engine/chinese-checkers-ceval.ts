@@ -4,6 +4,7 @@
 // responsive while it searches. The worker is inlined as a blob, which needs
 // no engine asset route or cross-origin header of its own.
 
+import { CHINESE_CHECKERS_WIN_PCT_K } from '@mistboard/game';
 import type { CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
 import type {
   ChineseCheckersWorkerMessage,
@@ -32,6 +33,9 @@ async function defaultWorker(): Promise<ChineseCheckersCevalWorker> {
 export class ChineseCheckersCeval implements CevalHandle {
   readonly variant = 'chinesecheckers';
   readonly maxMultiPv = 1;
+  /** The eval bar reads the score on this game's own win curve, as the stored
+   *  analysis does, not the chess default. */
+  readonly winK = CHINESE_CHECKERS_WIN_PCT_K;
   private worker: ChineseCheckersCevalWorker | null = null;
   private starting: Promise<ChineseCheckersCevalWorker> | null = null;
   private generation = 0;

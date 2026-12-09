@@ -17,9 +17,10 @@ import {
 import type { CevalEffort, CevalRequest, CevalUpdate } from './ceval-types.js';
 import { requestEffort } from './ceval-types.js';
 
-/** Node budget per effort. The search runs about two million nodes a second
- *  on a laptop, so the default (standard) answers in well under a second and
- *  max in about two; all of it is off the main thread. */
+/** Node budget per effort. The analysis engine (the progress evaluation the
+ *  bots play) searches about 750k nodes a second on a laptop, so the default
+ *  (standard) answers in about half a second and max in about five; all of it
+ *  is off the main thread. */
 export const CHINESE_CHECKERS_CEVAL_NODES: Record<Exclude<CevalEffort, 'infinite'>, number> = {
   quick: 50_000,
   standard: 400_000,

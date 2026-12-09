@@ -367,6 +367,9 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** How this variant writes a whole-game eval (move list, chart readout, phone
    *  readout). Omitted = the signed shared format, "+1.2" / "#5". */
   formatEval?(cp: number | null, mate: number | null): string;
+  /** The assessment glyph (=, ⩲, ±, +−) closing a grafted engine line, from
+   *  the whole-game eval before the move. Omitted = the chess bands. */
+  advantageSymbol?(cp: number | null, mate: number | null): string;
   /** Format a whole-game-analysis best move (server `evals[].best`, in the ANALYSIS
    *  engine's UCI dialect) for the "… was best" advice line. Omit to use the default
    *  xiangqi/FSF formatter (correct for xiangqi/fortress/jungle, whose display coords
@@ -1813,7 +1816,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       }
       // The verdict rides the last move of the line, book-style.
       if (grafted) {
-        compAssessmentByKey.set(pathKey(path), advantageSymbol(before.cp, before.mate));
+        compAssessmentByKey.set(
+          pathKey(path),
+          (presentation.advantageSymbol ?? advantageSymbol)(before.cp, before.mate),
+        );
       }
     }
     if (injected) moveTree.rebuild();
