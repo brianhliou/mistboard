@@ -15,6 +15,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Beating a bot at a new level upgrades that variant's ladder achievement, and the end of the game points you to the next level ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Jungle pieces can show their rank numbers, switched on in the Pieces menu ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Capture count badges are larger with the number centred, and review and study pages frame each player line in a rounded bar ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Fanfanqi bots run from Level 1 to Level 7, and Level 7 is the strongest setting ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Signing in from the rated toggle, a finished game or correspondence now happens on the same page, and you pick up where you left off ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - A browser set to Vietnamese starts on the traditional xiangqi pieces and river text ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -26,6 +29,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- Study notes sit under the move they belong to ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Side-by-side boards in rules pages and articles are about 9% larger on phones ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- The Chinese rules pages for xiangqi, jieqi and banqi read more clearly ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The session chips mark a puzzle solved after a mistake in amber and a skipped one as a dashed chip, a past chip opens an unrated practice attempt with Back to current, and Streak chips open their review in place ([59b0fecd](https://github.com/brianhliou/mistboard/commit/59b0fecd))
 - The xiangqi rules and the play against the computer guide are available in Portuguese ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The Vietnamese and Portuguese articles each have a list page, linked from every article in that language ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -57,12 +63,19 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- A notifications page lists your achievements, forum replies and new followers by day, with mark all as read ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- The inbox shows who is online as it changes, and unread conversations carry a bar on their left edge ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Title requests offer the WXF federation master title (XFM) in place of XNM ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Your profile's Activity tab shows who followed you and your puzzle rating change each day ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - Players get an email when their title request is approved or rejected ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 - The leaderboard has a correspondence column and hides games with no rated players ([a879ecd9](https://github.com/brianhliou/mistboard/commit/a879ecd9))
 
 ### Site
 
+- A link can open the house correspondence card with a game already picked, and the pick survives signing in; the house now takes up to 30 games at once ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- The house correspondence card reads plainer, a game against the host opens with a calm first-move line instead of an abort countdown, and dark-mode primary buttons meet contrast ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Long broadcast, player, team, study and article titles now fit in search results, and the Traditional Chinese banqi rules page title now says 玩法 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- Rules, blog, study and player pages tell search engines where they sit on the site, and /data is listed as a downloadable dataset ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The homepage paints sooner on slow phones: stylesheets load ahead of scripts, no piece image preloads, smaller lazy article photos, and a lighter broadcast read after first paint ([59b0fecd](https://github.com/brianhliou/mistboard/commit/59b0fecd))
 - The play setup dialog has a calmer dark mode, larger side pieces of one size, and matching field arrows ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The homepage now leads with how many players are online ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -80,6 +93,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- Inbox day labels use one date format, so today no longer reads 12/8/2026 beside Dec 6, 2026 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
+- The player sitemap and player pages no longer wait up to 46 seconds while the player list rebuilds ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Guard Fog Xiangqi and Fog Chess bot loops against duplicate turns and stale plies, and forfeit Fog Xiangqi on illegal bot moves ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - The Jungle and Three Kingdoms Banqi rules articles describe elephant moves and captures correctly ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The Fog Chess and Fog Xiangqi legacy badge pictures in The Future of Fog no longer say the fog bots retired ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -104,6 +119,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Search crawlers now skip game downloads and embed frames, and a page that fails to load no longer shows stack traces they read as links ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Speed up Atomic Xiangqi study page rendering by removing redundant move generation ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - Releases keep the Mac awake and stop at once, with the drain cancelled, if it sleeps mid-drain or the drain is lost ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
 
