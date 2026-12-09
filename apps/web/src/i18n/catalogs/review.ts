@@ -323,6 +323,7 @@ export const EN_REVIEW = {
   'analysis.invalidFenParam':
     "This link's FEN could not be read ({error}), so a fresh deal is shown.",
   'analysis.dealtFenHint': 'X marks a face-down piece; the pool field lists what is still hidden.',
+  'analysis.unreadableMove': 'Move {number} could not be read: "{token}". Nothing was imported.',
   // Historical xiangqi archive: search page + postgame.
   'historical.heading': 'Game search',
   'historical.variantHeading': '{variant} games',
@@ -1485,6 +1486,7 @@ export const CRITICAL_REVIEW_I18N_KEYS = [
   'study.chapterImporting',
   'study.chapterImportedSome',
   'study.chapterAdding',
+  'analysis.unreadableMove',
   'study.chapterSettings',
   'study.studySettings',
   'study.featureIn',

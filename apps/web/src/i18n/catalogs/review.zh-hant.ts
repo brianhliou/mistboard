@@ -572,6 +572,7 @@ export const ZH_HANT_REVIEW = {
   'analysis.newOpeningHint': '再發一個開局',
   'analysis.invalidFenParam': '無法讀取此連結中的 FEN（{error}），已改為顯示新的隨機局面。',
   'analysis.dealtFenHint': 'X 表示尚未翻開的棋子；棋池欄位列出仍被隱藏的棋子。',
+  'analysis.unreadableMove': '第 {number} 步無法讀取：「{token}」。未匯入任何著法。',
   'historical.heading': '棋譜檢索',
   'historical.variantHeading': '{variant}棋譜',
   'historical.variantRail': '棋種',
