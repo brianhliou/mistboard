@@ -584,12 +584,33 @@ function dragHole(
   }
 }
 
-/** The board at rest: no ghost in hand, no marble hidden, nothing selected. */
+/** The board at rest: no ghost in hand, no marble hidden or faded, no drag
+ *  target, nothing selected. */
 function expectAtRest(label: string): void {
   expect(document.querySelectorAll('.board-drag-ghost'), label).toHaveLength(0);
   expect(document.querySelectorAll('.cc-piece[visibility="hidden"]'), label).toHaveLength(0);
+  expect(document.querySelectorAll('.cc-drag-source'), label).toHaveLength(0);
+  expect(document.querySelectorAll('.cc-drag-target'), label).toHaveLength(0);
   expect(document.querySelector('.cc-selected'), label).toBeNull();
 }
+
+/** Moves the pointer of a drag in hand over `hole` (null: off the board). */
+function dragOver(hole: number | null): void {
+  const original = document.elementFromPoint;
+  document.elementFromPoint = () => (hole === null ? null : hit(hole));
+  try {
+    document.dispatchEvent(
+      new PointerEvent('pointermove', { bubbles: true, clientX: 160, clientY: 100 }),
+    );
+  } finally {
+    document.elementFromPoint = original;
+  }
+}
+
+const litTargets = () =>
+  [...document.querySelectorAll('.cc-drag-target[visibility="visible"]')].map((target) =>
+    Number(target.getAttribute('data-target-hole')),
+  );
 
 // Drag and drop (#1232): a marble is dragged with the shared board drag every
 // other board uses (installBoardDrag: its 4px threshold, ghost, touch-action
@@ -614,8 +635,10 @@ describe('Chinese checkers drag and drop', () => {
       during: () => {
         const ghost = document.querySelector('.board-drag-ghost');
         expect(ghost?.querySelector('svg circle')).not.toBeNull();
-        expect(marble(from)?.getAttribute('visibility')).toBe('hidden');
-        expect(document.querySelector('.cc-selected')).not.toBeNull();
+        // The marble stays on its hole, faded, with no selection disc under it.
+        expect(marble(from)?.getAttribute('visibility')).toBeNull();
+        expect(marble(from)?.classList.contains('cc-drag-source')).toBe(true);
+        expect(document.querySelector('.cc-selected')).toBeNull();
         expect(document.querySelectorAll('.cc-hints .cc-hint')).toHaveLength(destinations.length);
         expect(moveSent()).toEqual([]);
       },
@@ -625,6 +648,72 @@ describe('Chinese checkers drag and drop', () => {
     // One move, and the trailing click on the destination did not tap again.
     expect(moveSent()).toEqual([{ type: 'move', from, to }]);
     expectAtRest('after the drop');
+  });
+
+  // Planted 2026-12-08: with decorateDrag's call removed from decorateBoard,
+  // the faded marble, the dropped disc and every lit target fail here.
+  it('fades the lifted marble on its hole and lights only the legal hole under it', async () => {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const { from, destinations, unreachable } = redChoice(state);
+    const to = destinations[0]!;
+    const blue = chineseCheckersKernelState(state).board.indexOf('blue');
+    dragHole(from, to, {
+      during: () => {
+        // The ghost in hand is the marble at full strength, not the faded one.
+        expect(document.querySelector('.board-drag-ghost .cc-drag-source')).toBeNull();
+        // One hidden target per destination, the hover green of the grid
+        // boards (Jungle's targetHover), never a hit or a marble.
+        const targets = [...document.querySelectorAll('.cc-drag-target')];
+        expect(targets.map((t) => Number(t.getAttribute('data-target-hole'))).sort()).toEqual(
+          [...destinations].sort(),
+        );
+        expect(targets[0]!.getAttribute('fill')).toBe('rgba(31,111,91,0.30)');
+        expect(targets[0]!.closest('[pointer-events="none"]')).not.toBeNull();
+        expect(targets[0]!.getAttribute('cx')).toBe(hit(to)!.getAttribute('cx'));
+        expect(litTargets()).toEqual([]);
+
+        // Over a legal hole: that hole alone is lit, and its dot gives way.
+        dragOver(to);
+        expect(litTargets()).toEqual([to]);
+        expect(document.querySelectorAll('.cc-hint[visibility="hidden"]')).toHaveLength(1);
+        // Lit through a redraw mid-drag (a clock or a frame).
+        options.render();
+        expect(litTargets()).toEqual([to]);
+        expect(marble(from)?.classList.contains('cc-drag-source')).toBe(true);
+        // Illegal holes and off the board: nothing lit, every dot back.
+        for (const [label, hole] of [
+          ['unreachable', unreachable],
+          ['own hole', from],
+          ["rival's marble", blue],
+          ['off the board', null],
+        ] as const) {
+          dragOver(hole);
+          expect(litTargets(), label).toEqual([]);
+          expect(document.querySelectorAll('.cc-hint[visibility="hidden"]'), label).toHaveLength(0);
+        }
+        if (destinations[1] !== undefined) {
+          dragOver(destinations[1]);
+          expect(litTargets()).toEqual([destinations[1]]);
+        }
+        dragOver(to);
+      },
+    });
+    expect(moveSent()).toEqual([{ type: 'move', from, to }]);
+    expectAtRest('after the drop');
+    // A move after the drop lights nothing.
+    dragOver(to);
+    expect(document.querySelectorAll('.cc-drag-target')).toHaveLength(0);
+  });
+
+  it('keeps the selection disc and an unfaded marble for click-select', async () => {
+    const { state, log } = play(2);
+    await mount(state, log);
+    const { from } = redChoice(state);
+    tapHole(from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+    expect(marble(from)?.classList.contains('cc-drag-source')).toBe(false);
+    expect(document.querySelectorAll('.cc-drag-target')).toHaveLength(0);
   });
 
   it('chooses a hop chain by the hole it ends on, as a click does', async () => {
