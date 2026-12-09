@@ -3184,11 +3184,13 @@ function buildRulesPlayCta(
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
   // offers the board, and a hidden variant (mahjong) still does not. A
   // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
-  // and its setup offers the variant on that same flag.
+  // and its setup offers the variant on that same flag. Go's admin-only page
+  // carries its own play section instead (ownPlayCta).
+  const gated = GATED_RULES_PAGES[gameSpecId];
   if (
     !variantPublicSurfaceEnabled(gameSpecId) &&
     !variantPlaytestSurfaceEnabled(gameSpecId) &&
-    !GATED_RULES_PAGES[gameSpecId]?.enabled()
+    !(gated?.enabled() && !gated.ownPlayCta)
   ) {
     return null;
   }

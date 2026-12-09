@@ -81,6 +81,17 @@ function cardEnabled(registration: VariantTenantRegistration): boolean {
   return !!spec && (spec.publicSurface !== 'hidden' || registration.enabled());
 }
 
+/** Go is an admin playtest: while its spec is hidden, its card is drawn only
+ *  for a caller its own gate admitted (go-http.ts), whatever its flag says.
+ *  Every other hidden playtest (Chinese checkers) has a public card once its
+ *  flag is on (cardEnabled). */
+function adminOnlyCard(registration: VariantTenantRegistration): boolean {
+  return (
+    registration.gameSpecId === GO_SPEC_ID &&
+    maybeGameSpecForId(GO_SPEC_ID)?.publicSurface === 'hidden'
+  );
+}
+
 async function storedGameReplays(
   registration: VariantTenantRegistration,
   roomId: string,
@@ -92,7 +103,7 @@ async function storedGameReplays(
     // was already admitted by cardEnabled, so the unlisted-game filter is not
     // what decides it here. Go is the exception: while it is admin only, a
     // caller its gate did not admit keeps the filter, so no card is drawn.
-    includeFFQ: admitted || registration.gameSpecId !== GO_SPEC_ID,
+    includeFFQ: admitted || !adminOnlyCard(registration),
     registrationForRoomId: () => registration,
     loadRoomsEvents: async () => {
       const events = await store.events(roomId);
@@ -455,12 +466,10 @@ export async function serveTenantGameOgImage(
   const registration = variantTenantForRoomId(roomId);
   // Only a card with words of its own has a version per language.
   const lang = registration?.card?.layout === 'go' ? (access.lang ?? 'en') : 'en';
-  // A hidden variant is enabled wherever its admins play it, so hidden, not
-  // the flag, decides whether a card is public.
-  const publicCard =
-    !!registration &&
-    cardEnabled(registration) &&
-    maybeGameSpecForId(registration.gameSpecId)?.publicSurface !== 'hidden';
+  // Go is enabled wherever its admins play it, so while it is hidden its
+  // spec, not its flag, decides whether a card is public; any other hidden
+  // playtest's card is public once its flag is on.
+  const publicCard = !!registration && cardEnabled(registration) && !adminOnlyCard(registration);
   // Check BEFORE the PNG cache: a warmed card must disappear with the flag,
   // and one an admitted caller warmed is never a guest's cache hit.
   if (!registration || !(access.admitted || publicCard)) {

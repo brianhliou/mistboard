@@ -40,9 +40,7 @@ import {
   parseGoPoint,
 } from '@mistboard/game';
 import { GAME_ACTION_ICON_CHECK, GAME_ACTION_ICON_CROSS } from './game-action-icons.js';
-import { goOffered } from './go-access.js';
 import './go-live.css';
-import { GO_RULES_HREF } from './go-rules-route.js';
 import { t } from './i18n/catalog.js';
 import { noticeReadMs, placeChaseBubble } from './live-banqi-chase-bubble.js';
 import type { LiveRefs } from './live-state.js';
@@ -419,9 +417,6 @@ const tenant: WebVariantTenant<GoColor> = {
   enabled: () => true,
   // The finished game's review (go-postgame.ts), admin-only like the room.
   reviewUrl: (roomId) => `/go/game/${encodeURIComponent(roomId)}`,
-  // The admin-only rules page (go-rules-route.ts); the room is server-gated,
-  // so a viewer here is admitted, and the hint keeps the link off otherwise.
-  rulesHref: () => (goOffered() ? GO_RULES_HREF : null),
   reasonPhrase: (reason) => {
     switch (reason) {
       case 'score':
