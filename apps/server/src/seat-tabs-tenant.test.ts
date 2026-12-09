@@ -149,8 +149,12 @@ test('two tabs of one browser both stay open on the seat and both can move', asy
   assert.deepEqual(redTab2.closes, []);
 
   // Both tabs got the same move frames since the second joined: the seat's view.
+  // serverAt is stamped per send, so two tabs can differ by a millisecond.
   const moves = (socket: FakeSocket, from: number) =>
-    socket.sent.slice(from).filter((frame) => frame.type === 'event-appended');
+    socket.sent
+      .slice(from)
+      .filter((frame) => frame.type === 'event-appended')
+      .map(({ serverAt: _serverAt, ...frame }) => frame);
   assert.equal(moves(redTab2, 0).length, 3);
   assert.deepEqual(moves(redTab1, tab1Before), moves(redTab2, 0));
   // The extra tab and the spectator carry no hidden identities.
