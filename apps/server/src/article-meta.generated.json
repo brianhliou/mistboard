@@ -653,6 +653,14 @@
       "zh-hant": "Misty 是怎麼下棋的"
     }
   },
+  "misty-memory": {
+    "title": "Fan Wang cut Misty's memory from 7 GB to under 1 GB",
+    "kind": "article",
+    "description": "Three changes by Fan Wang cut the fog bot’s heaviest test game from 7,017 MB to 937 MB, with the same moves.",
+    "status": "draft",
+    "publishedAt": "2026-12-31",
+    "liveAt": 1798732800000
+  },
   "mistybanqi": {
     "title": "How MistyBanqi Plays and How It Was Built",
     "kind": "article",

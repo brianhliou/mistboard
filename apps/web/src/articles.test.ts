@@ -261,6 +261,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // The Misty memory engineering post, a draft with a placeholder date of 2026-12-31.
+      '/blog/misty-memory',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
@@ -632,6 +634,8 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      // The Misty memory draft, placeholder date 2026-12-31.
+      '/blog/misty-memory',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
@@ -683,7 +687,6 @@ describe('article public listing gates', () => {
       '/blog/server-enforced-fog',
       // Moved from brianhliou.com (2026-05-07), a draft until Brian's go.
       '/blog/chess960-starting-positions',
-      '/blog/fog-chess-concepts',
     ]);
   });
 
