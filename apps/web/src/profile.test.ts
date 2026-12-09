@@ -420,7 +420,7 @@ describe('profile ratings rail', () => {
   });
 
   it.each([
-    ['brianhliou-dev', 'admin', true, ['Admin', 'Founder']],
+    ['brianhliou', 'admin', true, ['Admin', 'Founder']],
     ['another-admin', 'admin', false, ['Admin']],
     ['player', 'player', false, []],
   ] as const)(
@@ -461,7 +461,7 @@ describe('profile ratings rail', () => {
     const overview = buildProfileOverview(
       {
         user: {
-          handle: 'brianhliou-dev',
+          handle: 'brianhliou',
           displayName: 'Brian',
           accountRole: 'admin',
           isFounder: true,

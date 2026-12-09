@@ -71,6 +71,29 @@ test('host off: no handle, no account, or correspondence off is a 404 everywhere
   }
 });
 
+// Migration 225 renamed the host account while the env var still named the old
+// handle; findHost follows the reservation, and the card shows the new handle.
+test("an env var naming the host's old handle still finds him under the new one", async () => {
+  const renamed = {
+    id: 'u-brian',
+    handle: 'brianhliou',
+    displayName: 'Brian H. Liou',
+  } as UserAccount;
+  const { deps, calls } = harness({
+    hostHandle: () => 'brianhliou-dev',
+    findHost: async (handle) =>
+      handle === 'brianhliou-dev' || handle === 'brianhliou' ? renamed : null,
+  });
+  const info = await hostInfoResult(me, deps);
+  assert.equal(info.status, 200);
+  assert.deepEqual(info.body.host, { handle: 'brianhliou', displayName: 'Brian H. Liou' });
+  assert.equal(info.body.canPlay, true);
+  assert.equal((await hostInfoResult(renamed, deps)).body.isHost, true);
+  const posted = await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps);
+  assert.equal(posted.status, 201);
+  assert.equal(calls.posts[0]?.host.id, 'u-brian');
+});
+
 test('a guest sees the card terms but cannot start a game', async () => {
   const { deps, calls } = harness();
   const info = await hostInfoResult(null, deps);

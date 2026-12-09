@@ -66,7 +66,9 @@ function defaultHostDeps(ctx: HttpApiContext): HostDeps {
   return {
     correspondenceEnabled,
     hostHandle: correspondenceHostHandle,
-    findHost: (handle) => persistence.findUserByHandle(handle),
+    // Follows a reserved old handle, so renaming the host account does not take
+    // the card dark before the env var names the new handle (migration 225).
+    findHost: (handle) => persistence.findUserByHandleOrReservation(handle),
     countGames: (hostUserId, playerUserId) =>
       persistence.countHostCorrespondenceGames(hostUserId, playerUserId),
     specIds: hostSpecIds,
@@ -121,6 +123,12 @@ async function resolveHost(deps: HostDeps): Promise<HostResolution> {
   if (!host) {
     logger.warn({ handle }, 'correspondence host: handle names no open account');
     return notFound;
+  }
+  if (host.handle.toLowerCase() !== handle.toLowerCase()) {
+    logger.warn(
+      { handle, current: host.handle },
+      'correspondence host: env names an old handle; set MISTBOARD_CORRESPONDENCE_HOST_HANDLE to the current one',
+    );
   }
   return { ok: true, host };
 }

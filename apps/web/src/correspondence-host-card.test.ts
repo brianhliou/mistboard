@@ -11,7 +11,7 @@ import {
 // casual game against the site owner, from GET/POST /api/correspondence/host.
 function info(overrides: Partial<HostInfo> = {}): HostInfo {
   return {
-    host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+    host: { handle: 'brianhliou', displayName: 'Brian' },
     daysPerMove: 2,
     gameSpecIds: ['xiangqi', 'jieqi'],
     limits: { perPlayer: 2, total: 15 },

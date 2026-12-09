@@ -16,7 +16,7 @@ type Info = Parameters<typeof buildHostCard>[0];
 // offer is ignored, never mapped to another variant.
 function info(overrides: Partial<Info> = {}): Info {
   return {
-    host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+    host: { handle: 'brianhliou', displayName: 'Brian' },
     daysPerMove: 2,
     gameSpecIds: ['xiangqi', 'jieqi'],
     limits: { perPlayer: 2, total: 30 },

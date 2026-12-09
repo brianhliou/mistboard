@@ -324,6 +324,11 @@ export function legacyPageRedirect(pathname: string): string | null {
   // Taiwan was two team pages, by whichever federation name a source printed
   // (#605); the players merged into /players/teams/taiwan.
   if (normalized === '/players/teams/chinese-taipei') return '/players/teams/taiwan';
+  // The site owner's account was @brianhliou-dev until migration 225
+  // (2026-12-08). Handles have no general redirect; this one is linked from
+  // forum posts, chat and earlier mentions, so its profile pages follow.
+  const ownerOldHandle = /^\/@\/brianhliou-dev(\/.*)?$/i.exec(normalized);
+  if (ownerOldHandle) return `/@/brianhliou${ownerOldHandle[1] ?? ''}`;
   return null;
 }
 

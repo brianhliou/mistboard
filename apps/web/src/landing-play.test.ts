@@ -1396,7 +1396,7 @@ describe('landing play panel', () => {
   describe('Find opponent by correspondence with the site author', () => {
     const HOST_INFO = {
       enabled: true,
-      host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+      host: { handle: 'brianhliou', displayName: 'Brian' },
       daysPerMove: 2,
       gameSpecIds: ['xiangqi', 'jieqi'],
       limits: { perPlayer: 2, total: 15 },

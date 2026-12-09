@@ -860,7 +860,7 @@ describe('tenant room chrome player discs', () => {
       seatInk: (seat) => (seat === 'white' ? 'black' : 'red'),
     };
     const { chrome, refs } = chromeHarness(
-      { seatDisplayNames: { white: 'brianhliou-dev', red: 'Misty' } },
+      { seatDisplayNames: { white: 'brianhliou', red: 'Misty' } },
       flipTenant,
     );
     chrome.renderMeta();
