@@ -10,6 +10,7 @@ import {
   chineseCheckersHoleCenter,
   chineseCheckersInputContext,
   chineseCheckersTap,
+  GRID_INTERACTION_COLORS,
   renderChineseCheckersBoardSvg,
 } from '@mistboard/board-render';
 import {
@@ -67,11 +68,17 @@ let pveEngineId: string | null = null;
 let selection: ChineseCheckersSelection = CHINESE_CHECKERS_NO_SELECTION;
 // The position the selection was made on; any other position drops it.
 let selectionKey: string | null = null;
-// The hole a marble is being dragged from: drawn empty while the ghost is up.
+// The hole a marble is being dragged from: its marble stays there, faded, while
+// the ghost is up (Jungle's drag source), and the selection disc under it goes.
 let draggingFrom: number | null = null;
+// The legal destination under a dragged marble, lit like Jungle's hover target.
+let dragOverHole: number | null = null;
 // The move a drag just sent: its marble already stands where it was dropped,
 // so it lands there without the slide back from its origin.
 let droppedMove: { from: number; to: number } | null = null;
+// Follow the pointer for the drag target while a marble is in hand (`setup`).
+let startDragHover = (): void => {};
+let stopDragHover = (): void => {};
 
 const REJECTION_KEYS: Record<ChineseCheckersRejection, I18nKey> = {
   'game-over': 'live.chineseCheckersRefused',
@@ -334,10 +341,7 @@ function showDestinations(): boolean {
  */
 function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): void {
   if (!showDestinations()) board.querySelector('.cc-hints')?.remove();
-  if (draggingFrom !== null)
-    board
-      .querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`)
-      ?.setAttribute('visibility', 'hidden');
+  if (draggingFrom !== null) decorateDrag(board);
   const from = selection.selected;
   if (from === null || selection.destinations.length === 0) return;
   const marble = board.querySelector(`.cc-piece[data-piece-hole="${from}"]`);
@@ -364,6 +368,69 @@ function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): voi
   hits.parentNode.insertBefore(group, hits);
 }
 
+/**
+ * The board under a drag, as Jungle's: the lifted marble stays on its hole,
+ * faded (`.cc-drag-source`, Jungle's `.jungle-drag-source`), with no selection
+ * disc under it, and each legal destination gets a hidden filled disc in the
+ * grid boards' hover-target green, which `showDragTarget` lights under the
+ * pointer. Click-select keeps its disc; only the drag drops it.
+ */
+const DRAG_TARGET_RADIUS_SCALE = 1.35;
+
+function decorateDrag(board: HTMLElement): void {
+  board
+    .querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`)
+    ?.classList.add('cc-drag-source');
+  const disc = board.querySelector('.cc-selected');
+  const radius = disc?.getAttribute('r');
+  disc?.remove();
+  const hits = board.querySelector('.cc-hits');
+  if (!radius || !hits?.parentNode || selection.destinations.length === 0) return;
+  const group = document.createElementNS(SVG_NS, 'g');
+  group.setAttribute('class', 'cc-drag-targets');
+  group.setAttribute('pointer-events', 'none');
+  group.setAttribute('aria-hidden', 'true');
+  for (const hole of selection.destinations) {
+    const centre = hits.querySelector(`.cc-hit[data-hole="${hole}"]`);
+    if (!centre) continue;
+    const target = document.createElementNS(SVG_NS, 'circle');
+    target.setAttribute('class', 'cc-drag-target');
+    target.setAttribute('data-target-hole', String(hole));
+    target.setAttribute('cx', centre.getAttribute('cx') ?? '0');
+    target.setAttribute('cy', centre.getAttribute('cy') ?? '0');
+    // Wider than the held marble (drawn at 1.08x), so a green ring shows around
+    // it on the hovered point, as Jungle's tinted cell shows around its token.
+    target.setAttribute('r', String(Number(radius) * DRAG_TARGET_RADIUS_SCALE));
+    target.setAttribute('fill', GRID_INTERACTION_COLORS.targetHover);
+    target.setAttribute('visibility', 'hidden');
+    group.append(target);
+  }
+  // Under the destination dots, as the grid boards draw it; the lit hole's dot
+  // goes while it is lit.
+  hits.parentNode.insertBefore(group, board.querySelector('.cc-hints') ?? hits);
+  showDragTarget(board, dragOverHole);
+}
+
+/** Lights the drag target on `hole` (null or an illegal hole: none) and hides
+ *  that hole's destination dot, as a grid board's hovered target does. */
+function showDragTarget(board: HTMLElement, hole: number | null): void {
+  dragOverHole = hole;
+  let lit: Element | null = null;
+  for (const target of board.querySelectorAll('.cc-drag-target')) {
+    const on = target.getAttribute('data-target-hole') === String(hole);
+    target.setAttribute('visibility', on ? 'visible' : 'hidden');
+    if (on) lit = target;
+  }
+  for (const dot of board.querySelectorAll('.cc-hint')) {
+    const under =
+      lit !== null &&
+      dot.getAttribute('cx') === lit.getAttribute('cx') &&
+      dot.getAttribute('cy') === lit.getAttribute('cy');
+    if (under) dot.setAttribute('visibility', 'hidden');
+    else dot.removeAttribute('visibility');
+  }
+}
+
 /** The marble on `hole` alone in its own SVG, for the drag ghost, with its
  *  size in board units (the marble and its rim). */
 function marbleGhost(board: HTMLElement, hole: number): { html: string; units: number } | null {
@@ -374,6 +441,7 @@ function marbleGhost(board: HTMLElement, hole: number): { html: string; units: n
   const copy = marble.cloneNode(false) as Element;
   copy.removeAttribute('data-piece-hole');
   copy.removeAttribute('visibility');
+  copy.classList.remove('cc-drag-source');
   copy.setAttribute('cx', String(half));
   copy.setAttribute('cy', String(half));
   // A shaded marble's fill names the board's own gradient (url(#cc-marble-…)),
@@ -434,6 +502,8 @@ const client = createTenantLiveClient<
     selection = CHINESE_CHECKERS_NO_SELECTION;
     selectionKey = null;
     draggingFrom = null;
+    dragOverHole = null;
+    stopDragHover();
     droppedMove = null;
     deadlineNoticeKey = null;
     clearBubble();
@@ -600,6 +670,20 @@ const client = createTenantLiveClient<
     // chooses it; any other drop puts the marble back and drops the selection.
     const playable = (view: ChineseCheckersPlayerView | null): view is ChineseCheckersPlayerView =>
       view !== null && ctx.canActNow() && ctx.connection() === 'connected';
+    // The hole under a dragged marble, read from the point (a touch drag keeps
+    // its events on the hole it started from), on the document so leaving the
+    // board puts the light out.
+    const dragHover = (event: PointerEvent) => {
+      if (draggingFrom === null) return;
+      const under = document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest('.cc-hit[data-hole]')
+        ?.getAttribute('data-hole');
+      const hole = under === null || under === undefined ? null : Number(under);
+      if (hole !== dragOverHole) showDragTarget(ctx.refs.board, hole);
+    };
+    startDragHover = () => document.addEventListener('pointermove', dragHover);
+    stopDragHover = () => document.removeEventListener('pointermove', dragHover);
     installBoardDrag({
       board: ctx.refs.board,
       ghostSizePx: () => {
@@ -628,10 +712,14 @@ const client = createTenantLiveClient<
         }
         selectionKey = positionKey(view);
         draggingFrom = from;
+        dragOverHole = null;
+        startDragHover();
         ctx.renderAll();
       },
       onDrop: (_from, to) => {
         draggingFrom = null;
+        dragOverHole = null;
+        stopDragHover();
         dropped = true;
         setTimeout(() => {
           dropped = false;
