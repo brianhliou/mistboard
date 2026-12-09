@@ -78,7 +78,8 @@ export function createAlphaBetaEngine(
   });
 }
 
-/** The in-repo TypeScript alpha-beta search on the classic evaluation, unchanged. */
+/** The in-repo TypeScript alpha-beta search on the classic evaluation, unchanged.
+ *  No level plays it; it analysed until cc-analysis@3 (#1232). */
 export const ccAlphaBetaEngine: ChineseCheckersEngine = createAlphaBetaEngine(
   CC_ALPHABETA_ENGINE_ID,
   '1',
@@ -133,7 +134,7 @@ export const ccAlphaBetaChainEngine: ChineseCheckersEngine = createAlphaBetaEngi
   CHINESE_CHECKERS_CHAIN_EVAL,
 );
 
-/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL. Every level plays it. */
+/** cc-alphabeta's search with CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL. Every level plays it, and it analyses. */
 export const ccAlphaBetaProgressEngine: ChineseCheckersEngine = createAlphaBetaEngine(
   CC_ALPHABETA_PROGRESS_ENGINE_ID,
   '1',
@@ -160,7 +161,9 @@ export const CHINESE_CHECKERS_ENGINE_TABLE: ChineseCheckersEngineTable = Object.
     7: CC_ALPHABETA_PROGRESS_ENGINE_ID,
     8: CC_ALPHABETA_PROGRESS_ENGINE_ID,
   }),
-  analysis: CC_ALPHABETA_ENGINE_ID,
+  // Analysis reads the engine every level plays, so a review never grades a
+  // bot's move with a weaker search than the one that chose it (#1232).
+  analysis: CC_ALPHABETA_PROGRESS_ENGINE_ID,
 });
 
 /** Every engine the site can run, by id. */

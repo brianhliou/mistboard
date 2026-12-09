@@ -33,13 +33,16 @@ import {
 import * as persistence from './persistence.js';
 
 /** Nodes per position: the review panel's default (standard) effort, so a
- *  stored score is what the panel reads at its default. A 108-ply game took
- *  15 s on a laptop at this budget (34 s at 1M), the 300-ply route cap about
- *  40 s. */
+ *  stored score is what the panel reads at its default. On the progress
+ *  evaluation (cc-analysis@3) a position takes about half a second on a
+ *  laptop, so a 108-ply game about a minute and the 300-ply route cap about
+ *  two and a half. */
 export const CHINESE_CHECKERS_ANALYSIS_NODES = 400_000;
 /** Bump when the scoring, the POV rule or the line format changes. 2: scores
- *  are tempo-neutral (chineseCheckersNeutralScore). */
-export const CHINESE_CHECKERS_ANALYSIS_VERSION = 2;
+ *  are tempo-neutral (chineseCheckersNeutralScore). 3: scored by the engine
+ *  the bots play (cc-alphabeta-progress), on its own win curve; an older
+ *  stored analysis misses the cache and is analysed again. */
+export const CHINESE_CHECKERS_ANALYSIS_VERSION = 3;
 const analysisEngine = chineseCheckersEngines.forAnalysis();
 // The cache key carries the scoring version, the analysis engine and its
 // version, and the budget: a change to any of them reads as a cache miss.

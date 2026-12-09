@@ -2,7 +2,7 @@
 // number and the gauge always agree. All inputs are from Red's POV (positive =
 // Red better), matching how the review board normalises engine scores.
 
-import { winPercent } from '@mistboard/game';
+import { CHINESE_CHECKERS_WIN_PCT_K, WIN_PCT_K, winPercent } from '@mistboard/game';
 
 /** Sign a rounded score. A value that rounds to zero is plain zero: a score of
  *  -3 centipawns is level at this precision, not "-0.0", and +3 is not "+0.0". */
@@ -30,6 +30,17 @@ export function formatMistyEval(cp: number | null, mate: number | null): string 
   return signed((cp / 1000).toFixed(2));
 }
 
+/** Chinese checkers scores are tenths of a row of progress (#1232), carried in
+ *  the centipawn field. As with Misty, the native scale stays visible rather
+ *  than reading as a chess pawn score: +61 is "+6.1", six rows ahead, where the
+ *  chess format would print "+0.6". A found finish keeps the shared "#n". */
+export function formatChineseCheckersEval(cp: number | null, mate: number | null): string {
+  if (mate != null) return formatEval(cp, mate);
+  if (cp == null) return '–';
+  if (Math.abs(cp) >= 30000) return formatEval(cp, mate);
+  return signed((cp / 10).toFixed(1));
+}
+
 // Rough logistic map from centipawns to Red win probability, for the gauge fill.
 // The default scale is a display heuristic, not a calibrated model; an engine
 // with a fitted curve (winPercentK) passes its own constant `k`.
@@ -52,16 +63,60 @@ const ADVANTAGE_SLIGHT_CP = 60;
 const ADVANTAGE_CLEAR_CP = 180;
 const ADVANTAGE_WINNING_CP = 450;
 
-export function advantageSymbol(cp: number | null, mate: number | null): string {
+/** The lower edges of the slight, clear and winning bands, in the engine's own
+ *  score units, from Red's POV. */
+export type AdvantageBands = {
+  readonly slight: number;
+  readonly clear: number;
+  readonly winning: number;
+};
+
+/** The chess bands, in centipawns. */
+export const CHESS_ADVANTAGE_BANDS: AdvantageBands = Object.freeze({
+  slight: ADVANTAGE_SLIGHT_CP,
+  clear: ADVANTAGE_CLEAR_CP,
+  winning: ADVANTAGE_WINNING_CP,
+});
+
+/** Bands for an engine with its own fitted logistic win curve (`k`): each edge
+ *  sits at the win chance the chess edge has on the chess curve (WIN_PCT_K),
+ *  so a symbol means the same odds whatever the engine's units. On zero-
+ *  intercept logistics that is the chess edge scaled by WIN_PCT_K / k. */
+export function advantageBandsForWinK(k: number): AdvantageBands {
+  const scale = WIN_PCT_K / k;
+  return Object.freeze({
+    slight: ADVANTAGE_SLIGHT_CP * scale,
+    clear: ADVANTAGE_CLEAR_CP * scale,
+    winning: ADVANTAGE_WINNING_CP * scale,
+  });
+}
+
+/** Chinese checkers (#1232) on its own win curve: about 56%, 66% and 84% for
+ *  Red, the chess bands' odds, in tenths of a row. With the chess bands 60
+ *  units (already a near-certain win) still read "=". */
+export const CHINESE_CHECKERS_ADVANTAGE_BANDS: AdvantageBands = advantageBandsForWinK(
+  CHINESE_CHECKERS_WIN_PCT_K,
+);
+
+export function advantageSymbol(
+  cp: number | null,
+  mate: number | null,
+  bands: AdvantageBands = CHESS_ADVANTAGE_BANDS,
+): string {
   if (mate != null) return mate > 0 ? '+−' : '−+';
   if (cp == null) return '';
   if (Math.abs(cp) >= 30000) return cp > 0 ? '+−' : '−+';
   const a = Math.abs(cp);
-  if (a < ADVANTAGE_SLIGHT_CP) return '=';
+  if (a < bands.slight) return '=';
   const red = cp > 0;
-  if (a < ADVANTAGE_CLEAR_CP) return red ? '⩲' : '⩱';
-  if (a < ADVANTAGE_WINNING_CP) return red ? '±' : '∓';
+  if (a < bands.clear) return red ? '⩲' : '⩱';
+  if (a < bands.winning) return red ? '±' : '∓';
   return red ? '+−' : '−+';
+}
+
+/** advantageSymbol on the Chinese checkers bands. */
+export function chineseCheckersAdvantageSymbol(cp: number | null, mate: number | null): string {
+  return advantageSymbol(cp, mate, CHINESE_CHECKERS_ADVANTAGE_BANDS);
 }
 
 /** The same bands for Red's expected score in [0, 1]. Compare on the score
