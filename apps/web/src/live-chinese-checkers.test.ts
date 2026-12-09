@@ -671,6 +671,8 @@ describe('Chinese checkers drag and drop', () => {
         expect(targets[0]!.getAttribute('fill')).toBe('rgba(31,111,91,0.30)');
         expect(targets[0]!.closest('[pointer-events="none"]')).not.toBeNull();
         expect(targets[0]!.getAttribute('cx')).toBe(hit(to)!.getAttribute('cx'));
+        // The size of the marble, not of the wider selection disc.
+        expect(targets[0]!.getAttribute('r')).toBe(marble(from)!.getAttribute('r'));
         expect(litTargets()).toEqual([]);
 
         // Over a legal hole: that hole alone is lit, and its dot gives way.
