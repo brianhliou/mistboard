@@ -106,3 +106,8 @@ test('parseGameQueryFilters carries through valid filters', () => {
     limit: 25,
   });
 });
+
+// Chinese checkers (#1232): the admin browser filters a Blue win on blue-wins.
+test('parseGameQueryFilters accepts the Chinese checkers blue-wins result', () => {
+  assert.deepEqual(parse('result=blue-wins'), { value: { result: 'blue-wins' } });
+});

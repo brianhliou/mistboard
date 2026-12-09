@@ -487,9 +487,10 @@ export type ProfileGameFilters = {
 
 // Win/loss from the owner's seat, IN SQL, mirroring the row's own tone
 // (profileResultTone in apps/web/src/profile-ui.ts): a red seat wins on
-// red-wins, a black seat on black-wins, an east or west seat (Xiangqi Mahjong)
-// on its own east-wins or west-wins, any other seat on white-wins, and every
-// non-draw that is not a win is a loss. If the two disagreed, "Wins" would list
+// red-wins, a black seat on black-wins, a blue seat (Chinese checkers) on
+// blue-wins, an east or west seat (Xiangqi Mahjong) on its own east-wins or
+// west-wins, any other seat on white-wins, and every non-draw that is not a
+// win is a loss. If the two disagreed, "Wins" would list
 // a row painted as a loss.
 const OWNER_WON_SQL = seatWonGame('game_participants', 'games');
 
