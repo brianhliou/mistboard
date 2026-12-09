@@ -2,8 +2,9 @@
 // It is the site card's family (paper, ink, the brand-green bar, the raster
 // mark) because the page is a site page, not a game: no board, the host's
 // photo in the circle the page draws it in, and the offer in words beside it.
-// The photo is the one the page shows (apps/web/public/brand/brian-h-liou.jpg,
-// HOST_PHOTO in apps/web/src/correspondence-host.ts).
+// The photo is the one the page shows (HOST_PHOTO in
+// apps/web/src/correspondence-host.ts), from the 400px copy so it stays sharp
+// at the card's 2x size; the page keeps its 192px file.
 
 import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
@@ -23,7 +24,7 @@ export const CORRESPONDENCE_OG_IMAGE_VERSION = 1;
 export const CORRESPONDENCE_OG_IMAGE_PATH = `/og/correspondence.png?v=${CORRESPONDENCE_OG_IMAGE_VERSION}`;
 
 /** The host photo, relative to the built web bundle. */
-export const CORRESPONDENCE_HOST_PHOTO = 'brand/brian-h-liou.jpg';
+export const CORRESPONDENCE_HOST_PHOTO = 'brand/brian-h-liou-400.jpg';
 
 /** The words on the card. The page's own title and description say the same. */
 export const CORRESPONDENCE_CARD_COPY = {
