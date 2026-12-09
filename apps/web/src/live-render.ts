@@ -94,6 +94,7 @@ const promotionRoles: PromotionRole[] = ['queen', 'rook', 'bishop', 'knight'];
 let refs!: LiveRefs;
 let sendSocket: (payload: unknown) => boolean = () => false;
 let reconnectNow: () => void = () => {};
+let reclaimSeat: () => void = () => {};
 let ground: Api | null = null;
 // Which game the board's current right-click annotations belong to.
 let drawShapeGameId: string | null = null;
@@ -107,10 +108,15 @@ const lifecycleTracker = createGameLifecycleTracker();
 
 export function initRender(
   target: HTMLDivElement,
-  callbacks: { sendSocket: (payload: unknown) => boolean; reconnectNow: () => void },
+  callbacks: {
+    sendSocket: (payload: unknown) => boolean;
+    reconnectNow: () => void;
+    reclaimSeat?: () => void;
+  },
 ): void {
   sendSocket = callbacks.sendSocket;
   reconnectNow = callbacks.reconnectNow;
+  reclaimSeat = callbacks.reclaimSeat ?? (() => {});
   resetReplayState();
   for (const tenant of liveShellTenants()) tenant.resetReplayState();
   initReplay({
@@ -148,7 +154,7 @@ export function render(): void {
   if (shellTenant) {
     destroyChessBoardForAlternateRenderer();
     captureFogView();
-    shellTenant.render(refs, { sendSocket, reconnectNow });
+    shellTenant.render(refs, { sendSocket, reconnectNow, reclaimSeat });
     return;
   }
   captureFogView();
@@ -308,6 +314,16 @@ function renderActionStatus(view: PlayerView | null): void {
     reconnect.textContent = t('live.reconnectNow');
     reconnect.addEventListener('click', reconnectNow);
     notice.append(reconnect);
+  }
+
+  // Another device took the seat; tabs of this browser never land here.
+  if (showBanner && liveState.connectionState === 'displaced') {
+    const playHere = document.createElement('button');
+    playHere.type = 'button';
+    playHere.dataset.playHere = '';
+    playHere.textContent = t('live.playHere');
+    playHere.addEventListener('click', () => reclaimSeat());
+    notice.append(playHere);
   }
 
   if (showBanner && liveState.connectionState === 'rejected') {
@@ -505,7 +521,7 @@ function connectionDetailLabel(): string | null {
     case 'disconnected':
       return t('live.connDisconnected');
     case 'displaced':
-      return t('live.statusSessionMoved');
+      return t('live.statusOpenElsewhere');
     case 'rejected':
       return t('live.connRejected');
     default:
