@@ -29,6 +29,7 @@ import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
 import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import { broadcastPageMeta } from './og-broadcast.js';
+import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import {
   type TenantGameCardStore,
   type TenantGamePageMeta,
@@ -112,6 +113,9 @@ type SpaRouteMeta = {
    *  /analysis/xiangqi). Only on routes outside a locale group, which name
    *  themselves. */
   canonicalPath?: string;
+  /** Path + query of the route's own share card (no host). Omit to keep the
+   *  site card from index.html. */
+  imagePath?: string;
 };
 
 const XIANGQI_ANALYSIS_EN = {
@@ -547,11 +551,13 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
       'Every xiangqi (Chinese chess) and variant game in progress on Mistboard right now: live games with clocks, and correspondence games waiting on a move.',
   },
   // The house correspondence offer (#1058). The page stays noindex; this head
-  // is what a shared link previews instead of the site's default card.
+  // and its own card (#1357, og-correspondence.ts) are what a shared link
+  // previews instead of the site's default card.
   '/correspondence': {
     title: 'Play Brian H. Liou by Correspondence | Mistboard',
     description:
       'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
+    imagePath: CORRESPONDENCE_OG_IMAGE_PATH,
   },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across
@@ -1322,9 +1328,7 @@ export async function serveSpaShellWithRoutePreloads(params: {
       title: routeMeta.title,
       description: routeMeta.description,
       url: `${params.publicHost}${positionMeta?.urlPath ?? params.pathname}`,
-      imageUrl: positionMeta?.imagePath
-        ? `${params.publicHost}${positionMeta.imagePath}`
-        : undefined,
+      imageUrl: routeMeta.imagePath ? `${params.publicHost}${routeMeta.imagePath}` : undefined,
     });
   }
   const dataBody = await dataRouteBody(
