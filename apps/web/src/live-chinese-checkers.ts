@@ -375,6 +375,8 @@ function decorateBoard(board: HTMLElement, view: ChineseCheckersPlayerView): voi
  * grid boards' hover-target green, which `showDragTarget` lights under the
  * pointer. Click-select keeps its disc; only the drag drops it.
  */
+const DRAG_TARGET_RADIUS_SCALE = 1.35;
+
 function decorateDrag(board: HTMLElement): void {
   board
     .querySelector(`.cc-piece[data-piece-hole="${draggingFrom}"]`)
@@ -396,7 +398,9 @@ function decorateDrag(board: HTMLElement): void {
     target.setAttribute('data-target-hole', String(hole));
     target.setAttribute('cx', centre.getAttribute('cx') ?? '0');
     target.setAttribute('cy', centre.getAttribute('cy') ?? '0');
-    target.setAttribute('r', radius);
+    // Wider than the held marble (drawn at 1.08x), so a green ring shows around
+    // it on the hovered point, as Jungle's tinted cell shows around its token.
+    target.setAttribute('r', String(Number(radius) * DRAG_TARGET_RADIUS_SCALE));
     target.setAttribute('fill', GRID_INTERACTION_COLORS.targetHover);
     target.setAttribute('visibility', 'hidden');
     group.append(target);
