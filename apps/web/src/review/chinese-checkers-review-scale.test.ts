@@ -1,7 +1,7 @@
 // Chinese checkers scores are tenths of a row on their own win curve (#1232),
 // not chess centipawns. Mounts the real review with a stored analysis whose
-// grafted best line closes on +61 (six rows ahead, a near-certain Red win on
-// the fitted curve): on the chess bands it read "=" and printed "+0.6".
+// grafted best line closes on +70 (seven rows ahead, a near-certain Red win on
+// the fitted curve): on the chess bands it read "=" and printed "+0.7".
 import {
   applyChineseCheckersMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -37,12 +37,12 @@ const ANALYSIS: GameAnalysis = {
   evals: [
     {
       ply: 0,
-      cp: 61,
+      cp: 70,
       mate: null,
       best: formatChineseCheckersMove(best),
       pv: [formatChineseCheckersMove(best), formatChineseCheckersMove(reply)],
     },
-    { ply: 1, cp: 61, mate: null, best: null },
+    { ply: 1, cp: 70, mate: null, best: null },
   ],
   moves: [{ ply: 1, mover: 'red', judgment: 'blunder', accuracy: 20 }],
   chancePlies: [],
@@ -85,7 +85,7 @@ async function mount(): Promise<HTMLElement> {
 }
 
 describe('Chinese checkers review score scale', () => {
-  it('closes a +61 best line with a winning glyph, not "="', async () => {
+  it('closes a +70 best line with a winning glyph, not "="', async () => {
     const root = await mount();
     const assessments = [...root.querySelectorAll('.review-move-list__assessment')]
       .map((el) => el.textContent)
@@ -98,8 +98,8 @@ describe('Chinese checkers review score scale', () => {
     const evals = [...root.querySelectorAll('.review-move-list__eval')].map((el) =>
       el.textContent?.trim(),
     );
-    expect(evals).toContain('+6.1');
-    expect(evals).not.toContain('+0.6');
+    expect(evals).toContain('+7.0');
+    expect(evals).not.toContain('+0.7');
   });
 });
 

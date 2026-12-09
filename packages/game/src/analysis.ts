@@ -161,22 +161,20 @@ export const FFQ_BANQI_WIN_PCT_K = 0.00518009;
 export const CHINESE_CHECKERS_CLASSIC_WIN_PCT_K = 0.03365;
 
 // cc-analysis@3 on (cc-alphabeta-progress, the engine every level plays):
-// refitted 2026-12-08 the same way, on a smaller sample for CPU: 60 self-play
-// games over the same 20 pairings (seed 1232), every third ply scored at 400k
-// nodes, 1,434 positions. Equal-game-weight zero-intercept logistic, K
-// 0.029818, by-game bootstrap 95% [0.0195, 0.0475] (equal position weight
-// 0.0273); the classic K sits inside that interval. Red's win chance by
+// refitted 2026-12-09 the same way: 300 self-play games over the same 20
+// pairings (seed 1232), every third ply scored at 400k nodes, 7,037 positions.
+// Equal-game-weight zero-intercept logistic, K 0.027064, by-game bootstrap 95%
+// [0.0226, 0.0332] (equal position weight 0.0246). Red's win chance by
 // predicted band, predicted vs actual:
-//    0-10  n 297   4.6 /  6.4     50-60  n 126  54.9 / 46.0
-//   10-20  n 130  14.3 / 11.5     60-70  n 195  64.0 / 61.0
-//   20-30  n  81  24.7 / 14.8     70-80  n 100  74.7 / 79.0
-//   30-40  n  76  34.4 / 32.9     80-90  n  96  85.8 / 78.1
-//   40-50  n  85  44.8 / 37.6     90-100 n 248  96.0 / 92.7
-// Side to move, plies 0-39: Red's mean score 6.8 with Red to move and -6.5
-// with Blue to move. A full 300-game run every ply would tighten the interval
-// (about three hours of CPU). Regenerate: scripts/chinese-checkers-win-curve.ts
+//    0-10  n 1017   4.4 /  5.2     50-60  n  680  54.9 / 47.8
+//   10-20  n  605  14.7 / 11.7     60-70  n  989  63.6 / 59.9
+//   20-30  n  442  24.8 / 19.0     70-80  n  514  74.8 / 78.6
+//   30-40  n  472  35.0 / 30.1     80-90  n  656  85.6 / 82.5
+//   40-50  n  513  45.1 / 34.4     90-100 n 1149  96.0 / 93.1
+// Side to move, plies 0-39: Red's mean score 14.2 with Red to move and 0.8
+// with Blue to move. Regenerate: scripts/chinese-checkers-win-curve.ts
 // --generate (or --rescore on its output), then --fit.
-export const CHINESE_CHECKERS_WIN_PCT_K = 0.029818;
+export const CHINESE_CHECKERS_WIN_PCT_K = 0.027064;
 
 /**
  * The logistic win-curve constant for an analysis stored under `engineId`.
