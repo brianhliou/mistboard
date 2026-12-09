@@ -286,7 +286,11 @@ export type TenantChromeContext<C extends string> = {
 export type TenantRoomChrome = {
   setRenderTarget(
     refs: LiveRefs,
-    callbacks: { reconnectNow: () => void; sendSocket: (payload: unknown) => boolean },
+    callbacks: {
+      reconnectNow: () => void;
+      reclaimSeat?: () => void;
+      sendSocket: (payload: unknown) => boolean;
+    },
   ): void;
   resetState(): void;
   resetHostPanels(): void;
@@ -329,6 +333,7 @@ export function createTenantRoomChrome<C extends string>(
   let refs: LiveRefs | null = null;
   let sendSocket: (payload: unknown) => boolean = () => false;
   let reconnectNow: () => void = () => {};
+  let reclaimSeat: () => void = () => {};
   let playAgainStatus: 'idle' | 'creating' | 'failed' = 'idle';
   // The rematch room this page already made (#825). Once it exists the button
   // is "Rematch" again and goes there: Back from the new game restored this
@@ -382,11 +387,16 @@ export function createTenantRoomChrome<C extends string>(
 
   function setRenderTarget(
     nextRefs: LiveRefs,
-    callbacks: { reconnectNow: () => void; sendSocket: (payload: unknown) => boolean },
+    callbacks: {
+      reconnectNow: () => void;
+      reclaimSeat?: () => void;
+      sendSocket: (payload: unknown) => boolean;
+    },
   ): void {
     refs = nextRefs;
     sendSocket = callbacks.sendSocket;
     reconnectNow = callbacks.reconnectNow;
+    reclaimSeat = callbacks.reclaimSeat ?? (() => {});
   }
 
   function resetState(): void {
@@ -1156,6 +1166,15 @@ export function createTenantRoomChrome<C extends string>(
       reconnect.addEventListener('click', () => reconnectNow());
       notice.append(reconnect);
     }
+    // Another device took the seat; tabs of this browser never land here.
+    if (ctx.connectionState() === 'displaced') {
+      const playHere = document.createElement('button');
+      playHere.type = 'button';
+      playHere.dataset.playHere = '';
+      playHere.textContent = t('live.playHere');
+      playHere.addEventListener('click', () => reclaimSeat());
+      notice.append(playHere);
+    }
     refs.actionStatus.append(notice);
   }
 
@@ -1211,7 +1230,7 @@ export function createTenantRoomChrome<C extends string>(
         ? t('live.titlePlayingOff')
         : t('live.titleRoomUnavailable');
     }
-    if (ctx.connectionState() === 'displaced') return t('live.statusSessionMoved');
+    if (ctx.connectionState() === 'displaced') return t('live.statusOpenElsewhere');
     if (!view) return t('live.statusConnecting');
     if (watchingCorrespondenceInvite()) {
       const invite = loadedRoomInvitePreview(ctx.room());
@@ -1318,7 +1337,7 @@ export function createTenantRoomChrome<C extends string>(
         variant: variantName(),
       });
     }
-    if (ctx.connectionState() === 'displaced') return t('live.roomDisplaced');
+    if (ctx.connectionState() === 'displaced') return t('live.bodyOpenElsewhere');
     if (!view) return t('live.roomOpeningSocket');
     if (watchingCorrespondenceInvite()) return t('live.rejectedCorrespondenceAccount');
     if (!ctx.isReplayLive()) return t('live.roomReturnToLatest');

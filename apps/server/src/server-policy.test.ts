@@ -1041,11 +1041,14 @@ test('Gomoku analysis serves an isolated, indexable shell without an editor or s
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), true);
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/gomoku'), true);
   assert.equal(isClientRoute('/analysis/gomoku/extra'), false);
-  // Chinese checkers analysis (#1232): served like Gomoku's, the client flag
-  // gates the board, and no sitemap row names the unreleased variant.
+  // Chinese Checkers analysis: served like Gomoku's and, launched (#1232),
+  // indexable and in the sitemap in all three languages.
   assert.equal(isClientRoute('/analysis/chinese-checkers'), true);
   assert.equal(isReviewShellRoute('/analysis/chinese-checkers'), true);
-  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/zh-hans/analysis/chinese-checkers'), false);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/chinese-checkers'), true);
   assert.equal(isClientRoute('/analysis/chinese-checkers/extra'), false);
   assert.equal(isClientRoute('/analysis/unknown-variant'), false);
 });

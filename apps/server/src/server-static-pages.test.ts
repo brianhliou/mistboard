@@ -1800,6 +1800,7 @@ test('every launched analysis board serves all three locales with its Chinese na
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
     gomoku: ['五子棋', '五子棋'],
+    'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
   const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
@@ -1868,16 +1869,10 @@ test('every launched analysis board serves all three locales with its Chinese na
   }
 });
 
-// Chinese Checkers is unreleased (#1232): its three board URLs carry its head
-// copy only while its flag is on, noindex even then, and never in a sitemap.
-// Flag off is the planted case: the same reads must find no trace of the board.
-test('the unreleased Chinese Checkers board has zh head copy only behind its flag', async (t) => {
-  const FLAG = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
-  const original = process.env[FLAG];
-  t.after(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
-  });
+// Chinese Checkers launched (#1232): its three board URLs carry their head copy
+// from the launch switch, like every launched board, indexable and in the
+// sitemap; the server flag stays a kill switch for play, not for these pages.
+test('the launched Chinese Checkers board serves its head copy in all three languages', async () => {
   const staticDir = await staticDirWithPreloadManifest();
   const group = '/analysis/chinese-checkers';
   const routes = [
@@ -1885,53 +1880,39 @@ test('the unreleased Chinese Checkers board has zh head copy only behind its fla
     [`/zh-hans${group}`, 'zh-Hans', '中国跳棋在线分析'],
     [`/zh-hant${group}`, 'zh-Hant', '中國跳棋線上分析'],
   ] as const;
-  const serve = async (pathname: string) => {
+  assert.ok(LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'));
+  for (const [route, lang, zhTitle] of routes) {
+    assert.ok(SITEMAP_STATIC_ROUTES.includes(route), route);
+    assert.equal(isClientRoute(route), true, route);
     const response = captureResponse();
     await serveSpaShellWithRoutePreloads({
       response,
       staticDir,
-      pathname,
+      pathname: route,
       publicHost: 'https://mistboard.com',
     });
-    return response.body;
-  };
-  for (const flag of [false, true]) {
-    if (flag) process.env[FLAG] = 'true';
-    else delete process.env[FLAG];
-    for (const [route, lang, zhTitle] of routes) {
-      const label = `${route} flag ${flag ? 'on' : 'off'}`;
-      assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), label);
-      assert.ok(!LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'), label);
-      // The English board answers by URL either way; a zh one only with the flag.
-      assert.equal(isClientRoute(route), lang === 'en' || flag, label);
-      const body = await serve(route);
-      assert.match(body, /<meta name="robots" content="noindex/, label);
-      const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
-      if (!flag) {
-        assert.doesNotMatch(body, /中国跳棋|中國跳棋|Chinese Checkers/, label);
-        assert.doesNotMatch(body, /<html lang="zh-Han[st]">/, label);
-        continue;
-      }
-      if (zhTitle) {
-        assert.match(body, new RegExp(`<html lang="${lang}">`), label);
-        assert.ok(title.startsWith(zhTitle), `${label}: ${title}`);
-        assert.match(title, /引擎/, label);
-        assert.doesNotMatch(body, /FEN/, `${label}: the board has no import panel`);
-      } else {
-        assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', label);
-      }
-      assert.doesNotMatch(title, /—/, label);
-      for (const [alt, href] of [
-        ['zh-Hans', `/zh-hans${group}`],
-        ['zh-Hant', `/zh-hant${group}`],
-      ]) {
-        assert.ok(
-          body.includes(
-            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
-          ),
-          `${label} is missing the ${alt} alternate`,
-        );
-      }
+    const body = response.body;
+    assert.doesNotMatch(body, /<meta name="robots" content="noindex/, route);
+    const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    if (zhTitle) {
+      assert.match(body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(title.startsWith(zhTitle), `${route}: ${title}`);
+      assert.match(title, /引擎/, route);
+      assert.doesNotMatch(body, /FEN/, `${route}: the board has no import panel`);
+    } else {
+      assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', route);
+    }
+    assert.doesNotMatch(title, /—/, route);
+    for (const [alt, href] of [
+      ['zh-Hans', `/zh-hans${group}`],
+      ['zh-Hant', `/zh-hant${group}`],
+    ]) {
+      assert.ok(
+        body.includes(
+          `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+        ),
+        `${route} is missing the ${alt} alternate`,
+      );
     }
   }
 });

@@ -32,7 +32,7 @@ import {
 } from './engine-settings-pref.js';
 import { engineUnsupportedCopy } from './engine-unsupported-copy.js';
 import type { EvalBar } from './eval-bar.js';
-import { formatEval, formatMistyEval } from './eval-format.js';
+import { formatChineseCheckersEval, formatEval, formatMistyEval } from './eval-format.js';
 import { formatGomokuEval } from './gomoku-eval-format.js';
 import { usesMistyScoreScale } from './misty-ceval.js';
 import { rapfiCevalPosition } from './rapfi-ceval.js';
@@ -1284,6 +1284,7 @@ export function formatScore(variant: CevalVariant, cp: number | null, mate: numb
   // Gomoku's short form ("W in 7") keeps the headline one width as a lead
   // turns into a forced win; the words go in the headline's tooltip.
   if (variant === 'gomoku') return formatGomokuEval(cp, mate, { compact: true });
+  if (variant === 'chinesecheckers') return formatChineseCheckersEval(cp, mate);
   return usesMistyScoreScale(variant) ? formatMistyEval(cp, mate) : formatEval(cp, mate);
 }
 

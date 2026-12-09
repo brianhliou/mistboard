@@ -171,6 +171,7 @@ const VARIANT_FLAGS = [
   'MISTBOARD_CORRESPONDENCE_ENABLED',
   'MISTBOARD_GOMOKU_ENABLED',
   'MISTBOARD_THREE_KINGDOMS_BANQI_ENABLED',
+  'MISTBOARD_CHINESE_CHECKERS_ENABLED',
 ];
 
 test('held by default: with the correspondence-rated flag off no eligible spec takes a rated seek', async () => {

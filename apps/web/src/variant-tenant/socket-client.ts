@@ -105,8 +105,12 @@ export type TenantSocketClient = {
   // into a fresh client. Terminal — create a new client to reconnect.
   close(): void;
   // User-initiated retry: resets the backoff and reconnects immediately.
-  // No-op in the terminal displaced/rejected states.
+  // No-op in the displaced/rejected states.
   reconnectNow(): void;
+  // "Play here": the seat moved to another device (4000 'duplicate session');
+  // reconnect with this browser's id and token, which takes it back and moves
+  // the other device to this same state. No-op unless displaced.
+  reclaim(): void;
   send(payload: unknown): boolean;
   startPing(intervalMs?: number): void;
   connection(): TenantConnectionState;
@@ -234,6 +238,8 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       correspondence.reset();
       clearOpenTimer();
       closeReason = event.reason;
+      // Another device took the seat. Tabs of this browser share its client
+      // id and never get this; the player can take it back with reclaim().
       if (event.code === 4000 && event.reason === 'duplicate session') {
         connectionState = 'displaced';
         socket = null;
@@ -369,6 +375,14 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     connect();
   }
 
+  function reclaim(): void {
+    if (closed) return;
+    if (connectionState !== 'displaced') return;
+    reconnectAttempt = 0;
+    closeReason = '';
+    connect();
+  }
+
   function onVisibilityChange(): void {
     if (document.visibilityState === 'visible') onWake();
   }
@@ -498,6 +512,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
     connect,
     close,
     reconnectNow,
+    reclaim,
     send,
     startPing,
     connection: () => connectionState,

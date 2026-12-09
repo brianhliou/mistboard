@@ -1,6 +1,7 @@
 // Two-player Chinese checkers referee (#1232). The kernel owns legality and the
 // all-pieces-home, home-deadline, no-move, repetition and ply-cap endings; the generic runtime
-// owns seats, clocks, reconnects and event replay. Unlaunched and casual-only.
+// owns seats, clocks, reconnects and event replay. Bot games are casual; games
+// between two signed-in accounts may be rated.
 import {
   applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_DEFAULT_RULES,

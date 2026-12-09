@@ -1736,25 +1736,29 @@ describe('landing play panel', () => {
     });
   }
 
-  // #1232: the server opens no guest invite room for a hidden variant (its
+  // #1232: the server opens no guest invite room for a restricted variant (its
   // correspondence is for signed-in accounts only, and POST /api/rooms answers
-  // 501 for it). A guest's Chinese checkers friend invite asks for sign-in up
-  // front, with the same notice and sign-in action a guest sees on Find
-  // opponent, instead of posting a room the server refuses. Gomoku, public,
-  // still opens the guest room. Planted failure: before the fix the Chinese
-  // checkers guest got the Create room button, which posted /api/rooms.
-  it('signed out, a hidden variant friend invite asks for sign-in; Gomoku opens a room', async () => {
+  // 501 for it). A guest's FFQ banqi friend invite asks for sign-in up front,
+  // with the same notice and sign-in action a guest sees on Find opponent,
+  // instead of posting a room the server refuses. Gomoku and Chinese checkers,
+  // both launched, still open the guest room. Planted failure: before the fix a
+  // restricted variant's guest got the Create room button, which posted
+  // /api/rooms.
+  it('signed out, a restricted variant friend invite asks for sign-in; launched games open a room', async () => {
     vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
     setResolvedSignedIn(false);
     const navigated: string[] = [];
     setRoomNavigator((url) => {
       navigated.push(url);
     });
-    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === '/api/rooms') {
-        return jsonResponse({ roomId: 'gm_guest', url: '/room/gm_guest' }, { status: 201 });
+        const { gameSpecId } = JSON.parse(String(init?.body)) as { gameSpecId: string };
+        const roomId = gameSpecId === 'gomoku' ? 'gm_guest' : 'cc_guest';
+        return jsonResponse({ roomId, url: `/room/${roomId}` }, { status: 201 });
       }
       return jsonResponse({ playing: 0, online: 0 });
     });
@@ -1768,7 +1772,7 @@ describe('landing play panel', () => {
 
     openLandingSetupDialog({
       mode: 'pvp',
-      initialGameSpecId: 'chinese-checkers',
+      initialGameSpecId: 'ffq-banqi',
       initialRated: false,
       initialTimeMode: 'correspondence',
     });
@@ -1776,27 +1780,33 @@ describe('landing play panel', () => {
     expect(notice()?.textContent).toBe(t('setup.correspondenceAccountExplanation'));
     expect(signIn()?.hidden).toBe(false);
     expect(signIn()?.textContent).toBe(t('correspondence.hostSignIn'));
-    expect(signIn()?.getAttribute('href')).toContain('chinese-checkers');
+    expect(signIn()?.getAttribute('href')).toContain('ffq-banqi');
     expect(start()?.hidden).toBe(true);
     start()?.click();
     await flushPromises();
     expect(roomPosts()).toBe(0);
     expect(navigated).toEqual([]);
 
-    document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
-    openLandingSetupDialog({
-      mode: 'pvp',
-      initialGameSpecId: 'gomoku',
-      initialRated: false,
-      initialTimeMode: 'correspondence',
-    });
-    expect(notice()?.hidden).toBe(true);
-    expect(signIn()?.hidden).toBe(true);
-    expect(start()?.hidden).toBe(false);
-    start()?.click();
-    await flushPromises();
-    expect(roomPosts()).toBe(1);
-    expect(navigated).toEqual(['/room/gm_guest']);
+    for (const [gameSpecId, room] of [
+      ['gomoku', '/room/gm_guest'],
+      ['chinese-checkers', '/room/cc_guest'],
+    ] as const) {
+      document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+      const before = roomPosts();
+      openLandingSetupDialog({
+        mode: 'pvp',
+        initialGameSpecId: gameSpecId,
+        initialRated: false,
+        initialTimeMode: 'correspondence',
+      });
+      expect(notice()?.hidden, gameSpecId).toBe(true);
+      expect(signIn()?.hidden, gameSpecId).toBe(true);
+      expect(start()?.hidden, gameSpecId).toBe(false);
+      start()?.click();
+      await flushPromises();
+      expect(roomPosts(), gameSpecId).toBe(before + 1);
+      expect(navigated.at(-1), gameSpecId).toBe(room);
+    }
   });
 
   // #1055: a stale signed-in hint (the session expired) gets a sign-in link

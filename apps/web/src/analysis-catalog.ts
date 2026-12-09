@@ -18,8 +18,8 @@
 // build flag), even when it is the current variant. Xiangqi Mahjong's board
 // (#1300) is admin-only although the game is public: xmjAnalysisOffered(), and
 // ADMIN_ONLY_ANALYSIS_VARIANT_IDS keeps it off the zh URLs, the prerender and
-// the sitemap. Chinese Checkers (unreleased, #1232) requires
-// chineseCheckersEnabled().
+// the sitemap. Chinese Checkers' route and picker additionally require
+// chineseCheckersEnabled(), its kill switch since launch (#1232).
 
 import {
   type GameSpecId,
@@ -27,7 +27,6 @@ import {
   isPublicGameSpec,
   isRetiredGameSpec,
 } from '@mistboard/game';
-import { chineseCheckersEnabled } from './feature-flags.js';
 
 /** Variants with a standalone analysis board. Slugs double as GameSpecIds. */
 export type AnalysisVariantId =
@@ -74,9 +73,9 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
   entry('dark-chess'),
   entry('jungle'),
   entry('jungle-flip'),
+  entry('chinese-checkers'),
   entry('xiangqi-mahjong'),
   entry('gomoku'),
-  entry('chinese-checkers'),
   // Retired 2026-10-11, off the canonical order so at the tail: kept so
   // /analysis/<slug> still opens a board for a finished game's position.
   entry('fortress-xiangqi'),
@@ -85,8 +84,9 @@ export const ANALYSIS_VARIANTS: readonly AnalysisVariant[] = [
 
 /** Catalog members not yet released: their board answers by URL behind a
  *  build flag, but no static page is prerendered for them, so no crawler,
- *  sitemap or logged-out visitor is served their name. */
-export const UNRELEASED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ['chinese-checkers'];
+ *  sitemap or logged-out visitor is served their name. Empty since Chinese
+ *  Checkers launched (#1232). */
+export const UNRELEASED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = [];
 
 export function analysisVariantLabel(id: AnalysisVariantId): string {
   return gameSpecForId(id).publicName;
@@ -114,9 +114,8 @@ export const LOCALIZED_ANALYSIS_VARIANT_IDS: readonly AnalysisVariantId[] = ANAL
 /** Unreleased boards whose zh URLs answer behind their build flag only. Never
  *  in LOCALIZED_ANALYSIS_VARIANT_IDS, so nothing is prerendered for them; the
  *  server gates the same URLs (server-policy.ts UNRELEASED_LOCALIZED_ANALYSIS). */
-const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Partial<Record<AnalysisVariantId, () => boolean>>> = {
-  'chinese-checkers': chineseCheckersEnabled,
-};
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Partial<Record<AnalysisVariantId, () => boolean>>> =
+  {};
 
 export function isLocalizedAnalysisVariant(slug: string): slug is AnalysisVariantId {
   return (

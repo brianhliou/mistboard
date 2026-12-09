@@ -208,3 +208,40 @@ for (const [url, accept] of [
     assert.equal(res.getHeader('Cross-Origin-Opener-Policy'), 'same-origin');
   });
 }
+
+// A local pair offers the games prod's play menu does: a variant whose menu
+// entry reads a build-time page flag gets it from its server flag. Fanfanqi
+// and Xiangqi Mahjong were missing from the local menu (2026-12-09).
+test('turns on each page flag its server flag turns on, unless set', async (t) => {
+  const pairs = [
+    ['MISTBOARD_FFQ_BANQI_ENABLED', 'VITE_FFQ_BANQI_ENABLED'],
+    ['MISTBOARD_XIANGQI_MAHJONG_ENABLED', 'VITE_XIANGQI_MAHJONG_ENABLED'],
+    ['MISTBOARD_CHINESE_CHECKERS_ENABLED', 'VITE_CHINESE_CHECKERS_ENABLED'],
+  ];
+  withEnv(
+    t,
+    Object.fromEntries(
+      pairs.flatMap(([server, page]) => [
+        [server, undefined],
+        [page, undefined],
+      ]),
+    ),
+  );
+  const { options } = await launchPair(t, undefined, false);
+  for (const [server, page] of pairs) {
+    assert.equal(options.env[server], 'true', server);
+    assert.equal(options.env[page], 'true', page);
+  }
+});
+
+test('leaves a page flag off when its server flag is off or the page flag is set', async (t) => {
+  withEnv(t, {
+    MISTBOARD_FFQ_BANQI_ENABLED: 'false',
+    VITE_FFQ_BANQI_ENABLED: undefined,
+    MISTBOARD_XIANGQI_MAHJONG_ENABLED: undefined,
+    VITE_XIANGQI_MAHJONG_ENABLED: 'false',
+  });
+  const { options } = await launchPair(t, undefined, false);
+  assert.equal(options.env.VITE_FFQ_BANQI_ENABLED, undefined);
+  assert.equal(options.env.VITE_XIANGQI_MAHJONG_ENABLED, 'false');
+});

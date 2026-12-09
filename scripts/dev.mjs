@@ -46,13 +46,19 @@ for (const flag of [
 ]) {
   if (childEnv[flag] === undefined) childEnv[flag] = 'true';
 }
-// Chinese checkers (#1232) stays off in dev too; its one server flag turns on
-// the page as well.
-if (
-  childEnv.MISTBOARD_CHINESE_CHECKERS_ENABLED === 'true' &&
-  childEnv.VITE_CHINESE_CHECKERS_ENABLED === undefined
-)
-  childEnv.VITE_CHINESE_CHECKERS_ENABLED = 'true';
+// Variants whose play menu entry also reads a build-time page flag: each page
+// flag follows its product-profile server flag, so a local pair offers the
+// games prod does (Fanfanqi and Xiangqi Mahjong were missing). Set the server
+// flag to 'false' to check a variant off.
+const PAGE_FLAG_BY_SERVER_FLAG = {
+  MISTBOARD_FFQ_BANQI_ENABLED: 'VITE_FFQ_BANQI_ENABLED',
+  MISTBOARD_XIANGQI_MAHJONG_ENABLED: 'VITE_XIANGQI_MAHJONG_ENABLED',
+  MISTBOARD_CHINESE_CHECKERS_ENABLED: 'VITE_CHINESE_CHECKERS_ENABLED',
+};
+for (const [serverFlag, pageFlag] of Object.entries(PAGE_FLAG_BY_SERVER_FLAG)) {
+  if (childEnv[serverFlag] === 'true' && childEnv[pageFlag] === undefined)
+    childEnv[pageFlag] = 'true';
+}
 
 if (currentWorktreeRole(repoRoot) === 'control') {
   console.warn(

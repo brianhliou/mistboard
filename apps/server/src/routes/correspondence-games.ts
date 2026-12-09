@@ -221,6 +221,8 @@ export function playerWonFinishedGame(
 ): boolean {
   if (game.playerColor === 'red') return game.result === 'red-wins';
   if (game.playerColor === 'black') return game.result === 'black-wins';
+  // Chinese checkers' second seat (#1232).
+  if (game.playerColor === 'blue') return game.result === 'blue-wins';
   // Xiangqi mahjong's correspondence seats.
   if (game.playerColor === 'east') return game.result === 'east-wins';
   if (game.playerColor === 'west') return game.result === 'west-wins';

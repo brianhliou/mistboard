@@ -19,6 +19,7 @@ test('product profile contains exactly the intended live game specs', () => {
     'dark-chess',
     'xiangqi-mahjong',
     'gomoku',
+    'chinese-checkers',
   ]);
 });
 

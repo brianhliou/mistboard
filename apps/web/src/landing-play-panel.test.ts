@@ -327,6 +327,7 @@ describe('homepage play panel', () => {
       'DARK_XIANGQI',
       'JUNGLE',
       'JUNGLE_FLIP',
+      'CHINESE_CHECKERS',
       'XIANGQI_MAHJONG',
       'GOMOKU',
       'THREE_KINGDOMS_BANQI',

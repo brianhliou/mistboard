@@ -92,12 +92,14 @@ type SeatResult = 'white-wins' | 'black-wins' | 'draw';
 export function seatResultForVariant(result: GameResult, _variant: string): SeatResult {
   // Every red/black variant seats red first, so red's win is the first seat's win.
   if (result === 'red-wins') return 'white-wins';
+  // Chinese checkers seats blue second (#1232), so blue's win is the second seat's.
+  if (result === 'blue-wins') return 'black-wins';
   if (result === 'white-wins' || result === 'black-wins' || result === 'draw') return result;
   return 'draw';
 }
 
 // A persisted seat colour as a crosstable seat: first seat = 'white', second =
-// 'black'. Red is the first seat everywhere.
+// 'black'. Red is the first seat everywhere; blue (Chinese checkers) is second.
 export function crosstableSeatForColor(
   _variant: string,
   color: GameParticipantColor,
@@ -105,6 +107,7 @@ export function crosstableSeatForColor(
   if (color === 'white') return 'white';
   if (color === 'black') return 'black';
   if (color === 'red') return 'white';
+  if (color === 'blue') return 'black';
   return null;
 }
 

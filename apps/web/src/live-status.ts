@@ -11,7 +11,7 @@ import { isColor } from './web-utils.js';
 // full notice once the live-socket timers have escalated them; until then the
 // player's own presence dot carries the signal (or, in the grace window, nothing
 // shows at all). Terminal/pre-board states ('connecting' on first load,
-// 'displaced', 'rejected') always warrant the full notice.
+// 'displaced' (open on another device), 'rejected') always warrant the full notice.
 export function connectionNoticeMode(): ConnectionNoticeTier {
   const state = liveState.connectionState;
   if (state === 'connected') return 'none';
@@ -67,7 +67,7 @@ export function actionTitle(view: PlayerView | null): string {
     if (liveState.connectionState === 'rejected') {
       return rejectedInviteHeading() ?? t('live.statusAccessRejected');
     }
-    if (liveState.connectionState === 'displaced') return t('live.statusSessionMoved');
+    if (liveState.connectionState === 'displaced') return t('live.statusOpenElsewhere');
     if (liveState.connectionState === 'connecting') return t('live.statusConnecting');
     return t('live.statusReconnecting');
   }
@@ -87,7 +87,7 @@ export function actionTitle(view: PlayerView | null): string {
 export function actionBody(view: PlayerView | null): string {
   if (connectionNoticeMode() === 'banner') {
     if (liveState.connectionState === 'rejected') return rejectedBody();
-    if (liveState.connectionState === 'displaced') return t('live.bodyDisplaced');
+    if (liveState.connectionState === 'displaced') return t('live.bodyOpenElsewhere');
     if (liveState.connectionState === 'disconnected') return t('live.bodyDisconnected');
     if (liveState.connectionState === 'reconnecting') return t('live.bodyReconnecting');
     return t('live.bodyOpeningRoom');
@@ -118,7 +118,7 @@ export function boardStatusLabel(): string {
   if (liveState.connectionState === 'rejected') {
     return rejectedInviteHeading() ?? t('live.statusAccessRejected');
   }
-  if (liveState.connectionState === 'displaced') return t('live.statusSessionMoved');
+  if (liveState.connectionState === 'displaced') return t('live.statusOpenElsewhere');
   if (liveState.connectionState === 'disconnected' || liveState.connectionState === 'reconnecting')
     return t('live.statusReconnecting');
   return liveState.clientId ? t('live.statusWaitingForBoard') : t('live.statusConnecting');

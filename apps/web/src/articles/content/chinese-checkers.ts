@@ -1,6 +1,4 @@
 import { CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT } from '@mistboard/game';
-import { playClosing } from './articles/diagrams.js';
-import type { Article, ArticleSection } from './articles/types.js';
 import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
@@ -8,46 +6,30 @@ import {
   CC_MANY_HOPS_SVG,
   CC_RULES_MANY_HOPS,
   CC_STAR_COMPARE_SVG,
+  CC_START_SVG,
   CC_STEP_SVG,
-} from './chinese-checkers-rules-diagrams.js';
+} from '../../chinese-checkers-rules-diagrams.js';
+import {
+  type ChineseCheckersShowcase,
+  chineseCheckersShowcase,
+  chineseCheckersShowcaseStudyLine,
+} from '../../chinese-checkers-showcase.js';
+import { playClosing } from '../diagrams.js';
+import type { Article, ArticleSection } from '../types.js';
 
-// How to play Chinese checkers, #1232. The variant is unlaunched, so this page
-// is deliberately outside the article registry (articles-data, the server's
-// ARTICLE_META, the sitemap, the prerender, the rules index and the feeds):
-// the server serves /rules/chinese-checkers only with its flag on
-// (chinese-checkers-rules-page.ts) and pages-static mounts it from
-// chinese-checkers-rules-route.ts. Every rule sentence describes the kernel in
-// packages/game/src/variants-chinese-checkers.ts under the room's rules
+// How to play Chinese Checkers, #1232. Every rule sentence describes the kernel
+// in packages/game/src/variants-chinese-checkers.ts under the room's rules
 // (CHINESE_CHECKERS_DEFAULT_RULES); chinese-checkers-rules-article.test.ts
 // checks the diagrams, the numbers the text quotes and the play row at the top
-// and the end.
+// and the end. The zh pages come from chinese-checkers-rules-i18n.ts.
 export const CHINESE_CHECKERS_RULES_PLAY_HREF = '/?play=computer&gameSpecId=chinese-checkers';
 export const CHINESE_CHECKERS_RULES_FRIEND_HREF = '/?play=friend&gameSpecId=chinese-checkers';
 
-export type ChineseCheckersShowcase = { readonly study: string; readonly chapter: string };
-
-/**
- * The showcase study's ids on prod: Level 7 against Level 6, built by
- * scripts/chinese-checkers-study.ts (`--plan`, applied with study:edit). Null
- * until that study exists on prod, and while it is null the page has no game
- * section. A local pair previews one by setting
- * VITE_CHINESE_CHECKERS_SHOWCASE_STUDY and VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER.
- */
-export const CHINESE_CHECKERS_SHOWCASE_STUDY: ChineseCheckersShowcase | null = null;
-
-const STUDY_ID = /^[A-Za-z0-9_-]{4,32}$/;
-
-/** The constant, else the local preview's env pair, else null. */
-export function chineseCheckersShowcase(
-  env: Record<string, unknown> = import.meta.env,
-  fixed: ChineseCheckersShowcase | null = CHINESE_CHECKERS_SHOWCASE_STUDY,
-): ChineseCheckersShowcase | null {
-  if (fixed) return fixed;
-  const study = env.VITE_CHINESE_CHECKERS_SHOWCASE_STUDY;
-  const chapter = env.VITE_CHINESE_CHECKERS_SHOWCASE_CHAPTER;
-  if (typeof study !== 'string' || typeof chapter !== 'string') return null;
-  return STUDY_ID.test(study) && STUDY_ID.test(chapter) ? { study, chapter } : null;
-}
+export {
+  CHINESE_CHECKERS_SHOWCASE_STUDY,
+  type ChineseCheckersShowcase,
+  chineseCheckersShowcase,
+} from '../../chinese-checkers-showcase.js';
 
 /**
  * The game the section describes: the study's first chapter. Every number
@@ -99,10 +81,7 @@ export function chineseCheckersShowcaseSection(showcase: ChineseCheckersShowcase
         title: 'Chinese Checkers: Level 7 against Level 6, annotated',
         aspect: [702, 700],
       },
-      {
-        kind: 'paragraph',
-        text: `Every move is graded for both sides by the same analysis as a finished game’s review. The [full study](/study/${showcase.study}) has three games between the two bots.`,
-      },
+      { kind: 'paragraph', text: chineseCheckersShowcaseStudyLine(showcase) },
     ],
   };
 }
@@ -122,14 +101,20 @@ const RULES_ARTICLE: Article = {
   gameSpecId: 'chinese-checkers',
   kind: 'rules',
   title: 'How to play Chinese Checkers',
+  seoTitle: 'Chinese Checkers Rules: Steps, Hops and How to Win',
   tagline: 'Race all your pieces across the diamond before your opponent does.',
   summary:
     'The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.',
   showSummaryOnPage: false,
   status: 'published',
-  noindex: true,
-  showInIndex: false,
-  audience: 'Testers trying Chinese Checkers before it is offered to players.',
+  publishedAt: '2026-12-09',
+  audience: 'Players learning two-player Chinese Checkers on Mistboard.',
+  thumbnail: { kind: 'svg', svg: CC_START_SVG },
+  tldr: [
+    'Each turn, move one piece: a step to a neighboring hole, or a chain of hops over single pieces.',
+    'Nothing is captured: the first player to get all 10 pieces into the corner across the board wins.',
+    `Every piece has to be out of your starting corner by your ${CHINESE_CHECKERS_HOME_DEADLINE_MOVE_DEFAULT}th move, or you lose.`,
+  ],
   playButtons: 'computer-and-friend',
   intro: [
     {
@@ -307,6 +292,6 @@ const RULES_ARTICLE: Article = {
   ],
 };
 
-export const CHINESE_CHECKERS_RULES_ARTICLE: Article = chineseCheckersRulesArticle(
+export const chineseCheckersArticle: Article = chineseCheckersRulesArticle(
   chineseCheckersShowcase(),
 );

@@ -44,9 +44,10 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Chinese checkers (#1232) is unreleased: the route parses, but with the build
-// flag off the board does not mount (no worker starts) and no picker offers it,
-// not even its own page's; an admin gets nothing extra.
+// Chinese checkers keeps its build flag as a kill switch after launch (#1232),
+// as Gomoku does: the route parses, but with the flag off the board does not
+// mount (no worker starts) and no picker offers it, not even its own page's; an
+// admin gets nothing extra.
 describe('Chinese checkers analysis gate', () => {
   it.each([false, true])('refuses the board with the flag off (admin=%s)', async (admin) => {
     setResolvedAdmin(admin);

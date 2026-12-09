@@ -86,7 +86,10 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
       roomId: { type: 'string' },
       variant: { type: 'string', description: 'A game spec id, e.g. `xiangqi`, `dark-chess`.' },
       mode: { type: 'string', enum: ['pvp', 'pve', 'eve', 'imported', 'manual'] },
-      result: { type: 'string', description: '`red-wins`, `black-wins`, `white-wins`, `draw`, …' },
+      result: {
+        type: 'string',
+        description: '`red-wins`, `black-wins`, `white-wins`, `blue-wins`, `draw`, …',
+      },
       termination: { type: 'string' },
       plyCount: { type: 'integer' },
       startedAt: { type: 'string', format: 'date-time' },

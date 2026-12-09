@@ -124,8 +124,10 @@
   height: 100%;
 }
 
-/* The piece being dragged dims to a faint shadow on the board; the ghost follows the cursor. */
-.jungle-drag-source {
+/* The piece being dragged dims to a faint shadow on the board; the ghost follows the cursor.
+   Chinese checkers leaves the same shadow of its marble (live-chinese-checkers.ts). */
+.jungle-drag-source,
+.cc-live-board .cc-drag-source {
   opacity: 0.34;
 }
 

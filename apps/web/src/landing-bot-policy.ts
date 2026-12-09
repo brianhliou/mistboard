@@ -1,5 +1,7 @@
 import {
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
   DUCK_XIANGQI_SPEC_ID,
@@ -26,9 +28,8 @@ import type { BotPlayTarget } from './bot-play.js';
 // One small merchandising policy shared by the Lobby rows and Quick Pairing's
 // Computer chips. Room creation remains server-authoritative.
 
-// Standard chess is study-only, with no play setup or bot. Chinese checkers
-// (#1232) is unlaunched; it joins the shelf only by removing it here.
-export type LandingBotGameSpecId = Exclude<GameSpecId, 'chess' | 'chinese-checkers'>;
+// Standard chess is study-only, with no play setup or bot.
+export type LandingBotGameSpecId = Exclude<GameSpecId, 'chess'>;
 
 export type LandingBotOffer = {
   botId: string;
@@ -45,7 +46,7 @@ export const LANDING_BOT_GAME_SPEC_IDS: readonly LandingBotGameSpecId[] = GAME_S
   (spec) => spec.runtimeStatus === 'live' && isPublicGameSpec(spec.id),
 )
   .map((spec) => spec.id)
-  .filter((id): id is LandingBotGameSpecId => id !== 'chess' && id !== 'chinese-checkers')
+  .filter((id): id is LandingBotGameSpecId => id !== 'chess')
   .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b));
 
 // Each bucket shows xiangqi and jieqi plus four of these six, keeping six
@@ -235,6 +236,16 @@ export function landingBotOffer(
       timeControlId: offerPace(gameSpecId),
     };
   }
+  // Chinese Checkers plays its own search, one bot per level (#1232); Misty
+  // does not play it.
+  if (gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
+    return {
+      botId: 'chinese-checkers-level-1',
+      botName: 'Bot Level 1',
+      gameSpecId,
+      timeControlId: offerPace(gameSpecId),
+    };
+  }
   return { botId: 'misty', botName: 'Misty', gameSpecId, timeControlId: offerPace(gameSpecId) };
 }
 
@@ -343,7 +354,8 @@ function positiveModulo(value: number, divisor: number): number {
 // `pikafish` bot, the strongest Pikafish setting), then jqe where the server can
 // seat it, then AB-JChess on top; the other
 // Fairy-Stockfish variants Levels 1-8; jungle Misty then KataGo;
-// Banqi, TK and Flip Jungle Misty Levels 1-8 (L8 only with its net); the
+// Banqi, TK and Flip Jungle Misty Levels 1-8 (L8 only with its net); Chinese
+// Checkers its own Bot Levels 1-7; Gomoku Rapfi Levels 1-8; the
 // remaining house-built variants a single Misty. Numbered Misty rungs select
 // an engine tier, matching the setup dialog; TK creates by engine id alone.
 export type LandingBotRung = BotPlayTarget & {
@@ -352,7 +364,15 @@ export type LandingBotRung = BotPlayTarget & {
   /** Display name for a named rung (Pikafish, AB-JChess, jqe, Misty). */
   name: string;
   /** The engine family behind the rung, shown under the level. */
-  engine: 'Fairy-Stockfish' | 'Pikafish' | 'AB-JChess' | 'jqe' | 'KataGo' | 'Misty' | 'Rapfi';
+  engine:
+    | 'Fairy-Stockfish'
+    | 'Pikafish'
+    | 'AB-JChess'
+    | 'jqe'
+    | 'KataGo'
+    | 'Misty'
+    | 'Rapfi'
+    | 'Bot';
   /** The trained net it evaluates with, shown as a tag under the name. NNUE:
    *  xiangqi Fairy-Stockfish Level 8 (the official xiangqi net), xiangqi
    *  Pikafish, AB-JChess and jqe; the jieqi Pikafish levels run classical, its jieqi
@@ -422,6 +442,18 @@ export function landingBotLadder(
         level: i + 1,
         name: `Rapfi Level ${i + 1}`,
         engine: 'Rapfi',
+        net: null,
+      }),
+    );
+  }
+  // Levels 1-7 of our own search; level 8 is reserved and not offered.
+  if (gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
+    return CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map(
+      (level): LandingBotRung => ({
+        botId: `chinese-checkers-level-${level}`,
+        level,
+        name: `Bot Level ${level}`,
+        engine: 'Bot',
         net: null,
       }),
     );

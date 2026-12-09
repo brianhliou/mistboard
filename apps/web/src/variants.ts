@@ -251,9 +251,21 @@ export const VARIANTS: VariantDef[] = [
     onLeaderboard: jungleFlipOn,
     onProfile: jungleFlipOn,
   },
+  // Chinese checkers (#1232): rated in its own pool. The grids show it while
+  // the spec is public and its flag (the kill switch) is on.
+  {
+    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
+    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
+    apiParam: CHINESE_CHECKERS_SPEC_ID,
+    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
+    miniId: 'chinese-checkers',
+    enabled: false,
+    onLeaderboard: chineseCheckersOpen,
+    onProfile: chineseCheckersOpen,
+  },
   // Xiangqi Mahjong: the 32 pieces as tiles, rated by the four-hand match.
-  // Last on the canonical order (a new family), and on the grids only once
-  // its spec is public.
+  // A new family on the canonical order, and on the grids only once its spec
+  // is public.
   {
     id: currentRatingVariantForSpec(XIANGQI_MAHJONG_SPEC_ID),
     gameSpecId: xiangqiMahjongSpec.id,
@@ -274,19 +286,6 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: isPublicGameSpec(GOMOKU_SPEC_ID),
     onProfile: isPublicGameSpec(GOMOKU_SPEC_ID),
-  },
-  // Chinese checkers (#1232): rated in its own pool, which the server keeps
-  // off every public rating surface while the spec is hidden. The grids open
-  // only once it is public and its flag is on.
-  {
-    id: currentRatingVariantForSpec(CHINESE_CHECKERS_SPEC_ID),
-    gameSpecId: CHINESE_CHECKERS_SPEC_ID,
-    apiParam: CHINESE_CHECKERS_SPEC_ID,
-    label: gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicName,
-    miniId: 'chinese-checkers',
-    enabled: false,
-    onLeaderboard: chineseCheckersOpen,
-    onProfile: chineseCheckersOpen,
   },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface

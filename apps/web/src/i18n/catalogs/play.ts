@@ -165,8 +165,8 @@ export const EN_PLAY = {
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
   'result.five': 'five in a row',
   'result.boardFull': 'a full board',
-  // Chinese checkers (#1232), unlaunched. Short board labels and notices,
-  // machine-translated in both Chinese catalogs (the rules page stays English).
+  // Chinese checkers (#1232). Short board labels and notices,
+  // machine-translated in both Chinese catalogs.
   'live.chineseCheckersTitle': 'Chinese Checkers',
   'live.chineseCheckersBoard': 'Chinese Checkers board',
   'live.chineseCheckersSelect': 'Tap one of your pieces, then the hole to move it to.',
@@ -220,7 +220,7 @@ export const EN_PLAY = {
   // Live board status line + action notice (live-status.ts). These render on
   // every board in every variant, so they are the most-seen strings on the site.
   'live.statusAccessRejected': 'Access rejected',
-  'live.statusSessionMoved': 'Session moved',
+  'live.statusOpenElsewhere': 'Open on another device',
   'live.statusConnecting': 'Connecting',
   'live.statusReconnecting': 'Reconnecting',
   'live.statusGameAborted': 'Game aborted',
@@ -230,7 +230,8 @@ export const EN_PLAY = {
   'live.statusYourMove': 'Your move',
   'live.statusOpponentMove': 'Opponent move',
   'live.statusWaitingForBoard': 'Waiting for board',
-  'live.bodyDisplaced': 'A newer tab is now controlling this seat.',
+  'live.bodyOpenElsewhere': 'This game is open on another device.',
+  'live.playHere': 'Play here',
   'live.bodyDisconnected': 'The socket closed. Mistboard will retry automatically.',
   'live.bodyReconnecting': 'Trying to restore your room state and seat.',
   'live.bodyOpeningRoom': 'Opening the room and loading the current server state.',
@@ -817,7 +818,6 @@ export const EN_PLAY = {
   'live.titleGameFinished': 'Game finished',
   'live.titleGameInProgress': 'Game in progress',
   'live.roomPlayDisabled': 'This account cannot play games. Sign in with your playing account.',
-  'live.roomDisplaced': 'Another tab reclaimed this seat.',
   'live.roomOpeningSocket': 'Opening the room socket.',
   'live.roomReturnToLatest': 'Return to latest before making a move.',
   'live.roomInviteBody': 'Copy the invite link and send it to your opponent.',
@@ -1380,7 +1380,9 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'live.titleGameFinished',
   'live.titleGameInProgress',
   'live.roomPlayDisabled',
-  'live.roomDisplaced',
+  'live.statusOpenElsewhere',
+  'live.bodyOpenElsewhere',
+  'live.playHere',
   'live.roomOpeningSocket',
   'live.roomReturnToLatest',
   'live.roomInviteBody',

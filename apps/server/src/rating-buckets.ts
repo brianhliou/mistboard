@@ -103,9 +103,9 @@ export function bucketForGame(input: BucketInput): RatingBucket | null {
 // rating history) while the spec needs a grant. A variant nobody may see must
 // not surface through somebody's rating either.
 //
-// Also the pool of every live hidden spec rated in its own right (Chinese
-// checkers while unlaunched, #1232): its games rate behind its own flag, and its
-// pool comes onto the public surfaces when the spec turns public. Only a spec
+// Also the pool of every live hidden spec rated in its own right (as Chinese
+// Checkers was before its launch, #1232): its games rate behind its own flag,
+// and its pool comes onto the public surfaces when the spec turns public. Only a spec
 // with `rated: true` counts, never a spec borrowing another's pool (Standard
 // chess names the fog pool but is not rated), and never a retired spec, whose
 // old ratings stay where they are.

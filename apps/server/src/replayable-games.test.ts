@@ -322,7 +322,8 @@ test('hidden FFQ personal history is opt-in and discovery still excludes it', as
 // The profile passes a list of lifted specs (#1232). An FFQ insider's list
 // keeps every FFQ row the old `true` kept, a room matched by prefix alone
 // included; planted: a list without FFQ, or naming only Chinese checkers,
-// still drops them.
+// still drops them. Chinese checkers is public since its launch, so its row
+// stays whatever the list names.
 test('a lifted-spec list keeps hidden FFQ rows only when it names FFQ', async (t) => {
   const spec = gameSpecForId('ffq-banqi');
   const surface = spec.publicSurface;
@@ -344,7 +345,12 @@ test('a lifted-spec list keeps hidden FFQ rows only when it names FFQ', async (t
   };
   const ids = async (lifted: readonly string[]) =>
     (await markUnavailableGames(rows, deps, lifted)).map((row) => row.roomId);
-  assert.deepEqual(await ids(['ffq-banqi']), ['ffq_personal', 'ffq_prefix_only', 'xq_listed']);
-  assert.deepEqual(await ids([]), ['xq_listed']);
+  assert.deepEqual(await ids(['ffq-banqi']), [
+    'ffq_personal',
+    'ffq_prefix_only',
+    'ccp_other',
+    'xq_listed',
+  ]);
+  assert.deepEqual(await ids([]), ['ccp_other', 'xq_listed']);
   assert.deepEqual(await ids(['chinese-checkers']), ['ccp_other', 'xq_listed']);
 });

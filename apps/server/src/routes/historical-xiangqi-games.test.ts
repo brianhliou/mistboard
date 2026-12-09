@@ -352,6 +352,7 @@ test('searchable variants are the launched channels in the canonical shelf order
     'CRAZYHOUSE_XIANGQI',
     'JUNGLE',
     'JUNGLE_FLIP',
+    'CHINESE_CHECKERS',
     'XIANGQI_MAHJONG',
     'MAHJONG',
     'GOMOKU',

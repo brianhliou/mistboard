@@ -28,7 +28,7 @@ import {
   parseChineseCheckersPosition,
 } from '@mistboard/game';
 
-// Diagrams for the unlaunched Chinese checkers rules page (#1232). Every
+// Diagrams for the Chinese checkers rules page (#1232). Every
 // position is parsed under the room's rules and every move is played through
 // the kernel, so a figure cannot show a board the room would refuse;
 // chinese-checkers-rules-article.test.ts pins what each one demonstrates.
