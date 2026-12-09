@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { FFQ_BANQI_SPEC_ID, gameSpecForId } from '@mistboard/game';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPageRenderer } from '../scripts/prerender-page.mjs';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { ffqBanqiEngineOptions, setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
 import { localizedHref, SUPPORTED_LOCALES } from './i18n/locale.js';
@@ -31,6 +32,10 @@ const ROSTER = [
 // /api/live-stats reads are shared through a module cache; start each test cold.
 beforeAll(() => loadLandingContent());
 beforeEach(() => resetLiveStatsCacheForTests());
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('playable engines loading', () => {
   it('offers FFQ computer levels only from the runtime roster and withdraws them on failure', async () => {
