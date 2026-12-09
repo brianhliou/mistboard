@@ -1,3 +1,4 @@
+import { CANONICAL_VARIANT_ORDER, isPublicGameSpec, isRetiredGameSpec } from '@mistboard/game';
 import { beforeEach, describe, expect, it } from 'vitest';
 // The web bundle cannot import server code, so apps/web/src/flair.ts
 // hand-maintains a mirror of the server's flair allowlist
@@ -14,9 +15,11 @@ import {
   buildFlairIcon,
   buildFlairIconIfSet,
   flairLabel,
+  flairOfferedInPicker,
   flairPickerGroups,
   FLAIR_KEYS as WEB_FLAIR_KEYS,
 } from './flair.js';
+import { FINAL_VARIANT_MARKERS, isVariantMarkerId } from './variant-markers.js';
 import { XIANGQI_PIECE_SETS } from './xiangqi-piece-sets.js';
 
 describe('flair allowlist: web mirror <-> server authority', () => {
@@ -195,4 +198,60 @@ it('renders and validates Gomoku and existing Fog Chess and Atomic Xiangqi flair
     ).toBe(`url('/variant-markers/final/${file}.png')`);
     expect(icon.getAttribute('aria-label')).not.toBe(key);
   }
+});
+
+// The Variants row of the picker: what flairOfferedInPicker leaves of the
+// variant group. Pure over its inputs so the planted cases below can feed it a
+// wrong list and see the check fail.
+function offeredVariantRow(keys: readonly string[]): string[] {
+  return keys.filter((key) => key.startsWith('variant-') && flairOfferedInPicker(key));
+}
+
+// Expected row: every public variant with a marker, in the shelf's order.
+function expectedVariantRow(): string[] {
+  return CANONICAL_VARIANT_ORDER.filter(isVariantMarkerId).map((id) => `variant-${id}`);
+}
+
+describe('flair Variants row', () => {
+  it('offers every public variant with a marker, in CANONICAL_VARIANT_ORDER', () => {
+    const variants = flairPickerGroups('en').find((group) => group.id === 'variants');
+    expect(offeredVariantRow(variants?.keys ?? [])).toEqual(expectedVariantRow());
+    // The three launched without flair until #1334.
+    for (const key of [
+      'variant-ffq-banqi',
+      'variant-three-kingdoms-banqi',
+      'variant-xiangqi-mahjong',
+    ]) {
+      expect(serverIsFlairKey(key), key).toBe(true);
+      expect(flairOfferedInPicker(key), key).toBe(true);
+    }
+  });
+
+  it('gives every public or retired marker a flair key, on both sides', () => {
+    for (const id of Object.keys(FINAL_VARIANT_MARKERS)) {
+      const expected = isPublicGameSpec(id) || isRetiredGameSpec(id);
+      expect(WEB_FLAIR_KEYS.includes(`variant-${id}`), id).toBe(expected);
+      expect(serverIsFlairKey(`variant-${id}`), id).toBe(expected);
+    }
+  });
+
+  it('keeps retired variant flair valid and rendered, and stops offering it', () => {
+    for (const id of ['fortress-xiangqi', 'atomic-xiangqi']) {
+      const key = `variant-${id}`;
+      expect(isRetiredGameSpec(id), id).toBe(true);
+      expect(serverIsFlairKey(key), key).toBe(true);
+      expect(buildFlairIconIfSet(key)?.querySelector('.flair-mask'), key).not.toBeNull();
+      expect(flairOfferedInPicker(key), key).toBe(false);
+    }
+  });
+
+  it('fails a planted row that is out of order or missing a variant', () => {
+    const row = expectedVariantRow();
+    const swapped = [row[1]!, row[0]!, ...row.slice(2)];
+    expect(offeredVariantRow(swapped)).not.toEqual(expectedVariantRow());
+    const missing = row.filter((key) => key !== 'variant-xiangqi-mahjong');
+    expect(offeredVariantRow(missing)).not.toEqual(expectedVariantRow());
+    const withRetired = [...row, 'variant-atomic-xiangqi'];
+    expect(offeredVariantRow(withRetired)).toEqual(expectedVariantRow());
+  });
 });

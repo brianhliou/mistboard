@@ -3,6 +3,10 @@ import type { RoomTimeControl, VariantId } from '@mistboard/game';
 import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
+import {
+  serveChineseCheckersRulesPage,
+  servesChineseCheckersRulesPage,
+} from './chinese-checkers-rules-page.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
 import { guardGoHttpRead, serveGoRulesPage } from './go-http.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
@@ -25,11 +29,14 @@ import {
   isReviewShellRoute,
   legacyPageRedirect,
   localePuzzlesRedirect,
+  withRequestQuery,
 } from './server-policy.js';
 import {
   ARTICLE_META,
+  CONTENT_LANGUAGE_INDEX_META,
   serveArticlePage,
   serveArticlesIndexPage,
+  serveContentLanguageIndexPage,
   serveGamePage,
   serveGoneShell,
   serveNotFoundShell,
@@ -165,6 +172,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
   return function handleHttpRequest(request: IncomingMessage, response: ServerResponse): void {
     const url = request.url ?? '/';
     const pathname = url.split('?', 1)[0] ?? '/';
+    // The raw '?...' part of the target, or ''. Every redirect below carries it.
+    const search = url.slice(pathname.length);
 
     // Hardening headers on every response, embeds included (#290). nosniff only
     // bites a script or stylesheet served under a non-matching type, which
@@ -296,6 +305,15 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
     }
 
+    // Piece art the client asks for with a ?v= (jungle-art.ts PIECES_VERSION,
+    // the xiangqi sets' own versions) is versioned the same way: new art is a
+    // bumped ?v=, so a new URL. Without a header each visit revalidated all
+    // sixteen Jungle animals, one round trip each (#1295). A bare /piece-sets/
+    // URL keeps the edge default, since nothing promises its body is fixed.
+    if (isVersionedPieceSetAssetUrl(url)) {
+      setHeaderOnSuccess(response, 'Cache-Control', 'public, max-age=31536000, immutable');
+    }
+
     // Page navigations carry the viewer's country (Cloudflare's CF-IPCountry)
     // to the client as a readable cookie, so the nav can skip links that are
     // dead ends there (Discord in mainland China). setHeader survives the
@@ -314,6 +332,10 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // Count the creates a drain turns away. Every create route answers 503
     // server_draining while draining, so the status is the signal and no route
     // has to remember to report itself.
+    // Every POST is tracked so the shutdown can let a create already past its
+    // gate land its room before the pause walk (#1301).
+    // (Optional call: handler tests pass a partial controller.)
+    if (request.method === 'POST') options.drainController.trackRequest?.(response);
     if (request.method === 'POST' && options.drainController.isDraining()) {
       response.once('finish', () => {
         if (response.statusCode === 503) options.drainController.noteRefusedCreate(pathname);
@@ -548,7 +570,9 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
         section: sitemapSection,
       }).catch(() => {
-        response.writeHead(500);
+        // A failure after the head went out cannot change the status; a second
+        // writeHead would throw from inside this catch.
+        if (!response.headersSent) response.writeHead(500);
         response.end();
       });
       return;
@@ -624,6 +648,26 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       return;
     }
 
+    // Each content language's list page (#1332) is a reserved blog path too,
+    // unprefixed only: a /zh-hans/blog/co-tuong falls to the article route
+    // below, which has no such article.
+    const contentLanguageIndexMatch = pathname.match(/^\/blog\/([^/]+?)\/?$/);
+    if (
+      contentLanguageIndexMatch &&
+      Object.hasOwn(CONTENT_LANGUAGE_INDEX_META, contentLanguageIndexMatch[1]!)
+    ) {
+      void serveContentLanguageIndexPage({
+        slug: contentLanguageIndexMatch[1]!,
+        response,
+        publicHost: options.publicHost,
+        staticDir: options.staticDir,
+      }).catch(() => {
+        request.url = '/';
+        void serveHandler(request, response, { public: options.staticDir });
+      });
+      return;
+    }
+
     const blogRouteMatch = pathname.match(/^(?:\/(zh-hans|zh-hant))?\/blog\/([^/]+)$/);
     if (blogRouteMatch) {
       const langPrefix = blogRouteMatch[1];
@@ -635,6 +679,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -656,6 +701,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -683,6 +729,19 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         });
         return;
       }
+      if (servesChineseCheckersRulesPage(slug)) {
+        void serveChineseCheckersRulesPage({
+          response,
+          staticDir: options.staticDir,
+          langPrefix,
+        }).catch(() => {
+          if (!response.headersSent) {
+            response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+          }
+          response.end('Not found');
+        });
+        return;
+      }
       if (articleIsRetired(slug)) {
         void serveGoneShell({ response, staticDir: options.staticDir }).catch(() => {
           request.url = '/';
@@ -697,6 +756,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         publicHost: options.publicHost,
         staticDir: options.staticDir,
         langPrefix,
+        search,
       }).catch(() => {
         request.url = '/';
         void serveHandler(request, response, { public: options.staticDir });
@@ -717,11 +777,13 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     // canonical path so published links and crawler-cached URLs do not 404.
     // The games database's old filter links (/games?player=...) hop to
     // /games/search with their query; a bare /games is the current-games page.
-    const search = url.includes('?') ? url.slice(url.indexOf('?')) : '';
+    // The first two build their own query; the plain renames carry the
+    // request's query through withRequestQuery.
+    const legacyRename = legacyPageRedirect(pathname);
     const legacyPageTarget =
       gamesSearchQueryRedirect(pathname, search) ??
       localePuzzlesRedirect(pathname, search) ??
-      legacyPageRedirect(pathname);
+      (legacyRename ? withRequestQuery(legacyRename, search) : null);
     if (legacyPageTarget) {
       response.writeHead(301, { location: legacyPageTarget });
       response.end();
@@ -729,11 +791,13 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     }
 
     // Legacy /articles index (renamed to /blog): permanent redirect, preserving
-    // any language prefix.
+    // any language prefix and the query.
     const legacyArticlesIndexMatch = pathname.match(/^(?:\/(zh-hans|zh-hant))?\/articles\/?$/);
     if (legacyArticlesIndexMatch) {
       const langPrefix = legacyArticlesIndexMatch[1];
-      response.writeHead(301, { location: `${langPrefix ? `/${langPrefix}` : ''}/blog` });
+      response.writeHead(301, {
+        location: withRequestQuery(`${langPrefix ? `/${langPrefix}` : ''}/blog`, search),
+      });
       response.end();
       return;
     }
@@ -795,7 +859,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     }
 
     if (pathname === '/leaderboard') {
-      response.writeHead(308, { location: '/player' });
+      response.writeHead(308, { location: withRequestQuery('/player', search) });
       response.end();
       return;
     }
@@ -814,7 +878,7 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         pathname,
         // The query string rides along for the position routes, whose share
         // meta depends on ?fen=.
-        search: url.slice(pathname.length),
+        search,
         publicHost: options.publicHost,
       })
         .catch(() => false)
@@ -898,11 +962,31 @@ export function answerApiFailure(
   }
 }
 
+// Paths no crawler should spend a fetch on: each answers a file download or a
+// noindex frame, never a page that could rank. Search Console's "Crawled,
+// currently not indexed" list on 2026-12-08 was 427 of its first 500 rows game
+// exports (#1348). `*` and a closing `$` are honoured by Google and Bing alike.
+// JSON the client pages render from stays crawlable and keeps its
+// x-robots-tag: a crawler that cannot fetch it renders an empty page.
+// /room/ is noindex,follow, not disallowed: the noindex landed 2026-11-27 and
+// the crawler has to keep fetching rooms to see it.
+export const ROBOTS_DISALLOW: readonly string[] = [
+  // The /data downloads, built in the live web process on first request.
+  '/api/data/',
+  // Per-game downloads: export.pgn and export.json.
+  '/api/games/*/export.',
+  '/api/historical-xiangqi/games/*/export.',
+  '/api/xiangqi/broadcasts/boards/*/export$',
+  // Frame-only widgets (noindex, without indexifembedded, so a framing article
+  // never drew on their content); the full pages rank instead.
+  '/embed/',
+];
+
 export function robotsTxt(publicHost: string): string {
   return [
     'User-agent: *',
     'Allow: /',
-    'Disallow: /api/data/',
+    ...ROBOTS_DISALLOW.map((path) => `Disallow: ${path}`),
     `Sitemap: ${publicHost}/sitemap.xml`,
     '',
   ].join('\n');
@@ -922,6 +1006,15 @@ export function isIsolatedEngineAssetPath(pathname: string): boolean {
 // rather than the only one.
 export function isHashedBuildAssetPath(pathname: string): boolean {
   return /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/.test(pathname);
+}
+
+// A file under /piece-sets/ requested with a non-empty ?v= (the request URL,
+// query included).
+export function isVersionedPieceSetAssetUrl(url: string): boolean {
+  const query = url.indexOf('?');
+  if (query < 0 || !url.startsWith('/piece-sets/')) return false;
+  if (url.slice(0, query).endsWith('/')) return false;
+  return Boolean(new URLSearchParams(url.slice(query + 1)).get('v'));
 }
 
 // Set a header only if the response turns out to be a success (2xx or 304).
@@ -989,6 +1082,7 @@ function buildApiContext(options: ServerHttpHandlerOptions): HttpApiContext {
     refusesCreate: options.drainController.refusesCreate,
     drainDeadlineMs: options.drainController.drainDeadlineMs,
     restartPhase: options.drainController.restartPhase,
+    restartMode: options.drainController.restartMode,
     activeGameCount: options.drainController.activeGameCount,
     deployGateCensus: options.drainController.deployGateCensus,
     persistenceHealth: () => currentPersistenceHealth(options.persistenceErrors),

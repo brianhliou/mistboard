@@ -1,6 +1,6 @@
 // Text equivalents of the data pages, from their existing public API reads.
 // The shell puts these inside crawlerCopyRoot; the client replaces that root.
-import { CANONICAL_VARIANT_ORDER, isRetiredGameSpec, maybeGameSpecForId } from '@mistboard/game';
+import { maybeGameSpecForId } from '@mistboard/game';
 import type { BoardLocale } from './board-text-copy.js';
 import { DATA_PAGE_COPY } from './data-page-copy.js';
 import type { DataFileEntry, DataListing, DataMonth } from './game-data-files.js';
@@ -16,6 +16,7 @@ import {
   visibleRatingTimeClasses,
 } from './rating-buckets.js';
 import { loadDataListing } from './routes/data.js';
+import { dataPageDatasetLd, type JsonLd } from './structured-data.js';
 import { escapeHtml } from './study-page-body.js';
 
 type CopyKey = keyof typeof DATA_PAGE_COPY.en;
@@ -52,6 +53,7 @@ const VARIANT_KEYS: Record<string, CopyKey> = {
   'atomic-xiangqi': 'variant.atomicXiangqi.name',
   chess: 'variant.chess.name',
   gomoku: 'variant.gomoku.name',
+  'chinese-checkers': 'variant.chineseCheckers.name',
   'xiangqi-mahjong': 'variant.xiangqiMahjong.name',
   'three-kingdoms-banqi': 'variant.threeKingdomsBanqi.name',
 };
@@ -85,28 +87,8 @@ export function statsPageBody(
     if (weeks.length > 1)
       body += p(t('stats.thisWeekSoFar', { count: number(weeks.at(-1)!.completedGames, locale) }));
   }
-  const variants = stats.variantTotals.filter((v) =>
-    CANONICAL_VARIANT_ORDER.some((id) => id === v.variant && !isRetiredGameSpec(id)),
-  );
-  body +=
-    h(t('stats.byVariant')) +
-    table(
-      [t('stats.byVariant'), t('data.colGames')],
-      textRows(variants.map((v) => [dataVariantName(v.variant, locale), number(v.count, locale)])),
-    );
-  body +=
-    h(t('stats.byMode')) +
-    table(
-      [t('stats.byMode'), t('data.colGames')],
-      textRows(
-        (['pvp', 'pve'] as const)
-          .filter((mode) => stats.modeTotals[mode] > 0)
-          .map((mode) => [
-            t(mode === 'pvp' ? 'about.modePvp' : 'about.modePve'),
-            number(stats.modeTotals[mode], locale),
-          ]),
-      ),
-    );
+  // No games-by-variant or games-by-mode breakdown: decided 2026-12-02 to keep
+  // that split off the public page (admin /metrics still shows it).
   return main(t('stats.heading'), body);
 }
 
@@ -134,7 +116,7 @@ function formatMonth(month: string, locale: BoardLocale): string {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 function download(file: DataFileEntry, locale: BoardLocale): string {
-  return `<a href="${escapeHtml(file.path)}" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
+  return `<a href="${escapeHtml(file.path)}" rel="nofollow" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
 }
 export function dataPageBody(
   listing: DataListing,
@@ -307,6 +289,20 @@ const sources: DataPageSources = {
   categories: persistence.listForumCategories,
   leaderboard: persistence.getLeaderboard,
 };
+
+/** JSON-LD for a data route's head: the Dataset on /data (#1353), else none. */
+export async function dataRouteStructuredData(
+  pathname: string,
+  locale: BoardLocale,
+  host: string,
+  overrides?: DataPageSources,
+): Promise<JsonLd[]> {
+  if (pathname.replace(/\/+$/, '') !== '/data') return [];
+  if (!overrides && !persistence.isInitialized()) return [];
+  const listing = await (overrides ?? sources).data().catch(() => null);
+  const dataset = listing ? dataPageDatasetLd(host, listing, locale) : null;
+  return dataset ? [dataset] : [];
+}
 
 export async function dataRouteBody(
   pathname: string,

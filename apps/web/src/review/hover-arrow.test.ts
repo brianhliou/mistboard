@@ -27,6 +27,7 @@ describe('hover preview arrow', () => {
       from: 'f8',
       to: 'd7',
       width: BEST_STYLE.width,
+      head: 'large',
       opacity: 0.55,
       color: '#692db6',
       className: 'xq-arrow--hover xq-arrow--hover-loss',

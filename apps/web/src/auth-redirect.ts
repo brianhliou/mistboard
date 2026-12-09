@@ -65,7 +65,7 @@ function authRoute(path: string): string {
   if (/^zh-han[st]$/i.test(parts[0] ?? '')) parts.shift();
   if (!parts.length) return '/';
   const first =
-    /^(account|correspondence|challenge|room|game|games|study|puzzles|inbox|analysis|xiangqi|jieqi|banqi|jungle|jungle-flip|duck-xiangqi|dark-xiangqi|dark-chess|gomoku|three-kingdoms-banqi|rules|blog)$/.test(
+    /^(account|correspondence|challenge|room|game|games|study|puzzles|inbox|analysis|xiangqi|jieqi|banqi|jungle|jungle-flip|duck-xiangqi|dark-xiangqi|dark-chess|gomoku|chinese-checkers|three-kingdoms-banqi|rules|blog)$/.test(
       parts[0]!,
     )
       ? parts[0]
@@ -156,4 +156,18 @@ export function authContextForOpen(): AuthContext {
     /* Every storage operation is optional, including malformed data. */
   }
   return context;
+}
+
+/** The entry points that open the sign-in form in place (#1321): the form's
+ *  funnel events name them as the /account page's `?source=` would. */
+export type InlineAuthSource = 'post-game' | 'rated-toggle' | 'correspondence';
+
+/** The funnel context for a sign-in form opened in place on the current page:
+ *  the entry point the caller names and this page's route shape. */
+export function inlineAuthContext(source: InlineAuthSource): AuthContext & { inline: true } {
+  return {
+    source: safeAuthSource(source) ?? 'route',
+    path: authRoute(window.location.pathname),
+    inline: true,
+  };
 }

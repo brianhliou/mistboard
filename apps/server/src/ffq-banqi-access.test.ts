@@ -312,6 +312,32 @@ for (const { surface, flag } of launches) {
       );
       assert.equal(invalid.status, admitted ? 400 : 404);
       assert.equal(invalid.body.error, admitted ? 'invalid_engine' : 'ffq_banqi_disabled');
+      // The eight-level ladder's L5-L8 (#1331) resolve for old games but never
+      // seat a new one, binary present or not; the factory refuses them too.
+      for (const engineId of [5, 6, 7, 8].map((level) => `misty-ffq-banqi-level-${level}`)) {
+        const retired = await post(
+          '/api/rooms',
+          { gameSpecId: 'ffq-banqi', mode: 'pve', engineId },
+          headers(),
+        );
+        assert.equal(retired.status, admitted ? 400 : 404, engineId);
+        assert.equal(
+          retired.body.error,
+          admitted ? 'invalid_engine' : 'ffq_banqi_disabled',
+          engineId,
+        );
+        const retiredDirect = await createFFQBanqiRoom({ accountRole: 'admin' }, undefined, 'red', {
+          engineId,
+          seat: 'black',
+        });
+        assert.deepEqual(
+          retiredDirect,
+          flag === 'true'
+            ? { ok: false, error: 'invalid_engine' }
+            : { ok: false, error: 'ffq_banqi_disabled' },
+          engineId,
+        );
+      }
       const ratedBot = await post(
         '/api/rooms',
         { gameSpecId: 'ffq-banqi', mode: 'pve', engineId: 'misty-ffq-banqi-level-1', rated: true },

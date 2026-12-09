@@ -40,6 +40,7 @@ import {
   recordMessageTimestamp,
   seatTokenFromProtocolHeader,
   withDelayedAir,
+  withRequestQuery,
 } from './server-policy.js';
 import { SITEMAP_STATIC_ROUTES, serveSpaShellWithRoutePreloads } from './server-static-pages.js';
 import { xmjBotMove } from './server-xiangqi-mahjong-bots.js';
@@ -467,6 +468,14 @@ const PARAMETRIC_ROUTE_SAMPLES: Record<string, readonly string[]> = {
   '^\\/changelog\\/\\d{4}-\\d{2}$': ['/changelog/2026-09'],
   '^\\/practice\\/([a-z-]+)\\/([a-z0-9-]+)$': ['/practice/endgames-soldier/soldier-vs-advisor'],
   '^\\/players\\/teams\\/([^/]+)$': ['/players/teams/hebei-team'],
+  '^\\/zh-han[st](\\/broadcast\\/xiangqi(?:\\/(?!(?:board|calendar|about|ops)$)[^/]+)?)$': [
+    '/zh-hans/broadcast/xiangqi',
+    '/zh-hant/broadcast/xiangqi/crawler-cup',
+  ],
+  '^\\/zh-han[st](\\/players(?:\\/(?!teams$)[^/]+)?)$': [
+    '/zh-hans/players',
+    '/zh-hant/players/yin-sheng',
+  ],
   '^(?:\\/(?:zh-hans|zh-hant))?\\/study\\/([A-Za-z0-9]+)$': [
     '/study/Ab12cd',
     '/zh-hans/study/Ab12cd',
@@ -543,6 +552,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/inbox',
   '/inbox/abc123',
   '/following',
+  '/notifications',
   '/correspondence',
   '/challenge/abc123',
   '/lag',
@@ -809,6 +819,12 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/players/teams'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team'), true);
   assert.equal(isClientRoute('/players/teams/hebei-team/extra'), false);
+  // #1314: the index and player pages have zh URLs; the teams pages do not.
+  assert.equal(isClientRoute('/zh-hans/players'), true);
+  assert.equal(isClientRoute('/zh-hant/players/yin-sheng'), true);
+  assert.equal(isClientRoute('/zh-hans/players/teams'), false);
+  assert.equal(isClientRoute('/zh-hant/players/teams/hebei-team'), false);
+  assert.equal(isClientRoute('/zh-hans/players/yin-sheng/extra'), false);
   assert.equal(isClientRoute('/broadcast/xiangqi'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample'), true);
   assert.equal(isClientRoute('/broadcast/xiangqi/2025-wxc-sample/round/men-r1'), true);
@@ -818,7 +834,25 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/engine/random-engine'), true); // admin engine-profile page
   assert.equal(isClientRoute('/analysis/xiangqi'), true); // standalone analysis board
   assert.equal(isClientRoute('/analysis/jungle-flip'), true); // every catalog variant slug
+  assert.equal(isClientRoute('/analysis/three-kingdoms-banqi'), true); // engine-less board
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
+  assert.equal(isClientRoute('/analysis/chess960'), false); // unknown slug 404s
+  // Every launched board answers under a zh prefix; retired, unknown and the
+  // bare prefixed path do not; the same holds for the board editors (Gomoku
+  // has no editor).
+  assert.equal(isClientRoute('/zh-hans/analysis/xiangqi'), true);
+  assert.equal(isClientRoute('/zh-hant/analysis/banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/analysis/dark-chess'), true);
+  assert.equal(isClientRoute('/zh-hans/analysis/atomic-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hant/analysis/fortress-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hans/analysis/chess960'), false);
+  assert.equal(isClientRoute('/zh-hans/analysis'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/xiangqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/jieqi'), true);
+  assert.equal(isClientRoute('/zh-hant/editor/banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/fortress-xiangqi'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), false);
+  assert.equal(isClientRoute('/zh-hans/editor'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug
   assert.equal(isClientRoute('/editor'), true); // bare /editor opens the flagship
@@ -918,9 +952,14 @@ test('isReviewShellRoute matches postgame review documents (COOP/COEP scope)', (
   assert.equal(isReviewShellRoute('/analysis/xiangqi'), true);
   assert.equal(isReviewShellRoute('/analysis/banqi'), true);
   assert.equal(isReviewShellRoute('/analysis'), true);
-  // The Chinese xiangqi board (象棋AI分析) runs the same engine.
+  // A Chinese board (象棋AI分析, 揭棋在线分析) runs the same engine as its
+  // English one; a retired or unknown board has no zh URL at all.
   assert.equal(isReviewShellRoute('/zh-hans/analysis/xiangqi'), true);
   assert.equal(isReviewShellRoute('/zh-hant/analysis/xiangqi'), true);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/jieqi'), true);
+  assert.equal(isReviewShellRoute('/zh-hant/analysis/gomoku'), true);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/fortress-xiangqi'), false);
+  assert.equal(isReviewShellRoute('/zh-hans/analysis/chess960'), false);
   assert.equal(isReviewShellRoute('/zh-hans/editor/xiangqi'), false);
   // The board editor has no engine: a plain client page, never cross-origin
   // isolated.
@@ -980,8 +1019,17 @@ test('Gomoku analysis serves an isolated, indexable shell without an editor or s
   assert.equal(isReviewShellRoute('/analysis/gomoku'), true);
   assert.equal(isNoindexRoute('/analysis/gomoku'), false);
   assert.equal(isNoindexRoute('/analysis/gomoku/'), false);
-  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), false);
+  // Out of the sitemap until Gomoku launched (2026-11-07); from 2026-12-02 every
+  // launched board is listed, in all three languages.
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/gomoku'), true);
   assert.equal(isClientRoute('/analysis/gomoku/extra'), false);
+  // Chinese checkers analysis (#1232): served like Gomoku's, the client flag
+  // gates the board, and no sitemap row names the unreleased variant.
+  assert.equal(isClientRoute('/analysis/chinese-checkers'), true);
+  assert.equal(isReviewShellRoute('/analysis/chinese-checkers'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), false);
+  assert.equal(isClientRoute('/analysis/chinese-checkers/extra'), false);
   assert.equal(isClientRoute('/analysis/unknown-variant'), false);
 });
 
@@ -1085,4 +1133,23 @@ test('unified Ops and the legacy report routes are client shells kept out of sea
     assert.equal(isClientRoute(path), true, path);
     assert.equal(isNoindexRoute(path), true, path);
   }
+});
+
+test('withRequestQuery carries a tagged link through a redirect target', () => {
+  assert.equal(withRequestQuery('/feed', ''), '/feed');
+  assert.equal(withRequestQuery('/feed', '?'), '/feed');
+  assert.equal(
+    withRequestQuery('/feed', '?utm_source=x&utm_campaign=y'),
+    '/feed?utm_source=x&utm_campaign=y',
+  );
+  // A target with its own query keeps it and gains the request's after it.
+  assert.equal(
+    withRequestQuery('/games/search?a=1', '?utm_source=x'),
+    '/games/search?a=1&utm_source=x',
+  );
+  // A fragment stays last.
+  assert.equal(
+    withRequestQuery('/changelog#2026-12', '?utm_source=x'),
+    '/changelog?utm_source=x#2026-12',
+  );
 });

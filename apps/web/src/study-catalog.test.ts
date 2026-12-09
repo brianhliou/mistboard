@@ -6,7 +6,7 @@ import {
   normalizeStartFen,
   STUDY_ELIGIBLE_SPEC_IDS,
 } from '@mistboard/game';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildStudyVariantSelect,
   DEFAULT_STUDY_VARIANT,
@@ -123,6 +123,7 @@ describe('study board dispatch', () => {
       chess: './chess-review.js',
       gomoku: './gomoku-review.js',
       go: './go-review.js',
+      'chinese-checkers': './chinese-checkers-review.js',
     };
     for (const variant of STUDY_VARIANTS) {
       const module = expected[variant.id];
@@ -168,6 +169,25 @@ describe('create-study variant picker', () => {
       );
     expect(offered(false)).not.toContain('go');
     expect(offered(true)).toContain('go');
+  });
+
+  // Unlaunched (#1232): offered only while its build flag is on, to admins and
+  // players alike (the server is the gate; this is the cosmetic half).
+  it('offers Chinese checkers only while its flag is on', () => {
+    const offered = (isAdmin: boolean) =>
+      [...buildStudyVariantSelect('variant', DEFAULT_STUDY_VARIANT, () => isAdmin).options].map(
+        (option) => option.value,
+      );
+    try {
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
+      expect(offered(false)).not.toContain('chinese-checkers');
+      expect(offered(true)).not.toContain('chinese-checkers');
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+      expect(offered(false)).toContain('chinese-checkers');
+      expect(offered(true)).toContain('chinese-checkers');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps the current selection listed, whichever variant it is', () => {

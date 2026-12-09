@@ -447,6 +447,99 @@ describe('tenant room chrome correspondence status (#1058)', () => {
     );
   });
 
+  // A host game's first moves (correspondence audit, 2026-12-08): a calm line in
+  // the status row instead of "aborting in", which a phone drew over the board.
+  describe('a game against the host, first move', () => {
+    const hostFetch = () =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ enabled: true, host: { handle: 'host' } }), {
+              status: 200,
+            }),
+        ),
+      );
+    const deadline = () => Date.now() + 10 * 60_000;
+
+    it('says the host moves first, and that we email if the visitor is away', async () => {
+      hostFetch();
+      // colors[0] is white, so the host as white moves first; the visitor is red.
+      const { chrome, refs } = chromeHarness({
+        seat: 'red',
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Brian H. Liou', red: 'Me' },
+        seatProfiles: { white: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      chrome.renderGameControls();
+      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe(
+        'Brian H. Liou moves first',
+      );
+      expect(refs.actionStatus.textContent).toContain(
+        "Brian H. Liou is a person, not a bot. If you're away when it's your turn, we'll email you.",
+      );
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
+      expect(refs.gameControls.textContent).not.toContain('aborting');
+    });
+
+    it("on the visitor's first move, says the pace and that the host is a person", async () => {
+      hostFetch();
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatProfiles: { red: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      chrome.renderGameControls();
+      expect(refs.actionStatus.textContent).toContain('Your move');
+      expect(refs.actionStatus.textContent).toContain(
+        'You have 2 days for each move. Brian H. Liou is a person, not a bot.',
+      );
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
+    });
+
+    it('after the first move, the visitor gets the plain instruction back', async () => {
+      hostFetch();
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ moveNumber: 2, status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatProfiles: { red: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      expect(refs.actionStatus.textContent).not.toContain('is a person');
+    });
+
+    it('any other correspondence game keeps the first-move abort countdown', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}', { status: 404 })),
+      );
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Me', red: 'Alice' },
+        seatProfiles: { red: { handle: 'alice' } },
+      });
+      chrome.renderGameControls();
+      await settle();
+      chrome.renderGameControls();
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).not.toBeNull();
+    });
+  });
+
   it('heads a refused signed-out invitee with the invite, not a refusal', async () => {
     vi.stubGlobal(
       'fetch',
@@ -1548,7 +1641,7 @@ describe('restart clocks and pause', () => {
   });
 
   it('shows the shared paused overlay, then clears it on resume and finish', () => {
-    const overrides: CtxOverrides = { paused: true };
+    const overrides: CtxOverrides = { paused: true, connectionState: 'reconnecting' };
     const { chrome, refs } = chromeHarness(overrides);
     refs.boardPaused.innerHTML =
       '<strong data-board-paused-title></strong><span data-board-paused-body></span>';
@@ -1556,6 +1649,13 @@ describe('restart clocks and pause', () => {
     expect(refs.boardPaused.hidden).toBe(false);
     expect(refs.boardPaused.textContent).toContain('Game paused');
     expect(refs.boardPaused.textContent).toContain('Server is restarting');
+    // Back on the new build (#1301): the restart is over, so the board says
+    // so and names what the game waits on.
+    overrides.connectionState = 'connected';
+    chrome.renderBoardStatus();
+    expect(refs.boardPaused.hidden).toBe(false);
+    expect(refs.boardPaused.textContent).toContain('The server has restarted');
+    expect(refs.boardPaused.textContent).not.toContain('is restarting');
     overrides.paused = false;
     chrome.renderBoardStatus();
     expect(refs.boardPaused.hidden).toBe(true);

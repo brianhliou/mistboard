@@ -66,6 +66,9 @@ export type UnderboardOptions = {
    *  chapter opens on Lesson, because its board is read-only and Preview is the
    *  action the author actually came for. Ignored if the id is not present. */
   initialTabId?: string;
+  /** Tab the reader last chose on this surface (a study keeps it across its
+   *  chapters). Tried before `initialTabId`; ignored if this panel lacks it. */
+  preferredTabId?: string;
 };
 
 type UnderboardTab = { id: string; label: string; body: HTMLElement };
@@ -201,8 +204,11 @@ export function underboardPanel(analysisBody: HTMLElement, opts: UnderboardOptio
     bodies.append(def.body);
   }
   panel.append(tabs, bodies);
-  const initial =
-    opts.initialTabId && tabDefs.some((def) => def.id === opts.initialTabId)
+  const has = (id: string | undefined): id is string =>
+    id !== undefined && tabDefs.some((def) => def.id === id);
+  const initial = has(opts.preferredTabId)
+    ? opts.preferredTabId
+    : has(opts.initialTabId)
       ? opts.initialTabId
       : tabDefs[0]!.id;
   show(initial);
@@ -328,6 +334,8 @@ export function downloadRow(links: readonly DownloadLink[]): HTMLElement {
     anchor.href = link.href;
     anchor.textContent = link.text;
     anchor.setAttribute('download', link.filename);
+    // A file, never a page: crawlers stay off it (robots.txt carries the rule, #1348).
+    anchor.rel = 'nofollow';
     group.append(anchor);
   }
   row.append(name, group);

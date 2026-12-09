@@ -28,8 +28,8 @@ import { laiLyHuynhArticle } from './lai-ly-huynh.js';
 export const LAI_LY_HUYNH_CO_TUONG_VI: Record<string, string> = {
   // Front matter
   'Lại Lý Huynh 赖理兄': 'Lại Lý Huynh',
-  'Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis':
-    'Lại Lý Huynh, nhà vô địch cờ tướng thế giới: các ván đấu và phân tích',
+  'Lại Lý Huynh 赖理兄, world xiangqi champion: his games':
+    'Lại Lý Huynh, nhà vô địch cờ tướng thế giới: các ván đấu',
   'The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.':
     'Lại Lý Huynh, nhà vô địch cờ tướng thế giới đầu tiên không đến từ Trung Quốc, bất bại ở Thượng Hải và thắng trận chung kết khi cầm quân Đen. Hành trình lên ngôi và một năm sau đó, năm ván thắng trên bàn cờ, 38 ván được phân tích.',
   'English-speaking xiangqi players, and Vietnamese fans who want his games in one place with analysis.':

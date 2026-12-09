@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
+import { FFQ_BANQI_ALL_ENGINE_TIERS } from './ffq-banqi-engine.js';
 import { FIRST_PARTY_BOT_PROFILES, persistedSeatDisplayName } from './first-party-bots.js';
 import { THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS } from './three-kingdoms-banqi-engine.js';
 import { tenantParticipant } from './variant-tenant/events.js';
@@ -55,7 +55,7 @@ function seatPairs(): { botId: string; engineId: string; pveBotIds: (string | nu
 }
 
 test('Three Kingdoms and FFQ seats persist as Misty even without an explicit bot id', () => {
-  for (const tier of [...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS, ...FFQ_BANQI_PLAYABLE_ENGINES]) {
+  for (const tier of [...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS, ...FFQ_BANQI_ALL_ENGINE_TIERS]) {
     for (const pveBotId of [null, 'misty']) {
       const stored = tenantParticipant(
         fakeTenant(tier.id),

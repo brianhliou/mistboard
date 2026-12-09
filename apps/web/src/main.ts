@@ -17,12 +17,14 @@ import { initializeAccountNav } from './account-nav.js';
 import { analysisVariantFromPath, analysisVariantLabel } from './analysis-catalog.js';
 import { captureException, initializeAnalytics, trackLocaleResolved } from './analytics.js';
 import type { ArticleLang } from './article-i18n.js';
+import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { initializeAuthSourceTracking } from './auth-redirect.js';
 import {
   chunkLoadFailureContext,
   chunkReloadPending,
   clearChunkReloadAttempt,
   installGlobalChunkLoadRecovery,
+  mountFailureText,
   reloadForChunkLoadError,
   stylesheetServedDespiteFailure,
 } from './chunk-load-recovery.js';
@@ -31,6 +33,7 @@ import { coordinateTrainerEnabled, correspondenceEnabled } from './feature-flags
 import { ensureLocaleCatalog, type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, initializeLocaleFromCurrentUrl, resolveLocale } from './i18n/locale.js';
 import {
+  achievementsNotificationSource,
   challengesNotificationSource,
   correspondenceFinishedNotificationSource,
   correspondenceNotificationSource,
@@ -41,7 +44,12 @@ import {
   seekExpiryNotificationSource,
 } from './notification-nav.js';
 import { setRatedModeEnabled } from './rated-flag.js';
-import { mountRestartBanner, refreshRestartBanner, setRestartBanner } from './restart-banner.js';
+import {
+  mountRestartBanner,
+  refreshRestartBanner,
+  restartBannerModeFrom,
+  setRestartBanner,
+} from './restart-banner.js';
 import { captureServerRender } from './server-render-fallback.js';
 import { syncNavQuickPieces } from './site-shell.js';
 import { initializeThemeSettings, pinSiteTheme } from './theme.js';
@@ -90,6 +98,8 @@ if (correspondenceEnabled()) registerNotificationSource(challengesNotificationSo
 if (correspondenceEnabled()) registerNotificationSource(seekExpiryNotificationSource);
 // A correspondence game that ended while you were away: told once, then seen.
 if (correspondenceEnabled()) registerNotificationSource(correspondenceFinishedNotificationSource);
+// Newly unlocked achievements (bot ladders and milestones): told once, then seen.
+registerNotificationSource(achievementsNotificationSource);
 // An embed runs inside SOMEONE ELSE'S page, so the site bootstrap below is not
 // just wasted work there, it is work we have no business doing in their document:
 // the account nav fetches /api/auth/me with credentials, and analytics reports a
@@ -128,6 +138,7 @@ if (!isEmbedDocument)
         data: {
           restartAt: number | null;
           restartPhase?: 'pending' | 'restarting' | null;
+          restartMode?: 'hold' | 'resume' | null;
           ratedEnabled?: boolean;
           correspondenceRatedEnabled?: boolean;
         } | null,
@@ -139,7 +150,7 @@ if (!isEmbedDocument)
               : typeof data.restartAt === 'number'
                 ? 'pending'
                 : null;
-          setRestartBanner(phase, data.restartAt);
+          setRestartBanner(phase, data.restartAt, restartBannerModeFrom(data.restartMode));
         }
         if (data) {
           setRatedModeEnabled(data.ratedEnabled === true, data.correspondenceRatedEnabled === true);
@@ -251,6 +262,9 @@ const inboxHandle = inboxMatch?.[1] ? decodeURIComponent(inboxMatch[1]) : null;
 // Signed-in-only; the page itself renders a sign-in prompt for anonymous
 // visitors. Deliberately not in the sitemap (a private, self-only surface).
 const wantsFollowing = path === '/following' || page === 'following';
+// The bell's full history (/notifications): self-only like /following, with a
+// sign-in notice for anonymous visitors and never in the sitemap.
+const wantsNotifications = path === '/notifications';
 // Interactive beginner course (lichess /learn parity), xiangqi first. Ungated —
 // distinct from the legacy /learn hub above.
 // Locale-prefixed too (/zh-hans/learn/xiangqi): localeFromPath() lands the
@@ -271,6 +285,7 @@ const wantsRulesIndex =
 const articleSlug = articleSlugFromPath(path);
 const articleLang = articleLangFromPath(path);
 const articleIndexView = articleIndexViewFromPath(path);
+const contentLanguageIndex = contentLanguageIndexFromPath(path);
 const wantsArticlesIndex = articleIndexView !== null || page === 'blog';
 const wantsNews =
   path === '/feed' ||
@@ -300,14 +315,23 @@ const wantsVideos =
   path === '/zh-hans/videos' ||
   path === '/zh-hant/videos' ||
   page === 'videos';
-const wantsXiangqiPlayersIndex = path === '/players';
+// The index and each player page also answer under /zh-hans and /zh-hant
+// (#1314); the teams pages do not.
+const playersPath = /^\/zh-han[st](\/players(?:\/(?!teams$)[^/]+)?)$/.exec(path)?.[1] ?? path;
+const wantsXiangqiPlayersIndex = playersPath === '/players';
 // Teams first: /players/teams would otherwise read as a player slug.
 const wantsXiangqiTeamsIndex = path === '/players/teams';
 const xiangqiTeamKey = /^\/players\/teams\/([^/]+)$/.exec(path)?.[1] ?? null;
 const xiangqiPlayerSlug = wantsXiangqiTeamsIndex
   ? null
-  : (/^\/players\/([^/]+)$/.exec(path)?.[1] ?? null);
-const wantsXiangqiBroadcastIndex = path === '/broadcast/xiangqi';
+  : (/^\/players\/([^/]+)$/.exec(playersPath)?.[1] ?? null);
+// #1314: the broadcast index and each event page also answer under /zh-hans
+// and /zh-hant; rounds, boards and the section's own pages stay English-only.
+const broadcastPath =
+  /^\/zh-han[st](\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?)$/.exec(
+    path,
+  )?.[1] ?? path;
+const wantsXiangqiBroadcastIndex = broadcastPath === '/broadcast/xiangqi';
 const wantsXiangqiBroadcastOps = path === '/broadcast/xiangqi/ops';
 // The section's own pages. Matched before the tour route below, which would
 // otherwise read `calendar` and `about` as tour slugs.
@@ -315,7 +339,7 @@ const wantsXiangqiBroadcastCalendar = path === '/broadcast/xiangqi/calendar';
 const wantsXiangqiBroadcastAbout = path === '/broadcast/xiangqi/about';
 const xiangqiBroadcastBoardId = xiangqiBroadcastBoardIdFromPath(path);
 const xiangqiBroadcastRound = xiangqiBroadcastRoundFromPath(path);
-const xiangqiBroadcastTourSlug = xiangqiBroadcastTourSlugFromPath(path);
+const xiangqiBroadcastTourSlug = xiangqiBroadcastTourSlugFromPath(broadcastPath);
 const wantsPuzzleReplay = path === '/puzzles/replay';
 const wantsPuzzleHistory = path === '/puzzles/history';
 const puzzleId = puzzleIdFromPath(path);
@@ -682,6 +706,13 @@ if (replaySample) {
   void mountOrReport(() =>
     import('./account.js').then(({ mountAccount }) => mountAccount(appRoot)),
   );
+} else if (wantsNotifications) {
+  setTitleKey('notifications.title');
+  void mountOrReport(() =>
+    import('./notifications-page.js').then(({ mountNotificationsPage }) =>
+      mountNotificationsPage(appRoot),
+    ),
+  );
 } else if (wantsFollowing) {
   setTitleKey('nav.friends');
   void mountOrReport(() =>
@@ -718,7 +749,7 @@ if (replaySample) {
   setTitleKey('nav.videoLibrary');
   void mountOrReport(() => import('./videos.js').then(({ mountVideos }) => mountVideos(appRoot)));
 } else if (wantsXiangqiPlayersIndex) {
-  setTitle('Xiangqi players');
+  setTitleKey('broadcast.playersTitle');
   void mountOrReport(() =>
     import('./xiangqi-players.js').then(({ mountXiangqiPlayersIndex }) =>
       mountXiangqiPlayersIndex(appRoot),
@@ -871,6 +902,12 @@ if (replaySample) {
   void mountOrReport(() =>
     import('./pages-static.js').then(({ mountArticle }) =>
       mountArticle(appRoot, articleSlug, articleLang),
+    ),
+  );
+} else if (contentLanguageIndex) {
+  void mountOrReport(() =>
+    import('./pages-static.js').then(({ mountContentLanguageIndex }) =>
+      mountContentLanguageIndex(appRoot, contentLanguageIndex),
     ),
   );
 } else if (wantsNews) {
@@ -1152,7 +1189,7 @@ async function mountOrReport(run: () => Promise<void>): Promise<void> {
     heading.className = 'site-section-heading';
     heading.textContent = 'Page failed to load';
     const detail = document.createElement('pre');
-    detail.textContent = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    detail.textContent = mountFailureText(err);
     const reload = document.createElement('button');
     reload.type = 'button';
     reload.className = 'landing-cta-primary';
@@ -1268,7 +1305,24 @@ function forumRedirectPostIdFromPath(value: string): string | null {
 function articleSlugFromPath(value: string): string | null {
   const match = value.replace(/^\/zh-han[st]/, '').match(/^\/(?:blog|rules)\/([^/]+)$/);
   const slug = match ? decodeURIComponent(match[1]!) : null;
-  return slug === 'community' && value.includes('/blog/') ? null : slug;
+  // Reserved blog-level pages, not articles: the community view and each
+  // content language's list (#1332).
+  if (
+    slug &&
+    value.includes('/blog/') &&
+    (slug === 'community' || contentLanguageIndexForSlug(slug))
+  )
+    return null;
+  return slug;
+}
+
+/** /blog/co-tuong, /blog/xadrez-chines: one content language's articles (#1332).
+ *  Unprefixed only; the interface locales have no copy of these pages. */
+function contentLanguageIndexFromPath(
+  value: string,
+): import('./articles/language-pairs.js').ContentLanguage | null {
+  const match = /^\/blog\/([^/]+)$/.exec(value);
+  return match ? (contentLanguageIndexForSlug(decodeURIComponent(match[1]!))?.lang ?? null) : null;
 }
 
 function articleIndexViewFromPath(value: string): import('./articles.js').ArticleIndexView | null {

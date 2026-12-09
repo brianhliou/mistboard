@@ -20,6 +20,7 @@ import { PIECE_SVGS } from '@mistboard/board-render';
 import {
   type Color as ChessColor,
   type PieceRole as ChessPieceRole,
+  canonicalVariantOrderIndex,
   isPublicGameSpec,
   type JungleColor,
   type JunglePieceRole,
@@ -45,24 +46,28 @@ import { xiangqiCharacter } from './xiangqi-pieces.js';
 // and variant-markers.css paints it by masking `currentColor`. Rendering one in
 // an <img> shows a blank white square on a light panel, which is exactly what
 // the first cut of this file did.
-// Each variant flair is `variant-<marker id>`, and its mask path is read from
+// Markers for unreleased variants that join at launch (matching server
+// VARIANT_FLAIR_SPEC_IDS in apps/server/src/flair.ts). Explicit rather than
+// reading `isPublicGameSpec` so hiding an already-launched variant never
+// invalidates existing wearers. Go 9x9 (#1231) is admin only and has no flair.
+const UNRELEASED_VARIANT_FLAIR_IDS: ReadonlySet<VariantMiniId> = new Set([
+  'chinese-checkers',
+  'go',
+]);
+
+// Each variant flair is `variant-<marker id>`: every launched or retired
+// variant marker is a flair, and its mask path is read from
 // FINAL_VARIANT_MARKERS rather than a second copy of the file names, so a flair
-// can only point at a marker that exists. Order is the picker's order and must
-// match the server list (flair-sync.test.ts).
-const VARIANT_FLAIR_IDS = [
-  'xiangqi',
-  'fortress-xiangqi',
-  'duck-xiangqi',
-  'atomic-xiangqi',
-  'crazyhouse-xiangqi',
-  'jieqi',
-  'banqi',
-  'jungle',
-  'jungle-flip',
-  'dark-xiangqi',
-  'dark-chess',
-  'gomoku',
-] as const satisfies readonly VariantMiniId[];
+// can only point at a marker that exists and a new marker cannot ship without
+// its flair (flair-sync.test.ts holds the server allowlist to the same set).
+// Order is the site's shelf order (canonicalVariantOrderIndex, behind
+// CANONICAL_VARIANT_ORDER), never a hand list; retired variants sort after the
+// shelf. It must match the server list.
+const VARIANT_FLAIR_IDS: readonly VariantMiniId[] = (
+  Object.keys(FINAL_VARIANT_MARKERS) as VariantMiniId[]
+)
+  .filter((id) => !UNRELEASED_VARIANT_FLAIR_IDS.has(id))
+  .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b));
 const VARIANT_FLAIR: Record<string, { specId: string; path: string }> = Object.fromEntries(
   VARIANT_FLAIR_IDS.map((id) => [
     `variant-${id}`,
@@ -184,7 +189,9 @@ export function isFlairKey(value: unknown): value is FlairKey {
 }
 
 // Existing wearers keep valid, renderable flair. The picker offers variant
-// flair only once its spec is public, and removes it again on retirement.
+// flair only once its spec is public, and removes it again on retirement
+// (Fortress and Atomic Xiangqi, retired 2026-10-11, are hidden specs, so a
+// wearer keeps theirs while nobody new is offered it).
 export function flairOfferedInPicker(key: FlairKey): boolean {
   const variant = VARIANT_FLAIR[key];
   return !variant || isPublicGameSpec(variant.specId);
@@ -303,7 +310,14 @@ const JUNGLE_FLAIR_TOKEN_SIZE =
   JUNGLE_FLAIR_OUTER / (2 * JUNGLE_ART.ringRadiusRatio + JUNGLE_ART.ringStrokeRatio);
 
 function jungleFlairSvg(ink: JungleColor, role: JunglePieceRole): string {
-  const token = framedTokenSvg({ cx: 50, cy: 50, size: JUNGLE_FLAIR_TOKEN_SIZE, ink, role });
+  const token = framedTokenSvg({
+    cx: 50,
+    cy: 50,
+    size: JUNGLE_FLAIR_TOKEN_SIZE,
+    ink,
+    role,
+    showRank: false,
+  });
   return `<svg class="flair-piece-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">${token}</svg>`;
 }
 

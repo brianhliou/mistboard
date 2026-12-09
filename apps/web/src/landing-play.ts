@@ -1,6 +1,7 @@
 import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
@@ -54,10 +55,12 @@ import {
 } from './correspondence-model.js';
 import { correspondenceEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
 import { type GameStartSource, rememberGameStartSource } from './game-start-source.js';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { isPlainLinkClick, openInlineSignIn, signInInPlaceOnClick } from './inline-sign-in.js';
 import {
   LANDING_HERO_BOT_GAME_SPEC_IDS,
   landingBotLineup,
@@ -177,7 +180,9 @@ export type LandingGameSpecId =
   | typeof MAHJONG_SPEC_ID
   | typeof XIANGQI_MAHJONG_SPEC_ID
   | typeof FFQ_BANQI_SPEC_ID
-  | typeof THREE_KINGDOMS_BANQI_SPEC_ID;
+  | typeof THREE_KINGDOMS_BANQI_SPEC_ID
+  // Unlaunched (#1232): reached only by its flag-gated ?play=computer deep link.
+  | typeof CHINESE_CHECKERS_SPEC_ID;
 type LandingTimePresetId = TimeControlId;
 type LandingTimePreset = {
   id: LandingTimePresetId;
@@ -419,6 +424,12 @@ type SetupDialogCloseHow = 'started' | 'dismissed' | 'navigated';
 let activeDialogClose: ((how: SetupDialogCloseHow) => void) | null = null;
 export function closeActiveLandingDialog(how: SetupDialogCloseHow = 'navigated'): void {
   activeDialogClose?.(how);
+}
+
+/** Leave the homepage for another page through the same navigator the room
+ *  starts use (a full load, or mountLanding's in-place transition). */
+export function navigateFromLanding(url: string): void {
+  roomNavigator(url);
 }
 
 function navigateFromSetup(url: string): void {
@@ -1203,61 +1214,11 @@ export function buildLobbyPanel(
 
   // Correspondence tab: open days-per-move seeks (they carry a creator name). A row
   // links to the challenge/accept page.
-  const corrPanelEl = document.createElement('div');
-  corrPanelEl.className = 'landing-lobby-tabpanel landing-lobby-flush';
+  const corrBoard = buildCorrespondenceSeekBoard(locale);
+  const corrPanelEl = corrBoard.element;
   corrPanelEl.setAttribute('role', 'tabpanel');
   corrPanelEl.hidden = true;
-  // Seek rows carry their own four-column grammar, so they get their own header
-  // rather than borrowing the real-time table's five. It stays hidden until
-  // there are rows to label: a header over a centered empty state reads as a
-  // broken table.
-  const corrHead = document.createElement('div');
-  corrHead.className = 'landing-lobby-thead landing-lobby-thead-corr';
-  corrHead.hidden = true;
-  for (const label of [
-    t('lobby.colPlayer', {}, locale),
-    t('lobby.colGame', {}, locale),
-    t('lobby.colPace', {}, locale),
-    '',
-  ]) {
-    const cell = document.createElement('span');
-    cell.textContent = label;
-    corrHead.append(cell);
-  }
-  const corrRows = document.createElement('div');
-  corrRows.className = 'landing-lobby-tbody landing-lobby-tbody-corr';
-  // Seed the empty state with a centered "Create a game" CTA (lichess-style)
-  // from first paint, so a loading/empty list is a call to action rather than a
-  // blank panel. It survives the fetch when no seeks come back; only a non-empty
-  // list replaces it with rows, and only the server saying the feature is off
-  // replaces it with the coming-soon line.
-  corrRows.append(correspondenceEmptyState(locale));
-  corrPanelEl.append(corrHead, corrRows);
-  const renderCorrespondence = (feed: LobbyCorrespondenceFeed): void => {
-    corrRows.replaceChildren();
-    if (feed.status === 'disabled') {
-      // Server truth beats the build flag: the web bundle ships correspondence
-      // on, so a deploy that lands before MISTBOARD_CORRESPONDENCE_ENABLED does
-      // shows the coming-soon line instead of a CTA that 404s.
-      corrHead.hidden = true;
-      const soon = document.createElement('p');
-      soon.className = 'landing-lobby-empty';
-      soon.textContent = t('lobby.corrComingSoon', {}, locale);
-      corrRows.append(soon);
-      return;
-    }
-    if (feed.seeks.length === 0) {
-      corrHead.hidden = true;
-      corrRows.append(correspondenceEmptyState(locale));
-      return;
-    }
-    corrHead.hidden = false;
-    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale));
-    if (feed.seeks.some((seek) => !seek.isMine)) {
-      corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
-    }
-    corrRows.append(correspondenceListFooter(locale));
-  };
+  const renderCorrespondence = corrBoard.render;
 
   panels.set('lobby', lobbyPanelEl);
   panels.set('quick', quickPanelEl);
@@ -1344,6 +1305,71 @@ function buildSpeedIcon(timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical'): 
   return icon;
 }
 
+/** The open correspondence seeks board: a Player / Game / Pace table, the
+ *  deadline notice, "Create a game" and a /correspondence link, with an empty
+ *  state and the server's coming-soon line. Shared by the `?hero=lobby` panel
+ *  and the play panel's Correspondence tab (2026-12-02); the caller fetches
+ *  and hands each feed to `render`. */
+export function buildCorrespondenceSeekBoard(
+  locale: Locale,
+  options: { signedIn?: boolean } = {},
+): { element: HTMLElement; render: (feed: LobbyCorrespondenceFeed) => void } {
+  const element = document.createElement('div');
+  element.className = 'landing-lobby-tabpanel landing-lobby-flush landing-lobby-corr';
+  // Seek rows carry their own four-column grammar, so they get their own header
+  // rather than borrowing the real-time table's five. It stays hidden until
+  // there are rows to label: a header over a centered empty state reads as a
+  // broken table.
+  const corrHead = document.createElement('div');
+  corrHead.className = 'landing-lobby-thead landing-lobby-thead-corr';
+  corrHead.hidden = true;
+  for (const label of [
+    t('lobby.colPlayer', {}, locale),
+    t('lobby.colGame', {}, locale),
+    t('lobby.colPace', {}, locale),
+    '',
+  ]) {
+    const cell = document.createElement('span');
+    cell.textContent = label;
+    corrHead.append(cell);
+  }
+  const corrRows = document.createElement('div');
+  corrRows.className = 'landing-lobby-tbody landing-lobby-tbody-corr';
+  // Seed the empty state with a centered "Create a game" CTA (lichess-style)
+  // from first paint, so a loading/empty list is a call to action rather than a
+  // blank panel. It survives the fetch when no seeks come back; only a non-empty
+  // list replaces it with rows, and only the server saying the feature is off
+  // replaces it with the coming-soon line.
+  corrRows.append(correspondenceEmptyState(locale));
+  element.append(corrHead, corrRows);
+  const render = (feed: LobbyCorrespondenceFeed): void => {
+    corrRows.replaceChildren();
+    if (feed.status === 'disabled') {
+      // Server truth beats the build flag: the web bundle ships correspondence
+      // on, so a deploy that lands before MISTBOARD_CORRESPONDENCE_ENABLED does
+      // shows the coming-soon line instead of a CTA that 404s.
+      corrHead.hidden = true;
+      const soon = document.createElement('p');
+      soon.className = 'landing-lobby-empty';
+      soon.textContent = t('lobby.corrComingSoon', {}, locale);
+      corrRows.append(soon);
+      return;
+    }
+    if (feed.seeks.length === 0) {
+      corrHead.hidden = true;
+      corrRows.append(correspondenceEmptyState(locale));
+      return;
+    }
+    corrHead.hidden = false;
+    for (const seek of feed.seeks) corrRows.append(corrSeekRow(seek, locale, options));
+    if (feed.seeks.some((seek) => !seek.isMine)) {
+      corrRows.append(buildCorrespondenceListDeadlineNotice(locale));
+    }
+    corrRows.append(correspondenceListFooter(locale));
+  };
+  return { element, render };
+}
+
 /** The correspondence-eligible variant to open the tab's own CTA on: the first
  *  member of the shared allowlist that is actually offered in the play menu,
  *  in canonical (product) order. Without this the dialog opened on whatever
@@ -1356,6 +1382,14 @@ function defaultCorrespondenceGameSpecId(locale: Locale): LandingGameSpecId {
     .filter((id): id is LandingGameSpecId => offered.has(id as LandingGameSpecId))
     .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b));
   return eligible[0] ?? DARK_CHESS_SPEC_ID;
+}
+
+/** Whether the server opens a guest's direct correspondence room for this
+ *  variant (POST /api/rooms, #1059): public variants only. A hidden one
+ *  (Chinese checkers, FFQ banqi before launch) is for signed-in accounts and
+ *  answers 501 there, so a guest is asked to sign in instead (#1232). */
+function guestCorrespondenceRoomOpen(gameSpecId: LandingGameSpecId): boolean {
+  return (CORRESPONDENCE_ELIGIBLE_SPEC_IDS as readonly string[]).includes(gameSpecId);
 }
 
 // Centered empty state for the correspondence tab: the "no open games" line plus
@@ -1515,6 +1549,8 @@ export type LobbyCorrespondenceSeek = {
   creatorHandle?: string | null;
   isMine: boolean;
   rated?: boolean;
+  // The poster's side; the play panel's seek cards turn the board to it.
+  preferredColor?: 'first' | 'second' | 'random';
 };
 
 // What the tab knows after one poll. `disabled` is the server's own answer
@@ -2017,13 +2053,16 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
   // Rated always needs an account. Correspondence does too, except a guest's
-  // casual friend invite, which opens a direct room (#1059); there only an
-  // expired session (the server said so) asks for sign-in.
+  // casual friend invite on a public variant, which opens a direct room
+  // (#1059); there only an expired session (the server said so) asks for
+  // sign-in. A hidden variant has no guest room (#1232), so it asks up front.
   const ratedPicked = () =>
     rated && (selectedCorrespondenceDays === null || correspondenceRatedOffered());
   const correspondenceNeedsAccount = () =>
     selectedCorrespondenceDays !== null &&
-    (choice.mode === 'pvp' ? accountRequiredByServer : isGuest());
+    (choice.mode === 'pvp' && guestCorrespondenceRoomOpen(selectedGameSpecId)
+      ? accountRequiredByServer
+      : isGuest());
   const needsAccount = () =>
     accountRequiredByServer || (isGuest() && ratedPicked()) || correspondenceNeedsAccount();
   let openSetupSection = (_id: string) => {};
@@ -2506,8 +2545,13 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (timeHint) {
       // The chips name the days, so in correspondence the hint says what a miss costs. It
       // sits under Time rather than above Start so the dialog keeps one height in both paces.
+      // A casual game with the host says the reminder instead (still true: a miss still loses).
       timeHint.textContent = t(
-        corrActive ? 'correspondence.moveDeadlineShort' : 'setup.timeUnits',
+        corrActive
+          ? withHost
+            ? 'correspondence.hostDeadlineShort'
+            : 'correspondence.moveDeadlineShort'
+          : 'setup.timeUnits',
         {},
         locale,
       );
@@ -2701,6 +2745,25 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   const signInButton = document.createElement('a');
   signInButton.className = 'landing-setup-start';
   signInButton.textContent = t('correspondence.hostSignIn', {}, locale);
+  // Sign in over this dialog (#1321): a success keeps every pick, Rated
+  // included, and swaps the sign-in link back to Start; a cancel leaves the
+  // dialog as it was. The href stays the /account fallback.
+  signInButton.addEventListener('click', (event) => {
+    if (!isPlainLinkClick(event)) return;
+    event.preventDefault();
+    openInlineSignIn({
+      source: selectedCorrespondenceDays !== null ? 'correspondence' : 'rated-toggle',
+      fallbackHref: signInButton.href,
+      locale,
+      onSignedIn: () => {
+        if (closed) return;
+        accountRequiredByServer = false;
+        syncRatedToggle();
+        syncAccountRequirement();
+        if (!startButton.hidden) startButton.focus({ preventScroll: true });
+      },
+    });
+  });
   const requireAccount = () => {
     accountRequiredByServer = true;
     startButton.disabled = false;
@@ -2890,7 +2953,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       const last = focusable.at(-1);
       if (!first || !last) return;
       const active = document.activeElement;
-      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+      if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
@@ -3048,6 +3111,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   }
 
   syncGameSpecificSections = () => {
+    // A fog bot game is being set up: wake the fog engine while the player picks.
+    prewakeFogEngineForSetup(choice.mode, selectedGameSpecId);
     const capabilities = landingGameSpecCapabilities(selectedGameSpecId);
     if (!capabilities.supportsRated) {
       rated = false;
@@ -3322,14 +3387,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   document.body.append(overlay);
   activeDialogClose = close;
   syncSeekPrompt();
-  if (openLayout) {
-    // Focus the panel itself: focusing Start drew a focus ring around it the
-    // moment the panel opened, which read as a stray border.
-    dialog.tabIndex = -1;
-    dialog.focus({ preventScroll: true });
-  } else {
-    startButton.focus();
-  }
+  // Focus the panel itself, desktop and phone sheet alike: focusing Start drew
+  // its keyboard ring the moment the panel opened (a script focus with no
+  // pointer input yet counts as keyboard focus), which read as a stray border.
+  // Tab from the panel reaches the first control.
+  dialog.tabIndex = -1;
+  dialog.focus({ preventScroll: true });
 }
 
 /** Lays the setup dialog out as a phone bottom sheet: grabber, header, a
@@ -3487,7 +3550,7 @@ async function createCorrespondenceFromPlay(
     // Signed out, a casual invite is a direct room the guest sits in at once
     // (#1059); they are asked to sign in only once the friend has sat. A link
     // challenge needs an account to post, which walled off most guests who tried.
-    if (!targetHandle && !rated && !isLikelySignedIn()) {
+    if (!targetHandle && !rated && !isLikelySignedIn() && guestCorrespondenceRoomOpen(gameSpecId)) {
       await createGuestCorrespondenceRoom(button, status, {
         gameSpecId,
         daysPerMove,
@@ -3661,6 +3724,12 @@ function showCorrespondenceFailure(
     const link = document.createElement('a');
     link.href = loginHrefWithReferrer(playSetupPath(setup, locale), locale, 'correspondence');
     link.textContent = t('correspondence.signIn', {}, locale);
+    // Signed in over the page, the player presses the same button again.
+    signInInPlaceOnClick(link, {
+      source: 'correspondence',
+      locale,
+      onSignedIn: () => status.replaceChildren(),
+    });
     status.append(t('setup.correspondenceNeedsAccount', {}, locale), ' ', link);
   } else if (failure.error === 'invalid_days_per_move') {
     status.textContent = t(
@@ -4452,6 +4521,22 @@ export function roomCreationRequestBody(
       ...(mode === 'pve' && engineId ? { engineId } : {}),
     };
   }
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) {
+    // The seats are red and blue; the picker's second slot (black) is Blue.
+    return {
+      mode,
+      gameSpecId,
+      timeControl: setup.timeControl,
+      rated,
+      preferredColor:
+        setup.preferredColor === 'red' || setup.preferredColor === 'white'
+          ? 'red'
+          : setup.preferredColor === 'black'
+            ? 'blue'
+            : 'random',
+      ...(mode === 'pve' && engineId ? { engineId } : {}),
+    };
+  }
   if (setup.gameSpecId === DARK_XIANGQI_SPEC_ID) {
     return {
       // Xiangqi fog engines are defaulted server-side, so no engine id is sent.
@@ -4496,9 +4581,12 @@ export function roomCreationGameSpecId(
   | typeof DUCK_XIANGQI_SPEC_ID
   | typeof ATOMIC_XIANGQI_SPEC_ID
   | typeof CRAZYHOUSE_XIANGQI_SPEC_ID
+  | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
   if (setup.gameSpecId === GO_SPEC_ID) return GO_SPEC_ID;
+  // Unlaunched bot-only game (#1232); the server refuses it unless flagged on.
+  if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_MAHJONG_SPEC_ID) return XIANGQI_MAHJONG_SPEC_ID;
   if (setup.gameSpecId === XIANGQI_SPEC_ID) return XIANGQI_SPEC_ID;

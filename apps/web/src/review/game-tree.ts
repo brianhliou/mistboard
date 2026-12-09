@@ -157,6 +157,52 @@ export interface VariantTreeAdapter<Move, Truth, View> {
    *  gates on `gameSpecForId(id).visibility`. 'fog' selects the server engine
    *  backend + the second (god) eval bar. */
   mode: 'perfect-info' | 'fog';
+  /** Plies already played before `truth`, as its own move number counts them:
+   *  a red-to-move position at move 15 is 28, black to move at move 15 is 29.
+   *  Display only (#1307): the move list and engine lines add it to a node's
+   *  tree ply so a board opened from a position numbers from that position's
+   *  move. Tree indexing and side-to-move parity keep the real tree ply.
+   *  Absent = 0, for a variant whose position text carries no move number. */
+  rootPly?(truth: Truth): number;
+}
+
+/** Plies before a position at fullmove `moveNumber` with the first side (red,
+ *  white) or the second to move. A missing or malformed number reads as move 1. */
+export function plyBeforeMove(moveNumber: number, secondSideToMove: boolean): number {
+  const move = Number.isInteger(moveNumber) && moveNumber >= 1 ? moveNumber : 1;
+  return 2 * (move - 1) + (secondSideToMove ? 1 : 0);
+}
+
+/** `plyBeforeMove` for a state carrying its fullmove number and a status whose
+ *  turn names the second side 'black' (the xiangqi family, chess, jungle). A
+ *  finished or aborted position reads as the first side to move. */
+export function moveNumberRootPly(state: {
+  moveNumber: number;
+  status: { type: string; turn?: string };
+}): number {
+  return plyBeforeMove(
+    state.moveNumber,
+    state.status.type === 'playing' && state.status.turn === 'black',
+  );
+}
+
+/** How a score sheet (`createMoveList`) numbers a line whose start position
+ *  has `rootPly` plies before it: who moves first and that move's number. */
+export type MoveNumbering = { firstMover: 'a' | 'b'; firstNumber: number };
+
+export function moveNumberingFromPly(rootPly: number): MoveNumbering {
+  const ply = Number.isInteger(rootPly) && rootPly > 0 ? rootPly : 0;
+  return { firstMover: ply % 2 === 1 ? 'b' : 'a', firstNumber: Math.floor(ply / 2) + 1 };
+}
+
+/** The root's display ply offset for a tree: `adapter.rootPly(root.truth)`,
+ *  else 0. Never negative or fractional, so a from-start game is unchanged. */
+export function treeRootPly<Move, Truth, View>(
+  adapter: Pick<VariantTreeAdapter<Move, Truth, View>, 'rootPly'>,
+  truth: Truth,
+): number {
+  const ply = adapter.rootPly?.(truth) ?? 0;
+  return Number.isInteger(ply) && ply > 0 ? ply : 0;
 }
 
 /** The tree + path-addressed navigation. The review shell drives its cursor through

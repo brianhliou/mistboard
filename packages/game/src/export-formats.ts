@@ -57,6 +57,10 @@ export const GAME_EXPORT_FORMATS = {
   // SGF (FF[4], Chinese rules), the record every Go program reads; no PGN.
   // The route still answers only where the game page does (go-http.ts).
   go: ['sgf', 'json'],
+  // JSON only (#1232). There is no notation standard for Chinese checkers; each
+  // ply's `uci` is the origin and destination hole names, "m4-k8"
+  // (formatChineseCheckersMove). Every game starts from the one 15-piece setup.
+  'chinese-checkers': ['json'],
 } as const satisfies Readonly<Record<string, readonly GameExportFormat[]>>;
 
 export type GameExportVariant = keyof typeof GAME_EXPORT_FORMATS;

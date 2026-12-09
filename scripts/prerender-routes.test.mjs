@@ -15,7 +15,12 @@ import {
 const table = JSON.parse(
   await readFile(new URL('../config/prerender-routes.json', import.meta.url), 'utf8'),
 );
-const rows = expandPrerenderRoutes(table, { analysis: ['xiangqi', 'banqi'], editor: ['xiangqi'] });
+const rows = expandPrerenderRoutes(table, {
+  analysis: ['xiangqi', 'banqi', 'fortress-xiangqi'],
+  analysisLocalized: ['xiangqi', 'banqi'],
+  editor: ['xiangqi', 'banqi', 'fortress-xiangqi'],
+  editorLocalized: ['xiangqi', 'banqi'],
+});
 
 test('every table route has exactly one server lookup and the reverse', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'prerender-routes-'));
@@ -26,7 +31,11 @@ test('every table route has exactly one server lookup and the reverse', async ()
   assert.deepEqual([...server.keys()].sort(), rows.map(({ route }) => route).sort());
   for (const row of rows) assert.equal(server.get(row.route).file, row.file);
   assert.equal(server.get('/zh-hans/analysis/xiangqi').file, 'zh-hans/analysis-xiangqi.html');
-  assert.equal(server.has('/zh-hans/analysis/banqi'), false, 'only existing locale board URLs');
+  assert.equal(server.get('/zh-hant/analysis/banqi').file, 'zh-hant/analysis-banqi.html');
+  // Only the launched boards and their editors have zh files.
+  assert.equal(server.has('/zh-hans/analysis/fortress-xiangqi'), false);
+  assert.equal(server.get('/zh-hans/editor/banqi').file, 'zh-hans/editor-banqi.html');
+  assert.equal(server.has('/zh-hant/editor/fortress-xiangqi'), false);
   assert.equal(server.has('/about/deep-link'), false);
   // Planted failures: route collisions and escaping dist must fail closed.
   assert.throws(() => prerenderRouteManifest([...rows, rows[0]]), /Duplicate/);
@@ -41,17 +50,45 @@ test('every table route has exactly one server lookup and the reverse', async ()
 // non-xiangqi boards dropped the row's meta and fell back to the page-title key.
 test('a variant board with its own meta keeps it; the rest fall back to the catalog keys', () => {
   const boards = expandPrerenderRoutes(table, {
-    analysis: ['xiangqi', 'jieqi', 'banqi'],
+    analysis: ['xiangqi', 'jieqi', 'banqi', 'fortress-xiangqi'],
+    analysisLocalized: ['xiangqi', 'jieqi', 'banqi'],
     editor: ['xiangqi'],
+    editorLocalized: ['xiangqi'],
   }).filter(({ route }) => route.includes('/analysis/'));
   const meta = (route) => boards.find((row) => row.route === route)?.metaByLocale;
   const jieqi = meta('/analysis/jieqi')?.en;
   assert.equal(jieqi?.title, 'Jieqi Analysis Board | Mistboard');
   assert.ok((jieqi?.description.length ?? 0) >= 120, jieqi?.description);
   assert.match(meta('/analysis/xiangqi').en.description, /^Analyse xiangqi/);
-  assert.match(meta('/zh-hans/analysis/xiangqi')['zh-Hans'].title, /象棋/);
+  assert.match(meta('/zh-hans/analysis/xiangqi')['zh-Hans'].title, /象棋AI在线分析/);
+  assert.match(meta('/zh-hant/analysis/banqi')['zh-Hant'].title, /^暗棋線上分析/);
+  assert.ok(
+    boards.find(({ route }) => route === '/zh-hans/analysis/banqi').locales.includes('zh-Hant'),
+    'a launched board cross-links all three languages',
+  );
   // Planted: a board with no metaByVariant entry never borrows xiangqi's copy.
-  assert.equal(meta('/analysis/banqi'), undefined);
+  assert.equal(meta('/analysis/fortress-xiangqi'), undefined);
+  assert.equal(
+    boards.find(({ route }) => route === '/analysis/fortress-xiangqi').locales.length,
+    1,
+  );
+});
+
+test('a localized board without copy in every locale, or a missing catalog, fails the build', () => {
+  const analysis = table.filter(({ route }) => route === '/analysis/:variant');
+  // Planted: a launched board whose zh copy was never written.
+  assert.throws(
+    () =>
+      expandPrerenderRoutes(analysis, {
+        analysis: ['xiangqi', 'chess960'],
+        analysisLocalized: ['xiangqi', 'chess960'],
+      }),
+    /Missing prerender meta for chess960/,
+  );
+  assert.throws(
+    () => expandPrerenderRoutes(analysis, { analysis: ['xiangqi'] }),
+    /Missing prerender variant catalog: analysisLocalized/,
+  );
 });
 
 test('new crawler text must belong to the protected wrapper', () => {

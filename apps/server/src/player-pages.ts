@@ -27,6 +27,9 @@ import {
   TITLE_WORDS,
 } from './player-reference.js';
 import { playerPuzzleCount } from './puzzle-store.js';
+import { fitTitle } from './seo-title-fit.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
+import type { PathCrumb } from './structured-data.js';
 import { escapeHtml } from './study-page-body.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
@@ -67,6 +70,21 @@ export function parsePlayerRoute(pathname: string): PlayerRoute | null {
     return slug ? { kind: 'player', slug } : null;
   }
   return null;
+}
+
+/** The Chinese URLs of the player section (#1314): the index and each player
+ *  page under /zh-hans and /zh-hant. Teams stay English-only. The base is the
+ *  English path, which is also the page's hreflang group. */
+export function playerUrlLocale(
+  pathname: string,
+): { base: string; locale: 'zh-Hans' | 'zh-Hant'; prefix: string } | null {
+  const match = /^\/(zh-hans|zh-hant)(\/players(?:\/(?!teams$)[^/]+)?)\/?$/.exec(pathname);
+  if (!match) return null;
+  return {
+    base: match[2]!,
+    locale: match[1] === 'zh-hans' ? 'zh-Hans' : 'zh-Hant',
+    prefix: `/${match[1]}`,
+  };
 }
 
 export const playerHref = (slug: string): string => `/players/${encodeURIComponent(slug)}`;
@@ -180,6 +198,32 @@ const english = (entity: Named): string => entity.nameEn?.trim() || entity.nameO
 
 const teamLabel = (team: Pick<PlayerTeam, 'name' | 'nameEn'>): string => team.nameEn ?? team.name;
 
+// The script names in parentheses, which a long name loses first (#1351).
+const DROP_PARENTHETICAL = (name: string): string => name.replace(/\s*[(（][^()（）]*[)）]$/u, '');
+
+/** "Meng Fanrui (孟繁睿) · Xiangqi player · Mistboard", held to the title
+ *  ceiling: a long one drops the parenthetical, then is cut at a word. */
+export function playerPageTitle(player: Named): string {
+  return fitTitle(
+    bothScripts(player),
+    [(name) => `${name} · Xiangqi player · Mistboard`],
+    [DROP_PARENTHETICAL],
+  );
+}
+
+/** "Taiwan (台灣) · Xiangqi team · Mistboard". A long name drops the Chinese
+ *  name, then its own trailing parenthetical, then a closing "Team" (the
+ *  label says it), then is cut at a word. */
+export function teamPageTitle(team: Pick<PlayerTeam, 'name' | 'nameEn'>): string {
+  const label = teamLabel(team);
+  const full = team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label;
+  return fitTitle(
+    full,
+    [(name) => `${name} · Xiangqi team · Mistboard`],
+    [() => label, DROP_PARENTHETICAL, (name) => name.replace(/ Team$/u, '')],
+  );
+}
+
 function recordLine(r: { wins: number; draws: number; losses: number }): string {
   return `${plural(r.wins, 'win')}, ${plural(r.draws, 'draw')}, ${plural(r.losses, 'loss', 'losses')}`;
 }
@@ -234,6 +278,11 @@ export type PlayerPageMeta = {
   urlPath: string;
   /** Card path + content key (no host); absent keeps the site card. */
   imagePath?: string;
+  /** The English path of a page that also has zh URLs: the shell writes the
+   *  hreflang alternates from it. */
+  localeGroup?: string;
+  /** The page's language when its URL names one (/zh-hans/players). */
+  htmlLang?: 'zh-Hans' | 'zh-Hant';
 };
 
 export type PlayerPage = {
@@ -244,6 +293,9 @@ export type PlayerPage = {
   noindex?: boolean;
   /** A renamed player's old path: answer with a 301 to this path instead. */
   redirect?: string;
+  /** Home > players > player (#1353), as paths; the shell writes the
+   *  BreadcrumbList with its host. */
+  breadcrumb?: PathCrumb[];
 };
 
 export function playerDescription(player: XiangqiPlayerRecord, reference: PlayerReference): string {
@@ -264,6 +316,54 @@ export function playerDescription(player: XiangqiPlayerRecord, reference: Player
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+const ZH_PLAYER_COPY = {
+  'zh-Hans': {
+    player: '象棋棋手',
+    indexTitle: '象棋棋手 · 象协竞赛积分与对局 | Mistboard',
+    index: (n: number) =>
+      `顶尖象棋棋手名录，共 ${count(n)} 名棋手：每位棋手的象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可在线复盘。`,
+    team: (team: string) => `，所属队伍：${team}`,
+    points: (rank: number, points: string) => `象协竞赛积分第 ${rank} 名，${points} 分。`,
+    games: (n: number, w: number, d: number, l: number) =>
+      `Mistboard 对局库收录其 ${count(n)} 盘对局（${w}胜${d}和${l}负），每盘都附引擎评估。`,
+    noGames: 'Mistboard 对局库暂未收录其对局。',
+    tail: '可在线复盘每盘棋，并按对手、开局和执子方筛选。',
+  },
+  'zh-Hant': {
+    player: '象棋棋手',
+    indexTitle: '象棋棋手 · 象協競賽積分與對局 | Mistboard',
+    index: (n: number) =>
+      `頂尖象棋棋手名錄，共 ${count(n)} 名棋手：每位棋手的象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可線上覆盤。`,
+    team: (team: string) => `，所屬隊伍：${team}`,
+    points: (rank: number, points: string) => `象協競賽積分第 ${rank} 名，${points} 分。`,
+    games: (n: number, w: number, d: number, l: number) =>
+      `Mistboard 對局庫收錄其 ${count(n)} 盤對局（${w}勝${d}和${l}負），每盤都附引擎評估。`,
+    noGames: 'Mistboard 對局庫暫未收錄其對局。',
+    tail: '可線上覆盤每盤棋，並按對手、開局和執子方篩選。',
+  },
+} as const;
+
+/** A player's Chinese description (#1314): the same facts as the English one,
+ *  from the stored record. A sanction note is English text and stays on the
+ *  English page and in the body. */
+export function playerDescriptionZh(
+  player: XiangqiPlayerRecord,
+  reference: PlayerReference,
+  locale: 'zh-Hans' | 'zh-Hant',
+): string {
+  const copy = ZH_PLAYER_COPY[locale];
+  const team = playerTeam(player);
+  const points = reference.points[player.name];
+  return [
+    `${bothScripts(player, locale)}，${copy.player}${team ? copy.team(bothScripts(team, locale)) : ''}。`,
+    points ? copy.points(points.rank, count(points.points)) : '',
+    player.games > 0
+      ? copy.games(player.games, player.wins, player.draws, player.losses)
+      : copy.noGames,
+    copy.tail,
+  ].join('');
 }
 
 /** What the player's card shows, and the key its immutable URL carries: the
@@ -498,23 +598,28 @@ export type PlayerPageSources = {
   puzzleCount?(slug: string): Promise<number>;
 };
 
-// The index folds every stored board; a page view (meta and body are one
-// fold) and a crawler walking the sitemap should not each rebuild it. A
-// minute's staleness only delays a new player's page, as on the API.
-const PLAYERS_TTL_MS = 60_000;
-let playersCache: { at: number; players: Promise<XiangqiPlayerRecord[]> } | null = null;
+// The index folds every stored board, and player pages, broadcast pages, the
+// board API and the player sitemap all read it. It used to be rebuilt inside
+// the request whenever a 60 s TTL had lapsed (#1347). Now only the first read
+// of the process waits: after that the last good index is served at once while
+// one refresh runs behind it, and a failed refresh keeps it. New players arrive
+// only when a broadcast imports, so five minutes before a refresh is due only
+// delays a brand-new player's link.
+export const PLAYERS_FRESH_MS = 5 * 60_000;
 
-export function cachedPlayers(): Promise<XiangqiPlayerRecord[]> {
-  const now = Date.now();
-  if (!playersCache || now - playersCache.at > PLAYERS_TTL_MS) {
-    const players = persistence.listXiangqiPlayers();
-    players.catch(() => {
-      if (playersCache?.players === players) playersCache = null;
-    });
-    playersCache = { at: now, players };
-  }
-  return playersCache.players;
+/** The player index cache over any loader and clock (tests pass their own). */
+export function playerIndexCache(
+  load: () => Promise<XiangqiPlayerRecord[]>,
+  now?: () => number,
+): () => Promise<XiangqiPlayerRecord[]> {
+  return staleWhileRevalidate(load, {
+    freshMs: PLAYERS_FRESH_MS,
+    staleMs: Number.POSITIVE_INFINITY,
+    ...(now ? { now } : {}),
+  });
 }
+
+export const cachedPlayers = playerIndexCache(() => persistence.listXiangqiPlayers());
 
 export function livePlayerSources(staticDir: string): PlayerPageSources {
   return {
@@ -536,16 +641,28 @@ export async function playerPageFor(
   sources: PlayerPageSources,
   locale: BoardLocale = 'en',
 ): Promise<PlayerPage | null> {
-  const route = parsePlayerRoute(pathname);
+  // A /zh-hans or /zh-hant URL (#1314) is the English page with a Chinese head
+  // and lang; the names and records in the body stay as stored.
+  const localized = playerUrlLocale(pathname);
+  const route = parsePlayerRoute(localized?.base ?? pathname);
   if (!route) return null;
+  const zh = localized?.locale ?? null;
+  const prefix = localized?.prefix ?? '';
+  const bodyLocale = zh ?? locale;
   const [players, reference] = await Promise.all([sources.listPlayers(), sources.reference()]);
   switch (route.kind) {
     case 'index':
       return {
         meta: {
-          title: 'Xiangqi players · CXA points and games · Mistboard',
-          description: indexDescription(players.length),
-          urlPath: '/players',
+          title: zh
+            ? ZH_PLAYER_COPY[zh].indexTitle
+            : 'Xiangqi players · CXA points and games · Mistboard',
+          description: zh
+            ? ZH_PLAYER_COPY[zh].index(players.length)
+            : indexDescription(players.length),
+          urlPath: `${prefix}/players`,
+          localeGroup: '/players',
+          ...(zh ? { htmlLang: zh } : {}),
         },
         body: renderIndexBody(players, reference),
       };
@@ -563,10 +680,9 @@ export async function playerPageFor(
     case 'team': {
       const team = teamsOf(players).find((entry) => entry.key === route.key);
       if (!team) return { noindex: true };
-      const label = teamLabel(team);
       return {
         meta: {
-          title: `${team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label} · Xiangqi team · Mistboard`,
+          title: teamPageTitle(team),
           description: teamDescription(team, reference),
           urlPath: teamHref(team.key),
         },
@@ -577,22 +693,40 @@ export async function playerPageFor(
       const player = players.find((entry) => entry.slug === route.slug);
       if (!player) {
         const renamed = renamedPlayerSlug(route.slug, players);
-        return renamed ? { redirect: playerHref(renamed) } : { noindex: true };
+        return renamed ? { redirect: `${prefix}${playerHref(renamed)}` } : { noindex: true };
       }
       const boards = await sources.listBoards(player, players);
       return {
         meta: {
-          title: `${bothScripts(player)} · Xiangqi player · Mistboard`,
-          description: playerDescription(player, reference),
-          urlPath: playerHref(player.slug),
+          title: zh
+            ? fitTitle(bothScripts(player, zh), [
+                (name) => `${name} · ${ZH_PLAYER_COPY[zh].player} | Mistboard`,
+              ])
+            : playerPageTitle(player),
+          description: zh
+            ? playerDescriptionZh(player, reference, zh)
+            : playerDescription(player, reference),
+          urlPath: `${prefix}${playerHref(player.slug)}`,
           imagePath: playerCardPath(player.slug, playerCardContent(player, boards, reference)),
+          localeGroup: playerHref(player.slug),
+          ...(zh ? { htmlLang: zh } : {}),
         },
+        // Home > players index > player, named as the index page and this
+        // page's own title name them, in the URL's locale.
+        breadcrumb: [
+          { name: 'Mistboard', path: prefix || '/' },
+          { name: zh ? ZH_PLAYER_COPY[zh].player : 'Xiangqi players', path: `${prefix}/players` },
+          {
+            name: zh ? bothScripts(player, zh) : bothScripts(player),
+            path: `${prefix}${playerHref(player.slug)}`,
+          },
+        ],
         body: renderPlayerBody(
           player,
           boards,
           reference,
           (await sources.puzzleCount?.(player.slug)) ?? 0,
-          locale,
+          bodyLocale,
         ),
       };
     }
@@ -605,7 +739,8 @@ export async function livePlayerPage(
   staticDir: string,
   locale: BoardLocale = 'en',
 ): Promise<PlayerPage | null> {
-  if (!parsePlayerRoute(pathname) || !persistence.isInitialized()) return null;
+  if (!parsePlayerRoute(playerUrlLocale(pathname)?.base ?? pathname)) return null;
+  if (!persistence.isInitialized()) return null;
   return playerPageFor(pathname, livePlayerSources(staticDir), locale);
 }
 

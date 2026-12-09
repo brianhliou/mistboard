@@ -1,5 +1,6 @@
 import type { UserAccount } from './persistence.js';
 import { createUser, getUserProfileByHandle } from './persistence.js';
+import { getPool } from './persistence-db.js';
 import { assert, definePersistenceTests, test } from './persistence-test-support.js';
 import {
   createTitleVerificationRequest,
@@ -136,7 +137,7 @@ definePersistenceTests('titles', () => {
     await createTitleVerificationRequest({
       id: 'titlereq_l1',
       userId: user.id,
-      title: 'xnm',
+      title: 'xfm',
       evidence: 'CXA membership',
       now,
     });
@@ -162,8 +163,8 @@ definePersistenceTests('titles', () => {
     assert.equal(pending.length, 1);
     assert.equal(pending[0]?.id, 'titlereq_l2');
     assert.equal(pending[0]?.handle, user.handle);
-    // currentTitle reflects the already-approved xnm while xim waits.
-    assert.equal(pending[0]?.currentTitle, 'xnm');
+    // currentTitle reflects the already-approved xfm while xim waits.
+    assert.equal(pending[0]?.currentTitle, 'xfm');
 
     const decided = await listTitleVerificationRequests('decided');
     assert.equal(decided.length, 1);
@@ -185,5 +186,24 @@ definePersistenceTests('titles', () => {
       }),
       /check/i,
     );
+  });
+
+  test('both CHECKs refuse the retired xnm title (migration 223)', async () => {
+    const user = await makeUser('retired');
+    await assert.rejects(
+      createTitleVerificationRequest({
+        id: 'titlereq_xnm',
+        userId: user.id,
+        title: 'xnm' as PlayerTitle,
+        evidence: 'retired',
+        now,
+      }),
+      /check/i,
+    );
+    await assert.rejects(
+      getPool().query('UPDATE users SET title = $1 WHERE id = $2', ['xnm', user.id]),
+      /check/i,
+    );
+    await getPool().query('UPDATE users SET title = $1 WHERE id = $2', ['xfm', user.id]);
   });
 });

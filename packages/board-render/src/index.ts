@@ -8,8 +8,75 @@ export {
 export { BOARD_CORNER_RATIO, boardCornerRadius } from './board-metrics.js';
 export type { PieceOnBoard } from './board-svg.js';
 export { fogPatternDefs, renderBoardSvg } from './board-svg.js';
+export type {
+  ChineseCheckersBoardOptions,
+  ChineseCheckersClientRect,
+  ChineseCheckersHoleLabels,
+  ChineseCheckersPoint,
+  ChineseCheckersRadii,
+  ChineseCheckersViewBox,
+} from './chinese-checkers-board.js';
+export {
+  CHINESE_CHECKERS_DEFAULT_LABELS,
+  CHINESE_CHECKERS_PAGE_COLORS,
+  CHINESE_CHECKERS_RADII,
+  CHINESE_CHECKERS_SPACING,
+  CHINESE_CHECKERS_VIEWBOX,
+  chineseCheckersClientToBoard,
+  chineseCheckersFlipFor,
+  chineseCheckersHoleAt,
+  chineseCheckersHoleCenter,
+  chineseCheckersHoleFromClient,
+  chineseCheckersRadii,
+  chineseCheckersViewBox,
+  renderChineseCheckersBoardSvg,
+} from './chinese-checkers-board.js';
+export type {
+  ChineseCheckersBoardLook,
+  ChineseCheckersMarbleStyle,
+} from './chinese-checkers-board-looks.js';
+export {
+  CHINESE_CHECKERS_BOARD_LOOKS,
+  CHINESE_CHECKERS_DEFAULT_BOARD_LOOK,
+  CHINESE_CHECKERS_DEFAULT_MARBLE_STYLE,
+  CHINESE_CHECKERS_MARBLE_STYLES,
+  parseChineseCheckersBoardLook,
+  parseChineseCheckersMarbleStyle,
+} from './chinese-checkers-board-looks.js';
+export type {
+  ChineseCheckersInputContext,
+  ChineseCheckersSelection,
+  ChineseCheckersTapResult,
+} from './chinese-checkers-input.js';
+export {
+  CHINESE_CHECKERS_NO_SELECTION,
+  chineseCheckersInputContext,
+  chineseCheckersTap,
+} from './chinese-checkers-input.js';
+export {
+  CHINESE_CHECKERS_ROW_FRACTION,
+  CHINESE_CHECKERS_ROW_FRACTION_MAX,
+  CHINESE_CHECKERS_ROW_FRACTION_MIN,
+  chineseCheckersNeighbourScale,
+  chineseCheckersRowFraction,
+  parseChineseCheckersRowFraction,
+  setChineseCheckersRowFraction,
+} from './chinese-checkers-rows.js';
+export type {
+  ChineseCheckersStarDiagramOptions,
+  ChineseCheckersStarMarble,
+} from './chinese-checkers-star.js';
+export {
+  CHINESE_CHECKERS_EQUILATERAL_ROW_FRACTION,
+  CHINESE_CHECKERS_STAR_SPEC,
+  chineseCheckersStarHoleCenter,
+  chineseCheckersStarOutline,
+  chineseCheckersStarViewBox,
+  renderChineseCheckersStarDiagramSvg,
+} from './chinese-checkers-star.js';
 export type { BoardSpec, CompositionOptions } from './composition.js';
 export { renderBoardComposition } from './composition.js';
+export { JUNGLE_GLYPH_PATHS } from './generated/jungle-glyph-paths.js';
 export { XIANGQI_GLYPH_PATHS } from './generated/xiangqi-glyph-paths.js';
 export type {
   GoBoardOptions,

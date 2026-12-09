@@ -88,6 +88,7 @@ export const pikafishArticle: Article = {
   slug: 'pikafish',
   kind: 'article',
   publisher: 'mistboard',
+  pinned: 3,
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: 'Pikafish on Mistboard',

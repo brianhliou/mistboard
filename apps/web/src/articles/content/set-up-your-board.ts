@@ -97,7 +97,7 @@ export const setUpYourBoardArticle: Article = {
   boardFamily: 'xiangqi',
   title: 'How to Change Your Board and Pieces',
   cardTitle: 'Change Your Board and Pieces',
-  seoTitle: 'Xiangqi Piece Sets and Board Settings: 3D, Square Grid, River Text',
+  seoTitle: 'Xiangqi Piece Sets and Boards: 3D, Square Grid, River Text',
   summary:
     'Mistboard has nine xiangqi piece sets, pieces can be flat or 3D, and the xiangqi board can be lined or a square grid. Pieces glide when you step through a game and turn over when a hidden piece is revealed. Here is what each look is and where to set it.',
   showSummaryOnPage: false,

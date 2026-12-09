@@ -21,13 +21,17 @@ import { createCorrespondenceRoom } from '../correspondence-room.js';
 import {
   clientIdForRoom,
   deviceIdForBrowser,
-  isPlayableSeat,
+  isTokenSeat,
   resolveWebSocketBaseUrls,
   SOCKET_HOST_SESSION_KEY,
   seatTokenForRoom,
   writeSeatTokenForRoom,
 } from '../live-state.js';
-import { clearRestartingBanner, setRestartBanner } from '../restart-banner.js';
+import {
+  clearRestartingBanner,
+  restartBannerModeFrom,
+  setRestartBanner,
+} from '../restart-banner.js';
 
 export type TenantConnectionState =
   | 'connecting'
@@ -68,6 +72,7 @@ type TenantServerMessage =
       type: 'server_restart_scheduled';
       phase?: 'pending' | 'restarting';
       restartAt?: number;
+      mode?: 'hold' | 'resume';
     }
   | { type: 'server_restart_cancelled' };
 
@@ -410,7 +415,11 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'server_restart_scheduled') {
-      setRestartBanner(message.phase ?? 'pending', message.restartAt);
+      setRestartBanner(
+        message.phase ?? 'pending',
+        message.restartAt,
+        restartBannerModeFrom(message.mode),
+      );
       return;
     }
     if (message.type === 'server_restart_cancelled') {
@@ -423,7 +432,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       return;
     }
     if (message.type === 'rematch:redirect') {
-      if (isPlayableSeat(message.seat)) {
+      if (isTokenSeat(message.seat)) {
         writeSeatTokenForRoom(message.roomId, { seat: message.seat, token: message.seatToken });
       }
       window.location.assign(message.url);
@@ -438,7 +447,7 @@ export function createTenantSocketClient(options: TenantSocketClientOptions): Te
       clearNoticeTiers();
       clientId = message.clientId ?? clientId;
       seatRefusal = typeof message.seatRefusal === 'string' ? message.seatRefusal : '';
-      if (message.seatToken && isPlayableSeat(message.seat)) {
+      if (message.seatToken && isTokenSeat(message.seat)) {
         writeSeatTokenForRoom(options.room, { seat: message.seat, token: message.seatToken });
       }
       options.applyHello(message);

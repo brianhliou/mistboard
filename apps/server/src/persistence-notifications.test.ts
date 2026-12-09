@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   addForumPost,
+  awardAchievements,
   countIncomingChallenges,
   countNewFollowers,
   createAccountSession,
@@ -12,6 +13,7 @@ import {
   listForumCategories,
   markNotificationsSeen,
   unreadWatchedForumTopics,
+  unseenAchievements,
 } from './persistence.js';
 import {
   assert,
@@ -22,6 +24,7 @@ import {
   test,
 } from './persistence-test-support.js';
 import {
+  type NotificationHistoryPayload,
   type NotificationsPayload,
   tryHandle as tryHandleNotifications,
 } from './routes/notifications.js';
@@ -287,6 +290,218 @@ definePersistenceTests('notifications', () => {
     assert.equal((await listChallengesForUser('notif_ttl_target')).length, 0);
     assert.equal(await countIncomingChallenges('notif_ttl_target'), 0);
   });
+
+  test('achievement bell notifications ignore backfilled history, collapse skipped bot-ladder levels to one row, and clear on seen', async () => {
+    const now = new Date('2026-08-01T00:00:00Z');
+    await makeUser('notif_ach_user', 'notifachuser', now);
+    const cookie = await makeSessionCookie('notif_ach_user');
+
+    // Old / backfilled awards before achievements_seen_at (default now()) never flood the bell.
+    await awardAchievements([
+      {
+        userId: 'notif_ach_user',
+        achievementId: 'first-game',
+        awardedAt: new Date('2026-07-01T00:00:00Z'),
+        sourceKind: 'game',
+        sourceId: 'old_game',
+      },
+    ]);
+    const before = await fetchNotifications(cookie);
+    assert.equal(before.newAchievements, 0);
+    assert.deepEqual(before.achievementsUnlocked, []);
+
+    // Skipping straight to Xiangqi Level 5 awards rungs 1..5 simultaneously after the watermark.
+    const freshAt = new Date(Date.now() + 5_000);
+    await awardAchievements(
+      [1, 2, 3, 4, 5].map((rung) => ({
+        userId: 'notif_ach_user',
+        achievementId: `bot-ladder-xiangqi:${rung}`,
+        awardedAt: freshAt,
+        sourceKind: 'game' as const,
+        sourceId: 'fresh_xq_l5',
+      })),
+    );
+    const unseen = await unseenAchievements('notif_ach_user');
+    assert.equal(unseen.total, 1);
+    assert.deepEqual(
+      unseen.achievements.map((a) => a.achievementId),
+      ['bot-ladder-xiangqi:5'],
+    );
+
+    const payload = await fetchNotifications(cookie);
+    assert.equal(payload.newAchievements, 1);
+    assert.deepEqual(
+      payload.achievementsUnlocked.map((row) => [row.achievementId, row.handle]),
+      [['bot-ladder-xiangqi:5', 'notifachuser']],
+    );
+
+    // Advancing the watermark clears the bell.
+    await markNotificationsSeen(
+      'notif_ach_user',
+      'achievements',
+      new Date(freshAt.getTime() + 1000),
+    );
+    const after = await fetchNotifications(cookie);
+    assert.equal(after.newAchievements, 0);
+    assert.deepEqual(after.achievementsUnlocked, []);
+  });
+
+  test('notification history lists read and unread rows newest first, private and signed-in only', async () => {
+    const now = new Date('2026-08-01T00:00:00Z');
+    await makeUser('hist_owner', 'histowner', now);
+    await makeUser('hist_fan_read', 'histfanread', now);
+    await makeUser('hist_fan_new', 'histfannew', now);
+    await makeUser('hist_fan_blocked', 'histfanblocked', now);
+    await makeUser('hist_replier', 'histreplier', now);
+    const cookie = await makeSessionCookie('hist_owner');
+
+    // Signed out: 401, never cached.
+    const anonymous = await fetchRoute('/api/notifications/history', null);
+    assert.equal(anonymous.status, 401);
+    assert.equal(anonymous.headers['cache-control'], 'private, no-store');
+
+    const base = Date.now();
+    const at = (seconds: number) => new Date(base + seconds * 1000);
+
+    // Followers: one already seen, one new, one blocked (never listed).
+    for (const fan of ['hist_fan_read', 'hist_fan_new', 'hist_fan_blocked']) {
+      assert.equal((await followUser({ actorId: fan, targetHandle: 'histowner' })).ok, true);
+    }
+    await runSql(
+      `UPDATE user_relations SET created_at = $3 WHERE actor_id = $1 AND target_id = $2`,
+      ['hist_fan_read', 'hist_owner', at(1)],
+    );
+    await runSql(
+      `UPDATE user_relations SET created_at = $3 WHERE actor_id = $1 AND target_id = $2`,
+      ['hist_fan_new', 'hist_owner', at(5)],
+    );
+    await runSql(
+      `INSERT INTO user_relations (actor_id, target_id, relation) VALUES ($1, $2, 'block')`,
+      ['hist_owner', 'hist_fan_blocked'],
+    );
+    await markNotificationsSeen('hist_owner', 'followers', at(2));
+
+    // Achievements: a seen award and a fresh skip-to-rung-3 that collapses.
+    await awardAchievements([
+      {
+        userId: 'hist_owner',
+        achievementId: 'first-game',
+        awardedAt: at(3),
+        sourceKind: 'game',
+        sourceId: 'hist_game_one',
+      },
+      ...[1, 2, 3].map((rung) => ({
+        userId: 'hist_owner',
+        achievementId: `bot-ladder-xiangqi:${rung}`,
+        awardedAt: at(6),
+        sourceKind: 'game' as const,
+        sourceId: 'hist_game_two',
+      })),
+    ]);
+    await markNotificationsSeen('hist_owner', 'achievements', at(4));
+
+    // Forum: a visible reply in a watched topic, plus a hidden one.
+    const category = (await listForumCategories())[0];
+    assert.ok(category, 'expected a seeded forum category');
+    assert.equal(
+      (
+        await createForumTopic({
+          id: 'hist_topic',
+          postId: 'hist_post_open',
+          categorySlug: category.slug,
+          authorAccountId: 'hist_owner',
+          authorRole: 'player',
+          title: 'History topic',
+          slug: 'history-topic',
+          bodyText: 'Opening post.',
+          now: at(0),
+        })
+      ).ok,
+      true,
+    );
+    for (const [id, seconds] of [
+      ['hist_post_reply', 7],
+      ['hist_post_hidden', 8],
+    ] as const) {
+      assert.equal(
+        (
+          await addForumPost({
+            id,
+            topicId: 'hist_topic',
+            authorAccountId: 'hist_replier',
+            bodyText: 'A reply.',
+            now: at(seconds),
+          })
+        ).ok,
+        true,
+      );
+    }
+    await runSql(`UPDATE forum_posts SET hidden_at = now() WHERE id = $1`, ['hist_post_hidden']);
+
+    // A lapsed seek the bell already showed.
+    await runSql(
+      `INSERT INTO correspondence_seek_expiry_notices
+         (seek_id, user_id, game_spec_id, days_per_move, preferred_color, rated,
+          posted_at, expired_at, seen_at)
+       VALUES ('hist_seek', 'hist_owner', 'xiangqi', 3, 'random', false, $1, $2, $2)`,
+      [at(-100), at(4)],
+    );
+
+    const history = await fetchRoute('/api/notifications/history', cookie);
+    assert.equal(history.status, 200);
+    assert.equal(history.headers['cache-control'], 'private, no-store');
+    const payload = JSON.parse(history.body) as NotificationHistoryPayload;
+    assert.equal(payload.windowDays, 30);
+    assert.deepEqual(payload.waiting, {
+      correspondenceYourMove: 0,
+      incomingChallenges: 0,
+      inboxUnread: 0,
+    });
+    const summary = payload.items.map((item) => {
+      switch (item.kind) {
+        case 'achievement':
+          return [item.kind, item.achievementId, item.unread];
+        case 'follower':
+          return [item.kind, item.handle, item.unread];
+        case 'forum-post':
+          return [item.kind, item.postId, item.unread];
+        case 'seek-expired':
+          return [item.kind, item.seekId, item.unread];
+        default:
+          return [item.kind, item.roomId, item.unread];
+      }
+    });
+    assert.deepEqual(summary, [
+      ['forum-post', 'hist_post_reply', true],
+      ['achievement', 'bot-ladder-xiangqi:3', true],
+      ['follower', 'histfannew', true],
+      ['seek-expired', 'hist_seek', false],
+      ['achievement', 'first-game', false],
+      ['follower', 'histfanread', false],
+    ]);
+    // Nothing but the bell row fields: never a board or a seat's hidden state.
+    const forumRow = payload.items[0];
+    assert.deepEqual(Object.keys(forumRow ?? {}).sort(), [
+      'at',
+      'by',
+      'kind',
+      'postId',
+      'quotesMe',
+      'title',
+      'topicId',
+      'unread',
+    ]);
+
+    // Reading the bell marks rows read on the history page too.
+    await markNotificationsSeen('hist_owner', 'followers', at(60));
+    const after = JSON.parse(
+      (await fetchRoute('/api/notifications/history', cookie)).body,
+    ) as NotificationHistoryPayload;
+    assert.equal(
+      after.items.find((item) => item.kind === 'follower' && item.handle === 'histfannew')?.unread,
+      false,
+    );
+  });
 });
 
 async function makeUser(id: string, handle: string, now: Date): Promise<void> {
@@ -334,6 +549,34 @@ async function fetchNotifications(cookie: string): Promise<NotificationsPayload>
   assert.equal(handled, true);
   assert.equal(status, 200);
   return JSON.parse(body) as NotificationsPayload;
+}
+
+async function fetchRoute(
+  path: string,
+  cookie: string | null,
+): Promise<{ status: number | null; headers: Record<string, string>; body: string }> {
+  let status: number | null = null;
+  let headers: Record<string, string> = {};
+  let body = '';
+  const response = {
+    writeHead(code: number, head?: Record<string, string>) {
+      status = code;
+      headers = head ?? {};
+      return response;
+    },
+    end(chunk?: string) {
+      body += chunk ?? '';
+      return response;
+    },
+  };
+  const handled = await tryHandleNotifications(
+    {},
+    { method: 'GET', headers: cookie ? { cookie } : {} } as unknown as IncomingMessage,
+    response as unknown as ServerResponse,
+    path,
+  );
+  assert.equal(handled, true);
+  return { status, headers, body };
 }
 
 async function runSql(sql: string, params: unknown[] = []): Promise<void> {

@@ -24,10 +24,10 @@ import {
   type DuckXiangqiEngineTier,
 } from '../duck-xiangqi-fsf-engine.js';
 import {
+  FFQ_BANQI_ALL_ENGINE_TIERS,
   FFQ_BANQI_ENGINE_ID,
   FFQ_BANQI_ENGINE_NAME,
   FFQ_BANQI_ENGINE_VERSION,
-  FFQ_BANQI_PLAYABLE_ENGINES,
   ffqBanqiEngineDisplayName,
 } from '../ffq-banqi-engine.js';
 import {
@@ -624,6 +624,32 @@ const PYTHON_ENGINES: Record<string, EngineDefinition> = {
       'a 4s per-move ceiling is the real control. A new id rather than an edit to ' +
       'v1.1: configHash is persisted into eve_games play signatures, so mutating a ' +
       'shipped bundle would make old rows describe a config that never ran.',
+  },
+  'python-fdx-v1.3': {
+    id: 'python-fdx-v1.3',
+    engineId: 'v2',
+    engineName: 'Misty DXQ',
+    name: 'Misty DXQ 1.3',
+    kind: 'container',
+    gameSpecId: 'dark-xiangqi',
+    configHash: 'fdx-v1.3-guarded-timed-i32-20m-gsafe',
+    playSignature: 'fdx-v1.3-guarded-timed-i32-20m-gsafe',
+    config: {
+      kind: 'python-subprocess',
+      strategy: 'v2-xiangqi',
+      version: '1.3',
+      config: 'fdx-guarded-timed-i32-20m-gsafe-pikafish-d1',
+      config_hash: 'guarded-timed-i32-20m-gsafe',
+      engine_pin: 'fdx-v1.3-local',
+    },
+    livePolicy: { timeoutMs: 60_000 },
+    notes:
+      'Misty DXQ 1.3 — v1.2 plus the commit-guard general-danger invariant: no ' +
+      'commit guard may replace the search pick with a move that leaves the general ' +
+      'capturable in more belief worlds (prod game dxq_1d6e48b8 ply 12, where a ' +
+      'guard traded the general for a piece). Same search, same time bound, same ' +
+      'eval. A new id rather than an edit to v1.2, for the same reason v1.2 was: ' +
+      'configHash is persisted into eve_games play signatures.',
   },
   'python-tier1-v0.9.1': {
     id: 'python-tier1-v0.9.1',
@@ -1392,7 +1418,9 @@ const THREE_KINGDOMS_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fr
 );
 
 const FFQ_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fromEntries(
-  FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => {
+  // Retired rungs keep their entries and signatures: engine-version rows and
+  // participant rows name them (#1331).
+  FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => {
     const random = tier.evaluation === 'random';
     const signature = `${tier.id}-${FFQ_BANQI_ENGINE_VERSION}-nodes-${tier.nodes}-ms-${tier.movetimeCapMs}`;
     return [
@@ -1409,7 +1437,9 @@ const FFQ_BANQI_ENGINES: Record<string, EngineDefinition> = Object.fromEntries(
         config: random
           ? { kind: 'builtin', strategy: 'random-legal', version: 1 }
           : { kind: 'ffq-banqi-uci', nodes: tier.nodes, movetime_ms: tier.movetimeCapMs },
-        notes: 'Hidden admin-only FFQ playtest. Provisional node rungs; calibration pending.',
+        notes: tier.retired
+          ? `Retired level ${tier.level} of the eight-level FFQ ladder (to 2026-12-03, #1331): ${tier.nodes}-node classical search. Resolvable for history; never offered.`
+          : 'Hidden admin-only FFQ playtest. Provisional node rungs; calibration pending.',
       } satisfies EngineDefinition,
     ];
   }),

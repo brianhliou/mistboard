@@ -131,14 +131,43 @@ export async function getUserByAccountSession(
   tokenHash: string,
   at: Date,
 ): Promise<UserAccount | null> {
-  // One statement, two writes: the session-row touch (pre-087 behavior) and a
-  // throttled bump of the durable users.last_seen_at (087). The bump CTE only
-  // matches when the current value is NULL or older than the throttle window,
-  // so steady traffic writes the users row at most once per interval.
-  const { rows } = await getPool().query<UserRow>(
+  return (await resolveAccountSession(sessionId, tokenHash, at))?.user ?? null;
+}
+
+// Sliding renewal (#1317): when given, a live session whose expiry is older
+// than `renewBefore` moves to `expiresAt`. The caller derives both from one
+// idle window and one renewal interval, so a session renews at most once per
+// interval and the check costs nothing extra: it rides the session-row touch
+// that every validation already writes.
+export type AccountSessionRenewal = { expiresAt: Date; renewBefore: Date };
+
+export type ResolvedAccountSession = {
+  user: UserAccount;
+  expiresAt: Date;
+  renewed: boolean;
+};
+
+export async function resolveAccountSession(
+  sessionId: string,
+  tokenHash: string,
+  at: Date,
+  renewal: AccountSessionRenewal | null = null,
+): Promise<ResolvedAccountSession | null> {
+  // One statement, two writes: the session-row touch (pre-087 behavior, now
+  // also carrying the throttled renewal) and a throttled bump of the durable
+  // users.last_seen_at (087). The bump CTE only matches when the current value
+  // is NULL or older than the throttle window, so steady traffic writes the
+  // users row at most once per interval. Revoked and expired rows never match,
+  // so neither can be renewed back to life.
+  const { rows } = await getPool().query<UserRow & { session_expires_at: Date }>(
     `WITH matched AS (
        UPDATE account_sessions
-       SET last_seen_at = $3
+       SET last_seen_at = $3,
+           expires_at = CASE
+             WHEN $5::timestamptz IS NOT NULL AND account_sessions.expires_at < $6::timestamptz
+               THEN $5::timestamptz
+             ELSE account_sessions.expires_at
+           END
        FROM users
        WHERE account_sessions.id = $1
          AND account_sessions.token_hash = $2
@@ -146,7 +175,7 @@ export async function getUserByAccountSession(
          AND users.closed_at IS NULL
          AND account_sessions.revoked_at IS NULL
          AND account_sessions.expires_at > $3
-       RETURNING ${USER_COLUMNS_QUALIFIED}
+       RETURNING ${USER_COLUMNS_QUALIFIED}, account_sessions.expires_at AS session_expires_at
      ),
      last_seen_bump AS (
        UPDATE users
@@ -157,9 +186,23 @@ export async function getUserByAccountSession(
               OR users.last_seen_at < $3::timestamptz - ($4 * interval '1 millisecond'))
      )
      SELECT * FROM matched`,
-    [sessionId, tokenHash, at, LAST_SEEN_BUMP_INTERVAL_MS],
+    [
+      sessionId,
+      tokenHash,
+      at,
+      LAST_SEEN_BUMP_INTERVAL_MS,
+      renewal?.expiresAt ?? null,
+      renewal?.renewBefore ?? null,
+    ],
   );
-  return rows[0] ? userFromRow(rows[0]) : null;
+  const row = rows[0];
+  if (!row) return null;
+  const expiresAt = row.session_expires_at;
+  return {
+    user: userFromRow(row),
+    expiresAt,
+    renewed: !!renewal && expiresAt.getTime() === renewal.expiresAt.getTime(),
+  };
 }
 
 export async function revokeAccountSession(
@@ -237,4 +280,64 @@ export async function getWeeklyGuestSignIns(
     signedInWithin7d: row.signed_in,
     complete: row.complete,
   }));
+}
+
+export type SignedInPlayersWeek = {
+  weekStart: string;
+  // Accounts, not stats-excluded, with a counted human game finished in the
+  // UTC Monday week.
+  signedInPlayers: number;
+  // Guest browsers with a counted human game finished in the same week.
+  guestBrowsers: number;
+  // signedInPlayers / (signedInPlayers + guestBrowsers), whole percent; null
+  // in a week with no players.
+  signedInShare: number | null;
+  complete: boolean;
+};
+
+// The sign-in headline (#1323): how many of a week's players played signed
+// in. A person who played both signed in and as a guest in one week is in
+// both counts, the same floor as the admin players series.
+export async function getWeeklySignedInPlayers(
+  { now = new Date(), weeks = 26 }: { now?: Date; weeks?: number } = {},
+  db: Pick<pg.Pool, 'query'> = getPool(),
+): Promise<SignedInPlayersWeek[]> {
+  const { rows } = await db.query<{
+    week_start: string;
+    signed_in: number;
+    guests: number;
+    complete: boolean;
+  }>(
+    `WITH axis AS (
+       SELECT generate_series(
+         date_trunc('week', $1::timestamptz AT TIME ZONE 'UTC') - ($2::int - 1) * interval '1 week',
+         date_trunc('week', $1::timestamptz AT TIME ZONE 'UTC'), interval '1 week'
+       ) AT TIME ZONE 'UTC' AS week_start
+     ), players AS (
+       SELECT DISTINCT
+              date_trunc('week', g.ended_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS week_start,
+              p.subject_type,
+              p.subject_id
+       FROM games g JOIN game_participants p ON p.game_id = g.room_id
+       WHERE ${countedHumanGame('g')} AND ${countedPlayerSeat('p')}
+         AND g.ended_at >= (SELECT min(week_start) FROM axis) AND g.ended_at < $1::timestamptz
+     )
+     SELECT to_char(a.week_start AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS week_start,
+            count(p.subject_id) FILTER (WHERE p.subject_type = 'user')::int AS signed_in,
+            count(p.subject_id) FILTER (WHERE p.subject_type = 'guest')::int AS guests,
+            a.week_start + interval '168 hours' <= $1::timestamptz AS complete
+     FROM axis a LEFT JOIN players p USING (week_start)
+     GROUP BY a.week_start ORDER BY a.week_start`,
+    [now, weeks],
+  );
+  return rows.map((row) => {
+    const total = row.signed_in + row.guests;
+    return {
+      weekStart: row.week_start,
+      signedInPlayers: row.signed_in,
+      guestBrowsers: row.guests,
+      signedInShare: total ? Math.round((100 * row.signed_in) / total) : null,
+      complete: row.complete,
+    };
+  });
 }

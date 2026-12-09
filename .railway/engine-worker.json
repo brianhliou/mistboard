@@ -13,6 +13,8 @@
       "!/packages/game/src/**/*.test.ts",
       "/packages/board-render/**",
       "!/packages/board-render/src/**/*.test.ts",
+      "/packages/mahjong/**",
+      "!/packages/mahjong/src/**/*.test.ts",
       "/stockfish.ref",
       "/fairy-stockfish-xiangqi.ref",
       "/fairy-stockfish-duck-xiangqi.ref",

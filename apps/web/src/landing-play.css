@@ -659,6 +659,22 @@
   background: #faf7ee;
 }
 
+/* Chinese checkers marbles: the board's red and blue, painted flat like the
+   board's default marble style (chinese-checkers-board.ts). */
+.landing-color-piece.stone.marble.red {
+  border-color: #611b16;
+  background: #c2362b;
+}
+
+.landing-color-piece.stone.marble.blue {
+  border-color: #163054;
+  background: #2b5fa8;
+}
+
+.landing-color-option.selected .landing-color-piece.stone.marble {
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
+}
+
 .landing-color-option.selected .landing-color-piece.stone.black {
   box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.75);
 }
@@ -1434,10 +1450,22 @@ html.landing-setup-open body {
   overflow-wrap: anywhere;
 }
 
+/* Same chevron as the bot select's arrow (12px box, 1.6 stroke), turned to
+   point right: the row opens a sheet, the select opens in place. The '›'
+   text stays for old markup but is hidden. */
 .landing-variant-row-chevron {
   flex: none;
-  color: var(--site-muted);
-  font-size: 22px;
+  width: 12px;
+  height: 12px;
+  color: transparent;
+  font-size: 0;
+  background-color: var(--setup-chevron, #556);
+  -webkit-mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px 12px no-repeat;
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M4.5 2l4 4-4 4' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px 12px no-repeat;
   line-height: 1;
 }
 
@@ -1851,6 +1879,18 @@ html.landing-setup-open body {
   height: 110%;
   transform: translate(-50%, -55%);
 }
+/* The Character set's token draws its own square and ring. */
+.landing-color-piece.jungle.characters {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.landing-color-piece.jungle.characters > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 
 /* Opponent choices carry a second line; the terms keep their compact height. */
 .landing-setup-mode-switcher > .landing-start-option,
@@ -2035,4 +2075,501 @@ html.landing-setup-open body {
 .landing-challenge-player-message {
   color: var(--site-muted);
   font-size: 12px;
+}
+
+/* Setup dialog finish (desktop panel and phone sheet alike). Every choice is
+   a quiet track; the picked option is a raised thumb on it: a lighter surface,
+   a soft accent ring and shadow, accent text. Variant tiles are separate
+   rounded tiles on the same track colour, and the picked tile carries a check.
+   Correspondence's seek panel reuses the open rows without .landing-setup-dialog,
+   so none of this reaches it. */
+.landing-setup-dialog {
+  --setup-radius-lg: 14px;
+  --setup-radius: 10px;
+  --setup-radius-inner: 8px;
+  /* Surface ladder: track (segmented controls) < panel < tile/field < picked
+     thumb. In light mode tiles and fields share the track colour. */
+  --setup-track: color-mix(in srgb, var(--site-text) 7%, var(--site-panel));
+  --setup-track-hover: color-mix(in srgb, var(--site-text) 12%, var(--site-panel));
+  --setup-tile: var(--setup-track);
+  --setup-tile-hover: var(--setup-track-hover);
+  --setup-thumb: color-mix(in srgb, var(--site-accent) 9%, var(--site-panel));
+  --setup-ring: 0 0 0 1.5px var(--site-accent);
+  --setup-thumb-shadow:
+    var(--setup-ring), 0 1px 2px rgb(0 0 0 / 0.12),
+    0 4px 14px color-mix(in srgb, var(--site-accent) 22%, transparent);
+  --setup-focus-ring: 0 0 0 2px var(--site-panel), 0 0 0 4px var(--site-accent);
+  --setup-start-glow: 0 6px 18px color-mix(in srgb, var(--site-accent) 32%, transparent);
+  --setup-start-glow-hover: 0 10px 24px color-mix(in srgb, var(--site-accent) 38%, transparent);
+  /* Side picker figures: one size for the single side and each of Random's
+     two (a stone is drawn a little smaller, as on its board). */
+  --setup-side-piece: 40px;
+  --setup-side-stone: 32px;
+  --setup-ease: 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  border-color: var(--site-border-soft);
+  border-radius: var(--setup-radius-lg);
+  background: var(--site-panel);
+  box-shadow:
+    0 2px 6px rgb(10 15 13 / 0.08),
+    0 28px 80px rgb(10 15 13 / 0.32);
+}
+
+/* Dark: a cool slate ladder instead of the site's warm grey-brown, stepped so
+   track, panel, tile and picked thumb each read apart. The accent is a
+   brighter mint used for the ring, the picked text and icon, and the one
+   solid fill, Start, which takes dark ink (white on the old accent measured
+   3.0:1). The site tokens are rebound here so every rule below, and the
+   dialog's own header and fields, read the dialog's palette. */
+:root[data-effective-theme="dark"] .landing-setup-dialog {
+  --site-panel: hsl(200, 9%, 12%);
+  --site-panel-soft: hsl(200, 8%, 16.5%);
+  --site-text: hsl(200, 10%, 82%);
+  --site-heading: hsl(200, 12%, 90%);
+  --site-muted: hsl(200, 7%, 62%);
+  --site-border: hsl(200, 8%, 24%);
+  --site-border-soft: hsl(200, 8%, 19%);
+  --site-hover: hsl(200, 8%, 20%);
+  --site-accent: hsl(165, 52%, 50%);
+  --site-accent-strong: hsl(165, 55%, 64%);
+  --site-accent-soft: hsl(185, 12%, 21%);
+  --site-on-accent: hsl(170, 50%, 8%);
+  --setup-track: hsl(200, 10%, 8%);
+  --setup-track-hover: hsl(200, 9%, 10%);
+  --setup-tile: hsl(200, 8%, 16.5%);
+  --setup-tile-hover: hsl(200, 8%, 20%);
+  --setup-thumb: hsl(185, 12%, 21%);
+  --setup-icon: hsl(200, 6%, 60%);
+  --setup-thumb-shadow: var(--setup-ring), 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px rgb(0 0 0 / 0.32);
+  --setup-start-glow: 0 8px 20px hsl(165 60% 40% / 0.16);
+  --setup-start-glow-hover: 0 10px 24px hsl(165 60% 45% / 0.22);
+  border-color: hsl(200, 8%, 20%);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.35),
+    0 28px 80px rgb(0 0 0 / 0.6);
+}
+
+/* Unpicked game icons: a cool grey at 5:1 on the tile, lifting to the text
+   colour on hover; the picked tile's icon keeps the accent. */
+:root[data-effective-theme="dark"]
+  .landing-setup-dialog
+  .landing-variant-card:not(.selected)
+  .variant-marker,
+:root[data-effective-theme="dark"]
+  .landing-setup-dialog
+  .landing-variant-option:not(.selected)
+  .variant-marker {
+  --variant-marker-color: var(--setup-icon);
+}
+
+@media (hover: hover) {
+  :root[data-effective-theme="dark"]
+    .landing-setup-dialog
+    .landing-variant-card:hover:not(.selected):not(.landing-variant-card-disabled)
+    .variant-marker {
+    --variant-marker-color: var(--site-text);
+  }
+}
+
+/* The panel takes focus on open so Tab starts inside it; it draws no ring. */
+.landing-setup-dialog:focus {
+  outline: 0;
+}
+
+.landing-setup-dialog.landing-setup-sheet {
+  border-radius: 18px 18px 0 0;
+}
+
+/* Labels: small tracked caps in the muted ink, a step quieter than the
+   choices they name. */
+.landing-setup-dialog .landing-setup-row-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+/* Tracks. */
+.landing-setup-dialog .landing-setup-row .landing-start-options,
+.landing-setup-dialog .landing-setup-row .landing-time-presets {
+  gap: 3px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--setup-radius);
+  background: var(--setup-track);
+  overflow: visible;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option
+  + .landing-start-option,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option
+  + .landing-start-option,
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:first-child,
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:last-child,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option:first-child,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option:last-child {
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--setup-radius-inner);
+  background: transparent;
+  box-shadow: none;
+  color: var(--site-text);
+  font-weight: 650;
+  transition:
+    background-color var(--setup-ease),
+    box-shadow var(--setup-ease),
+    color var(--setup-ease);
+}
+
+.landing-setup-dialog .landing-setup-row .landing-setup-mode-switcher > .landing-start-option {
+  min-height: 50px;
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog
+    .landing-setup-row
+    .landing-start-options
+    > .landing-start-option:hover:not(:disabled):not(.selected),
+  .landing-setup-dialog
+    .landing-setup-row
+    .landing-time-presets
+    > .landing-start-option:hover:not(:disabled):not(.selected) {
+    background: color-mix(in srgb, var(--site-panel) 60%, transparent);
+    color: var(--site-text);
+    outline: 0;
+  }
+}
+
+/* The picked option: a raised thumb. */
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option.selected,
+.landing-setup-dialog .landing-setup-row .landing-time-presets > .landing-start-option.selected,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option.selected:hover:not(:disabled),
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option.selected:hover:not(:disabled) {
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  font-weight: 780;
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-start-option:disabled {
+  background: transparent;
+  color: color-mix(in srgb, var(--site-text) 42%, transparent);
+}
+
+/* Keyboard focus: an accent ring with a gap, on every control. */
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-start-options
+  > .landing-start-option:focus-visible:not(:disabled),
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-time-presets
+  > .landing-start-option:focus-visible:not(:disabled) {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+/* Side glyphs on the tinted thumb: character glyphs take the label's accent
+   instead of the white they wear on a solid fill. */
+.landing-setup-dialog
+  .landing-color-option.selected
+  .landing-color-glyph:not(:has(.landing-color-piece)),
+.landing-setup-dialog .landing-color-option.selected .landing-color-glyph.random .red,
+.landing-setup-dialog .landing-color-option.selected .landing-color-glyph.random .black {
+  color: var(--site-accent-strong);
+}
+
+.landing-setup-dialog .landing-color-option.selected .landing-color-piece.stone.black {
+  box-shadow: none;
+}
+
+/* Side picker: the figure sits above its label so it can be large, and every
+   figure is one size, the single side's and each of Random's two alike. Beside
+   the label, Random's pair left room for only 22px pieces on a phone. */
+.landing-setup-dialog .landing-setup-row .landing-start-options > .landing-color-option {
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px 7px;
+}
+
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-glyph,
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-glyph.random {
+  display: flex;
+  gap: 3px;
+  height: var(--setup-side-piece);
+}
+
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.jungle,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.chess,
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.xiangqi {
+  width: var(--setup-side-piece);
+  height: var(--setup-side-piece);
+}
+
+.landing-setup-dialog
+  .landing-setup-row
+  .landing-color-option
+  .landing-color-glyph
+  .landing-color-piece.stone {
+  width: var(--setup-side-stone);
+  height: var(--setup-side-stone);
+}
+
+.landing-setup-dialog .landing-setup-row .landing-color-option .landing-color-label {
+  line-height: 1.15;
+}
+
+/* The phone sheet's options are about 115px wide (92px at 320px): Random's
+   pair of 36px figures still fits, so it shows at every width. */
+.landing-setup-dialog.landing-setup-sheet {
+  --setup-side-piece: 36px;
+  --setup-side-stone: 30px;
+}
+
+/* Bot field and the phone's game row: fields on the same track colour. */
+.landing-setup-dialog .landing-setup-row select.landing-engine-select,
+.landing-setup-dialog .landing-setup-row .landing-engine-single,
+.landing-setup-dialog .landing-setup-row .landing-variant-row {
+  border: 1px solid transparent;
+  border-radius: var(--setup-radius);
+  background-color: var(--setup-tile);
+  transition:
+    background-color var(--setup-ease),
+    border-color var(--setup-ease);
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog .landing-setup-row select.landing-engine-select:hover,
+  .landing-setup-dialog .landing-setup-row .landing-variant-row:hover {
+    background-color: var(--setup-tile-hover);
+  }
+}
+
+.landing-setup-dialog .landing-setup-row select.landing-engine-select:focus-visible,
+.landing-setup-dialog .landing-setup-row .landing-variant-row:focus-visible {
+  border-color: transparent;
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.landing-setup-dialog .landing-variant-row {
+  --variant-marker-color: var(--site-accent);
+}
+
+/* Variant tiles: separate rounded tiles with gaps, not table cells. The grid's
+   3px padding (pulled back with a negative margin) leaves room for the picked
+   tile's ring and shadow inside the scroller's clip. */
+.landing-setup-dialog .landing-variant-grid {
+  --setup-grid-gap: 6px;
+  --setup-grid-pad: 3px;
+  gap: var(--setup-grid-gap);
+  margin: calc(-1 * var(--setup-grid-pad));
+  padding: var(--setup-grid-pad);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  max-height: calc(
+    var(--landing-variant-grid-rows) *
+    var(--landing-variant-row-max) +
+    (var(--landing-variant-grid-rows) - 1) *
+    var(--setup-grid-gap) +
+    2 *
+    var(--setup-grid-pad)
+  );
+}
+
+.landing-setup-dialog .landing-variant-card,
+.landing-setup-dialog .landing-variant-card:first-child,
+.landing-setup-dialog .landing-variant-card:nth-child(5) {
+  position: relative;
+  border-radius: var(--setup-radius);
+  background: var(--setup-tile);
+  box-shadow: none;
+  color: var(--site-text);
+  text-shadow: none;
+  transition:
+    background-color var(--setup-ease),
+    box-shadow var(--setup-ease),
+    color var(--setup-ease);
+}
+
+@media (hover: hover) {
+  .landing-setup-dialog
+    .landing-variant-card:hover:not(.selected):not(.landing-variant-card-disabled) {
+    background: var(--setup-tile-hover);
+    outline: 0;
+  }
+}
+
+.landing-setup-dialog .landing-variant-card:hover,
+.landing-setup-dialog .landing-variant-card:focus-visible {
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-variant-card:focus-visible:not(.landing-variant-card-disabled) {
+  box-shadow: inset 0 0 0 2px var(--site-accent);
+}
+
+.landing-setup-dialog .landing-variant-card.selected,
+.landing-setup-dialog .landing-variant-card.selected:hover {
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  outline: 0;
+  --variant-marker-color: var(--site-accent);
+}
+
+.landing-setup-dialog .landing-variant-card.selected:focus-visible {
+  background: var(--setup-thumb);
+  box-shadow:
+    inset 0 0 0 2px var(--site-accent),
+    var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  --variant-marker-color: var(--site-accent);
+}
+
+/* The picked tile's check, top right where a disabled tile's Soon pill sits
+   (a disabled tile is never picked). */
+.landing-setup-dialog .landing-variant-card.selected::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: var(--site-accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.4 2.3 4.6-4.9' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+/* On the dark mint the check takes the dark ink, as Start's label does. */
+:root[data-effective-theme="dark"] .landing-setup-dialog .landing-variant-card.selected::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 8.2l2.4 2.3 4.6-4.9' fill='none' stroke='%230a1f1b' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.landing-setup-dialog .landing-variant-card-disabled,
+.landing-setup-dialog .landing-variant-card-disabled:hover {
+  background: var(--setup-tile);
+}
+
+/* Phone variant list: the same tile language. */
+.landing-setup-dialog .landing-variant-option {
+  border-color: transparent;
+  border-radius: var(--setup-radius);
+  background: var(--setup-tile);
+}
+
+.landing-setup-dialog .landing-variant-option.selected {
+  border-color: transparent;
+  background: var(--setup-thumb);
+  box-shadow: var(--setup-thumb-shadow);
+  color: var(--site-accent-strong);
+  --variant-marker-color: var(--site-accent);
+}
+
+/* Start: the one solid accent on the panel, with depth and a press. */
+.landing-setup-dialog .landing-setup-actions .landing-setup-start {
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--setup-radius);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--site-accent) 88%, white) 0%,
+    var(--site-accent) 100%
+  );
+  color: var(--site-on-accent);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 1px 2px rgb(0 0 0 / 0.16),
+    var(--setup-start-glow);
+  transition:
+    background var(--setup-ease),
+    box-shadow var(--setup-ease),
+    transform var(--setup-ease);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
+  background: linear-gradient(
+    180deg,
+    var(--site-accent) 0%,
+    color-mix(in srgb, var(--site-accent) 60%, var(--site-accent-strong)) 100%
+  );
+  outline: 0;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 2px 4px rgb(0 0 0 / 0.18),
+    var(--setup-start-glow-hover);
+  transform: translateY(-1px);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.2),
+    0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:focus:not(:focus-visible) {
+  outline: 0;
+}
+
+.landing-setup-dialog .landing-setup-actions .landing-setup-start:focus-visible {
+  outline: 0;
+  box-shadow: var(--setup-focus-ring), var(--setup-start-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-setup-dialog .landing-start-option,
+  .landing-setup-dialog .landing-variant-card,
+  .landing-setup-dialog .landing-setup-start,
+  .landing-setup-dialog select.landing-engine-select,
+  .landing-setup-dialog .landing-variant-row {
+    transition: none;
+  }
+
+  .landing-setup-dialog .landing-setup-actions .landing-setup-start:hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Dark mode: both field arrows (bot select, game row) in the dialog's muted
+   ink instead of the light-mode #556, which vanished on dark tiles. */
+:root[data-effective-theme="dark"] .landing-variant-row-chevron {
+  --setup-chevron: hsl(200, 7%, 62%);
+}
+
+:root[data-effective-theme="dark"] select.landing-engine-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4.5l4 4 4-4' fill='none' stroke='%23979fa5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }

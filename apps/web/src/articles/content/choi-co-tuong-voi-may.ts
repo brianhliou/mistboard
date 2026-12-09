@@ -29,7 +29,7 @@ export const CHOI_CO_TUONG_VOI_MAY_VI: Record<string, string> = {
   'Added links to the easier levels and the analysis board at the top, and a section on downloading Pikafish and its licence.':
     'Thêm liên kết tới các cấp dễ hơn và bàn phân tích ở đầu trang, cùng một mục về cách tải Pikafish và giấy phép của nó.',
   'Play Pikafish Online: Free Xiangqi Engine, No Download':
-    'Chơi cờ tướng với máy online miễn phí: Pikafish, không cần tải về',
+    'Chơi cờ tướng với máy online miễn phí, không cần tải về',
   'Play Pikafish free in your browser, with no account and nothing to install. Set up a position or import a game, and Pikafish shows its evaluation and best line. Eight easier levels sit below it, and the official project is linked for the download.':
     'Chơi cờ tướng với máy miễn phí ngay trên trình duyệt, đối thủ là Pikafish, không cần tài khoản, không cần cài đặt. Bày thế cờ hoặc nhập ván đấu, Pikafish sẽ cho điểm đánh giá và nước đi tốt nhất. Bên dưới có tám cấp dễ hơn, và trang có liên kết tới dự án chính thức để tải engine.',
   'For an easier game, start lower on the Fairy-Stockfish ladder: [level 1](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-1), [level 4](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-4) or [level 8](/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-8), or any level from the [play menu](/?play=computer&gameSpecId=xiangqi).':

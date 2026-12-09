@@ -136,9 +136,9 @@ describe('public Gomoku rules page', () => {
       }
       expect(tile?.querySelector('[data-variant-marker-id="gomoku"]')).not.toBeNull();
       expect(tile?.querySelector('svg, img, .articles-thumb-board')).toBeNull();
-      const railHrefs = [...landing.querySelectorAll('.article-variant-sidebar a')].map((a) =>
-        a.getAttribute('href'),
-      );
+      const railHrefs = [
+        ...landing.querySelectorAll('.article-variant-sidebar a.article-variant-link'),
+      ].map((a) => a.getAttribute('href'));
       const tileHrefs = [...landing.querySelectorAll('.rules-landing-tile')].map((a) =>
         a.getAttribute('href'),
       );

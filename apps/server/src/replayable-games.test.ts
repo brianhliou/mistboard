@@ -318,3 +318,33 @@ test('hidden FFQ personal history is opt-in and discovery still excludes it', as
   assert.deepEqual(await markUnavailableGames(rows, deps, true), rows);
   assert.deepEqual(await filterReplayableGames(rows, deps), []);
 });
+
+// The profile passes a list of lifted specs (#1232). An FFQ insider's list
+// keeps every FFQ row the old `true` kept, a room matched by prefix alone
+// included; planted: a list without FFQ, or naming only Chinese checkers,
+// still drops them.
+test('a lifted-spec list keeps hidden FFQ rows only when it names FFQ', async (t) => {
+  const spec = gameSpecForId('ffq-banqi');
+  const surface = spec.publicSurface;
+  spec.publicSurface = 'hidden';
+  t.after(() => {
+    spec.publicSurface = surface;
+  });
+  await import('./variant-tenant/register-tenants.js');
+  const rows = [
+    { roomId: 'ffq_personal', variant: 'ffq-banqi' },
+    { roomId: 'ffq_prefix_only', variant: 'banqi' },
+    { roomId: 'ccp_other', variant: 'chinese-checkers' },
+    { roomId: 'xq_listed', variant: 'xiangqi' },
+  ];
+  const deps: ReplayableGameDeps = {
+    registrationForRoomId: () => null,
+    loadRoomsEvents: async () => new Map(),
+    gamePageUrl: () => '/game/x',
+  };
+  const ids = async (lifted: readonly string[]) =>
+    (await markUnavailableGames(rows, deps, lifted)).map((row) => row.roomId);
+  assert.deepEqual(await ids(['ffq-banqi']), ['ffq_personal', 'ffq_prefix_only', 'xq_listed']);
+  assert.deepEqual(await ids([]), ['xq_listed']);
+  assert.deepEqual(await ids(['chinese-checkers']), ['ccp_other', 'xq_listed']);
+});

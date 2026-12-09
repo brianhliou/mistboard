@@ -6,8 +6,15 @@ import {
   getStandardXiangqiLegalMoves,
 } from './variants-xiangqi-standard.js';
 import {
+  boardAfter,
   boardFrom,
+  canRemoveGeneral,
   createXiangqiRuleKernel,
+  findGeneral,
+  hasLegalMoveOn,
+  legalMovesOn,
+  resolveXiangqiRules,
+  type XiangqiRuleConfig,
   type XiangqiRuleKernel,
   type XiangqiRuleState,
 } from './xiangqi-rule-kernel.js';
@@ -544,4 +551,87 @@ test('repetition: perpetual check loses for the checker, a plain cycle still dra
   state = law.parseFen('4k4/9/9/9/9/9/9/9/9/R3K4 w - - 0 1', 'quiet')!;
   for (let i = 0; i < 2; i += 1) for (const move of shuffle) state = law.apply(state, move);
   assert.deepEqual(state.status, { type: 'finished', winner: null, reason: 'repetition' });
+});
+
+test('canRemoveGeneral and hasLegalMoveOn match full legalMovesOn across blast configs and playouts', () => {
+  const configs: XiangqiRuleConfig[] = [
+    {},
+    { blast: { shape: 'eight', immune: ['soldier'] } },
+    { blast: { shape: 'orthogonal', immune: [] } },
+    { blast: { shape: 'lines', immune: [] } },
+    { blast: { shape: 'eight', immune: ['general'] } },
+    { blast: { shape: 'eight', immune: [], shelter: 'palace' } },
+    { blast: { shape: 'eight', immune: [], palaceContained: true } },
+    { blast: { shape: 'eight', immune: [], cannonShotBlasts: false } },
+    { mustCapture: true, royal: { red: false, black: false }, check: 'none', facing: 'off' },
+  ];
+
+  const referenceCanRemove = (
+    board: XiangqiRuleState['board'],
+    mover: 'red' | 'black',
+    victim: 'red' | 'black',
+    rules: ReturnType<typeof resolveXiangqiRules>,
+  ) =>
+    Boolean(findGeneral(board, victim)) &&
+    legalMovesOn(board, mover, rules).some(
+      (m) => !findGeneral(boardAfter(board, m, rules).board, victim),
+    );
+
+  const fens = [
+    '3ak4/3R5/9/9/9/9/9/9/5R3/5K3 w - - 0 1',
+    '3ak4/9/3C5/3p5/9/9/9/9/9/5K3 w - - 0 1',
+    '4k4/3a5/9/9/9/9/9/9/9/3R1K3 w - - 0 1',
+    '4k4/9/4R4/9/9/9/9/9/4r4/4K4 w - - 0 1',
+    '3k5/4a4/3R5/9/9/9/9/9/9/4K4 w - - 0 1',
+  ];
+
+  for (const config of configs) {
+    const rules = resolveXiangqiRules(config);
+    const kernel = createXiangqiRuleKernel(config);
+    for (const fen of fens) {
+      const state = kernel.parseFen(fen, 'eq');
+      if (!state) continue;
+      for (const mover of ['red', 'black'] as const) {
+        assert.equal(
+          hasLegalMoveOn(state.board, mover, rules),
+          legalMovesOn(state.board, mover, rules).length > 0,
+        );
+        for (const victim of ['red', 'black'] as const) {
+          assert.equal(
+            canRemoveGeneral(state.board, mover, victim, rules),
+            referenceCanRemove(state.board, mover, victim, rules),
+          );
+        }
+      }
+    }
+  }
+
+  // Random playout under atomic rules to exercise real middlegame/endgame geometry.
+  const atomicConfig: XiangqiRuleConfig = {
+    blast: { shape: 'eight', immune: ['soldier'] },
+    repetition: 'perpetualCheckLoses',
+  };
+  const atomicRules = resolveXiangqiRules(atomicConfig);
+  const atomicKernel = createXiangqiRuleKernel(atomicConfig);
+  const rng = mulberry32(20261206);
+  for (let game = 0; game < 3; game += 1) {
+    let state = atomicKernel.initial(`atomic-eq-${game}`);
+    for (let ply = 0; ply < 40 && state.status.type === 'playing'; ply += 1) {
+      const turn = state.status.turn;
+      const enemy = turn === 'red' ? 'black' : 'red';
+      const legal = legalMovesOn(state.board, turn, atomicRules);
+      assert.equal(hasLegalMoveOn(state.board, turn, atomicRules), legal.length > 0);
+      assert.equal(
+        canRemoveGeneral(state.board, turn, enemy, atomicRules),
+        referenceCanRemove(state.board, turn, enemy, atomicRules),
+      );
+      assert.equal(
+        canRemoveGeneral(state.board, enemy, turn, atomicRules),
+        referenceCanRemove(state.board, enemy, turn, atomicRules),
+      );
+      if (legal.length === 0) break;
+      const pick = legal[Math.floor(rng() * legal.length)]!;
+      state = atomicKernel.apply(state, pick);
+    }
+  }
 });

@@ -1355,6 +1355,181 @@ a.clock-name.player-name-link {
   background: color-mix(in srgb, var(--site-accent) 10%, transparent);
   color: var(--site-accent-strong);
 }
+
+/* Postgame bot-ladder congratulations strip (signed-in win on a new highest rung). */
+.postgame-ladder-banner {
+  --ladder-band: var(--site-accent);
+  --ladder-ink: var(--site-accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding: 9px 11px;
+  border: 1px solid color-mix(in srgb, var(--ladder-band) 45%, var(--site-border));
+  border-left: 3px solid var(--ladder-band);
+  border-radius: var(--site-radius-sm);
+  background: color-mix(in srgb, var(--ladder-band) 10%, var(--site-panel));
+  text-align: left;
+}
+
+.postgame-ladder-banner[data-metal="bronze"] {
+  --ladder-band: hsl(26, 52%, 52%);
+  --ladder-ink: hsl(24, 55%, 34%);
+}
+
+.postgame-ladder-banner[data-metal="silver"] {
+  --ladder-band: hsl(210, 10%, 66%);
+  --ladder-ink: hsl(210, 10%, 36%);
+}
+
+.postgame-ladder-banner[data-metal="gold"] {
+  --ladder-band: hsl(42, 72%, 50%);
+  --ladder-ink: hsl(38, 75%, 30%);
+}
+
+.postgame-ladder-banner[data-metal="platinum"] {
+  --ladder-band: hsl(195, 28%, 72%);
+  --ladder-ink: hsl(200, 32%, 32%);
+}
+
+:root[data-effective-theme="dark"] .postgame-ladder-banner[data-metal="bronze"] {
+  --ladder-band: hsl(26, 46%, 46%);
+  --ladder-ink: hsl(26, 62%, 68%);
+}
+
+:root[data-effective-theme="dark"] .postgame-ladder-banner[data-metal="silver"] {
+  --ladder-band: hsl(210, 8%, 58%);
+  --ladder-ink: hsl(210, 12%, 78%);
+}
+
+:root[data-effective-theme="dark"] .postgame-ladder-banner[data-metal="gold"] {
+  --ladder-band: hsl(42, 62%, 48%);
+  --ladder-ink: hsl(43, 74%, 68%);
+}
+
+:root[data-effective-theme="dark"] .postgame-ladder-banner[data-metal="platinum"] {
+  --ladder-band: hsl(195, 22%, 66%);
+  --ladder-ink: hsl(195, 34%, 82%);
+}
+
+.postgame-ladder-banner__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ladder-band) 16%, var(--site-panel));
+  color: var(--ladder-ink);
+}
+
+.postgame-ladder-banner__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.postgame-ladder-banner__title {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--site-heading);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.postgame-ladder-banner__trophy {
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+  flex: 0 0 auto;
+  color: var(--ladder-ink);
+}
+
+.round-table__box .room-actions .postgame-actions .postgame-ladder-banner__link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  justify-content: flex-start;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ladder-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: none;
+}
+
+.round-table__box .room-actions .postgame-actions .postgame-ladder-banner__link:hover,
+.round-table__box .room-actions .postgame-actions .postgame-ladder-banner__link:focus-visible {
+  background: transparent;
+  color: var(--site-heading);
+  text-decoration: underline;
+}
+
+/* One-click next bot ladder challenge button (both signed-in players and guests). */
+.round-table__box .room-actions .postgame-actions > button.postgame-actions__next-bot {
+  min-height: 44px;
+  margin-bottom: 4px;
+  background: color-mix(in srgb, var(--site-accent) 13%, var(--site-panel));
+  color: var(--site-heading);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--site-accent) 60%, var(--site-border));
+}
+
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__next-bot:hover:not(:disabled),
+.round-table__box
+  .room-actions
+  .postgame-actions
+  > button.postgame-actions__next-bot:focus-visible {
+  background: color-mix(in srgb, var(--site-accent) 22%, var(--site-panel));
+  color: var(--site-heading);
+}
+
+.round-table__box .room-actions .postgame-actions > button.postgame-actions__next-bot.danger {
+  background: transparent;
+  color: var(--clock-emerg-text);
+  box-shadow: inset 0 0 0 1px var(--clock-emerg-border);
+}
+
+/* Subtle one-line sign-in prompt for signed-out guests after beating a ladder bot. */
+.postgame-actions__guest-note {
+  padding: 4px 4px 2px;
+  text-align: center;
+}
+
+.round-table__box .room-actions .postgame-actions .postgame-actions__guest-link {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.round-table__box .room-actions .postgame-actions .postgame-actions__guest-link:hover,
+.round-table__box .room-actions .postgame-actions .postgame-actions__guest-link:focus-visible {
+  background: transparent;
+  color: var(--site-heading);
+}
 /* Its own row of the table, ruled off from the move list above like the
    finished game's actions, with even room above and below the buttons. */
 .correspondence-room {

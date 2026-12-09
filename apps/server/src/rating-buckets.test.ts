@@ -133,6 +133,15 @@ test('a rated correspondence game buckets into its variant pool under its OWN ti
       bucketForGame({ variant: DARK_CHESS_SPEC_ID, initialMs: tc.initialMs, incrementMs: 0 }),
       { variant: gameSpecForId(DARK_CHESS_SPEC_ID).ratingPoolBase, timeClass: 'correspondence' },
     );
+    // Gomoku and Three Kingdoms Banqi since 2026-12-01.
+    assert.deepEqual(
+      bucketForGame({ variant: 'gomoku', initialMs: tc.initialMs, incrementMs: 0 }),
+      { variant: 'gomoku', timeClass: 'correspondence' },
+    );
+    assert.deepEqual(
+      bucketForGame({ variant: 'three-kingdoms-banqi', initialMs: tc.initialMs, incrementMs: 0 }),
+      { variant: 'three_kingdoms_banqi', timeClass: 'correspondence' },
+    );
   }
   // Never a live class: the same variant at a live pace keeps its live bucket.
   assert.equal(
@@ -182,12 +191,14 @@ test('surfaces show no correspondence ladder while rated correspondence is held'
 });
 
 test('launched Gomoku has a public pool and every live lobby pace has its own bucket', () => {
-  assert.deepEqual(PRIVATE_RATING_POOLS, []);
+  // The one private pool is hidden Chinese checkers (#1232); every other rated
+  // pool, Gomoku's included, is public.
+  assert.deepEqual(PRIVATE_RATING_POOLS, ['chinese_checkers']);
   assert.equal(isPublicRatingPool('gomoku'), true);
   assert.equal(parseRatingVariant('gomoku'), 'gomoku');
-  assert.equal(publicRatingPoolSql('r.variant'), 'TRUE');
+  assert.equal(publicRatingPoolSql('r.variant'), "r.variant NOT IN ('chinese_checkers')");
   for (const pool of RATED_POOL_BASES) {
-    if (pool !== 'gomoku') assert.equal(isPublicRatingPool(pool), true, pool);
+    assert.equal(isPublicRatingPool(pool), pool !== 'chinese_checkers', pool);
   }
   for (const [initialMs, incrementMs, timeClass] of [
     [60_000, 1_000, 'bullet'],

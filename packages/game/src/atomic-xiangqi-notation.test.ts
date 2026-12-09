@@ -5,6 +5,7 @@ import {
   type AtomicXiangqiGameState,
   type AtomicXiangqiMove,
   type AtomicXiangqiSquare,
+  applyAtomicXiangqiMove,
   atomicXiangqiStateFromFen,
 } from './variants-atomic-xiangqi.js';
 import { formatXiangqiMove, formatXiangqiMoves } from './xiangqi-notation-format.js';
@@ -57,4 +58,24 @@ test('a line replays through the atomic kernel past the first capture', () => {
   const moves = [uci('b3', 'b10'), uci('a10', 'b10')];
   assert.deepEqual(formatAtomicXiangqiMoves(moves, 'algebraic'), ['Cxb10', 'Rb10']);
   assert.deepEqual(formatXiangqiMoves(moves, 'algebraic'), ['Cxb10', 'Rxb10']);
+});
+
+test('disambiguation and precomputedAfter match uncached formatting', () => {
+  // Two red chariots on rank 2 (a2 and f2) both reach d2 -> file disambiguation (Rad2 / Rfd2).
+  const sameRank = fromFen('4k4/9/9/9/9/9/9/9/R4R3/5K3 w - - 0 1');
+  const m1 = uci('a2', 'd2');
+  const a1 = applyAtomicXiangqiMove(sameRank, m1);
+  assert.equal(formatAtomicXiangqiMove(sameRank, m1, 'algebraic'), 'Rad2');
+  assert.equal(formatAtomicXiangqiMove(sameRank, m1, 'algebraic', a1), 'Rad2');
+
+  // Two red chariots on file a (a2 and a8) both reach a5 -> rank disambiguation (R2a5 / R8a5).
+  const sameFile = fromFen('4k4/9/R8/9/9/9/9/9/R8/5K3 w - - 0 1');
+  const m2 = uci('a2', 'a5');
+  const a2 = applyAtomicXiangqiMove(sameFile, m2);
+  assert.equal(formatAtomicXiangqiMove(sameFile, m2, 'algebraic'), 'R2a5');
+  assert.equal(formatAtomicXiangqiMove(sameFile, m2, 'algebraic', a2), 'R2a5');
+
+  // Passing an unchanged state still falls back to coordinate notation.
+  const illegal = uci('a2', 'b3');
+  assert.equal(formatAtomicXiangqiMove(sameRank, illegal, 'algebraic', sameRank), 'a2-b3');
 });

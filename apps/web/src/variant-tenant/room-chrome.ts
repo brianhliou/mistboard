@@ -32,6 +32,8 @@ import { variantDisplayLabel } from '../game-display.js';
 import { type I18nKey, t } from '../i18n/catalog.js';
 import { maybePlayLowTimeSound } from '../live-sound.js';
 import type { LiveRefs } from '../live-state.js';
+import { pausedOverlayKeys } from '../paused-overlay-copy.js';
+import { createPostGameBotLadderController } from '../postgame-bot-ladder.js';
 import {
   abortedGameActions,
   clearPostGameSheet,
@@ -193,8 +195,9 @@ export type WebVariantTenant<C extends string> = {
   // Optional: the whole finished-game line (meta card status, the result under the
   // move list, the notice body), already localized and capitalized. For a tenant
   // whose winner is a player name, so the line can say "You win on points" rather
-  // than slot a name into the colour template.
-  finishedLine?(winner: C | null, reason: string): string;
+  // than slot a name into the colour template. Null keeps the default line for
+  // that ending (Chinese checkers words only its starting-corner deadline).
+  finishedLine?(winner: C | null, reason: string): string | null;
   // Optional: hover text for that finished line (meta card status, the result
   // under the move list), for detail kept off the line so it stays on one line
   // in a ~300px card. Go keeps its point breakdown here. Null for none.
@@ -362,6 +365,7 @@ export function createTenantRoomChrome<C extends string>(
   // control to focus after the next rebuild of that row.
   let pendingConfirm: ConfirmAction | null = null;
   let focusNext: string | null = null;
+  const botLadder = createPostGameBotLadderController();
 
   function seatColor(): C | null {
     const seat = ctx.seat();
@@ -414,6 +418,7 @@ export function createTenantRoomChrome<C extends string>(
     clockDisplayTime = createClockDisplayTime();
     pendingConfirm = null;
     focusNext = null;
+    botLadder.reset();
   }
 
   // Hide/clear the chess-only panels of the shared live shell so a tenant room
@@ -684,7 +689,8 @@ export function createTenantRoomChrome<C extends string>(
   ): string {
     // A tenant's own line is a finished sentence, often led by a handle
     // ("brianhliou wins on points"), so it is not capitalized.
-    if (tenant.finishedLine) return tenant.finishedLine(status.winner, status.reason);
+    const own = tenant.finishedLine?.(status.winner, status.reason) ?? null;
+    if (own !== null) return own;
     return capitalize(
       status.winner
         ? t('result.colorVictorious', {
@@ -900,8 +906,10 @@ export function createTenantRoomChrome<C extends string>(
       // gets the tenant's mutual rematch block (jieqi: tenant-rematch.ts);
       // tenants without one (rematchControls defaults to null) get New
       // opponent and Review.
-      const seated = seatColor() !== null;
+      const seat = seatColor();
+      const seated = seat !== null;
       const mode = ctx.roomMode();
+      const variant = tenantSpecId();
       const rematch = !seated
         ? null
         : mode === 'pvp'
@@ -909,12 +917,35 @@ export function createTenantRoomChrome<C extends string>(
           : mode === 'pve'
             ? playAgainButton()
             : null;
+      const ladder = botLadder.build({
+        roomId: ctx.room(),
+        variant,
+        mode,
+        seated,
+        playerWon: seated && view.status.winner !== null && view.status.winner === seat,
+        engineId: ctx.pveEngineId?.() ?? null,
+        buildChallengeBody: (nextEngineId) => ({
+          ...playAgainBody(),
+          mode: 'pve',
+          engineId: nextEngineId,
+        }),
+        postRoom: (body) =>
+          postWithBrowserIdentity('/api/rooms', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          }),
+        onChange: () => renderRoomActions(),
+      });
       renderPostGameActions(refs.roomActions, {
-        variant: tenantSpecId(),
+        variant,
         mode,
         seated,
         rematch,
         reviewHref: tenant.reviewUrl(ctx.room()),
+        botLadderBanner: ladder.banner,
+        nextBotChallenge: ladder.nextBotButton,
+        guestSignInNote: ladder.guestSignInNote,
       });
       return;
     }
@@ -1225,6 +1256,10 @@ export function createTenantRoomChrome<C extends string>(
     if (view.status.type === 'finished') return t('live.titleGameFinished');
     if (view.status.type === 'aborted') return t('live.statusGameAborted');
     if (ctx.seat() === view.status.turn) return t('live.statusYourMove');
+    const host = hostOpponent(view);
+    if (host && hostFirstMove(view) === 'host') {
+      return t('correspondence.hostMovesFirstTitle', { name: host.name });
+    }
     // A correspondence player between moves: whose reply the game waits on.
     const opponentName = correspondenceOpponentName(view);
     if (opponentName) return t('correspondence.waitingOnName', { name: opponentName });
@@ -1252,17 +1287,48 @@ export function createTenantRoomChrome<C extends string>(
     return ctx.seatDisplayNames()[view.status.turn as C] || null;
   }
 
-  // Play Brian (#1058): a room against the site's host says once that he is a
-  // person, not a bot, and replies within the pace.
+  // Play Brian (#1058): the seated player's opponent is the site's host. Its
+  // seat and display name, or null in any other room. The host handle loads
+  // once; on arrival the notice and the game controls redraw.
+  function hostOpponent(view: TenantWebView<C> | null): { color: C; name: string } | null {
+    if (!view || !isCorrespondence() || view.status.type !== 'playing') return null;
+    const seat = seatColor();
+    if (seat === null) return null;
+    const color = tenant.oppositeColor(seat);
+    const handle = ctx.seatProfiles()[color]?.handle;
+    const name = ctx.seatDisplayNames()[color];
+    if (!handle || !name) return null;
+    const host = correspondenceHostHandle(() => {
+      renderActionStatus();
+      renderGameControls();
+    });
+    return host && handle === host ? { color, name } : null;
+  }
+
+  // A host game's first moves say who moves and what the pace is, calmly, in
+  // the status row, instead of the first-move abort countdown (that line read
+  // as "this game may vanish", and on a phone it sat over the board).
+  function hostFirstMove(view: TenantWebView<C> | null): 'host' | 'you' | null {
+    if (view?.status.type !== 'playing' || view.moveNumber >= 2) return null;
+    const host = hostOpponent(view);
+    if (!host) return null;
+    if (view.status.turn !== host.color) return 'you';
+    // The host to move in the first full move: only the first mover has not moved yet.
+    return tenant.colors[0] === host.color ? 'host' : null;
+  }
+
+  // The host is a person, not a bot, and replies within the pace: said while
+  // the game waits on him, and on the visitor's first move (a phone shows the
+  // status row's body, not the side column, so it is said there too).
   function hostRoomNote(view: TenantWebView<C>): string | null {
-    const name = correspondenceOpponentName(view);
+    const host = hostOpponent(view);
     const days = ctx.timeControl()?.daysPerMove;
-    if (!name || typeof days !== 'number') return null;
-    const handle =
-      view.status.type === 'playing' ? ctx.seatProfiles()[view.status.turn as C]?.handle : null;
-    const host = correspondenceHostHandle(() => renderActionStatus());
-    if (!handle || !host || handle !== host) return null;
-    return t('correspondence.hostRoomNote', { name, days });
+    if (!host || typeof days !== 'number' || view.status.type !== 'playing') return null;
+    const first = hostFirstMove(view);
+    if (first === 'host') return t('correspondence.hostMovesFirstBody', { name: host.name });
+    if (first === 'you') return t('correspondence.hostYourFirstMove', { name: host.name, days });
+    if (view.status.turn !== host.color) return null;
+    return t('correspondence.hostRoomNote', { name: host.name, days });
   }
 
   function actionBody(view: TenantWebView<C> | null): string {
@@ -1292,9 +1358,8 @@ export function createTenantRoomChrome<C extends string>(
     if (lobbyOpponentMissing()) return t('live.roomWaitingOpponentConnect');
     if (inviteWindowOpen()) return t('live.roomInviteBody');
     if (view.status.type === 'finished') {
-      if (tenant.finishedLine) {
-        return `${tenant.finishedLine(view.status.winner, view.status.reason)}.`;
-      }
+      const own = tenant.finishedLine?.(view.status.winner, view.status.reason) ?? null;
+      if (own !== null) return `${own}.`;
       const reason = reasonText(view.status.reason);
       return view.status.winner
         ? t('result.colorWinsBy', { color: seatName(view.status.winner), reason })
@@ -1304,7 +1369,7 @@ export function createTenantRoomChrome<C extends string>(
       return t('live.roomAbortedBody');
     }
     if (ctx.seat() === 'spectator') return t(tenant.spectatorBody);
-    if (ctx.seat() === view.status.turn) return t(tenant.selectInstruction);
+    if (ctx.seat() === view.status.turn) return hostRoomNote(view) ?? t(tenant.selectInstruction);
     return hostRoomNote(view) ?? t('live.roomWaitingOpponent');
   }
 
@@ -1352,7 +1417,8 @@ export function createTenantRoomChrome<C extends string>(
     // the waiting side understands the pause. A tenant with no abort still
     // shows the no-show countdown before every seat has moved; Resign is the
     // way out there.
-    if (view.moveNumber < 2 && ctx.abortDeadline() !== null) {
+    // A host game says its first moves in the status row instead (hostFirstMove).
+    if (view.moveNumber < 2 && ctx.abortDeadline() !== null && hostOpponent(view) === null) {
       const countdown = document.createElement('span');
       countdown.className = 'abort-countdown';
       countdown.dataset.abortCountdown = '';
@@ -1625,8 +1691,13 @@ export function createTenantRoomChrome<C extends string>(
     if (paused) {
       const title = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-title]');
       const body = refs.boardPaused.querySelector<HTMLElement>('[data-board-paused-body]');
-      if (title) title.textContent = t('live.pausedTitle');
-      if (body) body.textContent = t('live.pausedBody');
+      // Tenant rooms pause only for a restart (#1301).
+      const keys = pausedOverlayKeys({
+        connected: ctx.connectionState() === 'connected',
+        pauseReason: 'shutdown',
+      });
+      if (title) title.textContent = t(keys.title);
+      if (body) body.textContent = t(keys.body);
     }
     refs.boardStatus.hidden = view !== null;
     if (view !== null) return;

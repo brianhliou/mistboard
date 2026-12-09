@@ -37,26 +37,13 @@ export const VARIANT_SMOKE_CONFIGS = {
     engineColor: 'black',
     engineSeat: { prefix: 'go-bot-level-' },
   },
-  atomic: {
-    name: 'atomic',
-    label: 'Atomic Xiangqi',
-    usage: 'npm run prod:smoke:atomic -- [options]',
-    gameSpecId: 'atomic-xiangqi',
-    // Its own patched Fairy-Stockfish build (blast rules, no NNUE) on a warm
-    // session; a healthy first move is a few hundred ms, the ceiling covers a
-    // cold spawn on a fragmented host.
-    defaultTimeoutMs: 40_000,
-    // Prefix-matched like the others: the rung the room hands a player is a
-    // knob, not part of the contract.
-    engineSeat: { prefix: 'fairy-stockfish-atomic-xiangqi-' },
-  },
   crazyhouse: {
     name: 'crazyhouse',
     label: 'Crazyhouse Xiangqi',
     usage: 'npm run prod:smoke:crazyhouse -- [options]',
     gameSpecId: 'crazyhouse-xiangqi',
     // Stock Fairy-Stockfish with crazyhouse-xiangqi.ini, classical eval; the
-    // same ceiling as atomic and fortress, which cover a cold spawn.
+    // ceiling covers a cold spawn on a fragmented host.
     defaultTimeoutMs: 40_000,
     // Prefix-matched like the others: the rung the room hands a player is a
     // knob, not part of the contract.
@@ -67,29 +54,15 @@ export const VARIANT_SMOKE_CONFIGS = {
     label: 'Duck',
     usage: 'npm run prod:smoke:duck -- [options]',
     gameSpecId: 'duck-xiangqi',
-    // Higher than the fortress ceiling on purpose. This engine is its own
+    // Higher than crazyhouse on purpose. This engine is its own
     // patched Fairy-Stockfish build with no NNUE, searching a root roughly
     // 2,554 turns wide against xiangqi's 44, so a healthy first move here is
     // slower than a healthy first move anywhere else on the site.
     defaultTimeoutMs: 60_000,
-    // Prefix-matched for the same reason as fortress: the rung the product
-    // hands a player is a knob (landing-bot-policy.ts), and pinning one level
-    // makes this smoke fail when that knob moves.
+    // Prefix-matched: the rung the product hands a player is a knob
+    // (landing-bot-policy.ts), and pinning one level makes this smoke fail when
+    // that knob moves.
     engineSeat: { prefix: 'fairy-stockfish-duck-xiangqi-' },
-  },
-  fortress: {
-    name: 'fortress',
-    label: 'Fortress',
-    usage: 'npm run prod:smoke:fortress -- [options]',
-    gameSpecId: 'fortress-xiangqi',
-    defaultTimeoutMs: 40_000,
-    // Prod assigns a Fairy-Stockfish Fortress Xiangqi engine to the red seat
-    // for a PvE room. Prefix-matched, NOT pinned to one rung: the default is a
-    // product knob (an 8-level ladder since the 2026-07 bot consolidation),
-    // and pinning the old 'strong' id made this smoke time out on a perfectly
-    // healthy engine when the default moved to Level 4 — the exact bfb02b95
-    // failure mode described above.
-    engineSeat: { prefix: 'fairy-stockfish-fortress-xiangqi-' },
   },
   dxq: {
     name: 'dxq',
@@ -126,8 +99,9 @@ export const VARIANT_SMOKE_CONFIGS = {
     usage: 'npm run prod:smoke:ffq-banqi -- [options]',
     gameSpecId: 'ffq-banqi',
     defaultTimeoutMs: 30_000,
-    // Accept any rung so changing the default level does not break the probe.
-    engineSeat: { prefix: 'misty-ffq-banqi-level-' },
+    // Accept any rung so changing the default level does not break the probe:
+    // the numbered L1-L4 and the classical L5-L7 ids (#1331).
+    engineSeat: { prefixes: ['misty-ffq-banqi-level-', 'misty-ffq-banqi-classical-level-'] },
   },
   jieqi: {
     name: 'jieqi',

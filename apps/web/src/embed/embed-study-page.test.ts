@@ -24,6 +24,7 @@ import { duckXiangqiGhostSvg } from '../duck-xiangqi-board.js';
 import { ffqBanqiStudyLine, mountFFQBanqiStudyReplay } from '../ffq-banqi-study-replay.js';
 import { JUNGLE_ART } from '../jungle-art.js';
 import { jieqiMarkerSvg } from '../live-jieqi-render.js';
+import { ffqBanqiDecisionOverlay } from '../review/ffq-banqi-decisions.js';
 import { STUDY_VARIANTS } from '../study-catalog.js';
 import type { StudyChapterPayload, StudyTreeNode } from '../study-chapter-spec.js';
 import { threeKingdomsBanqiStudyLine } from '../three-kingdoms-banqi-study-replay.js';
@@ -31,7 +32,9 @@ import { xiangqiMarkerSvg } from '../xiangqi-board.js';
 import { embedStudyRouteFromPath } from './embed-route.js';
 import { CHAPTER_EMBED_VARIANTS, mountEmbedStudy } from './embed-study-page.js';
 
-/** Study variants the embed card deliberately refuses by name, each with why. */
+/** Study variants the embed card deliberately refuses by name, each with why.
+ *  Chinese Checkers left this list for a flag gate (#1232): the card draws it
+ *  only while VITE_CHINESE_CHECKERS_ENABLED is on (tests at the end). */
 const EMBED_REFUSED_STUDY_VARIANTS: Readonly<Record<string, string>> = {};
 
 const CHAPTER = {
@@ -152,6 +155,9 @@ describe('study embed phone notes', () => {
     expect(note!.closest('.embed-card-rail')).toBeNull();
     expect(note!.textContent).toBe(rootNote);
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
     expect(note!.hidden).toBe(false);
     root.querySelector<HTMLButtonElement>('[data-ply="2"]')!.click();
@@ -173,6 +179,9 @@ describe('study embed phone notes', () => {
     expect(note!.textContent).toBe('');
     root.querySelector<HTMLButtonElement>('.embed-card-solution-show')!.click();
     expect(note!.textContent).toBe(rootNote);
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(note!.textContent).toBe(moveNote);
   });
@@ -227,6 +236,9 @@ async function mountAnnotatedDuck({ sideline = true, shapes = true } = {}) {
 describe('Duck study embed annotations', () => {
   it('pins the ply N glyph on the moved piece destination, not the duck', async () => {
     const root = await mountAnnotatedDuck();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
+    // This move has a sideline: the first press asks which line, the second
+    // takes the game's move.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     const expected = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     expected.innerHTML = xiangqiMarkerSvg(
@@ -1469,6 +1481,10 @@ describe('mountEmbedStudy', () => {
     // The ? on g7-g6 badges its own landing square one step on.
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    // Both moves have a sideline: for each, one press asks which line and the
+    // next takes the game's move.
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
+    root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')?.click();
     expect(root.querySelector('.embed-card-status')?.textContent).toBe('4 / 6');
     expect(badgeAt(board(), '.xq-marker--mistake')).toEqual(expectedBadge('g6', '?', 'black'));
     expect(board()?.querySelector('.jieqi-board-arrows .xq-shape--green')).toBeNull();
@@ -2623,8 +2639,14 @@ describe('Fanfanqi study embed', () => {
     expect(root.querySelector('.embed-score-chart')?.getAttribute('data-ply')).toBe('1');
     expect([...root.querySelectorAll('progress')].map((p) => p.value)).toEqual([30, 60]);
     expect(root.querySelector('.embed-board .xq-marker--blunder')).not.toBeNull();
+    // The scored covered capture draws its die on the square it landed on.
+    expect(root.querySelectorAll('.embed-board .luck-mark')).toHaveLength(1);
+    expect(root.querySelector('.embed-board .luck-mark')?.getAttribute('data-luck-square')).toBe(
+      ffqBanqiStudyLine(chapter).played[0]!.to,
+    );
     root.querySelector<HTMLButtonElement>('[aria-label="Previous move"]')!.click();
     expect(root.querySelector('.embed-board')!.innerHTML).toBe(initial);
+    expect(root.querySelector('.embed-board .luck-mark')).toBeNull();
     expect(calls).toEqual(['/api/studies/s', '/api/studies/s/chapters/ffq/decisions']);
   });
   it('animates a forward step and a flip, never a step back or a jump', async () => {
@@ -2720,8 +2742,37 @@ describe('Fanfanqi study embed', () => {
     ).toBe('red');
     expect(board.bottomSeat?.()).toBe('second');
     expect(board.moveEntries?.()[3]?.line?.moves).toEqual(line.lines.get(4)?.labels);
+    // No decisions, no die, even on the mainline flip.
+    board.jumpToPly!(4);
+    expect(host.querySelector('.luck-mark')).toBeNull();
     board.destroy();
     expect(host.innerHTML).toBe('');
+
+    // A scored mainline flip draws its die on the flipped tile; its sideline draws none.
+    const decisions = ffqBanqiDecisionOverlay({
+      decisions: [
+        {
+          ply: 4,
+          mover: 'black',
+          bestWin: 70,
+          playedWin: 50,
+          realizedWin: 62,
+          playedRank: 1,
+          candidates: [{ move: 'b0b0', win: 50, played: true }],
+        },
+      ],
+    } as Parameters<typeof ffqBanqiDecisionOverlay>[0]);
+    const scored = mountFFQBanqiStudyReplay(host, line, decisions, hooks, 'black');
+    scored.jumpToPly!(3);
+    expect(host.querySelector('.luck-mark')).toBeNull();
+    scored.jumpToPly!(4);
+    expect(host.querySelectorAll('.luck-mark')).toHaveLength(1);
+    expect(host.querySelector('.luck-mark')?.getAttribute('data-luck-square')).toBe(
+      line.played[3]!.to,
+    );
+    scored.jumpToLine!(4, 1);
+    expect(host.querySelector('.luck-mark')).toBeNull();
+    scored.destroy();
   });
   it('serializes complete chapter and embed payloads identically when remaining covered deal pieces swap; planted leaks fail', () => {
     const deal = createFFQBanqiDeal(800);
@@ -2879,4 +2930,115 @@ it('Flip Jungle rules-game embed draws its chart, stored grades and a luck die f
   expect(calls).toEqual(['/api/studies/7d1IkHPE']);
   expect(hidden.querySelector('.review-move-list__luck')).toBeNull();
   expect(hidden.querySelector('.embed-score-chart')).toBeNull();
+});
+
+describe('Chinese Checkers study embed (#1232)', () => {
+  // The opening of the rules-page showcase game (scripts/data/chinese-checkers-study.json):
+  // Red's ?! and Blue's ? graded, a sideline off Red's hop chain g2-c6, and
+  // the analysis arrow on the position before it.
+  const ccChapter = {
+    id: 'Cchk1234',
+    name: 'Level 7 wins in 68 moves',
+    orientation: 'red',
+    variant: 'chinese-checkers',
+    tags: { red: 'Level 6', black: 'Level 7', event: 'Showcase', result: '0-1' },
+    scoreSeries: {
+      side: 'red',
+      series: [{ name: 'Analysis', color: 'a', values: [0.5, 0.48, 0.5, 0.46, 0.47] }],
+    },
+    root: {
+      root: {
+        children: [
+          {
+            uci: 'e4-d5',
+            annotations: { glyphs: [6] },
+            children: [
+              {
+                uci: 'c10-d9',
+                annotations: {
+                  glyphs: [2],
+                  shapes: [{ kind: 'arrow', brush: 'green', orig: 'g2', dest: 'c6' }],
+                },
+                children: [
+                  { uci: 'g2-c6', children: [{ uci: 'a12-e8' }] },
+                  { uci: 'e3-c5', annotations: { comments: [{ text: 'The other route.' }] } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses the chapter by name while the build flag is off', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', '');
+    stubFetch(200, { study: { id: 's' }, chapters: [ccChapter] });
+    const root = document.createElement('div');
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'Cchk1234' });
+    expect(root.textContent).toBe('A chinese-checkers game cannot be framed yet.');
+    expect(root.querySelector('svg')).toBeNull();
+  });
+
+  it('draws the chapter on the Chinese Checkers board with both sides graded', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    stubFetch(200, { study: { id: 's' }, chapters: [ccChapter] });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'Cchk1234' });
+
+    expect(root.querySelector('.embed-board svg.cc-board')).not.toBeNull();
+    const seats = Array.from(root.querySelectorAll<HTMLElement>('.embed-card-seat'));
+    expect(seats.map((s) => s.querySelector('.embed-card-seat-name')?.textContent)).toEqual([
+      'Level 7',
+      'Level 6',
+    ]);
+    expect(seats.map((s) => s.querySelector('.embed-seat-disc')?.className)).toEqual([
+      'embed-seat-disc seat-disc seat-disc--blue',
+      'embed-seat-disc seat-disc seat-disc--red',
+    ]);
+    expect(root.querySelector('.embed-card-result')?.textContent).toBe('Blue wins');
+    const moves = Array.from(root.querySelectorAll('.review-move-list__move')).map((el) =>
+      el.textContent?.replace(/\s+/g, ''),
+    );
+    // The sheet's "…" resumes Blue's move after the sideline.
+    expect(moves).toEqual(['e4-d5?!', 'c10-d9?', 'g2-c6', '…', 'a12-e8']);
+    // The sideline off move 3 is on the sheet and steps on the board.
+    const lineMove = root.querySelector<HTMLButtonElement>('.review-move-list__line-move');
+    expect(lineMove?.textContent).toBe('e3-c5');
+
+    // Step to the position after Blue's move: the analysis arrow traces the
+    // hop chain g2-c6; one more step draws that chain as the last move.
+    root.querySelector<HTMLButtonElement>('[data-ply="2"]')!.click();
+    expect(root.querySelector('.cc-arrows .cc-arrow-chain')).not.toBeNull();
+    // Blue's c10-d9 was a step: a last-move trace with no hop dots.
+    expect(root.querySelectorAll('.cc-last-hop')).toHaveLength(0);
+    root.querySelector<HTMLButtonElement>('[data-ply="3"]')!.click();
+    expect(root.querySelectorAll('.cc-last-hop').length).toBeGreaterThan(0);
+    expect(root.querySelector('.cc-arrows')).toBeNull();
+    lineMove!.click();
+    expect(root.querySelector('.cc-last-from')).not.toBeNull();
+    // Red's chances, with Blue's lead in Blue's ink.
+    expect(root.querySelector('.advantage-chart__area--blue')).not.toBeNull();
+    root.remove();
+  });
+
+  it('turns the board for a chapter oriented to Blue', async () => {
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    stubFetch(200, { study: { id: 's' }, chapters: [{ ...ccChapter, orientation: 'black' }] });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'Cchk1234' });
+    const seats = Array.from(root.querySelectorAll<HTMLElement>('.embed-card-seat'));
+    // Blue's seat sits under the board.
+    expect(seats.map((s) => s.querySelector('.embed-card-seat-name')?.textContent)).toEqual([
+      'Level 6',
+      'Level 7',
+    ]);
+    root.remove();
+  });
 });

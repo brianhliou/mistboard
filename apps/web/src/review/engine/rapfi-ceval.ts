@@ -1,12 +1,21 @@
 import { applyGomokuMove, parseGomokuMove } from '@mistboard/game';
 import {
   parseRapfiOutput,
+  RAPFI_WORKER_URL,
   type RapfiCandidate,
   type RapfiPosition,
   rapfiCommands,
 } from '../../engine/rapfi.js';
 import { rapfiPositionState } from '../../engine/rapfi-candidates.js';
-import type { CevalEffort, CevalHandle, CevalRequest, CevalUpdate } from './ceval-types.js';
+import type {
+  CevalEffort,
+  CevalHandle,
+  CevalLoadProgress,
+  CevalRequest,
+  CevalUpdate,
+} from './ceval-types.js';
+import { requestEffort } from './ceval-types.js';
+import { RAPFI_DATA_BYTES } from './engine-net-bytes.js';
 
 const BUDGETS: Record<Exclude<CevalEffort, 'infinite'>, { nodes: number; timeMs: number }> = {
   quick: { nodes: 5_000, timeMs: 1_000 },
@@ -53,7 +62,10 @@ function budget(req: CevalRequest): { nodes: number; timeMs: number } {
     ];
   }
   // Defend against programmatic infinite requests as well as hiding the UI endpoint.
-  return BUDGETS[req.effort === 'infinite' ? 'max' : (req.effort ?? 'standard')];
+  // A search time picks its effort's node and time budget, so a search stays
+  // bounded (stopping a running Rapfi search reloads the worker).
+  const effort = requestEffort(req);
+  return BUDGETS[effort === 'infinite' ? 'max' : effort];
 }
 
 function updateFor(candidates: RapfiCandidate[]): CevalUpdate {
@@ -86,42 +98,106 @@ function updateFor(candidates: RapfiCandidate[]): CevalUpdate {
   };
 }
 
+/** The engine's move with no score: what Rapfi gives for a position it does not
+ * search (#1302). An off-board or occupied move yields no line. */
+function moveOnly(move: { x: number; y: number }, position: RapfiPosition): CevalUpdate {
+  const legal =
+    move.x >= 0 &&
+    move.x < 15 &&
+    move.y >= 0 &&
+    move.y < 15 &&
+    !position.stones.some((s) => s.x === move.x && s.y === move.y);
+  return {
+    depth: 0,
+    seldepth: 0,
+    nodes: 0,
+    nps: 0,
+    lines: legal
+      ? [
+          {
+            multipv: 1,
+            depth: 0,
+            scoreCp: null,
+            mate: null,
+            pvUci: [`${String.fromCharCode(97 + move.x)}${move.y + 1}`],
+          },
+        ]
+      : [],
+  };
+}
+
+/** The load fails after this long with no download progress (#1297): a slow
+ * connection may take minutes over 40 MB, a dead one never sends a byte. */
+export const RAPFI_LOAD_STALL_MS = 30_000;
+/** After the download: compile the WASM, unpack the data and run the warm-up
+ * search, which loads the net. No progress is reported while it runs. */
+export const RAPFI_WARM_UP_MS = 60_000;
+
 /** Rapfi sendCommand is synchronous inside its classic worker. Terminating that
- * worker is the only reliable cancellation, including during WASM initialization.
- * Each replacement owns a new generation; queued messages cannot cross positions. */
+ * worker is the only way to cancel a running search. A load is never
+ * terminated by stop(): the next position reuses it (#1297). Each search owns
+ * a generation; queued messages cannot cross positions. */
 export class RapfiCeval implements CevalHandle {
   readonly variant = 'gomoku';
+  readonly engineLabel = { kind: 'nnue', netBytes: RAPFI_DATA_BYTES } as const;
   private worker: Worker | null = null;
   private loading: Promise<void> | null = null;
   private cancelLoad: ((error: Error) => void) | null = null;
+  private progressListeners = new Set<(progress: CevalLoadProgress) => void>();
   private receive: ((message: { type: string; line?: string; elapsedMs?: number }) => void) | null =
     null;
   private rejectSearch: ((error: Error) => void) | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private loadTimer: ReturnType<typeof setTimeout> | undefined;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Commands were posted and their `done` has not arrived: the worker is busy. */
+  private searching = false;
   private generation = 0;
 
-  async preload(): Promise<void> {
-    if (this.loading) return this.loading;
-    const worker = new Worker('/engine/rapfi/worker.js?v=1387d11312.2');
+  preload(onProgress?: (progress: CevalLoadProgress) => void): Promise<void> {
+    if (!this.loading) this.loading = this.spawn();
+    const loading = this.loading;
+    if (!onProgress) return loading;
+    this.progressListeners.add(onProgress);
+    return loading.finally(() => this.progressListeners.delete(onProgress));
+  }
+
+  private spawn(): Promise<void> {
+    const worker = new Worker(RAPFI_WORKER_URL);
     this.worker = worker;
-    this.loading = new Promise<void>((resolve, reject) => {
+    return new Promise<void>((resolve, reject) => {
+      let ready = false;
       this.cancelLoad = reject;
-      this.timer = setTimeout(() => this.fail(new Error('Rapfi initialization timed out')), 30_000);
+      const watch = (ms: number) => {
+        clearTimeout(this.loadTimer);
+        this.loadTimer = setTimeout(
+          () => this.fail(new Error('Rapfi initialization timed out')),
+          ms,
+        );
+      };
+      watch(RAPFI_LOAD_STALL_MS);
       worker.onmessage = ({ data }) => {
         if (this.worker !== worker || !data || typeof data !== 'object') return;
         if (data.type === 'error') this.fail(new Error(data.error ?? 'Rapfi worker failed'));
-        else if (data.type === 'ready') {
-          clearTimeout(this.timer);
+        else if (data.type === 'progress') {
+          if (ready) return;
+          watch(RAPFI_LOAD_STALL_MS);
+          const progress = { loaded: Number(data.loaded) || 0, total: Number(data.total) || 0 };
+          for (const listener of [...this.progressListeners]) listener(progress);
+        } else if (data.type === 'warming') {
+          if (!ready) watch(RAPFI_WARM_UP_MS);
+        } else if (data.type === 'ready') {
+          if (ready) return;
+          ready = true;
+          clearTimeout(this.loadTimer);
           this.cancelLoad = null;
           resolve();
-        } else this.receive?.(data);
+        } else if (this.searching) this.receive?.(data);
       };
       worker.onerror = (event) => {
         if (this.worker === worker) this.fail(new Error(event.message));
       };
       worker.postMessage({ type: 'init' });
     });
-    return this.loading;
   }
 
   async evaluate(req: CevalRequest): Promise<CevalUpdate> {
@@ -139,6 +215,9 @@ export class RapfiCeval implements CevalHandle {
       // the next microtask still belong to this request.
       this.rejectSearch = reject;
       const output: string[] = [];
+      // Rapfi answers an empty board with the centre at once and prints no PV
+      // (#1302): the bare `x,y` move line is then the whole analysis.
+      let bestMove: { x: number; y: number } | null = null;
       let latest: CevalUpdate = updateFor([]);
       const legalCount = Math.min(count, 225 - position.stones.length);
       const validCandidates = () => {
@@ -164,6 +243,8 @@ export class RapfiCeval implements CevalHandle {
             return;
           }
           if (message.line.startsWith('INFO ')) output.push(message.line);
+          const move = /^(\d+),(\d+)$/.exec(message.line);
+          if (move) bestMove = { x: Number(move[1]), y: Number(move[2]) };
           if (message.line === 'INFO PV DONE') {
             const candidates = validCandidates();
             if (candidates.length === legalCount) {
@@ -181,10 +262,12 @@ export class RapfiCeval implements CevalHandle {
             this.fail(new Error('Rapfi search timed out'));
             return;
           }
-          clearTimeout(this.timer);
+          clearTimeout(this.searchTimer);
+          this.searching = false;
           this.receive = null;
           this.rejectSearch = null;
           if (!latest.lines.length) latest = updateFor(validCandidates());
+          if (!latest.lines.length && bestMove) latest = moveOnly(bestMove, position);
           if (!latest.lines.length) {
             reject(new Error('Rapfi returned no analysis'));
             return;
@@ -197,10 +280,11 @@ export class RapfiCeval implements CevalHandle {
         void this.preload()
           .then(() => {
             if (generation !== this.generation || !this.worker) return;
-            this.timer = setTimeout(
+            this.searchTimer = setTimeout(
               () => this.fail(new Error('Rapfi search timed out')),
               plan.timeMs + 250,
             );
+            this.searching = true;
             this.worker.postMessage({ type: 'commands', commands: plan.lines });
           })
           .catch((error: unknown) => {
@@ -223,7 +307,8 @@ export class RapfiCeval implements CevalHandle {
   }
 
   private release(): void {
-    clearTimeout(this.timer);
+    clearTimeout(this.loadTimer);
+    clearTimeout(this.searchTimer);
     if (this.worker) {
       this.worker.onmessage = null;
       this.worker.onerror = null;
@@ -234,16 +319,28 @@ export class RapfiCeval implements CevalHandle {
     this.cancelLoad = null;
     this.receive = null;
     this.rejectSearch = null;
+    this.searching = false;
   }
 
+  /** Halt the current search. A running search can only be cancelled by
+   * terminating its worker; a search still waiting on the load is dropped and
+   * the load carries on, so the next position does not download again. */
   stop(): void {
     ++this.generation;
-    const cancelLoad = this.cancelLoad;
-    this.release();
-    cancelLoad?.(new DOMException('Rapfi stopped', 'AbortError'));
+    if (this.searching) {
+      this.release();
+      return;
+    }
+    clearTimeout(this.searchTimer);
+    this.receive = null;
+    this.rejectSearch = null;
   }
 
   dispose(): void {
-    this.stop();
+    ++this.generation;
+    const cancelLoad = this.cancelLoad;
+    this.release();
+    this.progressListeners.clear();
+    cancelLoad?.(new DOMException('Rapfi stopped', 'AbortError'));
   }
 }

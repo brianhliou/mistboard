@@ -13,8 +13,9 @@
  *
  * The flow is the site's own email login, unchanged: POST the address, read the
  * six-digit code out of your email, POST it back. The session it mints lasts
- * THIRTY DAYS (accountSessionTtlMs), so this is a monthly chore at worst, not a
- * per-run one.
+ * NINETY DAYS (accountSessionIdleWindowMs). A browser's session slides on use
+ * because /api/auth/me re-issues its cookie; the saved file never takes that
+ * new cookie, so here it is a chore every ninety days at worst, not a per-run one.
  *
  * The cookie value is never printed. It goes from the response straight into the
  * file at mode 0600, and what reaches the terminal is the account and the expiry.

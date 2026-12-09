@@ -23,6 +23,7 @@ import type { Locale } from '../i18n/locale.js';
 import type { JieqiReplaySpec } from '../jieqi-replay.js';
 import type { PlayerTitle } from '../player-titles.js';
 import type { XiangqiReplaySpec } from '../xiangqi-replay.js';
+import type { ContentLanguage } from './language-pairs.js';
 
 export type ParagraphBlock = { kind: 'paragraph'; text: string };
 
@@ -431,6 +432,10 @@ export type TableBlock = {
   caption?: string;
   /** Emphasise a row (a result worth reading twice). Zero-indexed into `rows`. */
   highlightRows?: number[];
+  /** A tone per row, in `rows` order, for a table of results: the row's last
+   *  cell is coloured and the row gets a bar on its left edge, so wins, draws
+   *  and losses read without parsing a score. */
+  rowTones?: ('good' | 'bad' | 'neutral')[];
   /** The first column names each row (a piece, a rule): set bold and kept on
    *  one line, so the prose columns do the wrapping. */
   keyColumn?: boolean;
@@ -456,6 +461,10 @@ export type TableBlock = {
    *  and only the prose columns wrap. Desktop only: on a phone they wrap rather
    *  than scroll the table sideways. Zero-indexed into `headers`. */
   nowrapColumns?: number[];
+  /** A column that says which side a player had: each cell gets a small square
+   *  in that side's colour ahead of its text, so the side reads at a glance and
+   *  survives translation of the word. `sides` is one per row, in `rows` order. */
+  sideColumn?: { column: number; sides: ('red' | 'black')[] };
 };
 
 export type TableRowDiagram = { svg: () => string; label: string };
@@ -561,6 +570,19 @@ export type ImageArticleThumbnail = {
 
 export type ArticleThumbnail = BoardArticleThumbnail | SvgArticleThumbnail | ImageArticleThumbnail;
 
+export type ArticleDataset = {
+  name: string;
+  description: string;
+  /** Site path of the file, e.g. /article-data/<name>.csv. */
+  contentPath: string;
+  encodingFormat: 'text/csv';
+  /**
+   * The license URL, only when the page states one or the site decided it
+   * (chess960: CC BY 4.0, decided 2026-12-08, matching /data). Never inferred.
+   */
+  license?: string;
+};
+
 type ArticleBase = {
   slug: string;
   // Public article URLs may use a reader-facing name while the game keeps a
@@ -597,6 +619,13 @@ type ArticleBase = {
    */
   structuredData?: () => Record<string, unknown>[];
   /**
+   * Downloadable data files the article publishes (a CSV of its numbers). Each
+   * becomes a schema.org Dataset beside the Article node (#1353), so the file
+   * can be found as data and not only as a link inside prose. A test fails
+   * when an article links an /article-data CSV without declaring it here.
+   */
+  datasets?: ArticleDataset[];
+  /**
    * BCP-47 language of the article's own prose, when it is not English. The
    * three interface locales are settled and closed (en / zh-Hans / zh-Hant),
    * but content in a language was never gated: a page can be written in a
@@ -607,7 +636,7 @@ type ArticleBase = {
    * A page with this set has no zh variants: it is not a translation of an
    * English original, it is its own document.
    */
-  sourceLang?: 'vi';
+  sourceLang?: ContentLanguage;
   summary: string;
   /**
    * Guest byline. Set when someone other than Mistboard wrote the piece: a
@@ -681,6 +710,12 @@ export type Article = ArticleBase &
         kind: 'rules';
         /** One short line under the game's name on /rules. */
         tagline?: string;
+        /** The play row's two buttons, shown under the header and again as the
+         *  page's last block. Unset: "Play {game}" and "Play a friend" at the
+         *  top only. 'computer-and-friend': "Play the computer" and "Play a
+         *  friend", with the closing section's button row replaced by the
+         *  same row, so the two cannot drift apart. */
+        playButtons?: 'computer-and-friend';
       }
     | {
         kind: 'article';
@@ -699,6 +734,11 @@ export type Article = ArticleBase &
         // rules, history, players, results). Drives the /blog?topic= chips
         // (ARTICLE_TOPICS in articles.ts), so a reader can keep one kind.
         topic?: 'engineering';
+        // Shown in the Featured row above the dated list on the unfiltered
+        // /blog, in ascending order of this number. For evergreen posts that
+        // search keeps sending readers to; the post still lists by date below.
+        // Unset on every post means no Featured row.
+        pinned?: number;
         // The game a post is about, when it belongs to one variant (not a
         // cross-game or site-wide post). Read next ranks same-game posts ahead
         // of other games within the same topic; a xiangqi deep dive

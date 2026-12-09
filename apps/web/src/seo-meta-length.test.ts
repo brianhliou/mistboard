@@ -3,11 +3,17 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
+import { CONTENT_LANGUAGE_INDEX_LIST } from './articles/content-language-index.js';
 import { articles } from './articles-data.js';
 import { clubWashingtonPrerenderHead } from './club-washington-page.js';
-import { articlesIndexPrerenderHead, rulesIndexPrerenderHead } from './pages-static.js';
+import {
+  articlesIndexPrerenderHead,
+  contentLanguageIndexPrerenderHead,
+  rulesIndexPrerenderHead,
+} from './pages-static.js';
 import {
   SEO_DESCRIPTION_MIN,
+  SEO_TITLE_MAX,
   SEO_TITLE_MIN,
   seoMetaLengthProblems,
   seoTextLength,
@@ -24,13 +30,36 @@ it('describes the searched rules in the zh-Hant banqi search snippet', () => {
     title: `${localized.seoTitle ?? localized.title} | Mistboard`,
     description: localized.summary,
   }).toEqual({
-    title: '暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃 | Mistboard',
+    title: '暗棋規則與玩法：大小順序、炮怎麼吃、能不能連吃 | Mistboard',
     description:
       '暗棋規則一次看懂：大小順序是將、士、象、車、馬、炮、兵，只能吃同級或更小的子；兵能吃將，將卻不能吃兵；炮隔一子可吃任何翻開的敵子。標準暗棋不能連吃，台灣常見的連吃玩法另有說明。免註冊，直接和電腦對弈。',
   });
 });
 
+// Pages over the title ceiling when it landed (#1349, 2026-12-08), each
+// waiting on its own retitle through a shorter seoTitle. Remove a page here
+// when its title is fixed; the test fails on a listed page that now fits and
+// on any page over the ceiling that is not listed, so the list only shrinks.
+// Emptied by #1351, when the last 31 blog pages got shorter seoTitles; it
+// stays so a future ceiling change can land the same way.
+const OVER_TITLE_CEILING: ReadonlySet<string> = new Set<string>();
+
 describe('seoTextLength', () => {
+  // Planted failure: /bot/misty's title before #1349, which listed every game.
+  it('flags a title over the ceiling, and one at it passes', () => {
+    const description = 'd'.repeat(SEO_DESCRIPTION_MIN);
+    const long =
+      'Play Misty · fog chess, fog xiangqi, banqi, jungle chess, flip jungle and xiangqi mahjong bot | Mistboard';
+    expect(seoMetaLengthProblems('/bot/misty', { title: long, description })).toEqual([
+      `/bot/misty: title ${seoTextLength(long)} > ${SEO_TITLE_MAX}: ${long}`,
+    ]);
+    const atCeiling = `${'x'.repeat(SEO_TITLE_MAX - 12)} | Mistboard`;
+    expect(seoMetaLengthProblems('/x', { title: atCeiling, description })).toEqual([]);
+    // Thirty CJK characters are sixty wide: a zh title is held to the same width.
+    const zh = `${'暗'.repeat(30)} | Mistboard`;
+    expect(seoMetaLengthProblems('/zh', { title: zh, description })).toHaveLength(1);
+  });
+
   it('counts a CJK character as two and everything else as one', () => {
     expect(seoTextLength('Rules | Mistboard')).toBe(17);
     expect(seoTextLength('规则 | Mistboard')).toBe(16);
@@ -83,6 +112,14 @@ describe('prerendered page meta is long enough to describe the page', () => {
       pages.push({ page: head.url.replace('https://mistboard.com', ''), ...head });
     }
   }
+  // Each content language's list page (#1332), baked once in its own language.
+  const languageIndexPaths = new Set<string>();
+  for (const index of CONTENT_LANGUAGE_INDEX_LIST) {
+    const head = contentLanguageIndexPrerenderHead('https://mistboard.com', index);
+    const page = head.url.replace('https://mistboard.com', '');
+    languageIndexPaths.add(page);
+    pages.push({ page, title: head.title, description: head.description });
+  }
   // Pages whose meta the prerender script spells out as literals: the two zh
   // homepages. /player, /feed, /changelog, /learn/xiangqi, /puzzles and /patron
   // now bake from the server's SPA_ROUTE_META, which the server's own
@@ -104,19 +141,33 @@ describe('prerendered page meta is long enough to describe the page', () => {
     expect(literal.length).toBeGreaterThanOrEqual(2);
   });
 
-  // The server's ARTICLES_INDEX_META and RULES_INDEX_META serve the same three
-  // indexes when the baked file is missing; a copy edit has to land in both.
+  // The server's ARTICLES_INDEX_META, RULES_INDEX_META and
+  // CONTENT_LANGUAGE_INDEX_META serve the same indexes when the baked file is
+  // missing; a copy edit has to land in both.
   it('the index meta matches the server shell fallback', () => {
     const server = readFileSync(resolve(appsDir, 'server/src/server-static-pages.ts'), 'utf-8');
-    for (const p of pages.filter((p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page))) {
+    expect(languageIndexPaths).toEqual(new Set(['/blog/co-tuong', '/blog/xadrez-chines']));
+    for (const p of pages.filter(
+      (p) => /\/(blog|rules|washington-xiangqi)$/.test(p.page) || languageIndexPaths.has(p.page),
+    )) {
       expect(server, `${p.page} title`).toContain(`title: '${p.title}'`);
       expect(server, `${p.page} description`).toContain(`'${p.description}'`);
     }
   });
 
-  it(`titles reach ${SEO_TITLE_MIN} and descriptions ${SEO_DESCRIPTION_MIN} (CJK counts double)`, () => {
+  it(`titles run ${SEO_TITLE_MIN} to ${SEO_TITLE_MAX} and descriptions reach ${SEO_DESCRIPTION_MIN} (CJK counts double)`, () => {
     const problems = pages.flatMap((p) => seoMetaLengthProblems(p.page, p));
     if (process.env.SEO_DUMP) console.log(problems.join('\n'));
-    expect(problems).toEqual([]);
+    const excused = (problem: string) =>
+      OVER_TITLE_CEILING.has(problem.split(': ')[0]!) && / title \d+ > /.test(problem);
+    expect(problems.filter((problem) => !excused(problem))).toEqual([]);
+  });
+
+  it('every page excused from the title ceiling is still over it', () => {
+    const fits = [...OVER_TITLE_CEILING].filter((page) => {
+      const p = pages.find((candidate) => candidate.page === page);
+      return !p || seoTextLength(p.title) <= SEO_TITLE_MAX;
+    });
+    expect(fits).toEqual([]);
   });
 });

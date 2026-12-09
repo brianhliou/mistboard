@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { analysisVariantFromPath } from './analysis-catalog.js';
 import { allAnnouncements } from './announcements.js';
+import { contentLanguageIndexForSlug } from './articles/content-language-index.js';
 import { editorVariantFromPath } from './editor/editor-catalog.js';
 import { localizedHref, SUPPORTED_LOCALES } from './i18n/locale.js';
 import type { NavItem } from './nav-items.js';
@@ -26,7 +27,8 @@ const routeExpressions = declarations
   .map(({ expression }) => expression);
 const literals = new Set(
   routeExpressions.flatMap((expression) =>
-    [...expression.matchAll(/path === '(\/[^']*)'/g)].map((match) => match[1]!),
+    // #1314: zh-prefixed sections compare a prefix-stripped copy (playersPath, broadcastPath).
+    [...expression.matchAll(/(?:\bpath|[a-z]Path) === '(\/[^']*)'/g)].map((match) => match[1]!),
   ),
 );
 // The final homepage branch is not a wants* declaration.
@@ -35,7 +37,7 @@ for (const match of source.matchAll(/else if \((path === '[^\n]+)\) \{/g)) {
 }
 const inlinePatterns = declarations.flatMap(({ expression }) =>
   [
-    ...expression.matchAll(/\/(\^.*?)\/\.exec\(path\)/g),
+    ...expression.matchAll(/\/(\^.*?)\/\.exec\((?:path|[a-z]+Path)\)/g),
     ...expression.matchAll(/path\.match\(\/(.*?)\/\)/g),
   ].map((match) => new RegExp(match[1]!)),
 );
@@ -49,25 +51,45 @@ const parserNames = [
   ['articleSlugFromPath', 'articleSlug'],
   ['articleIndexViewFromPath', 'wantsArticlesIndex'],
   ['puzzleIdFromPath', 'wantsPuzzles'],
-  ['xiangqiBroadcastTourSlugFromPath', 'xiangqiBroadcastTourSlug'],
+  // #1314: the tour parser reads the path with its zh prefix stripped.
+  ['xiangqiBroadcastTourSlugFromPath', 'xiangqiBroadcastTourSlug', 'broadcastPath'],
 ];
-const parsers = parserNames.map(([name, dispatch]) => {
-  const binding = declarations.find(({ expression }) => expression === `${name}(path)`);
+const parsers = parserNames.map(([name, dispatch, argument = 'path']) => {
+  const binding = declarations.find(({ expression }) => expression === `${name}(${argument})`);
   expect(binding, `${name} must be bound in main.ts`).toBeDefined();
   expect(source).toContain(`else if (${dispatch})`);
   const fn = new RegExp(`^function ${name}\\([\\s\\S]*?^}`, 'm').exec(source)?.[0];
   expect(fn, `${name} must exist in main.ts`).toBeDefined();
   const js = stripTypeScriptTypes(fn!);
-  return new Function(`${js}; return ${name};`)() as (path: string) => unknown;
+  // A parser may call a module import; hand the real one in by name (#1332:
+  // the article parser asks which slugs are a content language's list page).
+  return new Function('contentLanguageIndexForSlug', `${js}; return ${name};`)(
+    contentLanguageIndexForSlug,
+  ) as (path: string) => unknown;
 });
 for (const name of ['analysisVariantFromPath', 'editorVariantFromPath']) {
   expect(declarations.some(({ expression }) => expression === `${name}(path)`)).toBe(true);
 }
 
+// #1314: main.ts strips the zh prefix for some sections into a copy
+// (`const playersPath = /^\/zh-han[st](...)$/.exec(path)?.[1] ?? path;`) and
+// routes on that copy. Apply the same strips so a zh URL is judged as main.ts sees it.
+const prefixStrips = declarations
+  .filter(({ name }) => /[a-z]Path$/.test(name))
+  .flatMap(({ expression }) => {
+    const match = /^\/(\^.*?)\/\.exec\( ?path,? ?\)\?\.\[1\] \?\? path$/.exec(
+      expression.replace(/\s+/g, ' ').trim(),
+    );
+    return match ? [new RegExp(match[1]!)] : [];
+  });
+expect(prefixStrips.length).toBeGreaterThanOrEqual(2);
+
 function isCanonicalDestination(href: string): boolean {
   const url = new URL(href, 'https://mistboard.com');
   if (url.origin !== 'https://mistboard.com') return false;
-  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const rawPath = url.pathname.replace(/\/+$/, '') || '/';
+  const stripped = prefixStrips.map((strip) => strip.exec(rawPath)?.[1]).find(Boolean);
+  const path = stripped ?? rawPath;
   // Accepted for old bookmarks, but new links must use the destination itself.
   if (
     /^\/(?:zh-hans\/|zh-hant\/)?(?:play|leaderboard|news|challenges)$/.test(path) ||

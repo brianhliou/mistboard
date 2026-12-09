@@ -113,6 +113,10 @@
 }
 
 .move-nav-menu__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 800;
@@ -121,11 +125,45 @@
   background: var(--site-accent, #237960);
 }
 
+/* A control at the header's right end (the review's settings gear, #1290):
+   on the accent strip, so it takes the strip's colour, and a 32px target that
+   the strip's own padding absorbs. */
+.move-nav-menu__header > .move-nav-menu__header-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.move-nav-menu__header > .move-nav-menu__header-action:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.move-nav-menu__header > .move-nav-menu__header-action:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
 .move-nav-menu__grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
   padding: 6px;
+}
+
+/* One visible row (the live room's Review from this move once a game ends):
+   it spans the panel instead of sitting in the left half. */
+.move-nav-menu__grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .move-nav-menu__item {
@@ -164,6 +202,12 @@
   color: var(--site-muted);
 }
 
+/* A label longer than its column wraps inside it, never past the panel edge. */
+.move-nav-menu__item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .move-nav-menu__item-icon svg {
   width: 20px;
   height: 20px;
@@ -177,6 +221,18 @@
 
 .move-nav-menu__item--on .move-nav-menu__item-icon {
   color: inherit;
+}
+
+/* A toggle column ahead of the arrows (the review's opening book, #1288): six
+   columns, and the column reads pressed while its pane is open. */
+.move-nav-bar--with-toggle {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.move-nav-bar > .move-nav-bar__toggle--on,
+.move-nav-bar > .move-nav-bar__toggle--on:hover {
+  background: var(--site-accent-soft);
+  color: var(--site-accent-strong, var(--site-accent));
 }
 
 /* A bar with no extras (TV): four columns, no dead ☰. */

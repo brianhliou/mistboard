@@ -136,11 +136,23 @@ definePersistenceTests('correspondence seek outcomes', () => {
 
   // TK launched: its public seek metadata follows the other public variants.
   // The kill switch still blocks creation/acceptance, not public outcome reads.
+  // Each restricted spec's door. Fanfanqi admits an admin once its flag is on;
+  // Chinese checkers (#1232) admits every signed-in account once its flag is on,
+  // so opening the owner's door opens the stranger's too.
+  const restrictedDoors: Record<string, { flag: string; flagAdmitsEveryAccount: boolean }> = {
+    'ffq-banqi': { flag: 'MISTBOARD_FFQ_BANQI_ENABLED', flagAdmitsEveryAccount: false },
+    'chinese-checkers': {
+      flag: 'MISTBOARD_CHINESE_CHECKERS_ENABLED',
+      flagAdmitsEveryAccount: true,
+    },
+  };
   for (const gameSpecId of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     test(`${gameSpecId}: inaccessible seeks return identical responses in every state`, async (t) => {
+      const door = restrictedDoors[gameSpecId];
+      assert.ok(door, `${gameSpecId}: name its flag in restrictedDoors`);
       for (const name of [
-        'MISTBOARD_FFQ_BANQI_ENABLED',
         'MISTBOARD_THREE_KINGDOMS_BANQI_ENABLED',
+        ...Object.values(restrictedDoors).map((entry) => entry.flag),
       ]) {
         const prior = process.env[name];
         process.env[name] = 'false';
@@ -205,7 +217,7 @@ definePersistenceTests('correspondence seek outcomes', () => {
         }
       }
       await getPool().query(`UPDATE users SET account_role = 'admin' WHERE id = $1`, [owner]);
-      process.env.MISTBOARD_FFQ_BANQI_ENABLED = 'true';
+      process.env[door.flag] = 'true';
       const expiredView = { status: 410, json: { error: 'seek_gone', reason: 'expired' } };
       assert.equal(await getClosedCorrespondenceSeekSpecId('so-hidden-expired'), gameSpecId);
       assert.deepEqual(
@@ -224,12 +236,16 @@ definePersistenceTests('correspondence seek outcomes', () => {
         expiredView,
       );
       // With the kill switch on and the variant public, a stranger reads the
-      // expiry notice like any public seek's (as Three Kingdoms does).
-      const publicSpec = gameSpecForId(gameSpecId).publicSurface !== 'hidden';
+      // expiry notice like any public seek's (as Three Kingdoms does); so does
+      // one whose flag alone admits every account.
+      const strangerAdmitted =
+        gameSpecForId(gameSpecId).publicSurface !== 'hidden' || door.flagAdmitsEveryAccount;
       assert.deepEqual(
         responses,
         Array.from({ length: 5 }, (_, i) =>
-          i === 4 && publicSpec ? expiredView : { status: 404, json: { error: 'seek_not_found' } },
+          i === 4 && strangerAdmitted
+            ? expiredView
+            : { status: 404, json: { error: 'seek_not_found' } },
         ),
       );
     });

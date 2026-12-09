@@ -246,6 +246,10 @@ function renderStudy(
   // Phone chrome (chapter bar, dock, chapter sheet); rebuilt per chapter.
   let activePhone: StudyPhoneHandle | null = null;
   let activeStatusAbort: AbortController | null = null;
+  // The under-board tab the reader last picked, kept across chapters: moving
+  // to the next game stays on Share or Crosstable instead of snapping back to
+  // the chapter's default tab.
+  let chosenUnderboardTab: string | null = null;
 
   const flushActive = async (): Promise<boolean> => {
     if (!activeAutosave) return true;
@@ -1170,7 +1174,12 @@ function renderStudy(
             },
             initialUnderboardTab: 'lesson',
           }
-        : {}),
+        : chosenUnderboardTab
+          ? { preferredUnderboardTab: chosenUnderboardTab }
+          : {}),
+      onUnderboardTabChosen: (id) => {
+        chosenUnderboardTab = id;
+      },
       annotationEditing: study.isOwner,
       // A study is read forward. Landing on the final position of a 60-ply
       // annotated game means rewinding before you can start.
@@ -1614,7 +1623,7 @@ function likeButton(study: StudyDto): HTMLButtonElement {
     button.setAttribute('aria-pressed', String(study.likedByViewer));
     // The heart is the reader's own like, and liked studies are their
     // Favorites tab on /study. The star in the rail is a different control
-    // (admin curation into Staff picks); the tooltip says which is which.
+    // (admin curation into Recommended); the tooltip says which is which.
     const label = study.likedByViewer ? t('study.unlike') : t('study.like');
     button.setAttribute('aria-label', label);
     button.title = label;

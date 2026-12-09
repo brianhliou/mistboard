@@ -79,6 +79,12 @@ const CHAPTERS: Record<string, Omit<StudyChapterPayload, 'id' | 'name'>> = {
     tags: { black: 'Ann', white: 'Bo' },
     root: { root: chainTree(['E5', 'C3']) },
   },
+  // Drawn only while its build flag is on (#1232); the test turns it on.
+  'chinese-checkers': {
+    variant: 'chinese-checkers',
+    tags: TAGS,
+    root: { root: chainTree(['e4-d5', 'c10-d9']) },
+  },
   'three-kingdoms-banqi': {
     variant: 'three-kingdoms-banqi',
     root: { replay: 'three-kingdoms-banqi-public-v1', root: chainTree(['@a1:R', '@b1:s']) },
@@ -107,6 +113,7 @@ const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'g
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   document.body.innerHTML = '';
 });
 
@@ -131,6 +138,7 @@ describe('Flip the board on every chapter embed', () => {
     '%s: the card menu turns the board over',
     async (variant) => {
       const chapter = { id: 'flip', name: 'Flip', ...CHAPTERS[variant]! } as StudyChapterPayload;
+      if (variant === 'chinese-checkers') vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
       vi.stubGlobal('fetch', async (url: string) => ({
         ok: true,
         status: 200,

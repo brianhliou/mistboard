@@ -214,9 +214,7 @@ test('variant configs: every entry is complete and self-consistent', () => {
   const expected = {
     gomoku: 'gomoku',
     go: 'go',
-    atomic: 'atomic-xiangqi',
     crazyhouse: 'crazyhouse-xiangqi',
-    fortress: 'fortress-xiangqi',
     duck: 'duck-xiangqi',
     dxq: 'dark-xiangqi',
     banqi: 'banqi',
@@ -302,13 +300,12 @@ test('engine seat matching is version-agnostic for versioned engine ids', () => 
   assert.equal(matchesEngineSeat(xiangqi, 'pikafish-xiangqi-level-8'), true);
   assert.equal(matchesEngineSeat(xiangqi, 'misty-banqi'), false);
 
-  // Fortress is prefix-matched across the whole ladder: the default rung is a
-  // product knob (Level 4 since the bot consolidation), and the retired tier
-  // ids keep matching for any environment still pinned to them.
-  const fortress = VARIANT_SMOKE_CONFIGS.fortress.engineSeat;
-  assert.equal(matchesEngineSeat(fortress, 'fairy-stockfish-fortress-xiangqi-level-4'), true);
-  assert.equal(matchesEngineSeat(fortress, 'fairy-stockfish-fortress-xiangqi-strong'), true);
-  assert.equal(matchesEngineSeat(fortress, 'fairy-stockfish-xiangqi-level-4'), false);
+  // Crazyhouse is prefix-matched across the whole ladder: the default rung is a
+  // product knob, and historical tier ids keep matching.
+  const crazyhouse = VARIANT_SMOKE_CONFIGS.crazyhouse.engineSeat;
+  assert.equal(matchesEngineSeat(crazyhouse, 'fairy-stockfish-crazyhouse-xiangqi-level-4'), true);
+  assert.equal(matchesEngineSeat(crazyhouse, 'fairy-stockfish-crazyhouse-xiangqi-strong'), true);
+  assert.equal(matchesEngineSeat(crazyhouse, 'fairy-stockfish-xiangqi-level-4'), false);
 
   assert.equal(matchesEngineSeat(dxq, undefined), false);
   assert.equal(matchesEngineSeat(dxq, 42), false);
@@ -424,8 +421,12 @@ test('Fanfanqi smoke waits for its engine opening, then confirms pregame abort',
   assert.ok(config, 'Fanfanqi needs a production PvE smoke');
   const lastMove = { from: 0, to: 0 };
   const state = playingState({ ply: 1, lastMove });
-  for (let level = 1; level <= 8; level++) {
-    const seats = { red: `misty-ffq-banqi-level-${level}` };
+  const engineIds = [
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map((level) => `misty-ffq-banqi-level-${level}`),
+    ...[5, 6, 7].map((level) => `misty-ffq-banqi-classical-level-${level}`),
+  ];
+  for (const engineId of engineIds) {
+    const seats = { red: engineId };
     assert.deepEqual(
       evaluateSmokeMessage(config, CONTEXT(), {
         seats,

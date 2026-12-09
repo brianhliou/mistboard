@@ -52,6 +52,8 @@ export function makeJungleFlipTreeAdapter(
 ): VariantTreeAdapter<JungleFlipMove, JungleFlipGameState, JungleFlipPlayerView> {
   return {
     mode: 'perfect-info',
+    // The state's ply is absolute (its FEN's move field): display only (#1307).
+    rootPly: (truth) => truth.ply,
     initialTruth: () => {
       if (!deal) throw new Error('jungle-flip tree adapter: no deal; mount with config.root');
       return createInitialJungleFlipState(gameId, deal);

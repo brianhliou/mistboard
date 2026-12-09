@@ -49,6 +49,7 @@ import {
 } from './server-live-engine-reservations.js';
 import { createRoomLifecycle } from './server-room-lifecycle.js';
 import { hashSeatToken } from './server-seat-session.js';
+import { warmSitemaps } from './server-static-pages.js';
 import type { Client, LobbyTicket, Room, SeatTokenState } from './server-types.js';
 import {
   handleWebSocketConnection,
@@ -348,6 +349,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     // not pay the spawn and hash allocation on a player's clock (#335). Real boots
     // only: the test harness passes an explicit port and must not spawn engines.
     if (jieqiTenant.enabled()) void prewarmJieqiEngine();
+    // Build the player index and every dynamic sitemap section off the request
+    // path, so the first crawler or player page after a deploy does not wait on
+    // them (#1347).
+    if (persistence.isInitialized()) warmSitemaps(staticDir);
   }
 
   return {

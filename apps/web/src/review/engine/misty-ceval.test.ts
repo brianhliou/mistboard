@@ -1,9 +1,18 @@
 // Unit coverage for the Misty (banqi) client-engine backend's pure logic: JSON→update
 // parsing, variant dispatch, and the support/name helpers. The worker+wasm path is
 // exercised by the in-browser review board, not here (happy-dom has no real Worker+wasm).
+
+import { FFQ_BANQI_WIN_PCT_K } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import { cevalEngineName, cevalSupported, cevalSupportsInfinite, depthForEffort } from './ceval.js';
-import { isMistyCevalVariant, mistyEngineName, parseMistyUpdate } from './misty-ceval.js';
+import {
+  isMistyCevalVariant,
+  MistyCeval,
+  mistyEngineName,
+  mistyStepDone,
+  parseMistyUpdate,
+  usesMistyScoreScale,
+} from './misty-ceval.js';
 
 describe('parseMistyUpdate', () => {
   it('maps ranked lines to MultiPV, best-first, with side-to-move cp', () => {
@@ -75,5 +84,34 @@ describe('variant dispatch', () => {
     expect(cevalSupportsInfinite('jungleflip')).toBe(true);
     expect(cevalSupportsInfinite('banqi')).toBe(true);
     expect(cevalSupportsInfinite('jungle')).toBe(true);
+  });
+});
+
+describe('MistyFFQ (ffq-banqi)', () => {
+  it('dispatches Fanfanqi to the Misty backend as MistyFFQ, supported without isolation', () => {
+    expect(isMistyCevalVariant('ffq-banqi')).toBe(true);
+    expect(mistyEngineName('ffq-banqi')).toBe('MistyFFQ');
+    expect(cevalEngineName('ffq-banqi')).toBe('MistyFFQ');
+    expect(cevalSupported('ffq-banqi')).toBe(true);
+    expect(cevalSupportsInfinite('ffq-banqi')).toBe(true);
+  });
+
+  it('scores in centipawns on the Fanfanqi win curve, one line only', () => {
+    // The server's FFQ analysis stores centipawns (a won game is 10000), not Misty's
+    // banqi score scale, and the root search ranks only its best move.
+    expect(usesMistyScoreScale('ffq-banqi')).toBe(false);
+    expect(usesMistyScoreScale('banqi')).toBe(true);
+    const engine = new MistyCeval('ffq-banqi');
+    expect(engine.winK).toBe(FFQ_BANQI_WIN_PCT_K);
+    expect(engine.maxMultiPv).toBe(1);
+    expect(new MistyCeval('banqi').maxMultiPv).toBeUndefined();
+  });
+
+  it('reads the continuous step done flag, false on anything else', () => {
+    expect(mistyStepDone('{"done":true,"lines":[]}')).toBe(true);
+    expect(mistyStepDone('{"done":false,"lines":[]}')).toBe(false);
+    expect(mistyStepDone('{"lines":[]}')).toBe(false);
+    expect(mistyStepDone('{"error":"bad_fen"}')).toBe(false);
+    expect(mistyStepDone('not json')).toBe(false);
   });
 });

@@ -144,6 +144,25 @@ function injectPageMeta(html, meta) {
   return out;
 }
 
+// The homepage's baked text paints once its stylesheets are in, and nothing on
+// it waits for the entry script. Vite writes the entry script and its
+// modulepreloads ahead of the stylesheets, so on a connection that opens few
+// streams (HTTP/1.1, an old proxy) the ~700 KB entry graph took the
+// connections first and the stylesheets queued behind it (2026-12-04: Slow 4G,
+// first paint at 8.0 s with the entry ahead, 5.7 s with the stylesheets ahead).
+// Moving the entry tags to the end of the head lets the stylesheets go out
+// first; a module script is deferred, so it still runs after parsing as before.
+function moveEntryScriptsAfterStylesheets(html) {
+  const headEnd = html.indexOf('</head>');
+  if (headEnd < 0) return html;
+  const head = html.slice(0, headEnd);
+  const entryTags =
+    /<script type="module" crossorigin src="[^"]+"><\/script>|<link rel="modulepreload" crossorigin href="[^"]+">/g;
+  const moved = head.match(entryTags) ?? [];
+  if (moved.length === 0) return html;
+  return `${head.replace(entryTags, '')}${moved.join('')}${html.slice(headEnd)}`;
+}
+
 // --- route-chunk CSS + modulepreload baking -----------------------------------
 // The prerendered pages carry real route markup, but Vite code-splits each
 // route's CSS into its JS chunk, so without these links the markup paints
@@ -170,14 +189,14 @@ function collectRouteAssets(manifest, entryId) {
   return { css: [...css], js: [...js] };
 }
 
-function routeAssetLinks(manifest, entryId, shellHtml) {
+function routeAssetLinks(manifest, entryId, shellHtml, { preloadJs = true } = {}) {
   const { css, js } = collectRouteAssets(manifest, entryId);
   const links = [];
   for (const file of css) {
     if (shellHtml.includes(file)) continue; // already linked by the entry shell
     links.push(`<link rel="stylesheet" crossorigin href="/${file}">`);
   }
-  for (const file of js) {
+  for (const file of preloadJs ? js : []) {
     if (shellHtml.includes(file)) continue; // the entry script itself
     links.push(`<link rel="modulepreload" crossorigin href="/${file}">`);
   }
@@ -324,6 +343,13 @@ try {
   const { articleIsNoindex } = await server.ssrLoadModule('/src/variant-public-surfaces.ts');
   // The same author the page's byline names (articles/site-author.ts).
   const { articleJsonLdAuthor } = await server.ssrLoadModule('/src/articles/site-author.ts');
+  // Breadcrumbs and Datasets (#1353). The zh breadcrumb labels are nav keys
+  // from the lazy zh catalog chunks, so both load before the first page.
+  const { articleBreadcrumbLd, articleDatasetsLd } = await server.ssrLoadModule(
+    '/src/article-structured-data.ts',
+  );
+  const { ensureLocaleCatalog } = await server.ssrLoadModule('/src/i18n/catalog.ts');
+  await Promise.all([ensureLocaleCatalog('zh-Hans'), ensureLocaleCatalog('zh-Hant')]);
   const { articleIsLive, articleGoesLiveAt } = await server.ssrLoadModule(
     '/src/articles/publish-time.ts',
   );
@@ -377,7 +403,14 @@ try {
   // loadLandingContent) so the board does not wait on the article table. Their
   // markup is baked, so their stylesheets are linked; their scripts are not
   // preloaded, which would put the same bytes back ahead of the board.
-  let landingAssetLinks = routeAssetLinks(manifest, 'src/landing.ts', shell);
+  // landing.ts's own graph (replay, review, TV, the boards: ~60 chunks, ~490 KB)
+  // is not preloaded either (2026-12-04): on Slow 4G those preloads shared the
+  // wire with the stylesheets the baked text waits on and held first paint back
+  // by seconds. main.ts imports landing.js as soon as the entry runs, and Vite's
+  // preload helper fetches the graph then, after the page has painted.
+  let landingAssetLinks = routeAssetLinks(manifest, 'src/landing.ts', shell, {
+    preloadJs: false,
+  });
   for (const chunk of ['articles', 'articles-data', 'landing-announcements']) {
     landingAssetLinks += dynamicChunkAssetLinks(
       manifest,
@@ -674,7 +707,13 @@ try {
               })),
             }
           : null;
-      const ldScript = [jsonLd, ...(article.structuredData?.() ?? []), ...(faqLd ? [faqLd] : [])]
+      const ldScript = [
+        jsonLd,
+        articleBreadcrumbLd(host, localized, v.lang, url),
+        ...articleDatasetsLd(host, localized, url),
+        ...(article.structuredData?.() ?? []),
+        ...(faqLd ? [faqLd] : []),
+      ]
         .map(
           (doc) =>
             `<script type="application/ld+json">${JSON.stringify(doc).replace(/</g, '\\u003c')}</script>`,
@@ -817,6 +856,7 @@ try {
       '</head>',
       `<link rel="canonical" href="${url}" />${homeHreflang}${homeLd}${landingAssetLinks}</head>`,
     );
+    homeHtml = moveEntryScriptsAfterStylesheets(homeHtml);
     await fs.writeFile(resolve(distDir, variant.file), homeHtml, 'utf-8');
     console.log(`prerendered ${variant.path} (${variant.file}, lang=${variant.htmlLang})`);
   }
@@ -867,6 +907,46 @@ try {
     const file = resolve(distDir, v.langDir ?? '', routeFile);
     await fs.mkdir(dirname(file), { recursive: true });
     await fs.writeFile(file, blogIndexHtml, 'utf-8');
+    console.log(`prerendered ${head.url} (${routeFile})`);
+  }
+
+  // /blog/co-tuong and /blog/xadrez-chines (#1332): every article in one
+  // content language, baked once (no interface-locale copies) with the page's
+  // own <html lang> and a self-referencing canonical. Listed by the article
+  // clock at build time; the client re-renders on mount with its own.
+  const { contentLanguageIndexPrerenderHead, renderContentLanguageIndexShellForPrerender } =
+    await server.ssrLoadModule('/src/pages-static.ts');
+  const { CONTENT_LANGUAGE_INDEX_LIST } = await server.ssrLoadModule(
+    '/src/articles/content-language-index.ts',
+  );
+  for (const index of CONTENT_LANGUAGE_INDEX_LIST) {
+    const head = contentLanguageIndexPrerenderHead(host, index);
+    const inner = await renderPage(head.url, () =>
+      renderContentLanguageIndexShellForPrerender(index.lang),
+    );
+    // A language with nothing live yet bakes no file: the server answers with
+    // the shell (meta and canonical, the client lists what is live), and the
+    // sitemap, which lists only baked pages, leaves out an empty list.
+    if (/<ul class="articles-index-list"><\/ul>/.test(inner)) {
+      console.log(`skipped ${head.url}: no live articles at build time`);
+      continue;
+    }
+    let html = shell
+      .replace('<html lang="en">', `<html lang="${head.htmlLang}">`)
+      .replace(
+        '<div id="app"></div>',
+        `<div id="app" class="landing-page articles-route">${inner}</div>`,
+      );
+    html = injectPageMeta(html, {
+      title: head.title,
+      description: head.description,
+      url: head.url,
+    });
+    html = html.replace('</head>', `${head.headLinks}${articleAssetLinks}</head>`);
+    const routeFile = `blog/${index.slug}.html`;
+    const file = resolve(distDir, routeFile);
+    await fs.mkdir(dirname(file), { recursive: true });
+    await fs.writeFile(file, html, 'utf-8');
     console.log(`prerendered ${head.url} (${routeFile})`);
   }
 
@@ -945,11 +1025,26 @@ try {
   const table = JSON.parse(
     await fs.readFile(resolve(distDir, '../../../config/prerender-routes.json'), 'utf8'),
   );
-  const { ANALYSIS_VARIANTS } = await server.ssrLoadModule('/src/analysis-catalog.ts');
-  const { EDITOR_VARIANT_IDS } = await server.ssrLoadModule('/src/editor/editor-catalog.ts');
+  const {
+    ANALYSIS_VARIANTS,
+    ADMIN_ONLY_ANALYSIS_VARIANT_IDS,
+    LOCALIZED_ANALYSIS_VARIANT_IDS,
+    UNRELEASED_ANALYSIS_VARIANT_IDS,
+  } = await server.ssrLoadModule('/src/analysis-catalog.ts');
+  const { EDITOR_VARIANT_IDS, LOCALIZED_EDITOR_VARIANT_IDS } = await server.ssrLoadModule(
+    '/src/editor/editor-catalog.ts',
+  );
   const rows = expandPrerenderRoutes(table, {
-    analysis: ANALYSIS_VARIANTS.map(({ id }) => id),
+    // Admin-only and unreleased boards get no baked page: the SPA shell answers
+    // them, and their access/flag checks decide what a visitor sees.
+    analysis: ANALYSIS_VARIANTS.map(({ id }) => id).filter(
+      (id) =>
+        !ADMIN_ONLY_ANALYSIS_VARIANT_IDS.includes(id) &&
+        !UNRELEASED_ANALYSIS_VARIANT_IDS.includes(id),
+    ),
+    analysisLocalized: LOCALIZED_ANALYSIS_VARIANT_IDS,
     editor: EDITOR_VARIANT_IDS,
+    editorLocalized: LOCALIZED_EDITOR_VARIANT_IDS,
   });
   const { newsMonthIds } = await server.ssrLoadModule('/src/news-page.ts');
   const { changelogArchiveMonthIds, formatMonth } =

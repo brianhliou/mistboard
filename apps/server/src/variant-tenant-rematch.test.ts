@@ -19,6 +19,7 @@ import { isRetiredGameSpec, type XmjPlayerView } from '@mistboard/game';
 import type { WebSocket } from 'ws';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkChessTenant } from './dark-chess-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
@@ -43,6 +44,7 @@ import { xiangqiTenant } from './xiangqi-tenant.js';
 
 for (const flag of [
   'BANQI',
+  'CHINESE_CHECKERS',
   'CRAZYHOUSE_XIANGQI',
   'DARK_XIANGQI',
   'ATOMIC_XIANGQI',
@@ -75,6 +77,7 @@ const TENANTS: Record<string, AnyTenant> = Object.fromEntries(
   [
     atomicXiangqiTenant,
     banqiTenant,
+    chineseCheckersTenant,
     crazyhouseXiangqiTenant,
     darkChessTenant,
     darkXiangqiTenant,
@@ -243,8 +246,12 @@ test('every registered tenant is held to the rematch contract', () => {
       assert.ok(tenant.rematch.optOut.trim().length > 0, `${tenant.kind} opts out with a reason`);
       continue;
     }
-    // On by default: the rematch room comes from the lobby factory.
-    assert.ok(registration.lobby, `${tenant.kind} rematches but has no lobby factory`);
+    // On by default: the rematch room comes from the lobby factory, or for an
+    // invite-only tenant its own rematch room factory.
+    assert.ok(
+      registration.lobby ?? registration.rematchRoom,
+      `${tenant.kind} rematches but has no lobby or rematch room factory`,
+    );
     assert.equal(tenant.colors.length, 2, `${tenant.kind} rematch swaps exactly two seats`);
   }
   assert.ok(TENANTS.mahjong?.rematch, 'mahjong (four seats) opts out');
@@ -277,18 +284,23 @@ test('a retired variant offers no rematch: it opens no new rooms', async () => {
 
 for (const registration of registeredVariantTenants()) {
   const tenant = TENANTS[registration.kind];
-  if (!tenant || !registration.lobby) continue;
+  const createRoom = registration.lobby
+    ? registration.lobby.createRoom
+    : registration.rematchRoom
+      ? (timeControl: typeof TEN_PLUS_FIVE, _rated: boolean) =>
+          registration.rematchRoom!.createRoom(timeControl)
+      : null;
+  if (!tenant || !createRoom) continue;
   // XMJ's regression must run even if its old opt-out is reintroduced.
   if (tenant.rematch && tenant.kind !== 'xiangqi-mahjong') continue;
   if (isRetiredGameSpec(registration.gameSpecId)) continue;
-  const lobby = registration.lobby;
   const [first, second] = tenant.colors as [string, string];
 
   test(`${tenant.kind} rematch: mutual offers open one new room, seats swapped, same clock`, async (t) => {
     const accounts = isAllowlistedGameSpec(tenant.gameSpecId);
     if (accounts) accountDatabase(t, registration);
     const originalRoomCount = registration.rooms.size;
-    const created = await lobby.createRoom(TEN_PLUS_FIVE, false);
+    const created = await createRoom(TEN_PLUS_FIVE, false);
     const room = registration.rooms.get(created.id) as unknown as LiveRoom | undefined;
     assert.ok(room, 'the lobby room is live');
     const a = await connect(

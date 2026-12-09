@@ -575,6 +575,10 @@ function onDrawnDiagonal(a: Coord, b: Coord): boolean {
  * Could `mover`, to move on `board`, remove `victim`'s general with one legal
  * move (a direct capture, or a blast that reaches it)? The repetition law's
  * `lethal` check.
+ *
+ * Only captures on the victim general's square or on an occupied adjacent
+ * square whose blast covers the victim general can remove it, so check only
+ * those targets instead of enumerating every legal move on the board.
  */
 export function canRemoveGeneral(
   board: XiangqiBoard,
@@ -582,10 +586,34 @@ export function canRemoveGeneral(
   victim: XiangqiColor,
   rules: Resolved,
 ): boolean {
-  if (!findGeneral(board, victim)) return false;
-  return legalMovesOn(board, mover, rules).some(
-    (m) => !findGeneral(boardAfter(board, m, rules).board, victim),
-  );
+  const victimGeneral = findGeneral(board, victim);
+  if (!victimGeneral) return false;
+  const lethalTargets = new Set<XiangqiSquare>([victimGeneral]);
+  if (rules.blast && !rules.blast.immune.includes('general')) {
+    const gc = coordOf(victimGeneral);
+    for (const [df, dr] of [...ORTHO, ...DIAG]) {
+      const file = gc.file + df;
+      const rank = gc.rank + dr;
+      if (!inBounds(file, rank)) continue;
+      const sq = squareOf(file, rank);
+      if (board[sq] !== undefined && blastSquares(sq, rules).includes(victimGeneral)) {
+        lethalTargets.add(sq);
+      }
+    }
+  }
+  for (const from of ALL_SQUARES) {
+    const piece = board[from];
+    if (!piece || piece.color !== mover) continue;
+    for (const to of pseudoMovesFrom(board, from, rules)) {
+      const selfDetonate =
+        from === victimGeneral && rules.blast !== null && board[to] !== undefined;
+      if (!selfDetonate && !lethalTargets.has(to)) continue;
+      const move = { from, to };
+      if (!isLegalOn(board, mover, move, rules)) continue;
+      if (!findGeneral(boardAfter(board, move, rules).board, victim)) return true;
+    }
+  }
+  return false;
 }
 
 /** The board after `move`, blast included. Does not check legality. */
@@ -659,6 +687,18 @@ export function legalMovesOn(
     if (captures.length > 0) return captures;
   }
   return out;
+}
+
+/** True if `mover` has at least one legal move on `board` (stops on the first). */
+export function hasLegalMoveOn(board: XiangqiBoard, mover: XiangqiColor, rules: Resolved): boolean {
+  for (const from of ALL_SQUARES) {
+    const piece = board[from];
+    if (!piece || piece.color !== mover) continue;
+    for (const to of pseudoMovesFrom(board, from, rules)) {
+      if (isLegalOn(board, mover, { from, to }, rules)) return true;
+    }
+  }
+  return false;
 }
 
 // ── The kernel ─────────────────────────────────────────────────────────────
@@ -831,8 +871,7 @@ export function createXiangqiRuleKernel(config: XiangqiRuleConfig = {}): Xiangqi
         return finish(state, mover, 'flag');
       }
     }
-    const replies = legalMovesOn(board, next, rules);
-    if (replies.length === 0) {
+    if (!hasLegalMoveOn(board, next, rules)) {
       const inCheck =
         rules.check === 'standard' && rules.royal[next] && generalAttacked(board, next, rules);
       if (inCheck) return finish(state, rules.checkmate === 'win' ? next : mover, 'checkmate');

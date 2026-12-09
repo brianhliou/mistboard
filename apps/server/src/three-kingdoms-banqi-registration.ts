@@ -1,4 +1,4 @@
-/** Three Kingdoms Banqi registry: rated PvP, TV, cards and casual correspondence.
+/** Three Kingdoms Banqi registry: rated PvP, TV, cards and rated or casual correspondence.
  * Public admission and listing follow the runtime access gate. The export is the
  * masked public record (three-kingdoms-banqi-game-export.ts): covered identities
  * stay masked after the game (#1002), so it never carries the deal. */
@@ -172,6 +172,5 @@ registerVariantTenant({
     }),
     getOrLoadRoom: getOrLoadThreeKingdomsBanqiRoom,
     lifecycleCtx: threeKingdomsBanqiWs.lifecycleCtx,
-    casualOnly: true,
   }),
 });

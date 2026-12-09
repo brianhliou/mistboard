@@ -1,4 +1,5 @@
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
+import { xiangqiAppearanceChangedEvent } from '../theme.js';
 // Flip Jungle (jungle-flip) review surface: the jungle-flip presentation bundle over
 // the generic tree-review controller (mountTreeReview). It drives the in-browser
 // MistyJungleFlip wasm client engine (positionMode 'fen', per-node redacted FEN), mirroring
@@ -88,6 +89,9 @@ function makeJungleFlipPresentation(
       canEvaluatePosition: (truth) => truth.status.type === 'playing',
       formatPvMove: formatJungleFlipEngineMove,
       moveFromEngineUci: engineUciToJungleFlipMove,
+      // A flip turns up a piece the engine only guessed at (#1279).
+      pvStopsAfter: (truth, move) =>
+        move.from === move.to && truth.board[move.from]?.faceDown === true,
       engineArrowsFromLines: (lines) =>
         engineArrowsFromLinesWithParser(lines, engineUciToJungleFlipMove),
       engineMarkersFromLines: (lines) =>
@@ -103,7 +107,7 @@ function makeJungleFlipPresentation(
     defaultBoardAriaLabel: 'Flip Jungle board',
     boardAspect: rectangularGridAspect(JUNGLE_FLIP_BOARD_VIEW),
     // Coordinates are drawn inside the board, so a toggle only needs a re-render.
-    appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
+    appearanceEvent: [DISPLAY_PREFERENCES_CHANGE_EVENT, xiangqiAppearanceChangedEvent],
     // 4×4 board: keep capture tiles compact so the board grows to fill the box.
     boardCols: 8,
     // Cap the width so four cells don't balloon to fill a large square area (the

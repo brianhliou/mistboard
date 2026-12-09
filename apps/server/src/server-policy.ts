@@ -4,11 +4,14 @@ import { BlockList, isIP } from 'node:net';
 import {
   type GameEvent,
   type GameProjection,
+  isPublicGameSpec,
+  isRetiredGameSpec,
   maybeGameSpecForId,
   replayGameEvents,
   type VisibilityRulesId,
   xiangqiEndgamePracticeRouteFromPath,
 } from '@mistboard/game';
+import { chineseCheckersEnabled } from './feature-flags.js';
 
 // Visibility rule: a finished game is public via replay endpoints; a LIVE game
 // is observable only when its spec hides nothing (liveObservePolicy === 'open').
@@ -289,6 +292,21 @@ export function roomViewPolicy(
 // is the database), so the hop now lands on /games/search. The per-game detail
 // path is deliberately absent: /historical-xiangqi/game/:id still serves the
 // archive review shell and the opening explorer links into it.
+// A permanent hop carries the request's query to its target. A published link
+// (a post, a video description, an outreach note) is tagged with utm_*, and a
+// redirect that drops the query loses the campaign the visit came from, plus
+// any shared position or filter. `search` is the raw '?...' part of the request
+// target ('' or '?' when there is none); a target that already has a query
+// gets the request's parameters appended after its own.
+export function withRequestQuery(location: string, search: string): string {
+  const query = search.startsWith('?') ? search.slice(1) : search;
+  if (!query) return location;
+  const hashAt = location.indexOf('#');
+  const base = hashAt === -1 ? location : location.slice(0, hashAt);
+  const hash = hashAt === -1 ? '' : location.slice(hashAt);
+  return `${base}${base.includes('?') ? '&' : '?'}${query}${hash}`;
+}
+
 export function legacyPageRedirect(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
   if (normalized === '/historical-xiangqi' || normalized === '/historical-xiangqi/games') {
@@ -396,6 +414,100 @@ export function isEmbedRoute(pathname: string): boolean {
 }
 
 export type ClientRoutePattern = { id: string; test(path: string): boolean };
+/** Every /analysis/<slug> board, mirroring ANALYSIS_VARIANTS in
+ *  apps/web/src/analysis-catalog.ts (analysis-catalog.test.ts checks both ways). */
+export const ANALYSIS_BOARD_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'ffq-banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'xiangqi-mahjong',
+  'gomoku',
+  // Chinese checkers (#1232): hidden, so never in LOCALIZED_ANALYSIS_SLUGS; its
+  // zh URLs answer only behind its flag (UNRELEASED_LOCALIZED_ANALYSIS below).
+  'chinese-checkers',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+];
+
+/** Boards shown only to signed-in admins although their game is launched
+ *  (mirrors ADMIN_ONLY_ANALYSIS_VARIANT_IDS in apps/web/src/analysis-catalog.ts):
+ *  no zh URL, no head copy, no crawler entry and no sitemap line. */
+export const ADMIN_ONLY_ANALYSIS_SLUGS: readonly string[] = ['xiangqi-mahjong'];
+
+/** The boards that also answer under /zh-hans and /zh-hant: the launched ones
+ *  that are not admin-only, read from each spec's launch switch (the web's LOCALIZED_ANALYSIS_VARIANT_IDS
+ *  derives the same list). */
+export const LOCALIZED_ANALYSIS_SLUGS: readonly string[] = ANALYSIS_BOARD_SLUGS.filter(
+  (slug) =>
+    isPublicGameSpec(slug) && !isRetiredGameSpec(slug) && !ADMIN_ONLY_ANALYSIS_SLUGS.includes(slug),
+);
+
+/** Unreleased boards and the flag each one's zh URLs answer behind (decided
+ *  2026-12-02: every analysis board has /zh-hans and /zh-hant URLs). Never in
+ *  LOCALIZED_ANALYSIS_SLUGS, so no sitemap or crawler row names them; with the
+ *  flag off a zh prefix on one is an unknown path, and with it on every
+ *  language of the board is noindex. The web mirrors it in analysis-catalog.ts. */
+const UNRELEASED_LOCALIZED_ANALYSIS: Readonly<Record<string, () => boolean>> = {
+  'chinese-checkers': chineseCheckersEnabled,
+};
+
+/** The unreleased boards whose zh URLs answer right now (their flag is on). */
+export function unreleasedLocalizedAnalysisSlugs(): string[] {
+  return Object.entries(UNRELEASED_LOCALIZED_ANALYSIS)
+    .filter(([, enabled]) => enabled())
+    .map(([slug]) => slug);
+}
+
+function isUnreleasedAnalysisPath(path: string): boolean {
+  const match = /^(?:\/(?:zh-hans|zh-hant))?\/analysis\/([a-z0-9-]+)$/.exec(path);
+  return match !== null && Object.hasOwn(UNRELEASED_LOCALIZED_ANALYSIS, match[1]);
+}
+
+/** Every /editor/<slug> board, mirroring EDITOR_VARIANT_IDS in
+ *  apps/web/src/editor/editor-catalog.ts (editor-catalog.test.ts checks it). */
+export const EDITOR_BOARD_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+];
+
+/** The editors that also answer under /zh-hans and /zh-hant: every editor whose
+ *  board has zh analysis URLs (the web's LOCALIZED_EDITOR_VARIANT_IDS). */
+export const LOCALIZED_EDITOR_SLUGS: readonly string[] = EDITOR_BOARD_SLUGS.filter((slug) =>
+  LOCALIZED_ANALYSIS_SLUGS.includes(slug),
+);
+
+export function isLocalizedEditorPath(path: string): boolean {
+  const match = /^\/(?:zh-hans|zh-hant)\/editor\/([a-z0-9-]+)$/.exec(path);
+  return match !== null && LOCALIZED_EDITOR_SLUGS.includes(match[1]);
+}
+
+export function isLocalizedAnalysisPath(path: string): boolean {
+  const match = /^\/(?:zh-hans|zh-hant)\/analysis\/([a-z0-9-]+)$/.exec(path);
+  if (match === null) return false;
+  return (
+    LOCALIZED_ANALYSIS_SLUGS.includes(match[1]) ||
+    UNRELEASED_LOCALIZED_ANALYSIS[match[1]]?.() === true
+  );
+}
+
 const exact = (path: string): ClientRoutePattern => ({ id: path, test: (value) => value === path });
 const prefix = (path: string): ClientRoutePattern => ({
   id: `${path}*`,
@@ -479,6 +591,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/inbox'),
   prefix('/inbox/'),
   exact('/following'),
+  exact('/notifications'),
   exact('/correspondence'),
   prefix('/challenge/'),
   exact('/player'),
@@ -534,6 +647,12 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   exact('/players'),
   { id: 'player-detail', test: (path) => /^\/players\/[^/]+$/.test(path) },
   { id: 'player-team', test: (path) => /^\/players\/teams\/[^/]+$/.test(path) },
+  // #1314: the index and each player page under /zh-hans and /zh-hant; the
+  // teams pages stay English-only.
+  {
+    id: 'localized-players',
+    test: (path) => /^\/zh-han[st]\/players(?:\/(?!teams$)[^/]+)?$/.test(path),
+  },
   exact('/broadcast/xiangqi'),
   exact('/broadcast/xiangqi/ops'),
   { id: 'broadcast-tour', test: (path) => /^\/broadcast\/xiangqi\/(?!board$)[^/]+$/.test(path) },
@@ -542,6 +661,13 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
     test: (path) => /^\/broadcast\/xiangqi\/[^/]+\/round\/[^/]+$/.test(path),
   },
   { id: 'broadcast-board', test: (path) => /^\/broadcast\/xiangqi\/board\/[^/]+$/.test(path) },
+  // #1314: the broadcast index and each event page under /zh-hans and /zh-hant;
+  // rounds, boards and the section's own pages stay English-only.
+  {
+    id: 'localized-broadcast',
+    test: (path) =>
+      /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(path),
+  },
   prefix('/zh-hans/rules/'),
   prefix('/zh-hant/rules/'),
   prefix('/xiangqi/game/'),
@@ -560,6 +686,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   prefix('/xiangqi-mahjong/game/'),
   prefix('/gomoku/game/'),
   prefix('/go/game/'),
+  prefix('/chinese-checkers/game/'),
   prefix('/game/'),
   // Study browse index (/study) + persisted study chapters. The study pages
   // serves the review SPA shell + mounts the ceval engine, so it is also a
@@ -596,22 +723,26 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   // review-shell route (COOP/COEP) below. Mirror analysis-catalog.ts, including
   // Gomoku's gated roomless board. The client checks gomokuOffered before
   // mounting; protected game data independently requires gomokuAdmits.
+  // Chinese checkers (#1232) is gated the same way, by its build flag on the
+  // client; the board reads no game data.
   {
     id: 'analysis',
-    test: (path) =>
-      /^\/analysis(?:\/(?:xiangqi|jieqi|banqi|duck-xiangqi|crazyhouse-xiangqi|dark-xiangqi|dark-chess|jungle|jungle-flip|gomoku|fortress-xiangqi|atomic-xiangqi))?$/.test(
-        path,
-      ),
+    test: (path) => {
+      if (path === '/analysis') return true;
+      const match = /^\/analysis\/([a-z0-9-]+)$/.exec(path);
+      return match !== null && ANALYSIS_BOARD_SLUGS.includes(match[1]);
+    },
   },
   // Board editor: bare /editor (the flagship) or /editor/:variant, the same
   // catalog as /analysis. Plain client page: no engine, so not a review-shell
   // route.
   { id: 'editor', test: (path) => /^\/editor(?:\/[a-z0-9-]+)?$/.test(path) },
-  // The xiangqi board and editor in Chinese (象棋AI, 摆残局): xiangqi only, so
-  // a prefixed variant slug still 404s.
+  // The boards in Chinese (象棋AI, 揭棋在线分析, 摆残局): every launched
+  // analysis board and board editor. A retired or unknown slug under a zh
+  // prefix still 404s, and a hidden one does while its flag is off.
   {
     id: 'localized-board',
-    test: (path) => /^\/(?:zh-hans|zh-hant)\/(?:analysis|editor)\/xiangqi$/.test(path),
+    test: (path) => isLocalizedAnalysisPath(path) || isLocalizedEditorPath(path),
   },
   // /engine/:id is the admin engine-profile SPA page (single segment). Deeper
   // paths like /engine/fairy-stockfish/stockfish.js are vendored ceval assets
@@ -668,6 +799,7 @@ export function isNoindexRoute(pathname: string): boolean {
     normalized === '/inbox' ||
     normalized.startsWith('/inbox/') ||
     normalized === '/following' ||
+    normalized === '/notifications' ||
     normalized === '/correspondence' ||
     normalized.startsWith('/challenge/') ||
     // Utility pages with nothing to find in search: the connection-lag
@@ -683,7 +815,10 @@ export function isNoindexRoute(pathname: string): boolean {
     // "Duplicate without user-selected canonical" until 2026-11-27. Link
     // previews keep their own og: meta; only search drops them.
     /^\/room\/[^/]+$/.test(normalized) ||
-    isSitePlayedGamePage(normalized)
+    isSitePlayedGamePage(normalized) ||
+    // An unreleased analysis board (#1232), in any language: reachable by URL
+    // for testers, never a search landing page.
+    isUnreleasedAnalysisPath(normalized)
   );
 }
 
@@ -742,8 +877,8 @@ export function isReviewShellRoute(pathname: string): boolean {
     /^(?:\/[a-z0-9-]+)?\/game\/[^/]+$/.test(normalized) ||
     /^\/historical-xiangqi\/game\/[^/]+$/.test(normalized) ||
     /^\/analysis(?:\/[a-z0-9-]+)?$/.test(normalized) ||
-    // The Chinese xiangqi board runs the same engine as the English one.
-    /^\/(?:zh-hans|zh-hant)\/analysis\/xiangqi$/.test(normalized) ||
+    // A Chinese board runs the same engine as its English one.
+    isLocalizedAnalysisPath(normalized) ||
     // Both the bare and locale-prefixed study permalinks mount the ceval engine,
     // so both need the COOP/COEP headers or SharedArrayBuffer silently goes away
     // on the localized URL only.
@@ -760,7 +895,11 @@ export function isReviewShellRoute(pathname: string): boolean {
     // Missing entirely until 2026-09-23: the local engine told Chrome readers
     // "Safari cannot run it yet" on every broadcast board in prod.
     (/^\/broadcast\/xiangqi(?:\/.*)?$/.test(normalized) &&
-      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized))
+      !/^\/broadcast\/xiangqi\/ops(?:\/|$)/.test(normalized)) ||
+    // The Chinese index and event pages open boards in place the same way (#1314).
+    /^\/zh-han[st]\/broadcast\/xiangqi(?:\/(?!(?:board|calendar|about|ops)$)[^/]+)?$/.test(
+      normalized,
+    )
   );
 }
 

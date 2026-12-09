@@ -34,6 +34,7 @@ export type EngineId =
   | 'python-fdx-v1.0'
   | 'python-fdx-v1.1'
   | 'python-fdx-v1.2'
+  | 'python-fdx-v1.3'
   | 'python-tier1-v0.9.1'
   | 'python-tier1-v0.8.9'
   | 'python-tier1-v0.7.22'
@@ -78,8 +79,10 @@ export type EngineId =
   | 'misty-banqi-amateur'
   | 'misty-banqi-strong'
   | 'misty-banqi-strongest'
-  // Hidden FFQ playtest ladder (L1 random).
+  // Hidden FFQ playtest ladder (L1 random). level-5..8 are retired rungs of the
+  // eight-level ladder, kept for the games that name them (#1331).
   | `misty-ffq-banqi-level-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`
+  | `misty-ffq-banqi-classical-level-${5 | 6 | 7}`
   // Three Kingdoms banqi: historical bot and the admin-playtest ladder (L1 random).
   | 'misty-three-kingdoms-banqi'
   | `misty-three-kingdoms-banqi-level-${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`

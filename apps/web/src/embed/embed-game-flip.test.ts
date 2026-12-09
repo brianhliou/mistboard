@@ -14,20 +14,38 @@ import type {
 import { mountEmbedGame } from './embed-game-page.js';
 
 type Mount = {
-  path: 'tenant' | 'gomoku' | 'chess';
+  path: 'tenant' | 'gomoku' | 'chinese-checkers' | 'chess';
   variant?: string;
   options: Record<string, unknown>;
 };
 const mounts: Mount[] = [];
+/** Each in-place turn a tenant board was asked for. */
+const turns: boolean[] = [];
 
-function stubHandle(options: Record<string, unknown>, bottomFlipped: () => boolean) {
+/** A recorded renderer. `inPlace` boards turn over through setFlipped, the
+ *  way the shared tenant renderer does; the others only take `flipped` (or an
+ *  orientation) at mount. */
+function stubHandle(
+  options: Record<string, unknown>,
+  bottomFlipped: () => boolean,
+  inPlace = false,
+) {
+  let turned = false;
   return {
     destroy() {},
     moveEntries: () => [],
     plyCount: () => 2,
     jumpToPly() {},
     loadGame: async () => {},
-    bottomSeat: () => (bottomFlipped() ? 'second' : 'first'),
+    bottomSeat: () => (bottomFlipped() !== turned ? 'second' : 'first'),
+    ...(inPlace
+      ? {
+          setFlipped: (flipped: boolean) => {
+            turned = flipped;
+            turns.push(flipped);
+          },
+        }
+      : {}),
     options,
   };
 }
@@ -43,7 +61,7 @@ vi.mock('../watch-tenant-replay.js', async (importOriginal) => {
       adapter: { variant: string },
     ) => {
       mounts.push({ path: 'tenant', variant: adapter.variant, options });
-      return stubHandle(options, () => options.flipped === true);
+      return stubHandle(options, () => options.flipped === true, true);
     },
   };
 });
@@ -57,6 +75,16 @@ vi.mock('../watch-gomoku-replay.js', () => ({
     return stubHandle(options, () => options.flipped === true);
   },
 }));
+vi.mock('../watch-chinese-checkers-replay.js', () => ({
+  mountChineseCheckersWatchReplay: async (
+    _root: HTMLElement,
+    _id: string,
+    options: Record<string, unknown>,
+  ) => {
+    mounts.push({ path: 'chinese-checkers', options });
+    return stubHandle(options, () => options.flipped === true);
+  },
+}));
 vi.mock('../replay.js', () => ({
   mountReplay: async (_root: HTMLElement, _id: string, options: Record<string, unknown>) => {
     mounts.push({ path: 'chess', options });
@@ -67,6 +95,7 @@ vi.mock('../replay.js', () => ({
 afterEach(() => {
   vi.unstubAllGlobals();
   mounts.length = 0;
+  turns.length = 0;
   document.body.innerHTML = '';
 });
 
@@ -98,6 +127,7 @@ describe('Flip the board on every game embed', () => {
     expect(EMBEDDABLE.length).toBeGreaterThan(8);
     expect(EMBEDDABLE).toContain('xiangqi');
     expect(EMBEDDABLE).toContain('gomoku');
+    expect(EMBEDDABLE).toContain('chinese-checkers');
   });
 
   it.each(EMBEDDABLE)('%s: the card menu flips the board and its seat rows', async (variant) => {
@@ -119,6 +149,18 @@ describe('Flip the board on every game embed', () => {
       return;
     }
     expect(item, `${variant}: no "Flip board" item in the card menu`).toBeDefined();
+    if (first.path === 'tenant') {
+      // Turned over in place: no second mount (each mount fetches the game).
+      expect(first.options.flipped).toBe(false);
+      item!.click();
+      expect(turns).toEqual([true]);
+      expect(seatOrder(root)).toEqual([...before].reverse());
+      flipItem(root)!.click();
+      expect(turns).toEqual([true, false]);
+      expect(seatOrder(root)).toEqual(before);
+      expect(mounts).toHaveLength(1);
+      return;
+    }
     item!.click();
     await vi.waitFor(() => expect(mounts).toHaveLength(2));
     const flipped = mounts[1]!;
@@ -127,6 +169,7 @@ describe('Flip the board on every game embed', () => {
       expect(first.options.orientation).toBe('white');
       expect(flipped.options.orientation).toBe('black');
     } else {
+      // Chinese checkers remounts with a flipped flag (#1232).
       expect(first.options.flipped).toBe(false);
       expect(flipped.options.flipped).toBe(true);
     }
@@ -135,6 +178,34 @@ describe('Flip the board on every game embed', () => {
     flipItem(root)!.click();
     await vi.waitFor(() => expect(mounts).toHaveLength(3));
     await vi.waitFor(() => expect(seatOrder(root)).toEqual(before));
+  });
+
+  it('turns a tenant board over without refetching or rebuilding the card', async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      fetched.push(url);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ game: { roomId: 'r1', variant: 'duck-xiangqi', result: 'red-wins' } }),
+      };
+    });
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountEmbedGame(root, { roomId: 'r1' });
+    const board = root.querySelector('.embed-board');
+    const sheet = root.querySelector('.embed-card-moves')?.firstElementChild;
+    const calls = fetched.length;
+    expect(board).not.toBeNull();
+    expect(sheet).toBeTruthy();
+    flipItem(root)!.click();
+    // Synchronous: the board is never left empty while a fetch runs.
+    expect(seatOrder(root).at(-1)).toBe('second');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mounts).toHaveLength(1);
+    expect(fetched).toHaveLength(calls);
+    expect(root.querySelector('.embed-board')).toBe(board);
+    expect(root.querySelector('.embed-card-moves')?.firstElementChild).toBe(sheet);
   });
 });
 
@@ -147,6 +218,7 @@ describe('the shared compact renderer turns the board over', () => {
       mountTenantWatchReplay: typeof MountTenantWatchReplay;
     }>('../watch-tenant-replay.js');
     const drawn: Array<{ orientation: string; key: string }> = [];
+    let loads = 0;
     const postgame: Postgame = {
       game: {
         mode: 'pvp',
@@ -164,7 +236,10 @@ describe('the shared compact renderer turns the board over', () => {
     const adapter: TenantWatchAdapter<Postgame, View, 'red' | 'truth' | 'black'> = {
       variant: 'dark-xiangqi',
       installStyles: () => {},
-      loadPostgame: async () => ({ ok: true, postgame }),
+      loadPostgame: async () => {
+        loads += 1;
+        return { ok: true, postgame };
+      },
       maxPly: (game) => game.game.plyCount,
       viewEntries: () => [
         { key: 'red', label: 'Red' },
@@ -186,7 +261,7 @@ describe('the shared compact renderer turns the board over', () => {
       { autoplay: false, compact: true, ...options },
       adapter,
     );
-    return { handle, last: () => drawn.at(-1) };
+    return { handle, root, loads: () => loads, last: () => drawn.at(-1) };
   }
 
   it.each(['white', 'black'] as const)(
@@ -204,4 +279,28 @@ describe('the shared compact renderer turns the board over', () => {
       turned.handle.destroy();
     },
   );
+
+  it('turns over in place: same view and ply, seat rows swapped, nothing reloaded', async () => {
+    const board = await mount({ pov: 'white' });
+    board.handle.jumpToPly?.(1);
+    const layout = board.root.querySelector('.replay-layout');
+    const seats = () =>
+      [...(layout?.children ?? [])].flatMap((el) =>
+        el instanceof HTMLElement && el.dataset.seat ? [el.dataset.seat] : [],
+      );
+    const pane = board.root.querySelector('.replay-layout > :not([data-seat])');
+    expect(seats()).toEqual(['second', 'first']);
+    expect(board.handle.bottomSeat?.()).toBe('first');
+    board.handle.setFlipped?.(true);
+    expect(board.last()).toEqual({ key: 'red', orientation: 'black' });
+    expect(board.handle.bottomSeat?.()).toBe('second');
+    expect(seats()).toEqual(['first', 'second']);
+    expect(board.root.querySelector('svg')?.dataset.ply).toBe('1');
+    expect(board.root.querySelector('.replay-layout > :not([data-seat])')).toBe(pane);
+    board.handle.setFlipped?.(false);
+    expect(board.last()).toEqual({ key: 'red', orientation: 'red' });
+    expect(seats()).toEqual(['second', 'first']);
+    expect(board.loads()).toBe(1);
+    board.handle.destroy();
+  });
 });

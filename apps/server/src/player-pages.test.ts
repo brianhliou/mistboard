@@ -9,16 +9,20 @@ import type {
 } from './persistence-xiangqi-players.js';
 import {
   bothScripts,
+  PLAYERS_FRESH_MS,
   type PlayerPageSources,
   parsePlayerRoute,
   playerCardContent,
   playerCardPath,
   playerDescription,
+  playerIndexCache,
   playerPageFor,
+  playerPageTitle,
   playerSitemapEntries,
   RENAMED_PLAYER_SLUGS,
   renamedPlayerSlug,
   renderPlayerBody,
+  teamPageTitle,
   teamsOf,
 } from './player-pages.js';
 import {
@@ -26,6 +30,7 @@ import {
   type PlayerReference,
   readPlayerReference,
 } from './player-reference.js';
+import { SEO_TITLE_MAX, seoTextLength } from './seo-meta-length.js';
 
 for (const count of [0, 1])
   test(`player crawler body links only with discoverable puzzles: ${count}`, () => {
@@ -194,6 +199,44 @@ test('a player page names the player in both scripts, the standing and the recor
     body,
     /<a href="\/broadcast\/xiangqi\/2026-xiangqi-league">2026 National Xiangqi League<\/a>/,
   );
+});
+
+// #1314: the index and each player page answer under /zh-hans and /zh-hant
+// with a Chinese head and the English page's body; the teams pages do not.
+test('the player index and a player page have Chinese URLs with a Chinese head', async () => {
+  for (const [prefix, lang, points] of [
+    ['/zh-hans', 'zh-Hans', '象协竞赛积分第 1 名'],
+    ['/zh-hant', 'zh-Hant', '象協競賽積分第 1 名'],
+  ] as const) {
+    const index = await playerPageFor(`${prefix}/players`, sources());
+    assert.equal(index?.meta?.urlPath, `${prefix}/players`);
+    assert.equal(index?.meta?.localeGroup, '/players');
+    assert.equal(index?.meta?.htmlLang, lang);
+    assert.match(index?.meta?.title ?? '', /^象棋棋手 · 象[协協]/u);
+    assert.match(index?.meta?.description ?? '', /共 3 名棋手/u);
+    assert.equal(index?.body, (await playerPageFor('/players', sources()))?.body);
+
+    const page = await playerPageFor(`${prefix}/players/meng-fanrui`, sources());
+    assert.ok(page?.meta);
+    assert.equal(page.meta.title, '孟繁睿 · 象棋棋手 | Mistboard');
+    assert.equal(page.meta.urlPath, `${prefix}/players/meng-fanrui`);
+    assert.equal(page.meta.localeGroup, '/players/meng-fanrui');
+    assert.equal(page.meta.htmlLang, lang);
+    assert.match(page.meta.description, new RegExp(points, 'u'));
+    assert.match(page.meta.description, /12 [盘盤][对對]局（6[胜勝]5和1[负負]）/u);
+    assert.ok(page.meta.description.length >= 60, page.meta.description);
+    assert.doesNotMatch(`${page.meta.title}${page.meta.description}`, /—/);
+    assert.ok(page.body?.includes('孟繁睿'));
+
+    assert.equal(await playerPageFor(`${prefix}/players/teams`, sources()), null);
+    assert.equal(await playerPageFor(`${prefix}/players/teams/zhejiang`, sources()), null);
+    assert.deepEqual(await playerPageFor(`${prefix}/players/nobody`, sources()), {
+      noindex: true,
+    });
+  }
+  const english = await playerPageFor('/players/meng-fanrui', sources());
+  assert.equal(english?.meta?.localeGroup, '/players/meng-fanrui');
+  assert.equal(english?.meta?.htmlLang, undefined);
 });
 
 // #605: Taiwan was split by whichever federation name a source printed, and its
@@ -422,4 +465,108 @@ test('person names select a page script and keep the non-Chinese own form', () =
   assert.equal(bothScripts(person, 'zh-Hans'), '赵奕帆');
   assert.equal(bothScripts(person, 'zh-Hant'), '趙奕帆');
   assert.equal(bothScripts(person), 'Chao Yi-fan (趙奕帆)');
+});
+
+// The longest team and player names on the 2026-12-08 prod crawl, 143 and
+// 109 wide as titles (#1351).
+test('a long team or player title drops the Chinese name, then its parenthetical', () => {
+  const xinjiang = {
+    name: '新疆生产建设兵团文化体育广电和旅游局',
+    nameEn: 'Xinjiang Production and Construction Corps Culture, Sports and Tourism Bureau',
+  };
+  const cases: Array<[string, string]> = [
+    [
+      teamPageTitle(xinjiang),
+      'Xinjiang Production and Construction Corps… · Xiangqi team · Mistboard',
+    ],
+    [
+      teamPageTitle({
+        name: '重庆市棋牌运动管理中心（重庆星源玻璃队）',
+        nameEn: 'Chongqing Board Games Centre (Chongqing Xingyuan Glass Team)',
+      }),
+      'Chongqing Board Games Centre · Xiangqi team · Mistboard',
+    ],
+    [
+      teamPageTitle({
+        name: '广东东湖棋院祥云队',
+        nameEn: 'Guangdong Donghu Chess Academy Xiangyun Team',
+      }),
+      'Guangdong Donghu Chess Academy Xiangyun · Xiangqi team · Mistboard',
+    ],
+    [
+      teamPageTitle({ name: '浙江', nameEn: 'Zhejiang' }),
+      'Zhejiang (浙江) · Xiangqi team · Mistboard',
+    ],
+    [
+      playerPageTitle({
+        name: '科扎亚·阿布·贾乌德 Kozhaya Abou Jaoude',
+        nameEn: 'Kezhaya Abu Jiawude Kozhaya Abou Jaoude',
+      }),
+      'Kezhaya Abu Jiawude Kozhaya Abou Jaoude · Xiangqi player · Mistboard',
+    ],
+    [
+      playerPageTitle({ name: '孟繁睿', nameEn: 'Meng Fanrui' }),
+      'Meng Fanrui (孟繁睿) · Xiangqi player · Mistboard',
+    ],
+  ];
+  for (const [title, expected] of cases) {
+    assert.equal(title, expected);
+    assert.ok(seoTextLength(title) <= SEO_TITLE_MAX, title);
+  }
+  // Planted failure: the untrimmed title is far over the ceiling.
+  assert.ok(
+    seoTextLength(`${xinjiang.nameEn} (${xinjiang.name}) · Xiangqi team · Mistboard`) >
+      SEO_TITLE_MAX,
+  );
+});
+
+// #1347: the index used to be rebuilt inside the request whenever a 60 s TTL
+// lapsed (18-46 s on prod), and a failed read emptied it. Only the first read
+// may wait; after that the last good index comes back at once.
+test('player index: a stale read returns the last index while the refresh is pending, and a failed refresh keeps it', async () => {
+  let clock = 0;
+  let loads = 0;
+  const refresh: { release?: (players: XiangqiPlayerRecord[]) => void } = {};
+  let fail = false;
+  const first = [player({})];
+  const second = [player({}), player({ slug: 'new-player', name: '新人', nameEn: 'New Player' })];
+  const read = playerIndexCache(
+    () => {
+      loads += 1;
+      if (fail) return Promise.reject(new Error('db down'));
+      if (loads === 1) return Promise.resolve(first);
+      return new Promise<XiangqiPlayerRecord[]>((resolve) => {
+        refresh.release = resolve;
+      });
+    },
+    () => clock,
+  );
+  assert.equal(await read(), first);
+  assert.equal(loads, 1);
+
+  // Past the fresh window: the old index comes back without waiting on the
+  // refresh, which is still pending, and a second read joins that refresh.
+  clock = PLAYERS_FRESH_MS + 1;
+  const pending = Symbol('pending');
+  const stale = await Promise.race([
+    read(),
+    new Promise<symbol>((resolve) => setImmediate(() => resolve(pending))),
+  ]);
+  assert.equal(stale, first);
+  assert.equal(await read(), first);
+  assert.equal(loads, 2, 'one refresh, not one per read');
+  assert.ok(refresh.release, 'the refresh is running');
+  refresh.release(second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second);
+
+  // Hours later a refresh fails: the reader still gets the last good index,
+  // not an error and not an empty list.
+  clock += 10 * 60 * 60_000;
+  fail = true;
+  assert.equal(await read(), second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(loads, 3);
+  assert.equal(await read(), second, 'a failed refresh does not wipe the index');
+  assert.equal(loads, 4, 'and the next read retries it');
 });

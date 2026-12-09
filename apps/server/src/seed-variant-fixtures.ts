@@ -7,8 +7,9 @@
 //
 //   env DATABASE_URL=... tsx src/seed-variant-fixtures.ts [--dir <dir>]
 //
-// Seeds the fixtures of the product profile's specs, plus the admin-only specs
-// a local pair tests before launch, and removes retired rows owned by this
+// Seeds the fixtures of the product profile's specs (plus an unlaunched spec
+// whose server flag is on, see UNLAUNCHED_SEED_FLAGS, and the admin-only specs
+// a local pair tests before launch) and removes the other rows owned by this
 // seeder's corpus id.
 
 import { readdir, readFile } from 'node:fs/promises';
@@ -19,6 +20,7 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 import { atomicXiangqiTenant } from './atomic-xiangqi-tenant.js';
 import { banqiTenant } from './banqi-tenant.js';
+import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
@@ -48,6 +50,7 @@ const TENANTS: any[] = [
   xiangqiTenant,
   gomokuTenant,
   goTenant,
+  chineseCheckersTenant,
 ];
 
 // Specs shown only to admins until they ship, so not in the product profile.
@@ -141,6 +144,25 @@ export async function seedVariantFixture(
   return `${roomId} plies=${summary.plyCount} ${summary.result} / ${status.reason}`;
 }
 
+// Unlaunched specs whose committed fixture seeds only when their server flag is
+// on in the seeding shell, so a local tester with the flag sees the game and a
+// default local database does not. Chinese checkers (#1232) joins the product
+// profile at launch and leaves this list.
+const UNLAUNCHED_SEED_FLAGS: Readonly<Record<string, string>> = {
+  'chinese-checkers': 'MISTBOARD_CHINESE_CHECKERS_ENABLED',
+};
+
+export function seededSpecIds(
+  productSpecIds: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Set<string> {
+  const ids = new Set(productSpecIds);
+  for (const [specId, flag] of Object.entries(UNLAUNCHED_SEED_FLAGS)) {
+    if (env[flag] === 'true') ids.add(specId);
+  }
+  return ids;
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
@@ -157,7 +179,9 @@ async function main(): Promise<void> {
   const productProfile = JSON.parse(
     await readFile(resolve(repoRoot, 'config/product-profile.json'), 'utf8'),
   ) as { gameSpecIds: string[] };
-  const productSpecIds = fixtureSpecIdsToSeed(new Set(productProfile.gameSpecIds));
+  const productSpecIds = fixtureSpecIdsToSeed(
+    seededSpecIds(productProfile.gameSpecIds, process.env),
+  );
 
   const migrationClient = new pg.Client({ connectionString: databaseUrl });
   await migrationClient.connect();

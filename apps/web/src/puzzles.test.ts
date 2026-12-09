@@ -24,7 +24,7 @@ import { setPostHogInstance } from './analytics.js';
 import { displayPreferenceStorageKey } from './display-preferences.js';
 import { LOCALE_STORAGE_KEY } from './i18n/locale.js';
 import { playSound } from './live-sound.js';
-import type { PuzzleMove } from './puzzles/adapter.js';
+import type { PuzzleMove, PuzzleSession } from './puzzles/adapter.js';
 import { fetchPuzzleListWithAttempts, type PuzzleAttempt } from './puzzles/api.js';
 import { mountPuzzleHistory, puzzleHistorySessions, puzzleHistoryTime } from './puzzles/history.js';
 import { puzzlePhoneMenuRows } from './puzzles/phone-menu.js';
@@ -36,6 +36,7 @@ import {
   puzzleMoveRowNumber,
   renderPuzzlesShellForPrerender,
   resetPuzzleReloadCheckForTest,
+  sessionOutcome,
   sourceGameLines,
   withCampaignParams,
 } from './puzzles.js';
@@ -2338,6 +2339,68 @@ describe('standard xiangqi puzzles', () => {
       });
     }
 
+    it("draws the solver's move on release, before the attempt check answers", async () => {
+      const puzzle = minedByPlyCount(3);
+      const move = puzzle.solution[0]!;
+      const host = document.createElement('div');
+      document.body.append(host);
+      let resolve!: (value: { attempt: PuzzleAttempt; rating: null }) => void;
+      const submitAttempt = vi.fn(
+        () =>
+          new Promise<{ attempt: PuzzleAttempt; rating: null }>((done) => {
+            resolve = done;
+          }),
+      );
+      const solver = mountPuzzleSolver(host, detailOf(puzzle), {
+        analysis: false,
+        fast: true,
+        submitAttempt,
+      });
+      const at = (square: string) => host.querySelector(`[data-piece-square="${square}"]`);
+      try {
+        expect(at(move.from)).not.toBeNull();
+        await clickMove(host, move, { held: true });
+        expect(submitAttempt).toHaveBeenCalledTimes(1);
+        // The round trip is still open: the piece already stands on its
+        // target, with no verdict yet and the board held.
+        expect(at(move.to)).not.toBeNull();
+        expect(at(move.from)).toBeNull();
+        expect(host.querySelector('.xq-marker--good, .xq-marker--blunder')).toBeNull();
+        expect(host.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleLive).toBe('false');
+        resolve({ attempt: attemptStandardXiangqiPuzzleLine(puzzle, [move]), rating: null });
+        await vi.waitFor(() => expect(host.textContent).toContain('Correct.'));
+        expect(host.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleLive).toBe('true');
+      } finally {
+        solver.dispose();
+      }
+    });
+
+    it('puts a move back where it was when the attempt check fails', async () => {
+      const puzzle = minedByPlyCount(3);
+      const move = puzzle.solution[0]!;
+      const host = document.createElement('div');
+      document.body.append(host);
+      let reject!: (cause: Error) => void;
+      const solver = mountPuzzleSolver(host, detailOf(puzzle), {
+        analysis: false,
+        fast: true,
+        submitAttempt: () =>
+          new Promise((_done, fail) => {
+            reject = fail;
+          }),
+      });
+      const at = (square: string) => host.querySelector(`[data-piece-square="${square}"]`);
+      try {
+        await clickMove(host, move, { held: true });
+        expect(at(move.to)).not.toBeNull();
+        reject(new Error('offline'));
+        await vi.waitFor(() => expect(at(move.from)).not.toBeNull());
+        expect(host.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleLive).toBe('true');
+      } finally {
+        solver.dispose();
+      }
+    });
+
     it('counts a Storm miss once and leaves checker errors out of telemetry', async () => {
       const puzzle = minedByPlyCount(3);
       const host = document.createElement('div');
@@ -2528,6 +2591,38 @@ describe('standard xiangqi puzzles', () => {
     const linked = await mountAt('navigate');
     expect(linked).toHaveBeenCalledWith(`/api/puzzles/${done.id}`);
     expect(window.location.pathname).toBe(`/puzzles/${done.id}`);
+  });
+
+  it('asks for the rating and a linked puzzle beside the list on first load, once each', async () => {
+    const [linked, other] = [XIANGQI_PUZZLES[0]!, XIANGQI_PUZZLES[1]!];
+    resetPuzzleReloadCheckForTest();
+    window.history.replaceState(null, '', `/puzzles/${linked.id}`);
+    const base = xiangqiFetchMock([linked, other]);
+    let releaseList!: () => void;
+    const listHeld = new Promise<void>((resolve) => {
+      releaseList = resolve;
+    });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/puzzles/rating')) return json({ rating: null });
+      if (url === '/api/puzzles') await listHeld;
+      return base(input, init);
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const urls = () => fetchSpy.mock.calls.map(([input]) => String(input));
+
+    const mounted = mountPuzzles(document.createElement('div'), linked.id);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The list is still out; the rating and the linked puzzle are already asked for.
+    expect(urls()).toContain('/api/puzzles');
+    expect(urls().some((url) => url.startsWith('/api/puzzles/rating'))).toBe(true);
+    expect(urls()).toContain(`/api/puzzles/${linked.id}`);
+
+    releaseList();
+    await mounted;
+    expect(urls().filter((url) => url.startsWith('/api/puzzles/rating'))).toHaveLength(1);
+    expect(urls().filter((url) => url === `/api/puzzles/${linked.id}`)).toHaveLength(1);
+    expect(window.location.pathname).toBe(`/puzzles/${linked.id}`);
   });
 
   it('paints a standard puzzle with the saved xiangqi piece set', async () => {
@@ -2771,12 +2866,21 @@ describe('standard xiangqi puzzles', () => {
     await mountPuzzles(root, puzzle.id);
     // The puzzle's own rating is a spoiler while it is in play.
     expect(root.textContent).toContain('Rating: hidden');
-    // The session row holds only the puzzle in play, as the blue current chip.
+    // The session row holds only the puzzle in play, as an empty pending slot.
     const chipsBefore = root.querySelector('.puzzle-session-chips');
-    expect(chipsBefore?.querySelectorAll('.puzzle-streak-chip--current')).toHaveLength(1);
+    const slot = chipsBefore?.querySelectorAll<HTMLElement>('.puzzle-streak-chip--current');
+    expect(slot).toHaveLength(1);
+    expect(slot?.[0]?.dataset.currentState).toBe('pending');
+    expect(slot?.[0]?.textContent).toBe('');
 
     await clickMove(root, wrong);
     await vi.waitFor(() => expect(root.textContent).toContain('Try again'));
+    // The slot in play turns amber on the miss, before the puzzle is over.
+    const live = root.querySelector<HTMLElement>(
+      '.puzzle-session-chips .puzzle-streak-chip--current',
+    );
+    expect(live?.dataset.currentState).toBe('mistake');
+    expect(live?.getAttribute('aria-label')).toBe('Current puzzle, a mistake made');
     // The miss shows on the board under a red ✗, then is taken back.
     expect(root.querySelector(`[data-piece-square="${wrong.to}"]`)).not.toBeNull();
     expect(
@@ -2804,13 +2908,14 @@ describe('standard xiangqi puzzles', () => {
     expect(right).toEqual([`${moveLabel(solver[0]!)} ✓`, `${moveLabel(solver[1]!)} ✓`]);
     // Over: the puzzle's rating is out.
     expect(root.textContent).toContain('Rating: 1500');
-    // A miss on the way makes the session chip a failure.
+    // A miss on the way, then solved: the amber ✓, told apart by its label too.
     const chips = [
       ...root.querySelectorAll<HTMLElement>('.puzzle-session-chips .puzzle-streak-chip'),
     ];
     expect(chips.map((chip) => [chip.dataset.outcome, chip.textContent])).toEqual([
-      ['failed', '✗'],
+      ['recovered', '✓'],
     ]);
+    expect(chips[0]?.getAttribute('aria-label')).toContain('solved after a mistake');
     expect(chips[0]?.getAttribute('aria-current')).toBe('step');
   });
 
@@ -2885,13 +2990,19 @@ describe('standard xiangqi puzzles', () => {
     await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
   });
 
-  it('adds a ✓ chip per solved puzzle and reopens a past one from its chip', async () => {
+  it('adds a ✓ chip per solved puzzle and reopens a past one as practice', async () => {
     const threes = XIANGQI_PUZZLES.filter((puzzle) => puzzle.solution.length === 3);
     const [first, second] = [threes[0]!, threes[1]!];
     stubWindowLocalStorage(
       memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }) }),
     );
-    vi.stubGlobal('fetch', xiangqiFetchMock([first, second]));
+    const base = xiangqiFetchMock([first, second]);
+    const fetchMock = vi.fn(base);
+    vi.stubGlobal('fetch', fetchMock);
+    const bodies = (path: string) =>
+      fetchMock.mock.calls
+        .filter(([input]) => String(input) === path)
+        .map(([, init]) => JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
     const root = document.createElement('div');
     document.body.append(root);
 
@@ -2912,16 +3023,244 @@ describe('standard xiangqi puzzles', () => {
     expect(past?.getAttribute('href')).toBe(`/puzzles/${first.id}`);
     expect(row.lastElementChild?.classList.contains('puzzle-streak-chip--current')).toBe(true);
 
+    const qualityBefore = bodies(`/api/puzzles/${first.id}/quality`).length;
+    const attemptsBefore = bodies(`/api/puzzles/${first.id}/attempt`).length;
     past?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await vi.waitFor(() =>
       expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(first.id),
     );
     expect(window.location.pathname).toBe(`/puzzles/${first.id}`);
-    // Leaving the second puzzle untouched records nothing for it.
-    const outcomes = [
-      ...root.querySelectorAll<HTMLElement>('.puzzle-session-chips .puzzle-streak-chip'),
-    ].map((chip) => chip.dataset.outcome);
-    expect(outcomes).toEqual(['solved']);
+    // The second puzzle is paused, not recorded: its slot stays, past the ringed
+    // practice chip, and the row leads with Back to current.
+    const practiceRow = root.querySelector('.puzzle-session-chips')!;
+    const items = [...practiceRow.querySelectorAll<HTMLElement>('.puzzle-streak-chip')];
+    expect(items.map((chip) => chip.dataset.outcome ?? chip.dataset.currentState)).toEqual([
+      'solved',
+      'pending',
+    ]);
+    expect(items[0]?.getAttribute('aria-current')).toBe('step');
+    expect(items[0]?.classList.contains('puzzle-streak-chip--selected')).toBe(true);
+    expect(items[1]?.hasAttribute('aria-current')).toBe(false);
+    expect(practiceRow.querySelector('[data-puzzle-back-to-current]')?.textContent).toBe(
+      'Back to current',
+    );
+
+    // A practice solve is unrated, carries no quality id, counts no view, and
+    // keeps the first result.
+    for (const move of solverMovesOf(first)) {
+      await clickMove(root, move);
+      await vi.waitFor(() => expect(root.textContent).toContain(moveLabel(move)));
+    }
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+    const practice = bodies(`/api/puzzles/${first.id}/attempt`).slice(attemptsBefore);
+    expect(practice.length).toBeGreaterThan(0);
+    for (const body of practice) {
+      expect(body.rated).toBe(false);
+      expect(body.qualitySessionId).toBeUndefined();
+    }
+    expect(bodies(`/api/puzzles/${first.id}/quality`)).toHaveLength(qualityBefore);
+    expect(
+      [...root.querySelectorAll<HTMLElement>('.puzzle-session-chips a.puzzle-streak-chip')].map(
+        (chip) => chip.dataset.outcome,
+      ),
+    ).toEqual(['solved']);
+
+    // Next from practice returns to the puzzle that was in play.
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
+    );
+    expect(window.location.pathname).toBe(`/puzzles/${second.id}`);
+    expect(root.querySelector('[data-puzzle-back-to-current]')).toBeNull();
+    const slot = root.querySelector<HTMLElement>(
+      '.puzzle-session-chips .puzzle-streak-chip--current',
+    );
+    expect(slot?.getAttribute('aria-current')).toBe('step');
+  });
+
+  it('Back to current leaves a practice board for the puzzle in play', async () => {
+    const threes = XIANGQI_PUZZLES.filter((puzzle) => puzzle.solution.length === 3);
+    const [first, second] = [threes[0]!, threes[1]!];
+    const storage = memoryStorage({
+      'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }),
+    });
+    stubWindowLocalStorage(storage);
+    vi.stubGlobal('fetch', xiangqiFetchMock([first, second]));
+    const ratedSwitch = () => root.querySelector<HTMLInputElement>('input[data-puzzle-rated]');
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, first.id);
+    for (const move of solverMovesOf(first)) {
+      await clickMove(root, move);
+      await vi.waitFor(() => expect(root.textContent).toContain(moveLabel(move)));
+    }
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
+    );
+    // One move into the second puzzle, then a look back at the first.
+    const [opening] = solverMovesOf(second);
+    await clickMove(root, opening!);
+    await vi.waitFor(() => expect(root.textContent).toContain(moveLabel(opening!)));
+    expect(ratedSwitch()?.checked).toBe(true);
+    expect(ratedSwitch()?.disabled).toBe(false);
+    root
+      .querySelector<HTMLAnchorElement>('.puzzle-session-chips a.puzzle-streak-chip--solved')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(first.id),
+    );
+    // The practice board books nothing, so the Rated switch reads off and is
+    // locked, with the state named beside it; the stored setting is untouched.
+    await vi.waitFor(() => expect(ratedSwitch()?.checked).toBe(false));
+    expect(ratedSwitch()?.disabled).toBe(true);
+    expect(root.querySelector('[data-puzzle-practice]')?.textContent).toBe('Practice, unrated');
+    expect(root.querySelector('.puzzle-rating-card .puzzle-rated-note')).toBeNull();
+    expect(storage.getItem('mistboard:puzzles:rated')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('[data-puzzle-back-to-current]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
+    );
+    expect(window.location.pathname).toBe(`/puzzles/${second.id}`);
+    // Back on the puzzle in play, the player's own setting shows again.
+    expect(ratedSwitch()?.checked).toBe(true);
+    expect(ratedSwitch()?.disabled).toBe(false);
+    expect(root.querySelector('[data-puzzle-practice]')).toBeNull();
+    // The paused puzzle comes back as it was left, still without a result.
+    expect(root.textContent).toContain(moveLabel(opening!));
+    expect(
+      [...root.querySelectorAll<HTMLElement>('.puzzle-session-chips .puzzle-streak-chip')].map(
+        (chip) => chip.dataset.outcome ?? chip.dataset.currentState,
+      ),
+    ).toEqual(['solved', 'pending']);
+  });
+
+  it('reopens a skipped chip as a normal rated attempt, not practice', async () => {
+    // The server books the first completed attempt per puzzle and never
+    // overwrites it. A skipped puzzle has none, so a practice solve there would
+    // become its permanent, unrated result.
+    const threes = XIANGQI_PUZZLES.filter((puzzle) => puzzle.solution.length === 3);
+    const [first, second] = [threes[0]!, threes[1]!];
+    stubWindowLocalStorage(
+      memoryStorage({ 'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }) }),
+    );
+    const fetchMock = vi.fn(xiangqiFetchMock([first, second]));
+    vi.stubGlobal('fetch', fetchMock);
+    const bodies = (path: string) =>
+      fetchMock.mock.calls
+        .filter(([input]) => String(input) === path)
+        .map(([, init]) => JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, first.id);
+    await waitForLiveBoard(root);
+    // Left without a move: the first puzzle's chip is skipped.
+    window.history.pushState(null, '', `/puzzles/${second.id}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
+    );
+    const skipped = root.querySelector<HTMLAnchorElement>(
+      '.puzzle-session-chips a.puzzle-streak-chip',
+    );
+    expect(skipped?.dataset.outcome).toBe('skipped');
+
+    const qualityBefore = bodies(`/api/puzzles/${first.id}/quality`).length;
+    const attemptsBefore = bodies(`/api/puzzles/${first.id}/attempt`).length;
+    skipped?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(first.id),
+    );
+    expect(root.querySelector('[data-puzzle-practice]')).toBeNull();
+    expect(root.querySelector('[data-puzzle-back-to-current]')).toBeNull();
+    expect(bodies(`/api/puzzles/${first.id}/quality`).length).toBeGreaterThan(qualityBefore);
+
+    const [opening] = solverMovesOf(first);
+    await clickMove(root, opening!);
+    await vi.waitFor(() =>
+      expect(bodies(`/api/puzzles/${first.id}/attempt`).length).toBeGreaterThan(attemptsBefore),
+    );
+    for (const body of bodies(`/api/puzzles/${first.id}/attempt`).slice(attemptsBefore)) {
+      expect(body.rated).not.toBe(false);
+      expect(body.qualitySessionId).toEqual(expect.any(String));
+    }
+  });
+
+  it('a practice solve of a failed chip leaves it off the saved solved list', async () => {
+    const threes = XIANGQI_PUZZLES.filter((puzzle) => puzzle.solution.length === 3);
+    const [first, second] = [threes[0]!, threes[1]!];
+    const storage = memoryStorage({
+      'mistboard:puzzles:seen': JSON.stringify({ [second.id]: 1 }),
+    });
+    stubWindowLocalStorage(storage);
+    signInForPuzzleHelp();
+    const base = xiangqiFetchMock([first, second]);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === `/api/puzzles/${first.id}/reveal`
+          ? json({ solution: first.solution })
+          : base(input, init),
+      ),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountPuzzles(root, first.id);
+    root.querySelector<HTMLButtonElement>('[data-puzzle-reveal]')?.click();
+    confirmPuzzleHelpDialog();
+    await vi.waitFor(() => expect(root.querySelector('.puzzle-revealed-panel')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('[data-puzzle-next]')?.click();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLElement>('.puzzle-board')?.dataset.puzzleId).toBe(second.id),
+    );
+    const failed = root.querySelector<HTMLAnchorElement>(
+      '.puzzle-session-chips a.puzzle-streak-chip',
+    );
+    expect(failed?.dataset.outcome).toBe('failed');
+    failed?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-puzzle-practice]')?.textContent).toBe('Practice, unrated'),
+    );
+
+    for (const move of solverMovesOf(first)) {
+      await clickMove(root, move);
+      await vi.waitFor(() => expect(root.textContent).toContain(moveLabel(move)));
+    }
+    await vi.waitFor(() => expect(root.textContent).toContain('Success!'));
+    const saved = JSON.parse(storage.getItem('mistboard:puzzles:solved') ?? '[]') as string[];
+    expect(saved).not.toContain(first.id);
+  });
+
+  it('names each way a session puzzle can end for its chip', () => {
+    const playing = { status: { type: 'playing' } };
+    const finished = { status: { type: 'finished' } };
+    const outcome = (fields: { solved?: boolean; failed?: boolean; revealed?: boolean }) =>
+      sessionOutcome({
+        solved: false,
+        failed: false,
+        revealed: false,
+        state: playing,
+        ...fields,
+      } as unknown as PuzzleSession);
+    expect(outcome({ solved: true })).toBe('solved');
+    expect(outcome({ solved: true, failed: true })).toBe('recovered');
+    expect(outcome({ failed: true })).toBe('failed');
+    expect(outcome({ revealed: true, failed: true })).toBe('failed');
+    // Left without a result and without a miss: skipped, still recorded.
+    expect(outcome({})).toBe('skipped');
+    expect(
+      sessionOutcome({
+        solved: false,
+        failed: false,
+        revealed: false,
+        state: finished,
+      } as unknown as PuzzleSession),
+    ).toBe('solved');
   });
 
   it('advances to the next mined puzzle after a solve', async () => {

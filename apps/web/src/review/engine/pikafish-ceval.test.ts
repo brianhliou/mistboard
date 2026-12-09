@@ -56,7 +56,10 @@ class FakeWorker {
       queueMicrotask(() => this.emit({ type: 'line', line: 'uciok' }));
     } else if (message.command === 'isready') {
       queueMicrotask(() => this.emit({ type: 'line', line: 'readyok' }));
-    } else if (message.command.startsWith('go depth')) {
+    } else if (
+      message.command.startsWith('go depth') ||
+      message.command.startsWith('go movetime')
+    ) {
       queueMicrotask(() => {
         this.emit({
           type: 'line',
@@ -187,6 +190,30 @@ describe('Pikafish ceval session', () => {
     });
     // The complete MultiPV-1 burst renders once, and bestmove renders the final state.
     expect(updates).toEqual([8, 8]);
+    handle.dispose();
+  });
+
+  it('searches for the panel time and sets threads and hash only when they change (#1285)', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    vi.stubGlobal('navigator', { hardwareConcurrency: 8 });
+    const handle = new PikafishCeval('xiangqi');
+    expect(handle.settings.threads).toEqual({ max: 7, default: 7 });
+    expect(handle.settings.hashMb?.options).toEqual([16, 32, 64, 128, 256]);
+    await handle.evaluate({ movesUci: [], searchMs: 3_000, threads: 2, hashMb: 128 });
+    const first = FakeWorker.latest?.commands ?? [];
+    expect(first).toContain('setoption name Threads value 2');
+    expect(first).toContain('setoption name Hash value 128');
+    expect(first).toContain('go movetime 3000');
+    expect(first.indexOf('setoption name Hash value 128')).toBeLessThan(
+      first.indexOf('position startpos'),
+    );
+    const before = first.length;
+    // Over the pool and between sizes: clamped to 7 threads and 128 MB, which
+    // the engine already holds for the hash.
+    await handle.evaluate({ movesUci: [], searchMs: 3_000, threads: 12, hashMb: 200 });
+    const second = (FakeWorker.latest?.commands ?? []).slice(before);
+    expect(second).toContain('setoption name Threads value 7');
+    expect(second.some((c) => c.startsWith('setoption name Hash'))).toBe(false);
     handle.dispose();
   });
 

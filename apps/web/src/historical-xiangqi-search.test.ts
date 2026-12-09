@@ -1,3 +1,4 @@
+import { CANONICAL_VARIANT_ORDER, isRetiredGameSpec } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_MIN_PLIES,
@@ -301,6 +302,35 @@ describe('games search variant picker', () => {
     if (!link) throw new Error(`no rail link for '${variant}'`);
     return link;
   }
+
+  it('draws the whole rail before the search responds, and keeps it when the list matches', async () => {
+    let respond: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const root = document.createElement('div');
+    const mounted = mountHistoricalXiangqiSearch(root);
+
+    // Still waiting on the response: the column is already full height.
+    const shelf = CANONICAL_VARIANT_ORDER.filter((id) => !isRetiredGameSpec(id));
+    expect(shelf.length).toBeGreaterThan(5);
+    const before = [...root.querySelectorAll<HTMLAnchorElement>('.historical-xiangqi-rail a')];
+    expect(before.map((link) => link.dataset.variant)).toEqual(['', ...shelf]);
+    expect(root.querySelector('.historical-xiangqi-row')).toBeNull();
+
+    respond(jsonResponse({ total: 0, offset: 0, limit: 50, games: [], variants: shelf }));
+    await mounted;
+    // The same list from the server redraws nothing.
+    const after = [...root.querySelectorAll<HTMLAnchorElement>('.historical-xiangqi-rail a')];
+    expect(after).toHaveLength(before.length);
+    for (const [index, link] of after.entries()) expect(link).toBe(before[index]);
+  });
 
   it('reads the variant from the URL, sends it, and marks it in the rail', async () => {
     window.history.replaceState(null, '', '/games/search?variant=jieqi&event=AB-JChess');

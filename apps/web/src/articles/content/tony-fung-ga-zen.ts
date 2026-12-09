@@ -281,7 +281,7 @@ export const tonyFungGaZenArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: "Tony Fung 冯家俊",
-  seoTitle: "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion: games and analysis",
+  seoTitle: "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion",
   summary: "Hong Kong's first Asian individual champion and its 2022 world championship finalist. His last fifteen months and the 2022 run, six games on the board, 50 games analysed.",
   showSummaryOnPage: false,
   status: "published",

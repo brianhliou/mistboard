@@ -156,11 +156,29 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) =>
-      /\/(analysis|decisions)$/.test(String(input))
-        ? new Response(null, { status: 204 })
-        : new Response(JSON.stringify(record), { headers: { 'content-type': 'application/json' } }),
-    ),
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (/\/(analysis|decisions)$/.test(url)) return new Response(null, { status: 204 });
+      if (url === `/api/games/${ROOM}/favorite`) {
+        return new Response(JSON.stringify({ authenticated: false, favorited: false }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url === `/api/chat/game/${ROOM}`) {
+        return new Response(
+          JSON.stringify({ lines: [], canPost: false, canReport: false, viewerHandle: null }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url === `/api/games/${ROOM}/crosstable`) {
+        return new Response(JSON.stringify({ available: false, reason: 'guest' }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify(record), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }),
   );
 });
 afterEach(() => {
@@ -238,13 +256,14 @@ describe('FFQ masked review', () => {
       analysis: null,
     });
     destroy.push(handle.destroy);
-    // No engine, so no eval bar: the spacer keeps the columns where an engine
-    // page puts them.
-    expect(host.querySelectorAll('.review-shell__gauge-spacer')).toHaveLength(1);
+    // The browser MistyFFQ (#1330) gives the page an eval bar in the gauge
+    // track, where banqi and Three Kingdoms put theirs.
+    expect(host.querySelectorAll('.review-eval-bar')).toHaveLength(1);
+    expect(host.querySelectorAll('.review-shell__gauge-spacer')).toHaveLength(0);
     expect(host.querySelectorAll('.review-fork-picker')).toHaveLength(1);
   });
 
-  it('mounts the gated page with canonical name and no exports, share card or embed', async () => {
+  it('mounts the review page with canonical name, shared room surfaces, and no exports, share card or embed', async () => {
     const host = root();
     host.dataset.favoriteGameId = ROOM;
     mountFFQBanqiPostgame(host, ROOM);
@@ -253,19 +272,25 @@ describe('FFQ masked review', () => {
     expect(host.querySelector('a[href$="export.pgn"]')).toBeNull();
     expect(host.querySelector('a[href$="export.json"]')).toBeNull();
     expect(host.querySelector(`a[href*="/og/game/${ROOM}.png"]`)).toBeNull();
-    // The left column is the meta card alone, as on banqi and Three Kingdoms;
+    // The left column is the meta card + spectator chat, as on banqi and Three Kingdoms;
     // the as-played replay link sits with the share rows.
     expect(host.querySelector('.review-actions--rail')).toBeNull();
     const watch = host.querySelector<HTMLAnchorElement>('a[href$="?watch=1"]');
     expect(watch?.closest('.review-share__row')).not.toBeNull();
     expect(watch?.closest('.review-rail-group')).toBeNull();
     expect(watch?.textContent).toBe('Replay as played');
-    expect(host.querySelector('.game-favorite-action, .review-spectator-chat')).toBeNull();
-    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
-      ffqBanqiPostgameApiUrl(ROOM),
-      `${ffqBanqiPostgameApiUrl(ROOM)}/analysis`,
-      `${ffqBanqiPostgameApiUrl(ROOM)}/decisions`,
-    ]);
+    expect(host.querySelector('.game-favorite-action')).not.toBeNull();
+    expect(host.querySelector('.review-spectator-chat')).not.toBeNull();
+    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        ffqBanqiPostgameApiUrl(ROOM),
+        `${ffqBanqiPostgameApiUrl(ROOM)}/analysis`,
+        `${ffqBanqiPostgameApiUrl(ROOM)}/decisions`,
+        `/api/games/${ROOM}/favorite`,
+        `/api/chat/game/${ROOM}`,
+      ]),
+    );
     expect(host.textContent).toContain('Request computer analysis');
     expect(host.querySelector('textarea')?.value ?? '').not.toContain('/embed/');
     expect(ffqBanqiPostgameApiUrl('ffq a')).toBe('/api/ffq-banqi/games/ffq%20a');
@@ -350,18 +375,23 @@ describe('FFQ masked review', () => {
       plies: record.history.truth.map(({ ply }) => ({ ply, cp: 0, mate: null, best: null })),
       chancePlies: chance.map((row) => row.ply),
     };
-    const spy = vi.fn(
-      async (input: RequestInfo | URL) =>
-        new Response(
-          JSON.stringify(
-            String(input).endsWith('/analysis')
-              ? analysis
-              : String(input).endsWith('/decisions')
-                ? { engineId: 'misty-ffq-banqi-decisions@test', depth: 12, decisions }
-                : record,
-          ),
+    const spy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === `/api/chat/game/${ROOM}`) {
+        return new Response(
+          JSON.stringify({ lines: [], canPost: false, canReport: false, viewerHandle: null }),
+        );
+      }
+      return new Response(
+        JSON.stringify(
+          url.endsWith('/analysis')
+            ? analysis
+            : url.endsWith('/decisions')
+              ? { engineId: 'misty-ffq-banqi-decisions@test', depth: 12, decisions }
+              : record,
         ),
-    );
+      );
+    });
     vi.stubGlobal('fetch', spy);
     const host = root();
     mountFFQBanqiPostgame(host, ROOM);
@@ -370,7 +400,9 @@ describe('FFQ masked review', () => {
     // Decided 2026-11-15: the per-move luck is the whole story; no per-seat totals line.
     expect(host.textContent).not.toContain('decision loss');
     expect(host.textContent).not.toMatch(/luck [+-]?\d+\.\d pp/);
-    expect(spy.mock.calls).toHaveLength(3);
+    expect(
+      spy.mock.calls.filter(([url]) => String(url).startsWith('/api/ffq-banqi/')),
+    ).toHaveLength(3);
     assertMasked(decisions);
   });
 
@@ -387,6 +419,11 @@ describe('FFQ masked review', () => {
     });
     const spy = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === `/api/chat/game/${ROOM}`) {
+        return new Response(
+          JSON.stringify({ lines: [], canPost: false, canReport: false, viewerHandle: null }),
+        );
+      }
       if (url.endsWith('/analysis')) return new Response(JSON.stringify(analysis));
       if (url.endsWith('/decisions'))
         return new Response(
@@ -408,7 +445,9 @@ describe('FFQ masked review', () => {
     await vi.waitFor(() => expect(host.querySelector('.advantage-chart__line')).not.toBeNull());
     await vi.waitFor(() => expect(host.querySelector('.review-move-list__move')).not.toBeNull());
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(
+      spy.mock.calls.filter(([url]) => String(url).startsWith('/api/ffq-banqi/')),
+    ).toHaveLength(3);
   });
 
   it('reads the game alone for the as-played replay', () => {

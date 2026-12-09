@@ -9,6 +9,7 @@ import {
   ffqBanqiEngineDisplayName,
   isFFQBanqiEngineClientId,
 } from '../ffq-banqi-engine.js';
+import { prewakeFogEngine } from '../internal-engine-client.js';
 import {
   isJungleFlipEngineClientId,
   JUNGLE_FLIP_PLAYABLE_ENGINES,
@@ -28,12 +29,23 @@ import {
 } from '../three-kingdoms-banqi-engine.js';
 import { requireMethod, writeJson } from './lib.js';
 
+/** Fog bot setup opened: start waking the fog engine service (internal-engine-client.ts). */
+export const FOG_ENGINE_PREWAKE_PATH = '/api/engines/fog/prewake';
+
 export async function tryHandle(
   _ctx: unknown,
   request: IncomingMessage,
   response: ServerResponse,
   pathname: string,
 ): Promise<boolean> {
+  if (pathname === FOG_ENGINE_PREWAKE_PATH) {
+    if (!requireMethod(request, response, 'POST')) return true;
+    // Answers at once and carries no data: the wake runs on its own, at most
+    // one per idle service however many browsers call this.
+    prewakeFogEngine('setup');
+    writeJson(response, 202, { ok: true });
+    return true;
+  }
   if (pathname !== '/api/engines/playable') return false;
   if (!requireMethod(request, response, 'GET')) return true;
   const account = await currentAccountUser(request);

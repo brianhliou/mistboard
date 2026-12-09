@@ -32,6 +32,7 @@ import {
   readoutPeriods,
   readoutSnapshotKey,
   SUPPORTED_MISTBOARD_READOUT_SCHEMA_VERSIONS,
+  weeklyPeriodEnd,
 } from './mistboard-readout.js';
 import {
   botLostOnTime,
@@ -95,12 +96,62 @@ const COUNTED_GAME = countedHumanGame('g');
 const COUNTED_ABORTED = countedAbortedGame('g');
 const COUNTED_SEAT = countedPlayerSeat('p');
 
+// Is the weekly for the last completed Monday-to-Monday UTC week stored? Matched
+// on the period, not the key, so a weekly stored under the pre-2026-12-02 ISO
+// week key still counts when its period is the right one.
+async function weeklySnapshotPayload(db: Queryable, periodEnd: Date): Promise<unknown | null> {
+  const { periodStart } = readoutPeriods(periodEnd, 'weekly');
+  const { rows } = await db.query<{ payload: unknown }>(
+    `SELECT payload FROM ops_readout_snapshots
+     WHERE trigger = 'weekly' AND period_start = $1 AND period_end = $2
+     ORDER BY created_at DESC, id DESC LIMIT 1`,
+    [periodStart, periodEnd],
+  );
+  return rows[0]?.payload ?? null;
+}
+
+async function existingSnapshotPayload(
+  db: Queryable,
+  trigger: MistboardReadoutTrigger,
+  periodEnd: Date,
+  snapshotKey: string | null,
+): Promise<unknown | null> {
+  if (trigger === 'weekly') return weeklySnapshotPayload(db, periodEnd);
+  if (!snapshotKey) return null;
+  const { rows } = await db.query<{ payload: unknown }>(
+    'SELECT payload FROM ops_readout_snapshots WHERE snapshot_key = $1',
+    [snapshotKey],
+  );
+  return rows[0]?.payload ?? null;
+}
+
+/**
+ * What the scheduled `auto` trigger means: the weekly when the last completed
+ * Monday-to-Monday week has no weekly snapshot yet, otherwise the daily. It
+ * used to mean "today is Monday in UTC", so a scheduler that ran late or
+ * skipped Monday never produced that week's weekly at all (11-16 and 11-30).
+ */
+export async function resolveAutoReadoutTrigger(
+  now: Date,
+  db: Queryable = getPool(),
+): Promise<'weekly' | 'daily'> {
+  return (await weeklySnapshotPayload(db, weeklyPeriodEnd(now))) ? 'daily' : 'weekly';
+}
+
 export async function generateMistboardReadout(input: {
   trigger: MistboardReadoutTrigger;
   now?: Date;
+  /** Backfill: build the weekly for the Monday-to-Monday week ending on this
+   *  Monday (00:00 UTC) instead of the last completed one. Forces the weekly
+   *  trigger, skips the calibration refresh and leaves out the sections that
+   *  measure only the live moment (BACKFILL_UNAVAILABLE_SECTIONS). Callers
+   *  must not email the result. */
+  periodEnd?: Date;
   runtime: MistboardReadoutRuntime;
   dryRun?: boolean;
   db?: pg.Pool;
+  /** Test seam for the calibration refresh. */
+  refreshCalibration?: typeof refreshCalibrationBotRatings;
   /** Reads dpxq's tour index for the untracked-events line. The route and
    *  the CLI pass the real fetch; left out (the tests), the line is not
    *  collected, so no test reaches dpxq. */
@@ -109,18 +160,29 @@ export async function generateMistboardReadout(input: {
 }): Promise<{ report: MistboardReadoutV1; reused: boolean; previousAlertKey: string | null }> {
   const db = input.db ?? getPool();
   const now = input.now ?? new Date();
-  const snapshotKey = readoutSnapshotKey(input.trigger, now);
+  const backfill = input.periodEnd !== undefined;
+  if (backfill) {
+    const end = input.periodEnd as Date;
+    if (input.trigger !== 'weekly') throw new Error('a backfill builds a weekly readout');
+    if (weeklyPeriodEnd(end).getTime() !== end.getTime())
+      throw new Error('a backfill period must end on a Monday at 00:00 UTC');
+    if (end.getTime() > weeklyPeriodEnd(now).getTime())
+      throw new Error('a backfill period must be a completed week');
+  }
+  // The day the period ends on. Weekly collectors read their window from it,
+  // so a Tuesday run, or a backfill, reports the Monday-to-Monday week and not
+  // the seven days before the run.
+  const asOf = input.periodEnd ?? (input.trigger === 'weekly' ? weeklyPeriodEnd(now) : now);
+  const snapshotKey = readoutSnapshotKey(input.trigger, asOf);
+  const refreshCalibration = input.refreshCalibration ?? refreshCalibrationBotRatings;
 
   // Scheduled retries return before any external collector. The transaction
   // still checks again to make insertion idempotent across concurrent callers.
-  if (snapshotKey && !input.dryRun) {
-    const existing = await db.query<{ payload: unknown }>(
-      'SELECT payload FROM ops_readout_snapshots WHERE snapshot_key = $1',
-      [snapshotKey],
-    );
-    if (existing.rows[0])
+  if (!input.dryRun) {
+    const existing = await existingSnapshotPayload(db, input.trigger, asOf, snapshotKey);
+    if (existing)
       return {
-        report: parseStoredReadout(existing.rows[0].payload),
+        report: parseStoredReadout(existing),
         reused: true,
         previousAlertKey: null,
       };
@@ -138,23 +200,32 @@ export async function generateMistboardReadout(input: {
   const storedContent = previousContent.rows[0]?.payload.content;
   const content =
     input.trigger === 'weekly' || !storedContent
-      ? await (input.contentCollect ?? collectContentReadout)(now)
+      ? await (input.contentCollect ?? collectContentReadout)(asOf)
       : storedContent;
 
   // Read dpxq before taking the generation lock: a slow source must not hold
-  // the transaction open.
-  const untrackedEvents = input.dpxqIndexFetch
-    ? await collectUntrackedDpxqEvents(db, now, input.dpxqIndexFetch)
-    : undefined;
+  // the transaction open. Today's dpxq index says nothing about a past week.
+  const untrackedEvents =
+    input.dpxqIndexFetch && !backfill
+      ? await collectUntrackedDpxqEvents(db, now, input.dpxqIndexFetch)
+      : undefined;
   const collect = async () => ({
-    ...(await collectMistboardReadoutFacts(db, now, { untrackedEvents })),
+    ...(await collectMistboardReadoutFacts(db, now, { untrackedEvents, asOf, backfill })),
     content,
   });
+  // A backfill compares against what was stored before its week, never
+  // against a report written after it.
+  const previous = () =>
+    latestMistboardReadout(
+      db,
+      backfill ? { endingBy: readoutPeriods(asOf, 'weekly').periodStart } : {},
+    );
+  const refreshes = input.trigger !== 'manual' && !backfill;
 
   if (input.dryRun) {
-    const [facts, previousReport] = await Promise.all([collect(), latestMistboardReadout(db)]);
-    if (input.trigger !== 'manual' && facts.engines) {
-      const refresh = await refreshCalibrationBotRatings(db, now, false).catch((error) => {
+    const [facts, previousReport] = await Promise.all([collect(), previous()]);
+    if (refreshes && facts.engines) {
+      const refresh = await refreshCalibration(db, now, false).catch((error) => {
         console.warn(`[readout] bot rating refresh preview skipped: ${errorText(error)}`);
         return null;
       });
@@ -165,6 +236,7 @@ export async function generateMistboardReadout(input: {
         snapshotId: `readout_dry_${randomUUID()}`,
         trigger: input.trigger,
         now,
+        periodEnd: input.periodEnd,
         runtime: input.runtime,
         facts,
         previousReport,
@@ -178,31 +250,26 @@ export async function generateMistboardReadout(input: {
   try {
     await client.query('BEGIN');
     await client.query(`SELECT pg_advisory_xact_lock(hashtext('mistboard:readout-generation'))`);
-    if (snapshotKey) {
-      const existing = await client.query<{ payload: unknown }>(
-        `SELECT payload FROM ops_readout_snapshots WHERE snapshot_key = $1`,
-        [snapshotKey],
-      );
-      if (existing.rows[0]) {
-        const report = parseStoredReadout(existing.rows[0].payload);
-        await client.query('COMMIT');
-        return { report, reused: true, previousAlertKey: null };
-      }
+    const existing = await existingSnapshotPayload(client, input.trigger, asOf, snapshotKey);
+    if (existing) {
+      const report = parseStoredReadout(existing);
+      await client.query('COMMIT');
+      return { report, reused: true, previousAlertKey: null };
     }
 
     // Calibration and the report commit atomically under the existing daily lock.
-    // Monday's weekly readout replaces the daily, so it refreshes too.
-    const refresh =
-      input.trigger === 'manual'
-        ? null
-        : await withinSavepoint(client, 'bot_rating_refresh', () =>
-            refreshCalibrationBotRatings(client, now, true),
-          );
+    // The weekly readout replaces the daily, so it refreshes too. A backfill
+    // does not: the refresh writes today's ratings, not the past week's.
+    const refresh = !refreshes
+      ? null
+      : await withinSavepoint(client, 'bot_rating_refresh', () =>
+          refreshCalibration(client, now, true),
+        );
 
     // Keep the advisory lock on this transaction while independent read-only
     // collectors use the pool. Parallel query() calls on one PoolClient rely on
     // pg's deprecated implicit queuing and will stop working in pg 9.
-    const [facts, previousReport] = await Promise.all([collect(), latestMistboardReadout(db)]);
+    const [facts, previousReport] = await Promise.all([collect(), previous()]);
     if (refresh && facts.engines) {
       facts.engines.heldRatings = refresh.heldRatings;
       // Pool collectors cannot see the snapshots inserted in this transaction yet.
@@ -215,6 +282,7 @@ export async function generateMistboardReadout(input: {
       snapshotId: `readout_${randomUUID()}`,
       trigger: input.trigger,
       now,
+      periodEnd: input.periodEnd,
       runtime: input.runtime,
       facts,
       previousReport,
@@ -310,13 +378,17 @@ export async function listMistboardReadoutSummaries(
 
 export async function latestMistboardReadout(
   db: Queryable = getPool(),
-  options: { trigger?: MistboardReadoutTrigger } = {},
+  options: { trigger?: MistboardReadoutTrigger; endingBy?: Date } = {},
 ): Promise<MistboardReadoutV1 | null> {
+  // Ordered by the period covered, then by write time: a backfill written
+  // today for an old week must not become the latest readout, or the next
+  // daily would compare its alerts against that old week.
   const result = await db.query<{ payload: unknown }>(
     `SELECT payload FROM ops_readout_snapshots
      WHERE ($1::text IS NULL OR trigger = $1)
-     ORDER BY created_at DESC, id DESC LIMIT 1`,
-    [options.trigger ?? null],
+       AND ($2::timestamptz IS NULL OR period_end <= $2)
+     ORDER BY period_end DESC, created_at DESC, id DESC LIMIT 1`,
+    [options.trigger ?? null, options.endingBy ?? null],
   );
   return result.rows[0] ? parseStoredReadout(result.rows[0].payload) : null;
 }
@@ -332,60 +404,95 @@ export async function mistboardReadoutById(
   return result.rows[0] ? parseStoredReadout(result.rows[0].payload) : null;
 }
 
-// Weekly snapshots only: the daily ones share the same rolling window, so
-// mixing them in would draw the same week six times and call it a trend.
-export async function recentWeeklyTrend(
-  db: Queryable = getPool(),
-  limit = 6,
+export const WEEKLY_TREND_WEEKS = 8;
+
+// The last eight Monday-to-Monday UTC weeks ending at the last Monday at or
+// before `asOf`, counted live from games. It used to read stored weekly
+// snapshots, so a week whose weekly never ran (11-16, 11-30) vanished from the
+// trend instead of showing its count; generate_series keeps every week, an
+// empty one as zero. Counts go through the shared counted-game fragments.
+export async function collectWeeklyTrend(
+  db: Queryable,
+  asOf: Date,
+  weeks = WEEKLY_TREND_WEEKS,
 ): Promise<MistboardReadoutTrendPoint[]> {
+  const end = weeklyPeriodEnd(asOf);
   const result = await db.query<{
     period_end: Date;
-    completed_games: number | null;
-    human_players: number | null;
-    active_accounts_28d: number | null;
+    completed_games: number;
+    human_players: number;
   }>(
-    `SELECT period_end,
-            (payload -> 'product' ->> 'completedGames')::int AS completed_games,
-            (payload -> 'product' ->> 'humanPlayers')::int AS human_players,
-            (payload -> 'product' ->> 'activeAccounts28d')::int AS active_accounts_28d
-     FROM ops_readout_snapshots
-     WHERE trigger = 'weekly'
-     ORDER BY period_end DESC
-     LIMIT $1`,
-    [limit],
+    `WITH weeks AS (
+       SELECT generate_series(
+         $1::timestamptz - make_interval(days => 7 * $2::int),
+         $1::timestamptz - interval '7 days',
+         interval '7 days'
+       ) AS week_start
+     ), counted AS (
+       SELECT g.room_id,
+              date_trunc('week', g.ended_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS week_start
+       FROM games g
+       WHERE ${COUNTED_GAME}
+         AND g.ended_at >= $1::timestamptz - make_interval(days => 7 * $2::int)
+         AND g.ended_at < $1
+     ), games_by_week AS (
+       SELECT week_start, count(*)::int AS games FROM counted GROUP BY week_start
+     ), players_by_week AS (
+       SELECT c.week_start, count(DISTINCT (p.subject_type, p.subject_id))::int AS players
+       FROM counted c
+       JOIN game_participants p ON p.game_id = c.room_id
+       WHERE ${COUNTED_SEAT}
+       GROUP BY c.week_start
+     )
+     SELECT w.week_start + interval '7 days' AS period_end,
+            COALESCE(gw.games, 0)::int AS completed_games,
+            COALESCE(pw.players, 0)::int AS human_players
+     FROM weeks w
+     LEFT JOIN games_by_week gw ON gw.week_start = w.week_start
+     LEFT JOIN players_by_week pw ON pw.week_start = w.week_start
+     ORDER BY w.week_start`,
+    [end, weeks],
   );
-  return result.rows
-    .map((row) => ({
-      periodEnd: row.period_end.toISOString(),
-      completedGames: row.completed_games ?? null,
-      humanPlayers: row.human_players ?? null,
-      activeAccounts28d: row.active_accounts_28d ?? null,
-    }))
-    .reverse();
+  return result.rows.map((row) => ({
+    periodEnd: row.period_end.toISOString(),
+    completedGames: row.completed_games,
+    humanPlayers: row.human_players,
+  }));
 }
 
 export async function collectMistboardReadoutFacts(
   db: Queryable,
   now: Date,
-  extra: { untrackedEvents?: MistboardReadoutBroadcasts['untrackedEvents'] } = {},
+  extra: {
+    untrackedEvents?: MistboardReadoutBroadcasts['untrackedEvents'];
+    /** The day the report's period ends on; period-windowed sections read
+     *  from it. Defaults to `now` (the rolling daily window). */
+    asOf?: Date;
+    /** A past week: live-moment sections are not collected. */
+    backfill?: boolean;
+  } = {},
 ): Promise<MistboardReadoutFacts> {
+  const asOf = extra.asOf ?? now;
+  const backfill = extra.backfill === true;
+  const live = <T>(collect: () => Promise<T>): Promise<T | null> =>
+    backfill ? Promise.resolve(null) : collect();
   const [collectors, trend, comparison, milestones] = await Promise.all([
     Promise.allSettled([
-      collectProduct(db, now),
-      collectPuzzles(db, now),
-      collectMining(db),
-      collectEngines(db, now),
-      collectBroadcasts(db, extra.untrackedEvents),
-      collectFeedback(db),
-      collectDeploys(db, now),
-      collectLoginEmailDelivery(db, now),
-      collectBotTiming(db, now),
+      collectProduct(db, asOf),
+      live(() => collectPuzzles(db, now)),
+      live(() => collectMining(db)),
+      collectEngines(db, { asOf, now, backfill }),
+      live(() => collectBroadcasts(db, extra.untrackedEvents)),
+      live(() => collectFeedback(db)),
+      collectDeploys(db, asOf),
+      collectLoginEmailDelivery(db, asOf),
+      collectBotTiming(db, asOf),
     ] as const),
     // Context, not a graded section: losing the trend line must not turn a
     // healthy readout into an unknown one.
-    recentWeeklyTrend(db).catch(() => []),
-    collectReadoutComparison(db, now).catch(() => null),
-    collectReadoutMilestones(db, now),
+    collectWeeklyTrend(db, asOf).catch(() => []),
+    collectReadoutComparison(db, asOf).catch(() => null),
+    collectReadoutMilestones(db, asOf),
   ]);
   const sections: MistboardReadoutCollectorError['section'][] = [
     'product',
@@ -544,6 +651,7 @@ async function collectPlayers(
   humanPlayers: number;
   previousHumanPlayers: number;
   returningPlayers: number;
+  previousReturningPlayers: number;
   signedInPlayers: number;
   activeAccounts28d: number;
   previousActiveAccounts28d: number;
@@ -553,6 +661,7 @@ async function collectPlayers(
     human_players: number;
     previous_human_players: number;
     returning_players: number;
+    previous_returning_players: number;
     signed_in_players: number;
     active_accounts_28d: number;
     previous_active_accounts_28d: number;
@@ -582,6 +691,12 @@ async function collectPlayers(
           WHERE p.subject_type = c.subject_type AND p.subject_id = c.subject_id
             AND ${COUNTED_GAME} AND g.ended_at < $1
         ))::int AS returning_players,
+       (SELECT count(*) FROM previous_players c WHERE EXISTS (
+          SELECT 1 FROM game_participants p
+          JOIN games g ON g.room_id = p.game_id
+          WHERE p.subject_type = c.subject_type AND p.subject_id = c.subject_id
+            AND ${COUNTED_GAME} AND g.ended_at < $3
+        ))::int AS previous_returning_players,
        (SELECT count(DISTINCT (p.subject_type, p.subject_id))
           FROM game_participants p
           JOIN games g ON g.room_id = p.game_id
@@ -610,6 +725,7 @@ async function collectPlayers(
     humanPlayers: row?.human_players ?? 0,
     previousHumanPlayers: row?.previous_human_players ?? 0,
     returningPlayers: row?.returning_players ?? 0,
+    previousReturningPlayers: row?.previous_returning_players ?? 0,
     signedInPlayers: row?.signed_in_players ?? 0,
     activeAccounts28d: row?.active_accounts_28d ?? 0,
     previousActiveAccounts28d: row?.previous_active_accounts_28d ?? 0,
@@ -1010,18 +1126,29 @@ async function collectBotEngineFailures(
     .sort((a, b) => a.variant.localeCompare(b.variant));
 }
 
-async function collectEngines(db: Queryable, now: Date): Promise<MistboardReadoutEngines> {
-  const { periodStart } = readoutPeriods(now);
+// Tasks are the ones queued or running now plus the ones that finished inside
+// the period, capped at its end so a late or backfilled weekly reports its own
+// week. Workers and stale ratings are the live state; a backfill leaves them
+// out (there is no record of who was heartbeating last Monday).
+export async function collectEngines(
+  db: Queryable,
+  at: { asOf: Date; now: Date; backfill?: boolean },
+): Promise<MistboardReadoutEngines> {
+  const { periodStart, periodEnd } = readoutPeriods(at.asOf);
+  const backfill = at.backfill === true;
   const [tasks, workers, staleRatings] = await Promise.all([
     db.query<{ status: string; count: number }>(
       `SELECT status, count(*)::int AS count
        FROM engine_game_tasks
-       WHERE status IN ('queued', 'running') OR finished_at >= $1
+       WHERE (NOT $3::boolean AND status IN ('queued', 'running'))
+          OR (finished_at >= $1 AND finished_at < $2)
        GROUP BY status ORDER BY status`,
-      [periodStart],
+      [periodStart, periodEnd, backfill],
     ),
-    db.query<{ active_workers: number; stale_workers: number }>(
-      `SELECT
+    backfill
+      ? Promise.resolve({ rows: [{ active_workers: 0, stale_workers: 0 }] })
+      : db.query<{ active_workers: number; stale_workers: number }>(
+          `SELECT
          count(*) FILTER (
            WHERE status IN ('running', 'draining')
              AND heartbeat_at >= $1::timestamptz - interval '2 minutes'
@@ -1031,12 +1158,14 @@ async function collectEngines(db: Queryable, now: Date): Promise<MistboardReadou
              AND heartbeat_at < $1::timestamptz - interval '2 minutes'
          )::int AS stale_workers
        FROM engine_worker_runs`,
-      [now],
-    ),
-    collectStaleBotRatings(db).catch((error) => {
-      console.warn(`[readout] stale bot ratings skipped: ${errorText(error)}`);
-      return [];
-    }),
+          [at.now],
+        ),
+    backfill
+      ? Promise.resolve([])
+      : collectStaleBotRatings(db).catch((error) => {
+          console.warn(`[readout] stale bot ratings skipped: ${errorText(error)}`);
+          return [];
+        }),
   ]);
   const taskMap = Object.fromEntries(tasks.rows.map((row) => [row.status, row.count]));
   return {

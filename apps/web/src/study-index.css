@@ -187,12 +187,30 @@ a.study-index__rail-tab.is-active:hover {
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 }
 
+/* Cards in one grid row share its height, and no more than the row's tallest
+   card needs (2026-12-01; the 2026-11-28 version reserved two title lines, two
+   meta lines and four chapter rows in every card). Each card spans two rows of
+   the grid, head and chapter list, through subgrid: a row's heads take its
+   tallest head and its lists its longest list, so the hairlines over the lists
+   line up across the row. One column (a phone) has one card per row, so each
+   card is its own content height and a one-chapter study carries no blank
+   block. Without subgrid the card falls back to its own two rows, stretched to
+   the row by the grid. */
+.study-index__grid > li {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
 .study-index__card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  height: 100%;
-  padding: 0.8rem 1rem 0.9rem;
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.95rem 1.05rem 1rem;
   border-right: 1px solid var(--site-border-soft);
   border-bottom: 1px solid var(--site-border-soft);
   text-decoration: none;
@@ -202,18 +220,24 @@ a.study-index__rail-tab.is-active:hover {
 .study-index__card:hover {
   background: var(--site-accent-soft);
 }
+.study-index__card:focus-visible {
+  outline: 2px solid var(--site-link);
+  outline-offset: -2px;
+}
 
-/* Header: title + meta line */
+/* Header: thumbnail beside title + meta line. The thumbnail keeps its
+   definite size, so a one-line title still gets a full-height head. */
 .study-index__card-head {
   display: flex;
   align-items: flex-start;
-  gap: 0.65rem;
+  gap: 0.75rem;
 }
 
 .study-index__thumbnail {
   flex: 0 0 48px;
   width: 48px;
   height: 68px;
+  border-radius: var(--site-radius-sm);
 }
 
 /* A derived board or variant tile is squarer than a cover, so it gets a little
@@ -227,14 +251,20 @@ a.study-index__rail-tab.is-active:hover {
 .study-index__heading {
   display: flex;
   flex-direction: column;
-  gap: 0.1rem;
+  gap: 0.2rem;
   min-width: 0;
 }
 
+/* Up to two lines: a longer title ends in an ellipsis (the full name is the
+   element's title). */
 .study-index__name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-weight: 700;
   font-size: 1rem;
-  line-height: 1.25;
+  line-height: 1.3;
   overflow-wrap: anywhere;
   color: var(--site-link);
 }
@@ -242,34 +272,46 @@ a.study-index__rail-tab.is-active:hover {
   text-decoration: underline;
 }
 
-/* Two lines are reserved for the meta line, not one: with the variant leading
- * it ("Xiangqi · ♥ 0 · author · 14d ago") the line fits a full-width card and
- * wraps beside a thumbnail, and a card head that is two lines here and three
- * there made the grid ragged. Capped at two as well, so a long author name
- * cannot take a third. */
+/* The meta line ("Xiangqi · ♥ 0 · author · 14d ago") fits a full-width card
+ * and wraps beside a thumbnail; capped at two lines, so a long author name
+ * cannot take a third. The subgrid head row above keeps a grid row level when
+ * one card's head is a line taller than its neighbour's. */
 .study-index__meta {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  min-height: calc(2 * 1.35em);
   font-size: 0.78rem;
   line-height: 1.35;
   color: var(--site-muted);
 }
 
-/* Chapter preview list — tight rows with an open-circle bullet, like lichess. */
+/* Chapter preview list under a hairline that separates it from the head. The
+   names flow inline and wrap, each behind an open-circle bullet like lichess:
+   short names ("Puzzle 1", "Puzzle 2") share a line, a long game title takes a
+   line of its own and ends in an ellipsis when it alone is wider than the
+   card. The list is only as tall as its names. */
 .study-index__chapters {
   list-style: none;
-  margin: 0;
-  padding: 0;
+  margin: 0.7rem 0 0;
+  padding: 0.55rem 0 0;
+  border-top: 1px solid color-mix(in srgb, var(--site-border-soft) 70%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.1rem 0.85rem;
+  min-width: 0;
 }
 
 .study-index__chapter {
   position: relative;
-  padding: 0.1rem 0 0.1rem 1.05rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 0 0 1.05rem;
   font-size: 0.82rem;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--site-text);
   white-space: nowrap;
   overflow: hidden;
@@ -279,17 +321,66 @@ a.study-index__rail-tab.is-active:hover {
   content: "";
   position: absolute;
   left: 0.1rem;
-  top: 0.5rem;
+  top: 50%;
   width: 0.42rem;
   height: 0.42rem;
+  box-sizing: border-box;
+  transform: translateY(-50%);
   border: 1px solid var(--site-muted);
   border-radius: 50%;
   opacity: 0.7;
 }
 
+/* "+N more" has no bullet, so no bullet gutter either: the row gap alone sets
+   it off from the last name. */
 .study-index__chapter--more {
+  padding-left: 0;
   color: var(--site-muted);
   font-size: 0.78rem;
+}
+
+/* Switching lists: the cards stay up, dimmed, under a thin bar along the top
+   of the panel until the next list arrives (study-index.ts showPending). */
+.study-index.is-pending .study-index__content {
+  position: relative;
+}
+.study-index.is-pending .study-index__content::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--site-link) 40%,
+    var(--site-link) 60%,
+    transparent 100%
+  );
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: study-index-pending 1s linear infinite;
+}
+.study-index.is-pending .study-index__grid,
+.study-index.is-pending .study-index__empty,
+.study-index.is-pending .study-index__staff-intro {
+  opacity: 0.5;
+  transition: opacity 0.15s ease 0.1s;
+}
+@keyframes study-index-pending {
+  from {
+    background-position: -100% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .study-index.is-pending .study-index__content::before {
+    animation: none;
+    background: var(--site-link);
+    opacity: 0.6;
+  }
 }
 .study-index__chapter--more::before {
   border: none;

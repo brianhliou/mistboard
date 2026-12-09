@@ -83,7 +83,7 @@ describe('Jieqi postgame page', () => {
         initialFen: jieqiStateToPikafishFen(publicState, { public: true }),
         jieqiRule: adjudicationRule ?? 'legacy',
         multiPv: 3,
-        effort: 'standard',
+        searchMs: 5000,
       });
       root.querySelector<HTMLButtonElement>('[data-replay="first"]')!.click();
       await vi.waitFor(() => expect(evaluate).toHaveBeenCalledTimes(2));
@@ -176,7 +176,9 @@ describe('Jieqi postgame page', () => {
     for (const el of [card, summary, tabs, engine, chat]) expect(el).not.toBeNull();
 
     const rows = [
-      ...root.querySelectorAll<HTMLButtonElement>('.review-controls [data-review-info]'),
+      // The ☰ menu's rows, wherever it is docked (#1290: in the move-list
+      // column at the test DOM's desktop width, in the bar on a phone).
+      ...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu [data-review-info]'),
     ];
     expect(rows.map((row) => [row.dataset.reviewInfo, row.textContent?.trim()])).toEqual([
       ['game', 'Game info'],
@@ -234,6 +236,7 @@ describe('Jieqi postgame page', () => {
     expect(labels).toEqual([
       'Flip board',
       'Reveal identities',
+      'Hide best move arrows',
       'Show alternatives',
       'Game info',
       'Chat',

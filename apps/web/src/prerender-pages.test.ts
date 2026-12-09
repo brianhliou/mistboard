@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { crawlerCharCount } from '../../../scripts/lib/crawler-text.mjs';
 import { CRAWLER_CONTENT_MANIFEST } from '../../server/src/crawler-content-manifest.js';
 import { crawlerCopyProblems } from '../scripts/prerender-copy-check.mjs';
+import { LOCALIZED_ANALYSIS_VARIANT_IDS } from './analysis-catalog.js';
 import { renderAnalysisShellForPrerender } from './analysis-page.js';
 import { renderApiDocsShellForPrerender } from './api-docs-page.js';
 import { renderChampionsShellForPrerender } from './champions-page.js';
@@ -10,6 +11,7 @@ import { renderContributeShellForPrerender } from './contribute-page.js';
 import { renderCreatorsShellForPrerender } from './creators-page.js';
 import { renderDataAboutShellForPrerender } from './data-page.js';
 import { renderDevelopersShellForPrerender } from './developers-page.js';
+import { LOCALIZED_EDITOR_VARIANT_IDS } from './editor/editor-catalog.js';
 import { renderEditorShellForPrerender } from './editor/editor-page.js';
 import { renderForumEtiquetteShellForPrerender } from './forum.js';
 import { renderGamesSearchShellForPrerender } from './historical-xiangqi-search.js';
@@ -113,12 +115,7 @@ it.each(SUPPORTED_LOCALES)(
     expect(contentText(analysis)).toContain(
       'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR w - - 0 1',
     );
-    for (const key of [
-      'analysis.setPosition',
-      'analysis.pasteGamePlaceholder',
-      'analysis.importMoves',
-      'analysis.openBoardEditor',
-    ] as const)
+    for (const key of ['analysis.pasteGamePlaceholder', 'analysis.openBoardEditor'] as const)
       expect(contentText(analysis)).toContain(t(key, {}, locale));
     expect(contentText(editor)).toContain(
       'rnbakabnr/9/1c5c1/p1p1p1p1p/9/9/P1P1P1P1P/1C5C1/9/RNBAKABNR r - - 0 1',
@@ -127,8 +124,17 @@ it.each(SUPPORTED_LOCALES)(
       expect(contentText(editor)).toContain(t(key, {}, locale));
     // Other variants' analysis copy is unchanged: no xiangqi FEN box text.
     expect(contentText(await renderAnalysisShellForPrerender(locale, 'banqi'))).not.toContain(
-      t('analysis.importMoves', {}, locale),
+      t('analysis.pasteGamePlaceholder', {}, locale),
     );
+    expect(await renderAnalysisShellForPrerender(locale, 'banqi')).toContain('/editor/banqi');
+    // Three Kingdoms banqi has an editor since #1308.
+    const tk = await renderAnalysisShellForPrerender(locale, 'three-kingdoms-banqi');
+    expect(tk).toContain('/editor/three-kingdoms-banqi');
+    expect(new DOMParser().parseFromString(tk, 'text/html').querySelector('h1')).not.toBeNull();
+    // A board with no position editor links none (the editor route would 404).
+    const gomoku = await renderAnalysisShellForPrerender(locale, 'gomoku');
+    expect(gomoku).not.toContain('/editor/');
+    expect(contentText(gomoku)).not.toContain(t('analysis.editPosition', {}, locale));
   },
 );
 
@@ -228,8 +234,14 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
   await ensureLocaleCatalog(locale);
   const prefix = locale === 'en' ? '' : `/${locale.toLowerCase()}`;
   const tools = [
-    ['/analysis/xiangqi', () => renderAnalysisShellForPrerender(locale, 'xiangqi')],
-    ['/editor/xiangqi', () => renderEditorShellForPrerender(locale, 'xiangqi')],
+    ...LOCALIZED_ANALYSIS_VARIANT_IDS.map(
+      (variant) =>
+        [`/analysis/${variant}`, () => renderAnalysisShellForPrerender(locale, variant)] as const,
+    ),
+    ...LOCALIZED_EDITOR_VARIANT_IDS.map(
+      (variant) =>
+        [`/editor/${variant}`, () => renderEditorShellForPrerender(locale, variant)] as const,
+    ),
     ['/practice', () => renderPracticeShellForPrerender(locale)],
     ...(locale === 'en'
       ? ([
@@ -239,8 +251,10 @@ it.each(SUPPORTED_LOCALES)('tool copy keeps honest manifest gaps in %s', async (
       : []),
   ] as const;
   for (const [path, render] of tools) {
-    const entry = CRAWLER_CONTENT_MANIFEST.find((row) => row.path === `${prefix}${path}`)!;
-    if (entry.source !== 'prerender') continue;
+    const entry = CRAWLER_CONTENT_MANIFEST.find((row) => row.path === `${prefix}${path}`);
+    // Every launched board has a contract in every locale (and so a sitemap line).
+    expect(entry, `${prefix}${path} has no crawler contract`).toBeDefined();
+    if (!entry || entry.source !== 'prerender') continue;
     const doc = new DOMParser().parseFromString(await render(), 'text/html');
     for (const node of doc.querySelectorAll(
       'script,style,template,svg,header,nav,footer,.site-nav,#site-menu',

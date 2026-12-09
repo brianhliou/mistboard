@@ -22,9 +22,13 @@ import './seat-labels.css';
 import type { AnalysisJobPollOptions, AnalysisJobStatus } from './analysis-job-poll.js';
 import { analysisJobFailure, analysisJobLabel } from './analysis-job-status.js';
 import './analysis-job-status.css';
+import './review-import-panel.css';
 import { winPercent, winPercentK } from '@mistboard/game';
 import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
+import { pieceAnimationDurationMs } from '../board-anim.js';
+import { glideChangedPieces, snapshotPieceSlots } from '../board-diff-glide.js';
 import { t } from '../i18n/catalog.js';
+import { isPlainLinkClick, openInlineSignIn } from '../inline-sign-in.js';
 import { type ProfileTarget, playerNameEl } from '../profile-link.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
 import type { StudyVariantId } from '../study-catalog.js';
@@ -46,8 +50,10 @@ import {
 } from './analysis-marks.js';
 import {
   type AnalysisPhoneBar,
+  collapseOnPhone,
   createAnalysisPhoneBar,
   revealCurrentMove,
+  type ToolsGroup,
 } from './analysis-phone-bar.js';
 import { createAnalysisSummary, type SummaryJudgment } from './analysis-summary.js';
 import { createAnnotationEditor } from './annotations-editor.js';
@@ -61,7 +67,9 @@ import {
 // Brush colours for the node's user-drawn shapes. Imported here, not only
 // from the editor: the board draws shapes on surfaces that hide the panel.
 import '../variant-tenant/board-annotations.css';
+import { boardCoordinatesEnabled } from '../display-preferences.js';
 import { seatDiscEl } from '../seat-disc.js';
+import { setBoardCoordinatesPreference } from '../theme.js';
 import {
   alternativesEnabled,
   setAlternativesEnabled,
@@ -69,9 +77,21 @@ import {
 } from './alternatives-pref.js';
 import type { CevalLine, CevalRequest, CevalVariant } from './engine/ceval.js';
 import { readEngineArrowsEnabled, writeEngineArrowsEnabled } from './engine/engine-arrow-pref.js';
-import { createEnginePanel } from './engine/engine-panel.js';
+import {
+  createEnginePanel,
+  type EnginePanelEval,
+  type EnginePanelOptions,
+  type EnginePvPlayable,
+  type EngineThreat,
+  formatScore,
+} from './engine/engine-panel.js';
 import { createEvalBar } from './engine/eval-bar.js';
 import { advantageSymbol, formatEval } from './engine/eval-format.js';
+import {
+  type LocalEvalInput,
+  localEvalKey,
+  sharedLocalEvalStore,
+} from './engine/local-eval-store.js';
 import {
   formatRuleEvalShort,
   formatRuleEvalTitle,
@@ -95,13 +115,21 @@ import {
   type NodeShape,
   ROOT_PATH,
   type TreePath,
+  treeRootPly,
   type VariantTreeAdapter,
 } from './game-tree.js';
 import { attachGradeGlyphCard, attachGradeMarkCard } from './grade-mark-card.js';
 import { defaultFormatBestMove } from './move-advice.js';
 import { type MoveGlyphTone, moveGlyphTone, refreshMoveGlyphs } from './move-glyph.js';
 import { createMoveTimesChart } from './move-times-chart.js';
-import { createMoveTree, type MoveTree, type MoveTreeAnnotation, pathKey } from './move-tree.js';
+import {
+  createMoveTree,
+  type MoveTree,
+  type MoveTreeAnnotation,
+  type MoveTreeLocalEval,
+  numberedLineText,
+  pathKey,
+} from './move-tree.js';
 import { createRetro, type RetroController, type RetroHost, type RetroSide } from './retro.js';
 import { createRetroPanel, type RetroPanel } from './retro-panel.js';
 import { createReviewControls, REVIEW_MENU_ICONS, type ReviewMenuItem } from './review-controls.js';
@@ -112,11 +140,15 @@ import {
   type ReviewSurface,
 } from './review-layout.js';
 import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
+import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
 import { createStudyFromTree, studyExportMessage } from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
 import { underboardPanel } from './underboard-tabs.js';
+
+/** Widths where a study's move list is the one-row phone strip (study.css). */
+const STUDY_PHONE_QUERY = '(max-width: 600px)';
 
 /** With the live engine ON but before its first lines arrive, a completed
  *  whole-game analysis still knows the best move at every mainline ply — draw
@@ -200,6 +232,11 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   /** Whether the local engine can search this truth. FEN-per-position engines
    *  expect at least one legal root move, so terminal positions are suppressed. */
   canEvaluatePosition?(truth: Truth): boolean;
+  /** The side that has won `truth` because its side to move has no legal move,
+   *  on the engine panel's score axis ('red' is the first ink), else null. Read
+   *  from the position, never the recorded result. Such a position is not
+   *  searched; the eval bar fills for the winner as a forced mate would. */
+  terminalWinner?(truth: Truth): 'red' | 'black' | null;
   /** The no-progress draw limit `truth` is played under, for a `'fen'` engine whose
    *  search scores that draw (banqi: 60, or 40 for a game created before 2026-10-17). */
   noProgressLimit?(truth: Truth): number;
@@ -208,10 +245,18 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
   jieqiRule?(truth: Truth): CevalRequest['jieqiRule'];
   /** Prettify a PV move (engine UCI) for the engine panel. */
   formatPvMove(uci: string): string;
+  /** Format a whole PV from the analysed position in the reader's notation,
+   *  numbered from that position's ply (#1278). Omit to format per move. */
+  formatPvLine?: EnginePanelOptions['formatPvLine'];
   /** Decode the engine's UCI dialect into the board/tree move dialect. Omit when
    *  the tree adapter's fromUci already consumes the same coordinates. Hidden
    *  variants use this for their 0-indexed engine ranks. */
   moveFromEngineUci?(uci: string, truth: Truth): Move | null;
+  /** Hidden-piece variants: true for a move that turns a face-down piece up.
+   *  Clicking an engine line plays it through such a move and no further
+   *  (#1279): the engine searched past it on a guess at the piece, while the
+   *  board turns up the real one, so the rest of the line is not this game's. */
+  pvStopsAfter?(truth: Truth, move: Move): boolean;
   /** Positive glyph (`!!` / `!`) for a mainline move the whole-game analysis left unjudged,
    *  by the variant's own rules (xiangqi: @mistboard/game xiangqi-move-classification).
    *  `pv` is the engine's line from the position AFTER the move, in the engine's UCI dialect,
@@ -261,6 +306,16 @@ export interface EnginePresentation<Move, Truth, Arrow, Marker> {
    *  weighted by how much each concedes to the best. Omit and a judged chance ply draws
    *  only its top alternative, through bestMoveArrow. Never a line: one move each. */
   candidateArrows?(moves: readonly MarkArrowMove[]): Arrow[];
+  /** Threat mode (#1284): the engine panel's Threat button and `x` search the
+   *  position with the other side to move and draw that line in red. Omit and
+   *  the surface has no threat mode (only standard xiangqi has one so far). */
+  threat?: {
+    /** The engine FEN of `truth` with the side to move switched, or null when
+     *  the side to move is in check (the button stays, disabled, saying so). */
+    fen(truth: Truth): string | null;
+    /** The threat line as board arrows, in the threat ink. */
+    arrowsFromLines(lines: readonly CevalLine[]): Arrow[];
+  };
 }
 
 export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
@@ -286,6 +341,11 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   quoteEvalBestMove?: boolean;
   /** Omit centipawn loss for variants whose scores do not represent material. */
   hideAcpl?: boolean;
+  /** False for a variant whose scores have no calibrated win-chance curve: the
+   *  stored analysis then shows its scores (move list, chart) and no move
+   *  grades, accuracy or summary, since the grade thresholds are win-chance
+   *  drops on a curve that does not describe its scores. Default true. */
+  gradeMoves?: boolean;
   /** False when the moves are a record whose event did not play under our repetition rules
    *  (a broadcast, an archive, an imported or pasted game): a move that walks into a
    *  rule-verdict eval (PlyEval.rule) is then left ungraded with a note instead of read as a
@@ -336,7 +396,7 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** Window event whose fire forces a full re-render (variants that render pieces
    *  inline as SVG need this on a piece-set change; variants that pick up their set
    *  via CSS omit it). */
-  appearanceEvent?: string;
+  appearanceEvent?: string | readonly string[];
   /** Placement boards keep their coordinates and chrome in one orientation. */
   fixedOrientation?: boolean;
   /** Board orientation for a flipped/unflipped state. */
@@ -348,6 +408,13 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   createBoard(
     opts: TreeBoardFactoryOptions<Move, View, Color>,
   ): TreeBoardHandle<View, Color, Arrow, Marker>;
+  /** The small board an engine line's hovered move is shown on (#1286): the
+   *  same drawing as the main board, taking no input. Omit to build it with
+   *  createBoard; supply it when a second createBoard call would disturb the
+   *  first (a factory that keeps one board's state in a closure). */
+  createPreviewBoard?(
+    opts: TreeBoardFactoryOptions<Move, View, Color>,
+  ): TreeBoardHandle<View, Color, Arrow, Marker>;
   /** Glide the piece for `move` on the board host (reverse = a replay back-step).
    *  A forward step also passes the shown view before and after the move, for a
    *  variant whose move turns a piece over (jieqi). */
@@ -357,6 +424,10 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
     perspective: Color,
     opts?: { reverse?: boolean; before?: View | null; after?: View | null },
   ): void;
+  /** False: the engine-line hover board redraws when the hover jumps to
+   *  another line or several moves along one, instead of gliding every piece
+   *  that differs (#1286). For boards whose pieces never move (gomoku). */
+  linePreviewGlides?: boolean;
   /** A user-drawn annotation arrow shape → board arrow. */
   shapeToArrow(shape: NodeShape): Arrow;
   /** A user-drawn annotation circle shape → board marker. */
@@ -409,6 +480,10 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  travels. Omit for variants whose review has no retry loop (chance moves,
    *  fog, no local engine). */
   retro?: { moveSquares(move: Move): { orig: string; dest: string } | null };
+  /** 'single': the move list gives each move its own numbered row instead of
+   *  pairing plies into red/black columns, for a game whose seats do not take
+   *  strict turns (Xiangqi Mahjong). Omit for the default pairs. */
+  moveListLayout?: 'pairs' | 'single';
 }
 
 export type AnalysisSource = {
@@ -462,13 +537,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   /** Synchronize an external chapter chart with the board cursor. */
   onPlyChange?: (ply: number) => void;
   /** The standalone analysis page's phone chrome (analysis-phone-bar.ts): an
-   *  engine bar over the board, an info row and a labelled bottom bar below
-   *  600px. Off for embeds and every other surface. */
+   *  engine row under the move strip and a labelled bottom bar with its More
+   *  sheet below 600px. Off for embeds and every other surface. */
   phoneAnalysisBar?: {
     variantName: string;
-    /** Variant-specific import form, lent to Tools while it is open. */
+    /** Variant-specific import form, lent to More while it is open. */
     importPanel?: HTMLElement;
-    engineInTools?: boolean;
   };
   /** A played game's phone review (review-info-sheet.ts): below 600px the meta
    *  card and `details` (the chat) leave the rail for a sheet opened from the
@@ -544,6 +618,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   boardReadOnly?: { reason: string; action?: { label: string; onClick(): void } };
   /** Tab the under-board panel opens on. */
   initialUnderboardTab?: string;
+  /** Tab the reader chose earlier on this surface; wins over the initial tab
+   *  when this panel has it. */
+  preferredUnderboardTab?: string;
+  /** Fired when the reader switches the under-board tab (not for the tab the
+   *  panel opens on). */
+  onUnderboardTabChosen?(id: string): void;
   /** Practice-mode dock for the same under-board tab. */
   annotationPracticeControls?: HTMLElement;
   /** Show the study annotation controls (glyph picker + comment box + clear-shapes)
@@ -648,12 +728,26 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   importPanel?: {
     onImport(text: string): string | null;
     /** Accept a pasted FEN and re-mount from that position. When present the FEN
-     *  box turns editable (Enter or the Set position button submits); absent =
+     *  box turns editable (Enter, or leaving it changed, submits); absent =
      *  the box stays a read-only mirror of the current node. */
     onImportFen?(fen: string): string | null;
     /** One sentence under the fields explaining the FEN this board expects (the
      *  dealt variants explain `X` and the pool). Absent = no hint line. */
     hint?: string;
+    /** Shown in the panel's error line from the first render: the analysis
+     *  board says so when the `?fen=` it was opened with could not be read. */
+    initialError?: string;
+    /** The free analysis board of a dealt variant only (#1308): the node's
+     *  DEALT fen, hidden identities included, for a "Copy with hidden pieces"
+     *  button under the FEN box. The box itself stays public. No real game's
+     *  review supplies an import panel, so none can offer this. */
+    dealtFen?(truth: Truth): string;
+    /** The free analysis board of a dealt variant only (#1309): a "Shuffle"
+     *  button beside "Copy with hidden pieces" that deals the hidden pieces
+     *  again. It is shown only while no move has been played and `offered`
+     *  says the root is the game's full face-down start; anywhere else it is
+     *  absent, not disabled. `onShuffle` re-mounts the board on a new deal. */
+    shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void; hint?: string };
   };
   /** Enable the control-bar menu's "Study" action: create a study seeded with the
    *  current tree. Absent = the item is omitted (the study page itself omits it —
@@ -688,8 +782,9 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    *  surfaces set it; the analysis board itself omits it. */
   analyseFromHere?: (truth: Truth) => string;
   /** Menu action "Board editor": open the editor at the current position.
-   *  Returns the href for the node's truth, built from the PUBLIC engine FEN:
-   *  the editor edits what is visible and never carries hidden identities. */
+   *  Returns the href for the node's truth. Only the analysis board sets it; a
+   *  dealt variant's free board passes its own deal (the dealt FEN, #1308),
+   *  which no real game's review ever does. */
   boardEditorHref?: (truth: Truth) => string;
   /** Menu action "New deal": re-deal a hidden-deal analysis board (a fresh random
    *  deal). Only the dealt variants' analysis surfaces set it. */
@@ -738,9 +833,24 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
 
   // One signal for everything this mount starts; destroy() aborts it.
   const mountAbort = new AbortController();
+  // A study prints its authored notes inside the move list, each under its move
+  // (lichess). The phone strip is one sideways row with no room for prose, so
+  // there the moves carry a marker and the note shows in the slot below it.
+  const studyPhoneQuery =
+    config.reviewSurface === 'study' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(STUDY_PHONE_QUERY)
+      : null;
+  const studyNotesInline = (): boolean =>
+    config.reviewSurface === 'study' && !studyPhoneQuery?.matches;
   const tree: Tree = config.initialTree
     ? deserializeTree(adapter, config.initialTree, config.root?.truth)
     : createGameTree(adapter, config.moves, config.root?.truth);
+  // Plies before the root, as the root position's own move number counts them
+  // (#1307): a board opened at move 15 numbers its moves and engine lines from
+  // 15. Display only; every tree index and parity check keeps node.ply.
+  const rootPly = treeRootPly(adapter, tree.root.truth);
+  /** The ply a node is numbered by in the move list, engine lines and labels. */
+  const shownPly = (node: Node): number => node.ply + rootPly;
   // A custom root repositions the engine too: 'moves' engines replay UCIs from
   // this base instead of the variant's startpos.
   const engineBaseFen =
@@ -953,18 +1063,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         ? playerNameEl(shown, profile ?? null, 'review-seat__name')
         : playerNameEl(inkWord(ink, isFirstMover), null, 'review-seat__name');
       el.append(disc, label);
+      // The team sits with the name it qualifies; the captures follow it.
+      if (shown && detail) {
+        const muted = document.createElement('span');
+        muted.className = 'review-seat__detail';
+        muted.textContent = detail;
+        el.append(muted);
+      }
       if (presentation.seatCaptures) {
         const material = document.createElement('div');
         material.className = 'review-seat__material review-material-row';
         const owner = slot === 'top' ? bottomInk : topInk;
         if (view && rootView) presentation.seatCaptures(material, view, rootView, owner);
         el.append(material);
-      }
-      if (shown && detail) {
-        const muted = document.createElement('span');
-        muted.className = 'review-seat__detail';
-        muted.textContent = detail;
-        el.append(muted);
       }
       if (clocks) {
         const clock = document.createElement('span');
@@ -1106,6 +1217,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // list) + a per-move luck readout (the advice line) + a two-number summary block.
   let decisionOverlay: DecisionOverlay | null = null;
   let engineLines: CevalLine[] | null = null;
+  // Threat mode's lines (#1284): the other side's best line from the position
+  // on the board. Never engineLines, so Space, retro and the phone row never
+  // treat them as a move to play here.
+  let threatLines: CevalLine[] | null = null;
   // The analysis page's phone chrome; built after the controls, but the engine
   // callbacks below reach it, so it is declared with the engine state.
   let phoneBar: AnalysisPhoneBar | null = null;
@@ -1131,18 +1246,26 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     (presentation.engine?.engineArrowsFromLines || presentation.engine?.engineMarkersFromLines) &&
       (presentation.engine.bestMoveArrow || presentation.engine.bestMoveMarker),
   );
-  // "Best move indicators" (engine gear popover / `a`). Gates both derived
+  // Best-move arrows (the board menu's row / `a`, #1285). Gates both derived
   // overlay sources below, so turning it off means no engine ink on the board; the user's
   // own drawn shapes are unaffected (they are appended in paintOverlays).
   let showEngineArrows = readEngineArrowsEnabled();
+  // One engine line on a phone's analysis board or game review (#1312): the
+  // stored line count and the desktop card keep every line, but the board
+  // draws only the best one there, matching the one-line engine row.
+  function overlayLines<T>(lines: readonly T[]): T[] {
+    const phone = (phoneBar || reviewEngine) && window.matchMedia?.('(max-width: 600px)').matches;
+    return phone ? lines.slice(0, 1) : [...lines];
+  }
   // Engine PV / analysis-best arrows for the current node (transient, derived).
   function engineArrows(): Arrow[] {
     const engine = presentation.engine;
     if (!engine) return storedBestOverlays().arrows;
     if (!engineOverlaysSupported || !showEngineArrows) return [];
     if (retro?.hideEngineOutput()) return [];
+    if (threatLines?.length && engine.threat) return engine.threat.arrowsFromLines(threatLines);
     if (engineLines?.length && engine.engineArrowsFromLines) {
-      return engine.engineArrowsFromLines(engineLines);
+      return engine.engineArrowsFromLines(overlayLines(engineLines));
     }
     if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveArrow) {
       const node = currentNode();
@@ -1196,7 +1319,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (!engineOverlaysSupported || !showEngineArrows) return [];
     if (retro?.hideEngineOutput()) return [];
     if (engineLines?.length && engine.engineMarkersFromLines) {
-      return engine.engineMarkersFromLines(engineLines);
+      return engine.engineMarkersFromLines(overlayLines(engineLines));
     }
     if (SHOW_ANALYSIS_BEST_ARROW && engineOn && gameAnalysis && engine.bestMoveMarker) {
       const node = currentNode();
@@ -1303,21 +1426,56 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     refreshMoveGlyphs(boardEl);
   }
 
+  // The local engine's deepest result per position, for the move list (#1281).
+  // Kept in this browser only (memory plus localStorage), never sent to the
+  // server. An open retro session neither records nor shows them: while the
+  // reader solves, an eval beside a move would hand them the answer.
+  const localEvals = presentation.engine && evalBar ? sharedLocalEvalStore() : null;
+  const localEvalVariant = presentation.engine?.panelVariant;
+  function localEvalFor(node: Node): MoveTreeLocalEval | null {
+    if (!localEvals || !localEvalVariant || !node.parent || retro) return null;
+    if (presentation.moveEvalVisible?.(node.truth) === false) return null;
+    const input = engineInputFor(node);
+    const stored = input ? localEvals.get(localEvalKey(localEvalVariant, input)) : undefined;
+    if (!stored) return null;
+    return {
+      text: formatScore(localEvalVariant, stored.cp, stored.mate),
+      title: t('engine.depth', { depth: stored.depth }),
+      depth: stored.depth,
+    };
+  }
+  function recordLocalEval(result: EnginePanelEval): void {
+    if (!localEvals || !localEvalVariant || retro) return;
+    const key = localEvalKey(localEvalVariant, result.input);
+    if (!localEvals.record(key, result)) return;
+    // The stream answers the position on the board; repaint just that move.
+    const input = engineInputFor(currentNode());
+    if (input && localEvalKey(localEvalVariant, input) === key) {
+      moveTree.refreshEval(currentPath);
+    }
+  }
+
   const enginePanel =
     presentation.engine && evalBar
       ? createEnginePanel({
           variant: presentation.engine.panelVariant,
           formatPvMove: presentation.engine.formatPvMove,
+          formatPvLine: presentation.engine.formatPvLine,
+          relabelEvent: presentation.labelsEvent,
           evalBar,
-          onLines: (lines) => {
-            engineLines = lines?.length ? lines : null;
+          onLines: (lines, meta) => {
+            const threat = meta?.threat === true;
+            engineLines = !threat && lines?.length ? lines : null;
+            threatLines = threat && lines?.length ? lines : null;
             // The retro grader reads the same stream the panel renders; it may
             // navigate (a verdict jumps back), so it runs before the repaint.
-            retro?.onEngineLines(lines);
+            // Threat lines grade nothing (threat mode is off while retro is open).
+            if (!threat) retro?.onEngineLines(lines);
             phoneBar?.syncEngine();
             reviewEngine?.sync();
             paintOverlays();
           },
+          onEval: recordLocalEval,
           onToggle: (on) => {
             engineOn = on;
             config.localEngine?.onToggle(on);
@@ -1338,8 +1496,213 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             writeEngineArrowsEnabled(enabled);
             paintOverlays();
           },
+          pvPlayable: (pvUci) => playablePv(pvUci).playable,
+          onPlayPv: (pvUci) => {
+            playEngineLine(pvUci);
+          },
+          onPvHover: (pvUci) => showLinePreview(pvUci),
+          ...(presentation.engine.threat ? { threat: () => threatFor(currentNode()) } : {}),
         })
       : null;
+
+  /** The threat search the panel offers at `node` (#1284): none while retro
+   *  mode is open (its grader reads the engine's lines) or the board shows a
+   *  seat's view rather than the position itself. */
+  function threatFor(node: Node): EngineThreat | null {
+    const hook = presentation.engine?.threat;
+    if (!hook || retro || currentPov !== truthKey) return null;
+    const fen = hook.fen(node.truth);
+    return fen === null ? { inCheck: true } : { fen };
+  }
+
+  // ── Engine lines on the board (#1279) ──
+  // A click on a move in an engine line plays the line from the position on
+  // screen through that move, as Space plays the first one. Only moves the
+  // rules accept from that position are offered, and a hidden-piece variant's
+  // line stops at the move that turns a piece up (pvStopsAfter).
+  const decodeEngineMove = (uci: string, truth: Truth): Move | null => {
+    const engine = presentation.engine;
+    return engine?.moveFromEngineUci
+      ? engine.moveFromEngineUci(uci, truth)
+      : adapter.fromUci(uci, truth);
+  };
+  const playablePv = (pvUci: readonly string[]): { playable: EnginePvPlayable; moves: Move[] } => {
+    const moves: Move[] = [];
+    const none = { playable: { length: 0, stopsAtReveal: false }, moves };
+    // The same doors the board keeps: a read-only board, a seat's fogged view,
+    // and retro's hidden engine output play nothing.
+    if (config.boardReadOnly || currentPov !== truthKey || !engineOn) return none;
+    if (retro?.hideEngineOutput()) return none;
+    let truth = currentNode().truth;
+    let stopsAtReveal = false;
+    for (const [index, uci] of pvUci.entries()) {
+      const move = decodeEngineMove(uci, truth);
+      if (!move || !adapter.isLegal(truth, move)) break;
+      moves.push(move);
+      if (presentation.engine?.pvStopsAfter?.(truth, move)) {
+        stopsAtReveal = index + 1 < pvUci.length;
+        break;
+      }
+      truth = adapter.applyMove(truth, move);
+    }
+    return { playable: { length: moves.length, stopsAtReveal }, moves };
+  };
+  const playEngineLine = (pvUci: readonly string[]): boolean => {
+    const { moves } = playablePv(pvUci);
+    if (moves.length === 0 || moves.length < pvUci.length) return false;
+    let path = currentPath;
+    for (const move of moves) {
+      const next = tree.addMove(path, move);
+      if (!next) break;
+      path = next;
+    }
+    if (path === currentPath) return false;
+    currentPath = path;
+    moveTree.rebuild();
+    render();
+    notifyChange();
+    afterNavigate();
+    return true;
+  };
+
+  // ── Engine line preview (#1286) ──
+  // A mouse resting on a playable move in an engine line shows, on a small
+  // board below the panel, the position after the line through that move,
+  // drawn by the variant's own board. It takes the same moves a click would
+  // play (playablePv), so a hidden-piece line is never shown past the move
+  // that turns a piece up. While it is up, every change of hover glides it.
+  let linePreview: {
+    root: HTMLElement;
+    host: HTMLElement;
+    board: TreeBoardHandle<View, Color, Arrow, Marker>;
+  } | null = null;
+  let linePreviewView: View | null = null;
+  let linePreviewShown: { pv: readonly string[]; moves: readonly Move[] } | null = null;
+  const ensureLinePreview = () => {
+    if (linePreview) return linePreview;
+    const root = document.createElement('div');
+    root.className = 'review-line-preview';
+    root.hidden = true;
+    root.setAttribute('aria-hidden', 'true');
+    root.inert = true;
+    const host = document.createElement('div');
+    host.className = [presentation.boardHostClassName, 'review-line-preview__board']
+      .filter(Boolean)
+      .join(' ');
+    root.append(host);
+    enginePanel?.el.append(root);
+    const factoryOpts: TreeBoardFactoryOptions<Move, View, Color> = {
+      board: host,
+      signal: mountAbort.signal,
+      getInteractionView: () => linePreviewView,
+      getPerspective: orientation,
+      // Nothing on it is a seat and nothing plays; enabled keeps a fog
+      // board from fogging the truth view it is handed.
+      seatFor: () => null,
+      enabled: () => true,
+      onMove: () => {},
+    };
+    const board = presentation.createPreviewBoard
+      ? presentation.createPreviewBoard(factoryOpts)
+      : presentation.createBoard(factoryOpts);
+    linePreview = { root, host, board };
+    return linePreview;
+  };
+  // Below the panel, or above it when the window has no room below. Fixed, so
+  // the rail's overflow does not clip it.
+  const placeLinePreview = (): void => {
+    if (!linePreview || linePreview.root.hidden || !enginePanel) return;
+    const panel = enginePanel.el.getBoundingClientRect();
+    const box = linePreview.root.getBoundingClientRect();
+    const gap = 6;
+    const below = panel.bottom + gap;
+    const top =
+      below + box.height <= window.innerHeight || panel.top - gap - box.height < 0
+        ? below
+        : panel.top - gap - box.height;
+    linePreview.root.style.left = `${Math.round(panel.left)}px`;
+    linePreview.root.style.top = `${Math.round(top)}px`;
+  };
+  const hideLinePreview = (): void => {
+    linePreviewShown = null;
+    linePreviewView = null;
+    if (linePreview) linePreview.root.hidden = true;
+  };
+  const showLinePreview = (pvUci: readonly string[] | null): void => {
+    if (!pvUci || pvUci.length === 0) {
+      hideLinePreview();
+      return;
+    }
+    // Checked again here, not taken on the panel's word: only a line a click
+    // would play in full is shown.
+    const { moves } = playablePv(pvUci);
+    if (moves.length !== pvUci.length) {
+      hideLinePreview();
+      return;
+    }
+    const truths: Truth[] = [currentNode().truth];
+    for (const move of moves) truths.push(adapter.applyMove(truths[truths.length - 1]!, move));
+    const viewOf = (truth: Truth): View | null =>
+      adapter.project(truth).find((v) => v.key === truthKey)?.view ?? null;
+    const preview = ensureLinePreview();
+    const previous = linePreviewShown;
+    const view = viewOf(truths[truths.length - 1]!);
+    const wasHidden = preview.root.hidden;
+    // One move further along the same line glides it in with the variant's own
+    // move animation (its turn-overs and last-move marks ride along); one move
+    // back glides it out. Any other change while the board is up (another
+    // line, a jump of several moves) glides every piece that differs from
+    // where it was drawn to where it now stands. The first showing is instant.
+    const samePrefix = (short: readonly string[], long: readonly string[]) =>
+      short.every((uci, i) => long[i] === uci);
+    const stepIn =
+      previous !== null &&
+      pvUci.length === previous.pv.length + 1 &&
+      samePrefix(previous.pv, pvUci);
+    const stepOut =
+      previous !== null &&
+      pvUci.length + 1 === previous.pv.length &&
+      samePrefix(pvUci, previous.pv);
+    const drawnBefore =
+      !wasHidden &&
+      previous !== null &&
+      !stepIn &&
+      !stepOut &&
+      presentation.linePreviewGlides !== false
+        ? snapshotPieceSlots(preview.host)
+        : null;
+    linePreviewView = view;
+    linePreviewShown = { pv: [...pvUci], moves };
+    preview.board.render(view, orientation());
+    preview.root.hidden = false;
+    placeLinePreview();
+    if (wasHidden || !previous) return;
+    if (drawnBefore) {
+      glideChangedPieces(preview.host, drawnBefore, pieceAnimationDurationMs());
+      return;
+    }
+    if (stepIn) {
+      presentation.animateMove(preview.host, moves[moves.length - 1]!, orientation(), {
+        before: viewOf(truths[truths.length - 2]!),
+        after: view,
+      });
+    } else if (stepOut) {
+      const last = previous.moves[previous.moves.length - 1];
+      if (last) {
+        presentation.animateMove(preview.host, last, orientation(), {
+          reverse: true,
+          before: viewOf(adapter.applyMove(truths[truths.length - 1]!, last)),
+          after: view,
+        });
+      }
+    }
+  };
+  window.addEventListener('scroll', placeLinePreview, {
+    capture: true,
+    passive: true,
+    signal: mountAbort.signal,
+  });
+  window.addEventListener('resize', placeLinePreview, { signal: mountAbort.signal });
 
   // ── Move tree (right-click a move to promote/delete its branch) ──
   const isPrefix = (prefix: TreePath, of: TreePath): boolean =>
@@ -1361,6 +1724,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       notifyChange();
     },
     result: config.result,
+    plyOffset: rootPly,
+    localEval: localEvalFor,
+    layout: presentation.moveListLayout,
   });
   presentation.moveListLuck?.({
     list: moveTree.el,
@@ -1516,6 +1882,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
     });
   }
+  // The phone More sheet's groups (#1312) by slice: study and clear are This
+  // analysis, the position hand-offs are Position, the rest Display.
+  const analysisItemsFrom = menuItems.length;
   if (config.studyExport) {
     menuItems.push({
       label: config.studyExport.label ?? t('review.menuStudy'),
@@ -1530,6 +1899,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       onClick: () => clearMoves(),
     });
   }
+  const positionItemsFrom = menuItems.length;
   // Position hand-offs: each is a plain navigation with the CURRENT node's
   // position in the URL, so the target page has everything it needs on load.
   const analyseFromHere = config.analyseFromHere;
@@ -1541,12 +1911,14 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     });
   }
   const boardEditorHref = config.boardEditorHref;
+  let editorItem: ReviewMenuItem | null = null;
   if (boardEditorHref) {
-    menuItems.push({
+    editorItem = {
       label: t('review.boardEditor'),
       icon: REVIEW_MENU_ICONS.editor,
       onClick: () => window.location.assign(boardEditorHref(currentNode().truth)),
-    });
+    };
+    menuItems.push(editorItem);
   }
   const newDeal = config.newDeal;
   if (newDeal) {
@@ -1556,6 +1928,12 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       onClick: () => newDeal(),
     });
   }
+  const toolsGroups = new Map<ReviewMenuItem, ToolsGroup>([
+    ...menuItems
+      .slice(analysisItemsFrom, positionItemsFrom)
+      .map((item) => [item, 'analysis'] as const),
+    ...menuItems.slice(positionItemsFrom).map((item) => [item, 'position'] as const),
+  ]);
   // Spoiler control for a masked board. The default stays masked: the review's job
   // is to show the game as it was played, and what the loser could not see is the
   // whole subject. Revealing is a deliberate second look, so it lives a click deep
@@ -1570,6 +1948,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         config.revealHidden?.setRevealed(hiddenRevealed);
         render();
       },
+    });
+  }
+  // Best-move arrows live in the board menu, as on lichess (#1285), not the
+  // engine's settings: one row wherever the engine can draw them (the `a` key
+  // does the same).
+  if (enginePanel && engineOverlaysSupported) {
+    const panel = enginePanel;
+    menuItems.push({
+      label: () => (showEngineArrows ? t('review.hideEngineArrows') : t('review.showEngineArrows')),
+      icon: REVIEW_MENU_ICONS.arrows,
+      dataset: { reviewMenu: 'engine-arrows' },
+      onClick: () => panel.setShowArrows(!showEngineArrows),
     });
   }
   // Only offered where there is something to show — a variant whose analysis
@@ -1650,6 +2040,54 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   }
   if (gameSheet) menuItems.push(gameSheet.menuItem);
   if (chatSheet) menuItems.push(chatSheet.menuItem);
+  // The gear in the ☰ header opens these (#1290). Each is a setting the page
+  // already honours (the arrows and alternatives rows above, the site's
+  // coordinates preference), so the dialog only gathers them; a section this
+  // surface cannot honour is empty and left out.
+  const settings: ReviewSettingsSection[] = [
+    {
+      title: t('review.settingsEngine'),
+      settings:
+        enginePanel && engineOverlaysSupported
+          ? [
+              {
+                id: 'engine-arrows',
+                label: t('review.settingBestMoveArrows'),
+                checked: () => showEngineArrows,
+                onChange: (on) => enginePanel.setShowArrows(on),
+              },
+            ]
+          : [],
+    },
+    {
+      title: t('review.settingsMoveList'),
+      settings: config.decisions
+        ? [
+            {
+              id: 'alternatives',
+              label: t('review.settingAlternatives'),
+              checked: () => showAlternatives,
+              onChange: (on) => {
+                showAlternatives = on;
+                setAlternativesEnabled(on);
+                refreshMoveTreeAnnotations();
+              },
+            },
+          ]
+        : [],
+    },
+    {
+      title: t('review.settingsBoard'),
+      settings: [
+        {
+          id: 'coordinates',
+          label: t('prefs.coordinates'),
+          checked: () => boardCoordinatesEnabled(),
+          onChange: (on) => setBoardCoordinatesPreference(on),
+        },
+      ],
+    },
+  ];
   const controls = createReviewControls({
     signal: mountAbort.signal,
     // The book tool appears only when a corpus is behind it (see review-controls).
@@ -1667,6 +2105,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     },
     onLast: () => go(lineEnd(currentPath)),
     menuItems,
+    settings,
   });
   // A chat line from someone else, with the Chat sheet closed, marks ☰ and
   // the Chat row until the sheet opens (review-info-sheet.ts).
@@ -1765,10 +2204,16 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // its FEN mirrors the current node, its moves box prefills with the current
   // line but never clobbers in-progress typing (see render()).
   const importPanel = config.importPanel
-    ? createImportPanel(config.importPanel, { editorLink: config.boardEditorHref !== undefined })
+    ? createImportPanel(config.importPanel, {
+        editorLink: config.boardEditorHref !== undefined,
+        dealtCopy: config.importPanel.dealtFen !== undefined,
+        shuffle: config.importPanel.shuffleDeal?.onShuffle,
+        shuffleHint: config.importPanel.shuffleDeal?.hint,
+      })
     : null;
-  // Authored comment for the current node. Study notes get a stable rail slot;
-  // other reviews keep their underboard panel. Move cells retain their marker.
+  // Authored comment for the current node. A study prints its notes in the move
+  // list on wide screens, so this slot is used only on the phone strip; other
+  // reviews keep their underboard panel. Move cells there carry a marker.
   const studyNote =
     config.reviewSurface === 'study' ? createStudyMoveNote(root, mountAbort.signal) : null;
   const commentPanelEl = studyNote?.el ?? document.createElement('section');
@@ -1801,7 +2246,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         Boolean(node.parent && displayComment(node.annotations?.comments?.[0])?.trim()) ||
         node.children.some(hasNotes);
       const wasHidden = commentPanelEl.hidden;
-      studyNote.update(authoredComment, hasNotes(tree.root));
+      // Wide screens read the note under its move in the list: no slot at all.
+      if (studyNotesInline()) studyNote.update('', false);
+      else studyNote.update(authoredComment, hasNotes(tree.root));
       if (wasHidden !== commentPanelEl.hidden) scaffold.refit();
     } else {
       commentPanelEl.textContent = authoredComment;
@@ -1868,7 +2315,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   /** "12. h3-e3" / "12… h8-e8": the move-tree's own numbering, reused by the
    *  chart readout and the retro prompts so one move reads the same everywhere. */
   function plyMoveLabel(node: Node): string {
-    const ply = node.ply;
+    const ply = shownPly(node);
     const number = ply % 2 === 1 ? `${(ply + 1) / 2}.` : `${ply / 2}…`;
     return `${number} ${node.label}`;
   }
@@ -2021,12 +2468,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // The panel reports the tab it opens on too; only later switches are the
+  // reader's choice.
+  let underboardMounted = false;
   const underboardEl = underboardPanel(underboardBody, {
     hasAnalysis: Boolean(config.analysis || config.analysisExtra),
     about: config.aboutTab,
     tools: annotationEditor?.tabs,
     provenance: config.provenance,
     ...(config.initialUnderboardTab ? { initialTabId: config.initialUnderboardTab } : {}),
+    ...(config.preferredUnderboardTab ? { preferredTabId: config.preferredUnderboardTab } : {}),
+    onTabChange: (id) => {
+      if (underboardMounted) config.onUnderboardTabChosen?.(id);
+    },
     ...(moveTimesChart ? { moveTimesChart } : {}),
     seatColors: config.seatColors,
     players: config.showCrosstable ? (config.players ?? {}) : undefined,
@@ -2038,6 +2492,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     ...(config.urlPly ? { shareUrlInput } : {}),
     shareExtra: config.shareExtra,
   });
+  underboardMounted = true;
 
   // The tree truncates an illegal seed to the legal prefix; surface a notice.
   // This used to be `config.details ?? notice`, which meant any variant supplying
@@ -2114,6 +2569,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     railPanel: explorerBelowRail ? undefined : config.explorer?.el,
     railBelow: explorerBelowRail ? config.explorer?.el : undefined,
     navigation: controls.el,
+    dockNavigationMenu: controls.dockMenu,
     navigationNote: studyNote?.el,
     analysisSummary: analysisSummaryEl,
     gauge: evalBar?.el ?? (presentation.reserveGaugeTrack ? gaugeSpacer() : undefined),
@@ -2122,6 +2578,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     showBoardMaterial: Boolean(presentation.material),
     onPromote: () => render(),
   });
+
+  // Crossing the phone breakpoint moves the study notes between the list and
+  // the slot under the strip.
+  studyPhoneQuery?.addEventListener(
+    'change',
+    () => {
+      refreshMoveTreeAnnotations();
+      moveTree.setCurrent(currentPath);
+      updateCommentPanel();
+      scaffold.refit();
+    },
+    { signal: mountAbort.signal },
+  );
 
   if (phoneReview) {
     const sheets = [gameSheet, chatSheet].filter((sheet) => sheet !== null);
@@ -2144,11 +2613,18 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const stageEl = scaffold.stage.el;
     const stripAnchor = stageEl.parentElement?.querySelector('.review-phone-spacer') ?? stageEl;
     if (phoneAnalysis) stripAnchor.after(phoneAnalysis.el);
-    if (reviewEngine) stageEl.before(reviewEngine.bar);
+    // The engine line sits under the move strip, its row kept while the engine
+    // is off, so switching it on moves nothing (#1312; the analysis board's
+    // rule, review-info-sheet.css).
+    if (reviewEngine) {
+      const railMain = root.querySelector('.review-rail-main');
+      if (railMain) railMain.append(reviewEngine.bar);
+      else stageEl.before(reviewEngine.bar);
+    }
   }
 
-  // Phone analysis chrome (#576): engine bar above the board, info row under
-  // it, labelled bottom bar. CSS shows it below 600px only; the arrow strip and
+  // Phone analysis chrome (#576, #1312): the engine row under the move strip
+  // and the labelled bottom bar with its More sheet. CSS shows it below 600px only; the arrow strip and
   // the engine card it stands in for stay in the DOM for wider screens.
   if (config.phoneAnalysisBar && !config.embedded) {
     const flipItem = presentation.fixedOrientation ? undefined : menuItems[0];
@@ -2157,7 +2633,6 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       engine: enginePanel,
       variantName: config.phoneAnalysisBar.variantName,
       onFlip: presentation.fixedOrientation ? undefined : () => flipBoard(),
-      engineInTools: config.phoneAnalysisBar.engineInTools,
       onBack: () => go(tree.stepBack(currentPath)),
       onNext: () => {
         if (retro?.preventGoingToNextMove()) return;
@@ -2165,25 +2640,38 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       },
       // Flip has its own button on the bar; the sheet carries the rest.
       toolsItems: () => controls.menuItems.filter((item) => item !== flipItem),
+      // The phone sheet reaches the editor from the link under its FEN field,
+      // so the Board editor row is left out when that link is there.
+      toolsGroup: (item) =>
+        item === editorItem && importPanel?.editorLink
+          ? null
+          : (toolsGroups.get(item) ?? 'display'),
       importPanel: config.phoneAnalysisBar.importPanel ?? importPanel?.el ?? null,
       metaCard: config.metaCard ?? null,
     });
     const stageEl = scaffold.stage.el;
-    stageEl.before(phoneBar.engineBar);
-    stageEl.after(phoneBar.info);
+    // The engine line sits under the move strip, so switching the engine on
+    // never moves the board (decided 2026-12-03).
+    const railMain = root.querySelector('.review-rail-main');
+    if (railMain) railMain.append(phoneBar.engineBar);
+    else stageEl.after(phoneBar.engineBar);
+    // An empty strip says what to do; CSS shows it only on a phone, only while
+    // the rows are empty (#1312).
+    const movesHint = document.createElement('p');
+    movesHint.className = 'analysis-moves-hint';
+    movesHint.textContent = t('analysis.emptyMovesHint');
+    moveTree.el.querySelector('.review-move-list__rows')?.after(movesHint);
+    if (config.explorer?.el) collapseOnPhone(config.explorer.el, mountAbort.signal);
     root.append(phoneBar.bar, phoneBar.sheet);
     root.classList.add('has-analysis-phone-bar');
-    root.classList.toggle(
-      'has-analysis-engine-tools',
-      Boolean(config.phoneAnalysisBar.engineInTools),
-    );
     const { bar, sheet } = phoneBar;
     mountAbort.signal.addEventListener(
       'abort',
       () => {
-        root.classList.remove('has-analysis-phone-bar', 'has-analysis-engine-tools');
+        root.classList.remove('has-analysis-phone-bar');
         bar.remove();
         sheet.remove();
+        movesHint.remove();
       },
       { once: true },
     );
@@ -2359,6 +2847,29 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     return nodes;
   }
 
+  /** What the browser engine is asked to search at `node`. One builder for the
+   *  panel request and the local-eval key, so a stored eval is found again for
+   *  exactly the position it scored (#1281). */
+  function engineInputFor(node: Node): LocalEvalInput | null {
+    const engine = presentation.engine;
+    if (!engine) return null;
+    const jieqiRule = engine.jieqiRule?.(node.truth);
+    if (engine.positionMode === 'fen') {
+      const noProgressLimit = engine.noProgressLimit?.(node.truth);
+      return {
+        movesUci: [],
+        initialFen: engine.fen(node.truth),
+        ...(noProgressLimit !== undefined ? { noProgressLimit } : {}),
+        ...(jieqiRule !== undefined ? { jieqiRule } : {}),
+      };
+    }
+    return {
+      movesUci: uciTo(node),
+      ...(engineBaseFen !== undefined ? { initialFen: engineBaseFen } : {}),
+      ...(jieqiRule !== undefined ? { jieqiRule } : {}),
+    };
+  }
+
   function render(): void {
     const node = currentNode();
     // Re-project once per navigation and render the single board from the view
@@ -2367,6 +2878,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const projection = adapter.project(node.truth);
     const view = projection.find((v) => v.key === currentPov)?.view ?? null;
     interactive.render(view, orientation());
+    // A line preview belongs to the position it was hovered on (#1286).
+    hideLinePreview();
     povToggle?.sync();
     evalBar?.setFlipped(flipped);
     materialUpdate?.(node.truth, tree.root.truth, flipped);
@@ -2378,25 +2891,21 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // covering the engine-off case where setPosition fires no onLines.
     // `'fen'` engines (Misty and PikaJieQi) take a per-node FEN with no move list;
     // `'moves'` engines (Fairy-Stockfish) replay engine UCI from the start position.
-    if (enginePanel) {
-      const searchable = presentation.engine?.canEvaluatePosition?.(node.truth) ?? true;
-      if (presentation.engine?.positionMode === 'fen') {
-        enginePanel.setPosition(
-          [],
-          presentation.engine.fen(node.truth),
-          searchable,
-          presentation.engine.noProgressLimit?.(node.truth),
-          presentation.engine.jieqiRule?.(node.truth),
-        );
-      } else {
-        enginePanel.setPosition(
-          uciTo(node),
-          engineBaseFen,
-          searchable,
-          undefined,
-          presentation.engine?.jieqiRule?.(node.truth),
-        );
-      }
+    // Either way the node's ply numbers the engine lines like the move list (#1278).
+    const input = enginePanel ? engineInputFor(node) : null;
+    if (enginePanel && input) {
+      const terminalWinner = presentation.engine?.terminalWinner?.(node.truth) ?? null;
+      const searchable =
+        !terminalWinner && (presentation.engine?.canEvaluatePosition?.(node.truth) ?? true);
+      enginePanel.setPosition(
+        [...input.movesUci],
+        input.initialFen,
+        searchable,
+        input.noProgressLimit,
+        input.jieqiRule,
+        terminalWinner,
+        shownPly(node),
+      );
     }
     paintOverlays();
     annotationEditor?.setAnnotations(node.annotations);
@@ -2444,17 +2953,25 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       if (typeof window !== 'undefined') shareUrlInput.value = window.location.href;
     }
     // The import block mirrors the same live state: FEN of the current node, and
-    // the current line in display notation — but never over a paste in progress.
+    // the current line, numbered, in display notation. The panel keeps a box
+    // the reader is typing in.
     if (importPanel) {
-      if (fenOf && document.activeElement !== importPanel.fenInput) {
-        importPanel.fenInput.value = fenOf(node.truth);
-      }
-      if (document.activeElement !== importPanel.movesInput) {
-        importPanel.movesInput.value = lineLabels(node).join(' ');
-      }
+      importPanel.sync({
+        fen: fenOf?.(node.truth),
+        line: numberedLineText(lineNodes(node).map((n) => ({ ply: shownPly(n), label: n.label }))),
+        dealt: config.importPanel?.dealtFen?.(node.truth),
+      });
       // The editor link follows the current node, like the menu item does.
       if (importPanel.editorLink && config.boardEditorHref) {
         importPanel.editorLink.href = config.boardEditorHref(node.truth);
+      }
+      // Shuffle stands only on an untouched full start: no move in the tree
+      // (so the board is on the root) and the root is the game's own opening.
+      const shuffleDeal = config.importPanel?.shuffleDeal;
+      if (importPanel.shuffle && shuffleDeal) {
+        importPanel.shuffle.hidden = !(
+          tree.root.children.length === 0 && shuffleDeal.offered(tree.root.truth)
+        );
       }
     }
     chart?.setPly(node.ply);
@@ -2472,11 +2989,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     config.onLineChange?.(movesTo(node));
   }
 
-  /** Move labels from the root down to `node` (the current line, display notation). */
-  function lineLabels(node: Node): string[] {
-    const labels: string[] = [];
-    for (let n: Node | null = node; n?.parent; n = n.parent) labels.unshift(n.label);
-    return labels;
+  /** The moves from the root down to `node` (the current line, display notation). */
+  function lineNodes(node: Node): Node[] {
+    const line: Node[] = [];
+    for (let n: Node | null = node; n?.parent; n = n.parent) line.unshift(n);
+    return line;
   }
 
   /** Mainline plies whose played move IS the analysis engine's best move for the position before
@@ -2577,9 +3094,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   }
 
   function applyAnalysis(untagged: GameAnalysis): void {
+    const graded = presentation.gradeMoves !== false;
     const raw = withRuleTags(untagged);
-    const regraded = regradeBestPlayed(raw, bestPlayedPlies(raw));
-    const analysis = withPraise(regraded, praiseByPly(regraded));
+    // Ungraded after the rule tags, which may regrade.
+    const analysis = graded
+      ? (() => {
+          const regraded = regradeBestPlayed(raw, bestPlayedPlies(raw));
+          return withPraise(regraded, praiseByPly(regraded));
+        })()
+      : ungradedAnalysis(raw);
     gameAnalysis = analysis;
     // Graft the best-play refutation lines into the tree BEFORE the annotation
     // rebuild so comments and variations land in one pass.
@@ -2620,8 +3143,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (config.decisions) {
       decisionSummaryEl.replaceChildren(decisionPendingNote());
       analysisSummaryEl.replaceChildren(decisionSummaryEl);
-    } else {
+    } else if (graded) {
       renderSummary({ analysis });
+    } else {
+      analysisSummaryEl.replaceChildren();
     }
     refreshMoveTreeAnnotations(); // rebuilds the tree DOM (engine glyphs + user glyphs)
     render(); // re-highlight + re-apply move advice
@@ -2741,6 +3266,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           suffixClass: mark.suffixClass,
           eval: evalShown ? entryEvalText(entry) : undefined,
           ...(evalShown && entry.rule ? { evalTitle: formatRuleEvalTitle(entry.mate) } : {}),
+          // A deeper local search may take the eval slot; a rule verdict never yields.
+          ...(evalShown && !entry.rule && gameAnalysis ? { evalDepth: gameAnalysis.depth } : {}),
           comment: hidden ? undefined : ruleNote ? ruleRecordNote() : mark.comment,
           commentClass: mark.commentClass,
           ...(luck === undefined
@@ -2798,10 +3325,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           : {}),
       });
     }
-    // Authored comments show a small bubble marker on the move cell; the text
-    // itself renders in the under-board comment panel when the cursor reaches
-    // the node (visible to EVERY viewer, not just the owner's editor box).
-    if (node.annotations?.comments?.[0]?.text && node.parent) {
+    // Authored comments reach EVERY viewer, not just the owner's editor box. A
+    // study on a wide screen prints each one under its move; the author's text
+    // wins over derived engine advice on the same node. The root's text is the chapter introduction,
+    // which the About tab already shows, so the list skips it. Elsewhere, and on
+    // the phone strip, the move cell carries a small bubble marker and the text
+    // shows in the comment panel when the cursor reaches the node.
+    if (studyNotesInline()) {
+      const text = displayComment(node.annotations?.comments?.[0])?.trim();
+      if (text && node.parent) {
+        const key = pathKey(tree.pathTo(node));
+        map.set(key, { ...map.get(key), comment: text, commentClass: 'user' });
+      }
+    } else if (node.annotations?.comments?.[0]?.text && node.parent) {
       const key = pathKey(tree.pathTo(node));
       map.set(key, { ...map.get(key), commentMarker: true });
     }
@@ -2876,9 +3412,27 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     control.replaceChildren(icon, label);
     analysisControl = control;
     analysisLabel = label;
-    if (control instanceof HTMLAnchorElement && source.requestHref)
+    if (control instanceof HTMLAnchorElement && source.requestHref) {
       control.href = source.requestHref;
-    else if (control instanceof HTMLButtonElement)
+      // Sign in over the finished game (#1321); on success the link turns into
+      // the request button in place, so the review, its move and its board stay.
+      control.addEventListener('click', (event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        openInlineSignIn({
+          source: 'post-game',
+          fallbackHref: control.href,
+          onSignedIn: () => {
+            if (mountAbort.signal.aborted) return;
+            renderAnalysisRequest({
+              ...source,
+              requestHref: undefined,
+              requestLabel: t('replay.requestComputerAnalysis'),
+            });
+          },
+        });
+      });
+    } else if (control instanceof HTMLButtonElement)
       control.addEventListener('click', () => {
         control.disabled = true;
         label.textContent = t('replay.analysingWholeGame');
@@ -3036,14 +3590,16 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // event). Reuse the per-mount abort signal so a re-mount drops the stale
   // listener rather than stacking.
   if (presentation.appearanceEvent) {
-    window.addEventListener(
-      presentation.appearanceEvent,
-      () => {
-        render();
-        scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
-      },
-      { signal: keyboardAbort.signal },
-    );
+    const events = Array.isArray(presentation.appearanceEvent)
+      ? presentation.appearanceEvent
+      : [presentation.appearanceEvent];
+    const onAppearance = () => {
+      render();
+      scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
+    };
+    for (const eventName of events) {
+      window.addEventListener(eventName, onAppearance, { signal: keyboardAbort.signal });
+    }
   }
   if (presentation.labelsEvent) {
     window.addEventListener(
@@ -3087,6 +3643,11 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         enginePanel && engineOverlaysSupported
           ? () => enginePanel.setShowArrows(!showEngineArrows)
           : undefined,
+      // `x`: threat mode, where the variant has one (#1284).
+      toggleThreat:
+        enginePanel?.toggleThreat && presentation.engine?.threat
+          ? () => enginePanel.toggleThreat?.()
+          : undefined,
       // Space follows the current local engine's first PV move. setPosition()
       // clears engineLines synchronously on every navigation, so a held/stale
       // result can never race ahead through a second position.
@@ -3122,6 +3683,20 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   };
 }
 
+/** The analysis with every grade taken off (presentation.gradeMoves false): no
+ *  judgment, praise or win-chance loss on any move, so no glyph, advice or
+ *  grafted refutation is drawn from it. Scores and best moves stay. */
+function ungradedAnalysis(analysis: GameAnalysis): GameAnalysis {
+  return {
+    ...analysis,
+    moves: analysis.moves.map(({ winLoss: _winLoss, praise: _praise, ...move }) => ({
+      ...move,
+      judgment: null,
+    })),
+    bestPlayedPlies: [],
+  };
+}
+
 function resolveBoardAspect(aspect: number | (() => number)): number {
   return typeof aspect === 'function' ? aspect() : aspect;
 }
@@ -3143,34 +3718,51 @@ function composeUnderboard(...parts: Array<HTMLElement | undefined>): HTMLElemen
   return stack;
 }
 
-/** The lichess.org/analysis FEN + moves boxes: the FEN of the current position
- *  over a moves textarea with an Import action. Field refresh is driven by the
- *  controller's render(); the import handlers are variant-supplied. With an
- *  onImportFen handler the FEN box is editable (paste a composition → Enter or
- *  Set position); without one it stays a read-only mirror. */
-function createImportPanel(
+/** The lichess.org/analysis FEN + moves boxes (#1291): the FEN of the current
+ *  position over the current line, numbered. Both apply on Enter; there are no
+ *  standing buttons. The controller's render() calls `sync` on every move, and
+ *  the panel never writes over a box the reader is typing in. The import
+ *  handlers are variant-supplied. With an onImportFen handler the FEN box is
+ *  editable (Enter, or leaving the box with a changed value, applies it);
+ *  without one it stays a read-only mirror. The moves box applies on plain
+ *  Enter (Shift+Enter is a newline) or its Import button, shown only while the
+ *  box has focus, for touch keyboards whose Enter is a newline. */
+export function createImportPanel(
   handlers: {
     onImport(text: string): string | null;
     onImportFen?(fen: string): string | null;
     hint?: string;
+    initialError?: string;
   },
-  options: { editorLink: boolean },
+  options: {
+    editorLink: boolean;
+    dealtCopy?: boolean;
+    shuffle?: () => void;
+    shuffleHint?: string;
+  },
 ): {
   el: HTMLElement;
   fenInput: HTMLInputElement;
   movesInput: HTMLTextAreaElement;
   editorLink: HTMLAnchorElement | null;
+  dealtCopy: HTMLButtonElement | null;
+  /** The dealt boards' Shuffle button (#1309); the caller sets `hidden`. */
+  shuffle: HTMLButtonElement | null;
+  /** Mirror the board: the current node's FEN (when the variant has one) and
+   *  its line as numbered text. A focused box keeps what the reader typed.
+   *  `dealt` is what the dealt-copy button copies. */
+  sync(state: { fen?: string; line: string; dealt?: string }): void;
 } {
-  const { onImport, onImportFen, hint } = handlers;
-  // One grid for both rows (label | field | action) so the two action buttons
-  // share a column and their edges line up; the foot row hangs under the
-  // field column.
+  const { onImport, onImportFen, hint, initialError } = handlers;
+  // One grid for both rows (label | field); the Import button and the foot
+  // row hang under the field column (review-import-panel.css).
   const el = document.createElement('section');
-  el.className = 'review-import';
+  el.className = 'review-import review-import--apply-on-enter';
 
   const error = document.createElement('span');
   error.className = 'review-import__error';
   error.setAttribute('role', 'alert');
+  if (initialError) error.textContent = initialError;
 
   const fenLabel = document.createElement('label');
   fenLabel.className = 'review-share__label review-import__label';
@@ -3184,21 +3776,76 @@ function createImportPanel(
   fenInput.setAttribute('aria-label', t('analysis.currentPositionFen'));
   fenInput.addEventListener('focus', () => fenInput.select());
   el.append(fenLabel, fenInput);
+  // The dealt variants' free board: copy this position with every hidden
+  // identity spelled out (the six-field dealt FEN). Under the FEN box, and
+  // labelled for what it gives away.
+  let dealtCopy: HTMLButtonElement | null = null;
+  let dealtValue = '';
+  // Shuffle and the dealt copy share one row under the FEN box: both act on
+  // the deal, and a second grid row for one small button would push the moves
+  // box down only on the start position.
+  const dealRow = options.dealtCopy || options.shuffle ? document.createElement('div') : null;
+  if (dealRow) {
+    dealRow.className = 'review-import__deal-row';
+    el.append(dealRow);
+  }
+  let shuffle: HTMLButtonElement | null = null;
+  if (options.shuffle && dealRow) {
+    const onShuffle = options.shuffle;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'review-share__copy review-import__button review-import__button--shuffle';
+    button.textContent = t('analysis.shuffleDeal');
+    button.title = options.shuffleHint ?? t('analysis.shuffleDealHint');
+    button.hidden = true;
+    button.addEventListener('click', () => onShuffle());
+    dealRow.append(button);
+    shuffle = button;
+  }
+  if (options.dealtCopy && dealRow) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'review-share__copy review-import__button review-import__button--dealt';
+    const idle = t('analysis.copyDealtFen');
+    button.textContent = idle;
+    button.title = t('analysis.copyDealtFenHint');
+    button.addEventListener('click', async () => {
+      const value = dealtValue;
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch {
+        // No clipboard: show it in the box, selected, for a manual copy.
+        fenInput.value = value;
+        fenInput.focus();
+        fenInput.select();
+        return;
+      }
+      button.textContent = t('analysis.copiedDealtFen');
+      setTimeout(() => (button.textContent = idle), 1200);
+    });
+    dealRow.append(button);
+    dealtCopy = button;
+  }
+  // What the board last wrote into each box. A box applies only when the
+  // reader changed it, so focusing and leaving (or Enter on) the mirrored
+  // value never re-mounts the board.
+  let syncedFen = '';
+  let syncedLine = '';
   if (onImportFen) {
     const submitFen = (): void => {
-      error.textContent = onImportFen(fenInput.value) ?? '';
+      const value = fenInput.value;
+      if (value === syncedFen) return;
+      const failure = onImportFen(value);
+      error.textContent = failure ?? '';
+      // Applied: the board now stands on it, so a following blur is a no-op.
+      if (failure === null) syncedFen = value;
     };
     fenInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') submitFen();
+      if (event.key !== 'Enter' || event.isComposing) return;
+      event.preventDefault();
+      submitFen();
     });
-    const setButton = document.createElement('button');
-    setButton.type = 'button';
-    setButton.className = 'review-share__copy review-import__button';
-    setButton.textContent = t('analysis.setPosition');
-    setButton.addEventListener('click', submitFen);
-    el.append(setButton);
-  } else {
-    el.append(document.createElement('span'));
+    fenInput.addEventListener('blur', submitFen);
   }
 
   const movesLabel = document.createElement('label');
@@ -3216,9 +3863,37 @@ function createImportPanel(
   importButton.type = 'button';
   importButton.className = 'review-share__copy review-import__button review-import__button--moves';
   importButton.textContent = t('analysis.importMoves');
-  importButton.addEventListener('click', () => {
-    error.textContent = onImport(movesInput.value) ?? '';
+  importButton.hidden = true;
+  const submitMoves = (): void => {
+    const value = movesInput.value;
+    if (value === syncedLine) return;
+    const failure = onImport(value);
+    error.textContent = failure ?? '';
+    if (failure === null) syncedLine = value;
+  };
+  movesInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    submitMoves();
   });
+  importButton.addEventListener('click', submitMoves);
+  // Pressing the button must not blur the box first: the blur would hide the
+  // button before its click lands (a tap on touch, a mouse click on desktop).
+  importButton.addEventListener('pointerdown', (event) => event.preventDefault());
+  importButton.addEventListener('mousedown', (event) => event.preventDefault());
+  // Shown while focus is in the box or on the button itself (Tab reaches it).
+  const syncImportButton = (): void => {
+    const active = document.activeElement;
+    importButton.hidden = active !== movesInput && active !== importButton;
+  };
+  movesInput.addEventListener('focus', syncImportButton);
+  importButton.addEventListener('focus', syncImportButton);
+  // On blur the next element is not focused yet; look once focus has landed.
+  const deferSyncImportButton = (): void => {
+    setTimeout(syncImportButton, 0);
+  };
+  movesInput.addEventListener('blur', deferSyncImportButton);
+  importButton.addEventListener('blur', deferSyncImportButton);
   el.append(movesLabel, movesInput, importButton);
 
   // Foot: the error (when any), the variant's FEN hint, and the way out for
@@ -3240,7 +3915,19 @@ function createImportPanel(
     foot.append(editorLink);
   }
   el.append(foot);
-  return { el, fenInput, movesInput, editorLink };
+  const sync = (state: { fen?: string; line: string; dealt?: string }): void => {
+    if (state.dealt !== undefined) dealtValue = state.dealt;
+    if (state.fen !== undefined && document.activeElement !== fenInput) {
+      fenInput.value = state.fen;
+      syncedFen = state.fen;
+    }
+    const active = document.activeElement;
+    if (active !== movesInput && active !== importButton) {
+      movesInput.value = state.line;
+      syncedLine = state.line;
+    }
+  };
+  return { el, fenInput, movesInput, editorLink, dealtCopy, shuffle, sync };
 }
 
 /** The side-to-move word for the phone info row; null where no colour word is

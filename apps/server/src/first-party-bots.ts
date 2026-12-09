@@ -19,13 +19,17 @@
 // `attributionEngineIds` so old rooms, replays, and game attribution keep their
 // names; migration 111 remaps persisted attribution to the merged ids.
 
-import { RAPFI_LEVELS } from '@mistboard/game';
+import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS, RAPFI_LEVELS } from '@mistboard/game';
 import {
   BANQI_PLAYABLE_ENGINES,
   banqiEngineDisplayName,
   banqiEngineTierFor,
 } from './banqi-engine.js';
-import { FFQ_BANQI_PLAYABLE_ENGINES } from './ffq-banqi-engine.js';
+import {
+  FFQ_BANQI_ALL_ENGINE_TIERS,
+  FFQ_BANQI_PLAYABLE_ENGINES,
+  FFQ_BANQI_RETIRED_ENGINES,
+} from './ffq-banqi-engine.js';
 import type { FlairKey } from './flair.js';
 import { JUNGLE_PLAYABLE_MISTY_TIERS } from './jungle-engine.js';
 import { JUNGLE_FLIP_PLAYABLE_ENGINES } from './jungle-flip-engine.js';
@@ -57,6 +61,21 @@ export type FirstPartyBotProfile = {
   legacyBotIds?: readonly string[];
 };
 
+// Fanfanqi's eight-level ladder rungs (#1331), keyed by engine id. A game counts
+// under a level only when it was played at that level's current setting: old
+// L8 (50k nodes) is today's L7, old L5-L7 match no current rung and count
+// under no level.
+const FFQ_BANQI_RELEVELLED_TIERS: readonly { readonly id: string; readonly level?: number }[] =
+  FFQ_BANQI_RETIRED_ENGINES.map((tier) => {
+    const same = FFQ_BANQI_PLAYABLE_ENGINES.find(
+      (rung) =>
+        rung.nodes === tier.nodes &&
+        rung.evaluation === tier.evaluation &&
+        rung.movetimeCapMs === tier.movetimeCapMs,
+    );
+    return same ? { id: tier.id, level: same.level } : { id: tier.id };
+  });
+
 // Snapshot only at game write time. Historical aliases must not be resolved
 // through the current ladder: the unnumbered full-strength id moved to L7.
 const MISTY_LEVEL_TIERS: Readonly<
@@ -66,12 +85,23 @@ const MISTY_LEVEL_TIERS: Readonly<
   'jungle-flip': JUNGLE_FLIP_PLAYABLE_ENGINES,
   jungle: JUNGLE_PLAYABLE_MISTY_TIERS,
   'three-kingdoms-banqi': THREE_KINGDOMS_BANQI_PLAYABLE_ENGINES,
-  'ffq-banqi': FFQ_BANQI_PLAYABLE_ENGINES,
+  'ffq-banqi': [...FFQ_BANQI_PLAYABLE_ENGINES, ...FFQ_BANQI_RELEVELLED_TIERS],
 };
 
 /** The variants whose Misty seats record a level (game_participants.bot_level):
  *  the per-level records /api/bots reports are kept for exactly these. */
 export const MISTY_LEVELLED_GAME_SPEC_IDS: readonly string[] = Object.keys(MISTY_LEVEL_TIERS);
+
+/** Retired engine ids whose stored bot_level predates a re-level, with the
+ *  level their games count under now (null: no current rung plays at that
+ *  strength). The per-level record reads this before the stored level. */
+export const MISTY_RELEVELLED_ENGINE_LEVELS: readonly {
+  readonly engineId: string;
+  readonly level: number | null;
+}[] = FFQ_BANQI_RELEVELLED_TIERS.map((tier) => ({
+  engineId: tier.id,
+  level: tier.level ?? null,
+}));
 
 export function mistyLevelForEngine(
   variant: string,
@@ -156,7 +186,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     defaultGameSpecId: 'dark-chess',
     attributionEngineIds: [
       ...JUNGLE_PLAYABLE_MISTY_TIERS.filter((tier) => tier.level !== 7).map((tier) => tier.id),
-      ...FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => tier.id),
+      ...FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => tier.id),
       ...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS.map((tier) => tier.id),
       'python-v2-v1.0',
       'python-v2-v1.1',
@@ -179,7 +209,7 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     ],
     seatNamesByEngineId: Object.fromEntries([
       ...JUNGLE_PLAYABLE_MISTY_TIERS.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
-      ...FFQ_BANQI_PLAYABLE_ENGINES.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
+      ...FFQ_BANQI_ALL_ENGINE_TIERS.map((tier) => [tier.id, `Misty Level ${tier.level}`]),
       ...THREE_KINGDOMS_BANQI_ALL_ENGINE_TIERS.map((tier) => [
         tier.id,
         threeKingdomsBanqiEngineDisplayName(tier.id),
@@ -256,6 +286,17 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
     engines: { gomoku: 'rapfi-strongest' },
     defaultGameSpecId: 'gomoku',
   },
+  // Two-player Chinese checkers (migration 217): Mistboard's own search, one
+  // bot per offered level, named as its live seats read. Level 8 is reserved
+  // for a later bot and has no profile; its seats stay engine subjects.
+  ...CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS.map(
+    (level): FirstPartyBotProfile => ({
+      id: `chinese-checkers-level-${level}`,
+      displayName: `Bot Level ${level}`,
+      engines: { 'chinese-checkers': `chinese-checkers-level-${level}` },
+      defaultGameSpecId: 'chinese-checkers',
+    }),
+  ),
   // The top jieqi slot above Pikafish Level 8 (migration 152): named for its engine,
   // not a level number, so a stronger engine can replace it later.
   {

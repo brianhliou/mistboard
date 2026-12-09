@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import {
   attemptStandardXiangqiPuzzleLine,
   getStandardXiangqiLegalMoves,
@@ -850,4 +851,34 @@ it.each([false, true])('shows best tiles only for signed-in runs (guest: %s)', a
     expect(bests?.textContent).toBe('Best runs8All-time3Today');
     expect(root.querySelector('.puzzle-signin-cta')).toBeNull();
   }
+});
+
+it('centres the storm board on the page with a mirrored empty track on desktop', () => {
+  // Whitespace collapsed: Biome wraps long values over several lines.
+  const css = readFileSync('src/puzzles.css', 'utf8').replace(/\s+/g, ' ');
+  // The Storm phone block opens with the shell rule that undoes Streak's clip.
+  const at = css.lastIndexOf(
+    '@media (max-width: 980px)',
+    css.indexOf('.puzzles-page > .puzzles-shell.puzzle-storm-shell:has(.puzzle-board)'),
+  );
+  const desktop = css.slice(0, at);
+  const phone = css.slice(at);
+  const layout = desktop.match(
+    /\.puzzles-shell\.puzzle-storm-shell \.puzzles-layout \{([^}]*)\}/,
+  )?.[1];
+  // Two flexible side tracks of equal weight put the board track on the
+  // centre line; the old board-plus-panel pair centred the group instead.
+  expect(layout).toMatch(
+    /grid-template-columns: minmax\(0, 1fr\) minmax\(320px, var\(--puzzle-board-track\)\) minmax\(360px, 1fr\);/,
+  );
+  expect(desktop).toMatch(/\.puzzles-shell\.puzzle-storm-shell \.puzzle-board \{ grid-column: 2;/);
+  expect(desktop).toMatch(
+    /\.puzzles-shell\.puzzle-storm-shell \.puzzle-side-panel \{ grid-column: 3;/,
+  );
+  // The phone stack is one column; both rows return to it.
+  expect(at).toBeGreaterThan(0);
+  expect(phone).toMatch(/\.puzzles-shell\.puzzle-storm-shell \.puzzle-board \{ grid-column: 1;/);
+  expect(phone).toMatch(
+    /\.puzzles-shell\.puzzle-storm-shell \.puzzle-side-panel \{ grid-column: 1; grid-row: 2;/,
+  );
 });

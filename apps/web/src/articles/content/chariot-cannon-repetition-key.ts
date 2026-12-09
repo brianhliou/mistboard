@@ -60,7 +60,7 @@ export const chariotCannonRepetitionKeyArticle: Article = {
   topic: 'engineering',
   title: 'Chariot and cannon both start with C',
   cardTitle: 'Chariot and cannon, both C',
-  seoTitle: 'A xiangqi threefold repetition bug: the chariot and the cannon shared a key',
+  seoTitle: 'Xiangqi repetition bug: chariot and cannon shared a key',
   summary:
     "A one-character bug in Mistboard's xiangqi repetition key let a game end in a threefold draw after a position had occurred only twice.",
   showSummaryOnPage: false,

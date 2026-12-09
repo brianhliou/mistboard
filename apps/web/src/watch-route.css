@@ -1290,6 +1290,10 @@
     overflow-y: hidden;
   }
 
+  .watch-game-table .captures-strip > .captures-row {
+    padding-right: 2px;
+  }
+
   .watch-game-table .captures-strip:empty,
   .watch-game-table .hidden-pool:empty,
   .watch-game-table .round-table__row:has(.room-actions:empty) {
@@ -1380,6 +1384,7 @@
 
   .watch-game-table .review-move-list__number {
     padding: 0 2px 0 4px;
+    background: none;
   }
 
   .watch-game-table .review-move-list__move {

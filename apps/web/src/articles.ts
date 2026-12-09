@@ -8,6 +8,7 @@ import {
   type ThumbnailBoardController,
 } from '@mistboard/board-render/interactive';
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   type Color,
   canonicalVariantOrderIndex,
   EMBED_DEFAULT_HEIGHT,
@@ -18,14 +19,24 @@ import {
 } from '@mistboard/game';
 import { track } from './analytics.js';
 import { articleListable } from './articles/blog-listing.js';
-import { LANGUAGE_ENDONYMS, languagePartnersOf } from './articles/language-pairs.js';
+import {
+  CONTENT_LANGUAGE_INDEXES,
+  contentLanguageIndexPath,
+  contentLanguagePosts,
+} from './articles/content-language-index.js';
+import {
+  type ContentLanguage,
+  LANGUAGE_ENDONYMS,
+  languagePartnersOf,
+} from './articles/language-pairs.js';
 import { articleIsLive } from './articles/publish-time.js';
 import {
   articleMadeWithNote,
+  CONTENT_LANGUAGE_DRAFTED_TRANSLATED,
   hasSiteByline,
   SITE_AUTHOR,
-  VI_DRAFTED_TRANSLATED,
 } from './articles/site-author.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
@@ -105,6 +116,11 @@ import {
 } from './fortress-xiangqi-replay.js';
 import { goOffered } from './go-access.js';
 import {
+  homeArticleThumbSrc,
+  LAZY_BACKGROUND_DATASET_KEY,
+  mountLazyBackgrounds,
+} from './home-article-thumb.js';
+import {
   type HordeXiangqiReplayController,
   mountHordeXiangqiReplay,
 } from './horde-xiangqi-replay.js';
@@ -127,6 +143,7 @@ import {
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
+  GATED_RULES_PAGES,
   gameSpecIdFromRulesSlug,
   isGameSpecId,
   rulesSlugPublicSurfaceEnabled,
@@ -254,11 +271,45 @@ function articleTopicsWithPosts(entries: readonly Article[]): ArticleTopic[] {
   );
 }
 
+/**
+ * The posts in the Featured row on /blog, in their `pinned` order: evergreen
+ * posts search keeps sending readers to, so they stay findable once newer
+ * posts push them down the dated list (where they still appear).
+ */
+export function pinnedArticles(entries: readonly Article[]): Article[] {
+  return entries
+    .filter(
+      (article): article is Article & { kind: 'article'; pinned: number } =>
+        article.kind === 'article' && typeof article.pinned === 'number',
+    )
+    .sort((a, b) => a.pinned - b.pinned || a.title.localeCompare(b.title));
+}
+
+function buildFeaturedRow(
+  featured: readonly Article[],
+  lang: ArticleLang | undefined,
+  locale: Locale,
+): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'articles-featured';
+  const heading = document.createElement('h2');
+  heading.className = 'articles-featured-heading';
+  heading.id = 'articles-featured-heading';
+  heading.textContent = t('articles.featured', {}, locale);
+  section.setAttribute('aria-labelledby', heading.id);
+  const list = document.createElement('ul');
+  list.className = 'articles-featured-list';
+  for (const article of featured) list.append(articleCard(article, lang));
+  section.append(heading, list);
+  return section;
+}
+
 function buildArticleTopicChips(
   topics: readonly ArticleTopic[],
   list: HTMLElement,
   locale: Locale,
   activeTopicId: string | null,
+  featured: HTMLElement | null,
 ): HTMLElement {
   const nav = document.createElement('nav');
   nav.className = 'articles-topic-chips';
@@ -286,6 +337,9 @@ function buildArticleTopicChips(
 
   const select = (topicId: string | null): void => {
     applyArticleTopicFilter(list, topicId);
+    // Featured belongs to the whole blog; under a topic it would show posts
+    // outside the filter, so it steps aside until All is chosen again.
+    if (featured) featured.hidden = topicId !== null;
     for (const chip of chips) {
       if (chip.topicId === topicId) chip.link.setAttribute('aria-current', 'true');
       else chip.link.removeAttribute('aria-current');
@@ -322,6 +376,53 @@ function applyArticleTopicFilter(list: HTMLElement, topicId: string | null): voi
 
 export function buildRulesIndex(lang?: ArticleLang): HTMLElement {
   return buildRulesLanding(lang);
+}
+
+/**
+ * /blog/co-tuong and /blog/xadrez-chines (#1332): every article in one content
+ * language, newest first, as the same cards /blog shows. The heading, intro
+ * and machine-translation note are in that language and carry its `lang`; the
+ * cards' dates and the chrome stay English, like the article pages themselves.
+ */
+export function buildContentLanguageIndex(lang: ContentLanguage): HTMLElement {
+  const index = CONTENT_LANGUAGE_INDEXES[lang];
+  const main = document.createElement('main');
+  main.className = 'site-section article-shell articles-index content-language-index';
+  main.lang = lang;
+
+  const sheet = document.createElement('div');
+  sheet.className = 'article-sheet';
+
+  const headingBlock = document.createElement('div');
+  headingBlock.className = 'articles-index-heading';
+  const heading = document.createElement('h1');
+  heading.className = 'site-section-heading';
+  heading.textContent = index.heading;
+  headingBlock.append(heading);
+
+  const intro = document.createElement('p');
+  intro.className = 'articles-index-intro';
+  intro.textContent = index.intro;
+  const note = document.createElement('p');
+  note.className = 'articles-index-intro article-meta-drafted';
+  note.textContent = CONTENT_LANGUAGE_DRAFTED_TRANSLATED[lang];
+
+  const list = document.createElement('ul');
+  list.className = 'articles-index-list';
+  for (const article of contentLanguagePosts(articles, lang, isArticleVisibleInThisEnv)) {
+    const card = articleCard(article);
+    // The card's date is chrome (English); its title and summary are the page's.
+    for (const el of card.querySelectorAll<HTMLElement>(
+      '.articles-index-card-title, .articles-index-card-summary',
+    ))
+      el.lang = lang;
+    card.querySelector('.articles-index-card-date')?.setAttribute('lang', 'en');
+    list.append(card);
+  }
+
+  sheet.append(headingBlock, intro, note, list);
+  main.append(sheet);
+  return main;
 }
 
 function buildContentIndex(
@@ -373,15 +474,19 @@ function buildContentIndex(
     list.append(card);
   }
 
+  const pinned = kind === 'article' ? pinnedArticles(entries) : [];
+  const featured = pinned.length > 0 ? buildFeaturedRow(pinned, lang, locale) : null;
+
   // Chips only when they choose between something: All plus at least one topic
   // with posts in this view. An unknown or empty topic falls back to All.
   const topics = kind === 'article' ? articleTopicsWithPosts(entries) : [];
   if (topics.length > 0) {
     const activeTopicId = topics.some((entry) => entry.id === topic) ? (topic ?? null) : null;
-    headingBlock.append(buildArticleTopicChips(topics, list, locale, activeTopicId));
+    headingBlock.append(buildArticleTopicChips(topics, list, locale, activeTopicId, featured));
   }
 
   sheet.append(headingBlock);
+  if (featured) sheet.append(featured);
   if (kind !== 'article') {
     const intro = document.createElement('p');
     intro.className = 'articles-index-intro';
@@ -642,15 +747,13 @@ function buildRulesLanding(lang?: ArticleLang): HTMLElement {
   body.textContent = t('rules.body1', {}, locale);
   sheet.append(body);
 
-  const entries = articles.filter(
-    (article) => article.kind === 'rules' && isArticleListedInThisEnv(article),
-  );
+  const entries = listedRulesArticles();
   const grid = document.createElement('ul');
   grid.className = 'rules-landing-grid';
   // Rail order, not the index's own sort: this grid IS the rail at a narrower
   // width, and two orders for one list is what a reader notices when the
   // layout swaps under them.
-  for (const article of buildRulesArticleRailEntries(entries)) {
+  for (const article of entries) {
     const articleLang = publishedArticleLang(article.slug, lang);
     const localized = articleLang ? translateArticle(article, articleLang) : article;
     const li = document.createElement('li');
@@ -1114,8 +1217,9 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
 
 /** The page for an article already in hand. buildArticlePage looks one up in
  *  the registry; a page kept out of the registry (the admin-only Go rules,
- *  go-rules-article.ts) is built from its own module after its caller has
- *  checked who may see it. */
+ *  go-rules-article.ts, and the unlaunched Chinese checkers rules,
+ *  chinese-checkers-rules-article.ts) is built from its own module after its
+ *  caller has checked that it may be shown. */
 export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
   const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
@@ -1206,16 +1310,15 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     if (madeWith) {
       const note = document.createElement('span');
       note.className = 'article-meta-drafted';
-      // A Vietnamese page has no interface locale, so its note is written here.
-      note.textContent =
-        base.sourceLang === 'vi'
-          ? VI_DRAFTED_TRANSLATED
-          : t(
-              madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
-              {},
-              locale,
-            );
-      if (base.sourceLang === 'vi') note.lang = 'vi';
+      // A content-language page has no interface locale, so its note is written here.
+      note.textContent = base.sourceLang
+        ? CONTENT_LANGUAGE_DRAFTED_TRANSLATED[base.sourceLang]
+        : t(
+            madeWith === 'drafted' ? 'articles.draftedWithClaude' : 'articles.draftedTranslated',
+            {},
+            locale,
+          );
+      if (base.sourceLang) note.lang = base.sourceLang;
       byline.append(' · ', note);
     }
     metaRow.append(byline);
@@ -1241,10 +1344,10 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     }
     metaRow.append(dates);
   }
-  // Vietnamese readers can return to the English page from the byline.
+  // Content-language readers can return to the English page from the byline.
   // The sitemap and hreflang alternates cover discovery in both directions.
   for (const partner of languagePartnersOf(base.slug)) {
-    if (base.sourceLang !== 'vi' || partner.lang !== 'en') continue;
+    if (!base.sourceLang || partner.lang !== 'en') continue;
     const target = findArticle(partner.slug);
     if (!target || !isArticleVisibleInThisEnv(target)) continue;
     const link = document.createElement('a');
@@ -1297,9 +1400,33 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
   if (article.kind === 'article') {
     const breadcrumb = document.createElement('p');
     breadcrumb.className = 'article-breadcrumb';
+    // /blog never lists a content-language page, so a page in Vietnamese or
+    // Portuguese goes back to its own language's list (#1332), in that
+    // language, and not to the English /blog. The only links to those lists
+    // are these; the English page is linked from the byline.
+    if (base.sourceLang) {
+      const own = document.createElement('a');
+      own.className = 'article-breadcrumb-language';
+      own.href = contentLanguageIndexPath(base.sourceLang);
+      own.lang = base.sourceLang;
+      own.textContent = `← ${CONTENT_LANGUAGE_INDEXES[base.sourceLang].linkText}`;
+      breadcrumb.append(own);
+    } else {
+      const back = document.createElement('a');
+      back.href = localizedHref('/blog', locale);
+      back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
+      breadcrumb.append(back);
+    }
+    sheet.append(breadcrumb);
+  } else if (article.kind === 'rules') {
+    // The way back to /rules where the rail is hidden (phones, tablets): the
+    // rail's own heading does this job from its breakpoint up, and articles.css
+    // hides this link at that same breakpoint so exactly one of the two shows.
+    const breadcrumb = document.createElement('p');
+    breadcrumb.className = 'article-breadcrumb article-rules-back';
     const back = document.createElement('a');
-    back.href = localizedHref('/blog', locale);
-    back.textContent = `← ${t('articles.allArticles', {}, locale)}`;
+    back.href = localizedHref('/rules', locale);
+    back.textContent = `← ${t('rules.allRules', {}, locale)}`;
     breadcrumb.append(back);
     sheet.append(breadcrumb);
   }
@@ -1309,7 +1436,7 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
   // game already knows they want it, and should not have to read to the bottom
   // to find the board.
   if (article.kind === 'rules') {
-    const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+    const playCta = buildRulesPlayCta(base.slug, article.title, locale, article.playButtons);
     if (playCta) sheet.append(playCta);
   }
 
@@ -1377,10 +1504,16 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
       if (
         (base.slug === 'gomoku' ||
           base.slug === 'three-kingdoms-banqi' ||
-          base.slug === 'fanfanqi') &&
+          base.slug === 'fanfanqi' ||
+          (article.kind === 'rules' && article.playButtons !== undefined)) &&
         node.classList.contains('article-cta-row')
       ) {
-        const playCta = buildRulesPlayCta(base.slug, article.title, locale);
+        const playCta = buildRulesPlayCta(
+          base.slug,
+          article.title,
+          locale,
+          article.kind === 'rules' ? article.playButtons : undefined,
+        );
         if (playCta) body.append(playCta);
         continue;
       }
@@ -1391,11 +1524,21 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
     }
   }
 
-  // The variant rail lists the registered rules pages; an unregistered page
-  // is not among them, so it gets none.
-  if (article.kind === 'rules' && findArticle(base.slug)) {
-    const variantNav = buildVariantSidebar(base.slug, articleLang);
-    if (variantNav) main.append(variantNav);
+  // The variant rail lists the registered rules pages. An unregistered page
+  // (its caller has checked it may be shown) joins the rail on its own page
+  // only, so a reader there can still move between games.
+  if (article.kind === 'rules') {
+    const variantNav = buildVariantSidebar(
+      base.slug,
+      articleLang,
+      findArticle(base.slug) ? undefined : base,
+    );
+    if (variantNav) {
+      main.append(variantNav);
+      // Opts this page into the rail's narrower breakpoint (articles.css); the
+      // /rules landing keeps its tile grid there instead.
+      main.classList.add('article-page-with-rail');
+    }
   }
   sheet.append(body);
   const footer = buildArticleFooter(base, articleLang);
@@ -1570,26 +1713,46 @@ function isXiangqiDeepDive(article: BlogArticle): boolean {
 // highlighted — but NOT when it opted out of listings via showInIndex:false
 // (a guest page like shogi4): those render the rail without self-including, so
 // nothing is highlighted and the page reads as "other games on this site."
-function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HTMLElement | null {
+function buildVariantSidebar(
+  currentSlug: string | null,
+  lang?: ArticleLang,
+  unregisteredCurrent?: Article,
+): HTMLElement | null {
   const locale = articleLocale(lang);
-  const entries = articles.filter(
-    (article) =>
-      article.kind === 'rules' &&
-      (isArticleListedInThisEnv(article) ||
-        (article.slug === currentSlug &&
-          article.showInIndex !== false &&
-          rulesSlugPublicSurfaceEnabled(article.slug))),
-  );
+  const listed = listedRulesArticles();
+  const current =
+    currentSlug && !listed.some((article) => article.slug === currentSlug)
+      ? articles.find(
+          (article) =>
+            article.kind === 'rules' &&
+            article.slug === currentSlug &&
+            article.showInIndex !== false &&
+            rulesSlugPublicSurfaceEnabled(article.gameSpecId ?? article.slug),
+        )
+      : undefined;
+  const entries = current ? [...listed, current] : [...listed];
+  if (unregisteredCurrent) entries.push(unregisteredCurrent);
   if (entries.length < 2) return null;
 
-  const aside = document.createElement('aside');
-  aside.className = 'article-variant-sidebar';
-  aside.setAttribute('aria-label', t('rules.navigation', {}, locale));
+  // One labelled landmark: the rail is navigation, so the outer element is the
+  // <nav> a screen reader lists, not an aside wrapping an unnamed nav.
+  const rail = document.createElement('nav');
+  rail.className = 'article-variant-sidebar';
+  rail.setAttribute('aria-label', t('rules.navigation', {}, locale));
 
   const box = document.createElement('div');
   box.className = 'article-toc-sticky';
 
-  const nav = document.createElement('nav');
+  // The way back to /rules from any rules page, in the TOC title's voice. On
+  // /rules itself it names the page you are on.
+  const heading = document.createElement('a');
+  heading.className = 'article-variant-rail-heading';
+  heading.href = localizedHref('/rules', locale);
+  heading.textContent = t('rules.allRules', {}, locale);
+  if (currentSlug === null) heading.setAttribute('aria-current', 'page');
+  box.append(heading);
+
+  const nav = document.createElement('div');
   nav.className = 'article-toc-nav';
   const list = document.createElement('ul');
   for (const entry of buildRulesArticleRailEntries(entries)) {
@@ -1614,8 +1777,17 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
   nav.append(list);
   box.append(nav);
 
-  aside.append(box);
-  return aside;
+  rail.append(box);
+  return rail;
+}
+
+/** The rules pages /rules lists, in its order: the one source for the landing
+ *  grid and the rail, so the two cannot disagree. Gated, retired and unlisted
+ *  pages drop out here (isArticleListedInThisEnv). */
+export function listedRulesArticles(): Article[] {
+  return buildRulesArticleRailEntries(
+    articles.filter((article) => article.kind === 'rules' && isArticleListedInThisEnv(article)),
+  );
 }
 
 // Sidebar labels are variant names, not page titles. Page titles carry search
@@ -1625,6 +1797,7 @@ function buildVariantSidebar(currentSlug: string | null, lang?: ArticleLang): HT
 // column off centre. Strip the search freight first, then the "Rules" suffix.
 export function variantNavLabel(title: string): string {
   return title
+    .replace(/^How to play\s+/i, '')
     .replace(/：.*$/u, '')
     .replace(/\s*\([^)]*\)\s*$/u, '')
     .replace(/\s*Rules$/i, '')
@@ -2891,6 +3064,8 @@ function renderTableBlock(block: TableBlock): HTMLElement {
   block.rows.forEach((row, i) => {
     const tr = document.createElement('tr');
     if (highlight.has(i)) tr.className = 'article-table-row-emphasis';
+    const tone = block.rowTones?.[i];
+    if (tone) tr.classList.add(`article-table-row-${tone}`);
     if (diagrams) tr.append(renderTableRowDiagram(diagrams[i]));
     row.forEach((cell, col) => {
       const td = document.createElement('td');
@@ -2899,6 +3074,13 @@ function renderTableBlock(block: TableBlock): HTMLElement {
       // Cells take the same inline markdown as paragraphs. They rendered as raw
       // textContent until 2026-08-27, so a [label](/href) in a cell showed its
       // own brackets.
+      const side = block.sideColumn?.column === col ? block.sideColumn.sides[i] : undefined;
+      if (side) {
+        const swatch = document.createElement('span');
+        swatch.className = `article-table-side article-table-side-${side}`;
+        swatch.setAttribute('aria-hidden', 'true');
+        td.append(swatch);
+      }
       appendRichText(td, cell);
       tr.append(td);
     });
@@ -2993,14 +3175,21 @@ function buildRulesPlayCta(
   slug: string,
   title: string,
   locale: Locale,
+  playButtons?: 'computer-and-friend',
   rosterSettled = false,
 ): HTMLElement | null {
   const gameSpecId = gameSpecIdFromRulesSlug(slug);
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
-  // offers the board, and a hidden variant (mahjong) still does not.
-  if (!variantPublicSurfaceEnabled(gameSpecId) && !variantPlaytestSurfaceEnabled(gameSpecId)) {
+  // offers the board, and a hidden variant (mahjong) still does not. A
+  // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
+  // and its setup offers the variant on that same flag.
+  if (
+    !variantPublicSurfaceEnabled(gameSpecId) &&
+    !variantPlaytestSurfaceEnabled(gameSpecId) &&
+    !GATED_RULES_PAGES[gameSpecId]?.enabled()
+  ) {
     return null;
   }
 
@@ -3028,7 +3217,10 @@ function buildRulesPlayCta(
   const spec = encodeURIComponent(gameSpecId);
   if (hasBot || rosterPending) {
     buttons.push({
-      label: t('articles.playThisGame', { game }, locale),
+      label:
+        playButtons === 'computer-and-friend' && hasBot
+          ? t('articles.playVsComputer', {}, locale)
+          : t('articles.playThisGame', { game }, locale),
       href: hasBot ? `/?play=computer&gameSpecId=${spec}` : `/?play=friend&gameSpecId=${spec}`,
       emphasis: 'primary',
     });
@@ -3065,7 +3257,7 @@ function buildRulesPlayCta(
   if (rosterPending && loadRoster) {
     void loadRoster().then(() => {
       if (!row.isConnected) return;
-      const fresh = buildRulesPlayCta(slug, title, locale, true);
+      const fresh = buildRulesPlayCta(slug, title, locale, playButtons, true);
       if (fresh) row.replaceWith(fresh);
     });
   }
@@ -3092,7 +3284,10 @@ function playCtaOpenToViewer(href: string): boolean {
     hasLikelyVariantGrant(id) ||
     // Go 9x9 is admin-only (#1231), not a grant: its rules page is served only
     // to admitted viewers, and the setup offers Go on the same hint.
-    (id === 'go' && goOffered())
+    (id === 'go' && goOffered()) ||
+    // Chinese checkers is unlaunched (#1232): its rules page mounts only with
+    // the flag on, and the setup offers it on the same flag.
+    (id === CHINESE_CHECKERS_SPEC_ID && chineseCheckersEnabled())
   );
 }
 
@@ -3475,7 +3670,10 @@ export function renderArticleThumbnail(
     // images, in both the prerender and the client render. Other listings keep
     // lazy img elements. The existing wrapper still reserves the same box.
     if (options.imageAsBackground) {
-      wrap.style.backgroundImage = `url(${JSON.stringify(thumb.src)})`;
+      // The photo itself is a small WebP set only once the card nears the
+      // viewport (mountArticleThumbnails), so the baked homepage does not
+      // fetch ~480 KB of photos ahead of its first paint (2026-12-04).
+      wrap.dataset[LAZY_BACKGROUND_DATASET_KEY] = homeArticleThumbSrc(thumb.src);
       wrap.style.backgroundSize = 'cover';
       wrap.style.backgroundPosition = thumb.position ?? '50% 50%';
       if (thumb.alt) {
@@ -3511,6 +3709,7 @@ export function renderArticleThumbnail(
 // marker: off the rail it keeps its own board thumbnail.
 const VARIANT_MINI_BY_SLUG: Record<string, VariantMiniId> = {
   gomoku: 'gomoku',
+  'chinese-checkers': 'chinese-checkers',
   'fog-chess': 'dark-chess',
   xiangqi: 'xiangqi',
   'fog-xiangqi': 'dark-xiangqi',
@@ -3559,6 +3758,7 @@ function variantMarkerThumb(markerHtml: string): HTMLElement {
 }
 
 export function mountArticleThumbnails(root: HTMLElement): ThumbnailBoardController[] {
+  mountLazyBackgrounds(root);
   const controllers: ThumbnailBoardController[] = [];
   const hosts = root.querySelectorAll<HTMLElement>('.articles-thumb-board.cg-wrap');
   hosts.forEach((host) => {

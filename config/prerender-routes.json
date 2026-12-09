@@ -356,18 +356,19 @@
     "descriptionKey": "analysis.pageTitle",
     "kind": "tool",
     "variants": "analysis",
+    "localizedVariants": "analysisLocalized",
     "metaByLocale": {
       "en": {
         "title": "Xiangqi Analysis Board | Mistboard",
         "description": "Analyse xiangqi (Chinese chess) positions with a free engine. Import moves or a FEN, branch variations, review any game. Mistboard variants supported too."
       },
       "zh-Hans": {
-        "title": "象棋AI分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard",
-        "description": "免费的象棋AI分析棋盘：在浏览器里用皮卡鱼引擎分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。"
+        "title": "象棋AI在线分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard",
+        "description": "免费的象棋AI在线分析棋盘：在浏览器里用皮卡鱼引擎在线分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。"
       },
       "zh-Hant": {
-        "title": "象棋AI分析 · 皮卡魚引擎免費分析棋盤 | Mistboard",
-        "description": "免費的象棋AI分析棋盤：在瀏覽器裡用皮卡魚引擎分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。"
+        "title": "象棋AI線上分析 · 皮卡魚引擎免費分析棋盤 | Mistboard",
+        "description": "免費的象棋AI線上分析棋盤：在瀏覽器裡用皮卡魚引擎線上分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。"
       }
     },
     "metaByVariant": {
@@ -375,6 +376,154 @@
         "en": {
           "title": "Jieqi Analysis Board | Mistboard",
           "description": "Analyse jieqi (xiangqi with face-down pieces) positions with a free engine. Import moves or a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "揭棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的揭棋在线分析棋盘：在浏览器里用引擎在线分析任意揭棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "揭棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的揭棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意揭棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "banqi": {
+        "en": {
+          "title": "Banqi Analysis Board | Mistboard",
+          "description": "Analyse Banqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "暗棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的暗棋在线分析棋盘：在浏览器里用引擎在线分析任意暗棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "暗棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的暗棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意暗棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "three-kingdoms-banqi": {
+        "en": {
+          "title": "Three Kingdoms Banqi Analysis Board | Mistboard",
+          "description": "Analyse Three Kingdoms Banqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "三国暗棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的三国暗棋在线分析棋盘：在浏览器里在线分析任意三国暗棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "三國暗棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的三國暗棋線上分析棋盤：在瀏覽器裡線上分析任意三國暗棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "ffq-banqi": {
+        "en": {
+          "title": "Fanfanqi Analysis Board | Mistboard",
+          "description": "Analyse Fanfanqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "翻翻棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的翻翻棋在线分析棋盘：在浏览器里在线分析任意翻翻棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "翻翻棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的翻翻棋線上分析棋盤：在瀏覽器裡線上分析任意翻翻棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "duck-xiangqi": {
+        "en": {
+          "title": "Duck Xiangqi Analysis Board | Mistboard",
+          "description": "Analyse Duck Xiangqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "鸭子象棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的鸭子象棋在线分析棋盘：在浏览器里在线分析任意鸭子象棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "鴨子象棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的鴨子象棋線上分析棋盤：在瀏覽器裡線上分析任意鴨子象棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "crazyhouse-xiangqi": {
+        "en": {
+          "title": "Crazyhouse Xiangqi Analysis Board | Mistboard",
+          "description": "Analyse Crazyhouse Xiangqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "疯狂屋象棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的疯狂屋象棋在线分析棋盘：在浏览器里用引擎在线分析任意疯狂屋象棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "瘋狂屋象棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的瘋狂屋象棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意瘋狂屋象棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "dark-xiangqi": {
+        "en": {
+          "title": "Fog Xiangqi Analysis Board | Mistboard",
+          "description": "Analyse Fog Xiangqi positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "迷雾象棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的迷雾象棋在线分析棋盘：在浏览器里在线分析任意迷雾象棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "迷霧象棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的迷霧象棋線上分析棋盤：在瀏覽器裡線上分析任意迷霧象棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "dark-chess": {
+        "en": {
+          "title": "Fog Chess Analysis Board | Mistboard",
+          "description": "Analyse Fog Chess positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "迷雾国际象棋在线分析 · 免费分析棋盘 | Mistboard",
+          "description": "免费的迷雾国际象棋在线分析棋盘：在浏览器里在线分析任意迷雾国际象棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "迷霧西洋棋線上分析 · 免費分析棋盤 | Mistboard",
+          "description": "免費的迷霧西洋棋線上分析棋盤：在瀏覽器裡線上分析任意迷霧西洋棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "jungle": {
+        "en": {
+          "title": "Jungle Chess Analysis Board | Mistboard",
+          "description": "Analyse Jungle Chess positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "斗兽棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的斗兽棋在线分析棋盘：在浏览器里用引擎在线分析任意斗兽棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "鬥獸棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的鬥獸棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意鬥獸棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "jungle-flip": {
+        "en": {
+          "title": "Flip Jungle Analysis Board | Mistboard",
+          "description": "Analyse Flip Jungle positions on a free interactive board. Import a FEN, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "翻翻兽棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的翻翻兽棋在线分析棋盘：在浏览器里用引擎在线分析任意翻翻兽棋局面。可以粘贴 FEN 导入局面，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "翻翻獸棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的翻翻獸棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意翻翻獸棋局面。可以貼上 FEN 匯入局面，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
+      },
+      "gomoku": {
+        "en": {
+          "title": "Gomoku Analysis Board | Mistboard",
+          "description": "Analyse Gomoku positions on a free interactive board. Import a game record, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "五子棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的五子棋在线分析棋盘：在浏览器里用引擎在线分析任意五子棋局面。可以导入对局记录，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "五子棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的五子棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意五子棋局面。可以匯入對局記錄，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
         }
       }
     }
@@ -389,6 +538,7 @@
     "descriptionKey": "editor.pageTitle",
     "kind": "tool",
     "variants": "editor",
+    "localizedVariants": "editorLocalized",
     "metaByLocale": {
       "en": {
         "title": "Xiangqi Board Editor | Mistboard",
@@ -401,6 +551,134 @@
       "zh-Hant": {
         "title": "象棋擺殘局 · 免費棋盤編輯器 | Mistboard",
         "description": "在棋盤編輯器裡擺出任意象棋局面或殘局：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到分析棋盤讓引擎分析，或者從這個局面開始和電腦對練。免費，無需註冊。"
+      }
+    },
+    "metaByVariant": {
+      "jieqi": {
+        "en": {
+          "title": "Jieqi Board Editor | Mistboard",
+          "description": "Set up any Jieqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Jieqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "揭棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意揭棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到揭棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "揭棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意揭棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到揭棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "banqi": {
+        "en": {
+          "title": "Banqi Board Editor | Mistboard",
+          "description": "Set up any Banqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Banqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "暗棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意暗棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到暗棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "暗棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意暗棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到暗棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "duck-xiangqi": {
+        "en": {
+          "title": "Duck Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Duck Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Duck Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "鸭子象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意鸭子象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到鸭子象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "鴨子象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意鴨子象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到鴨子象棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "crazyhouse-xiangqi": {
+        "en": {
+          "title": "Crazyhouse Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Crazyhouse Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Crazyhouse Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "疯狂屋象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意疯狂屋象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到疯狂屋象棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "瘋狂屋象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意瘋狂屋象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到瘋狂屋象棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "dark-xiangqi": {
+        "en": {
+          "title": "Fog Xiangqi Board Editor | Mistboard",
+          "description": "Set up any Fog Xiangqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Fog Xiangqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "迷雾象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意迷雾象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到迷雾象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "迷霧象棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意迷霧象棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到迷霧象棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "dark-chess": {
+        "en": {
+          "title": "Fog Chess Board Editor | Mistboard",
+          "description": "Set up any Fog Chess position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Fog Chess analysis board."
+        },
+        "zh-Hans": {
+          "title": "迷雾国际象棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意迷雾国际象棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到迷雾国际象棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "迷霧西洋棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意迷霧西洋棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到迷霧西洋棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "jungle": {
+        "en": {
+          "title": "Jungle Chess Board Editor | Mistboard",
+          "description": "Set up any Jungle Chess position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Jungle Chess analysis board."
+        },
+        "zh-Hans": {
+          "title": "斗兽棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意斗兽棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到斗兽棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "鬥獸棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意鬥獸棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到鬥獸棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "jungle-flip": {
+        "en": {
+          "title": "Flip Jungle Board Editor | Mistboard",
+          "description": "Set up any Flip Jungle position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Flip Jungle analysis board."
+        },
+        "zh-Hans": {
+          "title": "翻翻兽棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意翻翻兽棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到翻翻兽棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "翻翻獸棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意翻翻獸棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到翻翻獸棋分析棋盤讓引擎分析。免費，無需註冊。"
+        }
+      },
+      "three-kingdoms-banqi": {
+        "en": {
+          "title": "Three Kingdoms Banqi Board Editor | Mistboard",
+          "description": "Set up any Three Kingdoms Banqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Three Kingdoms Banqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "三国暗棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意三国暗棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到三国暗棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "三國暗棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意三國暗棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到三國暗棋分析棋盤繼續研究。免費，無需註冊。"
+        }
       }
     }
   },

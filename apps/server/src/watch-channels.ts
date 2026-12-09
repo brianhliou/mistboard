@@ -1,5 +1,6 @@
 import {
   CANONICAL_VARIANT_ORDER,
+  CHINESE_CHECKERS_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   type GameFamilyId,
@@ -8,6 +9,7 @@ import {
   isRetiredGameSpec,
   maybeGameSpecForId,
 } from '@mistboard/game';
+import { isChineseCheckersGame } from './chinese-checkers-access.js';
 import { isFFQBanqiGame } from './ffq-banqi-access.js';
 import { isGoGame } from './go-access.js';
 import type { GameMode } from './persistence-game-lifecycle.js';
@@ -179,6 +181,7 @@ const LISTED_ONLY_WHEN_PUBLIC: ReadonlySet<string> = new Set([
   'three-kingdoms-banqi',
   FFQ_BANQI_SPEC_ID,
   GO_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
 ]);
 
 /** Public listing policy follows each variant's launch surface. */
@@ -188,8 +191,8 @@ export function listedOnSurface(gameSpecId: string): boolean {
 
 // Live and correspondence listings share the public launch gate. TV enforces
 // its own all-variant correspondence exclusion independently. Go 9x9 (#1231)
-// is the second hidden playtest under this rule: its admin games are listed
-// nowhere until its spec goes public.
+// and Chinese checkers (#1232) are hidden playtests under the same rule: their
+// games are listed nowhere until their spec goes public.
 export function isUnlistedPlaytestGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {
     timeControl?: { daysPerMove?: number } | null;
@@ -197,7 +200,8 @@ export function isUnlistedPlaytestGame(
 ): boolean {
   return (
     (isFFQBanqiGame(game) && !gameSpecIsPublic(FFQ_BANQI_SPEC_ID)) ||
-    (isGoGame(game) && !gameSpecIsPublic(GO_SPEC_ID))
+    (isGoGame(game) && !gameSpecIsPublic(GO_SPEC_ID)) ||
+    (isChineseCheckersGame(game) && !gameSpecIsPublic(CHINESE_CHECKERS_SPEC_ID))
   );
 }
 

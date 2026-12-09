@@ -7,6 +7,7 @@ import { EDITOR_VARIANTS } from './editor/editor-catalog.js';
 import { mountEditorPage } from './editor/editor-page.js';
 import { mountForum } from './forum.js';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
+import { setResolvedAdmin } from './signed-in-state.js';
 
 type HappyWindow = { happyDOM: { setViewport(size: { width: number; height: number }): void } };
 
@@ -16,6 +17,8 @@ let styles: HTMLStyleElement;
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
   vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+  vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+  vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
@@ -34,6 +37,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setResolvedAdmin(undefined);
   styles.remove();
   document.body.replaceChildren();
   window.history.replaceState(null, '', '/');
@@ -65,6 +69,8 @@ describe('mounted page headings', () => {
   for (const variant of ANALYSIS_VARIANTS) {
     it(`gives ${variant.id} analysis exactly one hidden h1`, async () => {
       window.history.replaceState(null, '', `/analysis/${variant.id}`);
+      // Xiangqi Mahjong's board opens only for an admin.
+      if (variant.id === 'xiangqi-mahjong') setResolvedAdmin(true);
       await mountAnalysisPage(root, variant.id);
       expectHiddenHeading();
     });

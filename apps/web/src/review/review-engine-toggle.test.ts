@@ -1,7 +1,8 @@
 // The phone game review's Engine analysis row in the ☰ menu (#619 round 3,
 // replacing the gauge button in the arrow bar): it switches the review's
 // engine panel through the panel's own setOn, shows pressed while the engine
-// runs, and the bar above the board follows the panel.
+// runs, and the engine row under the move strip follows the panel.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createReviewControls } from './review-controls.js';
 import { createReviewEngineToggle, type ReviewEngineSource } from './review-engine-toggle.js';
@@ -96,5 +97,28 @@ describe('review Engine analysis row', () => {
     expect(row()?.getAttribute('aria-pressed')).toBe('true');
     expect(row()?.classList.contains('move-nav-menu__item--on')).toBe(true);
     abort.abort();
+  });
+});
+
+// #1312: the row sits under the move strip, as on the analysis board, and its
+// space is kept while the engine is off, so switching it on moves no element.
+describe('phone game review engine row placement', () => {
+  const css = readFileSync('src/review/review-info-sheet.css', 'utf8').replace(/\s+/g, ' ');
+  const rowSelector =
+    '.has-review-info-sheet main.review-shell .review-shell__cluster .review-rail-main > .analysis-engine-bar';
+
+  it('is appended to the rail under the moves, not placed above the board', () => {
+    const mount = readFileSync('src/review/tree-review.ts', 'utf8');
+    expect(mount).toContain('if (railMain) railMain.append(reviewEngine.bar);');
+  });
+
+  it('drops the above-the-board margins and reserves its row while hidden', () => {
+    expect(css).toContain(`${rowSelector} { order: 0; margin: 0;`);
+    expect(css).toMatch(
+      new RegExp(
+        `${rowSelector.replace(/[.>]/g, (ch) => `\\${ch}`)}\\[hidden\\] \\{[^}]*display: flex !important; \\}`,
+      ),
+    );
+    expect(css).toContain(`${rowSelector}[hidden] > * { visibility: hidden; }`);
   });
 });

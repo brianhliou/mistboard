@@ -38,6 +38,7 @@ import type { AnnouncementKind } from './announcements.js';
 import { TRANSLATE_ICON_PATH } from './translate-icon.js';
 
 export type UiIconName =
+  | 'achievement-bot-ladder'
   | 'achievement-first-game'
   | 'achievement-fog-chess'
   | 'achievement-fog-xiangqi'
@@ -76,6 +77,7 @@ export type UiIconName =
 const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   // Achievement glyphs, keyed by the definition's icon (@mistboard/game
   // achievements.ts) as `achievement-<icon>`.
+  'achievement-bot-ladder': Bot,
   'achievement-first-game': ChessKnight,
   // No Lucide glyph: the fog legacy badges use their variant markers in
   // shields, with PNGs painted over currentColor by ui-icon.css.

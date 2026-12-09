@@ -42,6 +42,10 @@ const EVE_DATA_ONLY_VARIANTS: ReadonlyMap<string, string> = new Map([
     'KataGo over Misty plus two retired Misty levels, no random floor yet; never ladder-rated',
   ],
   ['go', 'admin-playtest in-process 9x9 bot (#1231); no random floor and no published ladder'],
+  [
+    'chinese-checkers',
+    'unlaunched (#1232); L1 already scores ~0.96 against random, so the L4 = random+400 anchor cannot hold; ladder left open',
+  ],
 ]);
 
 test('data-only adapters have no random floor, so nothing can rate them', () => {
@@ -190,6 +194,7 @@ test('EvE room ids sit under the tenant prefix', () => {
   assert.equal(eveRoomId(eveAdapterFor('three-kingdoms-banqi')!, 'task1'), 'tkb_eve_task1');
   assert.equal(eveRoomId(eveAdapterFor('jungle-flip')!, 'task1'), 'jgf_eve_task1');
   assert.equal(eveRoomId(eveAdapterFor('gomoku')!, 'task1'), 'gmk_eve_task1');
+  assert.equal(eveRoomId(eveAdapterFor('chinese-checkers')!, 'task1'), 'ccp_eve_task1');
   assert.equal(eveAdapterFor('crossroads-chess'), null);
 });
 

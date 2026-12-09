@@ -25,7 +25,8 @@ export const MISTBOARD_ENGINE_MISTY_NAME = 'Misty 1.6';
 export type GameParticipant = {
   champions?: Championship[];
   // east/west: xiangqi mahjong, whose seats are winds, not colours (variant-seat-label.ts SEAT_NAMING).
-  color: 'white' | 'black' | 'red' | 'east' | 'west';
+  // blue: Chinese checkers' second seat (#1232), Red against Blue.
+  color: 'white' | 'black' | 'red' | 'blue' | 'east' | 'west';
   displayName: string;
   subjectType: 'guest' | 'user' | 'bot' | 'engine-version' | 'manual' | 'imported';
   subjectId: string | null;
@@ -198,12 +199,14 @@ export function matchupSeats(game: FeaturedGame): MatchupSeatPair {
   const colors = new Set((game.participants ?? []).map((participant) => participant.color));
   if (colors.size >= 2) {
     if (colors.has('east') && colors.has('west')) return ['east', 'west'];
+    if (colors.has('red') && colors.has('blue')) return ['red', 'blue'];
     if (!colors.has('red')) return ['white', 'black'];
     return colors.has('white') ? ['white', 'red'] : ['red', 'black'];
   }
   const family = maybeGameSpecForId(game.variant)?.family;
   if (family === 'xiangqi' || family === 'jungle') return ['red', 'black'];
   if (family === 'mahjong') return ['east', 'west'];
+  if (family === 'chinese-checkers') return ['red', 'blue'];
   return ['white', 'black'];
 }
 
@@ -436,6 +439,8 @@ export function firstMoverColorName(gameSpecId: string): string {
 export function secondMoverColorName(gameSpecId: string): string {
   if (blackMovesFirst(gameSpecId)) return t('setup.white');
   if (maybeGameSpecForId(gameSpecId)?.family === 'mahjong') return t('live.seatWest');
+  // Red and Blue marbles (#1232): its second seat is named 'blue', not 'black'.
+  if (maybeGameSpecForId(gameSpecId)?.family === 'chinese-checkers') return t('setup.blue');
   return isFlipSeatVariant(gameSpecId) ? t('setup.second') : seatColorWord(gameSpecId, 'black');
 }
 
@@ -467,6 +472,8 @@ export const VARIANT_NAME_KEYS: Readonly<Record<GameSpecId, I18nKey | null>> = {
   'atomic-xiangqi': 'variant.atomicXiangqi.name',
   // Study-only, but it sits beside xiangqi studies on /study, so it is named.
   chess: 'variant.chess.name',
+  // Unlaunched (#1232), named in English and both Chinese scripts.
+  'chinese-checkers': 'variant.chineseCheckers.name',
 };
 
 // Localized variant name for a spec id, or null when the catalog has no name
@@ -482,9 +489,9 @@ export function variantNameKeyForSpecId(gameSpecId: string): I18nKey | null {
 // through maybeGameSpecForId, so the catalog name covers them too; everything
 // else derives from the canonical spec so new variants are labelled without
 // editing here.
-export function variantDisplayLabel(variant: string): string {
+export function variantDisplayLabel(variant: string, locale?: Locale): string {
   const key = variantNameKeyForSpecId(variant);
-  if (key) return t(key);
+  if (key) return t(key, {}, locale);
   return maybeGameSpecForId(variant)?.publicName ?? variant;
 }
 
@@ -509,6 +516,8 @@ export function gameOutcome(result: string, variant?: string | null): GameOutcom
   if (result === 'red-wins') return { winner: seatColorWord(variant, 'red') };
   if (result === 'black-wins') return { winner: seatColorWord(variant, 'black') };
   if (result === 'white-wins') return { winner: seatColorWord(variant, 'white') };
+  // Chinese checkers' second seat (#1232); no other variant stores blue-wins.
+  if (result === 'blue-wins') return { winner: t('setup.blue') };
   if (result === 'draw') return { draw: true };
   if (result === 'east-wins' || result === 'west-wins') {
     // No participants reach this function, so a player-named variant gets the
@@ -558,12 +567,13 @@ const TERMINATION_KEYS: Record<string, I18nKey> = {
   'perpetual-chase': 'replay.endPerpetualChase',
   'dead-position': 'replay.endDeadPosition',
   points: 'replay.endPoints',
+  'home-deadline': 'replay.endHomeDeadline',
   'den-entered': 'replay.endDenEntered',
   'pieces-captured': 'replay.endPiecesCaptured',
 };
 
-// The persisted goal-win code `race` is shared by two different rules: Gomoku's
-// five in a row and Jungle's den entry. Its label depends on the variant, so the
+// The persisted goal-win code `race` is shared by three different rules: Gomoku's
+// five in a row, Jungle's den entry and Chinese checkers' pieces home. Its label depends on the variant, so the
 // variant is a REQUIRED argument of terminationLabel/terminationReason and every
 // caller decides at compile time. It used to be optional with Jungle's "Den
 // entered" as the default, and every Gomoku game list read "by den entered". A
@@ -575,6 +585,7 @@ const RACE_TERMINATION_KEYS = new Map<GameSpecId, I18nKey>([
   ['gomoku', 'replay.endFive'],
   ['jungle', 'replay.endRace'],
   ['jungle-flip', 'replay.endRace'],
+  ['chinese-checkers', 'replay.endTargetFilled'],
 ]);
 
 /** The spec id for a persisted games.variant value (aliases resolve), or null

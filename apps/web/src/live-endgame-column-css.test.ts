@@ -49,6 +49,17 @@ describe('desktop game table height', () => {
     expect(mediaAt(moves.index)).toBe('@media (min-width: 800px)');
   });
 
+  it('keeps three move rows above the result at game end, on desktop only', () => {
+    // Measured at 1200x900 before this rule: 123px window, 74px result,
+    // 32px rows, so under 2.5 rows showed above the result and the top one
+    // was cut. Keyed to the result being shown, not to one route.
+    const moves = rule(
+      `${NOT_MAHJONG} .replay-console .game-table-moves:has(> .game-result:not([hidden]))`,
+    );
+    expect(moves.body).toContain('min-height: calc(3 * 32px + 76px);');
+    expect(mediaAt(moves.index)).toBe('@media (min-width: 800px)');
+  });
+
   it('keeps the post-game actions compact on desktop', () => {
     const links = rule(
       '.live-review__cluster .round-table__box .room-actions .postgame-actions > a, .live-review__cluster .round-table__box .room-actions .postgame-actions > button',

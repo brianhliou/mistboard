@@ -149,6 +149,31 @@ const ABJCHESS_JQE_SCALE_NETS = ['abjchess-20261030'] as const;
 // docs/ffq-win-calibration-2026-11-13.json. Older cache ids retain their curve.
 export const FFQ_BANQI_WIN_PCT_K = 0.00518009;
 
+// Chinese checkers (#1232): the stored analysis (`cc-analysis@…`) scores a
+// position in tenths of a row of progress, a scale of its own. Refitted
+// 2026-12-03 on the tempo-neutral scores (cc-analysis@2) of 300 self-play
+// games (19,935 positions, every ply scored at 400k nodes) across 20 pairings
+// of the shipped levels 1-7 and the frozen pre-ladder levels: equal-game-weight
+// zero-intercept logistic, K 0.033650, by-game bootstrap 95% [0.0273, 0.0415]
+// (equal position weight 0.0328). Red's win chance by predicted band,
+// predicted vs actual:
+//    0-10  n 1896   3.5 /  5.0     50-60  n 2629  55.4 / 51.0
+//   10-20  n 1100  15.0 / 16.3     60-70  n 3865  65.1 / 58.1
+//   20-30  n 1138  25.0 / 18.3     70-80  n 2318  74.9 / 75.2
+//   30-40  n 1300  34.9 / 22.9     80-90  n 1764  85.2 / 88.5
+//   40-50  n 1615  44.5 / 31.4     90-100 n 2310  95.6 / 95.1
+// One K does not fit every phase: fitted alone, plies 0-19 give 0.023 and
+// plies 60 on 0.063, and the scores credit Red about 6 units too many
+// (intercept -0.21), which is the 30-50 bands' shortfall. On these scores the
+// side-to-move gap in Red's mean score (plies 0-39) is 7.2, which is the
+// players' mean loss per move (7.1) and no tempo: the engine's own best moves
+// read 1.1 worse on average for their mover (21.4 on the search's own score)
+// and 1.6% of them grade as blunders (37.1%). Older cc-analysis ids are never
+// read again (the cache key misses) and share this curve. Regenerate:
+// scripts/chinese-checkers-win-curve.ts --generate (or --rescore on its
+// output), then --fit.
+export const CHINESE_CHECKERS_WIN_PCT_K = 0.03365;
+
 /**
  * The logistic win-curve constant for an analysis stored under `engineId`.
  * AB-JChess ids pick the curve of the net they name; Rapfi has its own scale.
@@ -163,6 +188,7 @@ export function winPercentK(engineId: string | null | undefined): number {
   )
     return FFQ_BANQI_WIN_PCT_K;
   if (engineId === 'pikafish-xiangqi-analysis@6') return PIKAFISH_CC0_WIN_PCT_K;
+  if (engineId?.startsWith('cc-analysis@')) return CHINESE_CHECKERS_WIN_PCT_K;
   if (engineId?.startsWith('rapfi-')) return RAPFI_WIN_PCT_K;
   if (!engineId?.startsWith('ab-jchess')) return WIN_PCT_K;
   return ABJCHESS_JQE_SCALE_NETS.some((net) => engineId.includes(`+${net}+`))

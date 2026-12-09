@@ -25,11 +25,13 @@
   --uni-side-max: 300px;
   --uni-table-min: 240px;
   --uni-table-max: 400px;
-  /* Sticky .site-nav height + page paddings above/below the cluster. Together
-     these are the 114px of vertical chrome the board can never occupy (measured:
-     111px on the room shell; keep ~3px slack so pages never scroll). */
-  --uni-nav-h: 58px;
-  --uni-page-chrome: 56px;
+  /* Vertical chrome the board can never occupy. --uni-nav-h is the sticky
+     .site-nav's rendered height above 600px (48px bar + 1px hairline,
+     site-shell.css); --uni-page-chrome is the shell's paddings above and below
+     the cluster plus 3px slack so pages never scroll. The room shell's is 50px
+     measured (styles.css .shell); review pages set their own below. */
+  --uni-nav-h: 49px;
+  --uni-page-chrome: 53px;
   /* Side paddings + scrollbar reserve subtracted from the width budget. */
   --uni-page-reserve: 72px;
   /* Both shells cap the page at the same width so columns match exactly. */
@@ -62,12 +64,16 @@
   width: 100%;
   max-width: var(--uni-main-max);
   margin-inline: auto;
-  padding-top: clamp(10px, 1.4vw, 18px);
+  /* A 10px gap between the nav and the board at every width (lichess analyse
+     sits 10 to 15px under its bar); vertical space decides the board size. */
+  padding-top: 10px;
   padding-left: max(clamp(10px, 2vw, 24px), env(safe-area-inset-left));
   padding-right: max(clamp(10px, 2vw, 24px), env(safe-area-inset-right));
   /* Clear the home indicator so the last rail card is not sitting under it. */
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   box-sizing: border-box;
+  /* The paddings above: 10px top + 24px bottom, plus the 3px slack. */
+  --uni-page-chrome: 37px;
   /* Review pages (NOT the live room, which shares the cluster classes but sits
      outside .review-shell): flexible rails, lichess analyse style (lila: side
      minmax(250,350), table minmax(240,400)). The table is biased wider so the
@@ -190,6 +196,41 @@
     align-content: start;
     min-height: calc(100svh - var(--uni-nav-h) - var(--uni-page-chrome));
     grid-template-rows: 1fr auto;
+  }
+}
+
+/* col2 on the scaffold pages (review, analysis): the side rail sits under the
+   move table, in the table's column, beside the tabs under the board. Spanning
+   the full width below left the table column empty beside those tabs and
+   stretched the game card and spectator room across the page. The table rail
+   takes its content height here so the arrows under the move list clear the
+   game card. Studies keep their own col2 (study.css). */
+@media (min-width: 800px) and (max-width: 1259.98px) {
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack {
+    grid-template-areas:
+      "board table"
+      "board side";
+    grid-template-rows: auto auto;
+    min-height: 0;
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack.review-shell__cluster--gauge {
+    grid-template-areas:
+      "board gauge table"
+      "board gauge side";
+  }
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-shell__right {
+    height: auto;
+  }
+  /* The rail takes its content height here, so the chat (flex-basis 0) would
+     shrink to its tab and input with no room for messages. */
+  .review-shell:not(.review-shell--embedded):not(.review-shell--study)
+    .review-shell__cluster--col1-stack
+    .review-spectator-chat {
+    min-height: 260px;
   }
 }
 
@@ -513,6 +554,10 @@
 .review-move-times__clock--white {
   color: #b8b1a5;
 }
+/* Chinese checkers' second seat (#1232), named for its ink like White. */
+.review-move-times__clock--blue {
+  color: var(--ink-blue, #34557a);
+}
 /* The family's inks (seat-disc-ink.css), so a jungle game's second seat is Blue
    and a dark-theme Black bar is the charcoal that shows on the dark panel. */
 .review-move-times__bar--red {
@@ -539,6 +584,9 @@
   background: var(--ink-white, #e9e5dc);
   border: 1px solid #b8b1a5;
   box-sizing: border-box;
+}
+.review-move-times__bar--blue {
+  background: var(--ink-blue, #34557a);
 }
 .review-move-times__caption {
   margin: 6px 0 0;
@@ -732,9 +780,10 @@
    rows collapse to nothing. */
 .review-material-row {
   --capture-piece-size: 26px;
+  --capture-row-gap: 3px;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 3px;
   min-height: 0;
 }
 .review-material-row:empty {
@@ -742,7 +791,7 @@
 }
 .review-material-row .captures-row {
   flex-wrap: wrap;
-  row-gap: 2px;
+  row-gap: 4px;
   max-width: 100%;
 }
 
@@ -963,35 +1012,75 @@
   border-radius: 0;
 }
 /* Move rows run edge-to-edge inside the fused box (lichess): no inset padding,
-   no per-row rounding; the number gutter carries the left inset instead. */
+   no per-row rounding; the tinted number column is the left edge. */
 .review-rail-main > .review-move-list {
   padding: 4px 0 6px;
   gap: 4px;
+}
+/* Under the engine panel the first move row starts on the panel's hairline. */
+.review-rail-main > .engine-panel + .review-move-list {
+  padding-top: 0;
 }
 .review-rail-main .review-move-list__row {
   border-radius: 0;
 }
 .review-rail-main .review-move-list__number {
-  padding-left: 10px;
+  padding-left: 0;
 }
 .review-rail-main > .review-scrubber {
   border-top: 1px solid var(--site-border);
 }
 /* Detached controls (game review, analysis): the bar sits below the analyse
-   table, as on lichess, so it closes itself as a small card with the panel's
-   border, radius and width. The fill and button states stay the band's own
-   (move-nav-bar.css), so it reads as the live room's tinted strip rather than a
-   bare one on the page. The outer buttons round with the card; the card cannot
-   clip them because the menu rises out of it. */
+   table as a plain row of buttons on the page, with no card, band fill or
+   hairlines (#1288). Hover and pressed states stay the bar's own
+   (move-nav-bar.css). */
 .review-rail-mainwrap + .review-controls {
-  border: 1px solid var(--site-border);
-  border-radius: 6px;
+  border: 0;
+  background: transparent;
 }
-.review-rail-mainwrap + .review-controls > .move-nav-bar__button:first-child {
-  border-radius: 5px 0 0 5px;
-}
-.review-rail-mainwrap + .review-controls > .move-nav-bar__button:last-of-type {
-  border-radius: 0 5px 5px 0;
+
+/* Desktop: the row hangs directly under the analyse table (lichess). Taller
+   buttons, larger marks with the two single-step arrows largest, a rounded
+   tab on hover, and a pressed toggle or open menu that joins the table above
+   with a flat top. */
+@media (min-width: 800px) {
+  .review-rail-mainwrap + .review-controls {
+    margin-top: -12px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button {
+    height: 46px;
+    border-radius: 0 0 14px 14px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button svg {
+    width: 24px;
+    height: 24px;
+  }
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__button:is([data-replay="prev"], [data-replay="next"])
+    svg {
+    width: 30px;
+    height: 30px;
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:hover:not(:disabled),
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__button:focus-visible {
+    border-radius: 14px;
+    background: color-mix(
+      in srgb,
+      var(--site-accent, #237960) 22%,
+      var(--site-panel, var(--site-surface))
+    );
+  }
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on:hover,
+  .review-rail-mainwrap + .review-controls > .move-nav-bar__menu-button[aria-expanded="true"],
+  .review-rail-mainwrap
+    + .review-controls
+    > .move-nav-bar__menu-button[aria-expanded="true"]:hover {
+    border-radius: 0 0 14px 14px;
+    background: var(--site-accent, #237960);
+    color: var(--site-on-accent, #fff);
+  }
 }
 
 /* On board-beside-table layouts the analyse table's bottom tracks the board's
@@ -1534,6 +1623,24 @@
   .review-shell__cluster--gauge .review-shell__right .review-rail-mainwrap > .review-rail-overlay {
     border-bottom-left-radius: 0;
   }
+}
+/* The ☰ menu docked as the moves box's bottom section (#1290; the scaffold
+   docks it on wide screens, review-layout.ts). It carries .review-rail-overlay,
+   so it takes the explorer's section rules above: the box keeps the board's
+   height and the move list shrinks to make room. Here it drops the popup's
+   placement and shadow, and sits above the retro footer (z-index 7) while open.
+   Selectors carry the wrapper so they outrank .move-nav-menu's own rules. */
+.review-rail-mainwrap > .move-nav-menu.move-nav-menu--panel {
+  position: relative;
+  inset: auto;
+  z-index: 8;
+  box-shadow: none;
+}
+/* One section at a time: while the menu is open, the explorer that shares the
+   slot steps aside (still open, so it comes back when the menu closes). A host
+   class set by the bar, not :has() (review-css-has-guard.test.ts). */
+.review-rail-mainwrap.move-nav-menu-host--open > .review-rail-overlay:not(.move-nav-menu) {
+  display: none;
 }
 /* Footer host: a panel that rises over the bottom of the list, sized to its
    content and pinned to the box's bottom edge, which is the board's bottom

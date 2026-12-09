@@ -64,6 +64,20 @@ describe('variant markers', () => {
     expect(FLAIR_KEYS).not.toContain(`variant-${id}`);
   });
 
+  it('gives Chinese checkers its own marker; its rated row stays off every public surface', () => {
+    const id = 'chinese-checkers';
+    expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
+    expect(variantMiniIdForGameSpec(id)).toBe(id);
+    expect(isVariantMarkerId(id)).toBe(true);
+    expect(renderVariantMarker(id)).toContain(
+      "url('/variant-markers/final/128/chinese-checkers.png')",
+    );
+    // A rated variant row since #1232, shown nowhere while the spec is hidden.
+    const row = VARIANTS.find((variant) => variant.gameSpecId === id);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
+    expect(isPublicGameSpec(id)).toBe(false);
+  });
+
   it('gives FFQ its own marker without a public variant row', () => {
     const id = 'ffq-banqi';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);

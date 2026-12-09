@@ -43,7 +43,9 @@ const scripted: XiangqiMateOracle = async (state, mateIn) => {
 test('the kernel alone finds no mate within three on the long-mate position', () => {
   const state = position();
   for (const mateIn of [1, 2, 3]) {
-    const proof = proveXiangqiMateGoal(state, mateIn);
+    // The default node cap still bounds the search; the default 3s clock is
+    // what a loaded hosted runner ran out of (3.3s, 2026-12-04), so lift it.
+    const proof = proveXiangqiMateGoal(state, mateIn, { maxTimeMs: 60_000 });
     assert.equal(proof.verdict, 'no-mate');
     assert.equal(proof.complete, true);
   }

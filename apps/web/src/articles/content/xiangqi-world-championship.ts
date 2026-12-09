@@ -554,12 +554,13 @@ const C_MC2023: XiangqiReplaySpec = {
 export const xiangqiWorldChampionshipArticle: Article = {
   slug: 'xiangqi-world-championship',
   homeRow: 'deep-dives',
+  pinned: 1,
   kind: 'article',
   publisher: 'mistboard',
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: 'The Xiangqi World Championship',
-  seoTitle: 'Xiangqi World Championship: Every Winner, and Why It Is Not the Senior Title',
+  seoTitle: 'Xiangqi (Chinese Chess) World Championship: Every Winner',
   summary:
     'Every winner of the Xiangqi World Championship since 1990, why the Chinese national title is the harder one, and how a Vietnamese player took it out of China for the first time in 2025.',
   status: 'published',

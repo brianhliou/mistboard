@@ -1,6 +1,7 @@
 // Homepage activity stats: durable game totals are the primary read because
 // early live counts can legitimately sit at zero. Live presence still shows as
-// a smaller now-line below the archive links, but only when it is nonzero: at
+// smaller now-lines below the archive links (players online, then games in play),
+// each only when it is nonzero: at
 // Mistboard's liquidity "0 games in play" is true most hours of the day and
 // reads as "nobody is here" to a visitor deciding whether to play. Absence is
 // neutral; the 30-day count carries recency.
@@ -21,11 +22,15 @@ import { fetchLiveStats } from './live-stats-client.js';
 // gate's in-play rule and /games's stale-move window (isStaleLiveRoom), plus
 // the active correspondence index, and /games lists that set.
 const CURRENT_GAMES_HREF = '/games';
+// "N players online" links to the page that lists them. The count is the one
+// /player shows (its listed players plus the "+N anonymous online" line), sent
+// as `playersOnline` on the same /api/live-stats read.
+const PLAYERS_ONLINE_HREF = '/player';
 
 export const ACTIVITY_POLL_MS = 15_000;
 
 type Totals = { totalCompletedGames: number; last30dCompletedGames: number };
-type Counters = { playing: number; totals: Totals | null };
+type Counters = { playing: number; playersOnline: number; totals: Totals | null };
 
 export function buildLandingActivity(
   options: { hydrate?: boolean; pollMs?: number; totalsTarget?: HTMLElement } = {},
@@ -91,14 +96,30 @@ async function hydrateLandingActivity(
       primary.remove();
     }
     if (!counters) return; // a failed poll keeps the live line it had
+    // Each live figure shows only when nonzero, for the reason in the header:
+    // "0 players online" reads as an empty site, and absence is neutral.
+    const stats: HTMLElement[] = [];
+    // Players online leads: it is the larger, steadier figure (#1319).
+    if (counters.playersOnline > 0) {
+      stats.push(
+        activityInlineStat(
+          formatCount(counters.playersOnline),
+          t(counters.playersOnline === 1 ? 'home.playerOnline' : 'home.playersOnline'),
+          PLAYERS_ONLINE_HREF,
+        ),
+      );
+    }
     if (counters.playing > 0) {
-      const next = activityLiveLine([
+      stats.push(
         activityInlineStat(
           formatCount(counters.playing),
           t(counters.playing === 1 ? 'home.gameInPlay' : 'home.gamesInPlay'),
           CURRENT_GAMES_HREF,
         ),
-      ]);
+      );
+    }
+    if (stats.length > 0) {
+      const next = activityLiveLine(stats);
       if (live) live.replaceWith(next);
       else totalsTarget.append(next);
       live = next;
@@ -223,7 +244,9 @@ async function fetchCounters(maxAgeMs: number): Promise<Counters | null> {
             last30dCompletedGames: data.last30dCompletedGames,
           }
         : null;
-    return { playing: data.playing, totals };
+    // An older server without the field reads as nobody online: the line hides.
+    const playersOnline = typeof data.playersOnline === 'number' ? data.playersOnline : 0;
+    return { playing: data.playing, playersOnline, totals };
   } catch {
     return null;
   }

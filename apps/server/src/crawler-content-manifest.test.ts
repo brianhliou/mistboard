@@ -8,7 +8,13 @@ import {
   CRAWLER_CONTENT_MANIFEST,
   type CrawlerContentEntry,
 } from './crawler-content-manifest.js';
-import { CLIENT_ROUTE_PATTERNS, isClientRoute, isNoindexRoute } from './server-policy.js';
+import {
+  CLIENT_ROUTE_PATTERNS,
+  isClientRoute,
+  isNoindexRoute,
+  LOCALIZED_ANALYSIS_SLUGS,
+  LOCALIZED_EDITOR_SLUGS,
+} from './server-policy.js';
 import { SITEMAP_STATIC_ROUTES } from './server-static-pages.js';
 
 // Presence, not fidelity: crawler copy can drift from rendered copy. There is
@@ -47,6 +53,23 @@ test('every sitemap URL and every admitted route pattern has a crawler contract'
     assert.ok(pattern?.test(entry.path), `${entry.path} does not exercise ${entry.routeId}`);
     assert.ok(isClientRoute(entry.path), entry.path);
   }
+});
+
+// Until 2026-12-02 only the xiangqi board had zh URLs and a sitemap line; the
+// other launched boards had neither, and a retired or gated one must get none.
+test('every launched analysis board has a contract in all three languages, and no other board', () => {
+  const boards = CRAWLER_CONTENT_MANIFEST.filter((entry) =>
+    /^(?:\/zh-han[st])?\/analysis\/[a-z0-9-]+$/.test(entry.path),
+  );
+  const expected = LOCALIZED_ANALYSIS_SLUGS.flatMap((slug) => [
+    `/analysis/${slug}`,
+    `/zh-hans/analysis/${slug}`,
+    `/zh-hant/analysis/${slug}`,
+  ]);
+  assert.deepEqual(boards.map((entry) => entry.path).sort(), [...expected].sort());
+  for (const path of expected) assert.ok(SITEMAP_STATIC_ROUTES.includes(path), path);
+  for (const path of ['/zh-hans/analysis/fortress-xiangqi', '/zh-hant/analysis/atomic-xiangqi'])
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(path), path);
 });
 
 test('every client-only contract is noindex, including dynamic-route samples', () => {
@@ -161,4 +184,21 @@ test('the unlisted rating distribution is noindex and out of the sitemap', () =>
   // /player itself stays indexed and in the sitemap.
   assert.ok(!isNoindexRoute('/player'));
   assert.ok(SITEMAP_STATIC_ROUTES.includes('/player'));
+});
+
+// #1314: the launched board editors joined the analysis boards on 2026-12-03.
+test('every launched board editor has a contract in all three languages, and no other editor', () => {
+  const editors = CRAWLER_CONTENT_MANIFEST.filter((entry) =>
+    /^(?:\/zh-han[st])?\/editor\/[a-z0-9-]+$/.test(entry.path),
+  );
+  const expected = LOCALIZED_EDITOR_SLUGS.flatMap((slug) => [
+    `/editor/${slug}`,
+    `/zh-hans/editor/${slug}`,
+    `/zh-hant/editor/${slug}`,
+  ]);
+  assert.ok(expected.includes('/zh-hans/editor/jieqi'));
+  assert.deepEqual(editors.map((entry) => entry.path).sort(), [...expected].sort());
+  for (const path of expected) assert.ok(SITEMAP_STATIC_ROUTES.includes(path), path);
+  for (const path of ['/zh-hans/editor/fortress-xiangqi', '/zh-hant/editor/gomoku'])
+    assert.ok(!SITEMAP_STATIC_ROUTES.includes(path), path);
 });

@@ -29,7 +29,7 @@ export const benedictXiangqiArticle: Article = {
   boardFamily: 'xiangqi',
   title: 'Benedict Xiangqi: The First Mover Wins 78%',
   cardTitle: 'Benedict Xiangqi Is Unfair',
-  seoTitle: 'Benedict Xiangqi: Benedict Chess on the Xiangqi Board, Measured',
+  seoTitle: 'Benedict Xiangqi: Benedict Chess on a Xiangqi Board',
   summary:
     'We put Benedict Chess’s rule on the xiangqi board: nothing is captured, and every enemy piece your moved piece attacks joins you. The game has no endgame and no draws, and the first mover wins 78% of engine games, nearly all of it from one cannon move. The pie rule looks like the repair.',
   showSummaryOnPage: false,

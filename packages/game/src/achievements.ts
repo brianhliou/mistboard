@@ -10,16 +10,19 @@
 // facts and the same predicates, so a missed hook is caught by the next
 // backfill and a backfill can never award something the live path would not.
 //
-// Bot-ladder badges (per-level checkmarks, "beat the top bot") stay out:
-// deferred since 2026-09-15 (memory streaks_and_digest_settled).
-// The fog legacy badges are the exception approved
-// 2026-11-07 (#967): beating Misty while the fog bots were live earns a badge,
-// even after those variants retire. Other facts leave retired variants' games
-// and puzzles out. Awards are never revoked.
+// Bot-ladder families (decided 2026-12-07): one upgrading family per launched
+// variant with playable bots (`bot-ladder-<gameSpecId>:<rung>`), living on the
+// achievements page. The fog legacy badges (approved 2026-11-07, #967) remain
+// the only badge-tier profile items: beating Misty before 2026-12-08 earns one.
+// Other facts leave retired variants' games and puzzles out. Awards are never
+// revoked.
+
+import { BOT_LADDERS } from './bot-ladders.js';
+import type { GameSpecId } from './game-specs.js';
 
 export type AchievementTrigger = 'game_end' | 'puzzle_attempt' | 'forum_post';
 
-export type AchievementCategory = 'play' | 'puzzles' | 'community';
+export type AchievementCategory = 'play' | 'bot-ladders' | 'puzzles' | 'community';
 
 // 'standard' achievements live on the achievements page only. 'badge' is kept
 // for the rarer, more important ones, which the profile also shows (at most
@@ -62,6 +65,7 @@ export type AchievementIcon =
   | 'puzzle'
   | 'forum'
   | 'wins'
+  | 'bot-ladder'
   | 'fog-chess'
   | 'fog-xiangqi';
 
@@ -243,42 +247,70 @@ export type AchievementCount = {
 
 export type AchievementCounts = Partial<Record<AchievementCounterKey, AchievementCount>>;
 
+export type AchievementFamilyKind = 'counter' | 'bot-ladder';
+
 export type AchievementFamilyDefinition = {
   id: string;
+  kind: AchievementFamilyKind;
   category: AchievementCategory;
   icon: AchievementIcon;
-  // Web i18n keys taking {count}: "{count} wins", "Won {count} games.", and
-  // how to earn the next level.
+  // Web i18n keys: counter families interpolate {count}; bot-ladder families
+  // interpolate {variant} and {bot}.
   titleKey: string;
   descriptionKey: string;
   hintKey: string;
   triggers: readonly AchievementTrigger[];
-  counter: AchievementCounterKey;
-  // Strictly ascending thresholds.
+  // Present when kind === 'counter'.
+  counter?: AchievementCounterKey;
+  // Present when kind === 'bot-ladder'.
+  gameSpecId?: GameSpecId;
+  // Strictly ascending thresholds (for bot-ladder, 1-based rung ordinals).
   levels: readonly AchievementLevel[];
 };
 
-export const ACHIEVEMENT_FAMILIES = [
-  {
-    // A win from the account's seat in any game that counts toward its own
-    // record (persistence-counted-games.ts playedHumanGame: completed, against a
-    // person or a bot, both sides moved, a live variant).
-    id: 'wins',
-    category: 'play',
-    icon: 'wins',
-    titleKey: 'profile.achievementWins',
-    descriptionKey: 'profile.achievementWinsDesc',
-    hintKey: 'profile.achievementWinsHint',
+const WINS_FAMILY: AchievementFamilyDefinition = {
+  // A win from the account's seat in any game that counts toward its own
+  // record (persistence-counted-games.ts playedHumanGame: completed, against a
+  // person or a bot, both sides moved, a live variant).
+  id: 'wins',
+  kind: 'counter',
+  category: 'play',
+  icon: 'wins',
+  titleKey: 'profile.achievementWins',
+  descriptionKey: 'profile.achievementWinsDesc',
+  hintKey: 'profile.achievementWinsHint',
+  triggers: ['game_end'],
+  counter: 'wins',
+  levels: [
+    { threshold: 10, metal: 'bronze' },
+    { threshold: 50, metal: 'silver' },
+    { threshold: 100, metal: 'gold' },
+    { threshold: 500, metal: 'platinum' },
+  ],
+};
+
+export const BOT_LADDER_FAMILIES: readonly AchievementFamilyDefinition[] = BOT_LADDERS.map(
+  (ladder): AchievementFamilyDefinition => ({
+    id: ladder.id,
+    kind: 'bot-ladder',
+    category: 'bot-ladders',
+    icon: 'bot-ladder',
+    titleKey: 'profile.achievementBotLadder',
+    descriptionKey: 'profile.achievementBotLadderDesc',
+    hintKey: 'profile.achievementBotLadderHint',
     triggers: ['game_end'],
-    counter: 'wins',
-    levels: [
-      { threshold: 10, metal: 'bronze' },
-      { threshold: 50, metal: 'silver' },
-      { threshold: 100, metal: 'gold' },
-      { threshold: 500, metal: 'platinum' },
-    ],
-  },
-] as const satisfies readonly AchievementFamilyDefinition[];
+    gameSpecId: ladder.gameSpecId,
+    levels: ladder.rungs.map((rung) => ({
+      threshold: rung.rung,
+      metal: rung.metal,
+    })),
+  }),
+);
+
+export const ACHIEVEMENT_FAMILIES: readonly AchievementFamilyDefinition[] = [
+  WINS_FAMILY,
+  ...BOT_LADDER_FAMILIES,
+];
 
 export function achievementLevelId(familyId: string, threshold: number): string {
   return `${familyId}:${threshold}`;
@@ -331,6 +363,7 @@ export function achievementCountersFor(
 ): Map<AchievementCounterKey, number[]> {
   const counters = new Map<AchievementCounterKey, number[]>();
   for (const family of families) {
+    if (family.kind !== 'counter' || !family.counter) continue;
     const thresholds = counters.get(family.counter) ?? [];
     for (const level of family.levels) {
       if (!thresholds.includes(level.threshold)) thresholds.push(level.threshold);
@@ -343,13 +376,44 @@ export function achievementCountersFor(
   return counters;
 }
 
-// Every level the counts reach, lowest first, each dated at its own event.
+// Per-account bot-ladder wins: familyId -> rung (1..N) -> earliest win at >= rung.
+export type AchievementBotLadderWins = Readonly<
+  Record<string, Readonly<Record<number, AchievementFact>>>
+>;
+
+/** Record a winning game against `rung` (1..N) on `familyId`, filling every rung
+ *  from 1..rung with the earliest qualifying win (order-independent). */
+export function recordBotLadderWinFact(
+  target: Record<string, Record<number, AchievementFact>>,
+  familyId: string,
+  rung: number,
+  fact: AchievementFact,
+): void {
+  let byRung = target[familyId];
+  if (!byRung) {
+    byRung = {};
+    target[familyId] = byRung;
+  }
+  for (let r = 1; r <= rung; r += 1) {
+    const existing = byRung[r];
+    if (
+      !existing ||
+      fact.at.getTime() < existing.at.getTime() ||
+      (fact.at.getTime() === existing.at.getTime() && fact.sourceId < existing.sourceId)
+    ) {
+      byRung[r] = fact;
+    }
+  }
+}
+
+// Every counter-family level the counts reach, lowest first, each dated at its own event.
 export function qualifyAchievementLevels(
   counts: AchievementCounts,
   families: readonly AchievementFamilyDefinition[] = ACHIEVEMENT_FAMILIES,
 ): Array<{ achievementId: string } & AchievementAward> {
   const awards: Array<{ achievementId: string } & AchievementAward> = [];
   for (const family of families) {
+    if (family.kind !== 'counter' || !family.counter) continue;
     const counter = counts[family.counter];
     if (!counter) continue;
     for (const level of family.levels) {
@@ -365,6 +429,67 @@ export function qualifyAchievementLevels(
     }
   }
   return awards;
+}
+
+// Every bot-ladder rung an account has reached, lowest first, each dated at the
+// earliest win against that rung or any higher rung (so skipping to Level 5
+// awards rungs 1..5 cleanly and matches a backfill from scratch).
+export function qualifyBotLadderLevels(
+  botLadderWins: AchievementBotLadderWins,
+  families: readonly AchievementFamilyDefinition[] = BOT_LADDER_FAMILIES,
+): Array<{ achievementId: string } & AchievementAward> {
+  const awards: Array<{ achievementId: string } & AchievementAward> = [];
+  for (const family of families) {
+    if (family.kind !== 'bot-ladder') continue;
+    const reached = botLadderWins[family.id];
+    if (!reached) continue;
+    for (const level of family.levels) {
+      const fact = reached[level.threshold];
+      if (!fact) continue;
+      awards.push({
+        achievementId: achievementLevelId(family.id, level.threshold),
+        awardedAt: fact.at,
+        sourceKind: fact.sourceKind,
+        sourceId: fact.sourceId,
+      });
+    }
+  }
+  return awards;
+}
+
+/**
+ * Collapse multiple awards belonging to the same leveling family (e.g.
+ * `bot-ladder-xiangqi:1..5` awarded simultaneously when skipping to Level 5)
+ * into a single notification entry for the highest level reached, newest first.
+ */
+export function collapseAchievementNotifications<
+  T extends { achievementId: string; awardedAt: Date },
+>(rows: readonly T[]): T[] {
+  const bestByKey = new Map<string, { row: T; levelIndex: number }>();
+  for (const row of rows) {
+    const level = getAchievementLevel(row.achievementId);
+    const key = level ? `family:${level.family.id}` : `single:${row.achievementId}`;
+    const levelIndex = level ? level.index : -1;
+    const existing = bestByKey.get(key);
+    if (!existing) {
+      bestByKey.set(key, { row, levelIndex });
+      continue;
+    }
+    if (
+      levelIndex > existing.levelIndex ||
+      (levelIndex === existing.levelIndex &&
+        row.awardedAt.getTime() > existing.row.awardedAt.getTime())
+    ) {
+      bestByKey.set(key, { row, levelIndex });
+    }
+  }
+  return [...bestByKey.values()]
+    .map((entry) => entry.row)
+    .sort(
+      (a, b) =>
+        b.awardedAt.getTime() - a.awardedAt.getTime() ||
+        a.achievementId.localeCompare(b.achievementId),
+    );
 }
 
 // Where an account stands in a family: `level` is how many levels it holds

@@ -82,7 +82,12 @@ export function puzzlePhoneMenuRows(props: QueuePanelProps): HTMLElement[] {
   const rows: HTMLElement[] = [];
 
   const ratedSub = document.createElement('span');
-  if (props.ratedEnabled) {
+  // A practice board reads off and locked; the stored setting is untouched.
+  const practice = props.practice === true;
+  const ratedOn = props.ratedEnabled && !practice;
+  if (practice) {
+    ratedSub.textContent = t('puzzle.practiceUnrated');
+  } else if (ratedOn) {
     const value = document.createElement('strong');
     value.className = 'puzzle-pm-row__rating';
     const rating = props.userRating;
@@ -101,10 +106,14 @@ export function puzzlePhoneMenuRows(props: QueuePanelProps): HTMLElement[] {
       ` · ${t('puzzle.solvedOf', { solved: solvedCount, total: props.queue.length })}`,
     );
   }
-  const rated = switchRow('rated', t('puzzle.rated'), ratedSub, props.ratedEnabled, (on) =>
+  const rated = switchRow('rated', t('puzzle.rated'), ratedSub, ratedOn, (on) =>
     props.onRatedChange(on),
   );
-  if (!props.ratedEnabled) rated.title = t('puzzle.ratingNote');
+  if (practice) {
+    const input = rated.querySelector('input');
+    if (input) input.disabled = true;
+    rated.classList.add('puzzle-toggle--disabled');
+  } else if (!ratedOn) rated.title = t('puzzle.ratingNote');
   rows.push(rated);
 
   rows.push(

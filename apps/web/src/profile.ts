@@ -2,7 +2,6 @@
 
 import {
   canonicalVariantOrderIndex,
-  FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
   hasOwnKey,
@@ -35,6 +34,12 @@ import {
   buildProfileAchievementsSummary,
   type ProfileAchievement,
 } from './profile-achievements.js';
+import {
+  fetchProfileFollows,
+  type ProfileFollowDay,
+  type ProfileFollowEntry,
+  profileFollowDays,
+} from './profile-follows.js';
 import {
   buildProfileGamesToolbar,
   hasProfileGamesFilter,
@@ -69,7 +74,10 @@ import { attachUserCard } from './user-card.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
+  isProfileActivityVariantId,
   leaderboardVariants,
+  PROFILE_ACTIVITY_VARIANT_DEFS,
+  type ProfileActivityVariantId,
   profileActivityVariants,
   profileRatingVariants,
   type RatingVariantId,
@@ -93,7 +101,7 @@ type ProfileBucketRating = {
 };
 
 type ProfileVariantActivity = {
-  variant: typeof FFQ_BANQI_SPEC_ID;
+  variant: ProfileActivityVariantId;
   totalGamesPlayed: number;
   wins: number;
   draws: number;
@@ -301,8 +309,9 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
       ? preferredBucketForVariant(profile.ratings, selectedVariant)?.timeClass
       : undefined) ?? DEFAULT_LEADERBOARD_TIME_CLASS;
   const selectedSpotlight = (variant: ProfileGamesVariant, timeClass: ProfileRatingTimeClass) => {
-    if (variant === FFQ_BANQI_SPEC_ID) {
+    if (isProfileActivityVariantId(variant)) {
       return buildProfileActivitySpotlight(
+        variant,
         activity.find((entry) => entry.variant === variant),
         locale,
       );
@@ -321,8 +330,10 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
 
   // Private attempts feed only the owner's Activity rows; visitors never
   // request them. The chart below uses a separate public rating read.
+  // Follow edges are private too (#1318): only the owner's view reads them.
   const puzzleHistory = profile.isViewer ? createProfilePuzzleHistory() : null;
-  const tabs = buildProfileTabs(profile, locale, initialFilter, puzzleHistory);
+  const follows = profile.isViewer ? fetchProfileFollows() : null;
+  const tabs = buildProfileTabs(profile, locale, initialFilter, puzzleHistory, follows);
   void puzzleHistory?.load().catch(() => {});
   const ratings = buildProfileRatings(profile.ratings, locale, {
     activity,
@@ -442,7 +453,7 @@ type PaceLadders = { timeClass: ProfileRatingTimeClass; summary: LeaderboardSumm
 // The rated pools a variant's leaderboard section lists: bullet, blitz and
 // rapid for every rated variant (all four live presets rate), plus
 // correspondence once rated correspondence is on and the variant's
-// correspondence rates (not Gomoku or Three Kingdoms Banqi).
+// correspondence rates (every rated variant since 2026-12-01).
 export function leaderboardPoolsForVariant(
   gameSpecId: GameSpecId,
   correspondenceShown: boolean,
@@ -492,12 +503,13 @@ export function isLeaderboardGroupEmpty(group: LeaderboardVariantGroup): boolean
   return group.pools.every((pool) => pool.entries !== null && pool.entries.length === 0);
 }
 
-// One section per launched variant, lichess /player style but grouped by
-// variant: a variant heading over a panel per rated pool, so bullet, blitz,
-// rapid and correspondence sit side by side. An empty pool says so instead of
-// disappearing; a variant with no player in any pool collapses to one line in
-// its place. Only when no pool anywhere has a player does the wall collapse
-// to the single "be the first" line.
+// One section per launched variant with a rated player, lichess /player style
+// but grouped by variant: a variant heading over a panel per rated pool, so
+// bullet, blitz, rapid and correspondence sit side by side in four columns. An
+// empty pool of a listed variant says so instead of disappearing; a variant
+// with no player in any pool is left off the page (decided 2026-12-01). Only
+// when no pool anywhere has a player does the wall collapse to the single
+// "be the first" line.
 function renderVariantSections(
   container: HTMLElement,
   paces: readonly PaceLadders[],
@@ -521,7 +533,7 @@ function renderVariantSections(
   }
   const sections: HTMLElement[] = [];
   for (const group of groups) {
-    if (group.pools.length === 0) continue;
+    if (group.pools.length === 0 || isLeaderboardGroupEmpty(group)) continue;
     const variantLabel = profileVariantLabel(group.variant, locale);
     const section = document.createElement('section');
     section.className = 'leaderboard-variant-section';
@@ -539,15 +551,6 @@ function renderVariantSections(
     const name = document.createElement('span');
     name.textContent = variantLabel;
     heading.append(name);
-    if (isLeaderboardGroupEmpty(group)) {
-      section.classList.add('leaderboard-variant-section-empty');
-      const empty = document.createElement('p');
-      empty.className = 'leaderboard-variant-empty';
-      empty.textContent = t('profile.leaderboardNoPlayers', {}, locale);
-      section.append(heading, empty);
-      sections.push(section);
-      continue;
-    }
     const grid = document.createElement('div');
     grid.className = 'leaderboard-grid';
     for (const pool of group.pools) {
@@ -1646,6 +1649,7 @@ function activityResultsLabel(
 }
 
 function buildProfileActivitySpotlight(
+  variant: ProfileActivityVariantId,
   activity: ProfileVariantActivity | undefined,
   locale: Locale,
 ): HTMLElement {
@@ -1655,7 +1659,7 @@ function buildProfileActivitySpotlight(
   headline.className = 'profile-chart-headline';
   const name = document.createElement('span');
   name.className = 'profile-chart-variant';
-  name.textContent = profileVariantLabel(FFQ_BANQI_SPEC_ID, locale);
+  name.textContent = profileVariantLabel(variant, locale);
   const detail = document.createElement('span');
   detail.className = 'profile-chart-detail';
   detail.textContent = activityGamesLabel(activity, locale);
@@ -2121,8 +2125,9 @@ function buildProfileTabs(
   locale: Locale = currentLocale(),
   initialFilter: ProfileGamesFilter = NO_PROFILE_GAMES_FILTER,
   puzzleHistory: ProfilePuzzleHistory | null = null,
+  follows: Promise<ProfileFollowEntry[]> | null = null,
 ): ProfileTabsHandle {
-  const activityPanel = buildProfileActivity(profile, locale, puzzleHistory);
+  const activityPanel = buildProfileActivity(profile, locale, puzzleHistory, follows);
   let filter = initialFilter;
   let gamesPanel = buildProfileGames(profile, locale, filter);
   const saved = profile.isViewer ? buildSavedGamesPanel(locale) : null;
@@ -2411,7 +2416,7 @@ type ProfileActivityRow = {
   day: string;
   time: number;
   title: string;
-  pills: { text: string; tone: 'win' | 'loss' | 'draw' }[];
+  pills: { text: string; tone: 'win' | 'loss' | 'draw'; title?: string }[];
 };
 
 // Puzzle days shown beside the games: at most this many, and when the game
@@ -2423,19 +2428,34 @@ function buildProfileActivity(
   profile: UserProfile,
   locale: Locale = currentLocale(),
   puzzleHistory: ProfilePuzzleHistory | null = null,
+  follows: Promise<ProfileFollowEntry[]> | null = null,
 ): HTMLElement {
   const section = document.createElement('section');
   section.className = 'profile-activity-panel';
   // No heading: the Activity tab is this panel's label.
 
+  // Finished correspondence games need no rows of their own: the profile's
+  // games list is every completed game, days-per-move included, so their
+  // results already count in these per-day summaries (#1318).
   const gameRows = profileActivitySummaries(profile.games, locale).map((summary) =>
     profileGameActivityRow(summary, locale),
   );
-  const render = (puzzleDays: ProfilePuzzleDay[]) => {
-    const rows = mergeProfileActivityRows(
-      gameRows,
-      puzzleDays.map((day) => profilePuzzleActivityRow(day, locale)),
-    );
+  // When the game list is only its first page, owner rows older than the
+  // oldest game loaded are dropped, so the feed never implies there were no
+  // games on those days.
+  const oldestShownDay = (() => {
+    if (profile.games.length >= profile.gamesTotal) return Number.NEGATIVE_INFINITY;
+    const oldestGame = Math.min(...gameRows.map((row) => row.time));
+    if (!Number.isFinite(oldestGame)) return Number.NEGATIVE_INFINITY;
+    const oldestDay = new Date(oldestGame);
+    oldestDay.setHours(0, 0, 0, 0);
+    return oldestDay.getTime();
+  })();
+  let puzzleRows: ProfileActivityRow[] = [];
+  let followRows: ProfileActivityRow[] = [];
+  const render = () => {
+    const ownerRows = [...puzzleRows, ...followRows].sort((a, b) => b.time - a.time);
+    const rows = mergeProfileActivityRows(gameRows, ownerRows);
     if (rows.length === 0) {
       const empty = document.createElement('p');
       empty.className = 'landing-games-empty';
@@ -2448,19 +2468,20 @@ function buildProfileActivity(
     for (const row of rows) list.append(buildProfileActivitySummaryRow(row));
     section.replaceChildren(list);
   };
-  render([]);
+  render();
 
   puzzleHistory?.subscribe((attempts) => {
-    let days = profilePuzzleDays(attempts, (createdAt) => dayLabel(createdAt, locale));
-    if (profile.games.length < profile.gamesTotal) {
-      const oldestGame = Math.min(...gameRows.map((row) => row.time));
-      if (Number.isFinite(oldestGame)) {
-        const oldestDay = new Date(oldestGame);
-        oldestDay.setHours(0, 0, 0, 0);
-        days = days.filter((day) => day.time >= oldestDay.getTime());
-      }
-    }
-    render(days.slice(0, PROFILE_ACTIVITY_PUZZLE_DAYS));
+    puzzleRows = profilePuzzleDays(attempts, (createdAt) => dayLabel(createdAt, locale))
+      .filter((day) => day.time >= oldestShownDay)
+      .slice(0, PROFILE_ACTIVITY_PUZZLE_DAYS)
+      .map((day) => profilePuzzleActivityRow(day, locale));
+    render();
+  });
+  void follows?.then((entries) => {
+    followRows = profileFollowDays(entries, (createdAt) => dayLabel(createdAt, locale))
+      .filter((day) => day.time >= oldestShownDay)
+      .map((day) => profileFollowActivityRow(day, locale));
+    if (followRows.length > 0) render();
   });
   return section;
 }
@@ -2526,6 +2547,17 @@ function profilePuzzleActivityRow(
   if (day.failed > 0) {
     pills.push({ text: t('profile.puzzleFailed', { count: day.failed }, locale), tone: 'loss' });
   }
+  // The day's net rating change, signed, beside the results (#1318). A day
+  // that ends where it started shows no pill, like a zero result count.
+  const delta = day.ratingDelta === null ? 0 : Math.round(day.ratingDelta);
+  if (delta !== 0) {
+    const text = delta > 0 ? `+${delta}` : `-${Math.abs(delta)}`;
+    pills.push({
+      text,
+      tone: delta > 0 ? 'win' : 'loss',
+      title: t('profile.puzzleRatingChange', { delta: text }, locale),
+    });
+  }
   return {
     day: day.day,
     time: day.time,
@@ -2538,8 +2570,32 @@ function profilePuzzleActivityRow(
   };
 }
 
-// Game rows keep their server order (newest first); each puzzle day slots in
-// ahead of the first game row that ended before its latest attempt.
+// "Followed X" / "X followed you", or a count when one day has several. The
+// names are the ones the Friends page shows the owner.
+function profileFollowActivityRow(
+  day: ProfileFollowDay,
+  locale: Locale = currentLocale(),
+): ProfileActivityRow {
+  const count = day.names.length;
+  const following = day.direction === 'following';
+  const title =
+    count === 1
+      ? t(
+          following ? 'profile.activityFollowedOne' : 'profile.activityFollowerOne',
+          { name: day.names[0]! },
+          locale,
+        )
+      : t(
+          following ? 'profile.activityFollowedMany' : 'profile.activityFollowerMany',
+          { count },
+          locale,
+        );
+  return { day: day.day, time: day.time, title, pills: [] };
+}
+
+// Game rows keep their server order (newest first); each owner row (puzzle
+// day, follow day; newest first) slots in ahead of the first game row that
+// ended before it.
 function mergeProfileActivityRows(
   games: ProfileActivityRow[],
   puzzles: ProfileActivityRow[],
@@ -2576,7 +2632,11 @@ function buildProfileActivitySummaryRow(row: ProfileActivityRow): HTMLElement {
 
   const record = document.createElement('span');
   record.className = 'profile-activity-record';
-  for (const pill of row.pills) record.append(buildProfileRecordPill(pill.text, pill.tone));
+  for (const pill of row.pills) {
+    const element = buildProfileRecordPill(pill.text, pill.tone);
+    if (pill.title) element.title = pill.title;
+    record.append(element);
+  }
 
   item.append(marker, body, record);
   return item;
@@ -2716,8 +2776,9 @@ export function buildProfileRatings(
 
   for (const variant of variantsShown) {
     rail.append(
-      variant.id === FFQ_BANQI_SPEC_ID
+      isProfileActivityVariantId(variant.id)
         ? buildActivityRailRow(
+            variant.id,
             opts.activity?.find((entry) => entry.variant === variant.id),
             locale,
             opts,
@@ -3140,6 +3201,7 @@ function buildRatingRailRow(
 }
 
 function buildActivityRailRow(
+  variant: ProfileActivityVariantId,
   activity: ProfileVariantActivity | undefined,
   locale: Locale,
   opts: {
@@ -3147,7 +3209,6 @@ function buildActivityRailRow(
     onSelect?: (variant: ProfileGamesVariant, timeClass: ProfileRatingTimeClass) => void;
   },
 ): HTMLButtonElement {
-  const variant = FFQ_BANQI_SPEC_ID;
   const selected = opts.selectedVariant === variant;
   const row = document.createElement('button');
   row.type = 'button';
@@ -3159,7 +3220,7 @@ function buildActivityRailRow(
   row.addEventListener('click', () => opts.onSelect?.(variant, DEFAULT_LEADERBOARD_TIME_CLASS));
   row.append(
     buildVariantThumb(
-      'ffq-banqi',
+      activityVariantMiniId(variant),
       32,
       'profile-rating-thumb',
       t('profile.variantBoard', { variant: profileVariantLabel(variant, locale) }, locale),
@@ -3399,10 +3460,22 @@ function profileVariantLabel(
   locale: Locale = currentLocale(),
 ): string {
   return t(
-    variant === FFQ_BANQI_SPEC_ID ? 'variant.ffqBanqi.name' : RATING_VARIANT_LABEL_KEY[variant],
+    isProfileActivityVariantId(variant)
+      ? activityVariantDef(variant).labelKey
+      : RATING_VARIANT_LABEL_KEY[variant],
     {},
     locale,
   );
+}
+
+function activityVariantDef(variant: ProfileActivityVariantId) {
+  const def = PROFILE_ACTIVITY_VARIANT_DEFS.find((entry) => entry.id === variant);
+  if (!def) throw new Error(`no profile activity definition for ${variant}`);
+  return def;
+}
+
+function activityVariantMiniId(variant: ProfileActivityVariantId): VariantMiniId {
+  return activityVariantDef(variant).miniId;
 }
 
 async function fetchUserGamesPage(

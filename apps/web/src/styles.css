@@ -5,9 +5,9 @@
 }
 
 .shell:not(.debug-shell) {
-  /* Offset tracks the sticky .site-nav's rendered height (61px incl. border) so
+  /* Offset tracks the sticky .site-nav's rendered height (49px incl. border) so
      the room fits in one viewport. An undercount leaves page scroll. */
-  min-height: calc(100svh - 62px);
+  min-height: calc(100svh - 50px);
   display: grid;
   align-content: center;
 }
@@ -330,14 +330,14 @@
 
 .captures-strip {
   --capture-piece-size: clamp(24px, calc((100cqw - 20px) / 12), 34px);
-  --capture-row-gap: 2px;
+  --capture-row-gap: 3px;
 
   display: flex;
   flex-direction: column;
   justify-content: center;
   height: calc(var(--capture-piece-size) + 8px);
   min-height: calc(var(--capture-piece-size) + 8px);
-  padding: 4px 2px 0;
+  padding: 2px;
 }
 
 .board-shell > .captures-strip {
@@ -349,10 +349,13 @@
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  gap: var(--capture-row-gap);
+  gap: var(--capture-row-gap, 3px);
   line-height: 0;
   max-width: 100%;
-  overflow: hidden;
+  padding-right: 2px;
+  box-sizing: border-box;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 /* Reuse chessground's cburnett piece sprites by wrapping each glyph in a
@@ -391,31 +394,38 @@
 
 .captures-count-badge {
   position: absolute;
-  right: -1px;
-  bottom: -1px;
+  right: -2px;
+  bottom: -2px;
   display: inline-grid;
   place-items: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
+  /* Centred by measurement, not by eye: Chrome paints the line box on a whole
+     pixel, so a 10px Noto Sans digit (7px of ink) only centres when the room
+     left over is even. 15px less the border and the 1px bottom pad leaves a
+     12px content box: the line box lands on a whole pixel and the digit sits
+     4px from the top and 4px from the bottom (2x screenshot, 2026-12-08). A
+     14px circle leaves an odd 5px and the digit reads half a pixel low. */
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px 1px;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.86);
   border-radius: 999px;
   background: #1d2522;
   color: #ffffff;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   pointer-events: none;
 }
 
-/* The stacked-count badge overhangs its tile by 1px (bottom/right: -1px) for a
-   sticker look, but .captures-row / .captures-strip clip it with overflow:hidden
-   and shave the bottom off. The grouped xiangqi-family rows hold at most one tile
-   per role (≤7), so they never need the horizontal clip the dense chess pool
-   relies on — drop the clip on those rows so the full badge shows. Covers banqi /
-   jieqi across live, postgame review, and watch surfaces. */
+/* The stacked-count badge overhangs its tile by 2px (bottom/right: -2px) so
+   it sits at the corner instead of covering the piece glyph. .captures-row
+   keeps overflow-y visible above; grouped xiangqi-family rows hold at most one
+   tile per role (<=7) and drop the horizontal clip too across live, postgame
+   review, and watch surfaces. */
 .captures-row.review-captures-row {
+  padding-right: 0;
   overflow: visible;
 }
 
@@ -1180,7 +1190,7 @@ a.replay-game-id:focus-visible {
   max-width: 380px;
   height: calc(var(--capture-piece-size) + 6px);
   min-height: calc(var(--capture-piece-size) + 6px);
-  padding: 3px 2px 0;
+  padding: 2px;
   overflow: hidden;
 }
 
@@ -1189,7 +1199,7 @@ a.replay-game-id:focus-visible {
 }
 
 .replay-captures .captures-row {
-  gap: 2px;
+  gap: 3px;
   justify-content: center;
   min-height: var(--capture-piece-size);
   width: 100%;
@@ -1208,7 +1218,8 @@ a.replay-game-id:focus-visible {
   display: flex;
   align-items: center;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .replay-captures-truth .captures-truth-side-white {
@@ -1589,8 +1600,8 @@ a.replay-game-id:focus-visible {
 }
 
 .landing-setup-start {
-  border-color: var(--site-accent);
-  background: var(--site-accent);
+  border-color: var(--site-accent-fill, var(--site-accent));
+  background: var(--site-accent-fill, var(--site-accent));
   color: var(--site-on-accent);
 }
 
@@ -1604,7 +1615,7 @@ a.replay-game-id:focus-visible {
 
 .landing-setup-start:hover:not(:disabled),
 .landing-setup-start:focus-visible {
-  background: var(--site-accent-strong);
+  background: var(--site-accent-fill-hover, var(--site-accent-strong));
 }
 
 .landing-setup-start:disabled {

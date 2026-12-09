@@ -23,6 +23,8 @@
   position: relative;
 }
 .engine-panel__head {
+  /* The search progress bar's positioning context (#1283). */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -146,6 +148,11 @@
 .engine-panel__name-link:focus-visible {
   text-decoration: underline;
 }
+/* "· NNUE 11 MB" after the name: what the engine evaluates with (#1282). */
+.engine-panel__name-detail {
+  font-weight: 400;
+  color: var(--site-muted);
+}
 .engine-panel__sub {
   font-size: 11px;
   color: var(--site-muted);
@@ -189,6 +196,124 @@
 .engine-panel__gear[aria-expanded="true"] {
   background: var(--site-accent, #237960);
   color: #fff;
+}
+
+/* Go deeper (#1283): a ghost "+" beside the gear, shown once a timed search
+   has finished. Same box as the gear. */
+.engine-panel__sub-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+/* Go deeper (#1283): a small blue square with a plus before the depth, as on
+   Lichess. The hit area is wider than the square. */
+.engine-panel__deeper {
+  appearance: none;
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: #3b82c4;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.engine-panel__deeper::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
+.engine-panel__deeper[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .engine-panel__deeper {
+    width: 18px;
+    height: 18px;
+  }
+  .engine-panel__deeper::after {
+    inset: -13px;
+  }
+}
+.engine-panel__deeper:hover,
+.engine-panel__deeper:focus-visible {
+  background: #4f97d8;
+}
+/* Threat mode (#1284): a target icon beside the gear. On, the button, the
+   head's eval and the lines read in the red of a drawn red arrow, so the other
+   side's threat never reads as the engine's pick for the side to move. */
+.engine-panel__threat {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--site-radius-sm, 8px);
+  background: transparent;
+  color: var(--site-muted);
+  cursor: pointer;
+}
+.engine-panel__threat[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  .engine-panel__threat {
+    width: 44px;
+    height: 44px;
+  }
+}
+.engine-panel__threat:hover:not(:disabled),
+.engine-panel__threat:focus-visible {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+.engine-panel__threat:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.engine-panel__threat.engine-panel__threat--on {
+  color: #b91c1c;
+  border-color: currentColor;
+}
+.engine-panel.engine-panel--threat .engine-panel__eval,
+.engine-panel.engine-panel--threat .engine-panel__lines {
+  color: #b91c1c;
+}
+/* Search progress (#1283): a 2px bar on the head's bottom edge, filled to the
+   share of the search time used. Out of flow, so the head never changes height. */
+.engine-panel__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+}
+.engine-panel__progress[hidden] {
+  display: none;
+}
+.engine-panel__progress-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--site-accent, #237960);
+}
+.engine-panel:not(.engine-panel--on) .engine-panel__progress {
+  display: none;
 }
 
 /* `display: flex` would override the [hidden] attribute's display:none. */
@@ -237,51 +362,32 @@
   font-variant-numeric: tabular-nums;
   color: var(--site-muted);
 }
-/* Checkbox row: the box sits in the column the slider track would fill, but
-   left-aligned so it does not stretch. The third column carries the keyboard
-   hint instead of a numeric readout. */
-.engine-panel__setting--checkbox {
-  justify-items: start;
-}
-.engine-panel__setting-checkbox {
-  margin: 0;
-  width: 15px;
-  height: 15px;
-  accent-color: var(--site-accent, #237960);
-  cursor: pointer;
-}
-.engine-panel__setting-key {
-  justify-self: end;
-  padding: 1px 6px;
-  border: 1px solid var(--site-border);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font: inherit;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--site-muted);
-  background: var(--site-surface);
-}
-
 .engine-panel__lines {
   margin: 0;
-  padding: 6px 10px 8px;
+  /* No padding: each row's score cell runs flush to the row's top, bottom and
+     left edge, and the first row sits directly under the head. */
+  padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
+/* One row per line, a hairline between rows (#1278). */
 .engine-panel__line {
   display: flex;
+  align-items: stretch;
   gap: 8px;
+  padding: 0 10px 0 0;
   font-size: 12px;
   line-height: 1.4;
 }
+.engine-panel__line + .engine-panel__line {
+  border-top: 1px solid var(--site-border);
+}
 .engine-panel__line-eval {
+  /* A cell the full height of its row, not a chip inside it. */
   flex: 0 0 auto;
-  min-width: 3em;
-  padding: 1px 5px;
-  border-radius: 4px;
+  min-width: 3.6em;
+  padding: 4px 8px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -303,16 +409,94 @@
   background: color-mix(in srgb, var(--site-muted) 20%, transparent);
   color: var(--site-text);
 }
-/* On the dark panel a black chip needs an edge to read as a chip. */
+/* On the dark panel a black cell needs an edge where it meets the line. */
 :root[data-effective-theme="dark"] .engine-panel__line-eval.is-black {
-  box-shadow: inset 0 0 0 1px rgba(242, 237, 227, 0.22);
+  box-shadow: inset -1px 0 0 rgba(242, 237, 227, 0.22);
 }
 .engine-panel__line-pv {
   flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 0;
   color: var(--site-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* An opened row wraps the full line instead of clipping it. */
+.engine-panel__line--expanded .engine-panel__line-pv {
+  white-space: normal;
+  overflow: visible;
+}
+/* A move a click plays on the board, with the line up to it (#1279). */
+.engine-panel__line-pv .engine-panel__pv-move--playable {
+  cursor: pointer;
+  border-radius: 3px;
+}
+.engine-panel__line-pv .engine-panel__pv-move--playable:hover {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* The move the small board shows the line through (#1286). */
+.engine-panel__line-pv .engine-panel__pv-move--hovered {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* The small board below the panel: the position after the hovered move,
+   drawn by the variant's own board. Fixed, so the rail's overflow does not
+   clip it; it takes no pointer, so it never steals the hover it shows. */
+.engine-panel .review-line-preview {
+  position: fixed;
+  z-index: 20;
+  width: 220px;
+  padding: 4px;
+  border-radius: 6px;
+  background: var(--site-bg);
+  border: 1px solid var(--site-border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.engine-panel .review-line-preview[hidden] {
+  display: none;
+}
+.engine-panel .review-line-preview .review-line-preview__board {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+/* Past a reveal: the engine guessed the piece, so the move is not playable. */
+.engine-panel__line-pv .engine-panel__pv-move--past-reveal {
+  opacity: 0.6;
+  cursor: help;
+}
+/* The arrow at the row's right edge that opens or closes the full line. */
+.engine-panel__line-toggle {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 18px;
+  margin: 4px 0;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--site-muted);
+  font: inherit;
+  line-height: 18px;
+  cursor: pointer;
+}
+.engine-panel__line-toggle:hover,
+.engine-panel__line-toggle:focus-visible {
+  color: var(--site-text);
+  background: var(--site-surface);
+}
+/* Touch floor: a bigger target, same row height. */
+@media (pointer: coarse) {
+  .engine-panel__line-toggle {
+    box-sizing: content-box;
+    margin: -10px -10px -10px 0;
+    border: 10px solid transparent;
+    background-clip: padding-box;
+  }
 }
 /* Only reveal the PV lines when the engine is actually on, and don't reserve
    the list padding while no lines have streamed in yet. */

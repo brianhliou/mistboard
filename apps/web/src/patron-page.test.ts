@@ -67,15 +67,14 @@ describe('patron card when checkout is not configured', () => {
     expect(page.querySelector('.patron-terms-line')?.textContent).toContain('refunds');
   });
 
-  // localizedHref only prefixes /rules and /blog, so the href stays bare; the
-  // label still has to be readable to a zh reader.
+  // /terms has zh pages, so a zh reader lands on them, label and all.
   it('links out to the billing terms in the reader locale', async () => {
     const page = buildPatronPage('zh-Hant');
     document.body.append(page);
     await settle();
 
     const link = page.querySelector<HTMLAnchorElement>('.patron-terms-line a');
-    expect(link?.getAttribute('href')).toBe('/terms');
+    expect(link?.getAttribute('href')).toBe('/zh-hant/terms');
     expect(link?.textContent).toBe('使用條款');
   });
 });

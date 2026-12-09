@@ -35,6 +35,10 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每周名局 #1：尹昇 对 张学潮。',
+  "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '选自2026年全国象棋个人赛。第48回合是转折点：按皮卡鱼的评估，张学潮这步棋后胜率从44%降到9%。研习标出了失误，并在每一步旁边给出引擎的变化。',
+  'Open the study': '打开研习',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑体 / 浅绿 / 松木 / 象棋棋子样式 / 棋盘颜色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 请多指教 / 好棋 / 下得好 / 谢谢 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑体棋子，以及浅绿和松木棋盘。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':
@@ -219,6 +223,12 @@ const ZH_HANS: Record<string, string> = {
   'The fog bots go offline on December 8.': '迷雾机器人将于 12 月 8 日下线。',
   "Misty, the bot for Fog Chess and Fog Xiangqi, stops playing on December 8, 2026. Games against a friend, both rules pages and every finished game stay. Beat Misty while signed in before then and that game's legacy badge stays on your profile. The article explains why the bots cost too much to run and what it would take to bring them back.":
     '迷雾国际象棋和迷雾象棋的机器人 Misty 将于 2026 年 12 月 8 日停止对局。和朋友对局、两个规则页面以及所有已完成的对局都会保留。在此之前登录并战胜 Misty，该局的留名徽章会一直留在你的个人主页上。文章说明了这些机器人为什么运行成本太高，以及要让它们回来需要什么。',
+  'The fog bots are staying.': '迷雾机器人会留下来。',
+  'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '12 月 8 日之后，Misty 会继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  'How Meng Fanrui won the 2026 national title.': '孟繁睿如何夺得 2026 年全国象棋个人赛冠军。',
+  "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
+    '18 岁的孟繁睿 11 月 29 日夺得全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘不赢就要出局。文章讲述他的五轮比赛，研习收录全部 17 盘淘汰赛对局和引擎给出的变化。',
   'A player page for Meng Fanrui.': '孟繁睿有了自己的棋手页面。',
   "The men's 2025 Chinese Xiangqi Association champion, who won the year-end final in a rapid playoff and finished the year first on the points list. The page replays three of his 2026 wins, with the engine's best lines branching off the game at each turning point, in English and Chinese.":
     '2025 年中国象棋协会男子冠军，在年终总决赛决赛中通过快棋加赛夺冠，并以积分榜第一结束全年。页面复盘他 2026 年的三盘胜局，每个转折点都从实战分出引擎的最佳变化，提供英文和中文版。',
@@ -624,6 +634,10 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每週名局 #1：尹昇 對 張學潮。',
+  "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
+    '選自2026年全國象棋個人賽。第48回合是轉折點：按皮卡魚的評估，張學潮這步棋後勝率從44%降到9%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',
+  'Open the study': '打開研習',
   // ── 2026-11-26 (Bold set, Green and Pine boards; Fanfanqi review and correspondence; quick chat) ── 黑體 / 淺綠 / 松木 / 象棋棋子樣式 / 棋盤顏色 follow the display settings; Fanfanqi keeps its catalog name; 你好 / 請多指教 / 好棋 / 下得好 / 謝謝 the chat presets.
   'A Bold piece set, and Green and Pine boards.': '新增黑體棋子，以及淺綠和松木棋盤。',
   'Xiangqi has a new piece set, Bold, with heavy plain characters that read at a glance on a small screen. Two boards come with it: Green, a light green board, and Pine, a wood grain board with a frame. Pick them under Xiangqi piece set and Board color in your display settings.':
@@ -807,6 +821,12 @@ const ZH_HANT: Record<string, string> = {
   'The fog bots go offline on December 8.': '迷霧機器人將於 12 月 8 日下線。',
   "Misty, the bot for Fog Chess and Fog Xiangqi, stops playing on December 8, 2026. Games against a friend, both rules pages and every finished game stay. Beat Misty while signed in before then and that game's legacy badge stays on your profile. The article explains why the bots cost too much to run and what it would take to bring them back.":
     '迷霧西洋棋和迷霧象棋的機器人 Misty 將於 2026 年 12 月 8 日停止對局。和朋友對局、兩個規則頁面以及所有已完成的對局都會保留。在此之前登入並戰勝 Misty，該局的留名徽章會一直留在你的個人頁面上。文章說明了這些機器人為什麼運行成本太高，以及要讓它們回來需要什麼。',
+  'The fog bots are staying.': '迷霧機器人會留下來。',
+  'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '12 月 8 日之後，Misty 會繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  'How Meng Fanrui won the 2026 national title.': '孟繁睿如何奪得 2026 年全國象棋個人賽冠軍。',
+  "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
+    '18 歲的孟繁睿 11 月 29 日奪得全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤不贏就要出局。文章講述他的五輪比賽，研習收錄全部 17 盤淘汰賽對局和引擎給出的變化。',
   'A player page for Meng Fanrui.': '孟繁睿有了自己的棋手頁面。',
   "The men's 2025 Chinese Xiangqi Association champion, who won the year-end final in a rapid playoff and finished the year first on the points list. The page replays three of his 2026 wins, with the engine's best lines branching off the game at each turning point, in English and Chinese.":
     '2025 年中國象棋協會男子冠軍，在年終總決賽決賽中通過快棋加賽奪冠，並以積分榜第一結束全年。頁面復盤他 2026 年的三盤勝局，每個轉折點都從實戰分出引擎的最佳變化，提供英文和中文版。',

@@ -14,11 +14,22 @@ import {
   achievementFamilyProgress,
   achievementLevelId,
   achievementsForTrigger,
+  BOT_LADDER_FAMILIES,
+  BOT_LADDERS,
+  botLadderForGameSpec,
+  botLadderMetalForRung,
+  botLadderRungForEngine,
+  collapseAchievementNotifications,
   getAchievementDefinition,
   getAchievementFamily,
   getAchievementLevel,
+  isPublicGameSpec,
+  matchBotLadderParticipant,
+  nextBotLadderRung,
   qualifyAchievementLevels,
   qualifyAchievements,
+  qualifyBotLadderLevels,
+  recordBotLadderWinFact,
 } from './index.js';
 
 const AT = new Date('2026-10-01T12:00:00Z');
@@ -37,7 +48,7 @@ test('ids are unique ledger slugs and keys sit in the profile i18n namespace', (
   }
 });
 
-test('the first set holds no bot-ladder badge (skipped 2026-09-15)', () => {
+test('single achievements stay free of bot-ladder badges (bot ladders are families)', () => {
   for (const definition of ACHIEVEMENTS) {
     assert.doesNotMatch(definition.id, /bot|ladder|level/);
   }
@@ -151,13 +162,25 @@ test('families: ids, keys and levels are well formed, thresholds strictly ascend
     assert.equal(family.descriptionKey, `${family.titleKey}Desc`);
     assert.equal(family.hintKey, `${family.titleKey}Hint`);
     assert.ok(family.triggers.length > 0, `${family.id} has no trigger`);
-    assert.ok(family.levels.length > 0 && family.levels.length <= metals.length);
+    assert.ok(family.levels.length > 0, `${family.id} has no levels`);
+    if (family.kind === 'counter') {
+      assert.ok(family.levels.length <= metals.length);
+    }
     family.levels.forEach((level, index) => {
       assert.ok(Number.isInteger(level.threshold) && level.threshold > 0);
       if (index > 0) assert.ok(level.threshold > family.levels[index - 1]!.threshold);
-      assert.equal(level.metal, metals[index], `${family.id} level ${index + 1} metal`);
+      if (family.kind === 'counter') {
+        assert.equal(level.metal, metals[index], `${family.id} level ${index + 1} metal`);
+      } else {
+        assert.ok(metals.includes(level.metal), `${family.id} rung ${index + 1} metal`);
+      }
       assert.match(achievementLevelId(family.id, level.threshold), ACHIEVEMENT_ID_PATTERN);
     });
+    assert.equal(
+      family.levels.at(-1)?.metal,
+      'platinum',
+      `${family.id} top level reaches platinum`,
+    );
   }
   assert.equal(new Set(ACHIEVEMENT_AWARD_IDS).size, ACHIEVEMENT_AWARD_IDS.length);
 });
@@ -174,8 +197,15 @@ test('wins levels up at 10 / 50 / 100 / 500, bronze to platinum', () => {
     ],
   );
   assert.deepEqual(
-    achievementFamiliesForTrigger('game_end').map((family) => family.id),
+    achievementFamiliesForTrigger('game_end')
+      .filter((family) => family.kind === 'counter')
+      .map((family) => family.id),
     ['wins'],
+  );
+  assert.equal(
+    achievementFamiliesForTrigger('game_end').filter((family) => family.kind === 'bot-ladder')
+      .length,
+    BOT_LADDERS.length,
   );
   assert.deepEqual(achievementFamiliesForTrigger('forum_post'), []);
   assert.deepEqual(
@@ -233,5 +263,154 @@ test('progress: level held, count, and the next threshold (null at the top)', ()
   assert.equal(
     achievementFamilyProgress(wins, new Set(ACHIEVEMENT_AWARD_IDS), 612).nextThreshold,
     null,
+  );
+});
+
+test('bot ladders cover every public live variant and exclude retired/unlaunched specs', () => {
+  assert.equal(BOT_LADDER_FAMILIES.length, BOT_LADDERS.length);
+  for (const ladder of BOT_LADDERS) {
+    assert.equal(isPublicGameSpec(ladder.gameSpecId), true, `${ladder.gameSpecId} must be public`);
+    assert.ok(ladder.rungs.length >= 1);
+    assert.equal(ladder.rungs.at(-1)?.metal, 'platinum');
+    const engineIds = ladder.rungs.map((r) => r.engineId);
+    assert.equal(new Set(engineIds).size, engineIds.length, `duplicate engineId in ${ladder.id}`);
+  }
+  for (const excluded of [
+    'chinese-checkers',
+    'fortress-xiangqi',
+    'atomic-xiangqi',
+    'mahjong',
+    'chess',
+  ]) {
+    assert.equal(botLadderForGameSpec(excluded), null, `${excluded} must stay off bot ladders`);
+  }
+  // Legacy fog alias maps cleanly to dark-chess.
+  assert.equal(botLadderForGameSpec('fog')?.id, 'bot-ladder-dark-chess');
+});
+
+test('bot ladder metal progression scales cleanly for short and full ladders', () => {
+  assert.equal(botLadderMetalForRung(1, 1), 'platinum');
+  assert.deepEqual(
+    [1, 2, 3, 4].map((r) => botLadderMetalForRung(r, 4)),
+    ['bronze', 'silver', 'gold', 'platinum'],
+  );
+  assert.deepEqual(
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((r) => botLadderMetalForRung(r, 9)),
+    ['bronze', 'bronze', 'silver', 'silver', 'gold', 'gold', 'platinum', 'platinum', 'platinum'],
+  );
+});
+
+test('nextBotLadderRung advances up the ladder and excludes off-ladder bots', () => {
+  // General Blunder is off-ladder.
+  assert.equal(botLadderRungForEngine('xiangqi', 'fairy-stockfish-xiangqi-worst'), null);
+  assert.equal(nextBotLadderRung('xiangqi', 'fairy-stockfish-xiangqi-worst'), null);
+
+  const xqL4 = nextBotLadderRung('xiangqi', 'fairy-stockfish-xiangqi-level-4');
+  assert.equal(xqL4?.current.rung, 4);
+  assert.equal(xqL4?.next?.rung, 5);
+  assert.equal(xqL4?.next?.engineId, 'fairy-stockfish-xiangqi-level-5');
+
+  const xqL8 = nextBotLadderRung('xiangqi', 'fairy-stockfish-xiangqi-level-8');
+  assert.equal(xqL8?.next?.rung, 9);
+  assert.equal(xqL8?.next?.engineId, 'pikafish-xiangqi-level-8');
+  assert.equal(xqL8?.next?.name, 'Pikafish');
+
+  const xqTop = nextBotLadderRung('xiangqi', 'pikafish-xiangqi-level-8');
+  assert.equal(xqTop?.current.rung, 9);
+  assert.equal(xqTop?.next, null);
+
+  // Single-bot ladder has no next rung.
+  const fog = nextBotLadderRung('dark-chess', 'python-v2-v1.6');
+  assert.equal(fog?.current.rung, 1);
+  assert.equal(fog?.next, null);
+});
+
+test('matchBotLadderParticipant resolves engine_id, Misty multi-level, and legacy bot rows', () => {
+  // Multi-level Misty uses engine_id, never bare subject_id 'misty'.
+  assert.equal(
+    matchBotLadderParticipant({
+      variant: 'banqi',
+      botSubjectType: 'bot',
+      botSubjectId: 'misty',
+      botEngineId: null,
+    }),
+    null,
+  );
+  assert.equal(
+    matchBotLadderParticipant({
+      variant: 'banqi',
+      botSubjectType: 'bot',
+      botSubjectId: 'misty',
+      botEngineId: 'misty-banqi',
+    })?.rung.rung,
+    7,
+  );
+  // Single-bot Misty matches even without engine_id.
+  assert.equal(
+    matchBotLadderParticipant({
+      variant: 'fog',
+      botSubjectType: 'bot',
+      botSubjectId: 'misty',
+      botEngineId: null,
+    })?.ladder.id,
+    'bot-ladder-dark-chess',
+  );
+  // FFQ re-levelled old L8 counts as classical L7.
+  assert.equal(
+    matchBotLadderParticipant({
+      variant: 'ffq-banqi',
+      botSubjectType: 'bot',
+      botSubjectId: 'misty',
+      botEngineId: 'misty-ffq-banqi-level-8',
+    })?.rung.rung,
+    7,
+  );
+});
+
+test('skipping levels awards rungs 1..N with earliest qualifying dates, and notifications collapse to highest rung', () => {
+  const jan1 = new Date('2026-11-01T10:00:00Z');
+  const jan2 = new Date('2026-11-02T10:00:00Z');
+  const jan3 = new Date('2026-11-03T10:00:00Z');
+
+  // Beat Level 5 first (Jan 1), then Level 2 (Jan 2), then Level 7 (Jan 3).
+  const wins: Record<string, Record<number, AchievementFact>> = {};
+  recordBotLadderWinFact(wins, 'bot-ladder-xiangqi', 5, {
+    at: jan1,
+    sourceKind: 'game',
+    sourceId: 'xq_l5',
+  });
+  recordBotLadderWinFact(wins, 'bot-ladder-xiangqi', 2, {
+    at: jan2,
+    sourceKind: 'game',
+    sourceId: 'xq_l2',
+  });
+  recordBotLadderWinFact(wins, 'bot-ladder-xiangqi', 7, {
+    at: jan3,
+    sourceKind: 'game',
+    sourceId: 'xq_l7',
+  });
+
+  const awards = qualifyBotLadderLevels(wins);
+  assert.deepEqual(
+    awards.map((a) => [a.achievementId, a.sourceId, a.awardedAt.toISOString()]),
+    [
+      ['bot-ladder-xiangqi:1', 'xq_l5', jan1.toISOString()],
+      ['bot-ladder-xiangqi:2', 'xq_l5', jan1.toISOString()],
+      ['bot-ladder-xiangqi:3', 'xq_l5', jan1.toISOString()],
+      ['bot-ladder-xiangqi:4', 'xq_l5', jan1.toISOString()],
+      ['bot-ladder-xiangqi:5', 'xq_l5', jan1.toISOString()],
+      ['bot-ladder-xiangqi:6', 'xq_l7', jan3.toISOString()],
+      ['bot-ladder-xiangqi:7', 'xq_l7', jan3.toISOString()],
+    ],
+  );
+
+  // Collapse simultaneous levels into ONE notification for the highest rung reached.
+  const collapsed = collapseAchievementNotifications([
+    ...awards,
+    { achievementId: 'first-game', awardedAt: jan2, sourceKind: 'game' as const, sourceId: 'g1' },
+  ]);
+  assert.deepEqual(
+    collapsed.map((row) => row.achievementId),
+    ['bot-ladder-xiangqi:7', 'first-game'],
   );
 });

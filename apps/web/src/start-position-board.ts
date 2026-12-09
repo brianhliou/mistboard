@@ -143,6 +143,20 @@ export async function renderStartPositionSvg(
       const view = game.getJungleFlipPlayerView(game.createInitialJungleFlipState(id), 'red');
       return render.renderJungleFlipBoardSvg(view.board, { idSuffix: `-${id}` });
     }
+    case 'chinese-checkers': {
+      // Both triangles full (#1232); the second seat (Blue) sees its home at
+      // the bottom, as on the live board.
+      const [game, render] = await Promise.all([
+        import('@mistboard/game'),
+        import('@mistboard/board-render'),
+      ]);
+      const state = game.createChineseCheckersRoomState(id, game.CHINESE_CHECKERS_DEFAULT_RULES);
+      return render.renderChineseCheckersBoardSvg({
+        board: state.board,
+        piecesPerSide: state.rules.piecesPerSide,
+        flip: render.chineseCheckersFlipFor(side === 'second' ? 'blue' : 'red'),
+      });
+    }
     default:
       return null;
   }

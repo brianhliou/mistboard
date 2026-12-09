@@ -186,6 +186,7 @@ export const ZH_HANS_ACCOUNT = {
   'account.loginCopy': '一个邮箱验证码。不需要密码。',
   'account.continueTitle': '登录或建立账号',
   'account.continueCopy': '一个邮箱验证码。不需要密码。',
+  'account.inlineClose': '关闭登录',
   'account.emailAddress': '邮箱地址',
   'account.emailCodeHelp': '我们会发送一个 8 位验证码，10 分钟后失效。',
   'account.emailSuggestion': '你是否想输入 {email}？',

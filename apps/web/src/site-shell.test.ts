@@ -406,12 +406,16 @@ describe('site shell nav', () => {
 
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/rules"]')).toBeNull();
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/blog"]')).toBeNull();
-    expect(footer.querySelector<HTMLAnchorElement>('a[href="/about"]')?.textContent).toBe('關於');
+    expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/about"]')?.textContent).toBe(
+      '關於',
+    );
     expect(footer.querySelector<HTMLAnchorElement>('a[href="/contact"]')?.textContent).toBe('聯絡');
     // The Discord invite left the footer on 2026-08-31 (see nav-items.ts): the
     // room is not ready to be promoted.
     expect(footer.querySelector('a[href^="https://discord.gg/"]')).toBeNull();
-    expect(footer.querySelector<HTMLAnchorElement>('a[href="/privacy"]')?.textContent).toBe('隱私');
+    expect(footer.querySelector<HTMLAnchorElement>('a[href="/zh-hant/privacy"]')?.textContent).toBe(
+      '隱私',
+    );
   });
 });
 
@@ -580,6 +584,32 @@ describe('site shell Create a game in place', () => {
     expect(event.defaultPrevented).toBe(true);
     expect(opener).toHaveBeenCalledTimes(1);
     expect(isSiteMenuOpen()).toBe(false);
+  });
+});
+
+// The analysis/review bar and the study dock are fixed to the foot of a phone
+// screen above the top bar's dropdowns; a dropdown that runs under one hides
+// its last rows (the Pieces sheet's Settings row on /analysis/jungle).
+describe('phone dropdowns stop above a fixed bottom bar', () => {
+  const accountNavCss = readFileSync(
+    ['src/account-nav.css', 'apps/web/src/account-nav.css']
+      .map((candidate) => resolve(process.cwd(), candidate))
+      .find((candidate) => existsSync(candidate)) as string,
+    'utf8',
+  );
+
+  it('publishes the bar clearance for every fixed bottom bar', () => {
+    const rule = siteShellCss.match(/html:has\(([^)]*)\)\s*\{([^}]*)\}/);
+    expect(rule?.[1]).toContain('.analysis-phone-bar');
+    expect(rule?.[1]).toContain('.study-phone-dock');
+    expect(rule?.[2]).toContain('--site-bottom-bar-clearance');
+  });
+
+  it('caps the quick panel and the account menu by the clearance', () => {
+    const quick = siteShellCss.match(/\.site-nav-quick-panel \{([^}]*)\}/)?.[1] ?? '';
+    expect(quick).toMatch(/max-height:[^;]*var\(--site-bottom-bar-clearance/);
+    const account = accountNavCss.match(/\.site-nav \.account-nav-panel \{([^}]*)\}/)?.[1] ?? '';
+    expect(account).toMatch(/max-height:[^;]*var\(--site-bottom-bar-clearance/);
   });
 });
 

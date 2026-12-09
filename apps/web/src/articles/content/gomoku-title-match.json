@@ -1,5 +1,5 @@
 {
-  "source": "mistboard-engine/lab/gomoku-title-match-2026-11/{run-100,run-100b,run-equal-3s}: summary.json and games/*.json, recomputed with the paired bootstrap in scripts/gomoku-level-ladder.mjs (100,000 resamples of opening pairs)",
+  "source": "mistboard-engine/lab/gomoku-title-match-2026-11/{run-100,run-100b,run-equal-3s,run-equal-3s-replay-157}: summary.json and games/*.json (the replay of game 157 supersedes the voided game), recomputed with the paired bootstrap in scripts/gomoku-level-ladder.mjs (100,000 resamples of opening pairs)",
   "rule": "freestyle 15x15 (five or more wins; full board draws)",
   "openings": {
     "pool": "GOMOKU_DEALT_OPENINGS",
@@ -119,24 +119,32 @@
       "rapfiColor": "black",
       "reason": "Rapfi exceeded browser watchdog: 3252ms"
     },
+    "replayed": {
+      "index": 157,
+      "playedAt": "2026-12-03T15:46:04.681Z",
+      "gameSeed": 228953193,
+      "winner": null,
+      "reason": "board-full",
+      "sourceFile": "run-equal-3s-replay-157/games/157-gmk-154-rapfi-black.json"
+    },
     "total": {
-      "games": 199,
+      "games": 200,
       "wins": 113,
-      "draws": 61,
+      "draws": 62,
       "losses": 25,
-      "score": 0.7211,
-      "elo": 165,
-      "pairs": 99,
-      "pairedScore": 0.7222,
-      "pairedScoreLow": 0.6717,
-      "pairedScoreHigh": 0.7702,
-      "eloLow": 124,
-      "eloHigh": 210,
+      "score": 0.72,
+      "elo": 164,
+      "pairs": 100,
+      "pairedScore": 0.72,
+      "pairedScoreLow": 0.67,
+      "pairedScoreHigh": 0.7675,
+      "eloLow": 123,
+      "eloHigh": 207,
       "bootstrapSeed": 20261112,
       "rapfiAsBlack": {
-        "games": 99,
+        "games": 100,
         "wins": 63,
-        "draws": 24,
+        "draws": 25,
         "losses": 12
       },
       "rapfiAsWhite": {
@@ -147,18 +155,18 @@
       },
       "endings": {
         "five": 138,
-        "board-full": 61
+        "board-full": 62
       },
-      "meanPlies": 104,
+      "meanPlies": 105,
       "timing": {
-        "rapfiMoves": 10386,
-        "katagomoMoves": 10336,
-        "rapfiMeanMs": 2372,
+        "rapfiMoves": 10496,
+        "katagomoMoves": 10446,
+        "rapfiMeanMs": 2373,
         "katagomoMeanMs": 3226,
         "katagomoSearchMeanMs": 3002,
-        "rapfiNodesMedian": 450000,
+        "rapfiNodesMedian": 451000,
         "katagomoVisitsMedian": 139,
-        "katagomoPassRetries": 135
+        "katagomoPassRetries": 136
       }
     }
   },

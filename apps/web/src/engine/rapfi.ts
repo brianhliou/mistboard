@@ -28,8 +28,13 @@ export interface RapfiTransport {
   terminate(): void;
 }
 
+/** The classic worker for the bot and the analysis engine. Its `?v=` also
+ * versions the WASM and data URLs, and so their Cache Storage keys: bump it
+ * whenever worker.js or the build changes. */
+export const RAPFI_WORKER_URL = '/engine/rapfi/worker.js?v=1387d11312.3';
+
 function browserTransport(): RapfiTransport {
-  const worker = new Worker('/engine/rapfi/worker.js?v=1387d11312.2');
+  const worker = new Worker(RAPFI_WORKER_URL);
   return {
     listen(onMessage, onError) {
       worker.onmessage = (event) => onMessage(event.data);

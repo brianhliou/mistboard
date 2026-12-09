@@ -22,6 +22,16 @@ import {
   SUPPORTED_LOCALES,
   setStoredLocale,
 } from './i18n/locale.js';
+import { junglePieceSkinForSet } from './jungle-appearance-storage.js';
+import {
+  isJunglePieceSet,
+  JUNGLE_PIECE_SETS,
+  type JunglePieceSet,
+  readStoredJunglePieceSet,
+  readStoredJungleRankNumbers,
+} from './jungle-piece-set.js';
+import { junglePieceTilePreview } from './jungle-skins.js';
+import { currentPieceFamily, orderPieceFamilies, type PieceFamily } from './piece-family-order.js';
 import { readStoredSoundSet, SOUND_SETS, type SoundSetId } from './sound-sets.js';
 import {
   type AppearanceMenuOptions,
@@ -44,6 +54,8 @@ import {
   type SiteTheme,
   setBanqiTile3dPreference,
   setBoardCoordinatesPreference,
+  setJunglePieceSetPreference,
+  setJungleRankNumbersPreference,
   setPieceAnimationPreference,
   setPieceEdgePreference,
   setSiteThemePreference,
@@ -60,6 +72,7 @@ import {
   siteThemeOptions,
   type TileKind,
   type XiangqiBoardChoice,
+  xiangqiAppearanceChangedEvent,
   xiangqiAppearanceEnabled,
 } from './theme.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
@@ -128,19 +141,124 @@ export function buildQuickPicker(
       options.onPick?.();
     });
   }
-  return createTileField(
-    'xqpiece',
-    t('prefs.pieces', {}, locale),
-    t('prefs.xiangqiPieceSet', {}, locale),
-    XIANGQI_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
-    readStoredXiangqiPieceSet(),
-    (set) => {
-      setXiangqiPieceSetPreference(set);
-      options.onPick?.();
-    },
-    undefined,
-    false,
+  return createPieceFamilies(locale, options.onPick);
+}
+
+// The Pieces panel's family sections (2026-12-03): a heading per game family
+// that has a choice of piece set, the current game's family first, every
+// family always shown (no dropdown, no gating, so no panel can come up empty).
+// Chess ships one set and has no section. Each family stores its own pick.
+function createPieceFamilies(locale: Locale, onPick?: () => void): HTMLDivElement {
+  const container = document.createElement('div');
+  container.className = 'piece-family-groups';
+  container.dataset.pieceFamilies = '';
+  for (const family of orderPieceFamilies(currentPieceFamily())) {
+    container.append(createPieceFamilySection(family, locale, onPick));
+  }
+  return container;
+}
+
+function createPieceFamilySection(
+  family: PieceFamily,
+  locale: Locale,
+  onPick?: () => void,
+): HTMLElement {
+  const section = document.createElement('section');
+  section.className = 'piece-family-section';
+  section.dataset.pieceFamily = family;
+  const heading = document.createElement('h3');
+  heading.className = 'piece-family-heading';
+  heading.textContent = t(
+    family === 'jungle' ? 'prefs.pieceFamily.jungle' : 'prefs.pieceFamily.xiangqi',
+    {},
+    locale,
   );
+  const field =
+    family === 'jungle'
+      ? createTileField(
+          'junglepiece',
+          t('prefs.pieceFamily.jungle', {}, locale),
+          t('prefs.junglePieceSet', {}, locale),
+          JUNGLE_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
+          readStoredJunglePieceSet(),
+          (set: JunglePieceSet) => {
+            setJunglePieceSetPreference(set);
+            onPick?.();
+          },
+          undefined,
+          false,
+        )
+      : createTileField(
+          'xqpiece',
+          t('prefs.pieceFamily.xiangqi', {}, locale),
+          t('prefs.xiangqiPieceSet', {}, locale),
+          XIANGQI_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
+          readStoredXiangqiPieceSet(),
+          (set: XiangqiPieceSet) => {
+            setXiangqiPieceSetPreference(set);
+            onPick?.();
+          },
+          undefined,
+          false,
+        );
+  section.append(heading, field);
+  if (family === 'jungle') {
+    section.append(createJungleRankNumbersField(locale));
+  }
+  return section;
+}
+
+let junglePreviewSyncBound = false;
+
+function bindJunglePreviewSync(): void {
+  if (junglePreviewSyncBound || typeof window === 'undefined') return;
+  junglePreviewSyncBound = true;
+  window.addEventListener(xiangqiAppearanceChangedEvent, syncJungleTilePreviews);
+}
+
+function syncJungleTilePreviews(): void {
+  const showRank = readStoredJungleRankNumbers();
+  document
+    .querySelectorAll<HTMLElement>('.theme-tile-preview-junglepiece[data-id]')
+    .forEach((preview) => {
+      const id = preview.dataset.id;
+      if (!isJunglePieceSet(id)) return;
+      preview.innerHTML = junglePieceTilePreview(junglePieceSkinForSet(id), showRank);
+    });
+}
+
+function createJungleRankNumbersField(locale: Locale): HTMLDivElement {
+  const field = document.createElement('div');
+  field.className = 'theme-segment-field jungle-rank-numbers-field';
+  const name = document.createElement('span');
+  name.className = 'theme-segment-label';
+  name.textContent = t('prefs.jungleRankNumbers', {}, locale);
+
+  const row = document.createElement('div');
+  row.className = 'theme-segment-row';
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', t('prefs.jungleRankNumbers', {}, locale));
+
+  const active = readStoredJungleRankNumbers();
+  const options: ReadonlyArray<{ value: boolean; id: 'on' | 'off'; label: string }> = [
+    { value: true, id: 'on', label: t('prefs.optionOn', {}, locale) },
+    { value: false, id: 'off', label: t('prefs.optionOff', {}, locale) },
+  ];
+  for (const option of options) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'theme-mode-option';
+    button.dataset.jungleRankNumbers = option.id;
+    button.textContent = option.label;
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(option.value === active));
+    if (option.value === active) button.classList.add('selected');
+    button.addEventListener('click', () => setJungleRankNumbersPreference(option.value));
+    row.append(button);
+  }
+
+  field.append(name, row);
+  return field;
 }
 
 // The appearance controls as a lichess-style drill-in menu: a compact list of
@@ -150,10 +268,12 @@ export function buildQuickPicker(
 // in theme.ts), which embeds it directly so there's no standalone gear when
 // logged in.
 //
-// Board + piece pickers are per game family. When a xiangqi variant is enabled a
-// Game selector sits above the Board/Pieces rows and scopes which family's tiles
-// the sub-panels show (the family-gating CSS hides the inactive family). On a
-// chess-only build there's no selector and the menu mirrors a single-game setup.
+// There is no Game selector (removed 2026-07): it scoped the sub-panels to one
+// family through the family-gating CSS and left a panel empty whenever the
+// shared family state was 'chess'. Board shows the xiangqi controls plus the
+// settings every board shares; Pieces shows one heading per family with a
+// choice of set (xiangqi, Jungle), the current game's family first
+// (createPieceFamilies).
 export function buildAppearanceMenu(options: AppearanceMenuOptions = {}): HTMLElement {
   const menu = document.createElement('div');
   menu.className = 'appearance-menu';
@@ -174,8 +294,7 @@ export function buildAppearanceMenu(options: AppearanceMenuOptions = {}): HTMLEl
   };
 
   // Row order mirrors the lichess dasher (Language, Sound, Appearance, Board,
-  // Piece set). The per-game Board/Piece pickers carry the Game family selector
-  // inside their own sub-panel, so the root stays a narrow list of rows.
+  // Piece set), so the root stays a narrow list of rows.
   // Language is the one row that carries a glyph, as on lichess: it is the row a
   // reader who cannot read the current interface language has to find, so it
   // needs a marker that survives not reading the label. The sibling rows stay
@@ -222,25 +341,14 @@ export function buildAppearanceMenu(options: AppearanceMenuOptions = {}): HTMLEl
   boardBody.push(createTouchConfirmationField(locale));
   addCategory('board', t('prefs.board', {}, locale), boardBody);
 
-  // Pieces carries XIANGQI ONLY (2026-07-26). Chess ships one set, so there is no
-  // choice to offer — and with nothing to scope, the Game selector goes too: it
-  // would leave an EMPTY panel whenever the shared family state (set from the
-  // Board panel, which still has chess themes) happened to be 'chess'. That also
-  // means the xiangqi field must NOT be family-gated, or the same empty panel
-  // comes back through the gating CSS.
+  // Pieces: one heading per family with a choice of set, current family first
+  // (createPieceFamilies). Chess ships one set, so it has no heading. None of
+  // these may be family-gated (data-appearance-family), or the empty-panel bug
+  // that removed the Game selector comes back through the gating CSS.
   const pieceBody: HTMLElement[] = [];
   if (xiangqiAppearanceEnabled()) {
     pieceBody.push(
-      createTileField(
-        'xqpiece',
-        t('prefs.pieces', {}, locale),
-        t('prefs.xiangqiPieceSet', {}, locale),
-        XIANGQI_PIECE_SETS.map((s) => ({ id: s.id, label: t(s.labelKey, {}, locale) })),
-        readStoredXiangqiPieceSet(),
-        setXiangqiPieceSetPreference,
-        undefined,
-        false,
-      ),
+      createPieceFamilies(locale),
       createPieceLookGroup(locale),
       createPieceMotionGroup(locale),
     );
@@ -420,6 +528,12 @@ function createTileField<T extends string>(
     // a CSS color swatch like the chess board tiles.
     if (kind === 'xqpiece') {
       preview.innerHTML = xiangqiPieceTilePreview(option.id as XiangqiPieceSet).markup;
+    } else if (kind === 'junglepiece') {
+      bindJunglePreviewSync();
+      preview.innerHTML = junglePieceTilePreview(
+        junglePieceSkinForSet(option.id as JunglePieceSet),
+        readStoredJungleRankNumbers(),
+      );
     }
     tile.append(preview);
 

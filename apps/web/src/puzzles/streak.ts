@@ -8,7 +8,12 @@ import {
   type PuzzleSession,
   puzzleSolvePrompt,
 } from './adapter.js';
-import { type PuzzleAttempt, PuzzlePlayDisabledError, sendPuzzleQualityEvent } from './api.js';
+import {
+  fetchPuzzleDetail,
+  type PuzzleAttempt,
+  PuzzlePlayDisabledError,
+  sendPuzzleQualityEvent,
+} from './api.js';
 import { puzzleInfoCard } from './queue-panel.js';
 import { puzzleBoardAdapter } from './registry.js';
 import { puzzleResultChips } from './result-chips.js';
@@ -45,12 +50,16 @@ export async function mountPuzzleStreak(
   },
   mountSolver: (
     puzzle: PuzzleDetail,
-    opts: {
-      submitAttempt: NonNullable<PuzzleSolverOptions['submitAttempt']>;
-      feedback: (session: PuzzleSession) => HTMLElement;
-      onAttempt: (attempt: PuzzleAttempt) => void;
-      afterRender: (host: HTMLElement) => void;
-    },
+    opts: Pick<
+      PuzzleSolverOptions,
+      | 'submitAttempt'
+      | 'feedback'
+      | 'onAttempt'
+      | 'initialAttempt'
+      | 'practice'
+      | 'quietVisit'
+      | 'fast'
+    > & { afterRender: (host: HTMLElement) => void },
   ) => PuzzleSolverHandle,
 ): Promise<void> {
   const { shell, detail, controls } = frame;
@@ -65,6 +74,10 @@ export async function mountPuzzleStreak(
   // best already counts the run in progress.
   let bestAtStart: number | null = null;
   let overFocused = false;
+  // The puzzle in play's accepted moves so far, so a board shown again after
+  // a review of a past chip picks up where the player left it.
+  let progress: { id: string; attempt: Extract<PuzzleAttempt, { ok: true }> } | null = null;
+  let reviewToken = 0;
 
   const request = async (body: Record<string, unknown>): Promise<Run> => {
     const response = await fetch('/api/puzzles/streak', {
@@ -119,7 +132,7 @@ export async function mountPuzzleStreak(
     const meta = bestLine(run!, newBest);
     const cta = button(t('puzzle.streakNewRun'), start);
     cta.dataset.puzzleNext = 'true';
-    panel.append(title, score, meta, chips(run!.results, null), cta);
+    panel.append(title, score, meta, chips(run!.results, null, review), cta);
     return panel;
   };
 
@@ -155,12 +168,65 @@ export async function mountPuzzleStreak(
     return { card, signIn };
   };
 
-  const showBoard = (): void => {
+  // A past chip, during the run or after it, opens an unrated review here
+  // instead of leaving the run (Storm's results do the same). The back button
+  // returns to the puzzle in play, or to Game over once the run has ended.
+  const review = async (id: string): Promise<void> => {
+    if (!run || busy) return;
+    const token = ++reviewToken;
+    const ended = run.finished;
+    solver?.dispose();
+    solver = null;
+    shell.replaceChildren(layout);
+    controls.replaceChildren(sideCard().card);
+    const header = document.createElement('div');
+    header.className = 'puzzle-storm-review puzzle-streak-review';
+    const title = document.createElement('h2');
+    title.textContent = t('puzzle.stormReview');
+    const back = button(t(ended ? 'puzzle.stormBack' : 'puzzle.streakBackToRun'), () => {
+      ++reviewToken;
+      if (ended) showSummary();
+      else showBoard(true);
+    });
+    back.dataset.streakBack = 'true';
+    header.append(title, back);
+    detail.replaceChildren(header);
+    const puzzle = await fetchPuzzleDetail(id).catch(() => null);
+    if (token !== reviewToken || !shell.isConnected) return;
+    if (!puzzle) {
+      const message = document.createElement('p');
+      message.className = 'puzzles-status';
+      message.textContent = t('puzzle.notFound');
+      header.append(message);
+      return;
+    }
+    // A practice board: attempts, hints and reveals go out unrated and without
+    // a quality id, and its view is not counted.
+    solver = mountSolver(puzzle, {
+      practice: true,
+      fast: true,
+      afterRender: (host) => {
+        host.querySelector('.puzzle-trainer-panel')?.prepend(header);
+        const panel = host.querySelector('.puzzle-board-panel');
+        panel?.querySelector('.puzzle-streak-run-chips')?.remove();
+        const row = chips(run!.results, ended ? null : (run!.puzzle?.id ?? null), review, id);
+        row.classList.add('puzzle-session-chips', 'puzzle-streak-run-chips');
+        panel?.append(row);
+      },
+    });
+  };
+
+  // `resume`: the puzzle in play shown again after a review, with its moves so
+  // far and no second view counted.
+  const showBoard = (resume = false): void => {
     solver?.dispose();
     if (!run?.puzzle) {
       showSummary();
       return;
     }
+    if (!resume || progress?.id !== run.puzzle.id) progress = null;
+    // Back from a review onto the same puzzle: its view was already counted.
+    const seen = resume && current?.id === run.puzzle.id;
     current = run.puzzle;
     overFocused = false;
     shell.replaceChildren(layout);
@@ -181,6 +247,8 @@ export async function mountPuzzleStreak(
     };
     paintProgress();
     solver = mountSolver(current, {
+      ...(seen ? { quietVisit: true } : {}),
+      ...(seen && progress ? { initialAttempt: progress.attempt } : {}),
       submitAttempt: async (id, moves, qualitySessionId) => {
         run = await request({
           action: 'move',
@@ -190,6 +258,7 @@ export async function mountPuzzleStreak(
           qualitySessionId,
         });
         if (!run.attempt) throw new Error('Missing attempt');
+        progress = run.attempt.ok && !run.attempt.complete ? { id, attempt: run.attempt } : null;
         return {
           attempt: run.attempt,
           rating: null,
@@ -231,7 +300,7 @@ export async function mountPuzzleStreak(
         const actions = document.createElement('div');
         actions.className = 'puzzle-assist-row';
         if (session.solved) {
-          const next = button(t('puzzle.nextPuzzle'), showBoard);
+          const next = button(t('puzzle.nextPuzzle'), () => showBoard());
           next.dataset.puzzleNext = 'true';
           actions.append(next);
         } else {
@@ -280,7 +349,7 @@ export async function mountPuzzleStreak(
         const panel = host.querySelector('.puzzle-board-panel');
         if (!panel || run!.finished) return;
         panel.querySelector('.puzzle-streak-run-chips')?.remove();
-        const row = chips(run!.results, current!.id);
+        const row = chips(run!.results, current!.id, review);
         row.classList.add('puzzle-session-chips', 'puzzle-streak-run-chips');
         panel.append(row);
       },
@@ -510,10 +579,22 @@ function bestLine(run: Run, newBest: boolean, short = false): HTMLElement {
   return line;
 }
 
-// One small numbered chip per puzzle in the run, each a link to that puzzle's
-// own page; `currentId` adds the puzzle in play as an unlinked last chip.
-function chips(results: Run['results'], currentId: string | null): HTMLElement {
-  return puzzleResultChips(results, currentId, { label: t('puzzle.streakReview'), text: 'index' });
+// One small numbered chip per puzzle in the run; `currentId` adds the puzzle in
+// play as an empty last slot. A chip opens its review on this page (`onPick`);
+// its href stays the puzzle's own page for a new tab. `selectedId`: the
+// puzzle under review, ringed.
+function chips(
+  results: Run['results'],
+  currentId: string | null,
+  onPick: (id: string) => void,
+  selectedId: string | null = null,
+): HTMLElement {
+  return puzzleResultChips(results, currentId, {
+    label: t('puzzle.streakReview'),
+    text: 'index',
+    onPick,
+    selectedId,
+  });
 }
 
 function errorText(error: unknown): string {

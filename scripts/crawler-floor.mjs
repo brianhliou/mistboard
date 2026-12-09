@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { crawlerCharCount, crawlerFacts } from './lib/crawler-text.mjs';
@@ -41,6 +42,28 @@ export function pageFailures(entry, { status, html, location }) {
       failures.push(`missing hreflang ${lang}`);
   }
   return { failures, facts };
+}
+
+// An article dated ahead of the build is not baked: the server 404s it until
+// its moment, and no baked page names it as an alternate. Its contract waits
+// for the first build after it goes live, so the contract can land in the
+// change that dates the page (a page that went live without one failed this
+// floor on every later build, 2026-12-01).
+export function contractWaitsForSchedule(entry, scheduledSlugs) {
+  const match = /^(?:\/zh-han[st])?\/(?:blog|rules)\/([^/]+)$/.exec(entry.path);
+  return !!match && scheduledSlugs.has(decodeURIComponent(match[1]));
+}
+
+function scheduledSlugsOfBuild() {
+  const staticDir = process.env.STATIC_DIR
+    ? resolve(process.env.STATIC_DIR)
+    : resolve(import.meta.dirname, '../apps/web/dist');
+  try {
+    const raw = JSON.parse(readFileSync(resolve(staticDir, 'article-schedule.json'), 'utf8'));
+    return new Set((raw.scheduled ?? []).map((item) => item.slug).filter(Boolean));
+  } catch {
+    return new Set();
+  }
 }
 
 export function ratchetFailures(entry, failures) {
@@ -143,7 +166,12 @@ async function main() {
   try {
     let failed = false;
     const cache = new Map();
+    const scheduledSlugs = scheduledSlugsOfBuild();
     for (const entry of CRAWLER_CONTENT_MANIFEST) {
+      if (contractWaitsForSchedule(entry, scheduledSlugs)) {
+        console.log(`WAIT ${entry.path}: dated ahead of this build, checked once it is live`);
+        continue;
+      }
       const result = await auditCrawlerRoute(entry, {
         base: `http://127.0.0.1:${port}`,
         manifest: CRAWLER_CONTENT_MANIFEST,

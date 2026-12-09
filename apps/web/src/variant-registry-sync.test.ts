@@ -598,6 +598,31 @@ describe('Gomoku hidden registration', () => {
   );
 });
 
+// Chinese checkers (#1232): the finished game's review page is a client route
+// on both sides of the wire, and every finished-game link points at it.
+describe('Chinese checkers finished-game route', () => {
+  it('serves /chinese-checkers/game/:id from the review shell on both sides', () => {
+    const web = webVariantTenants().find((tenant) => tenant.gameSpecId === 'chinese-checkers');
+    const server = registeredVariantTenants().find(
+      (tenant) => tenant.gameSpecId === 'chinese-checkers',
+    );
+    expect(web?.gameRouteBase).toBe('/chinese-checkers/game');
+    expect(web?.reviewRouteBase).toBe('/chinese-checkers/game');
+    expect(server?.reviewRouteBase).toBe('/chinese-checkers/game');
+    expect(server?.export?.gameRouteBase).toBe('/chinese-checkers/game');
+    expect(web?.finishedGameOpensRoom).toBeUndefined();
+    expect(server?.finishedGameOpensRoom).toBeUndefined();
+    expect(isClientRoute('/chinese-checkers/game/ccp_test')).toBe(true);
+    expect(isReviewShellRoute('/chinese-checkers/game/ccp_test')).toBe(true);
+    expect(crosstableReviewUrl('ccp_test', 'chinese-checkers')).toBe(
+      '/chinese-checkers/game/ccp_test',
+    );
+    expect(
+      reviewUrlForGame({ roomId: 'ccp_test', variant: 'chinese-checkers' } as FeaturedGame),
+    ).toBe('/chinese-checkers/game/ccp_test');
+  });
+});
+
 // A variant's play deep link must be gated on its OWN feature flag. Two were
 // not: fog xiangqi's `acceptsDeepLink` pointed at darkMiniXiangqiEnabled and
 // jieqi's at the drop-mini flag, both flags for unrelated (since deleted)

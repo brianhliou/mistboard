@@ -18,7 +18,8 @@ import {
   renderBotTiming,
   renderKatagoJungle,
   renderMistboardReadoutMarkdown,
-  scheduledReadoutTrigger,
+  renderTrend,
+  weeklyPeriodEnd,
 } from './mistboard-readout.js';
 import type { PuzzleQualityAggregate } from './persistence-puzzle-quality.js';
 import { decideReadoutEmail } from './readout-email.js';
@@ -278,13 +279,84 @@ test('readout periods use complete UTC days and a previous comparison week', () 
   });
 });
 
-test('scheduled trigger emits weekly only on Monday UTC', () => {
-  assert.equal(scheduledReadoutTrigger(new Date('2026-07-20T17:23:00Z')), 'weekly');
-  assert.equal(scheduledReadoutTrigger(new Date('2026-07-21T17:23:00Z')), 'daily');
+test('a weekly covers the last completed Monday-to-Monday UTC week on any run day', () => {
+  // 2026-11-30 is a Monday. The Monday run, a late Tuesday run and the Sunday
+  // before the next Monday all report the week of 11-23 to 11-29.
+  const week = {
+    periodStart: new Date('2026-11-23T00:00:00Z'),
+    periodEnd: new Date('2026-11-30T00:00:00Z'),
+    previousPeriodStart: new Date('2026-11-16T00:00:00Z'),
+  };
+  assert.deepEqual(readoutPeriods(new Date('2026-11-30T17:23:00Z'), 'weekly'), week);
+  assert.deepEqual(readoutPeriods(new Date('2026-12-01T17:23:00Z'), 'weekly'), week);
+  assert.deepEqual(readoutPeriods(new Date('2026-12-06T23:59:00Z'), 'weekly'), week);
+  // The first second of the next Monday moves on a week.
   assert.equal(
-    readoutSnapshotKey('weekly', new Date('2026-07-20T17:23:00Z')),
-    'readout:v1:weekly:2026-W30',
+    weeklyPeriodEnd(new Date('2026-12-07T00:00:00Z')).toISOString(),
+    '2026-12-07T00:00:00.000Z',
   );
+  // Tuesday and Sunday runs of the same week share the Monday run's key.
+  const key = 'readout:v1:weekly-ending:2026-11-30';
+  assert.equal(readoutSnapshotKey('weekly', new Date('2026-11-30T17:23:00Z')), key);
+  assert.equal(readoutSnapshotKey('weekly', new Date('2026-12-01T17:23:00Z')), key);
+  assert.equal(readoutSnapshotKey('weekly', new Date('2026-12-06T12:00:00Z')), key);
+  // A daily run keeps its rolling seven days.
+  assert.deepEqual(
+    readoutPeriods(new Date('2026-12-02T18:30:00Z')).periodEnd,
+    new Date('2026-12-02T00:00:00Z'),
+  );
+});
+
+test("the trend shows every week it is given and appends a daily run's rolling count", () => {
+  const points = [
+    { periodEnd: '2026-11-23T00:00:00.000Z', completedGames: 40, humanPlayers: 10 },
+    // A week whose weekly never ran still has a point, at its live count.
+    { periodEnd: '2026-11-30T00:00:00.000Z', completedGames: 0, humanPlayers: 0 },
+  ];
+  const weekly = buildMistboardReadout({
+    snapshotId: 'readout_trend_weekly',
+    trigger: 'weekly',
+    now: new Date('2026-11-30T17:23:00Z'),
+    runtime,
+    facts: { ...factsWithProduct({ completedGames: 0 }), trend: points },
+  });
+  // The last point is this weekly's own week: not repeated.
+  assert.equal(renderTrend(weekly), '- Completed-game trend, oldest first: 40 0');
+  const daily = buildMistboardReadout({
+    snapshotId: 'readout_trend_daily',
+    trigger: 'daily',
+    now: new Date('2026-12-02T17:23:00Z'),
+    runtime,
+    facts: { ...factsWithProduct({ completedGames: 9 }), trend: points },
+  });
+  assert.equal(renderTrend(daily), '- Completed-game trend, oldest first: 40 0 9');
+});
+
+test('returning players show the week before beside this week', () => {
+  const report = reportWith(factsWithProduct({ returningPlayers: 2, previousReturningPlayers: 5 }));
+  assert.match(renderMistboardReadoutMarkdown(report), /2 returning \(5 the week before\)/);
+  const without = reportWith(factsWithProduct({ returningPlayers: 2 }));
+  assert.doesNotMatch(renderMistboardReadoutMarkdown(without), /the week before\)/);
+});
+
+test('a backfilled weekly names its week and marks the live-only sections', () => {
+  const report = buildMistboardReadout({
+    snapshotId: 'readout_backfill',
+    trigger: 'weekly',
+    now: new Date('2026-12-02T10:00:00Z'),
+    periodEnd: new Date('2026-11-16T00:00:00Z'),
+    runtime,
+    facts: emptyFacts,
+  });
+  assert.equal(report.periodEnd, '2026-11-16T00:00:00.000Z');
+  assert.equal(report.periodStart, '2026-11-09T00:00:00.000Z');
+  assert.equal(report.snapshotKey, 'readout:v1:weekly-ending:2026-11-16');
+  assert.ok(report.backfill);
+  const markdown = renderMistboardReadoutMarkdown(report);
+  assert.match(markdown, /\*\*Week:\*\* 2026-11-09 to 2026-11-15 \(UTC\)/);
+  assert.match(markdown, /\*\*Backfilled:\*\*/);
+  assert.match(markdown, /Puzzles: not available for a backfilled week/);
+  assert.doesNotMatch(markdown, /\u2014/);
 });
 
 test('decision fingerprint ignores snapshot identity and generation time', () => {
@@ -335,7 +407,16 @@ test('a changed puzzle set alerts again while an unchanged set stays quiet', () 
   const facts = (puzzleId: string) => ({
     ...emptyFacts,
     puzzles: buildElephantChessPuzzleQualityReport({
-      aggregates: [qualityAggregate({ puzzleId, starts: 20, wrongAttempts: 60 })],
+      aggregates: [
+        qualityAggregate({
+          puzzleId,
+          starts: 20,
+          wrongAttempts: 60,
+          countedRetryStarts: 20,
+          countedRetryWrongAttempts: 60,
+          countedRetryPlayers: 12,
+        }),
+      ],
       pilotRunId: ELEPHANTCHESS_PILOT_RUN_ID,
     }),
   });
@@ -866,6 +947,8 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   const day1 = at('2026-10-16T17:23:00Z', facts([sixMinutes], 4), quiet);
   assert.equal(day1.verdict, 'watch');
   assert.equal(day1.actions[0]?.code, 'deploy-held-creates');
+  assert.equal(day1.actions[0]?.severity, 'watch');
+  assert.match(day1.actions[0]!.text, /^1 deploy drain held new games, none refused: /);
   assert.match(day1.actions[0]!.text, /2026-10-16 09:00 UTC held 6\.0 min, 0 refused/);
 
   // Still in the window the next day, but already reported: quiet.
@@ -878,6 +961,9 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   const day3 = at('2026-10-18T17:23:00Z', facts([sixMinutes, refused]), day2);
   assert.equal(day3.actions.length, 1);
   assert.match(day3.actions[0]!.text, /^1 deploy drain turned new games away: 2026-10-18 08:00/);
+  // A refused create asks for action however short the hold.
+  assert.equal(day3.actions[0]?.severity, 'action');
+  assert.equal(day3.verdict, 'action');
   const day4 = at(
     '2026-10-19T17:23:00Z',
     facts([sixMinutes, refused, drain('2026-10-19T08:00:00Z', 1, 1)]),
@@ -886,9 +972,10 @@ test('a disruptive deploy alerts in the first readout after it, once, each one i
   assert.equal(day4.actions[0]?.code, 'deploy-held-creates');
   assert.notEqual(day4.alertKey, day3.alertKey);
 
-  // Past Brian's ten minutes it is an action, not a watch.
-  const long = at('2026-10-20T17:23:00Z', facts([drain('2026-10-20T08:00:00Z', 12, 5)]), day4);
-  assert.equal(long.verdict, 'action');
+  // A long hold that refused nobody stays a watch.
+  const long = at('2026-10-20T17:23:00Z', facts([drain('2026-10-20T08:00:00Z', 12, 0)]), day4);
+  assert.equal(long.actions[0]?.severity, 'watch');
+  assert.equal(long.verdict, 'watch');
 
   // After a failed deploys collector, nothing was reported: report what is new
   // since the readout before it.
@@ -1026,6 +1113,9 @@ function qualityAggregate(overrides: Partial<PuzzleQualityAggregate> = {}): Puzz
     signedInSolves: 0,
     rating: 1_600,
     ratingDeviation: 350,
+    countedRetryStarts: 0,
+    countedRetryWrongAttempts: 0,
+    countedRetryPlayers: 0,
     ...overrides,
   };
 }

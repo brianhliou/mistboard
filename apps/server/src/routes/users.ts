@@ -1,10 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { FFQ_BANQI_SPEC_ID } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
+import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
 import { goAdmits } from '../go-access.js';
 import * as persistence from './../persistence.js';
+import {
+  isProfileActivitySpecId,
+  type ProfileActivitySpecId,
+  profileListedHiddenSpecs,
+} from '../persistence-profiles.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
 import {
   PUBLIC_RATING_TIME_CLASS,
@@ -25,13 +30,36 @@ const GAMES_PAGE_MAX = 50;
 async function profileGameRows<T extends { roomId: string; variant: string }>(
   games: readonly T[],
   parsedUrl: URL,
-  includeFFQ: boolean,
+  listedHidden: readonly string[],
   goAdmitted: boolean,
 ) {
-  const marked = await markUnavailableGames(games, undefined, includeFFQ);
+  const marked = await markUnavailableGames(games, undefined, listedHidden);
   return parsedUrl.searchParams.get('boards') === '1'
     ? attachProfileBoards(marked, undefined, { goAdmitted })
     : marked;
+}
+
+// Which hidden playtests this viewer's profile reads may list: FFQ banqi for
+// its insiders, and, while the Chinese checkers flag is on, a signed-in
+// player's own Chinese checkers games (#1232; persistence applies it only on
+// their own profile). `personal` marks a response that must not be cached.
+export function profileHiddenAccess(
+  viewer: Awaited<ReturnType<typeof currentAccountUser>>,
+  flagOn: () => boolean = chineseCheckersEnabled,
+) {
+  const includeFFQ = ffqBanqiInsider(viewer);
+  const ownChineseCheckers = viewer !== null && viewer !== undefined && flagOn();
+  return {
+    filters: { includeFFQ, ownChineseCheckers },
+    personal: includeFFQ || ownChineseCheckers,
+  };
+}
+
+// The profile Games tab's casual activity filter (?variant=ffq-banqi; Chinese
+// checkers filters through its rating pool since #1232). Only narrows the list: which hidden games may be
+// listed at all is profileListedHiddenSpecs' decision, never this parameter's.
+export function profileActivityVariantParam(value: string | null): ProfileActivitySpecId | null {
+  return isProfileActivitySpecId(value) ? value : null;
 }
 
 export async function tryHandle(
@@ -51,11 +79,12 @@ export async function tryHandle(
       return true;
     }
     const viewer = await currentAccountUser(request);
-    if (ffqBanqiInsider(viewer)) response.setHeader('Cache-Control', 'no-store');
+    const hiddenAccess = profileHiddenAccess(viewer);
+    if (hiddenAccess.personal) response.setHeader('Cache-Control', 'no-store');
     const profile = await persistence.getUserProfileByHandle(handle, viewer?.id ?? null, {
       // Play-streak days are bucketed on the viewer's calendar (play-streak.ts).
       timeZone: parsedUrl.searchParams.get('tz'),
-      includeFFQ: ffqBanqiInsider(viewer),
+      ...hiddenAccess.filters,
     });
     if (!profile) {
       writeJson(response, 404, { error: 'not_found' });
@@ -79,7 +108,7 @@ export async function tryHandle(
         games: await profileGameRows(
           profile.games,
           parsedUrl,
-          ffqBanqiInsider(viewer),
+          profileListedHiddenSpecs(hiddenAccess.filters, isViewer),
           goAdmits(viewer),
         ),
         isViewer,
@@ -106,7 +135,8 @@ export async function tryHandle(
     const offset = clampInt(parsedUrl.searchParams.get('offset'), 0, 0, Number.MAX_SAFE_INTEGER);
     const limit = clampInt(parsedUrl.searchParams.get('limit'), 15, 1, GAMES_PAGE_MAX);
     const viewer = await currentAccountUser(request);
-    if (ffqBanqiInsider(viewer)) response.setHeader('Cache-Control', 'no-store');
+    const hiddenAccess = profileHiddenAccess(viewer);
+    if (hiddenAccess.personal) response.setHeader('Cache-Control', 'no-store');
     // Optional pool filter for the profile's Games tab. parseRatingVariant is
     // fail-closed: an unknown value yields null, which serves the unfiltered
     // history rather than erroring or, worse, matching nothing.
@@ -130,10 +160,9 @@ export async function tryHandle(
       offset,
       limit,
       {
-        includeFFQ: ffqBanqiInsider(viewer),
+        ...hiddenAccess.filters,
         ratingVariant,
-        activityVariant:
-          parsedUrl.searchParams.get('variant') === FFQ_BANQI_SPEC_ID ? FFQ_BANQI_SPEC_ID : null,
+        activityVariant: profileActivityVariantParam(parsedUrl.searchParams.get('variant')),
         result: persistence.isProfileGameResultFilter(resultParam) ? resultParam : null,
         opponent: opponent || null,
       },
@@ -150,7 +179,10 @@ export async function tryHandle(
       games: await profileGameRows(
         page.games,
         parsedUrl,
-        ffqBanqiInsider(viewer),
+        profileListedHiddenSpecs(
+          hiddenAccess.filters,
+          viewer?.handle.toLowerCase() === handle.toLowerCase(),
+        ),
         goAdmits(viewer),
       ),
       total: page.total,

@@ -253,11 +253,16 @@ describe('article public listing gates', () => {
   it('orders the articles page by publish date newest first', () => {
     vi.stubEnv('DEV', true);
 
+    // The dated list only; the Featured row above it is in pinned order.
     const hrefs = [
-      ...buildArticlesIndex().querySelectorAll<HTMLAnchorElement>('.articles-index-card'),
+      ...buildArticlesIndex().querySelectorAll<HTMLAnchorElement>(
+        '.articles-index-list .articles-index-card',
+      ),
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
+      '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
       '/blog/rapfi-vs-katagomo',
       // The xiangqi own-net engineering post, a draft dated Tuesday 2026-11-24.
@@ -566,7 +571,9 @@ describe('article public listing gates', () => {
     expect(home?.querySelector('a[href="/zh-hant/blog/server-enforced-fog"]')).not.toBeNull();
 
     const page = buildArticlePage('banqi', 'zh-Hant');
-    expect(page.querySelector('.article-breadcrumb')).toBeNull();
+    // A rules page's only breadcrumb is the phone-width way back to /rules.
+    expect(page.querySelector('.article-breadcrumb:not(.article-rules-back)')).toBeNull();
+    expect(page.querySelector('.article-rules-back a')?.textContent).toBe('← 全部規則');
     expect(page.querySelector('.article-chip')).toBeNull();
     expect(page.querySelector('.article-meta-dates')?.textContent).toContain('發布於');
     expect(page.querySelector('.article-variant-sidebar')?.getAttribute('aria-label')).toBe(
@@ -689,6 +696,8 @@ describe('article public listing gates', () => {
 
     // No age cut on this row, so this holds whatever the date.
     expect(hrefs).toEqual([
+      // A draft dated 2026-12-02, first in DEV.
+      '/blog/meng-fanrui-2026-national-title',
       '/blog/one-opponent-four-variants',
       '/blog/meng-fanrui',
       '/blog/tang-dan',
@@ -775,8 +784,8 @@ describe('article public listing gates', () => {
       '.landing-article-card[href="/blog/misty"] .articles-index-card-thumb',
     );
     expect(homeThumb?.querySelector('img')).toBeNull();
-    expect(homeThumb?.style.backgroundImage).toContain(
-      '/article-thumbs/misty-engine-belief-20260708.jpg',
+    expect(homeThumb?.dataset.lazyBg).toBe(
+      '/article-thumbs/home/misty-engine-belief-20260708.webp',
     );
   });
 
@@ -827,7 +836,8 @@ describe('article public listing gates', () => {
 
     for (const slug of publicPlayableSlugs) {
       const page = buildArticlePage(slug);
-      expect(page.querySelector('.article-breadcrumb'), slug).toBeNull();
+      // Quiet: no blog breadcrumb; the rules back link shows only without the rail.
+      expect(page.querySelector('.article-breadcrumb:not(.article-rules-back)'), slug).toBeNull();
       expect(page.querySelector('.article-chip'), slug).toBeNull();
       const closing = [...page.querySelectorAll('h2')].find(
         (heading) => heading.textContent === 'Play on Mistboard',
@@ -1095,7 +1105,7 @@ describe('rules variant sidebar', () => {
     // Xiangqi pivot: the mini trio is de-listed; the rail leads with standard
     // Xiangqi as the open-info anchor.
     const page = buildArticlePage('dark-chess');
-    const links = [...page.querySelectorAll('.article-variant-sidebar a')];
+    const links = [...page.querySelectorAll('.article-variant-sidebar a.article-variant-link')];
     expect(links[0]?.getAttribute('href')).toBe('/rules/xiangqi');
     expect(
       page.querySelector('.article-variant-sidebar a[href="/rules/dark-mini-xiangqi"]'),
@@ -1116,9 +1126,9 @@ describe('rules variant sidebar', () => {
     expect(landing.querySelector('.rules-landing-paragraph')).not.toBeNull();
     expect(landing.querySelector('.rules-landing-group-title')).toBeNull();
 
-    const railHrefs = [...landing.querySelectorAll('.article-variant-sidebar a')].map((link) =>
-      link.getAttribute('href'),
-    );
+    const railHrefs = [
+      ...landing.querySelectorAll('.article-variant-sidebar a.article-variant-link'),
+    ].map((link) => link.getAttribute('href'));
     const tileHrefs = [...landing.querySelectorAll('.rules-landing-tile')].map((tile) =>
       tile.getAttribute('href'),
     );
@@ -1285,7 +1295,7 @@ describe('rules variant sidebar', () => {
       // Keep it detached: connecting an iframe starts happy-dom navigation.
 
       const text = page.textContent ?? '';
-      expect(text).toContain('第一次翻子之后。底色标出刚翻开的那颗子。');
+      expect(text).toContain('第一次翻子之后。底色标出刚翻开的那个子。');
       expect(text).toContain('最大的在左边。');
       expect(text).toContain('吃子前。箭头就是这步吃子。');
       expect(text).not.toContain('Before the first flip.');

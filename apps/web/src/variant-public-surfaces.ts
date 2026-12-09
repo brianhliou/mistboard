@@ -1,4 +1,5 @@
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
@@ -9,7 +10,12 @@ import {
   isRetiredGameSpec,
   THREE_KINGDOMS_BANQI_SPEC_ID,
 } from '@mistboard/game';
-import { ffqBanqiEnabled, gomokuEnabled, threeKingdomsBanqiEnabled } from './feature-flags.js';
+import {
+  chineseCheckersEnabled,
+  ffqBanqiEnabled,
+  gomokuEnabled,
+  threeKingdomsBanqiEnabled,
+} from './feature-flags.js';
 import { localizedHref } from './i18n/locale.js';
 import { webVariantTenantForRoomId, webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
@@ -72,10 +78,26 @@ export function rulesSlugForGameSpec(id: GameSpecId): string {
   return aliased?.[0] ?? id;
 }
 
-/** rulesHrefForGameSpec in the page locale, for a meta card's variant link. */
+/** Rules pages served outside the article registry, behind a build flag, for
+ *  a variant that is not launched. A room, replay or review of the variant
+ *  links its name here while the flag is on. English only: the page has no
+ *  locale prefix. */
+export const GATED_RULES_PAGES: Partial<
+  Record<GameSpecId, { readonly href: string; readonly enabled: () => boolean }>
+> = {
+  // Must match CHINESE_CHECKERS_RULES_HREF (chinese-checkers-rules-route.ts).
+  [CHINESE_CHECKERS_SPEC_ID]: { href: '/rules/chinese-checkers', enabled: chineseCheckersEnabled },
+};
+
+/** The variant link on a meta card (a room's info card, a replay, a review):
+ *  rulesHrefForGameSpec in the page locale, or a flag-gated variant's own
+ *  rules page while its flag is on. Null when the variant has no rules page
+ *  to show. */
 export function localizedRulesHref(gameSpecId: string | null | undefined): string | null {
   const href = gameSpecId ? rulesHrefForGameSpec(gameSpecId) : null;
-  return href ? localizedHref(href) : null;
+  if (href) return localizedHref(href);
+  const gated = gameSpecId && isGameSpecId(gameSpecId) ? GATED_RULES_PAGES[gameSpecId] : undefined;
+  return gated?.enabled() ? gated.href : null;
 }
 
 /** The same link for a room id, resolved by its tenant's prefix (review pages

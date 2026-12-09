@@ -37,13 +37,13 @@ export const jungleArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-06-30',
-  updatedAt: '2026-11-30',
+  updatedAt: '2026-12-03',
   updateNote:
-    'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.',
+    'Corrected the elephant and rat rule: an elephant can capture a rat standing in a trap on the elephant’s side, as any animal can.',
   playableOnMistboard: true,
   tldr: [
     'Enter the enemy den, capture every enemy animal, or leave your opponent with no legal move to win.',
-    'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.',
+    'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant cannot capture a rat except one standing in a trap on the elephant’s side.',
     'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.',
   ],
   audience:
@@ -155,7 +155,7 @@ export const jungleArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.',
+          text: '**The rat, the weakest animal, captures the elephant.** The rat must stand on land to make this capture, because captures never cross the shoreline. The elephant cannot capture a rat, except one standing in a trap on the elephant’s side.',
         },
         {
           kind: 'note',
@@ -255,12 +255,12 @@ export const jungleArticle: Article = {
             {
               question: 'What is the rank order in Jungle Chess?',
               answer:
-                'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.',
+                'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant cannot capture a rat. An animal standing in an enemy trap can be captured by any enemy animal.',
             },
             {
               question: 'Can the elephant capture the rat?',
               answer:
-                'No, never. The rat is the only animal that can capture the elephant, and only from a land square.',
+                'Only when the rat stands in one of the traps around the elephant’s own den, where any animal can capture it. Anywhere else the elephant cannot capture a rat, while a rat on land can capture the elephant.',
             },
             {
               question: 'Which animals can jump the river?',

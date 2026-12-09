@@ -259,13 +259,19 @@ jobs:
               marker,
               '<!-- failures:1 -->',
             ].join('\n');
-            const { data: existing } = await github.rest.issues.listForRepo({
+            // Only the readout's own issue: prod-smoke.yml closes its smoke
+            // issues on a green run, so a readout failure recorded on one of
+            // those would be closed by a smoke that says nothing about it.
+            const { data: open } = await github.rest.issues.listForRepo({
               owner: context.repo.owner,
               repo: context.repo.repo,
               state: 'open',
               labels: 'prod-health',
-              per_page: 10,
+              per_page: 50,
             });
+            const existing = open.filter(
+              (issue) => issue.title === 'Scheduled Mistboard readout failing',
+            );
             if (existing.length > 0) {
               // One comment per outage, edited in place, rather than one per run:
               // a daily cron against a persistent failure otherwise stacks an

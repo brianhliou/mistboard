@@ -10,10 +10,13 @@ export const fogFutureArticle: Article = {
   title: 'The Future of Fog Variants on Mistboard',
   cardTitle: 'The Future of Fog',
   summary:
-    'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.',
+    'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.',
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-11-17',
+  updatedAt: '2026-12-03',
+  updateNote:
+    'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.',
   audience: 'Fog Chess and Fog Xiangqi players.',
   thumbnail: {
     kind: 'image',
@@ -21,18 +24,18 @@ export const fogFutureArticle: Article = {
     alt: 'The Fog Chess and Fog Xiangqi legacy badges side by side.',
   },
   tldr: [
-    'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. For now, playing a friend stays. The rules pages and every finished game stay too.',
+    'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.',
     'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.',
     'Beat Misty while signed in before December 8 and that game\'s legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.',
   ],
   intro: [
     {
       kind: 'paragraph',
-      text: 'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **On December 8, 2026, both fog bots go offline.**',
+      text: 'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **Both fog bots were due to go offline on December 8, 2026. They are staying.**',
     },
     {
       kind: 'paragraph',
-      text: 'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them. For now, games against a friend stay. Both rules pages and every finished game stay too.',
+      text: 'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.',
     },
   ],
   sections: [
@@ -48,9 +51,14 @@ export const fogFutureArticle: Article = {
               text: 'The Fog Chess and Fog Xiangqi legacy badges go live.',
             },
             {
+              date: '2026-12-03',
+              title: 'The fog bots stay',
+              text: 'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.',
+            },
+            {
               date: '2026-12-08',
-              title: 'The fog bots go offline',
-              text: 'Playing Fog Chess and Fog Xiangqi against Misty ends, along with Fog Chess engine review. Last day to earn a badge.',
+              title: 'The legacy badges close',
+              text: "Last day to earn a Fog Chess or Fog Xiangqi legacy badge. This was to be the fog bots' last day; they keep playing.",
             },
             {
               date: 'Later',
@@ -74,7 +82,7 @@ export const fogFutureArticle: Article = {
             '**The list can explode.** Usually it holds a few dozen boards. But each move she can\'t see multiplies it, and in a tangled game it can jump from thousands to millions in a few moves. One game against a person reached 82 million positions; one self-play game reached 346 million.',
             '**Every position takes memory.** To fit on a server, Misty stops at 16 million positions in Fog Chess and 20 million in Fog Xiangqi, and plays from a sample past that. Even capped, the bot\'s server peaked at 7.3 GB. The 346-million game would have needed more than 150 GB.',
             '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.',
-            '**She uses memory even when idle.** The service holds about 1.26 GB with no game running, so Misty is ready the moment one starts.',
+            '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.',
           ],
         } as ArticleBlock,
         {
@@ -118,7 +126,7 @@ export const fogFutureArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: 'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile after the bots are gone:',
+          text: 'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile. The badges close that day, though the bots keep playing:',
         },
         {
           kind: 'list',
@@ -133,12 +141,12 @@ export const fogFutureArticle: Article = {
             {
               src: '/article-thumbs/fog-chess-legacy-badge.png',
               darkSrc: '/article-thumbs/fog-chess-legacy-badge-dark.png',
-              alt: 'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.',
+              alt: 'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.',
             },
             {
               src: '/article-thumbs/fog-xiangqi-legacy-badge.png',
               darkSrc: '/article-thumbs/fog-xiangqi-legacy-badge-dark.png',
-              alt: 'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.',
+              alt: 'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.',
             },
           ],
         } as ArticleBlock,
@@ -153,7 +161,7 @@ export const fogFutureArticle: Article = {
       blocks: [
         {
           kind: 'paragraph',
-          text: "Cheaper servers won't bring the bots back. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.",
+          text: "Cheaper servers don't solve the deep games. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.",
         },
         {
           kind: 'paragraph',
@@ -169,7 +177,7 @@ export const fogFutureArticle: Article = {
         } as ArticleBlock,
         {
           kind: 'paragraph',
-          text: "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). Misty's fog server is being shut down for good, but a bot that clears the bar could bring computer play back to the fog.",
+          text: "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). A bot that clears the bar could play the deep games that Misty can only sample.",
         },
       ],
     },
@@ -195,11 +203,11 @@ export const fogFutureArticle: Article = {
         },
         {
           kind: 'paragraph',
-          text: "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls, and this is one of them.",
+          text: "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.",
         },
         {
           kind: 'paragraph',
-          text: '**To everyone who sat down across from Misty in the fog: thank you.** She is here until December 8, if you want one more game.',
+          text: '**To everyone who sat down across from Misty in the fog: thank you.** She is staying, so there are more games to play.',
         },
         {
           kind: 'cta',

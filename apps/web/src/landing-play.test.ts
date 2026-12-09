@@ -6,6 +6,7 @@ import {
 } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleCatalog, t } from './i18n/catalog.js';
+import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { fetchPlayableEnginesOnce } from './landing.js';
 import {
   buildLandingPlayPanel,
@@ -21,6 +22,7 @@ import {
 import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedSignedIn } from './signed-in-state.js';
+import type { AuthUser } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { jungleFlipEngineOptions, setJungleFlipEngineOptions } from './variant-tenant/registry.js';
 import { writeStoredXiangqiPieceSet } from './xiangqi-appearance-storage.js';
@@ -202,6 +204,76 @@ describe('landing play panel', () => {
         expect(window.location.search).toBe('');
         document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
         setResolvedSignedIn(false);
+      }
+    },
+  );
+
+  // #1321: the same rated setup, signed in over the dialog instead of on
+  // /account. Nothing navigates; a success swaps the sign-in link back to Start
+  // with every pick still made, and a cancel leaves the dialog as it was.
+  it.each(['friend', 'lobby'] as const)(
+    '#1321 signs in over the setup dialog and keeps Rated ready to start (%s)',
+    async (play) => {
+      vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
+      setRatedModeEnabled(true, true);
+      setResolvedSignedIn(false);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}', { status: 503 })),
+      );
+      setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+      try {
+        openLandingSetupDialog({
+          mode: play === 'friend' ? 'pvp' : 'lobby',
+          initialGameSpecId: 'jieqi',
+          initialRated: false,
+        });
+        clickModalTimeControl('5 + 5');
+        if (play === 'friend') clickModalColor('Black');
+        clickModalButton('Rated');
+        const link = () => document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
+        const start = () => document.querySelector<HTMLButtonElement>('button.landing-setup-start');
+        const ratedPicked = () =>
+          document.querySelector('[data-setup-section="gameType"] button[aria-checked="true"]')
+            ?.textContent;
+        const click = () => {
+          const event = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+          link()!.dispatchEvent(event);
+          return event;
+        };
+
+        expect(click().defaultPrevented).toBe(true);
+        expect(document.querySelector('.inline-sign-in-dialog')?.getAttribute('data-source')).toBe(
+          'rated-toggle',
+        );
+        await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+        // Escape closes the sign-in form only, never the setup dialog under it.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+        expect(document.querySelector('.landing-setup-close')).not.toBeNull();
+        expect(ratedPicked()).toBe('Rated');
+        expect(link()?.hidden).toBe(false);
+        expect(start()?.hidden).toBe(true);
+
+        click();
+        await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+        document.querySelector<HTMLButtonElement>('.stub-sign-in')!.click();
+        expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+        expect(window.location.pathname).toBe('/');
+        expect(selectedVariantSpec()).toBe('jieqi');
+        expect(ratedPicked()).toBe('Rated');
+        expect(selectedModalTimeControl()).toBe('5 + 5');
+        if (play === 'friend') expect(selectedModalColor()).toBe('Black');
+        expect(link()?.hidden).toBe(true);
+        expect(start()?.hidden).toBe(false);
+        expect(
+          [...document.querySelectorAll<HTMLElement>('.landing-setup-account-notice')].every(
+            (el) => el.hidden,
+          ),
+        ).toBe(true);
+        document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+      } finally {
+        setInlineSignInFormLoaderForTest(null);
       }
     },
   );
@@ -1664,6 +1736,69 @@ describe('landing play panel', () => {
     });
   }
 
+  // #1232: the server opens no guest invite room for a hidden variant (its
+  // correspondence is for signed-in accounts only, and POST /api/rooms answers
+  // 501 for it). A guest's Chinese checkers friend invite asks for sign-in up
+  // front, with the same notice and sign-in action a guest sees on Find
+  // opponent, instead of posting a room the server refuses. Gomoku, public,
+  // still opens the guest room. Planted failure: before the fix the Chinese
+  // checkers guest got the Create room button, which posted /api/rooms.
+  it('signed out, a hidden variant friend invite asks for sign-in; Gomoku opens a room', async () => {
+    vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    setResolvedSignedIn(false);
+    const navigated: string[] = [];
+    setRoomNavigator((url) => {
+      navigated.push(url);
+    });
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      if (String(input) === '/api/rooms') {
+        return jsonResponse({ roomId: 'gm_guest', url: '/room/gm_guest' }, { status: 201 });
+      }
+      return jsonResponse({ playing: 0, online: 0 });
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const notice = () =>
+      document.querySelector<HTMLElement>('.landing-setup-correspondence-notice');
+    const signIn = () => document.querySelector<HTMLAnchorElement>('a.landing-setup-start');
+    const start = () => document.querySelector<HTMLButtonElement>('button.landing-setup-start');
+    const roomPosts = () =>
+      fetchSpy.mock.calls.filter(([url]) => String(url) === '/api/rooms').length;
+
+    openLandingSetupDialog({
+      mode: 'pvp',
+      initialGameSpecId: 'chinese-checkers',
+      initialRated: false,
+      initialTimeMode: 'correspondence',
+    });
+    expect(notice()?.hidden).toBe(false);
+    expect(notice()?.textContent).toBe(t('setup.correspondenceAccountExplanation'));
+    expect(signIn()?.hidden).toBe(false);
+    expect(signIn()?.textContent).toBe(t('correspondence.hostSignIn'));
+    expect(signIn()?.getAttribute('href')).toContain('chinese-checkers');
+    expect(start()?.hidden).toBe(true);
+    start()?.click();
+    await flushPromises();
+    expect(roomPosts()).toBe(0);
+    expect(navigated).toEqual([]);
+
+    document.querySelector<HTMLButtonElement>('.landing-setup-close')?.click();
+    openLandingSetupDialog({
+      mode: 'pvp',
+      initialGameSpecId: 'gomoku',
+      initialRated: false,
+      initialTimeMode: 'correspondence',
+    });
+    expect(notice()?.hidden).toBe(true);
+    expect(signIn()?.hidden).toBe(true);
+    expect(start()?.hidden).toBe(false);
+    start()?.click();
+    await flushPromises();
+    expect(roomPosts()).toBe(1);
+    expect(navigated).toEqual(['/room/gm_guest']);
+  });
+
   // #1055: a stale signed-in hint (the session expired) gets a sign-in link
   // whose referrer reopens the dialog with the same setup.
   it('the correspondence sign-in link brings the player back to the same setup', async () => {
@@ -2445,4 +2580,25 @@ function memoryStorage(): Storage {
       values.set(key, value);
     },
   };
+}
+
+/** The /account form's stand-in: one button that signs in as the real form
+ *  does (the shared signed-in state first, then the form's success). */
+function stubSignInForm(
+  _source: unknown,
+  onAuth: (user: AuthUser) => void,
+  onSession: (user: AuthUser) => void,
+): HTMLElement {
+  const form = document.createElement('div');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'stub-sign-in';
+  button.addEventListener('click', () => {
+    const user = { id: 'user-inline', handle: 'inline' } as AuthUser;
+    setResolvedSignedIn(true);
+    onSession(user);
+    onAuth(user);
+  });
+  form.append(button);
+  return form;
 }

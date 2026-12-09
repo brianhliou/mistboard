@@ -656,10 +656,15 @@ export function articleCardTitle(kind: 'rules' | 'article', title: string): stri
 /** A zh card's title: the page's published zh title up to its full-width
  *  colon. Several zh titles carry a search subtitle after it ("暗棋規則：玩法
  *  詳解與免費線上對弈"); the card keeps the name ("暗棋規則"), as the English
- *  card keeps "Banqi Rules (Chinese Dark Chess)". Every zh rules title already
- *  says 规则 / 規則, so no suffix is added. */
+ *  card keeps "Banqi Rules (Chinese Dark Chess)". A head that adds "and how to
+ *  play" for search ("暗棋規則與玩法", #1349) drops it too, so the card name
+ *  stays one line at full size. Every zh rules title already says 规则 / 規則,
+ *  so no suffix is added. */
 export function articleCardTitleZh(title: string): string {
-  const head = title.split('：')[0]!.trim();
+  const head = title
+    .split('：')[0]!
+    .trim()
+    .replace(/(規則|规则)[與与]玩法$/u, '$1');
   return head || title;
 }
 

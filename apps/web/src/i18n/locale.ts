@@ -1,3 +1,7 @@
+// feature-flags has no imports, so this module still loads without
+// @mistboard/game built.
+import { chineseCheckersEnabled } from '../feature-flags.js';
+
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
 export const SUPPORTED_LOCALES: readonly Locale[] = ['en', 'zh-Hans', 'zh-Hant'];
@@ -241,8 +245,9 @@ export type LocaleSwitchNavigation = { kind: 'navigate'; href: string } | { kind
 
 // How the language switcher should leave the page once the new locale is
 // stored. Only the routes isContentPath lists (home, /rules, /blog,
-// /learn/xiangqi, /practice, /bots, /champions, /videos, the study list and its
-// permalinks, the xiangqi analysis board and editor) carry a locale prefix, so on every
+// /learn/xiangqi, /practice, /bots, /champions, /videos, the About pages with
+// zh copies, the study list and its permalinks, the launched analysis boards,
+// editors, players and broadcasts) carry a locale prefix, so on every
 // other route localizedHref hands back the current URL unchanged. Assigning an identical
 // URL to location.href normally reloads, but when the URL carries a fragment
 // (/feed#id, /learn#/stage, /api-docs#tag) the browser treats it as a
@@ -280,6 +285,59 @@ export function stripLocalePrefix(path: string): string {
   return path;
 }
 
+/** The analysis boards that also answer under /zh-hans and /zh-hant. Spelled out
+ *  here, not imported from analysis-catalog, because this module is loaded by
+ *  nearly every web file and must not pull in @mistboard/game (the i18n check
+ *  runs without it built). analysis-catalog.test.ts pins it to the catalog's
+ *  LOCALIZED_ANALYSIS_VARIANT_IDS. */
+export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'ffq-banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'gomoku',
+];
+
+function isLocalizedAnalysisPathname(pathname: string): boolean {
+  const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
+  if (match === null) return false;
+  // Chinese Checkers (#1232) is unreleased: its zh boards answer only behind
+  // its flag, as in analysis-catalog.ts.
+  return (
+    LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]) ||
+    (match[1] === 'chinese-checkers' && chineseCheckersEnabled())
+  );
+}
+
+/** The board editors that also answer under /zh-hans and /zh-hant: every
+ *  launched board with an editor (Gomoku has none). Spelled out for the same
+ *  reason as the analysis list; editor-catalog.test.ts pins it to the catalog's
+ *  LOCALIZED_EDITOR_VARIANT_IDS. */
+export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+];
+
+function isLocalizedEditorPathname(pathname: string): boolean {
+  const match = /^\/editor\/([a-z0-9-]+)$/.exec(pathname);
+  return match !== null && LOCALIZED_EDITOR_PATH_SLUGS.includes(match[1]);
+}
+
 function isContentPath(pathname: string): boolean {
   return (
     pathname === '/' ||
@@ -294,15 +352,35 @@ function isContentPath(pathname: string): boolean {
     pathname === '/bots' ||
     // Engine champions, moved from brianhliou.com with its zh pages.
     pathname === '/champions' ||
+    // The About pages prerendered in Chinese since 2026-11-07. The rest of the
+    // About rail (stats, news, changelog, contact, lag, developers, API docs,
+    // thanks, verify title) has no zh URL and stays bare.
+    pathname === '/about' ||
+    pathname === '/faq' ||
+    pathname === '/terms' ||
+    pathname === '/privacy' ||
+    pathname === '/source' ||
+    pathname === '/contribute' ||
+    pathname === '/creators' ||
+    pathname === '/data/about' ||
     pathname === '/washington-xiangqi' ||
     pathname === '/videos' ||
     // The study list and its permalinks (/zh-hans/study, /zh-hans/study/:id).
     pathname === '/study' ||
     pathname.startsWith('/study/') ||
-    // 象棋AI分析 and 摆残局: the xiangqi board and editor have zh URLs; the
-    // other variants' boards and the bare /analysis alias do not.
-    pathname === '/analysis/xiangqi' ||
-    pathname === '/editor/xiangqi'
+    // 象棋AI分析, 揭棋在线分析 and 摆残局: every launched analysis board and
+    // board editor has zh URLs; a retired board and the bare /analysis and
+    // /editor aliases do not.
+    isLocalizedAnalysisPathname(pathname) ||
+    isLocalizedEditorPathname(pathname) ||
+    // 象棋棋手: the player index and each player page (#1314); the teams
+    // pages stay English-only.
+    pathname === '/players' ||
+    /^\/players\/(?!teams$)[^/]+$/.test(pathname) ||
+    // 象棋赛事直播: the broadcast index and each event page (#1314); rounds,
+    // boards and the section's own pages stay English-only.
+    pathname === '/broadcast/xiangqi' ||
+    /^\/broadcast\/xiangqi\/(?!(?:board|calendar|about|ops)$)[^/]+$/.test(pathname)
   );
 }
 

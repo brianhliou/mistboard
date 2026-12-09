@@ -35,7 +35,11 @@ export function brandsBlackAsBlue(variant: string | null | undefined): boolean {
  * carry a `.jungle-review` / `.jungle-flip-review` class and need nothing here.
  */
 export function seatInkFamily(variant: string | null | undefined): string | null {
-  return brandsBlackAsBlue(variant) ? 'jungle' : null;
+  if (brandsBlackAsBlue(variant)) return 'jungle';
+  // Red and Blue seats by name (#1232): no 'black' to rebrand, but the page's
+  // second-seat tokens still have to be blue.
+  if (variant === 'chinese-checkers') return 'chinese-checkers';
+  return null;
 }
 
 /**
@@ -59,6 +63,8 @@ export const SEAT_NAMING: Readonly<Record<GameSpecId, SeatNaming>> = {
   'ffq-banqi': 'seat-word',
   mahjong: 'seat-word',
   'xiangqi-mahjong': 'player',
+  // Red and Blue are the sides the player plays as (#1232, unlaunched).
+  'chinese-checkers': 'seat-word',
   'three-kingdoms-banqi': 'seat-word',
   'dark-chess': 'seat-word',
   'dark-xiangqi': 'seat-word',

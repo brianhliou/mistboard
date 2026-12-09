@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createFFQBanqiSetup, ffqBanqiSeatToMove, getFFQBanqiLegalMoves } from '@mistboard/game';
+import {
+  createFFQBanqiSetup,
+  FFQ_BANQI_LADDER,
+  ffqBanqiSeatToMove,
+  getFFQBanqiLegalMoves,
+} from '@mistboard/game';
 import { knownEngineIds, loadEngine } from './engine-registry.js';
 import * as engine from './ffq-banqi-engine.js';
 import { ffqBanqiEveAdapter } from './ffq-banqi-eve-adapter.js';
@@ -44,19 +49,25 @@ function contextFor(room: live.FFQBanqiEngineRoom) {
 }
 
 test('FFQ provisional tiers are registered and rateable; unknown IDs fail closed', () => {
+  // Seven classical levels; today's L7 is the old L8 search (#1331).
   assert.deepEqual(
-    engine.FFQ_BANQI_PLAYABLE_ENGINES.map((t) => [t.level, t.nodes, t.movetimeCapMs]),
+    engine.FFQ_BANQI_PLAYABLE_ENGINES.map((t) => [t.id, t.level, t.nodes, t.movetimeCapMs]),
     [
-      [1, 0, 3000],
-      [2, 128, 3000],
-      [3, 512, 3000],
-      [4, 2000, 3000],
-      [5, 5000, 3000],
-      [6, 10000, 3000],
-      [7, 25000, 3000],
-      [8, 50000, 3000],
+      ['misty-ffq-banqi-level-1', 1, 0, 3000],
+      ['misty-ffq-banqi-level-2', 2, 128, 3000],
+      ['misty-ffq-banqi-level-3', 3, 512, 3000],
+      ['misty-ffq-banqi-level-4', 4, 2000, 3000],
+      ['misty-ffq-banqi-classical-level-5', 5, 6000, 3000],
+      ['misty-ffq-banqi-classical-level-6', 6, 18000, 3000],
+      ['misty-ffq-banqi-classical-level-7', 7, 50000, 3000],
     ],
   );
+  assert.deepEqual(
+    engine.FFQ_BANQI_PLAYABLE_ENGINES.map((t) => t.id),
+    FFQ_BANQI_LADDER.map((rung) => rung.id),
+  );
+  assert.equal(engine.FFQ_BANQI_STRONGEST_ENGINE_ID, 'misty-ffq-banqi-classical-level-7');
+  assert.ok(engine.FFQ_BANQI_PLAYABLE_ENGINES.every((t) => t.level <= 7 && !t.retired));
   assert.equal(eveAdapterFor('ffq-banqi'), ffqBanqiEveAdapter);
   assert.equal(ffqBanqiEveAdapter.randomEngineId, L1);
   for (const tier of engine.FFQ_BANQI_PLAYABLE_ENGINES) {
@@ -68,6 +79,61 @@ test('FFQ provisional tiers are registered and rateable; unknown IDs fail closed
   assert.equal(engine.ffqBanqiEngineTierFor('misty-three-kingdoms-banqi-level-4'), null);
   assert.equal(ffqBanqiEveAdapter.tierFor('unknown'), null);
   assert.equal(engine.ffqBanqiEngineAvailable('unknown'), false);
+});
+
+test('FFQ retired eight-level rungs still resolve at the level and search they were played at', () => {
+  // Engine-version rows, participant rows and live rooms name these ids; none
+  // may change meaning, and no id is reused with a new node count.
+  assert.deepEqual(
+    engine.FFQ_BANQI_RETIRED_ENGINES.map((t) => [t.id, t.level, t.nodes, t.evaluation]),
+    [
+      ['misty-ffq-banqi-level-5', 5, 5000, 'classical'],
+      ['misty-ffq-banqi-level-6', 6, 10000, 'classical'],
+      ['misty-ffq-banqi-level-7', 7, 25000, 'classical'],
+      ['misty-ffq-banqi-level-8', 8, 50000, 'classical'],
+    ],
+  );
+  const playableIds = new Set(engine.FFQ_BANQI_PLAYABLE_ENGINES.map((t) => t.id));
+  for (const tier of engine.FFQ_BANQI_RETIRED_ENGINES) {
+    assert.ok(!playableIds.has(tier.id), tier.id);
+    assert.equal(engine.ffqBanqiEngineTierFor(tier.id), tier);
+    assert.equal(engine.isFFQBanqiEngineClientId(tier.id), true);
+    assert.equal(engine.isFFQBanqiLadderEngineId(tier.id), false);
+    assert.equal(engine.ffqBanqiEngineDisplayName(tier.id), `Misty Level ${tier.level}`);
+    assert.equal(engine.ffqBanqiEngineVersion(tier.id), '0.1.0');
+    assert.ok(ffqBanqiEveAdapter.tierFor(tier.id));
+    // The registry signature is unchanged, so existing engine-version rows still match.
+    const def = loadEngine(tier.id);
+    assert.equal(def.gameSpecId, 'ffq-banqi');
+    assert.equal(def.configHash, `${tier.id}-0.1.0-nodes-${tier.nodes}-ms-3000`);
+    // A room seated before the re-level keeps searching at its old budget.
+    const request = live.ffqBanqiTierRequestFor(roomFor(tier.id).projection.state, tier.id, 50);
+    assert.equal(request.nodes, tier.nodes);
+  }
+  const old8 = roomFor('misty-ffq-banqi-level-8');
+  assert.equal(live.ffqBanqiEngineSeatFor(old8), 'red');
+  for (const tier of engine.FFQ_BANQI_PLAYABLE_ENGINES) {
+    assert.equal(engine.isFFQBanqiLadderEngineId(tier.id), true);
+  }
+  assert.equal(engine.isFFQBanqiLadderEngineId('misty-ffq-banqi-classical-level-8'), false);
+  assert.equal(engine.ffqBanqiEngineTierFor('misty-ffq-banqi-classical-level-8'), null);
+});
+
+test('FFQ an in-progress game against old level 8 keeps playing after the re-level', async () => {
+  const room = roomFor('misty-ffq-banqi-level-8');
+  let nodes = 0;
+  await live.playFFQBanqiEngineMoveIfReady(contextFor(room), room, async (request) => {
+    nodes = request.nodes;
+    return {
+      protocolVersion: '1',
+      gameId: request.gameId,
+      sessionId: request.sessionId,
+      move: request.legalMoves[0]!,
+    };
+  });
+  assert.equal(nodes, 50000);
+  assert.equal(room.projection.state.ply, 1);
+  assert.equal(room.projection.state.status.type, 'playing');
 });
 
 test('FFQ UCI mapping uses four files and zero-based ranks, including every flip', () => {

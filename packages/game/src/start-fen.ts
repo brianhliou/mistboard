@@ -29,6 +29,7 @@ import {
   ATOMIC_XIANGQI_SPEC_ID,
   BANQI_SPEC_ID,
   CHESS_SPEC_ID,
+  CHINESE_CHECKERS_SPEC_ID,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
@@ -52,6 +53,10 @@ import {
 } from './three-kingdoms-banqi-fen.js';
 import { darkChessFen, parseDarkChessFen, parseStandardChessFen } from './variants.js';
 import { createBanqiDeal, createInitialBanqiState } from './variants-banqi.js';
+import {
+  chineseCheckersPosition,
+  parseChineseCheckersPosition,
+} from './variants-chinese-checkers.js';
 import { crazyhouseXiangqiFen, parseCrazyhouseXiangqiFen } from './variants-crazyhouse-xiangqi.js';
 import { fortressXiangqiEngineFen, parseFortressXiangqiFen } from './variants-fortress-xiangqi.js';
 import { goPosition, parseGoPosition } from './variants-go.js';
@@ -78,6 +83,10 @@ export const START_FEN_SPEC_IDS: readonly GameSpecId[] = [
   CHESS_SPEC_ID,
   GOMOKU_SPEC_ID,
   GO_SPEC_ID,
+  // The kernel's own position string (variants-chinese-checkers.ts): ranks top
+  // down, R/B and runs of empty holes, then the side to move. One format for
+  // the board, the engine and a study root (#1232).
+  CHINESE_CHECKERS_SPEC_ID,
 ];
 
 export function hasStartFen(spec: string): boolean {
@@ -140,6 +149,10 @@ export function normalizeStartFen(spec: string, fen: string): NormalizeStartFenR
     case GOMOKU_SPEC_ID: {
       const parsed = parseGomokuFen(fen);
       return parsed.ok ? { ok: true, fen: gomokuFen(parsed.state) } : parsed;
+    }
+    case CHINESE_CHECKERS_SPEC_ID: {
+      const parsed = parseChineseCheckersPosition(fen);
+      return parsed.ok ? { ok: true, fen: chineseCheckersPosition(parsed.state) } : parsed;
     }
     case XIANGQI_SPEC_ID: {
       const parsed = parseStandardXiangqiFen(fen);

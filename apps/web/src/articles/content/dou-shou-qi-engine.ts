@@ -32,6 +32,7 @@ export const douShouQiEngineArticle: Article = {
   publisher: 'mistboard',
   game: 'jungle',
   title: 'A Dou Shou Qi (Jungle Chess) Engine: Classical Search Beat the Learned Eval',
+  seoTitle: 'Dou Shou Qi (Jungle Chess) Engine: Classical Search Wins',
   cardTitle: 'A Dou Shou Qi Engine',
   summary:
     "Building an engine for Jungle, also called Animal Chess: alpha-beta search and a hand-written evaluation went 11-2 with 187 draws against the strongest open-source engine I could run. A learned evaluation and a tablebase didn't help.",

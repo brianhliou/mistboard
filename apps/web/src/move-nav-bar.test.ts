@@ -132,6 +132,36 @@ describe('move-nav bar', () => {
     expect(bar.menuButton?.disabled).toBe(false);
   });
 
+  it('lays a lone visible row across the whole panel, and two rows in two columns', () => {
+    const bar = createMoveNavBar({
+      menuItems: [
+        { label: 'Flip board', icon: '<svg></svg>', dataset: { replayFlip: '' }, hidden: true },
+        {
+          label: 'Review from this move',
+          icon: '<svg></svg>',
+          href: '',
+          dataset: { replayAnalysis: '' },
+          hidden: true,
+        },
+      ],
+    });
+    const grid = bar.menu?.querySelector<HTMLElement>('.move-nav-menu__grid');
+    const flip = bar.el.querySelector<HTMLElement>('[data-replay-flip]');
+    const review = bar.el.querySelector<HTMLElement>('[data-replay-analysis]');
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(false);
+    if (review) review.hidden = false;
+    syncMoveNavMenu(review);
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(true);
+    if (flip) flip.hidden = false;
+    syncMoveNavMenu(flip);
+    expect(grid?.classList.contains('move-nav-menu__grid--single')).toBe(false);
+
+    const css = readFileSync('src/move-nav-bar.css', 'utf8');
+    expect(css).toMatch(
+      /\.move-nav-menu__grid--single \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+  });
+
   it('drops the menu column when asked (TV)', () => {
     const bar = createMoveNavBar({ menu: false });
     expect(bar.menuButton).toBeNull();
@@ -181,6 +211,22 @@ describe('move-nav keyboard map', () => {
     expect(second.toEnd).not.toHaveBeenCalled();
     controller.abort();
   });
+
+  it('x toggles threat mode where the surface has one (#1284)', () => {
+    const input = document.createElement('input');
+    document.body.append(input);
+    const controller = new AbortController();
+    const toggleThreat = vi.fn();
+    const steps = { stepBack: vi.fn(), stepForward: vi.fn(), toStart: vi.fn(), toEnd: vi.fn() };
+    installMoveNavKeyboard({ ...steps, toggleThreat }, controller.signal);
+    key({ key: 'x' });
+    key({ key: 'X' });
+    key({ key: 'x', metaKey: true });
+    key({ key: 'x' }, input);
+    expect(toggleThreat).toHaveBeenCalledTimes(2);
+    controller.abort();
+    input.remove();
+  });
 });
 
 describe('move-nav bar review styling', () => {
@@ -191,13 +237,126 @@ describe('move-nav bar review styling', () => {
     return css.slice(start, css.indexOf('}', start));
   };
 
-  it('closes the detached review bar as a bordered, rounded card on the band fill', () => {
-    // Detached below the analyse table (game review, analysis), the bar keeps the
-    // live band's tinted fill but needs its own full border and the panel's radius,
-    // or it reads as a bare pale strip on the page.
-    const card = block('.review-rail-mainwrap + .review-controls');
-    expect(card).toContain('border: 1px solid var(--site-border)');
-    expect(card).toContain('border-radius: 6px');
-    expect(card).not.toContain('background');
+  it('draws the detached review bar as a plain row, with no card or band (#1288)', () => {
+    // Detached below the analyse table (game review, analysis), the bar is a row
+    // of buttons on the page: no border, no radius, no band fill.
+    const row = block('.review-rail-mainwrap + .review-controls');
+    expect(row).toContain('border: 0');
+    expect(row).toContain('background: transparent');
+    expect(row).not.toContain('border-radius');
+  });
+
+  it('hangs the detached bar under the table with rounded tabs on desktop', () => {
+    // Decided 2026-12-03: taller buttons, a rounded tab on hover, and a pressed
+    // toggle or open menu that joins the table above with a flat top.
+    const button = '.review-rail-mainwrap + .review-controls > .move-nav-bar__button';
+    expect(css).toMatch(/\.review-rail-mainwrap \+ \.review-controls \{\s*margin-top: -12px;/);
+    expect(css).toContain(`${button} {\n    height: 46px;\n    border-radius: 0 0 14px 14px;`);
+    expect(css).toMatch(/:hover:not\(:disabled\),[^{]*:focus-visible \{\s*border-radius: 14px;/);
+    // The pressed states come after the hover rule, so a hovered open toggle
+    // keeps its flat top.
+    expect(css.indexOf(`${button}:hover:not(:disabled)`)).toBeLessThan(
+      css.indexOf('.review-rail-mainwrap + .review-controls > .move-nav-bar__toggle--on,'),
+    );
+  });
+});
+
+// #1290: the review docks the ☰ menu as a section of the move-list column.
+describe('move-nav bar docked menu', () => {
+  const pointerdown = (target: EventTarget) =>
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+  it('puts a header action after the title', () => {
+    const action = document.createElement('button');
+    const bar = createMoveNavBar({
+      menuTitle: 'Analysis board',
+      menuHeaderAction: action,
+      menuItems: [{ label: 'Flip board', icon: '<svg></svg>' }],
+    });
+    const header = bar.menu?.querySelector('.move-nav-menu__header');
+    expect(header?.textContent).toBe('Analysis board');
+    expect(header?.lastElementChild).toBe(action);
+    expect(action.classList.contains('move-nav-menu__header-action')).toBe(true);
+  });
+
+  it('moves the menu into its host, marks the host while open, and moves it back', () => {
+    const bar = createMoveNavBar({ menuItems: [{ label: 'Flip board', icon: '<svg></svg>' }] });
+    const host = document.createElement('div');
+    document.body.append(host, bar.el);
+
+    bar.dockMenu(host);
+    expect(bar.menu?.parentElement).toBe(host);
+    expect(bar.menu?.classList.contains('move-nav-menu--panel')).toBe(true);
+    expect(host.classList.contains('move-nav-menu-host--open')).toBe(false);
+
+    bar.menuButton?.click();
+    expect(bar.isMenuOpen()).toBe(true);
+    expect(host.classList.contains('move-nav-menu-host--open')).toBe(true);
+    bar.menuButton?.click();
+    expect(host.classList.contains('move-nav-menu-host--open')).toBe(false);
+
+    bar.openMenu();
+    bar.dockMenu(null);
+    expect(bar.menu?.parentElement).toBe(bar.el);
+    expect(bar.menu?.classList.contains('move-nav-menu--panel')).toBe(false);
+    expect(host.classList.contains('move-nav-menu-host--open')).toBe(false);
+  });
+
+  it('stays open on a click elsewhere while docked, and closes on one as a popup', () => {
+    const bar = createMoveNavBar({ menuItems: [{ label: 'Flip board', icon: '<svg></svg>' }] });
+    const host = document.createElement('div');
+    const elsewhere = document.createElement('div');
+    document.body.append(host, bar.el, elsewhere);
+
+    bar.dockMenu(host);
+    bar.openMenu();
+    pointerdown(elsewhere);
+    expect(bar.isMenuOpen()).toBe(true);
+    key({ key: 'Escape' });
+    expect(bar.isMenuOpen()).toBe(false);
+
+    bar.dockMenu(null);
+    bar.openMenu();
+    pointerdown(bar.menu as HTMLElement);
+    expect(bar.isMenuOpen()).toBe(true);
+    pointerdown(elsewhere);
+    expect(bar.isMenuOpen()).toBe(false);
+  });
+
+  it('closes after a row runs while docked', () => {
+    const onClick = vi.fn();
+    const bar = createMoveNavBar({
+      menuItems: [{ label: 'Flip board', icon: '<svg></svg>', onClick }],
+    });
+    const host = document.createElement('div');
+    document.body.append(host, bar.el);
+    bar.dockMenu(host);
+    bar.openMenu();
+    host.querySelector<HTMLButtonElement>('.move-nav-menu__item')?.click();
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(bar.isMenuOpen()).toBe(false);
+    expect(host.classList.contains('move-nav-menu-host--open')).toBe(false);
+  });
+
+  it('styles the docked menu as the moves box section, above the retro footer', () => {
+    const css = readFileSync('src/review/review-shell.css', 'utf8');
+    // The last block for a selector: the footer's positioning rule follows an
+    // earlier one that only lays out its children.
+    const block = (selector: string) => {
+      const start = css.lastIndexOf(`${selector} {`);
+      expect(start, selector).toBeGreaterThan(-1);
+      return css.slice(start, css.indexOf('}', start));
+    };
+    const panel = block('.review-rail-mainwrap > .move-nav-menu.move-nav-menu--panel');
+    expect(panel).toContain('position: relative');
+    expect(panel).toContain('inset: auto');
+    expect(panel).toContain('z-index: 8');
+    expect(panel).toContain('box-shadow: none');
+    expect(block('.review-rail-footer')).toContain('z-index: 7');
+    expect(
+      block(
+        '.review-rail-mainwrap.move-nav-menu-host--open > .review-rail-overlay:not(.move-nav-menu)',
+      ),
+    ).toContain('display: none');
   });
 });

@@ -8,6 +8,7 @@ import {
 import {
   type BroadcastPageSources,
   broadcastPageFor,
+  broadcastUrlLocale,
   parseBroadcastRoute,
 } from './broadcast-pages.js';
 import type {
@@ -184,6 +185,40 @@ test('parseBroadcastRoute: index, tour, round and board; section pages are not t
   }
   assert.equal(parseBroadcastRoute('/broadcast/xiangqi/%E0%A4%A'), null);
   assert.equal(parseBroadcastRoute('/players'), null);
+});
+
+test('the index and an event page have Chinese URLs with a Chinese head (#1314)', async () => {
+  const { tours, rounds, boards, sources } = broadcastDiscoveryFixture();
+  const tour = tours[0]!;
+  const en = await broadcastPageFor('/broadcast/xiangqi', sources);
+  assert.equal(en?.meta?.localeGroup, '/broadcast/xiangqi');
+  assert.equal(en?.meta?.htmlLang, undefined);
+  for (const [prefix, lang, eyebrow] of [
+    ['/zh-hans', 'zh-Hans', '象棋赛事直播'],
+    ['/zh-hant', 'zh-Hant', '象棋賽事直播'],
+  ] as const) {
+    const index = await broadcastPageFor(`${prefix}/broadcast/xiangqi`, sources);
+    assert.equal(index?.meta?.htmlLang, lang);
+    assert.equal(index?.meta?.urlPath, `${prefix}/broadcast/xiangqi`);
+    assert.equal(index?.meta?.localeGroup, '/broadcast/xiangqi');
+    assert.ok(index?.meta?.title.startsWith(`${eyebrow} · `), index?.meta?.title);
+    // The body is the English page's, names in both scripts.
+    assert.equal(index?.body, en?.body);
+    const event = await broadcastPageFor(`${prefix}/broadcast/xiangqi/${tour.slug}`, sources);
+    assert.equal(event?.meta?.htmlLang, lang);
+    assert.equal(event?.meta?.localeGroup, `/broadcast/xiangqi/${tour.slug}`);
+    assert.ok(event?.meta?.title.startsWith(`${tour.name} · ${eyebrow}`), event?.meta?.title);
+    assert.ok(event?.meta?.description.includes(tour.name));
+    for (const text of [index?.meta?.title, index?.meta?.description, event?.meta?.description])
+      assert.doesNotMatch(text ?? '', /\u2014/);
+    // Rounds, boards and the section pages have no Chinese URL.
+    for (const path of [
+      `${prefix}/broadcast/xiangqi/${tour.slug}/round/${rounds[0]!.id}`,
+      `${prefix}/broadcast/xiangqi/board/${boards[0]!.id}`,
+      `${prefix}/broadcast/xiangqi/calendar`,
+    ])
+      assert.equal(broadcastUrlLocale(path), null, path);
+  }
 });
 
 test('index page: own canonical, h1, and a link to every event', async () => {

@@ -13,7 +13,12 @@ import {
 import { isProductionLikeRuntime } from './server-policy.js';
 
 const accountSessionCookieName = 'mistboard_session';
-export const accountSessionTtlMs = 30 * 24 * 60 * 60 * 1000;
+// Sessions slide (#1317): sign-in and every renewal set the expiry to this
+// idle window from now, so only a session unused for the whole window expires.
+export const accountSessionIdleWindowMs = 90 * 24 * 60 * 60 * 1000;
+// A session renews at most once per interval, so steady use writes no new
+// expiry (and re-issues no cookie) on most requests.
+export const accountSessionRenewIntervalMs = 24 * 60 * 60 * 1000;
 export const emailLoginCodeTtlMs = 10 * 60 * 1000;
 export const devAuthCodesEnabled =
   !isProductionLikeRuntime() || process.env.MISTBOARD_DEV_AUTH_CODES === 'true';
@@ -23,27 +28,72 @@ export const authEmailDeliveryEnabled = transactionalEmailConfigured && !!authEm
 export async function currentAccountUser(
   request: IncomingMessage,
 ): Promise<persistence.UserAccount | null> {
+  return (await resolveCurrentAccount(request, false))?.user ?? null;
+}
+
+// Like currentAccountUser, but also slides the session's expiry when its last
+// renewal is more than a day old. Returns the cookie to re-issue with the new
+// Max-Age when it renewed, so the browser and the row agree. Only a route that
+// sends that cookie on a private, uncached response may call this: a renewed
+// row without its cookie would expire in the browser first.
+export async function currentAccountUserWithRenewal(
+  request: IncomingMessage,
+): Promise<{ user: persistence.UserAccount; renewedCookie: string | null } | null> {
+  const resolved = await resolveCurrentAccount(request, true);
+  if (!resolved) return null;
+  return {
+    user: resolved.user,
+    renewedCookie: resolved.renewed
+      ? accountSessionCookie(resolved.sessionId, resolved.token, resolved.expiresAt)
+      : null,
+  };
+}
+
+async function resolveCurrentAccount(
+  request: IncomingMessage,
+  renew: boolean,
+): Promise<{
+  user: persistence.UserAccount;
+  sessionId: string;
+  token: string;
+  expiresAt: Date;
+  renewed: boolean;
+} | null> {
   if (!persistence.isInitialized()) return null;
   const now = new Date();
+  const renewal = renew ? accountSessionRenewal(now) : null;
   // A request can carry more than one `mistboard_session` cookie: a legacy
   // host-only cookie (from before MISTBOARD_COOKIE_DOMAIN) coexists with the
   // newer Domain-scoped one, and the browser sends both. First-match parsing
   // could pick the dead one and report the user as signed out. Resolve every
   // candidate and take the first that maps to a live session.
   for (const session of accountSessionsFromRequest(request)) {
-    const user = await persistence.getUserByAccountSession(
+    const resolved = await persistence.resolveAccountSession(
       session.sessionId,
       hashSecret(session.token),
       now,
+      renewal,
     );
-    if (user) {
+    if (resolved) {
       // Presence feed: every authed HTTP request and both WS upgrade paths
       // resolve through here, so this one touch powers /api/players/online.
-      touchPresence(user, now.getTime());
-      return user;
+      touchPresence(resolved.user, now.getTime());
+      return { ...resolved, sessionId: session.sessionId, token: session.token };
     }
   }
   return null;
+}
+
+// The expiry a session renews to at `now`, and the expiry below which it is
+// due: a session renewed within the last interval has an expiry later than
+// now + window - interval and is left alone.
+export function accountSessionRenewal(now: Date): persistence.AccountSessionRenewal {
+  return {
+    expiresAt: new Date(now.getTime() + accountSessionIdleWindowMs),
+    renewBefore: new Date(
+      now.getTime() + accountSessionIdleWindowMs - accountSessionRenewIntervalMs,
+    ),
+  };
 }
 
 export async function ensureUserForEmail(

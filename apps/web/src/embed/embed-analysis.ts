@@ -125,6 +125,8 @@ export const EMBED_ANALYSIS_VARIANTS: Readonly<Record<GameSpecId, EmbedAnalysisV
   gomoku: null,
   // Unlaunched Go 9x9 (#1231): no stored analysis.
   go: null,
+  // Unlaunched bot-only game (#1232): no review, so no embed analysis.
+  'chinese-checkers': null,
   xiangqi: {
     route: 'xiangqi',
     quoteEvalBestMove: true,

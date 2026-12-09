@@ -1,8 +1,8 @@
 // The launch switch (a spec's publicSurface in packages/game game-specs.ts)
 // decides whether a playtest variant is public. This file holds the web lists to
 // it: the variant's public surface, its rules page, the leaderboard and profile
-// rating rows and the /stats breakdown, for the switch as it stands and with
-// Xiangqi Mahjong's switch flipped on. The server half is
+// rating rows, for the switch as it stands and with Xiangqi Mahjong's switch
+// flipped on. /stats has no per-variant breakdown since 2026-12-02. The server half is
 // apps/server/src/launch-switch.test.ts.
 
 import type * as Game from '@mistboard/game';
@@ -19,29 +19,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const XMJ = XIANGQI_MAHJONG_SPEC_ID;
 const XMJ_RULES_SLUG = 'xiangqi-mahjong-32';
 
-type PublicStats = Parameters<typeof import('./metrics.js').publicVariantEntries>[0];
-
-const STATS_WITH_XMJ_GAMES = {
-  variantTotals: [
-    { variant: 'xiangqi', count: 2 },
-    { variant: XMJ, count: 1 },
-  ],
-} as unknown as PublicStats;
-
 /** Every web surface's answer to "is XMJ listed publicly?", read from freshly
  *  imported modules so a mocked switch reaches them. */
 async function xmjListedOnWeb(): Promise<Record<string, boolean>> {
   const surfaces = await import('./variant-public-surfaces.js');
   const variants = await import('./variants.js');
-  const metrics = await import('./metrics.js');
   return {
     'public surface': surfaces.variantPublicSurfaceEnabled(XMJ),
     'rules page listed and indexed': surfaces.rulesSlugPublicSurfaceEnabled(XMJ_RULES_SLUG),
     leaderboard: variants.leaderboardVariants.some((v) => v.gameSpecId === XMJ),
     'profile rating card': variants.profileRatingVariants.some((v) => v.gameSpecId === XMJ),
-    '/stats variant breakdown':
-      // xiangqi is always listed, so a second row is XMJ.
-      metrics.publicVariantEntries(STATS_WITH_XMJ_GAMES, 'en').length === 2,
   };
 }
 
@@ -149,32 +136,38 @@ it.each(['hidden', 'casual'] as const)(
   },
 );
 
+it('Chinese Checkers flair stays off the allowlist while its spec is hidden', async () => {
+  // A hidden live spec owes no flair key (apps/server/src/variant-parity.test.ts);
+  // the key joins on both sides when the launch switch makes the spec public.
+  const game = await import('@mistboard/game');
+  expect(game.gameSpecForId('chinese-checkers')).toMatchObject({
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
+  });
+  const flair = await import('./flair.js');
+  expect(flair.isFlairKey('variant-chinese-checkers')).toBe(false);
+});
+
 async function gomokuListedOnWeb() {
   const surfaces = await import('./variant-public-surfaces.js');
   const variants = await import('./variants.js');
-  const metrics = await import('./metrics.js');
   const game = await import('@mistboard/game');
   return {
     public: surfaces.variantPublicSurfaceEnabled('gomoku'),
     rules: surfaces.rulesSlugPublicSurfaceEnabled('gomoku'),
     leaderboard: variants.leaderboardVariants.some((v) => v.gameSpecId === 'gomoku'),
     profile: variants.profileRatingVariants.some((v) => v.gameSpecId === 'gomoku'),
-    stats:
-      metrics.publicVariantEntries(
-        { variantTotals: [{ variant: 'gomoku', count: 1 }] } as unknown as PublicStats,
-        'en',
-      ).length === 1,
     shelf: game.CANONICAL_VARIANT_ORDER.includes('gomoku'),
   };
 }
 
-it('Gomoku is public with rated live play and casual-only correspondence', async () => {
+it('Gomoku is public with rated live play and rated or casual correspondence', async () => {
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('gomoku')).toMatchObject({ publicSurface: 'casual', rated: true });
   const listed = await gomokuListedOnWeb();
   expect(listed).toEqual(everyValue(listed, true));
   expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('gomoku');
-  expect(game.isCorrespondenceRatedSpec('gomoku')).toBe(false);
+  expect(game.isCorrespondenceRatedSpec('gomoku')).toBe(true);
 });
 
 it('a hidden Gomoku switch removes every public listing again', async () => {
@@ -185,32 +178,24 @@ it('a hidden Gomoku switch removes every public listing again', async () => {
 
 async function threeKingdomsListedOnWeb() {
   const surfaces = await import('./variant-public-surfaces.js');
-  const metrics = await import('./metrics.js');
   const game = await import('@mistboard/game');
   return {
     public: surfaces.variantPublicSurfaceEnabled('three-kingdoms-banqi'),
     rules: surfaces.rulesSlugPublicSurfaceEnabled('three-kingdoms-banqi'),
     indexable: !surfaces.articleIsNoindex({ kind: 'rules', slug: 'three-kingdoms-banqi' }),
     shelf: game.CANONICAL_VARIANT_ORDER.includes('three-kingdoms-banqi'),
-    stats:
-      metrics.publicVariantEntries(
-        {
-          variantTotals: [{ variant: 'three-kingdoms-banqi', count: 1 }],
-        } as unknown as PublicStats,
-        'en',
-      ).length === 1,
   };
 }
 
-it('Three Kingdoms Banqi is launched and live-rated, with casual-only correspondence', async () => {
+it('Three Kingdoms Banqi is launched and rated, live and by correspondence', async () => {
   const game = await import('@mistboard/game');
   expect(game.gameSpecForId('three-kingdoms-banqi')).toMatchObject({ publicSurface: 'casual' });
   expect(game.gameSpecForId('three-kingdoms-banqi').rated).toBe(true);
   expect(game.ratingPoolForSpec('three-kingdoms-banqi')).toBe('three_kingdoms_banqi');
-  expect(game.isCorrespondenceRatedSpec('three-kingdoms-banqi')).toBe(false);
+  expect(game.isCorrespondenceRatedSpec('three-kingdoms-banqi')).toBe(true);
   const listed = await threeKingdomsListedOnWeb();
   expect(listed).toEqual(everyValue(listed, true));
-  // Correspondence follows launch (#1002 built it), casual only.
+  // Correspondence follows launch (#1002 built it), rated or casual since 2026-12-01.
   expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain('three-kingdoms-banqi');
 });
 

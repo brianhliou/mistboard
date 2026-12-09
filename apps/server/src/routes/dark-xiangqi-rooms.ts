@@ -116,7 +116,7 @@ export async function handleDarkXiangqiCreate(
     writeJson(response, 503, { error: 'persistence_disabled' });
     return;
   }
-  if (ctx.refusesCreate()) {
+  if (ctx.refusesCreate({ nonResumablePve: mode === 'pve' })) {
     writeJson(response, 503, { error: 'server_draining', restartAt: ctx.drainDeadlineMs() });
     return;
   }

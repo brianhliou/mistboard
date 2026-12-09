@@ -6,13 +6,20 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import {
   createHttpRequestHandler,
   isHashedBuildAssetPath,
   isIsolatedEngineAssetPath,
   isPageNavigationRequest,
+  isVersionedPieceSetAssetUrl,
   robotsTxt,
 } from './server-http.js';
+import {
+  localeAlternates,
+  SITEMAP_STATIC_ROUTES,
+  sitemapPathIsTracked,
+} from './sitemap-content.js';
 
 const HTML_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
@@ -245,6 +252,55 @@ test('page trailing slashes redirect before the generic shell, preserving querie
   }
 });
 
+test('legacy and renamed page redirects keep a tagged link’s utm_* query', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-redirect-query-'));
+  await writeFile(join(staticDir, 'index.html'), '<html><head><title>shell</title></head></html>');
+  await mkdir(join(staticDir, 'blog'), { recursive: true });
+  await writeFile(join(staticDir, 'blog', 'pikafish.html'), '<h1>Pikafish</h1>');
+  const server = createServer(
+    createHttpRequestHandler({
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      drainController: { isDraining: () => false },
+    } as unknown as Parameters<typeof createHttpRequestHandler>[0]),
+  );
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const query = '?utm_source=x&utm_campaign=y';
+  try {
+    for (const [path, status, target] of [
+      ['/news', 301, '/feed'],
+      ['/challenges', 301, '/champions'],
+      ['/zh-hant/challenges', 301, '/zh-hant/champions'],
+      ['/historical-xiangqi', 301, '/games/search'],
+      ['/players/teams/chinese-taipei', 301, '/players/teams/taiwan'],
+      ['/articles', 301, '/blog'],
+      ['/zh-hans/articles', 301, '/zh-hans/blog'],
+      ['/articles/pikafish', 301, '/blog/pikafish'],
+      ['/zh-hans/articles/pikafish', 301, '/zh-hans/blog/pikafish'],
+      ['/rules/pikafish', 301, '/blog/pikafish'],
+      ['/blog/xiangqi', 301, '/rules/xiangqi'],
+      ['/rules/xiangqi-rules-primer', 301, '/rules/xiangqi'],
+      ['/zh-hans/blog/pikafish', 302, '/blog/pikafish'],
+      ['/leaderboard', 308, '/player'],
+    ] as const) {
+      const response = await fetch(`${base}${path}${query}`, {
+        redirect: 'manual',
+        headers: { accept: HTML_ACCEPT },
+      });
+      assert.equal(response.status, status, path);
+      assert.equal(response.headers.get('location'), `${target}${query}`, path);
+      await response.text();
+    }
+    // No query in, no stray '?' out.
+    const bare = await fetch(`${base}/news`, { redirect: 'manual' });
+    assert.equal(bare.headers.get('location'), '/feed');
+    await bare.text();
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
 test('page navigation: extensionless GET asking for HTML → true', () => {
   assert.equal(
     isPageNavigationRequest({ method: 'GET', headers: { accept: HTML_ACCEPT } }, '/asdfasdf'),
@@ -325,23 +381,104 @@ test('isolated engine assets: the /engine/:id admin document stays non-isolated'
 });
 
 // The /data downloads are built in the live web process on first request; a
-// crawler walking /data's links would trigger every build. The rest of /api
-// stays open because client-rendered pages load their content from it.
-test('robots.txt permits noindex admin recrawls and blocks only bulk data downloads', () => {
-  const lines = robotsTxt('https://mistboard.com').split('\n');
-  assert.ok(lines.includes('Disallow: /api/data/'));
-  assert.ok(
-    !lines.includes('Disallow: /api/'),
-    '/api/data (the listing) and page data stay crawlable',
+// crawler walking /data's links would trigger every build. Game exports and
+// embed frames can never rank (#1348). The rest of /api stays open because
+// client-rendered pages load their content from it.
+test('robots.txt blocks downloads and embed frames, and nothing a page renders from', () => {
+  const text = robotsTxt('https://mistboard.com');
+  assert.equal(
+    text,
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/data/',
+      'Disallow: /api/games/*/export.',
+      'Disallow: /api/historical-xiangqi/games/*/export.',
+      'Disallow: /api/xiangqi/broadcasts/boards/*/export$',
+      'Disallow: /embed/',
+      'Sitemap: https://mistboard.com/sitemap.xml',
+      '',
+    ].join('\n'),
   );
-  assert.deepEqual(
-    lines.filter((line) => line.startsWith('Disallow:')),
-    ['Disallow: /api/data/'],
-  );
-  for (const adminPath of ['/database', '/engines', '/accounts']) {
-    assert.ok(!robotsTxt('https://mistboard.com').includes(adminPath), adminPath);
+  for (const blocked of [
+    '/api/data/games-2026-11.jsonl.gz',
+    '/api/games/abc123/export.pgn',
+    '/api/games/abc123/export.json',
+    '/api/historical-xiangqi/games/dpxq-42/export.pgn',
+    '/api/xiangqi/broadcasts/boards/board-1/export',
+    '/embed/study/AbCd/EfGh',
+    '/embed/game/abc123',
+    '/embed/puzzle',
+    '/embed/analysis/xiangqi?fen=x',
+  ]) {
+    assert.ok(robotsBlocks(text, blocked), blocked);
   }
-  assert.ok(lines.includes('Sitemap: https://mistboard.com/sitemap.xml'));
+  for (const open of [
+    '/',
+    '/api/data',
+    '/api/games/abc123',
+    '/api/games/abc123/events',
+    '/api/games/abc123/summary',
+    '/api/xiangqi/broadcasts',
+    '/api/xiangqi/broadcasts/boards/board-1',
+    '/api/xiangqi/broadcasts/boards/board-1/export?x=1',
+    '/room/abc123',
+    '/game/abc123',
+    '/database',
+    '/engines',
+    '/accounts',
+    '/blog/some-article',
+  ]) {
+    assert.ok(!robotsBlocks(text, open), open);
+  }
+});
+
+// The matcher the robots tests read: RFC 9309 as Google and Bing apply it.
+// `*` matches any run of characters, a closing `$` anchors the end, rules match
+// from the start of path+query, and the longest matching rule wins, Allow on a tie.
+function robotsBlocks(robots: string, pathAndQuery: string): boolean {
+  let best: { length: number; allow: boolean } | null = null;
+  for (const line of robots.split('\n')) {
+    const rule = /^(Allow|Disallow):\s*(\S*)$/.exec(line);
+    if (!rule?.[2]) continue;
+    const pattern = rule[2];
+    const anchored = pattern.endsWith('$');
+    const body = anchored ? pattern.slice(0, -1) : pattern;
+    const source = body
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    if (!new RegExp(`^${source}${anchored ? '$' : ''}`).test(pathAndQuery)) continue;
+    const allow = rule[1] === 'Allow';
+    if (
+      !best ||
+      pattern.length > best.length ||
+      (pattern.length === best.length && allow && !best.allow)
+    )
+      best = { length: pattern.length, allow };
+  }
+  return best ? !best.allow : false;
+}
+
+// No page that can rank may fall under a Disallow (#1348). The crawler
+// manifest holds every sitemap section's routes (static pages, articles, rules,
+// and an example study, player, broadcast, archive game and puzzle), each with
+// the locale alternates the sitemap advertises beside it.
+test('robots.txt blocks no sitemap page or its locale alternates', () => {
+  const text = robotsTxt('https://mistboard.com');
+  const sitemapPaths = new Set<string>(SITEMAP_STATIC_ROUTES);
+  for (const entry of CRAWLER_CONTENT_MANIFEST)
+    if (sitemapPathIsTracked(entry.path)) sitemapPaths.add(entry.path);
+  for (const path of [...sitemapPaths])
+    for (const alternate of localeAlternates(path)) sitemapPaths.add(alternate.path);
+  assert.ok(sitemapPaths.size > 50, `only ${sitemapPaths.size} sitemap paths`);
+  const blocked = [...sitemapPaths].filter((path) => robotsBlocks(text, path));
+  assert.deepEqual(blocked, []);
+  // Planted: a rule over the rules pages must surface here, localized ones included.
+  const planted = text.replace('Disallow: /embed/', 'Disallow: /embed/\nDisallow: /*rules/');
+  const caught = [...sitemapPaths].filter((path) => robotsBlocks(planted, path));
+  assert.ok(caught.includes('/rules/xiangqi'), 'planted rule missed /rules/xiangqi');
+  assert.ok(caught.includes('/zh-hans/rules/xiangqi'), 'planted rule missed a locale alternate');
 });
 
 // Search Console listed 133 /api/games/* and /api/xiangqi/broadcasts URLs as
@@ -504,6 +641,58 @@ test('hashed build assets are served immutable; HTML and missing chunks are not'
     assert.equal(page.status, 200);
     assert.equal(page.headers.get('cache-control'), null);
     await page.text();
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
+test('versioned piece art: only /piece-sets/ files asked for with a ?v= qualify', () => {
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v=2'), true);
+  assert.equal(
+    isVersionedPieceSetAssetUrl('/piece-sets/xiangqi/international/red-general.png?x=1&v=18'),
+    true,
+  );
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?v='), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/dobutsu/red-rat.png?x=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/piece-sets/jungle/?v=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/rules/jungle?v=2'), false);
+  assert.equal(isVersionedPieceSetAssetUrl('/assets/piece-sets/x.png?v=2'), false);
+});
+
+// #1295: the sixteen Jungle animals were revalidated on every visit. Over the
+// real handler: a versioned piece is pinned for a year; the same file without
+// ?v=, and a versioned file this build lacks, keep today's absent header.
+test('versioned piece art is served immutable; unversioned and missing pieces are not', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  const pieces = join(staticDir, 'piece-sets', 'jungle', 'dobutsu');
+  await mkdir(pieces, { recursive: true });
+  await writeFile(join(staticDir, 'index.html'), '<!doctype html><title>x</title>', 'utf-8');
+  await writeFile(join(staticDir, 'home.html'), '<!doctype html><title>home</title>', 'utf-8');
+  await writeFile(join(pieces, 'red-rat.png'), 'png', 'utf-8');
+  const handler = createHttpRequestHandler({
+    staticDir,
+    publicHost: 'https://mistboard.com',
+    drainController: { isDraining: () => false },
+  } as unknown as Parameters<typeof createHttpRequestHandler>[0]);
+  const server = createServer(handler);
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    const versioned = await fetch(`${base}/piece-sets/jungle/dobutsu/red-rat.png?v=2`);
+    assert.equal(versioned.status, 200);
+    assert.equal(versioned.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+    await versioned.text();
+
+    const bare = await fetch(`${base}/piece-sets/jungle/dobutsu/red-rat.png`);
+    assert.equal(bare.status, 200);
+    assert.equal(bare.headers.get('cache-control'), null);
+    await bare.text();
+
+    const missing = await fetch(`${base}/piece-sets/jungle/dobutsu/red-unicorn.png?v=2`);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get('cache-control'), null);
+    await missing.text();
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }
@@ -675,6 +864,45 @@ test('Washington Xiangqi serves each locale prerender and localized fallback met
       await fallback.text(),
       /<title>華州象棋 Washington Xiangqi：大西雅圖地區的象棋<\/title>/,
     );
+  } finally {
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
+// /blog/co-tuong and /blog/xadrez-chines (#1332) are reserved blog paths, like
+// /blog/community: the list page answers, not the article route's 404. The
+// interface locales have no copy, so a zh prefix stays an unknown article.
+test('the content-language list pages are routed ahead of the article route', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-language-index-route-'));
+  await writeFile(
+    join(staticDir, 'index.html'),
+    '<html lang="en"><head><title>shell</title></head><body><div id="app"></div></body></html>',
+  );
+  const server = createServer(
+    createHttpRequestHandler({
+      staticDir,
+      publicHost: 'https://mistboard.com',
+      drainController: { isDraining: () => false },
+    } as unknown as Parameters<typeof createHttpRequestHandler>[0]),
+  );
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    for (const [path, lang] of [
+      ['/blog/co-tuong', 'vi'],
+      ['/blog/xadrez-chines', 'pt'],
+    ] as const) {
+      const response = await fetch(`${base}${path}`, { headers: { accept: HTML_ACCEPT } });
+      const body = await response.text();
+      assert.equal(response.status, 200, path);
+      assert.match(body, new RegExp(`<html lang="${lang}">`), path);
+      assert.ok(body.includes(`<link rel="canonical" href="https://mistboard.com${path}">`), path);
+    }
+    const prefixed = await fetch(`${base}/zh-hans/blog/co-tuong`, {
+      headers: { accept: HTML_ACCEPT },
+    });
+    await prefixed.text();
+    assert.equal(prefixed.status, 404);
   } finally {
     await new Promise<void>((done) => server.close(() => done()));
   }

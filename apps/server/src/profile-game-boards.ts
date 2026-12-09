@@ -183,7 +183,9 @@ function finalBoardOf(
         ),
       };
     }
-    if (card.layout === 'match') return null;
+    // No thumbnail shape draws the Chinese checkers star (#1232): the row
+    // shows without a board.
+    if (card.layout === 'match' || card.layout === 'chinese-checkers') return null;
     const plies = events.filter(
       (event) => (event as { type?: unknown } | null)?.type === 'move-played',
     ).length;

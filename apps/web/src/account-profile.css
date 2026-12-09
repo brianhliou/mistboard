@@ -1306,7 +1306,7 @@
   width: 15px;
   height: 15px;
   flex: 0 0 auto;
-  background: url("/icons/mist-heart.png") center / contain no-repeat;
+  background: url("/icons/mist-heart-48.webp") center / contain no-repeat;
 }
 
 .profile-role-patron:hover {
@@ -2751,10 +2751,13 @@ div.profile-puzzle-row .profile-rating-chevron {
 
 /* Twin headings (Online players | Leaderboard) over an unboxed online column
    and the ladder wall, playstrategy-style. Grid areas keep the two heading
-   baselines on one row even though the right cell also carries the intro. */
+   baselines on one row even though the right cell also carries the intro.
+   The online column is as wide as its content (usually the heading), capped
+   at 240px, where a long name ellipsizes; the ladder wall takes the rest. A
+   fixed 300px left most of the column blank beside short handles. */
 .leaderboard-body {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: fit-content(240px) minmax(0, 1fr);
   grid-template-areas:
     "online-heading heading"
     ". sub"
@@ -2781,30 +2784,6 @@ div.profile-puzzle-row .profile-rating-chevron {
   color: var(--site-heading);
   font-size: 18px;
   font-weight: 400;
-}
-
-/* A variant with no player in any pool: one line, heading then the empty
-   note, wrapping under the name on a narrow screen. Consecutive empty lines
-   sit closer than full sections. */
-.leaderboard-variant-section-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 14px;
-}
-
-.leaderboard-variant-section-empty .leaderboard-variant-heading {
-  margin: 0;
-}
-
-.leaderboard-variant-section-empty + .leaderboard-variant-section-empty {
-  margin-top: -12px;
-}
-
-.leaderboard-variant-empty {
-  margin: 0;
-  color: var(--site-muted);
-  font-size: 13px;
 }
 
 .leaderboard-variant-thumb {
@@ -2892,6 +2871,9 @@ div.profile-puzzle-row .profile-rating-chevron {
 /* Online players column (unboxed) */
 .leaderboard-online-body {
   grid-area: online;
+  /* Without this the column's floor is the longest name's full width and the
+     240px cap on the track never applies. */
+  min-width: 0;
   padding-top: 12px;
 }
 
@@ -3053,23 +3035,30 @@ div.profile-puzzle-row .profile-rating-chevron {
   white-space: nowrap;
 }
 
-.leaderboard-rating {
+/* The provisional "?" hangs in the cell's right padding, out of flow, so
+   "1662?" never outgrows the column (it was clipped by the panel's overflow in
+   the 1241-1500px band) and every rating right-aligns on its last digit,
+   flagged or not. The padding is the room the mark needs. */
+.leaderboard-table .leaderboard-rating {
   text-align: right;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
   color: var(--site-heading);
   width: 58px;
+  padding-right: 12px;
 }
 
 .leaderboard-rating-q {
+  position: absolute;
   margin-left: 1px;
   color: var(--site-muted);
   font-weight: 500;
 }
 
-/* Ladder wall: as many top-10 tables per row as fit the shell. Tight gaps and
-   stretched cells (no align-items) fuse the panels into one dense surface;
-   only ladders with a player get a panel. */
+/* Ladder wall: one row of four top-10 tables per variant (bullet, blitz,
+   rapid, correspondence), so a pace keeps its column down the page; where
+   four do not fit it folds to two by two, never three and one. Tight gaps and
+   stretched cells (no align-items) fuse the panels into one dense surface. */
 .leaderboard-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -3232,9 +3221,32 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-size: 14px;
 }
 
-@media (max-width: 1320px) {
+/* Four ladders beside the online column leave a table about 180px wide at
+   1280px: slimmer rank and rating cells give the name the room. */
+@media (min-width: 1241px) and (max-width: 1500px) {
+  .leaderboard-table td {
+    padding: 4px 6px;
+  }
+
+  .leaderboard-table .leaderboard-rank {
+    width: 18px;
+    padding-right: 4px;
+  }
+
+  .leaderboard-table .leaderboard-rating {
+    width: 48px;
+    padding-left: 4px;
+    padding-right: 11px;
+  }
+
+  .leaderboard-player a {
+    gap: 5px;
+  }
+}
+
+@media (max-width: 1240px) {
   .leaderboard-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

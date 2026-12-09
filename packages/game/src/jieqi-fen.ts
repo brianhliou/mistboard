@@ -202,7 +202,9 @@ const ROLE_FOR_CHAR = new Map<string, JieqiPieceRole>(
   (Object.entries(RED_ROLE_CHAR) as [JieqiPieceRole, string][]).map(([role, ch]) => [ch, role]),
 );
 
-const JIEQI_PIECE_COUNTS: Record<JieqiPieceRole, number> = {
+/** Pieces of each role per side in the full jieqi set (the board editor caps a
+ *  position at it, #1309). */
+export const JIEQI_PIECE_COUNTS: Record<JieqiPieceRole, number> = {
   chariot: 2,
   advisor: 2,
   cannon: 2,

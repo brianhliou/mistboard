@@ -30,9 +30,9 @@
      the strip under the board (review-phone-analysis.css) and the engine
      switch is the ☰ menu's Engine analysis row, so the page is the board, the
      strip, the bar and the move list. The engine card stays in the DOM, where
-     the bar above the board reads it, but never shows: the bar carries its
-     eval, line and depth, and a card under the move list would scroll the
-     page. */
+     the engine row under the move strip reads it, but never shows: the row
+     carries its eval, line and depth, and a card under the move list would
+     scroll the page. */
   .has-review-info-sheet .review-shell .review-underboard-panel,
   .has-review-info-sheet .review-shell .review-analysis-summary-slot,
   .has-review-info-sheet .review-shell [data-col1-area="extra"],
@@ -108,10 +108,8 @@
     .review-move-list__rows {
     height: 38px;
   }
-  /* The engine bar above the board: 32px here (44px on the analysis board,
-     where it is the only chrome above the board), read-only so no tap floor,
-     and with no row gap the same 26px or 28px room above the top
-     player row (engine-bar.css). */
+  /* The engine row: 32px here (44px on the analysis board), read-only so no
+     tap floor. */
   .has-review-info-sheet .review-shell .review-shell__cluster .analysis-engine-bar {
     height: 32px;
   }
@@ -125,7 +123,38 @@
     .review-shell
     .review-shell__cluster:has(.review-board-wrap--captures)
     .analysis-engine-bar {
-    margin: -28px 0 28px;
+    margin: -32px 0 32px;
+  }
+  /* Since #1312 the row sits under the move strip (tree-review.ts appends it to
+     the rail), as on the analysis board, and is kept while the engine is off,
+     so switching it on moves no element. One element more than the seated and
+     captures rules above, so it wins in either bundle order. */
+  .has-review-info-sheet
+    main.review-shell
+    .review-shell__cluster
+    .review-rail-main
+    > .analysis-engine-bar {
+    order: 0;
+    margin: 0;
+    border-top: 1px solid var(--site-border);
+    border-bottom: 0;
+  }
+  .has-review-info-sheet
+    main.review-shell
+    .review-shell__cluster
+    .review-rail-main
+    > .analysis-engine-bar[hidden] {
+    /* biome-ignore lint/complexity/noImportantStyles: it has to beat the
+       site-wide [hidden] rule, which is !important */
+    display: flex !important;
+  }
+  .has-review-info-sheet
+    main.review-shell
+    .review-shell__cluster
+    .review-rail-main
+    > .analysis-engine-bar[hidden]
+    > * {
+    visibility: hidden;
   }
 
   /* A chat line someone else wrote came in while the Chat sheet was closed

@@ -13,6 +13,7 @@ import {
   ACHIEVEMENT_AWARD_IDS,
   ACHIEVEMENT_FAMILIES,
   ACHIEVEMENTS,
+  type AchievementBotLadderWins,
   type AchievementCategory,
   type AchievementCount,
   type AchievementCounterKey,
@@ -34,10 +35,18 @@ import {
   achievementFamilyProgress,
   achievementLevelId,
   achievementsForTrigger,
+  BOT_LADDER_LAUNCH_AT,
+  botLadderByFamilyId,
+  botLadderVariantNames,
+  collapseAchievementNotifications,
+  matchBotLadderParticipant,
   qualifyAchievementLevels,
   qualifyAchievements,
+  qualifyBotLadderLevels,
+  recordBotLadderWinFact,
 } from '@mistboard/game';
 import {
+  botSeat,
   COUNTED_USER,
   countedHumanGame,
   notRetiredVariant,
@@ -93,6 +102,10 @@ function firstGameSql(extra = ''): string {
      ORDER BY p.subject_id, g.ended_at, g.room_id`;
 }
 
+// The fog legacy badges close at midnight Pacific on 2026-12-08 even though the
+// fog bots stay: a win that ends at or after this moment earns nothing.
+export const FOG_LEGACY_BADGES_CLOSE_AT = '2026-12-08T08:00:00Z';
+
 const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKind; sql: string }> =
   {
     firstGame: { sourceKind: 'game', sql: firstGameSql() },
@@ -120,6 +133,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-chess'
+           AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
@@ -137,6 +151,7 @@ const FACT_QUERIES: Record<AchievementFactKey, { sourceKind: AchievementSourceKi
            AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
            AND ${countedHumanGame('g')}
            AND g.mode = 'pve' AND g.variant = 'dark-xiangqi'
+           AND g.ended_at < '${FOG_LEGACY_BADGES_CLOSE_AT}'::timestamptz
            AND ${seatWonGame('p', 'g')}
            AND ((b.subject_type = 'bot' AND b.subject_id IN ('misty', 'misty-dark-chess'))
              OR (b.subject_type = 'engine-version' AND b.subject_id LIKE 'python-v2%'))
@@ -217,6 +232,80 @@ export async function deriveAchievementCounts(
     }
   }
   return counts;
+}
+
+type BotLadderWinRow = {
+  user_id: string;
+  variant: string;
+  source_id: string;
+  at: Date;
+  bot_subject_type: string;
+  bot_subject_id: string | null;
+  bot_engine_id: string | null;
+};
+
+// Completed PvE wins against ladder bots for the requested bot-ladder families,
+// starting fresh from BOT_LADDER_LAUNCH_AT (decided 2026-12-07: no historical
+// backfill). Matches game_participants rows (engine_id or legacy subject_id)
+// through the shared bot-ladder definitions.
+export async function deriveBotLadderWins(
+  families: readonly AchievementFamilyDefinition[],
+  userIds: readonly string[] | null,
+  options: { since?: Date | string } = {},
+): Promise<Map<string, AchievementBotLadderWins>> {
+  const ladders = families
+    .filter((family) => family.kind === 'bot-ladder')
+    .map((family) => botLadderByFamilyId(family.id))
+    .filter((ladder): ladder is NonNullable<typeof ladder> => ladder !== null);
+  const wins = new Map<string, Record<string, Record<number, AchievementFact>>>();
+  if (ladders.length === 0) return wins;
+  const familyIds = new Set(ladders.map((ladder) => ladder.id));
+  const variants = botLadderVariantNames(ladders);
+  const ids = userIds ? [...userIds] : null;
+  const since = options.since ?? BOT_LADDER_LAUNCH_AT;
+  const { rows } = await getPool().query<BotLadderWinRow>(
+    `SELECT p.subject_id AS user_id,
+            g.variant,
+            g.room_id AS source_id,
+            g.ended_at AS at,
+            b.subject_type AS bot_subject_type,
+            b.subject_id AS bot_subject_id,
+            b.engine_id AS bot_engine_id
+     FROM game_participants p
+     JOIN users u ON u.id = p.subject_id
+     JOIN games g ON g.room_id = p.game_id
+     JOIN game_participants b ON b.game_id = g.room_id AND b.color <> p.color
+     WHERE p.subject_type = 'user'
+       AND ($1::text[] IS NULL OR p.subject_id = ANY($1::text[]))
+       AND ${playedHumanGame('g')}
+       AND g.mode = 'pve'
+       AND g.variant = ANY($2::text[])
+       AND g.ended_at >= $3::timestamptz
+       AND ${seatWonGame('p', 'g')}
+       AND ${botSeat('b')}
+     ORDER BY p.subject_id, g.ended_at, g.room_id`,
+    [ids, variants, since],
+  );
+  for (const row of rows) {
+    const matched = matchBotLadderParticipant({
+      variant: row.variant,
+      botSubjectType: row.bot_subject_type,
+      botSubjectId: row.bot_subject_id,
+      botEngineId: row.bot_engine_id,
+    });
+    if (!matched || !familyIds.has(matched.ladder.id)) continue;
+    let entry = wins.get(row.user_id);
+    if (!entry) {
+      entry = {};
+      wins.set(row.user_id, entry);
+    }
+    recordBotLadderWinFact(entry, matched.ladder.id, matched.rung.rung, {
+      at: row.at,
+      sourceKind: 'game',
+      sourceId: String(row.source_id),
+    });
+  }
+  return wins;
 }
 
 export async function deriveAchievementFacts(
@@ -312,13 +401,18 @@ export async function evaluateAchievements(
     }
   }
 
-  const [facts, counts] = await Promise.all([
+  const counterFamilies = families.filter((family) => family.kind === 'counter');
+  const botLadderFamilies = families.filter((family) => family.kind === 'bot-ladder');
+  const [facts, counts, botLadderWins] = await Promise.all([
     definitions.length > 0
       ? deriveAchievementFacts(achievementFactsFor(definitions), userIds)
       : new Map<string, AchievementFacts>(),
-    families.length > 0
-      ? deriveAchievementCounts(achievementCountersFor(families), userIds)
+    counterFamilies.length > 0
+      ? deriveAchievementCounts(achievementCountersFor(counterFamilies), userIds)
       : new Map<string, AchievementCounts>(),
+    botLadderFamilies.length > 0
+      ? deriveBotLadderWins(botLadderFamilies, userIds)
+      : new Map<string, AchievementBotLadderWins>(),
   ]);
   const qualified: Record<string, number> = {};
   const pending: NewAchievementAward[] = [];
@@ -332,10 +426,13 @@ export async function evaluateAchievements(
   for (const [userId, userFacts] of facts)
     consider(userId, qualifyAchievements(userFacts, definitions));
   for (const [userId, userCounts] of counts) {
-    consider(userId, qualifyAchievementLevels(userCounts, families));
+    consider(userId, qualifyAchievementLevels(userCounts, counterFamilies));
+  }
+  for (const [userId, userLadderWins] of botLadderWins) {
+    consider(userId, qualifyBotLadderLevels(userLadderWins, botLadderFamilies));
   }
   const newAwards = input.dryRun ? pending : await awardAchievements(pending);
-  const accounts = new Set([...facts.keys(), ...counts.keys()]);
+  const accounts = new Set([...facts.keys(), ...counts.keys(), ...botLadderWins.keys()]);
   return { checkedUsers: userIds ? userIds.length : accounts.size, qualified, newAwards };
 }
 
@@ -358,7 +455,8 @@ export async function getUserAchievements(userId: string): Promise<UserAchieveme
 }
 
 // Where the account stands in each family: levels held (from the ledger, so a
-// level is never lost), the live count, and the next threshold.
+// level is never lost), the live count (or highest rung for bot ladders), and
+// the next threshold.
 export async function getUserAchievementProgress(
   userId: string,
   held: readonly UserAchievement[],
@@ -368,9 +466,56 @@ export async function getUserAchievementProgress(
     userId,
   ]);
   const userCounts = counts.get(userId) ?? {};
-  return ACHIEVEMENT_FAMILIES.map((family) =>
-    achievementFamilyProgress(family, heldIds, userCounts[family.counter]?.count ?? 0),
+  return ACHIEVEMENT_FAMILIES.map((family) => {
+    if (family.kind === 'counter' && family.counter) {
+      return achievementFamilyProgress(family, heldIds, userCounts[family.counter]?.count ?? 0);
+    }
+    const base = achievementFamilyProgress(family, heldIds, 0);
+    return { ...base, count: base.level };
+  });
+}
+
+export type GameUnlockedAchievements = {
+  /** Whether the completed game row has finished persisting. */
+  recorded: boolean;
+  /** Achievements whose earliest qualifying source was this room, collapsed per family. */
+  unlocked: UserAchievement[];
+};
+
+// Achievements earned by `userId` specifically from `roomId`. Used by the
+// postgame room view to congratulate a signed-in player on a new highest rung.
+export async function getGameUnlockedAchievements(
+  userId: string,
+  roomId: string,
+): Promise<GameUnlockedAchievements> {
+  const [gameResult, awardsResult] = await Promise.all([
+    getPool().query<{ recorded: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM games WHERE room_id = $1 AND status = 'completed'
+       ) AS recorded`,
+      [roomId],
+    ),
+    getPool().query<{ achievement_id: string; awarded_at: Date }>(
+      `SELECT achievement_id, awarded_at
+       FROM user_achievements
+       WHERE user_id = $1
+         AND source_kind = 'game'
+         AND source_id = $2
+         AND achievement_id = ANY($3::text[])
+       ORDER BY awarded_at DESC, achievement_id DESC`,
+      [userId, roomId, ACHIEVEMENT_AWARD_IDS],
+    ),
+  ]);
+  const collapsed = collapseAchievementNotifications(
+    awardsResult.rows.map((row) => ({
+      achievementId: row.achievement_id,
+      awardedAt: row.awarded_at,
+    })),
   );
+  return {
+    recorded: Boolean(gameResult.rows[0]?.recorded),
+    unlocked: collapsed.map((row) => ({ id: row.achievementId, awardedAt: row.awardedAt })),
+  };
 }
 
 export type UserAchievementsPage = {

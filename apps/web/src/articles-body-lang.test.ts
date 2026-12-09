@@ -64,6 +64,16 @@ describe('article content language', () => {
     expect(page.querySelector('.article-title')?.getAttribute('lang')).toBe('vi');
     expect(page.querySelector('.article-body')?.getAttribute('lang')).toBe('vi');
   });
+
+  it('marks a Portuguese article lang="pt" and says it is a machine translation in Portuguese', () => {
+    useUiLocale('en');
+    const page = buildArticlePage('regras-do-xadrez-chines');
+    expect(page.querySelector('.article-title')?.getAttribute('lang')).toBe('pt');
+    expect(page.querySelector('.article-body')?.getAttribute('lang')).toBe('pt');
+    const note = page.querySelector('.article-meta-drafted');
+    expect(note?.textContent).toBe('Redigido com Claude · Tradução automática do inglês');
+    expect(note?.getAttribute('lang')).toBe('pt');
+  });
 });
 
 describe('cross-language link', () => {
@@ -85,6 +95,21 @@ describe('cross-language link', () => {
     expect(link?.parentElement).toBe(byline);
     expect(byline?.textContent).toMatch(/ · English$/);
   });
+
+  it.each(CROSS_LANGUAGE_PAIRS.filter((pair) => pair.pt))(
+    'links $pt back to English in its byline',
+    ({ en, pt }) => {
+      useUiLocale('en');
+      const page = buildArticlePage(pt!);
+      const link = page.querySelector<HTMLAnchorElement>('.article-meta-language');
+      const target = articles.find((article) => article.slug === en)!;
+      expect(link?.getAttribute('href')).toBe(
+        `/${target.kind === 'rules' ? 'rules' : 'blog'}/${en}`,
+      );
+      expect(link?.getAttribute('hreflang')).toBe('en');
+      expect(link?.textContent).toBe('English');
+    },
+  );
 
   it('draws no language link on an article without a partner', () => {
     useUiLocale('en');

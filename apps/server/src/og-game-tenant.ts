@@ -13,7 +13,7 @@
 // finished. A live review page gets only the seat names and variant, never a card.
 
 import type { ServerResponse } from 'node:http';
-import { GAME_IMAGE_VERSION, maybeGameSpecForId, winPercent } from '@mistboard/game';
+import { GAME_IMAGE_VERSION, GO_SPEC_ID, maybeGameSpecForId, winPercent } from '@mistboard/game';
 import { liveSeatEngineName } from './first-party-bots.js';
 import { type CardArt, loadCardArt, renderBoardCard } from './og-card-board.js';
 import { serveGameOgImage } from './og-image.js';
@@ -88,9 +88,11 @@ async function storedGameReplays(
   admitted = false,
 ): Promise<boolean> {
   return isReplayableGame(roomId, {
-    // An admitted caller's card of a hidden playtest (Go) is the one gated card
-    // the discovery filter must not drop before checking its replay.
-    ...(admitted ? { includeFFQ: true } : {}),
+    // A replay check, not a list: a hidden playtest's card (Chinese checkers)
+    // was already admitted by cardEnabled, so the unlisted-game filter is not
+    // what decides it here. Go is the exception: while it is admin only, a
+    // caller its gate did not admit keeps the filter, so no card is drawn.
+    includeFFQ: admitted || registration.gameSpecId !== GO_SPEC_ID,
     registrationForRoomId: () => registration,
     loadRoomsEvents: async () => {
       const events = await store.events(roomId);
@@ -132,7 +134,10 @@ export async function tenantGameCard(
   if (!registration || !card || !(access.admitted || cardEnabled(registration))) return null;
   if (!gameRouteBase && !registration.finishedGameOpensRoom) return null;
   const label =
-    card.layout === 'match' || card.layout === 'gomoku' || card.layout === 'go'
+    card.layout === 'match' ||
+    card.layout === 'gomoku' ||
+    card.layout === 'go' ||
+    card.layout === 'chinese-checkers'
       ? card.label
       : isPositionOgVariant(card.variant)
         ? positionOgVariantLabel(card.variant)
@@ -150,7 +155,7 @@ export async function tenantGameCard(
     scores = events ? card.finalScores(events, roomId) : null;
     if (!scores) return null;
   }
-  if (card.layout === 'gomoku' || card.layout === 'go') {
+  if (card.layout === 'gomoku' || card.layout === 'go' || card.layout === 'chinese-checkers') {
     const events = await store.events(roomId);
     if (!events || !card.finalPosition(events, roomId)) return null;
   }
@@ -190,6 +195,7 @@ const TERMINATION_PHRASE: Record<string, string> = {
   'progress-clock': 'by the no-progress rule',
   'den-entered': 'by entering the den',
   points: 'on points',
+  'home-deadline': 'by the starting corner deadline',
 };
 
 /** A seat's score for the card: "1" / "0" for a decided game, "½" for a draw,
@@ -255,7 +261,12 @@ async function chosenPly(
   plyCount: number,
   store: TenantGameCardStore,
 ): Promise<number> {
-  if (entry.card.layout === 'match' || entry.card.layout === 'gomoku' || entry.card.layout === 'go')
+  if (
+    entry.card.layout === 'match' ||
+    entry.card.layout === 'gomoku' ||
+    entry.card.layout === 'go' ||
+    entry.card.layout === 'chinese-checkers'
+  )
     return plyCount;
   const { analysis } = entry.card;
   if (!analysis) return plyCount;
@@ -519,6 +530,22 @@ export async function renderTenantGameCard(
     const position = events ? card.finalPosition(events, entry.game.roomId) : null;
     if (!position) return pairingOnlyCard(entry);
     return renderBoardCard({ kind: 'gomoku', position }, art, { players });
+  }
+  if (entry.card.layout === 'chinese-checkers') {
+    const position = events ? entry.card.finalPosition(events, entry.game.roomId) : null;
+    if (!position) return pairingOnlyCard(entry);
+    // Blue's home is at the top of the board as drawn, Red's at the bottom.
+    const player = (color: 'red' | 'blue') => {
+      const index = entry.game.participants.findIndex((participant) => participant.color === color);
+      return {
+        name: entry.players[index] ?? 'Player',
+        ink: color,
+        score: seatScore(entry.game.result, color),
+      };
+    };
+    return renderBoardCard({ kind: 'chinese-checkers', position }, art, {
+      players: { top: player('blue'), bottom: player('red'), variant: entry.label },
+    });
   }
   const plyCount = entry.game.plyCount;
   if (events) {

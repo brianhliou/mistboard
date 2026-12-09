@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import {
+  FFQ_BANQI_LADDER,
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   gameSpecForId,
@@ -14,11 +15,14 @@ import * as analytics from './analytics.js';
 import { findArticle } from './articles-data.js';
 import type { CorrespondenceGame } from './correspondence-model.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
+import { setInlineSignInFormLoaderForTest } from './inline-sign-in.js';
 import { landingBotLadder } from './landing-bot-policy.js';
 import type { YourMoveFeed } from './landing-correspondence-moves.js';
 import { enabledLandingVariantGameSpecs, setRoomNavigator } from './landing-play.js';
 import {
   buildPlayPanel,
+  CORR_CARD_MIN_READABLE_PX,
+  gridColumnCount,
   orderPanelSpecs,
   panelBotPaces,
   panelPersonPaces,
@@ -29,6 +33,7 @@ import { resetLiveStatsCacheForTests } from './live-stats-client.js';
 import { openLobbySeekCount, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { setRatedModeEnabled } from './rated-flag.js';
 import { setResolvedAdmin, setResolvedSignedIn } from './signed-in-state.js';
+import type { AuthUser } from './site-shell.js';
 import { setThreeKingdomsBanqiEngineOptions } from './three-kingdoms-banqi-access.js';
 import { ENGINE_OFFER_AFTER_MS } from './web-utils.js';
 
@@ -634,9 +639,9 @@ describe('homepage play panel', () => {
           return Response.json({
             ffqBanqiEngines:
               availability === 'listed'
-                ? Array.from({ length: 8 }, (_, i) => ({
-                    id: `misty-ffq-banqi-level-${i + 1}`,
-                    name: `Misty Level ${i + 1}`,
+                ? FFQ_BANQI_LADDER.map((rung) => ({
+                    id: rung.id,
+                    name: `Misty Level ${rung.level}`,
                     familyName: 'Misty',
                     kind: 'builtin',
                   }))
@@ -914,7 +919,7 @@ describe('homepage play panel', () => {
       /\.landing-demo \.pp-card \{[^}]*min-height: calc\(\s*var\(--pp-min-rows\) \* var\(--pp-row-height\) \+ 2 \* var\(--pp-card-border-width\)\s*\);[^}]*border-width: var\(--pp-card-border-width\);/,
     );
     expect(desktop).toMatch(
-      /\.landing-demo \.pp-view-computer \.pp-row \{\s*flex: 0 0 auto;\s*min-height: var\(--pp-row-height\);/,
+      /\.landing-demo \.pp-view-computer \.pp-row \{[^}]*flex: 1 0 auto;\s*min-height: var\(--pp-row-min\);\s*max-height: calc\(var\(--pp-row-min\) \+ 4px\);/,
     );
     // No minimum leaks into the two-column or stacked layouts.
     expect(css.replace(desktop, '')).not.toContain('--pp-min-rows');
@@ -947,11 +952,11 @@ describe('homepage play panel', () => {
       /\.pp-person-rows \{\s*flex: 1 1 auto;\s*min-height: 0;\s*grid-auto-rows: minmax\(min-content, 46px\);/,
     );
     expect(css).toMatch(
-      /\.pp-offers,\n\.pp-person-rows,\n\.pp-move-rows \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
+      /\.pp-offers,\n\.pp-person-rows \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/,
     );
     const phone = css.match(/@media \(max-width: 640px\) \{[\s\S]*$/)?.[0] ?? '';
     expect(phone).toMatch(
-      /\.pp-offers,\n {2}\.pp-person-rows,\n {2}\.pp-move-rows \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+      /\.pp-offers,\n {2}\.pp-person-rows \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
   });
 
@@ -968,30 +973,27 @@ describe('homepage play panel', () => {
     }
   });
 
-  // A row showing "N playing" stood 41.5px beside 40px rows in the
-  // three-column hero: the name's two line boxes outgrew the row.
-  it('keeps a row with a playing count as tall as the rows without one', () => {
+  // A name with its "N playing" line was two 1.5 line boxes (40.5px) in a
+  // 40px row. Rows never grow for a count: every row is tall enough for both.
+  it('fits a playing count inside a row of the usual height', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    const rule = (selector: string, source = css) =>
-      source.match(
-        new RegExp(`^\\s*${selector.replace(/[.>]/g, '\\$&')} \\{([^}]*)\\}`, 'm'),
-      )?.[1] ?? '';
+    const rule = (selector: string) =>
+      css.match(new RegExp(`^${selector.replace(/[.>():]/g, '\\$&')} \\{([^}]*)\\}`, 'm'))?.[1] ??
+      '';
     const px = (block: string, prop: string) =>
       Number(block.match(new RegExp(`(?:^|\\s)${prop}: (-?[\\d.]+)(?:px)?;`))?.[1] ?? 0);
     const desktop = css.match(/@media \(min-width: 1241px\) \{([\s\S]*?)^\}/m)?.[1] ?? '';
-    const rowHeight = px(desktop, '--pp-row-height');
+    const rowMin = Number(desktop.match(/--pp-row-min: (\d+)px;/)?.[1]);
     const rowBorder = Number(rule('.pp-row').match(/border-bottom: (\d+)px/)?.[1]);
-    const labelFont = px(rule('.pp-name'), 'font-size');
     const playing = rule('.pp-playing');
     const nameLines =
-      labelFont * px(rule('.pp-name-label'), 'line-height') +
+      px(rule('.pp-name'), 'font-size') * px(rule('.pp-name-label'), 'line-height') +
       px(playing, 'font-size') * px(playing, 'line-height');
-    const margin = px(
-      rule('.landing-demo .pp-view-computer .pp-row-bot > .pp-name', desktop),
-      'margin-block',
-    );
-    expect(rowHeight).toBe(40);
-    expect(nameLines + 2 * margin).toBeLessThanOrEqual(rowHeight - rowBorder);
+    // No rule makes a counted row taller, and nothing overhangs the row.
+    expect(css).not.toMatch(/:has\(\.pp-playing/);
+    expect(desktop).not.toMatch(/margin-block: -/);
+    // At least 3px clear above and below the two lines in the shortest row.
+    expect(rowMin - rowBorder - nameLines).toBeGreaterThanOrEqual(6);
   });
 
   it('covers the bot list on the person tab instead of removing it', () => {
@@ -1385,14 +1387,55 @@ describe('homepage play panel', () => {
     await vi.advanceTimersByTimeAsync(3_000);
   });
 
-  it('sends a guest who picks Rated to sign in', () => {
+  // #1321: a guest who picks Rated signs in over the panel, never leaving the
+  // homepage; the panel comes back on the same tab with Rated on.
+  it('signs a guest who picks Rated in over the panel and comes back on Rated', async () => {
     setRatedModeEnabled(true);
-    const board = buildPlayPanel('en', { hydrate: false });
-    const rated = [...board.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')].find(
-      (el) => el.textContent === 'Rated',
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 503 })),
     );
-    rated?.click();
-    expect(window.location.href).toContain('/account?tab=login');
+    setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+    try {
+      const board = buildPlayPanel('en', { hydrate: false });
+      document.body.append(board);
+      // Casual/Rated sits in the Play a person tab's pace bar.
+      [...board.querySelectorAll<HTMLButtonElement>('.pp-tab')]
+        .find((el) => el.textContent?.includes('Play a person'))
+        ?.click();
+      const ratedOf = (el: ParentNode) =>
+        [...el.querySelectorAll<HTMLButtonElement>('.pp-mode-btn')].find(
+          (btn) => btn.textContent === 'Rated',
+        );
+      ratedOf(board)?.click();
+      expect(window.location.pathname).toBe('/');
+      expect(document.querySelector('.inline-sign-in-dialog')?.getAttribute('data-source')).toBe(
+        'rated-toggle',
+      );
+
+      // Cancel: the same panel, still a guest's, still Casual.
+      await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('.inline-sign-in-close')?.click();
+      expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+      expect(board.isConnected).toBe(true);
+      expect(ratedOf(board)?.classList.contains('is-active')).toBe(false);
+      expect(board.querySelector<HTMLElement>('.pp-signin')?.hidden).toBe(false);
+
+      // Success: the panel is drawn again in place, signed in, on Rated.
+      ratedOf(board)?.click();
+      await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('.stub-sign-in')?.click();
+      expect(document.querySelector('.inline-sign-in-overlay')).toBeNull();
+      expect(board.isConnected).toBe(false);
+      const rebuilt = document.querySelector<HTMLElement>('.pp-board')!;
+      expect(rebuilt).not.toBeNull();
+      expect(rebuilt.querySelector('.pp-tab.is-active')?.textContent).toContain('Play a person');
+      expect(ratedOf(rebuilt)?.classList.contains('is-active')).toBe(true);
+      expect(rebuilt.querySelector<HTMLElement>('.pp-signin')?.hidden).toBe(true);
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      setInlineSignInFormLoaderForTest(null);
+    }
   });
 
   it('says in plain words why Rated is out of reach, per account state', async () => {
@@ -1954,9 +1997,11 @@ function memoryStorage(): Storage {
   };
 }
 
-// 2026-11-11: on desktop the signed-in player's correspondence games on their
-// move are the panel's third tab (lichess's "Playing (3)"), not a rail card.
-describe('homepage play panel: Your move tab', () => {
+// 2026-12-02, lichess's Correspondence tab: the open days-per-move seeks are a
+// tab of their own for every visitor, after Play a person. The same day it took
+// in the Your move tab (2026-11-11): its badge counts your games on your move,
+// and their cards lead its row.
+describe('homepage play panel: Correspondence tab', () => {
   type Listener = (games: readonly CorrespondenceGame[]) => void;
   function fakeFeed(): { feed: YourMoveFeed; push: (games: CorrespondenceGame[]) => void } {
     const listeners: Listener[] = [];
@@ -1978,80 +2023,654 @@ describe('homepage play panel: Your move tab', () => {
       dueAt: new Date(Date.now() + dueInDays * 86_400_000).toISOString(),
     };
   }
-  const movesTab = (board: HTMLElement): HTMLElement =>
-    board.querySelector<HTMLElement>('.pp-tab-moves')!;
+  const seek = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    gameSpecId: 'xiangqi',
+    daysPerMove: 3,
+    rated: false,
+    creatorName: `Player ${id}`,
+    isMine: false,
+    ...over,
+  });
+  const corrTab = (board: HTMLElement): HTMLButtonElement =>
+    board.querySelector<HTMLButtonElement>('.pp-tab-corr')!;
+  const corrView = (board: HTMLElement): HTMLElement =>
+    board.querySelector<HTMLElement>('.pp-view-corr')!;
+
+  let seekCalls = 0;
+  const mountWith = async (
+    feed: { seeks: Array<Record<string, unknown>> } | 'disabled',
+    yourMove?: YourMoveFeed,
+  ): Promise<HTMLElement> => {
+    seekCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input === '/api/correspondence/seeks') {
+          seekCalls += 1;
+          return feed === 'disabled'
+            ? Response.json({ error: 'correspondence_disabled' }, { status: 404 })
+            : Response.json(feed);
+        }
+        if (input === '/api/lobby') return Response.json({ requests: [] });
+        return Response.json({ bots: [], engines: [], playing: 0, online: 0 });
+      }),
+    );
+    const board = buildPlayPanel('en', yourMove ? { yourMove } : {});
+    document.body.append(board);
+    await flush();
+    return board;
+  };
 
   beforeEach(() => {
     Object.defineProperty(window, 'localStorage', { configurable: true, value: memoryStorage() });
-    setResolvedSignedIn(true);
+    vi.useFakeTimers();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     document.body.replaceChildren();
+    // The panel's poll clears itself on the next tick once it is unmounted.
+    await vi.advanceTimersByTimeAsync(3_000);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
     setResolvedSignedIn(undefined);
   });
 
-  it('is absent, not disabled, until a game waits on your move', () => {
+  it.each([false, true])(
+    'is always shown, third and last, signed in: %s, with no Your move tab',
+    (signedIn) => {
+      setResolvedSignedIn(signedIn);
+      const { feed, push } = fakeFeed();
+      const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
+      const tabs = [...board.querySelectorAll<HTMLElement>('.pp-tab')];
+      expect(tabs.map((el) => el.textContent?.replace(/\d+$/, ''))).toEqual([
+        'Play the computer',
+        'Play a person',
+        'Correspondence',
+      ]);
+      expect(board.querySelector('.pp-tab-moves, .pp-view-moves')).toBeNull();
+      expect(corrTab(board).getAttribute('role')).toBe('tab');
+      push([corrGame('mine', true)]);
+      expect(board.querySelectorAll('.pp-tab')).toHaveLength(3);
+      expect(corrTab(board).hidden).toBe(false);
+      // The panel never opens on it, so first paint is the bot list.
+      expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
+    },
+  );
+
+  it('badges the tab with your games on your move, as Play a person badges its own', () => {
+    setResolvedSignedIn(true);
     const { feed, push } = fakeFeed();
     const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    expect(movesTab(board).hidden).toBe(true);
+    const badge = corrTab(board).querySelector<HTMLElement>('.pp-badge')!;
+    expect(badge.className).toBe('pp-badge');
+    expect(badge.hidden).toBe(true);
+    push([corrGame('a', true), corrGame('theirs', false), corrGame('b', true)]);
+    expect(badge.hidden).toBe(false);
+    expect(corrTab(board).textContent).toBe('Correspondence2');
+    // None on your move (or signed out): no badge, and the label alone.
     push([corrGame('theirs', false)]);
-    expect(movesTab(board).hidden).toBe(true);
-    expect((movesTab(board) as HTMLButtonElement).disabled).toBe(false);
-    expect(board.querySelectorAll('.pp-move')).toHaveLength(0);
+    expect(badge.hidden).toBe(true);
+    expect(corrTab(board).textContent).toBe('Correspondence');
+    push([]);
+    expect(badge.hidden).toBe(true);
   });
 
-  it('shows the count and lists each game as a link into its room, soonest first', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('later', true, 3), corrGame('theirs', false), corrGame('sooner', true, 1)]);
-    const tab = movesTab(board);
-    expect(tab.hidden).toBe(false);
-    expect(tab.textContent).toBe('Your move2');
-    expect(tab.querySelector('.pp-badge-moves')?.textContent).toBe('2');
-    // Third, after Play the computer and Play a person.
-    expect([...board.querySelectorAll('.pp-tab')].indexOf(tab)).toBe(2);
-    const tiles = [...board.querySelectorAll<HTMLAnchorElement>('.pp-view-moves a.pp-move')];
-    expect(tiles.map((el) => el.getAttribute('href'))).toEqual(['/room/sooner', '/room/later']);
-    expect(tiles[0]?.textContent).toContain('vs Player sooner');
-    expect(tiles[0]?.textContent).toContain('Jieqi');
-    expect(tiles[0]?.textContent).toMatch(/left/);
-    expect(tiles[0]?.querySelector('.pp-thumb')).not.toBeNull();
-    expect(board.querySelector('.pp-view-moves .pp-moves-foot a')?.getAttribute('href')).toBe(
-      '/correspondence',
+  it('opens a stored Your move tab (the removed tab) on Play the computer', () => {
+    localStorage.setItem('mistboard.playPanel.v1', JSON.stringify({ tab: 'moves' }));
+    const board = buildPlayPanel('en', { hydrate: false, yourMove: fakeFeed().feed });
+    expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
+  });
+
+  it('is absent when the build turns correspondence off', () => {
+    vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'false');
+    const board = buildPlayPanel('en', { hydrate: false });
+    expect(corrTab(board).hidden).toBe(true);
+  });
+
+  // The tab draws the /correspondence page's own pieces, whose code loads the
+  // first time the tab opens.
+  const openTab = async (board: HTMLElement): Promise<HTMLElement> => {
+    corrTab(board).click();
+    await flush();
+    await vi.dynamicImportSettled();
+    await flush();
+    return corrView(board);
+  };
+
+  it.each([false, true])(
+    'signed in: %s, with no open seeks shows the page empty line and its start controls',
+    async (signedIn) => {
+      setResolvedSignedIn(signedIn);
+      const board = await mountWith({ seeks: [] });
+      const view = await openTab(board);
+      expect(view.hidden).toBe(false);
+      expect(view.querySelector('.correspondence-quiet-panel')?.textContent).toBe(
+        signedIn
+          ? 'No open seeks right now. Post one and it is the first thing other players see here.'
+          : 'No open seeks right now. Sign in and post the first one.',
+      );
+      expect(view.querySelectorAll('.current-game-card.is-seek')).toHaveLength(0);
+      const foot = view.querySelector<HTMLElement>('.pp-corr-foot')!;
+      expect(foot.hidden).toBe(false);
+      if (signedIn) {
+        expect(foot.querySelector('.correspondence-btn')?.textContent).toBe('New seek');
+        expect(foot.querySelector('a.pp-corr-link')?.getAttribute('href')).toBe('/correspondence');
+      } else {
+        // Signed out (2026-12-02): the same New seek, as a sign-in that returns
+        // to /correspondence with the post dialog open; no account buttons, no
+        // form here, and no link with nothing left out of the row.
+        expect(foot.querySelector('.correspondence-signedout-actions')).toBeNull();
+        const newSeek = foot.querySelector<HTMLAnchorElement>('a.correspondence-btn')!;
+        expect(newSeek.textContent).toBe('New seek');
+        expect(newSeek.getAttribute('href')).toBe(
+          '/account?tab=login&referrer=%2Fcorrespondence%3Fnew%3D1&source=correspondence',
+        );
+        expect(foot.querySelector<HTMLElement>('a.pp-corr-link')!.hidden).toBe(true);
+        expect(foot.querySelector('dialog')).toBeNull();
+      }
+      // The old lobby table and its deadline sentence are gone from the tab.
+      expect(view.querySelector('.landing-lobby-trow-corr, .landing-lobby-thead-corr')).toBeNull();
+      expect(view.textContent).not.toContain('Every move has a deadline');
+    },
+  );
+
+  it.each([
+    [false, 1],
+    [false, 3],
+    [true, 1],
+    [true, 3],
+  ])('signed in: %s, draws %i open seeks as the page seek cards', async (signedIn, count) => {
+    setResolvedSignedIn(signedIn);
+    const seeks = Array.from({ length: count }, (_, i) =>
+      seek(`s${i}`, { daysPerMove: i + 1, preferredColor: 'first' }),
+    );
+    const board = await mountWith({ seeks });
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards).toHaveLength(count);
+    expect(cards[0]?.dataset.seekId).toBe('s0');
+    expect(cards[0]?.textContent).toContain('Player s0');
+    expect(cards[0]?.querySelector('a.current-game-open')?.getAttribute('href')).toBe(
+      '/challenge/s0',
+    );
+    // The page's section head and count, inside the panel's scroller.
+    expect(view.querySelector('.pp-corr-list .correspondence-section-head')?.textContent).toBe(
+      `Open seeks${count}`,
+    );
+    expect(view.querySelector('.correspondence-deadline-notice')).toBeNull();
+    expect(view.textContent).not.toContain('Every move has a deadline');
+    // Signed out, Accept is a sign-in link back to the seek; signed in, a button.
+    const accept = cards[0]!.querySelector('.is-accept')!;
+    expect(accept.tagName).toBe(signedIn ? 'BUTTON' : 'A');
+  });
+
+  // 2026-12-02: one row of cards and no scroll inside the panel. The row holds
+  // as many cards as the grid has columns (140px minimum, 12px gap); a 600px
+  // grid holds four.
+  describe('one row', () => {
+    let restoreWidth: (() => void) | null = null;
+    const gridWidth = (px: number): void => {
+      const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('correspondence-grid') ? px : 0;
+        },
+      });
+      restoreWidth = () => {
+        if (original) Object.defineProperty(HTMLElement.prototype, 'clientWidth', original);
+        else delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      };
+    };
+    afterEach(() => {
+      restoreWidth?.();
+      restoreWidth = null;
+    });
+
+    it.each([false, true])(
+      'signed in: %s, six seeks show four and link to all six',
+      async (signedIn) => {
+        setResolvedSignedIn(signedIn);
+        gridWidth(600);
+        const seeks = Array.from({ length: 6 }, (_, i) => seek(`s${i}`));
+        const board = await mountWith({ seeks });
+        const view = await openTab(board);
+        const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+        expect(cards).toHaveLength(6);
+        expect(cards.filter((el) => !el.hidden).map((el) => el.dataset.seekId)).toEqual([
+          's0',
+          's1',
+          's2',
+          's3',
+        ]);
+        // The section count stays the whole number.
+        expect(view.querySelector('.correspondence-section-head')?.textContent).toBe('Open seeks6');
+        expect(view.querySelector('.pp-corr-list')?.classList.contains('pp-scroll')).toBe(false);
+        // One link to /correspondence, saying how many there are.
+        const links = [...view.querySelectorAll<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')];
+        expect(links).toHaveLength(1);
+        expect(links[0]!.hidden).toBe(false);
+        expect(links[0]!.textContent).toBe('See all 6 seeks →');
+        expect(links[0]!.getAttribute('href')).toBe('/correspondence');
+      },
+    );
+
+    it.each([
+      [false, 4],
+      [true, 4],
+      [true, 2],
+    ])('signed in: %s, %i seeks that fit show all, with no See all', async (signedIn, count) => {
+      setResolvedSignedIn(signedIn);
+      gridWidth(600);
+      const seeks = Array.from({ length: count }, (_, i) => seek(`s${i}`));
+      const board = await mountWith({ seeks });
+      const view = await openTab(board);
+      const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+      expect(cards.filter((el) => !el.hidden)).toHaveLength(count);
+      const link = view.querySelector<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')!;
+      expect(link.textContent).not.toContain('See all');
+      // Signed in it is your games there; signed out there is nothing to link.
+      expect(link.hidden).toBe(!signedIn);
+      if (signedIn) expect(link.textContent).toBe('Your correspondence games →');
+    });
+
+    it('puts your games on your move first, as the page cards, and seeks fill the row', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const seeks = Array.from({ length: 6 }, (_, i) => seek(`s${i}`));
+      const board = await mountWith({ seeks }, feed);
+      push([corrGame('later', true, 3), corrGame('theirs', false), corrGame('sooner', true, 1)]);
+      const view = await openTab(board);
+      const grid = view.querySelector<HTMLElement>('.pp-corr-list .correspondence-grid')!;
+      const cards = [...grid.children] as HTMLElement[];
+      // One grid: two game cards, soonest deadline first, then the six seeks.
+      expect(cards).toHaveLength(8);
+      const games = cards.filter((el) => el.classList.contains('correspondence-game-card'));
+      expect(games.map((el) => el.dataset.roomId)).toEqual(['sooner', 'later']);
+      expect(cards.slice(0, 2)).toEqual(games);
+      // The /correspondence page's own Your move card: board, opponent, time
+      // left, and the card opens the game. Its Play your move link is still
+      // built (the page's card), and the tab's stylesheet hides it.
+      const first = games[0]!;
+      expect(first.classList.contains('is-your-move')).toBe(true);
+      expect(first.querySelector('.current-game-board')).not.toBeNull();
+      expect(first.textContent).toContain('Player sooner');
+      expect(first.querySelector('.current-game-seat-clock.is-deadline')?.textContent).toMatch(
+        /\d/,
+      );
+      expect(first.querySelector('a.current-game-open')?.getAttribute('href')).toBe('/room/sooner');
+      expect(first.querySelector('a.correspondence-card-play')?.getAttribute('href')).toBe(
+        '/room/sooner',
+      );
+      // Still one row of four: the two games and the first two seeks.
+      const shown = cards.filter((el) => !el.hidden);
+      expect(shown.map((el) => el.dataset.roomId ?? el.dataset.seekId)).toEqual([
+        'sooner',
+        'later',
+        's0',
+        's1',
+      ]);
+      // One heading, the games'; one link, for the seeks left out.
+      expect(view.querySelectorAll('.correspondence-section-head')).toHaveLength(1);
+      expect(view.querySelector('.correspondence-section-head')?.textContent).toBe('Your move2');
+      const links = [...view.querySelectorAll<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')];
+      expect(links).toHaveLength(1);
+      expect(links[0]!.hidden).toBe(false);
+      expect(links[0]!.textContent).toBe('See all 6 seeks →');
+      expect(links[0]!.getAttribute('href')).toBe('/correspondence');
+    });
+
+    it('with every seek in the row, links to your games; with none, keeps the games', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      const { feed, push } = fakeFeed();
+      const board = await mountWith({ seeks: [seek('s0')] }, feed);
+      const view = await openTab(board);
+      // Games that arrive with the tab open draw in place.
+      push([corrGame('g1', true)]);
+      await flush();
+      const shown = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')].filter(
+        (el) => !el.hidden,
+      );
+      expect(shown.map((el) => el.dataset.roomId ?? el.dataset.seekId)).toEqual(['g1', 's0']);
+      const link = view.querySelector<HTMLAnchorElement>('.pp-corr-foot a.pp-corr-link')!;
+      expect(link.hidden).toBe(false);
+      expect(link.textContent).toBe('Your correspondence games →');
+      // Five games on your move fill the row and push the one seek out: four
+      // shown, and the link stays your games ("See all 1 seeks" reads wrong;
+      // the page lists the seek too).
+      push(Array.from({ length: 5 }, (_, i) => corrGame(`g${i}`, true, i + 1)));
+      await flush();
+      const cards = [...view.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+      expect(cards.filter((el) => !el.hidden).map((el) => el.dataset.roomId)).toEqual([
+        'g0',
+        'g1',
+        'g2',
+        'g3',
+      ]);
+      expect(cards.filter((el) => el.classList.contains('is-seek'))).toHaveLength(1);
+      expect(link.textContent).toBe('Your correspondence games →');
+      expect(view.querySelector('.correspondence-quiet-panel')).toBeNull();
+    });
+
+    it('counts a narrower grid as fewer columns', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(300);
+      const board = await mountWith({ seeks: Array.from({ length: 3 }, (_, i) => seek(`s${i}`)) });
+      const view = await openTab(board);
+      const shown = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')].filter(
+        (el) => !el.hidden,
+      );
+      expect(shown).toHaveLength(2);
+      expect(view.querySelector('a.pp-corr-link')?.textContent).toBe('See all 3 seeks →');
+    });
+
+    // A row too tall for the panel (a taller first card) takes at most one more
+    // column, and only while a card stays readable; past that it keeps the
+    // grid's own count and clamps the lower text (2026-12-02, the 1440 bug:
+    // a Your move card pushed four columns to six).
+    describe('fit cap', () => {
+      let restoreHeights: (() => void) | null = null;
+      // The list's content is too tall while the grid has `tallUntil` or fewer
+      // columns; an explicit count is read off the grid's inline template.
+      const rowHeights = (tallUntil: number): void => {
+        const proto = HTMLElement.prototype;
+        const scroll = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+        const client = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+        const columns = (list: HTMLElement): number => {
+          const grid = list.querySelector<HTMLElement>('.correspondence-grid');
+          const explicit = grid?.style.gridTemplateColumns.match(/repeat\((\d+)/);
+          return explicit ? Number(explicit[1]) : grid ? (gridColumnCount(grid) ?? 0) : 0;
+        };
+        Object.defineProperty(proto, 'scrollHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            if (!this.classList.contains('pp-corr-list')) return 0;
+            return columns(this) <= tallUntil ? 300 : 200;
+          },
+        });
+        Object.defineProperty(proto, 'clientHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.classList.contains('pp-corr-list') ? 200 : 0;
+          },
+        });
+        restoreHeights = () => {
+          for (const [name, desc] of [
+            ['scrollHeight', scroll],
+            ['clientHeight', client],
+          ] as const) {
+            if (desc) Object.defineProperty(proto, name, desc);
+            else delete (proto as unknown as Record<string, unknown>)[name];
+          }
+        };
+      };
+      afterEach(() => {
+        restoreHeights?.();
+        restoreHeights = null;
+      });
+      const shownAfter = async (width: number, tallUntil: number) => {
+        setResolvedSignedIn(true);
+        gridWidth(width);
+        rowHeights(tallUntil);
+        const { feed, push } = fakeFeed();
+        const board = await mountWith(
+          { seeks: Array.from({ length: 8 }, (_, i) => seek(`s${i}`)) },
+          feed,
+        );
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const list = view.querySelector<HTMLElement>('.pp-corr-list')!;
+        const cards = [...list.querySelectorAll<HTMLElement>('.correspondence-grid > *')];
+        return { shown: cards.filter((el) => !el.hidden).length, list };
+      };
+
+      it('takes one more column when that fits and the cards stay readable', async () => {
+        // 700px: four natural columns; five are (700 - 48) / 5 = 130px wide.
+        const { shown, list } = await shownAfter(700, 4);
+        expect(shown).toBe(5);
+        expect(list.classList.contains('is-tight')).toBe(false);
+      });
+
+      it('never goes past one more column', async () => {
+        // Too tall at five too: back to the natural four, text clamped, not six.
+        const { shown, list } = await shownAfter(700, 5);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+
+      it('never makes a card narrower than the readable minimum', async () => {
+        // 600px: five columns would be 110px, under the minimum.
+        expect((600 - 48) / 5).toBeLessThan(CORR_CARD_MIN_READABLE_PX);
+        const { shown, list } = await shownAfter(600, 4);
+        expect(shown).toBe(4);
+        expect(list.classList.contains('is-tight')).toBe(true);
+      });
+    });
+
+    it('shows no Play your move on a Your move card in the tab; the page card keeps it', async () => {
+      setResolvedSignedIn(true);
+      gridWidth(600);
+      // Panel sheet first, page sheet last: the page's rules load later and
+      // still lose.
+      const style = document.createElement('style');
+      style.textContent = [
+        readFileSync('src/landing-play-panel.css', 'utf8'),
+        readFileSync('src/correspondence.css', 'utf8'),
+      ].join('\n');
+      document.head.append(style);
+      try {
+        const { feed, push } = fakeFeed();
+        const board = await mountWith({ seeks: [seek('s0')] }, feed);
+        push([corrGame('g1', true)]);
+        const view = await openTab(board);
+        await flush();
+        const card = view.querySelector<HTMLElement>('.correspondence-game-card.is-your-move')!;
+        const play = card.querySelector<HTMLElement>('.correspondence-card-play')!;
+        expect(getComputedStyle(play).display).toBe('none');
+        // Its time-left pill still marks it.
+        const pill = card.querySelector<HTMLElement>('.current-game-seat-clock.is-deadline')!;
+        expect(pill.hidden).toBe(false);
+        expect(getComputedStyle(pill).display).not.toBe('none');
+        // The same card in the page's grid (outside the tab) shows the button.
+        const pageGrid = document.createElement('div');
+        pageGrid.className = 'current-games-grid correspondence-grid';
+        const pageCard = card.cloneNode(true) as HTMLElement;
+        pageGrid.append(pageCard);
+        document.body.append(pageGrid);
+        expect(
+          getComputedStyle(pageCard.querySelector<HTMLElement>('.correspondence-card-play')!)
+            .display,
+        ).not.toBe('none');
+        pageGrid.remove();
+      } finally {
+        style.remove();
+      }
+    });
+
+    it('hides Play your move on a Your move card in the tab only, with more classes than the page', () => {
+      const css = readFileSync('src/landing-play-panel.css', 'utf8');
+      const rule = css.match(
+        /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-your-move\s+>\s+\.correspondence-card-play \{([^}]*)\}/,
+      );
+      expect(rule?.[1]).toMatch(/display: none;/);
+      // The page's own rules for the button carry fewer classes, so this one
+      // wins whichever sheet loads last; none of them hides it.
+      const page = readFileSync('src/correspondence.css', 'utf8');
+      const pageRules = [...page.matchAll(/([^{}]*\.correspondence-card-play[^{}]*)\{([^}]*)\}/g)];
+      expect(pageRules.length).toBeGreaterThan(0);
+      for (const [, selector, body] of pageRules) {
+        expect(selector!).not.toContain('pp-');
+        expect((selector!.match(/\.[\w-]+/g) ?? []).length).toBeLessThan(6);
+        expect(body).not.toMatch(/display: none/);
+      }
+    });
+
+    it('keeps the list from scrolling in the stylesheet', () => {
+      const css = readFileSync('src/landing-play-panel.css', 'utf8');
+      const rule = css.match(/\.pp-corr-list \{([^}]*)\}/);
+      expect(rule?.[1]).toMatch(/overflow: hidden;/);
+      expect(rule?.[1]).not.toMatch(/overflow-y: auto/);
+    });
+  });
+
+  it('opens the page start form from New seek, in the page dialog', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith({ seeks: [seek('s1')] });
+    const view = await openTab(board);
+    const dialog = view.querySelector<HTMLDialogElement>('dialog.correspondence-dialog--setup')!;
+    expect(dialog).not.toBeNull();
+    expect(dialog.open).toBe(false);
+    view.querySelector<HTMLButtonElement>('.pp-corr-foot .correspondence-btn')!.click();
+    expect(dialog.open).toBe(true);
+    // The /correspondence start form, titled as the page titles it.
+    expect(dialog.querySelector('form.correspondence-seek-form')).not.toBeNull();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Post a seek');
+  });
+
+  // 2026-12-02 follow-ups: a post from the tab closes the dialog and goes to
+  // /correspondence, and posts and accepts from here report surface `home`.
+  it('closes the dialog and goes to /correspondence after a post, reported as home', async () => {
+    setResolvedSignedIn(true);
+    const navigate = vi.fn();
+    setRoomNavigator(navigate);
+    const posted = vi.spyOn(analytics, 'trackCorrespondenceSeekPosted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string, init?: RequestInit) =>
+          input === '/api/correspondence/seeks' && init?.method === 'POST'
+            ? Response.json({ seek: { id: 'mine' } }, { status: 201 })
+            : Response.json({ seeks: [] }),
+        ),
+      );
+      const dialog = view.querySelector<HTMLDialogElement>('dialog.correspondence-dialog--setup')!;
+      view.querySelector<HTMLButtonElement>('.pp-corr-foot .correspondence-btn')!.click();
+      expect(dialog.open).toBe(true);
+      dialog
+        .querySelector('form.correspondence-seek-form')!
+        .dispatchEvent(new Event('submit', { cancelable: true }));
+      await flush();
+      expect(posted).toHaveBeenCalledWith(expect.objectContaining({ surface: 'home' }));
+      expect(dialog.open).toBe(false);
+      expect(navigate).toHaveBeenCalledWith('/correspondence');
+    } finally {
+      posted.mockRestore();
+      setRoomNavigator(null);
+    }
+  });
+
+  it('reports an accept from the tab as home', async () => {
+    setResolvedSignedIn(true);
+    const accepted = vi.spyOn(analytics, 'trackCorrespondenceSeekAccepted');
+    try {
+      const board = await mountWith({ seeks: [seek('s1')] });
+      const view = await openTab(board);
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ url: '#room-s1' })),
+      );
+      view.querySelector<HTMLButtonElement>('.current-game-card.is-seek button.is-accept')!.click();
+      await flush();
+      expect(accepted).toHaveBeenCalledWith(
+        expect.objectContaining({ gameSpecId: 'xiangqi', surface: 'home' }),
+      );
+    } finally {
+      accepted.mockRestore();
+    }
+  });
+
+  it('wraps the card terms line to two lines in the tab only', () => {
+    const css = readFileSync('src/landing-play-panel.css', 'utf8');
+    const rule = css.match(
+      /\.pp-view-corr\s+\.pp-corr-list\s+\.correspondence-grid\s+\.current-game-card\.is-seek\s+>\s+\.current-game-line \{([^}]*)\}/,
+    );
+    expect(rule?.[1]).toMatch(/white-space: normal;/);
+    expect(rule?.[1]).toMatch(/-webkit-line-clamp: 2;/);
+    // The page's own one-line rule is untouched.
+    const page = readFileSync('src/current-games.css', 'utf8');
+    expect(page).toMatch(
+      /\.current-game-card:is\(\.is-slim, \.is-seek\)\s+> \.current-game-line \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/,
     );
   });
 
-  it('covers the bot list like Play a person, and is not remembered as the opening tab', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('mine', true)]);
+  it('leaves your own seek out, as the page does', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith({ seeks: [seek('mine', { isMine: true }), seek('other')] });
+    const view = await openTab(board);
+    const cards = [...view.querySelectorAll<HTMLElement>('.current-game-card.is-seek')];
+    expect(cards.map((el) => el.dataset.seekId)).toEqual(['other']);
+  });
+
+  it('says coming soon when the server has correspondence off', async () => {
+    setResolvedSignedIn(true);
+    const board = await mountWith('disabled');
+    const view = await openTab(board);
+    expect(view.querySelector('.correspondence-quiet-panel')?.textContent).toBe(
+      'Correspondence play is coming soon.',
+    );
+    expect(view.querySelector<HTMLElement>('.pp-corr-foot')!.hidden).toBe(true);
+  });
+
+  it('fetches the seeks when the tab is opened, not again for a re-click', async () => {
+    const board = await mountWith({ seeks: [] });
+    const atMount = seekCalls;
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    // Switching away does not fetch; coming back does.
+    board.querySelector<HTMLButtonElement>('.pp-tab')!.click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 1);
+    corrTab(board).click();
+    await flush();
+    expect(seekCalls).toBe(atMount + 2);
+  });
+
+  it('is laid over the covered bot list, so the panel keeps one height on every tab', () => {
+    const board = buildPlayPanel('en', { hydrate: false });
     const computer = board.querySelector<HTMLElement>('.pp-view-computer')!;
-    const moves = board.querySelector<HTMLElement>('.pp-view-moves')!;
-    expect(moves.hidden).toBe(true);
-    movesTab(board).click();
-    expect(movesTab(board).getAttribute('aria-selected')).toBe('true');
-    expect(moves.hidden).toBe(false);
+    corrTab(board).click();
+    expect(corrView(board).hidden).toBe(false);
+    // The bot list stays in flow (it sets the card's height), only covered.
     expect(computer.hidden).toBe(false);
     expect(computer.classList.contains('is-covered')).toBe(true);
-    expect(board.querySelector<HTMLElement>('.pp-view-person')!.hidden).toBe(true);
-    const again = buildPlayPanel('en', { hydrate: false, yourMove: fakeFeed().feed });
+    expect(corrView(board).parentElement).toBe(computer.parentElement);
+    // Not remembered as the opening tab.
+    const again = buildPlayPanel('en', { hydrate: false });
     expect(again.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
-  });
-
-  it('falls back to Play the computer when the games go away while it is open', () => {
-    const { feed, push } = fakeFeed();
-    const board = buildPlayPanel('en', { hydrate: false, yourMove: feed });
-    push([corrGame('mine', true)]);
-    movesTab(board).click();
-    push([]);
-    expect(movesTab(board).hidden).toBe(true);
-    expect(board.querySelector('.pp-tab.is-active')?.textContent).toBe('Play the computer');
-    expect(board.querySelector<HTMLElement>('.pp-view-moves')!.hidden).toBe(true);
-  });
-
-  it('lays the tab over the bot list so the panel keeps its height', () => {
     const css = readFileSync('src/landing-play-panel.css', 'utf8');
-    expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-moves \{\s*position: absolute;\s*inset: 0;/);
+    expect(css).toMatch(/\.pp-view-person,\s*\.pp-view-corr \{\s*position: absolute;\s*inset: 0;/);
+    expect(css).not.toMatch(/pp-view-moves|pp-move-rows|pp-moves-foot/);
   });
 });
+
+/** The /account form's stand-in: one button that signs in as the real form
+ *  does (the shared signed-in state first, then the form's success). */
+function stubSignInForm(
+  _source: unknown,
+  onAuth: (user: AuthUser) => void,
+  onSession: (user: AuthUser) => void,
+): HTMLElement {
+  const form = document.createElement('div');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'stub-sign-in';
+  button.addEventListener('click', () => {
+    const user = { id: 'user-inline', handle: 'inline' } as AuthUser;
+    setResolvedSignedIn(true);
+    onSession(user);
+    onAuth(user);
+  });
+  form.append(button);
+  return form;
+}

@@ -295,7 +295,9 @@ describe('rules page sample games', () => {
       readArtifact<{ comments: Record<string, string> }>('ffq-banqi', 'notes').comments,
     ))
       expect(root.textContent).toContain(text);
-    for (let i = 0; i < 83; i++)
+    // A move with a sideline opens the line chooser first; a second press takes
+    // the game's own move, so the walk to the end is more than 83 presses.
+    for (let i = 0; i < 120 && chart?.getAttribute('data-ply') !== '83'; i++)
       root.querySelector<HTMLButtonElement>('[aria-label="Next move"]')!.click();
     expect(chart?.getAttribute('data-ply')).toBe('83');
     expect(root.querySelector('.ffq-banqi-study-hp')?.textContent).toContain('0');

@@ -48,6 +48,19 @@ describe('static pages', () => {
     document.body.innerHTML = '';
   });
 
+  it('states the promise right after the mission line', () => {
+    const root = document.createElement('main');
+    document.body.append(root);
+    mountAbout(root);
+
+    const mission = root.querySelector('.about-mission');
+    const promise = mission?.nextElementSibling;
+    expect(promise?.classList.contains('about-promise')).toBe(true);
+    expect(promise?.textContent).toBe(
+      'Our promise: playing here stays free, and the code stays open.',
+    );
+  });
+
   it('renders the about page without fetching game totals', async () => {
     const fetchMock = vi.fn(async () => ({ ok: false }));
     vi.stubGlobal('fetch', fetchMock);
@@ -196,7 +209,9 @@ describe('static pages', () => {
     const root = document.createElement('main');
     mountSource(root);
 
-    const destinations = ['/developers', '/api-docs', '/data', '/contribute', '/thanks'];
+    // /contribute has zh pages; the rest are English only.
+    const zh = /^\/zh-han[st]/.exec(path)?.[0] ?? '';
+    const destinations = ['/developers', '/api-docs', '/data', `${zh}/contribute`, '/thanks'];
     for (const [index, href] of destinations.entries()) {
       expect(root.querySelector(`.source-section a[href="${href}"]`)?.textContent).toBe(
         labels[index],

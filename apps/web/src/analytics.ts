@@ -282,7 +282,9 @@ async function loadAnalytics(phKey: string, phHost: string): Promise<void> {
     // see homepage load performance and catch regressions. network_timing is a
     // session-replay feature (disabled here), so leave it off — web_vitals is
     // independent of it.
-    capture_performance: { web_vitals: true, network_timing: false },
+    // Attribution names the element behind LCP and the shift behind CLS
+    // (`$web_vitals_LCP_event.attribution`), so a slow load says what was slow.
+    capture_performance: { web_vitals: true, network_timing: false, web_vitals_attribution: true },
     // Unhandled errors + promise rejections surface as $exception events
     // (Error Tracking), so a broken page reports itself instead of going dark.
     capture_exceptions: true,
@@ -304,8 +306,44 @@ async function loadAnalytics(phKey: string, phHost: string): Promise<void> {
     },
   });
   applyInternalTag(posthog);
-  posthog.capture('$pageview', { path: window.location.pathname });
+  posthog.capture('$pageview', {
+    path: window.location.pathname,
+    ...navigationTimingProps(
+      globalThis.performance?.getEntriesByType?.('navigation')[0],
+      (globalThis.navigator as { connection?: { effectiveType?: unknown } } | undefined)
+        ?.connection,
+    ),
+  });
   setPostHogInstance(posthog);
+}
+
+/** How the document itself loaded, on the first `$pageview`: time to first
+ *  byte, DOMContentLoaded (ms from navigation start), the document's bytes on
+ *  the wire and after decompression, and the browser's guess at the link
+ *  (`4g`, `3g`, …; Chromium only). Timings not reached yet are left out.
+ *  Nothing here identifies a person. */
+export function navigationTimingProps(
+  entry: PerformanceEntry | undefined,
+  connection?: { effectiveType?: unknown },
+): Record<string, number | string> {
+  const props: Record<string, number | string> = {};
+  const nav = entry as Partial<PerformanceNavigationTiming> | undefined;
+  const ms = (value: number | undefined) =>
+    typeof value === 'number' && value > 0 ? Math.round(value) : undefined;
+  const ttfb = ms(nav?.responseStart);
+  if (ttfb !== undefined) props.nav_ttfb_ms = ttfb;
+  const dcl = ms(nav?.domContentLoadedEventEnd);
+  if (dcl !== undefined) props.nav_dom_content_loaded_ms = dcl;
+  // transferSize is 0 for a cached or cross-origin-opaque document; keep it,
+  // it says the bytes never crossed the wire.
+  if (typeof nav?.transferSize === 'number') props.nav_transfer_size = nav.transferSize;
+  if (typeof nav?.encodedBodySize === 'number' && nav.encodedBodySize > 0) {
+    props.nav_encoded_body_size = nav.encodedBodySize;
+  }
+  if (typeof connection?.effectiveType === 'string') {
+    props.nav_effective_type = connection.effectiveType;
+  }
+  return props;
 }
 
 // A browser a stats-excluded account (the owner, test accounts) has signed in
@@ -704,7 +742,9 @@ export function trackNotationChanged(from: string, to: string, path: string): vo
 // correspondence room starts playing, but nothing recorded the two steps before
 // it: a seek going up, and someone taking one. `surface` says which page did it
 // (the /correspondence inbox, the homepage lobby, a profile challenge, or the
-// /challenge accept page), which is the question behind making correspondence
+// /challenge accept page; `home` is the homepage play panel's Correspondence
+// tab, which draws the page's own cards and form, since 2026-12-02), which is
+// the question behind making correspondence
 // easier to find. Fired only on the server's 201, never on a re-post that
 // returned an existing seek.
 export type CorrespondenceSeekKind = 'public' | 'link' | 'direct';
@@ -713,7 +753,7 @@ export function trackCorrespondenceSeekPosted(props: {
   gameSpecId: string;
   daysPerMove: number;
   kind: CorrespondenceSeekKind;
-  surface: 'correspondence' | 'lobby' | 'profile' | 'home-button';
+  surface: 'correspondence' | 'lobby' | 'profile' | 'home-button' | 'home';
   source?: 'setup';
   send_to?: 'link' | 'player';
 }): void {
@@ -723,7 +763,14 @@ export function trackCorrespondenceSeekPosted(props: {
 export function trackCorrespondenceSeekAccepted(props: {
   gameSpecId: string;
   daysPerMove: number;
-  surface: 'correspondence' | 'challenge' | 'games' | 'home-lobby' | 'home-panel' | 'home-button';
+  surface:
+    | 'correspondence'
+    | 'challenge'
+    | 'games'
+    | 'home-lobby'
+    | 'home-panel'
+    | 'home-button'
+    | 'home';
 }): void {
   track('correspondence_seek_accepted', props);
 }

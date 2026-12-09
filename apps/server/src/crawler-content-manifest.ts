@@ -6,6 +6,8 @@
 // phraseKey names a catalog key, or file#body-key for page-local copy/fixtures
 // that do not live in the shared catalog (checked against that source in tests).
 // Existing gaps belong to #956; fixes remove their own knownGap entries.
+import { LOCALIZED_ANALYSIS_SLUGS, LOCALIZED_EDITOR_SLUGS } from './server-policy.js';
+
 export type CrawlerContentEntry = {
   routeId: string;
   path: string;
@@ -13,7 +15,7 @@ export type CrawlerContentEntry = {
   minChars: number;
   phrase: string;
   phraseKey: string;
-  locale: 'en' | 'zh-hans' | 'zh-hant';
+  locale: 'en' | 'zh-hans' | 'zh-hant' | 'vi' | 'pt';
   h1: boolean;
   canonical: boolean;
   hreflang: readonly string[];
@@ -125,6 +127,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/following',
   },
   {
+    routeId: '/notifications',
+    path: '/notifications',
+  },
+  {
     routeId: '/correspondence',
     path: '/correspondence',
   },
@@ -207,6 +213,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
   {
     routeId: '/go/game/*',
     path: '/go/game/crawler',
+  },
+  {
+    routeId: '/chinese-checkers/game/*',
+    path: '/chinese-checkers/game/crawler',
   },
 ];
 
@@ -541,7 +551,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
-    baselineChars: 570,
+    baselineChars: 580,
   },
   {
     routeId: '/watch',
@@ -821,7 +831,11 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/changelog',
     path: '/changelog',
-    minChars: 43261,
+    // The index shows only the newest two months (CHANGELOG_MONTHS_ON_INDEX),
+    // so its body shrinks at every month boundary: on 2026-12-01 October moved
+    // to its own page and the body fell from about 72k to 43k chars. The floor
+    // sits below a fresh-month index, not at a full window.
+    minChars: 20000,
     phrase:
       'Every change to mistboard.com, month by month, newest first, each line linking the commit that made it. The highlights are on',
     phraseKey: 'changelog.intro',
@@ -830,7 +844,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
-    baselineChars: 72167,
+    baselineChars: 33000,
   },
   {
     routeId: '/developers',
@@ -965,6 +979,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'prerender',
+    knownGap: '#956: /feed shows the latest two months, so a new month opens with few entries',
     baselineChars: 15724,
   },
   {
@@ -997,7 +1012,9 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
   {
     routeId: '/stats',
     path: '/stats',
-    minChars: 487,
+    // Re-recorded 2026-12-02 when the games-by-variant and games-by-mode tables
+    // left the public page (fixture body 812 -> 393 weighted chars); was 487/812.
+    minChars: 235,
     phrase:
       'How much gets played here. Games between people or against the bots, counted when they finish; engine matches and test games are left out.',
     phraseKey: 'stats.lede',
@@ -1006,7 +1023,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     canonical: true,
     hreflang: [],
     source: 'db-fixture',
-    baselineChars: 812,
+    baselineChars: 393,
   },
   {
     routeId: '/coach',
@@ -1215,7 +1232,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 306,
   },
@@ -1228,7 +1245,7 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 307,
   },
@@ -1339,6 +1356,37 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'prerender',
     baselineChars: 9287,
+  },
+  {
+    // The Vietnamese twin of /rules/xiangqi, which names it as its vi
+    // alternate from the day it goes live; an alternate needs its own contract.
+    routeId: '/blog/*',
+    path: '/blog/luat-co-tuong',
+    minChars: 4393,
+    phrase: 'Bên Đỏ đi trước, trên bàn cờ 9 cột và 10 hàng',
+    phraseKey: 'apps/web/src/articles/content/luat-co-tuong.ts#tldr',
+    locale: 'vi',
+    h1: true,
+    canonical: true,
+    hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi'],
+    source: 'prerender',
+    baselineChars: 7323,
+  },
+  {
+    // The Portuguese twin of /rules/xiangqi, which names it as its pt alternate
+    // from the day it goes live. Until then the build leaves it unbaked and the
+    // floor waits on it (contractWaitsForSchedule).
+    routeId: '/blog/*',
+    path: '/blog/regras-do-xadrez-chines',
+    minChars: 4996,
+    phrase: 'O Vermelho joga primeiro, num tabuleiro de 9 colunas e 10 fileiras',
+    phraseKey: 'apps/web/src/articles/content/regras-do-xadrez-chines.ts#tldr',
+    locale: 'pt',
+    h1: true,
+    canonical: true,
+    hreflang: ['en', 'zh-Hans', 'zh-Hant', 'vi', 'pt'],
+    source: 'prerender',
+    baselineChars: 8328,
   },
   {
     routeId: '/puzzles/*',
@@ -1535,10 +1583,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 253,
   },
+  // #1314: the player index and each player page under /zh-hans and /zh-hant.
+  // The body is the English page's (names in both scripts); the head and the
+  // client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/players', '/players/crawler-player'].map((path) => ({
+      routeId: 'localized-players',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '孟繁睿',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#player.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'player-team',
     path: '/players/teams/zhejiang',
@@ -1562,10 +1628,28 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     locale: 'en',
     h1: true,
     canonical: true,
-    hreflang: [],
+    hreflang: ['en', 'zh-Hans', 'zh-Hant'],
     source: 'db-fixture',
     baselineChars: 234,
   },
+  // #1314: the broadcast index and each event page under /zh-hans and
+  // /zh-hant. The body is the English page's (event names in both scripts);
+  // the head and the client chrome are Chinese.
+  ...(['zh-hans', 'zh-hant'] as const).flatMap((locale): CrawlerContentEntry[] =>
+    ['/broadcast/xiangqi', '/broadcast/xiangqi/crawler-cup'].map((path) => ({
+      routeId: 'localized-broadcast',
+      path: `/${locale}${path}`,
+      minChars: 150,
+      phrase: '象棋邀请赛',
+      phraseKey: 'apps/server/src/crawler-content-fixtures.ts#tour.name',
+      locale,
+      h1: true,
+      canonical: true,
+      hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+      source: 'db-fixture',
+      baselineChars: 0,
+    })),
+  ),
   {
     routeId: 'broadcast-round',
     path: '/broadcast/xiangqi/crawler-cup/round/crawler-cup-r01',
@@ -1810,4 +1894,73 @@ export const CRAWLER_CONTENT_MANIFEST: readonly CrawlerContentEntry[] = [
     knownGap: '#956',
     baselineChars: 0,
   },
+  ...launchedAnalysisBoardEntries(),
+  ...launchedEditorBoardEntries(),
 ];
+
+// The launched board editors other than xiangqi (spelled out above), each in its
+// three URL languages, driven by the launched list like the analysis boards.
+function launchedEditorBoardEntries(): CrawlerContentEntry[] {
+  const phrases = { en: 'Start position', 'zh-hans': '初始局面', 'zh-hant': '初始局面' } as const;
+  return LOCALIZED_EDITOR_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: locale === 'en' ? 'editor' : 'localized-board',
+        path: `${locale === 'en' ? '' : `/${locale}`}/editor/${slug}`,
+        kind: 'tool',
+        minChars: 150,
+        phrase: phrases[locale],
+        phraseKey: 'editor.startPosition',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        baselineChars: 0,
+      }),
+    ),
+  );
+}
+
+// The launched analysis boards other than xiangqi (whose entries are spelled
+// out above), each in its three URL languages. Driven by the launched list, so
+// a gated or retired board gets no zh entry and no sitemap line.
+function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
+  // A function-local set: the manifest array above calls this at module load.
+  const THIN_ENGLISH_ANALYSIS_SLUGS: ReadonlySet<string> = new Set([
+    'jieqi',
+    'banqi',
+    'ffq-banqi',
+    'gomoku',
+  ]);
+  const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
+  return LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi').flatMap((slug) =>
+    (['en', 'zh-hans', 'zh-hant'] as const).map(
+      (locale): CrawlerContentEntry => ({
+        routeId: locale === 'en' ? 'analysis' : 'localized-board',
+        path: `${locale === 'en' ? '' : `/${locale}`}/analysis/${slug}`,
+        kind: 'tool',
+        minChars: 150,
+        phrase: phrases[locale],
+        phraseKey: 'analysis.editPosition',
+        locale,
+        h1: true,
+        canonical: true,
+        hreflang: ['en', 'zh-Hans', 'zh-Hant'],
+        source: 'prerender',
+        // Measured 2026-12-02: the prerender holds only the heading, board
+        // picker and editor link. The English pages reach the floor on their
+        // own (150-168 weighted chars) except the three with the shortest
+        // names and Fanfanqi (127, no editor link); the zh pages stay at 78-100. The audit follows each page's
+        // hreflang alternates one hop, so a passing English page still fails
+        // through its zh pages: its gap says so, and the web prerender test
+        // allows a gap on a passing page only when it names the alternates.
+        knownGap:
+          locale === 'en' && !THIN_ENGLISH_ANALYSIS_SLUGS.has(slug)
+            ? '#956: page passes; its zh alternates are thin tool shells'
+            : '#956: thin tool shell, heading, picker and editor link only',
+        baselineChars: 0,
+      }),
+    ),
+  );
+}

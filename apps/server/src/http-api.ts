@@ -21,6 +21,7 @@ import * as authRoute from './routes/auth.js';
 import * as banqiGamesRoute from './routes/banqi-games.js';
 import * as botsRoute from './routes/bots.js';
 import * as chatRoute from './routes/chat.js';
+import * as chineseCheckersGamesRoute from './routes/chinese-checkers-games.js';
 import * as clubSignupRoute from './routes/club-signup.js';
 import * as coachesRoute from './routes/coaches.js';
 import * as correspondenceGamesRoute from './routes/correspondence-games.js';
@@ -152,6 +153,7 @@ export const routes: RouteModule[] = [
   xiangqiMahjongGamesRoute,
   gomokuGamesRoute,
   goGamesRoute,
+  chineseCheckersGamesRoute,
   gamesRoute,
   relationsRoute,
   titlesRoute,

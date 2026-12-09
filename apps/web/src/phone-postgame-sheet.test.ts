@@ -2,9 +2,11 @@ import type { PlayerView } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { track } from './analytics.js';
 import { createGameTable } from './game-table.js';
+import { readGuestBotLadderUnlocks } from './guest-bot-ladder.js';
 import { renderRoomActions } from './live-room-actions.js';
 import { liveState } from './live-state.js';
 import { renderGameResult, renderPostGameActions } from './postgame-panel.js';
+import { setResolvedSignedIn } from './signed-in-state.js';
 
 vi.mock('./analytics.js', () => ({ track: vi.fn() }));
 
@@ -186,5 +188,138 @@ describe('phone post-game sheet', () => {
     expect(
       spectator.table.refs.roomActions.querySelector('.postgame-actions--solo'),
     ).not.toBeNull();
+  });
+});
+
+// Decided 2026-12-07: the desktop right column stays exactly as on main; the
+// bot-ladder banner, next-bot button and guest note ride only the phone sheet.
+// A signed-in desktop win still runs the unlock check (it feeds the bell).
+describe('bot ladder extras', () => {
+  let roomSeq = 0;
+
+  afterEach(() => {
+    setResolvedSignedIn(undefined);
+    liveState.pveEngineId = null;
+    window.sessionStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  function ladderRoom(width: number, signedIn: boolean) {
+    setResolvedSignedIn(signedIn);
+    window.sessionStorage.clear();
+    const fetches: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        fetches.push(String(input));
+        return new Response(JSON.stringify({ handle: 'misty', recorded: true, unlocked: [] }), {
+          status: 200,
+        });
+      }),
+    );
+    const media = new EventTarget() as MediaQueryList;
+    Object.defineProperty(media, 'matches', { value: width <= 600, writable: true });
+    vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+    const table = createGameTable();
+    const cluster = document.createElement('div');
+    cluster.className = 'live-review__cluster';
+    cluster.append(table.el);
+    document.body.replaceChildren(cluster);
+    roomSeq += 1;
+    liveState.room = `ladder-room-${roomSeq}`;
+    liveState.roomMode = 'pve';
+    liveState.seat = 'white';
+    liveState.events = [];
+    // Dark chess runs in this (chess-stack) room and has a one-rung ladder.
+    liveState.pveEngineId = 'python-v2-v1.6';
+    liveState.state = {
+      id: liveState.room,
+      variant: 'dark-chess',
+      board: {},
+      visibleSquares: [],
+      legalMoves: [],
+      status: { type: 'finished', winner: 'white', reason: 'king-captured' },
+      perspective: 'white',
+      moveNumber: 20,
+    } as PlayerView;
+    renderGameResult(table.refs.actionSection, { score: '1-0', summary: 'White wins' });
+    renderRoomActions(table.refs, { sendSocket: vi.fn(() => true) });
+    return { table, cluster, fetches };
+  }
+
+  const actionNames = (root: ParentNode | null | undefined) =>
+    [...(root?.querySelectorAll('.postgame-actions > *') ?? [])].map(
+      (el) => el.className || el.textContent,
+    );
+
+  it('keeps the desktop column as on main and still checks a signed-in unlock', async () => {
+    const { table, cluster, fetches } = ladderRoom(1200, true);
+    const inline = table.refs.roomActions.querySelector(':scope > .postgame-actions');
+    expect(inline).not.toBeNull();
+    expect(inline?.querySelector('.postgame-actions__next-bot')).toBeNull();
+    expect(cluster.querySelector('.postgame-bot-ladder, .postgame-actions__next-bot')).toBeNull();
+    expect(cluster.textContent).not.toContain('Sign in to save');
+    await vi.waitFor(() => expect(fetches).toContain(`/api/achievements/game/${liveState.room}`));
+  });
+
+  it('puts a next-bot challenge and the unlock banner in the phone sheet only', () => {
+    function extras() {
+      const banner = document.createElement('div');
+      banner.className = 'postgame-bot-ladder';
+      const next = document.createElement('button');
+      next.className = 'postgame-actions__next-bot';
+      next.textContent = 'Challenge Fairy-Stockfish Level 4';
+      return { banner, next };
+    }
+    function render(width: number) {
+      const media = new EventTarget() as MediaQueryList;
+      Object.defineProperty(media, 'matches', { value: width <= 600, writable: true });
+      vi.spyOn(window, 'matchMedia').mockReturnValue(media);
+      const host = document.createElement('div');
+      document.body.replaceChildren(host);
+      const rematch = document.createElement('button');
+      rematch.textContent = 'Rematch';
+      const { banner, next } = extras();
+      renderPostGameActions(host, {
+        variant: 'xiangqi',
+        mode: 'pve',
+        seated: true,
+        rematch,
+        reviewHref: '/game/x',
+        botLadderBanner: banner,
+        nextBotChallenge: next,
+        guestSignInNote: null,
+      });
+      return host;
+    }
+    const desktop = render(1200);
+    const inline = actionNames(desktop.querySelector(':scope > .postgame-actions'));
+    expect(inline[0]).toBe('postgame-actions__rematch');
+    expect(inline).not.toContain('postgame-bot-ladder');
+    expect(inline).not.toContain('postgame-actions__next-bot');
+    expect(desktop.querySelector('.postgame-bot-ladder, .postgame-actions__next-bot')).toBeNull();
+
+    const phone = render(390);
+    const sheetActions = phone.querySelector('.postgame-sheet .postgame-actions');
+    const names = actionNames(sheetActions);
+    expect(names.slice(0, 3)).toEqual([
+      'postgame-bot-ladder',
+      'postgame-actions__rematch',
+      'postgame-actions__next-bot',
+    ]);
+  });
+
+  it('records a guest win for the session and shows the sign-in note on phone only', () => {
+    const desktop = ladderRoom(1200, false);
+    expect(desktop.cluster.textContent).not.toContain('Sign in to save');
+    expect(readGuestBotLadderUnlocks()).toEqual([
+      expect.objectContaining({ gameSpecId: 'dark-chess', rungIndex: 0, seen: false }),
+    ]);
+    // Signed out: no account fetch for the unlock.
+    expect(desktop.fetches.filter((url) => url.startsWith('/api/achievements'))).toEqual([]);
+
+    const phone = ladderRoom(390, false);
+    const sheet = phone.cluster.querySelector('.postgame-sheet');
+    expect(sheet?.textContent).toContain('Sign in to save your bot ladder progress');
   });
 });

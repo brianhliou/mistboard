@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { CHINESE_CHECKERS_ENGINE_IDS } from '@mistboard/game';
 import {
   botEngineVersion,
   FAIRY_STOCKFISH_RELEASE_VERSION,
@@ -87,6 +88,7 @@ test('AB-JChess, jqe and KataGo show the build their version constant names', ()
 test('Misty shows each engine build she plays', () => {
   assert.equal(botEngineVersion('python-v2-v1.6'), '1.6');
   assert.equal(botEngineVersion('python-fdx-v1.2'), '1.2');
+  assert.equal(botEngineVersion('python-fdx-v1.3'), '1.3');
   assert.equal(botEngineVersion('misty-banqi'), '0.3.0');
   for (const level of [1, 2, 3, 4, 5, 6, 8]) {
     assert.equal(botEngineVersion(`misty-banqi-level-${level}`), '0.3.0');
@@ -136,7 +138,9 @@ test('Three Kingdoms bot versions preserve each current and historical engine bu
 test('every first-party engine except the named exceptions has a version', () => {
   // A new engine added to a bot without a version source fails here, so the
   // page's silence for it is a decision, not an oversight.
-  const unversioned = new Set(['misty-xiangqi-mahjong']);
+  // The in-process tile bot and Chinese checkers search ship with the site
+  // build and record no version of their own.
+  const unversioned = new Set<string>(['misty-xiangqi-mahjong', ...CHINESE_CHECKERS_ENGINE_IDS]);
   for (const bot of FIRST_PARTY_BOT_PROFILES) {
     for (const engineId of Object.values(bot.engines)) {
       if (unversioned.has(engineId)) continue;

@@ -22,20 +22,46 @@
 // (lowercase, digits and hyphens, at most 40 characters); flair.test.ts holds
 // the list to it.
 
-const VARIANT_FLAIR_KEYS = [
-  'variant-xiangqi',
-  'variant-fortress-xiangqi',
-  'variant-duck-xiangqi',
-  'variant-atomic-xiangqi',
-  'variant-crazyhouse-xiangqi',
-  'variant-jieqi',
-  'variant-banqi',
-  'variant-jungle',
-  'variant-jungle-flip',
-  'variant-dark-xiangqi',
-  'variant-dark-chess',
-  'variant-gomoku',
-] as const;
+import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
+
+// Variant flair: one key per variant marker, `variant-<spec id>`. Membership is
+// this closed list; ORDER is not hand-kept. It is sorted by the site's shelf
+// order (canonicalVariantOrderIndex, the order behind CANONICAL_VARIANT_ORDER),
+// so a new variant takes its shelf place here and in the picker without a
+// second ordering to maintain. Retired variants (Fortress, Atomic) sort after
+// the shelf and stay on the list: accounts that wear them keep a valid,
+// rendered flair, and re-saving the profile with it still passes parseFlair.
+// The web picker stops offering a variant that is not public
+// (flairOfferedInPicker in apps/web/src/flair.ts).
+//
+// The web mirror is derived from the marker art (FINAL_VARIANT_MARKERS), so a
+// public or retired variant with a marker and no key here fails
+// flair-sync.test.ts. Chinese Checkers (#1232) joins at launch: while its spec
+// is hidden and live, variant-parity.test.ts requires the key absent, and once
+// the spec is public it fails until the key is here.
+const VARIANT_FLAIR_SPEC_IDS = [
+  'xiangqi',
+  'jieqi',
+  'banqi',
+  'ffq-banqi',
+  'three-kingdoms-banqi',
+  'duck-xiangqi',
+  'crazyhouse-xiangqi',
+  'dark-xiangqi',
+  'dark-chess',
+  'jungle',
+  'jungle-flip',
+  'xiangqi-mahjong',
+  'gomoku',
+  'fortress-xiangqi',
+  'atomic-xiangqi',
+] as const satisfies readonly GameSpecId[];
+
+type VariantFlairKey = `variant-${(typeof VARIANT_FLAIR_SPEC_IDS)[number]}`;
+
+const VARIANT_FLAIR_KEYS: readonly VariantFlairKey[] = [...VARIANT_FLAIR_SPEC_IDS]
+  .sort((a, b) => canonicalVariantOrderIndex(a) - canonicalVariantOrderIndex(b))
+  .map((id) => `variant-${id}` as const);
 
 const XIANGQI_INKS = ['red', 'black'] as const;
 const XIANGQI_ROLES = [
@@ -75,7 +101,7 @@ type XiangqiRole = (typeof XIANGQI_ROLES)[number];
 type PrefixedXiangqiSet = Exclude<(typeof XIANGQI_FLAIR_SETS)[number], 'traditional'>;
 
 export type FlairKey =
-  | (typeof VARIANT_FLAIR_KEYS)[number]
+  | VariantFlairKey
   | `piece-${XiangqiInk}-${XiangqiRole}`
   | `piece-${PrefixedXiangqiSet}-${XiangqiInk}-${XiangqiRole}`
   | `jungle-${(typeof JUNGLE_INKS)[number]}-${(typeof JUNGLE_ROLES)[number]}`

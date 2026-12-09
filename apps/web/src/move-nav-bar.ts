@@ -56,6 +56,9 @@ export type MoveNavBarOptions = {
   menuPlacement?: 'up' | 'down';
   /** Accent header strip over the menu rows. */
   menuTitle?: string;
+  /** A control at the right end of the header strip (the review's settings
+   *  gear, #1290). Shown only with `menuTitle`. */
+  menuHeaderAction?: HTMLElement;
   menuItems?: MoveNavMenuItem[];
   /** A block of the page's own controls shown under the rows (the puzzle page
    *  lends its details, rating and engine panel here on the phone). Counts as
@@ -92,6 +95,11 @@ export type MoveNavBar = {
   isMenuOpen(): boolean;
   /** Re-reads labels and pressed states, and disables ☰ when no row is visible. */
   refreshMenu(): void;
+  /** Moves the menu into `host` as a panel section (the review's move-list
+   *  column on wide screens, #1290), or back into the bar as a popup with
+   *  null. A docked panel stays open through clicks elsewhere on the page,
+   *  and `host` carries `move-nav-menu-host--open` while it is open. */
+  dockMenu(host: HTMLElement | null): void;
 };
 
 type MenuRow = { el: HTMLElement; label: HTMLElement; item: MoveNavMenuItem };
@@ -139,6 +147,7 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
       closeMenu: () => {},
       isMenuOpen: () => false,
       refreshMenu: () => {},
+      dockMenu: () => {},
     };
   }
 
@@ -159,7 +168,14 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
   if (opts.menuTitle) {
     const header = document.createElement('div');
     header.className = 'move-nav-menu__header';
-    header.textContent = opts.menuTitle;
+    const title = document.createElement('span');
+    title.className = 'move-nav-menu__title';
+    title.textContent = opts.menuTitle;
+    header.append(title);
+    if (opts.menuHeaderAction) {
+      opts.menuHeaderAction.classList.add('move-nav-menu__header-action');
+      header.append(opts.menuHeaderAction);
+    }
     menu.append(header);
   }
   const grid = document.createElement('div');
@@ -187,25 +203,40 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
         row.el.classList.toggle('move-nav-menu__item--on', on);
       }
     }
-    const anyVisible =
-      opts.menuContent !== undefined ||
-      [...grid.children].some((child) => !(child as HTMLElement).hidden);
+    const visibleRows = rows.filter((row) => !row.el.hidden).length;
+    // A lone row takes the whole panel width rather than the left half of the
+    // two-column grid, so its label stays on one line when it fits.
+    grid.classList.toggle('move-nav-menu__grid--single', visibleRows === 1);
+    const anyVisible = opts.menuContent !== undefined || visibleRows > 0;
     menuButton.disabled = !anyVisible;
     if (!anyVisible) closeMenu();
   }
+
+  let dockHost: HTMLElement | null = null;
+  const syncDockHost = () => dockHost?.classList.toggle('move-nav-menu-host--open', !menu.hidden);
 
   function openMenu(): void {
     refreshMenu();
     if (menuButton.disabled || !menu.hidden) return;
     menu.hidden = false;
     menuButton.setAttribute('aria-expanded', 'true');
+    syncDockHost();
     opts.onMenuToggle?.(true);
   }
   function closeMenu(): void {
     if (menu.hidden) return;
     menu.hidden = true;
     menuButton.setAttribute('aria-expanded', 'false');
+    syncDockHost();
     opts.onMenuToggle?.(false);
+  }
+  function dockMenu(host: HTMLElement | null): void {
+    if (host === dockHost) return;
+    dockHost?.classList.remove('move-nav-menu-host--open');
+    dockHost = host;
+    menu.classList.toggle('move-nav-menu--panel', host !== null);
+    (host ?? el).append(menu);
+    syncDockHost();
   }
   menuButton.addEventListener('click', () => (menu.hidden ? openMenu() : closeMenu()));
   const listen = opts.signal ? { signal: opts.signal } : undefined;
@@ -216,11 +247,14 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
     },
     listen,
   );
-  // A click anywhere outside the bar closes the menu, as any popup does.
+  // A click anywhere outside the bar closes the popup, as any popup does. A
+  // docked panel is a section of the page, not a popup: it stays open while the
+  // reader works the board or the list, and ☰, Escape or a row closes it.
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (!menu.hidden && event.target instanceof Node && !el.contains(event.target)) closeMenu();
+      if (menu.hidden || dockHost || !(event.target instanceof Node)) return;
+      if (!el.contains(event.target) && !menu.contains(event.target)) closeMenu();
     },
     listen,
   );
@@ -238,6 +272,7 @@ export function createMoveNavBar(opts: MoveNavBarOptions = {}): MoveNavBar {
     closeMenu,
     isMenuOpen: () => !menu.hidden,
     refreshMenu,
+    dockMenu,
   };
 }
 
@@ -339,6 +374,8 @@ export type MoveNavKeyboardHandlers = {
   escape?(): void;
   /** Optional: `a` toggles the engine's on-board arrows (lichess parity). */
   toggleArrows?(): void;
+  /** Optional: `x` toggles the engine's threat mode (lichess parity, #1284). */
+  toggleThreat?(): void;
   /** Optional: Space plays the local engine's top move; false keeps Space's
    *  normal behaviour. */
   playBestMove?(): boolean;
@@ -370,6 +407,9 @@ export function installMoveNavKeyboard(
       } else if ((event.key === 'a' || event.key === 'A') && handlers.toggleArrows) {
         event.preventDefault();
         handlers.toggleArrows();
+      } else if ((event.key === 'x' || event.key === 'X') && handlers.toggleThreat) {
+        event.preventDefault();
+        handlers.toggleThreat();
       } else if (
         (event.key === ' ' || event.code === 'Space') &&
         !event.repeat &&

@@ -166,7 +166,9 @@ describe('Banqi postgame page', () => {
     for (const el of [card, summary, tabs, engine, chat]) expect(el).not.toBeNull();
 
     const rows = [
-      ...root.querySelectorAll<HTMLButtonElement>('.review-controls [data-review-info]'),
+      // The ☰ menu's rows, wherever it is docked (#1290: in the move-list
+      // column at the test DOM's desktop width, in the bar on a phone).
+      ...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu [data-review-info]'),
     ];
     expect(rows.map((row) => [row.dataset.reviewInfo, row.textContent?.trim()])).toEqual([
       ['game', 'Game info'],
@@ -224,14 +226,52 @@ describe('Banqi postgame page', () => {
     // Engine analysis, Game info and Chat show at 600px and under only (CSS).
     expect(labels).toEqual([
       'Flip board',
+      // The tablebase is a menu row: the bar button is for opening books only
+      // (#1288, decided 2026-12-02).
       'Tablebase',
       // #824: a finished game turns its still-face-down tiles up from here.
       'Reveal identities',
+      'Hide best move arrows',
       'Show alternatives',
       'Engine analysis',
       'Game info',
       'Chat',
     ]);
+    expect(root.querySelector('.review-controls > [data-review-explorer]')).toBeNull();
+    expect(root.querySelector('.review-controls.move-nav-bar--with-toggle')).toBeNull();
+    // A real game's review offers no copy of the deal and no import panel
+    // (#1308): "Copy with hidden pieces" is the free analysis board's alone.
+    expect(root.querySelector('.review-import__button--dealt')).toBeNull();
+    expect(root.querySelector('.review-import')).toBeNull();
+    expect(root.textContent).not.toContain('Copy with hidden pieces');
+    root.remove();
+  });
+
+  it('opens the tablebase from its menu row and remembers the choice', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse(postgameFixture())),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    mountBanqiPostgame(root, 'bq_postgame');
+    await flushPromises();
+
+    const menuButton = () =>
+      root.querySelector<HTMLButtonElement>('.review-controls .move-nav-bar__menu-button');
+    const row = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
+        (item) => item.textContent?.trim() === 'Tablebase',
+      );
+    expect(row()?.querySelector('.move-nav-menu__item-icon .menu-glyph--tablebase')).not.toBeNull();
+    // The menu re-reads pressed states each time it opens; closed by default.
+    menuButton()?.click();
+    expect(row()?.getAttribute('aria-pressed')).toBe('false');
+    row()?.click();
+    expect(window.localStorage.getItem('mistboard:review:explorer')).toBe('true');
+    menuButton()?.click();
+    expect(row()?.getAttribute('aria-pressed')).toBe('true');
     root.remove();
   });
 

@@ -25,8 +25,8 @@ import { mengFanruiArticle } from './meng-fanrui.js';
 export const MANH_PHON_DUE_CO_TUONG_VI: Record<string, string> = {
   // Front matter
   'Meng Fanrui 孟繁睿': 'Mạnh Phồn Duệ',
-  'Meng Fanrui 孟繁睿: 2025 year-end champion, games and analysis':
-    'Mạnh Phồn Duệ: nhà vô địch cờ tướng Trung Quốc 2025, các ván đấu và phân tích',
+  'Meng Fanrui 孟繁睿, 2025 xiangqi champion: his games':
+    'Mạnh Phồn Duệ, vô địch cờ tướng Trung Quốc 2025: ván đấu',
   "The 2025 Chinese Xiangqi Association year-end champion and men's points leader. Three of his 2026 wins in full, including a 5+3 tiebreak, with the engine's candidate lines branching at each turning point.":
     'Nhà vô địch chung kết cuối năm 2025 của Hiệp hội Cờ tướng Trung Quốc và kỳ thủ nam dẫn đầu bảng điểm thi đấu. Ba ván thắng năm 2026 của anh được xem trọn vẹn, có cả một ván cờ nhanh phân định 5+3, với các biến ứng viên của engine rẽ nhánh ở mỗi bước ngoặt.',
   'Xiangqi players looking up Meng Fanrui, his year-end title and his games. English source for the usual reviewed English and Chinese editions.':

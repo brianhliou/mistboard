@@ -7,6 +7,7 @@ import {
   parseGomokuMove,
 } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
+import { localizedHref } from './i18n/locale.js';
 
 export type GomokuAnalysisGame = { opening: GomokuOpening; moves: GomokuMove[] };
 
@@ -145,9 +146,22 @@ export function createGomokuImportPanel(initialError = ''): HTMLElement {
       error.textContent = t('analysis.invalidGomokuJson');
       return;
     }
-    window.location.assign(gomokuAnalysisHref(game));
+    window.location.assign(localizedHref(gomokuAnalysisHref(game)));
   });
   foot.append(error, hint);
   panel.append(label, input, button, foot);
   return panel;
+}
+
+/** "New opening" under the import button (the dealt-opening board only): deals
+ *  another opening from the pool. The caller removes it once a move is played. */
+export function addGomokuNewOpeningButton(panel: HTMLElement, onClick: () => void): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'review-share__copy review-import__button review-import__button--new-opening';
+  button.textContent = t('analysis.newOpening');
+  button.title = t('analysis.newOpeningHint');
+  button.addEventListener('click', onClick);
+  panel.querySelector('.review-import__button--moves')?.after(button);
+  return button;
 }

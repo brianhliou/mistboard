@@ -541,6 +541,8 @@ test('every zh card captions in its own script, at full size, from the published
   const { renderBoardCard } = await import('./og-card-board.js');
   assert.equal(articleCardTitleZh('暗棋規則：玩法詳解與免費線上對弈'), '暗棋規則');
   assert.equal(articleCardTitleZh('象棋規則'), '象棋規則');
+  assert.equal(articleCardTitleZh('暗棋規則與玩法：大小順序'), '暗棋規則');
+  assert.equal(articleCardTitleZh('暗棋规则与玩法'), '暗棋规则');
   for (const slug of ARTICLE_OG_ZH_SLUGS) {
     const zhTitles = ARTICLE_META[slug]?.zhTitles;
     assert.ok(zhTitles, `${slug} has published zh titles`);

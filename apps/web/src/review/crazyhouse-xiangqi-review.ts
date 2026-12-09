@@ -337,6 +337,9 @@ function crazyhouseXiangqiPresentation(): TreePresentation<
     perspective: (flipped) => (flipped ? 'black' : 'red'),
     seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),
     createBoard: (opts) => drops.createBoard(opts),
+    // The drop input keeps its one board in a closure: the engine line
+    // preview (#1286) gets its own, with no pockets and no input.
+    createPreviewBoard: (opts) => createCrazyhouseXiangqiDropInput().createBoard(opts),
     // Only board moves glide; a drop has no origin square, so it simply lands.
     animateMove: (boardEl, move, perspective, opts) => {
       if (!isCrazyhouseXiangqiDropMove(move)) {

@@ -373,6 +373,7 @@ function profileOpponentParticipant(game: FeaturedGame): GameParticipant | null 
 function profileSideLabel(game: FeaturedGame, locale: Locale): string {
   if (game.playerColor === 'red') return t('setup.red', {}, locale);
   if (game.playerColor === 'black') return t('setup.black', {}, locale);
+  if (game.playerColor === 'blue') return t('setup.blue', {}, locale);
   return t('setup.white', {}, locale);
 }
 
@@ -397,7 +398,8 @@ export function profileResultTone(game: FeaturedGame): 'win' | 'loss' | 'draw' {
   if (game.result === 'draw') return 'draw';
   if (game.playerColor === 'red') return game.result === 'red-wins' ? 'win' : 'loss';
   if (game.playerColor === 'black') return game.result === 'black-wins' ? 'win' : 'loss';
-  if (game.playerColor === 'east' || game.playerColor === 'west') {
+  // Chinese checkers' Blue seat (#1232) wins on its own blue-wins.
+  if (game.playerColor === 'east' || game.playerColor === 'west' || game.playerColor === 'blue') {
     return game.result === `${game.playerColor}-wins` ? 'win' : 'loss';
   }
   return game.result === 'white-wins' ? 'win' : 'loss';

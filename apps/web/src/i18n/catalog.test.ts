@@ -72,6 +72,37 @@ describe('app i18n catalog', () => {
     });
   });
 
+  // Unlaunched (#1232): its board labels and notices fell back to English.
+  describe('Chinese checkers copy', () => {
+    const keys = [
+      'live.chineseCheckersTitle',
+      'live.chineseCheckersBoard',
+      'live.chineseCheckersSelect',
+      'live.chineseCheckersNotYours',
+      'live.chineseCheckersOccupied',
+      'live.chineseCheckersSideCorner',
+      'live.chineseCheckersNoPiece',
+      'live.chineseCheckersRefused',
+      'result.allHome',
+      'result.moveLimit',
+      'result.homeDeadline',
+      'result.chineseCheckersHomeDeadline',
+      'live.chineseCheckersHomeDeadlineWarning',
+      'live.chineseCheckersMovesLeft',
+      'live.chineseCheckersMovesLeftOne',
+      'live.chineseCheckersHomeClosed',
+      'replay.endHomeDeadline',
+    ] as const;
+
+    describe.each(['zh-Hans', 'zh-Hant'] as const)('%s', (locale) => {
+      it.each(keys)('%s has Chinese copy without English fallback', (key) => {
+        expect(hasAppTranslation(locale, key)).toBe(true);
+        expect(t(key, {}, locale)).not.toBe(t(key, {}, 'en'));
+        expect(t(key, {}, locale)).toMatch(/\p{Script=Han}/u);
+      });
+    });
+  });
+
   it('keeps every key in exactly one domain with locale and critical keys in bounds', () => {
     const owners = new Map<string, string>();
 

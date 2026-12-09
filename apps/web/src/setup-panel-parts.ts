@@ -12,7 +12,9 @@ import {
 } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
+import { currentJunglePieceSkin, currentJungleRankNumbers } from './jungle-appearance-storage.js';
 import { jungleDobutsuPieceHref } from './jungle-art.js';
+import { characterTokenSvg } from './jungle-skins.js';
 import { renderVariantMarker } from './variant-markers.js';
 import {
   type WebTenantLandingConfig,
@@ -95,6 +97,9 @@ function colorGlyphNodes(
   if (capabilities.glyphClass === 'stone') {
     return gomokuStoneGlyphNodes(value);
   }
+  if (capabilities.glyphClass === 'marble') {
+    return marbleGlyphNodes(value);
+  }
   if (value === 'random') {
     const first = document.createElement('span');
     first.className = capabilities.neutralGlyphColor ? '' : capabilities.firstColor;
@@ -111,11 +116,30 @@ function colorGlyphNodes(
   ];
 }
 
+// The elephant in the player's own Jungle piece set (the gear's Pieces panel),
+// so a Character-set player picks a side by the piece they will see.
 function jungleElephantGlyphNodes(value: SetupColorPreference): Node[] {
-  // The tile is the span; the art is zoomed inside it, because the elephant
-  // fills only the middle of its 512px image.
+  const characters = currentJunglePieceSkin() === 'characters';
+  // Dobutsu: the tile is the span; the art is zoomed inside it, because the
+  // elephant fills only the middle of its 512px image. Character: the token SVG
+  // draws its own cream square and ring, so the span carries no frame.
   const elephant = (color: 'red' | 'black') => {
     const tile = document.createElement('span');
+    if (characters) {
+      tile.className = `landing-color-piece jungle characters ${color}`;
+      tile.innerHTML =
+        '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+        characterTokenSvg({
+          cx: 50,
+          cy: 50,
+          size: 96,
+          ink: color,
+          role: 'elephant',
+          showRank: currentJungleRankNumbers(),
+        }) +
+        '</svg>';
+      return tile;
+    }
     tile.className = `landing-color-piece jungle ${color}`;
     const image = document.createElement('img');
     image.src = jungleDobutsuPieceHref(color, 'elephant');
@@ -155,6 +179,20 @@ function gomokuStoneGlyphNodes(value: SetupColorPreference): Node[] {
   };
   if (value === 'random') return [stone('black'), stone('white')];
   return [stone(value === 'white' ? 'white' : 'black')];
+}
+
+// Chinese checkers sides are the board's own red and blue marbles. They reuse
+// the stone's box so every setup layout sizes them; only the fill differs. The
+// setup's second slot is 'black', which this game seats as Blue.
+function marbleGlyphNodes(value: SetupColorPreference): Node[] {
+  const marble = (color: 'red' | 'blue') => {
+    const piece = document.createElement('span');
+    piece.className = `landing-color-piece stone marble ${color}`;
+    piece.setAttribute('aria-hidden', 'true');
+    return piece;
+  };
+  if (value === 'random') return [marble('red'), marble('blue')];
+  return [marble(value === 'black' ? 'blue' : 'red')];
 }
 
 function chessKingGlyphNodes(value: SetupColorPreference): Node[] {

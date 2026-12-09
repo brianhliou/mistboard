@@ -115,6 +115,70 @@ describe('profile ratings rail', () => {
     }
   });
 
+  // Chinese checkers (#1232) is casual-only: its profile row is an activity
+  // row like Fanfanqi's, open only once its spec is public and its flag is on.
+  // Planted: the same payload draws the row with the spec flipped public.
+  // #1232: Chinese checkers is rated in its own pool, so it reaches the rail as
+  // a rating row (never a casual activity row), only once its spec is public
+  // and its flag is on; the leaderboard picker follows the same gate.
+  it('shows the Chinese checkers rating row only once its spec is public and its flag on', async () => {
+    const ratings = [
+      {
+        variant: 'chinese_checkers' as const,
+        timeClass: 'blitz' as const,
+        eloRating: 1612,
+        ratedGamesPlayed: 4,
+        totalGamesPlayed: 5,
+        provisional: false,
+      },
+    ];
+    const ccRow = '.profile-rating-row[data-variant="chinese_checkers"]';
+    vi.resetModules();
+    vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+    {
+      const { buildProfileRatings } = await import('./profile.js');
+      const section = buildProfileRatings(ratings, 'en');
+      expect(section.querySelector(ccRow), 'hidden').toBeNull();
+      expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+      const { leaderboardVariants } = await import('./variants.js');
+      expect(leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers')).toBe(false);
+    }
+    const { gameSpecForId } = await import('@mistboard/game');
+    const spec = gameSpecForId('chinese-checkers');
+    const surface = spec.publicSurface;
+    try {
+      spec.publicSurface = 'casual';
+      for (const [flag, shown] of [
+        ['false', false],
+        ['true', true],
+      ] as const) {
+        vi.resetModules();
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        const game = await import('@mistboard/game');
+        game.gameSpecForId('chinese-checkers').publicSurface = 'casual';
+        const { buildProfileRatings } = await import('./profile.js');
+        const section = buildProfileRatings(ratings, 'en');
+        const row = section.querySelector(ccRow);
+        expect(row !== null, `flag ${flag}`).toBe(shown);
+        // Never a casual activity row as well.
+        expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+        if (shown) {
+          expect(row?.textContent).toContain('Chinese Checkers');
+          expect(row?.textContent).toContain('1612');
+        }
+        const { leaderboardVariants } = await import('./variants.js');
+        expect(
+          leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+          `leaderboard, flag ${flag}`,
+        ).toBe(shown);
+      }
+    } finally {
+      spec.publicSurface = surface;
+      const game = await import('@mistboard/game');
+      game.gameSpecForId('chinese-checkers').publicSurface = surface;
+    }
+  });
+
   it.each([
     ['en', ['Xiangqi blitz champion', 'Flip Jungle correspondence champion']],
     ['zh-Hans', ['象棋闪电冠军', '翻翻兽棋通信对局冠军']],
@@ -1244,14 +1308,11 @@ describe('profile ratings rail', () => {
     expect(root.textContent).not.toContain('Atomic Xiangqi');
     expect(root.textContent).toContain('Crazyhouse Xiangqi');
     expect(root.textContent).toContain('Rated ladders across Mistboard variants.');
-    // One section per launched leaderboard variant; each with a player has a
-    // panel per live pace (correspondence is off here), the rest collapse to
-    // one line. Drop Mini gets no section.
-    const sections = [...root.querySelectorAll<HTMLElement>('.leaderboard-variant-section')];
-    expect(sections.map((section) => section.dataset.variant)).not.toContain('drop_mini');
-    const populated = sections.filter(
-      (section) => !section.classList.contains('leaderboard-variant-section-empty'),
-    );
+    // One section per launched leaderboard variant with a player, each with a
+    // panel per live pace (correspondence is off here); the rest are left off.
+    // Drop Mini gets no section.
+    const populated = [...root.querySelectorAll<HTMLElement>('.leaderboard-variant-section')];
+    expect(populated.map((section) => section.dataset.variant)).not.toContain('drop_mini');
     expect(populated.map((section) => section.dataset.variant)).toEqual(
       expect.arrayContaining(['fog', 'jungle', 'jungle_flip', 'duck_xiangqi']),
     );
@@ -1461,34 +1522,139 @@ describe('profile ratings rail', () => {
   const sectionFor = (root: HTMLElement, variant: string) =>
     root.querySelector<HTMLElement>(`.leaderboard-variant-section[data-variant="${variant}"]`);
 
-  it('collapses a variant with no player in any pool to one line', async () => {
+  it('leaves a variant with no player in any pool off the page', async () => {
     vi.stubEnv('DEV', false);
-    stubLeaderboardFetch({ byTimeClass: { bullet: ONE_POPULATED_LADDER } });
+    stubLeaderboardFetch({
+      byTimeClass: {
+        bullet: ONE_POPULATED_LADDER,
+        rapid: [EVERY_LADDER.find((ladder) => ladder.variant === 'duck_xiangqi')!],
+      },
+    });
     const root = document.createElement('div');
     const { mountLeaderboard } = await import('./profile.js');
 
     await mountLeaderboard(root);
 
-    const jungle = sectionFor(root, 'jungle');
-    expect(jungle?.classList.contains('leaderboard-variant-section-empty')).toBe(true);
-    expect(jungle?.querySelectorAll('.leaderboard-panel')).toHaveLength(0);
-    expect(jungle?.querySelector('.leaderboard-grid')).toBeNull();
-    expect(jungle?.querySelector('.leaderboard-variant-heading')?.textContent).toBe('Jungle Chess');
-    expect(jungle?.querySelector('.leaderboard-variant-thumb')).not.toBeNull();
-    expect(jungle?.querySelector('.leaderboard-variant-empty')?.textContent).toBe(
-      'No rated players yet.',
-    );
-    // Collapsed variants keep their canonical place among the full sections.
+    // Jungle has no rated player anywhere: no section, no name, no empty line.
+    expect(sectionFor(root, 'jungle')).toBeNull();
+    expect(root.textContent).not.toContain('Jungle Chess');
     const order = [...root.querySelectorAll<HTMLElement>('.leaderboard-variant-section')].map(
       (section) => section.dataset.variant,
     );
+    // Only the two populated variants, in canonical order.
     const { groupLeaderboardByVariant } = await import('./profile.js');
     expect(order).toEqual(
       groupLeaderboardByVariant([], false)
         .map((group) => group.variant)
-        .filter((variant) => order.includes(variant)),
+        .filter((variant) => variant === 'fog' || variant === 'duck_xiangqi'),
     );
-    expect(order.length).toBeGreaterThan(1);
+    expect(order).toHaveLength(2);
+    expect(root.querySelector('.leaderboard-variant-empty')).toBeNull();
+  });
+
+  it('lays the four ladders out in one row at 1280px and two by two below that', async () => {
+    const { readFileSync } = await import('node:fs');
+    const css = readFileSync('src/account-profile.css', 'utf8');
+    // Top-level blocks with their @media prelude (or none), brace-counted.
+    const rules: { media: string | null; selector: string; body: string }[] = [];
+    let depth = 0;
+    let media: string | null = null;
+    let start = 0;
+    for (let i = 0; i < css.length; i++) {
+      if (css[i] === '{') {
+        const prelude = css
+          .slice(start, i)
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .trim();
+        if (depth === 0 && prelude.startsWith('@media')) media = prelude;
+        else rules.push({ media: depth === 0 ? null : media, selector: prelude, body: '' });
+        depth++;
+        start = i + 1;
+      } else if (css[i] === '}') {
+        const last = rules.at(-1);
+        if (last && !last.body) last.body = css.slice(start, i);
+        depth--;
+        if (depth === 0) media = null;
+        start = i + 1;
+      }
+    }
+    const matches = (query: string | null, width: number) => {
+      if (!query) return true;
+      const max = /max-width:\s*(\d+)px/.exec(query);
+      const min = /min-width:\s*(\d+)px/.exec(query);
+      if (/pointer|hover|prefers/.test(query)) return false;
+      return (!max || width <= Number(max[1])) && (!min || width >= Number(min[1]));
+    };
+    const columnsAt = (width: number) => {
+      let columns: string | null = null;
+      for (const rule of rules) {
+        if (rule.selector !== '.leaderboard-grid' || !matches(rule.media, width)) continue;
+        const value = /grid-template-columns:\s*([^;]+);/.exec(rule.body)?.[1];
+        if (value) columns = value.trim();
+      }
+      return columns;
+    };
+    expect(columnsAt(1920)).toBe('repeat(4, minmax(0, 1fr))');
+    expect(columnsAt(1280)).toBe('repeat(4, minmax(0, 1fr))');
+    expect(columnsAt(1200)).toBe('repeat(2, minmax(0, 1fr))');
+    expect(columnsAt(800)).toBe('repeat(2, minmax(0, 1fr))');
+    expect(columnsAt(390)).toBe('1fr');
+  });
+
+  it('shows one line for the page when no variant has a rated player', async () => {
+    vi.stubEnv('DEV', false);
+    stubLeaderboardFetch({ byTimeClass: {} });
+    const root = document.createElement('div');
+    const { mountLeaderboard } = await import('./profile.js');
+
+    await mountLeaderboard(root);
+
+    expect(root.querySelectorAll('.leaderboard-variant-section')).toHaveLength(0);
+    const lines = root.querySelectorAll('.leaderboard-ladders > *');
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.className).toBe('leaderboard-awaiting');
+    expect(root.textContent).not.toContain('No rated players yet.');
+  });
+
+  it('gives a listed variant four panels once rated correspondence is on', async () => {
+    vi.stubEnv('DEV', false);
+    const { setRatedModeEnabled } = await import('./rated-flag.js');
+    setRatedModeEnabled(true, true);
+    try {
+      // Only the correspondence pool has a player: the variant still shows,
+      // with its three live pools empty beside it.
+      const fetchSpy = stubLeaderboardFetch({
+        byTimeClass: { correspondence: ONE_POPULATED_LADDER },
+      });
+      const root = document.createElement('div');
+      const { mountLeaderboard } = await import('./profile.js');
+
+      await mountLeaderboard(root);
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/leaderboard/summary?limit=10&timeClass=correspondence',
+      );
+      const fog = sectionFor(root, 'fog');
+      expect(
+        [...(fog?.querySelectorAll<HTMLElement>('.leaderboard-panel') ?? [])].map(
+          (panel) => panel.dataset.timeClass,
+        ),
+      ).toEqual(['bullet', 'blitz', 'rapid', 'correspondence']);
+      expect(
+        [...(fog?.querySelectorAll('.leaderboard-panel-title') ?? [])].map((el) => el.textContent),
+      ).toEqual(['Bullet', 'Blitz', 'Rapid', 'Correspondence']);
+      expect(
+        fog?.querySelector('.leaderboard-panel[data-time-class="correspondence"]')?.textContent,
+      ).toContain('Misty');
+      for (const pace of ['bullet', 'blitz', 'rapid']) {
+        expect(
+          fog?.querySelector(`.leaderboard-panel[data-time-class="${pace}"]`)?.textContent,
+        ).toContain('No rated players yet.');
+      }
+      expect(root.querySelectorAll('.leaderboard-variant-section')).toHaveLength(1);
+    } finally {
+      setRatedModeEnabled(false, false);
+    }
   });
 
   it('keeps every panel for a variant with one populated pool', async () => {
@@ -1500,7 +1666,6 @@ describe('profile ratings rail', () => {
     await mountLeaderboard(root);
 
     const fog = sectionFor(root, 'fog');
-    expect(fog?.classList.contains('leaderboard-variant-section-empty')).toBe(false);
     expect(
       [...(fog?.querySelectorAll<HTMLElement>('.leaderboard-panel') ?? [])].map(
         (panel) => panel.dataset.timeClass,
@@ -1525,7 +1690,7 @@ describe('profile ratings rail', () => {
 
     // Jungle has no player in the pools that loaded, but rapid is unknown.
     const jungle = sectionFor(root, 'jungle');
-    expect(jungle?.classList.contains('leaderboard-variant-section-empty')).toBe(false);
+    expect(jungle).not.toBeNull();
     expect(jungle?.querySelectorAll('.leaderboard-panel')).toHaveLength(3);
     expect(
       jungle?.querySelector('.leaderboard-panel[data-time-class="rapid"]')?.textContent,
@@ -1950,13 +2115,16 @@ describe('leaderboard grouping by variant', () => {
       'correspondence',
     ]);
     expect(leaderboardPoolsForVariant('xiangqi', false)).toEqual(['bullet', 'blitz', 'rapid']);
-    // Gomoku and Three Kingdoms Banqi correspondence stays casual.
-    expect(leaderboardPoolsForVariant('gomoku', true)).toEqual(['bullet', 'blitz', 'rapid']);
-    expect(leaderboardPoolsForVariant('three-kingdoms-banqi', true)).toEqual([
-      'bullet',
-      'blitz',
-      'rapid',
-    ]);
+    // Gomoku and Three Kingdoms Banqi rate by correspondence since 2026-12-01.
+    for (const variant of ['gomoku', 'three-kingdoms-banqi'] as const) {
+      expect(leaderboardPoolsForVariant(variant, true)).toEqual([
+        'bullet',
+        'blitz',
+        'rapid',
+        'correspondence',
+      ]);
+      expect(leaderboardPoolsForVariant(variant, false)).toEqual(['bullet', 'blitz', 'rapid']);
+    }
   });
 
   it('groups pools under each variant in canonical order, empty as [] and failed as null', async () => {

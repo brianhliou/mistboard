@@ -1025,9 +1025,10 @@ export const xiangqiChampionsArticle: Article = {
   slug: 'xiangqi-champions',
   kind: 'article',
   publisher: 'mistboard',
+  pinned: 2,
   game: 'xiangqi',
   title: 'Every Xiangqi Champion',
-  seoTitle: 'Every Xiangqi Champion: Chinese Chess Title Holders and Their Games',
+  seoTitle: 'Every Xiangqi (Chinese Chess) Champion and Their Games',
   summary:
     'Every winner of the Chinese national xiangqi championship since 1956, and an annotated game for thirteen of them. Plus the nine hundred years before the title existed, and the decade that has been struck from the record.',
   // The page's subject is a list, so it declares one. Built from CHAMPIONS, the

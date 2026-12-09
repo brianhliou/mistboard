@@ -9,6 +9,7 @@
 // and the chapter's drawn arrows and rings. The sheet side is the chess study
 // board's shape (chess-study-replay.ts); the board side is the review board's
 // own renderers (jungle-review.ts moveGlyphMarker / shapeToArrow).
+
 import {
   applyJungleMove,
   type JungleColor,
@@ -23,6 +24,7 @@ import {
   type JungleBoardMarker,
   renderJungleBoardSvg,
 } from './jungle-render.js';
+import { type MoveNumbering, moveNumberingFromPly, moveNumberRootPly } from './review/game-tree.js';
 import { moveGlyphTone } from './review/move-glyph.js';
 import {
   type ChapterShape,
@@ -136,6 +138,8 @@ export function mountJungleReplayBoard(
     line?: { moves: string[]; verdict?: string; note?: string };
   }>;
   bottomSeat: () => 'first' | 'second';
+  /** The start position's side to move and move number, for the sheet (#1307). */
+  moveNumbering: () => MoveNumbering;
 } {
   const parsed = parseJungleFen(spec.rootFen);
   if (!parsed.ok) throw new Error(`jungle replay: ${parsed.error}`);
@@ -239,5 +243,6 @@ export function mountJungleReplayBoard(
         };
       }),
     bottomSeat: () => (perspective === 'red' ? 'first' : 'second'),
+    moveNumbering: () => moveNumberingFromPly(moveNumberRootPly(states[0]!)),
   };
 }

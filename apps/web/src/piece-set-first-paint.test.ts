@@ -21,8 +21,10 @@
 // - real CSS cascade: hiding is checked with Element.matches against the
 //   script's rule and site-shell.css's fallback selector, not with layout.
 import { readFileSync } from 'node:fs';
+import { JUNGLE_COLORS, JUNGLE_RANK, type JunglePieceRole } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initializeLocaleFromCurrentUrl } from './i18n/locale.js';
+import { framedTokenSvg, jungleDobutsuPieceHrefs } from './jungle-art.js';
 import {
   PIECE_SET_FIRST_PAINT_SCRIPT,
   PIECE_SET_FIRST_PAINT_STYLE_ID,
@@ -459,11 +461,11 @@ describe('piece-set first-paint script', () => {
       );
 
     const STARTING = internationalStartingPieceHrefs();
-    const HOME = [...STARTING, ...internationalCrossedSoldierHrefs()];
+    const ANALYSIS = { ...CLEAN, path: '/analysis/xiangqi' };
 
-    it('preloads every piece the home boards draw at high priority, at the URLs they draw', () => {
-      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), CLEAN);
-      expect(preloads()).toEqual(HOME.map((href) => [href, 'high']));
+    it('preloads every piece the analysis board draws at high priority, at the URLs it draws', () => {
+      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), ANALYSIS);
+      expect(preloads()).toEqual(STARTING.map((href) => [href, 'high']));
       expect(STARTING).toHaveLength(14);
       expect(STARTING).toContain('/piece-sets/xiangqi/international/black-soldier.png?v=18');
       // The board's own <image> asks for the same URL, so it reuses the preload.
@@ -484,10 +486,12 @@ describe('piece-set first-paint script', () => {
       );
     });
 
+    // 2026-12-04: the homepage's first paint on a phone is text, and its
+    // sixteen high-priority piece PNGs held that text back on Slow 4G.
     it.each([
-      ['/', HOME],
-      ['/zh-hant', HOME],
-      ['/zh-hans/', HOME],
+      ['/', []],
+      ['/zh-hant', []],
+      ['/zh-hans/', []],
       ['/analysis/xiangqi', STARTING],
       ['/zh-hant/analysis/xiangqi', STARTING],
     ])('preloads the pieces %s opens on', (path, expected) => {
@@ -508,14 +512,49 @@ describe('piece-set first-paint script', () => {
       [
         'another set',
         {
+          ...ANALYSIS,
+          storage: { 'mistboard.xiangqiPieceSet': 'wood', 'mistboard.xiangqiPieceSetVersion': '4' },
+        },
+      ],
+      ['a set it could not work out', { ...ANALYSIS, languages: undefined }],
+    ] as const)('preloads nothing for %s', (_name, env) => {
+      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), env);
+      expect(preloads()).toEqual([]);
+    });
+
+    // #1295: the sixteen dobutsu animals arrived one at a time on a slow connection.
+    const JUNGLE = jungleDobutsuPieceHrefs();
+
+    it('preloads every animal a Jungle board draws, at the URLs it draws', () => {
+      expect(JUNGLE).toHaveLength(16);
+      expect(JUNGLE).toContain('/piece-sets/jungle/dobutsu/black-elephant.png?v=2');
+      const drawn = JUNGLE_COLORS.flatMap((ink) =>
+        (Object.keys(JUNGLE_RANK) as JunglePieceRole[]).map(
+          (role) =>
+            framedTokenSvg({ cx: 0, cy: 0, size: 48, ink, role }).match(
+              /<image href="([^"]+)"/,
+            )?.[1],
+        ),
+      );
+      expect(drawn).toEqual(JUNGLE);
+    });
+
+    it.each([
+      ['/analysis/jungle', CLEAN],
+      ['/analysis/jungle-flip', CLEAN],
+      ['/zh-hans/analysis/jungle/', CLEAN],
+      ['/zh-hant/analysis/jungle-flip', CLEAN],
+      [
+        '/analysis/jungle',
+        {
           ...CLEAN,
           storage: { 'mistboard.xiangqiPieceSet': 'wood', 'mistboard.xiangqiPieceSetVersion': '4' },
         },
       ],
-      ['a set it could not work out', { ...CLEAN, languages: undefined }],
-    ] as const)('preloads nothing for %s', (_name, env) => {
-      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), env);
-      expect(preloads()).toEqual([]);
+      ['/analysis/jungle-flip', { ...CLEAN, languages: undefined }],
+    ] as const)('preloads the Jungle animals on %s whatever the xiangqi set', (path, env) => {
+      runScript(compile(PIECE_SET_FIRST_PAINT_SCRIPT), { ...env, path });
+      expect(preloads()).toEqual(JUNGLE.map((href) => [href, 'high']));
     });
   });
 

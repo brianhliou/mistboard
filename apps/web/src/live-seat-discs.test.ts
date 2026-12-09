@@ -3,6 +3,8 @@ import {
   applyBanqiMove,
   applyJungleFlipMove,
   applyThreeKingdomsBanqiMove,
+  CHINESE_CHECKERS_DEFAULT_RULES,
+  createChineseCheckersRoomState,
   createGomokuRoomState,
   createInitialBanqiState,
   createInitialJungleFlipState,
@@ -10,6 +12,7 @@ import {
   createThreeKingdomsBanqiStateFromSetup,
   getBanqiLegalMoves,
   getBanqiPlayerView,
+  getChineseCheckersPlayerView,
   getGomokuPlayerView,
   getJungleFlipLegalMoves,
   getJungleFlipPlayerView,
@@ -302,6 +305,25 @@ describe('live room shared seat discs', () => {
     }
     for (const path of ['src/live-gomoku.ts', 'src/gomoku-board.css']) {
       expect(readFileSync(path, 'utf8')).not.toContain('clock-seat-stone');
+    }
+  });
+
+  // Chinese checkers (#1232) seats are red and blue; red moves first and sits
+  // at the bottom, each with the shared disc in its own colour.
+  it('uses shared red and blue discs for Chinese checkers', async () => {
+    const options = await mount(async () => {
+      const { bootstrapChineseCheckersLiveRoom } = await import('./live-chinese-checkers.js');
+      bootstrapChineseCheckersLiveRoom();
+    });
+    const view = getChineseCheckersPlayerView(
+      createChineseCheckersRoomState(ROOM, CHINESE_CHECKERS_DEFAULT_RULES),
+      'red',
+      true,
+    );
+    for (const armed of [false, true]) {
+      options.applyHello(frame(view, 'spectator', ['red', 'blue'], armed));
+      options.render();
+      assertDiscs(['blue', 'red']);
     }
   });
 });

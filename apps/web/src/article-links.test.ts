@@ -115,10 +115,12 @@ describe('internal article links', () => {
 
     vi.stubEnv('DEV', false);
     try {
-      const rendered = articles
+      // One page with a CTA is enough, so stop at the first: building every
+      // published page timed out at 15s on hosted CI once the list grew.
+      const rendersCta = articles
         .filter((a) => a.status === 'published')
-        .flatMap((a) => [...buildArticlePage(a.slug).querySelectorAll('.article-cta')]);
-      expect(rendered.length, 'no article renders a CTA, so nothing is checked').toBeGreaterThan(0);
+        .some((a) => buildArticlePage(a.slug).querySelector('.article-cta') !== null);
+      expect(rendersCta, 'no article renders a CTA, so nothing is checked').toBe(true);
     } finally {
       vi.unstubAllEnvs();
     }

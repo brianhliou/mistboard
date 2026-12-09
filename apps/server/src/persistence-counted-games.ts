@@ -32,6 +32,7 @@
 // 2026-09-12. Set 2026-09-12.
 
 import {
+  CHINESE_CHECKERS_SPEC_ID,
   DAY_MS,
   DAYS_PER_MOVE_OPTIONS,
   FFQ_BANQI_SPEC_ID,
@@ -210,12 +211,19 @@ export function offPublicGameSpecIds(
   );
 }
 
-// Exclude hidden playtests before pagination: FFQ banqi, and Go 9x9 (#1231)
-// on the same clause, so every listing that hides one hides both. Once public,
-// live and correspondence games follow each listing's existing visibility
-// clauses.
-export function notHiddenPlaytestGame(gamesAlias = 'games'): string {
-  const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID].filter((id) => !isPublicGameSpec(id));
+// Exclude hidden playtests before pagination: FFQ banqi, Go 9x9 (#1231) and
+// Chinese checkers (#1232), on one clause so every listing that hides one hides
+// all. Once public, live and correspondence games follow each listing's
+// existing visibility clauses. `lifted` names the hidden specs an authorized
+// caller may list (FFQ banqi for its insiders, a player's own Chinese checkers
+// games while its flag is on); every other hidden spec stays excluded.
+export function notHiddenPlaytestGame(
+  gamesAlias = 'games',
+  lifted: readonly string[] = [],
+): string {
+  const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
+    (id) => !isPublicGameSpec(id) && !lifted.includes(id),
+  );
   return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
 }
 
@@ -418,6 +426,7 @@ export const SEAT_WIN_RESULT = {
   south: 'south-wins',
   west: 'west-wins',
   north: 'north-wins',
+  blue: 'blue-wins',
 } as const satisfies Record<GameParticipantColor, GameResult>;
 
 // A seat the server's engine played: a first-party bot ('bot', as

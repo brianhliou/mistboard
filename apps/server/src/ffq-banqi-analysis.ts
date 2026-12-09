@@ -26,6 +26,9 @@ import * as persistence from './persistence.js';
 import { ffqBanqiTierRequestFor } from './server-ffq-banqi-engine.js';
 import { applyTenantEvent, replayTenantEvents } from './variant-tenant/runtime.js';
 
+// The eight-level ladder's L7 (25k nodes), retired from play by #1331 and kept
+// here so stored analysis keeps its cache key and strength. Moving review to a
+// new tier is a deliberate cache invalidation, not a side effect of a re-level.
 export const FFQ_BANQI_ANALYSIS_TIER = 'misty-ffq-banqi-level-7';
 // Legacy analysis-cache depth key; the search itself is node-limited.
 export const FFQ_BANQI_ANALYSIS_DEPTH = 12;
@@ -38,7 +41,7 @@ export const FFQ_BANQI_ANALYSIS_ENGINE_ID = `${FFQ_BANQI_ANALYSIS_BASE_ENGINE_ID
 
 /**
  * Win% points both movers must lose around one position for it to be re-searched:
- * the review's mistake line. The level-7 search is node-limited and reports its
+ * the review's mistake line. The 25k-node analysis search is node-limited and reports its
  * last COMPLETED depth, and positions with different branching complete
  * different depths. A shallow depth often flatters the side to move, so one
  * position reads far out of line with both neighbours and the two moves around

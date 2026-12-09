@@ -1,25 +1,35 @@
 // Title verification pipeline persistence (088) + the closed title vocabulary.
 //
 // PLAYER_TITLES is the server-side source of truth for which titles exist.
-// Three surfaces must stay in lockstep with it (each carries a pointer back
-// here): the CHECK constraints in migrations/088_user_titles.sql and the web
-// mirror in apps/web/src/player-titles.ts (the web workspace cannot import
-// server code). Unknown values are rejected fail-closed everywhere: the API
-// 400s, the DB CHECK refuses, and the client select only offers this list.
+// Two surfaces must stay in lockstep with it: the CHECK constraints (first in
+// migrations/088_user_titles.sql, replaced by 224_rename_xnm_title_to_xfm.sql)
+// and the web mirror in apps/web/src/player-titles.ts (the web workspace
+// cannot import server code). Unknown values are rejected fail-closed
+// everywhere: the API 400s, the DB CHECK refuses, and the client select only
+// offers this list.
 //
-// Xiangqi (WXF/CXA-style) titles lead because Mistboard is xiangqi-first; FIDE
+// Xiangqi (WXF) titles lead because Mistboard is xiangqi-first; FIDE
 // chess titles follow because the site hosts both families. A user holds ONE
 // title (users.title): approval overwrites it with the approved claim.
 
 import { getPool, withTransaction } from './persistence-db.js';
 
+// The xiangqi half is the WXF ladder with an X in front, so it never reads as
+// a chess title: XGM = WXF International Grandmaster (IGM), XIM = International
+// Master (IM), XFM = Federation Master (FM). The women's titles XWGM and XWIM
+// are deliberate additions: the WXF list we encode (players/titles.ts, list of
+// 2022-12-09) carries only IGM, IM and FM, and these follow the women's grades
+// federations award. No national grade (CXA national master, a national chess
+// master) is a badge: 'xnm' ("Xiangqi National Master") matched no WXF title
+// and was renamed to 'xfm' in migration 223 (decided 2026-12-08).
+// persistence-titles.test.ts pins this list.
 export const PLAYER_TITLES = [
-  // Xiangqi (WXF/CXA style)
-  'xgm', // Xiangqi Grandmaster
-  'xim', // Xiangqi International Master
-  'xnm', // Xiangqi National Master
-  'xwgm', // Xiangqi Woman Grandmaster
-  'xwim', // Xiangqi Woman International Master
+  // Xiangqi (WXF, X-prefixed)
+  'xgm', // Xiangqi Grandmaster (WXF IGM)
+  'xim', // Xiangqi International Master (WXF IM)
+  'xfm', // Xiangqi Federation Master (WXF FM)
+  'xwgm', // Xiangqi Woman Grandmaster (deliberate, not on the WXF list)
+  'xwim', // Xiangqi Woman International Master (deliberate, not on the WXF list)
   // Chess (FIDE)
   'gm',
   'im',
@@ -169,6 +179,33 @@ export async function decideTitleVerificationRequest(input: {
     }
     return request;
   });
+}
+
+// Who to tell about a decision: the requester's account email and handle, or
+// null for an unknown or closed account. emailVerifiedAt rides along so the
+// caller can refuse to mail an address the player never confirmed.
+export type TitleRequestRecipient = {
+  email: string;
+  emailVerifiedAt: Date | null;
+  handle: string;
+};
+
+export async function titleRequestRecipient(userId: string): Promise<TitleRequestRecipient | null> {
+  const { rows } = await getPool().query<{
+    email: string;
+    email_verified_at: Date | null;
+    handle: string;
+  }>(
+    `SELECT email, email_verified_at, handle
+     FROM users
+     WHERE id = $1 AND closed_at IS NULL
+     LIMIT 1`,
+    [userId],
+  );
+  const row = rows[0];
+  return row
+    ? { email: row.email, emailVerifiedAt: row.email_verified_at, handle: row.handle }
+    : null;
 }
 
 type TitleVerificationRequestRow = {

@@ -143,6 +143,46 @@ export async function mountArticlesIndex(
   mountArticleThumbnails(index);
 }
 
+/* /blog/co-tuong and /blog/xadrez-chines (#1332): one content language's
+ * articles. The page text is in that language, so the document says so; the
+ * chrome (nav, card dates) stays English. */
+export async function mountContentLanguageIndex(
+  root: HTMLElement,
+  lang: import('./articles/language-pairs.js').ContentLanguage,
+): Promise<void> {
+  const [{ buildContentLanguageIndex, mountArticleThumbnails }, { CONTENT_LANGUAGE_INDEXES }] =
+    await Promise.all([import('./articles.js'), import('./articles/content-language-index.js')]);
+  const index = buildContentLanguageIndex(lang);
+  document.documentElement.lang = lang;
+  document.title = CONTENT_LANGUAGE_INDEXES[lang].title;
+  swapIn(root, ['landing-page', 'articles-route'], buildNav('en'), index);
+  mountArticleThumbnails(index);
+}
+
+export async function renderContentLanguageIndexShellForPrerender(
+  lang: import('./articles/language-pairs.js').ContentLanguage,
+): Promise<string> {
+  const { buildContentLanguageIndex } = await import('./articles.js');
+  return `${buildNav('en').outerHTML}${buildContentLanguageIndex(lang).outerHTML}`;
+}
+
+/** Self-referencing canonical only: the page is not a translation of /blog, so
+ *  it names no hreflang group (the article pages it lists pair only with their
+ *  own English source). */
+export function contentLanguageIndexPrerenderHead(
+  host: string,
+  index: import('./articles/content-language-index.js').ContentLanguageIndex,
+): Omit<IndexPrerenderHead, 'htmlLang'> & { htmlLang: string } {
+  const url = `${host}/blog/${index.slug}`;
+  return {
+    title: index.title,
+    description: index.description,
+    url,
+    htmlLang: index.lang,
+    headLinks: `<link rel="canonical" href="${url}" />`,
+  };
+}
+
 /* Both blog views use the client renderer in every locale. The community
  * copy replaces an empty shell without adding a first-paint UI (#964). */
 export async function renderArticlesIndexShellForPrerender(
@@ -330,14 +370,20 @@ export async function mountArticle(
     lang,
     location.pathname,
   );
+  const ccRules = await (
+    await import('./chinese-checkers-rules-route.js')
+  ).chineseCheckersRulesArticleForRoute(slug, lang, location.pathname);
   mountedArticle?.teardown();
   root.replaceChildren();
   root.classList.add(...ARTICLE_ROUTE_CLASS.split(' '));
   applyArticleChrome(modules, slug, lang);
   if (goRules) document.title = `${goRules.title} | Mistboard`;
+  else if (ccRules) document.title = `${ccRules.title} | Mistboard`;
   const articlePage = goRules
     ? modules.articles.buildArticlePageFrom(goRules)
-    : modules.articles.buildArticlePage(slug, lang ?? undefined);
+    : ccRules
+      ? modules.articles.buildArticlePageFrom(ccRules, lang ?? undefined)
+      : modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);
@@ -562,6 +608,9 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
   const mission = aboutParagraph([t('about.mission', {}, locale)]);
   mission.className = 'about-mission';
 
+  const promise = aboutParagraph([t('about.promise', {}, locale)]);
+  promise.className = 'about-promise';
+
   const lede = aboutParagraph([t('about.lede', {}, locale)]);
 
   const whyHeading = aboutSubheading(t('about.whyHeading', {}, locale));
@@ -618,6 +667,7 @@ function buildAbout(locale: Locale = currentLocale()): HTMLElement {
   section.append(
     heading,
     mission,
+    promise,
     lede,
     whyHeading,
     whyP,

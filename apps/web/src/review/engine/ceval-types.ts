@@ -20,9 +20,13 @@ export type CevalVariant =
   | 'chess'
   | 'jieqi'
   | 'gomoku'
+  // Chinese checkers' own alpha-beta search in a Web Worker (#1232).
+  | 'chinesecheckers'
   | 'banqi'
   | 'jungleflip'
-  | 'jungle';
+  | 'jungle'
+  // Fanfanqi (FFQ banqi) on MistyFFQ, from the public FEN only.
+  | 'ffq-banqi';
 
 /** Product-level analysis effort. Backends translate this into their native
  * control: UCI depth, a Misty node budget, or incremental continuous search. */
@@ -40,9 +44,55 @@ export function depthForEffort(effort: CevalEffort | undefined): number {
   return DEPTH_BY_EFFORT[effort];
 }
 
-/** Rapfi's synchronous worker searches use bounded nodes/time, never infinite. */
+/** The effort band a search time falls in, for backends that budget by depth
+ *  or nodes rather than the clock (Misty, Rapfi, AB-JChess). The bands meet
+ *  where searchMsForEffort puts each effort: 2, 5, 12 and 30 seconds. */
+export function effortForSearchMs(searchMs: number): Exclude<CevalEffort, 'infinite'> {
+  if (searchMs <= 2_000) return 'quick';
+  if (searchMs <= 5_000) return 'standard';
+  if (searchMs <= 12_000) return 'deep';
+  return 'max';
+}
+
+/** The search time an effort became when search time replaced it (#1285).
+ *  `null` is unlimited. */
+export function searchMsForEffort(effort: CevalEffort): number | null {
+  switch (effort) {
+    case 'quick':
+      return 2_000;
+    case 'standard':
+      return 5_000;
+    case 'deep':
+      return 12_000;
+    case 'max':
+      return 30_000;
+    case 'infinite':
+      return null;
+  }
+}
+
+/** The effort a request stands for: its own, else its search time's band. */
+export function requestEffort(req: Pick<CevalRequest, 'effort' | 'searchMs'>): CevalEffort {
+  if (req.effort === 'infinite') return 'infinite';
+  if (req.searchMs !== undefined && Number.isFinite(req.searchMs) && req.searchMs > 0)
+    return effortForSearchMs(req.searchMs);
+  return req.effort ?? 'standard';
+}
+
+/** The UCI `go` for a request: an explicit depth, then unlimited, then the
+ *  search time as `movetime`, then the effort's depth. */
+export function uciGoCommand(req: Pick<CevalRequest, 'maxDepth' | 'effort' | 'searchMs'>): string {
+  if (req.maxDepth !== undefined) return `go depth ${req.maxDepth}`;
+  if (req.effort === 'infinite') return 'go infinite';
+  if (req.searchMs !== undefined && Number.isFinite(req.searchMs) && req.searchMs > 0)
+    return `go movetime ${Math.round(req.searchMs)}`;
+  return `go depth ${depthForEffort(req.effort)}`;
+}
+
+/** Rapfi's and Chinese checkers' synchronous worker searches use bounded
+ *  node budgets, never infinite. */
 export function cevalSupportsInfinite(variant: CevalVariant): boolean {
-  return variant !== 'gomoku';
+  return variant !== 'gomoku' && variant !== 'chinesecheckers';
 }
 
 export interface CevalLine {
@@ -85,6 +135,15 @@ export interface CevalRequest {
   /** User-selected effort. `maxDepth` remains available for fixed-depth
    * programmatic sweeps and takes precedence when supplied. */
   effort?: CevalEffort;
+  /** Search time in milliseconds (#1285), the panel's setting. A clock-driven
+   *  UCI engine searches for this long (`go movetime`); a depth- or node-budgeted
+   *  one maps it onto its own budgets (effortForSearchMs). `maxDepth` and an
+   *  `infinite` effort take precedence. */
+  searchMs?: number;
+  /** Search threads, for an engine whose `settings.threads` offers them. */
+  threads?: number;
+  /** Hash table size in MB, for an engine whose `settings.hashMb` offers it. */
+  hashMb?: number;
   /** Plies without a capture or flip that draw the game, for engines whose search
    *  scores that draw (MistyBanqi). A rule, so public. Omit for the engine's default. */
   noProgressLimit?: number;
@@ -121,4 +180,90 @@ export interface CevalHandle {
   readonly winK?: number;
   /** Most lines the engine can report. Absent: no limit below the panel's. */
   readonly maxMultiPv?: number;
+  /** What the engine evaluates with, for the panel header ("Pikafish · NNUE
+   *  11 MB"). Absent: the header shows the name alone. */
+  readonly engineLabel?: CevalEngineLabel;
+  /** The resource settings this engine honours. Absent: neither control shows. */
+  readonly settings?: CevalEngineSettings;
+}
+
+/** Resource controls an engine can honour (#1285). Each is absent when the
+ *  engine cannot change it at run time. */
+export interface CevalEngineSettings {
+  /** Search threads, 1 to `max`. */
+  readonly threads?: { readonly max: number; readonly default: number };
+  /** Hash sizes in MB the engine accepts, ascending. */
+  readonly hashMb?: { readonly options: readonly number[]; readonly default: number };
+}
+
+/** Hash sizes offered, capped per engine by what its wasm memory can hold. */
+export function hashOptions(maxMb: number): number[] {
+  return [16, 32, 64, 128, 256, 512].filter((mb) => mb <= maxMb);
+}
+
+/** A requested thread count within what the engine offers; undefined when the
+ *  engine offers none or the request names none. */
+export function clampThreads(
+  requested: number | undefined,
+  settings: CevalEngineSettings | undefined,
+): number | undefined {
+  const offer = settings?.threads;
+  if (!offer || requested === undefined || !Number.isFinite(requested)) return undefined;
+  return Math.max(1, Math.min(offer.max, Math.round(requested)));
+}
+
+/** A requested hash size the engine accepts (the largest offered size not
+ *  above it); undefined when the engine offers none or the request names none. */
+export function pickHash(
+  requested: number | undefined,
+  settings: CevalEngineSettings | undefined,
+): number | undefined {
+  const offer = settings?.hashMb;
+  if (!offer || requested === undefined || !Number.isFinite(requested)) return undefined;
+  const fits = offer.options.filter((mb) => mb <= requested);
+  return fits.length ? fits[fits.length - 1] : offer.options[0];
+}
+
+/** The Threads and Hash an engine was last told. */
+export interface EngineResourceState {
+  threads?: number;
+  hashMb?: number;
+}
+
+/** Send Threads and Hash when a request asks for values other than the ones
+ *  the engine holds, within what it offers (a Hash change clears the table, so
+ *  nothing is re-sent unchanged). Call after `stop` and before `position`. */
+export function applyResourceOptions(
+  state: EngineResourceState,
+  req: Pick<CevalRequest, 'threads' | 'hashMb'>,
+  settings: CevalEngineSettings,
+  send: (command: string) => void,
+): void {
+  const threads = clampThreads(req.threads, settings);
+  if (threads !== undefined && threads !== state.threads) {
+    state.threads = threads;
+    send(`setoption name Threads value ${threads}`);
+  }
+  const hash = pickHash(req.hashMb, settings);
+  if (hash !== undefined && hash !== state.hashMb) {
+    state.hashMb = hash;
+    send(`setoption name Hash value ${hash}`);
+  }
+}
+
+/** Search threads a threaded engine may use: one core is left for the page,
+ *  and at most eight (Pikafish's pthread pool; the same cap for FSF). */
+export function defaultEngineThreads(hardwareConcurrency: number | undefined): number {
+  const cores = hardwareConcurrency ?? 2;
+  return Math.max(1, Math.min(8, cores - 1));
+}
+
+/** How an engine scores a position: a neural net (with its download size when
+ *  the client knows it), a classical hand-written evaluation, or search alone
+ *  (the Misty engines, which have no net). */
+export interface CevalEngineLabel {
+  readonly kind: 'nnue' | 'classical' | 'search';
+  /** Size of the net the browser loads, in bytes. Absent when the net is
+   *  built into the engine binary. */
+  readonly netBytes?: number;
 }

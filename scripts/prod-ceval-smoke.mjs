@@ -250,6 +250,7 @@ async function checkMisty(browser) {
   await assertMistyAssetHeaders('misty-banqi', 'banqi_wasm');
   await assertMistyAssetHeaders('misty-jungle', 'jungle_wasm');
   await assertMistyAssetHeaders('misty-jungle-flip', 'jungle_flip_wasm');
+  await assertMistyAssetHeaders('misty-ffq-banqi', 'ffq_banqi_wasm');
 
   const jungle = await checkMistyJungle(browser);
   const jungleFlip = await checkMistyJungleFlip(browser);
@@ -470,7 +471,12 @@ async function checkAbjchess(browser) {
     await waitForBestMoveArrow(page);
     const result = await readPanel(page);
     const name = await page.evaluate(
-      () => document.querySelector('.engine-panel__name')?.textContent?.trim() ?? '',
+      // The name alone: the header also says what it evaluates with ("· NNUE 580 KB").
+      () =>
+        (
+          document.querySelector('.engine-panel__name-text') ??
+          document.querySelector('.engine-panel__name')
+        )?.textContent?.trim() ?? '',
     );
     if (name !== 'AB-JChess') {
       throw new Error(`engine panel names ${name || 'nothing'}, expected AB-JChess (fell back?)`);
@@ -738,7 +744,8 @@ async function waitForBestMoveIndicator(page) {
 
 async function exerciseContinuousAnalysis(page, minDepth) {
   await page.locator('.engine-panel__gear').click();
-  const row = page.locator('.engine-panel__setting').filter({ hasText: 'Search effort' });
+  // The search time slider's last stop is unlimited (#1285).
+  const row = page.locator('.engine-panel__setting[data-engine-setting="searchTime"]');
   const slider = row.locator('input[type="range"]');
   await slider.evaluate((input) => {
     input.value = input.max;

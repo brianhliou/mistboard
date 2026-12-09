@@ -18,6 +18,7 @@ import {
   isAdminOnlyStudySpecId,
   XIANGQI_SPEC_ID,
 } from '@mistboard/game';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { variantDisplayLabel } from './game-display.js';
 import { isLikelyAdmin } from './signed-in-state.js';
 import { variantPublicSurfaceEnabled } from './variant-public-surfaces.js';
@@ -44,6 +45,8 @@ const STUDY_VARIANT_IDS = [
   // hides every read of a Go study from anyone else, and the picker offers it
   // only to an admin.
   'go',
+  // Unlaunched (#1232): offered and opened only while its flag is on.
+  'chinese-checkers',
   // Retired 2026-10-11, off the canonical order so at the tail: existing
   // studies in these variants keep opening.
   'fortress-xiangqi',
@@ -100,8 +103,9 @@ export function studyVariantChip(variant: StudyVariantId): HTMLElement {
  *  is a capability ("does this variant have a tree-review stack"), and it stays
  *  whole so an existing study of an unlaunched variant still opens. This list is
  *  a public surface, so it offers only what has launched, plus whatever is
- *  already selected, plus the admin-only study variants (#628) to an admin.
- *  That last part is cosmetic: the server refuses a non-admin's create. */
+ *  already selected, plus the admin-only study variants (#628) to an admin, plus
+ *  Chinese checkers while its flag is on (#1232). Both are cosmetic: the server
+ *  refuses a non-admin's create, and any create while the flag is off. */
 export function buildStudyVariantSelect(
   ariaLabel: string,
   selected: StudyVariantId,
@@ -115,7 +119,8 @@ export function buildStudyVariantSelect(
     (variant) =>
       variant.id === selected ||
       variantPublicSurfaceEnabled(variant.id) ||
-      (admin && isAdminOnlyStudySpecId(variant.id)),
+      (admin && isAdminOnlyStudySpecId(variant.id)) ||
+      (variant.id === 'chinese-checkers' && chineseCheckersEnabled()),
   );
   for (const variant of offered) {
     const option = document.createElement('option');

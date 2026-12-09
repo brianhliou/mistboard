@@ -68,7 +68,7 @@
     "liveAt": 1781539200000,
     "zhTitles": {
       "zh-hans": "暗棋规则：玩法详解与免费在线对弈",
-      "zh-hant": "暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃"
+      "zh-hant": "暗棋規則與玩法：大小順序、炮怎麼吃、能不能連吃"
     }
   },
   "banqi-chariot-endgame": {
@@ -300,7 +300,7 @@
   "fog-future": {
     "title": "The Future of Fog Variants on Mistboard",
     "kind": "article",
-    "description": "The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.",
+    "description": "The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.",
     "status": "published",
     "publishedAt": "2026-11-17",
     "liveAt": 1794931200000,
@@ -629,6 +629,18 @@
       "zh-hant": "孟繁睿"
     }
   },
+  "meng-fanrui-2026-national-title": {
+    "title": "How Meng Fanrui, 18, won China's national xiangqi title",
+    "kind": "article",
+    "description": "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.",
+    "status": "published",
+    "publishedAt": "2026-12-04",
+    "liveAt": 1796400000000,
+    "zhTitles": {
+      "zh-hans": "18 岁的孟繁睿如何夺得全国象棋个人赛冠军",
+      "zh-hant": "18 歲的孟繁睿如何奪得全國象棋個人賽冠軍"
+    }
+  },
   "misty": {
     "title": "How Misty Plays",
     "kind": "article",
@@ -728,7 +740,7 @@
   "rapfi-vs-katagomo": {
     "title": "Rapfi wins the Gomoku title against KataGomo",
     "kind": "article",
-    "description": "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.",
+    "description": "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.",
     "status": "published",
     "publishedAt": "2026-11-27",
     "liveAt": 1795795200000,
@@ -736,6 +748,14 @@
       "zh-hans": "Rapfi 战胜 KataGomo，夺得五子棋头衔",
       "zh-hant": "Rapfi 戰勝 KataGomo，奪得五子棋頭銜"
     }
+  },
+  "regras-do-xadrez-chines": {
+    "title": "Regras do xadrez chinês",
+    "kind": "article",
+    "description": "As regras do xadrez chinês (xiangqi) para quem joga xadrez: palácio e rio, o anteparo do canhão, generais frente a frente, xeque perpétuo, notação e uma partida famosa. Jogue no Mistboard contra o Pikafish ou um amigo.",
+    "status": "published",
+    "publishedAt": "2026-12-05",
+    "liveAt": 1796486400000
   },
   "riverbank-cannon": {
     "title": "The Riverbank Cannon Problem",
@@ -900,6 +920,14 @@
       "zh-hans": "两个以纯文本加载的页面",
       "zh-hant": "兩個以純文字載入的頁面"
     }
+  },
+  "xadrez-chines-contra-o-computador": {
+    "title": "Xadrez chinês contra o computador: Pikafish no Mistboard",
+    "kind": "article",
+    "description": "Jogue xadrez chinês (xiangqi) contra o computador no navegador, grátis, sem conta e sem instalar nada: o Pikafish e oito níveis mais fáceis. Monte uma posição ou importe uma partida e o Pikafish mostra a avaliação e a melhor linha.",
+    "status": "published",
+    "publishedAt": "2026-12-05",
+    "liveAt": 1796486400000
   },
   "xiangqi": {
     "title": "Xiangqi Rules",

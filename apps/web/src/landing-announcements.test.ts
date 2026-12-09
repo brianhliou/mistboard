@@ -84,7 +84,8 @@ describe('landing announcements', () => {
     expect(entry?.href).toBe('/?play=computer&gameSpecId=crazyhouse-xiangqi');
     expect(rulesHrefPublicSurfaceEnabled('/rules/crazyhouse-xiangqi')).toBe(true);
 
-    const news = buildNewsPage();
+    // The index shows the two newest months; the entry is read on its own month's page.
+    const news = buildNewsPage(undefined, '2026-10');
     expect(news.textContent).toContain('Crazyhouse Xiangqi has launched.');
     const links = [...news.querySelectorAll<HTMLAnchorElement>('a')].map((a) =>
       a.getAttribute('href'),

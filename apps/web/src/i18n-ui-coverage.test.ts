@@ -51,6 +51,7 @@ const ALLOWED: Record<string, Reason> = {
   'xiangqi-mahjong-32-rules-diagrams.ts': 'content', // rules-page tile alt text; article-i18n.coverage.test.ts
   'fanfanqi-rules-diagrams.ts': 'content', // FFQ rules-page step notes; zh rules follow the English sign-off (#808)
   'go-rules-article.ts': 'content', // admin-only rules page, English only until the English is signed off (#1231)
+  'chinese-checkers-rules-article.ts': 'content', // unlaunched rules page, English only until the English is signed off (#1232)
   // visitor-facing debt
   'variant-mini-boards.ts': '#464',
 };

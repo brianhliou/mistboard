@@ -29,21 +29,25 @@
   display: flex;
   flex-direction: column;
 }
+/* A narrow tinted number column (13%) and two equal move cells sharing the
+   rest. No zebra bands: the number column carries the row rhythm. */
 .review-move-list__row {
   display: grid;
-  grid-template-columns: 2.2em 1fr 1fr;
+  grid-template-columns: 13% minmax(0, 1fr) minmax(0, 1fr);
   align-items: stretch;
-  border-radius: 4px;
 }
-.review-move-list__row:nth-child(odd) {
-  background: color-mix(in srgb, var(--site-muted) 6%, transparent);
+/* One move per row: a game whose seats do not alternate (move-tree's 'single'). */
+.review-move-list__row--single {
+  grid-template-columns: 13% minmax(0, 1fr);
 }
 .review-move-list__number {
   display: flex;
   align-items: center;
-  padding-left: 4px;
+  justify-content: center;
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--site-muted);
+  background: color-mix(in srgb, var(--site-muted) 10%, transparent);
 }
 .review-move-list__empty {
   font-size: 13px;
@@ -56,7 +60,7 @@
   background: transparent;
   text-align: left;
   padding: 4px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   font: inherit;
   font-size: 13px;
   color: var(--site-text);
@@ -86,7 +90,7 @@
   opacity: 0.9;
 }
 .review-move-list__move:hover {
-  background: var(--site-surface);
+  background: color-mix(in srgb, var(--site-accent, #3b73c4) 16%, transparent);
 }
 /* No bold: a heavier weight re-wraps the label, so each step reflowed the list
    (#608). The filled accent and white text carry the mark in both themes. */

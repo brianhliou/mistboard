@@ -16,6 +16,7 @@ import { ffqBanqiEnabled } from './feature-flags.js';
 import { ffqBanqiSquare } from './ffq-banqi-board.js';
 import { installBanqiBoardStyles } from './live-banqi-render.js';
 import { reviewSeatProfiles } from './profile-link.js';
+import { crosstableConfig } from './review/crosstable.js';
 import {
   fetchCachedFFQBanqiDecisions,
   requestFFQBanqiDecisions,
@@ -77,8 +78,6 @@ type LoadResult =
 const VARIANT = FFQ_BANQI_SPEC_ID;
 
 export function mountFFQBanqiPostgame(root: HTMLElement, roomId: string): void {
-  // The private HTTP boundary closes favorites as well as chat.
-  delete root.dataset.favoriteGameId;
   root.classList.add('landing-page', 'game-route');
   installBanqiBoardStyles();
   root.replaceChildren(buildNav(), loadingView());
@@ -197,7 +196,6 @@ function renderPostgame(
     variantName,
     game: postgame.game,
     status,
-    spectatorChat: false,
   });
 
   // The as-played replay sits with the share links, so the left column keeps
@@ -223,6 +221,7 @@ function renderPostgame(
     summary: `${status} · ${postgame.game.plyCount} plies`,
     metaCard,
     details,
+    ...crosstableConfig(postgame.game.roomId, postgame.game.players),
     shareExtra: [watchRow],
     phoneInfoSheet: true,
     moves,

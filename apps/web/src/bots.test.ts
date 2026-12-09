@@ -1,3 +1,4 @@
+import { FFQ_BANQI_LADDER } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ensureLocaleCatalog } from './i18n/catalog.js';
 import * as localeModule from './i18n/locale.js';
@@ -1692,11 +1693,13 @@ describe('/bots covers every launched bot variant', () => {
     );
     const { maybeGameSpecForId } = await import('@mistboard/game');
     // As /api/bots serves them: every first-party bot, every spec it has an
-    // engine for (all playable), hidden specs dropped as botPlayOptions does.
-    const bots = FIRST_PARTY_BOT_PROFILES.map((bot) => {
+    // engine for (all playable), hidden specs dropped as botPlayOptions does,
+    // and a bot left with none omitted as the route's playable filter does.
+    const bots = FIRST_PARTY_BOT_PROFILES.flatMap((bot) => {
       const specs = Object.keys(bot.engines).filter(
         (id) => maybeGameSpecForId(id)?.publicSurface !== 'hidden',
       );
+      if (specs.length === 0) return [];
       return misty({
         id: bot.id,
         displayName: bot.displayName,
@@ -1901,9 +1904,7 @@ describe('/bots covers every launched bot variant', () => {
       ],
       recordsByGameSpecId: { 'ffq-banqi': { games: 3, wins: 2, losses: 1, draws: 0 } },
     });
-    const roster = [1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
-      id: `misty-ffq-banqi-level-${level}`,
-    }));
+    const roster = FFQ_BANQI_LADDER.map((rung) => ({ id: rung.id }));
     const fetchMock = stubFetch([ffqMisty], [], { ffqBanqiEngines: roster });
     window.history.replaceState(null, '', '/bots?game=ffq-banqi');
     const root = document.createElement('div');
@@ -1914,7 +1915,7 @@ describe('/bots covers every launched bot variant', () => {
     const card = cardFor(root, 'misty')!;
     const select = card.querySelector<HTMLSelectElement>('select.bot-level-select');
     expect([...(select?.options ?? [])].map((option) => option.textContent)).toEqual(
-      [8, 7, 6, 5, 4, 3, 2, 1].map((level) => `Level ${level}`),
+      [7, 6, 5, 4, 3, 2, 1].map((level) => `Level ${level}`),
     );
     expect(select?.value).toBe('misty-ffq-banqi-level-4');
     const footer = card.querySelector('.profile-summary-card-footer')?.textContent;

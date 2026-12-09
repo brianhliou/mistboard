@@ -191,8 +191,9 @@ describe('About rail navigation', () => {
       root.replaceChildren();
       mountAbout(root);
       const header = root.querySelector('.site-nav');
-      click('/faq');
+      click(`/${locale.toLowerCase()}/faq`);
       await vi.waitFor(() => expect(root.querySelector('.faq-section')).not.toBeNull());
+      expect(window.location.pathname).toBe(`/${locale.toLowerCase()}/faq`);
       window.history.back();
       await vi.waitFor(() => expect(root.querySelector('.about-section')).not.toBeNull());
       expect(window.location.pathname).toBe(`/${locale.toLowerCase()}/about`);

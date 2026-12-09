@@ -183,13 +183,27 @@ a.puzzle-streak-signin:hover,
   font-weight: 700;
 }
 
-/* The run's puzzles: small numbered chips, solved green, failed red, skipped
-   dashed and muted, the puzzle in play filled blue (Lichess's session row).
-   The regular page's session row under the board is the same chip. */
+/* The run's puzzles: small chips, solved green ✓, solved after a mistake
+   amber ✓, failed red ✗, skipped dashed and muted. The puzzle in play is an
+   empty slot with a blue inset border, amber once a mistake is made and red
+   once failed. The chip on the board carries an inset ring, inside the chip
+   box so a scrolling row cannot clip it. The regular page's session row under
+   the board is the same chip. */
 .puzzle-streak-chips {
+  --puzzle-chip-solved: #2b8a57;
+  --puzzle-chip-recovered: #b26b00;
+  --puzzle-chip-failed: #b03636;
+  --puzzle-chip-current: #3692e7;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+}
+
+:root[data-effective-theme="dark"] .puzzle-streak-chips {
+  --puzzle-chip-solved: #2f9460;
+  --puzzle-chip-recovered: #c07a12;
+  --puzzle-chip-failed: #c04545;
+  --puzzle-chip-current: #4a9fee;
 }
 
 .puzzle-streak-chip {
@@ -209,12 +223,17 @@ a.puzzle-streak-signin:hover,
 }
 
 .puzzle-streak-chip--solved {
-  background: #2b8a57;
+  background: var(--puzzle-chip-solved);
+  color: #fff;
+}
+
+.puzzle-streak-chip--recovered {
+  background: var(--puzzle-chip-recovered);
   color: #fff;
 }
 
 .puzzle-streak-chip--failed {
-  background: #b03636;
+  background: var(--puzzle-chip-failed);
   color: #fff;
 }
 
@@ -224,15 +243,59 @@ a.puzzle-streak-signin:hover,
   color: var(--site-muted);
 }
 
+/* The puzzle in play: an empty slot, never a filled chip. */
 .puzzle-streak-chip--current {
-  background: #3692e7;
-  color: #fff;
+  background: transparent;
+  color: var(--site-muted);
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-current);
 }
 
-a.puzzle-streak-chip[aria-current="step"] {
+.puzzle-streak-chip--current[data-current-state="mistake"] {
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-recovered);
+}
+
+.puzzle-streak-chip--current[data-current-state="failed"] {
+  box-shadow: inset 0 0 0 2px var(--puzzle-chip-failed);
+}
+
+button.puzzle-streak-chip--current {
+  font: inherit;
+  cursor: pointer;
+}
+
+/* The chip on the board: a blue ring with a thin page-coloured line inside it,
+   both inset so overflow never clips them. */
+.puzzle-streak-chip--selected {
   box-shadow:
-    0 0 0 2px var(--site-bg, #fff),
-    0 0 0 4px #3692e7;
+    inset 0 0 0 2px var(--puzzle-chip-current),
+    inset 0 0 0 3px var(--site-bg, #fff);
+}
+
+/* Practising a past puzzle: the way back leads the row and stays in view
+   while the row scrolls. */
+.puzzle-session-back {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  flex: none;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--puzzle-chip-current);
+  border-radius: 4px;
+  background: var(--site-bg);
+  color: var(--site-text, inherit);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.puzzle-session-back:focus-visible,
+button.puzzle-streak-chip:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
 }
 
 /* Under the board, from its left edge, a ✓ or ✗ per puzzle finished this
@@ -256,7 +319,7 @@ a.puzzle-streak-chip:hover {
 
 a.puzzle-streak-chip:focus-visible {
   outline: 2px solid var(--site-accent);
-  outline-offset: 2px;
+  outline-offset: -4px;
 }
 
 /* In the run: the regular prompt (the side's general, "Black to move" over
@@ -1134,6 +1197,20 @@ a.puzzle-streak-chip:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* A practice board (a past session chip reopened): the Rated switch reads off
+   and is locked until the player is back on the puzzle in play. */
+.puzzle-toggle--disabled,
+.puzzle-pm-row.puzzle-toggle--disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.puzzle-rating-practice {
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 /* The engine's score on the phone's move strip (puzzleEvalChip); desktop and
    the embed show the engine panel itself. */
 .puzzle-eval-chip {
@@ -1895,6 +1972,10 @@ a.puzzle-tag--link:hover {
     min-width: 24px;
     height: 24px;
     font-size: 13px;
+  }
+
+  .puzzles-shell .puzzle-board-panel > .puzzle-session-chips .puzzle-session-back {
+    height: 24px;
   }
 
   .puzzle-trainer-panel {
@@ -3229,9 +3310,17 @@ a.puzzle-tag--link:hover {
   overflow: auto;
 }
 
+/* The board sits on the page's centre line: an empty first track mirrors the
+   panel's track, both flexible, so they split what the board leaves equally.
+   The panel's track keeps a 360px floor, so where the width runs short the
+   empty track gives way first and the board drifts left instead of squeezing
+   the panel; board and panel keep the sizes the two-track grid gave them. */
 .puzzles-shell.puzzle-storm-shell .puzzles-layout {
   display: grid;
-  grid-template-columns: minmax(320px, var(--puzzle-board-track)) minmax(300px, 360px);
+  grid-template-columns:
+    minmax(0, 1fr)
+    minmax(320px, var(--puzzle-board-track))
+    minmax(360px, 1fr);
   grid-template-rows: auto auto;
   align-content: start;
   gap: 12px;
@@ -3242,15 +3331,27 @@ a.puzzle-tag--link:hover {
 }
 
 .puzzles-shell.puzzle-storm-shell .puzzle-board {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 1;
+}
+
+/* The review header waits in the panel's place until its board loads. */
+.puzzles-shell.puzzle-storm-shell .puzzle-detail > .puzzle-storm-review {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  max-width: 360px;
 }
 
 /* The panel is as tall as what it holds: every row has a fixed height, so it
    keeps its size between puzzles without stretching to the board. */
 .puzzles-shell.puzzle-storm-shell .puzzle-side-panel {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
+  justify-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 360px;
   align-self: start;
   display: flex;
   flex-direction: column;
@@ -3466,6 +3567,7 @@ a.puzzle-tag--link:hover {
   }
 
   .puzzles-shell.puzzle-storm-shell .puzzle-board {
+    grid-column: 1;
     flex: none;
     height: auto;
     max-height: none;
@@ -3478,9 +3580,15 @@ a.puzzle-tag--link:hover {
     width: 100%;
   }
 
+  .puzzles-shell.puzzle-storm-shell .puzzle-detail > .puzzle-storm-review {
+    grid-column: 1;
+    max-width: none;
+  }
+
   .puzzles-shell.puzzle-storm-shell .puzzle-side-panel {
     grid-column: 1;
     grid-row: 2;
+    max-width: none;
     height: auto;
     max-height: none;
     min-height: 0;

@@ -165,6 +165,7 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   // off that day. Opponents' names from the DPXQ records (骆航远, 巨龙飞);
   // zh-Hant uses 盃 as the other player pages do.
   'meng-fanrui',
+  'meng-fanrui-2026-national-title',
   // Machine-drafted 2026-09-03, not native-reviewed, locked the day the English
   // copy published. The openings article's dictionary was already complete and
   // waiting: the lock requires a PUBLISHED article, so it could not be listed
@@ -271,6 +272,9 @@ export const UNTRANSLATED_ARTICLE_SLUGS: Readonly<Record<string, string>> = {
   'luat-co-tuong': 'Vietnamese copy of xiangqi, whose zh pages exist.',
   'manh-phon-due-co-tuong': 'Vietnamese copy of meng-fanrui, whose zh pages exist.',
   'tan-cuoc-co-tuong': 'Vietnamese copy of xiangqi-endgames, whose zh pages exist.',
+  // Brazilian Portuguese renders, the same way (#1325).
+  'regras-do-xadrez-chines': 'Portuguese copy of xiangqi, whose zh pages exist.',
+  'xadrez-chines-contra-o-computador': 'Portuguese copy of pikafish, whose zh pages exist.',
 };
 
 const TRANSLATED_ARTICLE_SLUG_SET = new Set<string>(TRANSLATED_ARTICLE_SLUGS);
@@ -340,7 +344,7 @@ const ZH_HANS: Record<string, string> = {
   'Red moves first on a board of 9 files and 10 ranks. Generals and advisors stay in their palaces; elephants cannot cross the river.':
     '棋盘为九路十横线，红方先行。将帅和士不能离开九宫，象不能过河。',
   'Cannons capture by jumping exactly one screen. Horses and elephants can be blocked; soldiers gain sideways movement after crossing the river.':
-    '炮吃子必须恰好隔一个炮架。马和象会被蹩腿、塞眼；兵卒过河后可以横走。',
+    '炮吃子必须恰好隔一个炮架。马会被蹩马腿，象会被塞象眼；兵卒过河后可以横走。',
   'Checkmate wins, and a player with no legal move loses. Generals may never face each other on a clear file.':
     '将死对方即获胜，无合法着法的一方判负。双方将帅不能在同一路上无子相隔地照面。',
   // #1149 rules summaries: machine-drafted, using the existing rules terminology.
@@ -490,18 +494,20 @@ const ZH_HANS: Record<string, string> = {
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 战胜 KataGomo，夺得五子棋头衔',
   'Rapfi wins the Gomoku title': 'Rapfi 夺得五子棋头衔',
-  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.":
-    'Rapfi 是 Mistboard 五子棋电脑背后的引擎。它在每步 3 秒的 199 盘比赛中战胜 KataGomo，成为首位五子棋冠军。',
+  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.":
+    'Rapfi 是 Mistboard 五子棋电脑背后的引擎。它在每步 3 秒的 200 盘比赛中战胜 KataGomo，成为首位五子棋冠军。',
   'People who play Gomoku against the bots on Mistboard, and engine authors.':
     '面向在 Mistboard 上和电脑下五子棋的棋友，以及引擎作者。',
-  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 199 games: 113 wins, 61 draws and 25 losses, a score of 72% (about +165 Elo).":
-    'Rapfi 是 Mistboard 的首位五子棋冠军。双方各用每步 3 秒，它在 199 盘中战胜 KataGomo：113 胜、61 和、25 负，得分率 72%（约 +165 Elo）。',
+  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 200 games: 113 wins, 62 draws and 25 losses, a score of 72% (about +164 Elo).":
+    'Rapfi 是 Mistboard 的首位五子棋冠军。双方各用每步 3 秒，它在 200 盘中战胜 KataGomo：113 胜、62 和、25 负，得分率 72%（约 +164 Elo）。',
   'Rapfi Level 8, the bot you play, searches 80,000 positions a move. In the title match Rapfi searched about 6 times that.':
     '你对弈的 Rapfi 第 8 级每步搜索 80,000 个局面。在头衔赛中，Rapfi 的搜索量约是它的 6 倍。',
   'The games that end in a five end early, a median 44.5 moves after the opening; every draw filled the board.':
     '以连五结束的对局都结束得早，中位数是开局后 44.5 步；每盘和棋都下满了棋盘。',
-  '199 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game voided.':
-    '计入的 199 盘来自 100 个发放的开局，每个开局黑白互换各下一盘，两个引擎都是每步 3 秒；有一盘作废。',
+  '200 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game lost on time was replayed.':
+    '计入的 200 盘来自 100 个发放的开局，每个开局黑白互换各下一盘，两个引擎都是每步 3 秒；有一盘因超时作废的对局已重下。',
+  "Updated: the one game Rapfi lost on time was replayed and drawn, so all 200 games now count, and KataGomo's reads of the openings were redone.":
+    '更新：Rapfi 唯一一盘超时的对局已重下并成和，因此 200 盘现在全部计入；KataGomo 对开局的判断也已重新计算。',
   'Elo ranges: 95% paired bootstrap over the opening pairs (100,000 resamples).':
     'Elo 区间：以开局对为单位的 95% 配对 bootstrap（重抽样 100,000 次）。',
   "Rapfi is the first [Gomoku](/rules/gomoku) champion on Mistboard. It is the open-source engine by dhbloo and the Rapfi contributors that plays every Gomoku bot here, Level 1 to Level 8. Its challenger was KataGomo, hzyhhzy's Gomoku build of the Go engine KataGo. By the rules on the [champions page](/champions), KataGomo needed 55% to take the title. With 3 seconds a move for both engines, it scored 28%. On the CPUs Mistboard serves from, Rapfi is the stronger engine.":
@@ -512,15 +518,15 @@ const ZH_HANS: Record<string, string> = {
   Rapfi: 'Rapfi',
   'All games, 3 s each': '全部对局，每步 3 秒',
   'With White': '执白',
-  'That is about **+165 Elo** for Rapfi (95% range +124 to +210). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **450,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
-    '这相当于 Rapfi 约 **+165 Elo**（95% 区间 +124 至 +210）。两个引擎在一个 CPU 线程上用同样的时钟，用法却不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜索局面数的中位数是 **450,000 个**；KataGomo 用它的 Eigen（CPU）后端，每步访问次数的中位数是 139 次。KataGomo 的一次访问要在一个局面上运行一个大型神经网络；Rapfi 看一个局面的开销要小得多。',
+  'That is about **+164 Elo** for Rapfi (95% range +123 to +207). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **451,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
+    '这相当于 Rapfi 约 **+164 Elo**（95% 区间 +123 至 +207）。两个引擎在一个 CPU 线程上用同样的时钟，用法却不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜索局面数的中位数是 **451,000 个**；KataGomo 用它的 Eigen（CPU）后端，每步访问次数的中位数是 139 次。KataGomo 的一次访问要在一个局面上运行一个大型神经网络；Rapfi 看一个局面的开销要小得多。',
   'The engine mattered far more than the colour: moving first was worth about 4 points of score, being Rapfi about 22.':
     '引擎的影响远大于执哪一方：先走大约值 4 个百分点的得分率，作为 Rapfi 则大约值 22 个百分点。',
   'The clock is what decides it. In an earlier match at matched search, Rapfi Level 8 at 80,000 positions a move against KataGomo at 250 visits, the two scored level: 65‑65‑70 over 200 games.':
     '决定胜负的是时钟。在先前一场按搜索量对齐的比赛中，Rapfi 第 8 级每步 80,000 个局面，对 KataGomo 每步 250 次访问，两者打成平手：200 盘 65‑65‑70。',
   'Game 1': '第 1 盘',
-  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 34 of the 99 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
-    '每盘棋都从本站一个[发放的开局](/rules/gomoku#dealt-openings)开始，棋盘上已经摆好了棋子。当时开局池里的全部 197 个开局，Rapfi 都筛选为接近均势，不过在实际下过的 99 个开局中，KataGomo 把其中 34 个判在 40-60% 之外（详见下文）。每个开局黑白互换各下一盘。第 1 盘 KataGomo 执黑，Rapfi 用它的第 15 手 b9 获胜，从 b9 到 f5 斜向连成五子。棋盘下方是两个引擎对这盘棋每个局面的判断：青绿色的线是 Rapfi 给黑方的胜率，橙色的线是 KataGomo 给的。',
+  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 42 of the 100 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
+    '每盘棋都从本站一个[发放的开局](/rules/gomoku#dealt-openings)开始，棋盘上已经摆好了棋子。当时开局池里的全部 197 个开局，Rapfi 都筛选为接近均势，不过在实际下过的 100 个开局中，KataGomo 把其中 42 个判在 40-60% 之外（详见下文）。每个开局黑白互换各下一盘。第 1 盘 KataGomo 执黑，Rapfi 用它的第 15 手 b9 获胜，从 b9 到 f5 斜向连成五子。棋盘下方是两个引擎对这盘棋每个局面的判断：青绿色的线是 Rapfi 给黑方的胜率，橙色的线是 KataGomo 给的。',
   'KataGomo vs Rapfi, game 1': 'KataGomo 对 Rapfi，第 1 盘',
   'Rapfi wins with Black': 'Rapfi 执黑获胜',
   "In game 52, Rapfi had Black and completed a five at b11, 41 moves after the deal. Follow the rising lines for Black, then step through Rapfi's attack toward the left edge.":
@@ -528,10 +534,10 @@ const ZH_HANS: Record<string, string> = {
   'Rapfi vs KataGomo, game 52': 'Rapfi 对 KataGomo，第 52 盘',
   'Decisive games end in about 45 moves, and every draw fills the board':
     '分出胜负的对局大约 45 步就结束，每盘和棋都下满棋盘',
-  '138 of the 199 games ended in a five, at a median of 44.5 moves after the opening. All 61 draws ran the full 220 moves: no game was drawn before the board filled.':
-    '199 盘中有 138 盘以连五结束，中位数是开局后 44.5 步。61 盘和棋全都下满 220 步：没有一盘在棋盘下满之前成和。',
-  'Games by moves played after the opening, in bins of 10. The grey bar is the 61 draws.':
-    '按开局后所下步数统计的对局数，每 10 步一组。灰色柱是 61 盘和棋。',
+  '138 of the 200 games ended in a five, at a median of 44.5 moves after the opening. All 62 draws ran the full 220 moves: no game was drawn before the board filled.':
+    '200 盘中有 138 盘以连五结束，中位数是开局后 44.5 步。62 盘和棋全都下满 220 步：没有一盘在棋盘下满之前成和。',
+  'Games by moves played after the opening, in bins of 10. The grey bar is the 62 draws.':
+    '按开局后所下步数统计的对局数，每 10 步一组。灰色柱是 62 盘和棋。',
   'Under these rules a full board is the only draw, and the engines have no way to agree one, so a drawn game is played out to the last point. In a typical draw the fight is over long before that. Rapfi last read either side as clearly ahead, above 62%, at a median move 66, and the other 154 or so moves fill the board without a five.':
     '按这套规则，下满棋盘是唯一的和棋方式，引擎也无法协议和棋，所以和棋要一直下到最后一个交叉点。在典型的和棋里，争夺早在那之前就结束了。Rapfi 最后一次判断某一方明显领先（高于 62%）的时刻，中位数是第 66 步，其余约 154 步都是在没有连五的情况下填满棋盘。',
   'Game 2 is one of them. Both engines read it as somewhat better for White until move 65, then dead even to the end.':
@@ -545,10 +551,10 @@ const ZH_HANS: Record<string, string> = {
   'The lines part at once. They read 65%, 49% and 42% 3 moves after the deal, and by stone 20 they read 83% in its eventual wins, 52% in the draws and 29% in its losses. In the games it won, Rapfi saw a forced five at a median stone 22.':
     '三条线一开始就分开了。开局发放后 3 步，它们分别是 65%、49% 和 42%；到第 20 子时，在它最终赢下的对局里是 83%，和棋里是 52%，输掉的对局里是 29%。在它赢下的对局中，Rapfi 看出必成连五的时刻，中位数是第 22 子。',
   'KataGomo read the openings better than Rapfi did': 'KataGomo 对开局的判断比 Rapfi 更准',
-  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 89%, and put 34 of the 99 outside 40-60%.':
-    '开局是由 Rapfi 筛选的，整场比赛它都认为这些开局均势。KataGomo 以每个开局 400 次访问来判断，给黑方的胜率从 12% 到 89% 不等，99 个开局中有 34 个落在 40-60% 之外。',
-  'The results sided with KataGomo: in the 22 openings it gave Black over 60%, Black scored 60%; in the 12 it gave Black under 40%, Black scored 40%.':
-    '结果站在 KataGomo 一边：在它给黑方 60% 以上的 22 个开局中，黑方得分率是 60%；在它给黑方 40% 以下的 12 个开局中，黑方得分率是 40%。',
+  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 90%, and put 42 of the 100 outside 40-60%.':
+    '开局是由 Rapfi 筛选的，整场比赛它都认为这些开局均势。KataGomo 以每个开局 400 次访问来判断，给黑方的胜率从 12% 到 90% 不等，100 个开局中有 42 个落在 40-60% 之外。',
+  'The results leaned the way KataGomo read them, though less far: in the 29 openings it gave Black over 60%, Black scored 59%; in the 13 it gave Black under 40%, Black scored 42%.':
+    '结果偏向 KataGomo 的判断，但幅度较小：在它给黑方 60% 以上的 29 个开局中，黑方得分率是 59%；在它给黑方 40% 以下的 13 个开局中，黑方得分率是 42%。',
   'How the games were lost': '对局是怎么输掉的',
   '**Rapfi lost from even games.** Its 25 losses were slides: in the 24 with logged readings, the best it ever gave itself was a median 53%, and only 2 went above 70%.':
     '**Rapfi 的败局都从均势开始。** 它的 25 盘败局都是慢慢滑落的：在有判断记录的 24 盘中，它给自己的最高胜率中位数只有 53%，只有 2 盘超过 70%。',
@@ -595,20 +601,20 @@ const ZH_HANS: Record<string, string> = {
     '每个引擎一个搜索线程，每一步都重新启动引擎，在一台 Apple 芯片的 Mac 上运行。本站使用的是同一 Rapfi 提交的 x86-64 版本。',
   'Rapfi with a 32 MB hash; KataGomo on its CPU backend.':
     'Rapfi 使用 32 MB 置换表；KataGomo 使用 CPU 后端。',
-  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. The other game of that opening counts in the totals and is left out of the Elo range, which pairs games by opening.":
-    '有一盘因 Rapfi 某一步用了 3.3 秒、超过裁判程序的时限而作废。同一开局的另一盘计入总数，但不计入 Elo 区间，因为 Elo 区间按开局把对局配对。',
+  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. It was replayed from the same opening with the same colours and drawn, and the replay counts in its place.":
+    '有一盘因 Rapfi 某一步用了 3.3 秒、超过裁判程序的时限而作废。这盘棋从同一开局、以相同的执子颜色重下，结果为和棋，重下的对局取而代之计入。',
   'Rapfi is open source under the GPL-3.0 licence at [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi), and its networks are public domain (CC0). KataGomo is open source under the MIT licence at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo); the network we ran is b10_freestyle15x from its [Gomocup 2025 release](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025). Thank you, dhbloo and the Rapfi contributors, and thank you, hzyhhzy.':
     'Rapfi 以 GPL-3.0 许可证开源，地址是 [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi)，它的网络属于公有领域（CC0）。KataGomo 以 MIT 许可证开源，地址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)；我们使用的网络是其 [Gomocup 2025 发布版](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025)中的 b10_freestyle15x。感谢 dhbloo 和 Rapfi 的贡献者，也感谢 hzyhhzy。',
   'Play Rapfi': '与 Rapfi 对弈',
   'See the champions': '查看引擎冠军',
-  'Draws: 61 games, 220 moves each': '和棋：61 盘，每盘 220 步',
+  'Draws: 62 games, 220 moves each': '和棋：62 盘，每盘 220 步',
   draws: '和棋',
   'median 44.5 moves': '中位数 44.5 步',
   'moves after the opening': '开局后步数',
   'Rapfi won': 'Rapfi 获胜',
   'stones on the board, the five dealt included': '盘面棋子数（含发放的 5 子）',
-  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 61 draws all run 220 moves':
-    '138 盘分出胜负的对局按长度分布，从 10 到 159 步，中位数 44.5；61 盘和棋都下满 220 步',
+  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 62 draws all run 220 moves':
+    '138 盘分出胜负的对局按长度分布，从 10 到 159 步，中位数 44.5；62 盘和棋都下满 220 步',
   "Rapfi's win chance by stones on the board, one line for the games it won, drew and lost: the lines part early":
     '按盘面棋子数统计的 Rapfi 胜率，它赢、和、输的对局各一条线：三条线很早就分开',
   '10 to 19 moves: 1 games': '10 至 19 步：1 盘',
@@ -645,25 +651,25 @@ const ZH_HANS: Record<string, string> = {
   'Rapfi won, 72 to 75 stones: 83% over 14 games': 'Rapfi 获胜，72 至 75 子：14 盘平均 83%',
   'Rapfi won, 76 to 79 stones: 80% over 11 games': 'Rapfi 获胜，76 至 79 子：11 盘平均 80%',
   'Rapfi won, 80 to 83 stones: 78% over 10 games': 'Rapfi 获胜，80 至 83 子：10 盘平均 78%',
-  'drawn, 8 to 11 stones: 49% over 61 games': '和棋，8 至 11 子：61 盘平均 49%',
-  'drawn, 12 to 15 stones: 50% over 61 games': '和棋，12 至 15 子：61 盘平均 50%',
-  'drawn, 16 to 19 stones: 51% over 61 games': '和棋，16 至 19 子：61 盘平均 51%',
-  'drawn, 20 to 23 stones: 52% over 61 games': '和棋，20 至 23 子：61 盘平均 52%',
-  'drawn, 24 to 27 stones: 52% over 61 games': '和棋，24 至 27 子：61 盘平均 52%',
-  'drawn, 28 to 31 stones: 54% over 61 games': '和棋，28 至 31 子：61 盘平均 54%',
-  'drawn, 32 to 35 stones: 55% over 61 games': '和棋，32 至 35 子：61 盘平均 55%',
-  'drawn, 36 to 39 stones: 55% over 61 games': '和棋，36 至 39 子：61 盘平均 55%',
-  'drawn, 40 to 43 stones: 56% over 61 games': '和棋，40 至 43 子：61 盘平均 56%',
-  'drawn, 44 to 47 stones: 57% over 61 games': '和棋，44 至 47 子：61 盘平均 57%',
-  'drawn, 48 to 51 stones: 58% over 61 games': '和棋，48 至 51 子：61 盘平均 58%',
-  'drawn, 52 to 55 stones: 59% over 61 games': '和棋，52 至 55 子：61 盘平均 59%',
-  'drawn, 56 to 59 stones: 59% over 61 games': '和棋，56 至 59 子：61 盘平均 59%',
-  'drawn, 60 to 63 stones: 61% over 61 games': '和棋，60 至 63 子：61 盘平均 61%',
-  'drawn, 64 to 67 stones: 61% over 61 games': '和棋，64 至 67 子：61 盘平均 61%',
-  'drawn, 68 to 71 stones: 61% over 61 games': '和棋，68 至 71 子：61 盘平均 61%',
-  'drawn, 72 to 75 stones: 60% over 61 games': '和棋，72 至 75 子：61 盘平均 60%',
-  'drawn, 76 to 79 stones: 59% over 61 games': '和棋，76 至 79 子：61 盘平均 59%',
-  'drawn, 80 to 83 stones: 57% over 61 games': '和棋，80 至 83 子：61 盘平均 57%',
+  'drawn, 8 to 11 stones: 49% over 62 games': '和棋，8 至 11 子：62 盘平均 49%',
+  'drawn, 12 to 15 stones: 50% over 62 games': '和棋，12 至 15 子：62 盘平均 50%',
+  'drawn, 16 to 19 stones: 51% over 62 games': '和棋，16 至 19 子：62 盘平均 51%',
+  'drawn, 20 to 23 stones: 52% over 62 games': '和棋，20 至 23 子：62 盘平均 52%',
+  'drawn, 24 to 27 stones: 52% over 62 games': '和棋，24 至 27 子：62 盘平均 52%',
+  'drawn, 28 to 31 stones: 54% over 62 games': '和棋，28 至 31 子：62 盘平均 54%',
+  'drawn, 32 to 35 stones: 54% over 62 games': '和棋，32 至 35 子：62 盘平均 54%',
+  'drawn, 36 to 39 stones: 55% over 62 games': '和棋，36 至 39 子：62 盘平均 55%',
+  'drawn, 40 to 43 stones: 56% over 62 games': '和棋，40 至 43 子：62 盘平均 56%',
+  'drawn, 44 to 47 stones: 57% over 62 games': '和棋，44 至 47 子：62 盘平均 57%',
+  'drawn, 48 to 51 stones: 58% over 62 games': '和棋，48 至 51 子：62 盘平均 58%',
+  'drawn, 52 to 55 stones: 58% over 62 games': '和棋，52 至 55 子：62 盘平均 58%',
+  'drawn, 56 to 59 stones: 59% over 62 games': '和棋，56 至 59 子：62 盘平均 59%',
+  'drawn, 60 to 63 stones: 61% over 62 games': '和棋，60 至 63 子：62 盘平均 61%',
+  'drawn, 64 to 67 stones: 61% over 62 games': '和棋，64 至 67 子：62 盘平均 61%',
+  'drawn, 68 to 71 stones: 61% over 62 games': '和棋，68 至 71 子：62 盘平均 61%',
+  'drawn, 72 to 75 stones: 60% over 62 games': '和棋，72 至 75 子：62 盘平均 60%',
+  'drawn, 76 to 79 stones: 59% over 62 games': '和棋，76 至 79 子：62 盘平均 59%',
+  'drawn, 80 to 83 stones: 57% over 62 games': '和棋，80 至 83 子：62 盘平均 57%',
   'Rapfi lost, 8 to 11 stones: 42% over 25 games': 'Rapfi 落败，8 至 11 子：25 盘平均 42%',
   'Rapfi lost, 12 to 15 stones: 37% over 25 games': 'Rapfi 落败，12 至 15 子：25 盘平均 37%',
   'Rapfi lost, 16 to 19 stones: 34% over 25 games': 'Rapfi 落败，16 至 19 子：25 盘平均 34%',
@@ -801,7 +807,7 @@ const ZH_HANS: Record<string, string> = {
   // one-opponent-four-variants: Machine-drafted 2026-11-11, not native-reviewed, from the English signed off that day.
   'Won the fog game, lost the other three': '赢了迷雾象棋，输了另外三盘',
   'Won the fog game, lost three': '赢了迷雾象棋，输了另外三盘',
-  'Fog Xiangqi, banqi, jieqi and Duck Xiangqi: four games against one opponent':
+  'Fog Xiangqi, banqi, jieqi and Duck Xiangqi vs one opponent':
     '迷雾象棋、暗棋、揭棋和鸭子象棋：与同一位对手的四盘棋',
   'Four correspondence games against one player, in Fog Xiangqi, banqi, jieqi and Duck Xiangqi, with every move scored by an engine and every flip split into choice and luck.':
     '与同一位棋手同时下的四盘通信棋，分别是迷雾象棋、暗棋、揭棋和鸭子象棋。每一步都由引擎评分，每次翻子都拆成选择和运气两部分。',
@@ -970,7 +976,7 @@ const ZH_HANS: Record<string, string> = {
   "**Each side's other 15 pieces are shuffled face-down** onto that side's usual starting points. Nobody knows which is which, not even their owner.":
     '**双方其余 15 个子各自打乱，背面朝上**，摆在本方原来的起始位置。谁也不知道哪个是哪个，自己的也不知道。',
   '**A face-down piece moves as the piece that starts on its point** in xiangqi, shown on the right. [Xiangqi Rules](/rules/xiangqi#the-pieces) draws each move.':
-    '**暗子按象棋里这个位置原本的棋子走**，见右图。[象棋规则](/rules/xiangqi#the-pieces)画出了每种走法。',
+    '**暗子按象棋里这个位置原本的棋子走**，见图。[象棋规则](/rules/xiangqi#the-pieces)画出了每种走法。',
   'How a face-down piece moves': '暗子怎么走',
   'MOVES AS A HORSE': '按马走',
   'TURNS OVER: AN ADVISOR': '翻开：是士',
@@ -993,7 +999,7 @@ const ZH_HANS: Record<string, string> = {
   'MOVES AS A CHARIOT': '按车走',
   'A SOLDIER FROM THE CORNER': '角上翻出兵',
   '**A soldier keeps its river rule wherever it turns over.** This one moved from the corner as a chariot, and now it can only step forward.':
-    '**兵不管在哪里翻出，都照样守过河的规矩。**这个子从角上按车走出来，翻出是兵，现在只能往前走。',
+    '**兵不管在哪里翻出，都按所在位置算过没过河：**没过河只能向前走，过了河才能横走。这个子从角上按车走出来，翻出是兵，现在只能往前走。',
   '**Only the capturer learns what a face-down piece was.** Its owner and spectators see a dark piece leave the board.':
     '**暗子被吃，只有吃子的一方知道它是什么。**它的主人和观众只看到一个暗子离开棋盘。',
   '**A face-down piece that captures turns over** for both players, as on any move.':
@@ -1028,7 +1034,7 @@ const ZH_HANS: Record<string, string> = {
   'A game started under the older rule keeps it: only perpetual check lost, and the no-capture draw came after 60 moves each.':
     '按旧规则开始的对局仍用旧规则：只有长将判负，双方各走 60 步没有吃子才判和。',
   'jqe, playing Red, against AB-JChess, from their 600-game match in October. Black is at the bottom of this board. Red takes six pieces in the first eleven moves, but two of Black’s face-down pieces turn over as chariots on moves 11 and 13. On move 23 Red turns over the piece beside its general and gets a soldier, and Black’s chariots mate on move 25. The marks are AB-JChess’s grades, and the die beside a turned-over piece grades its luck.':
-    'jqe 执红对 AB-JChess，选自双方十月的 600 盘对抗。这张棋盘黑方在下。红方前 11 回合吃掉六个子，但黑方有两个暗子在第 11 和第 13 回合翻出车。第 23 回合，红方翻开帅旁的子，翻出的是兵，黑方双车在第 25 回合将死红方。标记是 AB-JChess 的评分，翻子旁的骰子评的是这次翻子的运气。',
+    'jqe 执红对 AB-JChess，选自双方十月的 600 盘对抗。这张棋盘把黑方放在下方。红方前 11 回合吃掉六个子，但黑方有两个暗子在第 11 和第 13 回合翻出车。第 23 回合，红方翻开帅旁的子，翻出的是兵，黑方双车在第 25 回合将死红方。标记是 AB-JChess 的评分，翻子旁的骰子评的是这次翻子的运气。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 对 AB-JChess，黑方第 25 回合将死',
   'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
@@ -1048,11 +1054,11 @@ const ZH_HANS: Record<string, string> = {
     '在这里下揭棋无需账号。电脑永远看不到你的暗子，每盘结束的对局都有逐步复盘；八个皮卡鱼等级之上是 [AB-JChess](/blog/ab-jchess)，本站最强的揭棋电脑。',
   'About jieqi': '关于揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
-    '**揭棋起源于 1980 年代的广州。** 据[中文维基百科](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B)记载，两兄弟把海陆空棋的暗子玩法带进了象棋。之后它在广东、香港和澳门流行开来。',
+    '**揭棋起源于 1980 年代的广州。**据[中文维基百科](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B)记载，两兄弟把海陆空棋的暗子玩法带进了象棋。之后它在广东、香港和澳门流行开来。',
   '**The first tournament with standard rules was in Hong Kong in May 2011**, with more than 60 players. The first online one followed in 2014.':
     '**第一场统一规则的比赛于 2011 年 5 月在香港举行**，有 60 多名棋手参加。第一场网上比赛在 2014 年。',
   "**Today it is a built-in mode in China's biggest xiangqi apps**, and it is spreading in Vietnam, where it is called Cờ úp.":
-    '**如今，中国最大的几款象棋应用都内置了揭棋模式**，它在越南也在流行，越南叫 Cờ úp。',
+    '**如今，中国最大的几款象棋应用都内置了揭棋模式**，在越南也很流行，越南语叫 Cờ úp。',
   'Play a bot': '与电脑对弈',
   'Players learning jieqi, with or without experience of xiangqi.':
     '想学揭棋的玩家，无论是否下过象棋。',
@@ -1127,8 +1133,7 @@ const ZH_HANS: Record<string, string> = {
   'Play Gomoku': '下五子棋',
   // shortest-stalemate-xiangqi: machine-drafted 2026-10-21, not native-reviewed, from the English signed off that day. Terms follow longest-forced-mates-xiangqi and helpmates-in-xiangqi (困毙 for xiangqi stalemate, 逼和 for chess's, 半回合 for a ply, 合作杀, 萨姆·劳埃德); 迷雾国际象棋 for fog of war; 研究 for a study.
   'The Shortest Xiangqi Stalemate We Know': '我们所知最短的象棋困毙',
-  'The Shortest Known Stalemate in Xiangqi (Chinese Chess): 21 Plies':
-    '已知最短的象棋困毙：21个半回合',
+  'Shortest Stalemate in Xiangqi (Chinese Chess): 21 Plies': '已知最短的象棋困毙：21个半回合',
   'In xiangqi a side with no legal move loses. The shortest stalemate we know takes 21 plies: after Red’s 11th move, Black has eight pieces and none of them can move.':
     '在象棋里，无着可走的一方判负。我们所知最短的困毙只要21个半回合：红方走完第11步后，黑方还有八个子，却没有一个子走得动。',
   'Black’s own pieces and one red chariot wall in most of its army, and two red cannons pin the three pieces that could still move.':
@@ -1168,8 +1173,8 @@ const ZH_HANS: Record<string, string> = {
   // -- Can you make General Blunder win? (general-blunder-challenge): machine-drafted 2026-10-17, not native-reviewed. --
   'Can you make General Blunder win?': '你能让 General Blunder 赢吗？',
   'Make General Blunder win': '让 General Blunder 赢',
-  'The General Blunder challenge: draw or lose to a xiangqi bot that tries to lose':
-    'General Blunder 挑战：和一个想输棋的象棋机器人下和，或输给它',
+  'General Blunder challenge: draw or lose to a xiangqi bot':
+    'General Blunder 挑战：和想输棋的象棋机器人下和或输给它',
   'General Blunder is a xiangqi bot that plays its worst move every turn, so beating it is easy. Two challenges for anyone who wants more: get a draw, then make it win.':
     'General Blunder 是一个每步都走自己最差一着的象棋机器人，所以赢它很容易。给想要更多的人准备了两个挑战：先下出和棋，再让它赢。',
   'General Blunder checks every legal move with a strong engine and plays the one that is worst for itself.':
@@ -1405,7 +1410,7 @@ const ZH_HANS: Record<string, string> = {
   'A Solved Banqi Endgame: Chariot and Horse Against Chariot, Horse and Soldier':
     '一个完全解出的暗棋残局：车马卒对车马',
   'A Solved Banqi Endgame': '完全解出的暗棋残局',
-  'Banqi Endgame: Chariot and Horse vs Chariot, Horse and Soldier': '暗棋残局：车马卒对车马',
+  'Banqi Endgame: Chariot, Horse vs Chariot, Horse, Soldier': '暗棋残局：车马卒对车马',
   'A Mistboard player told us our 40-move draw rule was too short for the endings where three pieces beat two. We solved one: a chariot, horse and soldier beat a chariot and horse in 67 moves, and nothing is captured in the first 43. Banqi on Mistboard now draws at 60 moves. The win is in a study, move by move, with the tablebase beside the board.':
     '一位 Mistboard 玩家告诉我们，对三子胜两子的残局来说，我们原来的 40 步和棋规则太短了。我们解出了其中一个：车马卒用 67 步胜车马，而前 43 步一个子都没被吃。Mistboard 的暗棋现在改为 60 步判和。整个赢法放在一份研究里，一步一步走，棋盘旁边附有残局库。',
   'Banqi players who reach endgames, and anyone curious how a solved endgame reads.':
@@ -1492,7 +1497,7 @@ const ZH_HANS: Record<string, string> = {
   'Back and forth on two squares, from a game on Mistboard, 16 September 2026.':
     '两格之间来回走，来自 Mistboard 上 2026 年 9 月 16 日的一盘棋。',
   'The bot has just flipped g2 and turned up a red advisor beside the player’s black chariot. A chariot can’t take an advisor, which outranks it, and e1 and h1 hold its own soldiers, so f1 is its only free square.':
-    '机器人刚在 g2 翻出一颗红士，就在玩家的黑车旁边。士比车大，车吃不了它；e1 和 h1 都是车自己的卒，所以 f1 是它唯一的空格。',
+    '机器人刚在 g2 翻出一个红士，就在玩家的黑车旁边。士比车大，车吃不了它；e1 和 h1 都是车自己的卒，所以 f1 是它唯一的空格。',
   'The advisor’s fourth chase brings the position round a third time, and under plain threefold repetition the game is drawn. Under Mistboard’s rule this move is forbidden, so the advisor would have to play something else.':
     '士的第四次捉让局面第三次出现，如果只按三次重复判和，这盘就和了。按 Mistboard 的规则，这一步被禁止，士只能改走别的。',
   'Round a square of four, in a constructed position. Every time the chariot runs it has one safe square.':
@@ -1645,7 +1650,7 @@ const ZH_HANS: Record<string, string> = {
   // chariot-cannon-repetition-key: machine-drafted 2026-10-07, not native-reviewed.
   'Chariot and cannon both start with C': '车和炮的英文都以 C 开头',
   'Chariot and cannon, both C': '车和炮，都是 C',
-  'A xiangqi threefold repetition bug: the chariot and the cannon shared a key':
+  'Xiangqi repetition bug: chariot and cannon shared a key':
     '象棋三次重复局面判定的一个错误：车和炮被记成了同一个字母',
   "A one-character bug in Mistboard's xiangqi repetition key let a game end in a threefold draw after a position had occurred only twice.":
     'Mistboard 象棋重复局面判定所用的键里，有一个只差一个字符的错误：一个局面明明只出现了两次，对局却被判为三次重复和棋。',
@@ -1770,7 +1775,7 @@ const ZH_HANS: Record<string, string> = {
   'FLIP JUNGLE': '翻翻兽棋',
   'SKILL CEILING': '棋力上限',
   '512× THE SEARCH, 23% LOST': '512 倍搜索，仍输 23%',
-  'Flip Jungle skill vs luck: 512× more search still loses 23% of games':
+  'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻兽棋的棋力与运气：搜索量为 512 倍，仍输 23% 的对局',
   "Flip Jungle's skill ceiling": '翻翻兽棋的棋力上限',
   'How much of a flip game the flips decide is measured in [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling): an engine with 512 times the search still loses 23% of its games.':
@@ -2173,7 +2178,7 @@ const ZH_HANS: Record<string, string> = {
     '修复后的电脑对翻子的估值接近实际，棋力在误差范围内没有变化，也许略弱一点：两个区间都包含零。错误二的修复只覆盖电脑正在选择的那一步。在更深的搜索里，旧的平均方式依然存在，因为在所有地方都重新搜索要损失大约 150 Elo。',
   "Why a September test of this averaging doesn't stand": '为什么 9 月对这种取平均的测试不能作数',
   'Play the jieqi bot': '挑战揭棋电脑',
-  'A bug in the Pikafish jieqi bot: how it misjudged turning over a piece':
+  'Pikafish jieqi bot bug: how it misjudged revealing a piece':
     '皮卡鱼揭棋电脑的一个错误：它如何误判翻开暗子',
   // katago-jungle: machine-drafted 2026-10-02, not native-reviewed.
   "We scored every position of two of those wins again with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
@@ -2204,7 +2209,7 @@ const ZH_HANS: Record<string, string> = {
   "On move 50 Misty moved its cat from c8 to c7, and KataGo went from 63% to 98%. Misty read +80 and found the forced loss two moves later. KataGo's line for black, elephant d6-d7, keeps black at 38%.":
     '第 50 回合 Misty 把猫从 c8 走到 c7，KataGo 从 63% 升到 98%。Misty 仍认为自己 +80，两个回合之后才算出必输。KataGo 为黑方给出的变化是象 d6-d7，能让黑方保持 38%。',
   'KataGo, a stronger Jungle Chess bot': 'KataGo：更强的斗兽棋电脑',
-  'KataGo for Jungle Chess: 82 wins, 118 draws and no losses against Misty':
+  'KataGo for Jungle Chess: 82 wins, no losses against Misty':
     'KataGo 斗兽棋：对 Misty 82 胜 118 和 0 负',
   'Two wins, read by both engines': '两盘胜局，两个引擎各自怎么看',
   'Game 67: a wolf up, and lost': '第 67 盘：多一只狼，却输了',
@@ -2262,7 +2267,7 @@ const ZH_HANS: Record<string, string> = {
   'While writing this post we found a bug in how our Pikafish bot scored reveals. It is fixed; [a follow-up post](/blog/pikafish-reveal-bug) covers what it was and what it cost.':
     '写这篇文章的过程中，我们发现我们的皮卡鱼电脑在给翻子打分时有一个错误。现已修复，[后续文章](/blog/pikafish-reveal-bug)讲清楚了这个错误是什么、造成了多大影响。',
   'AB-JChess, a stronger jieqi bot': 'AB-JChess：更强的揭棋电脑',
-  'AB-JChess: the open-source jieqi engine that beat Pikafish 248 to 136':
+  'AB-JChess: open-source jieqi engine that beat Pikafish':
     'AB-JChess：以 248 比 136 战胜皮卡鱼的开源揭棋引擎',
   'AB-JChess, an open-source jieqi engine with its own neural network, now sits above Pikafish Level 8 on Mistboard. It beat full-strength Pikafish 248 to 136 in 400 games.':
     'AB-JChess 是一个自带神经网络的开源揭棋引擎，现在在 Mistboard 上排在皮卡鱼第 8 级之上。它在 400 盘中以 248 比 136 战胜全力的皮卡鱼。',
@@ -2502,8 +2507,7 @@ const ZH_HANS: Record<string, string> = {
   // two 羊城晚报 quotes are his own words from the Chinese original, not back-translated.
   // Shared keys (title, Event, Dates, W, D, L, Opponent, Red, Black, the players'
   // names) already exist above and are reused.
-  'Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis':
-    '赖理兄，世界象棋冠军：对局与分析',
+  'Lại Lý Huynh 赖理兄, world xiangqi champion: his games': '赖理兄，世界象棋冠军：对局与分析',
   'The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.':
     '第一位来自中国以外的世界冠军，上海世锦赛一局未输，决赛执黑取胜。他的夺冠之路和此后一年，盘面上五盘胜局，38 局附引擎分析。',
   'Lại Lý Huynh at the board.': '对局中的赖理兄。',
@@ -2603,7 +2607,7 @@ const ZH_HANS: Record<string, string> = {
   // 士角炮). Shared keys (Round, Opponent, Colour, Result, Red, Black, Win, Draw,
   // Event, Dates, W, D, L, League qualifier, Five Rams Cup, Guangzhou, How he plays,
   // Meng Fanrui, Open the study, His games in the archive) already exist above.
-  "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion: games and analysis":
+  "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion":
     '冯家俊，香港首位亚洲象棋个人冠军：对局与分析',
   'Tony Fung 冯家俊': '冯家俊',
   "Hong Kong's first Asian individual champion and its 2022 world championship finalist. His last fifteen months and the 2022 run, six games on the board, 50 games analysed.":
@@ -2814,7 +2818,7 @@ const ZH_HANS: Record<string, string> = {
   "Four years after Kuching she still wins most of her games. She went through the spring's team championship without a loss, reached the last four in Shanghai, and won 11 of her 17 games across the two September league events. The world title has gone elsewhere since: to Tang Sinan in 2023 and to Tang Dan in 2025, and Tang Dan beat her at the national individual championship in Jinan in December 2025. What has not changed since 2022 is the opening: she still starts with the elephant, and her wins still come from the other side's first mistake.":
     '古晋夺冠四年后，她仍然赢下大部分对局。春天的团体赛她一盘未输，在上海打进四强，九月的两项联赛赛事 17 盘赢了 11 盘。此后世界冠军另有归属：2023 年是唐思楠，2025 年是唐丹，唐丹还在 2025 年 12 月济南的全国象棋个人赛上击败了她。2022 年以来没有变的是开局：她仍然以飞相起手，她的胜局仍然来自对方的第一个错着。',
   'Her games in the archive': '她在档案里的对局',
-  "Zuo Wenjing 左文静, the 2022 women's world xiangqi champion: games and analysis":
+  "Zuo Wenjing 左文静, 2022 women's world xiangqi champion":
     '左文静，2022 年女子世界象棋冠军：对局与分析',
   // tang-dan (zh-Hans), machine-drafted 2026-10-26, not native-reviewed, from the
   // English Brian signed off that day. Terms follow zuo-wenjing.
@@ -2899,7 +2903,7 @@ const ZH_HANS: Record<string, string> = {
     '亚运会夺金十六年后，她仍在不断夺冠。十三个月里，她拿下了世界、全国和亚洲冠军；我们收录的这段时间的 50 盘对局中，她执黑时没有人赢过她。',
   'Her player page': '她的棋手页面',
   'The Manila championship': '马尼拉锦标赛',
-  "Tang Dan 唐丹, ten-time Chinese women's xiangqi champion: games and analysis":
+  "Tang Dan 唐丹, 10-time women's xiangqi champion: her games":
     '唐丹，十届全国象棋女子个人冠军：对局与分析',
   // yin-sheng (zh-Hans), machine-drafted 2026-09-21, not native-reviewed.
   'Yin Sheng 尹昇: games, results, and analysis': '尹昇：对局、战绩与分析',
@@ -2967,10 +2971,134 @@ const ZH_HANS: Record<string, string> = {
     '棋谱来自 [DPXQ](https://www.dpxq.com)。他的完整战绩在他的棋手页上。',
   "Meng Fanrui's games": '孟繁睿的对局',
   'The 2026 Division A League': '2026 象甲联赛',
-  'Meng Fanrui 孟繁睿: 2025 year-end champion, games and analysis':
-    '孟繁睿：2025 年终总冠军，对局与分析',
+  'Meng Fanrui 孟繁睿, 2025 xiangqi champion: his games': '孟繁睿：2025 年终总冠军，对局与分析',
   'Meng Fanrui in glasses and a black jacket at the board.':
     '戴眼镜、身穿黑色外套的孟繁睿坐在棋盘前。',
+  // meng-fanrui-2026-national-title (zh-Hans), machine-drafted 2026-12-02, not
+  // native-reviewed. Names follow meng-fanrui and the 01xq records (杨辉, 陆伟韬);
+  // rounds follow the player pages (十六强, 八强, 慢棋, 快棋, 超快棋).
+  "How Meng Fanrui, 18, won China's national xiangqi title":
+    '18 岁的孟繁睿如何夺得全国象棋个人赛冠军',
+  'How Meng Fanrui won the title': '孟繁睿如何夺得全国个人赛冠军',
+  'Meng Fanrui, 2026 national xiangqi champion: his 17 games':
+    '孟繁睿，2026 全国象棋个人赛冠军：全部 17 盘淘汰赛对局',
+  "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
+    '孟繁睿 18 岁夺得 2026 年全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘非赢不可。这里是他全部 17 盘淘汰赛对局，以及决定胜负的着法。',
+  'English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.':
+    '说英语的象棋和国际象棋棋友：想知道新的全国冠军是谁、这个冠军为什么分量重、该看他哪几盘棋。',
+  "Meng Fanrui, 18, won China's national individual championship, a title played for since 1956.":
+    '18 岁的孟繁睿夺得全国象棋个人赛冠军，这个冠军从 1956 年争夺至今。',
+  'Twice he lost the first game of a match and had to win the next one or go home. He won both.':
+    '他两次输掉一轮的首盘，下一盘不赢就要出局。两盘他都赢了。',
+  'One of his five matches came down to a single five-minute game.':
+    '他的五轮比赛中，有一轮最后由一盘每方五分钟的超快棋决定。',
+  "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
+    '全国象棋个人赛是象棋历史最悠久的大赛冠军。它从 1956 年开始举办，[历届冠军名单](/blog/xiangqi-champions)几乎就是象棋史上最强棋手的名单。对国际象棋棋手来说，最接近的是当年的苏联冠军赛：在最强棋手大多聚集的国家里争夺的全国冠军。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as [the top seed](https://sohu.com/a/1106358630_123021616). His province, Hebei, had not had a champion in 35 years.':
+    '今年的比赛 11 月 21 日至 29 日在长春举行，夺冠的是一位 18 岁的棋手。孟繁睿以[头号种子](https://sohu.com/a/1106358630_123021616)身份参赛。他所在的河北省已经 35 年没有出过全国个人赛冠军。',
+  'He did not win it easily. Twice he was one game from going home.':
+    '这个冠军来得并不轻松。他两次离出局只差一盘。',
+  'How the knockout works': '淘汰赛怎么打',
+  'The last stage is a knockout of 32 players, the same idea as the chess World Cup. Players are paired off, each pair plays a short match, and the loser is out. Win five matches and you are champion.':
+    '最后阶段是 32 名棋手的淘汰赛，和国际象棋世界杯是同一个思路。棋手两两配对，每对进行一轮短的对抗，负者出局。连赢五轮就是冠军。',
+  'A match starts with **two long games**. Each player has Red once. Red moves first, like White in chess.':
+    '每轮先下**两盘慢棋**，双方各执红一次。红方先走，相当于国际象棋的白方。',
+  'If the score is 1-1, they play **two rapid games**: 10 minutes each, plus 5 seconds a move.':
+    '如果比分是 1 比 1，就加赛**两盘快棋**：每方 10 分钟，每步加 5 秒。',
+  'If it is still level, **one blitz game** decides it: 5 minutes each, plus 3 seconds a move.':
+    '如果仍然战平，由**一盘超快棋**决胜：每方 5 分钟，每步加 3 秒。',
+  'A whole match is played in one day. So a player who loses the first long game has a few hours to win the second, or the tournament is over for him.':
+    '一整轮在一天之内下完。所以输掉第一盘慢棋的棋手只有几个小时去赢下第二盘，否则他的比赛就结束了。',
+  'His 17 games': '他的 17 盘对局',
+  'Meng had': '孟繁睿执',
+  'Yang Hui': '杨辉',
+  'Lu Weitao': '陆伟韬',
+  'Cheng Yudong': '程宇东',
+  '[Round of 32, game 1](/study/K27g8rzT/tLUv4tS4)':
+    '[三十二强赛第 1 盘](/study/K27g8rzT/tLUv4tS4)',
+  '[Round of 32, game 2](/study/K27g8rzT/TKBfVNiB)':
+    '[三十二强赛第 2 盘](/study/K27g8rzT/TKBfVNiB)',
+  '[Round of 16, game 1](/study/K27g8rzT/pDjDuj9f)': '[十六强赛第 1 盘](/study/K27g8rzT/pDjDuj9f)',
+  '[Round of 16, game 2](/study/K27g8rzT/wRm4vfaA)': '[十六强赛第 2 盘](/study/K27g8rzT/wRm4vfaA)',
+  '[Round of 16, game 3 (rapid)](/study/K27g8rzT/zVtQ5PBj)':
+    '[十六强赛第 3 盘（快棋）](/study/K27g8rzT/zVtQ5PBj)',
+  '[Round of 16, game 4 (rapid)](/study/K27g8rzT/rZKen5pE)':
+    '[十六强赛第 4 盘（快棋）](/study/K27g8rzT/rZKen5pE)',
+  '[Round of 16, game 5 (blitz)](/study/K27g8rzT/20H67BoQ)':
+    '[十六强赛第 5 盘（超快棋）](/study/K27g8rzT/20H67BoQ)',
+  '[Quarterfinal, game 1](/study/K27g8rzT/tFumKFGV)':
+    '[四分之一决赛第 1 盘](/study/K27g8rzT/tFumKFGV)',
+  '[Quarterfinal, game 2](/study/K27g8rzT/0lKvApow)':
+    '[四分之一决赛第 2 盘](/study/K27g8rzT/0lKvApow)',
+  '[Quarterfinal, game 3 (rapid)](/study/K27g8rzT/JJtqXNEH)':
+    '[四分之一决赛第 3 盘（快棋）](/study/K27g8rzT/JJtqXNEH)',
+  '[Quarterfinal, game 4 (rapid)](/study/K27g8rzT/t3hWWXyp)':
+    '[四分之一决赛第 4 盘（快棋）](/study/K27g8rzT/t3hWWXyp)',
+  '[Semifinal, game 1](/study/K27g8rzT/GLDF5qz8)': '[半决赛第 1 盘](/study/K27g8rzT/GLDF5qz8)',
+  '[Semifinal, game 2](/study/K27g8rzT/XrZ5msr8)': '[半决赛第 2 盘](/study/K27g8rzT/XrZ5msr8)',
+  '[Final, game 1](/study/K27g8rzT/vRILaVn5)': '[决赛第 1 盘](/study/K27g8rzT/vRILaVn5)',
+  '[Final, game 2](/study/K27g8rzT/i89YqBxm)': '[决赛第 2 盘](/study/K27g8rzT/i89YqBxm)',
+  '[Final, game 3 (rapid)](/study/K27g8rzT/vhkcttwA)':
+    '[决赛第 3 盘（快棋）](/study/K27g8rzT/vhkcttwA)',
+  '[Final, game 4 (rapid)](/study/K27g8rzT/EjhH9yk2)':
+    '[决赛第 4 盘（快棋）](/study/K27g8rzT/EjhH9yk2)',
+  'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
+    '九胜六和两负。两盘负局都是一轮的首盘。表中每一盘都能在研究里打开，带着引擎标注逐步回放。',
+  'Round of 16: one loss from going out': '十六强赛：再输一盘就出局',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/K27g8rzT/pDjDuj9f). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陆伟韬和孟繁睿同在河北队，他赢下了[两人的第一盘](/study/K27g8rzT/pDjDuj9f)。前 25 回合局面均势，随后孟繁睿走错了。陆伟韬两次让他扳回均势，两次孟繁睿又走错。他 42 回合告负，第二盘非赢不可。',
+  'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
+    '第二盘下了 97 回合，是 17 盘中最长的一盘。很长一段时间里，这是一个陆伟韬可以守和的残局，而和棋就能让他晋级。引擎找到四个时刻，都在第 69 到第 80 回合之间，走对就能守住。陆伟韬每一次都错过了。下面的棋盘从最后一个时刻刚过的局面开始。从这里起孟繁睿已是胜势。',
+  "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
+    '十六强赛第 2 盘。孟繁睿执红。黑方第 80 回合之后的局面。',
+  '2026 National Xiangqi Individual Championship': '2026 全国象棋个人赛',
+  'The match was now 1-1. Both rapid games were drawn, so it went to the blitz game: five minutes each for a place in the quarterfinals.':
+    '这时比分是 1 比 1。两盘快棋都是和棋，于是进入超快棋：每方五分钟，争夺八强席位。',
+  'It was close for 48 moves. Then Lu made one advisor move that lost the game. Meng got his reply wrong and gave Lu a way back, Lu did not see it, and three moves later it was over.':
+    '前 48 回合双方咬得很紧。随后陆伟韬走了一步士，就此输掉这盘棋。孟繁睿的应着走错，给了陆伟韬翻身的机会，陆伟韬没有看到，三个回合后棋局结束。',
+  "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.":
+    '十六强赛第 5 盘，超快棋。孟繁睿执红。黑方第 49 回合之前的局面。',
+  'Quarterfinal and semifinal: six games, no losses': '四分之一决赛和半决赛：六盘不败',
+  'The next two matches were calmer, and Meng was never behind in either. Cao Yanlei drew both long games with him, so the quarterfinal went to rapid games.':
+    '接下来两轮平稳一些，孟繁睿在两轮中都没有落后过。曹岩磊两盘慢棋都和他下和，于是四分之一决赛进入快棋加赛。',
+  'The first rapid game was level for 22 moves. Then Cao went wrong twice in three moves, first with a cannon and then with a chariot, and Meng, with Black, did not let him back. Meng won the second rapid game as well.':
+    '第一盘快棋前 22 回合均势。随后曹岩磊三个回合内两次走错，先是一步炮，再是一步车，执黑的孟繁睿没有给他扳回的机会。第二盘快棋孟繁睿同样获胜。',
+  "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
+    '四分之一决赛第 3 盘，快棋。孟繁睿执黑。红方第 23 回合之前的局面。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半决赛第一盘，程宇东下和。第二盘并不顺利。孟繁睿在第 26 回合取得胜势，下一步就把大部分优势还了回去。此后十个回合，棋局一直接近均势。随后程宇东平车一步，引擎在这之后找不到防守办法。孟繁睿进入决赛。',
+  "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
+    '半决赛第 2 盘。孟繁睿执红。黑方第 37 回合之前的局面。',
+  'The final: behind again': '决赛：再次落后',
+  'Wang Yubo won the first game, and this time Meng was in trouble early. Two of his moves, the 10th and the 12th, took him from a level game to a nearly lost one. On move 15 Wang slipped and gave him a way back. The board below is that moment. Meng answered with a horse move that lost the game.':
+    '王禹博赢下第一盘，这一次孟繁睿很早就陷入困境。他第 10 回合和第 12 回合的两步棋，把均势变成了几乎必败。第 15 回合王禹博失手，给了他翻身的机会。下面的棋盘就是那个时刻。孟繁睿应了一步马，输掉了这盘棋。',
+  "Final, game 1. Meng has Black. The position before Black's 15th move.":
+    '决赛第 1 盘。孟繁睿执黑。黑方第 15 回合之前的局面。',
+  'For the second time in four days, Meng had to win the next game or lose the match.':
+    '四天里第二次，孟繁睿下一盘必须赢，否则就输掉这一轮。',
+  'The second game was level after 22 moves. Then Wang sent his chariot deep into the red half of the board, and the engine says that one move cost him the game. Meng kept his advantage to the end and won on move 40.':
+    '第二盘 22 回合后仍是均势。随后王禹博把车深深打进红方阵地，引擎认为正是这一步让他输掉了这盘棋。孟繁睿把优势一直保持到最后，第 40 回合获胜。',
+  "Final, game 2. Meng has Red. The position before Black's 23rd move.":
+    '决赛第 2 盘。孟繁睿执红。黑方第 23 回合之前的局面。',
+  'He won the first rapid game in 33 moves. Now a draw in the last game was enough.':
+    '第一盘快棋他 33 回合获胜。这时最后一盘下和就够了。',
+  'He had Black, and from about move 30 he was the one pressing. Near the end the engine shows a move that keeps a winning position. Meng played a safer one, Wang had nothing left to try, and the game was drawn. Meng was champion.':
+    '他执黑，大约从第 30 回合起，施压的一方是他。接近终局时，引擎给出一步能保持胜势的着法。孟繁睿走了一步更稳妥的棋，王禹博已经没有什么可以尝试，这盘棋以和棋告终。孟繁睿夺冠。',
+  "Final, game 4. Meng has Black. The position before Black's 41st move.":
+    '决赛第 4 盘。孟繁睿执黑。黑方第 41 回合之前的局面。',
+  'What the 17 games show': '17 盘对局说明了什么',
+  'Meng did not win this title by being ahead all week. He lost the first game of two matches out of five. What he did was win every game he had to win: both second games, and the one blitz game.':
+    '孟繁睿拿下这个冠军，靠的不是一整周都领先。五轮里有两轮他输掉了首盘。他做到的是，每一盘必须赢的棋都赢了：两轮的第二盘，以及那一盘超快棋。',
+  'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
+    '棋下得越快，他的成绩越好。七盘快棋和超快棋，他四胜三和，一盘未输。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
+    '棋谱来自 [01xq.com](https://www.01xq.com/)。研究里的标注和变化来自皮卡鱼引擎。没有资料逐盘标明哪盘是快棋、哪盘是超快棋，所以表格按赛制推定：每轮第 3、4 盘是快棋，第 5 盘是超快棋。',
+  'NATIONAL TITLE': '全国冠军',
+  'MENG FANRUI, 18': '孟繁睿，18 岁',
+  'CHANGCHUN 2026': '2026 长春',
+  'Where the games come from': '棋谱来源',
+  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
+    '卡片写着“全国冠军，孟繁睿，18 岁，2026 长春”',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省运动会上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七届运动会赛后，身穿红白色浙江队队服、戴眼镜的尹昇在赞助商背景板前微笑。',
@@ -3192,8 +3320,10 @@ const ZH_HANS: Record<string, string> = {
     '通过认证的头衔棋手，名字旁会显示金色徽章，可以开设让学员找得到的教练主页，首页今后也会刊登他们的作品。认证大约只需要两分钟。',
   'Verified titled players get a gold badge beside their name, a coaching page students can find, and a front page that will carry their work. Verification takes about two minutes: start at [mistboard.com/verify-title](/verify-title).':
     '通过认证的头衔棋手，名字旁会显示金色徽章，可以开设让学员找得到的教练主页，首页今后也会刊登你的作品。认证大约只需两分钟：请前往 [mistboard.com/verify-title](/verify-title)。',
-  'Mistboard accepts WXF and CXA titles (XGM, XIM, XNM, XWGM, XWIM) and FIDE titles (GM, IM, FM, CM, WGM, WIM, WFM, WCM). Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.':
-    'Mistboard 接受世界象棋联合会（WXF）与中国象棋协会（CXA）的头衔（XGM、XIM、XNM、XWGM、XWIM），以及国际棋联（FIDE）的头衔（GM、IM、FM、CM、WGM、WIM、WFM、WCM）。请附上你的协会个人页面链接、写明真实姓名，并说明支持该头衔的成绩，每份申请都由管理员亲自审核。',
+  "Mistboard accepts five xiangqi titles and eight FIDE titles. The xiangqi ones are XGM, XIM and XFM, the WXF's grandmaster, international master and federation master titles, plus XWGM and XWIM; the chess ones are GM, IM, FM, CM, WGM, WIM, WFM and WCM. Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.":
+    'Mistboard 接受五个象棋头衔和八个国际棋联（FIDE）头衔。象棋头衔是 XGM、XIM 和 XFM，即世界象棋联合会（WXF）的特级大师、国际大师和棋联大师，另有 XWGM 和 XWIM；国际象棋头衔是 GM、IM、FM、CM、WGM、WIM、WFM 和 WCM。请附上你的协会个人页面链接、写明真实姓名，并说明支持该头衔的成绩，每份申请都由管理员亲自审核。',
+  'Replaced the XNM title with XFM, the WXF federation master title.':
+    '将 XNM 头衔换成了 XFM，即世界象棋联合会的棋联大师头衔。',
   'What you get': '你能获得什么',
   '**The badge.** Gold, beside your name, everywhere you appear: games, profile, ladders, forum, studies. Every player who sees you play sees the title first.':
     '**头衔徽章。** 金色，就在你的名字旁边，出现在你所到之处：对局、资料页、排行榜、论坛、研习。每一个看你下棋的人，都会先看到你的头衔。',
@@ -3574,41 +3704,41 @@ const ZH_HANS: Record<string, string> = {
   "**The palace is the 3 by 3 box** marked with diagonals on each side's back ranks. The general and advisors never leave it.":
     '**九宫是 3×3 的方框**，在双方底部，画有斜线。将帅和士永远不离开九宫。',
   '**Each side has 16 pieces:** one general, two advisors, two elephants, two horses, two chariots, two cannons and five soldiers.':
-    '**每方有 16 个棋子：**一将、两士、两象、两马、两车、两炮、五兵。',
+    '**每方有 16 个棋子：**帅（将）一个，仕（士）、相（象）、马、车、炮各两个，兵（卒）五个。括号里是黑方的叫法。',
   '**The back rank holds, from edge to edge,** a chariot, horse, elephant, advisor, general, advisor, elephant, horse and chariot. The cannons stand two ranks ahead on the b and h files, and the soldiers one rank further on the a, c, e, g and i files.':
-    '**底线从一边到另一边依次是**车、马、象、士、将、士、象、马、车。炮在底线往前第二条横线上，位于 b 线和 h 线；兵再往前一条，位于 a、c、e、g、i 线。',
+    '**底线从一边到另一边依次是**车、马、象、士、将、士、象、马、车（红方写作相、仕、帅）。炮在底线往前第二条横线上，位于 b 线和 h 线；兵再往前一条，位于 a、c、e、g、i 线。',
   '**A piece captures by landing on an enemy piece.** No piece moves through an occupied point, except the cannon when it captures.':
     '**棋子落在敌方棋子上就是吃子。**任何棋子都不能穿过有子的点，只有炮吃子时例外。',
   '**The general moves one point along a line** and never leaves its palace.':
-    '**将帅沿横线或纵线走一个点**，永远不离开九宫。',
+    '**将帅每着只能走一步**，前后左右都可以，但不能离开九宫。',
   '**The generals may never face each other** on a file with nothing between them. A move that opens that file is illegal, so a general guards the file in front of it like a chariot.':
-    '**双方将帅不能照面**，也就是在同一条纵线上中间无子相隔。让这条线打开的走法不合法，所以将帅像车一样控制着自己前方的这条线。',
+    '**双方将帅不能照面**，即不能在同一条直线上中间无子相隔（俗称「白脸将」）。会造成照面的走法不合法，所以将帅像车一样控制着自己正前方的这条直线。',
   '**The advisor moves one point diagonally** and never leaves its palace, so it has only five points to stand on.':
-    '**士斜走一个点**，永远不离开九宫，所以只有五个点可以站。',
+    '**士只能在九宫内斜走一步**，所以只有五个点可以站。',
   "**The elephant moves exactly two points diagonally** and never crosses the river, so it has seven points on its own half. A piece on the point in between blocks the move; that point is called the elephant's eye.":
-    '**象斜走正好两个点**，永远不过河，所以在本方只有七个点可以站。中间那个点上有子就走不了，这个点叫象眼。',
+    '**象走「田」字**，每步沿斜线走到田字的对角，不能过河，所以在本方只有七个点可以站。田字中心叫象眼，那里有子就走不了，叫塞象眼。',
   '**The horse moves one point along a line, then one point diagonally outward.** It moves like a chess knight, but it cannot jump.':
-    '**马先沿横线或纵线走一个点，再向外斜走一个点。**走法像国际象棋的马，但不能跳过棋子。',
+    '**马走「日」字：**先直走一步，再向外斜走一步。走法像国际象棋的马，但不能越过棋子。',
   "**A piece on the first point blocks that move.** That point is called the horse's leg. At the start, the elephant beside each horse blocks its way toward the centre.":
-    '**第一个点上有子，马就走不了这一步。**这个点叫马腿，被挡住叫蹩马腿。开局时，每匹马旁边的象挡住了它往中间走的路。',
+    '**直走那一步的落点上有子，马就走不了。**这个点叫马腿，被挡住叫蹩马腿。开局时，每匹马旁边的象挡住了它往中间走的路。',
   '**The chariot moves any distance along a line**, like a chess rook. It is the strongest piece on the board.':
     '**车沿横线或纵线走，距离不限**，像国际象棋的车。它是棋盘上最强的棋子。',
   '**The cannon moves like a chariot when it is not capturing.**': '**炮不吃子时，走法和车一样。**',
   '**To capture, the cannon jumps exactly one piece**, of either colour, and lands on the enemy piece beyond it. The piece it jumps is called the screen. Here the red cannon jumps the black cannon and takes the horse behind it.':
     '**炮吃子时必须正好跳过一个棋子**，红黑都可以，落在它后面的敌方棋子上。被跳过的棋子叫炮架。图中红炮隔着黑炮吃掉后面的马。',
   '**The soldier moves one point straight forward and never backward**, and it captures the same way. Once it crosses the river it may also step one point sideways, and on the last rank it can only step sideways. It never promotes.':
-    '**兵向正前方走一个点，永远不后退**，吃子也是这样。过河以后还可以横走一个点；到了最后一条横线，就只能横走。兵永远不升变。',
+    '**兵每着只能向前走一步，不能后退**，吃子也是这样。过河以后还可以横走一步；到了对方底线，就只能横走。兵不升变。',
   '**Answer every check.** A move that leaves your own general attacked is illegal. A general can help mate from the far end of an open file, because the enemy general may not step onto that file.':
-    '**被将军必须应将。**让自己的将帅被攻击的走法不合法。将帅可以从一条打开的纵线另一端协助将死，因为对方的将帅不能走到这条线上。',
+    '**被将军必须应将。**让自己的将帅被攻击的走法不合法。将帅还能借照面助攻：同一条直线上中间无子时，对方将帅不能走上这条线，所以己方将帅能从线的另一端协助将死。',
   'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
     '在这个循环里每步都将军的一方判负。如果双方都这样，或双方都没有，判和。',
   '120 plies (60 moves each) pass without a capture': '连续 120 个半回合（每方 60 步）没有吃子',
   'Draw.': '和棋。',
   'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '比赛规则还禁止无休止地捉一个无根的子（长捉）。Mistboard 不判定捉子，所以反复捉子算和棋。在 120 个半回合限制之前开始的对局，仍按原来的 60 个半回合限制。',
+    '比赛规则还禁止无休止地捉一个无根的子（长捉）。Mistboard 不判定捉子，所以反复捉子算和棋。改为 120 个半回合之前开始的对局，仍按原来的 60 个半回合限制。',
   'For chess players': '写给国际象棋棋手',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
-    '**困毙判负**：无棋可走的一方输。它救不了一盘输棋。',
+    '**困毙判负**：无棋可走的一方输，不能像国际象棋那样靠逼和保和。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
     '**长将判负**，输的是长将的一方；国际象棋里这算和棋。',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
@@ -3621,25 +3751,25 @@ const ZH_HANS: Record<string, string> = {
     '**兵只向正前方吃子，不斜吃，也不升变。**',
   '**There is no castling and no double first step.**': '**没有王车易位，兵第一步也不能走两步。**',
   "**Algebraic notation is the default here outside Chinese.** Files run a to i from Red's left and ranks 1 to 10 from Red's side, so the central cannon opening is **Che3**.":
-    '**除中文界面外，本站默认使用代数记谱。**纵线从红方左边起标为 a 到 i，横线从红方一侧起标为 1 到 10，所以中炮开局写作 **Che3**。',
+    '**中文界面默认使用中文记谱。**中炮开局写作**炮二平五**：红方右数第二路的炮平移到第五路。红方从自己右手边起用一到九给纵线编号，黑方用 1 到 9。',
   "**WXF notation** numbers the files from each player's right. The same move is **C2.5**: the cannon on file 2 moves across to file 5.":
-    '**WXF 记谱**从每一方自己的右手边给纵线编号。同一步写作 **C2.5**：第 2 线的炮平移到第 5 线。',
+    '**WXF 记谱**是同一套写法换成字母和数字，同一步写作 **C2.5**。',
   '**Chinese notation** writes the WXF form in characters. The move list setting switches between all three.':
-    '**中文记谱**用汉字写出 WXF 的记法。着法列表的设置可以在三者之间切换。',
+    '**其他语言默认使用代数记谱：**纵线从红方左边起标为 a 到 i，横线从红方一侧起标为 1 到 10，同一步写作 **Che3**。着法列表的设置可以在三者之间切换。',
   "A trap from a manual printed in 1632. Red gives up a horse; when Black takes it, Red's chariots and cannons pour through the gap and mate on move 13.":
     '一个出自 1632 年棋谱的陷阱。红方送出一匹马；黑方吃马后，红方的车和炮从缺口攻入，在第 13 步将死。',
   "For a first opening: Red's most common is the central cannon, aimed down the centre file, and Black's most common answer is the screen horses, both horses guarding the centre. [Central Cannon vs Screen Horses](/study/4KXXmLaG) collects model games.":
     '入门开局：红方最常见的是中炮，对准中路；黑方最常见的应法是屏风马，两匹马都守住中路。[中炮对屏风马](/study/4KXXmLaG)收集了范例对局。',
   'The general moves one point along a line and the advisor one point diagonally, both inside the palace. The elephant moves two points diagonally and never crosses the river. The horse moves one point along a line, then one diagonally outward, and is blocked if the first point is taken. The chariot moves any distance along a line. The cannon moves like a chariot but captures by jumping exactly one piece. The soldier moves one point forward, and sideways too once it has crossed the river.':
-    '将帅沿横线或纵线走一个点，士斜走一个点，都只在九宫内。象斜走两个点，不能过河。马先沿横线或纵线走一个点，再向外斜走一个点，第一个点有子就被挡住。车沿横线或纵线走，距离不限。炮走法像车，但吃子要正好跳过一个棋子。兵向前走一个点，过河后也可以横走。',
+    '将帅在九宫内前后左右走一步，士在九宫内斜走一步。象走田字，不能过河。马走日字，先直走一步再向外斜走一步，被蹩马腿时走不了。车沿横线或纵线走，距离不限。炮走法像车，但吃子要隔一个子。兵每着向前走一步，过河后也可以横走。口诀：马走日、象走田、车走直路炮翻山、士走斜线护将边、小卒一去不回还。',
   '9 files by 10 ranks, 90 points, with pieces on the points. There are 32 pieces, 16 a side.':
     '9 条纵线、10 条横线，共 90 个交叉点，棋子放在交叉点上。共 32 个棋子，每方 16 个。',
   'An enemy piece on a point it could move to: straight ahead, and after the river also left and right. Never backward or diagonally.':
-    '它能走到的点上的敌方棋子：正前方，过河后还有左右两边。永远不能向后或斜着吃。',
+    '兵能走到的点上的敌方棋子：正前方一步，过河后还有左右各一步。兵不能向后或斜着吃。',
   'Yes, on an adjacent point along a line, as long as it stays in the palace and the move does not leave the generals facing each other.':
-    '可以，只要兵在相邻的横线或纵线点上，将帅吃完仍在九宫内，且这步不会让双方将帅照面。',
+    '可以，只要兵就在将帅前后左右相邻的点上，吃完将帅仍在九宫内，而且这步不会让双方将帅照面。',
   'The two generals may never face each other on an open file. The name comes from the idea that a general could fly down the file and capture the other. Any move that would leave them facing is illegal.':
-    '双方将帅不能在一条打开的纵线上照面。这个名字来自一个说法：将可以沿着这条线飞过去吃掉对方。任何会让双方照面的走法都不合法。',
+    '双方将帅不能在同一条直线上中间无子地照面（又称「白脸将」）。这个名字来自一个说法：将帅若照面，一方可以沿着这条线飞过去吃掉对方。任何会让双方照面的走法都不合法。',
   'A common rule of thumb: chariot 9, cannon 4.5, horse 4, advisor 2, elephant 2, soldier 1 before the river and 2 after.':
     '一个常用的估算：车 9、炮 4.5、马 4、士 2、象 2，兵过河前 1、过河后 2。',
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
@@ -3858,11 +3988,11 @@ const ZH_HANS: Record<string, string> = {
   'Banqi Rules': '暗棋规则',
   'Banqi Rules (Chinese Dark Chess)': '暗棋规则：玩法详解与免费在线对弈',
   'All thirty-two xiangqi pieces start face-down on half a xiangqi board. On your turn you flip one tile or move one revealed piece one square.':
-    '三十二颗象棋棋子全部盖着，铺在半张象棋盘上。轮到你时，翻开一颗暗子，或把一颗已翻开的己方棋子走一格。',
+    '三十二枚象棋棋子全部盖着，铺在半张象棋盘上。轮到你时，翻开一个暗子，或把一个已翻开的己方棋子走一格。',
   'A piece captures an enemy of equal or lower rank, general down to soldier, except that the soldier takes the general and the general cannot take a soldier.':
-    '一颗子可以吃同级或更小的敌子，从将排到兵；例外是兵可以吃将，而将不能吃兵。',
+    '一个子可以吃同级或更小的敌子，从将排到兵；例外是兵可以吃将，而将不能吃兵。',
   'The cannon captures by jumping exactly one piece, and then rank does not matter.':
-    '炮隔着正好一颗子吃子，这时不看大小。',
+    '炮隔着正好一个子吃子，这时不看大小。',
   'One capture per turn, no chain captures. You win when your opponent cannot move.':
     '每回合只能吃一次，不能连吃。对手无子可走时，你就赢了。',
   'Chain capture is a well-known house rule in Taiwan, offered as a separate table mode by many banqi apps and game sites. A piece that captures may keep capturing in the same turn, and some versions also let a piece attack a face-down tile, turning it over in the process. Mistboard plays only the standard game.':
@@ -3873,7 +4003,7 @@ const ZH_HANS: Record<string, string> = {
   'How it plays': '玩法',
   Taiwan: '台湾',
   'The ladder on this page, and a cannon that captures by jumping one screen':
-    '本页的大小顺序，炮隔一颗炮架吃子',
+    '本页的大小顺序，炮隔一个炮架吃子',
   'Hong Kong': '香港',
   'Pieces rank general, chariot, horse, cannon, advisor, elephant, soldier, with the cannon inside the ladder':
     '大小顺序为将、车、马、炮、士、象、兵，炮也排在顺序里',
@@ -3884,13 +4014,13 @@ const ZH_HANS: Record<string, string> = {
     '不行。兵只能吃兵和将。炮只比兵大一级，所以马和比马大的子都可以吃炮，兵不能。',
   'Can the horse move or capture diagonally in banqi?': '暗棋的马可以斜走或斜吃吗？',
   'No. In standard banqi every piece, the horse included, moves one square up, down, left or right. A diagonal horse is a house rule some apps offer as a table option; Mistboard does not use it.':
-    '不行。在标准暗棋里，每颗子（包括马）都只能向上、下、左、右走一格。马斜走是有些 App 提供的家规选项，Mistboard 不采用。',
+    '不行。在标准暗棋里，每个子（包括马）都只能向上、下、左、右走一格。马斜走是有些 App 提供的家规选项，Mistboard 不采用。',
   'Can the general capture a soldier in banqi?': '暗棋的将可以吃兵吗？',
   'No. The general can capture every enemy piece except a soldier, and a soldier can capture the general.':
     '不行。将可以吃除了兵以外的所有敌子，而兵可以吃将。',
   'Can the cannon capture the general in banqi?': '暗棋的炮可以吃将吗？',
   'Yes. The cannon ignores rank: with exactly one piece between them in a straight line, it can capture the general or any other revealed enemy piece.':
-    '可以。炮不看大小：只要两者在同一直线上、中间正好隔一颗子，炮就能吃将，或吃任何已翻开的敌子。',
+    '可以。炮不看大小：只要两者在同一直线上、中间正好隔一个子，炮就能吃将，或吃任何已翻开的敌子。',
   'Play the computer or send a friend a link. No account needed.':
     '和电脑下一盘，或把链接传给朋友。不用注册。',
   'Standard chess rules, the primer behind Fog Chess: castling, promotion, en passant, the draw rules, and a famous game to play through.':
@@ -3912,7 +4042,7 @@ const ZH_HANS: Record<string, string> = {
   'Jieqi, the hidden-piece Chinese chess variant, explained in English. Every piece but the general starts face-down, makes its first move as the piece whose point it stands on, then turns face-up.':
     '揭棋是一种暗子玩法的中国象棋变体，这里详解它的规则。除将帅外，所有棋子开局都背面朝上，第一步按所在位置原本棋子的走法行棋，走完即翻开，此后按真实身份行棋。',
   'Banqi, also called Chinese dark chess or blind chess, is played face-down on half a xiangqi board. Pieces capture by rank, except that the soldier takes the general and the cannon jumps a screen to take anything.':
-    '暗棋怎么玩？三十二颗象棋棋子盖着铺满半张棋盘，轮到你就翻一颗或走一格。大小顺序是将、士、象、车、马、兵，兵能吃将，炮隔一子吃子不看大小。可以连吃吗？看图解答。采用台湾标准暗棋，免注册直接在线对弈。',
+    '暗棋怎么玩？三十二枚象棋棋子盖着铺满半张棋盘，轮到你就翻一枚或走一格。大小顺序是将、士、象、车、马、炮、兵，兵能吃将，炮隔一子吃子不看大小。可以连吃吗？看图解答。采用台湾标准暗棋，免注册直接在线对弈。',
   "MistyBanqi is the bot you play in [Banqi](/rules/banqi) on Mistboard. It's a classical engine: it searches ahead and scores positions with a hand-written evaluation, no neural network, and it's open source. It will outplay most people. It also has a few honest blind spots, and the one worth knowing is that it can draw a game it has completely won.":
     'MistyBanqi 是你在 Mistboard 上对弈[暗棋](/rules/banqi)时面对的机器人。它是一个经典引擎：向前搜索，用手写评估为局面打分，没有神经网络，而且开源。它能赢过大多数人，但也有几个需要坦白说明的盲点，其中最值得了解的是：它会把已经完全赢定的棋下成和棋。',
   'Ranks and captures': '等级与吃子',
@@ -3987,7 +4117,7 @@ const ZH_HANS: Record<string, string> = {
   'The game from the intro, live on Mistboard': '开头那盘棋，在 Mistboard 上公开',
   'Separating Skill from Luck in Flip Games': '把翻子棋的实力和运气分开',
   // The seoTitle, which names the three variants where the on-page title does not.
-  'Game Review for Banqi, Jieqi and Flip Jungle: Skill vs Luck':
+  'Banqi, Jieqi and Flip Jungle Game Review: Skill vs Luck':
     '暗棋、揭棋和翻翻兽棋的对局复盘：实力与运气',
   'Half the moves in banqi, jieqi, and flip jungle are dice rolls, so a chess-style review blames you for variance. Mistboard’s game review splits every flip into the decision and the tile: luck-stripped accuracy, a luck line on the advantage graph, and what 52 human-versus-engine games say about who really earned their wins.':
     '暗棋、揭棋和翻翻兽棋里，一半的着法其实是掷骰子，照搬国际象棋的复盘就会把运气算到你头上。Mistboard 的对局复盘把每次翻子拆成决策和翻出的棋子两部分：去除运气的准确率、优势图上的运气曲线，以及 52 盘人机对局告诉我们谁的胜利才是真本事。',
@@ -4231,7 +4361,7 @@ const ZH_HANS: Record<string, string> = {
   // seoTitle: drives the localized <title> and og:title. It sits OUTSIDE
   // articleProse, so the coverage contract cannot see it missing; the zh
   // pages shipped an English <title> over Chinese prose until this landed.
-  'Every Xiangqi Champion: Chinese Chess Title Holders and Their Games':
+  'Every Xiangqi (Chinese Chess) Champion and Their Games':
     '历届全国象棋冠军：中国象棋冠军名录与对局讲解',
   'Every Xiangqi Champion': '历届全国象棋冠军',
   'Every winner of the Chinese national xiangqi championship since 1956, and an annotated game for thirteen of them. Plus the nine hundred years before the title existed, and the decade that has been struck from the record.':
@@ -4471,7 +4601,7 @@ const ZH_HANS: Record<string, string> = {
   // contract cannot see it missing.
 
   'The Xiangqi World Championship': '世界象棋锦标赛',
-  'Xiangqi World Championship: Every Winner, and Why It Is Not the Senior Title':
+  'Xiangqi (Chinese Chess) World Championship: Every Winner':
     '世界象棋锦标赛：历届冠军，以及它为何不是最高头衔',
   'Every winner of the Xiangqi World Championship since 1990, why the Chinese national title is the harder one, and how a Vietnamese player took it out of China for the first time in 2025.':
     '1990年以来世界象棋锦标赛的每一位冠军，为什么中国全国个人赛才是更难拿的头衔，以及2025年一位越南棋手如何第一次把它带出中国。',
@@ -4817,7 +4947,7 @@ const ZH_HANS: Record<string, string> = {
     '这一小块已经表明，象棋容得下合作杀，而且它们不是换了张棋盘的国际象棋题。让象棋成为象棋的那些规则，困毙判负、炮架、将帅对面，决定了哪些题无误，也决定了最好的题如何成杀。好题看起来不可能，因为红方几乎什么都没有。它之所以成立，是因为黑方的大军正是构成杀局的材料：墙、炮架、自己将周围被填满的格子。这就是这项工作背后的希望：把西方排局家发明的体裁搬到象棋棋盘上，找出它们在这里的美，并且终有一天找到一道好到让象棋棋手停下来、摆给朋友看的合作杀。',
   'Solve all 164': '解全部164道',
   'The longest forced mates': '最长的强制将杀',
-  'Helpmates in Xiangqi (Chinese Chess): 164 Two-Move Problems': '象棋合作杀：164道两步合作杀排局',
+  '164 Two-Move Helpmates in Xiangqi (Chinese Chess)': '象棋合作杀：164道两步合作杀排局',
   'Black to move, helpmate in 2': '黑先，两步合作杀',
   'The mate': '杀局',
   // -- The xiangqi match-fixing case --
@@ -5104,7 +5234,7 @@ const ZH_HANS: Record<string, string> = {
     '[北京日报](https://news.bjd.com.cn/2026/02/02/11561527.shtml)',
   'Several claims here rest on thinner ground than the rest, and the text says so where they appear: five of the six sentences trace to the prosecution rather than a released judgment, the 12 games are one newspaper’s report of the charges, all of Liu Dahua’s testimony and the Xu Yinchuan quotation are single-sourced accounts, the route the recordings took to the internet is one outlet’s investigation, the officials’ departures are not officially tied to this case, and the absence of any annulled result is inferred from silence rather than stated in a ruling.':
     '本页有几处依据较薄，正文中已在相应位置注明：六项刑期中有五项源自检方而非已公开的判决书；那12盘棋来自一家报纸对指控的报道；柳大华的全部证言与许银川那句引述均为单一来源；录音流入网络的经过出自一家媒体的调查；官员去职并未被官方与本案相联系；而没有成绩被取消这一点，是从无人提及推出的，并非哪份处罚写明。',
-  'Why Wang Tianyi 王天一 and Zheng Weitong 郑惟桐 Were Banned': '王天一、郑惟桐为何被终身禁赛',
+  'Why Wang Tianyi 王天一 & Zheng Weitong 郑惟桐 Were Banned': '王天一、郑惟桐为何被终身禁赛',
   // Review refinements, 2026-10-19.
   'Sign in to request full-game analysis, then try different moves from your own game.':
     '登录后请求整盘分析，再从自己的对局中尝试不同着法。',
@@ -5313,7 +5443,7 @@ const ZH_HANS: Record<string, string> = {
   // ── puzzles-with-more-than-one-solution (2026-09-11) ──
   // Machine-drafted, not native-reviewed, per the standing decision above. Terms follow the mining explainer: 题目, 漏着, 着法, 半回合, 复核, 厘兵. 评分器 for the grader, 挖掘器 for the miner.
   'Puzzles with more than one solution': '有不止一个答案的题目',
-  'Handling xiangqi puzzles with multiple solutions: why 382 were pulled':
+  'Xiangqi puzzles with more than one solution: 382 pulled':
     '如何处理有多个答案的象棋题目：382 道题为什么被撤下',
   'A solver found a real mate and was told to try again. 382 served puzzles could do that. How the miner admitted them, the patch that half-fixed it, the rule lichess uses instead, and what came out of the corpus.':
     '一位解题者找到了真正的将死，却被告知再试一次。线上有 382 道题目都会这样。挖掘器是怎么把它们放进来的，那个只修好一半的补丁，lichess 采用的规则，以及题库里最终撤下了什么。',
@@ -5554,7 +5684,7 @@ const ZH_HANS: Record<string, string> = {
   'A weak solution, or an ultra-weak one by an argument we have not thought of, would settle the pie rule question too: a proven first-player win is exactly the case the swap was invented for. The engine, the test harness, the 54 games and the full opening table are in one repository.':
     '弱解，或者通过我们没想到的论证得到的超弱解，也会顺带解决换边规则的问题：已被证明的先手胜正是换边规则被发明出来要应对的情形。引擎、测试工具、54 盘对局和完整的开局表都在一个代码仓库里。',
   'Check the numbers': '核对数据',
-  'Benedict Xiangqi: Benedict Chess on the Xiangqi Board, Measured':
+  'Benedict Xiangqi: Benedict Chess on a Xiangqi Board':
     '本尼迪克特象棋：象棋棋盘上的本尼迪克特国际象棋，实测',
   'Check the proofs yourself': '亲自检验这些证明',
   'Learn xiangqi': '学习象棋',
@@ -6350,7 +6480,7 @@ const ZH_HANS: Record<string, string> = {
     '在 2026 年 11 月实测的揭棋阶梯（随机合法着法 = 1500）上，皮卡鱼从一级 1760 分升至八级 2454 分，低于 2468 分的 jqe 和 2592 分的 AB-JChess。',
   // banqi-statistics (2026-09-22): the banqi result post, 200 engine games. zh-Hant is the primary reader; this block is its simplified mirror.
   'Banqi by the Numbers': '用数字看暗棋',
-  'Banqi Statistics: How Big a Lead Is Safe, and When a Game Is Decided':
+  'Banqi Statistics: Safe Leads and When a Game Is Decided':
     '暗棋统计：领先多少才算安全，一盘棋什么时候就定了',
   'MistyBanqi played itself 200 times at ten million nodes a move under the Taiwanese competition rules. On the engine’s own point scale, a lead under ten points is a coin flip at every stage of the game, and the side that loses its general first loses 87% of the time.':
     'MistyBanqi 按台湾比赛规则自我对弈 200 盘，每步搜索一千万个节点。用引擎自己的分值算，领先不到十分的一方，在对局的任何阶段都跟掷硬币差不多；而先失将的一方，有 87% 输掉那盘棋。',
@@ -6443,21 +6573,21 @@ const ZH_HANS: Record<string, string> = {
   // banqi rules page re-cut 2026-11-28: lists beside the diagrams, a cannon
   // capture before and after. Machine-drafted, not native-reviewed.
   'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又称盲棋，用三十二颗[象棋](/rules/xiangqi)棋子全部盖着，放在半张象棋盘上来下。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
+    '暗棋也叫半盘或小盘，用三十二枚[象棋](/rules/xiangqi)棋子全部盖着，放在半张象棋盘上来下。它和象棋是两种不同的游戏，规则自成一套，本页写的正是 Mistboard 采用的规则。',
   'Before the first flip.': '第一次翻子之前。',
   'After the first flip. The tint marks the tile just turned over.':
-    '第一次翻子之后。底色标出刚翻开的那颗子。',
+    '第一次翻子之后。底色标出刚翻开的那个子。',
   '**The board is half a xiangqi board**, 4 squares by 8, and the thirty-two pieces fill every square.':
-    '**棋盘是半张象棋盘**，4 格乘 8 格，三十二颗棋子正好把每一格填满。',
+    '**棋盘是半张象棋盘**，4 格乘 8 格，三十二枚棋子正好把每一格填满。',
   '**Every piece starts face-down and shuffled**, so neither player knows which piece is where.':
-    '**每颗子开局时都盖着，而且位置打乱**，所以双方都不知道哪颗子在哪里。',
+    '**每个子开局时都盖着，而且位置打乱**，所以双方都不知道哪个子在哪里。',
   '**The first flip decides the colors.** The player who makes it plays the color it turns up, and the opponent plays the other.':
     '**第一次翻子决定颜色。**翻子的人执翻出来的那一色，对手执另一色。',
   'Dots mark the squares the selected horse can move to.': '圆点标出选中的马可以走到的格子。',
   '**You flip one face-down tile, or move one of your face-up pieces.** A flip shows the piece to both players, whatever its color, and ends your turn.':
-    '**翻开一颗暗子，或走一颗已翻开的己方棋子。**翻开的子双方都看得到，不论它是哪一色，翻完你这一回合就结束。',
+    '**翻开一个暗子，或走一个已翻开的己方棋子。**翻开的子双方都看得到，不论它是哪一色，翻完你这一回合就结束。',
   '**Every piece moves one square up, down, left or right.** The horse and the chariot move this way too, and no piece moves diagonally.':
-    '**每颗子都只能向上、下、左、右走一格。**马和车也是这样走，没有任何子可以斜走。',
+    '**每个子都只能向上、下、左、右走一格。**马和车也是这样走，没有任何子可以斜走。',
   '**A piece captures by moving onto an enemy piece** of equal or lower rank. The cannon is the one piece that captures differently, by jumping.':
     '**吃子就是走到敌子所在的格子上**，敌子必须和它同级或比它小。只有炮的吃法不同，要隔子吃。',
   '**A face-down tile blocks the way.** No piece can move onto it or capture it, so this horse cannot step up.':
@@ -6465,7 +6595,7 @@ const ZH_HANS: Record<string, string> = {
   'Who captures whom': '谁吃谁',
   'Strongest on the left.': '最大的在左边。',
   '**A piece captures an enemy of equal or lower rank.** From strongest to weakest the order is general, advisor, elephant, chariot, horse, cannon, soldier.':
-    '**一颗子可以吃同级或更小的敌子。**由大到小依次是将、士、象、车、马、炮、兵。',
+    '**一个子可以吃同级或更小的敌子。**由大到小依次是将、士、象、车、马、炮、兵。',
   'Rings mark the pieces the selected horse can capture.': '圆圈标出选中的马可以吃的子。',
   '**Equal ranks capture each other.** This horse can take the black horse or the soldier, but not the chariot above it.':
     '**同级的子可以互吃。**这匹马可以吃黑马或兵，但吃不了上面的车。',
@@ -6483,7 +6613,7 @@ const ZH_HANS: Record<string, string> = {
   'Before. The arrow is the capture.': '吃子前。箭头就是这步吃子。',
   'After.': '吃子后。',
   '**The cannon captures by jumping exactly one piece** along a row or column and taking the first piece beyond it. The piece it jumps is called the screen.':
-    '**炮沿着横线或直线隔正好一颗子吃子**，吃的是隔过去以后的第一颗子。被隔的那颗子叫炮架。',
+    '**炮沿着横线或直线隔正好一个子吃子**，吃的是隔过去以后的第一个子。被隔的那个子叫炮架。',
   '**Rank does not matter to the cannon.** It can capture any face-up enemy piece, the general included.':
     '**炮吃子不看大小。**任何已翻开的敌子它都能吃，包括将。',
   '**Any piece can be the screen:** your own, your opponent’s, or a face-down tile.':
@@ -6495,32 +6625,32 @@ const ZH_HANS: Record<string, string> = {
   'A red soldier is the screen.': '红兵当炮架。',
   'Nothing to jump.': '没有子可隔。',
   '**With nothing to jump, the cannon cannot capture.** The chariot beside this cannon is safe from it, and so is the horse two squares up with nothing between them.':
-    '**没有子可隔，炮就不能吃子。**紧贴在这颗炮旁边的车不怕它，往上两格、中间没有子隔着的马也不怕。',
+    '**没有子可隔，炮就不能吃子。**紧贴在这个炮旁边的车不怕它，往上两格、中间没有子隔着的马也不怕。',
   'One capture per turn': '每回合只吃一次',
   '**A turn is one flip or one move, so a piece captures at most once per turn.** Mistboard plays standard banqi, the game used in computer competition, which has no chain captures.':
-    '**一回合只能翻一次或走一步，所以一颗子每回合最多吃一次。**Mistboard 采用标准暗棋，也就是电脑比赛使用的规则，没有连吃。',
+    '**一回合只能翻一次或走一步，所以一个子每回合最多吃一次。**Mistboard 采用标准暗棋，也就是电脑比赛使用的规则，没有连吃。',
   'Your opponent has no legal move on their turn': '轮到对手时，对手无子可走',
   'You win. Usually every enemy piece has been captured; sometimes the last ones are boxed in.':
-    '你赢。通常是敌子已经全被吃光；有时是最后几颗子被困住，走不动。',
+    '你赢。通常是敌子已经全被吃光；有时是最后几个子被困住，走不动。',
   '60 plies (30 moves each) pass with no flip and no capture':
     '连续 60 步（双方各 30 步）没有翻子也没有吃子',
   'The same position comes a third time, with the same player to move':
     '同一局面第三次出现，而且轮到同一方走',
   'Draw, unless a chase made the repetition (see below).': '和棋，除非重复是捉子造成的（见下文）。',
   '**The general is not royal.** Capturing it is a gain like any other, and play goes on until one side is wiped out or cannot move.':
-    '**将不是非保不可的王。**吃掉将和吃掉其他子一样，只是多得一子，棋局继续，直到一方被吃光或无子可走。',
+    '**将被吃不算输。**吃掉将和吃掉其他子一样，只是多得一子，棋局继续，直到一方被吃光或无子可走。',
   '**A flip or a capture starts both counts again**, because neither can be undone.':
     '**翻子或吃子会让两个计数都重新开始**，因为这两种步都无法还原。',
   'From a game on Mistboard, 16 September 2026.':
     '出自 Mistboard 上的一盘对局，2026 年 9 月 16 日。',
   '**A chase is a quiet move that threatens to capture the enemy piece that just moved.** A quiet move has no flip and no capture, and it counts whether the target is protected or not.':
-    '**捉子是威胁要吃掉对方刚走那颗子的一步闲着。**闲着就是不翻子也不吃子的一步；不论目标有没有保护，都算捉子。',
+    '**捉子是一步不翻子也不吃子的棋，威胁要吃对方刚走的那个子。**不论那个子有没有保护，都算捉子。',
   '**A chase may not repeat a position for the third time**, unless the chasing player has no other legal move. So a chase never ends in a draw by repetition.':
     '**捉子不能让同一局面第三次出现**，除非捉子的一方没有别的合法着法。所以捉子永远不会形成重复和棋。',
   '**A chase that drives the piece onto new squares is not limited.**':
     '**如果追捉让对方的子一直走到新的格子，则不受限制。**',
   'In the game above, a red advisor chases a black chariot that has one free square, so the two shuttle back and forth. [Why the rule works this way](/blog/banqi-perpetual-chase), with games.':
-    '上面这盘棋里，红士捉黑车，黑车只有一个空格可走，两颗子就在两格之间来回走。[这条规则为什么这样定](/blog/banqi-perpetual-chase)，附实战对局。',
+    '上面这盘棋里，红士捉黑车，黑车只有一个空格可走，两个子就在两格之间来回走。[这条规则为什么这样定](/blog/banqi-perpetual-chase)，附实战对局。',
   'Regional rules': '各地规则',
   'The highlighted row is the game played on Mistboard.':
     '底色标出的那一行就是 Mistboard 采用的玩法。',
@@ -6580,8 +6710,7 @@ const ZH_HANS: Record<string, string> = {
   // -- fortress-and-atomic-xiangqi-on-hold, machine-drafted 2026-10-14, not native-reviewed. Terms follow the
   // Fortress and Atomic rules pages (宝, 持子, 打入, 长将) and the site's variant names. --
   'Back to the drawing board: Fortress and Atomic Xiangqi': '推倒重来：堡垒象棋与原子象棋',
-  'Back to the drawing board: Fortress Xiangqi and Atomic Xiangqi':
-    '推倒重来：堡垒象棋和原子象棋暂停开放',
+  'Fortress Xiangqi and Atomic Xiangqi: both on hold': '推倒重来：堡垒象棋和原子象棋暂停开放',
   'Fortress and Atomic on hold': '堡垒与原子象棋暂停',
   'On 11 October we stopped new games of Fortress Xiangqi and Atomic Xiangqi so we can redesign them. In Fortress the drops took over a small board; Atomic only stopped looping after the cannon got its own exception. Finished games still replay.':
     '10 月 11 日，我们停止了堡垒象棋和原子象棋的新对局，以便重新设计。在堡垒象棋里，打入主宰了一张小棋盘；原子象棋则是在炮有了自己的例外规则之后，才不再陷入循环。已结束的对局仍可回放。',
@@ -6638,10 +6767,10 @@ const ZH_HANS: Record<string, string> = {
     '下方示范对局的最后局面。红方把兵打入 e9（圈出处）将死对方。双方的持子画在各自一侧：黑方在棋盘上方，红方在下方。',
   'Brian H. Liou designed this version in 2026 as a Mistboard original. Drop rules for xiangqi have been proposed before, in Moshe Callen’s Drop-Xiangqi (2007) and in Fairy-Stockfish’s built-in xiangqihouse, but none became a settled standard. This one is a complete rule set, tested in well over 1,600 engine games across more than 40 candidate rule sets.':
     'Brian H. Liou 于 2026 年设计了这一版本，作为 Mistboard 原创。此前已有人为象棋提出过打入规则，如 Moshe Callen 的 Drop-Xiangqi（2007）和 Fairy-Stockfish 内置的 xiangqihouse，但都没有成为公认的标准。这一版是一套完整的规则，经过 40 多套候选规则、远超 1,600 盘引擎对局的检验。',
-  'Advisors and elephants start in hand': '士和象开局在持子里',
+  'Advisors and elephants in hand': '持子里的士和象',
   'The start. Black’s hand is above the board and Red’s below, two advisors and two elephants each.':
     '开局。黑方的持子在棋盘上方，红方的在下方，各有两士两象。',
-  'Advisors and elephants move anywhere on their own half': '士和象可以在己方半盘任意行走',
+  'How advisors and elephants move': '士和象的走法',
   'An advisor steps one point diagonally and an elephant two, as in xiangqi, and an elephant is still blocked when the point between (its eye) is occupied. What changes is where they may go: an advisor is no longer held to the palace, nor an elephant to its seven points. Both may go anywhere on their own side of the river, and neither ever crosses it.':
     '和象棋一样，士斜走一格，象斜走两格；中间那个点（象眼）被占时，象仍然不能走。变化在于它们能去的地方：士不再限于九宫，象也不再限于原来的七个点。两者都可以在己方河界这一侧任意行走，但永远不能过河。',
   'Left, an advisor on c2, outside the palace, steps to any of four points. Right, on the river bank at e5 it has two; the crosses are the points the river keeps it from.':
@@ -6650,20 +6779,19 @@ const ZH_HANS: Record<string, string> = {
     '打入到原来七个点之外的象，从那里起照样斜走两格，而且永远回不到那七个点上。',
   'Left, an elephant dropped on d3 reaches b1, b5, f1 and f5, none of them a point a xiangqi elephant ever stands on. Right, a soldier on e4 fills its eye, and the step to f5 is gone.':
     '左图：打入 d3 的象可以走到 b1、b5、f1 和 f5，这些都不是象棋里的象能站的点。右图：e4 的兵塞住了象眼，走向 f5 的那一步就没有了。',
-  'Each turn is a move or a drop': '每一步要么走子，要么打入',
+  'Moves and drops': '走子与打入',
   'On your turn you do one thing: move a piece on the board, or take a piece from your hand and put it on an empty point. A drop is the whole turn, and dropping is never required.':
     '轮到你时，只做一件事：在棋盘上走一枚棋子，或者从持子中取出一枚棋子放到一个空点上。打入就是这一步的全部，而且从来不是必须的。',
   'Two ways to start. Left, Red moves the cannon from h3 to e3. Right, Red drops an elephant on e3 instead, and Red’s hand is one elephant lighter.':
     '两种开局方式。左图：红方把炮从 h3 走到 e3。右图：红方改为把一只象打入 e3，红方持子里就少了一只象。',
-  'Captured pieces join your hand': '吃掉的棋子进入你的持子',
   'Red’s chariot takes the black horse on c7, and a red horse joins the soldier already in Red’s hand.':
     '红车吃掉 c7 的黑马，红方持子里原有一个兵，现在又多了一匹红马。',
-  'Where each piece may drop': '每种棋子可以打入的位置',
+  'Where pieces may drop': '打入的位置',
   'A piece may be dropped on any empty point, with one limit: advisors and elephants stay on your own half of the board. Chariots, horses, cannons and soldiers may go anywhere, the enemy palace and your own back rank included.':
     '棋子可以打入任何空点，只有一个限制：士和象只能留在己方半盘。车、马、炮、兵可以打入任何地方，包括对方九宫和己方底线。',
   'Red’s drop zones on an empty board: 45 points for an advisor or elephant, all 90 for a chariot, horse, cannon or soldier. Black’s are the mirror image.':
     '红方在空棋盘上的打入区域：士或象 45 个点，车、马、炮、兵全部 90 个点。黑方的区域与之上下对称。',
-  'A drop may give check and mate': '打入可以将军，也可以将死',
+  'Drops that give check': '打入将军',
   'The dropped piece may attack the general itself, or become the screen one of your own cannons fires over. A drop may also block a check. The one drop you may not make is one that leaves your own general in check, such as a piece that becomes the screen an enemy cannon fires over at your general.':
     '打入的棋子可以自己攻击对方将帅，也可以成为己方某个炮隔着打将的炮架。打入也可以挡将。唯一不允许的打入，是让己方将帅处于被将军状态的打入，例如打入的棋子成了对方炮隔着打己方将帅的炮架。',
   'Left, a horse dropped on d8 checks the general on e10. Right, a soldier dropped on e6 gives Red’s cannon on e3 its screen.':
@@ -7084,6 +7212,7 @@ const ZH_HANS: Record<string, string> = {
   'Corrected a line that overlooked Lại Lý Huynh’s 2022 world rapid title.':
     '更正了一句漏掉赖理兄 2022 年世界快棋冠军的话。',
   'Added a short summary at the top.': '在文章顶部添加了简短摘要。',
+  'Shortened the section titles.': '缩短了各节标题。',
   '200 games of MistyBanqi against itself at ten million nodes a move, under the Taiwanese competition rules with the forty-ply no-progress draw.':
     'MistyBanqi 自我对弈 200 盘，每步一千万节点，采用台湾比赛规则和 40 个半回合无进展和棋。',
   'Every game a fresh deal, with both seats the same engine at the same search.':
@@ -7121,7 +7250,7 @@ const ZH_HANS: Record<string, string> = {
     '点名另一个开源实现 obscuro-chess，不再称 Misty 是唯一的开源实现。',
   // jqe: machine-drafted 2026-10-24, not native-reviewed, from the English signed off that day. Terms follow ab-jchess and pikafish-reveal-bug (暗子, 翻子, 暗吃, 界限, 胜率, 皮卡鱼, 研究; 暗子布局 for a deal).
   'jqe, the new top jieqi bot': 'jqe：新的最强揭棋电脑',
-  'jqe: the open-source jieqi engine that beat AB-JChess 171 to 114':
+  'jqe: open-source jieqi engine that beat AB-JChess':
     'jqe：以 171 比 114 战胜 AB-JChess 的开源揭棋引擎',
   "jqe, an open-source jieqi engine by Devin O'Keefe, is now the top jieqi bot on Mistboard. It beat AB-JChess 0.2d 171 to 114 over 300 games, with a network about 90 times smaller.":
     "jqe 是 Devin O'Keefe 开发的开源揭棋引擎，现在是 Mistboard 上最强的揭棋电脑。它在 300 盘中以 171 比 114 战胜 AB-JChess 0.2d，而它的神经网络小了大约 90 倍。",
@@ -7231,7 +7360,7 @@ const ZH_HANS: Record<string, string> = {
   // set-up-your-board: machine-drafted 2026-10-29, not native-reviewed, from the English signed off that day. Menu and option names are the zh shell catalog's (prefs.*: 棋盘/棋子, 棋盘样式, 棋盘颜色, 河界文字/无, 兵炮位标记, 外观/动画, 平面/立体, 边缘/标准/加厚, 速度/关闭/快/正常/慢; piece sets 国际 繁体 简体 动物 亮漆 木质 棋书 毛笔 隶书). The board-style tiles have no zh label, so lined/square grid are 交叉点棋盘/方格棋盘.
   'How to Change Your Board and Pieces': '如何更改棋盘和棋子的样式',
   'Change Your Board and Pieces': '更改棋盘和棋子样式',
-  'Xiangqi Piece Sets and Board Settings: 3D, Square Grid, River Text':
+  'Xiangqi Piece Sets and Boards: 3D, Square Grid, River Text':
     '象棋棋子样式与棋盘设置：立体棋子、方格棋盘、河界文字',
   'Mistboard has nine xiangqi piece sets, pieces can be flat or 3D, and the xiangqi board can be lined or a square grid. Pieces glide when you step through a game and turn over when a hidden piece is revealed. Here is what each look is and where to set it.':
     'Mistboard 有九套象棋棋子样式，棋子可以是平面或立体的，象棋棋盘可以是交叉点棋盘或方格棋盘。逐步查看对局时棋子会滑动，暗子翻开时会翻转。本文介绍每种样式是什么样子，以及在哪里设置。',
@@ -7460,25 +7589,25 @@ const ZH_HANS: Record<string, string> = {
   'TOP BOT AGAIN': '重回最强电脑',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷雾变体的未来',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.':
-    '迷雾国际象棋和迷雾象棋的机器人将于 2026 年 12 月 8 日下线。为什么它们的运行成本太高、哪些功能会保留，以及要怎样才能让它们回来。',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. For now, playing a friend stays. The rules pages and every finished game stay too.':
-    '迷雾国际象棋和迷雾象棋的机器人将于 2026 年 12 月 8 日下线。目前，和朋友对弈仍会保留；规则页面以及所有已完成的对局也都会保留。',
+  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
+    '迷雾国际象棋和迷雾象棋的机器人原定于 2026 年 12 月 8 日下线，现在会留下来。为什么它们的运行成本这么高，以及它们如何继续对局。',
+  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '迷雾国际象棋和迷雾象棋的机器人原定于 2026 年 12 月 8 日下线，现在会留下来。现在没人下棋时 Misty 会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
     '迷雾机器人必须记住迷雾背后所有可能的局面。在复杂的深局中，这会达到数亿个局面，所需内存远远超出这些对局值得的投入。',
   "Beat Misty while signed in before December 8 and that game's legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.":
     '在 12 月 8 日前登录并战胜 Misty，该棋种的留名徽章就会一直留在你的个人主页上：迷雾国际象棋一枚，迷雾象棋一枚。',
-  'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **On December 8, 2026, both fog bots go offline.**':
-    '从 5 月起，Mistboard 一直在运行 Misty，一个会下[迷雾国际象棋](/rules/fog-chess)和[迷雾象棋](/rules/fog-xiangqi)的机器人。在这两种棋里，你只能看到自己的棋子走得到的地方。**2026 年 12 月 8 日，两个迷雾机器人都将下线。**',
-  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them. For now, games against a friend stay. Both rules pages and every finished game stay too.':
-    '为了在看不见全盘的情况下下好棋，Misty 会追踪迷雾背后所有可能的局面。在漫长而复杂的对局里，这需要的内存远远超过服务器能为这少数玩家承担的。目前，和朋友对弈仍会保留；两个规则页面以及所有已完成的对局也都会保留。',
+  'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **Both fog bots were due to go offline on December 8, 2026. They are staying.**':
+    '从 5 月起，Mistboard 一直在运行 Misty，一个会下[迷雾国际象棋](/rules/fog-chess)和[迷雾象棋](/rules/fog-xiangqi)的机器人。在这两种棋里，你只能看到自己的棋子走得到的地方。**两个迷雾机器人原定于 2026 年 12 月 8 日下线，现在会留下来。**',
+  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '为了在看不见全盘的情况下下好棋，Misty 会追踪迷雾背后所有可能的局面。在漫长而复杂的对局里，这需要的内存远远超过服务器能为这少数玩家承担的，这笔成本正是机器人原定下线的原因。现在没人下棋时 Misty 会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
   Timeline: '时间线',
   'This announcement': '本公告',
   'The Fog Chess and Fog Xiangqi legacy badges go live.':
     '迷雾国际象棋留名和迷雾象棋留名徽章上线。',
-  'The fog bots go offline': '迷雾机器人下线',
-  'Playing Fog Chess and Fog Xiangqi against Misty ends, along with Fog Chess engine review. Last day to earn a badge.':
-    '与 Misty 对弈迷雾国际象棋和迷雾象棋的功能结束，迷雾国际象棋的引擎复盘也一并停止。这是获得徽章的最后一天。',
+  'The legacy badges close': '留名徽章截止',
+  "Last day to earn a Fog Chess or Fog Xiangqi legacy badge. This was to be the fog bots' last day; they keep playing.":
+    '获得迷雾国际象棋或迷雾象棋留名徽章的最后一天。这一天原定是迷雾机器人的最后一天，现在它们会继续对局。',
   Later: '之后',
   'The games themselves': '棋种本身',
   'What happens to Fog Chess and Fog Xiangqi as games. Each decision is added here with its date.':
@@ -7492,8 +7621,8 @@ const ZH_HANS: Record<string, string> = {
     '**每个局面都占内存。** 为了能在服务器上运行，Misty 在迷雾国际象棋中最多保存 1,600 万个局面，在迷雾象棋中最多 2,000 万个，超出部分只取样本来下棋。即使有上限，机器人的服务器峰值仍达到 7.3 GB。那盘 3.46 亿个局面的对局，若不设上限，需要超过 150 GB。',
   '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.':
     '**清单越长越慢。** 清单短时，Misty 大约五秒走一步；接近上限时，一步可能要将近一分钟。从 6 月至今，有 17 盘棋因为它超时或掉线而结束。',
-  '**She uses memory even when idle.** The service holds about 1.26 GB with no game running, so Misty is ready the moment one starts.':
-    '**闲置时也占内存。** 即使没有对局在进行，这项服务也占着约 1.26 GB，这样对局一开始 Misty 就能马上应战。',
+  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.':
+    '**过去闲置时也占内存。** 即使没有对局在进行，这项服务也占着约 1.26 GB，这样对局一开始 Misty 就能马上应战。现在它改为休眠，有对局开始时才醒来。',
   "Running Misty in your browser instead doesn't work: a deep game needs more memory than a browser tab gets, and her view of the board would sit on your machine. [How Misty plays](/blog/misty) explains the search in full.":
     '改在你的浏览器里运行 Misty 也行不通：深局需要的内存超过一个浏览器标签页能分到的，而且它掌握的棋盘信息会放在你自己的电脑上。[Misty 如何下棋](/blog/misty)一文完整介绍了它的搜索。',
   'What memory costs': '内存要花多少钱',
@@ -7509,19 +7638,19 @@ const ZH_HANS: Record<string, string> = {
   "Each host's list prices, converted to a gigabyte held for a month. Railway bills memory on its own; AWS and Hetzner sell it with a server, so their figures divide a server's price by its memory.":
     '均为各服务商官方标价，换算成 1 GB 内存使用一个月的价格。Railway 单独按内存计费；AWS 和 Hetzner 的内存随服务器一起出售，所以它们的数字是用服务器价格除以内存容量得出的。',
   'The Fog legacy badges': '迷雾留名徽章',
-  'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile after the bots are gone:':
-    '在 **2026 年 12 月 8 日**前登录并战胜 Misty，机器人下线后，留名徽章仍会留在你的个人主页上：',
+  'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile. The badges close that day, though the bots keep playing:':
+    '在 **2026 年 12 月 8 日**前登录并战胜 Misty，留名徽章就会一直留在你的个人主页上。徽章在那天截止，但机器人会继续对局：',
   '**Fog Chess legacy** for a win at Fog Chess': '**迷雾国际象棋留名**：在迷雾国际象棋中获胜',
   '**Fog Xiangqi legacy** for a win at Fog Xiangqi': '**迷雾象棋留名**：在迷雾象棋中获胜',
-  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.':
-    '迷雾国际象棋留名徽章：盾牌上是一个从迷雾中升起的国际象棋王。文字是：在迷雾机器人于 2026 年 12 月退役前，在迷雾国际象棋中战胜过 Misty。',
-  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.':
-    '迷雾象棋留名徽章：盾牌上是一头从迷雾中升起的大象。文字是：在迷雾机器人于 2026 年 12 月退役前，在迷雾象棋中战胜过 Misty。',
+  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.':
+    '迷雾国际象棋留名徽章：盾牌上是一个从迷雾中升起的国际象棋王。文字是：在 2026 年 12 月 8 日前，在迷雾国际象棋中战胜过 Misty。',
+  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.':
+    '迷雾象棋留名徽章：盾牌上是一头从迷雾中升起的大象。文字是：在 2026 年 12 月 8 日前，在迷雾象棋中战胜过 Misty。',
   "Beat her at both and you hold both. Wins already on an account count, so juangamer10pro2 and rebirthfox333 have theirs. Guests can't hold badges, so sign in before your next game.":
     '两种都赢过，就两枚都有。账号里已有的胜局也算数，所以 juangamer10pro2 和 rebirthfox333 已经拿到了徽章。访客无法持有徽章，所以下一盘棋之前请先登录。',
   'A challenge for engine builders': '给引擎开发者的挑战',
-  "Cheaper servers won't bring the bots back. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.":
-    '更便宜的服务器也换不回这些机器人。卡内基梅隆大学的超人类迷雾国际象棋引擎 Obscuro，以及以它的设计为基础的 Misty，都会保存迷雾背后所有可能的局面，而正是这份清单撑爆了机器。',
+  "Cheaper servers don't solve the deep games. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.":
+    '更便宜的服务器也解决不了深局的问题。卡内基梅隆大学的超人类迷雾国际象棋引擎 Obscuro，以及以它的设计为基础的 Misty，都会保存迷雾背后所有可能的局面，而正是这份清单撑爆了机器。',
   'What a fog bot needs is a small memory budget. Engines for ordinary chess and xiangqi play at superhuman strength in well under a gigabyte. A fog engine will likely need more, but not tens of gigabytes. The bar is a Fog Chess bot that:':
     '迷雾机器人需要的是一个很小的内存预算。普通国际象棋和象棋的引擎，用远不到 1 GB 的内存就能达到超人类水平。迷雾引擎大概需要更多，但不该是几十 GB。门槛是一个迷雾国际象棋机器人能够：',
   'scores at least 50% against Misty over a 100-game match,':
@@ -7530,8 +7659,8 @@ const ZH_HANS: Record<string, string> = {
     '平均每步用时不到 10 秒，且没有一步超过 30 秒；并且',
   'stays under 8 GB of memory in its deepest games, and the less the better: every game running at once needs its own.':
     '在最深的对局中内存也不超过 8 GB，越少越好：同时进行的每一盘棋都需要各自的内存。',
-  "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). Misty's fog server is being shut down for good, but a bot that clears the bar could bring computer play back to the fog.":
-    '怎么做到由你决定。Misty 的引擎[在 GitHub 上](https://github.com/brianhliou/misty)公开，也可以从 PyPI 以 `misty-chess` 安装，你可以以它为起点，或拿它来测试。如果你做出了一个，[告诉我们](/contact)。Misty 的迷雾服务器将永久关闭，但一个达到门槛的机器人，可以让迷雾里重新有电脑对手。',
+  "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). A bot that clears the bar could play the deep games that Misty can only sample.":
+    '怎么做到由你决定。Misty 的引擎[在 GitHub 上](https://github.com/brianhliou/misty)公开，也可以从 PyPI 以 `misty-chess` 安装，你可以以它为起点，或拿它来测试。如果你做出了一个，[告诉我们](/contact)。一个达到门槛的机器人，可以下好那些 Misty 只能取样应对的深局。',
   'First game': '首局',
   'June 1, 2026': '2026 年 6 月 1 日',
   'June 23, 2026': '2026 年 6 月 23 日',
@@ -7539,16 +7668,21 @@ const ZH_HANS: Record<string, string> = {
   'Wins against Misty': '战胜 Misty 的局数',
   'Counts run to November 8 and include finished games where a person moved. Most were played without an account. Every win that ended with a capture, 42 in all, is collected in two studies you can replay move by move: [Beating Misty at Fog Chess](/study/ObtCiQip) and [Beating Misty at Fog Xiangqi](/study/wpQhOVHS).':
     '统计截至 11 月 8 日，只计有真人走过棋的已完成对局。大多数对局是在未登录的情况下下的。所有以吃子告终的胜局（共 42 盘）都收录在两个可以逐步回放的研究里：[在迷雾国际象棋中战胜 Misty](/study/ObtCiQip) 和 [在迷雾象棋中战胜 Misty](/study/wpQhOVHS)。',
-  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls, and this is one of them.":
-    'Mistboard 的使命是通过中国象棋和世界经典策略棋类，让不同文化的人相聚在一起。这里的每个棋种都需要用心维护才值得一下：下得好的机器人、写得清楚的规则、好用的复盘。把这份心力放在大家下得最多的地方，就意味着要做艰难的取舍，这就是其中之一。',
-  '**To everyone who sat down across from Misty in the fog: thank you.** She is here until December 8, if you want one more game.':
-    '**感谢每一位在迷雾中坐到 Misty 对面的你。** 如果你还想再下一盘，它会一直在这里等到 12 月 8 日。',
+  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.":
+    'Mistboard 的使命是通过中国象棋和世界经典策略棋类，让不同文化的人相聚在一起。这里的每个棋种都需要用心维护才值得一下：下得好的机器人、写得清楚的规则、好用的复盘。把这份心力放在大家下得最多的地方，就意味着要做艰难的取舍。让迷雾机器人退役原本是其中之一，后来让 Misty 在对局之间休眠，就不必再走这一步了。',
+  '**To everyone who sat down across from Misty in the fog: thank you.** She is staying, so there are more games to play.':
+    '**感谢每一位在迷雾中坐到 Misty 对面的你。** 它会留下来，还有更多棋可以下。',
   'Play Fog Chess against Misty': '与 Misty 下迷雾国际象棋',
   'Play Fog Xiangqi against Misty': '与 Misty 下迷雾象棋',
   'The Future of Fog': '迷雾变体的未来',
   'The Fog Chess and Fog Xiangqi legacy badges side by side.':
     '迷雾国际象棋和迷雾象棋留名徽章并排展示。',
   'Prices as of November 7, 2026': '价格截至 2026 年 11 月 7 日',
+  'The fog bots stay': '迷雾机器人留下来',
+  'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.':
+    'Misty 继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠。',
+  'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.':
+    '迷雾机器人会留下来：12 月 8 日之后 Misty 会继续对局，留名徽章仍在那天截止。',
   '/article-thumbs/fog-future.jpg': '/article-thumbs/fog-future.zh-hans.jpg',
   '/article-thumbs/fog-chess-legacy-badge.png':
     '/article-thumbs/fog-chess-legacy-badge.zh-hans.png',
@@ -7564,10 +7698,10 @@ const ZH_HANS: Record<string, string> = {
     '斗兽棋规则：玩法详解与免费在线对弈',
   'How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.':
     '斗兽棋完整规则详解：7×9 棋盘布局、象狮虎豹狼狗猫鼠八种动物大小顺序、鼠吃象规则、狮虎跳河、敌方陷阱与进入兽穴获胜条件。无需注册，即可在 Mistboard 免费在线对弈斗兽棋。',
-  'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.':
-    '精简了规则正文并按配图排版，新增狮虎跳河吃子前后对比图，并将无吃子判和上限修正为与实盘一致的 200 半回合。',
-  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.':
-    '棋子可吃掉同级或低级敌子。陆地上的鼠可以吃象，象永远不能吃鼠。',
+  'Corrected the elephant and rat rule: an elephant can capture a rat standing in a trap on the elephant’s side, as any animal can.':
+    '更正了象与鼠的吃子规则：鼠站在象方的陷阱上时，象和其他任何动物一样可以吃它。',
+  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant cannot capture a rat except one standing in a trap on the elephant’s side.':
+    '棋子可吃掉同级或低级敌子。陆地上的鼠可以吃象；象不能吃鼠，除非鼠站在象方的陷阱上。',
   'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
     '只有鼠能下水。狮和虎可以跳河，但水中有鼠时不能跳；踏入敌方陷阱的棋子会失去等级。',
   'Jungle Chess, also called Dou Shou Qi or Animal Chess, is a two-player game of eight ranked animals on a 7 by 9 board. Red moves first. You win by walking any animal into the enemy den or leaving your opponent with no legal move.':
@@ -7609,8 +7743,8 @@ const ZH_HANS: Record<string, string> = {
     '**棋子可以吃掉相邻的同级或低级敌子。**从大到小依次为象、狮、虎、豹、狼、狗、猫、鼠，同级可以互吃。',
   'The red rat is selected.': '选中红方鼠。',
   'The red elephant is selected.': '选中红方象。',
-  '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.':
-    '**等级最小的鼠可以吃象**，而象永远不能吃鼠。鼠必须在陆地上才能吃象，因为不能隔岸吃子。',
+  '**The rat, the weakest animal, captures the elephant.** The rat must stand on land to make this capture, because captures never cross the shoreline. The elephant cannot capture a rat, except one standing in a trap on the elephant’s side.':
+    '**等级最小的鼠可以吃象。**鼠必须在陆地上才能吃象，因为不能隔岸吃子。象不能吃鼠，除非鼠站在象方的陷阱上。',
   'Wolf and dog order': '狼与狗的大小',
   'Some Chinese and academic rule sets swap dog and wolf, ranking the dog above the wolf. Mistboard ranks the wolf above the dog.':
     '部分中文地区和学术规则把狗排在狼前面。Mistboard 采用狼大于狗的顺序。',
@@ -7637,10 +7771,10 @@ const ZH_HANS: Record<string, string> = {
     '**如今已有强力引擎下斗兽棋。**在 Mistboard 的 200 局对抗赛中，[KataGo-AnimalChess](/blog/katago-jungle) 以 82 胜 0 负 118 和击败了我们的经典引擎 [MistyJungle](/blog/dou-shou-qi-engine)。',
   'KataGo-AnimalChess (Red) against MistyJungle (Blue), from their 200-game match. Blue’s tiger leaps the left river sideways on move 11 and its lion leaps the right on move 13; Red’s lion leaps lengthwise on move 38 and Red’s rat takes Blue’s elephant on land on move 40. Three moves later a wolf takes a trapped tiger, and on move 47 Red walks into Blue’s den.':
     'KataGo-AnimalChess（红方）对阵 MistyJungle（蓝方），选自双方 200 局对抗赛。第 11 回合蓝方虎横跳左河，第 13 回合蓝方狮横跳右河；第 38 回合红方狮纵跳渡河，第 40 回合红方鼠在岸上吃掉蓝方象。三回合后狼吃掉陷入陷阱的虎，第 47 回合红方走入蓝方兽穴获胜。',
-  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.':
-    '从强到弱依次是象、狮、虎、豹、狼、狗、猫、鼠。棋子可以吃掉相邻的同级或低级敌子，唯一例外是陆地上的鼠可以吃象，而象永远不能吃鼠。',
-  'No, never. The rat is the only animal that can capture the elephant, and only from a land square.':
-    '不能，永远不能。鼠是唯一能吃象的动物，而且只能在陆地上吃。',
+  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant cannot capture a rat. An animal standing in an enemy trap can be captured by any enemy animal.':
+    '从强到弱依次是象、狮、虎、豹、狼、狗、猫、鼠。棋子可以吃掉相邻的同级或低级敌子，例外是陆地上的鼠可以吃象，而象不能吃鼠。站在敌方陷阱上的棋子，任何敌方动物都可以吃。',
+  'Only when the rat stands in one of the traps around the elephant’s own den, where any animal can capture it. Anywhere else the elephant cannot capture a rat, while a rat on land can capture the elephant.':
+    '只有鼠站在象方兽穴周围的陷阱上时才可以，在那里任何动物都能吃它。在其他地方象不能吃鼠，而陆地上的鼠可以吃象。',
   'Both the lion and the tiger jump a river sideways or lengthwise, landing on the first square past the water. Any rat in the water path blocks the jump.':
     '狮和虎都可以横向或纵向跳河，落到对岸第一格。水路上有任何鼠都会挡住跳河。',
   'An animal on one of the three traps around the enemy den drops to rank 0, so any defender can capture it. Your own traps never weaken your own pieces.':
@@ -7696,13 +7830,13 @@ const ZH_HANS: Record<string, string> = {
   'Horse and elephant': '马与象',
   'Horse: jumps over all four neighbors.': '马：跳过四周全部邻子。',
   'Elephant: two points diagonally over any piece.': '象：斜走两点，越过任何棋子。',
-  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.':
-    '**马走一步直再一步斜，象斜走两点。**与象棋不同，邻近的棋子绝不会蹩马腿或塞象眼，象也可以走遍全盘。',
+  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and no river keeps an elephant on its own side. Each two-point step lands on the same small set of points, so one elephant can reach only 4 to 8 of the board’s 45 points.':
+    '**马走一步直再一步斜，象斜走两点。**与象棋不同，邻近的棋子绝不会蹩马腿或塞象眼，也没有河界把象限制在己方。但每次斜走两点都落在同一小组点上，所以一只象只能走到全盘 45 个点中的 4 到 8 个。',
   'Advisor and soldier': '士与兵',
   'Advisor: one point diagonally.': '士：斜走一点。',
   'Soldier: one point in any of four directions.': '兵：向前后左右走一点。',
-  '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
-    '**士在全盘任意位置斜走一点，兵可以向前、后、左、右走一点。**因为不计大小，士可以吃将，兵也可以吃车。',
+  '**The advisor steps one point diagonally with no palace to keep it in, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
+    '**士斜走一点，不受九宫限制；兵可以向前、后、左、右走一点。**因为不计大小，士可以吃将，兵也可以吃车。',
   'Points scored when you capture each piece.': '吃掉每种棋子得到的分数。',
   '**Every capture scores the value of the piece taken:** **20** for a general, **15** for a chariot, **10** for a horse or cannon, and **5** for an elephant, advisor or soldier. Points always go to the player who makes the capture, no matter who flipped the piece.':
     '**每次吃子按被吃棋子的分值计分：**将 **20** 分、车 **15** 分、马和炮各 **10** 分、象、士和兵各 **5** 分。无论这枚棋子是谁翻开的，分数都归吃子的一方。',
@@ -7754,11 +7888,11 @@ const ZH_HANS: Record<string, string> = {
     '不算。长捉导致第三次重复属于禁手；普通重复则继续进行，直到连续 40 半回合无翻子、无吃子时按分数分胜负。',
   'Play Misty bots that never see hidden pieces, or challenge a friend with a link. No account needed.':
     '与看不见暗子的 Misty 机器人对弈，或发链接邀请朋友下棋。无需注册账号。',
-  'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
-    '将规则页改写为图解参考版式，新增成对棋子走法图、炮吃子前后对比图、终局判定表和常见问题。',
+  'Corrected the elephant and advisor moves: neither can reach every point, and one elephant reaches only 4 to 8 of the 45.':
+    '更正了象和士的走法说明：两者都不能走遍全盘，一只象只能走到 45 个点中的 4 到 8 个。',
   // Flip Jungle rules rewrite (2026-11-30)
-  'Rewrote the rules in a visual reference layout with before-and-after capture and equal-rank trade diagrams, an endings table, background on the game and expanded common questions.':
-    '将规则页改写为图解参考版式，新增吃子与同级互换前后对比图、终局判定表、游戏背景介绍与更多常见问题。',
+  'Corrected a common question: standard Jungle Chess lets an elephant capture a rat standing in a trap, so the two games differ there.':
+    '更正了一则常见问题：标准斗兽棋里，鼠站在陷阱上时象可以吃它，两种玩法在这一点上不同。',
   'All sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
     '全部十六枚动物在 4×4 棋盘上背面朝上开局。第一手翻子决定先手的颜色。',
   'On your turn, flip one face-down tile or move one of your revealed animals one square along a row or column.':
@@ -7822,8 +7956,8 @@ const ZH_HANS: Record<string, string> = {
   'Both animals leave the board and neither side keeps the square. If those were the last two animals on the board, the game is a draw.':
     '两枚动物一起离盘，双方都不占领该格。如果这就是盘上最后两枚动物，对局判和。',
   'Can the elephant capture the rat in Flip Jungle?': '翻翻兽棋里象能吃鼠吗？',
-  'No. Just like in standard Jungle Chess, the rat captures the elephant and the elephant can never capture a rat.':
-    '不能。和普通斗兽棋一样，鼠可以吃象，而象永远不能吃鼠。',
+  'No. The rat captures the elephant, and the elephant can never capture a rat. Standard Jungle Chess lets an elephant take a rat standing in one of its traps, but Flip Jungle has no traps.':
+    '不能。鼠可以吃象，而象永远不能吃鼠。普通斗兽棋里，鼠站在象方的陷阱上时象可以吃它，但翻翻兽棋没有陷阱。',
   'Are there rivers, traps or dens in Flip Jungle?': '翻翻兽棋有河、陷阱或兽穴吗？',
   'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
     '没有。翻翻兽棋在没有任何地形的 4×4 棋盘上进行，每种动物每次都向上、下、左、右移动一格。',
@@ -7881,7 +8015,7 @@ const ZH_HANT: Record<string, string> = {
   'Red moves first on a board of 9 files and 10 ranks. Generals and advisors stay in their palaces; elephants cannot cross the river.':
     '棋盤為九路十橫線，紅方先行。將帥和士不能離開九宮，象不能過河。',
   'Cannons capture by jumping exactly one screen. Horses and elephants can be blocked; soldiers gain sideways movement after crossing the river.':
-    '砲吃子必須恰好隔一個砲架。馬和象會被蹩腿、塞眼；兵卒過河後可以橫走。',
+    '砲吃子必須恰好隔一個砲架。馬會被蹩馬腿，象會被塞象眼；兵卒過河後可以橫走。',
   'Checkmate wins, and a player with no legal move loses. Generals may never face each other on a clear file.':
     '將死對方即獲勝，無合法著法的一方判負。雙方將帥不能在同一路上無子相隔地照面。',
   // #1149 rules summaries: Traditional overrides follow the shared base.
@@ -8031,18 +8165,20 @@ const ZH_HANT: Record<string, string> = {
   // rapfi-vs-katagomo: Machine-drafted 2026-11-18, not native-reviewed, from the English signed off that day.
   'Rapfi wins the Gomoku title against KataGomo': 'Rapfi 戰勝 KataGomo，奪得五子棋頭銜',
   'Rapfi wins the Gomoku title': 'Rapfi 奪得五子棋頭銜',
-  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 199 games at 3 seconds a move and is the first Gomoku champion.":
-    'Rapfi 是 Mistboard 五子棋電腦背後的引擎。它在每步 3 秒的 199 盤比賽中戰勝 KataGomo，成為首位五子棋冠軍。',
+  "Rapfi, the engine behind Mistboard's Gomoku bots, beat KataGomo over 200 games at 3 seconds a move and is the first Gomoku champion.":
+    'Rapfi 是 Mistboard 五子棋電腦背後的引擎。它在每步 3 秒的 200 盤比賽中戰勝 KataGomo，成為首位五子棋冠軍。',
   'People who play Gomoku against the bots on Mistboard, and engine authors.':
     '面向在 Mistboard 上和電腦下五子棋的棋友，以及引擎作者。',
-  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 199 games: 113 wins, 61 draws and 25 losses, a score of 72% (about +165 Elo).":
-    'Rapfi 是 Mistboard 的首位五子棋冠軍。雙方各用每步 3 秒，它在 199 盤中戰勝 KataGomo：113 勝、61 和、25 負，得分率 72%（約 +165 Elo）。',
+  "Rapfi is Mistboard's first Gomoku champion. Given 3 seconds a move each, it beat KataGomo over 200 games: 113 wins, 62 draws and 25 losses, a score of 72% (about +164 Elo).":
+    'Rapfi 是 Mistboard 的首位五子棋冠軍。雙方各用每步 3 秒，它在 200 盤中戰勝 KataGomo：113 勝、62 和、25 負，得分率 72%（約 +164 Elo）。',
   'Rapfi Level 8, the bot you play, searches 80,000 positions a move. In the title match Rapfi searched about 6 times that.':
     '你對弈的 Rapfi 第 8 級每步搜尋 80,000 個局面。在頭銜賽中，Rapfi 的搜尋量約是它的 6 倍。',
   'The games that end in a five end early, a median 44.5 moves after the opening; every draw filled the board.':
     '以連五結束的對局都結束得早，中位數是開局後 44.5 步；每盤和棋都下滿了棋盤。',
-  '199 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game voided.':
-    '計入的 199 盤來自 100 個發放的開局，每個開局黑白互換各下一盤，兩個引擎都是每步 3 秒；有一盤作廢。',
+  '200 counted games from 100 dealt openings, each played twice with colours swapped, at 3 seconds a move for both engines; one game lost on time was replayed.':
+    '計入的 200 盤來自 100 個發放的開局，每個開局黑白互換各下一盤，兩個引擎都是每步 3 秒；有一盤因超時作廢的對局已重下。',
+  "Updated: the one game Rapfi lost on time was replayed and drawn, so all 200 games now count, and KataGomo's reads of the openings were redone.":
+    '更新：Rapfi 唯一一盤超時的對局已重下並成和，因此 200 盤現在全部計入；KataGomo 對開局的判斷也已重新計算。',
   'Elo ranges: 95% paired bootstrap over the opening pairs (100,000 resamples).':
     'Elo 區間：以開局對為單位的 95% 配對 bootstrap（重抽樣 100,000 次）。',
   "Rapfi is the first [Gomoku](/rules/gomoku) champion on Mistboard. It is the open-source engine by dhbloo and the Rapfi contributors that plays every Gomoku bot here, Level 1 to Level 8. Its challenger was KataGomo, hzyhhzy's Gomoku build of the Go engine KataGo. By the rules on the [champions page](/champions), KataGomo needed 55% to take the title. With 3 seconds a move for both engines, it scored 28%. On the CPUs Mistboard serves from, Rapfi is the stronger engine.":
@@ -8053,15 +8189,15 @@ const ZH_HANT: Record<string, string> = {
   Rapfi: 'Rapfi',
   'All games, 3 s each': '全部對局，每步 3 秒',
   'With White': '執白',
-  'That is about **+165 Elo** for Rapfi (95% range +124 to +210). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **450,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
-    '這相當於 Rapfi 約 **+165 Elo**（95% 區間 +124 至 +210）。兩個引擎在一個 CPU 執行緒上用同樣的時鐘，用法卻不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜尋局面數的中位數是 **450,000 個**；KataGomo 用它的 Eigen（CPU）後端，每步訪問次數的中位數是 139 次。KataGomo 的一次訪問要在一個局面上執行一個大型神經網路；Rapfi 看一個局面的開銷要小得多。',
+  'That is about **+164 Elo** for Rapfi (95% range +123 to +207). Both engines had the same clock on one CPU thread, and used it differently: Rapfi took 2.4 of its 3 seconds on average and searched a median **451,000 positions** a move, while KataGomo, on its Eigen (CPU) backend, searched a median 139 visits. A KataGomo visit runs a large neural network on one position; a Rapfi position costs far less.':
+    '這相當於 Rapfi 約 **+164 Elo**（95% 區間 +123 至 +207）。兩個引擎在一個 CPU 執行緒上用同樣的時鐘，用法卻不同：Rapfi 平均用掉 3 秒中的 2.4 秒，每步搜尋局面數的中位數是 **451,000 個**；KataGomo 用它的 Eigen（CPU）後端，每步訪問次數的中位數是 139 次。KataGomo 的一次訪問要在一個局面上執行一個大型神經網路；Rapfi 看一個局面的開銷要小得多。',
   'The engine mattered far more than the colour: moving first was worth about 4 points of score, being Rapfi about 22.':
     '引擎的影響遠大於執哪一方：先走大約值 4 個百分點的得分率，作為 Rapfi 則大約值 22 個百分點。',
   'The clock is what decides it. In an earlier match at matched search, Rapfi Level 8 at 80,000 positions a move against KataGomo at 250 visits, the two scored level: 65‑65‑70 over 200 games.':
     '決定勝負的是時鐘。在先前一場按搜尋量對齊的比賽中，Rapfi 第 8 級每步 80,000 個局面，對 KataGomo 每步 250 次訪問，兩者打成平手：200 盤 65‑65‑70。',
   'Game 1': '第 1 盤',
-  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 34 of the 99 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
-    '每盤棋都從本站一個[發放的開局](/rules/gomoku#dealt-openings)開始，棋盤上已經擺好了棋子。當時開局池裡的全部 197 個開局，Rapfi 都篩選為接近均勢，不過在實際下過的 99 個開局中，KataGomo 把其中 34 個判在 40-60% 之外（詳見下文）。每個開局黑白互換各下一盤。第 1 盤 KataGomo 執黑，Rapfi 用它的第 15 手 b9 獲勝，從 b9 到 f5 斜向連成五子。棋盤下方是兩個引擎對這盤棋每個局面的判斷：青綠色的線是 Rapfi 給黑方的勝率，橙色的線是 KataGomo 給的。',
+  "Each game starts from one of the site's [dealt openings](/rules/gomoku#dealt-openings), with stones already on the board. Rapfi screened all 197 in the pool at the time as close to even, though KataGomo put 42 of the 100 played outside 40-60% (more below). Each was played twice with colours swapped. In game 1 KataGomo had Black, and Rapfi won with its 15th move, b9, a diagonal five from b9 to f5. Under the board, both engines read every position of the game: the teal line is Rapfi's win chance for Black, the orange line KataGomo's.":
+    '每盤棋都從本站一個[發放的開局](/rules/gomoku#dealt-openings)開始，棋盤上已經擺好了棋子。當時開局池裡的全部 197 個開局，Rapfi 都篩選為接近均勢，不過在實際下過的 100 個開局中，KataGomo 把其中 42 個判在 40-60% 之外（詳見下文）。每個開局黑白互換各下一盤。第 1 盤 KataGomo 執黑，Rapfi 用它的第 15 手 b9 獲勝，從 b9 到 f5 斜向連成五子。棋盤下方是兩個引擎對這盤棋每個局面的判斷：青綠色的線是 Rapfi 給黑方的勝率，橙色的線是 KataGomo 給的。',
   'KataGomo vs Rapfi, game 1': 'KataGomo 對 Rapfi，第 1 盤',
   'Rapfi wins with Black': 'Rapfi 執黑獲勝',
   "In game 52, Rapfi had Black and completed a five at b11, 41 moves after the deal. Follow the rising lines for Black, then step through Rapfi's attack toward the left edge.":
@@ -8069,10 +8205,10 @@ const ZH_HANT: Record<string, string> = {
   'Rapfi vs KataGomo, game 52': 'Rapfi 對 KataGomo，第 52 盤',
   'Decisive games end in about 45 moves, and every draw fills the board':
     '分出勝負的對局大約 45 步就結束，每盤和棋都下滿棋盤',
-  '138 of the 199 games ended in a five, at a median of 44.5 moves after the opening. All 61 draws ran the full 220 moves: no game was drawn before the board filled.':
-    '199 盤中有 138 盤以連五結束，中位數是開局後 44.5 步。61 盤和棋全都下滿 220 步：沒有一盤在棋盤下滿之前成和。',
-  'Games by moves played after the opening, in bins of 10. The grey bar is the 61 draws.':
-    '按開局後所下步數統計的對局數，每 10 步一組。灰色柱是 61 盤和棋。',
+  '138 of the 200 games ended in a five, at a median of 44.5 moves after the opening. All 62 draws ran the full 220 moves: no game was drawn before the board filled.':
+    '200 盤中有 138 盤以連五結束，中位數是開局後 44.5 步。62 盤和棋全都下滿 220 步：沒有一盤在棋盤下滿之前成和。',
+  'Games by moves played after the opening, in bins of 10. The grey bar is the 62 draws.':
+    '按開局後所下步數統計的對局數，每 10 步一組。灰色柱是 62 盤和棋。',
   'Under these rules a full board is the only draw, and the engines have no way to agree one, so a drawn game is played out to the last point. In a typical draw the fight is over long before that. Rapfi last read either side as clearly ahead, above 62%, at a median move 66, and the other 154 or so moves fill the board without a five.':
     '按這套規則，下滿棋盤是唯一的和棋方式，引擎也無法協議和棋，所以和棋要一直下到最後一個交叉點。在典型的和棋裡，爭奪早在那之前就結束了。Rapfi 最後一次判斷某一方明顯領先（高於 62%）的時刻，中位數是第 66 步，其餘約 154 步都是在沒有連五的情況下填滿棋盤。',
   'Game 2 is one of them. Both engines read it as somewhat better for White until move 65, then dead even to the end.':
@@ -8086,10 +8222,10 @@ const ZH_HANT: Record<string, string> = {
   'The lines part at once. They read 65%, 49% and 42% 3 moves after the deal, and by stone 20 they read 83% in its eventual wins, 52% in the draws and 29% in its losses. In the games it won, Rapfi saw a forced five at a median stone 22.':
     '三條線一開始就分開了。開局發放後 3 步，它們分別是 65%、49% 和 42%；到第 20 子時，在它最終贏下的對局裡是 83%，和棋裡是 52%，輸掉的對局裡是 29%。在它贏下的對局中，Rapfi 看出必成連五的時刻，中位數是第 22 子。',
   'KataGomo read the openings better than Rapfi did': 'KataGomo 對開局的判斷比 Rapfi 更準',
-  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 89%, and put 34 of the 99 outside 40-60%.':
-    '開局是由 Rapfi 篩選的，整場比賽它都認為這些開局均勢。KataGomo 以每個開局 400 次訪問來判斷，給黑方的勝率從 12% 到 89% 不等，99 個開局中有 34 個落在 40-60% 之外。',
-  'The results sided with KataGomo: in the 22 openings it gave Black over 60%, Black scored 60%; in the 12 it gave Black under 40%, Black scored 40%.':
-    '結果站在 KataGomo 一邊：在它給黑方 60% 以上的 22 個開局中，黑方得分率是 60%；在它給黑方 40% 以下的 12 個開局中，黑方得分率是 40%。',
+  'Rapfi screened the openings, and it read them as even all match. KataGomo, reading each one at 400 visits, gave Black anywhere from 12% to 90%, and put 42 of the 100 outside 40-60%.':
+    '開局是由 Rapfi 篩選的，整場比賽它都認為這些開局均勢。KataGomo 以每個開局 400 次訪問來判斷，給黑方的勝率從 12% 到 90% 不等，100 個開局中有 42 個落在 40-60% 之外。',
+  'The results leaned the way KataGomo read them, though less far: in the 29 openings it gave Black over 60%, Black scored 59%; in the 13 it gave Black under 40%, Black scored 42%.':
+    '結果偏向 KataGomo 的判斷，但幅度較小：在它給黑方 60% 以上的 29 個開局中，黑方得分率是 59%；在它給黑方 40% 以下的 13 個開局中，黑方得分率是 42%。',
   'How the games were lost': '對局是怎麼輸掉的',
   '**Rapfi lost from even games.** Its 25 losses were slides: in the 24 with logged readings, the best it ever gave itself was a median 53%, and only 2 went above 70%.':
     '**Rapfi 的敗局都從均勢開始。** 它的 25 盤敗局都是慢慢滑落的：在有判斷記錄的 24 盤中，它給自己的最高勝率中位數只有 53%，只有 2 盤超過 70%。',
@@ -8136,20 +8272,20 @@ const ZH_HANT: Record<string, string> = {
     '每個引擎一個搜尋執行緒，每一步都重新啟動引擎，在一台 Apple 晶片的 Mac 上執行。本站使用的是同一 Rapfi 提交的 x86-64 版本。',
   'Rapfi with a 32 MB hash; KataGomo on its CPU backend.':
     'Rapfi 使用 32 MB 置換表；KataGomo 使用 CPU 後端。',
-  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. The other game of that opening counts in the totals and is left out of the Elo range, which pairs games by opening.":
-    '有一盤因 Rapfi 某一步用了 3.3 秒、超過裁判程式的時限而作廢。同一開局的另一盤計入總數，但不計入 Elo 區間，因為 Elo 區間按開局把對局配對。',
+  "One game was voided when Rapfi took 3.3 seconds on one move, past the referee's limit. It was replayed from the same opening with the same colours and drawn, and the replay counts in its place.":
+    '有一盤因 Rapfi 某一步用了 3.3 秒、超過裁判程式的時限而作廢。這盤棋從同一開局、以相同的執子顏色重下，結果為和棋，重下的對局取而代之計入。',
   'Rapfi is open source under the GPL-3.0 licence at [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi), and its networks are public domain (CC0). KataGomo is open source under the MIT licence at [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo); the network we ran is b10_freestyle15x from its [Gomocup 2025 release](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025). Thank you, dhbloo and the Rapfi contributors, and thank you, hzyhhzy.':
     'Rapfi 以 GPL-3.0 授權開源，網址是 [github.com/dhbloo/rapfi](https://github.com/dhbloo/rapfi)，它的網路屬於公有領域（CC0）。KataGomo 以 MIT 授權開源，網址是 [github.com/hzyhhzy/KataGomo](https://github.com/hzyhhzy/KataGomo)；我們使用的網路是其 [Gomocup 2025 發行版](https://github.com/hzyhhzy/KataGomo/releases/tag/gomocup2025)中的 b10_freestyle15x。感謝 dhbloo 和 Rapfi 的貢獻者，也感謝 hzyhhzy。',
   'Play Rapfi': '與 Rapfi 對弈',
   'See the champions': '查看引擎冠軍',
-  'Draws: 61 games, 220 moves each': '和棋：61 盤，每盤 220 步',
+  'Draws: 62 games, 220 moves each': '和棋：62 盤，每盤 220 步',
   draws: '和棋',
   'median 44.5 moves': '中位數 44.5 步',
   'moves after the opening': '開局後步數',
   'Rapfi won': 'Rapfi 獲勝',
   'stones on the board, the five dealt included': '盤面棋子數（含發放的 5 子）',
-  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 61 draws all run 220 moves':
-    '138 盤分出勝負的對局按長度分佈，從 10 到 159 步，中位數 44.5；61 盤和棋都下滿 220 步',
+  '138 decisive games by length, from 10 to 159 moves, median 44.5; the 62 draws all run 220 moves':
+    '138 盤分出勝負的對局按長度分佈，從 10 到 159 步，中位數 44.5；62 盤和棋都下滿 220 步',
   "Rapfi's win chance by stones on the board, one line for the games it won, drew and lost: the lines part early":
     '按盤面棋子數統計的 Rapfi 勝率，它贏、和、輸的對局各一條線：三條線很早就分開',
   '10 to 19 moves: 1 games': '10 至 19 步：1 盤',
@@ -8186,25 +8322,25 @@ const ZH_HANT: Record<string, string> = {
   'Rapfi won, 72 to 75 stones: 83% over 14 games': 'Rapfi 獲勝，72 至 75 子：14 盤平均 83%',
   'Rapfi won, 76 to 79 stones: 80% over 11 games': 'Rapfi 獲勝，76 至 79 子：11 盤平均 80%',
   'Rapfi won, 80 to 83 stones: 78% over 10 games': 'Rapfi 獲勝，80 至 83 子：10 盤平均 78%',
-  'drawn, 8 to 11 stones: 49% over 61 games': '和棋，8 至 11 子：61 盤平均 49%',
-  'drawn, 12 to 15 stones: 50% over 61 games': '和棋，12 至 15 子：61 盤平均 50%',
-  'drawn, 16 to 19 stones: 51% over 61 games': '和棋，16 至 19 子：61 盤平均 51%',
-  'drawn, 20 to 23 stones: 52% over 61 games': '和棋，20 至 23 子：61 盤平均 52%',
-  'drawn, 24 to 27 stones: 52% over 61 games': '和棋，24 至 27 子：61 盤平均 52%',
-  'drawn, 28 to 31 stones: 54% over 61 games': '和棋，28 至 31 子：61 盤平均 54%',
-  'drawn, 32 to 35 stones: 55% over 61 games': '和棋，32 至 35 子：61 盤平均 55%',
-  'drawn, 36 to 39 stones: 55% over 61 games': '和棋，36 至 39 子：61 盤平均 55%',
-  'drawn, 40 to 43 stones: 56% over 61 games': '和棋，40 至 43 子：61 盤平均 56%',
-  'drawn, 44 to 47 stones: 57% over 61 games': '和棋，44 至 47 子：61 盤平均 57%',
-  'drawn, 48 to 51 stones: 58% over 61 games': '和棋，48 至 51 子：61 盤平均 58%',
-  'drawn, 52 to 55 stones: 59% over 61 games': '和棋，52 至 55 子：61 盤平均 59%',
-  'drawn, 56 to 59 stones: 59% over 61 games': '和棋，56 至 59 子：61 盤平均 59%',
-  'drawn, 60 to 63 stones: 61% over 61 games': '和棋，60 至 63 子：61 盤平均 61%',
-  'drawn, 64 to 67 stones: 61% over 61 games': '和棋，64 至 67 子：61 盤平均 61%',
-  'drawn, 68 to 71 stones: 61% over 61 games': '和棋，68 至 71 子：61 盤平均 61%',
-  'drawn, 72 to 75 stones: 60% over 61 games': '和棋，72 至 75 子：61 盤平均 60%',
-  'drawn, 76 to 79 stones: 59% over 61 games': '和棋，76 至 79 子：61 盤平均 59%',
-  'drawn, 80 to 83 stones: 57% over 61 games': '和棋，80 至 83 子：61 盤平均 57%',
+  'drawn, 8 to 11 stones: 49% over 62 games': '和棋，8 至 11 子：62 盤平均 49%',
+  'drawn, 12 to 15 stones: 50% over 62 games': '和棋，12 至 15 子：62 盤平均 50%',
+  'drawn, 16 to 19 stones: 51% over 62 games': '和棋，16 至 19 子：62 盤平均 51%',
+  'drawn, 20 to 23 stones: 52% over 62 games': '和棋，20 至 23 子：62 盤平均 52%',
+  'drawn, 24 to 27 stones: 52% over 62 games': '和棋，24 至 27 子：62 盤平均 52%',
+  'drawn, 28 to 31 stones: 54% over 62 games': '和棋，28 至 31 子：62 盤平均 54%',
+  'drawn, 32 to 35 stones: 54% over 62 games': '和棋，32 至 35 子：62 盤平均 54%',
+  'drawn, 36 to 39 stones: 55% over 62 games': '和棋，36 至 39 子：62 盤平均 55%',
+  'drawn, 40 to 43 stones: 56% over 62 games': '和棋，40 至 43 子：62 盤平均 56%',
+  'drawn, 44 to 47 stones: 57% over 62 games': '和棋，44 至 47 子：62 盤平均 57%',
+  'drawn, 48 to 51 stones: 58% over 62 games': '和棋，48 至 51 子：62 盤平均 58%',
+  'drawn, 52 to 55 stones: 58% over 62 games': '和棋，52 至 55 子：62 盤平均 58%',
+  'drawn, 56 to 59 stones: 59% over 62 games': '和棋，56 至 59 子：62 盤平均 59%',
+  'drawn, 60 to 63 stones: 61% over 62 games': '和棋，60 至 63 子：62 盤平均 61%',
+  'drawn, 64 to 67 stones: 61% over 62 games': '和棋，64 至 67 子：62 盤平均 61%',
+  'drawn, 68 to 71 stones: 61% over 62 games': '和棋，68 至 71 子：62 盤平均 61%',
+  'drawn, 72 to 75 stones: 60% over 62 games': '和棋，72 至 75 子：62 盤平均 60%',
+  'drawn, 76 to 79 stones: 59% over 62 games': '和棋，76 至 79 子：62 盤平均 59%',
+  'drawn, 80 to 83 stones: 57% over 62 games': '和棋，80 至 83 子：62 盤平均 57%',
   'Rapfi lost, 8 to 11 stones: 42% over 25 games': 'Rapfi 落敗，8 至 11 子：25 盤平均 42%',
   'Rapfi lost, 12 to 15 stones: 37% over 25 games': 'Rapfi 落敗，12 至 15 子：25 盤平均 37%',
   'Rapfi lost, 16 to 19 stones: 34% over 25 games': 'Rapfi 落敗，16 至 19 子：25 盤平均 34%',
@@ -8342,7 +8478,7 @@ const ZH_HANT: Record<string, string> = {
   // one-opponent-four-variants: Machine-drafted 2026-11-11, not native-reviewed, from the English signed off that day.
   'Won the fog game, lost the other three': '贏了迷霧象棋，輸了另外三盤',
   'Won the fog game, lost three': '贏了迷霧象棋，輸了另外三盤',
-  'Fog Xiangqi, banqi, jieqi and Duck Xiangqi: four games against one opponent':
+  'Fog Xiangqi, banqi, jieqi and Duck Xiangqi vs one opponent':
     '迷霧象棋、暗棋、揭棋和鴨子象棋：與同一位對手的四盤棋',
   'Four correspondence games against one player, in Fog Xiangqi, banqi, jieqi and Duck Xiangqi, with every move scored by an engine and every flip split into choice and luck.':
     '與同一位棋手同時下的四盤通信棋，分別是迷霧象棋、暗棋、揭棋和鴨子象棋。每一步都由引擎評分，每次翻子都拆成選擇和運氣兩部分。',
@@ -8511,7 +8647,7 @@ const ZH_HANT: Record<string, string> = {
   "**Each side's other 15 pieces are shuffled face-down** onto that side's usual starting points. Nobody knows which is which, not even their owner.":
     '**雙方其餘 15 顆子各自打亂，背面朝上**，擺在本方原來的起始位置。誰也不知道哪顆是哪顆，自己的也不知道。',
   '**A face-down piece moves as the piece that starts on its point** in xiangqi, shown on the right. [Xiangqi Rules](/rules/xiangqi#the-pieces) draws each move.':
-    '**暗子按象棋裡這個位置原本的棋子走**，見右圖。[象棋規則](/rules/xiangqi#the-pieces)畫出了每種走法。',
+    '**暗子按象棋裡這個位置原本的棋子走**，見圖。[象棋規則](/rules/xiangqi#the-pieces)畫出了每種走法。',
   'How a face-down piece moves': '暗子怎麼走',
   'MOVES AS A HORSE': '按馬走',
   'TURNS OVER: AN ADVISOR': '翻開：是士',
@@ -8534,7 +8670,7 @@ const ZH_HANT: Record<string, string> = {
   'MOVES AS A CHARIOT': '按車走',
   'A SOLDIER FROM THE CORNER': '角上翻出兵',
   '**A soldier keeps its river rule wherever it turns over.** This one moved from the corner as a chariot, and now it can only step forward.':
-    '**兵不管在哪裡翻出，都照樣守過河的規矩。**這顆子從角上按車走出來，翻出是兵，現在只能往前走。',
+    '**兵不管在哪裡翻出，都按所在位置算過沒過河：**沒過河只能向前走，過了河才能橫走。這顆子從角上按車走出來，翻出是兵，現在只能往前走。',
   '**Only the capturer learns what a face-down piece was.** Its owner and spectators see a dark piece leave the board.':
     '**暗子被吃，只有吃子的一方知道它是什麼。**它的主人和觀眾只看到一顆暗子離開棋盤。',
   '**A face-down piece that captures turns over** for both players, as on any move.':
@@ -8569,7 +8705,7 @@ const ZH_HANT: Record<string, string> = {
   'A game started under the older rule keeps it: only perpetual check lost, and the no-capture draw came after 60 moves each.':
     '按舊規則開始的對局仍用舊規則：只有長將判負，雙方各走 60 步沒有吃子才判和。',
   'jqe, playing Red, against AB-JChess, from their 600-game match in October. Black is at the bottom of this board. Red takes six pieces in the first eleven moves, but two of Black’s face-down pieces turn over as chariots on moves 11 and 13. On move 23 Red turns over the piece beside its general and gets a soldier, and Black’s chariots mate on move 25. The marks are AB-JChess’s grades, and the die beside a turned-over piece grades its luck.':
-    'jqe 執紅對 AB-JChess，選自雙方十月的 600 盤對抗。這張棋盤黑方在下。紅方前 11 回合吃掉六顆子，但黑方有兩顆暗子在第 11 和第 13 回合翻出車。第 23 回合，紅方翻開帥旁的子，翻出的是兵，黑方雙車在第 25 回合將死紅方。標記是 AB-JChess 的評分，翻子旁的骰子評的是這次翻子的運氣。',
+    'jqe 執紅對 AB-JChess，選自雙方十月的 600 盤對抗。這張棋盤把黑方放在下方。紅方前 11 回合吃掉六顆子，但黑方有兩顆暗子在第 11 和第 13 回合翻出車。第 23 回合，紅方翻開帥旁的子，翻出的是兵，黑方雙車在第 25 回合將死紅方。標記是 AB-JChess 的評分，翻子旁的骰子評的是這次翻子的運氣。',
   'Jieqi: jqe against AB-JChess, Black mates on move 25':
     '揭棋：jqe 對 AB-JChess，黑方第 25 回合將死',
   'For more good games, [the match write-up](/blog/ab-jchess-vs-jqe) goes through six more, and [Fourteen wins against our jieqi bot](/blog/jieqi-bot-wins) shows how players have beaten it.':
@@ -8589,11 +8725,11 @@ const ZH_HANT: Record<string, string> = {
     '在這裡下揭棋無需帳號。電腦永遠看不到你的暗子，每盤結束的對局都有逐步覆盤；八個皮卡魚等級之上是 [AB-JChess](/blog/ab-jchess)，本站最強的揭棋電腦。',
   'About jieqi': '關於揭棋',
   "**It began in Guangzhou in the 1980s,** by [Chinese Wikipedia's account](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B), when two brothers brought the hidden pieces of a military board game into xiangqi. It spread through Guangdong, Hong Kong and Macau.":
-    '**揭棋起源於 1980 年代的廣州。** 據[中文維基百科](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B)記載，兩兄弟把海陸空棋的暗子玩法帶進了象棋。之後它在廣東、香港和澳門流行開來。',
+    '**揭棋起源於 1980 年代的廣州。**據[中文維基百科](https://zh.wikipedia.org/wiki/%E6%8F%AD%E6%A3%8B)記載，兩兄弟把海陸空棋的暗子玩法帶進了象棋。之後它在廣東、香港和澳門流行開來。',
   '**The first tournament with standard rules was in Hong Kong in May 2011**, with more than 60 players. The first online one followed in 2014.':
     '**第一場統一規則的比賽於 2011 年 5 月在香港舉行**，有 60 多名棋手參加。第一場網上比賽在 2014 年。',
   "**Today it is a built-in mode in China's biggest xiangqi apps**, and it is spreading in Vietnam, where it is called Cờ úp.":
-    '**如今，中國最大的幾款象棋應用都內建了揭棋模式**，它在越南也在流行，越南叫 Cờ úp。',
+    '**如今，中國最大的幾款象棋應用都內建了揭棋模式**，在越南也很流行，越南語叫 Cờ úp。',
   'Play a bot': '與電腦對弈',
   'Players learning jieqi, with or without experience of xiangqi.':
     '想學揭棋的玩家，無論是否下過象棋。',
@@ -8668,8 +8804,7 @@ const ZH_HANT: Record<string, string> = {
   'Play Gomoku': '下五子棋',
   // shortest-stalemate-xiangqi: machine-drafted 2026-10-21, not native-reviewed, from the English signed off that day. Terms follow longest-forced-mates-xiangqi and helpmates-in-xiangqi (困斃 for xiangqi stalemate, 逼和 for chess's, 半回合 for a ply, 合作殺, 薩姆·勞埃德, 著法, 搜尋, 電腦); 迷霧西洋棋 for fog of war; 研究 for a study.
   'The Shortest Xiangqi Stalemate We Know': '我們所知最短的象棋困斃',
-  'The Shortest Known Stalemate in Xiangqi (Chinese Chess): 21 Plies':
-    '已知最短的象棋困斃：21個半回合',
+  'Shortest Stalemate in Xiangqi (Chinese Chess): 21 Plies': '已知最短的象棋困斃：21個半回合',
   'In xiangqi a side with no legal move loses. The shortest stalemate we know takes 21 plies: after Red’s 11th move, Black has eight pieces and none of them can move.':
     '在象棋裡，無著可走的一方判負。我們所知最短的困斃只要21個半回合：紅方走完第11步後，黑方還有八個子，卻沒有一個子走得動。',
   'Black’s own pieces and one red chariot wall in most of its army, and two red cannons pin the three pieces that could still move.':
@@ -8708,8 +8843,8 @@ const ZH_HANT: Record<string, string> = {
   // -- Can you make General Blunder win? (general-blunder-challenge): machine-drafted 2026-10-17, not native-reviewed. --
   'Can you make General Blunder win?': '你能讓 General Blunder 贏嗎？',
   'Make General Blunder win': '讓 General Blunder 贏',
-  'The General Blunder challenge: draw or lose to a xiangqi bot that tries to lose':
-    'General Blunder 挑戰：和一個想輸棋的象棋機器人下和，或輸給它',
+  'General Blunder challenge: draw or lose to a xiangqi bot':
+    'General Blunder 挑戰：和想輸棋的象棋機器人下和或輸給它',
   'General Blunder is a xiangqi bot that plays its worst move every turn, so beating it is easy. Two challenges for anyone who wants more: get a draw, then make it win.':
     'General Blunder 是一個每步都走自己最差一著的象棋機器人，所以贏它很容易。給想要更多的人準備了兩個挑戰：先下出和棋，再讓它贏。',
   'General Blunder checks every legal move with a strong engine and plays the one that is worst for itself.':
@@ -9173,7 +9308,7 @@ const ZH_HANT: Record<string, string> = {
   'A Solved Banqi Endgame: Chariot and Horse Against Chariot, Horse and Soldier':
     '一個完全解出的暗棋殘局：車馬卒對車馬',
   'A Solved Banqi Endgame': '完全解出的暗棋殘局',
-  'Banqi Endgame: Chariot and Horse vs Chariot, Horse and Soldier': '暗棋殘局：車馬卒對車馬',
+  'Banqi Endgame: Chariot, Horse vs Chariot, Horse, Soldier': '暗棋殘局：車馬卒對車馬',
   'A Mistboard player told us our 40-move draw rule was too short for the endings where three pieces beat two. We solved one: a chariot, horse and soldier beat a chariot and horse in 67 moves, and nothing is captured in the first 43. Banqi on Mistboard now draws at 60 moves. The win is in a study, move by move, with the tablebase beside the board.':
     '一位 Mistboard 玩家告訴我們，對三子勝兩子的殘局來說，我們原來的 40 步和棋規則太短了。我們解出了其中一個：車馬卒用 67 步勝車馬，而前 43 步一個子都沒被吃。Mistboard 的暗棋現在改為 60 步判和。整個贏法放在一份研究裡，一步一步走，棋盤旁邊附有殘局庫。',
   'Banqi players who reach endgames, and anyone curious how a solved endgame reads.':
@@ -9414,7 +9549,7 @@ const ZH_HANT: Record<string, string> = {
   // chariot-cannon-repetition-key: machine-drafted 2026-10-07, not native-reviewed.
   'Chariot and cannon both start with C': '車和炮的英文都以 C 開頭',
   'Chariot and cannon, both C': '車和炮，都是 C',
-  'A xiangqi threefold repetition bug: the chariot and the cannon shared a key':
+  'Xiangqi repetition bug: chariot and cannon shared a key':
     '象棋三次重複局面判定的一個錯誤：車和炮被記成了同一個字母',
   "A one-character bug in Mistboard's xiangqi repetition key let a game end in a threefold draw after a position had occurred only twice.":
     'Mistboard 象棋重複局面判定所用的鍵裡，有一個只差一個字元的錯誤：一個局面明明只出現了兩次，對局卻被判為三次重複和棋。',
@@ -9537,7 +9672,7 @@ const ZH_HANT: Record<string, string> = {
   'FLIP JUNGLE': '翻翻獸棋',
   'SKILL CEILING': '棋力上限',
   '512× THE SEARCH, 23% LOST': '512 倍搜尋，仍輸 23%',
-  'Flip Jungle skill vs luck: 512× more search still loses 23% of games':
+  'Flip Jungle skill vs luck: 512× the search still loses 23%':
     '翻翻獸棋的棋力與運氣：搜尋量為 512 倍，仍輸 23% 的對局',
   "Flip Jungle's skill ceiling": '翻翻獸棋的棋力上限',
   'How much of a flip game the flips decide is measured in [Flip Jungle’s skill ceiling](/blog/flip-jungle-skill-ceiling): an engine with 512 times the search still loses 23% of its games.':
@@ -9943,7 +10078,7 @@ const ZH_HANT: Record<string, string> = {
     '修復後的電腦對翻子的估值接近實際，棋力在誤差範圍內沒有變化，也許略弱一點：兩個區間都包含零。錯誤二的修復只涵蓋電腦正在選擇的那一步。在更深的搜尋裡，舊的平均方式依然存在，因為在所有地方都重新搜尋要損失大約 150 Elo。',
   "Why a September test of this averaging doesn't stand": '為什麼 9 月對這種取平均的測試不能作數',
   'Play the jieqi bot': '挑戰揭棋電腦',
-  'A bug in the Pikafish jieqi bot: how it misjudged turning over a piece':
+  'Pikafish jieqi bot bug: how it misjudged revealing a piece':
     '皮卡魚揭棋電腦的一個錯誤：它如何誤判翻開暗子',
   // katago-jungle: machine-drafted 2026-10-02, not native-reviewed.
   "We scored every position of two of those wins again with both engines, at the match settings. Each chart shows one number, KataGo's chance of winning, judged twice: once by KataGo and once by Misty. Where the lines part, the engines disagree about who is winning. A draw counts as half a win, and Misty's centipawns become a chance through the curve our analysis board uses, 1 / (1 + e^(−0.00368 × cp)).":
@@ -9974,7 +10109,7 @@ const ZH_HANT: Record<string, string> = {
   "On move 50 Misty moved its cat from c8 to c7, and KataGo went from 63% to 98%. Misty read +80 and found the forced loss two moves later. KataGo's line for black, elephant d6-d7, keeps black at 38%.":
     '第 50 回合 Misty 把貓從 c8 走到 c7，KataGo 從 63% 升到 98%。Misty 仍認為自己 +80，兩個回合之後才算出必輸。KataGo 為黑方給出的變化是象 d6-d7，能讓黑方保持 38%。',
   'KataGo, a stronger Jungle Chess bot': 'KataGo：更強的鬥獸棋電腦',
-  'KataGo for Jungle Chess: 82 wins, 118 draws and no losses against Misty':
+  'KataGo for Jungle Chess: 82 wins, no losses against Misty':
     'KataGo 鬥獸棋：對 Misty 82 勝 118 和 0 負',
   'Two wins, read by both engines': '兩盤勝局，兩個引擎各自怎麼看',
   'Game 67: a wolf up, and lost': '第 67 盤：多一隻狼，卻輸了',
@@ -10035,7 +10170,7 @@ const ZH_HANT: Record<string, string> = {
   'While writing this post we found a bug in how our Pikafish bot scored reveals. It is fixed; [a follow-up post](/blog/pikafish-reveal-bug) covers what it was and what it cost.':
     '寫這篇文章的過程中，我們發現我們的皮卡魚電腦在給翻子打分時有一個錯誤。現已修復，[後續文章](/blog/pikafish-reveal-bug)講清楚了這個錯誤是什麼、造成了多大影響。',
   'AB-JChess, a stronger jieqi bot': 'AB-JChess：更強的揭棋電腦',
-  'AB-JChess: the open-source jieqi engine that beat Pikafish 248 to 136':
+  'AB-JChess: open-source jieqi engine that beat Pikafish':
     'AB-JChess：以 248 比 136 戰勝皮卡魚的開源揭棋引擎',
   'AB-JChess, an open-source jieqi engine with its own neural network, now sits above Pikafish Level 8 on Mistboard. It beat full-strength Pikafish 248 to 136 in 400 games.':
     'AB-JChess 是一個自帶神經網路的開源揭棋引擎，現在在 Mistboard 上排在皮卡魚第 8 級之上。它在 400 盤中以 248 比 136 戰勝全力的皮卡魚。',
@@ -10272,8 +10407,7 @@ const ZH_HANT: Record<string, string> = {
   'Meng Chen': '孟辰',
   // lai-ly-huynh (zh-Hant), machine-drafted 2026-10-01, not native-reviewed. After the
   // spread, like cao-yanlei's.
-  'Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis':
-    '賴理兄，世界象棋冠軍：對局與分析',
+  'Lại Lý Huynh 赖理兄, world xiangqi champion: his games': '賴理兄，世界象棋冠軍：對局與分析',
   'The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.':
     '第一位來自中國以外的世界冠軍，上海世錦賽一局未輸，決賽執黑取勝。他的奪冠之路和此後一年，盤面上五盤勝局，38 局附引擎分析。',
   'Lại Lý Huynh at the board.': '對局中的賴理兄。',
@@ -10370,7 +10504,7 @@ const ZH_HANT: Record<string, string> = {
   'Chong Heung Ming': '莊宏明',
   // tony-fung-ga-zen (zh-Hant), machine-drafted 2026-10-03. After the spread, like
   // lai-ly-huynh's. Cup is 盃, as on the other pages.
-  "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion: games and analysis":
+  "Tony Fung 冯家俊, Hong Kong's first Asian xiangqi champion":
     '馮家俊，香港首位亞洲象棋個人冠軍：對局與分析',
   'Tony Fung 冯家俊': '馮家俊',
   "Hong Kong's first Asian individual champion and its 2022 world championship finalist. His last fifteen months and the 2022 run, six games on the board, 50 games analysed.":
@@ -10553,7 +10687,7 @@ const ZH_HANT: Record<string, string> = {
   "Four years after Kuching she still wins most of her games. She went through the spring's team championship without a loss, reached the last four in Shanghai, and won 11 of her 17 games across the two September league events. The world title has gone elsewhere since: to Tang Sinan in 2023 and to Tang Dan in 2025, and Tang Dan beat her at the national individual championship in Jinan in December 2025. What has not changed since 2022 is the opening: she still starts with the elephant, and her wins still come from the other side's first mistake.":
     '古晉奪冠四年後，她仍然贏下大部分對局。春天的團體賽她一盤未輸，在上海打進四強，九月的兩項聯賽賽事 17 盤贏了 11 盤。此後世界冠軍另有歸屬：2023 年是唐思楠，2025 年是唐丹，唐丹還在 2025 年 12 月濟南的全國象棋個人賽上擊敗了她。2022 年以來沒有變的是開局：她仍然以飛相起手，她的勝局仍然來自對方的第一個錯著。',
   'Her games in the archive': '她在檔案裡的對局',
-  "Zuo Wenjing 左文静, the 2022 women's world xiangqi champion: games and analysis":
+  "Zuo Wenjing 左文静, 2022 women's world xiangqi champion":
     '左文靜，2022 年女子世界象棋冠軍：對局與分析',
   // tang-dan (zh-Hant), machine-drafted 2026-10-26, not native-reviewed. After the
   // spread, like zuo-wenjing's. Taiwan is 台灣, Cup is 盃.
@@ -10629,7 +10763,7 @@ const ZH_HANT: Record<string, string> = {
     '亞運會奪金十六年後，她仍在不斷奪冠。十三個月裡，她拿下了世界、全國和亞洲冠軍；我們收錄的這段時間的 50 盤對局中，她執黑時沒有人贏過她。',
   'Her player page': '她的棋手頁面',
   'The Manila championship': '馬尼拉錦標賽',
-  "Tang Dan 唐丹, ten-time Chinese women's xiangqi champion: games and analysis":
+  "Tang Dan 唐丹, 10-time women's xiangqi champion: her games":
     '唐丹，十屆全國象棋女子個人冠軍：對局與分析',
   // yin-sheng (zh-Hant), machine-drafted 2026-09-21, not native-reviewed. After the
   // spread, or the Simplified entries win (they did, for one deploy).
@@ -10698,10 +10832,133 @@ const ZH_HANT: Record<string, string> = {
     '棋譜來自 [DPXQ](https://www.dpxq.com)。他的完整戰績在他的棋手頁上。',
   "Meng Fanrui's games": '孟繁睿的對局',
   'The 2026 Division A League': '2026 象甲聯賽',
-  'Meng Fanrui 孟繁睿: 2025 year-end champion, games and analysis':
-    '孟繁睿：2025 年終總冠軍，對局與分析',
+  'Meng Fanrui 孟繁睿, 2025 xiangqi champion: his games': '孟繁睿：2025 年終總冠軍，對局與分析',
   'Meng Fanrui in glasses and a black jacket at the board.':
     '戴眼鏡、身穿黑色外套的孟繁睿坐在棋盤前。',
+  // meng-fanrui-2026-national-title (zh-Hant), machine-drafted 2026-12-02, not
+  // native-reviewed. Chess is 西洋棋, as elsewhere in zh-Hant.
+  "How Meng Fanrui, 18, won China's national xiangqi title":
+    '18 歲的孟繁睿如何奪得全國象棋個人賽冠軍',
+  'How Meng Fanrui won the title': '孟繁睿如何奪得全國個人賽冠軍',
+  'Meng Fanrui, 2026 national xiangqi champion: his 17 games':
+    '孟繁睿，2026 全國象棋個人賽冠軍：全部 17 盤淘汰賽對局',
+  "Meng Fanrui won China's 2026 national xiangqi championship at 18. Twice he lost the first game of a match and had to win the next. All 17 of his knockout games, with the moves that decided them.":
+    '孟繁睿 18 歲奪得 2026 年全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤非贏不可。這裡是他全部 17 盤淘汰賽對局，以及決定勝負的著法。',
+  'English-speaking xiangqi and chess players who want to know who the new Chinese champion is, why the title matters, and which of his games to look at.':
+    '說英語的象棋和西洋棋棋友：想知道新的全國冠軍是誰、這個冠軍為什麼分量重、該看他哪幾盤棋。',
+  "Meng Fanrui, 18, won China's national individual championship, a title played for since 1956.":
+    '18 歲的孟繁睿奪得全國象棋個人賽冠軍，這個冠軍從 1956 年爭奪至今。',
+  'Twice he lost the first game of a match and had to win the next one or go home. He won both.':
+    '他兩次輸掉一輪的首盤，下一盤不贏就要出局。兩盤他都贏了。',
+  'One of his five matches came down to a single five-minute game.':
+    '他的五輪比賽中，有一輪最後由一盤每方五分鐘的超快棋決定。',
+  "China's national individual championship is the oldest big title in xiangqi. It has been played since 1956, and [the list of its winners](/blog/xiangqi-champions) is close to a list of the best players the game has had. For a chess player, the nearest thing is the old Soviet championship: a national title in the country where most of the strongest players live.":
+    '全國象棋個人賽是象棋歷史最悠久的大賽冠軍。它從 1956 年開始舉辦，[歷屆冠軍名單](/blog/xiangqi-champions)幾乎就是象棋史上最強棋手的名單。對西洋棋棋手來說，最接近的是當年的蘇聯冠軍賽：在最強棋手大多聚集的國家裡爭奪的全國冠軍。',
+  'This year it was played in Changchun from 21 to 29 November, and an 18-year-old won it. Meng Fanrui came in as [the top seed](https://sohu.com/a/1106358630_123021616). His province, Hebei, had not had a champion in 35 years.':
+    '今年的比賽 11 月 21 日至 29 日在長春舉行，奪冠的是一位 18 歲的棋手。孟繁睿以[頭號種子](https://sohu.com/a/1106358630_123021616)身分參賽。他所在的河北省已經 35 年沒有出過全國個人賽冠軍。',
+  'He did not win it easily. Twice he was one game from going home.':
+    '這個冠軍來得並不輕鬆。他兩次離出局只差一盤。',
+  'How the knockout works': '淘汰賽怎麼打',
+  'The last stage is a knockout of 32 players, the same idea as the chess World Cup. Players are paired off, each pair plays a short match, and the loser is out. Win five matches and you are champion.':
+    '最後階段是 32 名棋手的淘汰賽，和西洋棋世界盃是同一個思路。棋手兩兩配對，每對進行一輪短的對抗，負者出局。連贏五輪就是冠軍。',
+  'A match starts with **two long games**. Each player has Red once. Red moves first, like White in chess.':
+    '每輪先下**兩盤慢棋**，雙方各執紅一次。紅方先走，相當於西洋棋的白方。',
+  'If the score is 1-1, they play **two rapid games**: 10 minutes each, plus 5 seconds a move.':
+    '如果比分是 1 比 1，就加賽**兩盤快棋**：每方 10 分鐘，每步加 5 秒。',
+  'If it is still level, **one blitz game** decides it: 5 minutes each, plus 3 seconds a move.':
+    '如果仍然戰平，由**一盤超快棋**決勝：每方 5 分鐘，每步加 3 秒。',
+  'A whole match is played in one day. So a player who loses the first long game has a few hours to win the second, or the tournament is over for him.':
+    '一整輪在一天之內下完。所以輸掉第一盤慢棋的棋手只有幾個小時去贏下第二盤，否則他的比賽就結束了。',
+  'His 17 games': '他的 17 盤對局',
+  'Meng had': '孟繁睿執',
+  'Yang Hui': '楊輝',
+  'Lu Weitao': '陸偉韜',
+  'Cheng Yudong': '程宇東',
+  '[Round of 32, game 1](/study/K27g8rzT/tLUv4tS4)':
+    '[三十二強賽第 1 盤](/study/K27g8rzT/tLUv4tS4)',
+  '[Round of 32, game 2](/study/K27g8rzT/TKBfVNiB)':
+    '[三十二強賽第 2 盤](/study/K27g8rzT/TKBfVNiB)',
+  '[Round of 16, game 1](/study/K27g8rzT/pDjDuj9f)': '[十六強賽第 1 盤](/study/K27g8rzT/pDjDuj9f)',
+  '[Round of 16, game 2](/study/K27g8rzT/wRm4vfaA)': '[十六強賽第 2 盤](/study/K27g8rzT/wRm4vfaA)',
+  '[Round of 16, game 3 (rapid)](/study/K27g8rzT/zVtQ5PBj)':
+    '[十六強賽第 3 盤（快棋）](/study/K27g8rzT/zVtQ5PBj)',
+  '[Round of 16, game 4 (rapid)](/study/K27g8rzT/rZKen5pE)':
+    '[十六強賽第 4 盤（快棋）](/study/K27g8rzT/rZKen5pE)',
+  '[Round of 16, game 5 (blitz)](/study/K27g8rzT/20H67BoQ)':
+    '[十六強賽第 5 盤（超快棋）](/study/K27g8rzT/20H67BoQ)',
+  '[Quarterfinal, game 1](/study/K27g8rzT/tFumKFGV)':
+    '[四分之一決賽第 1 盤](/study/K27g8rzT/tFumKFGV)',
+  '[Quarterfinal, game 2](/study/K27g8rzT/0lKvApow)':
+    '[四分之一決賽第 2 盤](/study/K27g8rzT/0lKvApow)',
+  '[Quarterfinal, game 3 (rapid)](/study/K27g8rzT/JJtqXNEH)':
+    '[四分之一決賽第 3 盤（快棋）](/study/K27g8rzT/JJtqXNEH)',
+  '[Quarterfinal, game 4 (rapid)](/study/K27g8rzT/t3hWWXyp)':
+    '[四分之一決賽第 4 盤（快棋）](/study/K27g8rzT/t3hWWXyp)',
+  '[Semifinal, game 1](/study/K27g8rzT/GLDF5qz8)': '[半決賽第 1 盤](/study/K27g8rzT/GLDF5qz8)',
+  '[Semifinal, game 2](/study/K27g8rzT/XrZ5msr8)': '[半決賽第 2 盤](/study/K27g8rzT/XrZ5msr8)',
+  '[Final, game 1](/study/K27g8rzT/vRILaVn5)': '[決賽第 1 盤](/study/K27g8rzT/vRILaVn5)',
+  '[Final, game 2](/study/K27g8rzT/i89YqBxm)': '[決賽第 2 盤](/study/K27g8rzT/i89YqBxm)',
+  '[Final, game 3 (rapid)](/study/K27g8rzT/vhkcttwA)':
+    '[決賽第 3 盤（快棋）](/study/K27g8rzT/vhkcttwA)',
+  '[Final, game 4 (rapid)](/study/K27g8rzT/EjhH9yk2)':
+    '[決賽第 4 盤（快棋）](/study/K27g8rzT/EjhH9yk2)',
+  'Nine wins, six draws and two losses. Both losses were the first game of a match. Each game in the table opens in a study, where you can play through it with engine marks.':
+    '九勝六和兩負。兩盤負局都是一輪的首盤。表中每一盤都能在研究裡打開，帶著引擎標註逐步回放。',
+  'Round of 16: one loss from going out': '十六強賽：再輸一盤就出局',
+  'Lu Weitao plays on the same Hebei team as Meng, and he won [their first game](/study/K27g8rzT/pDjDuj9f). It was level for 25 moves. Then Meng went wrong. Lu let him back to a level game twice, and both times Meng went wrong again. He lost in 42 moves, and now he had to win the second game.':
+    '陸偉韜和孟繁睿同在河北隊，他贏下了[兩人的第一盤](/study/K27g8rzT/pDjDuj9f)。前 25 回合局面均勢，隨後孟繁睿走錯了。陸偉韜兩次讓他扳回均勢，兩次孟繁睿又走錯。他 42 回合告負，第二盤非贏不可。',
+  'That second game lasted 97 moves, the longest of the 17. For a long stretch it was an ending that Lu could have drawn, and a draw would have put him through. The engine finds four moments, all between moves 69 and 80, where the right move holds. Lu missed each of them. The board below starts just after the last one. From here Meng is winning.':
+    '第二盤下了 97 回合，是 17 盤中最長的一盤。很長一段時間裡，這是一個陸偉韜可以守和的殘局，而和棋就能讓他晉級。引擎找到四個時刻，都在第 69 到第 80 回合之間，走對就能守住。陸偉韜每一次都錯過了。下面的棋盤從最後一個時刻剛過的局面開始。從這裡起孟繁睿已是勝勢。',
+  "Round of 16, game 2. Meng has Red. The position after Black's 80th move.":
+    '十六強賽第 2 盤。孟繁睿執紅。黑方第 80 回合之後的局面。',
+  '2026 National Xiangqi Individual Championship': '2026 全國象棋個人賽',
+  'The match was now 1-1. Both rapid games were drawn, so it went to the blitz game: five minutes each for a place in the quarterfinals.':
+    '這時比分是 1 比 1。兩盤快棋都是和棋，於是進入超快棋：每方五分鐘，爭奪八強席位。',
+  'It was close for 48 moves. Then Lu made one advisor move that lost the game. Meng got his reply wrong and gave Lu a way back, Lu did not see it, and three moves later it was over.':
+    '前 48 回合雙方咬得很緊。隨後陸偉韜走了一步士，就此輸掉這盤棋。孟繁睿的應著走錯，給了陸偉韜翻身的機會，陸偉韜沒有看到，三個回合後棋局結束。',
+  "Round of 16, game 5, the blitz game. Meng has Red. The position before Black's 49th move.":
+    '十六強賽第 5 盤，超快棋。孟繁睿執紅。黑方第 49 回合之前的局面。',
+  'Quarterfinal and semifinal: six games, no losses': '四分之一決賽和半決賽：六盤不敗',
+  'The next two matches were calmer, and Meng was never behind in either. Cao Yanlei drew both long games with him, so the quarterfinal went to rapid games.':
+    '接下來兩輪平穩一些，孟繁睿在兩輪中都沒有落後過。曹岩磊兩盤慢棋都和他下和，於是四分之一決賽進入快棋加賽。',
+  'The first rapid game was level for 22 moves. Then Cao went wrong twice in three moves, first with a cannon and then with a chariot, and Meng, with Black, did not let him back. Meng won the second rapid game as well.':
+    '第一盤快棋前 22 回合均勢。隨後曹岩磊三個回合內兩次走錯，先是一步炮，再是一步車，執黑的孟繁睿沒有給他扳回的機會。第二盤快棋孟繁睿同樣獲勝。',
+  "Quarterfinal, game 3, a rapid game. Meng has Black. The position before Red's 23rd move.":
+    '四分之一決賽第 3 盤，快棋。孟繁睿執黑。紅方第 23 回合之前的局面。',
+  'In the semifinal Cheng Yudong drew the first game. The second was not smooth. Meng got a winning position on move 26 and gave most of it back with his next move. The game stayed close to level for ten more moves. Then Cheng moved a chariot one step sideways, and the engine finds no defence after it. Meng was in the final.':
+    '半決賽第一盤，程宇東下和。第二盤並不順利。孟繁睿在第 26 回合取得勝勢，下一步就把大部分優勢還了回去。此後十個回合，棋局一直接近均勢。隨後程宇東平車一步，引擎在這之後找不到防守辦法。孟繁睿進入決賽。',
+  "Semifinal, game 2. Meng has Red. The position before Black's 37th move.":
+    '半決賽第 2 盤。孟繁睿執紅。黑方第 37 回合之前的局面。',
+  'The final: behind again': '決賽：再次落後',
+  'Wang Yubo won the first game, and this time Meng was in trouble early. Two of his moves, the 10th and the 12th, took him from a level game to a nearly lost one. On move 15 Wang slipped and gave him a way back. The board below is that moment. Meng answered with a horse move that lost the game.':
+    '王禹博贏下第一盤，這一次孟繁睿很早就陷入困境。他第 10 回合和第 12 回合的兩步棋，把均勢變成了幾乎必敗。第 15 回合王禹博失手，給了他翻身的機會。下面的棋盤就是那個時刻。孟繁睿應了一步馬，輸掉了這盤棋。',
+  "Final, game 1. Meng has Black. The position before Black's 15th move.":
+    '決賽第 1 盤。孟繁睿執黑。黑方第 15 回合之前的局面。',
+  'For the second time in four days, Meng had to win the next game or lose the match.':
+    '四天裡第二次，孟繁睿下一盤必須贏，否則就輸掉這一輪。',
+  'The second game was level after 22 moves. Then Wang sent his chariot deep into the red half of the board, and the engine says that one move cost him the game. Meng kept his advantage to the end and won on move 40.':
+    '第二盤 22 回合後仍是均勢。隨後王禹博把車深深打進紅方陣地，引擎認為正是這一步讓他輸掉了這盤棋。孟繁睿把優勢一直保持到最後，第 40 回合獲勝。',
+  "Final, game 2. Meng has Red. The position before Black's 23rd move.":
+    '決賽第 2 盤。孟繁睿執紅。黑方第 23 回合之前的局面。',
+  'He won the first rapid game in 33 moves. Now a draw in the last game was enough.':
+    '第一盤快棋他 33 回合獲勝。這時最後一盤下和就夠了。',
+  'He had Black, and from about move 30 he was the one pressing. Near the end the engine shows a move that keeps a winning position. Meng played a safer one, Wang had nothing left to try, and the game was drawn. Meng was champion.':
+    '他執黑，大約從第 30 回合起，施壓的一方是他。接近終局時，引擎給出一步能保持勝勢的著法。孟繁睿走了一步更穩妥的棋，王禹博已經沒有什麼可以嘗試，這盤棋以和棋告終。孟繁睿奪冠。',
+  "Final, game 4. Meng has Black. The position before Black's 41st move.":
+    '決賽第 4 盤。孟繁睿執黑。黑方第 41 回合之前的局面。',
+  'What the 17 games show': '17 盤對局說明了什麼',
+  'Meng did not win this title by being ahead all week. He lost the first game of two matches out of five. What he did was win every game he had to win: both second games, and the one blitz game.':
+    '孟繁睿拿下這個冠軍，靠的不是一整週都領先。五輪裡有兩輪他輸掉了首盤。他做到的是，每一盤必須贏的棋都贏了：兩輪的第二盤，以及那一盤超快棋。',
+  'The faster the games got, the better he did. In the seven rapid and blitz games he won four, drew three and lost none.':
+    '棋下得越快，他的成績越好。七盤快棋和超快棋，他四勝三和，一盤未輸。',
+  'The game records are from [01xq.com](https://www.01xq.com/). The marks and lines in the study are from the Pikafish engine. No source labels each game as rapid or blitz, so the table follows the format: games 3 and 4 of a match are rapid, game 5 is blitz.':
+    '棋譜來自 [01xq.com](https://www.01xq.com/)。研究裡的標註和變化來自皮卡魚引擎。沒有資料逐盤標明哪盤是快棋、哪盤是超快棋，所以表格按賽制推定：每輪第 3、4 盤是快棋，第 5 盤是超快棋。',
+  'NATIONAL TITLE': '全國冠軍',
+  'MENG FANRUI, 18': '孟繁睿，18 歲',
+  'CHANGCHUN 2026': '2026 長春',
+  'Where the games come from': '棋譜來源',
+  'A card reading National title, Meng Fanrui, 18, Changchun 2026':
+    '卡片寫著「全國冠軍，孟繁睿，18 歲，2026 長春」',
   'Yin Sheng at the 2022 Zhejiang Provincial Games.': '2022 年浙江省運動會上的尹昇。',
   'Yin Sheng, in a red and white Zhejiang team jacket and glasses, smiling at a sponsor backdrop after a game at the 17th Zhejiang Provincial Games in 2022.':
     '2022 年浙江省第十七屆運動會賽後，身穿紅白色浙江隊隊服、戴眼鏡的尹昇在贊助商背景板前微笑。',
@@ -11013,7 +11270,7 @@ const ZH_HANT: Record<string, string> = {
     '這一小塊已經表明，象棋容得下合作殺，而且它們不是換了張棋盤的西洋棋題。讓象棋成為象棋的那些規則，困斃判負、炮架、將帥對面，決定了哪些題無誤，也決定了最好的題如何成殺。好題看起來不可能，因為紅方幾乎什麼都沒有。它之所以成立，是因為黑方的大軍正是構成殺局的材料：牆、炮架、自己將周圍被填滿的格子。這就是這項工作背後的希望：把西方排局家發明的體裁搬到象棋棋盤上，找出它們在這裡的美，並且終有一天找到一道好到讓象棋棋手停下來、擺給朋友看的合作殺。',
   'Solve all 164': '解全部164道',
   'The longest forced mates': '最長的強制將殺',
-  'Helpmates in Xiangqi (Chinese Chess): 164 Two-Move Problems': '象棋合作殺：164道兩步合作殺排局',
+  '164 Two-Move Helpmates in Xiangqi (Chinese Chess)': '象棋合作殺：164道兩步合作殺排局',
   'Black to move, helpmate in 2': '黑先，兩步合作殺',
   'The mate': '殺局',
   // -- The xiangqi match-fixing case --
@@ -11110,8 +11367,10 @@ const ZH_HANT: Record<string, string> = {
     '通過認證的頭銜棋手，名字旁會顯示金色徽章，可以開設讓學員找得到的教練主頁，首頁今後也會刊登他們的作品。認證大約只需要兩分鐘。',
   'Verified titled players get a gold badge beside their name, a coaching page students can find, and a front page that will carry their work. Verification takes about two minutes: start at [mistboard.com/verify-title](/verify-title).':
     '通過認證的頭銜棋手，名字旁會顯示金色徽章，可以開設讓學員找得到的教練主頁，首頁今後也會刊登你的作品。認證大約只需兩分鐘：請前往 [mistboard.com/verify-title](/verify-title)。',
-  'Mistboard accepts WXF and CXA titles (XGM, XIM, XNM, XWGM, XWIM) and FIDE titles (GM, IM, FM, CM, WGM, WIM, WFM, WCM). Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.':
-    'Mistboard 接受世界象棋聯合會（WXF）與中國象棋協會（CXA）的頭銜（XGM、XIM、XNM、XWGM、XWIM），以及國際棋聯（FIDE）的頭銜（GM、IM、FM、CM、WGM、WIM、WFM、WCM）。請附上你的協會個人頁面連結、寫明真實姓名，並說明支持該頭銜的成績，每份申請都由管理員親自審核。',
+  "Mistboard accepts five xiangqi titles and eight FIDE titles. The xiangqi ones are XGM, XIM and XFM, the WXF's grandmaster, international master and federation master titles, plus XWGM and XWIM; the chess ones are GM, IM, FM, CM, WGM, WIM, WFM and WCM. Link your federation profile, give your real name, note the results behind the claim, and an admin reviews it personally.":
+    'Mistboard 接受五個象棋頭銜和八個國際棋聯（FIDE）頭銜。象棋頭銜是 XGM、XIM 和 XFM，即世界象棋聯合會（WXF）的特級大師、國際大師和棋聯大師，另有 XWGM 和 XWIM；西洋棋頭銜是 GM、IM、FM、CM、WGM、WIM、WFM 和 WCM。請附上你的協會個人頁面連結、寫明真實姓名，並說明支持該頭銜的成績，每份申請都由管理員親自審核。',
+  'Replaced the XNM title with XFM, the WXF federation master title.':
+    '將 XNM 頭銜換成了 XFM，即世界象棋聯合會的棋聯大師頭銜。',
   'What you get': '你能獲得什麼',
   '**The badge.** Gold, beside your name, everywhere you appear: games, profile, ladders, forum, studies. Every player who sees you play sees the title first.':
     '**頭銜徽章。** 金色，就在你的名字旁邊，出現在你所到之處：對局、資料頁、排行榜、論壇、研習。每一個看你下棋的人，都會先看到你的頭銜。',
@@ -11490,41 +11749,41 @@ const ZH_HANT: Record<string, string> = {
   "**The palace is the 3 by 3 box** marked with diagonals on each side's back ranks. The general and advisors never leave it.":
     '**九宮是 3×3 的方框**，在雙方底部，畫有斜線。將帥和士永遠不離開九宮。',
   '**Each side has 16 pieces:** one general, two advisors, two elephants, two horses, two chariots, two cannons and five soldiers.':
-    '**每方有 16 個棋子：**一將、兩士、兩象、兩馬、兩車、兩砲、五兵。',
+    '**每方有 16 個棋子：**帥（將）一個，仕（士）、相（象）、馬、車、砲各兩個，兵（卒）五個。括號裡是黑方的叫法。',
   '**The back rank holds, from edge to edge,** a chariot, horse, elephant, advisor, general, advisor, elephant, horse and chariot. The cannons stand two ranks ahead on the b and h files, and the soldiers one rank further on the a, c, e, g and i files.':
-    '**底線從一邊到另一邊依次是**車、馬、象、士、將、士、象、馬、車。砲在底線往前第二條橫線上，位於 b 線和 h 線；兵再往前一條，位於 a、c、e、g、i 線。',
+    '**底線從一邊到另一邊依次是**車、馬、象、士、將、士、象、馬、車（紅方寫作相、仕、帥）。砲在底線往前第二條橫線上，位於 b 線和 h 線；兵再往前一條，位於 a、c、e、g、i 線。',
   '**A piece captures by landing on an enemy piece.** No piece moves through an occupied point, except the cannon when it captures.':
     '**棋子落在敵方棋子上就是吃子。**任何棋子都不能穿過有子的點，只有砲吃子時例外。',
   '**The general moves one point along a line** and never leaves its palace.':
-    '**將帥沿橫線或直線走一個點**，永遠不離開九宮。',
+    '**將帥每著只能走一步**，前後左右都可以，但不能離開九宮。',
   '**The generals may never face each other** on a file with nothing between them. A move that opens that file is illegal, so a general guards the file in front of it like a chariot.':
-    '**雙方將帥不能照面**，也就是在同一條直線上中間無子相隔。讓這條線打開的走法不合法，所以將帥像車一樣控制著自己前方的這條線。',
+    '**雙方將帥不能照面**，即不能在同一條直線上中間無子相隔（俗稱「白臉將」）。會造成照面的走法不合法，所以將帥像車一樣控制著自己正前方的這條直線。',
   '**The advisor moves one point diagonally** and never leaves its palace, so it has only five points to stand on.':
-    '**士斜走一個點**，永遠不離開九宮，所以只有五個點可以站。',
+    '**士只能在九宮內斜走一步**，所以只有五個點可以站。',
   "**The elephant moves exactly two points diagonally** and never crosses the river, so it has seven points on its own half. A piece on the point in between blocks the move; that point is called the elephant's eye.":
-    '**象斜走正好兩個點**，永遠不過河，所以在本方只有七個點可以站。中間那個點上有子就走不了，這個點叫象眼。',
+    '**象走「田」字**，每步沿斜線走到田字的對角，不能過河，所以在本方只有七個點可以站。田字中心叫象眼，那裡有子就走不了，叫塞象眼。',
   '**The horse moves one point along a line, then one point diagonally outward.** It moves like a chess knight, but it cannot jump.':
-    '**馬先沿橫線或直線走一個點，再向外斜走一個點。**走法像西洋棋的騎士，但不能跳過棋子。',
+    '**馬走「日」字：**先直走一步，再向外斜走一步。走法像西洋棋的騎士，但不能越過棋子。',
   "**A piece on the first point blocks that move.** That point is called the horse's leg. At the start, the elephant beside each horse blocks its way toward the centre.":
-    '**第一個點上有子，馬就走不了這一步。**這個點叫馬腿，被擋住叫蹩馬腿。開局時，每匹馬旁邊的象擋住了它往中間走的路。',
+    '**直走那一步的落點上有子，馬就走不了。**這個點叫馬腿，被擋住叫蹩馬腿。開局時，每匹馬旁邊的象擋住了它往中間走的路。',
   '**The chariot moves any distance along a line**, like a chess rook. It is the strongest piece on the board.':
     '**車沿橫線或直線走，距離不限**，像西洋棋的城堡。它是棋盤上最強的棋子。',
   '**The cannon moves like a chariot when it is not capturing.**': '**砲不吃子時，走法和車一樣。**',
   '**To capture, the cannon jumps exactly one piece**, of either colour, and lands on the enemy piece beyond it. The piece it jumps is called the screen. Here the red cannon jumps the black cannon and takes the horse behind it.':
     '**砲吃子時必須正好跳過一個棋子**，紅黑都可以，落在它後面的敵方棋子上。被跳過的棋子叫砲架。圖中紅砲隔著黑砲吃掉後面的馬。',
   '**The soldier moves one point straight forward and never backward**, and it captures the same way. Once it crosses the river it may also step one point sideways, and on the last rank it can only step sideways. It never promotes.':
-    '**兵向正前方走一個點，永遠不後退**，吃子也是這樣。過河以後還可以橫走一個點；到了最後一條橫線，就只能橫走。兵永遠不升變。',
+    '**兵每著只能向前走一步，不能後退**，吃子也是這樣。過河以後還可以橫走一步；到了對方底線，就只能橫走。兵不升變。',
   '**Answer every check.** A move that leaves your own general attacked is illegal. A general can help mate from the far end of an open file, because the enemy general may not step onto that file.':
-    '**被將軍必須應將。**讓自己的將帥被攻擊的走法不合法。將帥可以從一條打開的直線另一端協助將死，因為對方的將帥不能走到這條線上。',
+    '**被將軍必須應將。**讓自己的將帥被攻擊的走法不合法。將帥還能借照面助攻：同一條直線上中間無子時，對方將帥不能走上這條線，所以己方將帥能從線的另一端協助將死。',
   'Whoever checked on every move of the cycle loses. If both sides did, or neither did, it is a draw.':
     '在這個循環裡每步都將軍的一方判負。如果雙方都這樣，或雙方都沒有，判和。',
   '120 plies (60 moves each) pass without a capture': '連續 120 個半回合（每方 60 步）沒有吃子',
   'Draw.': '和棋。',
   'Tournament rules also forbid chasing an unprotected piece forever. Mistboard does not judge chases, so a repeated chase is a draw. Games started before the 120-ply limit keep their 60-ply limit.':
-    '比賽規則還禁止無休止地捉一個無根的子（長捉）。Mistboard 不判定捉子，所以反覆捉子算和棋。在 120 個半回合限制之前開始的對局，仍按原來的 60 個半回合限制。',
+    '比賽規則還禁止無休止地捉一個無根的子（長捉）。Mistboard 不判定捉子，所以反覆捉子算和棋。改為 120 個半回合之前開始的對局，仍按原來的 60 個半回合限制。',
   'For chess players': '寫給西洋棋棋手',
   '**Stalemate loses** for the player who cannot move. It is no escape from a lost game.':
-    '**困斃判負**：無棋可走的一方輸。它救不了一盤輸棋。',
+    '**困斃判負**：無棋可走的一方輸，不能像西洋棋那樣靠逼和保和。',
   '**Perpetual check loses** for the side giving it, where chess would call it a draw.':
     '**長將判負**，輸的是長將的一方；西洋棋裡這算和棋。',
   '**The generals may not face each other**, so a piece standing between them may be pinned there.':
@@ -11537,25 +11796,25 @@ const ZH_HANT: Record<string, string> = {
     '**兵只向正前方吃子，不斜吃，也不升變。**',
   '**There is no castling and no double first step.**': '**沒有入堡，兵第一步也不能走兩步。**',
   "**Algebraic notation is the default here outside Chinese.** Files run a to i from Red's left and ranks 1 to 10 from Red's side, so the central cannon opening is **Che3**.":
-    '**除中文介面外，本站預設使用代數記譜。**直線從紅方左邊起標為 a 到 i，橫線從紅方一側起標為 1 到 10，所以中炮開局寫作 **Che3**。',
+    '**中文介面預設使用中文記譜。**中炮開局寫作**炮二平五**：紅方右數第二路的炮平移到第五路。紅方從自己右手邊起用一到九給直線編號，黑方用 1 到 9。',
   "**WXF notation** numbers the files from each player's right. The same move is **C2.5**: the cannon on file 2 moves across to file 5.":
-    '**WXF 記譜**從每一方自己的右手邊給直線編號。同一步寫作 **C2.5**：第 2 線的砲平移到第 5 線。',
+    '**WXF 記譜**是同一套寫法換成字母和數字，同一步寫作 **C2.5**。',
   '**Chinese notation** writes the WXF form in characters. The move list setting switches between all three.':
-    '**中文記譜**用漢字寫出 WXF 的記法。著法列表的設定可以在三者之間切換。',
+    '**其他語言預設使用代數記譜：**直線從紅方左邊起標為 a 到 i，橫線從紅方一側起標為 1 到 10，同一步寫作 **Che3**。著法列表的設定可以在三者之間切換。',
   "A trap from a manual printed in 1632. Red gives up a horse; when Black takes it, Red's chariots and cannons pour through the gap and mate on move 13.":
     '一個出自 1632 年棋譜的陷阱。紅方送出一匹馬；黑方吃馬後，紅方的車和砲從缺口攻入，在第 13 步將死。',
   "For a first opening: Red's most common is the central cannon, aimed down the centre file, and Black's most common answer is the screen horses, both horses guarding the centre. [Central Cannon vs Screen Horses](/study/4KXXmLaG) collects model games.":
     '入門開局：紅方最常見的是中炮，對準中路；黑方最常見的應法是屏風馬，兩匹馬都守住中路。[中炮對屏風馬](/study/4KXXmLaG)收集了範例對局。',
   'The general moves one point along a line and the advisor one point diagonally, both inside the palace. The elephant moves two points diagonally and never crosses the river. The horse moves one point along a line, then one diagonally outward, and is blocked if the first point is taken. The chariot moves any distance along a line. The cannon moves like a chariot but captures by jumping exactly one piece. The soldier moves one point forward, and sideways too once it has crossed the river.':
-    '將帥沿橫線或直線走一個點，士斜走一個點，都只在九宮內。象斜走兩個點，不能過河。馬先沿橫線或直線走一個點，再向外斜走一個點，第一個點有子就被擋住。車沿橫線或直線走，距離不限。砲走法像車，但吃子要正好跳過一個棋子。兵向前走一個點，過河後也可以橫走。',
+    '將帥在九宮內前後左右走一步，士在九宮內斜走一步。象走田字，不能過河。馬走日字，先直走一步再向外斜走一步，被蹩馬腿時走不了。車沿橫線或直線走，距離不限。砲走法像車，但吃子要隔一個子。兵每著向前走一步，過河後也可以橫走。口訣：馬走日、象走田、車走直路砲翻山、士走斜線護將邊、小卒一去不回還。',
   '9 files by 10 ranks, 90 points, with pieces on the points. There are 32 pieces, 16 a side.':
     '9 條直線、10 條橫線，共 90 個交叉點，棋子放在交叉點上。共 32 個棋子，每方 16 個。',
   'An enemy piece on a point it could move to: straight ahead, and after the river also left and right. Never backward or diagonally.':
-    '它能走到的點上的敵方棋子：正前方，過河後還有左右兩邊。永遠不能向後或斜著吃。',
+    '兵能走到的點上的敵方棋子：正前方一步，過河後還有左右各一步。兵不能向後或斜著吃。',
   'Yes, on an adjacent point along a line, as long as it stays in the palace and the move does not leave the generals facing each other.':
-    '可以，只要兵在相鄰的橫線或直線點上，將帥吃完仍在九宮內，且這步不會讓雙方將帥照面。',
+    '可以，只要兵就在將帥前後左右相鄰的點上，吃完將帥仍在九宮內，而且這步不會讓雙方將帥照面。',
   'The two generals may never face each other on an open file. The name comes from the idea that a general could fly down the file and capture the other. Any move that would leave them facing is illegal.':
-    '雙方將帥不能在一條打開的直線上照面。這個名字來自一個說法：將可以沿著這條線飛過去吃掉對方。任何會讓雙方照面的走法都不合法。',
+    '雙方將帥不能在同一條直線上中間無子地照面（又稱「白臉將」）。這個名字來自一個說法：將帥若照面，一方可以沿著這條線飛過去吃掉對方。任何會讓雙方照面的走法都不合法。',
   'A common rule of thumb: chariot 9, cannon 4.5, horse 4, advisor 2, elephant 2, soldier 1 before the river and 2 after.':
     '一個常用的估算：車 9、砲 4.5、馬 4、士 2、象 2，兵過河前 1、過河後 2。',
   'Checkmate the general, or leave your opponent with no legal move: stalemate is a loss for the player who cannot move.':
@@ -11768,7 +12027,7 @@ const ZH_HANT: Record<string, string> = {
   'Orthodox xiangqi forbids facing generals. Fog Xiangqi allows the position; if one general sees the other on a clear file, it can capture across that file.':
     '正統象棋禁止將帥照面。迷霧象棋允許這個局面；如果一方將帥在同一條縱線上看見對方且中間無子阻擋，就可以沿這條線直接擒獲。',
   'Banqi Rules': '暗棋規則',
-  'Banqi Rules (Chinese Dark Chess)': '暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃',
+  'Banqi Rules (Chinese Dark Chess)': '暗棋規則與玩法：大小順序、炮怎麼吃、能不能連吃',
   'All thirty-two xiangqi pieces start face-down on half a xiangqi board. On your turn you flip one tile or move one revealed piece one square.':
     '三十二顆象棋棋子全部蓋著，鋪在半張象棋盤上。輪到你時，翻開一顆暗子，或把一顆已翻開的己方棋子走一格。',
   'A piece captures an enemy of equal or lower rank, general down to soldier, except that the soldier takes the general and the general cannot take a soldier.':
@@ -11879,7 +12138,7 @@ const ZH_HANT: Record<string, string> = {
   'The game from the intro, live on Mistboard': '開頭那盤棋，在 Mistboard 上公開',
   'Separating Skill from Luck in Flip Games': '把翻子棋的實力和運氣分開',
   // The seoTitle, which names the three variants where the on-page title does not.
-  'Game Review for Banqi, Jieqi and Flip Jungle: Skill vs Luck':
+  'Banqi, Jieqi and Flip Jungle Game Review: Skill vs Luck':
     '暗棋、揭棋和翻翻獸棋的對局複盤：實力與運氣',
   'Half the moves in banqi, jieqi, and flip jungle are dice rolls, so a chess-style review blames you for variance. Mistboard’s game review splits every flip into the decision and the tile: luck-stripped accuracy, a luck line on the advantage graph, and what 52 human-versus-engine games say about who really earned their wins.':
     '暗棋、揭棋和翻翻獸棋裡，一半的著法其實是擲骰子，照搬西洋棋的覆盤就會把運氣算到你頭上。Mistboard 的對局覆盤把每次翻子拆成決策和翻出的棋子兩部分：去除運氣的準確率、優勢圖上的運氣曲線，以及 52 盤人機對局告訴我們誰的勝利才是真本事。',
@@ -12119,7 +12378,7 @@ const ZH_HANT: Record<string, string> = {
   // conversion renders 体育项目 as 體育專案, the software sense of "project").
   // Champion names were masked through the conversion, so 杨官璘 stays 杨官璘.
   // Only values that actually fork appear here; the rest inherit via the spread.
-  'Every Xiangqi Champion: Chinese Chess Title Holders and Their Games':
+  'Every Xiangqi (Chinese Chess) Champion and Their Games':
     '歷屆中國全國象棋冠軍：冠軍名錄與對局講解',
   'Every Xiangqi Champion': '歷屆全國象棋冠軍',
   'Every winner of the Chinese national xiangqi championship since 1956, and an annotated game for thirteen of them. Plus the nine hundred years before the title existed, and the decade that has been struck from the record.':
@@ -12303,7 +12562,7 @@ const ZH_HANT: Record<string, string> = {
   // world-champion-name-script.test.ts enforces it.
 
   'The Xiangqi World Championship': '世界象棋錦標賽',
-  'Xiangqi World Championship: Every Winner, and Why It Is Not the Senior Title':
+  'Xiangqi (Chinese Chess) World Championship: Every Winner':
     '世界象棋錦標賽：歷屆冠軍，以及它為何不是最高頭銜',
   'Every winner of the Xiangqi World Championship since 1990, why the Chinese national title is the harder one, and how a Vietnamese player took it out of China for the first time in 2025.':
     '1990年以來世界象棋錦標賽的每一位冠軍，為什麼中國全國個人賽才是更難拿的頭銜，以及2025年一位越南棋手如何第一次把它帶出中國。',
@@ -12708,7 +12967,7 @@ const ZH_HANT: Record<string, string> = {
     '[北京日報](https://news.bjd.com.cn/2026/02/02/11561527.shtml)',
   'Several claims here rest on thinner ground than the rest, and the text says so where they appear: five of the six sentences trace to the prosecution rather than a released judgment, the 12 games are one newspaper’s report of the charges, all of Liu Dahua’s testimony and the Xu Yinchuan quotation are single-sourced accounts, the route the recordings took to the internet is one outlet’s investigation, the officials’ departures are not officially tied to this case, and the absence of any annulled result is inferred from silence rather than stated in a ruling.':
     '本頁有幾處依據較薄，正文中已在相應位置註明：六項刑期中有五項源自檢方而非已公開的判決書；那12盤棋來自一家報紙對指控的報導；柳大華的全部證言與許銀川那句引述均為單一來源；錄音流入網絡的經過出自一家媒體的調查；官員去職並未被官方與本案相聯繫；而沒有成績被取消這一點，是從無人提及推出的，並非哪份處罰寫明。',
-  'Why Wang Tianyi 王天一 and Zheng Weitong 郑惟桐 Were Banned': '王天一、鄭惟桐為何被終身禁賽',
+  'Why Wang Tianyi 王天一 & Zheng Weitong 郑惟桐 Were Banned': '王天一、鄭惟桐為何被終身禁賽',
   // Review refinements, 2026-10-19.
   'Sign in to request full-game analysis, then try different moves from your own game.':
     '登錄後請求整盤分析，再從自己的對局中嘗試不同著法。',
@@ -12917,7 +13176,7 @@ const ZH_HANT: Record<string, string> = {
   // ── puzzles-with-more-than-one-solution (2026-09-11) ──
   // Script conversion of the Simplified above, not an independent translation; ASCII token stream identical (the counts, dates, the two GitHub links).
   'Puzzles with more than one solution': '有不止一個答案的題目',
-  'Handling xiangqi puzzles with multiple solutions: why 382 were pulled':
+  'Xiangqi puzzles with more than one solution: 382 pulled':
     '如何處理有多個答案的象棋題目：382 道題為什麼被撤下',
   'A solver found a real mate and was told to try again. 382 served puzzles could do that. How the miner admitted them, the patch that half-fixed it, the rule lichess uses instead, and what came out of the corpus.':
     '一位解題者找到了真正的將死，卻被告知再試一次。線上有 382 道題目都會這樣。挖掘器是怎麼把它們放進來的，那個只修好一半的補丁，lichess 採用的規則，以及題庫裡最終撤下了什麼。',
@@ -13114,7 +13373,7 @@ const ZH_HANT: Record<string, string> = {
   'A weak solution, or an ultra-weak one by an argument we have not thought of, would settle the pie rule question too: a proven first-player win is exactly the case the swap was invented for. The engine, the test harness, the 54 games and the full opening table are in one repository.':
     '弱解，或者通過我們沒想到的論證得到的超弱解，也會順帶解決換邊規則的問題：已被證明的先手勝正是換邊規則被發明出來要應對的情形。引擎、測試工具、54 盤對局和完整的開局表都在一個代碼倉庫裡。',
   'Check the numbers': '覈對數據',
-  'Benedict Xiangqi: Benedict Chess on the Xiangqi Board, Measured':
+  'Benedict Xiangqi: Benedict Chess on a Xiangqi Board':
     '本尼迪克特象棋：象棋棋盤上的本尼迪克特西洋棋，實測',
   'Check the proofs yourself': '親自檢驗這些證明',
   'Learn xiangqi': '學習象棋',
@@ -13935,7 +14194,7 @@ const ZH_HANT: Record<string, string> = {
     '在 2026 年 11 月實測的揭棋階梯（隨機合法著法 = 1500）上，皮卡魚從一級 1760 分升至八級 2454 分，低於 2468 分的 jqe 和 2592 分的 AB-JChess。',
   // banqi-statistics (2026-09-22): Taiwanese reader; 砲 / 覆盤 / 回合 for a full move, 步 for a ply as on the rules page.
   'Banqi by the Numbers': '用數字看暗棋',
-  'Banqi Statistics: How Big a Lead Is Safe, and When a Game Is Decided':
+  'Banqi Statistics: Safe Leads and When a Game Is Decided':
     '暗棋統計：領先多少才算安全，一盤棋什麼時候就定了',
   'MistyBanqi played itself 200 times at ten million nodes a move under the Taiwanese competition rules. On the engine’s own point scale, a lead under ten points is a coin flip at every stage of the game, and the side that loses its general first loses 87% of the time.':
     'MistyBanqi 依台灣比賽規則自我對弈 200 盤，每步搜尋一千萬個節點。用引擎自己的分值算，領先不到十分的一方，在棋局的任何階段都跟擲硬幣差不多；而先失將的一方，有 87% 輸掉那盤棋。',
@@ -14028,7 +14287,7 @@ const ZH_HANT: Record<string, string> = {
   // banqi rules page re-cut 2026-11-28 (zh-Hant: 炮、暗子、炮架、大小順序).
   // Section headings keep their Taiwan search questions through ARTICLE_SCOPED_DICTS.
   'Banqi, also called Chinese dark chess or blind chess, is played with the thirty-two [xiangqi](/rules/xiangqi) pieces face-down on half a xiangqi board. It is a separate game from xiangqi, with its own rules, given here exactly as Mistboard plays them.':
-    '暗棋又稱盲棋，用三十二顆[象棋](/rules/xiangqi)棋子全部蓋著，放在半張象棋盤上來下。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
+    '暗棋也叫半盤或小盤，用三十二顆[象棋](/rules/xiangqi)棋子全部蓋著，放在半張象棋盤上來下。它和象棋是兩種不同的遊戲，規則自成一套，本頁寫的正是 Mistboard 採用的規則。',
   'Before the first flip.': '第一次翻子之前。',
   'After the first flip. The tint marks the tile just turned over.':
     '第一次翻子之後。底色標出剛翻開的那顆子。',
@@ -14093,13 +14352,13 @@ const ZH_HANT: Record<string, string> = {
     '同一局面第三次出現，而且輪到同一方走',
   'Draw, unless a chase made the repetition (see below).': '和棋，除非重複是捉子造成的（見下文）。',
   '**The general is not royal.** Capturing it is a gain like any other, and play goes on until one side is wiped out or cannot move.':
-    '**將不是非保不可的王。**吃掉將和吃掉其他子一樣，只是多得一子，棋局繼續，直到一方被吃光或無子可走。',
+    '**將被吃不算輸。**吃掉將和吃掉其他子一樣，只是多得一子，棋局繼續，直到一方被吃光或無子可走。',
   '**A flip or a capture starts both counts again**, because neither can be undone.':
     '**翻子或吃子會讓兩個計數都重新開始**，因為這兩種步都無法還原。',
   'From a game on Mistboard, 16 September 2026.':
     '出自 Mistboard 上的一盤對局，2026 年 9 月 16 日。',
   '**A chase is a quiet move that threatens to capture the enemy piece that just moved.** A quiet move has no flip and no capture, and it counts whether the target is protected or not.':
-    '**捉子是威脅要吃掉對方剛走那顆子的一步閒著。**閒著就是不翻子也不吃子的一步；不論目標有沒有保護，都算捉子。',
+    '**捉子是一步不翻子也不吃子的棋，威脅要吃對方剛走的那顆子。**不論那顆子有沒有保護，都算捉子。',
   '**A chase may not repeat a position for the third time**, unless the chasing player has no other legal move. So a chase never ends in a draw by repetition.':
     '**捉子不能讓同一局面第三次出現**，除非捉子的一方沒有別的合法著法。所以捉子永遠不會形成重複和棋。',
   '**A chase that drives the piece onto new squares is not limited.**':
@@ -14165,8 +14424,7 @@ const ZH_HANT: Record<string, string> = {
   // -- fortress-and-atomic-xiangqi-on-hold, machine-drafted 2026-10-14, not native-reviewed. Terms follow the
   // Fortress and Atomic rules pages (寶, 持子, 打入, 長將) and the site's variant names. --
   'Back to the drawing board: Fortress and Atomic Xiangqi': '推倒重來：堡壘象棋與原子象棋',
-  'Back to the drawing board: Fortress Xiangqi and Atomic Xiangqi':
-    '推倒重來：堡壘象棋和原子象棋暫停開放',
+  'Fortress Xiangqi and Atomic Xiangqi: both on hold': '推倒重來：堡壘象棋和原子象棋暫停開放',
   'Fortress and Atomic on hold': '堡壘與原子象棋暫停',
   'On 11 October we stopped new games of Fortress Xiangqi and Atomic Xiangqi so we can redesign them. In Fortress the drops took over a small board; Atomic only stopped looping after the cannon got its own exception. Finished games still replay.':
     '10 月 11 日，我們停止了堡壘象棋和原子象棋的新對局，以便重新設計。在堡壘象棋裡，打入主宰了一張小棋盤；原子象棋則是在炮有了自己的例外規則之後，才不再陷入循環。已結束的對局仍可回放。',
@@ -14223,10 +14481,10 @@ const ZH_HANT: Record<string, string> = {
     '下方示範對局的最後局面。紅方把兵打入 e9（圈出處）將死對方。雙方的持子畫在各自一側：黑方在棋盤上方，紅方在下方。',
   'Brian H. Liou designed this version in 2026 as a Mistboard original. Drop rules for xiangqi have been proposed before, in Moshe Callen’s Drop-Xiangqi (2007) and in Fairy-Stockfish’s built-in xiangqihouse, but none became a settled standard. This one is a complete rule set, tested in well over 1,600 engine games across more than 40 candidate rule sets.':
     'Brian H. Liou 於 2026 年設計了這一版本，作為 Mistboard 原創。此前已有人為象棋提出過打入規則，如 Moshe Callen 的 Drop-Xiangqi（2007）和 Fairy-Stockfish 內建的 xiangqihouse，但都沒有成為公認的標準。這一版是一套完整的規則，經過 40 多套候選規則、遠超 1,600 盤引擎對局的檢驗。',
-  'Advisors and elephants start in hand': '士和象開局在持子裡',
+  'Advisors and elephants in hand': '持子裡的士和象',
   'The start. Black’s hand is above the board and Red’s below, two advisors and two elephants each.':
     '開局。黑方的持子在棋盤上方，紅方的在下方，各有兩士兩象。',
-  'Advisors and elephants move anywhere on their own half': '士和象可以在己方半盤任意行走',
+  'How advisors and elephants move': '士和象的走法',
   'An advisor steps one point diagonally and an elephant two, as in xiangqi, and an elephant is still blocked when the point between (its eye) is occupied. What changes is where they may go: an advisor is no longer held to the palace, nor an elephant to its seven points. Both may go anywhere on their own side of the river, and neither ever crosses it.':
     '和象棋一樣，士斜走一格，象斜走兩格；中間那個點（象眼）被佔時，象仍然不能走。變化在於它們能去的地方：士不再限於九宮，象也不再限於原來的七個點。兩者都可以在己方河界這一側任意行走，但永遠不能過河。',
   'Left, an advisor on c2, outside the palace, steps to any of four points. Right, on the river bank at e5 it has two; the crosses are the points the river keeps it from.':
@@ -14235,20 +14493,19 @@ const ZH_HANT: Record<string, string> = {
     '打入到原來七個點之外的象，從那裡起照樣斜走兩格，而且永遠回不到那七個點上。',
   'Left, an elephant dropped on d3 reaches b1, b5, f1 and f5, none of them a point a xiangqi elephant ever stands on. Right, a soldier on e4 fills its eye, and the step to f5 is gone.':
     '左圖：打入 d3 的象可以走到 b1、b5、f1 和 f5，這些都不是象棋裡的象能站的點。右圖：e4 的兵塞住了象眼，走向 f5 的那一步就沒有了。',
-  'Each turn is a move or a drop': '每一步要麼走子，要麼打入',
+  'Moves and drops': '走子與打入',
   'On your turn you do one thing: move a piece on the board, or take a piece from your hand and put it on an empty point. A drop is the whole turn, and dropping is never required.':
     '輪到你時，只做一件事：在棋盤上走一枚棋子，或者從持子中取出一枚棋子放到一個空點上。打入就是這一步的全部，而且從來不是必須的。',
   'Two ways to start. Left, Red moves the cannon from h3 to e3. Right, Red drops an elephant on e3 instead, and Red’s hand is one elephant lighter.':
     '兩種開局方式。左圖：紅方把炮從 h3 走到 e3。右圖：紅方改為把一隻象打入 e3，紅方持子裡就少了一隻象。',
-  'Captured pieces join your hand': '吃掉的棋子進入你的持子',
   'Red’s chariot takes the black horse on c7, and a red horse joins the soldier already in Red’s hand.':
     '紅車吃掉 c7 的黑馬，紅方持子裡原有一個兵，現在又多了一匹紅馬。',
-  'Where each piece may drop': '每種棋子可以打入的位置',
+  'Where pieces may drop': '打入的位置',
   'A piece may be dropped on any empty point, with one limit: advisors and elephants stay on your own half of the board. Chariots, horses, cannons and soldiers may go anywhere, the enemy palace and your own back rank included.':
     '棋子可以打入任何空點，只有一個限制：士和象只能留在己方半盤。車、馬、炮、兵可以打入任何地方，包括對方九宮和己方底線。',
   'Red’s drop zones on an empty board: 45 points for an advisor or elephant, all 90 for a chariot, horse, cannon or soldier. Black’s are the mirror image.':
     '紅方在空棋盤上的打入區域：士或象 45 個點，車、馬、炮、兵全部 90 個點。黑方的區域與之上下對稱。',
-  'A drop may give check and mate': '打入可以將軍，也可以將死',
+  'Drops that give check': '打入將軍',
   'The dropped piece may attack the general itself, or become the screen one of your own cannons fires over. A drop may also block a check. The one drop you may not make is one that leaves your own general in check, such as a piece that becomes the screen an enemy cannon fires over at your general.':
     '打入的棋子可以自己攻擊對方將帥，也可以成為己方某個炮隔著打將的炮架。打入也可以擋將。唯一不允許的打入，是讓己方將帥處於被將軍狀態的打入，例如打入的棋子成了對方炮隔著打己方將帥的炮架。',
   'Left, a horse dropped on d8 checks the general on e10. Right, a soldier dropped on e6 gives Red’s cannon on e3 its screen.':
@@ -14441,6 +14698,7 @@ const ZH_HANT: Record<string, string> = {
   'Corrected a line that overlooked Lại Lý Huynh’s 2022 world rapid title.':
     '更正了一句漏掉賴理兄 2022 年世界快棋冠軍的話。',
   'Added a short summary at the top.': '在文章頂部新增了簡短摘要。',
+  'Shortened the section titles.': '縮短了各節標題。',
   '200 games of MistyBanqi against itself at ten million nodes a move, under the Taiwanese competition rules with the forty-ply no-progress draw.':
     'MistyBanqi 自我對弈 200 盤，每步一千萬節點，採用台灣比賽規則和 40 個半回合無進展和棋。',
   'Every game a fresh deal, with both seats the same engine at the same search.':
@@ -14478,7 +14736,7 @@ const ZH_HANT: Record<string, string> = {
     '點名另一個開源實作 obscuro-chess，不再稱 Misty 是唯一的開源實作。',
   // jqe: machine-drafted 2026-10-24, not native-reviewed, from the English signed off that day. Terms follow ab-jchess and pikafish-reveal-bug (暗子, 翻子, 暗吃, 界限, 勝率, 皮卡魚, 研究, 搜尋, 著法, 神經網路; 暗子佈局 for a deal).
   'jqe, the new top jieqi bot': 'jqe：新的最強揭棋電腦',
-  'jqe: the open-source jieqi engine that beat AB-JChess 171 to 114':
+  'jqe: open-source jieqi engine that beat AB-JChess':
     'jqe：以 171 比 114 戰勝 AB-JChess 的開源揭棋引擎',
   "jqe, an open-source jieqi engine by Devin O'Keefe, is now the top jieqi bot on Mistboard. It beat AB-JChess 0.2d 171 to 114 over 300 games, with a network about 90 times smaller.":
     "jqe 是 Devin O'Keefe 開發的開源揭棋引擎，現在是 Mistboard 上最強的揭棋電腦。它在 300 盤中以 171 比 114 戰勝 AB-JChess 0.2d，而它的神經網路小了大約 90 倍。",
@@ -14588,7 +14846,7 @@ const ZH_HANT: Record<string, string> = {
   // set-up-your-board: machine-drafted 2026-10-29, not native-reviewed, from the English signed off that day. Menu and option names are the zh shell catalog's (prefs.*: 棋盤/棋子, 棋盤樣式, 棋盤顏色, 河界文字/無, 兵炮位標記, 外觀/動畫, 平面/立體, 邊緣/標準/加厚, 速度/關閉/快/正常/慢; piece sets 國際 繁體 簡體 動物 亮漆 木質 棋書 毛筆 隸書). The board-style tiles have no zh label, so lined/square grid are 交叉點棋盤/方格棋盤.
   'How to Change Your Board and Pieces': '如何更改棋盤和棋子的樣式',
   'Change Your Board and Pieces': '更改棋盤和棋子樣式',
-  'Xiangqi Piece Sets and Board Settings: 3D, Square Grid, River Text':
+  'Xiangqi Piece Sets and Boards: 3D, Square Grid, River Text':
     '象棋棋子樣式與棋盤設定：立體棋子、方格棋盤、河界文字',
   'Mistboard has nine xiangqi piece sets, pieces can be flat or 3D, and the xiangqi board can be lined or a square grid. Pieces glide when you step through a game and turn over when a hidden piece is revealed. Here is what each look is and where to set it.':
     'Mistboard 有九套象棋棋子樣式，棋子可以是平面或立體的，象棋棋盤可以是交叉點棋盤或方格棋盤。逐步查看對局時棋子會滑動，暗子翻開時會翻轉。本文介紹每種樣式是什麼樣子，以及在哪裡設定。',
@@ -14883,24 +15141,24 @@ const ZH_HANT: Record<string, string> = {
     '唐丹。卡片照片：劉程／《羊城晚報》，攝於 2026 年五羊杯。',
   // fog-future: machine-drafted 2026-11-08, not native-reviewed, from the English signed off that day. Terms follow the legacy badges (迷雾国际象棋留名 / 迷霧西洋棋留名); Misty is 它; the badge images and thumbnail swap to zh renders of the same cards.
   'The Future of Fog Variants on Mistboard': 'Mistboard 迷霧變體的未來',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. Why they cost too much to run, what stays, and what it would take to bring them back.':
-    '迷霧西洋棋和迷霧象棋的機器人將於 2026 年 12 月 8 日下線。為什麼它們的運行成本太高、哪些功能會保留，以及要怎樣才能讓它們回來。',
-  'The Fog Chess and Fog Xiangqi bots go offline on December 8, 2026. For now, playing a friend stays. The rules pages and every finished game stay too.':
-    '迷霧西洋棋和迷霧象棋的機器人將於 2026 年 12 月 8 日下線。目前，和朋友對弈仍會保留；規則頁面以及所有已完成的對局也都會保留。',
+  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Why they cost so much to run, and how they keep playing.':
+    '迷霧西洋棋和迷霧象棋的機器人原定於 2026 年 12 月 8 日下線，現在會留下來。為什麼它們的運行成本這麼高，以及它們如何繼續對局。',
+  'The Fog Chess and Fog Xiangqi bots were due to go offline on December 8, 2026. They are staying. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '迷霧西洋棋和迷霧象棋的機器人原定於 2026 年 12 月 8 日下線，現在會留下來。現在沒人下棋時 Misty 會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
   'A fog bot has to hold every position the fog could be hiding. In deep games that runs to hundreds of millions of positions, far more memory than its games justify.':
     '迷霧機器人必須記住迷霧背後所有可能的局面。在複雜的深局中，這會達到數億個局面，所需記憶體遠遠超出這些對局值得的投入。',
   "Beat Misty while signed in before December 8 and that game's legacy badge stays on your profile: one for Fog Chess, one for Fog Xiangqi.":
     '在 12 月 8 日前登入並戰勝 Misty，該棋種的留名徽章就會一直留在你的個人頁面上：迷霧西洋棋一枚，迷霧象棋一枚。',
-  'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **On December 8, 2026, both fog bots go offline.**':
-    '從 5 月起，Mistboard 一直在運行 Misty，一個會下[迷霧西洋棋](/rules/fog-chess)和[迷霧象棋](/rules/fog-xiangqi)的機器人。在這兩種棋裡，你只能看到自己的棋子走得到的地方。**2026 年 12 月 8 日，兩個迷霧機器人都將下線。**',
-  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them. For now, games against a friend stay. Both rules pages and every finished game stay too.':
-    '為了在看不見全盤的情況下下好棋，Misty 會追蹤迷霧背後所有可能的局面。在漫長而複雜的對局裡，這需要的記憶體遠遠超過伺服器能為這少數玩家承擔的。目前，和朋友對弈仍會保留；兩個規則頁面以及所有已完成的對局也都會保留。',
+  'Since May, Mistboard has run Misty, a bot that plays [Fog Chess](/rules/fog-chess) and [Fog Xiangqi](/rules/fog-xiangqi), the versions of both games where you see only what your own pieces can reach. **Both fog bots were due to go offline on December 8, 2026. They are staying.**':
+    '從 5 月起，Mistboard 一直在運行 Misty，一個會下[迷霧西洋棋](/rules/fog-chess)和[迷霧象棋](/rules/fog-xiangqi)的機器人。在這兩種棋裡，你只能看到自己的棋子走得到的地方。**兩個迷霧機器人原定於 2026 年 12 月 8 日下線，現在會留下來。**',
+  'To play well without seeing the board, Misty tracks every position the fog could be hiding. In long, tangled games that takes far more memory than a server can hold for the few people who play them, and that cost was why the bots were due to go. Misty now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
+    '為了在看不見全盤的情況下下好棋，Misty 會追蹤迷霧背後所有可能的局面。在漫長而複雜的對局裡，這需要的記憶體遠遠超過伺服器能為這少數玩家承擔的，這筆成本正是機器人原定下線的原因。現在沒人下棋時 Misty 會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
   Timeline: '時間軸',
   'This announcement': '本公告',
   'The Fog Chess and Fog Xiangqi legacy badges go live.': '迷霧西洋棋留名和迷霧象棋留名徽章上線。',
-  'The fog bots go offline': '迷霧機器人下線',
-  'Playing Fog Chess and Fog Xiangqi against Misty ends, along with Fog Chess engine review. Last day to earn a badge.':
-    '與 Misty 對弈迷霧西洋棋和迷霧象棋的功能結束，迷霧西洋棋的引擎復盤也一併停止。這是獲得徽章的最後一天。',
+  'The legacy badges close': '留名徽章截止',
+  "Last day to earn a Fog Chess or Fog Xiangqi legacy badge. This was to be the fog bots' last day; they keep playing.":
+    '獲得迷霧西洋棋或迷霧象棋留名徽章的最後一天。這一天原定是迷霧機器人的最後一天，現在它們會繼續對局。',
   Later: '之後',
   'The games themselves': '棋種本身',
   'What happens to Fog Chess and Fog Xiangqi as games. Each decision is added here with its date.':
@@ -14914,8 +15172,8 @@ const ZH_HANT: Record<string, string> = {
     '**每個局面都佔記憶體。** 為了能在伺服器上運行，Misty 在迷霧西洋棋中最多保存 1,600 萬個局面，在迷霧象棋中最多 2,000 萬個，超出部分只取樣本來下棋。即使有上限，機器人的伺服器峰值仍達到 7.3 GB。那盤 3.46 億個局面的對局，若不設上限，需要超過 150 GB。',
   '**A long list is slow.** With a short list Misty moves in about five seconds; near the cap one move can take close to a minute. Seventeen games since June ended because she ran out of time or dropped out.':
     '**清單越長越慢。** 清單短時，Misty 大約五秒走一步；接近上限時，一步可能要將近一分鐘。從 6 月至今，有 17 盤棋因為它超時或斷線而結束。',
-  '**She uses memory even when idle.** The service holds about 1.26 GB with no game running, so Misty is ready the moment one starts.':
-    '**閒置時也佔記憶體。** 即使沒有對局在進行，這項服務也佔著約 1.26 GB，這樣對局一開始 Misty 就能馬上應戰。',
+  '**She used memory even when idle.** The service held about 1.26 GB with no game running, so Misty was ready the moment one started. She now sleeps instead and wakes when a game starts.':
+    '**過去閒置時也佔記憶體。** 即使沒有對局在進行，這項服務也佔著約 1.26 GB，這樣對局一開始 Misty 就能馬上應戰。現在它改為休眠，有對局開始時才醒來。',
   "Running Misty in your browser instead doesn't work: a deep game needs more memory than a browser tab gets, and her view of the board would sit on your machine. [How Misty plays](/blog/misty) explains the search in full.":
     '改在你的瀏覽器裡運行 Misty 也行不通：深局需要的記憶體超過一個瀏覽器分頁能分到的，而且它掌握的棋盤資訊會放在你自己的電腦上。[Misty 如何下棋](/blog/misty)一文完整介紹了它的搜尋。',
   'What memory costs': '記憶體要花多少錢',
@@ -14931,19 +15189,19 @@ const ZH_HANT: Record<string, string> = {
   "Each host's list prices, converted to a gigabyte held for a month. Railway bills memory on its own; AWS and Hetzner sell it with a server, so their figures divide a server's price by its memory.":
     '均為各服務商官方標價，換算成 1 GB 記憶體使用一個月的價格。Railway 單獨按記憶體計費；AWS 和 Hetzner 的記憶體隨伺服器一起出售，所以它們的數字是用伺服器價格除以記憶體容量得出的。',
   'The Fog legacy badges': '迷霧留名徽章',
-  'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile after the bots are gone:':
-    '在 **2026 年 12 月 8 日**前登入並戰勝 Misty，機器人下線後，留名徽章仍會留在你的個人頁面上：',
+  'Beat Misty while signed in before **December 8, 2026**, and a legacy badge stays on your profile. The badges close that day, though the bots keep playing:':
+    '在 **2026 年 12 月 8 日**前登入並戰勝 Misty，留名徽章就會一直留在你的個人頁面上。徽章在那天截止，但機器人會繼續對局：',
   '**Fog Chess legacy** for a win at Fog Chess': '**迷霧西洋棋留名**：在迷霧西洋棋中獲勝',
   '**Fog Xiangqi legacy** for a win at Fog Xiangqi': '**迷霧象棋留名**：在迷霧象棋中獲勝',
-  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before the fog bots retired in December 2026.':
-    '迷霧西洋棋留名徽章：盾牌上是一個從迷霧中升起的西洋棋國王。文字是：在迷霧機器人於 2026 年 12 月退役前，在迷霧西洋棋中戰勝過 Misty。',
-  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before the fog bots retired in December 2026.':
-    '迷霧象棋留名徽章：盾牌上是一頭從迷霧中升起的大象。文字是：在迷霧機器人於 2026 年 12 月退役前，在迷霧象棋中戰勝過 Misty。',
+  'The Fog Chess legacy badge: a shield holding a chess king rising from fog. It reads: Beat Misty at Fog Chess before December 8, 2026.':
+    '迷霧西洋棋留名徽章：盾牌上是一個從迷霧中升起的西洋棋國王。文字是：在 2026 年 12 月 8 日前，在迷霧西洋棋中戰勝過 Misty。',
+  'The Fog Xiangqi legacy badge: a shield holding an elephant rising from fog. It reads: Beat Misty at Fog Xiangqi before December 8, 2026.':
+    '迷霧象棋留名徽章：盾牌上是一頭從迷霧中升起的大象。文字是：在 2026 年 12 月 8 日前，在迷霧象棋中戰勝過 Misty。',
   "Beat her at both and you hold both. Wins already on an account count, so juangamer10pro2 and rebirthfox333 have theirs. Guests can't hold badges, so sign in before your next game.":
     '兩種都贏過，就兩枚都有。帳號裡已有的勝局也算數，所以 juangamer10pro2 和 rebirthfox333 已經拿到了徽章。訪客無法持有徽章，所以下一盤棋之前請先登入。',
   'A challenge for engine builders': '給引擎開發者的挑戰',
-  "Cheaper servers won't bring the bots back. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.":
-    '更便宜的伺服器也換不回這些機器人。卡內基美隆大學的超人類迷霧西洋棋引擎 Obscuro，以及以它的設計為基礎的 Misty，都會保存迷霧背後所有可能的局面，而正是這份清單撐爆了機器。',
+  "Cheaper servers don't solve the deep games. Obscuro, the superhuman fog-of-war engine from Carnegie Mellon, and Misty, built on its design, both keep every position the fog could be hiding, and that list is what outgrows the machine.":
+    '更便宜的伺服器也解決不了深局的問題。卡內基美隆大學的超人類迷霧西洋棋引擎 Obscuro，以及以它的設計為基礎的 Misty，都會保存迷霧背後所有可能的局面，而正是這份清單撐爆了機器。',
   'What a fog bot needs is a small memory budget. Engines for ordinary chess and xiangqi play at superhuman strength in well under a gigabyte. A fog engine will likely need more, but not tens of gigabytes. The bar is a Fog Chess bot that:':
     '迷霧機器人需要的是一個很小的記憶體預算。一般西洋棋和象棋的引擎，用遠不到 1 GB 的記憶體就能達到超人類水準。迷霧引擎大概需要更多，但不該是幾十 GB。門檻是一個迷霧西洋棋機器人能夠：',
   'scores at least 50% against Misty over a 100-game match,':
@@ -14952,8 +15210,8 @@ const ZH_HANT: Record<string, string> = {
     '平均每步用時不到 10 秒，且沒有一步超過 30 秒；並且',
   'stays under 8 GB of memory in its deepest games, and the less the better: every game running at once needs its own.':
     '在最深的對局中記憶體也不超過 8 GB，越少越好：同時進行的每一盤棋都需要各自的記憶體。',
-  "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). Misty's fog server is being shut down for good, but a bot that clears the bar could bring computer play back to the fog.":
-    '怎麼做到由你決定。Misty 的引擎[在 GitHub 上](https://github.com/brianhliou/misty)公開，也可以從 PyPI 以 `misty-chess` 安裝，你可以以它為起點，或拿它來測試。如果你做出了一個，[告訴我們](/contact)。Misty 的迷霧伺服器將永久關閉，但一個達到門檻的機器人，可以讓迷霧裡重新有電腦對手。',
+  "How it gets there is up to you. Misty's engine is public [on GitHub](https://github.com/brianhliou/misty) and installs from PyPI as `misty-chess`, so you can start from it or test against it. If you build one, [tell us](/contact). A bot that clears the bar could play the deep games that Misty can only sample.":
+    '怎麼做到由你決定。Misty 的引擎[在 GitHub 上](https://github.com/brianhliou/misty)公開，也可以從 PyPI 以 `misty-chess` 安裝，你可以以它為起點，或拿它來測試。如果你做出了一個，[告訴我們](/contact)。一個達到門檻的機器人，可以下好那些 Misty 只能取樣應對的深局。',
   'First game': '首局',
   'June 1, 2026': '2026 年 6 月 1 日',
   'June 23, 2026': '2026 年 6 月 23 日',
@@ -14961,16 +15219,21 @@ const ZH_HANT: Record<string, string> = {
   'Wins against Misty': '戰勝 Misty 的局數',
   'Counts run to November 8 and include finished games where a person moved. Most were played without an account. Every win that ended with a capture, 42 in all, is collected in two studies you can replay move by move: [Beating Misty at Fog Chess](/study/ObtCiQip) and [Beating Misty at Fog Xiangqi](/study/wpQhOVHS).':
     '統計截至 11 月 8 日，只計有真人走過棋的已完成對局。大多數對局是在未登入的情況下下的。所有以吃子告終的勝局（共 42 盤）都收錄在兩個可以逐步回放的研究裡：[在迷霧西洋棋中戰勝 Misty](/study/ObtCiQip) 和 [在迷霧象棋中戰勝 Misty](/study/wpQhOVHS)。',
-  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls, and this is one of them.":
-    'Mistboard 的使命是透過象棋和世界經典策略棋類，讓不同文化的人相聚在一起。這裡的每個棋種都需要用心維護才值得一下：下得好的機器人、寫得清楚的規則、好用的復盤。把這份心力放在大家下得最多的地方，就意味著要做艱難的取捨，這就是其中之一。',
-  '**To everyone who sat down across from Misty in the fog: thank you.** She is here until December 8, if you want one more game.':
-    '**感謝每一位在迷霧中坐到 Misty 對面的你。** 如果你還想再下一盤，它會一直在這裡等到 12 月 8 日。',
+  "Mistboard's mission is to bring people together across cultures through Chinese chess and the world's classic strategy games. Every game here needs care to stay worth playing: a bot that plays well, rules that read clearly, reviews that work. Putting that care where people play most means hard calls. Retiring the fog bots was one we planned, until letting Misty sleep between games made it unnecessary.":
+    'Mistboard 的使命是透過象棋和世界經典策略棋類，讓不同文化的人相聚在一起。這裡的每個棋種都需要用心維護才值得一下：下得好的機器人、寫得清楚的規則、好用的復盤。把這份心力放在大家下得最多的地方，就意味著要做艱難的取捨。讓迷霧機器人退役原本是其中之一，後來讓 Misty 在對局之間休眠，就不必再走這一步了。',
+  '**To everyone who sat down across from Misty in the fog: thank you.** She is staying, so there are more games to play.':
+    '**感謝每一位在迷霧中坐到 Misty 對面的你。** 它會留下來，還有更多棋可以下。',
   'Play Fog Chess against Misty': '與 Misty 下迷霧西洋棋',
   'Play Fog Xiangqi against Misty': '與 Misty 下迷霧象棋',
   'The Future of Fog': '迷霧變體的未來',
   'The Fog Chess and Fog Xiangqi legacy badges side by side.':
     '迷霧西洋棋和迷霧象棋留名徽章並排展示。',
   'Prices as of November 7, 2026': '價格截至 2026 年 11 月 7 日',
+  'The fog bots stay': '迷霧機器人留下來',
+  'Misty keeps playing Fog Chess and Fog Xiangqi. She now sleeps when nobody is playing.':
+    'Misty 繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠。',
+  'The fog bots are staying: Misty keeps playing after December 8, and the legacy badges still close that day.':
+    '迷霧機器人會留下來：12 月 8 日之後 Misty 會繼續對局，留名徽章仍在那天截止。',
   '/article-thumbs/fog-future.jpg': '/article-thumbs/fog-future.zh-hant.jpg',
   '/article-thumbs/fog-chess-legacy-badge.png':
     '/article-thumbs/fog-chess-legacy-badge.zh-hant.png',
@@ -14986,10 +15249,10 @@ const ZH_HANT: Record<string, string> = {
     '鬥獸棋規則：玩法詳解與免費線上對弈',
   'How to play Jungle Chess (Dou Shou Qi, Animal Chess): the 7 by 9 board, all eight animal ranks, rat versus elephant, river jumps, enemy traps, and den wins. Playable online on Mistboard.':
     '鬥獸棋完整規則詳解：7×9 棋盤布局、象獅虎豹狼狗貓鼠八種動物大小順序、鼠吃象規則、獅虎跳河、敵方陷阱與進入獸穴獲勝條件。免註冊，即可在 Mistboard 免費線上對弈鬥獸棋。',
-  'The rules are shorter, set out beside the diagrams, with a before-and-after river jump and the 200-ply draw limit corrected to match live play.':
-    '精簡了規則正文並依配圖排版，新增獅虎跳河吃子前後對照圖，並將無吃子判和上限修正為與實盤一致的 200 半回合。',
-  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant can never capture a rat.':
-    '棋子可吃掉同級或低級敵子。陸地上的鼠可以吃象，象永遠不能吃鼠。',
+  'Corrected the elephant and rat rule: an elephant can capture a rat standing in a trap on the elephant’s side, as any animal can.':
+    '更正了象與鼠的吃子規則：鼠站在象方的陷阱上時，象和其他任何動物一樣可以吃它。',
+  'Animals capture equal or lower ranks. A rat on land can capture an elephant, and an elephant cannot capture a rat except one standing in a trap on the elephant’s side.':
+    '棋子可吃掉同級或低級敵子。陸地上的鼠可以吃象；象不能吃鼠，除非鼠站在象方的陷阱上。',
   'Only the rat swims. Lions and tigers leap across rivers unless a rat blocks the path; enemy traps strip an animal of its rank.':
     '只有鼠能下水。獅和虎可以跳河，但水中有鼠時不能跳；踏入敵方陷阱的棋子會失去等級。',
   'Jungle Chess, also called Dou Shou Qi or Animal Chess, is a two-player game of eight ranked animals on a 7 by 9 board. Red moves first. You win by walking any animal into the enemy den or leaving your opponent with no legal move.':
@@ -15031,8 +15294,8 @@ const ZH_HANT: Record<string, string> = {
     '**棋子可以吃掉相鄰的同級或低級敵子。**從大到小依序為象、獅、虎、豹、狼、狗、貓、鼠，同級可以互吃。',
   'The red rat is selected.': '選中紅方鼠。',
   'The red elephant is selected.': '選中紅方象。',
-  '**The rat, the weakest animal, captures the elephant**, and the elephant can never capture a rat. The rat must stand on land to make this capture, because captures never cross the shoreline.':
-    '**等級最小的鼠可以吃象**，而象永遠不能吃鼠。鼠必須在陸地上才能吃象，因為不能隔岸吃子。',
+  '**The rat, the weakest animal, captures the elephant.** The rat must stand on land to make this capture, because captures never cross the shoreline. The elephant cannot capture a rat, except one standing in a trap on the elephant’s side.':
+    '**等級最小的鼠可以吃象。**鼠必須在陸地上才能吃象，因為不能隔岸吃子。象不能吃鼠，除非鼠站在象方的陷阱上。',
   'Wolf and dog order': '狼與狗的大小',
   'Some Chinese and academic rule sets swap dog and wolf, ranking the dog above the wolf. Mistboard ranks the wolf above the dog.':
     '部分中文地區與學術規則把狗排在狼前面。Mistboard 採用狼大於狗的順序。',
@@ -15059,10 +15322,10 @@ const ZH_HANT: Record<string, string> = {
     '**如今已有強力引擎下鬥獸棋。**在 Mistboard 的 200 局對抗賽中，[KataGo-AnimalChess](/blog/katago-jungle) 以 82 勝 0 負 118 和擊敗了我們的經典引擎 [MistyJungle](/blog/dou-shou-qi-engine)。',
   'KataGo-AnimalChess (Red) against MistyJungle (Blue), from their 200-game match. Blue’s tiger leaps the left river sideways on move 11 and its lion leaps the right on move 13; Red’s lion leaps lengthwise on move 38 and Red’s rat takes Blue’s elephant on land on move 40. Three moves later a wolf takes a trapped tiger, and on move 47 Red walks into Blue’s den.':
     'KataGo-AnimalChess（紅方）對陣 MistyJungle（藍方），選自雙方 200 局對抗賽。第 11 回合藍方虎橫跳左河，第 13 回合藍方獅橫跳右河；第 38 回合紅方獅縱跳渡河，第 40 回合紅方鼠在岸上吃掉藍方象。三回合後狼吃掉陷入陷阱的虎，第 47 回合紅方走入藍方獸穴獲勝。',
-  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant can never capture a rat.':
-    '從強到弱依序是象、獅、虎、豹、狼、狗、貓、鼠。棋子可以吃掉相鄰的同級或低級敵子，唯一例外是陸地上的鼠可以吃象，而象永遠不能吃鼠。',
-  'No, never. The rat is the only animal that can capture the elephant, and only from a land square.':
-    '不能，永遠不能。鼠是唯一能吃象的動物，而且只能在陸地上吃。',
+  'Elephant, lion, tiger, leopard, wolf, dog, cat, rat, from strongest to weakest. An animal captures an adjacent enemy of equal or lower rank, except that a rat on land captures the elephant and the elephant cannot capture a rat. An animal standing in an enemy trap can be captured by any enemy animal.':
+    '從強到弱依序是象、獅、虎、豹、狼、狗、貓、鼠。棋子可以吃掉相鄰的同級或低級敵子，例外是陸地上的鼠可以吃象，而象不能吃鼠。站在敵方陷阱上的棋子，任何敵方動物都可以吃。',
+  'Only when the rat stands in one of the traps around the elephant’s own den, where any animal can capture it. Anywhere else the elephant cannot capture a rat, while a rat on land can capture the elephant.':
+    '只有鼠站在象方獸穴周圍的陷阱上時才可以，在那裡任何動物都能吃它。在其他地方象不能吃鼠，而陸地上的鼠可以吃象。',
   'Both the lion and the tiger jump a river sideways or lengthwise, landing on the first square past the water. Any rat in the water path blocks the jump.':
     '獅和虎都可以橫向或縱向跳河，落到對岸第一格。水路上有任何鼠都會擋住跳河。',
   'An animal on one of the three traps around the enemy den drops to rank 0, so any defender can capture it. Your own traps never weaken your own pieces.':
@@ -15118,13 +15381,13 @@ const ZH_HANT: Record<string, string> = {
   'Horse and elephant': '馬與象',
   'Horse: jumps over all four neighbors.': '馬：跳過四周全部鄰子。',
   'Elephant: two points diagonally over any piece.': '象：斜走兩點，越過任何棋子。',
-  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and elephants can reach anywhere on the board.':
-    '**馬走一步直再一步斜，象斜走兩點。**與象棋不同，鄰近的棋子絕不會拐馬腳或塞象眼，象也可以走遍全盤。',
+  '**The horse moves one point straight and one diagonally, and the elephant moves two points diagonally.** Unlike in xiangqi, adjacent pieces never block a horse’s leg or an elephant’s eye, and no river keeps an elephant on its own side. Each two-point step lands on the same small set of points, so one elephant can reach only 4 to 8 of the board’s 45 points.':
+    '**馬走一步直再一步斜，象斜走兩點。**與象棋不同，鄰近的棋子絕不會拐馬腳或塞象眼，也沒有河界把象限制在己方。但每次斜走兩點都落在同一小組點上，所以一隻象只能走到全盤 45 個點中的 4 到 8 個。',
   'Advisor and soldier': '士與兵',
   'Advisor: one point diagonally.': '士：斜走一點。',
   'Soldier: one point in any of four directions.': '兵：向前後左右走一點。',
-  '**The advisor steps one point diagonally anywhere on the board, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
-    '**士在全盤任意位置斜走一點，兵可以向前、後、左、右走一點。**因為不計大小，士可以吃將，兵也可以吃車。',
+  '**The advisor steps one point diagonally with no palace to keep it in, and the soldier steps one point forward, backward or sideways.** Because there is no rank order, the advisor can take the general and the soldier can take the chariot.':
+    '**士斜走一點，不受九宮限制；兵可以向前、後、左、右走一點。**因為不計大小，士可以吃將，兵也可以吃車。',
   'Points scored when you capture each piece.': '吃掉每種棋子得到的分數。',
   '**Every capture scores the value of the piece taken:** **20** for a general, **15** for a chariot, **10** for a horse or cannon, and **5** for an elephant, advisor or soldier. Points always go to the player who makes the capture, no matter who flipped the piece.':
     '**每次吃子依被吃棋子的分值計分：**將 **20** 分、車 **15** 分、馬和炮各 **10** 分、象、士和兵各 **5** 分。無論這枚棋子是誰翻開的，分數都歸吃子的一方。',
@@ -15176,11 +15439,11 @@ const ZH_HANT: Record<string, string> = {
     '不算。長捉導致第三次重複屬於禁手；普通重複則繼續進行，直到連續 40 半回合無翻子、無吃子時依分數分勝負。',
   'Play Misty bots that never see hidden pieces, or challenge a friend with a link. No account needed.':
     '與看不見暗子的 Misty 機器人對弈，或傳連結邀請朋友下棋。免註冊帳號。',
-  'Rewrote the rules in a visual reference layout with paired piece diagrams, a before-and-after cannon capture, an endings table and common questions.':
-    '將規則頁改寫為圖解參考版式，新增成對棋子走法圖、炮吃子前後對照圖、終局判定表與常見問題。',
+  'Corrected the elephant and advisor moves: neither can reach every point, and one elephant reaches only 4 to 8 of the 45.':
+    '更正了象和士的走法說明：兩者都不能走遍全盤，一隻象只能走到 45 個點中的 4 到 8 個。',
   // Flip Jungle rules rewrite (2026-11-30)
-  'Rewrote the rules in a visual reference layout with before-and-after capture and equal-rank trade diagrams, an endings table, background on the game and expanded common questions.':
-    '將規則頁改寫為圖解參考版式，新增吃子與同級互換前後對照圖、終局判定表、遊戲背景介紹與更多常見問題。',
+  'Corrected a common question: standard Jungle Chess lets an elephant capture a rat standing in a trap, so the two games differ there.':
+    '更正了一則常見問題：標準鬥獸棋裡，鼠站在陷阱上時象可以吃它，兩種玩法在這一點上不同。',
   'All sixteen animals start face-down on a 4 by 4 board. The first flip sets the first player’s color.':
     '全部十六枚動物在 4×4 棋盤上背面朝上開局。第一手翻子決定先手的顏色。',
   'On your turn, flip one face-down tile or move one of your revealed animals one square along a row or column.':
@@ -15244,8 +15507,8 @@ const ZH_HANT: Record<string, string> = {
   'Both animals leave the board and neither side keeps the square. If those were the last two animals on the board, the game is a draw.':
     '兩枚動物一起離盤，雙方都不佔領該格。如果這就是盤上最後兩枚動物，對局判和。',
   'Can the elephant capture the rat in Flip Jungle?': '翻翻獸棋裡象能吃鼠嗎？',
-  'No. Just like in standard Jungle Chess, the rat captures the elephant and the elephant can never capture a rat.':
-    '不能。和普通鬥獸棋一樣，鼠可以吃象，而象永遠不能吃鼠。',
+  'No. The rat captures the elephant, and the elephant can never capture a rat. Standard Jungle Chess lets an elephant take a rat standing in one of its traps, but Flip Jungle has no traps.':
+    '不能。鼠可以吃象，而象永遠不能吃鼠。普通鬥獸棋裡，鼠站在象方的陷阱上時象可以吃它，但翻翻獸棋沒有陷阱。',
   'Are there rivers, traps or dens in Flip Jungle?': '翻翻獸棋有河、陷阱或獸穴嗎？',
   'No. Flip Jungle is played on a bare 4 by 4 grid with no terrain, and every animal moves one square up, down, left or right.':
     '沒有。翻翻獸棋在沒有任何地形的 4×4 棋盤上進行，每種動物每次都向上、下、左、右移動一格。',
@@ -15292,9 +15555,28 @@ const ARTICLE_SCOPED_DICTS: Record<
   ArticleLang,
   Readonly<Record<string, Readonly<Record<string, string>>>>
 > = {
-  'zh-Hans': { 'set-up-your-board': { Pieces: '棋子' } },
+  'zh-Hans': {
+    'set-up-your-board': { Pieces: '棋子' },
+    // The game table's result column: the global Lost is a loss of material.
+    'meng-fanrui-2026-national-title': { Lost: '负' },
+    // The xiangqi rules page heads each piece with its red name and the black
+    // one in brackets; the bare global names (将, 卒) stay for diagram labels.
+    xiangqi: {
+      General: '帅（将）',
+      Advisor: '仕（士）',
+      Elephant: '相（象）',
+      Soldier: '兵（卒）',
+    },
+  },
   'zh-Hant': {
     'set-up-your-board': { Pieces: '棋子' },
+    'meng-fanrui-2026-national-title': { Lost: '負' },
+    xiangqi: {
+      General: '帥（將）',
+      Advisor: '仕（士）',
+      Elephant: '相（象）',
+      Soldier: '兵（卒）',
+    },
     // The banqi rules page keeps the question headings Taiwan players search
     // with; the short global labels stay for every other page.
     banqi: {

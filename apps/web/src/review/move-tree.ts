@@ -25,6 +25,10 @@ export interface MoveTreeAnnotation {
   eval?: string;
   /** Tooltip on the eval, for a score that needs a sentence (a rule verdict in place of "#1"). */
   evalTitle?: string;
+  /** Search depth behind `eval` (a whole-game analysis's depth). A local engine
+   *  eval strictly deeper than this takes the slot instead (#1281). Absent: the
+   *  annotation's eval always keeps the slot (a rule verdict is not a search). */
+  evalDepth?: number;
   /** Luck readout for a chance (reveal) move, e.g. '🎲 -11%'. Shown inline next to the move. */
   luck?: string;
   /** Tone hook for the luck badge → .review-move-list__luck--<tone>. */
@@ -62,9 +66,20 @@ export interface MoveTree {
   setCurrent(path: TreePath): void;
   /** Apply per-node glyphs/evals, keyed by path string (see pathKey). */
   annotate(byPathKey: Map<string, MoveTreeAnnotation>): void;
+  /** Re-read `localEval` for the move at `path` and repaint its eval in place
+   *  (the local engine reached a deeper result there), without a rebuild. */
+  refreshEval(path: TreePath): void;
 }
 
-export interface MoveTreeOptions {
+/** A local engine eval for one move's resulting position (#1281). */
+export interface MoveTreeLocalEval {
+  text: string;
+  title?: string;
+  /** Search depth, compared with an annotation's `evalDepth`. */
+  depth?: number;
+}
+
+export interface MoveTreeOptions<M = unknown, T = unknown> {
   title?: string;
   onJump(path: TreePath): void;
   /** Right-click "Promote to mainline" on a move. Absent = no promote item. */
@@ -74,6 +89,20 @@ export interface MoveTreeOptions {
   /** Game result block appended after the last move (lichess: a "0-1" score over
    *  the termination line, scrolling with the list). Absent on the analysis board. */
   result?: { score: string; label: string };
+  /** Plies before the tree's root, as the root position's own move number
+   *  counts them (`treeRootPly`, #1307). Added to each node's ply for the
+   *  printed numbers and the red/black columns only. Absent = 0. */
+  plyOffset?: number;
+  /** The browser engine's deepest eval for the position after `node`, if the
+   *  reader has had the engine on there (#1281). Shown where the annotation
+   *  carries no eval, or where it is strictly deeper than the annotation's
+   *  `evalDepth`; otherwise the whole-game analysis eval keeps the slot. */
+  localEval?(node: GameTreeNode<M, T>): MoveTreeLocalEval | null;
+  /** 'pairs' (default): number · red · black rows, by ply parity. 'single': one
+   *  row per move, numbered by ply, for a game whose seats do not alternate
+   *  (Xiangqi Mahjong: a claim or a pass hands the move back to the same seat),
+   *  so the labels name the seat and the columns do not. */
+  layout?: 'pairs' | 'single';
 }
 
 type MenuItem = { label: string; onClick: () => void };
@@ -115,12 +144,34 @@ function openMoveMenu(x: number, y: number, items: MenuItem[]): void {
   }, 0);
 }
 
+/** The number written before the move at `ply` in an inline line: `N.` before
+ *  the first side's move, `N…` before a second-side move that opens a run (the
+ *  start of a line, or the move after an inline comment), none otherwise. The
+ *  move tree's inline variations and the import panel's moves box share it. */
+export function inlineMoveNumber(ply: number, runStart: boolean): string | null {
+  if (ply % 2 === 1) return `${(ply + 1) / 2}.`;
+  return runStart ? `${ply / 2}…` : null;
+}
+
+/** A line as plain text with its move numbers: `1. a b 2. c`. */
+export function numberedLineText(moves: ReadonlyArray<{ ply: number; label: string }>): string {
+  return moves
+    .map((move, index) => {
+      const number = inlineMoveNumber(move.ply, index === 0);
+      return number ? `${number} ${move.label}` : move.label;
+    })
+    .join(' ');
+}
+
 /** Stable string key for a path (for annotation maps + current-cell lookup). */
 export function pathKey(path: TreePath): string {
   return path.join('/');
 }
 
-export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeOptions): MoveTree {
+export function createMoveTree<M, T, V>(
+  tree: GameTree<M, T, V>,
+  opts: MoveTreeOptions<M, T>,
+): MoveTree {
   const pathOf = (node: GameTreeNode<M, T>): TreePath => tree.pathTo(node);
 
   const panel = document.createElement('section');
@@ -146,22 +197,55 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
       const shrank = height < lastHeight;
       lastHeight = height;
       if (!shrank) return;
-      const current = rows.querySelector<HTMLElement>('.review-move-list__move--current');
-      if (current) reveal(current);
+      if (currentCell) reveal(currentCell, currentNote);
     }).observe(rows);
   }
 
   // path key → its move cell, rebuilt each render.
   let cells = new Map<string, HTMLButtonElement>();
+  // path key → the authored note printed under that move (a study on a wide
+  // screen), rebuilt each render. Stepping onto the move reveals the note too.
+  let notes = new Map<string, HTMLElement>();
   let annotations = new Map<string, MoveTreeAnnotation>();
 
   const isRed = (ply: number): boolean => ply % 2 === 1;
+  const plyOffset = opts.plyOffset ?? 0;
+  /** The ply a move is numbered by: tree depth plus the root's own offset. */
+  const shownPly = (node: GameTreeNode<M, T>): number => node.ply + plyOffset;
 
   function numberSpan(text: string): HTMLElement {
     const num = document.createElement('span');
     num.className = 'review-move-list__number';
     num.textContent = text;
     return num;
+  }
+
+  // The eval slot: the annotation's (a whole-game analysis) when it has one,
+  // else the local engine's deepest result for that position, marked so the
+  // two sources stay distinguishable.
+  function paintEval(
+    evalEl: HTMLElement,
+    node: GameTreeNode<M, T>,
+    ann: MoveTreeAnnotation | undefined,
+  ): void {
+    evalEl.classList.remove('review-move-list__eval--local');
+    evalEl.removeAttribute('title');
+    const local = opts.localEval?.(node) ?? null;
+    if (ann?.eval && !localOutranks(local, ann)) {
+      evalEl.textContent = ann.eval;
+      if (ann.evalTitle) evalEl.title = ann.evalTitle;
+      return;
+    }
+    evalEl.textContent = local?.text ?? '';
+    if (!local) return;
+    evalEl.classList.add('review-move-list__eval--local');
+    if (local.title) evalEl.title = local.title;
+  }
+
+  // An analysis eval with no depth (a rule verdict) is never outranked; a local
+  // one replaces it only when it searched strictly deeper.
+  function localOutranks(local: MoveTreeLocalEval | null, ann: MoveTreeAnnotation): boolean {
+    return local?.depth !== undefined && ann.evalDepth !== undefined && local.depth > ann.evalDepth;
   }
 
   function emptyCell(): HTMLElement {
@@ -211,8 +295,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     // position that actually resulted. Being luck-mixed is what makes a reveal's eval right; it is
     // the position you got, not a counterfactual. (Keying this off luck-badge presence instead made
     // eval visibility track auth state, since the decomposition only runs for signed-in viewers.)
-    if (ann?.eval) evalEl.textContent = ann.eval;
-    if (ann?.eval && ann.evalTitle) evalEl.title = ann.evalTitle;
+    paintEval(evalEl, node, ann);
     if (ann?.assessment) assessEl.textContent = ann.assessment;
     // Authored-comment marker: a small bubble; the text itself lives in the
     // under-board comment panel for the node the cursor is on.
@@ -261,15 +344,22 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     if (annotations.get(pathKey(pathOf(root)))?.comment) rows.append(commentRow(root));
     let node: GameTreeNode<M, T> | null = root.children[0] ?? null;
     let row: HTMLElement | null = null;
+    const single = opts.layout === 'single';
     while (node) {
       const parent = node.parent;
       // Alternatives to `node` itself (its later siblings under the same parent).
       const variations = parent ? parent.children.slice(1).filter(visibleLine) : [];
-      if (isRed(node.ply)) {
+      const ply = shownPly(node);
+      if (single) {
+        row = document.createElement('li');
+        row.className = 'review-move-list__row review-move-list__row--single';
+        row.append(numberSpan(`${ply}`), moveCell(node));
+        rows.append(row);
+      } else if (isRed(ply)) {
         row = document.createElement('li');
         row.className = 'review-move-list__row';
         // number · red · (black placeholder, replaced when the reply lands)
-        row.append(numberSpan(`${(node.ply + 1) / 2}`), moveCell(node), emptyCell());
+        row.append(numberSpan(`${(ply + 1) / 2}`), moveCell(node), emptyCell());
         rows.append(row);
       } else if (row) {
         row.replaceChild(moveCell(node), row.lastChild as Node);
@@ -278,7 +368,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
         // line): start a row with an empty red column and a "N…" number.
         row = document.createElement('li');
         row.className = 'review-move-list__row';
-        row.append(numberSpan(`${node.ply / 2}…`), emptyCell(), moveCell(node));
+        row.append(numberSpan(`${ply / 2}…`), emptyCell(), moveCell(node));
         rows.append(row);
       }
       const nodeAnn = annotations.get(pathKey(pathOf(node)));
@@ -292,8 +382,9 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
         if (candidates?.length) rows.append(candidatesRow(candidates));
         for (const variation of variations) rows.append(variationRow(variation));
         row = null;
-      } else if (!isRed(node.ply)) {
-        // A completed black move with no variation ends the two-ply row.
+      } else if (single || !isRed(ply)) {
+        // A completed black move with no variation ends the two-ply row (and
+        // every single-layout row holds one move).
         row = null;
       }
       node = node.children[0] ?? null;
@@ -340,6 +431,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     const li = document.createElement('li');
     li.className = `move-tree__comment${ann?.commentClass ? ` move-tree__comment--${ann.commentClass}` : ''}`;
     li.textContent = ann?.comment ?? '';
+    trackNote(node, ann, li);
     return li;
   }
 
@@ -360,11 +452,10 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     let node: GameTreeNode<M, T> | null = firstNode;
     let start = lineStart;
     while (node) {
-      if (isRed(node.ply)) {
-        container.append(inlineNumber(`${(node.ply + 1) / 2}.`));
-      } else if (start) {
-        container.append(inlineNumber(`${node.ply / 2}…`));
-      }
+      // A single-layout line numbers every move: its labels carry the seat.
+      const number =
+        opts.layout === 'single' ? `${shownPly(node)}.` : inlineMoveNumber(shownPly(node), start);
+      if (number) container.append(inlineNumber(number));
       container.append(moveCell(node));
       start = false;
       // A comment on a variation node flows inline after its move (lichess
@@ -374,6 +465,7 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
         const note = document.createElement('span');
         note.className = `move-tree__inline-comment${ann.commentClass ? ` move-tree__inline-comment--${ann.commentClass}` : ''}`;
         note.textContent = ann.comment;
+        trackNote(node, ann, note);
         container.append(note);
         start = true;
       }
@@ -390,6 +482,16 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     }
   }
 
+  /** Remember an authored note so stepping onto its move scrolls it into view;
+   *  engine advice rows keep the move-only reveal. */
+  function trackNote(
+    node: GameTreeNode<M, T>,
+    ann: MoveTreeAnnotation | undefined,
+    el: HTMLElement,
+  ): void {
+    if (ann?.commentClass === 'user') notes.set(pathKey(pathOf(node)), el);
+  }
+
   /** A variation whose first node carries `hideLine` is left out entirely. */
   function visibleLine(firstNode: GameTreeNode<M, T>): boolean {
     return !annotations.get(pathKey(pathOf(firstNode)))?.hideLine;
@@ -404,7 +506,9 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
 
   function rebuild(): void {
     cells = new Map();
+    notes = new Map();
     currentCell = undefined;
+    currentNote = undefined;
     rows.replaceChildren();
     const main = tree.root.children[0];
     if (!main) {
@@ -433,16 +537,21 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
   // of toggling every cell in a long game (#608). A rebuild makes fresh cells
   // without the class, so it resets this; the next setCurrent marks the new one.
   let currentCell: HTMLButtonElement | undefined;
+  // The current move's authored note, if the list prints one under it.
+  let currentNote: HTMLElement | undefined;
 
   function setCurrent(path: TreePath): void {
-    const current = cells.get(pathKey(path));
+    const key = pathKey(path);
+    const current = cells.get(key);
     if (currentCell && currentCell !== current) {
       currentCell.classList.remove('review-move-list__move--current');
     }
     currentCell = current;
+    currentNote = current ? notes.get(key) : undefined;
     if (!current) return;
     current.classList.add('review-move-list__move--current');
-    reveal(current);
+    // The move and its whole note, not the move alone with the note cut off.
+    reveal(current, currentNote);
   }
 
   function annotate(byPathKey: Map<string, MoveTreeAnnotation>): void {
@@ -450,6 +559,14 @@ export function createMoveTree<M, T, V>(tree: GameTree<M, T, V>, opts: MoveTreeO
     rebuild();
   }
 
+  function refreshEval(path: TreePath): void {
+    const key = pathKey(path);
+    const evalEl = cells.get(key)?.querySelector<HTMLElement>('.review-move-list__eval');
+    const node = tree.nodeAt(path);
+    if (!evalEl || !node) return;
+    paintEval(evalEl, node, annotations.get(key));
+  }
+
   rebuild();
-  return { el: panel, rebuild, setCurrent, annotate };
+  return { el: panel, rebuild, setCurrent, annotate, refreshEval };
 }

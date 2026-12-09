@@ -106,14 +106,15 @@ export type ReviewLayoutAdapter = {
   renderMoves?(ctx: ReviewRenderContext, jump: (ply: number) => void): void;
 };
 
-const NAV_AND_PADDING_PX = 122; // site nav + shell top/bottom padding
-const VIEWPORT_CHROME_PX = 108;
+const NAV_AND_PADDING_PX = 102; // site nav + shell top/bottom padding
+// Nav (49px above 600px) + shell paddings (10 top, 24 bottom) + 5px slack.
+const VIEWPORT_CHROME_PX = 88;
 /** The phone breakpoint the one-screen game review switches on (#619). */
 const PHONE_QUERY = '(max-width: 600px)';
 const RAILS_AND_GUTTERS_PX = 640;
 // Where a full-page review's cluster starts (site nav + shell top padding): an
 // embedded review below a taller host header gives the difference back.
-const EMBED_BASE_TOP_PX = 76;
+const EMBED_BASE_TOP_PX = 59;
 const EMBED_MIN_BOARD_H_PX = 440;
 // Matches the embedded shell's two-column container query (review-shell.css).
 const EMBED_TWO_COLUMN_MIN_PX = 640;
@@ -171,6 +172,11 @@ export type ReviewScaffoldConfig = SizingInput & {
   annotations?: HTMLElement;
   /** The right-rail navigation element: a linear scrubber or a tree nav bar. */
   navigation: HTMLElement;
+  /** The navigation bar's ☰ menu dock (ReviewControls.dockMenu). At
+   *  board-beside-table widths the menu opens as the bottom section of the
+   *  moves box, which the move list shrinks to make room for, rather than as a
+   *  popup over it (#1290); on the phone stack it stays the bar's popup. */
+  dockNavigationMenu?(host: HTMLElement | null): void;
   /** Study move note, under navigation on wide screens and after phone moves. */
   navigationNote?: HTMLElement;
   /** Panel that opens over the rail from a control-bar tool (the opening
@@ -216,6 +222,25 @@ export type ReviewScaffold = {
    *  retro mode's box lives here while it is open. Empty = nothing drawn. */
   railFooter: HTMLElement;
 };
+
+/** Board-beside-table widths: the same breakpoint that pins the moves box to
+ *  the board's height (review-shell.css). */
+const WIDE_RAIL_QUERY = '(min-width: 800px)';
+
+/** The ☰ menu takes the explorer's place in the grammar: a bottom section of
+ *  the moves box (`review-rail-overlay`, so the box keeps the board's height
+ *  and the list flexes into what is left), above the board line. Below the
+ *  breakpoint the rail is a stacked column, and the menu goes back into the
+ *  bar as its popup, where the phone sheets' rows and the unread-chat dot
+ *  expect it. */
+function dockMenuOnWideScreens(railMainWrap: HTMLElement, config: ReviewScaffoldConfig): void {
+  const dock = config.dockNavigationMenu;
+  if (!dock) return;
+  const wide = typeof window.matchMedia === 'function' ? window.matchMedia(WIDE_RAIL_QUERY) : null;
+  const sync = () => dock(wide?.matches ? railMainWrap : null);
+  sync();
+  wide?.addEventListener('change', sync, config.signal ? { signal: config.signal } : undefined);
+}
 
 /** Build the shared review layout into `root`. The caller renders board/move
  *  content and drives navigation; the scaffold owns the shell, stage, sizing,
@@ -339,6 +364,7 @@ export function createReviewScaffold(
   const railFooter = document.createElement('div');
   railFooter.className = 'review-rail-footer';
   railMainWrap.append(railFooter);
+  if (config.dockNavigationMenu) dockMenuOnWideScreens(railMainWrap, config);
   // Drop-variant pockets are part of the analysis box, not rail rows floating
   // above and below it: lichess fuses [pocket · tools · pocket] into one panel
   // whose top and bottom land on the board's top and bottom. Wrapping the three
@@ -608,6 +634,7 @@ export function mountReviewLayout(root: HTMLElement, adapter: ReviewLayoutAdapte
     moves: adapter.moves,
     moveComment: adapter.moveComment,
     navigation: controls.el,
+    dockNavigationMenu: controls.dockMenu,
     analysisSummary: adapter.analysisSummary,
     railFooter: adapter.railFooter,
     gauge: adapter.gauge,
@@ -821,9 +848,10 @@ export function placeReviewGrip(stageEl: HTMLElement, grip: HTMLElement): void {
 /** The widest board that keeps the phone stack, from the board down to the
  *  move list and the shell's bottom padding, inside the viewport (#619). What
  *  sits between the board and the move list (seat row, arrow bar, gaps) does
- *  not change with the board's size, so one measurement settles it. A running
- *  engine's card sits below the move list and is left to scroll unless it lives
- *  in Tools. Standalone analysis also reserves its fixed toolbar. Phones only:
+ *  not change with the board's size, so one measurement settles it. The engine
+ *  row under the move strip counts (reserved while the engine is off); the
+ *  engine card lives in the More sheet. Standalone analysis also reserves its
+ *  fixed toolbar. Phones only:
  *  the 601-799px stack keeps its full move list and its board size. */
 export function oneScreenBoardWidth(
   stageEl: HTMLElement,
@@ -839,8 +867,15 @@ export function oneScreenBoardWidth(
   const stageTop = stageEl.getBoundingClientRect().top + window.scrollY;
   const dockSpace =
     shell.querySelector('.review-phone-spacer')?.getBoundingClientRect().height ?? 0;
-  const belowBoard =
-    moves.getBoundingClientRect().bottom - stageEl.getBoundingClientRect().top - dockSpace;
+  // The engine row sits under the move strip on both phone surfaces (#1312),
+  // its row kept while the engine is off, so it counts whatever the engine does.
+  const engineRow = shell.querySelector<HTMLElement>('.review-rail-main > .analysis-engine-bar');
+  const engineRect = engineRow?.getBoundingClientRect();
+  const stackBottom = Math.max(
+    moves.getBoundingClientRect().bottom,
+    engineRect && engineRect.height > 0 ? engineRect.bottom : 0,
+  );
+  const belowBoard = stackBottom - stageEl.getBoundingClientRect().top - dockSpace;
   const shellBottomPad = Number.parseFloat(getComputedStyle(shell).paddingBottom) || 0;
   const phonePage = shell.closest<HTMLElement>('.has-analysis-phone-bar');
   const pageBottomPad = phonePage

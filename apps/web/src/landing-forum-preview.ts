@@ -46,7 +46,9 @@ const postPageSize = 25;
 const landingForumFetchLimit = 8;
 const fillClass = 'landing-forum-body--fill';
 
-export function buildLandingForumPreview(options: { hydrate?: boolean } = {}): HTMLElement {
+export function buildLandingForumPreview(
+  options: { hydrate?: boolean; schedule?: (box: HTMLElement, start: () => void) => void } = {},
+): HTMLElement {
   const { box, body } = buildSiteBox({
     title: t('homeForum.heading'),
     href: '/forum',
@@ -54,7 +56,9 @@ export function buildLandingForumPreview(options: { hydrate?: boolean } = {}): H
   });
   body.append(plainRow(t('homeForum.loading')));
   if (options.hydrate !== false) {
-    void hydrateForumPreview(body);
+    const start = () => void hydrateForumPreview(body);
+    if (options.schedule) options.schedule(box, start);
+    else start();
   }
   return box;
 }

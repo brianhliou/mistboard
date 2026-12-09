@@ -131,9 +131,15 @@ jobs:
               repo: context.repo.repo,
               state: 'open',
               labels: 'prod-health',
-              per_page: 20,
+              per_page: 50,
             });
-            for (const issue of open) {
+            // Close only the issues this workflow opens. Other prod-health
+            // issues (the scheduled readout's) are not answered by a smoke.
+            const smokeTitles = new Set([
+              'Manual prod smoke failing',
+              'Manual prod-lite smoke failing',
+            ]);
+            for (const issue of open.filter((i) => smokeTitles.has(i.title))) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,

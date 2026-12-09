@@ -35,6 +35,7 @@ export type {
   AchievementEvaluation,
   AchievementFamilyCatalogEntry,
   EvaluateAchievementsInput,
+  GameUnlockedAchievements,
   NewAchievementAward,
   UserAchievement,
   UserAchievementsPage,
@@ -43,8 +44,10 @@ export {
   awardAchievements,
   deriveAchievementCounts,
   deriveAchievementFacts,
+  deriveBotLadderWins,
   evaluateAchievements,
   getAchievementCatalog,
+  getGameUnlockedAchievements,
   getUserAchievementProgress,
   getUserAchievements,
   getUserAchievementsByHandle,
@@ -424,10 +427,13 @@ export {
   getMostActivePlayers,
 } from './persistence-leaderboards.js';
 export type {
+  AchievementNotification,
   ForumWatchNotification,
   NewFollowerNotification,
+  NotificationHistoryFeeds,
   NotificationWatermarkKind,
   UnreadWatchedForumTopics,
+  UnseenAchievements,
   UnseenNewFollowers,
 } from './persistence-notifications.js';
 export {
@@ -436,8 +442,12 @@ export {
   FORUM_UNREAD_WINDOW_DAYS,
   isNotificationWatermarkKind,
   markNotificationsSeen,
+  NOTIFICATION_HISTORY_LIMIT,
+  NOTIFICATION_HISTORY_WINDOW_DAYS,
+  notificationHistoryFeeds,
   notificationsSeenAt,
   unreadWatchedForumTopics,
+  unseenAchievements,
   unseenNewFollowers,
 } from './persistence-notifications.js';
 export type {
@@ -544,12 +554,18 @@ export {
   upsertRoomSeatToken,
   verifyRoomSeatToken,
 } from './persistence-seat-tokens.js';
-export type { AccountSession, AccountSessionSummary } from './persistence-sessions.js';
+export type {
+  AccountSession,
+  AccountSessionRenewal,
+  AccountSessionSummary,
+  ResolvedAccountSession,
+} from './persistence-sessions.js';
 export {
   backfillUserAccountSessionAgent,
   createAccountSession,
   getUserByAccountSession,
   listActiveAccountSessions,
+  resolveAccountSession,
   revokeAccountSession,
   revokeOtherUserAccountSessions,
   revokeUserAccountSession,
@@ -557,7 +573,6 @@ export {
 export type {
   PublicSiteStats,
   PublicStatsDay,
-  PublicStatsMode,
   PublicStatsWeek,
   SiteGameTotals,
   SiteStats,

@@ -103,11 +103,14 @@ describe('review presentations that do not glide', () => {
         /animateMove:\s*\(\)\s*=>\s*\{\s*\}/.test(readFileSync(resolve(dir, name), 'utf8')),
       )
       .sort();
+    // Xiangqi Mahjong analysis (#1300) has no board: tiles change hands at a
+    // table, so there is no piece to travel.
     expect(noop).toEqual([
       'dark-chess-review.ts',
       'dark-xiangqi-review.ts',
       'go-review.ts',
       'gomoku-review.ts',
+      'xiangqi-mahjong-analysis-review.ts',
     ]);
   });
 });

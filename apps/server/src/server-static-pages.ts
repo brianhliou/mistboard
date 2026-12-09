@@ -2,6 +2,11 @@ import { promises as fs } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { type Color, GAME_SPECS } from '@mistboard/game';
+import {
+  analysisBoardRouteMeta,
+  editorBoardRouteMeta,
+  unreleasedAnalysisBoardRouteMeta,
+} from './analysis-board-copy.js';
 import { ARTICLE_META, articleIsIndexable, canonicalArticleBase } from './article-meta.js';
 import {
   type ArticleSchedule,
@@ -21,7 +26,7 @@ import { type BoardLocale, boardCopy, boardTimeClass } from './board-text-copy.j
 import { botPageMeta } from './bot-page-meta.js';
 import { botsDirectoryBody } from './bots-page-body.js';
 import { type BroadcastPage, liveBroadcastPage } from './broadcast-pages.js';
-import { type DataPageSources, dataRouteBody } from './data-page-body.js';
+import { type DataPageSources, dataRouteBody, dataRouteStructuredData } from './data-page-body.js';
 import { forumExcerpt } from './forum-excerpt.js';
 import { broadcastPageMeta } from './og-broadcast.js';
 import {
@@ -52,7 +57,7 @@ import { practiceChapterPath } from './practice-chapter-redirect.js';
 import { practiceRouteBody } from './practice-page-body.js';
 import { isPublicRatingPool, visibleRatingTimeClasses } from './rating-buckets.js';
 import { type PublicPuzzle, puzzleById } from './routes/puzzles.js';
-import { isNoFollowRoute, isNoindexRoute } from './server-policy.js';
+import { isNoFollowRoute, isNoindexRoute, withRequestQuery } from './server-policy.js';
 import { broadcastSitemapEntries, listBroadcastRoundDates } from './sitemap-broadcasts.js';
 import {
   localeAlternates,
@@ -67,7 +72,9 @@ import {
   bodyMeetsSitemapFloor,
   serverBodyDates,
 } from './sitemap-records.js';
-import { studyHasAdminOnlyChapter } from './study-admin-only.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
+import { jsonLdScripts, pathBreadcrumbLd, studyBreadcrumbLd } from './structured-data.js';
+import { studyHiddenFromCrawlers } from './study-admin-only.js';
 import {
   chapterPageMeta,
   renderStudyBody,
@@ -150,6 +157,51 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
       '精心挑選的中文與英文象棋（中國象棋）影片，內容涵蓋規則、開局、戰術、殘局和講解對局。可以按標題或作者搜尋，也可以按主題篩選。',
     htmlLang: 'zh-Hant',
     localeGroup: '/videos',
+  },
+  // The broadcast index in three languages (#1314). With the archive loaded,
+  // broadcast-pages.ts writes the same head with the live event count.
+  '/broadcast/xiangqi': {
+    title: 'Xiangqi broadcasts · Live tournaments in English | Mistboard',
+    description:
+      'Xiangqi (Chinese chess) tournaments relayed in English, each with its rounds, pairings and results, and every game to replay with an engine eval.',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hans/broadcast/xiangqi': {
+    title: '象棋赛事直播 · 赛程、对阵与赛果 | Mistboard',
+    description:
+      '象棋（中国象棋）赛事直播：每项赛事的轮次、对阵和赛果，正在进行的对局实时更新，每盘棋都可在 Mistboard 在线复盘，并附引擎评估与棋手资料。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  '/zh-hant/broadcast/xiangqi': {
+    title: '象棋賽事直播 · 賽程、對陣與賽果 | Mistboard',
+    description:
+      '象棋（中國象棋）賽事直播：每項賽事的輪次、對陣和賽果，正在進行的對局即時更新，每盤棋都可在 Mistboard 線上覆盤，並附引擎評估與棋手資料。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/broadcast/xiangqi',
+  },
+  // The player index in three languages (#1314). With the archive loaded,
+  // player-pages.ts writes the same head with the live player count; these
+  // carry it when there is no archive to read (in-memory dev).
+  '/players': {
+    title: 'Xiangqi players · CXA points and games · Mistboard',
+    description:
+      'The top xiangqi (Chinese chess) players in English and Chinese, with their current CXA tournament points, their teams, and every game of theirs in the Mistboard archive with an engine eval.',
+    localeGroup: '/players',
+  },
+  '/zh-hans/players': {
+    title: '象棋棋手 · 象协竞赛积分与对局 | Mistboard',
+    description:
+      '顶尖象棋棋手名录：每位棋手的象协竞赛积分、所属队伍，以及 Mistboard 对局库中的全部对局，每盘都附引擎评估，可在线复盘。',
+    htmlLang: 'zh-Hans',
+    localeGroup: '/players',
+  },
+  '/zh-hant/players': {
+    title: '象棋棋手 · 象協競賽積分與對局 | Mistboard',
+    description:
+      '頂尖象棋棋手名錄：每位棋手的象協競賽積分、所屬隊伍，以及 Mistboard 對局庫中的全部對局，每盤都附引擎評估，可線上覆盤。',
+    htmlLang: 'zh-Hant',
+    localeGroup: '/players',
   },
   // The ten routes below were advertised in the sitemap while serving the
   // homepage title and description, which the note above forbids. Each
@@ -403,19 +455,22 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
   '/analysis': { ...XIANGQI_ANALYSIS_EN, canonicalPath: '/analysis/xiangqi' },
   '/analysis/xiangqi': { ...XIANGQI_ANALYSIS_EN, localeGroup: '/analysis/xiangqi' },
   '/zh-hans/analysis/xiangqi': {
-    title: '象棋AI分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard',
+    title: '象棋AI在线分析 · 皮卡鱼引擎免费分析棋盘 | Mistboard',
     description:
-      '免费的象棋AI分析棋盘：在浏览器里用皮卡鱼引擎分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。',
+      '免费的象棋AI在线分析棋盘：在浏览器里用皮卡鱼引擎在线分析任意局面。可以粘贴棋谱或 FEN 导入，摆出变着分支，复盘任何一盘对局。无需下载，也无需注册账号。',
     htmlLang: 'zh-Hans',
     localeGroup: '/analysis/xiangqi',
   },
   '/zh-hant/analysis/xiangqi': {
-    title: '象棋AI分析 · 皮卡魚引擎免費分析棋盤 | Mistboard',
+    title: '象棋AI線上分析 · 皮卡魚引擎免費分析棋盤 | Mistboard',
     description:
-      '免費的象棋AI分析棋盤：在瀏覽器裡用皮卡魚引擎分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。',
+      '免費的象棋AI線上分析棋盤：在瀏覽器裡用皮卡魚引擎線上分析任意局面。可以貼上棋譜或 FEN 匯入，擺出變著分支，復盤任何一盤對局。無需下載，也無需註冊帳號。',
     htmlLang: 'zh-Hant',
     localeGroup: '/analysis/xiangqi',
   },
+  // Every other launched board, in the same three languages, generated from
+  // the launched list so a gated or retired board gets no zh URL.
+  ...analysisBoardRouteMeta(),
   '/editor': { ...XIANGQI_EDITOR_EN, canonicalPath: '/editor/xiangqi' },
   '/editor/xiangqi': { ...XIANGQI_EDITOR_EN, localeGroup: '/editor/xiangqi' },
   '/zh-hans/editor/xiangqi': {
@@ -432,6 +487,8 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     htmlLang: 'zh-Hant',
     localeGroup: '/editor/xiangqi',
   },
+  // Every other launched board's editor, generated like the analysis boards.
+  ...editorBoardRouteMeta(),
   '/puzzles': {
     title: 'Xiangqi Puzzles | Mistboard',
     description:
@@ -488,6 +545,13 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
     title: 'Current Games | Mistboard',
     description:
       'Every xiangqi (Chinese chess) and variant game in progress on Mistboard right now: live games with clocks, and correspondence games waiting on a move.',
+  },
+  // The house correspondence offer (#1058). The page stays noindex; this head
+  // is what a shared link previews instead of the site's default card.
+  '/correspondence': {
+    title: 'Play Brian H. Liou by Correspondence | Mistboard',
+    description:
+      'Play a casual correspondence game against Brian H. Liou at 2 days per move: xiangqi (Chinese chess) or a variant. Pick a game and a side, and it starts right away.',
   },
   '/games/search': {
     // Unfiltered, this route lists the most recently finished games across
@@ -602,8 +666,9 @@ export const SPA_ROUTE_META: Record<string, SpaRouteMeta> = {
 // og:image URL carries the PUBLIC five-field spelling only, so the image URL
 // itself never names a hidden identity; og:url keeps the link as shared, since
 // that is the page the preview is for.
-// The xiangqi boards also answer under /zh-hans and /zh-hant (and only they:
-// the other variants have one English URL each).
+// The launched analysis boards also answer under /zh-hans and /zh-hant (a
+// route entry in SPA_ROUTE_META is what makes a prefixed path one); of the
+// editors, only xiangqi's does.
 const POSITION_ROUTE = /^(?:\/(zh-hans|zh-hant))?\/(analysis|editor)(?:\/([a-z0-9-]+))?$/;
 
 type RoutePageMeta = {
@@ -620,8 +685,9 @@ function positionPageCopy(
   variant: PositionOgVariant,
   localePrefix: '' | '/zh-hans' | '/zh-hant',
 ): { title: string; description: string } {
-  // The flagship's copy is its route entry, in the locale of the URL.
-  if (variant === 'xiangqi') return SPA_ROUTE_META[`${localePrefix}/${surface}/xiangqi`]!;
+  // A board with a route entry takes its copy from it, in the locale of the URL.
+  const entry = SPA_ROUTE_META[`${localePrefix}/${surface}/${variant}`];
+  if (entry) return entry;
   const label = positionOgVariantLabel(variant);
   return surface === 'analysis'
     ? {
@@ -644,8 +710,8 @@ export function positionRouteMeta(pathname: string, search: string): RoutePageMe
   // Unknown slugs get the plain shell (the client 404s them); never another
   // variant's meta.
   if (!isPositionOgVariant(slug)) return null;
-  // A locale prefix is a route only on the spelled-out xiangqi board.
-  if (localePrefix && match[3] !== 'xiangqi') return null;
+  // A locale prefix is a route only on a spelled-out board with a zh entry.
+  if (localePrefix && (!match[3] || !SPA_ROUTE_META[pathname])) return null;
   const copy = positionPageCopy(surface, slug, localePrefix);
   const fen = new URLSearchParams(search).get('fen')?.trim();
   const publicFen = fen ? publicPositionFen(slug, fen) : null;
@@ -678,6 +744,28 @@ export const ARTICLES_INDEX_META: Record<
     description:
       '關於象棋（中國象棋）及其變體的長文：規則詳解、歷屆冠軍與棋手、引擎研究、殘局題目，以及 Mistboard 是怎樣做出來的。',
     htmlLang: 'zh-Hant',
+  },
+};
+
+// Each content language's list page (#1332), /blog/<slug>. A copy of
+// CONTENT_LANGUAGE_INDEXES in apps/web/src/articles/content-language-index.ts
+// for the shell fallback (the server cannot import web code); the web
+// seo-meta-length test fails when the two disagree.
+export const CONTENT_LANGUAGE_INDEX_META: Record<
+  string,
+  { title: string; description: string; htmlLang: 'vi' | 'pt' }
+> = {
+  'co-tuong': {
+    title: 'Bài viết tiếng Việt về cờ tướng và cờ úp | Mistboard',
+    description:
+      'Các bài viết của Mistboard bằng tiếng Việt về cờ tướng và cờ úp: luật chơi cho người mới học, khai cuộc, tàn cuộc, kỳ thủ nổi tiếng và chơi cờ với máy.',
+    htmlLang: 'vi',
+  },
+  'xadrez-chines': {
+    title: 'Artigos em português sobre xadrez chinês | Mistboard',
+    description:
+      'Os artigos do Mistboard em português sobre xadrez chinês (xiangqi): as regras explicadas para quem está começando e como jogar contra o computador no navegador.',
+    htmlLang: 'pt',
   },
 };
 
@@ -952,9 +1040,13 @@ async function profileRoutePage(
     noindex: false,
     meta: {
       title: `${profile.user.displayName} (@${profile.user.handle}) · Mistboard`,
+      // A zh profile with no rated facts falls back to the name and the
+      // catalog's "Player profile" label, never an empty description tag.
       description:
         locale !== 'en'
-          ? facts.join(' · ')
+          ? facts.length
+            ? facts.join(' · ')
+            : `${profile.user.displayName} · ${boardCopy(locale, 'profile.playerProfile')}`
           : facts.length
             ? `Plays ${facts.join(', ')} on Mistboard.`
             : `View ${profile.user.displayName}'s public profile on Mistboard.`,
@@ -1036,8 +1128,10 @@ async function puzzleRoutePage(
 
 function queryFreeCanonicalPath(pathname: string): string | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
-  // /play mounts the home lobby and replaces its URL with / on the client.
-  if (normalized === '/play') return '/';
+  // /play mounts the home lobby and replaces its URL with / on the client, but
+  // it is noindex (isNoindexRoute), so it carries no canonical: noindex plus a
+  // canonical to another page is a conflicting pair, and a crawler may carry
+  // the noindex over to the homepage.
   return QUERY_FREE_CANONICAL_ROUTES.has(normalized) ? normalized : null;
 }
 
@@ -1196,7 +1290,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
     positionRouteMeta(params.pathname, params.search ?? '');
   // Read separately from routeMeta: that one is a union with the position-route
   // shape, which carries no locale of its own (a FEN is not a language).
-  const spaMeta = SPA_ROUTE_META[params.pathname];
+  const spaMeta =
+    SPA_ROUTE_META[params.pathname] ?? unreleasedAnalysisBoardRouteMeta(params.pathname);
   const routeMeta = positionMeta ?? spaMeta;
   const noindex =
     isNoindexRoute(params.pathname) ||
@@ -1242,6 +1337,8 @@ export async function serveSpaShellWithRoutePreloads(params: {
     html = html.replace('<html lang="en">', `<html lang="${locale}">`);
   if (spaMeta?.htmlLang) {
     html = html.replace('<html lang="en">', `<html lang="${spaMeta.htmlLang}">`);
+  } else if (player?.meta?.htmlLang) {
+    html = html.replace('<html lang="en">', `<html lang="${player.meta.htmlLang}">`);
   }
   if (spaMeta?.localeGroup && params.publicHost) {
     // A self canonical beside the alternates: each member of the group is its
@@ -1259,10 +1356,17 @@ export async function serveSpaShellWithRoutePreloads(params: {
       `<link rel="canonical" href="${params.publicHost}${spaMeta.canonicalPath}"></head>`,
     );
   }
-  if (player?.meta && params.publicHost) {
+  // The route entry's locale group above already wrote the self canonical and
+  // the alternates for the player and broadcast indexes; a player or event page
+  // writes its own (#1314: each also answers under /zh-hans and /zh-hant).
+  if (player?.meta && params.publicHost && !spaMeta?.localeGroup) {
     html = html.replace(
       '</head>',
-      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}"></head>`,
+      `<link rel="canonical" href="${escapeHtml(`${params.publicHost}${player.meta.urlPath}`)}">${
+        player.meta.localeGroup
+          ? localeAlternateLinks(params.publicHost, escapeHtml(player.meta.localeGroup))
+          : ''
+      }</head>`,
     );
   }
   if (canonicalPath && params.publicHost && !player?.meta && !spaMeta?.localeGroup) {
@@ -1287,6 +1391,17 @@ export async function serveSpaShellWithRoutePreloads(params: {
     html = setRobotsMeta(html, nofollow ? 'noindex, nofollow' : 'noindex, follow');
   }
   if (links) html = html.replace('</head>', `${links}</head>`);
+  const structuredData = [
+    ...(playerPage?.breadcrumb && params.publicHost
+      ? [pathBreadcrumbLd(params.publicHost, playerPage.breadcrumb)]
+      : []),
+    ...(dataBody && params.publicHost
+      ? await dataRouteStructuredData(params.pathname, locale, params.publicHost, params.dataPages)
+      : []),
+  ];
+  if (structuredData.length > 0) {
+    html = html.replace('</head>', `${jsonLdScripts(structuredData)}</head>`);
+  }
   // A client route that exists to answer a search (/bots) also carries its text
   // in the HTML, for a crawler that does not run the bundle. The client clears
   // the root on mount, so the two never show together.
@@ -1392,7 +1507,7 @@ export async function serveStudyPage(params: {
   );
   // An admin-only variant's study (#628) gets the bare shell: its meta and
   // card would publish it to crawlers, which are never admins.
-  if (study && study.visibility === 'public' && !studyHasAdminOnlyChapter(study)) {
+  if (study && study.visibility === 'public' && !studyHiddenFromCrawlers(study)) {
     const chapter = params.chapterId
       ? study.chapters.find((c) => c.id === params.chapterId)
       : undefined;
@@ -1450,6 +1565,14 @@ export async function serveStudyPage(params: {
         `title="Mistboard study chapter">`;
       html = html.replace('</head>', `${discovery}</head>`);
     }
+    const crumbs = studyBreadcrumbLd({
+      host: params.publicHost,
+      study,
+      chapter,
+      locale,
+      localePath,
+    });
+    html = html.replace('</head>', `${jsonLdScripts([crumbs])}</head>`);
     // Bake the text into the shell so a crawler gets real content instead of
     // an empty #app. mountStudy() replaceChildren()s the root
     // on boot, so this markup never coexists with the client render.
@@ -1470,7 +1593,7 @@ export async function serveStudyPage(params: {
     // it is about), so the preview names it: title and description only, the
     // same words the page shows anyone holding the link. No canonical, crawler
     // copy or board card (og-image.ts serves none for a non-public study).
-    if (study && study.visibility === 'unlisted' && !studyHasAdminOnlyChapter(study)) {
+    if (study && study.visibility === 'unlisted' && !studyHiddenFromCrawlers(study)) {
       const meta = studyPageMeta({ study, locale });
       html = injectPageMeta(html, {
         title: meta.title,
@@ -1615,12 +1738,20 @@ export function sitemapSectionFromPath(pathname: string): SitemapSection | null 
   return SITEMAP_SECTIONS.find((known) => known === section) ?? null;
 }
 
+// Sitemaps change when content lands, a few times a day at most, and a crawler
+// fetching one should not wait on the server: an hour at the edge and in the
+// crawler's cache (#1347). A section whose read failed is sent no-store.
+export const SITEMAP_CACHE_CONTROL = 'public, max-age=3600';
+
 export function serveSitemapIndex(params: { response: ServerResponse; publicHost: string }): void {
   const body = SITEMAP_SECTIONS.map(
     (section) => `  <sitemap><loc>${params.publicHost}/sitemap-${section}.xml</loc></sitemap>`,
   ).join('\n');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': SITEMAP_CACHE_CONTROL,
+  });
   params.response.end(xml);
 }
 
@@ -1648,7 +1779,7 @@ async function studySitemapEntries(): Promise<SitemapEntry[]> {
   const entries: SitemapEntry[] = [];
   for (const summary of await listEveryPublicStudy()) {
     const study = await persistence.getStudyById(summary.id);
-    if (study?.visibility !== 'public' || studyHasAdminOnlyChapter(study)) continue;
+    if (study?.visibility !== 'public' || studyHiddenFromCrawlers(study)) continue;
     const basePath = `/study/${encodeURIComponent(study.id)}`;
     const alternates = localeAlternates(basePath);
     const group: SitemapEntry[] = [];
@@ -1678,24 +1809,127 @@ export async function serveSitemap(params: {
   section: SitemapSection;
 }): Promise<void> {
   let entries: SitemapEntry[];
+  let cacheControl = SITEMAP_CACHE_CONTROL;
   if (params.section === 'pages') {
     entries = await pageSitemapEntries(params.staticDir);
   } else {
-    const loaders: Record<Exclude<SitemapSection, 'pages'>, () => Promise<SitemapEntry[]>> = {
-      studies: studySitemapEntries,
-      players: () => playerSectionEntries(params.staticDir),
-      broadcasts: broadcastSectionEntries,
-      historical: () => archiveSitemapEntries('historical', undefined, params.staticDir),
-      puzzles: () => archiveSitemapEntries('puzzles', undefined, params.staticDir),
-    };
-    entries = await loaders[params.section]().catch(() => [] as SitemapEntry[]);
+    let failed = false;
+    entries = await cachedSectionEntries(params.section, params.staticDir).catch(() => {
+      failed = true;
+      return [] as SitemapEntry[];
+    });
+    // An empty section standing in for a failed read must not sit at the edge
+    // for an hour; the next fetch should try again.
+    if (failed) cacheControl = 'no-store';
   }
   const xml = sitemapXml(
     entries.filter((entry) => sitemapPathIsTracked(entry.path)),
     params.publicHost,
   );
-  params.response.writeHead(200, { 'content-type': 'application/xml; charset=utf-8' });
+  params.response.writeHead(200, {
+    'content-type': 'application/xml; charset=utf-8',
+    'cache-control': cacheControl,
+  });
   params.response.end(xml);
+}
+
+// Every section but 'pages' renders each of its pages to check it against the
+// body floor, inside the request: on prod (2026-12-08, #1347) players took
+// 18-20 s even with the player index warm, broadcasts 9.4 s, puzzles 3.0 s,
+// studies 2.6 s, historical 1.1 s. Each section is built once per process (at
+// boot, by warmSitemaps), then served from the last good copy while one
+// rebuild runs behind it; a failed rebuild keeps the old copy. Only a section
+// that has never built makes a request wait, and only its failure goes out
+// no-store. Sitemaps change when content lands, and the response itself is
+// cached for an hour, so half an hour before a rebuild is due costs nothing.
+export const SITEMAP_SECTION_FRESH_MS = 30 * 60_000;
+
+type DynamicSitemapSection = Exclude<SitemapSection, 'pages'>;
+
+// The order warmSitemaps builds them in: slowest first, since players and
+// broadcasts are what a crawler fetching straight after a deploy would wait on.
+export const DYNAMIC_SITEMAP_SECTIONS: readonly DynamicSitemapSection[] = [
+  'players',
+  'broadcasts',
+  'puzzles',
+  'studies',
+  'historical',
+];
+
+function sectionLoader(
+  section: DynamicSitemapSection,
+  staticDir: string,
+): () => Promise<SitemapEntry[]> {
+  switch (section) {
+    case 'studies':
+      return studySitemapEntries;
+    case 'players':
+      return () => playerSectionEntries(staticDir);
+    case 'broadcasts':
+      return broadcastSectionEntries;
+    case 'historical':
+      return () => archiveSitemapEntries('historical', undefined, staticDir);
+    case 'puzzles':
+      return () => archiveSitemapEntries('puzzles', undefined, staticDir);
+  }
+}
+
+/** One section's stale-while-revalidate cache. serveSitemap keeps one per
+ *  section and staticDir; tests pass their own loader and clock. */
+export function sitemapSectionCache(
+  section: DynamicSitemapSection,
+  staticDir: string,
+  opts: { load?: () => Promise<SitemapEntry[]>; now?: () => number } = {},
+): () => Promise<SitemapEntry[]> {
+  return staleWhileRevalidate(opts.load ?? sectionLoader(section, staticDir), {
+    freshMs: SITEMAP_SECTION_FRESH_MS,
+    staleMs: Number.POSITIVE_INFINITY,
+    ...(opts.now ? { now: opts.now } : {}),
+  });
+}
+
+const sitemapSectionCaches = new Map<string, () => Promise<SitemapEntry[]>>();
+
+function cachedSectionEntries(
+  section: DynamicSitemapSection,
+  staticDir: string,
+): Promise<SitemapEntry[]> {
+  // Absent persistence there is nothing to cache, and a test that initializes
+  // it later in the same process must not get an empty copy.
+  if (!persistence.isInitialized()) return Promise.resolve([]);
+  const key = `${section}\n${staticDir}`;
+  let read = sitemapSectionCaches.get(key);
+  if (!read) {
+    read = sitemapSectionCache(section, staticDir);
+    sitemapSectionCaches.set(key, read);
+  }
+  return read();
+}
+
+/** Build every dynamic section once, off the boot path, so the first crawler
+ *  fetch after a deploy reads a warm copy. One section at a time, so boot is
+ *  not hit with five page-rendering walks at once; a failure is left for the
+ *  first request to retry and the next section still builds. The timer is
+ *  unref'd so it never holds a process open. Returns the timer and the chain's
+ *  completion, so a caller can clear the one or await the other. */
+export function warmSitemaps(
+  staticDir: string,
+  opts: {
+    delayMs?: number;
+    read?: (section: DynamicSitemapSection) => Promise<SitemapEntry[]>;
+  } = {},
+): { timer: NodeJS.Timeout; done: Promise<void> } {
+  const read = opts.read ?? ((section) => cachedSectionEntries(section, staticDir));
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const done = started.then(async () => {
+    for (const section of DYNAMIC_SITEMAP_SECTIONS) await read(section).catch(() => {});
+  });
+  const timer = setTimeout(start, opts.delayMs ?? 10_000);
+  timer.unref();
+  return { timer, done };
 }
 
 // Absent persistence (in-memory dev) there is no archive and both are empty.
@@ -1706,7 +1940,12 @@ async function playerSectionEntries(staticDir: string): Promise<SitemapEntry[]> 
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await livePlayerPage(entry.path, staticDir);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each player also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }
@@ -1718,7 +1957,12 @@ async function broadcastSectionEntries(): Promise<SitemapEntry[]> {
     if (!sitemapPathIsTracked(entry.path)) continue;
     const page = await liveBroadcastPage(entry.path);
     if (page?.body && !page.noindex && bodyMeetsSitemapFloor(entry.path, page.body))
-      entries.push(entry);
+      // The index and each event page also answer under /zh-hans and /zh-hant (#1314).
+      entries.push(
+        page.meta?.localeGroup
+          ? { ...entry, alternates: localeAlternates(page.meta.localeGroup) }
+          : entry,
+      );
   }
   return entries;
 }
@@ -1776,6 +2020,9 @@ export async function serveArticlePage(params: {
   publicHost: string;
   staticDir: string;
   langPrefix?: string;
+  // The request's raw '?...' query, carried onto any redirect so a tagged link
+  // keeps its utm_* parameters through the hop.
+  search?: string;
 }): Promise<void> {
   // Resolve any renamed legacy slug, then 301 if the slug was renamed or the URL
   // space doesn't match the article's canonical base (rules vs blog), preserving
@@ -1792,7 +2039,9 @@ export async function serveArticlePage(params: {
   const canonicalBase = canonicalArticleBase(resolved);
   const prefix = params.langPrefix ? `/${params.langPrefix}` : '';
   if (resolved !== params.slug || params.base !== canonicalBase) {
-    params.response.writeHead(301, { location: `${prefix}/${canonicalBase}/${resolved}` });
+    params.response.writeHead(301, {
+      location: withRequestQuery(`${prefix}/${canonicalBase}/${resolved}`, params.search ?? ''),
+    });
     params.response.end();
     return;
   }
@@ -1833,7 +2082,9 @@ export async function serveArticlePage(params: {
       const englishPath = resolve(params.staticDir, canonicalBase, `${params.slug}.html`);
       const englishPrerender = await fs.readFile(englishPath, 'utf-8').catch(() => null);
       if (englishPrerender !== null) {
-        params.response.writeHead(302, { location: `/${canonicalBase}/${params.slug}` });
+        params.response.writeHead(302, {
+          location: withRequestQuery(`/${canonicalBase}/${params.slug}`, params.search ?? ''),
+        });
         params.response.end();
         return;
       }
@@ -1977,6 +2228,38 @@ export async function serveArticlesIndexPage(params: {
   params.response.end(
     await supplementArticleIndex(html, params.staticDir, 'article', langKey, params.view),
   );
+}
+
+/**
+ * /blog/co-tuong and /blog/xadrez-chines (#1332). The baked file is served as
+ * it is: the client re-renders the list on mount with its own clock, so a page
+ * that went live since the build shows to readers at once and to crawlers from
+ * the next build. Without a baked file, the shell in the page's language with
+ * its meta and a self-referencing canonical; no hreflang, as baked.
+ */
+export async function serveContentLanguageIndexPage(params: {
+  slug: string;
+  response: ServerResponse;
+  publicHost: string;
+  staticDir: string;
+}): Promise<void> {
+  const meta = CONTENT_LANGUAGE_INDEX_META[params.slug];
+  if (!meta) throw new Error(`not a content-language index: ${params.slug}`);
+  const prerendered = await fs
+    .readFile(resolve(params.staticDir, `blog/${params.slug}.html`), 'utf-8')
+    .catch(() => null);
+  if (prerendered !== null) {
+    params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    params.response.end(prerendered);
+    return;
+  }
+  const url = `${params.publicHost}/blog/${params.slug}`;
+  let html = await fs.readFile(resolve(params.staticDir, 'index.html'), 'utf-8');
+  html = html.replace('<html lang="en">', `<html lang="${meta.htmlLang}">`);
+  html = injectPageMeta(html, { title: meta.title, description: meta.description, url });
+  html = html.replace('</head>', `<link rel="canonical" href="${url}"></head>`);
+  params.response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  params.response.end(html);
 }
 
 export async function serveRulesIndexPage(params: {

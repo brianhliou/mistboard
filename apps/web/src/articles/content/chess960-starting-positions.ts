@@ -98,6 +98,18 @@ export const chess960StartingPositionsArticle: Article = {
     'Every evaluation is in the [CSV](/article-data/chess960-starting-position-evals.csv).',
   ],
   publishedAt: '2026-05-07',
+  // No license line: the page states none for this file, so the Dataset
+  // carries none rather than one we would be inventing.
+  datasets: [
+    {
+      name: 'Chess960 starting position evaluations',
+      description:
+        'Stockfish 18 evaluations of all 960 Chess960 (Fischer Random) starting positions, one row per position: Scharnagl id, back rank, FEN, centipawn score or mate, best move, principal variation, depth and nodes.',
+      contentPath: CSV_HREF,
+      encodingFormat: 'text/csv',
+      license: 'https://creativecommons.org/licenses/by/4.0/',
+    },
+  ],
   updatedAt: '2026-11-25',
   updateNote: 'Added a button at the end to read the Fog Chess rules.',
   thumbnail: {

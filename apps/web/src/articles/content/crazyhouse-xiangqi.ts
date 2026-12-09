@@ -35,8 +35,8 @@ export const crazyhouseXiangqiArticle: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-10-01',
-  updatedAt: '2026-11-15',
-  updateNote: 'Added a short summary at the top.',
+  updatedAt: '2026-12-04',
+  updateNote: 'Shortened the section titles.',
   playableOnMistboard: true,
   tldr: [
     'Each turn, move a piece or drop one from your hand. Captured pieces join your hand in your color.',
@@ -70,7 +70,7 @@ export const crazyhouseXiangqiArticle: Article = {
   ],
   sections: [
     {
-      heading: 'Advisors and elephants start in hand',
+      heading: 'Advisors and elephants in hand',
       blocks: [
         {
           kind: 'paragraph',
@@ -90,7 +90,7 @@ export const crazyhouseXiangqiArticle: Article = {
       ],
     },
     {
-      heading: 'Advisors and elephants move anywhere on their own half',
+      heading: 'How advisors and elephants move',
       blocks: [
         {
           kind: 'paragraph',
@@ -115,7 +115,7 @@ export const crazyhouseXiangqiArticle: Article = {
       ],
     },
     {
-      heading: 'Each turn is a move or a drop',
+      heading: 'Moves and drops',
       blocks: [
         {
           kind: 'paragraph',
@@ -130,7 +130,7 @@ export const crazyhouseXiangqiArticle: Article = {
       ],
     },
     {
-      heading: 'Captured pieces join your hand',
+      heading: 'Captures',
       blocks: [
         {
           kind: 'paragraph',
@@ -149,7 +149,7 @@ export const crazyhouseXiangqiArticle: Article = {
       ],
     },
     {
-      heading: 'Where each piece may drop',
+      heading: 'Where pieces may drop',
       blocks: [
         {
           kind: 'paragraph',
@@ -171,7 +171,7 @@ export const crazyhouseXiangqiArticle: Article = {
       ],
     },
     {
-      heading: 'A drop may give check and mate',
+      heading: 'Drops that give check',
       blocks: [
         {
           kind: 'paragraph',

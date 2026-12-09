@@ -42,7 +42,7 @@ export const ENDGAME_PAGE_TEXT = {
     '象棋殘局：哪些子力能贏，哪些只能和',
   ),
   seoTitle: tri(
-    'Xiangqi Basic Endgames: Win or Draw Table for 35 Common Endings',
+    'Xiangqi Basic Endgames: Win or Draw Table for 35 Endings',
     '象棋残局胜和表：35种常见残局，附电脑练习',
     '象棋殘局勝和表：35種常見殘局，附電腦練習',
   ),

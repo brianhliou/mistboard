@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { ACHIEVEMENT_FAMILIES, BOT_LADDERS } from '@mistboard/game';
 import {
   drainAchievementTriggers,
   installAchievementEvaluator,
@@ -17,6 +18,7 @@ import {
 import {
   addForumPost,
   awardAchievements,
+  createAccountSession,
   createForumTopic,
   createUser,
   evaluateAchievements,
@@ -32,6 +34,7 @@ import {
   assert,
   definePersistenceTests,
   pg,
+  sha256,
   TEST_DATABASE_URL,
   test,
 } from './persistence-test-support.js';
@@ -99,6 +102,7 @@ type Seat = {
   color: string;
   subjectType: 'user' | 'guest' | 'bot' | 'engine-version';
   subjectId: string;
+  engineId?: string | null;
 };
 
 async function seedGame(
@@ -133,9 +137,16 @@ async function seedGame(
   for (const seat of opts.seats) {
     await sql(
       `INSERT INTO game_participants
-         (game_id, color, subject_type, subject_id, display_name, visibility, elo_after)
-       VALUES ($1, $2, $3, $4, $4, 'public', $5)`,
-      [roomId, seat.color, seat.subjectType, seat.subjectId, seat.eloAfter ?? null],
+         (game_id, color, subject_type, subject_id, display_name, visibility, elo_after, engine_id)
+       VALUES ($1, $2, $3, $4, $4, 'public', $5, $6)`,
+      [
+        roomId,
+        seat.color,
+        seat.subjectType,
+        seat.subjectId,
+        seat.eloAfter ?? null,
+        seat.engineId ?? null,
+      ],
     );
   }
 }
@@ -275,7 +286,7 @@ const EXPECTED = [
 
 type Captured = { status: number; body: unknown };
 
-async function callRoute(pathname: string): Promise<Captured> {
+async function callRoute(pathname: string, cookie?: string): Promise<Captured> {
   const captured: Captured = { status: 0, body: null };
   const response = {
     writeHead(status: number) {
@@ -289,7 +300,7 @@ async function callRoute(pathname: string): Promise<Captured> {
   const request = {
     method: 'GET',
     url: pathname,
-    headers: {},
+    headers: cookie ? { cookie } : {},
     socket: { remoteAddress: '127.0.0.1' },
   } as unknown as IncomingMessage;
   const handled = await tryHandleAchievements(
@@ -356,6 +367,8 @@ definePersistenceTests('achievements', () => {
         { id: 'short', ply: 1 },
         { id: 'aborted', status: 'aborted' as const },
         { id: 'prelaunch', endedAt: '2026-05-31T10:00:00Z' },
+        // The badges close at midnight Pacific on 2026-12-08; the bots stay.
+        { id: 'after_close', endedAt: '2026-12-08T08:00:00Z' },
         { id: 'excluded', seats: [user('u_dev', color), misty] },
       ];
       for (const entry of negatives) {
@@ -711,24 +724,36 @@ definePersistenceTests('achievements', () => {
       families: Array<{ id: string; levels: Array<{ id: string; holders: number }> }>;
     };
     assert.equal(body.achievements.length, 7);
+    assert.equal(body.families.length, ACHIEVEMENT_FAMILIES.length);
+    const winsFamily = body.families.find((family) => family.id === 'wins');
     assert.deepEqual(
-      body.families.map((family) => [family.id, family.levels.map((level) => level.id)]),
-      [['wins', ['wins:10', 'wins:50', 'wins:100', 'wins:500']]],
+      winsFamily?.levels.map((level) => level.id),
+      ['wins:10', 'wins:50', 'wins:100', 'wins:500'],
+    );
+    assert.equal(
+      body.families.filter((family) => family.id.startsWith('bot-ladder-')).length,
+      BOT_LADDERS.length,
     );
 
     const alice = await callRoute('/api/users/ALICE/achievements');
     assert.equal(alice.status, 200);
     // Three wins: g_bot, g_casual, g_rated (the short, retired and aborted
     // games never count).
-    assert.deepEqual(alice.body, {
-      achievements: [
-        { id: 'first-game', awardedAt: '2026-08-01T10:00:00.000Z' },
-        { id: 'first-pvp', awardedAt: '2026-08-02T10:00:00.000Z' },
-        { id: 'first-rated', awardedAt: '2026-08-03T10:00:00.000Z' },
-        { id: 'first-puzzle', awardedAt: '2026-08-05T10:00:00.000Z' },
-      ],
-      families: [{ id: 'wins', level: 0, count: 3, nextThreshold: 10 }],
-    });
+    const aliceBody = alice.body as {
+      achievements: unknown[];
+      families: Array<{ id: string; level: number; count: number; nextThreshold: number | null }>;
+    };
+    assert.deepEqual(aliceBody.achievements, [
+      { id: 'first-game', awardedAt: '2026-08-01T10:00:00.000Z' },
+      { id: 'first-pvp', awardedAt: '2026-08-02T10:00:00.000Z' },
+      { id: 'first-rated', awardedAt: '2026-08-03T10:00:00.000Z' },
+      { id: 'first-puzzle', awardedAt: '2026-08-05T10:00:00.000Z' },
+    ]);
+    assert.equal(aliceBody.families.length, ACHIEVEMENT_FAMILIES.length);
+    assert.deepEqual(
+      aliceBody.families.find((family) => family.id === 'wins'),
+      { id: 'wins', level: 0, count: 3, nextThreshold: 10 },
+    );
     assert.equal((await callRoute('/api/users/carol/achievements')).status, 404);
     assert.equal((await callRoute('/api/users/nobody/achievements')).status, 404);
     assert.equal((await callRoute('/api/users/bad%20handle/achievements')).status, 400);
@@ -791,9 +816,11 @@ definePersistenceTests('achievements', () => {
     );
 
     const bob = await callRoute('/api/users/bob/achievements');
-    assert.deepEqual((bob.body as { families: unknown }).families, [
+    const bobFamilies = (bob.body as { families: Array<{ id: string }> }).families;
+    assert.deepEqual(
+      bobFamilies.find((family) => family.id === 'wins'),
       { id: 'wins', level: 2, count: 55, nextThreshold: 100 },
-    ]);
+    );
     const catalog = await getAchievementCatalog();
     assert.deepEqual(
       catalog.families[0]?.levels.map((level) => [level.id, level.holders]),
@@ -883,5 +910,247 @@ definePersistenceTests('achievements', () => {
     assert.match(wrote, /wins:10\s+qualified\s+2\s+awarded\s+2/);
     const again = await runBackfill('--write');
     assert.match(again, /wins:50\s+qualified\s+1\s+awarded\s+0\s+held\s+1/);
+  });
+
+  test('bot ladders: starts fresh at BOT_LADDER_LAUNCH_AT, derives beaten rungs, skips cleanly, and ignores pre-launch/off-ladder/losses', async () => {
+    await seedUsers();
+    // Pre-launch win against Pikafish must NOT qualify (fresh start at BOT_LADDER_LAUNCH_AT).
+    await seedGame('xq_prelaunch_pikafish', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-09T00:59:59Z',
+      seats: [
+        user('u_alice', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'pikafish',
+          engineId: 'pikafish-xiangqi-level-8',
+        },
+      ],
+    });
+    // Alice beats Xiangqi Level 5 first (skips 1-4) at launch, then Level 2 later.
+    await seedGame('xq_l5_first', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-09T01:00:00Z',
+      seats: [
+        user('u_alice', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'fairy-stockfish-level-5',
+          engineId: 'fairy-stockfish-xiangqi-level-5',
+        },
+      ],
+    });
+    await seedGame('xq_l2_later', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-09T10:00:00Z',
+      seats: [
+        user('u_alice', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'fairy-stockfish-level-2',
+          engineId: 'fairy-stockfish-xiangqi-level-2',
+        },
+      ],
+    });
+    // General Blunder is off-ladder: awards nothing for Bob.
+    await seedGame('xq_blunder', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-09T11:00:00Z',
+      seats: [
+        user('u_bob', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'general-blunder',
+          engineId: 'fairy-stockfish-xiangqi-worst',
+        },
+      ],
+    });
+    // Loss against Pikafish awards nothing for Bob.
+    await seedGame('xq_loss', {
+      variant: 'xiangqi',
+      mode: 'pve',
+      result: 'black-wins',
+      endedAt: '2026-12-09T12:00:00Z',
+      seats: [
+        user('u_bob', 'red'),
+        {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'pikafish',
+          engineId: 'pikafish-xiangqi-level-8',
+        },
+      ],
+    });
+    // Banqi multi-level Misty uses engine_id ('misty-banqi' = Level 7).
+    await seedGame('bq_l7', {
+      variant: 'banqi',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-10T10:00:00Z',
+      seats: [
+        user('u_alice', 'red'),
+        { color: 'black', subjectType: 'bot', subjectId: 'misty', engineId: 'misty-banqi' },
+      ],
+    });
+    // Legacy Fog Chess ('fog') single-bot Misty without engine_id.
+    await seedGame('fog_misty', {
+      variant: 'fog',
+      mode: 'pve',
+      result: 'white-wins',
+      endedAt: '2026-12-11T10:00:00Z',
+      seats: [
+        user('u_alice', 'white'),
+        { color: 'black', subjectType: 'bot', subjectId: 'misty', engineId: null },
+      ],
+    });
+    // Unlaunched variant (chinese-checkers) never earns a bot-ladder award.
+    await seedGame('cc_l1', {
+      variant: 'chinese-checkers',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-11T12:00:00Z',
+      seats: [
+        user('u_bob', 'red'),
+        {
+          color: 'blue',
+          subjectType: 'bot',
+          subjectId: 'chinese-checkers-level-1',
+          engineId: 'chinese-checkers-level-1',
+        },
+      ],
+    });
+
+    const first = await evaluateAchievements({ userIds: null });
+    assert.equal(
+      first.newAwards.filter(
+        (a) => a.userId === 'u_bob' && a.achievementId.startsWith('bot-ladder-'),
+      ).length,
+      0,
+      'off-ladder bot, loss, and unlaunched variant award nothing',
+    );
+    const aliceLadders = (await ledger()).filter(
+      (row) => row.user === 'u_alice' && row.id.startsWith('bot-ladder-'),
+    );
+    assert.deepEqual(
+      aliceLadders
+        .filter((row) => row.id.startsWith('bot-ladder-xiangqi:'))
+        .map((row) => [row.id, row.source, row.at]),
+      [1, 2, 3, 4, 5].map((r) => [
+        `bot-ladder-xiangqi:${r}`,
+        'xq_l5_first',
+        '2026-12-09T01:00:00.000Z',
+      ]),
+    );
+    assert.equal(aliceLadders.filter((row) => row.id.startsWith('bot-ladder-banqi:')).length, 7);
+    assert.deepEqual(
+      aliceLadders
+        .filter((row) => row.id.startsWith('bot-ladder-dark-chess:'))
+        .map((row) => [row.id, row.source]),
+      [['bot-ladder-dark-chess:1', 'fog_misty']],
+    );
+
+    // Idempotent rerun.
+    assert.deepEqual((await evaluateAchievements({ userIds: null })).newAwards, []);
+
+    // Profile achievements API reports bot-ladder progress.
+    const page = await callRoute('/api/users/alice/achievements');
+    const families = (
+      page.body as {
+        families: Array<{ id: string; level: number; count: number; nextThreshold: number | null }>;
+      }
+    ).families;
+    assert.deepEqual(
+      families.find((f) => f.id === 'bot-ladder-xiangqi'),
+      { id: 'bot-ladder-xiangqi', level: 5, count: 5, nextThreshold: 6 },
+    );
+    assert.deepEqual(
+      families.find((f) => f.id === 'bot-ladder-dark-chess'),
+      { id: 'bot-ladder-dark-chess', level: 1, count: 1, nextThreshold: null },
+    );
+  });
+
+  test('GET /api/achievements/game/:roomId returns collapsed unlocked bot-ladder rung for the signed-in winner', async () => {
+    await seedUsers();
+    const sessionId = 'sess_alice_ladder';
+    const token = 'tok_alice_ladder';
+    await createAccountSession({
+      id: sessionId,
+      userId: 'u_alice',
+      tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+    });
+    const cookie = `mistboard_session=${sessionId}.${token}`;
+
+    // Signed out gets 401.
+    assert.equal((await callRoute('/api/achievements/game/xq_live_l5')).status, 401);
+
+    installAchievementEvaluator((input) => evaluateAchievements(input));
+    try {
+      await recordGameEnd('xq_live_l5', {
+        variant: 'xiangqi',
+        mode: 'pve',
+        result: 'red-wins',
+        termination: 'checkmate',
+        plyCount: 34,
+        startedAt: new Date('2026-12-09T10:00:00Z'),
+        endedAt: new Date('2026-12-09T10:05:00Z'),
+        whiteClient: 'web',
+        blackClient: 'engine',
+        whiteName: 'alice',
+        blackName: 'Fairy-Stockfish Level 5',
+        corpusId: null,
+        rated: false,
+        visibility: 'public',
+        initialMs: 300_000,
+        incrementMs: 5_000,
+        participants: [
+          {
+            color: 'red',
+            displayName: 'alice',
+            subjectType: 'user',
+            subjectId: 'u_alice',
+            visibility: 'public',
+          },
+          {
+            color: 'black',
+            displayName: 'Fairy-Stockfish Level 5',
+            subjectType: 'bot',
+            subjectId: 'fairy-stockfish-level-5',
+            engineId: 'fairy-stockfish-xiangqi-level-5',
+            visibility: 'public',
+          },
+        ],
+      });
+
+      // Route awaits drainAchievementTriggers() so it never races the async hook.
+      const resp = await callRoute('/api/achievements/game/xq_live_l5', cookie);
+      assert.equal(resp.status, 200);
+      const body = resp.body as {
+        handle: string;
+        recorded: boolean;
+        unlocked: Array<{ id: string }>;
+      };
+      assert.equal(body.handle, 'alice');
+      assert.equal(body.recorded, true);
+      // Rungs 1..5 collapse to the highest rung (5), alongside first-game.
+      assert.deepEqual(body.unlocked.map((u) => u.id).sort(), [
+        'bot-ladder-xiangqi:5',
+        'first-game',
+      ]);
+    } finally {
+      installAchievementEvaluator(null);
+    }
   });
 });

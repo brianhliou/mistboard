@@ -105,6 +105,7 @@ export function pgnStandardTermination(termination: string): string {
     case 'perpetual-chase':
     case 'dead-position':
     case 'points':
+    case 'home-deadline':
       return 'normal';
     case 'timeout':
       return 'time forfeit';
