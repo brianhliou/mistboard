@@ -512,7 +512,7 @@ describe('tenant socket client', () => {
     expect(lastSocket().sent).toEqual([JSON.stringify({ type: 'ping', at: 1 })]);
   });
 
-  it('maps duplicate-session and policy closes to terminal states without reconnecting', () => {
+  it('maps duplicate-session and policy closes to held states without reconnecting on their own', () => {
     const { client } = makeClient();
     client.connect();
     lastSocket().closeWith(4000, 'duplicate session');
@@ -803,6 +803,34 @@ describe('tenant socket client', () => {
     vi.advanceTimersByTime(60_000);
     expect(FakeWebSocket.instances).toHaveLength(1);
     expect(client.connection()).toBe('connected');
+  });
+
+  it('two tabs of one browser dial the seat with the same client id', () => {
+    // The server keeps every connection with this id live on the seat
+    // (seat-session.ts displaceOlder*), so a second tab is never displaced.
+    makeClient().client.connect();
+    const first = new URL(lastSocket().url).searchParams.get('client');
+    makeClient().client.connect();
+    const second = new URL(lastSocket().url).searchParams.get('client');
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
+  it('Play here reconnects a seat another device took and leaves the displaced state', () => {
+    const { client } = makeClient();
+    client.connect();
+    lastSocket().open();
+    lastSocket().closeWith(4000, 'duplicate session');
+    expect(client.connection()).toBe('displaced');
+    client.reclaim();
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(client.connection()).not.toBe('displaced');
+    lastSocket().open();
+    expect(client.connection()).toBe('connected');
+    expect(client.send({ type: 'ping', at: 1 })).toBe(true);
+    // Reclaim is only for a displaced screen.
+    client.reclaim();
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 
   it('reconnectNow retries immediately but never from terminal states', () => {

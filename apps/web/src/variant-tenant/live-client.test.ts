@@ -125,6 +125,7 @@ function createHarness(
         connect: () => {},
         close: () => {},
         reconnectNow: () => {},
+        reclaim: () => {},
         send: (payload: unknown) => {
           sent.push(payload);
           return true;
