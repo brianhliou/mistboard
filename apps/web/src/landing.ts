@@ -142,6 +142,11 @@ export function loadLandingContent(): Promise<LandingContent> {
     import('./articles.js'),
     import('./articles-data.js'),
     import('./landing-announcements.js'),
+    // The article rows render in the page's locale; only zh needs the
+    // dictionaries (#1352).
+    import('./article-i18n-runtime.js').then(({ loadArticleI18n }) =>
+      loadArticleI18n(currentLocale()),
+    ),
   ]).then(([articles, data, news]) => {
     landingContent = {
       buildHomeArticleCards: articles.buildHomeArticleCards,

@@ -9,6 +9,8 @@ import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 // Measured 2026-12-08: 79-80 on a page without a widget, 99-100 with one.
+// After the zh dictionaries left English pages (2026-12-09): 80 on an English
+// article (3.07 MB, was 5.55 MB), 82 on its zh-Hans copy.
 // The headroom absorbs ordinary growth; a module pulled back into the
 // articles chunk's static graph (one replay brings about twenty) trips it.
 export const CONTENT_PAGE_PRELOAD_BUDGET = 88;
@@ -24,7 +26,27 @@ export function hasArticleWidget(html) {
   return html.includes('data-pending-widget=');
 }
 
-/** The over-budget pages among `pages` ({ file, html }), one line each. */
+// The zh article dictionaries (`article-i18n-<hash>.js`, about 2.5 MB) are for
+// zh pages only; an English page reaches them only when a reader's stored
+// locale is zh, and then loads them at runtime (#1352). The small
+// `article-i18n-runtime-<hash>.js` facade is not the dictionaries.
+const ARTICLE_I18N_DICTIONARY =
+  /<link\b[^>]*\bhref=["']?[^"'>\s]*\/article-i18n-(?!runtime-)[^"'>\s/]+\.js/i;
+
+/** Whether a page path is a zh copy (zh-hans/ or zh-hant/). */
+export function isZhPage(relPath) {
+  return /^zh-han[st][\\/]/.test(relPath);
+}
+
+/** Whether a page preloads the zh article dictionaries. */
+export function preloadsArticleDictionaries(html) {
+  return ARTICLE_I18N_DICTIONARY.test(html);
+}
+
+/**
+ * The over-budget pages among `pages` ({ file, html }), one line each, plus
+ * any English page that preloads the zh article dictionaries.
+ */
 export function preloadBudgetMisses(
   pages,
   { budget = CONTENT_PAGE_PRELOAD_BUDGET, widgetBudget = WIDGET_PAGE_PRELOAD_BUDGET } = {},
@@ -38,6 +60,9 @@ export function preloadBudgetMisses(
       lines.push(
         `${file}: ${count} modulepreloads, budget ${limit}${widget ? ' (has a widget)' : ''}`,
       );
+    }
+    if (!isZhPage(file) && preloadsArticleDictionaries(html)) {
+      lines.push(`${file}: an English page preloads the zh article dictionaries`);
     }
   }
   return lines;

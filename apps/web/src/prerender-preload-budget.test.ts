@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CONTENT_PAGE_PRELOAD_BUDGET,
   isContentPage,
+  isZhPage,
   modulePreloadCount,
   preloadBudgetMisses,
   prerenderedPreloadMisses,
@@ -47,14 +48,36 @@ describe('prerender preload budget', () => {
   it('passes the counts measured after the split', () => {
     expect(
       preloadBudgetMisses([
-        { file: 'blog/fog-future.html', html: page(79) },
-        { file: 'zh-hans/rules/xiangqi.html', html: page(80) },
+        { file: 'blog/fog-future.html', html: page(80) },
+        { file: 'zh-hans/blog/fog-future.html', html: page(82) },
         {
           file: 'blog/puzzles-with-more-than-one-solution.html',
           html: page(100, { widget: true }),
         },
       ]),
     ).toEqual([]);
+  });
+
+  it('fails an English page that preloads the zh article dictionaries', () => {
+    // The planted failure: every English article preloaded
+    // /assets/article-i18n-<hash>.js (2.5 MB) before the second cut of #1352.
+    const dictionaries =
+      '<link rel="modulepreload" crossorigin href="/assets/article-i18n-CJ_t_vbu.js">';
+    const facade =
+      '<link rel="modulepreload" crossorigin href="/assets/article-i18n-runtime-B-wIH0et.js">';
+    const withLinks = (links: string) => page(80).replace('</head>', `${links}</head>`);
+    expect(
+      preloadBudgetMisses([{ file: 'blog/fog-future.html', html: withLinks(dictionaries) }]),
+    ).toEqual(['blog/fog-future.html: an English page preloads the zh article dictionaries']);
+    expect(
+      preloadBudgetMisses([
+        { file: 'rules/xiangqi.html', html: withLinks(facade) },
+        { file: 'zh-hans/blog/fog-future.html', html: withLinks(facade + dictionaries) },
+        { file: 'zh-hant/rules.html', html: withLinks(dictionaries) },
+      ]),
+    ).toEqual([]);
+    expect(isZhPage('zh-hant/blog/fog-future.html')).toBe(true);
+    expect(isZhPage('blog/zh-hans-guide.html')).toBe(false);
   });
 
   it('gives a page with a widget the larger budget, and holds it to that', () => {

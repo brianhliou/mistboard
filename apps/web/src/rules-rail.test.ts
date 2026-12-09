@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ArticleLang } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import type { Article } from './articles/types.js';
 import { buildArticlePage, buildRulesIndex, listedRulesArticles } from './articles.js';
 import { articles } from './articles-data.js';
@@ -31,6 +32,10 @@ function landingTiles(lang: ArticleLang | undefined): { href: string; label: str
 }
 
 afterEach(() => vi.unstubAllEnvs());
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('rules page rail', () => {
   it.each(LOCALES)('lists exactly the /rules list in $prefix', ({ lang }) => {

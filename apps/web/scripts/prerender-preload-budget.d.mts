@@ -8,6 +8,8 @@ export function preloadBudgetMisses(
   budgets?: { budget?: number; widgetBudget?: number },
 ): string[];
 export function isContentPage(relPath: string): boolean;
+export function isZhPage(relPath: string): boolean;
+export function preloadsArticleDictionaries(html: string): boolean;
 export function prerenderedPreloadMisses(
   distDir: string,
   budgets?: { budget?: number; widgetBudget?: number },

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it } from 'vitest';
 import { isArticleTranslationPublished } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { CROSS_LANGUAGE_PAIRS } from './articles/language-pairs.js';
 import { buildArticlePage } from './articles.js';
 import { articles } from './articles-data.js';
@@ -33,6 +34,10 @@ afterEach(() => {
 });
 
 const SLUG = 'cao-yanlei';
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('article content language', () => {
   it('marks an English article lang="en" under a zh-Hant site', () => {

@@ -9,6 +9,7 @@ import {
   translationKeys,
   UNTRANSLATED_ARTICLE_SLUGS,
 } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse, articleTranslationSourceStrings } from './article-prose.js';
 import { articleCardLabels, articleDiagramLabels } from './articles/svg-labels.js';
 import { type Article, articles } from './articles-data.js';
@@ -38,6 +39,10 @@ function backlogExemptions(exempt: Readonly<Record<string, string>>): string[] {
     .filter(([, reason]) => BACKLOG_REASON.test(reason))
     .map(([slug, reason]) => `${slug}: ${reason}`);
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('article translation coverage', () => {
   for (const slug of TRANSLATED_ARTICLE_SLUGS) {

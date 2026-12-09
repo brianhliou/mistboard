@@ -39,13 +39,13 @@ import './community-rail.css';
 import './articles.css';
 import './hover-grammar.css';
 import { trackArticleDecisionFrame } from './article-embed-engagement.js';
+import type { ArticleLang } from './article-i18n.js';
 import {
-  type ArticleLang,
   localizedArticleHref,
   publishedArticleLang,
   translateArticle,
   translateArticleText,
-} from './article-i18n.js';
+} from './article-i18n-runtime.js';
 import { createStepCard } from './article-step-card.js';
 import {
   type AnimatedSvgBlock,

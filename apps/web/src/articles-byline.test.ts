@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 // budget and failed a release; the second and third tests passed on the warm
 // cache, which is what made it look like one flaky test rather than a pattern.
 import { isArticleTranslationPublished } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleJsonLdAuthor, hasSiteByline, SITE_AUTHOR } from './articles/site-author.js';
 import { buildArticlePage } from './articles.js';
 import { type Article, articles } from './articles-data.js';
@@ -96,6 +97,10 @@ vi.mock('./articles-data.js', async (importOriginal) => {
     },
   };
 });
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('guest article byline', () => {
   it('renders the author with their verified title, linked to their profile', () => {

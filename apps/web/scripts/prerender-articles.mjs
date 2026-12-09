@@ -457,6 +457,23 @@ try {
     }
     localePreloadLinks[lang] = `<link rel="modulepreload" crossorigin href="/${node.file}">`;
   }
+  // The zh article dictionaries (article-i18n, about 2.5 MB) are a lazy chunk
+  // the client imports only for a zh page (article-i18n-runtime.ts, #1352), so
+  // English pages never fetch them. A zh content page preloads them with its
+  // catalog, so the client render does not wait a round-trip after the entry.
+  // The runtime module is shared by pages-static and articles, so the manifest
+  // keys it as a chunk (_article-i18n-runtime-<hash>.js), not by source path.
+  const articleI18nRuntime = Object.keys(manifest).find(
+    (id) => manifest[id]?.name === 'article-i18n-runtime',
+  );
+  const articleI18nLinks = dynamicChunkAssetLinks(
+    manifest,
+    articleI18nRuntime ?? 'src/article-i18n-runtime.ts',
+    'article-i18n',
+    shell + articleAssetLinks,
+  );
+  const contentLocaleLinks = (lang) =>
+    lang ? `${localePreloadLinks[lang] ?? ''}${articleI18nLinks}` : '';
 
   // Cross-language alternates. The zh variants below are URL-prefixed renderings of
   // ONE article, so their hreflang is derived. A Vietnamese page is a SEPARATE
@@ -745,7 +762,7 @@ try {
         }
         html = html.replace(shellRobots, '<meta name="robots" content="noindex, follow" />');
       }
-      const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+      const localeLinks = contentLocaleLinks(v.lang);
       const rssLink = article.kind === 'rules' ? '' : BLOG_RSS_LINK;
       html = html.replace(
         '</head>',
@@ -910,7 +927,7 @@ try {
       description: head.description,
       url: head.url,
     });
-    const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+    const localeLinks = contentLocaleLinks(v.lang);
     blogIndexHtml = blogIndexHtml.replace(
       '</head>',
       `${head.headLinks}${BLOG_RSS_LINK}${withWidgetPreloads(blogIndexHtml)}${localeLinks}</head>`,
@@ -984,7 +1001,7 @@ try {
       description: head.description,
       url: head.url,
     });
-    const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+    const localeLinks = contentLocaleLinks(v.lang);
     rulesIndexHtml = rulesIndexHtml.replace(
       '</head>',
       `${head.headLinks}${withWidgetPreloads(rulesIndexHtml)}${localeLinks}</head>`,
