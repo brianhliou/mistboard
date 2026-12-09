@@ -12,6 +12,7 @@ import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
 import { isCardAspect } from './og-card-board.js';
+import { serveCorrespondenceOgImage } from './og-correspondence.js';
 import { serveAnyGameOgImage } from './og-game-tenant.js';
 import { isArticleOgLang, serveArticleOgImage, serveStudyOgImage } from './og-image.js';
 import { servePlayerOgImage } from './og-player.js';
@@ -381,6 +382,19 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
         staticDir: options.staticDir,
       }).catch((err: Error) => {
         console.warn('position og render failed', err.message);
+        if (!response.headersSent) {
+          response.writeHead(302, { location: '/og-image.png' });
+          response.end();
+        }
+      });
+      return;
+    }
+
+    // /og/correspondence.png: the house correspondence offer's card (#1357).
+    // Needs no persistence: the host photo and the offer are fixed.
+    if (pathname === '/og/correspondence.png') {
+      void serveCorrespondenceOgImage(response, options.staticDir).catch((err: Error) => {
+        console.warn('correspondence og render failed', err.message);
         if (!response.headersSent) {
           response.writeHead(302, { location: '/og-image.png' });
           response.end();

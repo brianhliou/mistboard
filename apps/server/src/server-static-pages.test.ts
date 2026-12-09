@@ -12,6 +12,7 @@ import {
   broadcastSourceFixture,
 } from './broadcast-discovery-test-support.js';
 import { broadcastPageFor } from './broadcast-pages.js';
+import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
 import { POSITION_OG_IMAGE_VERSION, POSITION_OG_VARIANTS } from './og-position.js';
 import type {
@@ -1326,6 +1327,16 @@ test('/correspondence previews the house game in its title, description and shar
     const content = response.body.match(new RegExp(`<meta\\s+${tag}\\s+content="([^"]*)"`))?.[1];
     assert.match(content ?? '', /Brian H\. Liou at 2 days per move/, tag);
   }
+  // Its own card (#1357), not the site card the shell carries.
+  for (const tag of ['property="og:image"', 'name="twitter:image"']) {
+    assert.ok(
+      response.body.includes(
+        `<meta ${tag} content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      tag,
+    );
+  }
+  assert.match(CORRESPONDENCE_OG_IMAGE_PATH, /^\/og\/correspondence\.png\?v=\d+$/);
   // Still a play surface, not a search landing page.
   assert.match(response.body, /<meta name="robots" content="noindex/);
 });
