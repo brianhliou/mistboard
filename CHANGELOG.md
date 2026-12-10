@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Chinese Checkers is open to everyone, against bots from Level 1 to Level 7 or other players, rated or casual, with a rules page and an analysis board ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Beating a bot at a new level upgrades that variant's ladder achievement, and the end of the game points you to the next level ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Jungle pieces can show their rank numbers, switched on in the Pieces menu ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Capture count badges are larger with the number centred, and review and study pages frame each player line in a rounded bar ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -72,6 +73,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The house account is now @brianhliou, and links to the old handle redirect ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- A shared /correspondence link now previews with its own card, the host's photo and the offer of one move every 2 days ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - A link can open the house correspondence card with a game already picked, and the pick survives signing in; the house now takes up to 30 games at once ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The house correspondence card reads plainer, a game against the host opens with a calm first-move line instead of an abort countdown, and dark-mode primary buttons meet contrast ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Long broadcast, player, team, study and article titles now fit in search results, and the Traditional Chinese banqi rules page title now says 玩法 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -93,6 +96,10 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- A game open in two tabs of one browser stays live in both, and opening it on another device offers Play here instead of cutting the first one off ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Closing an account now renames its seats in past games and removes the downloadable game files that held them (#1354) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- The study New chapter dialog is now translated on the Chinese site ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Pasting moves on the banqi analysis board stops at a move it cannot read and names it, instead of skipping it ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Inbox day labels use one date format, so today no longer reads 12/8/2026 beside Dec 6, 2026 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The player sitemap and player pages no longer wait up to 46 seconds while the player list rebuilds ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Guard Fog Xiangqi and Fog Chess bot loops against duplicate turns and stale plies, and forfeit Fog Xiangqi on illegal bot moves ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
@@ -119,6 +126,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Games started against the house correspondence account are now recorded as their own event ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- English articles and rules pages no longer download the Chinese translation dictionaries, cutting what they load by about 2.5 MB (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Unchanged script files keep their names across releases, so returning visitors and crawlers fetch less after a ship (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Search crawlers now skip game downloads and embed frames, and a page that fails to load no longer shows stack traces they read as links ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Speed up Atomic Xiangqi study page rendering by removing redundant move generation ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - Releases keep the Mac awake and stop at once, with the drain cancelled, if it sleeps mid-drain or the drain is lost ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))
