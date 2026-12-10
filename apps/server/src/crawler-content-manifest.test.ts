@@ -199,6 +199,6 @@ test('every launched board editor has a contract in all three languages, and no 
   assert.ok(expected.includes('/zh-hans/editor/jieqi'));
   assert.deepEqual(editors.map((entry) => entry.path).sort(), [...expected].sort());
   for (const path of expected) assert.ok(SITEMAP_STATIC_ROUTES.includes(path), path);
-  for (const path of ['/zh-hans/editor/fortress-xiangqi', '/zh-hant/editor/gomoku'])
+  for (const path of ['/zh-hans/editor/fortress-xiangqi', '/zh-hant/editor/chinese-checkers'])
     assert.ok(!SITEMAP_STATIC_ROUTES.includes(path), path);
 });

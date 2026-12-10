@@ -263,7 +263,7 @@ describe('FFQ masked review', () => {
     expect(host.querySelectorAll('.review-fork-picker')).toHaveLength(1);
   });
 
-  it('mounts the review page with canonical name, shared room surfaces, and no exports, share card or embed', async () => {
+  it('mounts the review page with canonical name, shared room surfaces, and no exports, share card, embed or editor link', async () => {
     const host = root();
     host.dataset.favoriteGameId = ROOM;
     mountFFQBanqiPostgame(host, ROOM);
@@ -272,6 +272,11 @@ describe('FFQ masked review', () => {
     expect(host.querySelector('a[href$="export.pgn"]')).toBeNull();
     expect(host.querySelector('a[href$="export.json"]')).toBeNull();
     expect(host.querySelector(`a[href*="/og/game/${ROOM}.png"]`)).toBeNull();
+    // The editor names every covered piece: never a step away from a real game.
+    expect(host.querySelector('a[href*="/editor/ffq-banqi"]')).toBeNull();
+    expect(
+      [...host.querySelectorAll('.move-nav-menu__item')].map((item) => item.textContent?.trim()),
+    ).not.toContain('Board editor');
     // The left column is the meta card + spectator chat, as on banqi and Three Kingdoms;
     // the as-played replay link sits with the share rows.
     expect(host.querySelector('.review-actions--rail')).toBeNull();

@@ -479,6 +479,7 @@ export const EDITOR_BOARD_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
@@ -486,6 +487,7 @@ export const EDITOR_BOARD_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',
 ];
