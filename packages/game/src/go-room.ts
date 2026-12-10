@@ -8,6 +8,13 @@
 // area score is final. Either seat may resume play instead, which keeps the
 // kernel's turn (the player who would have moved after the passes).
 //
+// Scoring has a turn of its own, `status.turn`: the seat that owes an answer,
+// whose clock runs. It starts with the kernel's turn, and any accept or toggle
+// hands it to the other seat unless that seat has already accepted. A clock
+// that runs out there loses nothing: the server plays `settle`, and its own
+// proposal is the count. So waiting gains nothing, and nobody can mark the
+// other side's living stones dead and sit on it.
+//
 // Every seat-specific move carries `by`, stamped by the server: in scoring
 // both seats may act, and the tenant's applyMove sees only state and move.
 
@@ -47,6 +54,11 @@ export type GoScoringState = {
   /** Stones marked dead, ascending. */
   readonly dead: readonly number[];
   readonly accepted: { readonly black: boolean; readonly white: boolean };
+  /** The server's own count, which `settle` scores. */
+  readonly proposal: readonly number[];
+  /** False when no stone has been placed since the last resume: the position
+   *  is the one already resumed, and resuming it again would never end. */
+  readonly canResume: boolean;
 };
 
 export type GoRoomMove =
@@ -55,7 +67,10 @@ export type GoRoomMove =
   | { readonly type: 'pass'; readonly dead?: readonly number[] }
   | { readonly type: 'toggle-dead'; readonly point: number; readonly by?: GoColor }
   | { readonly type: 'accept'; readonly by?: GoColor }
-  | { readonly type: 'resume'; readonly by?: GoColor };
+  | { readonly type: 'resume'; readonly by?: GoColor }
+  /** The server's: score its own proposal, whatever is marked. Never parsed
+   *  from a client message. */
+  | { readonly type: 'settle' };
 
 export type GoRoomState = {
   readonly id: string;
@@ -66,6 +81,8 @@ export type GoRoomState = {
   readonly moveNumber: number;
   readonly lastMove?: GoRoomMove;
   readonly scoring: GoScoringState | null;
+  /** `go.moves.length` at the last resume. */
+  readonly resumedAt?: number;
 };
 
 /** GoState as it crosses the wire: the history map does not survive JSON. */
@@ -196,10 +213,17 @@ export function goRoomSeatMayAct(state: GoRoomState, seat: GoColor): boolean {
   return state.go.turn === seat;
 }
 
-/** The clock runs for the seat to move in play and for nobody in scoring. */
+/** The clock runs for the seat to move in play, and in scoring for the seat
+ *  that owes an answer. */
 export function goRoomClockOwner(state: GoRoomState): GoColor | null {
-  if (state.status.type !== 'playing' || state.go.phase !== 'play') return null;
-  return state.go.turn;
+  return state.status.type === 'playing' ? state.status.turn : null;
+}
+
+/** What a run-out clock plays instead of losing: in scoring, the server's count. */
+export function goRoomClockExpiryMove(state: GoRoomState): GoRoomMove | null {
+  return state.status.type === 'playing' && state.go.phase === 'scoring'
+    ? { type: 'settle' }
+    : null;
 }
 
 /**
@@ -228,23 +252,32 @@ export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomSta
       return playedState(state, played.state, move, {
         dead,
         accepted: { black: false, white: false },
+        proposal: dead,
+        canResume:
+          state.resumedAt === undefined ||
+          played.state.moves.slice(state.resumedAt).some((played) => played.type === 'place'),
       });
     }
     return state;
   }
   if (go.phase !== 'scoring' || !state.scoring || move.type === 'place' || move.type === 'pass')
     return state;
+  if (move.type === 'settle') {
+    return finishedByScore(state, move, { ...state.scoring, dead: state.scoring.proposal });
+  }
   if (!isGoColor(move.by)) return state;
   if (move.type === 'toggle-dead') {
     const dead = toggleGoRoomDead(go, state.scoring.dead, move.point);
     if (!dead) return state;
     return {
       ...state,
+      status: { type: 'playing', turn: other(move.by) },
       lastMove: move,
-      scoring: { dead, accepted: { black: false, white: false } },
+      scoring: { ...state.scoring, dead, accepted: { black: false, white: false } },
     };
   }
   if (move.type === 'resume') {
+    if (!state.scoring.canResume) return state;
     const resumed = resumeGoPlay(go);
     if (!resumed.ok) return state;
     return {
@@ -253,25 +286,40 @@ export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomSta
       status: { type: 'playing', turn: resumed.state.turn },
       lastMove: move,
       scoring: null,
+      resumedAt: resumed.state.moves.length,
     };
   }
   if (move.type === 'accept') {
     if (state.scoring.accepted[move.by]) return state;
     const accepted = { ...state.scoring.accepted, [move.by]: true };
     if (!accepted[other(move.by)]) {
-      return { ...state, lastMove: move, scoring: { ...state.scoring, accepted } };
+      return {
+        ...state,
+        status: { type: 'playing', turn: other(move.by) },
+        lastMove: move,
+        scoring: { ...state.scoring, accepted },
+      };
     }
-    const finished = finalizeGo(go, state.scoring.dead);
-    if (!finished.ok || !finished.state.result) return state;
-    return {
-      ...state,
-      go: finished.state,
-      status: { type: 'finished', winner: finished.state.result.winner, reason: 'score' },
-      lastMove: move,
-      scoring: { ...state.scoring, accepted },
-    };
+    return finishedByScore(state, move, { ...state.scoring, accepted });
   }
   return state;
+}
+
+/** Scoring ends on `scoring.dead`; the same state when that set does not score. */
+function finishedByScore(
+  state: GoRoomState,
+  move: GoRoomMove,
+  scoring: GoScoringState,
+): GoRoomState {
+  const finished = finalizeGo(state.go, scoring.dead);
+  if (!finished.ok || !finished.state.result) return state;
+  return {
+    ...state,
+    go: finished.state,
+    status: { type: 'finished', winner: finished.state.result.winner, reason: 'score' },
+    lastMove: move,
+    scoring,
+  };
 }
 
 function playedState(
@@ -340,6 +388,7 @@ export function canonicalGoRoomMove(
         : { type: 'pass' };
   } else if (move.type === 'toggle-dead')
     resolved = { type: 'toggle-dead', point: move.point, by: seat };
+  else if (move.type === 'settle') resolved = { type: 'settle' };
   else resolved = { type: move.type, by: seat };
   return applyGoRoomMove(state, resolved) === state ? null : resolved;
 }
@@ -377,6 +426,8 @@ export function isGoRoomMove(value: unknown): value is GoRoomMove {
     case 'accept':
     case 'resume':
       return byOk;
+    case 'settle':
+      return true;
     default:
       return false;
   }

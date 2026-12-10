@@ -55,8 +55,8 @@
   white-space: nowrap;
 }
 
-/* Side by side when both labels fit on one line (the desktop column is about
-   230px), else each takes the full width. */
+/* Side by side when both labels fit on one line (the narrow desktop column
+   leaves 209px), else each takes the full width. */
 .go-scoring-panel__actions {
   display: flex;
   flex-wrap: wrap;
@@ -69,7 +69,7 @@
   flex: 1 1 auto;
   height: auto;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 0 5px;
   white-space: nowrap;
   border-radius: 6px;
   font-size: 14px;
@@ -95,6 +95,15 @@
 
 .game-controls .go-scoring-panel__actions > button:disabled {
   opacity: 0.55;
+}
+
+/* The table keeps one height from the first move to the result
+   (live-review.css), and the move window gives up what the scoring panel
+   needs. The panel is taller than any other variant's row: in the 251px column
+   it took 54px more than the shared floor had, so the column jumped when
+   scoring began. This floor holds the panel, then the result. */
+.live-route--go .review-shell__cluster.live-review__cluster {
+  --live-table-h: 450px;
 }
 
 @media (max-width: 600px) {

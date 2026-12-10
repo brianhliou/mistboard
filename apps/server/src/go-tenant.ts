@@ -17,6 +17,7 @@ import {
   type GoRoomState,
   getGoPlayerView,
   goBotDisplayName,
+  goRoomClockExpiryMove,
   goRoomClockOwner,
   goRoomKomiFromSetup,
   goRoomMoveFromMessage,
@@ -112,7 +113,9 @@ export const goTenant: VariantTenant<
   // Rematch is on: a bot game never offers (the client's Rematch opens a fresh
   // bot room), and two people rematch into a fresh room through the
   // registration's lobby factory, rated only if the game was and still may be.
-  // In scoring both seats may toggle, accept or resume, and nobody's clock runs.
+  // In scoring both seats may toggle, accept or resume. The clock runs for the
+  // seat that owes an answer, and running out settles on the server's own count
+  // (clockExpiryMove) instead of losing, so sitting on the screen gains nothing.
   clockOwner: goRoomClockOwner,
   rules: {
     // The komi is logged with the room (decided 2026-12-09: 7, so a game can
@@ -135,6 +138,7 @@ export const goTenant: VariantTenant<
         engineDead: (ended) => takeGoDeadRead(state.id, ended),
       }),
     seatMayAct: goRoomSeatMayAct,
+    clockExpiryMove: goRoomClockExpiryMove,
     isColor: isGoColor,
     isMove: isGoRoomMove,
     moveFromMessage,

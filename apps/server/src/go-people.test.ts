@@ -201,7 +201,12 @@ test('(a) two passes stamp the engine read; both accept and the game ends on the
   const state = room.state();
   assert.equal(state.go.phase, 'scoring');
   assert.equal(state.status.type, 'playing', 'scoring is not the end');
-  assert.deepEqual(state.scoring, { dead: [G7], accepted: { black: false, white: false } });
+  assert.deepEqual(state.scoring, {
+    dead: [G7],
+    accepted: { black: false, white: false },
+    proposal: [G7],
+    canResume: true,
+  });
   const ending = room.live.events.at(-1);
   assert.ok(ending?.type === 'move-played');
   assert.deepEqual(ending.move, { type: 'pass', dead: [G7] }, 'the proposal is in the log');

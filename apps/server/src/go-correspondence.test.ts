@@ -288,8 +288,11 @@ test('two admins play Go by correspondence through two passes, a resume and an a
   assert.equal(state.status.type, 'playing');
   assert.equal(state.go.phase, 'scoring');
   assert.deepEqual(state.scoring?.accepted, { black: false, white: false });
-  // Nobody's clock runs in scoring, so nothing is due and the sweep is a no-op.
-  assert.equal(tenantDurableDeadlineFor(goTenant, room), null);
+  // Scoring has a deadline too: the seat that owes an answer gets the same days.
+  assert.deepEqual(tenantDurableDeadlineFor(goTenant, room), {
+    seat: 'black',
+    dueAt: start + 11_000 + 3 * DAY_MS,
+  });
   goRooms.set(room.id, room);
   const before = room.events.length;
   await registered.sweepDueDeadline!(room.id);
@@ -333,6 +336,28 @@ test('two admins play Go by correspondence through two passes, a resume and an a
   });
   assert.equal(snapshot.timeControl?.daysPerMove, 3);
   assert.equal(snapshot.state.status.type, 'finished');
+});
+
+test('an unanswered scoring settles on the first marking when the days run out', async (t) => {
+  flag(t, false);
+  const registered = registration();
+  const created = await registered.createCorrespondenceGameForSeek!(terms);
+  assert.ok(created.ok);
+  const room = goRooms.get(created.room.id)!;
+  const start = Date.now() - 30 * DAY_MS;
+  play(room, 'black', { type: 'place', point: at(2, 2) }, start + 1_000);
+  play(room, 'white', { type: 'place', point: at(6, 6) }, start + 2_000);
+  play(room, 'black', { type: 'pass' }, start + 3_000);
+  play(room, 'white', { type: 'pass' }, start + 4_000);
+  const proposal = room.projection.state.scoring!.dead;
+  // White marks Black's living stone dead and never answers again.
+  play(room, 'white', { type: 'toggle-dead', point: at(2, 2) }, start + 5_000);
+  goRooms.set(room.id, room);
+  await registered.sweepDueDeadline!(room.id);
+  const state = room.projection.state;
+  assert.ok(state.status.type === 'finished' && state.status.reason === 'score');
+  assert.deepEqual(state.go.result?.dead, proposal);
+  assertReplays(room);
 });
 
 test('an unanswered Go correspondence game aborts on the first deadline', async (t) => {

@@ -34,9 +34,7 @@ export function goRoomMoveToUci(move: GoRoomMove): string {
 export function goEveLegalMoves(state: GoRoomState): GoRoomMove[] {
   if (state.status.type !== 'playing') return [];
   if (state.go.phase === 'scoring') {
-    // The EvE loop names status.turn as the mover; the accept names its own seat.
-    const seat = (['black', 'white'] as const).find((color) => !state.scoring?.accepted[color]);
-    return seat ? [{ type: 'accept', by: seat }] : [];
+    return [{ type: 'accept', by: state.status.turn }];
   }
   const turn: GoColor = state.go.turn;
   const moves: GoRoomMove[] = [];

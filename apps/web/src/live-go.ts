@@ -337,11 +337,19 @@ function scoringPanel(view: GoView, seat: GoColor): HTMLElement {
     accept.disabled = !enabled;
     row.append(accept);
   }
-  const resume = button(t('live.goResume'), () => sendAction('resume'), 'go-scoring-panel__resume');
-  resume.dataset.goResume = '';
-  resume.disabled = !enabled;
-  row.append(resume);
-  children.push(row);
+  // Gone when no stone has been played since the last resume: the server
+  // refuses to resume the same position twice.
+  if (view.scoring?.canResume !== false) {
+    const resume = button(
+      t('live.goResume'),
+      () => sendAction('resume'),
+      'go-scoring-panel__resume',
+    );
+    resume.dataset.goResume = '';
+    resume.disabled = !enabled;
+    row.append(resume);
+  }
+  if (row.childElementCount > 0) children.push(row);
   const other = oppositeColor(seat);
   const status = mine
     ? t('live.goYouAccepted', { color: colorWord(other) })

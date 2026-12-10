@@ -272,7 +272,7 @@ describe('Go live room', () => {
     expect(controls()?.querySelector('[data-game-action="resign"]')).toBeNull();
     expect(panel?.querySelector('h3')?.textContent).toBe('Mark dead stones');
     expect(panel?.textContent).toContain(
-      'Tap a group to mark it dead. The game ends when both players accept.',
+      'Tap a group to mark it dead. If a clock runs out, the site’s first marking counts.',
     );
     // Totals first, komi already in White's, the working after it.
     const count = panel?.querySelector('[data-go-score]')?.textContent ?? '';
@@ -295,6 +295,24 @@ describe('Go live room', () => {
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'accept' });
     press('[data-go-resume]');
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'resume' });
+  });
+
+  it('offers no second resume until a stone has been played', async () => {
+    let { state, log } = play([E5, B1, 'pass', 'pass']);
+    const steps: [Parameters<typeof canonicalGoRoomMove>[1], 'black' | 'white'][] = [
+      [{ type: 'resume' }, 'black'],
+      [{ type: 'pass' }, 'black'],
+      [{ type: 'pass' }, 'white'],
+    ];
+    for (const [step, color] of steps) {
+      const move = canonicalGoRoomMove(state, step, color);
+      if (!move) throw new Error(`${step.type} refused`);
+      state = applyGoRoomMove(state, move);
+      log = [...log, { move, color }];
+    }
+    await mount(state, log, 'black');
+    expect(document.querySelector('[data-go-accept]')).not.toBeNull();
+    expect(document.querySelector('[data-go-resume]')).toBeNull();
   });
 
   it('says who accepted, and keeps the panel for one seat that has', async () => {

@@ -85,19 +85,22 @@ test('two passes open scoring with a stamped proposal; toggle, accept and finish
   assert.equal(stamped?.type, 'pass');
   assert.ok(stamped?.type === 'pass' && Array.isArray(stamped.dead));
   assert.deepEqual(room.scoring?.dead, stamped.type === 'pass' ? stamped.dead : null);
-  // Clock and seat rules in scoring: nobody's clock, both seats act.
-  assert.equal(game.goRoomClockOwner(room), null);
+  // Clock and seat rules in scoring: the clock runs for the seat that owes an
+  // answer (first the one who did not pass last), and both seats act.
+  assert.equal(game.goRoomClockOwner(room), 'white');
   assert.ok(game.goRoomSeatMayAct(room, 'black') && game.goRoomSeatMayAct(room, 'white'));
   // A placement in scoring is refused until someone resumes.
   assert.equal(game.canonicalGoRoomMove(room, { type: 'place', point: at(4, 4) }, 'black'), null);
 
   const accepted = play(room, [[{ type: 'accept' }, 'black']]).room;
   assert.deepEqual(accepted.scoring?.accepted, { black: true, white: false });
+  assert.equal(game.goRoomClockOwner(accepted), 'white');
   assert.equal(game.canonicalGoRoomMove(accepted, { type: 'accept' }, 'black'), null);
   // A toggle by either seat clears both acceptances.
   const toggledPoint = at(6, 6);
   const toggled = play(accepted, [[{ type: 'toggle-dead', point: toggledPoint }, 'white']]).room;
   assert.deepEqual(toggled.scoring?.accepted, { black: false, white: false });
+  assert.equal(game.goRoomClockOwner(toggled), 'black', 'the other seat answers a new marking');
   assert.equal(
     toggled.scoring?.dead.includes(toggledPoint),
     !accepted.scoring?.dead.includes(toggledPoint),
@@ -136,6 +139,57 @@ test('resume returns to play with the kernel turn and no scoring state', () => {
   ]).room;
   assert.equal(again.go.phase, 'scoring');
   assert.deepEqual(again.scoring?.accepted, { black: false, white: false });
+});
+
+test('a clock that runs out in scoring settles on the first marking, not the one on the table', () => {
+  const { room } = play(game.createGoRoomState('go_settle'), [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    place(2, 6, 'black'),
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'pass' }, 'black'],
+  ]);
+  const proposal = room.scoring!.dead;
+  // Black marks White's living stone dead and waits.
+  const marked = play(room, [[{ type: 'toggle-dead', point: at(6, 6) }, 'black']]).room;
+  assert.notDeepEqual(marked.scoring?.dead, proposal);
+  const expiry = game.goRoomClockExpiryMove(marked);
+  assert.deepEqual(expiry, { type: 'settle' });
+  const settled = game.applyGoRoomMove(marked, expiry!);
+  assert.ok(settled.status.type === 'finished' && settled.status.reason === 'score');
+  assert.deepEqual(settled.go.result?.dead, proposal);
+  // In play a clock that runs out still loses, and no client message says settle.
+  assert.equal(game.goRoomClockExpiryMove(game.createGoRoomState('go_settle_play')), null);
+  assert.equal(
+    game.canonicalGoRoomMove(game.createGoRoomState('go_settle_play'), { type: 'settle' }, 'black'),
+    null,
+  );
+  assert.equal(game.goRoomMoveFromMessage({ action: 'settle' }), null);
+});
+
+test('the same position is resumed once: again only after a new stone', () => {
+  const pass: Move = { type: 'pass' };
+  const first = play(game.createGoRoomState('go_resume_once'), [
+    place(4, 4, 'black'),
+    [pass, 'white'],
+    [pass, 'black'],
+  ]).room;
+  assert.equal(first.scoring?.canResume, true);
+  const repeated = play(first, [
+    [{ type: 'resume' }, 'black'],
+    [pass, 'white'],
+    [pass, 'black'],
+  ]).room;
+  assert.equal(repeated.scoring?.canResume, false);
+  for (const seat of ['black', 'white'] as const)
+    assert.equal(game.canonicalGoRoomMove(repeated, { type: 'resume' }, seat), null);
+  const played = play(first, [
+    [{ type: 'resume' }, 'black'],
+    place(5, 5, 'white'),
+    [pass, 'black'],
+    [pass, 'white'],
+  ]).room;
+  assert.equal(played.scoring?.canResume, true);
 });
 
 test('a logged game replays to the same state from JSON', () => {

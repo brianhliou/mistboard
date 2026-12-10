@@ -12,7 +12,11 @@ import {
 import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
 import { type GoEvent, goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
 import { goBotFallbackMove, goBotScoringMove } from './server-go-bots.js';
-import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
+import {
+  appendTenantRuntimeEvent,
+  createTenantRuntimeRoom,
+  tenantClockExpiryEventFor,
+} from './variant-tenant/runtime.js';
 
 const at = (x: number, y: number) => y * 9 + x;
 
@@ -106,6 +110,76 @@ test('the bot accepts its own count and resumes when its live stones are marked 
   // Marking the opponent's stone dead favours the bot, so it agrees.
   const generous = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(2, 2), by: 'black' });
   assert.deepEqual(goBotScoringMove(generous, 'white'), { type: 'accept', by: 'white' });
+
+  // Resumed once with no stone since: the bot cannot resume again, so marking
+  // its living stones dead ends the game on the first marking.
+  const repeated = play(scoring, [
+    [{ type: 'resume' }, 'black'],
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'toggle-dead', point: at(6, 6) }, 'black'],
+  ]);
+  const answer = goBotScoringMove(repeated, 'white');
+  assert.deepEqual(answer, { type: 'settle' });
+  const settled = applyGoRoomMove(repeated, answer!);
+  assert.equal(settled.status.type, 'finished');
+  assert.deepEqual(settled.go.result?.dead, scoring.scoring?.dead);
+});
+
+// Planted: no clock ran in scoring, so a losing player could leave the panel
+// open and the game never ended.
+test('a live clock runs in scoring and running out ends the game on the first marking', () => {
+  const roomId = 'go_tenant_stall';
+  const created = createTenantRuntimeRoom(goTenant, roomId, {
+    now: 1_000,
+    timeControl: { initialMs: 60_000, incrementMs: 0 },
+  });
+  assert.ok(created.ok);
+  const live = created.room;
+  for (const seat of goTenant.colors)
+    appendTenantRuntimeEvent(goTenant, live, {
+      type: 'seat-assigned',
+      at: 1_100,
+      roomId,
+      seat,
+      clientId: `client-${seat}`,
+    });
+  const send = (move: GoRoomMove, color: GoColor, time: number) => {
+    const canonical = canonicalGoRoomMove(live.projection.state, move, color);
+    assert.ok(canonical, `refused ${JSON.stringify(move)} for ${color}`);
+    appendTenantRuntimeEvent(goTenant, live, {
+      type: 'move-played',
+      at: time,
+      roomId,
+      color,
+      move: canonical,
+    });
+  };
+  send({ type: 'place', point: at(2, 2) }, 'black', 2_000);
+  send({ type: 'place', point: at(6, 6) }, 'white', 3_000);
+  send({ type: 'pass' }, 'black', 4_000);
+  send({ type: 'pass' }, 'white', 5_000);
+  const proposal = live.projection.state.scoring!.dead;
+  assert.equal(live.projection.clock?.activeColor, 'black');
+  // Black marks White's living stone dead; now White owes the answer.
+  send({ type: 'toggle-dead', point: at(6, 6) }, 'black', 6_000);
+  const clock = live.projection.clock!;
+  assert.equal(clock.activeColor, 'white');
+  const expiry = (time: number) =>
+    tenantClockExpiryEventFor(goTenant, live.projection, {
+      type: 'clock-expired',
+      at: time,
+      roomId,
+      color: 'white',
+      clock,
+    });
+  assert.equal(expiry(6_000 + clock.remainingMs.white - 1), null);
+  const event = expiry(6_000 + clock.remainingMs.white);
+  assert.ok(event?.type === 'move-played' && event.move.type === 'settle');
+  appendTenantRuntimeEvent(goTenant, live, event);
+  const { status, go } = live.projection.state;
+  assert.ok(status.type === 'finished' && status.reason === 'score');
+  assert.deepEqual(go.result?.dead, proposal);
 });
 
 // Scoring actions (accept, toggle-dead, resume) are logged as move-played

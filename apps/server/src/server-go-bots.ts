@@ -73,7 +73,9 @@ export function goStampedProposal(events: readonly GoEvent[]): readonly number[]
 }
 
 /**
- * The bot's answer to the dead set on the table: accept, or resume play.
+ * The bot's answer to the dead set on the table: accept, or resume play. A
+ * position already resumed with no stone played since cannot be resumed again;
+ * there the bot settles on the server's count.
  * `proposal` is its own count, the set stamped when play ended (KataGo's read
  * or the estimate); without one, the estimate.
  */
@@ -83,12 +85,15 @@ export function goBotScoringMove(
   proposal: readonly number[] | null = null,
 ): GoRoomMove | null {
   if (state.go.phase !== 'scoring' || !state.scoring || state.scoring.accepted[seat]) return null;
+  const dispute: GoRoomMove = state.scoring.canResume
+    ? { type: 'resume', by: seat }
+    : { type: 'settle' };
   const onTable = scoreGo(state.go, state.scoring.dead);
   const own = scoreGo(state.go, proposal ?? proposeGoDeadStones(state.id, state.go));
-  if (!onTable.ok || !own.ok) return { type: 'resume', by: seat };
+  if (!onTable.ok || !own.ok) return dispute;
   return marginFor(onTable.score, seat) >= marginFor(own.score, seat)
     ? { type: 'accept', by: seat }
-    : { type: 'resume', by: seat };
+    : dispute;
 }
 
 function searchSeed(state: GoRoomState): number {

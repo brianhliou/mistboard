@@ -106,15 +106,15 @@ export const GO_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**The game ends when both players press Accept score.** No clock runs while you count.',
+          text: '**The game ends when both players press Accept score.** The clock runs for the player who still has to answer. If it runs out here, nobody loses on time: the game is scored with the site’s first marking.',
         },
         {
           kind: 'paragraph',
-          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and it takes two more passes in a row to count again. The computer accepts a marking that is no worse for it than its own estimate. Otherwise it resumes play, so a living group marked dead gets played out.',
+          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and it takes two more passes in a row to count again. You can resume again only after a new stone has been played. The computer accepts a marking that is no worse for it than its own estimate. Otherwise it resumes play, so a living group marked dead gets played out.',
         },
         {
           kind: 'paragraph',
-          text: 'You may also resign at any time. If your clock runs out, you lose.',
+          text: 'You may also resign at any time. If your clock runs out during play, you lose.',
         },
       ],
     },
