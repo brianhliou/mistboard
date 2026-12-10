@@ -16,7 +16,7 @@ import {
 import { MOVE_NAG, type MoveGlyph, type StudyNode } from '../../study-annotate.ts';
 
 /** The analysis engine: the b10 net the bot levels 7 and 8 play on. */
-export const GO_STUDY_ANALYSIS_ENGINE_ID = 'katago-go9-analysis@b10c128';
+export const GO_STUDY_ANALYSIS_ENGINE_ID = 'katago-go9-analysis@kata9x9-b18c384nbt';
 
 /** KataGo's read of one position, Black's point of view. */
 export type GoEvalRow = {

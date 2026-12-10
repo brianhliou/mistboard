@@ -153,7 +153,7 @@ export const GO_RULES_ARTICLE: Article = {
         // the study created there and this path updated.
         {
           kind: 'embed',
-          path: '/embed/study/xheeTHMl/OoEBcJdv',
+          path: '/embed/study/RRqGpNNC/Y9ulOQuK',
           title: 'Go: KataGo Level 7 against Level 8, analysed',
           aspect: [702, 760],
         },

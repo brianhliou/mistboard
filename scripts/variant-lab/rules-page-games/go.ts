@@ -3,9 +3,10 @@
 // level table in packages/game/src/go-katago.ts, then read by KataGo's analysis
 // engine at every position and stored as the chapter's analysis.
 //
-//   export MISTBOARD_KATAGO_PATH=… MISTBOARD_KATAGO_NET_LARGE=…   # the b10 net
+//   export MISTBOARD_KATAGO_PATH=… MISTBOARD_KATAGO_NET_LARGE=…   # b10 to play
 //   npx tsx scripts/variant-lab/rules-page-games/go.ts play --seed 1231
-//   npx tsx scripts/variant-lab/rules-page-games/go.ts analyse --visits 250
+//   export MISTBOARD_KATAGO_NET_LARGE=…   # the 9x9 net (kata9x9-b18c384nbt) to analyse
+//   npx tsx scripts/variant-lab/rules-page-games/go.ts analyse --visits 400
 //   npx tsx scripts/variant-lab/rules-page-games/go.ts build
 //   npx biome check --write scripts/variant-lab/rules-page-games/plans/go.*.json
 //   DATABASE_URL=… npx tsx scripts/variant-lab/rules-page-games/go.ts store [--study <id>]
@@ -17,7 +18,7 @@
 // stones KataGo's ownership names at the final position. `store` without
 // --study creates the study from plans/go.plan.json and stores the analysis on
 // its chapter; with --study it stores it on that study's Go chapter. Local data
-// only: analyse takes about 2.5 minutes at 250 visits on two cores.
+// only: analyse takes about 20 minutes at 400 visits on two cores.
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -293,7 +294,7 @@ if (mode === 'play') {
           result,
           dead: deadText,
           event: 'KataGo Level 7 vs Level 8, Mistboard bot settings',
-          date: '2026-12-09',
+          date: '2026-12-10',
         },
         scoreSeries: {
           // Go's first ('red') seat is Black: these are Black's chances.
