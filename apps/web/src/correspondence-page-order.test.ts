@@ -251,7 +251,7 @@ describe('signed-out header strip', () => {
     );
   }
 
-  it('is copy and two buttons with no board, and the games in play come next', async () => {
+  it('is copy and two buttons with no board, then the post card, then the games in play', async () => {
     stubSignedOut();
     const root = document.createElement('div');
     document.body.append(root);
@@ -274,8 +274,10 @@ describe('signed-out header strip', () => {
       'correspondence-ghost',
     ]);
     expect(hero?.querySelector('figure, svg, .current-game-board')).toBeNull();
-    // The games grid follows the strip directly.
-    expect(hero?.nextElementSibling?.classList.contains('correspondence-showcase')).toBe(true);
+    // The ways to start a game follow the strip, then the games grid.
+    const offers = hero?.nextElementSibling;
+    expect(offers?.className).toBe('correspondence-offers');
+    expect(offers?.nextElementSibling?.classList.contains('correspondence-showcase')).toBe(true);
     // Each game in progress is a /games Playing now card (2026-11-24).
     const cards = root.querySelectorAll<HTMLElement>(
       '.correspondence-showcase .current-game-card.is-slim',

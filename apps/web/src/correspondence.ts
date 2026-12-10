@@ -67,7 +67,7 @@ import {
   type GameSpecId,
 } from '@mistboard/game';
 import { trackCorrespondenceSeekPosted } from './analytics.js';
-import { loginHrefForCurrentPage } from './auth-redirect.js';
+import { loginHrefForCurrentPage, loginHrefWithReferrer } from './auth-redirect.js';
 import { openChallengeDialog } from './challenge-dialog.js';
 import {
   type CorrespondenceGameType,
@@ -200,12 +200,19 @@ export type CorrespondenceSeekSurface = 'correspondence' | 'home';
 let redrawSignedIn: (() => void) | null = null;
 let pageGeneration = 0;
 
-function signInOnThisPage(link: HTMLAnchorElement): void {
+function signInOnThisPage(link: HTMLAnchorElement, beforeRedraw?: () => void): void {
   link.addEventListener('click', (event) => {
     const redraw = redrawSignedIn;
     if (!redraw || !isPlainLinkClick(event)) return;
     event.preventDefault();
-    openInlineSignIn({ source: 'correspondence', fallbackHref: link.href, onSignedIn: redraw });
+    openInlineSignIn({
+      source: 'correspondence',
+      fallbackHref: link.href,
+      onSignedIn: () => {
+        beforeRedraw?.();
+        redraw();
+      },
+    });
   });
 }
 
@@ -2246,11 +2253,11 @@ export function buildHostLauncher(
 // ---------------------------------------------------------------------------
 
 // Built to sell correspondence: a hero (headline, pitch, Create an account /
-// Sign in, a board), then everything in play right now (every correspondence
-// game from the public current-games feed, fog games as misty tiles, then the
-// open seeks with Accept through sign-in), then how it works. With nothing in
-// play the page leads with how it works and an invitation to start the first
-// game, never an empty box.
+// Sign in), then the two ways to start a game (post one for anyone, or play
+// the host), the open seeks with Accept through sign-in, every correspondence
+// game in play from the public current-games feed, then how it works. The post
+// card comes before the host's: with the host card alone the page read as a
+// place to play one person (2026-12-10).
 function buildSignedOut(
   ctx: PageContext,
   seeksFeed: OpenSeeksFeed,
@@ -2261,14 +2268,17 @@ function buildSignedOut(
   const shell = document.createElement('main');
   shell.className = 'correspondence-shell is-signed-out';
   shell.append(buildHero());
+  const offers = document.createElement('div');
+  offers.className = 'correspondence-offers';
+  if (seeksFeed.status !== 'disabled') offers.append(buildAnyoneCard());
   if (hostInfo) {
     const card = buildHostCard(hostInfo, { preselect: hostLink?.gameSpecId });
-    shell.append(card);
+    offers.append(card);
     if (hostLink) spotlightHostCard(card);
   }
+  if (offers.firstChild) shell.append(offers);
 
   const seeks = seeksFeed.status === 'ok' ? othersSeeks(seeksFeed.seeks) : [];
-  if (inPlay.length > 0) shell.append(buildInPlaySection(ctx, inPlay));
   if (seeksFeed.status === 'disabled') {
     const soon = document.createElement('p');
     soon.className = 'correspondence-panel correspondence-quiet-panel';
@@ -2280,13 +2290,46 @@ function buildSignedOut(
     renderOpenSeeks(ctx, seekHost, seeksFeed);
     shell.append(seekHost);
   }
+  if (inPlay.length > 0) shell.append(buildInPlaySection(ctx, inPlay));
   shell.append(buildHowItWorks());
-  // "Nobody has a seek up right now" contradicts the host card above it: with
-  // the host offer on, there is always a game to start.
-  if (!hostInfo && inPlay.length === 0 && seeks.length === 0 && seeksFeed.status !== 'disabled') {
-    shell.append(buildFirstGameInvite());
-  }
   return shell;
+}
+
+// The games the post card pictures: the family's best known, in shelf order.
+const ANYONE_CARD_GAMES: readonly GameSpecId[] = ['xiangqi', 'jieqi', 'banqi', 'jungle'];
+
+// Post a game for anyone, in the host card's shape so the two read as equals.
+// The sign-in comes back to this page with the post dialog open (?new=1).
+function buildAnyoneCard(): HTMLElement {
+  const panel = document.createElement('section');
+  panel.className = 'correspondence-panel correspondence-start correspondence-anyone';
+  const markers = document.createElement('div');
+  markers.className = 'correspondence-anyone-markers';
+  markers.setAttribute('aria-hidden', 'true');
+  markers.innerHTML = ANYONE_CARD_GAMES.map((id) => {
+    const miniId = variantMiniIdForGameSpec(id);
+    return miniId ? renderVariantMarker(miniId, { size: 26, label: '' }) : '';
+  }).join('');
+  const heading = document.createElement('h2');
+  heading.textContent = t('correspondence.anyoneTitle');
+  const body = document.createElement('p');
+  body.className = 'correspondence-hint';
+  body.textContent = t('correspondence.anyoneBody');
+  const text = document.createElement('div');
+  text.className = 'correspondence-host-text';
+  text.append(heading, body);
+  const intro = document.createElement('div');
+  intro.className = 'correspondence-host-intro';
+  intro.append(markers, text);
+
+  const newSeekPath = localizedHref(`/correspondence?${CORRESPONDENCE_NEW_SEEK_PARAM}=1`);
+  const signIn = document.createElement('a');
+  signIn.className = 'correspondence-btn correspondence-host-signin';
+  signIn.href = loginHrefWithReferrer(newSeekPath, currentLocale(), 'correspondence');
+  signIn.textContent = t('correspondence.anyoneSignIn');
+  signInOnThisPage(signIn, () => history.replaceState(history.state, '', newSeekPath));
+  panel.append(intro, signIn);
+  return panel;
 }
 
 function registerHref(): string {
@@ -2454,22 +2497,5 @@ function buildHowItWorks(): HTMLElement {
     list.append(item);
   });
   section.append(heading, list);
-  return section;
-}
-
-function buildFirstGameInvite(): HTMLElement {
-  const section = document.createElement('section');
-  section.className = 'correspondence-panel correspondence-first';
-  const copy = document.createElement('div');
-  const title = document.createElement('h2');
-  title.textContent = t('correspondence.firstTitle');
-  const body = document.createElement('p');
-  body.textContent = t('correspondence.firstBody');
-  copy.append(title, body);
-  const register = document.createElement('a');
-  register.className = 'correspondence-btn';
-  register.href = registerHref();
-  register.textContent = t('correspondence.register');
-  section.append(copy, register);
   return section;
 }

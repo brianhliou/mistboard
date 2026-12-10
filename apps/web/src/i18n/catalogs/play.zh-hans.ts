@@ -619,6 +619,10 @@ export const ZH_HANS_PLAY = {
   'correspondence.dialogClose': '关闭',
   'correspondence.hostTitle': '与 {name} 对弈',
   'correspondence.hostBody': '休闲对局，每步 {days} 天。选择游戏和执子方，对局立即开始。',
+  'correspondence.anyoneTitle': '与任何人对弈',
+  'correspondence.anyoneBody':
+    '发布一盘对局，任何棋手都可以接受，也可以把链接发给朋友。下哪种棋、每步几天，由你选择。',
+  'correspondence.anyoneSignIn': '登录后发布对局',
   'correspondence.hostPlay': '与 {name} 对弈',
   'correspondence.hostSignIn': '登录后对弈',
   'correspondence.hostSignInVariant': '登录后下{variant}',
@@ -674,7 +678,7 @@ export const ZH_HANS_PLAY = {
   'correspondence.expiresIn': '{time}后过期',
   'correspondence.heroTitle': '等你落子的对局',
   'correspondence.heroPitch':
-    '每一步给你几天，而不是几分钟。在任何设备上对弈，方便时再落子，计时交给我们。',
+    '在 Mistboard 与任何人对弈，每一步给你几天，而不是几分钟。在任何设备上，方便时再落子，计时交给我们。',
   'correspondence.factDays': '每步 {list} 天',
   'correspondence.factReminders': '到期前提醒',
   'correspondence.factVariantsMore': '{list}及另外 {count} 种',
@@ -686,9 +690,6 @@ export const ZH_HANS_PLAY = {
   'correspondence.step2Body': '在地铁上或喝咖啡时慢慢想，每一步都有你选定的天数。',
   'correspondence.step3Title': '计时交给我们',
   'correspondence.step3Body': '我们记录每个期限，在通知中提示轮到你，并在时间用完前发邮件提醒你。',
-  'correspondence.firstTitle': '开出第一盘',
-  'correspondence.firstBody':
-    '现在还没有人发布求战。注册账号并发布一个，下一位访客来到这里第一眼就会看到。',
   'live.rematch': '再来一局',
   'live.rematchStarting': '正在开始新对局…',
   'live.rematchWaiting': '等待对手…',

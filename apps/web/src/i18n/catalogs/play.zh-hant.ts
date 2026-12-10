@@ -619,6 +619,10 @@ export const ZH_HANT_PLAY = {
   'correspondence.dialogClose': '關閉',
   'correspondence.hostTitle': '與 {name} 對弈',
   'correspondence.hostBody': '休閒對局，每步 {days} 天。選擇遊戲和執子方，對局立即開始。',
+  'correspondence.anyoneTitle': '與任何人對弈',
+  'correspondence.anyoneBody':
+    '發布一盤對局，任何棋手都可以接受，也可以把連結傳給朋友。下哪種棋、每步幾天，由你選擇。',
+  'correspondence.anyoneSignIn': '登入後發布對局',
   'correspondence.hostPlay': '與 {name} 對弈',
   'correspondence.hostSignIn': '登入後對弈',
   'correspondence.hostSignInVariant': '登入後下{variant}',
@@ -674,7 +678,7 @@ export const ZH_HANT_PLAY = {
   'correspondence.expiresIn': '{time}後過期',
   'correspondence.heroTitle': '等你落子的對局',
   'correspondence.heroPitch':
-    '每一步給你幾天，而不是幾分鐘。在任何裝置上對弈，方便時再落子，計時交給我們。',
+    '在 Mistboard 與任何人對弈，每一步給你幾天，而不是幾分鐘。在任何裝置上，方便時再落子，計時交給我們。',
   'correspondence.factDays': '每步 {list} 天',
   'correspondence.factReminders': '到期前提醒',
   'correspondence.factVariantsMore': '{list}及另外 {count} 種',
@@ -686,9 +690,6 @@ export const ZH_HANT_PLAY = {
   'correspondence.step2Body': '在捷運上或喝咖啡時慢慢想，每一步都有你選定的天數。',
   'correspondence.step3Title': '計時交給我們',
   'correspondence.step3Body': '我們記錄每個期限，在通知中提示輪到你，並在時間用完前寄信提醒你。',
-  'correspondence.firstTitle': '開出第一盤',
-  'correspondence.firstBody':
-    '現在還沒有人發布求戰。註冊帳號並發布一個，下一位訪客來到這裡第一眼就會看到。',
   'live.rematch': '再來一局',
   'live.rematchStarting': '正在開始新對局…',
   'live.rematchWaiting': '等待對手…',

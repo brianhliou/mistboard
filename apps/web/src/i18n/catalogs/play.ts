@@ -390,6 +390,10 @@ export const EN_PLAY = {
   'correspondence.hostTitle': 'Play {name}',
   'correspondence.hostBody':
     'A casual game at {days} days per move. Pick a game and a side, and it starts right away.',
+  'correspondence.anyoneTitle': 'Play anyone',
+  'correspondence.anyoneBody':
+    'Post a game and any player can accept it, or send the link to a friend. You pick the game and how many days each move gets.',
+  'correspondence.anyoneSignIn': 'Sign in to post a game',
   'correspondence.hostPlay': 'Play {name}',
   'correspondence.hostSignIn': 'Sign in to play',
   'correspondence.hostSignInVariant': 'Sign in to play {variant}',
@@ -452,7 +456,7 @@ export const EN_PLAY = {
   'correspondence.expiresIn': 'expires in {time}',
   'correspondence.heroTitle': 'Games that wait for you',
   'correspondence.heroPitch':
-    'We give every move days, not minutes. Play from any device, move when it suits you, and we keep the clock.',
+    'Play anyone on Mistboard, with days for every move instead of minutes. Move from any device when it suits you, and we keep the clock.',
   'correspondence.factDays': '{list} days per move',
   'correspondence.factReminders': 'Reminders before a deadline',
   'correspondence.factVariantsMore': '{list} and {count} more',
@@ -467,9 +471,6 @@ export const EN_PLAY = {
   'correspondence.step3Title': 'We keep the clock',
   'correspondence.step3Body':
     'We track every deadline, flag your turn in the notification bell and email you before time runs out.',
-  'correspondence.firstTitle': 'Start the first game',
-  'correspondence.firstBody':
-    'Nobody has a seek up right now. Create an account, post one, and it is the first thing the next visitor sees here.',
   'puzzle.heading': 'Puzzles',
   'puzzle.loading': 'Loading',
   'puzzle.none': 'No puzzles',

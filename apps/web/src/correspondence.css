@@ -704,6 +704,34 @@
   align-self: flex-start;
 }
 
+/* Signed out: the two ways to start a game, equal halves, stacked on a phone.
+   The buttons sit on one line whatever the copy's length. */
+.correspondence-offers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+
+.correspondence-offers .correspondence-host-signin {
+  margin-top: auto;
+}
+
+.correspondence-anyone-markers {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, 26px);
+  gap: 4px;
+  /* The host photo's footprint, so the two cards line up. */
+  width: 56px;
+  height: 56px;
+  --variant-marker-color: var(--site-heading);
+}
+
+.correspondence-anyone-markers .variant-marker {
+  width: 26px;
+  height: 26px;
+}
+
 /* A phone with games: the two create cards share one row, title and button
    only, so the first screen keeps what is waiting on you (#1058). */
 @media (max-width: 640px) {
@@ -1049,8 +1077,7 @@
   gap: 18px;
 }
 
-.correspondence-how h2,
-.correspondence-first h2 {
+.correspondence-how h2 {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 600;
@@ -1100,36 +1127,6 @@
   font-size: 0.9rem;
   line-height: 1.55;
   color: var(--site-muted);
-}
-
-/* Nothing in play: an invitation, not an empty box. */
-.correspondence-first {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px 24px;
-  padding: 24px;
-}
-
-.correspondence-first > div {
-  flex: 1 1 320px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.correspondence-first p {
-  margin: 0;
-  max-width: 60ch;
-  color: var(--site-muted);
-  line-height: 1.5;
-}
-
-.correspondence-first .correspondence-btn {
-  align-self: center;
-  min-height: 46px;
-  padding: 0 22px;
 }
 
 /* Below a laptop the buttons drop under the copy and take the full width. */
