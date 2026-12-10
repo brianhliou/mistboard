@@ -3711,6 +3711,7 @@ export function renderArticleThumbnail(
 // marker: off the rail it keeps its own board thumbnail.
 const VARIANT_MINI_BY_SLUG: Record<string, VariantMiniId> = {
   gomoku: 'gomoku',
+  go: 'go',
   'chinese-checkers': 'chinese-checkers',
   'fog-chess': 'dark-chess',
   xiangqi: 'xiangqi',
