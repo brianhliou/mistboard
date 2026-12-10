@@ -154,9 +154,14 @@ export function goJudgedComment(move: GoGradedMove): string {
   return `This gave up ${pointsText(move.pointsLost)}. ${preferred}`;
 }
 
-export function goStudyIntro(options: { black: string; white: string; visits: number }): string {
+export function goStudyIntro(options: {
+  black: string;
+  white: string;
+  komi: number;
+  visits: number;
+}): string {
   const t = GO_POINTS_LOST_THRESHOLDS;
-  return `${options.black} (Black) against ${options.white} (White) on a 9x9 board, 7.5 komi, area scoring. KataGo read every position at ${options.visits} visits. A move is marked ?! when it gave up ${t.inaccuracy} points or more, ? at ${t.mistake} and ?? at ${t.blunder}.`;
+  return `${options.black} (Black) against ${options.white} (White) on a 9x9 board, ${options.komi} komi, area scoring. KataGo read every position at ${options.visits} visits. A move is marked ?! when it gave up ${t.inaccuracy} points or more, ? at ${t.mistake} and ?? at ${t.blunder}.`;
 }
 
 /** The chapter tree: the game's moves, the graded ones carrying a glyph and a

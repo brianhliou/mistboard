@@ -1,5 +1,5 @@
 // The Go rules page's sample game (#1231): KataGo Level 7 (Black) against KataGo
-// Level 8 (White) on 9x9, 7.5 komi, played through the bot's own provider at the
+// Level 8 (White) on 9x9, 7 komi, played through the bot's own provider at the
 // level table in packages/game/src/go-katago.ts, then read by KataGo's analysis
 // engine at every position and stored as the chapter's analysis.
 //
@@ -65,7 +65,8 @@ type GameRecord = {
 const GAME = resolve(PLANS, 'go.game.json');
 const ROWS = resolve(PLANS, 'go.rows.jsonl');
 const ANALYSIS = resolve(PLANS, 'go.analysis.json');
-const KOMI = 7.5;
+// Go 9x9 plays at 7 komi since 2026-12-09 (packages/game/src/variants-go.ts).
+const KOMI = 7;
 const CAP = 4 * 81;
 
 function replay(record: GameRecord): GoState[] {
@@ -272,7 +273,7 @@ if (mode === 'play') {
     rootFen: record.rootFen,
     moves,
     graded,
-    intro: goStudyIntro({ black: record.black, white: record.white, visits }),
+    intro: goStudyIntro({ black: record.black, white: record.white, komi: record.komi, visits }),
   });
   writePlan('go', 'plan', {
     create: {
@@ -292,7 +293,7 @@ if (mode === 'play') {
           result,
           dead: deadText,
           event: 'KataGo Level 7 vs Level 8, Mistboard bot settings',
-          date: '2026-11-24',
+          date: '2026-12-09',
         },
         scoreSeries: {
           // Go's first ('red') seat is Black: these are Black's chances.
