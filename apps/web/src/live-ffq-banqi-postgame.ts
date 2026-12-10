@@ -26,6 +26,7 @@ import type { FFQBanqiReviewSnapshot } from './review/ffq-banqi-tree-adapter.js'
 import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-analysis.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { studyFromGameExport } from './review/study-export.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 
@@ -223,6 +224,15 @@ function renderPostgame(
     details,
     ...crosstableConfig(postgame.game.roomId, postgame.game.players),
     shareExtra: [watchRow],
+    // "New study from this game" (#1363): the server copies the game's public
+    // replay (the opening four, each flip and each covered capture), so every
+    // reveal in the study is the one in this game.
+    ...studyFromGameExport({
+      variant: VARIANT,
+      game: postgame.game,
+      players: playerNames,
+      fallbackName: 'Fanfanqi game',
+    }),
     phoneInfoSheet: true,
     moves,
     moveTimes: hasMoveTimes ? moveTimes : undefined,

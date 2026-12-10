@@ -17,6 +17,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   applyBanqiMove,
+  applyFFQBanqiReplayMove,
   applyJieqiMove,
   applyJungleFlipMove,
   applyThreeKingdomsBanqiMove,
@@ -24,6 +25,15 @@ import {
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   banqiStateToDealtFen,
+  createInitialFFQBanqiReplayState,
+  FFQ_BANQI_FACE_UP_SQUARES,
+  FFQ_BANQI_PUBLIC_REPLAY,
+  FFQ_BANQI_SPEC_ID,
+  type FFQBanqiReplayIdentity,
+  type FFQBanqiReplayMove,
+  type FFQBanqiReplayState,
+  ffqBanqiReplayMoveToUci,
+  getFFQBanqiPlayerView,
   JIEQI_SPEC_ID,
   type JieqiMove,
   JUNGLE_FLIP_SPEC_ID,
@@ -39,6 +49,7 @@ import {
   threeKingdomsBanqiStateToDealtFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
+import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import {
   type FinalizedGameStore,
   type FinalizedTenantGame,
@@ -273,10 +284,74 @@ const threeKingdomsBanqiWriter = dealtFenWriter({
   },
 });
 
+// Fanfanqi: no dealt root. Its study is the public replay (#1002): the four
+// opening identities, then each move with what its flip turned up or the
+// covered piece it took, both public in FFQ. The backs still on the board
+// stay anonymous, so every reveal matches the game and nothing else leaves it.
+const ffqBanqiWriter: StudyFromGameWriter = {
+  gameRoute: '/ffq-banqi/game',
+  fallbackName: 'Fanfanqi game',
+  async build(roomId, store) {
+    const finalized = await finalizedTenantGame(ffqBanqiTenant, FFQ_BANQI_SPEC_ID, roomId, store);
+    if (!finalized) return { ok: false, error: 'not_found' };
+    if (!hasSiteDeal(finalized as FinalizedTenantGame<string, unknown, unknown, string>))
+      return { ok: false, error: 'no_site_deal' };
+    let projection = replayTenantEvents(ffqBanqiTenant, finalized.events.slice(0, 1));
+    const publicBoard = () => getFFQBanqiPlayerView(projection.state, 'observer').board;
+    const initialRevealed: FFQBanqiReplayIdentity[] = [];
+    for (const square of FFQ_BANQI_FACE_UP_SQUARES) {
+      const piece = publicBoard()[square];
+      if (!piece || piece.faceDown) return { ok: false, error: 'replay_mismatch' };
+      initialRevealed.push({ color: piece.color, role: piece.role });
+    }
+    const tokens: string[] = [];
+    try {
+      let study: FFQBanqiReplayState = createInitialFFQBanqiReplayState('study', initialRevealed);
+      if (!isDeepStrictEqual(study.board, publicBoard()))
+        return { ok: false, error: 'replay_mismatch' };
+      for (const event of finalized.events.slice(1)) {
+        if (event.type !== 'move-played') {
+          projection = applyTenantEvent(ffqBanqiTenant, projection, event);
+          continue;
+        }
+        const { from, to } = event.move;
+        const target = projection.state.board[to];
+        const flip = from === to;
+        const move: FFQBanqiReplayMove = { from, to };
+        if (target?.faceDown) {
+          const identity = { color: target.color, role: target.role };
+          if (flip) move.revealed = identity;
+          else move.capturedHidden = identity;
+        }
+        projection = applyTenantEvent(ffqBanqiTenant, projection, event);
+        study = applyFFQBanqiReplayMove(study, move);
+        if (!isDeepStrictEqual(study.board, publicBoard()))
+          return { ok: false, error: 'replay_mismatch' };
+        tokens.push(ffqBanqiReplayMoveToUci(move));
+      }
+    } catch {
+      // The public replay throws on any move it cannot account for.
+      return { ok: false, error: 'replay_mismatch' };
+    }
+    return {
+      ok: true,
+      variant: FFQ_BANQI_SPEC_ID,
+      ...chapterMeta(ffqBanqiWriter, ffqBanqiTenant.colors, finalized.game),
+      tree: {
+        version: 1,
+        replay: FFQ_BANQI_PUBLIC_REPLAY,
+        initialRevealed,
+        root: { children: mainlineTree(tokens) },
+      },
+    };
+  },
+};
+
 /** Keyed by game spec id. A variant missing here has no study-from-game path:
  * the lookup refuses it rather than falling back to another variant's writer. */
 export const STUDY_FROM_GAME_WRITERS: Readonly<Record<string, StudyFromGameWriter>> = {
   [BANQI_SPEC_ID]: banqiWriter,
+  [FFQ_BANQI_SPEC_ID]: ffqBanqiWriter,
   [JIEQI_SPEC_ID]: jieqiWriter,
   [JUNGLE_FLIP_SPEC_ID]: jungleFlipWriter,
   [THREE_KINGDOMS_BANQI_SPEC_ID]: threeKingdomsBanqiWriter,

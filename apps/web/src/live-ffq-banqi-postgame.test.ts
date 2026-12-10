@@ -294,6 +294,11 @@ describe('FFQ masked review', () => {
     expect(host.textContent).toContain('Request computer analysis');
     expect(host.querySelector('textarea')?.value ?? '').not.toContain('/embed/');
     expect(ffqBanqiPostgameApiUrl('ffq a')).toBe('/api/ffq-banqi/games/ffq%20a');
+    // #1363: the server copies this game's public replay into a new study.
+    const menu = [...host.querySelectorAll('.move-nav-menu__item')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(menu).toContain('New study from this game');
   });
 
   it('requests analysis, renders the chart and move marks, and reloads the cache', async () => {

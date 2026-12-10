@@ -7,21 +7,29 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
   applyBanqiMove,
+  applyFFQBanqiReplayMove,
   applyJieqiMove,
   applyJungleFlipMove,
   applyThreeKingdomsBanqiMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
+  FFQ_BANQI_SPEC_ID,
+  type FFQBanqiReplayState,
   getBanqiLegalMoves,
+  getFFQBanqiLegalMoves,
+  getFFQBanqiPlayerView,
   getJieqiLegalMoves,
   getJungleFlipLegalMoves,
   getThreeKingdomsBanqiLegalMoves,
+  HIDDEN_PIECE_VARIANTS,
+  isStudyEligibleSpecId,
   JIEQI_SPEC_ID,
   type JieqiMove,
   JUNGLE_FLIP_SPEC_ID,
   type JungleFlipMove,
   parseBanqiFen,
+  parseFFQBanqiReplayMove,
   parseJieqiFen,
   parseJungleFlipFen,
   parseThreeKingdomsBanqiFen,
@@ -29,8 +37,10 @@ import {
   serializedTreeRootFen,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   type ThreeKingdomsBanqiMove,
+  validateFFQBanqiReplayTree,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
+import { ffqBanqiTenant } from './ffq-banqi-tenant.js';
 import type { FinalizedGameStore } from './finalized-tenant-game.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -39,8 +49,10 @@ import { close, getPool, init } from './persistence-db.js';
 import { setAdminOnlyStudyGateForTests, tryHandle } from './routes/studies.js';
 import {
   buildStudyFromGame,
+  STUDY_FROM_GAME_WRITERS,
   type StudyFromGameTree,
   setStudyFromGameStoreForTests,
+  studyFromGameWriter,
 } from './study-from-game.js';
 import { threeKingdomsBanqiTenant } from './three-kingdoms-banqi-tenant.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
@@ -168,12 +180,16 @@ function storeOf(game: RecentEveGameRecord | null, events: readonly unknown[] | 
 }
 
 /** The game's own board after the deal and after every move. */
-function gameBoards(tenant: AnyTenant, events: Played['events']): unknown[] {
+function gameBoards(
+  tenant: AnyTenant,
+  events: Played['events'],
+  boardOf: (state: never) => unknown = (state: { board: unknown }) => state.board,
+): unknown[] {
   let projection = replayTenantEvents(tenant, events.slice(0, 1));
-  const boards = [projection.state.board];
+  const boards = [boardOf(projection.state as never)];
   for (const event of events.slice(1)) {
     projection = applyTenantEvent(tenant, projection, event);
-    if (event.type === 'move-played') boards.push(projection.state.board);
+    if (event.type === 'move-played') boards.push(boardOf(projection.state as never));
   }
   return boards;
 }
@@ -186,6 +202,8 @@ type StudyRules = {
   /** The study's root and move rule, written here from the study validators
    * (study-chapter-decisions.ts), not from the writer under test. */
   studyBoards(tree: StudyFromGameTree): unknown[];
+  /** What the study must match at each ply; the whole board by default. */
+  gameBoard?: (state: never) => unknown;
 };
 
 /** Replay a dealt-FEN chapter on the study's own rules: the root must be a full
@@ -209,6 +227,13 @@ function dealtStudyBoards<State extends { board: unknown }, M>(
     boards.push(state.board);
   }
   return boards;
+}
+
+/** What anyone may know of a Fanfanqi position: the observer's board (backs
+ * anonymous) and every capture, covered victims included. */
+function ffqPublic(state: FFQBanqiReplayState) {
+  const view = getFFQBanqiPlayerView(state, 'observer');
+  return { board: view.board, captured: view.captured, hp: view.hp };
 }
 
 const CASES: StudyRules[] = [
@@ -264,6 +289,26 @@ const CASES: StudyRules[] = [
         (state, move: ThreeKingdomsBanqiMove) => applyThreeKingdomsBanqiMove(state, move),
       ),
   },
+  {
+    variant: FFQ_BANQI_SPEC_ID,
+    tenant: ffqBanqiTenant as AnyTenant,
+    legal: getFFQBanqiLegalMoves as never,
+    roomId: 'ffq_study',
+    gameBoard: ffqPublic as never,
+    studyBoards(tree) {
+      // The study's own validator: a public replay, no dealt root.
+      assert.equal(tree.rootFen, undefined);
+      let state = validateFFQBanqiReplayTree(tree);
+      const boards: unknown[] = [ffqPublic(state)];
+      for (const uci of serializedTreeMainline(tree)) {
+        const move = parseFFQBanqiReplayMove(uci);
+        assert.ok(move, uci);
+        state = applyFFQBanqiReplayMove(state, move);
+        boards.push(ffqPublic(state));
+      }
+      return boards;
+    },
+  },
 ];
 
 for (const rules of CASES) {
@@ -281,7 +326,7 @@ for (const rules of CASES) {
         assert.equal(built.name, 'Alice vs Bob');
         assert.match(built.tags.site, new RegExp(`/game/${played.roomId}$`));
         const study = rules.studyBoards(built.tree);
-        const game = gameBoards(rules.tenant, played.events);
+        const game = gameBoards(rules.tenant, played.events, rules.gameBoard);
         assert.equal(study.length, game.length, 'one study move per game move');
         assert.ok(study.length > 10, 'the line is long enough to have reveals and captures');
         for (const [ply, board] of study.entries())
@@ -302,7 +347,7 @@ for (const rules of CASES) {
       plies: 6,
       seed: 5,
     });
-    const refusals: [string, FinalizedGameStore, string][] = [
+    const refusals: [string, FinalizedGameStore, string | string[]][] = [
       // A live room: no stored summary yet, its log still in progress.
       ['live, no summary', storeOf(null, live.events), 'not_found'],
       // A summary that claims an end the log never reached.
@@ -333,7 +378,8 @@ for (const rules of CASES) {
           { ...done.events[0]!, setup: undefined } as never,
           ...done.events.slice(1),
         ]),
-        'no_site_deal',
+        // Fanfanqi cannot replay a log with no deal at all: the gate refuses it.
+        ['no_site_deal', 'not_found'],
       ],
     ];
     for (const [label, store, error] of refusals) {
@@ -342,7 +388,12 @@ for (const rules of CASES) {
       setStudyFromGameStoreForTests(store);
       try {
         const built = await buildStudyFromGame(rules.variant, roomId);
-        assert.deepEqual(built, { ok: false, error }, label);
+        assert.equal(built.ok, false, label);
+        assert.deepEqual(Object.keys(built).sort(), ['error', 'ok'], `${label}: no tree`);
+        assert.ok(
+          ([] as string[]).concat(error).includes((built as { error: string }).error),
+          `${label}: ${JSON.stringify(built)}`,
+        );
       } finally {
         setStudyFromGameStoreForTests(null);
       }
@@ -391,6 +442,32 @@ function captureResponse(): ServerResponse & ResponseCapture {
   };
   return capture as unknown as ServerResponse & ResponseCapture;
 }
+
+/** Hidden-deal study variants with no study-from-game writer. */
+function variantsWithoutWriter(writers: Readonly<Record<string, unknown>>): string[] {
+  return HIDDEN_PIECE_VARIANTS.filter(
+    (variant) => isStudyEligibleSpecId(variant) && !Object.hasOwn(writers, variant),
+  );
+}
+
+test('every hidden-deal study variant has a study-from-game writer', () => {
+  assert.deepEqual(variantsWithoutWriter(STUDY_FROM_GAME_WRITERS), []);
+  for (const variant of HIDDEN_PIECE_VARIANTS) {
+    if (!isStudyEligibleSpecId(variant)) continue;
+    assert.ok(studyFromGameWriter(variant), `${variant} has no study-from-game writer`);
+  }
+  // Planted failure: the check must name a variant whose writer is missing.
+  const { jieqi: _dropped, ...withoutJieqi } = STUDY_FROM_GAME_WRITERS;
+  assert.deepEqual(variantsWithoutWriter(withoutJieqi), ['jieqi']);
+  // Fail closed: no writer for an unknown or open-board variant, nor a key
+  // inherited from Object.prototype.
+  for (const variant of ['xiangqi', 'unknown', 'toString', '__proto__', 'constructor'])
+    assert.equal(studyFromGameWriter(variant), null, variant);
+  assert.deepEqual(
+    Object.keys(STUDY_FROM_GAME_WRITERS).sort(),
+    [...HIDDEN_PIECE_VARIANTS].filter(isStudyEligibleSpecId).sort(),
+  );
+});
 
 test('the chapter names seats as the postgame page does: a private seat stays Anonymous', async () => {
   const played = playGame(banqiTenant as AnyTenant, 'bq_names', getBanqiLegalMoves as never, {

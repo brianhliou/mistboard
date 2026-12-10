@@ -62,21 +62,28 @@ export async function finalizedTenantGame<
   const created = events[0];
   if (created?.type !== 'room-created' || created.gameSpecId !== variant) return null;
 
-  let projection = replayTenantEvents(tenant, events.slice(0, 1));
   // Summary endedAt is the event tail when the row was recorded, which can
   // follow the terminal move. Later seat/clock bookkeeping may follow that
   // anchor too, so neither the first finish nor today's log tail is sufficient.
   let finalizedAnchor = false;
-  for (const event of events.slice(1)) {
-    projection = applyTenantEvent(tenant, projection, event);
-    const status = projection.state.status;
-    if (
-      event.at === game.endedAt.getTime() &&
-      status.type === 'finished' &&
-      game.result === tenant.persistence.resultForWinner(status.winner) &&
-      game.termination === tenant.persistence.termination(status.reason)
-    )
-      finalizedAnchor = true;
+  let projection: ReturnType<typeof replayTenantEvents<Kind, C, M, State, View, Spec>>;
+  try {
+    projection = replayTenantEvents(tenant, events.slice(0, 1));
+    for (const event of events.slice(1)) {
+      projection = applyTenantEvent(tenant, projection, event);
+      const status = projection.state.status;
+      if (
+        event.at === game.endedAt.getTime() &&
+        status.type === 'finished' &&
+        game.result === tenant.persistence.resultForWinner(status.winner) &&
+        game.termination === tenant.persistence.termination(status.reason)
+      )
+        finalizedAnchor = true;
+    }
+  } catch {
+    // A log today's rules cannot replay (a corrupt or missing deal) is not a
+    // finished game anyone may read: fail closed, not a 500.
+    return null;
   }
   const status = projection.state.status;
   const moveCount = events.filter((event) => event.type === 'move-played').length;
