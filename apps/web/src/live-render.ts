@@ -45,8 +45,8 @@ import {
   currentReplayIndex,
   initReplay,
   isLive,
+  replayPlyAt,
   resetReplayState,
-  snapshotToPly,
 } from './live-replay.js';
 import {
   renderRoomActions as renderRoomActionRows,
@@ -359,7 +359,7 @@ function renderAnalysisLink(view: PlayerView | null): void {
     return;
   }
   const index = currentReplayIndex();
-  const ply = liveState.state?.variant === 'dark-chess' ? snapshotToPly(index) : index;
+  const ply = liveState.state?.variant === 'dark-chess' ? replayPlyAt(index) : index;
   const base = `/game/${encodeURIComponent(liveState.room)}`;
   setReplayAnalysisHref(refs.actionSection, isLive() ? base : `${base}?ply=${ply}`);
 }

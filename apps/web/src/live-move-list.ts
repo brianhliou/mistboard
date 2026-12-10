@@ -6,14 +6,13 @@ import {
 } from '@mistboard/game';
 import { moveListScroller, scrollMoveListToEnd } from './game-table.js';
 import {
-  getFogViewHistory,
   getReplayIndex,
   handleMoveListClick,
   handleReplayButtonClick,
   isLive,
   replayControlDisabled,
   replayMetaLabel,
-  snapshotToPly,
+  replayPlyAt,
 } from './live-replay.js';
 import {
   type LiveRefs,
@@ -183,16 +182,8 @@ function moveListVisibleColor(masked: boolean): Color | null {
 function computeActivePly(): number | null {
   const idx = getReplayIndex();
   if (idx === null) return null;
-  // Fog replay indexes snapshots; snapshotToPly maps them to chess plies.
-  if (liveState.state?.variant === 'dark-chess' && getFogViewHistory().size > 0) {
-    return snapshotToPly(idx);
-  }
-  // Non-fog replay indexes events; count moves up to the selected event index.
-  let plies = 0;
-  for (let i = 0; i < idx && i < liveState.events.length; i += 1) {
-    if (liveState.events[i]?.type === 'move-played') plies += 1;
-  }
-  return plies;
+  // Fog replay indexes snapshots, every other replay indexes events.
+  return replayPlyAt(idx);
 }
 
 function moveListCell(
