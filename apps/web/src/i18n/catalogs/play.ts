@@ -172,7 +172,7 @@ export const EN_PLAY = {
   'live.goCancel': 'Cancel',
   'live.goScoringTitle': 'Mark dead stones',
   'live.goScoringHint':
-    'Tap a group to mark it dead. If a clock runs out, the site’s first marking counts.',
+    'Tap a group to mark it dead. The site’s marking counts if a clock runs out, or if play resumes and both players pass again.',
   'live.goScoreLine': 'Black {black}, White {white}',
   'live.goScoreKomi': '({white} + {komi} komi)',
   'live.goAccept': 'Accept score',

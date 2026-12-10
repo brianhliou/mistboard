@@ -5,8 +5,15 @@
 // Scoring: the second pass carries the server's dead-stone proposal (stamped
 // by the server, so replay reads the same set back). Either seat may then
 // toggle a group, which clears both acceptances; when both seats accept, the
-// area score is final. Either seat may resume play instead, which keeps the
-// kernel's turn (the player who would have moved after the passes).
+// area score is final. An accept names the marking it agrees to and is refused
+// when the table has changed since, so a marking switched under a click is
+// never agreed.
+//
+// Either seat may resume play instead, which keeps the kernel's turn (the
+// player who would have moved after the passes). That happens once a game:
+// after it, the next two passes end the game on the server's count, with no
+// second round of marking. A player the count wrongs captures the dead stones
+// before passing, and a player who only disputes to stall runs out of ways to.
 //
 // Scoring has a turn of its own, `status.turn`: the seat that owes an answer,
 // whose clock runs. It starts with the kernel's turn, and any accept or toggle
@@ -56,9 +63,6 @@ export type GoScoringState = {
   readonly accepted: { readonly black: boolean; readonly white: boolean };
   /** The server's own count, which `settle` scores. */
   readonly proposal: readonly number[];
-  /** False when no stone has been placed since the last resume: the position
-   *  is the one already resumed, and resuming it again would never end. */
-  readonly canResume: boolean;
 };
 
 export type GoRoomMove =
@@ -66,7 +70,9 @@ export type GoRoomMove =
   /** `dead` is the server's proposal, present only on the pass that ends play. */
   | { readonly type: 'pass'; readonly dead?: readonly number[] }
   | { readonly type: 'toggle-dead'; readonly point: number; readonly by?: GoColor }
-  | { readonly type: 'accept'; readonly by?: GoColor }
+  /** `dead` is the marking agreed to. Always on a client's accept and on a
+   * logged one; a server-side caller may leave it out and means the table. */
+  | { readonly type: 'accept'; readonly by?: GoColor; readonly dead?: readonly number[] }
   | { readonly type: 'resume'; readonly by?: GoColor }
   /** The server's: score its own proposal, whatever is marked. Never parsed
    *  from a client message. */
@@ -81,7 +87,8 @@ export type GoRoomState = {
   readonly moveNumber: number;
   readonly lastMove?: GoRoomMove;
   readonly scoring: GoScoringState | null;
-  /** `go.moves.length` at the last resume. */
+  /** `go.moves.length` when play resumed. Set once: the next two passes end
+   *  the game on the server's count. */
   readonly resumedAt?: number;
 };
 
@@ -206,6 +213,11 @@ function validDead(go: GoState, dead: unknown): dead is readonly number[] {
   );
 }
 
+function sameDead(a: readonly number[], b: readonly number[]): boolean {
+  const marked = new Set(a);
+  return marked.size === b.length && b.every((point) => marked.has(point));
+}
+
 /** Whether `seat` may act now: in play the kernel's turn decides, in scoring both seats may. */
 export function goRoomSeatMayAct(state: GoRoomState, seat: GoColor): boolean {
   if (state.status.type !== 'playing') return false;
@@ -249,14 +261,12 @@ export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomSta
       // The pass that ends play must carry the proposal.
       if (!validDead(played.state, move.dead)) return state;
       const dead = [...move.dead].sort((a, b) => a - b);
-      return playedState(state, played.state, move, {
-        dead,
-        accepted: { black: false, white: false },
-        proposal: dead,
-        canResume:
-          state.resumedAt === undefined ||
-          played.state.moves.slice(state.resumedAt).some((played) => played.type === 'place'),
-      });
+      const scoring = { dead, accepted: { black: false, white: false }, proposal: dead };
+      const ended = playedState(state, played.state, move, scoring);
+      if (state.resumedAt === undefined) return ended;
+      // Play already resumed once, so this count is final.
+      const finished = finishedByScore(ended, move, scoring);
+      return finished === ended ? state : finished;
     }
     return state;
   }
@@ -277,7 +287,6 @@ export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomSta
     };
   }
   if (move.type === 'resume') {
-    if (!state.scoring.canResume) return state;
     const resumed = resumeGoPlay(go);
     if (!resumed.ok) return state;
     return {
@@ -291,6 +300,7 @@ export function applyGoRoomMove(state: GoRoomState, move: GoRoomMove): GoRoomSta
   }
   if (move.type === 'accept') {
     if (state.scoring.accepted[move.by]) return state;
+    if (move.dead !== undefined && !sameDead(move.dead, state.scoring.dead)) return state;
     const accepted = { ...state.scoring.accepted, [move.by]: true };
     if (!accepted[other(move.by)]) {
       return {
@@ -389,20 +399,33 @@ export function canonicalGoRoomMove(
   } else if (move.type === 'toggle-dead')
     resolved = { type: 'toggle-dead', point: move.point, by: seat };
   else if (move.type === 'settle') resolved = { type: 'settle' };
-  else resolved = { type: move.type, by: seat };
+  else if (move.type === 'accept')
+    resolved = { type: 'accept', by: seat, dead: move.dead ?? state.scoring?.dead ?? [] };
+  else resolved = { type: 'resume', by: seat };
   return applyGoRoomMove(state, resolved) === state ? null : resolved;
 }
 
-/** Parse a client message: `to` is a point ("D4"), `action` a non-placement. */
+function isPointList(value: unknown): value is readonly number[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= GO_ROOM_SIZE * GO_ROOM_SIZE &&
+    value.every((point) => Number.isInteger(point))
+  );
+}
+
+/** Parse a client message: `to` is a point ("D4"), `action` a non-placement,
+ *  `dead` the marking an accept agrees to, without which it agrees to nothing. */
 export function goRoomMoveFromMessage(message: {
   to?: unknown;
   action?: unknown;
+  dead?: unknown;
 }): GoRoomMove | null {
   const point =
     typeof message.to === 'string' ? parseGoPoint(message.to.trim(), GO_ROOM_SIZE) : null;
   if (message.action === undefined) return point === null ? null : { type: 'place', point };
   if (message.action === 'pass') return { type: 'pass' };
-  if (message.action === 'accept') return { type: 'accept' };
+  if (message.action === 'accept')
+    return isPointList(message.dead) ? { type: 'accept', dead: [...message.dead] } : null;
   if (message.action === 'resume') return { type: 'resume' };
   if (message.action === 'toggle-dead' && point !== null) return { type: 'toggle-dead', point };
   return null;
@@ -424,6 +447,7 @@ export function isGoRoomMove(value: unknown): value is GoRoomMove {
     case 'toggle-dead':
       return pointOk && byOk;
     case 'accept':
+      return byOk && (move.dead === undefined || isPointList(move.dead));
     case 'resume':
       return byOk;
     case 'settle':

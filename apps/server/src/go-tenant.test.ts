@@ -101,7 +101,12 @@ test('the bot accepts its own count and resumes when its live stones are marked 
     [{ type: 'pass' }, 'white'],
   ]);
   assert.equal(scoring.go.phase, 'scoring');
-  assert.deepEqual(goBotScoringMove(scoring, 'white'), { type: 'accept', by: 'white' });
+  const table = scoring.scoring!.dead;
+  assert.deepEqual(goBotScoringMove(scoring, 'white'), {
+    type: 'accept',
+    by: 'white',
+    dead: table,
+  });
   assert.deepEqual(goEveLegalMoves(scoring), [{ type: 'accept', by: 'black' }]);
 
   const marked = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(6, 6), by: 'black' });
@@ -109,21 +114,75 @@ test('the bot accepts its own count and resumes when its live stones are marked 
   assert.deepEqual(goBotScoringMove(marked, 'white'), { type: 'resume', by: 'white' });
   // Marking the opponent's stone dead favours the bot, so it agrees.
   const generous = applyGoRoomMove(scoring, { type: 'toggle-dead', point: at(2, 2), by: 'black' });
-  assert.deepEqual(goBotScoringMove(generous, 'white'), { type: 'accept', by: 'white' });
+  assert.deepEqual(goBotScoringMove(generous, 'white'), {
+    type: 'accept',
+    by: 'white',
+    dead: generous.scoring!.dead,
+  });
 
-  // Resumed once with no stone since: the bot cannot resume again, so marking
-  // its living stones dead ends the game on the first marking.
-  const repeated = play(scoring, [
-    [{ type: 'resume' }, 'black'],
+  // Disputed once, the next two passes end the game on the server's count, so
+  // nobody can mark and resume against the bot for ever.
+  const ended = play(marked, [
+    [{ type: 'resume' }, 'white'],
     [{ type: 'pass' }, 'black'],
     [{ type: 'pass' }, 'white'],
-    [{ type: 'toggle-dead', point: at(6, 6) }, 'black'],
   ]);
-  const answer = goBotScoringMove(repeated, 'white');
-  assert.deepEqual(answer, { type: 'settle' });
-  const settled = applyGoRoomMove(repeated, answer!);
-  assert.equal(settled.status.type, 'finished');
-  assert.deepEqual(settled.go.result?.dead, scoring.scoring?.dead);
+  assert.equal(ended.status.type, 'finished');
+  assert.deepEqual(ended.go.result?.dead, table);
+  assert.equal(goBotScoringMove(ended, 'white'), null);
+});
+
+// Planted: 50 rounds of marking and unmarking on 1+5 took both clocks from
+// about 1:10 to 4:30, and a resume left whatever the marking had used up.
+test('marking earns no time, and a resume gives back the clocks play stopped with', () => {
+  for (const [name, timeControl] of [
+    ['live', { initialMs: 60_000, incrementMs: 5_000 }],
+    ['days', { initialMs: 259_200_000, incrementMs: 0, daysPerMove: 3 }],
+  ] as const) {
+    const roomId = `go_tenant_farm_${name}`;
+    const created = createTenantRuntimeRoom(goTenant, roomId, { now: 1_000, timeControl });
+    assert.ok(created.ok);
+    const live = created.room;
+    for (const seat of goTenant.colors)
+      appendTenantRuntimeEvent(goTenant, live, {
+        type: 'seat-assigned',
+        at: 1_100,
+        roomId,
+        seat,
+        clientId: `client-${seat}`,
+      });
+    let time = 2_000;
+    const send = (move: GoRoomMove, color: GoColor) => {
+      time += 1_000;
+      const canonical = canonicalGoRoomMove(live.projection.state, move, color);
+      assert.ok(canonical, `refused ${JSON.stringify(move)} for ${color}`);
+      appendTenantRuntimeEvent(goTenant, live, {
+        type: 'move-played',
+        at: time,
+        roomId,
+        color,
+        move: canonical,
+      });
+      return live.projection.clock!;
+    };
+    send(place(2, 2, 'black')[0], 'black');
+    send(place(6, 6, 'white')[0], 'white');
+    send({ type: 'pass' }, 'black');
+    const stopped = send({ type: 'pass' }, 'white').remainingMs;
+    let last = stopped;
+    for (let i = 0; i < 10; i += 1)
+      for (const seat of ['black', 'white'] as const) {
+        const now = send({ type: 'toggle-dead', point: at(6, 6) }, seat).remainingMs;
+        assert.equal(now[seat], last[seat] - 1_000, `${name}: ${seat} pays for the answer`);
+        last = now;
+      }
+    const resumed = send({ type: 'resume' }, 'black');
+    assert.deepEqual(resumed.remainingMs, stopped, name);
+    assert.equal('heldMs' in resumed, false);
+    // Play earns time again.
+    const moved = send({ type: 'pass' }, 'black').remainingMs.black;
+    assert.equal(moved, name === 'days' ? 259_200_000 : stopped.black - 1_000 + 5_000, name);
+  }
 });
 
 // Planted: no clock ran in scoring, so a losing player could leave the panel

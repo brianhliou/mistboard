@@ -131,14 +131,14 @@ test('resume returns to play with the kernel turn and no scoring state', () => {
   assert.equal(resumed.scoring, null);
   assert.deepEqual(resumed.status, { type: 'playing', turn: resumed.go.turn });
   assert.equal(game.goRoomClockOwner(resumed), resumed.go.turn);
-  // Play goes on, and a new pair of passes opens a fresh scoring phase.
+  // Play goes on, and a new pair of passes ends the game.
   const again = play(resumed, [
     [{ type: 'place', point: at(5, 5) }, resumed.go.turn],
     [{ type: 'pass' }, resumed.go.turn === 'black' ? 'white' : 'black'],
     [{ type: 'pass' }, resumed.go.turn],
   ]).room;
-  assert.equal(again.go.phase, 'scoring');
-  assert.deepEqual(again.scoring?.accepted, { black: false, white: false });
+  assert.equal(again.go.phase, 'finished');
+  assert.equal(again.status.type, 'finished');
 });
 
 test('a clock that runs out in scoring settles on the first marking, not the one on the table', () => {
@@ -167,29 +167,54 @@ test('a clock that runs out in scoring settles on the first marking, not the one
   assert.equal(game.goRoomMoveFromMessage({ action: 'settle' }), null);
 });
 
-test('the same position is resumed once: again only after a new stone', () => {
+// Planted: a player who marked and resumed without end kept the game from ever
+// finishing, because every new stone bought another round of marking.
+test('play resumes once: the next two passes end the game on the server count', () => {
   const pass: Move = { type: 'pass' };
   const first = play(game.createGoRoomState('go_resume_once'), [
-    place(4, 4, 'black'),
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    place(2, 6, 'black'),
     [pass, 'white'],
     [pass, 'black'],
+    // White's living stone marked dead, and White disputes it.
+    [{ type: 'toggle-dead', point: at(6, 6) }, 'black'],
+    [{ type: 'resume' }, 'white'],
   ]).room;
-  assert.equal(first.scoring?.canResume, true);
-  const repeated = play(first, [
-    [{ type: 'resume' }, 'black'],
-    [pass, 'white'],
-    [pass, 'black'],
+  assert.equal(first.go.phase, 'play');
+  for (const stones of [[], [place(6, 2, 'white'), place(5, 5, 'black')]]) {
+    const { room, log } = play(first, [...stones, [pass, 'white'], [pass, 'black']]);
+    assert.ok(room.status.type === 'finished' && room.status.reason === 'score');
+    const ending = log.at(-1);
+    assert.ok(ending?.type === 'pass' && ending.dead);
+    assert.deepEqual(room.go.result?.dead, ending.dead, 'the server count, not the disputed one');
+    for (const move of [{ type: 'resume' }, { type: 'toggle-dead', point: at(6, 6) }] as Move[])
+      assert.equal(game.canonicalGoRoomMove(room, move, 'black'), null);
+  }
+});
+
+// Planted: an accept took whatever was marked when it arrived, so a marking
+// switched just before the click was agreed to unseen.
+test('an accept counts only for the marking it names', () => {
+  const { room } = play(game.createGoRoomState('go_switch'), [
+    place(2, 2, 'black'),
+    place(6, 6, 'white'),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+  ]);
+  const seen = room.scoring!.dead;
+  const switched = play(room, [
+    [{ type: 'toggle-dead', point: at(6, 6) }, 'black'],
+    [{ type: 'accept' }, 'black'],
   ]).room;
-  assert.equal(repeated.scoring?.canResume, false);
-  for (const seat of ['black', 'white'] as const)
-    assert.equal(game.canonicalGoRoomMove(repeated, { type: 'resume' }, seat), null);
-  const played = play(first, [
-    [{ type: 'resume' }, 'black'],
-    place(5, 5, 'white'),
-    [pass, 'black'],
-    [pass, 'white'],
-  ]).room;
-  assert.equal(played.scoring?.canResume, true);
+  assert.equal(game.canonicalGoRoomMove(switched, { type: 'accept', dead: seen }, 'white'), null);
+  assert.equal(switched.status.type, 'playing');
+  const now = [...switched.scoring!.dead].reverse();
+  const agreed = game.canonicalGoRoomMove(switched, { type: 'accept', dead: now }, 'white');
+  assert.ok(agreed && game.applyGoRoomMove(switched, agreed).status.type === 'finished');
+  // An accept logged before markings were named still replays.
+  const old = game.applyGoRoomMove(switched, { type: 'accept', by: 'white' });
+  assert.equal(old.status.type, 'finished');
 });
 
 test('a logged game replays to the same state from JSON', () => {
@@ -229,9 +254,13 @@ test('wire parsing reads points and actions and nothing else', () => {
   assert.equal(game.goRoomMoveFromMessage({ action: 'toggle-dead' }), null);
   assert.equal(game.goRoomMoveFromMessage({ action: 'resign' }), null);
   // A client cannot stamp its own proposal or another seat.
-  assert.deepEqual(game.goRoomMoveFromMessage({ action: 'accept', by: 'white' } as never), {
-    type: 'accept',
-  });
+  assert.deepEqual(
+    game.goRoomMoveFromMessage({ action: 'accept', dead: [3], by: 'white' } as never),
+    { type: 'accept', dead: [3] },
+  );
+  // An accept that names no marking, or not a list of points, agrees to nothing.
+  for (const dead of [undefined, 'D4', ['D4'], [1.5], Array(82).fill(0)])
+    assert.equal(game.goRoomMoveFromMessage({ action: 'accept', dead }), null);
 });
 
 // A KataGo Level 7 versus Level 8 game (the rules page's sample, seed 1231)

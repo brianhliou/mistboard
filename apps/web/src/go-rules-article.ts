@@ -102,15 +102,15 @@ export const GO_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**Next, both players agree which stones are dead.** Dead stones are stones that would surely be captured if play went on, such as a lone stone deep inside the other player’s area. You mark them instead of playing the captures out, and they come off before counting. The site suggests a marking first. Either player can tap a group to mark it dead or alive; the whole group changes at once. Any change cancels both players’ acceptance.',
+          text: '**Next, both players agree which stones are dead.** Dead stones are stones that would surely be captured if play went on, such as a lone stone deep inside the other player’s area. You mark them instead of playing the captures out, and they come off before counting. The site suggests a marking first. Either player can tap a group to mark it dead or alive. Any change cancels both players’ acceptance.',
         },
         {
           kind: 'paragraph',
-          text: '**The game ends when both players press Accept score.** The clock runs for the player who still has to answer. If it runs out here, nobody loses on time: the game is scored with the site’s first marking.',
+          text: '**The game ends when both players press Accept score.** The clock runs for the player who still has to answer, and marking adds no time to it. If it runs out here, nobody loses on time: the game is scored with the site’s first marking.',
         },
         {
           kind: 'paragraph',
-          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and it takes two more passes in a row to count again. You can resume again only after a new stone has been played. The computer accepts a marking that is no worse for it than its own estimate. Otherwise it resumes play, so a living group marked dead gets played out.',
+          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and both clocks go back to where they were when play stopped. Play can resume once in a game. After that, two passes in a row end the game, and the site’s marking decides which stones are dead. So if the marking was wrong, capture the dead stones before you pass. The computer accepts any marking no worse for it than its own estimate, and otherwise resumes play.',
         },
         {
           kind: 'paragraph',

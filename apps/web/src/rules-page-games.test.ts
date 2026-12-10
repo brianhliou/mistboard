@@ -601,7 +601,7 @@ describe('rules page sample games', () => {
     const root = parseGoPosition(chapter.tree.rootFen);
     if (!root.ok) throw new Error('bad root');
     expect(root.state.size).toBe(9);
-    expect(root.state.rules.komi).toBe(7.5);
+    expect(root.state.rules.komi).toBe(7);
     const line = replayGoLine(
       root.state,
       nodes.map((n) => n.uci),

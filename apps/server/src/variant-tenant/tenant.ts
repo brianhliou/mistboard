@@ -138,6 +138,9 @@ export type TenantClockState<C extends string> = {
   initialMs: number;
   remainingMs: Record<C, number>;
   runningSince: number | null;
+  /** The times play stopped with, held through a tenant's clockInterlude and
+   *  given back if play goes on. */
+  heldMs?: Record<C, number>;
 };
 
 export type TenantRoomEvent<C extends string, M, Spec extends string = string> =
@@ -470,6 +473,14 @@ export type VariantTenant<
    * was running, then the clock follows the answer here, pausing on null.
    */
   clockOwner?(state: State): C | null;
+  /**
+   * True in a phase that is not play but still runs on the players' clocks (Go
+   * agreeing its dead stones). Needs clockOwner. Moves there are charged but
+   * earn no increment and no fresh days, so acting again and again cannot buy
+   * time. If play goes on afterwards, both seats get back the times it stopped
+   * with, so nobody's play clock can be run down from inside the phase.
+   */
+  clockInterlude?(state: State): boolean;
   enabled(): boolean;
   // Only meaningful where there are exactly two seats: it answers "who wins if
   // this seat forfeits". A four-seat tenant has no such answer and must supply

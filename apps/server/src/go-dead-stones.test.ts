@@ -268,12 +268,17 @@ test('the bot accepts its own engine proposal, even one that counts its stone de
   assert.deepEqual(goBotScoringMove(table.state, 'white', proposal), {
     type: 'accept',
     by: 'white',
+    dead: [G7],
   });
   // Planted: against the estimate instead it would resume a count it proposed.
   assert.deepEqual(goBotScoringMove(table.state, 'white'), { type: 'resume', by: 'white' });
   // Marking the human's stone dead as well only helps the bot: accept.
   const more = applyGoRoomMove(table.state, { type: 'toggle-dead', point: at(2, 2), by: 'black' });
-  assert.deepEqual(goBotScoringMove(more, 'white', proposal), { type: 'accept', by: 'white' });
+  assert.deepEqual(goBotScoringMove(more, 'white', proposal), {
+    type: 'accept',
+    by: 'white',
+    dead: more.scoring!.dead,
+  });
 });
 
 test('a stored game replays to its logged engine proposal, never a fresh estimate', async () => {

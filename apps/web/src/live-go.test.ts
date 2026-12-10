@@ -272,7 +272,7 @@ describe('Go live room', () => {
     expect(controls()?.querySelector('[data-game-action="resign"]')).toBeNull();
     expect(panel?.querySelector('h3')?.textContent).toBe('Mark dead stones');
     expect(panel?.textContent).toContain(
-      'Tap a group to mark it dead. If a clock runs out, the site’s first marking counts.',
+      'Tap a group to mark it dead. The site’s marking counts if a clock runs out, or if play resumes and both players pass again.',
     );
     // Totals first, komi already in White's, the working after it.
     const count = panel?.querySelector('[data-go-score]')?.textContent ?? '';
@@ -292,27 +292,47 @@ describe('Go live room', () => {
     tap(B1);
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'toggle-dead', to: 'B1' });
     press('[data-go-accept]');
-    expect(moves().at(-1)).toEqual({ type: 'move', action: 'accept' });
+    // The accept names the marking on screen.
+    expect(moves().at(-1)).toEqual({
+      type: 'move',
+      action: 'accept',
+      dead: [...(state.scoring?.dead ?? [])],
+    });
     press('[data-go-resume]');
     expect(moves().at(-1)).toEqual({ type: 'move', action: 'resume' });
   });
 
-  it('offers no second resume until a stone has been played', async () => {
+  // Planted: the other side switches the marking just as Accept is clicked.
+  it('holds Accept for a moment after the other side changes the marking', async () => {
     let { state, log } = play([E5, B1, 'pass', 'pass']);
-    const steps: [Parameters<typeof canonicalGoRoomMove>[1], 'black' | 'white'][] = [
-      [{ type: 'resume' }, 'black'],
-      [{ type: 'pass' }, 'black'],
-      [{ type: 'pass' }, 'white'],
-    ];
-    for (const [step, color] of steps) {
-      const move = canonicalGoRoomMove(state, step, color);
-      if (!move) throw new Error(`${step.type} refused`);
+    const options = await mount(state, log, 'white');
+    const accept = () => document.querySelector<HTMLButtonElement>('[data-go-accept]');
+    expect(accept()?.disabled).toBe(false);
+    vi.useFakeTimers();
+    const toggle = (color: GoColor) => {
+      const move = canonicalGoRoomMove(state, { type: 'toggle-dead', point: B1 }, color);
+      if (!move) throw new Error('toggle refused');
       state = applyGoRoomMove(state, move);
       log = [...log, { move, color }];
-    }
-    await mount(state, log, 'black');
-    expect(document.querySelector('[data-go-accept]')).not.toBeNull();
-    expect(document.querySelector('[data-go-resume]')).toBeNull();
+      options.applyEvent({
+        type: 'event-appended',
+        seat: 'white',
+        event: { type: 'move-played', color, move, at: log.length, ply: log.length },
+        state: getGoPlayerView(state, 'white'),
+      } as unknown as TenantSocketFrame);
+      options.render();
+    };
+    toggle('black');
+    expect(accept()?.disabled).toBe(true);
+    const before = moves().length;
+    press('[data-go-accept]');
+    expect(moves().length).toBe(before);
+    vi.advanceTimersByTime(1_000);
+    expect(accept()?.disabled).toBe(false);
+    // Your own change holds nothing.
+    toggle('white');
+    expect(accept()?.disabled).toBe(false);
+    vi.useRealTimers();
   });
 
   it('says who accepted, and keeps the panel for one seat that has', async () => {

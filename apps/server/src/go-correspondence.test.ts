@@ -314,14 +314,10 @@ test('two admins play Go by correspondence through two passes, a resume and an a
   });
   assertReplays(room);
 
-  // Two more passes and both accepts finish the game on points.
+  // Play resumed once, so two more passes finish the game on points.
   const other: GoColor = resumedTurn === 'black' ? 'white' : 'black';
   play(room, resumedTurn, { type: 'pass' }, start + 14_000);
   play(room, other, { type: 'pass' }, start + 15_000);
-  assert.equal(room.projection.state.go.phase, 'scoring');
-  play(room, 'white', { type: 'accept' }, start + 16_000);
-  assert.equal(room.projection.state.status.type, 'playing');
-  play(room, 'black', { type: 'accept' }, start + 17_000);
   state = room.projection.state;
   assert.equal(state.status.type, 'finished');
   assert.ok(state.status.type === 'finished' && state.status.reason === 'score');

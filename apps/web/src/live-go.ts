@@ -5,8 +5,8 @@
 // superko, suicide) is named in a bubble on the board, anchored to the point.
 //
 // Two passes open scoring inside the same "playing" status: both seats may
-// mark groups dead or alive, accept the score, or resume play. The clock is
-// paused meanwhile (server side). A finished game reviews at /go/game/:id, and
+// mark groups dead or alive, accept the score, or resume play, which happens
+// once a game. The clock runs for the seat that owes an answer. A finished game reviews at /go/game/:id, and
 // Play again opens a fresh room: against the same bot, or a new invite link.
 //
 // Pass and the scoring panel live in the right column's game controls (the
@@ -70,6 +70,10 @@ let bubble: { el: HTMLElement; point: number; timer: number } | null = null;
 // The scoring panel is kept across renders (its contents are rebuilt), so the
 // phone height budget can watch one element.
 let panel: HTMLElement | null = null;
+// The marking on screen and when the other side last changed it. Accept waits
+// a moment after that, so a click aimed at one marking never lands on the next.
+let marking: { key: string; changedAt: number } | null = null;
+const MARKING_SETTLE_MS = 1_000;
 
 function oppositeColor(color: GoColor): GoColor {
   return color === 'black' ? 'white' : 'black';
@@ -91,6 +95,17 @@ function inScoring(view: GoView | null): boolean {
 
 function hasAccepted(view: GoView, seat: GoColor): boolean {
   return view.scoring?.accepted[seat] === true;
+}
+
+/** Milliseconds until Accept may be pressed on the marking now on screen. */
+function markingSettlesIn(view: GoView, seat: GoColor): number {
+  const key = `${view.id}|${view.game.moves.length}|${(view.scoring?.dead ?? []).join(',')}`;
+  if (marking?.key !== key) {
+    const last = view.lastMove;
+    const changedByOther = marking !== null && last?.type === 'toggle-dead' && last.by !== seat;
+    marking = { key, changedAt: changedByOther ? Date.now() : 0 };
+  }
+  return Math.max(0, marking.changedAt + MARKING_SETTLE_MS - Date.now());
 }
 
 function phoneWidth(): boolean {
@@ -198,7 +213,10 @@ function sendAction(action: 'pass' | 'accept' | 'resume'): void {
   if (!core || !canActLive()) return;
   clearBubble();
   input = createGoInputState(input.mode);
-  core.send({ type: 'move', action });
+  // An accept names the marking on screen; the server refuses it if the other
+  // side has changed the marking since.
+  const dead = action === 'accept' ? [...(core.state.view?.scoring?.dead ?? [])] : null;
+  core.send({ type: 'move', action, ...(dead ? { dead } : {}) });
   core.renderAll();
 }
 
@@ -334,22 +352,16 @@ function scoringPanel(view: GoView, seat: GoColor): HTMLElement {
       'go-scoring-panel__accept',
     );
     accept.dataset.goAccept = '';
-    accept.disabled = !enabled;
+    const settlesIn = markingSettlesIn(view, seat);
+    accept.disabled = !enabled || settlesIn > 0;
+    if (settlesIn > 0) window.setTimeout(() => core?.renderAll(), settlesIn);
     row.append(accept);
   }
-  // Gone when no stone has been played since the last resume: the server
-  // refuses to resume the same position twice.
-  if (view.scoring?.canResume !== false) {
-    const resume = button(
-      t('live.goResume'),
-      () => sendAction('resume'),
-      'go-scoring-panel__resume',
-    );
-    resume.dataset.goResume = '';
-    resume.disabled = !enabled;
-    row.append(resume);
-  }
-  if (row.childElementCount > 0) children.push(row);
+  const resume = button(t('live.goResume'), () => sendAction('resume'), 'go-scoring-panel__resume');
+  resume.dataset.goResume = '';
+  resume.disabled = !enabled;
+  row.append(resume);
+  children.push(row);
   const other = oppositeColor(seat);
   const status = mine
     ? t('live.goYouAccepted', { color: colorWord(other) })

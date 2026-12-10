@@ -116,7 +116,9 @@ export const goTenant: VariantTenant<
   // In scoring both seats may toggle, accept or resume. The clock runs for the
   // seat that owes an answer, and running out settles on the server's own count
   // (clockExpiryMove) instead of losing, so sitting on the screen gains nothing.
+  // Marking earns no time either, and a resume gives back the play clocks.
   clockOwner: goRoomClockOwner,
+  clockInterlude: (state) => state.status.type === 'playing' && state.go.phase === 'scoring',
   rules: {
     // The komi is logged with the room (decided 2026-12-09: 7, so a game can
     // end in a tie), and a log from before then, with no setup, replays at the

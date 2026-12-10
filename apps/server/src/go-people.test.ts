@@ -205,7 +205,6 @@ test('(a) two passes stamp the engine read; both accept and the game ends on the
     dead: [G7],
     accepted: { black: false, white: false },
     proposal: [G7],
-    canResume: true,
   });
   const ending = room.live.events.at(-1);
   assert.ok(ending?.type === 'move-played');
@@ -224,10 +223,21 @@ test('(a) two passes stamp the engine read; both accept and the game ends on the
     assert.ok(view.score, 'the score is shown');
   }
 
-  await room.send(room.black, { action: 'accept' });
+  await room.send(room.black, { action: 'accept', dead: [G7] });
   assert.equal(room.state().status.type, 'playing', 'one acceptance is not enough');
   assert.deepEqual(room.state().scoring?.accepted, { black: true, white: false });
+  // Planted: Black switches the marking just before White's click lands. White
+  // agreed to [G7], so nothing is agreed; nor does an accept naming nothing count.
+  await room.send(room.black, { action: 'toggle-dead', to: 'C3' });
+  await room.send(room.black, { action: 'accept', dead: room.state().scoring!.dead });
+  const switched = room.state();
+  await room.send(room.white, { action: 'accept', dead: [G7] });
   await room.send(room.white, { action: 'accept' });
+  assert.equal(room.state(), switched);
+  // White unmarks it, and both agree to the marking they see.
+  await room.send(room.white, { action: 'toggle-dead', to: 'C3' });
+  await room.send(room.black, { action: 'accept', dead: [G7] });
+  await room.send(room.white, { action: 'accept', dead: [G7] });
   assert.deepEqual(room.state().status, { type: 'finished', winner: 'black', reason: 'score' });
   assertReplays(room.live);
 });
@@ -262,8 +272,14 @@ test('(b) resume discards the proposal and hands the move to the last passer’s
 
   // An accept after resume belongs to no proposal and is refused.
   const before = room.state();
-  await room.send(room.black, { action: 'accept' });
+  await room.send(room.black, { action: 'accept', dead: [] });
   assert.equal(room.state(), before);
+
+  // Play resumed once, so the next two passes end the game.
+  await room.send(room.black, { action: 'pass' });
+  await room.send(room.white, { action: 'pass' });
+  const ended = room.state();
+  assert.ok(ended.status.type === 'finished' && ended.status.reason === 'score');
   assertReplays(room.live);
 });
 
