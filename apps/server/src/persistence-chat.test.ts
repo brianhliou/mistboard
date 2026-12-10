@@ -3,9 +3,11 @@ import pg from 'pg';
 import {
   activeChatTimeout,
   addChatLine,
+  blockUser,
   CHAT_ROOM_LOBBY,
   countRecentChatLinesByUser,
   countRecentMatchingChatLinesByUser,
+  createAccountSession,
   createChatReport,
   createChatTimeout,
   createUser,
@@ -20,10 +22,12 @@ import {
 import {
   assert,
   definePersistenceTests,
+  sha256,
   TEST_DATABASE_URL,
   test,
 } from './persistence-test-support.js';
 import { tryHandle as tryHandleChatRoute } from './routes/chat.js';
+import { translationMissLimiterByAccount } from './routes/translation-service.js';
 
 type ResponseCapture = {
   body: string;
@@ -323,6 +327,121 @@ definePersistenceTests('chat', () => {
     }
   });
 
+  test('translate: signed-in readers only, lines they are served only, once per language', async (t) => {
+    const now = new Date();
+    await makeUser('chat_tr_reader', 'trreader', now);
+    await makeUser('chat_tr_author', 'trauthor', now);
+    await makeUser('chat_tr_blocked', 'trblocked', now);
+    await blockUser({ actorId: 'chat_tr_reader', targetHandle: 'trblocked' });
+    const cookie = await makeSessionCookie('chat_tr_reader');
+    const add = (id: string, room: string, authorId: string, bodyText: string) =>
+      addChatLine({ id, room, authorId, bodyText, now });
+    await add('chln_tr_ok', CHAT_ROOM_LOBBY, 'chat_tr_author', '你好，有人下棋吗');
+    await add('chln_tr_same_text', CHAT_ROOM_LOBBY, 'chat_tr_author', '你好，有人下棋吗');
+    await add('chln_tr_new', CHAT_ROOM_LOBBY, 'chat_tr_author', '再来一局');
+    await add('chln_tr_gg', CHAT_ROOM_LOBBY, 'chat_tr_author', 'gg');
+    await add('chln_tr_hidden', CHAT_ROOM_LOBBY, 'chat_tr_author', '这一行被删除了');
+    await add('chln_tr_blocked', CHAT_ROOM_LOBBY, 'chat_tr_blocked', '这一行来自被屏蔽的人');
+    await add('chln_tr_player', 'player:bq_private', 'chat_tr_author', '这是对局双方的私聊');
+    await hideChatLine({ lineId: 'chln_tr_hidden', hiddenById: 'chat_tr_author', now });
+
+    // Every model call goes through this stub; nothing reaches the provider.
+    const model = t.mock.method(
+      globalThis,
+      'fetch',
+      async () =>
+        new Response(
+          JSON.stringify({
+            id: 'msg_stub',
+            type: 'message',
+            role: 'assistant',
+            model: 'stub',
+            content: [{ type: 'text', text: '<seg id="1">Hi, anyone playing?</seg>' }],
+            stop_reason: 'end_turn',
+            usage: { input_tokens: 1, output_tokens: 1 },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+    );
+    const env = setEnv({
+      MISTBOARD_LOBBY_CHAT_ENABLED: 'true',
+      MISTBOARD_FORUM_TRANSLATION_ENABLED: 'true',
+      ANTHROPIC_API_KEY: 'present-for-the-flag-check',
+    });
+    const translate = (lineId: string, options: { as?: string | null; locale?: string } = {}) =>
+      callChat(
+        'POST',
+        '/api/chat/lobby/translate',
+        options.as === undefined ? cookie : options.as,
+        {
+          lineId,
+          locale: options.locale ?? 'en',
+        },
+      );
+    const offered = async (as: string | null) =>
+      (
+        (await callChat('GET', '/api/chat/lobby', as)).json.lines as {
+          id: string;
+          canTranslate?: boolean;
+        }[]
+      )
+        .filter((line) => line.canTranslate)
+        .map((line) => line.id)
+        .sort();
+    try {
+      // Guests are refused and offered nothing.
+      const guest = await translate('chln_tr_ok', { as: null });
+      assert.deepEqual([guest.status, guest.json], [401, { error: 'not_signed_in' }]);
+      assert.deepEqual(await offered(null), []);
+
+      // Removed, from a blocked author, from another room, or never there.
+      for (const id of ['chln_tr_hidden', 'chln_tr_blocked', 'chln_tr_player', 'chln_missing']) {
+        const refused = await translate(id);
+        assert.deepEqual([refused.status, refused.json], [404, { error: 'not_found' }], id);
+      }
+      assert.deepEqual(await offered(cookie), [
+        'chln_tr_gg',
+        'chln_tr_new',
+        'chln_tr_ok',
+        'chln_tr_same_text',
+      ]);
+
+      // Nothing to translate, and a locale the site does not have.
+      assert.equal((await translate('chln_tr_gg')).status, 409);
+      assert.equal((await translate('chln_tr_ok', { locale: 'zh-Hans' })).status, 409);
+      assert.equal((await translate('chln_tr_ok', { locale: 'fr' })).status, 400);
+      assert.equal(model.mock.callCount(), 0);
+
+      // The first ask pays; the next one, and the same words on another line, do not.
+      const first = await translate('chln_tr_ok');
+      assert.equal(first.status, 200);
+      assert.deepEqual(first.json, { text: 'Hi, anyone playing?', cached: false, locale: 'en' });
+      assert.equal((await translate('chln_tr_ok')).json.cached, true);
+      assert.equal((await translate('chln_tr_same_text')).json.cached, true);
+      assert.equal(model.mock.callCount(), 1);
+
+      // Out of allowance: a new line is refused, a stored one still opens.
+      while (translationMissLimiterByAccount.check('acct:chat_tr_reader')) {
+        // spend what is left
+      }
+      const limited = await translate('chln_tr_new');
+      assert.deepEqual([limited.status, limited.json], [429, { error: 'rate_limited' }]);
+      assert.equal((await translate('chln_tr_ok')).status, 200);
+      assert.equal(model.mock.callCount(), 1);
+
+      // A line removed after it was translated is closed again.
+      await hideChatLine({ lineId: 'chln_tr_ok', hiddenById: 'chat_tr_author', now });
+      assert.equal((await translate('chln_tr_ok')).status, 404);
+
+      // The forum's switch turns chat translation off too.
+      process.env.MISTBOARD_FORUM_TRANSLATION_ENABLED = 'false';
+      assert.equal((await translate('chln_tr_same_text')).status, 503);
+      assert.deepEqual(await offered(cookie), []);
+    } finally {
+      env.restore();
+    }
+  });
+
   test('game chat route reads from a per-game persistent room without the lobby flag', async () => {
     delete process.env.MISTBOARD_LOBBY_CHAT_ENABLED;
     const now = new Date('2026-07-02T11:00:00Z');
@@ -511,6 +630,48 @@ async function makeUser(id: string, handle: string, now: Date): Promise<void> {
     displayName: handle,
     now,
   });
+}
+
+async function makeSessionCookie(userId: string): Promise<string> {
+  const token = `tok_${userId}`;
+  await createAccountSession({
+    id: `sess_${userId}`,
+    userId,
+    tokenHash: sha256(token),
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+  });
+  return `mistboard_session=sess_${userId}.${token}`;
+}
+
+async function callChat(
+  method: string,
+  path: string,
+  cookie: string | null,
+  body?: Record<string, unknown>,
+): Promise<{ status: number | null; json: Record<string, unknown> }> {
+  const request = {
+    method,
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    async *[Symbol.asyncIterator]() {
+      if (body) yield Buffer.from(JSON.stringify(body));
+    },
+  } as unknown as IncomingMessage;
+  const response = captureResponse();
+  await tryHandleChatRoute({}, request, response, path, new URL(path, 'http://test.local'));
+  return { status: response.status, json: JSON.parse(response.body) };
+}
+
+function setEnv(values: Record<string, string>): { restore: () => void } {
+  const prior = Object.keys(values).map((key) => [key, process.env[key]] as const);
+  Object.assign(process.env, values);
+  return {
+    restore() {
+      for (const [key, value] of prior) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    },
+  };
 }
 
 function captureResponse(): ServerResponse & ResponseCapture {

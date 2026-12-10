@@ -129,6 +129,7 @@ export {
   hideChatLine,
   listChatLines,
   listChatReports,
+  listTranslatableChatLineIds,
   pruneChatLines,
   resolveChatReport,
 } from './persistence-chat.js';

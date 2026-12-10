@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
+  chatTranslationNeeded,
   createForumTranslationService,
   detectScriptLanguage,
   type ForumTranslationDeps,
@@ -774,4 +775,74 @@ test('service: a cached v2 translation with no v3 term is still served without a
     });
     assert.equal(calls.length, 0);
   }
+});
+
+// Kept line for line the same in apps/web/src/forum-language.test.ts: the server
+// decides what it will spend on, the client decides where the link shows.
+const CHAT_LINES: [line: string, english: boolean, chinese: boolean][] = [
+  ['你好', true, false],
+  ['哈哈，再来一局？', true, false],
+  ['大家好 gg', true, false],
+  ['看看 https://mistboard.com/game/abc123 @some_body 这局', true, false],
+  ['好', false, false],
+  ['炮2平5', true, false],
+  ['hello', false, true],
+  ['anyone up for jieqi?', false, true],
+  ['how are you', false, true],
+  ['gg well played', false, true],
+  ['gg', false, false],
+  ['GG WP', false, false],
+  ['gl hf', false, false],
+  ['lol', false, false],
+  ['ok', false, false],
+  ['42', false, false],
+  ['3 - 1', false, false],
+  ['5+5', false, false],
+  ['C2=5 H2+3', false, false],
+  ['👍👍', false, false],
+  ['@chatana', false, false],
+  ['https://mistboard.com/play', false, false],
+  ['mistboard.com/play', false, false],
+  ['', false, false],
+];
+
+test('chatTranslationNeeded: offers a foreign line, never "gg", a number or notation', () => {
+  for (const [line, english, chinese] of CHAT_LINES) {
+    assert.equal(chatTranslationNeeded(line, 'en'), english, `en: ${line}`);
+    assert.equal(chatTranslationNeeded(line, 'zh-Hans'), chinese, `zh-Hans: ${line}`);
+    assert.equal(chatTranslationNeeded(line, 'zh-Hant'), chinese, `zh-Hant: ${line}`);
+  }
+});
+
+test('service: a chat line too short for the forum rule translates whole, once per locale', async () => {
+  const { deps, calls, stored } = makeDeps({ sourceText: '你好 @chatana' });
+  const service = createForumTranslationService(deps);
+  let metered = 0;
+  const ask = () =>
+    service.translate({
+      kind: 'chat',
+      id: 'chln_1',
+      target: 'en',
+      meter: () => {
+        metered += 1;
+        return true;
+      },
+    });
+  assert.deepEqual(await ask(), { status: 'ok', text: '[en] 你好 @chatana', cached: false });
+  assert.deepEqual(await ask(), { status: 'ok', text: '[en] 你好 @chatana', cached: true });
+  assert.equal(calls.length, 1);
+  assert.equal(metered, 1);
+  assert.deepEqual(stored[0]?.source, { kind: 'chat', id: 'chln_1' });
+});
+
+test('service: chat and forum misses draw on one daily cap', async () => {
+  const { deps, calls } = makeDeps({ dailyMissCap: 1 });
+  deps.loadSource = async (kind, id) => ({ kind, id, text: `Good morning from the ${kind}` });
+  const service = createForumTranslationService(deps);
+  const meter = () => true;
+  const post = await service.translate({ kind: 'post', id: 'p1', target: 'zh-Hans', meter });
+  assert.equal(post.status, 'ok');
+  const line = await service.translate({ kind: 'chat', id: 'c1', target: 'zh-Hans', meter });
+  assert.equal(line.status, 'capped');
+  assert.equal(calls.length, 1);
 });
