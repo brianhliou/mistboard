@@ -1,27 +1,25 @@
 // The hidden deal of the dealt variants (banqi, Three Kingdoms banqi, jieqi,
-// flip jungle) as the board editor holds it (#1308).
+// flip jungle, Fanfanqi) as the board editor holds it (#1308, #1372).
 //
-// The variants' own FEN grammar (packages/game/src/dealt-fen.ts) has two
-// spellings: five public fields, whose deal is SAMPLED by the parser, and a
-// sixth `hidden` field naming the identity under every face-down piece in board
-// order (top rank first, files left to right; UPPER the first ink, lower the
-// second). The editor keeps that sixth field instead of dropping it:
+// The variants' own FEN grammar (packages/game/src/dealt-fen.ts and
+// ffq-banqi-dealt-fen.ts) has two spellings: the public fields, whose deal is
+// SAMPLED by the parser, and a last `hidden` field naming the identity under
+// every face-down piece in board order (top rank first, files left to right;
+// UPPER the first ink, lower the second). The editor always writes the second:
 //
 // - An identity rides the face-down piece itself (`EditorPiece.identity`), so a
 //   piece that is moved keeps it and a piece that is deleted takes it along.
-// - A piece with no identity is UNSET: it is drawn from what the pool has left
-//   once the set identities are taken out. The draw uses a generator seeded
-//   once per editor page, so the same position always gets the same fill and a
-//   re-render never re-deals (the bug before #1308: every render re-sampled the
-//   analysis link through normalizeStartFen).
-// - After any edit, `repairDeal` drops identities the pool can no longer hold
-//   (a revealed piece placed, a captured count raised), latest in board order
-//   first, so the editor never writes a sixth field the parser rejects.
+// - Every face-down piece in the editor HAS an identity. A position read from a
+//   public FEN is dealt once, when it is read (`settleDeal`), from that FEN's
+//   own pool; a cover placed by hand draws one of the missing pieces.
+// - The captured pieces are never entered. They are the full set minus what
+//   stands on the board, face-up or covered (`settleDeal` again), so the pool
+//   the FEN carries is always exactly the covered identities: the one shape
+//   every variant parser accepts with a hidden field, jieqi's included.
 //
-// Jieqi alone can spell an unset piece in the FEN (`?`, "unknown, sampled"), so
-// its FEN keeps unset pieces unset; the symmetric flip variants have no such
-// character, and their editor FEN writes the stable fill once any identity is
-// set.
+// Two modes work on this one model. Starting deal holds the full set on the
+// start squares and only swaps identities (`swapPieces`) or deals again
+// (`dealStart`); Free edit places, removes, covers and reveals.
 
 import { shuffleWithRng } from '@mistboard/game';
 import {
@@ -56,6 +54,15 @@ export interface DealSpec {
   colors: readonly EditorColor[];
   dealt: DealtRules | null;
   grammar: PlacementGrammar;
+}
+
+/** What dealing a start needs on top: the untouched position itself. */
+export interface DealStartSpec extends DealSpec {
+  start(): EditorModel;
+  /** Start squares whose dealt piece is turned face-up before the first move
+   *  (Fanfanqi). Absent where the start's face-up pieces are fixed (jieqi's
+   *  generals) or there are none. */
+  startFaceUp?: readonly string[];
 }
 
 export interface DealIdentity {
@@ -154,79 +161,204 @@ function fits(piece: EditorPiece, identity: DealIdentity, spec: DealSpec): boole
   return piece.color === null || piece.color === identity.color;
 }
 
-/** Pool counts per `color:role` (what is still face-down somewhere). */
-function poolBudget(model: EditorModel, spec: DealSpec): Map<string, number> {
-  const budget = new Map<string, number>();
-  for (const row of poolRows(model, spec)) budget.set(capturedKey(row.color, row.role), row.pool);
-  return budget;
-}
-
-/** Drop identities the pool can no longer hold, so no identity exceeds its
- *  pool count. Earlier pieces in board order keep theirs. Returns true when an
- *  identity was dropped. */
-export function repairDeal(model: EditorModel, spec: DealSpec): boolean {
-  if (!spec.dealt) return false;
-  const budget = poolBudget(model, spec);
-  let changed = false;
-  for (const square of faceDownOrder(model.board, spec.grammar)) {
-    const piece = model.board.get(square);
-    if (!piece?.faceDown || !piece.identity) continue;
-    const key = capturedKey(piece.identity.color, piece.identity.role);
-    const left = budget.get(key) ?? 0;
-    if (fits(piece, piece.identity, spec) && left > 0) {
-      budget.set(key, left - 1);
-      continue;
+/**
+ * The model with the deal's two rules made true: every face-down piece has an
+ * identity, and the captured counts are what the board is missing from the full
+ * set. An identity the set can no longer hold is dropped and drawn again
+ * (earlier pieces in board order keep theirs).
+ *
+ * A piece without one is drawn from the pool the model came with, so a public
+ * FEN keeps the captures it states; only when that pool runs out does the draw
+ * reach for a piece the FEN calls captured. A position that holds the full set
+ * twice over leaves pieces without an identity: `overFullSet` refuses it.
+ */
+export function settleDeal(model: EditorModel, spec: DealSpec, rng: () => number): EditorModel {
+  if (!spec.dealt) return model;
+  const out = cloneModel(model);
+  const missing = new Map<string, number>();
+  const captured = new Map<string, number>();
+  for (const row of poolRows(model, spec)) {
+    const key = capturedKey(row.color, row.role);
+    missing.set(key, row.remaining);
+    captured.set(key, row.captured);
+  }
+  const unset: string[] = [];
+  for (const square of faceDownOrder(out.board, spec.grammar)) {
+    const piece = out.board.get(square);
+    if (!piece?.faceDown) continue;
+    const key = piece.identity && capturedKey(piece.identity.color, piece.identity.role);
+    const left = (key && missing.get(key)) || 0;
+    if (key && piece.identity && left > 0 && fits(piece, piece.identity, spec)) {
+      missing.set(key, left - 1);
+    } else {
+      unset.push(square);
     }
-    model.board.set(square, withIdentity(piece, null));
-    changed = true;
   }
-  return changed;
-}
-
-/** What the pool still has for an unset piece: the pool minus every set
- *  identity, per `color:role`. Never negative. */
-export function unassignedPool(model: EditorModel, spec: DealSpec): Map<string, number> {
-  const budget = poolBudget(model, spec);
-  for (const piece of model.board.values()) {
-    if (!piece.faceDown || !piece.identity) continue;
-    const key = capturedKey(piece.identity.color, piece.identity.role);
-    budget.set(key, Math.max(0, (budget.get(key) ?? 0) - 1));
-  }
-  return budget;
-}
-
-/** The identities a picker may offer for the face-down piece on `square`: the
- *  ones left in the pool, plus the piece's own (it frees its slot when it
- *  changes). In pool order, first ink first. */
-export function identityChoices(
-  model: EditorModel,
-  spec: DealSpec,
-  square: string,
-): DealIdentity[] {
-  const piece = model.board.get(square);
-  const dealt = spec.dealt;
-  if (!piece?.faceDown || !dealt) return [];
-  const left = unassignedPool(model, spec);
-  if (piece.identity) {
-    const key = capturedKey(piece.identity.color, piece.identity.role);
-    left.set(key, (left.get(key) ?? 0) + 1);
-  }
-  const out: DealIdentity[] = [];
-  for (const color of spec.colors) {
-    for (const role of dealt.roles) {
-      const identity = { color, role };
-      if ((left.get(capturedKey(color, role)) ?? 0) > 0 && fits(piece, identity, spec)) {
-        out.push(identity);
+  const bag = (pool: (key: string) => number): DealIdentity[] => {
+    const out: DealIdentity[] = [];
+    for (const color of spec.colors) {
+      for (const role of spec.dealt?.roles ?? []) {
+        for (let i = pool(capturedKey(color, role)); i > 0; i -= 1) out.push({ color, role });
       }
     }
+    return shuffleWithRng(out, rng);
+  };
+  const first = bag((key) => Math.max(0, (missing.get(key) ?? 0) - (captured.get(key) ?? 0)));
+  const rest = bag((key) => Math.min(missing.get(key) ?? 0, captured.get(key) ?? 0));
+  for (const square of unset) {
+    const piece = out.board.get(square);
+    if (!piece) continue;
+    const identity =
+      takeFitting(first, (id) => fits(piece, id, spec)) ??
+      takeFitting(rest, (id) => fits(piece, id, spec));
+    out.board.set(square, withIdentity(piece, identity));
+    if (identity) {
+      const key = capturedKey(identity.color, identity.role);
+      missing.set(key, (missing.get(key) ?? 0) - 1);
+    }
   }
+  out.captured = new Map([...missing].filter(([, n]) => n > 0));
   return out;
 }
 
+function takeFitting(
+  bag: DealIdentity[],
+  ok: (identity: DealIdentity) => boolean,
+): DealIdentity | null {
+  const at = bag.findIndex(ok);
+  return at < 0 ? null : (bag.splice(at, 1)[0] ?? null);
+}
+
+/** A random piece the board is missing that may stand under `tile`, or null
+ *  when none is left: what a cover placed on an empty square hides. */
+export function drawMissing(
+  model: EditorModel,
+  spec: DealSpec,
+  tile: EditorPiece,
+  rng: () => number,
+  except: readonly string[] = [],
+): DealIdentity | null {
+  const bag: DealIdentity[] = [];
+  for (const color of spec.colors) {
+    for (const role of spec.dealt?.roles ?? []) {
+      const identity = { color, role };
+      if (!fits(tile, identity, spec)) continue;
+      const left = (spec.dealt?.full[role] ?? 0) - setCount(model, identity, except);
+      for (let i = 0; i < left; i += 1) bag.push(identity);
+    }
+  }
+  return shuffleWithRng(bag, rng)[0] ?? null;
+}
+
+/** The covered piece `tile` becomes when it is put on `square`. A piece already
+ *  standing there goes under the cover as itself; otherwise the cover hides one
+ *  of the missing pieces. Null when no piece is left to hide. */
+export function coveredPiece(
+  model: EditorModel,
+  spec: DealSpec,
+  square: string,
+  tile: EditorPiece,
+  rng: () => number,
+): EditorPiece | null {
+  const standing = model.board.get(square);
+  const own = standing ? shownPiece(standing) : null;
+  const identity =
+    own && fits(tile, own, spec) ? own : drawMissing(model, spec, tile, rng, [square]);
+  return identity && withIdentity(tile, identity);
+}
+
+/** A fresh random deal of the full set on the start squares. */
+export function dealStart(spec: DealStartSpec, rng: () => number): EditorModel {
+  const start = spec.start();
+  const faceUp = spec.startFaceUp ?? [];
+  for (const square of faceUp) start.board.set(square, { faceDown: true, color: null });
+  for (const square of start.board.keys()) setIdentity(start, square, null);
+  const dealt = settleDeal(start, spec, rng);
+  for (const square of faceUp) {
+    const piece = dealt.board.get(square);
+    if (piece?.faceDown && piece.identity) {
+      dealt.board.set(square, { faceDown: false, ...piece.identity });
+    }
+  }
+  return dealt;
+}
+
+/** The reshuffle the analysis board offers on a dealt start (#1309): the
+ *  face-up pieces stay, every covered identity is drawn again. */
+export function reshuffled(model: EditorModel, spec: DealSpec, rng: () => number): EditorModel {
+  const cleared = cloneModel(model);
+  for (const square of cleared.board.keys()) setIdentity(cleared, square, null);
+  return settleDeal(cleared, spec, rng);
+}
+
+/** Whether the board is the full start: the same squares covered, and the same
+ *  pieces (or, on Fanfanqi's dealt squares, any piece) face-up. The side to
+ *  move is not part of it, so a start with Black to move still fits. */
+export function isDealStart(model: EditorModel, spec: DealStartSpec): boolean {
+  if (!spec.dealt || overFullSet(model, spec)) return false;
+  const start = spec.start().board;
+  if (start.size !== model.board.size) return false;
+  for (const [square, want] of start) {
+    const piece = model.board.get(square);
+    if (!piece || piece.faceDown !== want.faceDown || (piece.faceDown && !piece.identity)) {
+      return false;
+    }
+    if (spec.startFaceUp?.includes(square)) continue;
+    if (piece.color !== want.color) return false;
+    if (!piece.faceDown && !want.faceDown && piece.role !== want.role) return false;
+  }
+  return true;
+}
+
+/** Whether Starting deal may pick up the piece on `square`: every covered piece,
+ *  and a piece the deal itself turned face-up. Jieqi's generals are not dealt. */
+export function isDealtSquare(model: EditorModel, spec: DealStartSpec, square: string): boolean {
+  return (
+    model.board.get(square)?.faceDown === true || (spec.startFaceUp?.includes(square) ?? false)
+  );
+}
+
+/** Exchange what stands on two dealt squares, each square keeping its own cover:
+ *  the set is the same and, between two covered pieces, so is the public
+ *  position. Returns null (nothing changed) when either piece cannot stand on
+ *  the other's square, which is jieqi's two inks. */
+export function swapPieces(
+  model: EditorModel,
+  spec: DealStartSpec,
+  a: string,
+  b: string,
+): EditorModel | null {
+  const from = model.board.get(a);
+  const to = model.board.get(b);
+  if (!from || !to || a === b) return null;
+  if (!isDealtSquare(model, spec, a) || !isDealtSquare(model, spec, b)) return null;
+  const idA = shownPiece(from);
+  const idB = shownPiece(to);
+  if (!idA || !idB) return null;
+  const place = (piece: EditorPiece, identity: DealIdentity): EditorPiece | null => {
+    if (!piece.faceDown) return { faceDown: false, ...identity };
+    return fits(piece, identity, spec) ? withIdentity(piece, identity) : null;
+  };
+  const nextA = place(from, idB);
+  const nextB = place(to, idA);
+  if (!nextA || !nextB) return null;
+  const out = cloneModel(model);
+  out.board.set(a, nextA);
+  out.board.set(b, nextB);
+  return out;
+}
+
+/** What a piece is to the author: itself, or the identity under its cover. */
+export function shownPiece(piece: EditorPiece): DealIdentity | null {
+  if (piece.faceDown) return piece.identity ?? null;
+  return { color: piece.color, role: piece.role };
+}
+
 // ── The full set (#1309) ────────────────────────────────────────────────────
-// A position holds at most the variant's full set of each piece per side, and
-// the editor counts a piece the same whether the author shows it face-up or
-// names it under a face-down piece: both are on the board.
+// A position holds at most the variant's full set of each piece per side,
+// face-up and covered together. A pasted FEN is held to that count
+// (overFullSet); an edit is held to the face-up pieces only (fullSetLimit),
+// because a covered piece can always be dealt somewhere else.
 
 /** How many of `color:role` the position holds: face-up pieces plus the
  *  identities set under face-down pieces. `except` leaves squares out (the
@@ -239,7 +371,7 @@ export function setCount(
   let count = 0;
   for (const [square, piece] of model.board) {
     if (except.includes(square)) continue;
-    const shown = piece.faceDown ? piece.identity : piece;
+    const shown = shownPiece(piece);
     if (shown && shown.color === identity.color && shown.role === identity.role) count += 1;
   }
   return count;
@@ -247,14 +379,20 @@ export function setCount(
 
 export interface FullSetLimit {
   identity: DealIdentity;
-  /** Pieces of it the position already holds (outside the squares left out). */
+  /** Pieces of it already placed (outside the squares left out). */
   count: number;
   /** Pieces of it in the full set. */
   max: number;
 }
 
-/** The full-set limit one more `identity` would break, or null when it fits
- *  (or the variant has no dealt set, or the set does not count that role). */
+/**
+ * The full-set limit one more `identity` would break, or null when it fits (or
+ * the variant has no dealt set, or the set does not count that role).
+ *
+ * Only face-up pieces rule it out. A piece that is under a cover is still there
+ * to be placed or named elsewhere: the cover that held it takes another piece
+ * (settleDeal, nameIdentity), so the set never grows.
+ */
 export function fullSetLimit(
   model: EditorModel,
   spec: DealSpec,
@@ -263,8 +401,51 @@ export function fullSetLimit(
 ): FullSetLimit | null {
   const max = spec.dealt?.full[identity.role];
   if (max === undefined) return null;
-  const count = setCount(model, identity, except);
+  let count = 0;
+  for (const [square, piece] of model.board) {
+    if (piece.faceDown || except.includes(square)) continue;
+    if (piece.color === identity.color && piece.role === identity.role) count += 1;
+  }
   return count >= max ? { identity, count, max } : null;
+}
+
+/** Whether the set has a piece for every cover on the board, per ink where the
+ *  cover shows it. A face-up piece added to a full set leaves one cover short. */
+export function coversFit(model: EditorModel, spec: DealSpec): boolean {
+  if (!spec.dealt) return true;
+  const rows = poolRows(model, spec);
+  const tiles = faceDownCounts(model);
+  const left = (of: readonly PoolRow[]) => of.reduce((sum, row) => sum + row.remaining, 0);
+  if (spec.grammar.faceDown !== 'coloured') return tiles.total <= left(rows);
+  return spec.colors.every(
+    (color) => (tiles.byColor[color] ?? 0) <= left(rows.filter((row) => row.color === color)),
+  );
+}
+
+/** Put `identity` under the covered piece on `square`. When every one of them is
+ *  on the board, a covered piece that holds it takes this one's in exchange. */
+export function nameIdentity(
+  model: EditorModel,
+  spec: DealSpec,
+  square: string,
+  identity: DealIdentity,
+): void {
+  const piece = model.board.get(square);
+  if (!piece?.faceDown) return;
+  const full = setCount(model, identity, [square]) >= (spec.dealt?.full[identity.role] ?? 0);
+  const holder = full
+    ? faceDownOrder(model.board, spec.grammar).find((other) => {
+        const under = model.board.get(other);
+        return (
+          other !== square &&
+          under?.faceDown &&
+          under.identity?.color === identity.color &&
+          under.identity.role === identity.role
+        );
+      })
+    : undefined;
+  if (holder) setIdentity(model, holder, piece.identity ?? null);
+  setIdentity(model, square, identity);
 }
 
 /** The first piece the position holds more of than the full set, in palette
@@ -282,100 +463,25 @@ export function overFullSet(model: EditorModel, spec: DealSpec): FullSetLimit | 
   return null;
 }
 
-/** Every identity that may stand under the face-down piece on `square`, in
- *  pool order, with the full-set limit that rules it out (null when the picker
- *  may offer it). An identity the pool has run out of for another reason (the
- *  rest are captured) is left out, as before #1309. */
+/** Every identity that may stand under the face-down piece on `square`, in pool
+ *  order, with the full-set limit that rules it out (null when the picker may
+ *  offer it). */
 export function identityOptions(
   model: EditorModel,
   spec: DealSpec,
   square: string,
 ): { identity: DealIdentity; limit: FullSetLimit | null }[] {
   const piece = model.board.get(square);
-  const dealt = spec.dealt;
-  if (!piece?.faceDown || !dealt) return [];
-  const offered = identityChoices(model, spec, square);
+  if (!piece?.faceDown || !spec.dealt) return [];
   const out: { identity: DealIdentity; limit: FullSetLimit | null }[] = [];
   for (const color of spec.colors) {
-    for (const role of dealt.roles) {
+    for (const role of spec.dealt.roles) {
       const identity = { color, role };
       if (!fits(piece, identity, spec)) continue;
-      if (offered.some((choice) => choice.color === color && choice.role === role)) {
-        out.push({ identity, limit: null });
-        continue;
-      }
-      const limit = fullSetLimit(model, spec, identity, [square]);
-      if (limit) out.push({ identity, limit });
+      out.push({ identity, limit: fullSetLimit(model, spec, identity, [square]) });
     }
   }
   return out;
-}
-
-/** Shuffle (#1309): the same board with every identity cleared and a fresh
- *  deal drawn from `rng` onto every face-down piece. Null when the variant has
- *  no deal or the pool cannot cover the face-down pieces. The input model is
- *  left as it was. */
-export function shuffledDeal(
-  model: EditorModel,
-  spec: DealSpec,
-  rng: () => number,
-): EditorModel | null {
-  const cleared = cloneModel(model);
-  for (const square of cleared.board.keys()) setIdentity(cleared, square, null);
-  return completeDeal(cleared, spec, rng);
-}
-
-/** Every face-down piece given an identity: the set ones kept, the unset ones
- *  drawn from what the pool has left with `rng`. Null when the pool cannot
- *  cover the face-down pieces (the editor reports that mismatch itself). The
- *  draw is a pure function of the position and the generator, so a generator
- *  seeded the same way gives the same fill on every render. */
-export function completeDeal(
-  model: EditorModel,
-  spec: DealSpec,
-  rng: () => number,
-): EditorModel | null {
-  const dealt = spec.dealt;
-  if (!dealt) return null;
-  const left = unassignedPool(model, spec);
-  const unset = faceDownOrder(model.board, spec.grammar).filter((square) => {
-    const piece = model.board.get(square);
-    return piece?.faceDown === true && !piece.identity;
-  });
-  // One bag per tile ink: jieqi deals each side from its own pool; the
-  // colourless tiles share one bag.
-  const bagKey = (color: EditorColor | null): string => color ?? '*';
-  const bags = new Map<string, DealIdentity[]>();
-  const coloured = spec.grammar.faceDown === 'coloured';
-  for (const color of spec.colors) {
-    for (const role of dealt.roles) {
-      const n = left.get(capturedKey(color, role)) ?? 0;
-      const key = bagKey(coloured ? color : null);
-      const bag = bags.get(key) ?? [];
-      for (let i = 0; i < n; i += 1) bag.push({ color, role });
-      bags.set(key, bag);
-    }
-  }
-  const wanted = new Map<string, number>();
-  for (const square of unset) {
-    const piece = model.board.get(square);
-    const key = bagKey(piece?.faceDown && coloured ? piece.color : null);
-    wanted.set(key, (wanted.get(key) ?? 0) + 1);
-  }
-  for (const [key, bag] of bags) {
-    if (bag.length !== (wanted.get(key) ?? 0)) return null;
-    bags.set(key, shuffleWithRng(bag, rng));
-  }
-  for (const key of wanted.keys()) if (!bags.has(key)) return null;
-  const board: EditorBoard = new Map(model.board);
-  for (const square of unset) {
-    const piece = board.get(square);
-    if (!piece?.faceDown) continue;
-    const identity = bags.get(bagKey(coloured ? piece.color : null))?.shift();
-    if (!identity) return null;
-    board.set(square, withIdentity(piece, identity));
-  }
-  return { ...model, board, captured: new Map(model.captured) };
 }
 
 /** Whether the pool holds exactly as many pieces as the board has face-down
@@ -454,9 +560,8 @@ export function readHiddenField(
   return out;
 }
 
-/** A small seeded generator (mulberry32): the editor draws one seed per page
- *  and re-creates the generator from it on every render, so the fill of the
- *  unset pieces is the same for the same position. */
+/** A small seeded generator (mulberry32), for a deal that must come out the same
+ *  every time: the start a page is prerendered with, and the tests. */
 export function seededRng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

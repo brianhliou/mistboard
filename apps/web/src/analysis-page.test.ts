@@ -128,8 +128,8 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(root.querySelector('.review-eval-bar')).not.toBeNull();
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     const menu = root.querySelector('.move-nav-menu');
-    expect(menu?.textContent ?? '').not.toMatch(/Board editor|Study|Flip board/);
-    expect(root.querySelector('a[href^="/editor/gomoku"]')).toBeNull();
+    expect(menu?.textContent ?? '').toContain('Board editor');
+    expect(menu?.textContent ?? '').not.toMatch(/Study|Flip board/);
     expect(root.querySelector('[data-analysis-bar="flip"]')).toBeNull();
     root
       .querySelector('[data-square="a1"] .gomoku-hit')!
@@ -150,11 +150,12 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(
       !!buildVariantPicker('gomoku').querySelector('[role="option"][data-variant="gomoku"]'),
     ).toBe(offered);
+    // The editor's picker asks the same gate (#1372).
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
+      !!buildVariantPicker('xiangqi', '/editor').querySelector(
         '[role="option"][data-variant="gomoku"]',
       ),
-    ).toBeNull();
+    ).toBe(offered);
   });
 
   it('does not let a stale admin hint offer Gomoku after player auth resolves', () => {

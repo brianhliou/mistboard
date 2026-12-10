@@ -450,6 +450,17 @@ export async function mountVariantAnalysisPage(
         summary: summaryFor(parsed?.ok === true),
         root: { truth, fen },
         moves: movesFromParam(movesParam, codec, truth),
+        // A won position has no side to move and no FEN of its own; the editor
+        // still opens it, with the side whose turn it would have been.
+        boardEditorHref: ({ board, status }) => {
+          const turn =
+            status.type === 'playing'
+              ? status.turn
+              : 'winner' in status && status.winner === 'black'
+                ? 'white'
+                : 'black';
+          return editorHref(id, gomokuFen({ board, status: { type: 'playing', turn } }));
+        },
         onLineChange: movesParam
           ? undefined
           : (line) => {
@@ -593,7 +604,7 @@ export async function mountVariantAnalysisPage(
     }
     case 'ffq-banqi': {
       // Three Kingdoms' contract (styles installer, dealt fen pinned, Shuffle,
-      // New deal) with no engine and no board editor yet. The tree is rooted at
+      // New deal). The tree is rooted at
       // a deal minted here or a fen from the URL; nothing is read from any game.
       // The URL carries the twelve-field dealt fen; the FEN box shows the
       // eleven public fields.
@@ -671,6 +682,7 @@ export async function mountVariantAnalysisPage(
             },
             onLineChange: syncLineToUrl(codec),
             newDeal,
+            boardEditorHref: (node) => editorHref(id, ffqBanqiStateToDealtFen(node)),
           }),
       });
       return;

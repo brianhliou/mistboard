@@ -43,10 +43,17 @@ import {
   type DuckXiangqiPieceRole,
   type DuckXiangqiPlayerView,
   type DuckXiangqiSquare,
+  FFQ_BANQI_DAMAGE,
+  FFQ_BANQI_FACE_UP_SQUARES,
+  FFQ_BANQI_ROLE_ORDER,
+  FFQ_BANQI_START_HP,
   type FortressXiangqiBoard,
   type FortressXiangqiPieceRole,
   type FortressXiangqiPlayerView,
   type FortressXiangqiSquare,
+  ffqBanqiStateToDealtFen,
+  GOMOKU_BOARD_SIZE,
+  type GomokuColor,
   JIEQI_PIECE_COUNTS,
   type JieqiPlayerBoard,
   type JieqiPlayerView,
@@ -59,6 +66,7 @@ import {
   type JungleSquare,
   jieqiHomeSquares,
   parseDuckXiangqiFen,
+  parseFFQBanqiFen,
   type StandardXiangqiPlayerView,
   THREE_KINGDOMS_BANQI_SETUP_SQUARES,
   type ThreeKingdomsBanqiSquare,
@@ -69,12 +77,15 @@ import {
 } from '@mistboard/game';
 import { darkChessPieceGhostSvg, renderDarkChessBoardSvg } from '../dark-chess-render.js';
 import { duckXiangqiBoardSvg } from '../duck-xiangqi-board.js';
+import { ffqBanqiSquare } from '../ffq-banqi-board.js';
 import {
   FXQ_GEO,
   fortressXiangqiPieceGhostSvg,
   installFortressXiangqiBoardStyles,
   renderFortressXiangqiBoardSvg,
 } from '../fortress-xiangqi-render.js';
+import '../gomoku-board.css';
+import { gomokuBoardSvg } from '../gomoku-board.js';
 import type { I18nKey } from '../i18n/catalog.js';
 import { jungleFaceDownDiscSvg } from '../jungle-art.js';
 import type { JungleFlipRenderBoard } from '../jungle-flip-render.js';
@@ -92,6 +103,7 @@ import {
   jieqiPieceGhostSvg,
   renderJieqiBoardSvg,
 } from '../live-jieqi-render.js';
+import type { FaceDownFaces, FaceDownIdentity } from '../review/face-down-faces.js';
 import {
   renderThreeKingdomsBanqiLiveBoardSvg,
   TK_LIVE_BOARD_VIEW,
@@ -123,10 +135,12 @@ import {
 } from './editor-chess.js';
 import {
   type DealtRules,
+  dealStart,
   faceDownCounts,
   type PoolRow,
   poolRows,
   readHiddenField,
+  seededRng,
   withHiddenField,
 } from './editor-deal.js';
 import {
@@ -209,6 +223,12 @@ export interface EditorSpec {
   /** The colourless duck brush (duck-xiangqi), or null. Writes `model.duck`. */
   duckEntry: EditorTokenEntry | null;
   start(): EditorModel;
+  /** Dealt variants: start squares whose dealt piece is face-up before the first
+   *  move (Fanfanqi's four). */
+  startFaceUp?: readonly string[];
+  /** The variant's own check of a whole position, for one that a study cannot
+   *  start from and normalizeStartFen therefore does not know (Fanfanqi). */
+  normalize?(fen: string): { ok: true; fen: string } | { ok: false; error: string };
   toFen(model: EditorModel): string;
   /** Placement + side to move (+ the pool, for the dealt variants); the other
    *  fields are ignored. Null when the text is not this variant's shape. */
@@ -263,6 +283,7 @@ const ROLE_LABEL_KEYS: Record<string, I18nKey> = {
   bishop: 'editor.role.bishop',
   knight: 'editor.role.knight',
   pawn: 'editor.role.pawn',
+  stone: 'editor.role.stone',
 };
 
 export function roleLabelKey(role: string): I18nKey {
@@ -373,16 +394,28 @@ function capturedFromPool(
 }
 
 /** The model a dealt FEN reads into: placement, side to move, the captured
- *  counts the pool implies, and (#1308) the sixth field's identities. */
+ *  counts the pool implies, and (#1308) the hidden field's identities. `at` says
+ *  where the pool and the hidden field sit in the variant's grammar. */
 function dealtModel(
   fields: readonly string[],
   turn: EditorTurn,
   spec: EditorSpec,
+  at: { pool: number; hidden: number } = { pool: 2, hidden: 5 },
 ): EditorModel | null {
   const placed = readPlacement(fields[0] ?? '', spec.grammar);
   if (!placed) return null;
-  const board = readHiddenField(placed, spec, fields[5]);
-  return { board, turn, flipped: false, captured: capturedFromPool(fields[2], board, spec) };
+  const board = readHiddenField(placed, spec, fields[at.hidden]);
+  return { board, turn, flipped: false, captured: capturedFromPool(fields[at.pool], board, spec) };
+}
+
+/** What lies under each cover, for the renderers' own ghost faces (#1372). The
+ *  author sets the deal, so every ghost shows. */
+function shownFaces(model: EditorModel): FaceDownFaces {
+  const identities: Record<string, FaceDownIdentity> = {};
+  for (const [square, piece] of model.board) {
+    if (piece.faceDown && piece.identity) identities[square] = piece.identity;
+  }
+  return { identities, revealed: true };
 }
 
 // ── Xiangqi family (xiangqi, dark-xiangqi, jieqi share the 9x10 grammar) ────
@@ -621,7 +654,10 @@ const JIEQI_SPEC: EditorSpec = {
       moveNumber: 1,
     };
     // Coordinates forced off, as on the xiangqi editor: no gutter in the hit geometry.
-    return renderJieqiBoardSvg(view, perspective as XiangqiColor, { coordinates: false });
+    return renderJieqiBoardSvg(view, perspective as XiangqiColor, {
+      coordinates: false,
+      faceDownFaces: shownFaces(model),
+    });
   },
   ghostSvg: (piece) =>
     jieqiPieceGhostSvg(
@@ -741,7 +777,7 @@ const BANQI_SPEC: EditorSpec = {
       firstColor: null,
       moveNumber: 1,
     };
-    return renderBanqiBoardSvg(view);
+    return renderBanqiBoardSvg(view, 'red', { faceDownFaces: shownFaces(model) });
   },
   ghostSvg: (piece) =>
     piece.faceDown
@@ -814,7 +850,78 @@ const TK_SPEC: EditorSpec = {
       targets: [],
       draggingFrom: null,
       lastMove: null,
+      faceDownFaces: shownFaces(model),
     });
+  },
+};
+
+// ── Fanfanqi (FFQ banqi) ────────────────────────────────────────────────────
+
+// ffq-banqi-fen.ts writes the board standing: four files, eight ranks. Every
+// Fanfanqi board on the site lies on banqi's 8x4 cells (ffq-banqi-board.ts), so
+// the grammar's (file, rank) names the square it is drawn on.
+const FFQ_GRAMMAR: PlacementGrammar = {
+  ...BANQI_GRAMMAR,
+  files: 4,
+  ranks: 8,
+  square: (file, rank) => algebraic(rank - 1, file + 1),
+};
+
+const FFQ_DEALT: DealtRules = { ...BANQI_DEALT, roles: FFQ_BANQI_ROLE_ORDER };
+
+/** Each side's HP is its start less the damage of every piece it has lost. All
+ *  Fanfanqi captures are public, so the board alone tells them. */
+function ffqHp(model: EditorModel, color: EditorColor): number {
+  let hp: number = FFQ_BANQI_START_HP;
+  for (const row of poolRows(model, FFQ_SPEC)) {
+    if (row.color === color) hp -= row.captured * FFQ_BANQI_DAMAGE[row.role as BanqiPieceRole];
+  }
+  return Math.max(0, hp);
+}
+
+const FFQ_SPEC: EditorSpec = {
+  ...BANQI_SPEC,
+  id: 'ffq-banqi',
+  // The dealt face-up pieces already bind the inks: Red or Black is to move.
+  openingTurn: false,
+  dealt: FFQ_DEALT,
+  grammar: FFQ_GRAMMAR,
+  startFaceUp: FFQ_BANQI_FACE_UP_SQUARES.map(ffqBanqiSquare),
+  // A dealt start, not a blank one: four of its pieces are face-up, so there is
+  // no undealt Fanfanqi position. The same deal every time; the page deals anew.
+  start: () =>
+    dealStart(
+      {
+        ...FFQ_SPEC,
+        start: () => {
+          const board: EditorBoard = new Map();
+          for (const square of allSquares(FFQ_GRAMMAR)) {
+            board.set(square, { faceDown: true, color: null });
+          }
+          return { ...emptyModel('red'), board };
+        },
+      },
+      seededRng(1),
+    ),
+  // ffqBanqiStateToFen: "<board> <r|b> <redHP> <blackHP> <clock> <redChases>
+  // <blackChases> <move> <pool> 0 0", then the hidden field.
+  toFen: (model) =>
+    withHiddenField(
+      `${writePlacement(model.board, FFQ_GRAMMAR)} ${model.turn === 'black' ? 'b' : 'r'} ${ffqHp(model, 'red')} ${ffqHp(model, 'black')} 0 0 0 1 ${poolFieldFor(model, FFQ_SPEC)} 0 0`,
+      model,
+      FFQ_SPEC,
+    ),
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    return dealtModel(fields, turnOf(fields[1], 'red', 'black'), FFQ_SPEC, { pool: 8, hidden: 11 });
+  },
+  normalize: (fen) => {
+    const parsed = parseFFQBanqiFen(fen);
+    if (!parsed.ok) return parsed;
+    if (parsed.state.status.type !== 'playing') {
+      return { ok: false, error: 'The game is already over in this position.' };
+    }
+    return { ok: true, fen: ffqBanqiStateToDealtFen(parsed.state) };
   },
 };
 
@@ -971,7 +1078,7 @@ const JUNGLE_FLIP_SPEC: EditorSpec = {
             role: piece.role as JungleFlipPieceRole,
           };
     }
-    return renderJungleFlipBoardSvg(board, { shadow: false });
+    return renderJungleFlipBoardSvg(board, { shadow: false, faceDownFaces: shownFaces(model) });
   },
   ghostSvg: (piece) =>
     piece.faceDown
@@ -1287,12 +1394,124 @@ const DUCK_XIANGQI_SPEC: EditorSpec = {
   },
 };
 
+// ── Gomoku ──────────────────────────────────────────────────────────────────
+
+// gomoku-fen.ts: ranks 15 to 1, B and W for the stones, an empty run written as
+// a decimal that can take two digits, then the side to move. Two digits is why
+// Gomoku reads and writes its own placement instead of the shared one.
+const GOMOKU_GRAMMAR: PlacementGrammar = {
+  files: GOMOKU_BOARD_SIZE,
+  ranks: GOMOKU_BOARD_SIZE,
+  roleChar: {},
+  upper: 'black',
+  lower: 'white',
+  square: algebraic,
+};
+
+const GOMOKU_LETTER: Readonly<Record<string, string>> = { black: 'B', white: 'W' };
+// gomoku-board.ts: points 32 apart, 32 in from the edge, stones of radius 14.
+const GOMOKU_CELL = 32;
+const GOMOKU_EDGE = GOMOKU_CELL * (GOMOKU_BOARD_SIZE + 1);
+
+function writeGomokuPlacement(board: EditorBoard): string {
+  const rows: string[] = [];
+  for (let rank = GOMOKU_BOARD_SIZE; rank >= 1; rank -= 1) {
+    let row = '';
+    for (let file = 0; file < GOMOKU_BOARD_SIZE; file += 1) {
+      row += GOMOKU_LETTER[board.get(algebraic(file, rank))?.color ?? ''] ?? '.';
+    }
+    rows.push(row.replace(/\.+/g, (run) => String(run.length)));
+  }
+  return rows.join('/');
+}
+
+function readGomokuPlacement(text: string): EditorBoard | null {
+  const rows = text.split('/');
+  if (rows.length !== GOMOKU_BOARD_SIZE) return null;
+  const board: EditorBoard = new Map();
+  for (const [i, row] of rows.entries()) {
+    if (!/^(?:\d+|[BW])+$/.test(row)) return null;
+    let file = 0;
+    for (const token of row.match(/\d+|[BW]/g) ?? []) {
+      if (token === 'B' || token === 'W') {
+        if (file < GOMOKU_BOARD_SIZE) {
+          const color = token === 'B' ? 'black' : 'white';
+          board.set(algebraic(file, GOMOKU_BOARD_SIZE - i), {
+            faceDown: false,
+            color,
+            role: 'stone',
+          });
+        }
+        file += 1;
+      } else {
+        file += Number(token);
+      }
+    }
+    if (file !== GOMOKU_BOARD_SIZE) return null;
+  }
+  return board;
+}
+
+const GOMOKU_SPEC: EditorSpec = {
+  id: 'gomoku',
+  colors: ['black', 'white'],
+  // Gomoku coordinates never rotate with the seat: a1 is always bottom left.
+  flippable: false,
+  openingTurn: false,
+  dealt: null,
+  grammar: GOMOKU_GRAMMAR,
+  geometry: {
+    viewBox: () => ({ minX: 0, minY: 0, width: GOMOKU_EDGE, height: GOMOKU_EDGE }),
+    center: (square) => ({
+      x: GOMOKU_CELL * (fileOf(square) + 1),
+      y: GOMOKU_CELL * (GOMOKU_BOARD_SIZE - rankOf(square) + 1),
+    }),
+    hit: GOMOKU_CELL,
+  },
+  palette: (color) => rolePalette(color, ['stone']),
+  tileEntry: null,
+  duckEntry: null,
+  start: () => emptyModel('black'),
+  toFen: (model) => `${writeGomokuPlacement(model.board)} ${model.turn === 'white' ? 'w' : 'b'}`,
+  fromFen: (fen) => {
+    const fields = fen.trim().split(/\s+/);
+    const board = readGomokuPlacement(fields[0] ?? '');
+    if (!board) return null;
+    return { ...emptyModel(fields[1] === 'w' ? 'white' : 'black'), board };
+  },
+  renderSvg: (model) => {
+    const board: (GomokuColor | null)[] = [];
+    for (const square of allSquares(GOMOKU_GRAMMAR)) {
+      board.push((model.board.get(square)?.color as GomokuColor | undefined) ?? null);
+    }
+    return gomokuBoardSvg(
+      {
+        id: 'editor',
+        rule: 'freestyle',
+        perspective: 'black',
+        board,
+        ply: model.board.size,
+        moveNumber: 1,
+        status: { type: 'playing', turn: model.turn === 'white' ? 'white' : 'black' },
+        legalMoves: [],
+        winningLine: [],
+      },
+      false,
+    );
+  },
+  ghostSvg: (piece) =>
+    `<svg viewBox="0 0 ${GOMOKU_CELL} ${GOMOKU_CELL}" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true"><circle class="gomoku-stone gomoku-stone--${piece.color}" cx="16" cy="16" r="14"/></svg>`,
+  installStyles: () => {},
+  placementProblem: () => null,
+};
+
 // ── Registry ────────────────────────────────────────────────────────────────
 
 export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   xiangqi: xiangqiSpec('xiangqi'),
   banqi: BANQI_SPEC,
   'three-kingdoms-banqi': TK_SPEC,
+  'ffq-banqi': FFQ_SPEC,
   jungle: JUNGLE_SPEC,
   'jungle-flip': JUNGLE_FLIP_SPEC,
   'fortress-xiangqi': FORTRESS_SPEC,
@@ -1304,6 +1523,7 @@ export const EDITOR_SPECS: Record<EditorVariantId, EditorSpec> = {
   'crazyhouse-xiangqi': CRAZYHOUSE_XIANGQI_SPEC,
   'dark-chess': DARK_CHESS_SPEC,
   'duck-xiangqi': DUCK_XIANGQI_SPEC,
+  gomoku: GOMOKU_SPEC,
 };
 
 export function editorSpec(id: EditorVariantId): EditorSpec {

@@ -26,6 +26,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANALYSIS_VARIANTS, type AnalysisVariantId } from './analysis-catalog.js';
 import { seededRng } from './editor/editor-deal.js';
+import { EDITOR_SPECS } from './editor/editor-specs.js';
 import { ffqBanqiOffered } from './ffq-banqi-access.js';
 import {
   createGomokuImportPanel,
@@ -51,7 +52,8 @@ import {
 //   - ?moves= seeds the tree; an invalid ?fen= shows a fresh board and, on a
 //     dealt variant, an error in the import panel (#1308);
 //   - FEN-capable boards carry the editable FEN + moves import block; the gated
-//     Gomoku tree board deliberately has neither a FEN importer nor an editor.
+//     Gomoku tree board deliberately has no FEN importer (its board editor, #1372,
+//     reads one).
 
 type VariantId = Exclude<AnalysisVariantId, 'xiangqi'>;
 
@@ -315,16 +317,52 @@ describe('Gomoku direct analysis mount', () => {
     expect(root.querySelector('.review-shell')).toBeNull();
   });
 
-  it('admits a flagged viewer without adding editor, study or FEN-import capabilities', async () => {
+  it('admits a flagged viewer with a board editor link, without study or FEN-import capabilities', async () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     setResolvedAdmin(false);
     const root = await mountAt('gomoku');
     expect(root.querySelector('.gomoku-live-board')).not.toBeNull();
     expect(root.querySelector('.review-import textarea')).not.toBeNull();
     expect(root.querySelector('.review-import input')).toBeNull();
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'Study')).toBeUndefined();
     expect(menuItem(root, 'Flip board')).toBeUndefined();
+  });
+
+  it('opens the position on the board in the editor, and reads it back (#1372)', async () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const editorFen = (root: HTMLElement) => {
+      menuItem(root, 'Board editor')!.click();
+      const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+      expect(href.pathname).toBe('/editor/gomoku');
+      return href.searchParams.get('fen')!;
+    };
+    const root = await mountAt('gomoku', '?moves=a1 b1 c3');
+    const fen = editorFen(root);
+    expect(fen.endsWith(' w')).toBe(true);
+    expect(normalizeStartFen('gomoku', fen)).toEqual({ ok: true, fen });
+    const spec = EDITOR_SPECS.gomoku;
+    expect([...spec.fromFen(fen)!.board.keys()].sort()).toEqual(['a1', 'b1', 'c3']);
+    const back = await mountAt(
+      'gomoku',
+      `?fen=${encodeURIComponent(spec.toFen(spec.fromFen(fen)!))}`,
+    );
+    expect(
+      [...back.querySelectorAll('[data-piece-square]')]
+        .map((stone) => stone.getAttribute('data-piece-square'))
+        .sort(),
+    ).toEqual(['a1', 'b1', 'c3']);
+    expect(editorFen(back)).toBe(fen);
+  });
+
+  it('a won Gomoku board still opens in the editor, with the side after the winner to move', async () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const root = await mountAt('gomoku', '?moves=a1 a3 b1 b3 c1 c3 d1 d3 e1');
+    menuItem(root, 'Board editor')!.click();
+    const fen = new URL(String(assign.mock.lastCall![0]), 'http://x').searchParams.get('fen')!;
+    expect(fen.endsWith(' w')).toBe(true);
+    expect(EDITOR_SPECS.gomoku.fromFen(fen)!.board.size).toBe(9);
   });
 
   it('seeds canonical placements into the empty-root tree and truncates an illegal placement', async () => {
@@ -959,7 +997,7 @@ describe('fanfanqi analysis board', () => {
     );
   });
 
-  it('mounts the MistyFFQ engine panel, fed the public FEN only, and no board editor', async () => {
+  it('mounts the MistyFFQ engine panel, fed the public FEN only; only the editor link carries the deal', async () => {
     enable();
     vi.spyOn(ceval, 'cevalSupported').mockReturnValue(true);
     const evaluate = vi.fn(async (_request: ceval.CevalRequest) => ({
@@ -986,8 +1024,15 @@ describe('fanfanqi analysis board', () => {
     expect(sent.initialFen).toBe(ffqBanqiStateToFen(deal));
     expect(sent.initialFen?.split(' ')).toHaveLength(11);
     expect(JSON.stringify(evaluate.mock.calls)).not.toContain(DEALT_FEN.split(' ')[11]!);
-    expect(menuItem(root, 'Board editor')).toBeUndefined();
     expect(menuItem(root, 'New deal')).toBeDefined();
+    // The board is the reader's own deal, so the editor opens it whole (#1372).
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    menuItem(root, 'Board editor')!.click();
+    const href = new URL(String(assign.mock.lastCall![0]), 'http://x');
+    expect(href.pathname).toBe(`/editor/${id}`);
+    expect(href.searchParams.get('fen')).toBe(DEALT_FEN);
+    const spec = EDITOR_SPECS[id];
+    expect(spec.toFen(spec.fromFen(DEALT_FEN)!)).toBe(DEALT_FEN);
   });
 });
 

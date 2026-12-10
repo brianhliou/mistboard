@@ -855,8 +855,8 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
   assert.equal(isClientRoute('/analysis/chess960'), false); // unknown slug 404s
   // Every launched board answers under a zh prefix; retired, unknown and the
-  // bare prefixed path do not; the same holds for the board editors (Gomoku
-  // has no editor).
+  // bare prefixed path do not; the same holds for the board editors (Chinese
+  // Checkers has no editor).
   assert.equal(isClientRoute('/zh-hans/analysis/xiangqi'), true);
   assert.equal(isClientRoute('/zh-hant/analysis/banqi'), true);
   assert.equal(isClientRoute('/zh-hans/analysis/dark-chess'), true);
@@ -868,7 +868,9 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/zh-hans/editor/jieqi'), true);
   assert.equal(isClientRoute('/zh-hant/editor/banqi'), true);
   assert.equal(isClientRoute('/zh-hans/editor/fortress-xiangqi'), false);
-  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), true);
+  assert.equal(isClientRoute('/zh-hant/editor/ffq-banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/chinese-checkers'), false);
   assert.equal(isClientRoute('/zh-hans/editor'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug

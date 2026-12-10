@@ -312,13 +312,14 @@ function isLocalizedAnalysisPathname(pathname: string): boolean {
 }
 
 /** The board editors that also answer under /zh-hans and /zh-hant: every
- *  launched board with an editor (Gomoku has none). Spelled out for the same
+ *  launched board with an editor. Spelled out for the same
  *  reason as the analysis list; editor-catalog.test.ts pins it to the catalog's
  *  LOCALIZED_EDITOR_VARIANT_IDS. */
 export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
@@ -326,6 +327,7 @@ export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'gomoku',
 ];
 
 function isLocalizedEditorPathname(pathname: string): boolean {

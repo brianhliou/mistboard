@@ -28,7 +28,11 @@ describe('editorVariantFromPath', () => {
     expect(editorVariantFromPath('/zh-hant/editor/jungle-flip')).toBe('jungle-flip');
     expect(editorVariantFromPath('/zh-hans/editor/fortress-xiangqi')).toBeNull();
     expect(editorVariantFromPath('/zh-hant/editor/atomic-xiangqi')).toBeNull();
-    expect(editorVariantFromPath('/zh-hans/editor/gomoku')).toBeNull();
+    expect(editorVariantFromPath('/zh-hans/editor/gomoku')).toBe('gomoku');
+    expect(editorVariantFromPath('/zh-hant/editor/ffq-banqi')).toBe('ffq-banqi');
+    // No editor yet: Chinese checkers follows, Xiangqi Mahjong is hands, not a board.
+    expect(editorVariantFromPath('/zh-hans/editor/chinese-checkers')).toBeNull();
+    expect(editorVariantFromPath('/zh-hans/editor/xiangqi-mahjong')).toBeNull();
     expect(editorVariantFromPath('/zh-hant/editor')).toBeNull();
   });
 
