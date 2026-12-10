@@ -60,6 +60,30 @@ describe('computeGameAnalysis', () => {
     expect(byWin.moves.every((move) => move.judgment === null)).toBe(true);
   });
 
+  it('grades a close Go game on win chance when a small point loss swings it', () => {
+    // go_174ca722, plies 6-7 and 12-13: Black's G7 lost half a point and 8.6 win-chance
+    // points, C4 lost 1.7 points and 17. Points alone graded neither.
+    const plies = [
+      { cp: -48, scoreLead: -0.15 },
+      { cp: -221, scoreLead: -0.67 },
+      { cp: -205, scoreLead: -0.65 },
+      { cp: -544, scoreLead: -2.32 },
+    ];
+    const analysis = computeGameAnalysis({
+      engineId: 'katago-go-analysis@1+kata1-b10c128-s1141046784-d204142634+v100+threads2',
+      depth: 0,
+      plies: plies.map((p, ply) => ({ ply, mate: null, best: null, ...p })),
+    });
+    expect(analysis.moves.map((move) => [move.mover, move.judgment])).toEqual([
+      ['red', 'inaccuracy'],
+      ['black', null],
+      ['red', 'blunder'],
+    ]);
+    // Graded on win chance, so the card speaks in win chance, not points.
+    expect(analysis.moves[0]).toMatchObject({ winLoss: expect.closeTo(8.65, 1) });
+    expect(analysis.moves[0]?.pointsLost).toBeUndefined();
+  });
+
   it.each(['cp', 'mate'] as const)(
     'uses the first mover POV for aggregate accuracy with %s evaluations',
     (kind) => {

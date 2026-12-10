@@ -81,8 +81,8 @@ export type MoveAnalysis = {
   /** Win-chance points the mover gave up, on a judged move only (the drop the judgment was
    *  graded on). Feeds the grade card ("lost 12 points"). */
   winLoss?: number;
-  /** Go only: points of score lead the mover gave up, on a move judged by points
-   *  (goMoveJudgment). The grade card then speaks in points, never in win chance. */
+  /** Go only: points of score lead the mover gave up, on a move whose grade came from
+   *  points (goMoveJudgment) rather than win chance. The grade card then speaks in points. */
   pointsLost?: number;
   praise?: MovePraise;
 };
@@ -170,6 +170,12 @@ export function withPraise(
 }
 
 const ACPL_CAP = 1000;
+
+const JUDGMENT_RANK = { inaccuracy: 1, mistake: 2, blunder: 3 } as const;
+
+function judgmentRank(judgment: MoveJudgment): number {
+  return judgment ? JUDGMENT_RANK[judgment] : 0;
+}
 
 /** Centipawns from a side's POV, capped so a decisive eval / mate can't blow up ACPL. */
 function moverCp(cpRed: number | null, mate: number | null, mover: 'red' | 'black'): number {
@@ -263,12 +269,15 @@ export function computeGameAnalysis(
       gradeByPoints && before.scoreLead != null && after.scoreLead != null
         ? goPointsLost(before.scoreLead, after.scoreLead, mover === 'red')
         : null;
+    // Go grades by the worse of points lost and win chance lost: points alone miss the
+    // one-point slips that decide an even 9x9 game, win chance alone goes blind once the
+    // game is decided. A tie keeps the points wording on the grade card.
+    const pointsJudgment = pointsLost !== null ? goMoveJudgment(pointsLost) : null;
+    const winJudgment = moveJudgment(winBefore, winAfter);
+    const gradedByPoints =
+      pointsLost !== null && judgmentRank(pointsJudgment) >= judgmentRank(winJudgment);
     const judgment =
-      isChance || isUnstable || isBestPlayed
-        ? null
-        : pointsLost !== null
-          ? goMoveJudgment(pointsLost)
-          : moveJudgment(winBefore, winAfter);
+      isChance || isUnstable || isBestPlayed ? null : gradedByPoints ? pointsJudgment : winJudgment;
     const accuracy = isBestPlayed ? 100 : accuracyPercent(winBefore, winAfter);
     moves.push({
       ply,
@@ -276,7 +285,7 @@ export function computeGameAnalysis(
       judgment,
       accuracy,
       ...(judgment
-        ? pointsLost !== null
+        ? gradedByPoints && pointsLost !== null
           ? { pointsLost }
           : { winLoss: Math.max(0, winBefore - winAfter) }
         : {}),
