@@ -54,6 +54,7 @@ import {
   duckXiangqiEnabled,
   ffqBanqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jqeEnabled,
@@ -484,9 +485,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Go 9x9 (#1231), an admin playtest: casual, against the bot or between
-    // two people by invite link (no lobby, so no seek and no named
-    // challenge). A finished game reviews at /go/game/:id (go-postgame.ts), which the server
+    // Go 9x9 (#1231), unlaunched: against the bot, or between two people by
+    // invite link, Find opponent (?play=lobby) or a named challenge, casual or
+    // rated (two signed-in people at a rated pace; a bot game never rates). A
+    // finished game reviews at /go/game/:id (go-postgame.ts), which the server
     // serves to admins only. Offered to admins (go-access.ts), or to everyone
     // on a dev pair with VITE_GO_ENABLED; the server makes the same call on
     // the real account.
@@ -510,11 +512,16 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         secondColor: 'white',
         secondGlyph: '○',
         secondLabel: 'White',
-        supportsRated: false,
+        supportsRated: true,
         supportsTimeControl: true,
       },
       timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
-      modes: ['pvp', 'pve'],
+      // Find opponent only with the build flag, never on the admin hint alone:
+      // the server's lobby admits Go only while MISTBOARD_GO_ENABLED is on, so
+      // an admin on a flag-off build is offered the bot and friend games only.
+      get modes(): readonly ('pvp' | 'pve' | 'lobby')[] {
+        return goEnabled() ? ['pvp', 'pve', 'lobby'] : ['pvp', 'pve'];
+      },
       // The bot runs on the server (a worker thread beside the room).
       engineOptions: GO_BOT_LEVELS.map((level) => ({
         id: `go-bot-level-${level}`,

@@ -1,7 +1,7 @@
-// Casual correspondence Go between two admins (#1231). Go joins correspondence
-// as a restricted spec while it is hidden: the seek, challenge and accept routes
-// admit only accounts goAdmits passes, a rated request is refused before any
-// write, and an open Go seek is invisible to a guest and a non-admin. The game
+// Correspondence Go between two admins (#1231). Go joins correspondence as a
+// restricted spec while it is hidden: the seek, challenge and accept routes
+// admit only accounts goAdmits passes, a rated seek passes the same rated checks
+// as any rated spec, and an open Go seek is invisible to a guest and a non-admin. The game
 // itself runs the kernel's two-pass scoring under days-per-move clocks: the
 // pass that ends play stamps the dead-stone proposal, either seat may resume,
 // and two accepts finish the game on points.
@@ -73,14 +73,16 @@ function registration() {
   return found;
 }
 
-test('Go is a restricted, casual-only correspondence spec', () => {
+test('Go is a restricted correspondence spec that may be rated', () => {
   assert.equal(CORRESPONDENCE_RESTRICTED_SPEC_IDS.includes(GO_SPEC_ID), true);
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(GO_SPEC_ID), false);
   assert.equal(isCorrespondenceAllowlistedSpec(GO_SPEC_ID), false, 'role gated, not granted');
-  assert.equal(isCorrespondenceRatedSpec(GO_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(GO_SPEC_ID), true);
+  assert.equal(ratedSeekError(GO_SPEC_ID, correspondenceTimeControl(3), true), null);
   assert.equal(
-    ratedSeekError(GO_SPEC_ID, correspondenceTimeControl(3), true),
-    'rated_unsupported_spec',
+    ratedSeekError(GO_SPEC_ID, correspondenceTimeControl(3), false),
+    'rated_disabled',
+    'the rated correspondence switch still gates it',
   );
   assert.equal(typeof registration().createCorrespondenceGameForSeek, 'function');
   assert.equal(typeof registration().sweepDueDeadline, 'function');
@@ -101,22 +103,24 @@ test('Go seeks: a guest and a non-admin see none and cannot post; an admin can',
     await createSeekResult(ctx, player, { gameSpecId: GO_SPEC_ID, daysPerMove: 3 }, 'board'),
     { status: 403, body: { error: 'variant_not_granted' } },
   );
-  // An admin passes the gate and reaches term parsing. Rated is refused for the
-  // spec itself even with both rated switches on.
+  // An admin passes the gate and reaches term parsing. With both rated
+  // switches on, a rated seek passes every rated check and reaches the drain
+  // check, the last step before any write.
   env(t, 'MISTBOARD_RATED_ENABLED', 'true');
   env(t, 'MISTBOARD_CORRESPONDENCE_RATED_ENABLED', 'true');
   assert.deepEqual(
     await createSeekResult(ctx, admin, { gameSpecId: GO_SPEC_ID, daysPerMove: 0 }, 'board'),
     { status: 400, body: { error: 'invalid_days_per_move' } },
   );
+  const draining = { refusesCreate: () => true, drainDeadlineMs: () => 1 };
   assert.deepEqual(
     await createSeekResult(
-      ctx,
+      draining,
       admin,
       { gameSpecId: GO_SPEC_ID, daysPerMove: 3, rated: true },
       'board',
     ),
-    { status: 501, body: { error: 'rated_unsupported_spec' } },
+    { status: 503, body: { error: 'server_draining', restartAt: 1 } },
   );
 
   // Planted: the dev flag opens the same seek and the same post to a non-admin.

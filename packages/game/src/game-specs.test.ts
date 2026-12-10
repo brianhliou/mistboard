@@ -315,6 +315,7 @@ test('RATED_POOL_BASES derives from the rated flag and matches the RatingVariant
     xiangqi_mahjong: true,
     gomoku: true,
     chinese_checkers: true,
+    go: true,
   };
   assert.deepEqual(Object.keys(unionMembers).sort(), [...RATED_POOL_BASES].sort());
 });
@@ -333,6 +334,13 @@ test('Chinese checkers has its own rating pool, rated live and by correspondence
   // FFQ banqi, the other restricted spec, has no pool and stays casual.
   assert.equal(ratingPoolForSpec(FFQ_BANQI_SPEC_ID), null);
   assert.equal(isCorrespondenceRatedSpec(FFQ_BANQI_SPEC_ID), false);
+});
+
+test('Go has its own rating pool, rated live and by correspondence while hidden (#1231)', () => {
+  assert.equal(ratingPoolForSpec(GO_SPEC_ID), 'go');
+  assert.equal(isRatedPoolBase('go'), true);
+  assert.equal(isPublicGameSpec(GO_SPEC_ID), false);
+  assert.equal(isCorrespondenceRatedSpec(GO_SPEC_ID), true);
 });
 
 test('ratingPoolForSpec is rated for launched pools and null for casual-only specs', () => {
@@ -481,9 +489,9 @@ test('Chinese checkers studies are position-rooted and flag-gated, not admin-onl
 });
 
 test('hidden banqi correspondence derives a restricted set, separate from grants and public play', () => {
-  // Go 9x9 (#1231) joins as an admin-only, casual-only restricted spec.
-  // Chinese checkers (#1232) joins as a flag-gated restricted spec; it is the
-  // one restricted spec with a rating pool, so its correspondence may be rated.
+  // Go 9x9 (#1231) joins as an admin-only restricted spec and Chinese checkers
+  // (#1232) as a flag-gated one; both have a rating pool, so their
+  // correspondence may be rated. FFQ banqi has none and stays casual.
   assert.deepEqual(CORRESPONDENCE_RESTRICTED_SPEC_IDS, [
     FFQ_BANQI_SPEC_ID,
     GO_SPEC_ID,
@@ -491,7 +499,7 @@ test('hidden banqi correspondence derives a restricted set, separate from grants
   ]);
   for (const id of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), false);
-    assert.equal(isCorrespondenceRatedSpec(id), id === CHINESE_CHECKERS_SPEC_ID, id);
+    assert.equal(isCorrespondenceRatedSpec(id), id !== FFQ_BANQI_SPEC_ID, id);
     assert.equal(isCorrespondenceAllowlistedSpec(id), false);
   }
   assert.ok(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(THREE_KINGDOMS_BANQI_SPEC_ID));

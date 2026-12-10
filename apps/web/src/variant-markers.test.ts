@@ -41,10 +41,11 @@ const SMALL_MARKER_PX = 128;
 const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
-  // Go 9x9 (#1231) is admin-only. Its marker art exists so the surfaces an
+  // Go 9x9 (#1231) is unlaunched. Its marker art exists so the surfaces an
   // admin sees draw it, but having a marker must not add Go to any list a
-  // visitor reads: each list below is built apart from the marker table.
-  it('gives Go its marker without a rating, lobby, TV, profile or flair row', () => {
+  // visitor reads: each list below is built apart from the marker table. It has
+  // a rated variant row since #1231, shown nowhere while the spec is hidden.
+  it('gives Go its marker; its rated row stays off every public surface', () => {
     const id = 'go';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(isVariantMarkerId(id)).toBe(true);
@@ -53,8 +54,8 @@ describe('variant markers', () => {
       "url('/variant-markers/final/go.png')",
     );
     expect(isPublicGameSpec(id)).toBe(false);
-    expect(VARIANTS.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(VARIANTS.map((variant) => variant.miniId)).not.toContain(id);
+    const row = VARIANTS.find((variant) => variant.gameSpecId === id);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
     expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
     expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
     expect(enabledVariants.map((variant) => variant.gameSpecId)).not.toContain(id);

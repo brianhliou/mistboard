@@ -19,6 +19,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isPublicGameSpec,
@@ -38,6 +39,7 @@ import {
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
+  goEnabled,
   jieqiEnabled,
   jungleEnabled,
   jungleFlipEnabled,
@@ -93,6 +95,7 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 // allowlisted playtest, and the server keeps the pool off every grid.
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
 const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
+const goOpen = isPublicGameSpec(GO_SPEC_ID) && goEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -103,8 +106,8 @@ const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chines
 export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniId | null>> = {
   // Gomoku shares its marker across play and rating surfaces.
   gomoku: 'gomoku',
-  // Admin-only playtest (#1231): its marker on the surfaces an admin sees, with
-  // no play, rating or TV row (variant-markers.test.ts pins that).
+  // Unlaunched (#1231): its marker on the surfaces an admin sees; its rating
+  // row is shown nowhere and it has no play or TV row (variant-markers.test.ts).
   go: 'go',
   [DARK_CHESS_SPEC_ID]: 'dark-chess',
   [FORTRESS_XIANGQI_SPEC_ID]: 'fortress-xiangqi',
@@ -290,6 +293,19 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: chineseCheckersOpen,
     onProfile: chineseCheckersOpen,
+  },
+  // Go 9x9 (#1231): rated in its own pool, which the server keeps off every
+  // public rating surface while the spec is hidden. The grids open only once
+  // it is public and its flag is on, as for Chinese checkers.
+  {
+    id: currentRatingVariantForSpec(GO_SPEC_ID),
+    gameSpecId: GO_SPEC_ID,
+    apiParam: GO_SPEC_ID,
+    label: gameSpecForId(GO_SPEC_ID).publicName,
+    miniId: 'go',
+    enabled: false,
+    onLeaderboard: goOpen,
+    onProfile: goOpen,
   },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface

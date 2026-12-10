@@ -212,6 +212,80 @@ test('POST /api/rooms opens Go 9x9 by its gameSpecId only with the flag on, agai
   }
 });
 
+// Rated Go (#1231) goes through the generic rated gate, as Chinese checkers
+// does: refused with rated play off, and for a guest with it on; a rated bot
+// game is refused at any setting; hidden behind the flag either way (an admin
+// with the flag off: go-access.test.ts).
+test('POST /api/rooms: rated Go needs the flag, a pvp room and an account', async () => {
+  const name = 'MISTBOARD_GO_ENABLED';
+  const before = process.env[name];
+  const ratedBefore = process.env.MISTBOARD_RATED_ENABLED;
+  const post = async (body: Record<string, unknown>) => {
+    const request = Readable.from([
+      Buffer.from(JSON.stringify(body)),
+    ]) as unknown as IncomingMessage;
+    request.method = 'POST';
+    request.headers = {};
+    let status = 0;
+    let payload = '';
+    const response = {
+      writeHead(code: number) {
+        status = code;
+      },
+      end(text: string) {
+        payload = text;
+      },
+    } as unknown as ServerResponse;
+    await tryHandle(
+      {
+        databaseRequired: false,
+        refusesCreate: () => false,
+        drainDeadlineMs: () => null,
+      } as unknown as HttpApiContext,
+      request,
+      response,
+      '/api/rooms',
+    );
+    return { status, data: JSON.parse(payload) as Record<string, unknown> };
+  };
+  const timeControl = { initialMs: 180_000, incrementMs: 2_000 };
+  try {
+    for (const enabled of [false, true]) {
+      if (enabled) process.env[name] = 'true';
+      else delete process.env[name];
+      const disabled = { status: 404, data: { error: 'go_disabled' } };
+      for (const [rated, expected] of [
+        ['false', { status: 403, data: { error: 'rated_disabled' } }],
+        ['true', { status: 401, data: { error: 'rated_requires_account' } }],
+      ] as const) {
+        process.env.MISTBOARD_RATED_ENABLED = rated;
+        assert.deepEqual(
+          await post({ gameSpecId: 'go', mode: 'pvp', rated: true, timeControl }),
+          enabled ? expected : disabled,
+          `rated pvp with rated play ${rated}`,
+        );
+        assert.deepEqual(
+          await post({
+            gameSpecId: 'go',
+            mode: 'pve',
+            engineId: 'go-bot-level-3',
+            rated: true,
+            timeControl,
+          }),
+          enabled ? { status: 501, data: { error: 'go_unsupported_surface' } } : disabled,
+          `rated pve with rated play ${rated}`,
+        );
+      }
+    }
+  } finally {
+    goRooms.clear();
+    if (before === undefined) delete process.env[name];
+    else process.env[name] = before;
+    if (ratedBefore === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = ratedBefore;
+  }
+});
+
 test('game spec gate leaves free-string variants to parseVariantId', () => {
   // parseVariantId (routes/lib.ts) owns the legacy collapse: every free string
   // maps to plain dark chess. Legacy clients rely on that, so the gate only

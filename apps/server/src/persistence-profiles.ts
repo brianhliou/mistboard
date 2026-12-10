@@ -68,6 +68,7 @@ export const GAME_VARIANTS_BY_RATING_POOL = {
   crazyhouse_xiangqi: ['crazyhouse-xiangqi'],
   xiangqi_mahjong: ['xiangqi-mahjong'],
   chinese_checkers: ['chinese-checkers'],
+  go: ['go'],
 } as const satisfies Record<RatingVariant, readonly string[]>;
 
 const sqlString = (value: string): string => {

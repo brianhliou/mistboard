@@ -158,8 +158,7 @@ export type RatingPoolBaseId =
   // Migration 188 added Gomoku to the user_ratings CHECK.
   // Allowlisted: rated, off every public rating surface.
   | 'gomoku'
-  // Reserved metadata only, like ffq_banqi: Go is casual against the bot and
-  // has no user_ratings CHECK entry, RatingVariant or RATED_POOL_BASES slot.
+  // Migration 226 added it to the user_ratings CHECK (#1231).
   | 'go'
   | 'fog'
   | 'dark_xiangqi'
@@ -188,8 +187,8 @@ export type RatingPoolBaseId =
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
   | 'gomoku'
-  // Go 9x9 against the bot (#1231). Hidden and behind MISTBOARD_GO_ENABLED: not
-  // launched, on no listing, refused by the request gate while the flag is off.
+  // Go 9x9 (#1231). Hidden and behind MISTBOARD_GO_ENABLED: not launched, on no
+  // listing, refused by the request gate while the flag is off.
   // Rules: packages/game/src/variants-go.ts; bot: go-bot.ts.
   | 'go'
   | 'dark-chess'
@@ -320,8 +319,8 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  // Go 9x9 (#1231): casual only, and restricted while its spec is hidden, so
-  // only admin accounts are offered it (correspondence-access.ts goAdmits).
+  // Go 9x9 (#1231): restricted while its spec is hidden, so only admin accounts
+  // are offered it (correspondence-access.ts goAdmits); rated allowed.
   GO_SPEC_ID,
   // Chinese checkers (#1232): restricted while its spec is hidden, so only a
   // server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it; rated allowed.
@@ -869,11 +868,11 @@ export const GAME_SPECS: readonly GameSpec[] = [
     rated: true,
   },
   {
-    // Go 9x9 against the bot (#1231): built and served, not launched. Hidden
-    // keeps it off every shelf, menu, sitemap and listing; the server serves it
-    // only while MISTBOARD_GO_ENABLED is 'true'. Never rated (no `rated`, and its
-    // pool base is reserved like ffq_banqi), never correspondence, no study.
-    // Kernel defaults only: area scoring, komi 7.5.
+    // Go 9x9 (#1231): built and served, not launched. Hidden keeps it off every
+    // shelf, menu, sitemap and listing; the server serves it only while
+    // MISTBOARD_GO_ENABLED is 'true'. Rated live PvP and rated correspondence
+    // write its own pool, which stays off every public rating surface while the
+    // spec is hidden. Area scoring, komi 7, so a tie rates as a draw.
     id: GO_SPEC_ID,
     publicName: 'Go',
     family: 'go',
@@ -887,6 +886,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     ratingPoolBase: 'go',
     publicSurface: 'hidden',
     runtimeStatus: 'live',
+    rated: true,
   },
   {
     // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
@@ -1084,6 +1084,8 @@ export type RatingVariant = Extract<
   | 'gomoku'
   // Migration 220 (#1232). Private while the spec is hidden.
   | 'chinese_checkers'
+  // Migration 226 (#1231). Private while the spec is hidden.
+  | 'go'
 >;
 
 // The active rated-pool set, derived from the `rated` flag. This is the ONE
