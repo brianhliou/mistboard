@@ -38,10 +38,13 @@ export function ffqBanqiHttpTarget(url: URL): Target | null {
   const chat = path.match(/^\/api\/chat\/(?:game|player)\/([^/]+)(?:\/.*)?$/);
   const page = path.match(/^(?:\/([^/]+))?\/(?:game|room)\/([^/]+)(?:\/.*)?$/);
   const og = path.match(/^\/og\/game\/([^/]+)\.png$/);
+  // /api/watch/live is not here: its ?room= only names the game the caller is
+  // already showing, never one to load. The feed elects its own public game and
+  // masks it, so refusing the name cut off every board following a live FFQ game.
   const queryRoom =
     path === '/api/admin/lifecycle'
       ? url.searchParams.get('roomId')?.trim()
-      : ['/api/watch', '/api/watch/live', '/watch', '/embed/tv'].includes(path)
+      : ['/api/watch', '/watch', '/embed/tv'].includes(path)
         ? url.searchParams.get('room')
         : null;
   const segment = game?.[2] ?? room?.[1] ?? chat?.[1] ?? og?.[1] ?? page?.[2];
