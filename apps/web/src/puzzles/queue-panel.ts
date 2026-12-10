@@ -394,10 +394,10 @@ export function sourceGameLines(
 ): HTMLElement[] {
   if (puzzle.variant === XIANGQI_SPEC_ID && puzzle.credit) {
     const c = puzzle.credit;
-    const event = sourceText(c.event, c.eventEn) ?? c.event;
+    const event = withYear(sourceText(c.event, c.eventEn) ?? c.event, c.year);
     const header = puzzleInfoLine(t('puzzle.fromGame'), 'puzzle-source-header');
-    const eventLine = puzzleInfoLine(event ?? '', 'puzzle-source-event');
-    eventLine.title = event ?? '';
+    const eventLine = puzzleInfoLine(event, 'puzzle-source-event');
+    eventLine.title = event;
     return [
       header,
       ...(event ? [eventLine] : []),
@@ -538,6 +538,13 @@ export function sourceText(
 export function onlineGameHeader(gameId: string): string {
   const id = gameId.replace(/^hxq_/, '').slice(0, 8);
   return t('puzzle.fromGameId', { id });
+}
+
+// The credit's event with the year the game was played, unless the event name
+// already says it.
+function withYear(event: string, year: number | undefined): string {
+  if (year === undefined || event.includes(String(year))) return event;
+  return event ? `${event} (${year})` : String(year);
 }
 
 function sourceGameHeader(source: NonNullable<PuzzleSummary['sourceGame']>): {

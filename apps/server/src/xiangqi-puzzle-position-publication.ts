@@ -4,8 +4,11 @@ import type pg from 'pg';
 import { withTransaction } from './persistence-db.js';
 import {
   readXiangqiPositionPacket,
+  XIANGQI_POSITION_PACKET_V2_VERSION,
+  type XiangqiPositionAnyPublicationItem,
   type XiangqiPositionPacket,
   type XiangqiPositionPublicationItem,
+  type XiangqiPositionV2PublicationItem,
   xiangqiPositionPacketHash,
   xiangqiPositionPuzzleHash,
 } from './xiangqi-puzzle-position-packet.js';
@@ -16,7 +19,7 @@ export type XiangqiPositionPublicationPlan = {
   total: number;
   alreadyPublished: number;
   nextSequence: number;
-  items: XiangqiPositionPublicationItem[];
+  items: XiangqiPositionAnyPublicationItem[];
 };
 
 export async function planXiangqiPositionPublication(
@@ -51,7 +54,7 @@ export async function planXiangqiPositionPublication(
     positions.set(standardXiangqiPositionKey(row.data.initial), row.id);
   }
   const seen = new Set<string>();
-  const items: XiangqiPositionPublicationItem[] = [];
+  const items: XiangqiPositionAnyPublicationItem[] = [];
   let alreadyPublished = 0;
   for (const item of packet.items) {
     const p = item.puzzle,
@@ -110,6 +113,26 @@ export async function publishXiangqiPositionPacket(input: {
          VALUES ($1, 'xiangqi', $2, $3, $4, $5, $6, $7::json, 'mined', now(), true)`,
         [p.id, p.title, seq++, p.goal.type, p.themes, p.solution.length, JSON.stringify(p)],
       );
+      const receipt =
+        packet.version === XIANGQI_POSITION_PACKET_V2_VERSION
+          ? {
+              version: packet.version,
+              source: packet.source,
+              profile: packet.profile,
+              engine: packet.engine,
+              verdict: (item as XiangqiPositionV2PublicationItem).verdict,
+              review: item.review,
+            }
+          : {
+              version: packet.version,
+              source: packet.source,
+              engine: packet.engine,
+              admissionProfile: packet.admissionProfile,
+              verificationProfile: packet.verificationProfile,
+              verify: (item as XiangqiPositionPublicationItem).verify,
+              audit: (item as XiangqiPositionPublicationItem).audit,
+              review: item.review,
+            };
       await db.query(
         `INSERT INTO xiangqi_position_publications
          (puzzle_id, packet_sha256, puzzle_sha256, position_key, receipt, operator_note)
@@ -119,16 +142,7 @@ export async function publishXiangqiPositionPacket(input: {
           plan.packetSha256,
           xiangqiPositionPuzzleHash(p),
           standardXiangqiPositionKey(p.initial),
-          JSON.stringify({
-            version: packet.version,
-            source: packet.source,
-            engine: packet.engine,
-            admissionProfile: packet.admissionProfile,
-            verificationProfile: packet.verificationProfile,
-            verify: item.verify,
-            audit: item.audit,
-            review: item.review,
-          }),
+          JSON.stringify(receipt),
           input.operatorNote.trim(),
         ],
       );

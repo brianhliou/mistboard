@@ -51,6 +51,25 @@ it('position-only source credit has players and archive link, with no hosted-gam
   expect(host.innerHTML).not.toContain('/historical-xiangqi/');
 });
 
+it('a Reserve credit names the year after the event, unless the event already says it', () => {
+  const dated = document.createElement('div');
+  dated.append(...sourceGameLines({ ...puzzle, credit: { ...credit, year: 1998 } }, true));
+  expect(dated.querySelector('.puzzle-source-event')?.textContent).toBe(
+    'World Championship (1998)',
+  );
+  expect(dated.textContent).toContain('Red Player');
+  expect(dated.textContent).toContain('Black Player');
+  expect(dated.querySelector('a')?.getAttribute('href')).toBe(credit.url);
+  const named = document.createElement('div');
+  named.append(
+    ...sourceGameLines(
+      { ...puzzle, credit: { ...credit, event: '1998 World Championship', year: 1998 } },
+      true,
+    ),
+  );
+  expect(named.querySelector('.puzzle-source-event')?.textContent).toBe('1998 World Championship');
+});
+
 it('a credit whose event is a broadcast here has one Review game link and no archive credit (#1251)', () => {
   const boardId = 'world-championship-2019-world-championship-2019-r01-r01t02';
   const host = document.createElement('div');

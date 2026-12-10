@@ -101,6 +101,8 @@ export type PuzzleSummary = {
     url: string;
     /** The game's board on the site, when its event is a broadcast here. */
     boardId?: string;
+    /** The year the game was played, when the archive dates it. */
+    year?: number;
     eventEn?: string;
     redEn?: string;
     blackEn?: string;

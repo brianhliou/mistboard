@@ -11,7 +11,12 @@ import {
 } from './fixtures/xiangqi-position-packet.js';
 import {
   readXiangqiPositionPacket,
+  XIANGQI_POSITION_PACKET_V2_ENGINE,
+  XIANGQI_POSITION_PACKET_V2_PROFILE,
+  XIANGQI_POSITION_PACKET_V2_VERSION,
+  type XiangqiPositionPacketV2,
   xiangqiPositionPacketHash,
+  xiangqiPositionPuzzleHash,
 } from './xiangqi-puzzle-position-packet.js';
 
 test('position-only mate and advantage packets bind every solver turn', () => {
@@ -125,5 +130,85 @@ test('reading a packet detaches its puzzle and receipts from mutable caller data
   value.items[0]!.puzzle.credit!.event = 'mutated';
   value.items[0]!.audit.turns.length = 0;
   assert.notEqual(result.items[0]!.puzzle.credit!.event, 'mutated');
+  assert.equal(result.version, 'xiangqi-position-packet-v1');
   assert.equal(result.items[0]!.audit.turns.length, 2);
+});
+
+function positionPacketV2Fixture(winning = false): XiangqiPositionPacketV2 {
+  const puzzle = readXiangqiPositionOnlyPuzzle({
+    ...positionPuzzleFixture(winning),
+    credit: { ...positionPuzzleFixture(winning).credit, year: 2024 },
+  });
+  const puzzleHash = xiangqiPositionPuzzleHash(puzzle);
+  return {
+    version: XIANGQI_POSITION_PACKET_V2_VERSION,
+    source: 'dpxq',
+    profile: { ...XIANGQI_POSITION_PACKET_V2_PROFILE },
+    engine: { ...XIANGQI_POSITION_PACKET_V2_ENGINE },
+    items: [
+      {
+        puzzle,
+        verdict: {
+          puzzleHash,
+          runId: 'full-v5-r1-3-1206',
+          evals: 6,
+          verifyBestCp: winning ? 520 : 29998,
+          verifySecondCp: winning ? -50 : 200,
+          solutionPlies: puzzle.solution.length,
+          proofs: winning
+            ? []
+            : [
+                {
+                  move: { ...puzzle.solution[0]! },
+                  mateIn: 2,
+                  method: 'kernel',
+                  verdict: 'pass',
+                  reason: 'unique-within-mate-goal',
+                },
+              ],
+        },
+        review: { puzzleHash, note: 'Stratified v5 sample reviewed 2026-12-06' },
+      },
+    ],
+  };
+}
+
+test('v2 position-only mate and winning packets validate and hash cleanly', () => {
+  for (const winning of [false, true]) {
+    const packet = positionPacketV2Fixture(winning);
+    const parsed = readXiangqiPositionPacket(packet);
+    assert.equal(parsed.version, XIANGQI_POSITION_PACKET_V2_VERSION);
+    assert.equal(parsed.items.length, 1);
+    assert.equal(parsed.items[0]!.puzzle.credit?.year, 2024);
+    assert.match(xiangqiPositionPacketHash(packet), /^[a-f0-9]{64}$/);
+  }
+});
+
+test('v2 position packets fail closed on tampered profile, verdict, proofs or planted fields', () => {
+  for (const [path, value] of [
+    ['profile.profileHash', '0'.repeat(64)],
+    ['engine.engineId', 'pikafish-other'],
+    ['engine.networkSha256', '0'.repeat(64)],
+    ['items.0.verdict.puzzleHash', '0'.repeat(64)],
+    ['items.0.verdict.runId', 'BAD RUN'],
+    ['items.0.verdict.evals', -1],
+    ['items.0.verdict.verifySecondCp', 29998],
+    ['items.0.verdict.proofs.length', 0],
+    ['items.0.verdict.proofs.0.move.to', 'a1'],
+    ['items.0.verdict.proofs.0.mateIn', 3],
+    ['items.0.verdict.scan', { ply: 10 }],
+    ['items.0.review.puzzleHash', '0'.repeat(64)],
+  ] as const) {
+    const packet = structuredClone(positionPacketV2Fixture(false));
+    plant(packet, path, value);
+    assert.throws(() => readXiangqiPositionPacket(packet), `expected failure for ${path}`);
+  }
+  for (const [path, value] of [
+    ['items.0.verdict.verifyBestCp', 250],
+    ['items.0.verdict.verifySecondCp', 400],
+  ] as const) {
+    const packet = structuredClone(positionPacketV2Fixture(true));
+    plant(packet, path, value);
+    assert.throws(() => readXiangqiPositionPacket(packet), `expected failure for ${path}`);
+  }
 });
