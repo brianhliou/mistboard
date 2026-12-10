@@ -470,6 +470,14 @@ export type VariantTenant<
    * was running, then the clock follows the answer here, pausing on null.
    */
   clockOwner?(state: State): C | null;
+  /**
+   * When the clockOwner's clock starts running after a move made at `at`: `at`
+   * itself unless the tenant holds the owner off the clock for a while (a
+   * pause in which the owner cannot answer yet). Only read with clockOwner.
+   * The clock is armed from the move but charges nothing before this time.
+   * `previous` is the state the move was played on.
+   */
+  clockRunsFrom?(state: State, at: number, previous: State): number;
   enabled(): boolean;
   // Only meaningful where there are exactly two seats: it answers "who wins if
   // this seat forfeits". A four-seat tenant has no such answer and must supply
