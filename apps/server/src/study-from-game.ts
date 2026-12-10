@@ -45,6 +45,7 @@ import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import * as persistence from './persistence.js';
+import { postgamePlayers } from './routes/lib.js';
 import { applyTenantEvent, replayTenantEvents } from './variant-tenant/runtime.js';
 import type { TenantGameStateLike, VariantTenant } from './variant-tenant/tenant.js';
 
@@ -95,12 +96,25 @@ export function mainlineTree(tokens: readonly string[]): StudyTreeNode[] {
   return children;
 }
 
+// Seat names as the postgame page shows them: a private seat reads
+// 'Anonymous', never its handle, so a study made public later names no one
+// the game did not. games.white_name / black_name (first and second mover) are
+// the last fallback, as in the exports.
 function chapterMeta(
   writer: Pick<StudyFromGameWriter, 'gameRoute' | 'fallbackName'>,
+  colors: readonly string[],
   game: RecentEveGameRecord,
 ) {
-  const first = game.whiteName?.trim();
-  const second = game.blackName?.trim();
+  const players = postgamePlayers(game.participants ?? [], {
+    whiteName: game.whiteName,
+    blackName: game.blackName,
+  });
+  const nameOf = (index: number) => {
+    const seat = players.find((player) => player.color === colors[index]);
+    return (seat?.name ?? (index === 0 ? game.whiteName : game.blackName))?.trim();
+  };
+  const first = nameOf(0);
+  const second = nameOf(1);
   return {
     name: first && second ? `${first} vs ${second}` : writer.fallbackName,
     tags: {
@@ -176,7 +190,7 @@ function dealtFenWriter<
       return {
         ok: true,
         variant: options.variant,
-        ...chapterMeta(options, finalized.game),
+        ...chapterMeta(options, options.tenant.colors, finalized.game),
         tree: { version: 1, rootFen, root: { children: mainlineTree(tokens) } },
       };
     },

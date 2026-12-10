@@ -373,6 +373,35 @@ function captureResponse(): ServerResponse & ResponseCapture {
   return capture as unknown as ServerResponse & ResponseCapture;
 }
 
+test('the chapter names seats as the postgame page does: a private seat stays Anonymous', async () => {
+  const played = playGame(banqiTenant as AnyTenant, 'bq_names', getBanqiLegalMoves as never, {
+    plies: 12,
+    seed: 7,
+  });
+  const seat = (color: string, displayName: string, visibility: 'public' | 'private') => ({
+    color,
+    displayName,
+    subjectType: 'user' as const,
+    subjectId: displayName,
+    handle: displayName,
+    visibility,
+  });
+  const record = {
+    ...played.record,
+    whiteName: 'carol-real',
+    participants: [seat('red', 'carol-real', 'private'), seat('black', 'dave', 'public')],
+  } as RecentEveGameRecord;
+  setStudyFromGameStoreForTests(storeOf(record, played.events));
+  try {
+    const built = await buildStudyFromGame(BANQI_SPEC_ID, played.roomId);
+    assert.ok(built.ok, JSON.stringify(built));
+    assert.equal(built.name, 'Anonymous vs dave');
+    assert.doesNotMatch(JSON.stringify(built), /carol/);
+  } finally {
+    setStudyFromGameStoreForTests(null);
+  }
+});
+
 test('POST /api/studies/from-game creates a private study only for a finished site game', async (t) => {
   init('postgres://mistboard@127.0.0.1:9/never');
   t.after(close);
