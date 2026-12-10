@@ -62,7 +62,11 @@ describe('renderOnlineLine', () => {
     displayName,
   }));
   // Names are 100px, the tail 120px and the line itself `room`.
-  const render = (room: number, result: Parameters<typeof renderOnlineLine>[1]) => {
+  const render = (
+    room: number,
+    result: Parameters<typeof renderOnlineLine>[1],
+    direction = 'row',
+  ) => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement,
     ) {
@@ -70,6 +74,7 @@ describe('renderOnlineLine', () => {
       return { width } as DOMRect;
     });
     const { line, body } = buildOnlineLine('en');
+    body.style.flexDirection = direction;
     document.body.append(line);
     renderOnlineLine(body, result, 'en');
     return {
@@ -85,6 +90,12 @@ describe('renderOnlineLine', () => {
     expect(shown).toEqual(['Ann', 'Bo', 'Cy']);
     expect(tail?.hidden).toBe(false);
     expect(tail?.textContent).toBe('+3 more, 31 guests');
+  });
+
+  it('names everyone in a column, however narrow', () => {
+    const { shown, tail } = render(120, { players, count: 8, anonymousOnline: 31 }, 'column');
+    expect(shown).toHaveLength(6);
+    expect(tail?.textContent).toBe('+2 more, 31 guests');
   });
 
   it('counts players beyond the ones the server named', () => {

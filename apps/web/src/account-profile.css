@@ -2749,8 +2749,7 @@ div.profile-puzzle-row .profile-rating-chevron {
   --player-gold: #bf811d;
 }
 
-/* Heading and intro, one line of who is online, then the ladder wall at the
-   full width of the column. */
+/* Heading and intro, who is online, then the ladder wall. */
 .leaderboard-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2849,9 +2848,10 @@ div.profile-puzzle-row .profile-rating-chevron {
   line-height: 1.45;
 }
 
-/* Who is online, on one line at every width: leaderboard-online-line.ts hides
-   the names that do not fit and counts them in the tail, which never shrinks.
-   The row keeps its height while the list loads. */
+/* Who is online, on one line above the ladders (a column beside them where
+   there is room, below). leaderboard-online-line.ts hides the names that do not
+   fit the line and counts them in the tail, which never shrinks. The row keeps
+   its height while the list loads. */
 .leaderboard-online {
   display: flex;
   align-items: center;
@@ -2898,7 +2898,12 @@ div.profile-puzzle-row .profile-rating-chevron {
   min-width: 0;
 }
 
-/* Natural widths, for the fit. */
+/* Natural widths, for the fit: on one line whichever way the names run now. */
+.leaderboard-online-measuring,
+.leaderboard-online-measuring .leaderboard-online-list {
+  flex-direction: row;
+}
+
 .leaderboard-online-measuring .leaderboard-online-list,
 .leaderboard-online-measuring .leaderboard-online-list li:first-child {
   flex: none;
@@ -3257,10 +3262,9 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-size: 14px;
 }
 
-/* Five ladders leave a table as little as 219px wide: slimmer rank and rating
-   cells give the name the room. Past 1720px the roomy cells fit the longest
-   handle (24 characters) as well. */
-@media (min-width: 1366px) and (max-width: 1720px) {
+/* Five ladders leave a table as little as 183px wide: slimmer rank and rating
+   cells give the name the room. Past 1720px the cells can be roomy. */
+@media (min-width: 1140px) and (max-width: 1720px) {
   .leaderboard-table td {
     padding: 4px 1px 4px 3px;
   }
@@ -3281,10 +3285,57 @@ div.profile-puzzle-row .profile-rating-chevron {
   }
 }
 
-/* Below 1366px five columns would cut a 20-character name, so a speed picker
-   takes over and each variant shows one table. Measured with ten long names in
-   every ladder (#1376). */
-@media (max-width: 1365px) {
+/* Who is online moves into a column beside the ladders. As wide as its longest
+   name, up to 160px, where a name shortens. Below this width the line above
+   gives its room back to the five ladders, and below 1140px, where five tables
+   would cut ordinary names, the speed picker takes over (#1376). */
+@media (min-width: 1280px) {
+  .leaderboard-body {
+    grid-template-columns: fit-content(160px) minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
+  }
+
+  .leaderboard-heading,
+  .leaderboard-sub {
+    grid-column: 1 / -1;
+  }
+
+  .leaderboard-online {
+    grid-column: 1;
+    display: block;
+    min-width: 0;
+    padding-top: 16px;
+  }
+
+  /* Level with the first variant's heading. */
+  .leaderboard-online-heading {
+    margin: 2px 0 8px;
+    font-size: 18px;
+    font-weight: 400;
+  }
+
+  .leaderboard-online-body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .leaderboard-online-list {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .leaderboard-online-list a {
+    padding: 4px 0;
+  }
+
+  .leaderboard-ladders {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 1139px) {
   .leaderboard-speed-picker {
     display: grid;
     grid-template-columns: repeat(5, auto);

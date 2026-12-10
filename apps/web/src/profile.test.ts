@@ -1546,7 +1546,7 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('.leaderboard-variant-empty')).toBeNull();
   });
 
-  it('lays the five speeds out in one row from 1366px and swaps to the picker below that', async () => {
+  it('lays the five speeds out in one row from 1140px and swaps to the picker below that', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync('src/account-profile.css', 'utf8');
     // Top-level blocks with their @media prelude (or none), brace-counted.
@@ -1589,16 +1589,19 @@ describe('profile ratings rail', () => {
       }
       return found;
     };
-    for (const width of [1366, 1440, 1920]) {
+    for (const width of [1140, 1280, 1366, 1440, 1920]) {
       expect(valueAt('.leaderboard-grid', 'grid-template-columns', width)).toBe(
         'repeat(5, minmax(0, 1fr))',
       );
       expect(valueAt('.leaderboard-speed-picker', 'display', width)).toBe('none');
     }
-    for (const width of [1365, 800, 390]) {
+    for (const width of [1139, 800, 390]) {
       expect(valueAt('.leaderboard-grid', 'grid-template-columns', width)).toBe('minmax(0, 1fr)');
       expect(valueAt('.leaderboard-speed-picker', 'display', width)).toBe('grid');
     }
+    // Who is online: a column beside the ladders from 1280px, a line above below that.
+    expect(valueAt('.leaderboard-online-body', 'flex-direction', 1280)).toBe('column');
+    expect(valueAt('.leaderboard-online-body', 'flex-direction', 1279)).not.toBe('column');
   });
 
   it('shows one line for the page when no variant has a rated player', async () => {

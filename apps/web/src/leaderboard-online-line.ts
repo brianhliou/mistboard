@@ -1,6 +1,7 @@
-// The /player online line: "Online • kris • whiteriver +17 more, 31 guests".
-// One line however many people are online: names that do not fit are counted in
-// the tail, and the tail always stays visible.
+// Who is online on /player. Beside the ladders it is a column with every name;
+// in a narrower window it is one line above them, "Online • kris • whiteriver
+// +17 more, 31 guests", where names that do not fit are counted in the tail. The
+// stylesheet decides which by the direction the names run.
 
 import { buildChampionCrowns, type Championship } from './champion-crowns.js';
 import { t } from './i18n/catalog.js';
@@ -170,12 +171,16 @@ export function renderOnlineLine(
     body.classList.remove('leaderboard-online-measuring');
   };
   const refit = (): void => {
-    const shown = onlineNamesThatFit(widths, {
-      room: width(body),
-      gap: Number.parseFloat(getComputedStyle(body).columnGap) || 0,
-      tail: tailWidth,
-      tailWithMore: tailWithMoreWidth,
-    });
+    const style = getComputedStyle(body);
+    const shown =
+      style.flexDirection === 'column'
+        ? players.length
+        : onlineNamesThatFit(widths, {
+            room: width(body),
+            gap: Number.parseFloat(style.columnGap) || 0,
+            tail: tailWidth,
+            tailWithMore: tailWithMoreWidth,
+          });
     items.forEach((item, index) => {
       item.hidden = index >= shown;
     });
