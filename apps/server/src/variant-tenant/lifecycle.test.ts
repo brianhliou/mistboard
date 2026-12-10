@@ -534,6 +534,7 @@ function declaredWinningDraw() {
       { by: 'east', at: 4_000, action: 'declare-ready', tile: 'bH' },
       { by: 'west', at: 6_000, action: 'pass' },
       { by: 'west', at: 7_000, action: 'discard', tile: 'bR' },
+      // East's clock starts at the end of the claim pause on bR, 8_500 (#1370).
       { by: 'east', at: 9_000, action: 'pass' },
     ].map((move) => ({ type: 'move-played', at: move.at, roomId, color: move.by, move })),
   ] as XmjEvent[]);
@@ -563,7 +564,7 @@ test('a real live clock discards an unanswered declared win once, broadcasts and
     scheduleTenantLifecycleTimers(xmjTenant, room, ctx);
     assert.ok(room.clockTimer);
     assert.equal(room.actionTimer, null);
-    t.mock.timers.tick(8_024);
+    t.mock.timers.tick(9_524);
     assert.equal(room.events.length, 8);
     t.mock.timers.tick(1);
     await room.pendingWrites;
@@ -571,10 +572,10 @@ test('a real live clock discards an unanswered declared win once, broadcasts and
     assert.equal(room.projection.state.status.type, 'playing');
     assert.deepEqual(room.events.at(-1), {
       type: 'move-played',
-      at: 18_025,
+      at: 19_525,
       roomId: room.id,
       color: 'east',
-      move: { by: 'east', at: 18_025, action: 'discard', tile: 'rP' },
+      move: { by: 'east', at: 19_525, action: 'discard', tile: 'rP' },
     });
     assert.equal(room.projection.clock?.activeColor, 'west');
     assert.equal(room.projection.clock?.remainingMs.east, 1_000);
@@ -601,10 +602,10 @@ test('a pause queued ahead of expiry wins; restart resumes the remaining time be
   const pausing = appendTenantEvent(xmjTenant, room, pause);
   const expiring = appendTenantEvent(xmjTenant, room, {
     type: 'clock-expired',
-    at: 18_025,
+    at: 19_525,
     roomId: room.id,
     color: 'east',
-    clock: expireTenantClock(room.projection.clock, 18_025, 'east')!,
+    clock: expireTenantClock(room.projection.clock, 19_525, 'east')!,
   });
   await pausing;
   assert.equal(await expiring, -1);
@@ -614,7 +615,7 @@ test('a pause queued ahead of expiry wins; restart resumes the remaining time be
   );
   assert.ok(hydrated.ok);
   const restored = hydrated.room;
-  assert.equal(restored.projection.clock?.remainingMs.east, 8_000);
+  assert.equal(restored.projection.clock?.remainingMs.east, 9_500);
   const resume = tenantResumeEventFor(restored.projection, 50_000, 'players-returned');
   assert.ok(resume);
   await appendTenantEvent(xmjTenant, restored, resume);
@@ -625,7 +626,7 @@ test('a pause queued ahead of expiry wins; restart resumes the remaining time be
   };
   try {
     scheduleTenantLifecycleTimers(xmjTenant, restored, ctx);
-    t.mock.timers.tick(8_024);
+    t.mock.timers.tick(9_524);
     assert.equal(restored.events.at(-1)?.type, 'clock-resumed');
     t.mock.timers.tick(1);
     await restored.pendingWrites;
@@ -647,12 +648,12 @@ test('a competing self-draw wins ahead of the live expiry callback', async (t) =
     scheduleTenantLifecycleTimers(xmjTenant, room, ctx);
     const win = ctx.appendEvent(room, {
       type: 'move-played',
-      at: 18_000,
+      at: 19_500,
       roomId: room.id,
       color: 'east',
-      move: { by: 'east', at: 18_000, action: 'self-draw' },
+      move: { by: 'east', at: 19_500, action: 'self-draw' },
     });
-    t.mock.timers.tick(8_025);
+    t.mock.timers.tick(9_525);
     await win;
     await room.pendingWrites;
     assert.equal(room.events.length, 9);
@@ -715,7 +716,7 @@ test('a move sent after a declared seat flags broadcasts the discard the writer 
   // The move handler ends a flagged turn itself when the move beats the clock
   // timer. The writer may store a discard in place of the clock-expired it was
   // asked for, so the frame must carry the stored event, never the request.
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 18_100 });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 19_600 });
   const room = declaredWinningDraw();
   const ws = createTenantWsRuntime(xmjTenant);
   const live = room as unknown as Parameters<typeof ws.handleConnection>[3];

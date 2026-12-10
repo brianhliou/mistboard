@@ -65,11 +65,13 @@ export function isXmjSeat(value: unknown): value is XmjSeat {
  * The pause after EVERY discard, claim or not. The window is opened
  * unconditionally because one that opened only when the claimant held a claim
  * told the discarder so. A claimant with nothing to claim passes when the pause
- * ends. One with a claim decides on its own clock, which has run since the
- * discard either way (xmjClockOwner), the way a correspondence claimant decides
- * inside its move: there is no separate claim timer. Its client and the bot
- * hold any earlier answer until the pause ends, so an answer made at once
- * lands at the same moment whether a claim was there or not.
+ * ends. One with a claim decides on its own clock (xmjClockOwner), the way a
+ * correspondence claimant decides inside its move: there is no separate claim
+ * timer. That clock starts when the pause ends, not at the discard
+ * (xmjClockRunsFrom): a Pass is held until then, so nobody pays for a pause
+ * they cannot answer in. Its client and the bot hold any earlier answer until
+ * the pause ends, so an answer made at once lands at the same moment whether a
+ * claim was there or not.
  */
 export const XMJ_CLAIM_PAUSE_MS = 1_500;
 /** How long the score sits on screen before the next hand deals itself. */
@@ -422,7 +424,8 @@ function lastResult(match: XmjMatchState): XmjHandResult {
 
 /**
  * The seat whose clock runs: the seat to discard, or after a discard the
- * claimant, who owns the claim decision. Nobody between hands or during a
+ * claimant, who owns the claim decision (from the end of the claim pause:
+ * xmjClockRunsFrom). Nobody between hands or during a
  * live declared player's automatic discard: that delay is the server's, with
  * no decision for either player. Otherwise the claimant's claim or pass, draw
  * and discard are one turn on one clock (in correspondence, one move deadline).
@@ -433,6 +436,21 @@ export function xmjClockOwner(state: XmjRoomState): XmjSeat | null {
   if (phase.type === 'claim') return xmjSeatName(xmjOtherSeat(phase.discarder));
   if (!state.correspondence && xmjPendingAction(state)?.move.action === 'discard') return null;
   return phase.type === 'discard' ? xmjSeatName(state.match.hand.turn) : null;
+}
+
+/**
+ * When the clock owner's clock starts after a move made at `at` on `previous`:
+ * the end of the claim pause after a discard, since the claimant's Pass is
+ * refused until then (and an empty hand passes by itself only then), otherwise
+ * at once. An answer made inside the pause (a claim) also starts the clock no
+ * sooner than the pause end, so the claimant's clock never shows how early it
+ * answered. Correspondence has no pause.
+ */
+export function xmjClockRunsFrom(state: XmjRoomState, at: number, previous?: XmjRoomState): number {
+  const pauseEnd =
+    xmjClaimAnswerEarliestAt(state) ??
+    (previous === undefined ? null : xmjClaimAnswerEarliestAt(previous));
+  return Math.max(at, pauseEnd ?? at);
 }
 
 /** A move off the wire. `by` and `at` are placeholders the server overwrites. */

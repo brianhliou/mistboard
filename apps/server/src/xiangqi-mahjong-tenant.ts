@@ -52,6 +52,7 @@ import {
   xmjClaimAnswerEarliestAt,
   xmjClaimant,
   xmjClockOwner,
+  xmjClockRunsFrom,
   xmjIsDeclared,
   xmjIsLegalMove,
   xmjMoveFromMessage,
@@ -194,6 +195,9 @@ export const xiangqiMahjongTenant: XmjTenantType = {
   // The seat that must discard is on the clock, and after a discard the
   // claimant, whose claim decision has no timer of its own. Nobody between hands.
   clockOwner: xmjClockOwner,
+  // The claimant's clock starts when the claim pause ends: its Pass is refused
+  // until then (canonicalMove), so the pause is nobody's time.
+  clockRunsFrom: xmjClockRunsFrom,
   enabled: xiangqiMahjongEnabled,
   oppositeColor: (seat) => (seat === 'east' ? 'west' : 'east'),
   rules: {
