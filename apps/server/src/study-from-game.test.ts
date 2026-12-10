@@ -7,16 +7,22 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
   applyBanqiMove,
+  applyJungleFlipMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   getBanqiLegalMoves,
+  getJungleFlipLegalMoves,
+  JUNGLE_FLIP_SPEC_ID,
+  type JungleFlipMove,
   parseBanqiFen,
+  parseJungleFlipFen,
   serializedTreeMainline,
   serializedTreeRootFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
 import type { FinalizedGameStore } from './finalized-tenant-game.js';
+import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import { close, getPool, init } from './persistence-db.js';
 import { setAdminOnlyStudyGateForTests, tryHandle } from './routes/studies.js';
@@ -41,6 +47,7 @@ import type {
 } from './variant-tenant/tenant.js';
 
 process.env.MISTBOARD_BANQI_ENABLED = 'true';
+process.env.MISTBOARD_JUNGLE_FLIP_ENABLED = 'true';
 
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -168,31 +175,55 @@ type StudyRules = {
   studyBoards(tree: StudyFromGameTree): unknown[];
 };
 
+/** Replay a dealt-FEN chapter on the study's own rules: the root must be a full
+ * deal, and every token a move the study accepts. */
+function dealtStudyBoards<State extends { board: unknown }, M>(
+  tree: StudyFromGameTree,
+  parse: (fen: string) => { ok: true; state: State; sampled: boolean } | { ok: false },
+  token: RegExp,
+  apply: (state: State, move: M) => State,
+): unknown[] {
+  const parsed = parse(serializedTreeRootFen(tree) ?? '');
+  assert.ok(parsed.ok && !parsed.sampled, 'the root is the full deal');
+  let state = parsed.state;
+  const boards: unknown[] = [state.board];
+  for (const uci of serializedTreeMainline(tree)) {
+    const match = token.exec(uci);
+    assert.ok(match, uci);
+    const next = apply(state, { from: match[1], to: match[2] } as M);
+    assert.notEqual(next, state, `the study plays ${uci}`);
+    state = next;
+    boards.push(state.board);
+  }
+  return boards;
+}
+
 const CASES: StudyRules[] = [
   {
     variant: BANQI_SPEC_ID,
     tenant: banqiTenant as AnyTenant,
     legal: getBanqiLegalMoves as never,
     roomId: 'bq_study',
-    studyBoards(tree) {
-      const parsed = parseBanqiFen(serializedTreeRootFen(tree) ?? '');
-      assert.ok(parsed.ok && !parsed.sampled, 'the root is the full deal');
-      let state = parsed.state;
-      const boards: unknown[] = [state.board];
-      for (const token of serializedTreeMainline(tree)) {
-        const match = /^([a-h][1-4])([a-h][1-4])$/.exec(token);
-        assert.ok(match, token);
-        const next = applyBanqiMove(
-          state,
-          { from: match[1], to: match[2] } as BanqiMove,
-          BANQI_STUDY_MOVE_OPTIONS,
-        );
-        assert.notEqual(next, state, `the study plays ${token}`);
-        state = next;
-        boards.push(state.board);
-      }
-      return boards;
-    },
+    studyBoards: (tree) =>
+      dealtStudyBoards(
+        tree,
+        parseBanqiFen,
+        /^([a-h][1-4])([a-h][1-4])$/,
+        (state, move: BanqiMove) => applyBanqiMove(state, move, BANQI_STUDY_MOVE_OPTIONS),
+      ),
+  },
+  {
+    variant: JUNGLE_FLIP_SPEC_ID,
+    tenant: jungleFlipTenant as AnyTenant,
+    legal: getJungleFlipLegalMoves as never,
+    roomId: 'jgf_study',
+    studyBoards: (tree) =>
+      dealtStudyBoards(
+        tree,
+        parseJungleFlipFen,
+        /^([a-d][1-4])([a-d][1-4])$/,
+        (state, move: JungleFlipMove) => applyJungleFlipMove(state, move),
+      ),
   },
 ];
 

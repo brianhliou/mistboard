@@ -26,6 +26,7 @@ import {
 import { mountJungleFlipReview } from './review/jungle-flip-review.js';
 import { recoverJungleFlipDeal } from './review/jungle-flip-tree-adapter.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { studyFromGameExport } from './review/study-export.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 
@@ -211,6 +212,14 @@ function renderPostgame(root: HTMLElement, postgame: JungleFlipPostgameResponse)
     // reveals of this game continue there); the editor link carries only the
     // public fen (it edits what is visible).
     ...gameExportShareExtra('jungle-flip', postgame.game.roomId),
+    // "New study from this game": the server copies the dealt start and the
+    // moves, so every flip in the study turns up what it did here (#1363).
+    ...studyFromGameExport({
+      variant: JUNGLE_FLIP_SPEC_ID,
+      game: postgame.game,
+      players: playerNames,
+      fallbackName: 'Flip Jungle game',
+    }),
     // Server-side MistyJungleFlip whole-game analysis, DB-cached: an already-analysed game
     // loads straight from cache on open (a GET that never computes). Requesting a fresh
     // compute is account-gated (the server rejects anon POSTs), so a signed-out visitor gets

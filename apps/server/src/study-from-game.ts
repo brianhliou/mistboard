@@ -17,11 +17,16 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   applyBanqiMove,
+  applyJungleFlipMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   banqiStateToDealtFen,
+  JUNGLE_FLIP_SPEC_ID,
+  type JungleFlipMove,
+  jungleFlipStateToDealtFen,
   parseBanqiFen,
+  parseJungleFlipFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
 import {
@@ -31,6 +36,7 @@ import {
 } from './finalized-tenant-game.js';
 import { DEFAULT_SITE_HOST } from './game-export-shared.js';
 import { isInternalEngineTestLog } from './internal-engine-test.js';
+import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import * as persistence from './persistence.js';
 import { applyTenantEvent, replayTenantEvents } from './variant-tenant/runtime.js';
@@ -187,10 +193,27 @@ const banqiWriter = dealtFenWriter({
   },
 });
 
+const jungleFlipWriter = dealtFenWriter({
+  tenant: jungleFlipTenant,
+  variant: JUNGLE_FLIP_SPEC_ID,
+  gameRoute: '/jungle-flip/game',
+  fallbackName: 'Flip Jungle game',
+  dealtFen: jungleFlipStateToDealtFen,
+  parse(fen) {
+    const parsed = parseJungleFlipFen(fen);
+    return parsed.ok && !parsed.sampled ? parsed.state : null;
+  },
+  apply(state, move: JungleFlipMove) {
+    const next = applyJungleFlipMove(state, move);
+    return next === state ? null : next;
+  },
+});
+
 /** Keyed by game spec id. A variant missing here has no study-from-game path:
  * the lookup refuses it rather than falling back to another variant's writer. */
 export const STUDY_FROM_GAME_WRITERS: Readonly<Record<string, StudyFromGameWriter>> = {
   [BANQI_SPEC_ID]: banqiWriter,
+  [JUNGLE_FLIP_SPEC_ID]: jungleFlipWriter,
 };
 
 export function studyFromGameWriter(variant: string): StudyFromGameWriter | null {
