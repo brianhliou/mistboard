@@ -230,28 +230,30 @@ describe('correspondence page ?play=host', () => {
   });
 });
 
-// Signed out with no seeks up, the page used to add "be the first to post a
-// seek" under the host card, which reads as "nobody to play" beside a game that
-// starts right away. It shows only when the host offer is off.
-describe('signed-out first-game invite', () => {
+// Signed out, the host card alone read as a page for playing one person
+// (2026-12-10): the post-a-game card for anyone always comes first.
+describe('signed-out offers', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    setInlineSignInFormLoaderForTest(null);
     document.body.replaceChildren();
     signedIn = false;
     window.history.replaceState(null, '', '/');
   });
 
-  it('is left out while the host offer is on', async () => {
+  const offerTitles = (root: HTMLElement): (string | null)[] =>
+    [...root.querySelectorAll('.is-signed-out > .correspondence-offers > section h2')].map(
+      (el) => el.textContent,
+    );
+
+  it('leads with playing anyone, then the host', async () => {
     window.history.replaceState(null, '', '/correspondence');
     stubFetch();
     const root = await mount();
-    expect(
-      root.querySelector('.correspondence-shell.is-signed-out .correspondence-host'),
-    ).not.toBeNull();
-    expect(root.querySelector('.correspondence-first')).toBeNull();
+    expect(offerTitles(root)).toEqual(['Play anyone', 'Play Brian H. Liou']);
   });
 
-  it('still shows when the host offer is off', async () => {
+  it('still offers playing anyone when the host offer is off', async () => {
     window.history.replaceState(null, '', '/correspondence');
     stubFetch();
     const base = globalThis.fetch;
@@ -264,7 +266,30 @@ describe('signed-out first-game invite', () => {
       ),
     );
     const root = await mount();
-    expect(root.querySelector('.correspondence-host')).toBeNull();
-    expect(root.querySelector('.correspondence-first')).not.toBeNull();
+    expect(offerTitles(root)).toEqual(['Play anyone']);
+  });
+
+  it('signing in from the anyone card opens the post-a-seek dialog', async () => {
+    window.history.replaceState(null, '', '/correspondence');
+    stubFetch();
+    setInlineSignInFormLoaderForTest(async () => ({ buildInlineLoginForm: stubSignInForm }));
+    const root = await mount();
+    const signIn = root.querySelector<HTMLAnchorElement>(
+      '.correspondence-anyone a.correspondence-host-signin',
+    );
+    expect(signIn?.getAttribute('href')).toContain(encodeURIComponent('/correspondence?new=1'));
+    signIn!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    await vi.waitFor(() => expect(document.querySelector('.stub-sign-in')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('.stub-sign-in')!.click();
+    await settle();
+
+    expect(root.querySelector('.correspondence-shell.is-signed-out')).toBeNull();
+    await vi.waitFor(() =>
+      expect(
+        root.querySelector<HTMLDialogElement>('dialog[open] form.correspondence-seek-form'),
+      ).not.toBeNull(),
+    );
+    expect(hostDialog(root)?.open).toBe(false);
+    expect(window.location.search).toBe('');
   });
 });
