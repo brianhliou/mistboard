@@ -48,6 +48,7 @@ import {
   goKatagoRulesMismatch,
   goKatagoServedSpec,
   goKatagoSyncCommands,
+  goMoveFillsOwnEye,
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
 } from '@mistboard/game';
@@ -174,14 +175,14 @@ export class GoKatagoSession {
 
   /** The engine's move for `state` at `spec`, checked legal in the kernel.
    * Rejects on a timeout, crash, garbled or illegal reply, or resign. */
-  genmove(state: GoState, spec: GoKatagoLevelSpec, timeoutMs: number) {
+  genmove(state: GoState, spec: GoKatagoLevelSpec, timeoutMs: number, mainNet = false) {
     const deadline = Date.now() + timeoutMs;
     return this.enqueue(async () => {
       await this.ensureStarted(deadline);
       const searchSeconds = Math.max(0.05, ((deadline - Date.now()) * SEARCH_TIME_SHARE) / 1000);
       const setup = [
         ...goKatagoSyncCommands(state),
-        ...goKatagoParamCommands(spec, state),
+        ...goKatagoParamCommands(spec, state, mainNet),
         `kata-set-param maxTime ${searchSeconds.toFixed(2)}`,
       ];
       const responses = await this.send([...setup, goKatagoGenmoveCommand(state)], deadline);
@@ -235,6 +236,11 @@ export class GoKatagoSession {
         );
       return goKatagoAgreedDead(reads[0], reads[1]);
     });
+  }
+
+  /** Start the process ahead of its first move; resolves once it answers. */
+  warm(): Promise<void> {
+    return this.enqueue(() => this.ensureStarted(Date.now() + START_TIMEOUT_MS));
   }
 
   /** SIGKILL the process, rejecting anything in flight. */
@@ -426,14 +432,15 @@ export class GoKatagoProvider {
     options: GoSearchOptions,
   ): Promise<GoBotDecision> {
     const started = Date.now();
+    const budget = options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS;
     const random = goKatagoRandomMove(state, spec, options.seed);
-    const move =
-      random ??
-      (await this.session(spec.net).genmove(
-        state,
-        spec,
-        options.timeMs ?? DEFAULT_MOVE_TIMEOUT_MS,
-      ));
+    let move = random ?? (await this.session(spec.net).genmove(state, spec, budget));
+    if (!random && spec.net === 'human' && goMoveFillsOwnEye(state, move)) {
+      // The human policy now and then fills its own eye. The main net picks this
+      // move instead; if it wants the point too, the point matters.
+      const left = budget - (Date.now() - started);
+      move = await this.session(spec.net).genmove(state, spec, left, true);
+    }
     return {
       move,
       resign: false,
@@ -453,6 +460,13 @@ export class GoKatagoProvider {
     const net: GoKatagoNet = this.nets.has('large') ? 'large' : 'small';
     if (!this.nets.has(net)) return Promise.reject(new Error('KataGo has no net'));
     return this.session(net).deadStones(ended, timeoutMs);
+  }
+
+  /** Start the human process now: it loads for over two seconds, longer than
+   * one move may take, so the first human-level move after a boot would
+   * otherwise be the TypeScript bot's. The other nets load in under half. */
+  async prewarm(): Promise<void> {
+    if (this.nets.has('human')) await this.session('human').warm();
   }
 
   session(net: GoKatagoNet): GoKatagoSession {
@@ -480,6 +494,21 @@ export function goKatagoProvider(): GoKatagoProvider | null {
     defaultProvider = config ? GoKatagoProvider.fromConfig(config) : null;
   }
   return defaultProvider;
+}
+
+/** prewarm() for the process-wide provider; a failure is logged, never thrown. */
+export async function prewarmGoKatago(
+  provider: GoKatagoProvider | null = goKatagoProvider(),
+): Promise<void> {
+  try {
+    await provider?.prewarm();
+  } catch (error) {
+    logger.warn({
+      kind: 'go_katago_prewarm_failed',
+      error: (error as Error).message,
+      at: Date.now(),
+    });
+  }
 }
 
 /**

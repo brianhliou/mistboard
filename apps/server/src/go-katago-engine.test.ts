@@ -18,6 +18,7 @@ import {
   GoKatagoSession,
   type GtpSpawner,
   goKatagoProcessArgs,
+  prewarmGoKatago,
   resolveGoKatagoConfig,
   searchGoBotMove,
 } from './go-katago-engine.js';
@@ -321,6 +322,48 @@ test('a process slower to start than one move keeps starting and serves the next
   assert.deepEqual(await session.genmove(empty(), spec(4), 1_000), { type: 'place', point: 40 });
   assert.equal(fake.spawns, 1);
   session.close();
+});
+
+test('a boot starts the human process only, and a failed start is not thrown', async () => {
+  const fake = fakeKatago();
+  const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
+  await prewarmGoKatago(provider);
+  assert.deepEqual(fake.nets, ['human']);
+  await searchGoBotMove(empty(), { level: 4, seed: 0, timeMs: 1_000 }, { provider });
+  assert.equal(fake.spawns, 1, 'the first human move finds it running');
+  provider.close();
+
+  const noHuman = fakeKatago();
+  await prewarmGoKatago(bothNets(noHuman.spawner));
+  assert.equal(noHuman.spawns, 0);
+  await prewarmGoKatago(null);
+  const broken = fakeKatago({ rules: RULES_OK.replace('POSITIONAL', 'SIMPLE') });
+  await prewarmGoKatago(new GoKatagoProvider(new Set(['small', 'human']), broken.spawner));
+});
+
+test('a human level that fills its own eye is asked again of the main net', async () => {
+  // Black to move with an eye at E5.
+  const eye = play(empty(), 'D5', 'J9', 'F5', 'J8', 'E4', 'J7', 'E6', 'J6');
+  const ask = async (level: 5 | 8, replies: string[]) => {
+    const fake = fakeKatago({ genmove: (call) => replies[call - 1]! });
+    const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
+    const decision = await searchGoBotMove(eye, { level, seed: 0, timeMs: 1_000 }, { provider });
+    provider.close();
+    const props = fake.commands.filter((line) => line.includes('humanSLChosenMoveProp'));
+    return { move: decision.move, props: props.map((line) => line.split(' ').at(-1)) };
+  };
+  assert.deepEqual(await ask(5, ['E5', 'C3']), {
+    move: { type: 'place', point: 20 },
+    props: ['1', '0'],
+  });
+  // The main net wanting the point too settles it: no third question.
+  assert.deepEqual(await ask(5, ['E5', 'E5']), {
+    move: { type: 'place', point: 40 },
+    props: ['1', '0'],
+  });
+  assert.deepEqual((await ask(5, ['C3'])).props, ['1']);
+  // Levels 7 and 8 search, so their move stands.
+  assert.deepEqual((await ask(8, ['E5'])).move, { type: 'place', point: 40 });
 });
 
 test('an illegal or unparsable reply falls back without killing the warm process', async () => {

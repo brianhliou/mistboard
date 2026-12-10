@@ -13,9 +13,9 @@
 //
 // Strength comes from the playout budget per move (eight levels, scaled by
 // 81 / points on larger boards, so a move costs about the same time on
-// every size) plus, on the lowest levels, a chance of a uniformly random
-// move and a visit-weighted random choice. A fixed budget and seed give the
-// same move every time; `timeMs` only ever stops a search early.
+// every size) and from nothing else: no level plays a random stone. A fixed
+// budget and seed give the same move every time; `timeMs` only ever stops a
+// search early.
 
 import {
   BLACK,
@@ -50,34 +50,31 @@ export function goBotDisplayName(level: GoBotLevel): string {
 type LevelSpec = {
   /** Playouts per move on 9x9. */
   readonly playouts: number;
-  /** Chance of a uniformly random candidate instead of a search. */
-  readonly randomMove: number;
-  /** Final choice: 0 takes the most visited child, otherwise children are
-   * drawn in proportion to visits^(1 / temperature). */
-  readonly temperature: number;
   readonly resign: boolean;
 };
 
-// Calibrated on 9x9, komi 7.5, both colours, 60 games a pairing where time
-// allowed (go-bot-match.ts, 2026-11-23). Score against uniform random play
-// that keeps its eyes: L1 55%, L2 70%, L3 92%, L4 93%, L5 100%, L6 98%,
-// L7 30/30, L8 20/20. Against the level below: L2 65%, L3 82%, L4 68%,
-// L5 97%, L6 100%, L7 100%, L8 22/30. Random play is so weak that a bot
-// searching on 30% of its moves wins about 93%, so the bottom of the ladder
-// is mostly random moves; the steps from L5 up are far wider than below.
 const LEVELS: Record<GoBotLevel, LevelSpec> = {
-  1: { playouts: 64, randomMove: 0.95, temperature: 1, resign: false },
-  2: { playouts: 64, randomMove: 0.88, temperature: 1, resign: false },
-  3: { playouts: 128, randomMove: 0.8, temperature: 0.5, resign: false },
-  4: { playouts: 128, randomMove: 0.7, temperature: 0.5, resign: false },
-  5: { playouts: 300, randomMove: 0.4, temperature: 0.5, resign: true },
-  6: { playouts: 1000, randomMove: 0.15, temperature: 0.25, resign: true },
-  7: { playouts: 4000, randomMove: 0, temperature: 0, resign: true },
-  8: { playouts: 16000, randomMove: 0, temperature: 0, resign: true },
+  1: { playouts: 4, resign: false },
+  2: { playouts: 24, resign: false },
+  3: { playouts: 80, resign: false },
+  4: { playouts: 200, resign: false },
+  5: { playouts: 500, resign: true },
+  6: { playouts: 1500, resign: true },
+  7: { playouts: 4000, resign: true },
+  8: { playouts: 16000, resign: true },
 };
 
+/** Playouts behind the ownership read that may end the game. A level that
+ * searches fewer takes this read separately. */
+const SETTLED_PLAYOUTS = 400;
+/** How surely an empty point must be one side's before the game is over: a
+ * finished 4x4 corner reads about 0.9, and 400 playouts stray from that by up
+ * to 0.02, so a separate read gets a little slack. */
+const SETTLED_EMPTY = 0.9;
+const SETTLED_EMPTY_SEPARATE = 0.85;
+
 export function goBotLevelPlayouts(level: GoBotLevel, size: number): number {
-  return Math.max(16, Math.round((LEVELS[level].playouts * 81) / (size * size)));
+  return Math.max(2, Math.round((LEVELS[level].playouts * 81) / (size * size)));
 }
 
 export type GoBotOptions = {
@@ -94,6 +91,7 @@ export type GoBotOptions = {
 
 export type GoBotReason =
   | 'search'
+  /** Only KataGo's ladder script, rebuilding a retired level (go-katago.ts). */
   | 'random-move'
   | 'no-moves'
   | 'opponent-passed-ahead'
@@ -537,12 +535,6 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
     }
   }
 
-  // No random move once the opponent has passed: the search below passes
-  // when nothing is left to play, so a weak level does not wander forever.
-  if (spec.randomMove > 0 && state.consecutivePasses === 0 && ctx.rng.next() < spec.randomMove) {
-    return done(toMove(root, candidates[ctx.rng.int(candidates.length)]), 'random-move');
-  }
-
   const budget = Math.max(1, options.maxPlayouts ?? goBotLevelPlayouts(options.level, state.size));
   const deadline =
     options.timeMs === undefined ? Number.POSITIVE_INFINITY : started + options.timeMs;
@@ -558,7 +550,17 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
   }
 
   const children = tree.children as Node[];
-  const ownAt = (p: number): number => ctx.ownership[p] / playouts;
+  // A handful of playouts picks a move but says little about who owns what, so
+  // a shallow level reads ownership separately before it may pass. The read
+  // never changes which stone it plays.
+  const shallow = playouts < SETTLED_PLAYOUTS;
+  const read = shallow
+    ? estimateGoOwnership(state, {
+        seed: options.seed ^ 0x5bd1e995,
+        playouts: SETTLED_PLAYOUTS,
+        playoutPolicy: policy,
+      }).ownership
+    : null;
   // Settled: no group in doubt and no empty point in contention, so no move
   // changes the result. After a resume, also no opponent stone left standing
   // in the bot's area.
@@ -570,9 +572,9 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
   for (let i = 0; i < toPad.length; i += 1) {
     const p = toPad[i];
     const v = root.cells[p];
-    const o = ownAt(p);
+    const o = read ? read[i] : ctx.ownership[p] / playouts;
     if (v === EMPTY) {
-      if (Math.abs(o) < 0.9) emptiesSettled = false;
+      if (Math.abs(o) < (read ? SETTLED_EMPTY_SEPARATE : SETTLED_EMPTY)) emptiesSettled = false;
     } else {
       if (Math.abs(o) < 0.8) stonesSettled = false;
       if (v !== me && o * sign > 0) deadEnemyStanding = true;
@@ -585,7 +587,7 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
       }
     }
   }
-  if (playouts >= 64 && stonesSettled && emptiesSettled && !(resumed && deadEnemyStanding)) {
+  if (stonesSettled && emptiesSettled && !(resumed && deadEnemyStanding)) {
     // The root's wins are counted for the side that moved into it.
     return done({ type: 'pass' }, 'settled', {
       playouts,
@@ -599,24 +601,11 @@ export function chooseGoMove(state: GoState, options: GoBotOptions): GoBotDecisi
   }
   let reason: GoBotReason = 'search';
   if (chosen.move === PASS) {
-    if (stonesSettled && !(resumed && deadEnemyStanding)) reason = 'pass-best';
+    // A shallow search tries pass by chance, so it passes only when settled.
+    if (!shallow && stonesSettled && !(resumed && deadEnemyStanding)) reason = 'pass-best';
     else {
       const moves = children.filter((child) => child.move !== PASS);
       chosen = moves.reduce((a, b) => (b.n > a.n ? b : a), moves[0]);
-    }
-  }
-  if (spec.temperature > 0 && chosen.move !== PASS) {
-    const pool = children.filter((child) => child.move !== PASS && child.n > 0);
-    const weights = pool.map((child) => child.n ** (1 / spec.temperature));
-    let total = 0;
-    for (const weight of weights) total += weight;
-    let r = ctx.rng.next() * total;
-    for (let i = 0; i < pool.length; i += 1) {
-      r -= weights[i];
-      if (r <= 0) {
-        chosen = pool[i];
-        break;
-      }
     }
   }
   const winRate = chosen.n > 0 ? chosen.w / chosen.n : 0.5;

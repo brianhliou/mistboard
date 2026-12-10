@@ -103,8 +103,9 @@ const loose = (temperature: number): GoKatagoLevelSpec => ({
  * so that search gets 32 visits of the small net rather than one draw from its
  * raw policy. Checked on 54 games between human levels (2026-12-10) with a
  * 300-visit search of the large net: 3 first passes gave up more than 2
- * points, none of them the game. The human policy still fills an eye of its own
- * now and then (11 stones in those games; ten cost nothing, one 8.6 points).
+ * points, none of them the game. The human policy fills an eye of its own now
+ * and then (11 stones in those games, one of them 8.6 points), so a move that
+ * does is asked again of the main net (GoKatagoProvider.decide).
  * Temperatures as in KataGo's gtp_human5k_example.cfg: they only damp moves the human
  * policy gives under 1%, so the common human moves keep their human odds and
  * the rare stray ones mostly go. After the opponent passes the main net plays
@@ -265,15 +266,20 @@ export const GO_KATAGO_HUMAN_AFTER_PASS = {
   chosenMoveTemperatureEarly: 0,
 } as const;
 
-export function goKatagoParamCommands(spec: GoKatagoLevelSpec, state: GoState): string[] {
-  const afterPass = state.consecutivePasses > 0;
+export function goKatagoParamCommands(
+  spec: GoKatagoLevelSpec,
+  state: GoState,
+  /** Leave this move to the main net though the opponent has not passed. */
+  mainNet = false,
+): string[] {
+  const mainNetPlays = mainNet || state.consecutivePasses > 0;
   const params =
-    spec.net === 'human' && afterPass
+    spec.net === 'human' && mainNetPlays
       ? { ...spec.params, ...GO_KATAGO_HUMAN_AFTER_PASS }
       : spec.params;
   const commands = GO_KATAGO_PARAM_KEYS.map((key) => `kata-set-param ${key} ${params[key]}`);
   if (spec.net !== 'human') return commands;
-  const humanProp = afterPass ? 0 : 1;
+  const humanProp = mainNetPlays ? 0 : 1;
   const values: Record<(typeof GO_KATAGO_HUMAN_PARAM_KEYS)[number], string> = {
     humanSLProfile: spec.human.profile,
     humanSLChosenMoveProp: String(humanProp),
@@ -306,6 +312,13 @@ export function parseGoKatagoGenmove(state: GoState, text: string): GoKatagoRepl
   const check = checkGoMove(state, move);
   if (!check.ok) return { kind: 'invalid', reason: `illegal in the kernel: ${check.reason}` };
   return { kind: 'move', move };
+}
+
+/** True when `move` puts a stone in an eye the mover already owns. */
+export function goMoveFillsOwnEye(state: GoState, move: GoMove): boolean {
+  if (move.type !== 'place') return false;
+  const board = GoPlayoutBoard.fromState(state);
+  return board.isEyeish(board.geo.toPad[move.point]!, state.turn === 'black' ? 1 : 2);
 }
 
 /** The level's mistboard-side random move, or null to ask the engine. */

@@ -11,6 +11,8 @@ import { drainAchievementTriggers, installAchievementEvaluator } from './achieve
 import { type BotVsBotScheduler, startBotVsBotScheduler } from './bot-vs-bot-scheduler.js';
 import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
+import { prewarmGoKatago } from './go-katago-engine.js';
+import { goTenant } from './go-tenant.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { closeKatagoJungleSession } from './jungle-katago-engine.js';
@@ -349,6 +351,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
     // not pay the spawn and hash allocation on a player's clock (#335). Real boots
     // only: the test harness passes an explicit port and must not spawn engines.
     if (jieqiTenant.enabled()) void prewarmJieqiEngine();
+    // The human-style Go net takes longer to load than one move may take (#1231).
+    if (goTenant.enabled()) void prewarmGoKatago();
     // Build the player index and every dynamic sitemap section off the request
     // path, so the first crawler or player page after a deploy does not wait on
     // them (#1347).

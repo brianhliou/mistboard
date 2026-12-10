@@ -173,7 +173,23 @@ test('a time cap stops a search early', () => {
 test('budgets scale down by board area', () => {
   assert.equal(game.goBotLevelPlayouts(8, 9), 16000);
   assert.ok(game.goBotLevelPlayouts(8, 19) < game.goBotLevelPlayouts(8, 13));
-  assert.ok(game.goBotLevelPlayouts(1, 19) >= 16);
+  assert.ok(game.goBotLevelPlayouts(1, 19) >= 1);
+});
+
+test('each level searches more than the one below, and none plays a random stone', () => {
+  const state = randomPosition(9, 12, 24);
+  let below = 0;
+  for (const level of game.GO_BOT_LEVELS) {
+    const playouts = game.goBotLevelPlayouts(level, 9);
+    assert.ok(playouts > below, `level ${level}`);
+    below = playouts;
+  }
+  for (const level of [1, 2, 3, 4, 5, 6] as const) {
+    for (let seed = 0; seed < 40; seed += 1) {
+      const { info } = game.chooseGoMove(state, { level, seed, maxPlayouts: 8 });
+      assert.equal(info.reason, 'search', `level ${level} seed ${seed}`);
+    }
+  }
 });
 
 // ---- Planted tactics at level 8 ----
@@ -255,6 +271,23 @@ test('level 8 passes in a finished position it wins', () => {
     assert.deepEqual(settled.move, { type: 'pass' });
     assert.equal(settled.info.reason, 'settled');
     assert.ok(settled.info.winRate > 0.5);
+  }
+});
+
+test('the shallow levels pass when the game is over, and not while it is open', () => {
+  // A search of 4 playouts reads ownership separately before it may pass.
+  for (const level of [1, 2] as const) {
+    for (let seed = 0; seed < 10; seed += 1) {
+      const label = `level ${level} seed ${seed}`;
+      const settled = game.chooseGoMove(position(CLEAN, 'b', 0), { level, seed });
+      assert.equal(settled.info.reason, 'settled', label);
+      const losing = game.chooseGoMove(position(CLEAN, 'w', 1), { level, seed });
+      assert.deepEqual(losing.move, { type: 'pass' }, label);
+      for (const plies of [0, 6, 20]) {
+        const open = game.chooseGoMove(randomPosition(9, seed, plies), { level, seed });
+        assert.equal(open.move.type, 'place', `${label} after ${plies} plies`);
+      }
+    }
   }
 });
 

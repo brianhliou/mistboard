@@ -13,6 +13,7 @@ import {
   goKatagoRulesMismatch,
   goKatagoServedSpec,
   goKatagoSyncCommands,
+  goMoveFillsOwnEye,
   isGoKatagoHumanProfile,
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
@@ -187,6 +188,10 @@ test('a human level draws from the human policy until the opponent passes, then 
   assert.deepEqual(temperature(play(start, 'E5', 'pass', 'D4')), [
     'kata-set-param chosenMoveTemperature 0.7',
   ]);
+  // So it does when the server asks again for a move that filled an own eye.
+  const again = goKatagoParamCommands(spec, start, true);
+  assert.ok(again.includes('kata-set-param humanSLChosenMoveProp 0'));
+  assert.ok(again.includes('kata-set-param chosenMoveTemperature 0'));
   // Passing is decided by a real search, not a one-visit draw from the policy.
   assert.ok(spec.params.maxVisits >= 16);
 });
@@ -274,4 +279,9 @@ test('the random move is seeded, legal, keeps eyes, and never answers a pass', (
   for (let seed = 0; seed < 200; seed += 1) {
     assert.notDeepEqual(goKatagoRandomMove(eye, spec, seed), { type: 'place', point: 40 });
   }
+  assert.ok(goMoveFillsOwnEye(eye, { type: 'place', point: 40 }));
+  assert.equal(goMoveFillsOwnEye(eye, { type: 'place', point: 0 }), false);
+  assert.equal(goMoveFillsOwnEye(eye, { type: 'pass' }), false);
+  // The same point is no eye of White's.
+  assert.equal(goMoveFillsOwnEye(play(eye, 'A1'), { type: 'place', point: 40 }), false);
 });
