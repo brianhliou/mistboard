@@ -419,17 +419,6 @@ export const XIANGQIQIPU_PHOTOS: readonly SourcedPlayerPhoto[] = [
     permission: '2026-10-11',
   },
   {
-    slug: 'liu-yu-hebei',
-    name: '刘钰',
-    xiangqiqipuId: 58,
-    sourceUrl: 'https://www.xiangqiqipu.com/Player/View-58.html',
-    photo: '/player-photos/liu-yu-hebei.jpg',
-    width: 242,
-    height: 320,
-    credit: XIANGQIQIPU_CREDIT,
-    permission: '2026-10-11',
-  },
-  {
     slug: 'liu-zijian',
     name: '刘子健',
     xiangqiqipuId: 31,
