@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   createGoState,
+  GO_KATAGO_FALLBACK_LEVELS,
   type GoBotDecision,
   type GoMove,
   type GoState,
@@ -16,6 +17,7 @@ import {
   GoKatagoProvider,
   GoKatagoSession,
   type GtpSpawner,
+  goKatagoProcessArgs,
   resolveGoKatagoConfig,
   searchGoBotMove,
 } from './go-katago-engine.js';
@@ -29,6 +31,8 @@ type Behaviour = string | 'hang' | 'crash';
 function fakeKatago(
   options: {
     rules?: string;
+    /** Milliseconds before the rules reply, as a slow net load. */
+    startMs?: number;
     genmove?: (call: number) => Behaviour;
     refuse?: (command: string) => boolean;
   } = {},
@@ -37,8 +41,10 @@ function fakeKatago(
   let spawns = 0;
   let kills = 0;
   let genmoves = 0;
-  const spawner: GtpSpawner = (_net, handlers) => {
+  const nets: string[] = [];
+  const spawner: GtpSpawner = (net, handlers) => {
     spawns += 1;
+    nets.push(net);
     let alive = true;
     const emit = (text: string) =>
       setImmediate(() => {
@@ -50,7 +56,13 @@ function fakeKatago(
       setImmediate(() => handlers.onExit(reason));
     };
     const answer = (command: string) => {
-      if (command === 'kata-get-rules') return emit(`= ${options.rules ?? RULES_OK}\n\n`);
+      if (command === 'kata-get-rules') {
+        const reply = `= ${options.rules ?? RULES_OK}\n\n`;
+        if (!options.startMs) return emit(reply);
+        return void setTimeout(() => {
+          if (alive) handlers.onData(reply);
+        }, options.startMs);
+      }
       if (command.startsWith('genmove')) {
         genmoves += 1;
         const behaviour = options.genmove?.(genmoves) ?? 'E5';
@@ -81,6 +93,7 @@ function fakeKatago(
   return {
     spawner,
     commands,
+    nets,
     get spawns() {
       return spawns;
     },
@@ -109,6 +122,12 @@ function play(state: GoState, ...moves: string[]): GoState {
 const empty = () => createGoState({ size: 9, komi: 7.5 });
 /** Right after a pass no level plays a random move, so KataGo is always asked. */
 const afterPass = (...moves: string[]) => play(empty(), ...moves, 'pass');
+/** The loose small-net level a server without the human net plays. */
+const looseSpec = (level: 4 | 5 | 6) => {
+  const found = GO_KATAGO_FALLBACK_LEVELS[level];
+  assert.ok(found);
+  return found;
+};
 const spec = (level: 4 | 5 | 6 | 7 | 8) => {
   const found = goKatagoLevelSpec(level);
   assert.ok(found);
@@ -204,22 +223,103 @@ test('every move replays the canonical position from an empty board, passes and 
 test('levels sharing a process set every search key before each genmove', async () => {
   const fake = fakeKatago();
   const session = new GoKatagoSession('small', fake.spawner);
-  await session.genmove(empty(), spec(4), 1_000);
-  await session.genmove(play(empty(), 'A1'), spec(6), 1_000);
+  await session.genmove(empty(), looseSpec(4), 1_000);
+  await session.genmove(play(empty(), 'A1'), looseSpec(6), 1_000);
   const params = fake.commands.filter((command) => command.startsWith('kata-set-param'));
-  const keys = (from: number) => params.slice(from, from + 5).map((line) => line.split(' ')[1]);
-  for (const from of [0, 5]) {
+  const keys = (from: number) => params.slice(from, from + 6).map((line) => line.split(' ')[1]);
+  for (const from of [0, 6]) {
     assert.deepEqual(keys(from), [
       'maxVisits',
       'chosenMoveTemperature',
       'chosenMoveTemperatureEarly',
       'chosenMovePrune',
+      'chosenMoveTemperatureOnlyBelowProb',
       'maxTime',
     ]);
   }
   assert.ok(
-    params.includes(`kata-set-param chosenMoveTemperature ${spec(6).params.chosenMoveTemperature}`),
+    params.includes(
+      `kata-set-param chosenMoveTemperature ${looseSpec(6).params.chosenMoveTemperature}`,
+    ),
   );
+  assert.equal(params.filter((line) => line.includes('humanSL')).length, 0);
+  session.close();
+});
+
+test("human levels share one process and none inherits the last move's profile or pass rule", async () => {
+  const fake = fakeKatago();
+  const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
+  const move = async (state: GoState, level: 4 | 5 | 6) => {
+    fake.commands.length = 0;
+    await searchGoBotMove(state, { level, seed: 0, timeMs: 1_000 }, { provider });
+    return fake.commands.filter((command) => command.startsWith('kata-set-param humanSL'));
+  };
+  const human = (profile: string, prop: 0 | 1) => [
+    `kata-set-param humanSLProfile ${profile}`,
+    `kata-set-param humanSLChosenMoveProp ${prop}`,
+    'kata-set-param humanSLChosenMoveIgnorePass true',
+  ];
+  const profile = (level: 4 | 5 | 6) => {
+    const found = spec(level);
+    assert.equal(found.net, 'human');
+    return found.human.profile;
+  };
+  assert.deepEqual(await move(empty(), 6), human(profile(6), 1));
+  // The opponent passed: this one move is the main net's.
+  assert.deepEqual(await move(afterPass('E5'), 4), human(profile(4), 0));
+  // The next move, another level, is the human policy's again.
+  assert.deepEqual(await move(play(empty(), 'E5', 'D4'), 5), human(profile(5), 1));
+  assert.deepEqual(fake.nets, ['human']);
+  provider.close();
+});
+
+test('a server without the human net plays 4 to 6 on the small net, with no human key', async () => {
+  const fake = fakeKatago();
+  const provider = new GoKatagoProvider(new Set(['small', 'large']), fake.spawner);
+  for (const level of [4, 5, 6] as const) {
+    assert.equal(provider.specFor(empty(), level), looseSpec(level));
+    await searchGoBotMove(empty(), { level, seed: 0, timeMs: 1_000 }, { provider });
+  }
+  assert.deepEqual(fake.nets, ['small']);
+  assert.equal(fake.commands.filter((command) => command.includes('humanSL')).length, 0);
+  provider.close();
+});
+
+test('the human process loads the human model beside the small net', () => {
+  const config = {
+    binary: '/k/katago',
+    configFile: '/k/go.cfg',
+    nets: { small: '/k/b6.gz', large: '/k/b10.gz', human: '/k/human.bin.gz' },
+  };
+  assert.deepEqual(goKatagoProcessArgs(config, 'human'), [
+    'gtp',
+    '-model',
+    '/k/b6.gz',
+    '-config',
+    '/k/go.cfg',
+    '-human-model',
+    '/k/human.bin.gz',
+  ]);
+  assert.deepEqual(goKatagoProcessArgs(config, 'small'), [
+    'gtp',
+    '-model',
+    '/k/b6.gz',
+    '-config',
+    '/k/go.cfg',
+  ]);
+  assert.throws(
+    () => goKatagoProcessArgs({ ...config, nets: { small: '/k/b6.gz' } }, 'human'),
+    /human net is not configured/,
+  );
+});
+
+test('a process slower to start than one move keeps starting and serves the next move', async () => {
+  const fake = fakeKatago({ startMs: 300 });
+  const session = new GoKatagoSession('human', fake.spawner);
+  await assert.rejects(session.genmove(empty(), spec(4), 100), /still starting/);
+  assert.equal(fake.kills, 0, 'the start is not killed with the move');
+  assert.deepEqual(await session.genmove(empty(), spec(4), 1_000), { type: 'place', point: 40 });
+  assert.equal(fake.spawns, 1);
   session.close();
 });
 
@@ -433,6 +533,28 @@ test('env paths resolve only when they exist', () => {
   assert.equal(both?.analysisNet, undefined);
   const small = resolveGoKatagoConfig({ ...env, MISTBOARD_KATAGO_NET_LARGE: ' ' }, () => true);
   assert.deepEqual(small?.nets, { small: '/k/b6.gz' });
+});
+
+test('the human net needs the small net and must exist when set', () => {
+  const env = {
+    MISTBOARD_KATAGO_PATH: '/k/katago',
+    MISTBOARD_KATAGO_NET_SMALL: '/k/b6.gz',
+    MISTBOARD_KATAGO_NET_HUMAN: '/k/human.bin.gz',
+  };
+  assert.deepEqual(resolveGoKatagoConfig(env, () => true)?.nets, {
+    small: '/k/b6.gz',
+    human: '/k/human.bin.gz',
+  });
+  assert.equal(
+    resolveGoKatagoConfig(env, (path) => path !== '/k/human.bin.gz'),
+    null,
+  );
+  // Without its main net the human model is left out, and 4 to 6 stay TypeScript.
+  const largeOnly = resolveGoKatagoConfig(
+    { ...env, MISTBOARD_KATAGO_NET_SMALL: '', MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz' },
+    () => true,
+  );
+  assert.deepEqual(largeOnly?.nets, { large: '/k/b10.gz' });
 });
 
 test('the review net is optional, must exist when set, and never serves the bot', () => {

@@ -7,9 +7,12 @@
 // dialect live in @mistboard/game (go-katago.ts), shared with the ladder script
 // that measured them.
 //
-// One warm GTP process per net (b6c96 "small" for 4 to 6, b10c128 "large" for
-// 7 and 8), kept between moves: levels on one net share it and set their
-// search keys with kata-set-param before every genmove. The pattern is the
+// One warm GTP process per net, kept between moves: "human" (the b6c96 main
+// net plus KataGo's Human SL model, MISTBOARD_KATAGO_NET_HUMAN) for 4 to 6,
+// b10c128 "large" for 7 and 8, and b6c96 "small", which plays 4 to 6 only on a
+// server with no human net (the loose fallback specs in go-katago.ts). Levels
+// on one net share it and set their search keys (and on the human process the
+// Human SL keys) with kata-set-param before every genmove. The pattern is the
 // warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a
 // time on a serialized chain, a hard deadline, and fail-closed SIGKILL on a
 // timeout or garbled reply, the next request respawning. Unlike the jungle
@@ -40,10 +43,10 @@ import {
   goKatagoAgreedDead,
   goKatagoEligible,
   goKatagoGenmoveCommand,
-  goKatagoLevelSpec,
   goKatagoParamCommands,
   goKatagoRandomMove,
   goKatagoRulesMismatch,
+  goKatagoServedSpec,
   goKatagoSyncCommands,
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
@@ -55,7 +58,10 @@ import { resolveFsfVariantIniPath } from './uci-engine-harness.js';
 export const KATAGO_GO_CONFIG_FILE = 'katago-go-gtp.cfg';
 /** The hard deadline when a caller names no budget, as the live seat's cap. */
 const DEFAULT_MOVE_TIMEOUT_MS = 2_000;
-/** Spawn, net load and the rules check; b10c128 is ready in ~0.4 s. */
+/** Spawn, net load and the rules check; b10c128 is ready in ~0.4 s, the
+ * human process (b6c96 plus the b18c384 human model) in ~2.3 s on an M-series
+ * Mac. A start is bounded by this, never by the move that asked for it, so a
+ * net slower to load than one move's budget still comes up warm. */
 const START_TIMEOUT_MS = 10_000;
 /** KataGo's own search clock stops this far inside the hard deadline. */
 const SEARCH_TIME_SHARE = 0.75;
@@ -95,12 +101,22 @@ function refStream(stream: unknown, method: 'ref' | 'unref'): void {
   if (typeof fn === 'function') fn.call(stream);
 }
 
+/** The `katago gtp` arguments for one net's process. The human process
+ * searches with the small net and draws its moves from the human model loaded
+ * beside it. */
+export function goKatagoProcessArgs(config: GoKatagoConfig, net: GoKatagoNet): string[] {
+  const model = config.nets[net === 'human' ? 'small' : net];
+  const human = net === 'human' ? config.nets.human : undefined;
+  if (!model || (net === 'human' && !human)) throw new Error(`KataGo ${net} net is not configured`);
+  const args = ['gtp', '-model', model, '-config', config.configFile];
+  if (human) args.push('-human-model', human);
+  if (config.overrides) args.push('-override-config', config.overrides);
+  return args;
+}
+
 export function katagoProcessSpawner(config: GoKatagoConfig): GtpSpawner {
   return (net, handlers) => {
-    const model = config.nets[net];
-    if (!model) throw new Error(`KataGo ${net} net is not configured`);
-    const args = ['gtp', '-model', model, '-config', config.configFile];
-    if (config.overrides) args.push('-override-config', config.overrides);
+    const args = goKatagoProcessArgs(config, net);
     const child = spawn(config.binary, args, { stdio: ['pipe', 'pipe', 'ignore'] });
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => handlers.onData(chunk));
@@ -147,6 +163,7 @@ export class GoKatagoSession {
   private buffer = '';
   private waiter: Waiter | null = null;
   private tail: Promise<unknown> = Promise.resolve();
+  private starting: Promise<void> | null = null;
   /** Processes spawned so far; tests read it. */
   spawns = 0;
 
@@ -164,7 +181,7 @@ export class GoKatagoSession {
       const searchSeconds = Math.max(0.05, ((deadline - Date.now()) * SEARCH_TIME_SHARE) / 1000);
       const setup = [
         ...goKatagoSyncCommands(state),
-        ...goKatagoParamCommands(spec),
+        ...goKatagoParamCommands(spec, state),
         `kata-set-param maxTime ${searchSeconds.toFixed(2)}`,
       ];
       const responses = await this.send([...setup, goKatagoGenmoveCommand(state)], deadline);
@@ -237,8 +254,36 @@ export class GoKatagoSession {
     return run;
   }
 
+  /**
+   * Resolves once the process is up and its rules checked. A start runs to
+   * START_TIMEOUT_MS whatever `deadline` is: a request whose deadline comes
+   * first rejects ("still starting") and the start carries on for the next one.
+   */
   private async ensureStarted(deadline: number): Promise<void> {
-    if (this.transport) return;
+    if (this.transport && !this.starting) return;
+    // A request that waited out its deadline behind another spawns nothing.
+    if (deadline <= Date.now()) throw new Error(`KataGo ${this.net} deadline passed in queue`);
+    if (!this.starting) {
+      this.starting = this.start().finally(() => {
+        this.starting = null;
+      });
+    }
+    const starting = this.starting;
+    const wait = deadline - Date.now();
+    if (wait <= 0) throw new Error(`KataGo ${this.net} is still starting`);
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`KataGo ${this.net} is still starting`)), wait);
+      timer.unref();
+    });
+    try {
+      await Promise.race([starting, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async start(): Promise<void> {
     this.spawns += 1;
     let transport: GtpTransport | null = null;
     transport = this.spawner(this.net, {
@@ -252,7 +297,7 @@ export class GoKatagoSession {
     this.transport = transport;
     const responses = await this.send(
       ['boardsize 9', 'kata-set-rules chinese-ogs', 'kata-get-rules'],
-      Math.min(deadline, Date.now() + START_TIMEOUT_MS),
+      Date.now() + START_TIMEOUT_MS,
     );
     const failed = responses.find((response) => !response.ok);
     const mismatch = failed ? `refused: ${failed.text}` : goKatagoRulesMismatch(responses[2]!.text);
@@ -319,7 +364,9 @@ export class GoKatagoSession {
 // ---- Provider ----
 
 /** The variables, each a path (the review net optional); null (nothing spawned) unless the binary
- * and at least one net are set and exist. */
+ * and at least one net are set and exist. The human model needs the small net
+ * as its main net, and is left out (4 to 6 fall back to the loose small-net
+ * levels) when only it is set. */
 export function resolveGoKatagoConfig(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
@@ -328,15 +375,26 @@ export function resolveGoKatagoConfig(
   const small = env.MISTBOARD_KATAGO_NET_SMALL?.trim();
   const large = env.MISTBOARD_KATAGO_NET_LARGE?.trim();
   const analysisNet = env.MISTBOARD_KATAGO_NET_ANALYSIS?.trim();
+  let human = env.MISTBOARD_KATAGO_NET_HUMAN?.trim();
   if (!binary || (!small && !large)) return null;
-  const missing = [binary, small, large, analysisNet].filter((path) => path && !exists(path));
+  if (human && !small) {
+    logger.warn({ kind: 'go_katago_human_needs_small', at: Date.now() });
+    human = undefined;
+  }
+  const missing = [binary, small, large, human, analysisNet].filter(
+    (path) => path && !exists(path),
+  );
   if (missing.length > 0) {
     logger.warn({ kind: 'go_katago_missing_asset', paths: missing, at: Date.now() });
     return null;
   }
   return {
     binary,
-    nets: { ...(small ? { small } : {}), ...(large ? { large } : {}) },
+    nets: {
+      ...(small ? { small } : {}),
+      ...(large ? { large } : {}),
+      ...(human ? { human } : {}),
+    },
     ...(analysisNet ? { analysisNet } : {}),
     configFile: resolveFsfVariantIniPath(KATAGO_GO_CONFIG_FILE),
   };
@@ -355,11 +413,11 @@ export class GoKatagoProvider {
     return new GoKatagoProvider(nets, katagoProcessSpawner(config));
   }
 
-  /** The level's spec when this provider plays it in `state`, else null. */
+  /** The level's spec when this provider plays it in `state`, else null: the
+   * table's spec, or for 4 to 6 the loose fallback when the human net is absent. */
   specFor(state: GoState, level: GoBotLevel): GoKatagoLevelSpec | null {
-    const spec = goKatagoLevelSpec(level);
-    if (!spec || !this.nets.has(spec.net) || !goKatagoEligible(state)) return null;
-    return spec;
+    if (!goKatagoEligible(state)) return null;
+    return goKatagoServedSpec(level, this.nets);
   }
 
   async decide(

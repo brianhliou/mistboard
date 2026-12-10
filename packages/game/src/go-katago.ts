@@ -21,7 +21,9 @@ import {
   parseGoMove,
 } from './variants-go.js';
 
-export type GoKatagoNet = 'small' | 'large';
+/** `small` is b6c96, `large` b10c128, and `human` the b6c96 main net with
+ * KataGo's Human SL model (b18c384nbt-humanv0) loaded beside it. */
+export type GoKatagoNet = 'small' | 'large' | 'human';
 
 /** The search keys set before every genmove. Every level sets every key, so a
  * level sharing a warm process never inherits the previous level's values. */
@@ -30,11 +32,28 @@ export const GO_KATAGO_PARAM_KEYS = [
   'chosenMoveTemperature',
   'chosenMoveTemperatureEarly',
   'chosenMovePrune',
+  'chosenMoveTemperatureOnlyBelowProb',
 ] as const;
 export type GoKatagoParamKey = (typeof GO_KATAGO_PARAM_KEYS)[number];
 
-export type GoKatagoLevelSpec = {
-  readonly net: GoKatagoNet;
+/** The Human SL keys, set before every genmove on the human process (and only
+ * there: KataGo refuses them without a human model). */
+export const GO_KATAGO_HUMAN_PARAM_KEYS = [
+  'humanSLProfile',
+  'humanSLChosenMoveProp',
+  'humanSLChosenMoveIgnorePass',
+] as const;
+
+/** A KataGo Human SL profile: a rank in the 2016 pre-AlphaZero style. */
+export type GoKatagoHumanProfile = `preaz_${number}${'k' | 'd'}`;
+
+const HUMAN_PROFILE = /^preaz_(?:(?:[1-9]|1\d|20)k|[1-9]d)$/;
+
+export function isGoKatagoHumanProfile(value: string): value is GoKatagoHumanProfile {
+  return HUMAN_PROFILE.test(value);
+}
+
+type GoKatagoSpecBase = {
   readonly params: Readonly<Record<GoKatagoParamKey, number>>;
   /** Chance of a uniformly random legal move (not filling an own eye) instead
    * of asking the engine, drawn from the level's seed. Never once the opponent
@@ -43,18 +62,29 @@ export type GoKatagoLevelSpec = {
   readonly randomMove: number;
 };
 
+export type GoKatagoLevelSpec =
+  | (GoKatagoSpecBase & { readonly net: 'small' | 'large'; readonly human?: undefined })
+  | (GoKatagoSpecBase & {
+      readonly net: 'human';
+      /** The rank the level imitates (humanSLProfile). */
+      readonly human: { readonly profile: GoKatagoHumanProfile };
+    });
+
 // KataGo's own defaults: temperature 0.1 after the opening, 0.5 early, and
-// chosenMovePrune 1 (drop moves with under one visit before choosing).
+// chosenMovePrune 1 (drop moves with under one visit before choosing); the
+// temperature applies to every move (OnlyBelowProb 1).
 const SHARP = {
   chosenMoveTemperature: 0.1,
   chosenMoveTemperatureEarly: 0.5,
   chosenMovePrune: 1,
+  chosenMoveTemperatureOnlyBelowProb: 1,
 } as const;
 
 /** One visit of the small net, picking from its policy at `temperature` from
  * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
  * default of 1 the same temperatures all play close to the net's top move.
- * KataGo refuses a temperature above 5. */
+ * KataGo refuses a temperature above 5. Served for 4 to 6 only where the human
+ * net is not configured (goKatagoServedSpec). */
 const loose = (temperature: number): GoKatagoLevelSpec => ({
   net: 'small',
   params: {
@@ -62,31 +92,87 @@ const loose = (temperature: number): GoKatagoLevelSpec => ({
     chosenMoveTemperature: temperature,
     chosenMoveTemperatureEarly: temperature,
     chosenMovePrune: 0,
+    chosenMoveTemperatureOnlyBelowProb: 1,
   },
   randomMove: 0,
 });
 
-/** Measured with scripts/go-katago-ladder.ts on an M-series Mac (2026-11-24).
- * Each line is its own match: Elo margins from separate matches do not add up.
- * Levels 4 to 6: even the b6 net's raw policy is far above TypeScript level 3,
- * so the dial is how loosely the level draws from that policy. 6 beat 5 65-35
- * of 100 (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157,
- * +325]); 4 beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). Against the
- * random-move levels they replaced (a 70%, 60% and 50% share of uniformly
- * random moves), over 100 games each: 4 won 54, 5 won 60, 6 won 47.
- * Levels 7 and 8 play no random move; visits and the b10 net carry them.
- * 8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]);
- * 7 beat 6 30-0 of 30 (no upper bound; the 95% floor is +357). */
+/** Every stone is drawn from the Human SL model's policy for `profile`
+ * (humanSLChosenMoveProp 1). Whether to pass is the main net's: with
+ * humanSLChosenMoveIgnorePass KataGo passes only when its own search would,
+ * so that search gets 32 visits of the small net rather than one draw from its
+ * raw policy. Checked on 54 games between human levels (2026-12-10) with a
+ * 300-visit search of the large net: 3 first passes gave up more than 2
+ * points, none of them the game. The human policy still fills an eye of its own
+ * now and then (11 stones in those games; ten cost nothing, one 8.6 points).
+ * Temperatures as in KataGo's gtp_human5k_example.cfg: they only damp moves the human
+ * policy gives under 1%, so the common human moves keep their human odds and
+ * the rare stray ones mostly go. After the opponent passes the main net plays
+ * sharp (GO_KATAGO_HUMAN_AFTER_PASS). */
+export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelSpec => ({
+  net: 'human',
+  human: { profile },
+  params: {
+    maxVisits: 32,
+    chosenMoveTemperature: 0.7,
+    chosenMoveTemperatureEarly: 0.85,
+    chosenMovePrune: 0,
+    chosenMoveTemperatureOnlyBelowProb: 0.01,
+  },
+  randomMove: 0,
+});
+
+/**
+ * 4 to 6 play as human ranks (KataGo's Human SL model, pre-AlphaZero style), 7
+ * and 8 as the large net searching. SHORT SCAN, pending a longer confirmation
+ * run. go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones
+ * read by KataGo as on the server. Each line is its own match, wins-losses-draws
+ * and Elo with a 95% interval:
+ *   4 (18k) beat TypeScript level 3 20-0-0 of 20 (no upper bound; floor +287)
+ *   5 (12k) beat 4 (18k) 23-5-2 of 30 (+241 [+90, +391])
+ *   6 (6k)  beat 5 (12k) 17-7-0 of 24 (+154 [+6, +302])
+ *   7       beat 6 (6k)  20-0-0 of 20 (no upper bound; floor +287)
+ * The two outer steps are wider than the 65 to 80% aimed for and no rank closes
+ * them: the weakest (20k) also beat level 3 20-0, since level 3 plays 80% random
+ * moves, and 7 beat the strongest (9d) 19-0-1.
+ *   8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]), from
+ *   2026-11-24, when the ladder still scored with the playout estimate.
+ */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: loose(4),
-  5: loose(3),
-  6: loose(2.5),
+  4: goKatagoHumanSpec('preaz_18k'),
+  5: goKatagoHumanSpec('preaz_12k'),
+  6: goKatagoHumanSpec('preaz_6k'),
   7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0 },
   8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
 };
 
+/** FALLBACK, not the product: what 4 to 6 play on a server with the small net
+ * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed). The
+ * 2026-11-24 levels, which sample the b6 policy so loosely that they place
+ * stray stones and pass early. Measured with scripts/go-katago-ladder.ts on an
+ * M-series Mac (2026-11-24), each line its own match: 6 beat 5 65-35 of 100
+ * (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4
+ * beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). */
+export const GO_KATAGO_FALLBACK_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
+  4: loose(4),
+  5: loose(3),
+  6: loose(2.5),
+};
+
 export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
   return GO_KATAGO_LEVELS[level] ?? null;
+}
+
+/** The spec a server with `nets` plays at `level`: the table's when its net is
+ * there, else the fallback's when that net is, else null (the TypeScript bot). */
+export function goKatagoServedSpec(
+  level: GoBotLevel,
+  nets: ReadonlySet<GoKatagoNet>,
+): GoKatagoLevelSpec | null {
+  for (const spec of [GO_KATAGO_LEVELS[level], GO_KATAGO_FALLBACK_LEVELS[level]]) {
+    if (spec && nets.has(spec.net)) return spec;
+  }
+  return null;
 }
 
 /** The rules the kernel plays, as `kata-get-rules` reports them after
@@ -164,8 +250,39 @@ export function goKatagoSyncCommands(state: GoState): string[] {
   return commands;
 }
 
-export function goKatagoParamCommands(spec: GoKatagoLevelSpec): string[] {
-  return GO_KATAGO_PARAM_KEYS.map((key) => `kata-set-param ${key} ${spec.params[key]}`);
+/**
+ * The kata-set-param lines before a genmove in `state`: every search key, and
+ * on a human level every Human SL key too. A human level draws from the human
+ * policy, which never passes (IgnorePass), until the opponent has passed; then
+ * that move is the main net's alone (prop 0), so it passes once the game is
+ * over instead of playing on into its own eyes.
+ */
+/** A human level once the opponent has passed: the main net's best move, no
+ * sampling, so it answers the pass by passing or by a move that matters, never
+ * by a drawn filler stone inside its own territory. */
+export const GO_KATAGO_HUMAN_AFTER_PASS = {
+  chosenMoveTemperature: 0,
+  chosenMoveTemperatureEarly: 0,
+} as const;
+
+export function goKatagoParamCommands(spec: GoKatagoLevelSpec, state: GoState): string[] {
+  const afterPass = state.consecutivePasses > 0;
+  const params =
+    spec.net === 'human' && afterPass
+      ? { ...spec.params, ...GO_KATAGO_HUMAN_AFTER_PASS }
+      : spec.params;
+  const commands = GO_KATAGO_PARAM_KEYS.map((key) => `kata-set-param ${key} ${params[key]}`);
+  if (spec.net !== 'human') return commands;
+  const humanProp = afterPass ? 0 : 1;
+  const values: Record<(typeof GO_KATAGO_HUMAN_PARAM_KEYS)[number], string> = {
+    humanSLProfile: spec.human.profile,
+    humanSLChosenMoveProp: String(humanProp),
+    humanSLChosenMoveIgnorePass: 'true',
+  };
+  return [
+    ...commands,
+    ...GO_KATAGO_HUMAN_PARAM_KEYS.map((key) => `kata-set-param ${key} ${values[key]}`),
+  ];
 }
 
 export function goKatagoGenmoveCommand(state: GoState): string {

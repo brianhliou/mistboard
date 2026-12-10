@@ -4,10 +4,15 @@
  * The sibling of go-level-ladder.ts, async because KataGo is a GTP process.
  *
  * Usage: MISTBOARD_KATAGO_PATH=… MISTBOARD_KATAGO_NET_SMALL=… MISTBOARD_KATAGO_NET_LARGE=…
- *   node --import tsx scripts/go-katago-ladder.ts
+ *   MISTBOARD_KATAGO_NET_HUMAN=… node --import tsx scripts/go-katago-ladder.ts
  *   [--matchups k4-t3,k5-k4,k4-r] [--games 20] [--seed 1231] [--out run.jsonl]
  *   [--trace game.jsonl] [--try 7:large:32:0.4[:temperature[:early[:prune]]]]
+ *   [--human 4:preaz_18k[:temperature[:early[:onlyBelowProb]]],5:preaz_12k]
  * `kN` is KataGo level N, `tN` the TypeScript level N, `r` the random mover.
+ * `--human` plays a level as the Human SL model at that rank (one visit, the
+ * table's human temperatures unless given), to scan profiles without editing
+ * the table; it needs MISTBOARD_KATAGO_NET_HUMAN. Without that variable levels
+ * 4 to 6 are the loose small-net fallback, as on a server without it.
  * KataGo's searchRandSeed is fixed per run; with two search threads a search
  * is still not bit-reproducible, so reruns agree in distribution, not move for move.
  * A KataGo move that fails falls back to the TypeScript level, as on the
@@ -29,7 +34,12 @@ import {
   wilsonInterval,
 } from '../packages/game/src/go-bot-match.js';
 import {
+  GO_KATAGO_FALLBACK_LEVELS,
   type GoKatagoLevelSpec,
+  type GoKatagoNet,
+  goKatagoHumanSpec,
+  goKatagoServedSpec,
+  isGoKatagoHumanProfile,
   goKatagoLevelSpec as tableSpec,
 } from '../packages/game/src/go-katago.js';
 import {
@@ -51,7 +61,11 @@ const trials = new Map<GoBotLevel, GoKatagoLevelSpec>();
 
 export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
   const [level, net, visits, random, temperature, early, prune] = token.split(':');
-  const base = tableSpec(Number(level) as GoBotLevel);
+  // Defaults come from the level's spec on that net: for 4 to 6 on the small
+  // net, the loose fallback, not the human level.
+  const base =
+    (net === 'small' ? GO_KATAGO_FALLBACK_LEVELS[Number(level) as GoBotLevel] : undefined) ??
+    tableSpec(Number(level) as GoBotLevel);
   if (!base || (net !== 'small' && net !== 'large')) throw new Error(`Bad --try ${token}`);
   const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
   return [
@@ -63,13 +77,42 @@ export function parseTrySpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
         chosenMoveTemperature: or(temperature, base.params.chosenMoveTemperature),
         chosenMoveTemperatureEarly: or(early, base.params.chosenMoveTemperatureEarly),
         chosenMovePrune: or(prune, base.params.chosenMovePrune),
+        chosenMoveTemperatureOnlyBelowProb: base.params.chosenMoveTemperatureOnlyBelowProb,
       },
       randomMove: Number(random),
     },
   ];
 }
 
-const goKatagoLevelSpec = (level: GoBotLevel) => trials.get(level) ?? tableSpec(level);
+/** A human trial from `--human 4:preaz_18k[:temperature[:early[:onlyBelowProb]]]`. */
+export function parseHumanSpec(token: string): [GoBotLevel, GoKatagoLevelSpec] {
+  const [level, profile, temperature, early, onlyBelow] = token.split(':');
+  const n = Number(level);
+  if (!Number.isInteger(n) || n < 4 || n > 8 || !profile || !isGoKatagoHumanProfile(profile))
+    throw new Error(`Bad --human ${token}`);
+  const spec = goKatagoHumanSpec(profile);
+  const or = (value: string | undefined, fallback: number) => (value ? Number(value) : fallback);
+  return [
+    n as GoBotLevel,
+    {
+      ...spec,
+      params: {
+        ...spec.params,
+        chosenMoveTemperature: or(temperature, spec.params.chosenMoveTemperature),
+        chosenMoveTemperatureEarly: or(early, spec.params.chosenMoveTemperatureEarly),
+        chosenMoveTemperatureOnlyBelowProb: or(
+          onlyBelow,
+          spec.params.chosenMoveTemperatureOnlyBelowProb,
+        ),
+      },
+    },
+  ];
+}
+
+/** A trial, else what a server with this run's nets would serve. */
+let servedNets: ReadonlySet<GoKatagoNet> = new Set<GoKatagoNet>(['small', 'large', 'human']);
+const goKatagoLevelSpec = (level: GoBotLevel) =>
+  trials.get(level) ?? goKatagoServedSpec(level, servedNets);
 
 export type KatagoLadderSide =
   | { readonly kind: 'katago'; readonly level: GoBotLevel }
@@ -84,6 +127,10 @@ export function parseKatagoSide(token: string): KatagoLadderSide {
   if (match[1] === 'k' && !goKatagoLevelSpec(level)) throw new Error(`No KataGo level ${level}`);
   return { kind: match[1] === 'k' ? 'katago' : 'ts', level };
 }
+
+/** The spec a KataGo side played, for the run record. */
+const specOf = (side: KatagoLadderSide) =>
+  side.kind === 'katago' ? goKatagoLevelSpec(side.level) : null;
 
 const label = (side: KatagoLadderSide) =>
   side.kind === 'random' ? 'random' : `${side.kind === 'katago' ? 'K' : 'T'}${side.level}`;
@@ -131,6 +178,7 @@ async function playGame(
   black: AsyncPlayer,
   white: AsyncPlayer,
   seed: number,
+  provider: GoKatagoProvider,
   trace?: string,
 ): Promise<GameRecord> {
   let state = createGoState({ size: 9, komi: GO_DEFAULT_KOMI });
@@ -151,7 +199,14 @@ async function playGame(
     state = played.state;
     plies += 1;
   }
-  const dead = estimateGoDeadStones(state, { seed: goBotSeed(seed, 0x7fff), playouts: 1000 });
+  // The server's own dead-stone read. The playout estimate this used until
+  // 2026-12-10 left plainly dead groups on the board and gave a game to the
+  // wrong side. A capped game was not closed by two passes, so KataGo has no
+  // read for it.
+  const dead =
+    state.phase === 'scoring'
+      ? await provider.deadStones(state, 20_000)
+      : estimateGoDeadStones(state, { seed: goBotSeed(seed, 0x7fff), playouts: 1000 });
   const scored = scoreGo(state, dead);
   if (!scored.ok) throw new Error('scoring failed');
   if (trace) appendFileSync(trace, `${JSON.stringify({ seed, moves, score: scored.score })}\n`);
@@ -196,6 +251,7 @@ export async function runKatagoMatchup(
         aBlack ? pa : pb,
         aBlack ? pb : pa,
         goBotSeed(options.seed, g),
+        provider,
         options.trace,
       );
       plies.push(record.plies);
@@ -243,7 +299,16 @@ function arg(argv: readonly string[], name: string): string | undefined {
 
 export async function main(argv: readonly string[]): Promise<void> {
   const config = resolveGoKatagoConfig();
-  if (!config) throw new Error('Set MISTBOARD_KATAGO_PATH and the two net paths');
+  if (!config) throw new Error('Set MISTBOARD_KATAGO_PATH and the net paths');
+  servedNets = new Set(Object.keys(config.nets) as GoKatagoNet[]);
+  for (const token of (arg(argv, '--try') ?? '').split(',').filter(Boolean)) {
+    const [level, spec] = parseTrySpec(token);
+    trials.set(level, spec);
+  }
+  for (const token of (arg(argv, '--human') ?? '').split(',').filter(Boolean)) {
+    const [level, spec] = parseHumanSpec(token);
+    trials.set(level, spec);
+  }
   const matchups = (arg(argv, '--matchups') ?? 'k4-t3,k5-k4,k6-k5,k7-k6,k8-k7,k4-r')
     .split(',')
     .map((pair) => pair.trim().split('-'))
@@ -252,10 +317,6 @@ export async function main(argv: readonly string[]): Promise<void> {
   const seed = Number(arg(argv, '--seed') ?? 1231);
   const out = arg(argv, '--out');
   const trace = arg(argv, '--trace');
-  for (const token of (arg(argv, '--try') ?? '').split(',').filter(Boolean)) {
-    const [level, spec] = parseTrySpec(token);
-    trials.set(level, spec);
-  }
   for (const [a, b] of matchups) {
     const row = await runKatagoMatchup(a, b, { games, seed, config, trace });
     const fmt = (value: number) =>
@@ -270,7 +331,10 @@ export async function main(argv: readonly string[]): Promise<void> {
       )}, ${fmt(row.eloInterval[1])}], a ${row.a.medianMs}/${row.a.maxMs} ms, b ${row.b.medianMs}/${row.b.maxMs} ms, fallbacks ${row.a.fallbacks}+${row.b.fallbacks}, ${row.seconds}s`,
     );
     if (out)
-      appendFileSync(out, `${JSON.stringify({ ...row, seed, at: new Date().toISOString() })}\n`);
+      appendFileSync(
+        out,
+        `${JSON.stringify({ ...row, specs: [specOf(a), specOf(b)], seed, at: new Date().toISOString() })}\n`,
+      );
   }
 }
 
