@@ -195,9 +195,9 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'invalid_engine' }));
       return true;
     }
-    // Dark-chess (PvE + PvP) is scoped to the three official live time controls:
-    // server-side defense in depth so a hand-crafted POST can't create an
-    // off-menu pace or matchmaking/rating bucket; the UI picker mirrors it.
+    // Dark-chess (PvE + PvP) is scoped to the preset live time controls:
+    // server-side defense in depth so a hand-crafted POST can't create a custom
+    // pace (#1375) or matchmaking/rating bucket; the UI picker mirrors it.
     // (Xiangqi variants are delegated above, so this only sees dark-chess.)
     if (timeControl && !isAllowedTimeControl(timeControl)) {
       response.writeHead(400, { 'content-type': 'application/json' });
