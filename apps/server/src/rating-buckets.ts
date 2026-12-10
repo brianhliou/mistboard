@@ -19,11 +19,10 @@ import { ALLOWLISTED_GAME_SPEC_IDS } from './persistence-variant-access.js';
 // RatingVariant + ratingPoolForSpec derive from each spec's `rated` flag.
 // Re-exported here so existing server importers keep their import path.
 export type { RatingVariant } from '@mistboard/game';
-// RatedTimeClass, not TimeClass: the classifier returns 'classical' for slow
-// enough paces, but user_ratings.time_class only accepts bullet/blitz/rapid plus
-// 'correspondence' (migrations 026, 160). Keeping the bucket type narrow makes a
-// rated classical pace a compile error in bucketForGame rather than a CHECK
-// violation in prod.
+// RatedTimeClass plus 'correspondence' is what user_ratings.time_class accepts
+// (migrations 026, 160, 228). The type says which classes exist, not which games
+// rate: a custom 25+0 classifies as 'classical' too, and bucketForGame refuses it
+// because it matches no rated preset.
 //
 // 'correspondence' is its own pool per variant (Brian, 2026-10-02): days-per-move
 // games never share a ladder with any live pace. It is not a live pace, so it is
@@ -32,7 +31,7 @@ export const CORRESPONDENCE_RATING_TIME_CLASS = 'correspondence' as const;
 // Spelled out as literals so scripts/drift-check.mjs can compare it with the
 // user_ratings.time_class CHECK; the two assignments below keep it equal to
 // RatedTimeClass plus the correspondence pool at compile time.
-export type RatingTimeClass = 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+export type RatingTimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
 export const LIVE_TIME_CLASSES_ARE_RATING_CLASSES: readonly RatingTimeClass[] =
   [] as RatedTimeClass[];
 export const RATING_CLASSES_ARE_LIVE_OR_CORRESPONDENCE: readonly (
@@ -50,12 +49,13 @@ export type RatingBucket = {
 // writes to its own bucket (bucketForGame below).
 export const PUBLIC_RATING_TIME_CLASS: RatingTimeClass = 'blitz';
 
-// Every time class that can hold rated games, ordered for display: the three live
+// Every time class that can hold rated games, ordered for display: the four live
 // paces, then correspondence last (the slowest, and the newest ladder).
 export const PUBLIC_RATING_TIME_CLASSES: readonly RatingTimeClass[] = [
   'bullet',
   'blitz',
   'rapid',
+  'classical',
   CORRESPONDENCE_RATING_TIME_CLASS,
 ];
 
@@ -177,6 +177,7 @@ export function parseRatingTimeClass(value: string | null | undefined): RatingTi
   if (value === 'bullet') return 'bullet';
   if (value === 'blitz') return 'blitz';
   if (value === 'rapid') return 'rapid';
+  if (value === 'classical') return 'classical';
   if (value === CORRESPONDENCE_RATING_TIME_CLASS) return CORRESPONDENCE_RATING_TIME_CLASS;
   return null;
 }

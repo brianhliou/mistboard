@@ -1303,7 +1303,7 @@ describe('landing play panel', () => {
   // The fog engines' per-move floor outruns a 1s or 2s increment and they lose
   // on time in long games (#283), so bot games there need a 5s increment. The
   // floor is PvE-only: the same variant keeps every pace against a human.
-  it('offers Fog Chess bot games 5+5 and 10+5 and starts them at 10+5', async () => {
+  it('offers Fog Chess bot games 5+5 and slower and starts them at 10+5', async () => {
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       if (String(input) === '/api/live-stats') return jsonResponse({ playing: 0, online: 0 });
       if (String(input) === '/api/rooms') return jsonResponse({ url: '/room/floored' });
@@ -1316,7 +1316,7 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-chess');
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
 
     // Starting without touching the picker sends the bot default.
     clickModalButton('Start game');
@@ -1328,7 +1328,7 @@ describe('landing play panel', () => {
     });
   });
 
-  it('offers Fog Xiangqi bot games 5+5 and 10+5 as well', () => {
+  it('offers Fog Xiangqi bot games 5+5 and slower as well', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => jsonResponse({ playing: 0, online: 0 })),
@@ -1339,7 +1339,7 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Play a bot');
     selectModalVariant('dark-xiangqi');
 
-    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('starts every bot game at 10+5 when the player has not picked a pace', async () => {
@@ -1373,10 +1373,10 @@ describe('landing play panel', () => {
 
     openPlaySetup(panel, 'Challenge a friend');
     selectModalVariant('dark-chess');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     selectModalVariant('dark-xiangqi');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('offers 1+1 for Crazyhouse Xiangqi', () => {
@@ -1390,7 +1390,7 @@ describe('landing play panel', () => {
     openPlaySetup(panel, 'Challenge a friend');
     selectModalVariant('crazyhouse-xiangqi');
 
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   describe('Find opponent by correspondence with the site author', () => {
@@ -1936,18 +1936,18 @@ describe('landing play panel', () => {
     document.body.append(panel);
 
     // The default variant here is xiangqi, which offers all four paces, and
-    // all four rate since 2026-11-06 (10+5 shares the rapid rating with 5+5),
+    // all of them rate since 2026-11-06 (10+5 shares the rapid rating with 5+5),
     // so Casual and Rated show the same set. A variant whose picker omits a
     // pace still omits it rated: allowedTimePresetIds narrows the variant's
     // own set.
     openPlaySetup(panel, 'Find opponent');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalButton('Casual');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalButton('Rated');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('lets signed-out players select Rated before signing in', () => {
@@ -1966,7 +1966,7 @@ describe('landing play panel', () => {
     expect(document.querySelector('a.landing-setup-start')?.textContent).toBe('Sign in to play');
     expect(document.body.textContent).not.toContain('coming soon');
     // Rated keeps the officially supported real-time clocks.
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('offers Rated on a friend game and creates the room rated', async () => {
@@ -1993,7 +1993,7 @@ describe('landing play panel', () => {
     // Like Find opponent (and lichess challenges): a signed-in player starts on Rated,
     // and Rated narrows the clocks to the rated ones.
     expect(rated?.getAttribute('aria-checked')).toBe('true');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
 
     clickModalTimeControl('3 + 2');
     [...document.querySelectorAll('button')]
@@ -2091,7 +2091,7 @@ describe('landing play panel', () => {
       ...document.querySelectorAll<HTMLButtonElement>('.landing-start-option'),
     ].find((button) => button.textContent === 'Rated');
     expect(ratedAfter?.getAttribute('aria-checked')).toBe('true');
-    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5']);
+    expect(visibleModalTimeControls()).toEqual(['1 + 1', '3 + 2', '5 + 5', '10 + 5', '30 + 20']);
   });
 
   it('a guest picking Rated in a bot dialog sees the lobby setup before sign-in', () => {

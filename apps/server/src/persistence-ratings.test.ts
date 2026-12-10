@@ -15,6 +15,7 @@ import {
   getUserGamesPage,
   getUserProfileByHandle,
   getUserRatingHistory,
+  queryGames,
   recordGameEnd,
   recordGameStart,
 } from './persistence.js';
@@ -377,6 +378,86 @@ definePersistenceTests('ratings', () => {
     } finally {
       await client.end();
     }
+  });
+
+  test('a rated 30+20 game moves both accounts in the Classical pool and reaches its ladder (#1375)', async () => {
+    const now = new Date();
+    for (const id of ['clred', 'clblack']) {
+      await createUser({
+        id,
+        email: `${id}@example.com`,
+        emailVerifiedAt: now,
+        handle: id,
+        displayName: id,
+        profileVisibility: 'public',
+        now,
+      });
+    }
+    const game = {
+      variant: 'xiangqi',
+      mode: 'pvp' as const,
+      result: 'red-wins' as const,
+      termination: 'resignation' as const,
+      plyCount: 40,
+      startedAt: now,
+      endedAt: now,
+      whiteClient: null,
+      blackClient: null,
+      whiteName: null,
+      blackName: null,
+      corpusId: null,
+      visibility: 'public' as const,
+      participants: (['red', 'black'] as const).map((color) => ({
+        color,
+        displayName: `cl${color}`,
+        subjectType: 'user' as const,
+        subjectId: `cl${color}`,
+        visibility: 'public' as const,
+      })),
+    };
+    await recordGameEnd('classical-rated', {
+      ...game,
+      rated: true,
+      initialMs: 1_800_000,
+      incrementMs: 20_000,
+    });
+    await recordGameEnd('classical-custom', {
+      ...game,
+      rated: false,
+      initialMs: 5_400_000,
+      incrementMs: 30_000,
+    });
+    await recordGameEnd('classical-not-correspondence', {
+      ...game,
+      rated: false,
+      ...correspondenceTimeControl(3),
+    });
+    const client = new pg.Client({ connectionString: TEST_DATABASE_URL });
+    await client.connect();
+    try {
+      const rows = await poolRows(client, 'classical');
+      assert.deepEqual(
+        rows.map((row) => row.user_id),
+        ['clblack', 'clred'],
+      );
+      assert.ok(rows[1]!.elo_rating > 1500, 'red won');
+      for (const timeClass of ['bullet', 'blitz', 'rapid', 'correspondence']) {
+        assert.deepEqual(await poolRows(client, timeClass), [], timeClass);
+      }
+    } finally {
+      await client.end();
+    }
+    const board = await getLeaderboard({ variant: 'xiangqi', timeClass: 'classical', limit: 10 });
+    assert.deepEqual(
+      board.map((entry) => entry.handle),
+      ['clred', 'clblack'],
+    );
+    // The games filter names a custom pace by the same speed the game page does.
+    const listed = await queryGames({ timeClass: 'classical' });
+    assert.deepEqual(listed.games.map((entry) => entry.roomId).sort(), [
+      'classical-custom',
+      'classical-rated',
+    ]);
   });
 
   test('rated PvP game updates both players Glicko ratings', async () => {

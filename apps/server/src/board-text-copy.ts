@@ -219,6 +219,8 @@ export function boardTimeClass(value: string, locale: BoardLocale): string {
       return boardCopy(locale, 'live.timeClassBlitz');
     case 'rapid':
       return boardCopy(locale, 'live.timeClassRapid');
+    case 'classical':
+      return boardCopy(locale, 'live.timeClassClassical');
     case 'correspondence':
       return boardCopy(locale, 'setup.correspondence');
     default:

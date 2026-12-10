@@ -18,6 +18,7 @@ import {
   officialCorrespondenceDays,
   RATED_TIME_CONTROLS,
   startClockLabel,
+  TIME_CLASS_ESTIMATE_BANDS,
   TIME_CONTROLS,
   timeClassFromTimeControl,
   VARIANT_DEFAULT_GAME_SPEC_IDS,
@@ -25,21 +26,21 @@ import {
 } from './time-controls.js';
 
 test('TIME_CONTROLS lists the official Mistboard time controls', () => {
-  assert.equal(TIME_CONTROLS.length, 4);
+  assert.equal(TIME_CONTROLS.length, 5);
   assert.deepEqual(
     TIME_CONTROLS.map((tc) => tc.id),
-    ['1m1', '3m2', '5m5', '10m5'],
+    ['1m1', '3m2', '5m5', '10m5', '30m20'],
   );
 });
 
 test('every rated pace sits in a time class user_ratings can store', () => {
   // bucketForGame writes spec.timeClass straight into user_ratings.time_class,
-  // whose CHECK admits bullet/blitz/rapid only (migration 026). The type keeps
+  // whose CHECK admits these five classes (migrations 026, 160, 228). The type keeps
   // this honest at compile time; assert it too, so the reason is discoverable
   // from the test name when someone adds a slow rated pace.
   for (const tc of TIME_CONTROLS.filter((spec) => spec.rated)) {
     assert.ok(
-      ['bullet', 'blitz', 'rapid'].includes(tc.timeClass),
+      ['bullet', 'blitz', 'rapid', 'classical'].includes(tc.timeClass),
       `${tc.id} is rated at an unstorable time class ${tc.timeClass}`,
     );
   }
@@ -50,6 +51,38 @@ test('10+5 shares the rapid bucket with 5+5, so it adds no rating pool', () => {
   assert.equal(timeClassFromTimeControl(600_000, 5_000), 'rapid');
   // Rated since 2026-11-06, in that same rapid bucket.
   assert.equal(findTimeControl(600_000, 5_000)?.rated, true);
+});
+
+test('30+20 is rated in its own classical bucket', () => {
+  const spec = findTimeControl(1_800_000, 20_000);
+  assert.equal(spec?.id, '30m20');
+  assert.equal(spec?.timeClass, 'classical');
+  assert.equal(spec?.rated, true);
+  assert.equal(timeClassFromTimeControl(1_800_000, 20_000), 'classical');
+});
+
+test('the estimate bands the games filter uses agree with the speed a pace is given', () => {
+  for (const [initialMs, incrementMs] of [
+    [10_000, 0],
+    [179_000, 0],
+    [180_000, 0],
+    [479_000, 0],
+    [480_000, 0],
+    [1_499_000, 0],
+    [1_500_000, 0],
+    [10_800_000, 60_000],
+  ] as const) {
+    const estimate = initialMs / 1000 + (40 * incrementMs) / 1000;
+    const inBand = Object.entries(TIME_CLASS_ESTIMATE_BANDS).filter(
+      ([, band]) =>
+        estimate >= band.minSeconds && (band.maxSeconds === null || estimate < band.maxSeconds),
+    );
+    assert.deepEqual(
+      inBand.map(([name]) => name),
+      [timeClassFromTimeControl(initialMs, incrementMs)],
+      `${initialMs}+${incrementMs}`,
+    );
+  }
 });
 
 test('TIME_CONTROLS entries have consistent label/initialMs derivation', () => {
@@ -163,7 +196,7 @@ test('isOfficialCorrespondenceTimeControl accepts only the official shapes', () 
 test('every official live pace is rated-eligible', () => {
   assert.deepEqual(
     RATED_TIME_CONTROLS.map((tc) => tc.id),
-    ['1m1', '3m2', '5m5', '10m5'],
+    ['1m1', '3m2', '5m5', '10m5', '30m20'],
   );
   for (const tc of TIME_CONTROLS) {
     assert.equal(
@@ -207,7 +240,7 @@ test('the engine floor keeps fog bot games at a 5s increment or more', () => {
     const allowed = TIME_CONTROLS.filter((tc) => isAllowedEngineTimeControl(gameSpecId, tc));
     assert.deepEqual(
       allowed.map((tc) => tc.id),
-      ['5m5', '10m5'],
+      ['5m5', '10m5', '30m20'],
       `${gameSpecId} bot games`,
     );
   }

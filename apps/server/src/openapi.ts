@@ -53,7 +53,7 @@ const PERSISTENCE = ERROR_RESPONSE('The database is unavailable (`persistence_di
 
 const TIME_CLASS = {
   type: 'string',
-  enum: ['bullet', 'blitz', 'rapid', 'correspondence'],
+  enum: ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'],
   default: 'blitz',
 };
 
@@ -70,7 +70,10 @@ const CHAMPIONS: Schema = {
     additionalProperties: false,
     properties: {
       variant: { type: 'string' },
-      timeClass: { type: 'string', enum: ['bullet', 'blitz', 'rapid', 'correspondence'] },
+      timeClass: {
+        type: 'string',
+        enum: ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'],
+      },
     },
   },
 };

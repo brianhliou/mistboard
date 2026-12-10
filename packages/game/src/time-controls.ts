@@ -17,24 +17,20 @@ import {
   XIANGQI_SPEC_ID,
 } from './game-specs.js';
 
-// The classes a rating bucket may hold, and the exact mirror of
-// user_ratings.time_class CHECK (time_class IN ('bullet','blitz','rapid'))
-// (migration 026). scripts/drift-check.mjs compares THIS union against that
-// constraint, so the two cannot drift — keep it a plain literal union, since
-// the checker reads quoted members and an Exclude<> would hand it the excluded
-// value instead.
-//
-// TimeControlSpec.timeClass uses this rather than TimeClass, which makes a
-// rated classical pace a COMPILE error in bucketForGame rather than a runtime
-// CHECK violation: whoever adds one has to add the migration with it.
-export type RatedTimeClass = 'bullet' | 'blitz' | 'rapid';
+// The classes a rating bucket may hold: with 'correspondence' added, the exact
+// mirror of the user_ratings.time_class CHECK (migrations 026, 160, 228).
+// scripts/drift-check.mjs compares rating-buckets.ts RatingTimeClass, which is
+// pinned to this union, against that constraint, so keep it a plain literal
+// union. A class added here needs its migration in the same change.
+export type RatedTimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical';
 
-// Every class the pace classifier can produce. Wider than the column, because
-// timeClassForPace labels arbitrary paces and nothing stops someone asking it
-// about 30+0; no preset is classical, so nothing classical can reach the DB.
-export type TimeClass = RatedTimeClass | 'classical';
+// Every class the pace classifier can produce. Equal to RatedTimeClass since
+// 30+20 became a rated preset (migration 228). Still named apart, because the
+// two mean different things: timeClassForPace labels any pace, custom ones
+// included, and only a rated preset's class ever reaches a rating bucket.
+export type TimeClass = RatedTimeClass;
 
-export type TimeControlId = '1m1' | '3m2' | '5m5' | '10m5';
+export type TimeControlId = '1m1' | '3m2' | '5m5' | '10m5' | '30m20';
 
 export type TimeControlSpec = {
   id: TimeControlId;
@@ -92,6 +88,17 @@ export const TIME_CONTROLS: readonly TimeControlSpec[] = [
     initialMs: 600_000,
     incrementMs: 5_000,
     timeClass: 'rapid',
+    rated: true,
+  },
+  {
+    // The slow rung (decided 2026-12-10, #1375) and the only classical preset,
+    // so it is the whole Classical ladder. The increment does the work: 30 + 40
+    // x 20s is 43 minutes a side.
+    id: '30m20',
+    label: '30 + 20',
+    initialMs: 1_800_000,
+    incrementMs: 20_000,
+    timeClass: 'classical',
     rated: true,
   },
 ];
@@ -190,7 +197,7 @@ const BOT_TIME_CONTROL_OVERRIDES: Readonly<Partial<Record<GameSpecId, TimeContro
 const VARIANT_DEFAULT_TIME_CONTROLS: Readonly<Partial<Record<GameSpecId, TimeControlId>>> = {
   [XIANGQI_SPEC_ID]: '10m5',
   [JIEQI_SPEC_ID]: '10m5',
-  // Duck offers all four paces (registry.ts). This entry is a PREFERENCE,
+  // Duck offers every preset (registry.ts). This entry is a PREFERENCE,
   // not a guard: a turn is a move plus a duck placement, so 3+2 buys 1.8s per
   // decision at the long end and 5+5 buys 3.8s. Both are playable, so 3+2 is
   // selectable, but the pace a first-time player is dropped into should be the
@@ -294,6 +301,15 @@ export function estimatedTimeControlSeconds(initialMs: number, incrementMs: numb
   return Math.round((initialMs + 40 * incrementMs) / 1000);
 }
 
+/** The estimate each class covers, in seconds: from min up to, not including,
+ *  max. One table for timeClassForPace and the server's SQL filter. */
+export const TIME_CLASS_ESTIMATE_BANDS = {
+  bullet: { minSeconds: 0, maxSeconds: 180 },
+  blitz: { minSeconds: 180, maxSeconds: 480 },
+  rapid: { minSeconds: 480, maxSeconds: 1500 },
+  classical: { minSeconds: 1500, maxSeconds: null },
+} as const satisfies Record<TimeClass, { minSeconds: number; maxSeconds: number | null }>;
+
 /**
  * Speed class for ANY pace, official or not. Bands match lila's Speed.scala
  * (bullet <180s, blitz <480s, rapid <1500s, classical above) on the estimate
@@ -311,9 +327,9 @@ export function estimatedTimeControlSeconds(initialMs: number, incrementMs: numb
  */
 export function timeClassForPace(initialMs: number, incrementMs: number): TimeClass {
   const estimated = estimatedTimeControlSeconds(initialMs, incrementMs);
-  if (estimated < 180) return 'bullet';
-  if (estimated < 480) return 'blitz';
-  if (estimated < 1500) return 'rapid';
+  for (const timeClass of ['bullet', 'blitz', 'rapid'] as const) {
+    if (estimated < TIME_CLASS_ESTIMATE_BANDS[timeClass].maxSeconds) return timeClass;
+  }
   return 'classical';
 }
 

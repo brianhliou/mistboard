@@ -228,6 +228,7 @@ function buildFilterForm(
     { value: 'bullet', label: 'Bullet' },
     { value: 'blitz', label: 'Blitz' },
     { value: 'rapid', label: 'Rapid' },
+    { value: 'classical', label: 'Classical' },
   ]);
   addSelect('result', 'Result', [
     { value: '', label: 'Any result' },

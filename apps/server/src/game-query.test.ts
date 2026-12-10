@@ -33,11 +33,18 @@ test('buildGameQueryWhere never interpolates filter values into the SQL string',
   assert.deepEqual(values, [injection]);
 });
 
-test('buildGameQueryWhere expands a time class into its time-control pairs', () => {
-  const { clause, values } = buildGameQueryWhere({ timeClass: 'blitz' });
-  // 3+2 blitz → initial_ms 180000, increment_ms 2000, both bound as params.
-  assert.match(clause, /games\.initial_ms = \$1 AND games\.increment_ms = \$2/);
-  assert.deepEqual(values, [180_000, 2_000]);
+test('buildGameQueryWhere filters a time class by the same estimate that names it', () => {
+  // A custom pace is stored like any other, so a speed is a band, not a list of
+  // presets. The bounds come from constants, so nothing is bound for them.
+  const blitz = buildGameQueryWhere({ timeClass: 'blitz', plyMin: 4 });
+  assert.match(blitz.clause, /\(games\.initial_ms \+ 40 \* games\.increment_ms\) >= 180000/);
+  assert.match(blitz.clause, /\(games\.initial_ms \+ 40 \* games\.increment_ms\) < 480000/);
+  assert.match(blitz.clause, /games\.ply_count >= \$1/);
+  assert.deepEqual(blitz.values, [4]);
+  // Classical is open-ended, but a days-per-move allowance is not a live speed.
+  const classical = buildGameQueryWhere({ timeClass: 'classical' });
+  assert.match(classical.clause, />= 1500000/);
+  assert.match(classical.clause, /games\.initial_ms < 86400000/);
 });
 
 test('buildGameQueryWhere applies ply and date bounds', () => {

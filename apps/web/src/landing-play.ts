@@ -269,8 +269,8 @@ function defaultPresetForMode(
 // Lichess pairs every quick-pairing pool with its speed category (Bullet / Blitz /
 // Rapid) under the clock. English-for-now, matching the rest of the lobby board.
 // Which time-control presets the picker offers, per variant and mode. Tenant
-// variants declare their own choices in the web registry; Fog Chess uses all
-// three official live controls. Both the engine pin above and `rated` NARROW
+// variants declare their own choices in the web registry; Fog Chess uses every
+// official live control. Both the engine pin above and `rated` NARROW
 // that set rather than replacing it, so a variant that does not offer a pace
 // casually never offers it rated or against a bot either.
 export function allowedTimePresetIds(
@@ -280,10 +280,10 @@ export function allowedTimePresetIds(
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
   // The no-tenant-config fallback is fog chess. Its PvE needs a 5s increment
-  // (#283), which narrows this set below to 5+5 and 10+5 for bot games.
+  // (#283), which narrows this set below to 5+5 and slower for bot games.
   const offered = tenantLanding
     ? new Set<LandingTimePresetId>(tenantLanding.timePresetIds)
-    : new Set<LandingTimePresetId>(['1m1', '3m2', '5m5', '10m5']);
+    : new Set<LandingTimePresetId>(LANDING_TIME_PRESETS.map((preset) => preset.id));
   const paced =
     mode === 'pve'
       ? new Set<LandingTimePresetId>(
