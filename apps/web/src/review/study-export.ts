@@ -9,6 +9,7 @@
 // name prompt: the study is created private under a derived name and the study
 // page owns renaming (PATCH /api/studies/:id). One click here, edit there.
 
+import { t } from '../i18n/catalog.js';
 import type { StudyVariantId } from '../study-catalog.js';
 import type { SerializedTree } from './tree-serialize.js';
 
@@ -26,18 +27,61 @@ export type StudyExportResult =
 /** Create a private study from a serialized tree. Does NOT navigate — the caller
  *  decides, so this stays testable without stubbing window.location. */
 export async function createStudyFromTree(request: StudyExportRequest): Promise<StudyExportResult> {
+  return postStudy('/api/studies', {
+    name: request.name,
+    // Private by default: this is a one-click write to the user's account,
+    // so it must not publish anything. The study page can widen it.
+    visibility: 'private',
+    chapter: { name: 'Chapter 1', variant: request.variant, root: request.tree },
+  });
+}
+
+/** Create a private study from a finished hidden-deal game (#1363). The browser
+ *  never holds the deal, so it sends only the game id: the server reads the
+ *  dealt start and the moves from the stored game once it is final, and the
+ *  study's flips turn up what the game turned up. */
+export async function createStudyFromGame(request: {
+  gameId: string;
+  name: string;
+}): Promise<StudyExportResult> {
+  return postStudy('/api/studies/from-game', { gameId: request.gameId, name: request.name });
+}
+
+/** The review menu's "New study from this game" for a finished hidden-deal
+ *  game, or nothing for an imported game: its deal was never the site's, so
+ *  there is none to copy. One helper for every hidden-deal postgame page. */
+export function studyFromGameExport(options: {
+  variant: StudyVariantId;
+  game: { roomId: string; mode?: string };
+  players: { red?: string; black?: string };
+  fallbackName: string;
+}): {
+  studyExport?: {
+    variant: StudyVariantId;
+    name: string;
+    label: string;
+    fromGame: { gameId: string };
+  };
+} {
+  if (options.game.mode === 'imported') return {};
+  const { red, black } = options.players;
+  return {
+    studyExport: {
+      variant: options.variant,
+      name: red && black ? `${red} vs ${black}` : options.fallbackName,
+      label: t('review.newStudyFromGame'),
+      fromGame: { gameId: options.game.roomId },
+    },
+  };
+}
+
+async function postStudy(url: string, body: unknown): Promise<StudyExportResult> {
   let response: Response;
   try {
-    response = await fetch('/api/studies', {
+    response = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: request.name,
-        // Private by default: this is a one-click write to the user's account,
-        // so it must not publish anything. The study page can widen it.
-        visibility: 'private',
-        chapter: { name: 'Chapter 1', variant: request.variant, root: request.tree },
-      }),
+      body: JSON.stringify(body),
     });
   } catch {
     return { ok: false, reason: 'failed' };

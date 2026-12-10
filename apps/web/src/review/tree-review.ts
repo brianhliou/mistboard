@@ -142,7 +142,7 @@ import {
 import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
 import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
-import { createStudyFromTree, studyExportMessage } from './study-export.js';
+import { createStudyFromGame, createStudyFromTree, studyExportMessage } from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
 import { underboardPanel } from './underboard-tabs.js';
@@ -755,8 +755,16 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   /** Enable the control-bar menu's "Study" action: create a study seeded with the
    *  current tree. Absent = the item is omitted (the study page itself omits it —
    *  you are already in a study). `label` names the row where "Study" alone
-   *  would not say what it does (a game review: "New study from this game"). */
-  studyExport?: { variant: StudyVariantId; name: string; label?: string };
+   *  would not say what it does (a game review: "New study from this game").
+   *  `fromGame` names a finished hidden-deal game: the server builds the
+   *  chapter from the stored deal and moves (#1363), since this board holds
+   *  only what the players saw. */
+  studyExport?: {
+    variant: StudyVariantId;
+    name: string;
+    label?: string;
+    fromGame?: { gameId: string };
+  };
   /** Persist the board's CURRENT facing as the chapter's default, for an owner.
    *  Sits under Flip board in the same menu because that is where an author
    *  looks when they think about orientation, and the pair reads as what it is:
@@ -2157,11 +2165,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const target = config.studyExport;
     if (!target || studyPending) return;
     studyPending = true;
-    void createStudyFromTree({
-      variant: target.variant,
-      name: target.name,
-      tree: serializeCurrentTree(),
-    })
+    void (
+      target.fromGame
+        ? createStudyFromGame({ gameId: target.fromGame.gameId, name: target.name })
+        : createStudyFromTree({
+            variant: target.variant,
+            name: target.name,
+            tree: serializeCurrentTree(),
+          })
+    )
       .then((result) => {
         if (result.ok) {
           window.location.href = `/study/${result.id}`;

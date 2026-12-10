@@ -1,0 +1,207 @@
+// "New study from this game" for the hidden-deal variants (#1363).
+//
+// A study chapter of a finished game may carry its full deal (the finished-game
+// study exception, 2026-11-15), and this module is the only server path that
+// writes one from a played game. It reads the deal from the stored room-created
+// event, and only after finalizedTenantGame confirms the game finished and was
+// persisted; no client flag, clock or in-memory projection authorizes it. The
+// deal goes straight into a private study the caller owns. Nothing here is
+// served by the game's own read surfaces: live rooms, reconnect streams,
+// replays and the PGN/JSON exports carry exactly what they did before.
+//
+// Each variant needs a writer: a dealt FEN of the starting position plus the
+// game's moves in the study's own move grammar, checked by replaying them on
+// the study's rules against the game's own position after every move. A
+// variant without one gets no button (STUDY_FROM_GAME_WRITERS is fail-closed),
+// and study-from-game.test.ts fails when a hidden-deal study variant lacks one.
+import { isDeepStrictEqual } from 'node:util';
+import {
+  applyBanqiMove,
+  BANQI_SPEC_ID,
+  BANQI_STUDY_MOVE_OPTIONS,
+  type BanqiMove,
+  banqiStateToDealtFen,
+  parseBanqiFen,
+} from '@mistboard/game';
+import { banqiTenant } from './banqi-tenant.js';
+import {
+  type FinalizedGameStore,
+  type FinalizedTenantGame,
+  finalizedTenantGame,
+} from './finalized-tenant-game.js';
+import { DEFAULT_SITE_HOST } from './game-export-shared.js';
+import { isInternalEngineTestLog } from './internal-engine-test.js';
+import type { RecentEveGameRecord } from './persistence.js';
+import * as persistence from './persistence.js';
+import { applyTenantEvent, replayTenantEvents } from './variant-tenant/runtime.js';
+import type { TenantGameStateLike, VariantTenant } from './variant-tenant/tenant.js';
+
+export type StudyTreeNode = { uci: string; children: StudyTreeNode[] };
+export type StudyFromGameTree = {
+  version: 1;
+  root: { children: StudyTreeNode[] };
+  rootFen?: string;
+  replay?: string;
+  initialRevealed?: unknown[];
+};
+
+export type StudyFromGameRefusal = 'not_found' | 'no_site_deal' | 'replay_mismatch';
+export type StudyFromGameResult =
+  | {
+      ok: true;
+      variant: string;
+      name: string;
+      tags: { date: string; site: string };
+      tree: StudyFromGameTree;
+    }
+  | { ok: false; error: StudyFromGameRefusal };
+
+export type StudyFromGameWriter = {
+  /** Review page of a finished game, for the chapter's source link. */
+  gameRoute: string;
+  /** Name of the study when a seat has no name (a guest game). */
+  fallbackName: string;
+  build(roomId: string, store: FinalizedGameStore): Promise<StudyFromGameResult>;
+};
+
+const liveStore: FinalizedGameStore = {
+  getGameSummary: (roomId) => persistence.getGameSummary(roomId),
+  loadRoomEvents: (roomId) => persistence.loadRoomEvents(roomId),
+};
+let store: FinalizedGameStore = liveStore;
+
+/** Tests only: read games from a fixture store, or pass null to restore the
+ *  database. */
+export function setStudyFromGameStoreForTests(next: FinalizedGameStore | null): void {
+  store = next ?? liveStore;
+}
+
+/** The mainline as a chain of nodes, the shape a study chapter stores. */
+export function mainlineTree(tokens: readonly string[]): StudyTreeNode[] {
+  let children: StudyTreeNode[] = [];
+  for (let i = tokens.length - 1; i >= 0; i -= 1) children = [{ uci: tokens[i]!, children }];
+  return children;
+}
+
+function chapterMeta(
+  writer: Pick<StudyFromGameWriter, 'gameRoute' | 'fallbackName'>,
+  game: RecentEveGameRecord,
+) {
+  const first = game.whiteName?.trim();
+  const second = game.blackName?.trim();
+  return {
+    name: first && second ? `${first} vs ${second}` : writer.fallbackName,
+    tags: {
+      date: game.endedAt.toISOString().slice(0, 10),
+      site: `${DEFAULT_SITE_HOST}${writer.gameRoute}/${game.roomId}`,
+    },
+  };
+}
+
+/** A game whose deal the site did not make (an imported game, an engine
+ * canary) has no deal of ours to put in a study. */
+function hasSiteDeal(finalized: FinalizedTenantGame<string, unknown, unknown, string>): boolean {
+  const created = finalized.events[0];
+  return (
+    created?.type === 'room-created' &&
+    created.setup !== undefined &&
+    created.origin === undefined &&
+    created.internalEngineTest === undefined &&
+    finalized.game.mode !== 'imported' &&
+    !isInternalEngineTestLog(finalized.events)
+  );
+}
+
+type SquareMove = { from: string; to: string };
+
+/** Writer for a variant whose study roots at a dealt FEN and plays moves as
+ * `${from}${to}` (a flip names its square twice). */
+function dealtFenWriter<
+  Kind extends string,
+  C extends string,
+  M extends SquareMove,
+  State extends TenantGameStateLike<C> & { board: unknown },
+  View,
+  Spec extends string,
+>(options: {
+  tenant: VariantTenant<Kind, C, M, State, View, Spec>;
+  variant: string;
+  gameRoute: string;
+  fallbackName: string;
+  dealtFen(state: State): string;
+  /** The study's own root: null when the FEN does not parse as a full deal. */
+  parse(fen: string): State | null;
+  /** The study's own move rule: null when it refuses the move. */
+  apply(state: State, move: M): State | null;
+}): StudyFromGameWriter {
+  const { tenant } = options;
+  return {
+    gameRoute: options.gameRoute,
+    fallbackName: options.fallbackName,
+    async build(roomId, store) {
+      const finalized = await finalizedTenantGame(tenant, options.variant, roomId, store);
+      if (!finalized) return { ok: false, error: 'not_found' };
+      if (!hasSiteDeal(finalized as FinalizedTenantGame<string, unknown, unknown, string>))
+        return { ok: false, error: 'no_site_deal' };
+      let projection = replayTenantEvents(tenant, finalized.events.slice(0, 1));
+      const rootFen = options.dealtFen(projection.state);
+      // Jieqi spells a never-determined identity '?': not a deal.
+      if (rootFen.includes('?')) return { ok: false, error: 'no_site_deal' };
+      let study = options.parse(rootFen);
+      if (!study || !isDeepStrictEqual(study.board, projection.state.board))
+        return { ok: false, error: 'replay_mismatch' };
+      const tokens: string[] = [];
+      for (const event of finalized.events.slice(1)) {
+        projection = applyTenantEvent(tenant, projection, event);
+        if (event.type !== 'move-played') continue;
+        // Every flip turns up what the game turned up, move by move.
+        const next: State | null = options.apply(study, event.move);
+        if (!next || !isDeepStrictEqual(next.board, projection.state.board))
+          return { ok: false, error: 'replay_mismatch' };
+        study = next;
+        tokens.push(`${event.move.from}${event.move.to}`);
+      }
+      return {
+        ok: true,
+        variant: options.variant,
+        ...chapterMeta(options, finalized.game),
+        tree: { version: 1, rootFen, root: { children: mainlineTree(tokens) } },
+      };
+    },
+  };
+}
+
+const banqiWriter = dealtFenWriter({
+  tenant: banqiTenant,
+  variant: BANQI_SPEC_ID,
+  gameRoute: '/banqi/game',
+  fallbackName: 'Banqi game',
+  dealtFen: banqiStateToDealtFen,
+  parse(fen) {
+    const parsed = parseBanqiFen(fen);
+    return parsed.ok && !parsed.sampled ? parsed.state : null;
+  },
+  apply(state, move: BanqiMove) {
+    const next = applyBanqiMove(state, move, BANQI_STUDY_MOVE_OPTIONS);
+    return next === state ? null : next;
+  },
+});
+
+/** Keyed by game spec id. A variant missing here has no study-from-game path:
+ * the lookup refuses it rather than falling back to another variant's writer. */
+export const STUDY_FROM_GAME_WRITERS: Readonly<Record<string, StudyFromGameWriter>> = {
+  [BANQI_SPEC_ID]: banqiWriter,
+};
+
+export function studyFromGameWriter(variant: string): StudyFromGameWriter | null {
+  return Object.hasOwn(STUDY_FROM_GAME_WRITERS, variant) ? STUDY_FROM_GAME_WRITERS[variant]! : null;
+}
+
+export async function buildStudyFromGame(
+  variant: string,
+  roomId: string,
+): Promise<StudyFromGameResult> {
+  const writer = studyFromGameWriter(variant);
+  if (!writer) return { ok: false, error: 'not_found' };
+  return writer.build(roomId, store);
+}

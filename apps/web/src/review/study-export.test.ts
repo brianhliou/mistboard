@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createStudyFromTree, studyExportMessage } from './study-export.js';
+import {
+  createStudyFromGame,
+  createStudyFromTree,
+  studyExportMessage,
+  studyFromGameExport,
+} from './study-export.js';
 import type { SerializedTree } from './tree-serialize.js';
 
 const TREE = { rootFen: undefined, nodes: [] } as unknown as SerializedTree;
@@ -73,5 +78,61 @@ describe('createStudyFromTree', () => {
   it('tells a signed-out user what to do', () => {
     expect(studyExportMessage('unauthenticated')).toContain('Sign in');
     expect(studyExportMessage('failed')).not.toContain('Sign in');
+  });
+});
+
+describe('createStudyFromGame (#1363)', () => {
+  it('sends only the game id and a name: the server reads the deal', async () => {
+    const fetchMock = stubFetch(() => ({
+      ok: true,
+      status: 201,
+      json: () => Promise.resolve({ study: { id: 'fromgame1' } }),
+    }));
+    const result = await createStudyFromGame({ gameId: 'bq_abc', name: 'Alice vs Bob' });
+    expect(result).toEqual({ ok: true, id: 'fromgame1' });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/studies/from-game');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({ gameId: 'bq_abc', name: 'Alice vs Bob' });
+  });
+
+  it('reports a refusal (a live or unknown game) as a failure', async () => {
+    stubFetch(() => ({ ok: false, status: 404 }));
+    expect(await createStudyFromGame({ gameId: 'bq_live', name: 'x' })).toEqual({
+      ok: false,
+      reason: 'failed',
+    });
+  });
+});
+
+describe('studyFromGameExport', () => {
+  it('offers the study for a site game, named after its players', () => {
+    expect(
+      studyFromGameExport({
+        variant: 'banqi',
+        game: { roomId: 'bq_abc', mode: 'pvp' },
+        players: { red: 'Alice', black: 'Bob' },
+        fallbackName: 'Banqi game',
+      }).studyExport,
+    ).toMatchObject({ variant: 'banqi', name: 'Alice vs Bob', fromGame: { gameId: 'bq_abc' } });
+    expect(
+      studyFromGameExport({
+        variant: 'banqi',
+        game: { roomId: 'bq_abc', mode: 'pve' },
+        players: { red: 'Alice' },
+        fallbackName: 'Banqi game',
+      }).studyExport?.name,
+    ).toBe('Banqi game');
+  });
+
+  it('offers nothing for an imported game: its deal was never ours', () => {
+    expect(
+      studyFromGameExport({
+        variant: 'jieqi',
+        game: { roomId: 'jq_imported', mode: 'imported' },
+        players: { red: 'A', black: 'B' },
+        fallbackName: 'Jieqi game',
+      }),
+    ).toEqual({});
   });
 });
