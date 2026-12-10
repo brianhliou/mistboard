@@ -147,14 +147,15 @@ describe('Go rules page copy', () => {
     expect(english).not.toMatch(cjk);
   });
 
-  it('has the five rule sections in a newcomer’s order, then the example game and the play closing', () => {
+  it('has the rule sections in a newcomer’s order, then the example game, the questions and the play closing', () => {
     expect(GO_RULES_ARTICLE.sections.map((s) => s.heading)).toEqual([
-      'Placing and capturing stones',
-      'Two moves you may not play',
-      'Two passes in a row end play',
-      'Counting the score',
+      'Placing and capturing',
+      'Forbidden moves',
+      'Ending the game',
+      'Counting',
       'Level 7 against Level 8',
-      'Play a game',
+      'Common questions',
+      'Play on Mistboard',
     ]);
   });
 
@@ -230,15 +231,22 @@ describe('Go rules page render', () => {
     vi.unstubAllEnvs();
   });
 
-  it('renders the title and a play button for a viewer Go is offered to', async () => {
+  it('renders the title and the computer and friend buttons at the top and the bottom for a viewer Go is offered to', async () => {
     vi.stubEnv('VITE_GO_ENABLED', 'true');
     const { buildArticlePageFrom } = await import('./articles.js');
     const page = buildArticlePageFrom(GO_RULES_ARTICLE);
     document.body.append(page);
-    expect(page.querySelector('h1')?.textContent).toBe('How to play Go (9x9)');
+    expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
     expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
-    const play = page.querySelector<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]');
-    expect(play?.textContent).toBe('Play Go against the computer');
+    const hrefs = [
+      ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
+    ].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual([
+      '/?play=computer&gameSpecId=go',
+      '/?play=friend&gameSpecId=go',
+      '/?play=computer&gameSpecId=go',
+      '/?play=friend&gameSpecId=go',
+    ]);
     expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
   });
 });

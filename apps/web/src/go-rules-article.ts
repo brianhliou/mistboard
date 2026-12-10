@@ -9,7 +9,7 @@ import {
   GO_TWO_EYES_SVG,
 } from './go-rules-diagrams.js';
 
-// How to play Go (9x9), #1231. Go is admin-only while it is built, so this
+// How to play Go, #1231. Go is admin-only while it is built, so this
 // page is deliberately outside the article registry (articles-data, the
 // server's ARTICLE_META, the sitemap, the prerender, the rules index and the
 // feeds): the server serves /rules/go only to admitted accounts
@@ -21,7 +21,7 @@ export const GO_RULES_ARTICLE: Article = {
   slug: 'go',
   gameSpecId: 'go',
   kind: 'rules',
-  title: 'How to play Go (9x9)',
+  title: 'How to play Go',
   tagline: 'Surround more of the board than your opponent.',
   summary:
     'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.',
@@ -30,6 +30,7 @@ export const GO_RULES_ARTICLE: Article = {
   noindex: true,
   showInIndex: false,
   audience: 'Admins testing Go 9x9 before it is offered to players.',
+  playButtons: 'computer-and-friend',
   intro: [
     {
       kind: 'paragraph',
@@ -42,7 +43,7 @@ export const GO_RULES_ARTICLE: Article = {
   ],
   sections: [
     {
-      heading: 'Placing and capturing stones',
+      heading: 'Placing and capturing',
       blocks: [
         {
           kind: 'paragraph',
@@ -56,12 +57,17 @@ export const GO_RULES_ARTICLE: Article = {
           kind: 'paragraph',
           text: '**A group that loses its last liberty is captured**, and all its stones come off the board. Below, the two white stones on E5 and E6 have one liberty left, at E4. Black plays there and takes both.',
         },
-        { kind: 'raw-svg', svg: GO_CAPTURE_BEFORE_SVG, caption: 'Black about to play E4.' },
-        { kind: 'raw-svg', svg: GO_CAPTURE_AFTER_SVG, caption: 'After Black E4.' },
+        {
+          kind: 'svg-row',
+          items: [
+            { svg: GO_CAPTURE_BEFORE_SVG, caption: 'Black about to play E4.' },
+            { svg: GO_CAPTURE_AFTER_SVG, caption: 'After Black E4.' },
+          ],
+        },
       ],
     },
     {
-      heading: 'Two moves you may not play',
+      heading: 'Forbidden moves',
       blocks: [
         {
           kind: 'paragraph',
@@ -88,7 +94,7 @@ export const GO_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'Two passes in a row end play',
+      heading: 'Ending the game',
       blocks: [
         {
           kind: 'paragraph',
@@ -113,7 +119,7 @@ export const GO_RULES_ARTICLE: Article = {
       ],
     },
     {
-      heading: 'Counting the score',
+      heading: 'Counting',
       blocks: [
         {
           kind: 'paragraph',
@@ -147,17 +153,38 @@ export const GO_RULES_ARTICLE: Article = {
         // the study created there and this path updated.
         {
           kind: 'embed',
-          path: '/embed/study/hGuS10Uf/CFNQUJwp',
+          path: '/embed/study/xheeTHMl/OoEBcJdv',
           title: 'Go: KataGo Level 7 against Level 8, analysed',
           aspect: [702, 760],
         },
       ],
     },
+    {
+      heading: 'Common questions',
+      blocks: [
+        {
+          kind: 'faq',
+          items: [
+            {
+              question: 'How is this different from Japanese scoring?',
+              answer:
+                'Japanese rules count your territory plus the stones you captured. Chinese rules count your territory plus your stones on the board. The two almost always give the same winner, often by the same margin. Chinese counting is simpler: there are no prisoners to keep, you just count the board. It also changes two habits. Playing inside your own territory costs nothing, so if you are unsure whether a group is alive, play it out instead of arguing over it. And empty points between the two sides’ walls, worth nothing under Japanese rules, are worth a point to whoever fills them here, so fill them before you pass.',
+            },
+            {
+              question: `Why is komi ${GO_DEFAULT_KOMI} and not 7.5?`,
+              answer: `Most Chinese-rules games use 7.5 so that a game can never tie. On a 9x9 board, computer analysis puts the fair komi at ${GO_DEFAULT_KOMI}: with best play from both sides the game is about even at ${GO_DEFAULT_KOMI}, while at 7.5 White is ahead. We chose the fair number and accept the rare draw. A draw counts as a draw in rated games.`,
+            },
+          ],
+        },
+      ],
+    },
     playClosing({
-      heading: 'Play a game',
-      lead: 'Pick a level from 1 to 8 and play the computer.',
-      playLabel: 'Play Go against the computer',
+      heading: 'Play on Mistboard',
+      playLabel: 'Play the computer',
       playHref: '/?play=computer&gameSpecId=go',
+      secondary: [
+        { label: 'Play a friend', href: '/?play=friend&gameSpecId=go', emphasis: 'secondary' },
+      ],
     }),
   ],
 };

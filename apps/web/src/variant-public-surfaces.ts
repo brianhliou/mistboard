@@ -83,19 +83,15 @@ export function rulesSlugForGameSpec(id: GameSpecId): string {
 /** Rules pages served outside the article registry, behind a build flag, for
  *  a variant that is not launched. A room, replay or review of the variant
  *  links its name here while the flag is on. English only: the page has no
- *  locale prefix. `ownPlayCta`: the page ends in its own play section, so the
- *  rules page adds no play row above the intro (articles.ts buildRulesPlayCta). */
+ *  locale prefix. */
 export const GATED_RULES_PAGES: Partial<
-  Record<
-    GameSpecId,
-    { readonly href: string; readonly enabled: () => boolean; readonly ownPlayCta?: true }
-  >
+  Record<GameSpecId, { readonly href: string; readonly enabled: () => boolean }>
 > = {
   // Must match CHINESE_CHECKERS_RULES_HREF (chinese-checkers-rules-route.ts).
   [CHINESE_CHECKERS_SPEC_ID]: { href: '/rules/chinese-checkers', enabled: chineseCheckersEnabled },
   // Must match GO_RULES_HREF (go-rules-route.ts). Admin only while Go is
   // hidden: the build flag or an admin account, as the page itself (#1231).
-  [GO_SPEC_ID]: { href: '/rules/go', enabled: goOffered, ownPlayCta: true },
+  [GO_SPEC_ID]: { href: '/rules/go', enabled: goOffered },
 };
 
 /** The variant link on a meta card (a room's info card, a replay, a review):
