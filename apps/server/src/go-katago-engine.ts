@@ -8,9 +8,10 @@
 // that measured them.
 //
 // One warm GTP process per net, kept between moves: "human" (the b6c96 main
-// net plus KataGo's Human SL model, MISTBOARD_KATAGO_NET_HUMAN) for 4 to 6,
-// b10c128 "large" for 7 and 8, and b6c96 "small", which plays 4 to 6 only on a
-// server with no human net (the loose fallback specs in go-katago.ts). Levels
+// net plus KataGo's Human SL model, MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5,
+// b10c128 "large" for 6 to 8, and b6c96 "small", which plays 4 to 6 only on a
+// server without the level's own net (the loose fallback specs in
+// go-katago.ts). Levels
 // on one net share it and set their search keys (and on the human process the
 // Human SL keys) with kata-set-param before every genmove. The pattern is the
 // warm UCI session's (uci-engine-harness.ts UciEngineSession): one request at a
@@ -371,8 +372,8 @@ export class GoKatagoSession {
 
 /** The variables, each a path (the review net optional); null (nothing spawned) unless the binary
  * and at least one net are set and exist. The human model needs the small net
- * as its main net, and is left out (4 to 6 fall back to the loose small-net
- * levels) when only it is set. */
+ * as its main net, and is left out (4 and 5 fall back to the TypeScript bot)
+ * when only it is set. */
 export function resolveGoKatagoConfig(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
@@ -420,7 +421,7 @@ export class GoKatagoProvider {
   }
 
   /** The level's spec when this provider plays it in `state`, else null: the
-   * table's spec, or for 4 to 6 the loose fallback when the human net is absent. */
+   * table's spec, or for 4 to 6 the loose fallback when its net is absent. */
   specFor(state: GoState, level: GoBotLevel): GoKatagoLevelSpec | null {
     if (!goKatagoEligible(state)) return null;
     return goKatagoServedSpec(level, this.nets);
