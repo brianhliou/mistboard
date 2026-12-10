@@ -11,9 +11,12 @@ import { clockPolicyKindFor } from '@mistboard/game';
 //   - paused rooms (already excluded before this module existed),
 //   - correspondence games, which are measured in days per move and reconnect
 //     to a resumable state,
-//   - rooms nobody has touched in DEPLOY_GATE_IDLE_MS: an abandoned tab left
-//     open. A live game in real play cannot go quiet this long without its
-//     clock flagging, so silence here means the players are gone.
+//   - rooms nobody has touched in DEPLOY_GATE_IDLE_MS, unless the player to
+//     move is still at the board with time left (moverIsThinking). Presets up
+//     to 10 + 5 flag at about this point anyway; a 30 + 20 or a custom hour
+//     does not, and its player can think for longer than ten minutes. An open
+//     tab looks the same as a thinking player, so this only buys time up to
+//     DEPLOY_GATE_THINKING_CAP_MS: past that the deploy goes ahead.
 //   - PvE games on an engine path that survives a restart (RESUMABLE_PVE_GAME_SPECS
 //     below, #559): paused at shutdown, resumed on the new build, the bot
 //     searching again. A restart costs that player a reconnect, not the game.
@@ -21,6 +24,14 @@ import { clockPolicyKindFor } from '@mistboard/game';
 // Everything excluded still replays from its event log on reconnect. The gate
 // is about interrupting attention, not about correctness.
 export const DEPLOY_GATE_IDLE_MS = 10 * 60_000;
+
+// The longest one move can hold a deploy, however long the clock is. A room
+// nobody is connected to never gets past DEPLOY_GATE_IDLE_MS, so the worst an
+// abandoned room can do is this, and only with its tab left open on the turn
+// of the player who walked away. A player cut off after half an hour on one
+// move loses nothing but the connection: the game is paused at shutdown and
+// replays from its log.
+export const DEPLOY_GATE_THINKING_CAP_MS = 30 * 60_000;
 
 // What a create route tells the drain about the game it is about to make.
 export type DrainCreate = {
@@ -89,12 +100,16 @@ export type DeployGateRoom = {
   // Empty/absent logs fail SAFE (the room gates): a room with no readable
   // activity is not evidence that nobody is playing.
   events?: readonly { at?: number }[];
+  // Connected sockets. Absent reads as nobody at the board.
+  clients?: Iterable<{ seat?: string; displaced?: boolean }>;
   projection: {
     // Chess rooms carry a boolean; tenant rooms carry the pause record
     // ({ at, activeColor }) while a server stop has them paused. Either way,
     // present and truthy means no clock is running.
     paused?: boolean | object;
-    state: { status: { type: string } };
+    // Chess rooms keep the clock on the state, tenant rooms on the projection.
+    state: { status: { type: string }; clock?: unknown };
+    clock?: unknown;
     timeControl?: { daysPerMove?: number } | null;
     // Seat -> client id; read only to tell a PvE room from a PvP one.
     seats?: object;
@@ -128,9 +143,32 @@ export function deployGateReasonFor(
   if (room.projection.paused) return 'paused';
   if (clockPolicyKindFor(room.projection.timeControl) !== 'live') return 'correspondence';
   const lastEventAt = lastEventTimestamp(room);
-  if (lastEventAt !== null && nowMs - lastEventAt >= DEPLOY_GATE_IDLE_MS) return 'idle';
+  const quietMs = lastEventAt === null ? 0 : nowMs - lastEventAt;
+  if (quietMs >= DEPLOY_GATE_THINKING_CAP_MS) return 'idle';
+  if (quietMs >= DEPLOY_GATE_IDLE_MS && !moverIsThinking(room, nowMs)) return 'idle';
   if (isResumablePve?.(room)) return 'pve';
   return 'gating';
+}
+
+/**
+ * Whether the player to move is connected, with their clock running and time
+ * left on it. False when an engine is to move (it holds no socket), when the
+ * mover has closed the tab, and when the clock has run out or is not running.
+ */
+export function moverIsThinking(room: DeployGateRoom, nowMs: number): boolean {
+  const clock = (room.projection.clock ?? room.projection.state.clock) as {
+    activeColor?: string | null;
+    remainingMs?: Record<string, number>;
+    runningSince?: number | null;
+  } | null;
+  const mover = clock?.activeColor;
+  if (!mover || typeof clock.runningSince !== 'number') return false;
+  const remainingMs = clock.remainingMs?.[mover];
+  if (typeof remainingMs !== 'number' || nowMs - clock.runningSince >= remainingMs) return false;
+  for (const client of room.clients ?? []) {
+    if (client.seat === mover && !client.displaced) return true;
+  }
+  return false;
 }
 
 /** The number of rooms a deploy would actually interrupt. */
