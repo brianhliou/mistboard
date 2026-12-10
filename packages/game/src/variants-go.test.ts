@@ -105,7 +105,7 @@ test('Go boards are 9, 13 or 19 and komi steps in halves', () => {
     assert.equal(state.turn, 'black');
     assert.equal(state.phase, 'play');
     assert.equal(state.rules.komi, game.GO_DEFAULT_KOMI);
-    assert.deepEqual(state.rules, { ruleset: 'chinese', komi: 7.5 });
+    assert.deepEqual(state.rules, { ruleset: 'chinese', komi: 7 });
   }
   for (const size of [0, 8, 10, 15, 21]) {
     assert.throws(() => game.createGoState({ size: size as GoBoardSize }));
@@ -309,9 +309,9 @@ test('Go resumes from scoring with the opponent of the last passer and finalizes
   assert.equal(finished.state.phase, 'finished');
   assert.equal(finished.state.result?.black, 81);
   assert.equal(finished.state.result?.winner, 'black');
-  assert.equal(finished.state.result?.margin, 73.5);
+  assert.equal(finished.state.result?.margin, 74);
   assert.deepEqual(finished.state.result?.dead, [pt('D4')]);
-  assert.equal(game.goResultString(finished.state.result!), 'B+73.5');
+  assert.equal(game.goResultString(finished.state.result!), 'B+74');
   assert.equal(rejection(finished.state, 'A1'), 'not-in-play');
   assert.equal(game.resumeGoPlay(finished.state).ok, false);
   assert.equal(game.finalizeGo(finished.state).ok, false);
@@ -369,7 +369,36 @@ test('Go area score counts stones and single-colour regions', () => {
   const empty = score(game.createGoState({ size: 9 }));
   assert.deepEqual([empty.black, empty.white, empty.neutral], [0, 0, 81]);
   assert.equal(empty.winner, 'white');
-  assert.equal(game.goResultString(empty), 'W+7.5');
+  assert.equal(game.goResultString(empty), 'W+7');
+});
+
+// Black 44, White 37: at the default komi of 7 the count is level.
+const JIGO = [
+  '....XO...',
+  '....XO...',
+  '....XO...',
+  '....XO...',
+  '...XO....',
+  '....XO...',
+  '....XO...',
+  '....XO...',
+  '....XO...',
+];
+
+test('Go at komi 7 scores a seven-point Black lead as a tie (jigo), ', () => {
+  const ended = play(diagram(JIGO, game.GO_DEFAULT_KOMI), 'pass', 'pass');
+  assert.equal(ended.phase, 'scoring');
+  const finished = game.finalizeGo(ended, []);
+  assert.ok(finished.ok);
+  const result = finished.state.result!;
+  assert.deepEqual([result.black, result.white, result.komi], [44, 37, 7]);
+  assert.equal(result.winner, null);
+  assert.equal(result.margin, 0);
+  assert.equal(game.goResultString(result), '0');
+  // The same board at the old 7.5 is White's by half a point.
+  const old = score(diagram(JIGO, 7.5));
+  assert.equal(old.winner, 'white');
+  assert.equal(game.goResultString(old), 'W+0.5');
 });
 
 test('Go area score removes the agreed dead stones', () => {
@@ -423,8 +452,8 @@ test('Go area score leaves a seki liberty neutral and counts eyes inside it', ()
 
 test('Go position string round-trips and rejects malformed input', () => {
   const empty = game.createGoState({ size: 9 });
-  assert.equal(game.goPosition(empty), '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5');
-  assert.equal(empty.root, '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5');
+  assert.equal(game.goPosition(empty), '9/9/9/9/9/9/9/9/9 b 0 0,0 7');
+  assert.equal(empty.root, '9/9/9/9/9/9/9/9/9 b 0 0,0 7');
   const state = play(game.createGoState({ size: 13, komi: 6.5 }), 'D4', 'N13', 'pass');
   const text = game.goPosition(state);
   assert.equal(text, '12W/13/13/13/13/13/13/13/13/3B9/13/13/13 w 1 0,0 6.5');
@@ -465,11 +494,11 @@ test('Go SGF exports moves, passes and the result, and imports the main line', (
   const sgf = game.goToSgf(state);
   assert.equal(
     sgf,
-    '(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7.5]RU[Chinese]RE[W+8.5];B[cg];W[gc];B[];W[ee];B[];W[])',
+    '(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7]RU[Chinese]RE[W+8];B[cg];W[gc];B[];W[ee];B[];W[])',
   );
   const parsed = game.parseGoSgf(sgf);
   assert.ok(parsed.ok);
-  assert.equal(parsed.declaredResult, 'W+8.5');
+  assert.equal(parsed.declaredResult, 'W+8');
   assert.deepEqual(parsed.state.moves, state.moves);
   assert.deepEqual(parsed.state.board, state.board);
   assert.equal(parsed.state.phase, 'scoring');
@@ -480,7 +509,7 @@ test('Go SGF exports moves, passes and the result, and imports the main line', (
   );
   assert.ok(loose.ok);
   assert.equal(loose.state.size, 9);
-  assert.equal(loose.state.rules.komi, 7.5);
+  assert.equal(loose.state.rules.komi, game.GO_DEFAULT_KOMI);
   assert.deepEqual(
     loose.state.moves.map((move) => game.formatGoMove(move, 9)),
     ['E5', 'pass', 'D6'],
@@ -539,7 +568,7 @@ test('Go SGF carries players, a pass as an empty move, and the result it is give
   });
   assert.equal(
     sgf,
-    '(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7.5]RU[Chinese]PB[Ann \\]x]PW[Bot\\\\2]RE[W+R];B[aa];W[];B[ii])',
+    '(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7]RU[Chinese]PB[Ann \\]x]PW[Bot\\\\2]RE[W+R];B[aa];W[];B[ii])',
   );
   const parsed = game.parseGoSgf(sgf);
   assert.ok(parsed.ok);

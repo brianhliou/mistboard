@@ -35,6 +35,7 @@ import {
 import {
   createGoState,
   formatGoMove,
+  GO_DEFAULT_KOMI,
   type GoMove,
   type GoState,
   playGoMove,
@@ -132,7 +133,7 @@ async function playGame(
   seed: number,
   trace?: string,
 ): Promise<GameRecord> {
-  let state = createGoState({ size: 9, komi: 7.5 });
+  let state = createGoState({ size: 9, komi: GO_DEFAULT_KOMI });
   const cap = 4 * 81;
   let plies = 0;
   const moves: string[] = [];

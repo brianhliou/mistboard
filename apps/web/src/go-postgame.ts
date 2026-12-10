@@ -141,8 +141,10 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
     );
     // A scored game reads as the room's card ("White wins by 38.5 · 63.5 to
     // 25", the komi working as its hover text); any other ending reads as the
-    // recorded result, with no count.
-    const scored = go.score?.winner ? goCardResult(go.score.winner, go.score) : null;
+    // recorded result, with no count. A tie at whole-number komi (jigo) is
+    // scored too: "Draw · 41 to 41".
+    const scored =
+      go.reason === 'score' && go.score ? goCardResult(go.score.winner, go.score) : null;
     const status =
       scored?.line ??
       reviewOutcomeLine(
@@ -213,6 +215,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
       // The final position shows the dead stones both players accepted, and
       // only when the game was scored; a resignation or timeout has no count.
       dead: go.dead ?? [],
+      // The game's own komi: 7 from 2026-12-09, 7.5 for a game recorded before.
+      komi: go.komi,
       countAt: go.reason === 'score' && go.dead ? lastPly : 'none',
       // SGF, JSON and the board card, each behind the same admin gate as this
       // page (go-http.ts). No embed row: embeds are for strangers, and Go's

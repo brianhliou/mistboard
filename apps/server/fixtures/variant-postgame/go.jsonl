@@ -1,4 +1,4 @@
-{"type":"room-created","at":1767225600000,"roomId":"go_sample_0007","gameSpecId":"go"}
+{"type":"room-created","at":1767225600000,"roomId":"go_sample_0007","gameSpecId":"go","setup":{"komi":7}}
 {"type":"move-played","at":1767225603000,"roomId":"go_sample_0007","color":"black","move":{"type":"place","point":0}}
 {"type":"move-played","at":1767225606000,"roomId":"go_sample_0007","color":"white","move":{"type":"place","point":5}}
 {"type":"move-played","at":1767225609000,"roomId":"go_sample_0007","color":"black","move":{"type":"place","point":79}}

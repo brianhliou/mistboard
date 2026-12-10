@@ -83,22 +83,22 @@ describe('Go rules diagrams are legal and show what the text says', () => {
     expect(checkGoMove(state, place('C1'))).toMatchObject({ ok: false, reason: 'suicide' });
   });
 
-  it('scored: with B3 dead, Black 41 and White 40, White wins by 6.5 on 7.5 komi', () => {
+  it('scored: with B3 dead, Black 41 and White 40, White wins by 6 on 7 komi', () => {
     const score = goRulesScore();
     expect(score).toMatchObject({
       black: 41,
       white: 40,
       neutral: 0,
-      komi: 7.5,
+      komi: 7,
       winner: 'white',
-      margin: 6.5,
+      margin: 6,
     });
     expect(prose).toContain('Black has 41 points and White 40');
-    expect(prose).toContain('White has 47.5 against Black’s 41, so White wins by 6.5 points');
+    expect(prose).toContain('White has 47 against Black’s 41, so White wins by 6 points');
   });
 
   it('passes: two in a row count, a stone between them does not, and resume hands the move to the first passer', () => {
-    const start = goRulesPosition('9/9/9/9/9/9/9/9/9 b 0 0,0 7.5');
+    const start = goRulesPosition('9/9/9/9/9/9/9/9/9 b 0 0,0 7');
     const pass = { type: 'pass' as const };
     const once = playGoMove(start, pass);
     if (!once.ok) throw new Error(once.reason);
@@ -181,6 +181,10 @@ describe('Go rules page copy', () => {
       .join('\n');
     expect(intro).toContain('Chinese rules of Go');
     expect(prose).toContain(`White gets ${GO_DEFAULT_KOMI} extra points, called komi`);
+    // Decided 2026-12-09: whole-number komi, so equal totals are a draw.
+    expect(GO_DEFAULT_KOMI).toBe(7);
+    expect(prose).toContain('If the two totals come out equal, the game is a draw.');
+    expect(prose).not.toContain('never end in a tie');
     expect(GO_RULES_ARTICLE.summary).toContain('under Chinese rules');
     expect(prose).toContain('it is how the Chinese rules count');
   });

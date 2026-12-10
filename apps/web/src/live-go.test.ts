@@ -54,8 +54,11 @@ const A2 = 9;
 
 type Logged = { move: GoRoomMove; color: GoColor };
 
-function play(points: readonly (number | 'pass')[]): { state: GoRoomState; log: Logged[] } {
-  let state = createGoRoomState(ROOM);
+function play(
+  points: readonly (number | 'pass')[],
+  komi?: number,
+): { state: GoRoomState; log: Logged[] } {
+  let state = createGoRoomState(ROOM, komi);
   const log: Logged[] = [];
   for (const point of points) {
     const seat = state.go.turn;
@@ -273,11 +276,11 @@ describe('Go live room', () => {
     );
     // Totals first, komi already in White's, the working after it.
     const count = panel?.querySelector('[data-go-score]')?.textContent ?? '';
-    const parts = /^Black (\d+), White (\d+(?:\.\d+)?) \((\d+) \+ 7\.5 komi\)$/.exec(count);
+    const parts = /^Black (\d+), White (\d+(?:\.\d+)?) \((\d+) \+ 7 komi\)$/.exec(count);
     expect(parts, count).not.toBeNull();
-    expect(Number(parts?.[2])).toBe(Number(parts?.[3]) + 7.5);
+    expect(Number(parts?.[2])).toBe(Number(parts?.[3]) + 7);
     expect(panel?.querySelector('.go-scoring-panel__komi')?.textContent).toBe(
-      `(${parts?.[3]} + 7.5 komi)`,
+      `(${parts?.[3]} + 7 komi)`,
     );
     expect(panel?.querySelector('[data-go-accept]')?.textContent).toBe('Accept score');
     expect(panel?.querySelector('[data-go-resume]')?.textContent).toBe('Resume play');
@@ -324,20 +327,62 @@ describe('Go live room', () => {
     // The info card reads on one line, the totals muted after a middle dot; the
     // komi working is its hover text. Under the move list the result keeps its
     // second line, which a phone can read without a hover.
-    const breakdown = 'Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)';
+    const breakdown = 'Black wins by 74 points: Black 81, White 7 (0 + 7 komi)';
     expect(document.body.textContent).not.toContain(breakdown);
     const card = document.querySelector<HTMLElement>('.game-meta-card__status');
-    expect(card?.textContent).toBe('Black wins by 73.5 · 81 to 7.5');
-    expect(card?.querySelector('.game-meta-card__status-detail')?.textContent).toBe('· 81 to 7.5');
+    expect(card?.textContent).toBe('Black wins by 74 · 81 to 7');
+    expect(card?.querySelector('.game-meta-card__status-detail')?.textContent).toBe('· 81 to 7');
     expect(card?.title).toBe(breakdown);
     expect(document.querySelector('.game-result__detail')?.textContent).toBe(
-      'Black 81, White 7.5 (0 + 7.5 komi)',
+      'Black 81, White 7 (0 + 7 komi)',
     );
     const summary = document.querySelector<HTMLElement>('.game-result__summary');
-    expect(summary?.textContent).toBe('Black wins by 73.5 points');
+    expect(summary?.textContent).toBe('Black wins by 74 points');
     expect(summary?.title).toBe(breakdown);
     expect(document.querySelector('[data-go-pass]')).toBeNull();
     expect(document.querySelector('[data-go-scoring-panel]')).toBeNull();
+  });
+
+  it('reads a tie at komi 7 as a draw, with both totals and the komi working (jigo)', async () => {
+    // Two walls: Black owns 44 points, White 37, so 44 to 37 + 7 is level.
+    const walls: number[] = [];
+    for (let y = 0; y < 9; y += 1) {
+      const bend = y === 4 ? 1 : 0;
+      walls.push(y * 9 + 4 - bend, y * 9 + 5 - bend);
+    }
+    let { state, log } = play([...walls, 'pass', 'pass']);
+    for (const seat of ['black', 'white'] as const) {
+      const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
+      if (!move) throw new Error('accept refused');
+      state = applyGoRoomMove(state, move);
+      log = [...log, { move, color: seat }];
+    }
+    expect(state.status).toEqual({ type: 'finished', winner: null, reason: 'score' });
+    await mount(state, log, 'black');
+    const breakdown = 'Draw: Black 44, White 44 (37 + 7 komi)';
+    const card = document.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(card?.textContent).toBe('Draw · 44 to 44');
+    expect(card?.title).toBe(breakdown);
+    expect(document.querySelector('.game-result__detail')?.textContent).toBe(
+      'Black 44, White 44 (37 + 7 komi)',
+    );
+    const summary = document.querySelector<HTMLElement>('.game-result__summary');
+    expect(summary?.textContent).toBe('Draw • Points');
+    expect(summary?.title).toBe(breakdown);
+  });
+
+  it('keeps a room recorded at the old 7.5 komi counting at 7.5', async () => {
+    let { state, log } = play([E5, 'pass', 'pass'], 7.5);
+    for (const seat of ['black', 'white'] as const) {
+      const move = canonicalGoRoomMove(state, { type: 'accept' }, seat);
+      if (!move) throw new Error('accept refused');
+      state = applyGoRoomMove(state, move);
+      log = [...log, { move, color: seat }];
+    }
+    await mount(state, log, 'black');
+    const card = document.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(card?.textContent).toBe('Black wins by 73.5 · 81 to 7.5');
+    expect(card?.title).toBe('Black wins by 73.5 points: Black 81, White 7.5 (0 + 7.5 komi)');
   });
 
   // Phone, 390x844: the scoring panel takes a line of its own above the move

@@ -23,7 +23,7 @@ export function isGoAnalysisEngine(engineId: string | null | undefined): boolean
 /**
  * Points of score lead the mover gave up at which a move earns each grade.
  * Two points is about one weak endgame move on 9x9, five a lost small group or
- * a missed tesuji, ten a dead group or a lost semeai: on a 9x9 board with 7.5
+ * a missed tesuji, ten a dead group or a lost semeai: on a 9x9 board with 7
  * komi a ten-point swing usually decides the game.
  */
 export const GO_POINTS_LOST_THRESHOLDS = { inaccuracy: 2, mistake: 5, blunder: 10 } as const;

@@ -1,6 +1,10 @@
+import { GO_SPEC_ID } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { finishedSeatScores } from './current-games-model.js';
 import { writeDisplayPreference } from './display-preferences.js';
+import type { FeaturedGame } from './game-display.js';
 import type { GoPostgameResponse } from './go-postgame.js';
+import { profileResultTone } from './profile-ui.js';
 
 function memoryStorage(): void {
   const store = new Map<string, string>();
@@ -13,6 +17,20 @@ function memoryStorage(): void {
     },
   });
 }
+
+// The start position each review's tree adapter was built from, so a test can
+// read the komi the review counts at (a Go review has no engine, so no FEN box).
+const adapterRoots = vi.hoisted(() => [] as unknown[]);
+vi.mock('./review/go-tree-adapter.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./review/go-tree-adapter.js')>();
+  return {
+    ...actual,
+    makeGoTreeAdapter: (...args: Parameters<typeof actual.makeGoTreeAdapter>) => {
+      adapterRoots.push(args[0]);
+      return actual.makeGoTreeAdapter(...args);
+    },
+  };
+});
 
 const ROOM = 'go_review';
 const E5 = 40;
@@ -147,6 +165,31 @@ describe('Go postgame review', () => {
     expect(root.querySelector('.go-territory--white')).toBeNull();
   });
 
+  it('a game recorded at the old 7.5 komi reviews at 7.5, and a new one at 7', async () => {
+    adapterRoots.length = 0;
+    await mount(fixture('score'), true);
+    expect((adapterRoots.at(-1) as { rules: { komi: number } }).rules.komi).toBe(7.5);
+    window.dispatchEvent(new Event('pagehide'));
+    document.body.innerHTML = '<div id="app"></div>';
+    const current = fixture('score');
+    current.go.komi = 7;
+    await mount(current, true);
+    expect((adapterRoots.at(-1) as { rules: { komi: number } }).rules.komi).toBe(7);
+  });
+
+  it('a tie at komi 7 reads as a draw, with both totals and the komi working (jigo)', async () => {
+    const tie = fixture('score');
+    tie.game.result = 'draw';
+    tie.go.komi = 7;
+    tie.go.winner = null;
+    tie.go.score = { black: 44, white: 37, neutral: 0, komi: 7, winner: null, margin: 0 };
+    const { root } = await mount(tie, true);
+    const status = root.querySelector<HTMLElement>('.game-meta-card__status');
+    expect(status?.textContent).toBe('Draw · 44 to 44');
+    expect(status?.querySelector('.game-meta-card__status-detail')?.textContent).toBe('· 44 to 44');
+    expect(status?.title).toBe('Draw: Black 44, White 44 (37 + 7 komi)');
+  });
+
   it("White's total leads when White wins, komi already in it", async () => {
     const { currentLocale } = await import('./i18n/locale.js');
     const { ensureLocaleCatalog } = await import('./i18n/catalog.js');
@@ -156,6 +199,11 @@ describe('Go postgame review', () => {
       line: 'White wins by 38.5',
       detail: '63.5 to 25',
       title: 'White wins by 38.5 points: Black 25, White 63.5 (56 + 7.5 komi)',
+    });
+    expect(goCardResult(null, { black: 41, white: 34, komi: 7, margin: 0 })).toEqual({
+      line: 'Draw',
+      detail: '41 to 41',
+      title: 'Draw: Black 41, White 41 (34 + 7 komi)',
     });
   });
 
@@ -201,5 +249,18 @@ describe('Go postgame review', () => {
     expect(labels()).toBe('A1B2C3D4E5F6G7H8J9');
     writeDisplayPreference('boardCoordinates', false);
     expect(labels()).toBe('');
+  });
+});
+
+describe('a drawn Go game in the lists (#1231)', () => {
+  it('a profile row reads a draw for either seat, and a finished list gives each seat ½', () => {
+    for (const playerColor of ['black', 'white'] as const) {
+      const row = { variant: GO_SPEC_ID, result: 'draw', playerColor } as unknown as FeaturedGame;
+      expect(profileResultTone(row)).toBe('draw');
+    }
+    expect([...finishedSeatScores('draw', 'black', 'white')]).toEqual([
+      ['black', '½'],
+      ['white', '½'],
+    ]);
   });
 });

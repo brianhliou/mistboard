@@ -24,13 +24,13 @@ export function goRulesPlay(state: GoState, name: string): GoState {
 }
 
 /** White's pair E5-E6 has one liberty, E4; Black to move. */
-export const GO_RULES_CAPTURE_BEFORE = '9/9/4B4/3BWB3/3BWB3/9/9/9/9 b 0 0,0 7.5';
+export const GO_RULES_CAPTURE_BEFORE = '9/9/4B4/3BWB3/3BWB3/9/9/9/9 b 0 0,0 7';
 /** Black's F5 has one liberty, E5; White to move and take it. */
-export const GO_RULES_KO_BEFORE = '9/9/9/4BW3/3B1BW2/4BW3/9/9/9 w 0 0,0 7.5';
+export const GO_RULES_KO_BEFORE = '9/9/9/4BW3/3B1BW2/4BW3/9/9/9 w 0 0,0 7';
 /** A black corner group whose only liberties are its eyes at A1 and C1. */
-export const GO_RULES_TWO_EYES = '9/9/9/9/9/9/WWWWW4/BBBBW4/1B1BW4 w 0 0,0 7.5';
+export const GO_RULES_TWO_EYES = '9/9/9/9/9/9/WWWWW4/BBBBW4/1B1BW4 w 0 0,0 7';
 /** Play is over: walls split the board and White's B3 is dead. */
-export const GO_RULES_SCORED = '3BW4/3BW4/3BW4/3BWW3/3BBW3/4BW3/1W2BW3/4BW3/4BW3 b 0 0,0 7.5';
+export const GO_RULES_SCORED = '3BW4/3BW4/3BW4/3BWW3/3BBW3/4BW3/1W2BW3/4BW3/4BW3 b 0 0,0 7';
 export const GO_RULES_SCORED_DEAD = ['B3'] as const;
 
 export function goRulesKoAfterCapture(): GoState {

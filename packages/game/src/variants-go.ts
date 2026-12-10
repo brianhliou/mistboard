@@ -4,7 +4,8 @@
 // Rules are Chinese: area scoring (stones plus empty regions bordered by one
 // colour only), suicide illegal, positional superko (a placement may not
 // recreate any earlier whole-board position, whichever side is to move), komi
-// 7.5 unless given. Board sizes 9, 13 and 19; handicap is out of scope. Two
+// 7 unless given (decided 2026-12-09; whole-number komi makes a tie, jigo,
+// possible, and a tie is a draw). Board sizes 9, 13 and 19; handicap is out of scope. Two
 // consecutive passes end play and open the scoring phase, where the dead-stone
 // set is agreed; play can resume from there (see resumeGoPlay).
 //
@@ -16,7 +17,7 @@
 export type GoColor = 'black' | 'white';
 export type GoBoardSize = 9 | 13 | 19;
 export const GO_BOARD_SIZES: readonly GoBoardSize[] = [9, 13, 19];
-export const GO_DEFAULT_KOMI = 7.5;
+export const GO_DEFAULT_KOMI = 7;
 export type GoRules = { readonly ruleset: 'chinese'; readonly komi: number };
 export type GoPhase = 'play' | 'scoring' | 'finished';
 export type GoMove = { readonly type: 'place'; readonly point: number } | { readonly type: 'pass' };
@@ -681,7 +682,7 @@ function sgfText(value: string): string {
 // ---- Position string ----
 //
 // "<rows> <turn> <passes> <byBlack>,<byWhite> <komi>", for example the empty
-// 9x9 start "9/9/9/9/9/9/9/9/9 b 0 0,0 7.5". Rows run from the top row down
+// 9x9 start "9/9/9/9/9/9/9/9/9 b 0 0,0 7". Rows run from the top row down
 // to row 1, each left to right: B and W stones, decimal runs of empty points.
 // The row count is the size. Passes are the consecutive-pass count (2 means
 // the scoring phase). Prisoners are the stones each colour has captured.

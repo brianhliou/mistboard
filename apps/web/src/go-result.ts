@@ -25,26 +25,33 @@ export function goCountLines(score: GoCount): { totals: string; komi: string | n
   };
 }
 
-/** "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)". */
-export function goPointsBreakdown(winner: GoSide, score: GoScoredCount): string {
+/** "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)"; a tie
+ *  (jigo, possible with whole-number komi) reads "Draw: Black 41, White 41
+ *  (34 + 7 komi)". */
+export function goPointsBreakdown(winner: GoSide | null, score: GoScoredCount): string {
   const count = goCountLines(score);
   return t('result.goPointsBreakdown', {
-    line: t('result.goWinsByPoints', { color: colorWord(winner), margin: String(score.margin) }),
+    line: winner
+      ? t('result.goWinsByPoints', { color: colorWord(winner), margin: String(score.margin) })
+      : t('result.draw'),
     count: count.komi ? `${count.totals} ${count.komi}` : count.totals,
   });
 }
 
 /** The info card's one line: "White wins by 38.5" and, muted after a middle
  *  dot, "63.5 to 25" (winner's total first, komi in White's). The komi working
- *  is the line's hover text, the full breakdown above. */
+ *  is the line's hover text, the full breakdown above. A tie reads "Draw" and
+ *  "41 to 41". */
 export function goCardResult(
-  winner: GoSide,
+  winner: GoSide | null,
   score: GoScoredCount,
 ): { line: string; detail: string; title: string } {
   const white = score.white + score.komi;
   const [won, lost] = winner === 'white' ? [white, score.black] : [score.black, white];
   return {
-    line: t('result.goWinsByMargin', { color: colorWord(winner), margin: String(score.margin) }),
+    line: winner
+      ? t('result.goWinsByMargin', { color: colorWord(winner), margin: String(score.margin) })
+      : t('result.draw'),
     detail: t('result.goTotals', { winner: String(won), loser: String(lost) }),
     title: goPointsBreakdown(winner, score),
   };

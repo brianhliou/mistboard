@@ -18,9 +18,11 @@ import {
   getGoPlayerView,
   goBotDisplayName,
   goRoomClockOwner,
+  goRoomKomiFromSetup,
   goRoomMoveFromMessage,
   goRoomRejection,
   goRoomSeatMayAct,
+  goRoomSetup,
   isGoColor,
   isGoRoomMove,
 } from '@mistboard/game';
@@ -114,7 +116,11 @@ export const goTenant: VariantTenant<
   // In scoring both seats may toggle, accept or resume, and nobody's clock runs.
   clockOwner: goRoomClockOwner,
   rules: {
-    createInitialState: (id) => createGoRoomState(id),
+    // The komi is logged with the room (decided 2026-12-09: 7, so a game can
+    // end in a tie), and a log from before then, with no setup, replays at the
+    // 7.5 it was played at.
+    createSetup: () => goRoomSetup(),
+    createInitialState: (id, setup) => createGoRoomState(id, goRoomKomiFromSetup(setup)),
     applyMove: (state, move) => {
       const next = applyGoRoomMove(state, move);
       if (next === state) throw new Error(`go: illegal move ${JSON.stringify(move)}`);

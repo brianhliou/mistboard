@@ -121,11 +121,11 @@ export const GO_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: `**White gets ${GO_DEFAULT_KOMI} extra points, called komi**, to make up for Black moving first. The half point means a game can never end in a tie.`,
+          text: `**White gets ${GO_DEFAULT_KOMI} extra points, called komi**, to make up for Black moving first. If the two totals come out equal, the game is a draw.`,
         },
         {
           kind: 'paragraph',
-          text: 'Here White’s stone on B3 is dead and comes off. The small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47.5 against Black’s 41, so White wins by 6.5 points.',
+          text: 'Here White’s stone on B3 is dead and comes off. The small marks show whom each empty point counts for. Black has 41 points and White 40. With komi White has 47 against Black’s 41, so White wins by 6 points.',
         },
         {
           kind: 'raw-svg',

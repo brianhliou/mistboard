@@ -1,4 +1,11 @@
-import { type GoColor, type GoMove, type GoState, goPosition, parseGoMove } from '@mistboard/game';
+import {
+  createGoState,
+  type GoColor,
+  type GoMove,
+  type GoState,
+  goPosition,
+  parseGoMove,
+} from '@mistboard/game';
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import type { GoBoardMarker } from '../go-board-markers.js';
 import { t } from '../i18n/catalog.js';
@@ -18,6 +25,10 @@ export type GoReviewConfig = TreeReviewConfig<GoMove, GoState> & {
   /** Which positions show a count (go-tree-adapter.ts); studies count every
    *  position both players passed in. */
   countAt?: GoCountAt;
+  /** A finished game's own komi, for a review that starts from the empty
+   *  board: a game recorded at the old 7.5 still counts at 7.5. A chapter with
+   *  a parsed root carries its komi in that root. */
+  komi?: number;
 };
 
 /** A stored Go eval is KataGo's Black win rate, written as linear cp
@@ -37,8 +48,9 @@ function pointOf(text: string, size: GoState['size']): number | null {
 /** Mounted by gated owners only: the study page and the finished-game review
  *  (go-postgame.ts), both behind the server's admin gate for Go. */
 export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeReviewHandle {
-  const { dead = [], countAt = 'every', ...treeConfig } = config;
-  const chapterRoot = config.root?.truth;
+  const { dead = [], countAt = 'every', komi, ...treeConfig } = config;
+  const chapterRoot =
+    config.root?.truth ?? (komi === undefined ? undefined : createGoState({ size: 9, komi }));
   const adapter = makeGoTreeAdapter(chapterRoot, dead, countAt);
   const size = adapter.initialTruth().size;
   const presentation: TreePresentation<

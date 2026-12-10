@@ -449,20 +449,21 @@ const tenant: WebVariantTenant<GoColor> = {
   },
   finishedTitle: (winner, reason) => {
     const score = core?.state.view?.score;
-    if (!winner || reason !== 'score' || !score) return null;
-    // "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)".
+    if (reason !== 'score' || !score) return null;
+    // "Black wins by 11.5 points: Black 50, White 38.5 (31 + 7.5 komi)"; a tie
+    // (no winner) reads "Draw: Black 41, White 41 (34 + 7 komi)".
     return goPointsBreakdown(winner, score);
   },
   // "White wins by 38.5 · 63.5 to 25" on one line in the ~300px card, the komi
-  // working as its hover text.
+  // working as its hover text; a tie reads "Draw · 41 to 41".
   finishedCardLine: (winner, reason) => {
     const score = core?.state.view?.score;
-    if (!winner || reason !== 'score' || !score) return null;
+    if (reason !== 'score' || !score) return null;
     return goCardResult(winner, score);
   },
-  finishedDetail: (winner, reason) => {
+  finishedDetail: (_winner, reason) => {
     const score = core?.state.view?.score;
-    if (!winner || reason !== 'score' || !score) return null;
+    if (reason !== 'score' || !score) return null;
     // "Black 50, White 38.5 (31 + 7.5 komi)", readable without a hover.
     const count = goCountLines(score);
     return count.komi ? `${count.totals} ${count.komi}` : count.totals;

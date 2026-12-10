@@ -173,14 +173,46 @@ test('Go review: a scored game carries its stones and passes, the accepted dead 
   );
   assert.equal(payload.go.reason, 'score');
   assert.deepEqual(payload.go.dead, [39]);
-  assert.equal(payload.go.komi, 7.5);
+  assert.equal(payload.go.komi, 7);
   // White's D5 is dead: Black owns the whole board, White has only komi.
   assert.equal(payload.go.score?.winner, 'black');
   assert.equal(payload.go.score?.black, 81);
   assert.equal(payload.go.score?.white, 0);
-  assert.equal(payload.go.score?.margin, 73.5);
+  assert.equal(payload.go.score?.margin, 74);
   assert.equal(payload.go.winner, 'black');
   assert.ok(!('ownership' in (payload.go.score ?? {})), 'only the count, not the ownership map');
+});
+
+/** The same log as a room opened before 2026-12-09 stored it: no setup on
+ *  room-created, so it replays at the 7.5 komi it was played at. */
+function legacyLog(events: readonly unknown[]) {
+  return events.map((event) => {
+    const e = event as { type: string; setup?: unknown };
+    if (e.type !== 'room-created') return event;
+    const { setup: _setup, ...rest } = e;
+    return rest;
+  });
+}
+
+test('Go review: a game logged at the old 7.5 komi reviews, counts and analyses at 7.5', async () => {
+  const events = scoredGame().events;
+  const created = events.find((event) => event.type === 'room-created') as { setup?: unknown };
+  assert.deepEqual(created.setup, { komi: 7 }, 'a new room records its komi');
+  const payload = await goPostgameForApi(ROOM_ID, deps(legacyLog(events)), ADMIN);
+  assert.ok(payload);
+  assert.equal(payload.go.komi, 7.5);
+  assert.equal(payload.go.score?.komi, 7.5);
+  assert.equal(payload.go.score?.margin, 73.5);
+  const result = await call('GET', `/api/go/games/${ROOM_ID}/analysis`, {
+    ...deps(legacyLog(events)),
+    currentAccountUser: async () => ADMIN,
+    analysisEngineId: () => 'katago-go-analysis@1+net+v100+threads2',
+    resolveAnalysis: async (_roomId, inputs) => {
+      assert.equal(inputs.komi, 7.5, 'KataGo analyses the game at its own komi');
+      return { engineId: 'katago-go-analysis@1+net+v100+threads2', depth: 0, plies: [] };
+    },
+  });
+  assert.equal(result.status, 200);
 });
 
 test('Go review: a resigned game has the recorded result and no count', async () => {
@@ -240,7 +272,7 @@ test('Go review analysis: an admin reads the cached series from the record, neve
       assert.equal(roomId, ROOM_ID);
       assert.deepEqual(inputs, {
         size: 9,
-        komi: 7.5,
+        komi: 7,
         moves: [
           { type: 'place', point: 40, color: 'black' },
           { type: 'place', point: 39, color: 'white' },

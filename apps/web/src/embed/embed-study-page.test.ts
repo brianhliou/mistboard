@@ -1317,7 +1317,7 @@ describe('mountEmbedStudy', () => {
 
   it('draws a Go chapter: captures, passes, the scored final position and a Black-first chart', async () => {
     // Black A2, White A1, Black B1 takes A1; White E5 (a blunder glyph), both
-    // pass. The dead tag marks E5, so Black owns all 81 points, less 7.5 komi.
+    // pass. The dead tag marks E5, so Black owns all 81 points, less 7 komi.
     const moves = ['A2', 'A1', 'B1', 'E5', 'pass', 'pass'];
     const tree = chainTree(moves) as { children: { annotations?: unknown; children: unknown[] }[] };
     let node = tree.children[0]!;
@@ -1352,7 +1352,7 @@ describe('mountEmbedStudy', () => {
     );
     expect(root.textContent).toContain('Best was C3, 12.0 points better.');
     expect(root.textContent).toContain('pass');
-    expect(root.textContent).toContain('Black wins (B+73.5)');
+    expect(root.textContent).toContain('Black wins (B+74)');
     expect(root.textContent).toContain('Go Bot Level 7');
   });
 

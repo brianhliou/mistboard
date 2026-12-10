@@ -14,6 +14,7 @@ import {
   getGoLegalMoves,
   goBotSeed,
   goRoomSeed,
+  goRoomSetup,
 } from '@mistboard/game';
 import { searchGoBotMove } from './go-katago-engine.js';
 import { type GoEvent, goBotLevelForEngineId, goTenant } from './go-tenant.js';
@@ -51,6 +52,8 @@ export const goEveAdapter: VariantEveAdapter<GoColor, GoRoomMove, GoRoomState, t
     gameSpecId: GO_SPEC_ID,
     colors: ['black', 'white'],
     tenant: goTenant,
+    // The room's komi, logged as the live rooms log it.
+    createSetup: () => goRoomSetup(),
     tierFor: (engineId) =>
       goBotLevelForEngineId(engineId) === null
         ? null

@@ -154,6 +154,7 @@ export const VARIANTS: VariantSpec[] = [
   {
     tenant: goTenant,
     enumerate: (s) => goFixtureMoves(s),
+    makeSetup: () => goTenant.rules.createSetup!(),
     actor: (s, move) => move.by ?? s.status.turn,
   },
   // Uniform random play never gets ten pieces home: every seed tried ran to

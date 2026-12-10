@@ -317,3 +317,61 @@ test('a finished room writes its SGF result from the stored ending (#1231)', () 
     'B+12.5',
   );
 });
+
+// Two walls: Black owns 44 points, White 37. Black's wall bends one point
+// left on the fifth row so the counts land seven apart.
+function jigoWalls(): [Move, game.GoColor][] {
+  const moves: [Move, game.GoColor][] = [];
+  for (let y = 0; y < 9; y += 1) {
+    const bend = y === 4 ? 1 : 0;
+    moves.push(place(4 - bend, y, 'black'), place(5 - bend, y, 'white'));
+  }
+  return moves;
+}
+
+test('a room at komi 7 ends a seven-point Black lead as a draw, and its SGF reads RE[0] KM[7] (#1231)', () => {
+  const fresh = game.createGoRoomState('go_jigo');
+  assert.equal(fresh.go.rules.komi, 7);
+  const passed = play(fresh, [
+    ...jigoWalls(),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+  ]);
+  assert.deepEqual(passed.room.scoring?.dead, [], 'both walls are alive');
+  const finished = play(passed.room, [
+    [{ type: 'accept' }, 'black'],
+    [{ type: 'accept' }, 'white'],
+  ]).room;
+  assert.deepEqual(finished.status, { type: 'finished', winner: null, reason: 'score' });
+  const result = finished.go.result;
+  assert.ok(result);
+  assert.deepEqual([result.black, result.white, result.komi, result.margin], [44, 37, 7, 0]);
+  assert.equal(game.goRoomSgfResult(finished), '0');
+  const sgf = game.goToSgf(finished.go, { result: game.goRoomSgfResult(finished) });
+  assert.match(sgf, /KM\[7\]/);
+  assert.match(sgf, /RE\[0\]/);
+});
+
+test('a room created without a setup replays at the old 7.5 komi; a new room records 7', () => {
+  assert.deepEqual(game.goRoomSetup(), { komi: 7 });
+  assert.equal(game.goRoomKomiFromSetup(game.goRoomSetup()), 7);
+  assert.equal(game.goRoomKomiFromSetup(undefined), game.GO_ROOM_LEGACY_KOMI);
+  assert.equal(game.GO_ROOM_LEGACY_KOMI, 7.5);
+  for (const bad of [null, {}, { komi: '7' }, { komi: 7.3 }, { komi: Number.NaN }]) {
+    assert.throws(() => game.goRoomKomiFromSetup(bad), /invalid room setup/);
+  }
+  // The same walls at the old komi are White's by half a point.
+  const old = game.createGoRoomState('go_jigo_old', game.goRoomKomiFromSetup(undefined));
+  const passed = play(old, [
+    ...jigoWalls(),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+  ]);
+  const finished = play(passed.room, [
+    [{ type: 'accept' }, 'black'],
+    [{ type: 'accept' }, 'white'],
+  ]).room;
+  assert.deepEqual(finished.status, { type: 'finished', winner: 'white', reason: 'score' });
+  assert.equal(game.goRoomSgfResult(finished), 'W+0.5');
+  assert.match(game.goToSgf(finished.go), /KM\[7\.5\]/);
+});

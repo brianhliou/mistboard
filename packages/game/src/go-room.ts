@@ -17,6 +17,7 @@ import {
   checkGoMove,
   createGoState,
   finalizeGo,
+  GO_DEFAULT_KOMI,
   type GoBoardSize,
   type GoColor,
   type GoMoveRejection,
@@ -92,8 +93,33 @@ function moveNumberFor(go: GoState): number {
   return 1 + Math.floor(go.moves.length / 2);
 }
 
-export function createGoRoomState(id: string): GoRoomState {
-  const go = createGoState({ size: GO_ROOM_SIZE });
+/** The komi of every room created before the room-created event carried one
+ *  (2026-12-09): those logs have no setup and were played at 7.5. */
+export const GO_ROOM_LEGACY_KOMI = 7.5;
+
+/** A room's setup, logged on its room-created event: the komi it is played at,
+ *  so a later change of the default never rescores a game already played. */
+export type GoRoomSetup = { readonly komi: number };
+
+/** The setup a new room is created with. */
+export function goRoomSetup(): GoRoomSetup {
+  return { komi: GO_DEFAULT_KOMI };
+}
+
+/** The komi a logged setup names: the legacy 7.5 for a log with none, and a
+ *  throw for a setup that is not one (the replay guard turns that into an
+ *  unreplayable game, never a silent default). */
+export function goRoomKomiFromSetup(setup: unknown): number {
+  if (setup === undefined) return GO_ROOM_LEGACY_KOMI;
+  const komi =
+    typeof setup === 'object' && setup !== null && 'komi' in setup ? setup.komi : undefined;
+  if (typeof komi !== 'number' || !Number.isFinite(komi) || !Number.isInteger(komi * 2))
+    throw new Error('go: invalid room setup');
+  return komi;
+}
+
+export function createGoRoomState(id: string, komi: number = GO_DEFAULT_KOMI): GoRoomState {
+  const go = createGoState({ size: GO_ROOM_SIZE, komi });
   return {
     id,
     go,

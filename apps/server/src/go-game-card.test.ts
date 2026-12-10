@@ -35,14 +35,26 @@ const place = (x: number, y: number, seat: game.GoColor): Step => [
 ];
 
 /** A stored log: the room's opening events, then each canonical move as the
- *  runtime logs it. Returns the log and the room state the moves reach. */
-function storedLog(roomId: string, steps: readonly Step[], ending?: 'white-resigns') {
+ *  runtime logs it. A room opened today records its komi (7) in the setup;
+ *  `legacy` writes a log from before 2026-12-09, with no setup, which replays
+ *  at the 7.5 komi it was played at. */
+function storedLog(
+  roomId: string,
+  steps: readonly Step[],
+  { ending, legacy = false }: { ending?: 'white-resigns'; legacy?: boolean } = {},
+) {
   const events: Record<string, unknown>[] = [
-    { type: 'room-created', at: 1, roomId, gameSpecId: game.GO_SPEC_ID },
+    {
+      type: 'room-created',
+      at: 1,
+      roomId,
+      gameSpecId: game.GO_SPEC_ID,
+      ...(legacy ? {} : { setup: game.goRoomSetup() }),
+    },
     { type: 'seat-assigned', at: 2, roomId, seat: 'black', clientId: 'alice' },
     { type: 'seat-assigned', at: 3, roomId, seat: 'white', clientId: 'bob' },
   ];
-  let state = game.createGoRoomState(roomId);
+  let state = game.createGoRoomState(roomId, legacy ? game.GO_ROOM_LEGACY_KOMI : undefined);
   for (const [move, seat] of steps) {
     const canonical = game.canonicalGoRoomMove(state, move, seat);
     assert.ok(canonical, `refused ${JSON.stringify(move)} for ${seat}`);
@@ -74,7 +86,7 @@ const SCORED_STEPS: readonly Step[] = [
 
 /** Black walls the D file and White the F file; then Black drops a stone into
  *  White's side (H5) and White one into Black's (B5). After both pass, both
- *  intruders are marked dead and both seats accept: Black 36, White 36 + 7.5.
+ *  intruders are marked dead and both seats accept: Black 36, White 36 + komi.
  *  The server's proposal depends on the room's seed, so only the stones it
  *  left alive are toggled. */
 function deadSteps(roomId: string): Step[] {
@@ -92,8 +104,12 @@ function deadSteps(roomId: string): Step[] {
   return [...play, ...toggles, [{ type: 'accept' }, 'black'], [{ type: 'accept' }, 'white']];
 }
 
-function finishedState(roomId: string, steps: readonly Step[]): game.GoRoomState {
-  let state = game.createGoRoomState(roomId);
+function finishedState(
+  roomId: string,
+  steps: readonly Step[],
+  komi: number = game.GO_DEFAULT_KOMI,
+): game.GoRoomState {
+  let state = game.createGoRoomState(roomId, komi);
   for (const [move, seat] of steps) {
     const canonical = game.canonicalGoRoomMove(state, move, seat);
     assert.ok(canonical);
@@ -179,7 +195,7 @@ test('a scored game exports SGF with the stored result and only the stones and p
   if (resolved.status !== 200) return;
   assert.equal(resolved.contentType, SGF_CONTENT_TYPE);
   const sgf = resolved.body;
-  assert.match(sgf, /^\(;GM\[1\]FF\[4\]CA\[UTF-8\]SZ\[9\]KM\[7\.5\]RU\[Chinese\]/);
+  assert.match(sgf, /^\(;GM\[1\]FF\[4\]CA\[UTF-8\]SZ\[9\]KM\[7\]RU\[Chinese\]/);
   assert.match(sgf, /PB\[alice\]PW\[bob\]/);
   // Five stones and two passes; the two accepts are scoring actions, not plies.
   assert.equal((sgf.match(/;[BW]\[/g) ?? []).length, 7);
@@ -204,7 +220,7 @@ test('a scored game exports SGF with the stored result and only the stones and p
 test('a resignation exports the winner with R from the stored ending', () => {
   const roomId = 'go_33333333-3333-4333-8333-333333333333';
   const steps = [place(4, 4, 'black'), place(3, 3, 'white')];
-  const resigned = exportOf(roomId, storedLog(roomId, steps, 'white-resigns'), {
+  const resigned = exportOf(roomId, storedLog(roomId, steps, { ending: 'white-resigns' }), {
     result: 'black-wins',
     termination: 'resignation',
   });
@@ -246,10 +262,12 @@ test('the card draws every stone of the final position and rings the last one', 
 });
 
 test('a scored card crosses the accepted dead stones and shows each side its point total', async () => {
+  // A game from before 2026-12-09, at 7.5 komi: its log has no setup, and it
+  // still counts, totals and captions at 7.5.
   const roomId = 'go_77777777-7777-4777-8777-777777777777';
   const steps = deadSteps(roomId);
-  const events = storedLog(roomId, steps);
-  const state = finishedState(roomId, steps);
+  const events = storedLog(roomId, steps, { legacy: true });
+  const state = finishedState(roomId, steps, game.GO_ROOM_LEGACY_KOMI);
   assert.equal(state.status.type === 'finished' && state.status.reason, 'score');
   const score = state.go.result;
   assert.ok(score);
@@ -325,7 +343,9 @@ test('a scored card draws the counted territory on every empty and dead point', 
 
 test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
   const roomId = 'go_99999999-9999-4999-8999-999999999999';
-  const events = storedLog(roomId, [place(4, 4, 'black'), place(3, 3, 'white')], 'white-resigns');
+  const events = storedLog(roomId, [place(4, 4, 'black'), place(3, 3, 'white')], {
+    ending: 'white-resigns',
+  });
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.dead, []);
   assert.equal(final.totals, null);
@@ -345,8 +365,9 @@ test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
 });
 
 test('a card asked for in a zh script writes its result line and name in that script', async () => {
+  // A 7.5-komi game (logged before 2026-12-09) keeps the quarter-子 margin.
   const scoredId = 'go_7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
-  const scoredEvents = storedLog(scoredId, deadSteps(scoredId));
+  const scoredEvents = storedLog(scoredId, deadSteps(scoredId), { legacy: true });
   const scored = storeFor(scoredId, scoredEvents);
   const scoredEntry = await tenantGameCard(scoredId, scored, { admitted: true });
   assert.ok(scoredEntry);
@@ -383,11 +404,9 @@ test('a card asked for in a zh script writes its result line and name in that sc
   assert.equal((hant.match(/data-go-territory=/g) ?? []).length, 54);
 
   const resignedId = 'go_9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a';
-  const resignedEvents = storedLog(
-    resignedId,
-    [place(4, 4, 'black'), place(3, 3, 'white')],
-    'white-resigns',
-  );
+  const resignedEvents = storedLog(resignedId, [place(4, 4, 'black'), place(3, 3, 'white')], {
+    ending: 'white-resigns',
+  });
   const resigned = storeFor(resignedId, resignedEvents, {
     result: 'black-wins',
     termination: 'resignation',
@@ -402,6 +421,75 @@ test('a card asked for in a zh script writes its result line and name in that sc
   const en = await renderTenantGameCard(resignedEntry, resigned);
   assert.ok(en.includes('>Black won by resignation</text>'));
   assert.ok(en.includes('>Go</text>'));
+});
+
+test("a game at today's 7 komi counts, captions and exports at 7", async () => {
+  const roomId = 'go_7d7d7d7d-7d7d-4d7d-8d7d-7d7d7d7d7d7d';
+  const steps = deadSteps(roomId);
+  const events = storedLog(roomId, steps);
+  const score = finishedState(roomId, steps).go.result;
+  assert.ok(score);
+  assert.deepEqual([score.black, score.white, score.komi, score.margin], [36, 36, 7, 7]);
+  const final = finalRoom(events, roomId);
+  assert.deepEqual(final.totals, { black: 36, white: 43 });
+  const store = storeFor(roomId, events);
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const en = await renderTenantGameCard(entry, store);
+  assert.ok(en.includes('>White won by 7 points</text>'));
+  const hans = await renderTenantGameCard(entry, store, new Map(), 'zh-hans');
+  assert.ok(hans.includes('>白方胜3又1/2子</text>'));
+  const resolved = exportOf(roomId, events);
+  assert.equal(resolved.status, 200);
+  if (resolved.status !== 200) return;
+  assert.match(resolved.body, /KM\[7\]/);
+  assert.match(resolved.body, /RE\[W\+7\]/);
+});
+
+/** Both walls on the middle files, Black's bent one point left on row 5:
+ *  Black 44, White 37 + 7 komi = 44, a tie (jigo). */
+function jigoSteps(): Step[] {
+  const walls = Array.from({ length: 9 }, (_, y) => {
+    const bend = y === 4 ? 1 : 0;
+    return [place(4 - bend, y, 'black'), place(5 - bend, y, 'white')];
+  }).flat();
+  return [
+    ...walls,
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'accept' }, 'black'],
+    [{ type: 'accept' }, 'white'],
+  ];
+}
+
+test('a tie at komi 7 is a draw on the card and RE[0] KM[7] in the SGF', async () => {
+  const roomId = 'go_7e7e7e7e-7e7e-4e7e-8e7e-7e7e7e7e7e7e';
+  const steps = jigoSteps();
+  const state = finishedState(roomId, steps);
+  assert.deepEqual(state.status, { type: 'finished', winner: null, reason: 'score' });
+  const events = storedLog(roomId, steps);
+  const final = finalRoom(events, roomId);
+  assert.deepEqual(final.totals, { black: 44, white: 44 });
+  const store = storeFor(roomId, events, { result: 'draw' });
+  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  assert.ok(entry);
+  const en = await renderTenantGameCard(entry, store);
+  assert.ok(en.includes('>Drawn on points</text>'), 'the draw line');
+  assert.doesNotMatch(en, /won by/);
+  assert.match(en, /font-size="40" font-weight="700">44<\/text>/);
+  const hans = await renderTenantGameCard(entry, store, new Map(), 'zh-hans');
+  assert.ok(hans.includes('>数子和棋</text>'));
+  const hant = await renderTenantGameCard(entry, store, new Map(), 'zh-hant');
+  assert.ok(hant.includes('>數子和棋</text>'));
+
+  const resolved = exportOf(roomId, events, { result: 'draw' });
+  assert.equal(resolved.status, 200);
+  if (resolved.status !== 200) return;
+  assert.match(resolved.body, /KM\[7\]/);
+  assert.match(resolved.body, /RE\[0\]/);
+  const parsed = game.parseGoSgf(resolved.body);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.declaredResult, '0');
 });
 
 test('a points margin reads in 子 as Chinese rules write it, quarters and halves included', () => {

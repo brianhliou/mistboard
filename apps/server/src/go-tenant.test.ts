@@ -12,6 +12,7 @@ import {
 import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
 import { type GoEvent, goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
 import { goBotFallbackMove, goBotScoringMove } from './server-go-bots.js';
+import { appendTenantRuntimeEvent, createTenantRuntimeRoom } from './variant-tenant/runtime.js';
 
 const at = (x: number, y: number) => y * 9 + x;
 
@@ -158,4 +159,56 @@ test('the synchronous fallback plays a legal move for the seat to move only', ()
   assert.ok(move);
   assert.equal(goTenant.rules.isLegalMove(room, move), true);
   assert.match(goRoomMoveToUci(move), /^([A-HJ][1-9]|pass)$/i);
+});
+
+test('a tie at komi 7 is stored as a draw on points (#1231)', () => {
+  const roomId = 'go_tenant_jigo';
+  const created = createTenantRuntimeRoom(goTenant, roomId, {
+    now: 1_000,
+    timeControl: { initialMs: 600_000, incrementMs: 5_000 },
+  });
+  assert.ok(created.ok);
+  const live = created.room;
+  for (const seat of goTenant.colors)
+    appendTenantRuntimeEvent(goTenant, live, {
+      type: 'seat-assigned',
+      at: 1_100,
+      roomId,
+      seat,
+      clientId: `${seat}-player`,
+    });
+  // Black's wall bends one point left on row 5: Black 44, White 37 + 7 = 44.
+  const steps: [GoRoomMove, GoColor][] = [
+    ...Array.from({ length: 9 }, (_, y) => {
+      const bend = y === 4 ? 1 : 0;
+      return [place(4 - bend, y, 'black'), place(5 - bend, y, 'white')];
+    }).flat(),
+    [{ type: 'pass' }, 'black'],
+    [{ type: 'pass' }, 'white'],
+    [{ type: 'accept' }, 'black'],
+    [{ type: 'accept' }, 'white'],
+  ];
+  let at_ = 2_000;
+  let state = live.projection.state as GoRoomState;
+  for (const [move, color] of steps) {
+    const canonical = canonicalGoRoomMove(state, move, color);
+    assert.ok(canonical, JSON.stringify(move));
+    at_ += 1_000;
+    assert.notEqual(
+      appendTenantRuntimeEvent(goTenant, live, {
+        type: 'move-played',
+        at: at_,
+        roomId,
+        color,
+        move: canonical,
+      }),
+      -1,
+    );
+    state = live.projection.state as GoRoomState;
+  }
+  assert.deepEqual(state.status, { type: 'finished', winner: null, reason: 'score' });
+  assert.equal(state.go.rules.komi, 7);
+  const summary = goTenant.persistence.buildGameSummary!(live);
+  assert.equal(summary.result, 'draw');
+  assert.equal(summary.termination, goTenant.persistence.termination('score'));
 });
