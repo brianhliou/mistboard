@@ -48,10 +48,12 @@ const DELAY_MS = 1000;
 // the site gives no shoot date (uploads date from July 2020 or earlier).
 // Reviewed by eye 2026-10-11; never harvested again, even with --refresh.
 const OUTDATED_PHOTOS = new Map([
+  ['hang-ning', 'shows her as a young teenager; played a national children event in 2013'],
   ['wang-jiarui', 'shows him as a teenager; born about 1998'],
   ['wang-yuhang', 'shows him as a child; born about 2002'],
   ['wang-zihan', 'shows her as a teenager; born about 2000'],
   ['xu-wenzhang', 'shows him as a teenager; born about 2000'],
+  ['zhang-rui', 'shows her as a child; played a national youth event in 2013'],
   ['zuo-wenjing', 'shows her as a child; born 1993'],
 ]);
 
