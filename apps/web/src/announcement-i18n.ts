@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-09 (Chinese Checkers launch) ── 中国跳棋 / 计分 / 机器人 follow the rules page and the Gomoku entry.
+  'Chinese Checkers is open to everyone.': '中国跳棋向所有人开放。',
+  'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以与七个等级的机器人对弈，也可以和朋友对弈。双方都登录账号时，对局可以选择计分。',
+  'Play Chinese Checkers': '开始下中国跳棋',
   'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每周名局 #1：尹昇 对 张学潮。',
   "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
     '选自2026年全国象棋个人赛。第48回合是转折点：按皮卡鱼的评估，张学潮这步棋后胜率从44%降到9%。研习标出了失误，并在每一步旁边给出引擎的变化。',
@@ -634,6 +639,10 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  'Chinese Checkers is open to everyone.': '中國跳棋向所有人開放。',
+  'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以與七個等級的機器人對弈，也可以和朋友對弈。雙方都登入帳號時，對局可以選擇計分。',
+  'Play Chinese Checkers': '開始下中國跳棋',
   'Game of the Week #1: Yin Sheng vs Zhang Xuechao.': '每週名局 #1：尹昇 對 張學潮。',
   "From the 2026 National Xiangqi Individual Championship. The game turned on move 48, when Zhang Xuechao played the cannon from b5 to b6 and went from 44% to 9% by Pikafish's count. The study marks the mistakes and shows the engine's line beside each one.":
     '選自2026年全國象棋個人賽。第48回合是轉折點：按皮卡魚的評估，張學潮這步棋後勝率從44%降到9%。研習標出了失誤，並在每一步旁邊給出引擎的變化。',

@@ -59,6 +59,7 @@ describe('analysis catalog', () => {
       'dark-chess',
       'jungle',
       'jungle-flip',
+      'chinese-checkers',
       'gomoku',
     ]);
     for (const id of LOCALIZED_ANALYSIS_VARIANT_IDS) {
@@ -144,46 +145,28 @@ describe('analysis catalog', () => {
     }
   });
 
-  describe('Chinese Checkers zh boards, unreleased (#1232)', () => {
-    const SERVER_FLAG = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
+  describe('Chinese Checkers zh boards, launched (#1232)', () => {
     const ZH_PATHS = ['/zh-hans/analysis/chinese-checkers', '/zh-hant/analysis/chinese-checkers'];
-    const serverFlag = process.env[SERVER_FLAG];
     afterEach(() => {
       vi.unstubAllEnvs();
-      if (serverFlag === undefined) delete process.env[SERVER_FLAG];
-      else process.env[SERVER_FLAG] = serverFlag;
     });
 
-    it('flag off: no zh board, no zh link, on either side', () => {
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-      delete process.env[SERVER_FLAG];
-      for (const path of ZH_PATHS) {
-        expect(analysisVariantFromPath(path), path).toBeNull();
-        expect(isClientRoute(path), path).toBe(false);
-        expect(isReviewShellRoute(path), path).toBe(false);
+    it('both zh boards answer and every list names them, whatever the web flag', () => {
+      for (const flag of ['false', 'true']) {
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        for (const path of ZH_PATHS) {
+          expect(analysisVariantFromPath(path), path).toBe('chinese-checkers');
+          expect(isClientRoute(path), path).toBe(true);
+          expect(isReviewShellRoute(path), path).toBe(true);
+        }
+        expect(localizedHref('/analysis/chinese-checkers', 'zh-Hant')).toBe(
+          '/zh-hant/analysis/chinese-checkers',
+        );
       }
-      expect(localizedHref('/analysis/chinese-checkers', 'zh-Hans')).toBe(
-        '/analysis/chinese-checkers',
-      );
-      // The English board still answers by URL, as before.
-      expect(analysisVariantFromPath('/analysis/chinese-checkers')).toBe('chinese-checkers');
-    });
-
-    it('flag on: both zh boards answer and the picker links to them, but no list names them', () => {
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
-      process.env[SERVER_FLAG] = 'true';
-      for (const path of ZH_PATHS) {
-        expect(analysisVariantFromPath(path), path).toBe('chinese-checkers');
-        expect(isClientRoute(path), path).toBe(true);
-        expect(isReviewShellRoute(path), path).toBe(true);
-      }
-      expect(localizedHref('/analysis/chinese-checkers', 'zh-Hant')).toBe(
-        '/zh-hant/analysis/chinese-checkers',
-      );
-      // Prerender, sitemap and crawler read these lists: they stay launched-only.
-      expect(LOCALIZED_ANALYSIS_VARIANT_IDS).not.toContain('chinese-checkers');
-      expect(LOCALIZED_ANALYSIS_SLUGS).not.toContain('chinese-checkers');
-      expect(LOCALIZED_ANALYSIS_PATH_SLUGS).not.toContain('chinese-checkers');
+      // Prerender, sitemap and crawler read these lists.
+      expect(LOCALIZED_ANALYSIS_VARIANT_IDS).toContain('chinese-checkers');
+      expect(LOCALIZED_ANALYSIS_SLUGS).toContain('chinese-checkers');
+      expect(LOCALIZED_ANALYSIS_PATH_SLUGS).toContain('chinese-checkers');
     });
   });
 });

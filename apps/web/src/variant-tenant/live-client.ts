@@ -765,6 +765,7 @@ export function createTenantLiveClient<C extends string, V extends TenantWebView
     chrome.setRenderTarget(refs, {
       sendSocket: send,
       reconnectNow: () => socket?.connect(),
+      reclaimSeat: () => socket?.reclaim(),
     });
 
     config.setup({
@@ -1263,6 +1264,7 @@ function recordingSource(
     },
     close() {},
     reconnectNow() {},
+    reclaim() {},
     send: () => false,
     startPing() {},
     connection: () => 'connected',

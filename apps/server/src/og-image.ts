@@ -655,10 +655,15 @@ export function articleCardTitle(kind: 'rules' | 'article', title: string): stri
 /** A zh card's title: the page's published zh title up to its full-width
  *  colon. Several zh titles carry a search subtitle after it ("暗棋規則：玩法
  *  詳解與免費線上對弈"); the card keeps the name ("暗棋規則"), as the English
- *  card keeps "Banqi Rules (Chinese Dark Chess)". Every zh rules title already
- *  says 规则 / 規則, so no suffix is added. */
+ *  card keeps "Banqi Rules (Chinese Dark Chess)". A head that adds "and how to
+ *  play" for search ("暗棋規則與玩法", #1349) drops it too, so the card name
+ *  stays one line at full size. Every zh rules title already says 规则 / 規則,
+ *  so no suffix is added. */
 export function articleCardTitleZh(title: string): string {
-  const head = title.split('：')[0]!.trim();
+  const head = title
+    .split('：')[0]!
+    .trim()
+    .replace(/(規則|规则)[與与]玩法$/u, '$1');
   return head || title;
 }
 
@@ -1506,7 +1511,7 @@ export async function loadLogoMarkHref(staticDir: string): Promise<string> {
 // of its 1.6 curve: 1.25 x 1.28 = 1.6.
 const LOGO_MARK_GAMMA = 1.28;
 
-function logoMarkImage(href: string, x: number, y: number, size: number): string {
+export function logoMarkImage(href: string, x: number, y: number, size: number): string {
   const tone = ['R', 'G', 'B']
     .map((c) => `<feFunc${c} type="gamma" exponent="${LOGO_MARK_GAMMA}"/>`)
     .join('');
@@ -1522,11 +1527,11 @@ function logoMarkImage(href: string, x: number, y: number, size: number): string
 // paper as in the header, with a brand-green bar on the bottom edge. Brian,
 // 2026-10-31, on the dark card with a glow behind the mark: "it does look a
 // bit weird or cheap"; he picked this over a flat dark and a brand-green card.
-const SITE_CARD_PAPER = '#eeeae3';
-const SITE_CARD_INK = '#34322d';
-const SITE_CARD_ACCENT = '#1f6f5b';
+export const SITE_CARD_PAPER = '#eeeae3';
+export const SITE_CARD_INK = '#34322d';
+export const SITE_CARD_ACCENT = '#1f6f5b';
 
-function paperBackground(width: number, height: number): string {
+export function paperBackground(width: number, height: number): string {
   const bar = Math.round(height * 0.022);
   return [
     `<rect width="${width}" height="${height}" fill="${SITE_CARD_PAPER}"/>`,

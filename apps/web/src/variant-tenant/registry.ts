@@ -479,7 +479,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
     },
   },
   {
-    // Chinese checkers (#1232), unlaunched: casual rooms against the server's
+    // Chinese checkers (#1232), launched 2026-12-09: rooms against the server's
     // bot, or between two people by invite link (?play=friend), Find opponent
     // (?play=lobby) or a named challenge, behind
     // MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and

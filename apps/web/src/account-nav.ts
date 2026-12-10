@@ -5,6 +5,7 @@ import { identify, markInternalBrowser, resetIdentity } from './analytics.js';
 import { loginHrefForCurrentPage } from './auth-redirect.js';
 import { type ConnectionStatus, createConnectionStatus } from './connection-status.js';
 import { clearFriendsNavs, decorateSiteMenuFriends, mountFriendsNav } from './friends-nav.js';
+import { clearGuestBotLadderUnlocks } from './guest-bot-ladder.js';
 import { t } from './i18n/catalog.js';
 import {
   applyAccountLocalePreference,
@@ -14,7 +15,12 @@ import {
 } from './i18n/locale.js';
 import { initializeLiveInvites, setLiveInviteUser } from './live-invites.js';
 import { clearSeatTokenForRoom, liveState } from './live-state.js';
-import { clearNotificationBells, mountNotificationBell } from './notification-nav.js';
+import {
+  clearGuestNotificationBells,
+  clearNotificationBells,
+  mountGuestNotificationBell,
+  mountNotificationBell,
+} from './notification-nav.js';
 import {
   readSignedInHint,
   setResolvedAdmin,
@@ -149,6 +155,9 @@ function watchForNavChanges(): void {
 
 function mountAccountNavs(): void {
   if (cachedUser === undefined || cachedUser === null) return;
+  // Signing in ends the guest's session-only ladder record and its bell.
+  clearGuestNotificationBells();
+  clearGuestBotLadderUnlocks();
   applySignedInOnlyNav(true);
   for (const nav of document.querySelectorAll<HTMLElement>('.site-nav')) {
     mountAccountNav(nav, cachedUser as AuthUser);
@@ -219,6 +228,11 @@ function revealSignedOutSlots(): void {
       slot.className = replacement.className;
       slot.replaceChildren(...Array.from(replacement.childNodes));
     });
+  // A guest who beat a ladder bot this session gets the guest bell; a no-op
+  // otherwise, and once it is mounted.
+  for (const nav of document.querySelectorAll<HTMLElement>('.site-nav')) {
+    mountGuestNotificationBell(nav);
+  }
 }
 
 function resetMountedAccountControls(): void {

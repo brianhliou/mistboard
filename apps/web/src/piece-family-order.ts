@@ -9,10 +9,10 @@ export type PieceFamily = 'xiangqi' | 'jungle';
 /** Default order when the page belongs to neither family (home, blog, chess). */
 export const PIECE_FAMILIES: readonly PieceFamily[] = ['xiangqi', 'jungle'];
 
-/** Every family, the current one first, the rest in default order. */
-export function orderPieceFamilies(current: PieceFamily | null): PieceFamily[] {
-  if (!current) return [...PIECE_FAMILIES];
-  return [current, ...PIECE_FAMILIES.filter((family) => family !== current)];
+/** Every family in canonical display order (Decided 2026-12-07: keep Xiangqi
+ *  above Jungle on every page, including Jungle routes). */
+export function orderPieceFamilies(_current: PieceFamily | null): PieceFamily[] {
+  return [...PIECE_FAMILIES];
 }
 
 const JUNGLE_SEGMENTS = new Set(['jungle', 'jungle-flip']);

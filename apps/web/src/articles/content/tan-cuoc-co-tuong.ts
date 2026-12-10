@@ -37,7 +37,7 @@ import { xiangqiEndgamesArticle } from './xiangqi-endgames.js';
 
 const PAGE_VI = {
   title: 'Tàn cuộc cờ tướng cơ bản: thế nào thắng, thế nào hòa',
-  seoTitle: 'Tàn cuộc cờ tướng: bảng thắng hòa của 35 thế tàn cuộc cơ bản',
+  seoTitle: 'Tàn cuộc cờ tướng: bảng thắng hòa 35 thế tàn cuộc cơ bản',
   cardTitle: 'Tàn cuộc cờ tướng cơ bản',
   summary:
     'Tàn cuộc cờ tướng cơ bản, thế nào thắng và thế nào hòa: bảng 35 thế tàn cuộc thường gặp, kèm kết quả và ý chính của từng thế, mọi kết quả đều được đối chiếu với cơ sở dữ liệu tàn cuộc chessdb.cn, và mọi thế cờ đều có thể luyện ngay với máy.',

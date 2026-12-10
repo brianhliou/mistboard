@@ -221,6 +221,8 @@ export function playerWonFinishedGame(
 ): boolean {
   if (game.playerColor === 'red') return game.result === 'red-wins';
   if (game.playerColor === 'black') return game.result === 'black-wins';
+  // Chinese checkers' second seat (#1232).
+  if (game.playerColor === 'blue') return game.result === 'blue-wins';
   // Xiangqi mahjong's correspondence seats.
   if (game.playerColor === 'east') return game.result === 'east-wins';
   if (game.playerColor === 'west') return game.result === 'west-wins';
@@ -328,6 +330,20 @@ export async function unseenFinishedCorrespondenceGames(
     total: unseen.length,
     games: unseen.slice(0, options.limit).map(endedNotificationJson),
   };
+}
+
+// The /notifications history's ended games: every game in the window that the
+// bell would have told the player about (not ended by their own act), read or
+// not, with unread meaning still past the shared watermark.
+export async function correspondenceEndedHistory(
+  userId: string,
+  options: { since: Date; limit: number },
+  deps: Pick<FinishedCorrespondenceDeps, 'list' | 'seenAt'> = defaultFinishedDeps,
+): Promise<Array<CorrespondenceEndedNotificationJson & { unread: boolean }>> {
+  const [games, seenAt] = await Promise.all([deps.list(userId, options), deps.seenAt(userId)]);
+  return games
+    .filter((game) => isNewFinishedGame(game, new Date(0)))
+    .map((game) => ({ ...endedNotificationJson(game), unread: isNewFinishedGame(game, seenAt) }));
 }
 
 function endedNotificationJson(game: ProfileGameRecord): CorrespondenceEndedNotificationJson {

@@ -95,6 +95,17 @@ export function chunkLoadFailureContext(
   };
 }
 
+// The text of the "Page failed to load" panel: the error's message, never its
+// stack. A stack is a column of https://<host>/assets/<chunk>.js:2:906 frames,
+// and a search renderer that hits a mount failure (a chunk that would not load
+// once the reload was spent) reads each frame as a link: Google logged 95 404s
+// on /assets/preload-helper-<hash>.js:2:906 (#1348). The whole error still goes
+// to Error Tracking; a position left in a message is cut too.
+export function mountFailureText(err: unknown): string {
+  const message = err instanceof Error ? err.message || err.name : String(err);
+  return message.replace(/(\.[cm]?js)(?::\d+){1,2}\b/g, '$1');
+}
+
 // A stylesheet preload that failed after the one reload was spent, while the
 // server still serves that exact file, was blocked inside the browser (a
 // scraper aborting stylesheet requests, an extension), not lost in a deploy:

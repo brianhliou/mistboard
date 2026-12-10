@@ -165,8 +165,8 @@ export const EN_PLAY = {
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
   'result.five': 'five in a row',
   'result.boardFull': 'a full board',
-  // Chinese checkers (#1232), unlaunched. Short board labels and notices,
-  // machine-translated in both Chinese catalogs (the rules page stays English).
+  // Chinese checkers (#1232). Short board labels and notices,
+  // machine-translated in both Chinese catalogs.
   'live.chineseCheckersTitle': 'Chinese Checkers',
   'live.chineseCheckersBoard': 'Chinese Checkers board',
   'live.chineseCheckersSelect': 'Tap one of your pieces, then the hole to move it to.',
@@ -220,7 +220,7 @@ export const EN_PLAY = {
   // Live board status line + action notice (live-status.ts). These render on
   // every board in every variant, so they are the most-seen strings on the site.
   'live.statusAccessRejected': 'Access rejected',
-  'live.statusSessionMoved': 'Session moved',
+  'live.statusOpenElsewhere': 'Open on another device',
   'live.statusConnecting': 'Connecting',
   'live.statusReconnecting': 'Reconnecting',
   'live.statusGameAborted': 'Game aborted',
@@ -230,7 +230,8 @@ export const EN_PLAY = {
   'live.statusYourMove': 'Your move',
   'live.statusOpponentMove': 'Opponent move',
   'live.statusWaitingForBoard': 'Waiting for board',
-  'live.bodyDisplaced': 'A newer tab is now controlling this seat.',
+  'live.bodyOpenElsewhere': 'This game is open on another device.',
+  'live.playHere': 'Play here',
   'live.bodyDisconnected': 'The socket closed. Mistboard will retry automatically.',
   'live.bodyReconnecting': 'Trying to restore your room state and seat.',
   'live.bodyOpeningRoom': 'Opening the room and loading the current server state.',
@@ -383,15 +384,15 @@ export const EN_PLAY = {
   'correspondence.seekTileBody':
     'It stays open until another player accepts it, here, on the homepage or on the Current games page. Or make a link to send a friend.',
   'correspondence.seekTileButton': 'New seek',
-  'correspondence.hostTileBody':
-    'The person who builds Mistboard. {days} days per move, and the game starts right away.',
+  'correspondence.hostTileBody': 'A casual game at {days} days per move. It starts right away.',
   'correspondence.hostTileButton': 'Play',
   'correspondence.dialogClose': 'Close',
-  'correspondence.hostTitle': 'Play {name}, who builds Mistboard',
+  'correspondence.hostTitle': 'Play {name}',
   'correspondence.hostBody':
-    'A casual game at {days} days per move against the person who builds the site. Pick a variant and a side, and the game starts right away.',
+    'A casual game at {days} days per move. Pick a game and a side, and it starts right away.',
   'correspondence.hostPlay': 'Play {name}',
   'correspondence.hostSignIn': 'Sign in to play',
+  'correspondence.hostSignInVariant': 'Sign in to play {variant}',
   'correspondence.hostPlayerLimit':
     'You already have {limit} games going with {name}. Finish one to start another.',
   'correspondence.hostFull':
@@ -402,6 +403,16 @@ export const EN_PLAY = {
   'correspondence.invitedYouDays': '{name} invited you to {variant}, {days} days per move',
   'correspondence.waitingOnName': 'Waiting on {name}',
   'correspondence.hostRoomNote': '{name} is a person, not a bot, and replies within {days} days.',
+  'correspondence.hostMovesFirstTitle': '{name} moves first',
+  'correspondence.hostMovesFirstBody':
+    "{name} is a person, not a bot. If you're away when it's your turn, we'll email you.",
+  'correspondence.hostYourFirstMove':
+    'You have {days} days for each move. {name} is a person, not a bot.',
+  'correspondence.hostDeadline':
+    "You'll have {days} days for each move. We'll email you a reminder before time runs out.",
+  'correspondence.hostDeadlineDay':
+    "You'll have 1 day for each move. We'll email you a reminder before time runs out.",
+  'correspondence.hostDeadlineShort': "We'll email a reminder before time runs out.",
   'correspondence.recentOpponents': 'Recent opponents',
   'correspondence.homeYourMove': 'Your move in correspondence',
   'correspondence.cancel': 'Cancel',
@@ -807,7 +818,6 @@ export const EN_PLAY = {
   'live.titleGameFinished': 'Game finished',
   'live.titleGameInProgress': 'Game in progress',
   'live.roomPlayDisabled': 'This account cannot play games. Sign in with your playing account.',
-  'live.roomDisplaced': 'Another tab reclaimed this seat.',
   'live.roomOpeningSocket': 'Opening the room socket.',
   'live.roomReturnToLatest': 'Return to latest before making a move.',
   'live.roomInviteBody': 'Copy the invite link and send it to your opponent.',
@@ -1057,6 +1067,11 @@ export const EN_PLAY = {
   'lobby.panelMoreGames': '+{count} more',
   'lobby.panelDaysSignIn': 'Sign in for days per move',
   'lobby.panelSignInRatedDays': 'Sign in for rated games and days per move',
+  'live.botLadderCleared': '{variant} Bot Ladder: {bot} cleared',
+  'live.botLadderMastered': '{variant} Bot Ladder mastered!',
+  'live.botLadderViewAchievements': 'View achievements',
+  'live.botLadderChallengeNext': 'Challenge {bot} →',
+  'live.botLadderGuestSignIn': 'Sign in to save your bot ladder progress',
 } as const;
 
 export type PlayI18nKey = keyof typeof EN_PLAY;
@@ -1365,7 +1380,9 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'live.titleGameFinished',
   'live.titleGameInProgress',
   'live.roomPlayDisabled',
-  'live.roomDisplaced',
+  'live.statusOpenElsewhere',
+  'live.bodyOpenElsewhere',
+  'live.playHere',
   'live.roomOpeningSocket',
   'live.roomReturnToLatest',
   'live.roomInviteBody',

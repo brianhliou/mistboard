@@ -4,6 +4,7 @@ import type { LiveRefs } from './live-state.js';
 import { liveState } from './live-state.js';
 import { correspondenceAwaitingOpponent } from './live-status.js';
 import { currentView } from './live-view.js';
+import { createPostGameBotLadderController } from './postgame-bot-ladder.js';
 import { clearPostGameSheet, renderPostGameActions } from './postgame-panel.js';
 import { rememberBotRoomRequest } from './pve-memory.js';
 import { rematchControls } from './rematch-controls.js';
@@ -22,6 +23,7 @@ let playAgainStatus: 'idle' | 'creating' | 'failed' = 'idle';
 // The rematch room already made (#825): Back from it must not find a stuck
 // "Creating", and a second click goes there instead of making another room.
 let playAgainUrl: { room: string; url: string } | null = null;
+const botLadder = createPostGameBotLadderController();
 
 export type PlayAgainRoomRequestBody = {
   mode: 'pvp' | 'pve';
@@ -40,6 +42,10 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
     // for a seated player only.
     const seat = liveState.seat;
     const seated = isColor(seat);
+    const variant = postGameVariant();
+    const status = view?.status.type === 'finished' ? view.status : liveState.state?.status;
+    const playerWon =
+      seated && status?.type === 'finished' && status.winner !== null && status.winner === seat;
     const rematch = !seated
       ? null
       : liveState.roomMode === 'pvp'
@@ -47,12 +53,34 @@ export function renderRoomActions(refs: RoomActionRefs, deps: RoomActionDeps): v
         : liveState.roomMode === 'pve'
           ? playAgainButton(refs, deps)
           : null;
+    const ladder = botLadder.build({
+      roomId: liveState.room,
+      variant,
+      mode: liveState.roomMode,
+      seated,
+      playerWon,
+      engineId: liveState.pveEngineId,
+      buildChallengeBody: (nextEngineId) => {
+        const base = buildPlayAgainRoomRequestBody();
+        return base ? { ...base, mode: 'pve', engineId: nextEngineId } : null;
+      },
+      postRoom: (body) =>
+        postThroughRestart('/api/rooms', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      onChange: () => renderRoomActions(refs, deps),
+    });
     renderPostGameActions(refs.roomActions, {
-      variant: postGameVariant(),
+      variant,
       mode: liveState.roomMode,
       seated,
       rematch,
       reviewHref: `/game/${encodeURIComponent(liveState.room)}`,
+      botLadderBanner: ladder.banner,
+      nextBotChallenge: ladder.nextBotButton,
+      guestSignInNote: ladder.guestSignInNote,
     });
     return;
   }

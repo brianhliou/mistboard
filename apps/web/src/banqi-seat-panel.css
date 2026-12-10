@@ -246,6 +246,16 @@
     :is(.live-route--three-kingdoms-banqi, .live-route--ffq-banqi)
       .live-review__cluster
       .hidden-pool
+      .tk-seat
+      .captures-count-badge {
+      min-width: 13px;
+      height: 13px;
+      padding: 0 2.5px;
+      font-size: 9.5px;
+    }
+    :is(.live-route--three-kingdoms-banqi, .live-route--ffq-banqi)
+      .live-review__cluster
+      .hidden-pool
       .hidden-pool__note {
       grid-column: 1;
     }
@@ -339,11 +349,7 @@
   :is(.live-route--three-kingdoms-banqi, .live-route--ffq-banqi)
     .live-review__cluster
     .hidden-pool
-    .reveal-odds-chip__pct,
-  :is(.live-route--three-kingdoms-banqi, .live-route--ffq-banqi)
-    .live-review__cluster
-    .hidden-pool
-    .captures-count-badge {
+    .reveal-odds-chip__pct {
     font-size: 11px;
   }
 }

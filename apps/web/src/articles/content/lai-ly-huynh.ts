@@ -279,7 +279,7 @@ export const laiLyHuynhArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: "Lại Lý Huynh 赖理兄",
-  seoTitle: "Lại Lý Huynh 赖理兄, the world xiangqi champion: games and analysis",
+  seoTitle: "Lại Lý Huynh 赖理兄, world xiangqi champion: his games",
   summary: "The first world champion from outside China, unbeaten in Shanghai and winner of the final with black. His title run and the year since, five wins on the board, 38 games analysed.",
   showSummaryOnPage: false,
   status: "published",

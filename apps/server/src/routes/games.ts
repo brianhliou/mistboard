@@ -1006,7 +1006,7 @@ function parseNonNegativeInt(value: string | null): number | null {
   return Number.parseInt(value, 10);
 }
 
-const GAME_RESULT_VALUES = new Set(['white-wins', 'black-wins', 'red-wins', 'draw']);
+const GAME_RESULT_VALUES = new Set(['white-wins', 'black-wins', 'red-wins', 'blue-wins', 'draw']);
 const TIME_CLASS_VALUES = new Set<TimeClass>(['bullet', 'blitz', 'rapid']);
 
 // Parse + validate the /api/admin/games/query string into typed filters. Every

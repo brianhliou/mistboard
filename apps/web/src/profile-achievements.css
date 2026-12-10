@@ -101,6 +101,10 @@
   --ach-cat: var(--ink-blue);
 }
 
+.achievements-page .achievement-card[data-category="bot-ladders"] {
+  --ach-cat: var(--site-accent);
+}
+
 .achievements-page .achievement-card[data-metal="bronze"] {
   --ach-cat: var(--ach-bronze-band);
   --ach-ink: var(--ach-bronze-ink);
@@ -127,10 +131,111 @@
 
 .achievements-page-header {
   display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding: 18px 20px;
+  border: 1px solid var(--site-border);
+  border-radius: 12px;
+  background: var(--site-panel);
+}
+
+.achievements-header-identity {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 14px 16px;
-  margin-bottom: 24px;
+}
+
+.achievements-trophy-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--site-border-soft);
+}
+
+.achievements-overall-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--site-bg-soft);
+}
+
+.achievements-overall-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--site-accent), var(--ach-gold));
+}
+
+.achievements-metal-tally {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.achievements-metal-pill {
+  --pill-band: var(--site-border);
+  --pill-ink: var(--site-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--pill-band) 45%, var(--site-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pill-band) 10%, var(--site-panel));
+  color: var(--site-heading);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.achievements-metal-pill[data-metal="platinum"] {
+  --pill-band: var(--ach-platinum-band);
+  --pill-ink: var(--ach-platinum-ink);
+}
+
+.achievements-metal-pill[data-metal="gold"] {
+  --pill-band: var(--ach-gold-band);
+  --pill-ink: var(--ach-gold-ink);
+}
+
+.achievements-metal-pill[data-metal="silver"] {
+  --pill-band: var(--ach-silver-band);
+  --pill-ink: var(--ach-silver-ink);
+}
+
+.achievements-metal-pill[data-metal="bronze"] {
+  --pill-band: var(--ach-bronze-band);
+  --pill-ink: var(--ach-bronze-ink);
+}
+
+.achievements-metal-pill[data-empty="true"] {
+  opacity: 0.55;
+  background: var(--site-bg-soft);
+  border-color: var(--site-border-soft);
+}
+
+.achievements-metal-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pill-band);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pill-ink) 35%, transparent);
+}
+
+.achievements-metal-name {
+  color: var(--site-muted);
+  font-weight: 500;
+}
+
+.achievements-metal-count {
+  color: var(--pill-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .achievements-owner {
@@ -397,6 +502,91 @@
     )
     border-box;
   box-shadow: 0 6px 16px var(--site-shadow);
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.achievement-card-earned:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px var(--site-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .achievement-card-earned {
+    transition: none;
+  }
+
+  .achievement-card-earned:hover {
+    transform: none;
+  }
+}
+
+.achievement-card-bot-ladder .achievement-card-band {
+  height: 58px;
+  background:
+    linear-gradient(155deg, color-mix(in srgb, #fff 24%, transparent), transparent 58%),
+    linear-gradient(180deg, var(--ach-cat), color-mix(in srgb, var(--ach-cat) 76%, #000));
+}
+
+.achievement-card-bot-ladder .achievement-card-icon {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ach-cat) 55%, transparent);
+}
+
+.achievement-card-bot-ladder[data-mastered="true"] .achievement-card-icon {
+  box-shadow:
+    0 0 0 2px var(--ach-gold),
+    0 3px 10px color-mix(in srgb, var(--ach-cat) 30%, transparent);
+}
+
+.achievement-card-tag-mastered {
+  background: color-mix(in srgb, var(--ach-gold) 18%, var(--site-panel));
+  color: var(--ach-gold-ink);
+}
+
+.achievement-card-rung {
+  margin: 4px 0 0;
+  color: var(--site-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.achievement-card-locked .achievement-card-rung {
+  color: var(--site-muted);
+  font-weight: 500;
+}
+
+.achievement-card-pips-ladder {
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.achievement-card-pips-ladder .achievement-card-pip {
+  width: 8px;
+  height: 8px;
+}
+
+.achievement-card-challenge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--ach-cat) 45%, var(--site-border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ach-cat) 10%, var(--site-panel));
+  color: var(--ach-ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.achievement-card-challenge:hover,
+.achievement-card-challenge:focus-visible {
+  background: color-mix(in srgb, var(--ach-cat) 18%, var(--site-panel));
+  color: var(--site-heading);
 }
 
 .achievement-card-locked {
@@ -407,5 +597,5 @@
 
 /* A locked family card still reports its count, so it fades less. */
 .achievement-card-family.achievement-card-locked {
-  opacity: 0.75;
+  opacity: 0.72;
 }

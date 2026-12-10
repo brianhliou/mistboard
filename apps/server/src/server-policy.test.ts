@@ -552,6 +552,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/inbox',
   '/inbox/abc123',
   '/following',
+  '/notifications',
   '/correspondence',
   '/challenge/abc123',
   '/lag',
@@ -609,6 +610,23 @@ test('the announcement archive is indexable and answers on one URL', () => {
   assert.equal(isNoindexRoute('/feed/2026-09'), false);
   assert.equal(isClientRoute('/feed/2026-9'), false);
   assert.equal(isClientRoute('/feed/anything'), false);
+});
+
+// Migration 225 (2026-12-08) renamed the owner's @brianhliou-dev to @brianhliou;
+// old profile links follow, and no other handle does.
+test("the owner's old handle redirects to his profile, and only that handle", () => {
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/BrianHLiou-Dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/achievements'), '/@/brianhliou/achievements');
+  for (const path of [
+    '/@/brianhliou',
+    '/@/brianhliou-test',
+    '/@/brianhliou-devx',
+    '/@/x/brianhliou-dev',
+  ]) {
+    assert.equal(legacyPageRedirect(path), null, path);
+  }
 });
 
 // Site-played finished games had no canonical and served indexable until
@@ -1023,11 +1041,14 @@ test('Gomoku analysis serves an isolated, indexable shell without an editor or s
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), true);
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/gomoku'), true);
   assert.equal(isClientRoute('/analysis/gomoku/extra'), false);
-  // Chinese checkers analysis (#1232): served like Gomoku's, the client flag
-  // gates the board, and no sitemap row names the unreleased variant.
+  // Chinese Checkers analysis: served like Gomoku's and, launched (#1232),
+  // indexable and in the sitemap in all three languages.
   assert.equal(isClientRoute('/analysis/chinese-checkers'), true);
   assert.equal(isReviewShellRoute('/analysis/chinese-checkers'), true);
-  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/zh-hans/analysis/chinese-checkers'), false);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/chinese-checkers'), true);
   assert.equal(isClientRoute('/analysis/chinese-checkers/extra'), false);
   assert.equal(isClientRoute('/analysis/unknown-variant'), false);
 });

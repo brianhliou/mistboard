@@ -78,6 +78,7 @@ type CtxOverrides = Partial<{
   drawOffer: Color | null;
   drawOfferCooldown: number;
   sent: unknown[];
+  reclaimSeat: () => void;
 }>;
 
 function chromeHarness(
@@ -120,6 +121,7 @@ function chromeHarness(
   const chrome = createTenantRoomChrome(tenantOverride, ctx);
   chrome.setRenderTarget(refs, {
     reconnectNow: () => {},
+    reclaimSeat: () => overrides.reclaimSeat?.(),
     sendSocket: (payload) => {
       overrides.sent?.push(payload);
       return true;
@@ -192,6 +194,28 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionStatus.querySelector('a')).toBeNull();
+  });
+
+  it('tells a screen whose seat another device took, and Play here takes it back', () => {
+    const reclaimSeat = vi.fn();
+    const { chrome, refs } = chromeHarness({ connectionState: 'displaced', reclaimSeat });
+    chrome.renderActionStatus();
+    const text = refs.actionStatus.textContent ?? '';
+    expect(text).toContain('Open on another device');
+    expect(text).toContain('This game is open on another device.');
+    expect(text).not.toContain('tab');
+    const playHere = refs.actionStatus.querySelector<HTMLButtonElement>('button[data-play-here]');
+    expect(playHere?.textContent).toBe('Play here');
+    playHere?.click();
+    expect(reclaimSeat).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Play here only to a displaced screen', () => {
+    for (const connectionState of ['connected', 'reconnecting', 'rejected']) {
+      const { chrome, refs } = chromeHarness({ connectionState, closeReason: 'private room' });
+      chrome.renderActionStatus();
+      expect(refs.actionStatus.querySelector('button[data-play-here]')).toBeNull();
+    }
   });
 
   describe('a live game refused to a visitor with no seat', () => {
@@ -445,6 +469,99 @@ describe('tenant room chrome correspondence status (#1058)', () => {
     expect(refs.actionStatus.textContent).toContain(
       'Brian H. Liou is a person, not a bot, and replies within 2 days.',
     );
+  });
+
+  // A host game's first moves (correspondence audit, 2026-12-08): a calm line in
+  // the status row instead of "aborting in", which a phone drew over the board.
+  describe('a game against the host, first move', () => {
+    const hostFetch = () =>
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(
+          async () =>
+            new Response(JSON.stringify({ enabled: true, host: { handle: 'host' } }), {
+              status: 200,
+            }),
+        ),
+      );
+    const deadline = () => Date.now() + 10 * 60_000;
+
+    it('says the host moves first, and that we email if the visitor is away', async () => {
+      hostFetch();
+      // colors[0] is white, so the host as white moves first; the visitor is red.
+      const { chrome, refs } = chromeHarness({
+        seat: 'red',
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Brian H. Liou', red: 'Me' },
+        seatProfiles: { white: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      chrome.renderGameControls();
+      expect(refs.actionStatus.querySelector('strong')?.textContent).toBe(
+        'Brian H. Liou moves first',
+      );
+      expect(refs.actionStatus.textContent).toContain(
+        "Brian H. Liou is a person, not a bot. If you're away when it's your turn, we'll email you.",
+      );
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
+      expect(refs.gameControls.textContent).not.toContain('aborting');
+    });
+
+    it("on the visitor's first move, says the pace and that the host is a person", async () => {
+      hostFetch();
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatProfiles: { red: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      chrome.renderGameControls();
+      expect(refs.actionStatus.textContent).toContain('Your move');
+      expect(refs.actionStatus.textContent).toContain(
+        'You have 2 days for each move. Brian H. Liou is a person, not a bot.',
+      );
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).toBeNull();
+    });
+
+    it('after the first move, the visitor gets the plain instruction back', async () => {
+      hostFetch();
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ moveNumber: 2, status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        seatDisplayNames: { white: 'Me', red: 'Brian H. Liou' },
+        seatProfiles: { red: { handle: 'host' } },
+      });
+      chrome.renderActionStatus();
+      await settle();
+      chrome.renderActionStatus();
+      expect(refs.actionStatus.textContent).not.toContain('is a person');
+    });
+
+    it('any other correspondence game keeps the first-move abort countdown', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('{}', { status: 404 })),
+      );
+      const { chrome, refs } = chromeHarness({
+        view: playingView({ status: { type: 'playing', turn: 'white' } }),
+        timeControl: twoDays,
+        abortDeadline: deadline(),
+        seatDisplayNames: { white: 'Me', red: 'Alice' },
+        seatProfiles: { red: { handle: 'alice' } },
+      });
+      chrome.renderGameControls();
+      await settle();
+      chrome.renderGameControls();
+      expect(refs.gameControls.querySelector('[data-abort-countdown]')).not.toBeNull();
+    });
   });
 
   it('heads a refused signed-out invitee with the invite, not a refusal', async () => {
@@ -767,7 +884,7 @@ describe('tenant room chrome player discs', () => {
       seatInk: (seat) => (seat === 'white' ? 'black' : 'red'),
     };
     const { chrome, refs } = chromeHarness(
-      { seatDisplayNames: { white: 'brianhliou-dev', red: 'Misty' } },
+      { seatDisplayNames: { white: 'brianhliou', red: 'Misty' } },
       flipTenant,
     );
     chrome.renderMeta();

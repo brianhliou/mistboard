@@ -40,7 +40,7 @@ export const generalBlunderChallengeArticle: Article = {
   game: 'xiangqi',
   title: 'Can you make General Blunder win?',
   cardTitle: 'Make General Blunder win',
-  seoTitle: 'The General Blunder challenge: draw or lose to a xiangqi bot that tries to lose',
+  seoTitle: 'General Blunder challenge: draw or lose to a xiangqi bot',
   summary:
     'General Blunder is a xiangqi bot that plays its worst move every turn, so beating it is easy. Two challenges for anyone who wants more: get a draw, then make it win.',
   status: 'published',

@@ -3,6 +3,7 @@ import http from 'node:http';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isArticleTranslationPublished, translateArticle } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse } from './article-prose.js';
 import {
   BANQI_BOARD_W,
@@ -38,6 +39,10 @@ afterEach(() => setImmediate());
 // on purpose, so they opt out of the homepage row's age cut rather than being
 // rewritten every time the calendar moves past one of them.
 const NO_AGE_CUT = { maxAgeDays: Number.POSITIVE_INFINITY };
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('Jieqi review explanation', () => {
   it('explains grading before the reveal and luck after it, with a worked example', () => {
@@ -1295,7 +1300,7 @@ describe('rules variant sidebar', () => {
       // Keep it detached: connecting an iframe starts happy-dom navigation.
 
       const text = page.textContent ?? '';
-      expect(text).toContain('第一次翻子之后。底色标出刚翻开的那颗子。');
+      expect(text).toContain('第一次翻子之后。底色标出刚翻开的那个子。');
       expect(text).toContain('最大的在左边。');
       expect(text).toContain('吃子前。箭头就是这步吃子。');
       expect(text).not.toContain('Before the first flip.');

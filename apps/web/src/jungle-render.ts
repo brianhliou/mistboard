@@ -35,7 +35,11 @@ import {
 import { drawMarkerOnArrival, glideSvgPiece, pieceAnimationDurationMs } from './board-anim.js';
 import { boardCornerRadius, TOKEN_PIECE_RATIO } from './board-metrics.js';
 import { boardCoordinatesEnabled } from './display-preferences.js';
-import { currentJungleBoardSkin, currentJunglePieceSkin } from './jungle-appearance-storage.js';
+import {
+  currentJungleBoardSkin,
+  currentJunglePieceSkin,
+  currentJungleRankNumbers,
+} from './jungle-appearance-storage.js';
 import {
   framedTokenSvg,
   type JungleCueBadgeSpec,
@@ -134,6 +138,8 @@ export type JungleRenderOptions = {
   // deterministically (variant markers, rules diagrams, OG cards).
   boardSkin?: JungleBoardSkin;
   pieceSkin?: JunglePieceSkin;
+  /** Pin the top-left capture rank numerals (1-8) instead of reading the user setting. */
+  showRank?: boolean;
   /**
    * The Rat / Tiger / Lion river-ability badges. ON by default, so a new Jungle
    * surface teaches the river without anyone remembering to ask for it.
@@ -318,6 +324,7 @@ function pieces(
   pieceSkin: JunglePieceSkin,
   cueBadge: boolean,
   cueBadgeOverrides: Partial<JungleCueBadgeSpec> | undefined,
+  showRank: boolean,
 ): string {
   const parts: string[] = [];
   const s = jungleTokenSize(geom.cell);
@@ -338,6 +345,7 @@ function pieces(
       cueBadge,
       cueBadgeOverrides,
       badgeSize,
+      showRank,
     });
     // While this piece is being dragged, dim its on-board token so only the ghost
     // reads. The keyed outer slot lets a post-render glide find the token
@@ -391,6 +399,7 @@ export function junglePieceGhostSvg(entry: { color: JungleColor; role: JunglePie
     size: jungleTokenSize(CELL),
     ink: entry.color,
     role: entry.role,
+    showRank: currentJungleRankNumbers(),
   });
   return `<svg viewBox="0 0 ${CELL} ${CELL}" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${inner}</svg>`;
 }
@@ -405,6 +414,7 @@ export function renderJungleBoardSvg(
   // Resolved once per render; a caller may pin either axis (markers, diagrams).
   const boardSkin = options.boardSkin ?? currentJungleBoardSkin();
   const pieceSkin = options.pieceSkin ?? currentJunglePieceSkin();
+  const showRank = options.showRank ?? currentJungleRankNumbers();
   return renderGridBoardSvg(DESCRIPTOR, {
     id: gid,
     flip: options.perspective === 'black',
@@ -421,6 +431,7 @@ export function renderJungleBoardSvg(
         pieceSkin,
         options.cueBadges ?? true,
         options.cueBadgeOverrides,
+        showRank,
       ) +
       captureCells(board, options.targets ?? [], geom) +
       `<g class="jungle-board-markers xq-live-markers" aria-hidden="true" pointer-events="none">${(options.markers ?? []).map((marker) => jungleMarkerSvg(marker, geom)).join('')}</g>` +

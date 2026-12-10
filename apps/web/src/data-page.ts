@@ -602,6 +602,8 @@ function downloadLink(file: DataFileEntry, onDownload: () => void): HTMLAnchorEl
   link.className = 'data-download';
   link.href = file.path;
   link.setAttribute('download', file.fileName);
+  // A file, never a page: crawlers stay off it (robots.txt carries the rule, #1348).
+  link.rel = 'nofollow';
   link.setAttribute(
     'aria-label',
     t('data.downloadLabel', { format: formatName(file.format), file: file.fileName }),

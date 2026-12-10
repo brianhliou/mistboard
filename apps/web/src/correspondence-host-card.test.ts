@@ -11,7 +11,7 @@ import {
 // casual game against the site owner, from GET/POST /api/correspondence/host.
 function info(overrides: Partial<HostInfo> = {}): HostInfo {
   return {
-    host: { handle: 'brianhliou-dev', displayName: 'Brian' },
+    host: { handle: 'brianhliou', displayName: 'Brian' },
     daysPerMove: 2,
     gameSpecIds: ['xiangqi', 'jieqi'],
     limits: { perPlayer: 2, total: 15 },
@@ -41,9 +41,20 @@ describe('correspondence host card', () => {
 
   it('names the host and the terms', () => {
     const card = buildHostCard(info());
-    expect(card.querySelector('h2')?.textContent).toBe('Play Brian H. Liou, who builds Mistboard');
-    expect(card.textContent).toContain('2 days per move');
+    expect(card.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
+    expect(card.textContent).toContain('A casual game at 2 days per move.');
     expect(card.querySelector('button[type="submit"]')?.textContent).toBe('Play Brian H. Liou');
+    // The offer makes no claim about who builds the site (2026-12-08).
+    expect(card.textContent).not.toMatch(/builds/);
+  });
+
+  // A casual game with the host: the pace and the reminder, not "Miss one and
+  // you lose the game" (still true, but the deadline email warns first).
+  it('states the deadline as a reminder, not a forfeit warning', () => {
+    const notice = buildHostCard(info()).querySelector('.correspondence-deadline-notice');
+    expect(notice?.textContent).toBe(
+      "You'll have 2 days for each move. We'll email you a reminder before time runs out.",
+    );
   });
 
   it('offers only the variants the server says the host plays', () => {
@@ -138,6 +149,8 @@ describe('correspondence host tile', () => {
   it('names the host by full name and opens the form in a dialog', () => {
     const { tile } = buildHostLauncher(info());
     expect(tile.querySelector('h2')?.textContent).toBe('Play Brian H. Liou');
+    expect(tile.textContent).toContain('A casual game at 2 days per move. It starts right away.');
+    expect(tile.textContent).not.toMatch(/builds/);
     expect(tile.querySelector('img.correspondence-host-photo')).not.toBeNull();
     const dialog = tile.querySelector('dialog');
     expect(dialog?.open).toBe(false);

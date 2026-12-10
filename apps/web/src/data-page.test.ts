@@ -179,6 +179,7 @@ describe('/data page', () => {
     expect(root.querySelector('.data-months .data-download')?.getAttribute('href')).toBe(
       '/api/data/monthly/2026-09/all.jsonl.gz',
     );
+    expect(root.querySelector('.data-months .data-download')?.getAttribute('rel')).toBe('nofollow');
     // The unbuilt file says it in its own row; the note under the table no
     // longer repeats it, and names the open month.
     const notes = root.querySelector('.data-months')?.textContent ?? '';

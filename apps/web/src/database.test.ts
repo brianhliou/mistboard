@@ -81,6 +81,22 @@ describe('sliceWinSegments', () => {
     expect(segments[1]).toMatchObject({ label: 'Blue', cls: 'blue' });
   });
 
+  // Chinese checkers (#1232) seats Red against Blue; the server counts its
+  // blue-wins into the second seat's blackWins.
+  it('names Chinese checkers seats Red and Blue, and filters on blue-wins', () => {
+    const { segments } = sliceWinSegments('chinese-checkers', results, 2586);
+    expect(segments.map((s) => [s.label, s.value, s.cls])).toEqual([
+      ['Red', 750, 'red'],
+      ['Blue', 1293, 'blue'],
+      ['Draw', 155, 'draw'],
+    ]);
+    expect(resultFilterOptions('chinese-checkers')).toEqual([
+      { value: 'red-wins', label: 'Red wins' },
+      { value: 'blue-wins', label: 'Blue wins' },
+      { value: 'draw', label: 'Draw' },
+    ]);
+  });
+
   it('calls flip-variant seats First and Second, never a colour', () => {
     const { segments } = sliceWinSegments(BANQI_SPEC_ID, results, 2586);
     expect(segments.map((s) => s.label)).toEqual(['First', 'Second', 'Draw']);

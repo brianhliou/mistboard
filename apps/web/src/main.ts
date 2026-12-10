@@ -24,6 +24,7 @@ import {
   chunkReloadPending,
   clearChunkReloadAttempt,
   installGlobalChunkLoadRecovery,
+  mountFailureText,
   reloadForChunkLoadError,
   stylesheetServedDespiteFailure,
 } from './chunk-load-recovery.js';
@@ -32,6 +33,7 @@ import { coordinateTrainerEnabled, correspondenceEnabled } from './feature-flags
 import { ensureLocaleCatalog, type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, initializeLocaleFromCurrentUrl, resolveLocale } from './i18n/locale.js';
 import {
+  achievementsNotificationSource,
   challengesNotificationSource,
   correspondenceFinishedNotificationSource,
   correspondenceNotificationSource,
@@ -96,6 +98,8 @@ if (correspondenceEnabled()) registerNotificationSource(challengesNotificationSo
 if (correspondenceEnabled()) registerNotificationSource(seekExpiryNotificationSource);
 // A correspondence game that ended while you were away: told once, then seen.
 if (correspondenceEnabled()) registerNotificationSource(correspondenceFinishedNotificationSource);
+// Newly unlocked achievements (bot ladders and milestones): told once, then seen.
+registerNotificationSource(achievementsNotificationSource);
 // An embed runs inside SOMEONE ELSE'S page, so the site bootstrap below is not
 // just wasted work there, it is work we have no business doing in their document:
 // the account nav fetches /api/auth/me with credentials, and analytics reports a
@@ -258,6 +262,9 @@ const inboxHandle = inboxMatch?.[1] ? decodeURIComponent(inboxMatch[1]) : null;
 // Signed-in-only; the page itself renders a sign-in prompt for anonymous
 // visitors. Deliberately not in the sitemap (a private, self-only surface).
 const wantsFollowing = path === '/following' || page === 'following';
+// The bell's full history (/notifications): self-only like /following, with a
+// sign-in notice for anonymous visitors and never in the sitemap.
+const wantsNotifications = path === '/notifications';
 // Interactive beginner course (lichess /learn parity), xiangqi first. Ungated —
 // distinct from the legacy /learn hub above.
 // Locale-prefixed too (/zh-hans/learn/xiangqi): localeFromPath() lands the
@@ -698,6 +705,13 @@ if (replaySample) {
   setTitleKey('account.account');
   void mountOrReport(() =>
     import('./account.js').then(({ mountAccount }) => mountAccount(appRoot)),
+  );
+} else if (wantsNotifications) {
+  setTitleKey('notifications.title');
+  void mountOrReport(() =>
+    import('./notifications-page.js').then(({ mountNotificationsPage }) =>
+      mountNotificationsPage(appRoot),
+    ),
   );
 } else if (wantsFollowing) {
   setTitleKey('nav.friends');
@@ -1175,7 +1189,7 @@ async function mountOrReport(run: () => Promise<void>): Promise<void> {
     heading.className = 'site-section-heading';
     heading.textContent = 'Page failed to load';
     const detail = document.createElement('pre');
-    detail.textContent = err instanceof Error ? (err.stack ?? err.message) : String(err);
+    detail.textContent = mountFailureText(err);
     const reload = document.createElement('button');
     reload.type = 'button';
     reload.className = 'landing-cta-primary';

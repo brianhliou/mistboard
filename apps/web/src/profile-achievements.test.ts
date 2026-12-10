@@ -2,9 +2,11 @@ import {
   ACHIEVEMENT_FAMILIES,
   ACHIEVEMENTS,
   type AchievementDefinition,
+  BOT_LADDERS,
   getAchievementFamily,
 } from '@mistboard/game';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setAccountNavUser } from './account-nav.js';
 import { hasAppTranslation, type I18nKey, loadAppI18nDomains, t } from './i18n/catalog.js';
 import { SUPPORTED_LOCALES } from './i18n/locale.js';
 import { buildProfileIdentity } from './profile.js';
@@ -276,9 +278,15 @@ describe('the achievements page', () => {
       'en',
     );
     const groups = [...page.querySelectorAll<HTMLElement>('.achievements-group')];
-    expect(groups.map((group) => group.dataset.category)).toEqual(['play', 'puzzles', 'community']);
+    expect(groups.map((group) => group.dataset.category)).toEqual([
+      'play',
+      'bot-ladders',
+      'puzzles',
+      'community',
+    ]);
     expect(groups.map((group) => group.querySelector('h2')?.textContent)).toEqual([
       'Play',
+      'Bot Ladders',
       'Puzzles',
       'Community',
     ]);
@@ -291,6 +299,128 @@ describe('the achievements page', () => {
       'fog-xiangqi-legacy',
       'wins',
     ]);
+  });
+
+  it('renders trophy summary strip with overall progress bar and metal medal tally', () => {
+    const page = buildProfileAchievementsPage(
+      'river_horse',
+      [
+        { id: 'wins:50', awardedAt: AUG(2) }, // silver
+        { id: 'bot-ladder-xiangqi:1', awardedAt: AUG(3) },
+        { id: 'bot-ladder-xiangqi:2', awardedAt: AUG(3) }, // bronze
+        { id: 'bot-ladder-jieqi:5', awardedAt: AUG(4) }, // gold
+        { id: 'bot-ladder-dark-chess:1', awardedAt: AUG(5) }, // platinum
+      ],
+      'en',
+    );
+    const bar = page.querySelector('.achievements-overall-bar');
+    expect(bar?.getAttribute('role')).toBe('progressbar');
+    expect(bar?.getAttribute('aria-valuenow')).toBe('4');
+    expect(bar?.getAttribute('aria-valuemax')).toBe(String(ACHIEVEMENT_CARD_TOTAL));
+
+    const tally = Object.fromEntries(
+      [...page.querySelectorAll<HTMLElement>('.achievements-metal-pill')].map((pill) => [
+        pill.dataset.metal,
+        pill.querySelector('.achievements-metal-count')?.textContent,
+      ]),
+    );
+    expect(tally).toEqual({ platinum: '1', gold: '1', silver: '1', bronze: '1' });
+  });
+
+  it('renders bot-ladder cards with variant markers, step pips, earned-first order, and own-profile challenge links', () => {
+    const page = buildProfileAchievementsPage(
+      'river_horse',
+      [
+        { id: 'bot-ladder-xiangqi:1', awardedAt: AUG(1) },
+        { id: 'bot-ladder-xiangqi:4', awardedAt: AUG(2) },
+        { id: 'bot-ladder-dark-chess:1', awardedAt: AUG(3) },
+      ],
+      'en',
+      { isOwnProfile: true },
+    );
+    const ladderGroup = page.querySelector<HTMLElement>(
+      '.achievements-group[data-category="bot-ladders"]',
+    )!;
+    const cards = [...ladderGroup.querySelectorAll<HTMLElement>('.achievement-card-bot-ladder')];
+    expect(cards).toHaveLength(BOT_LADDERS.length);
+
+    // Mastered 1/1 (100%) sorts before 4/9 (~44%), which sorts before unstarted (0%).
+    expect(cards[0]?.dataset.achievementId).toBe('bot-ladder-dark-chess');
+    expect(cards[0]?.dataset.mastered).toBe('true');
+    expect(cards[0]?.dataset.metal).toBe('platinum');
+    expect(cards[0]?.querySelector('.achievement-card-max')?.textContent).toBe('Ladder complete');
+    expect(cards[0]?.querySelector('.achievement-card-challenge')).toBe(null);
+
+    const xq = cards[1]!;
+    expect(xq.dataset.achievementId).toBe('bot-ladder-xiangqi');
+    expect(xq.dataset.metal).toBe('silver');
+    expect(xq.querySelector('[data-variant-marker-id="xiangqi"]')).not.toBe(null);
+    expect(xq.querySelector('.achievement-card-rung')?.textContent).toBe('Fairy-Stockfish Level 4');
+    expect(xq.querySelectorAll('.achievement-card-pip[data-filled="true"]')).toHaveLength(4);
+    expect(xq.querySelectorAll('.achievement-card-pip')).toHaveLength(9);
+    const challenge = xq.querySelector<HTMLAnchorElement>('.achievement-card-challenge');
+    expect(challenge?.textContent).toBe('Challenge Level 5 →');
+    expect(challenge?.getAttribute('href')).toBe(
+      '/?play=computer&gameSpecId=xiangqi&engineId=fairy-stockfish-xiangqi-level-5',
+    );
+
+    // Unstarted cards stay dimmed with no challenge link.
+    const locked = cards[2]!;
+    expect(locked.dataset.state).toBe('locked');
+    expect(locked.querySelector('.achievement-card-rung')?.textContent).toBe('Not started');
+    expect(locked.querySelector('.achievement-card-challenge')).toBe(null);
+
+    // Another viewer does not see own-profile Challenge links.
+    const visitorView = buildProfileAchievementsPage(
+      'river_horse',
+      [{ id: 'bot-ladder-xiangqi:4', awardedAt: AUG(2) }],
+      'en',
+      { isOwnProfile: false },
+    );
+    expect(visitorView.querySelector('.achievement-card-challenge')).toBe(null);
+  });
+
+  it('marks achievement notifications seen when mounting your own achievements page', async () => {
+    const seenPosts: unknown[] = [];
+    setAccountNavUser({
+      id: 'u_river',
+      email: 'river@example.com',
+      emailVerified: true,
+      handle: 'river_horse',
+      handleChangedAt: null,
+      displayName: 'River Horse',
+      displayNameChangedAt: null,
+      profileVisibility: 'public',
+      accountRole: 'player',
+      locale: 'en',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/api/users/river_horse/achievements')) {
+          return new Response(
+            JSON.stringify({
+              achievements: [{ id: 'bot-ladder-xiangqi:4', awardedAt: AUG(2) }],
+              families: [{ id: 'bot-ladder-xiangqi', level: 4, count: 4, nextThreshold: 5 }],
+            }),
+          );
+        }
+        if (String(url) === '/api/notifications/seen') {
+          seenPosts.push(JSON.parse(String(init?.body ?? '{}')));
+          return new Response('{"ok":true}', { status: 200 });
+        }
+        return new Response('{}', { status: 404 });
+      }),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    try {
+      await mountProfileAchievements(root, 'river_horse');
+      await vi.waitFor(() => expect(seenPosts).toContainEqual({ kind: 'achievements' }));
+      expect(root.querySelector('.achievement-card-challenge')).not.toBe(null);
+    } finally {
+      setAccountNavUser(null);
+    }
   });
 
   it('a family is one card at its highest tier, with the API progress and that tier date', () => {
@@ -408,6 +538,28 @@ describe('the achievements page', () => {
       'profile.achievementTierOf',
       'profile.achievementMaxTier',
       'profile.achievementExamples',
+      'profile.achievementCategoryBotLadders',
+      'profile.achievementBotLadderNotStarted',
+      'profile.achievementBotLadderMastered',
+      'profile.achievementBotLadderComplete',
+      'profile.achievementBotLadderRungOf',
+      'profile.achievementBotLadderChallenge',
+      'profile.achievementMetalPlatinum',
+      'profile.achievementMetalGold',
+      'profile.achievementMetalSilver',
+      'profile.achievementMetalBronze',
+      'profile.bellAchievementUnlocked',
+      'profile.bellBotLadderCleared',
+      'profile.bellBotLadderMastered',
+      'profile.bellAchievementsMoreOne',
+      'profile.bellAchievementsMoreMany',
+      'profile.bellAchievementsNewOne',
+      'profile.bellAchievementsNewMany',
+      'live.botLadderCleared',
+      'live.botLadderMastered',
+      'live.botLadderViewAchievements',
+      'live.botLadderChallengeNext',
+      'live.botLadderGuestSignIn',
     ] as I18nKey[]) {
       for (const locale of SUPPORTED_LOCALES) {
         expect(hasAppTranslation(locale, key), `${locale} ${key}`).toBe(true);

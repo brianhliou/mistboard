@@ -1,4 +1,5 @@
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
+import { xiangqiAppearanceChangedEvent } from '../theme.js';
 // Jungle (Dou Shou Qi) review surface: the jungle presentation bundle over the
 // generic tree-review controller (mountTreeReview). Jungle is perfect-information,
 // so it drives the in-browser MistyJungle wasm client engine with the FULL-board FEN
@@ -76,11 +77,10 @@ const junglePresentation: TreePresentation<
   boardWrapClassName: 'dxq-postgame__board-wrap review-board-host',
   defaultBoardAriaLabel: 'Jungle board',
   boardAspect: rectangularGridAspect(JUNGLE_BOARD_VIEW),
-  // Coordinates are drawn inside the board, so a toggle only needs a re-render.
-  appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
+  // Coordinates and Jungle piece appearance (set + rank numbers) are drawn inside
+  // the SVG board, so toggling either needs a live re-render.
+  appearanceEvent: [DISPLAY_PREFERENCES_CHANGE_EVENT, xiangqiAppearanceChangedEvent],
   boardCols: 7,
-  // Jungle pieces pick up their look from the render call (not a CSS piece set),
-  // and a full re-render happens on every navigation, so no appearance event.
   perspective: (flipped) => (flipped ? 'black' : 'red'),
   // Review plays BOTH sides: the interactive seat is the side to move.
   seatFor: (view) => (view.status.type === 'playing' ? view.status.turn : null),

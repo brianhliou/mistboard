@@ -4,13 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, type GameSpecId, isRetiredGameSpec } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { articles } from './articles-data.js';
-import {
-  CHINESE_CHECKERS_RULES_HREF,
-  chineseCheckersRulesArticleForRoute,
-} from './chinese-checkers-rules-route.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
 import {
-  GATED_RULES_PAGES,
   localizedRulesHref,
   rulesHrefForGameSpec,
   rulesSlugForGameSpec,
@@ -36,13 +31,10 @@ function stubAllVariantFlags(): void {
   }
 }
 
-/** Whether a variant has a rules page anywhere: in the article registry, or
- *  served by a flag-gated rules route with its gate open. */
+/** Whether a variant has a rules page in the article registry. */
 async function hasRulesPage(id: GameSpecId): Promise<boolean> {
   const slug = rulesSlugForGameSpec(id);
-  if (articles.some((article) => article.kind === 'rules' && article.slug === slug)) return true;
-  const open = { offered: () => true, admitted: () => true };
-  return (await chineseCheckersRulesArticleForRoute(slug, null, `/rules/${slug}`, open)) !== null;
+  return articles.some((article) => article.kind === 'rules' && article.slug === slug);
 }
 
 /** The info card's variant name for a spec, rendered as a room renders it. */
@@ -89,37 +81,21 @@ describe('the info card links every variant name to its rules page', () => {
   it('for launched and flag-gated variants alike', async () => {
     stubAllVariantFlags();
     expect(await missingRulesLinks(localizedRulesHref)).toEqual([]);
-    // Flag-gated pages are English only, so the link carries no locale.
-    expect(localizedRulesHref('chinese-checkers')).toBe(CHINESE_CHECKERS_RULES_HREF);
   });
 
-  it('planted: the public-only link (how the card was before) misses the gated variant', async () => {
+  it('planted: a card whose link is dropped is caught', async () => {
     stubAllVariantFlags();
-    expect(await missingRulesLinks(rulesHrefForGameSpec)).toEqual([
-      'chinese-checkers: title is not a link to /rules/chinese-checkers',
-    ]);
+    expect(await missingRulesLinks(rulesHrefForGameSpec)).toEqual([]);
     expect(
       await missingRulesLinks((id) => (id === 'xiangqi' ? null : localizedRulesHref(id))),
     ).toEqual(['xiangqi: title is not a link to /rules/xiangqi']);
   });
 
-  it('a gated variant is plain text while its flag is off, as its rules page is not served', () => {
+  it('links launched Chinese Checkers to its registry rules page, flag or no flag (#1232)', () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-    expect(localizedRulesHref('chinese-checkers')).toBeNull();
-    expect(cardTitle('chinese-checkers', localizedRulesHref)).not.toBeInstanceOf(HTMLAnchorElement);
-  });
-
-  it('every gated rules page is the path its route serves', async () => {
-    const open = { offered: () => true, admitted: () => true };
-    for (const [id, page] of Object.entries(GATED_RULES_PAGES)) {
-      const slug = rulesSlugForGameSpec(id as GameSpecId);
-      expect(page.href, id).toBe(`/rules/${slug}`);
-      expect(
-        await chineseCheckersRulesArticleForRoute(slug, null, page.href, open),
-        id,
-      ).not.toBeNull();
-    }
-    expect(GATED_RULES_PAGES['chinese-checkers']?.href).toBe(CHINESE_CHECKERS_RULES_HREF);
+    expect(localizedRulesHref('chinese-checkers')).toBe('/rules/chinese-checkers');
+    expect(cardTitle('chinese-checkers', localizedRulesHref)).toBeInstanceOf(HTMLAnchorElement);
+    expect(articles.some((a) => a.kind === 'rules' && a.slug === 'chinese-checkers')).toBe(true);
   });
 
   it('the room, replay and review cards all take their link from localizedRulesHref', () => {

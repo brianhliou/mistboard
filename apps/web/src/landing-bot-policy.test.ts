@@ -376,6 +376,27 @@ describe('landing bot ladder (homepage play panel)', () => {
     expect(pveEngineIdForRememberedPick('xiangqi', 'rapfi')).toBe('rapfi');
   });
 
+  // Misty does not play Chinese Checkers: a Misty offer there starts a room
+  // the server refuses (#1232).
+  it('offers Chinese Checkers its own Bot Levels 1-7 and never Misty', () => {
+    const ladder = landingBotLadder('chinese-checkers');
+    expect(ladder.map((rung) => rung.level)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(ladder.map((rung) => rung.botId)).toEqual(
+      Array.from({ length: 7 }, (_, i) => `chinese-checkers-level-${i + 1}`),
+    );
+    expect(ladder.map((rung) => rung.name)).toContain('Bot Level 7');
+    expect(landingBotOffer('chinese-checkers')).toMatchObject({
+      botId: 'chinese-checkers-level-1',
+      botName: 'Bot Level 1',
+    });
+    expect(
+      landingLobbyBotOffer('chinese-checkers', { bucket: 4, allowedPaces: ['10m5'] })?.botId,
+    ).toBe('chinese-checkers-level-1');
+    expect(pveEngineIdForRememberedPick('chinese-checkers', 'chinese-checkers-level-5')).toBe(
+      'chinese-checkers-level-5',
+    );
+  });
+
   it('offers TK engine-only Misty Levels 1-8 exactly as the runtime roster permits', () => {
     const spec = 'three-kingdoms-banqi';
     const engines = Array.from({ length: 8 }, (_, i) => `misty-${spec}-level-${i + 1}`);

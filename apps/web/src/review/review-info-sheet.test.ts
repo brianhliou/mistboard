@@ -125,7 +125,7 @@ describe('review info sheet css', () => {
     ).toContain('margin: -26px 0 16px;');
     expect(
       rule(phone, '.review-shell__cluster:has(.review-board-wrap--captures) .analysis-engine-bar'),
-    ).toContain('margin: -28px 0 18px;');
+    ).toContain('margin: -32px 0 22px;');
   });
   // Round 3 (Brian, 2026-10-28: "make it a little bit taller so there's more
   // space inside"): the Chat sheet is most of the screen, its messages fill it

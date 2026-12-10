@@ -215,10 +215,10 @@ export type GameSpecId =
   | 'mahjong'
   // Xiangqi mahjong (象棋麻將), the 32-tile two-player Taiwan game.
   | 'xiangqi-mahjong'
-  // Two-player Chinese checkers (#1232). Unlaunched: publicSurface 'hidden',
-  // reachable only with MISTBOARD_CHINESE_CHECKERS_ENABLED (server) and
-  // VITE_CHINESE_CHECKERS_ENABLED (web). Bot, invite, lobby and correspondence;
-  // games between people may be rated. Rules engine: packages/game/src/variants-chinese-checkers.ts.
+  // Two-player Chinese Checkers (#1232). Public; MISTBOARD_CHINESE_CHECKERS_ENABLED
+  // (server) and VITE_CHINESE_CHECKERS_ENABLED (web) stay on as kill switches.
+  // Bot, invite, lobby and correspondence; games between people may be rated.
+  // Rules engine: packages/game/src/variants-chinese-checkers.ts.
   | 'chinese-checkers'
   // Standard chess, STUDY-ONLY (set 2026-09-20). Exists so chess studies can be
   // written, reviewed and embedded (the shallow-labels puzzles on the blog);
@@ -303,8 +303,8 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  // Chinese checkers (#1232): restricted while its spec is hidden, so only a
-  // server with MISTBOARD_CHINESE_CHECKERS_ENABLED admits it; rated allowed.
+  // Chinese Checkers (#1232): eligible now its spec is public; the tenant
+  // still needs MISTBOARD_CHINESE_CHECKERS_ENABLED to start one. Rated allowed.
   CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong is held out at launch (Brian, 2026-10-25: "let's not support
   // correspondence for this variant yet"). Its tenant keeps the correspondence
@@ -356,14 +356,13 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   DARK_CHESS_SPEC_ID,
   JUNGLE_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
+  // Chinese Checkers (#1232): a tree-review stack (review/chinese-checkers-
+  // review.ts) and the kernel's position string as its start. Public since
+  // launch; on the shelf, so the picker sorts it in its shelf slot.
+  CHINESE_CHECKERS_SPEC_ID,
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
-  // Chinese checkers (#1232): a tree-review stack (review/chinese-checkers-
-  // review.ts) and the kernel's position string as its start. Unlaunched, so
-  // FLAG_GATED_STUDY_SPEC_IDS below hides every study of it while its flag is
-  // off. Off the shelf, so it sorts after the shelf like the retired ones.
-  CHINESE_CHECKERS_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -402,7 +401,7 @@ export function isAdminOnlyStudySpecId(value: string): boolean {
 // id, and whether it is on, is the server's and the web client's to say
 // (their feature-flags.ts); this list only names the ids so every surface
 // checks the same set. Plain [a-z0-9-] slugs, which the list queries rely on.
-export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [CHINESE_CHECKERS_SPEC_ID];
+export const FLAG_GATED_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
 
 export function isFlagGatedStudySpecId(value: string): boolean {
   return (FLAG_GATED_STUDY_SPEC_IDS as readonly string[]).includes(value);
@@ -440,6 +439,9 @@ const VARIANT_SHELF_ORDER: readonly GameSpecId[] = [
   DARK_CHESS_SPEC_ID,
   JUNGLE_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
+  // Chinese Checkers sits between Flip Jungle and Xiangqi Mahjong (decided
+  // 2026-12-04).
+  CHINESE_CHECKERS_SPEC_ID,
   // Xiangqi Mahjong precedes Gomoku, the newest family on the public shelf.
   XIANGQI_MAHJONG_SPEC_ID,
   // Gomoku closes the public shelf after Xiangqi Mahjong.
@@ -845,11 +847,9 @@ export const GAME_SPECS: readonly GameSpec[] = [
     rated: true,
   },
   {
-    // Unlaunched (#1232): 'hidden' keeps it off every listing, and its own
-    // flags admit play. No shelf slot, no playtest list. Studies are flag-gated
-    // (FLAG_GATED_STUDY_SPEC_IDS). Rated live and correspondence play write its
-    // own pool, which stays off every public rating surface while the spec is
-    // hidden. Correspondence is restricted while hidden.
+    // Public Chinese Checkers (#1232), on the shelf between Flip Jungle and
+    // Xiangqi Mahjong. Rated live PvP and correspondence write its own pool;
+    // bot games never rate. Server and build-time flags remain kill switches.
     id: CHINESE_CHECKERS_SPEC_ID,
     publicName: 'Chinese Checkers',
     family: 'chinese-checkers',
@@ -861,7 +861,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'chinese_checkers',
-    publicSurface: 'hidden',
+    publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
   },

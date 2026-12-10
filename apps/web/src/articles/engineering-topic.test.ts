@@ -1,3 +1,4 @@
+import { loadArticleI18n } from '../article-i18n-runtime.js';
 // Substantial code means an engineering post (Brian, 2026-10-28: "Any post or
 // blog post that we have, and we show code in significant amounts of code, it
 // should be labeled as an engineering post."). Engineering posts sit under the
@@ -130,6 +131,10 @@ function fixture(overrides: Partial<Article> & { text: string }): Article {
     ...rest,
   } as Article;
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('substantial code means an engineering post', () => {
   it('tags every published article with 10 or more lines of real code', () => {

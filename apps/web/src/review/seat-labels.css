@@ -15,7 +15,7 @@
 }
 
 .review-shell__cluster:has(.review-board-wrap--captures) {
-  padding-top: 28px;
+  padding-top: 32px;
 }
 
 .review-board-wrap--seated {
@@ -24,7 +24,7 @@
 }
 
 .review-board-wrap--captures {
-  margin-bottom: 28px;
+  margin-bottom: 32px;
 }
 
 .review-seat {
@@ -59,13 +59,14 @@
    name down to its 3em, then the tiles shrink to fit (down to 12px). A grouped
    pool holds at most one tile per role, so 12px tiles fit any phone board. */
 .review-seat .review-seat__material {
-  --capture-piece-size: 22px;
+  --capture-piece-size: 26px;
+  --capture-row-gap: 3px;
   flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  height: 24px;
+  height: 28px;
   overflow: visible;
   pointer-events: auto;
 }
@@ -97,6 +98,75 @@
 /* In the reserved margin below the board, so nothing beneath is overlapped. */
 .review-seat--bottom {
   top: calc(100% + 4px);
+}
+
+/* Seat bars (2026-12-08, after Lichess's study page): on review, analysis and
+   study boards each seat line is a compact bar flush against the board and
+   exactly its width; the top bar takes the top corners, the bottom bar the
+   bottom ones, and the board between them goes square, so the three read as
+   one rounded unit. The radius follows the board's own
+   (--review-board-left-radius), which the phone stacks set to 0 for their
+   edge-to-edge board, so the bars go square there too.
+
+   Scoped to tree-review's seats (`.review-board-wrap--seated > .review-seat`):
+   the live jieqi room borrows the .review-seat class for its desktop odds
+   strips (live-jieqi-capture-strips.ts), outside this wrap, and keeps its own
+   look. The bar's height sits inside the reserve above (26px, or 32px with
+   captures, which leaves a 4px gutter on the far side). */
+.review-board-wrap--seated > .review-seat {
+  box-sizing: border-box;
+  height: 26px;
+  min-height: 0;
+  padding: 0 8px;
+  /* No border: a 1px edge on three sides left the 26px discs on a half pixel,
+     which puts the count digit half a pixel off centre. */
+  background: var(--site-panel);
+}
+
+.review-board-wrap--captures > .review-seat {
+  height: 28px;
+}
+
+.review-board-wrap--seated > .review-seat--top {
+  bottom: 100%;
+  border-radius: var(--review-board-left-radius, 10px) var(--review-board-left-radius, 10px) 0 0;
+}
+
+.review-board-wrap--seated > .review-seat--bottom {
+  top: 100%;
+  border-radius: 0 0 var(--review-board-left-radius, 10px) var(--review-board-left-radius, 10px);
+}
+
+/* The bar is 28px and the 26px discs sit 1px in from its edges,
+   so the count badge tucks in flush with the disc's bottom instead of
+   overhanging 2px: an overhang would poke past the bar onto the board. */
+.review-board-wrap--seated > .review-seat .captures-count-badge {
+  bottom: 0;
+}
+
+/* The board between the bars loses its own rounding (review-shell.css gives
+   it a left-only radius beside the gauge). One class more than that rule so
+   it wins in either bundle order. */
+:is(.review-shell--analysis, .review-shell--game, .review-shell--study)
+  .review-board-wrap--seated.review-stage__slot--primary
+  > :first-child,
+:is(.review-shell--analysis, .review-shell--game, .review-shell--study)
+  .review-board-wrap--seated.review-stage__slot--primary
+  > :first-child
+  > svg {
+  border-radius: 0;
+}
+
+/* Phone discs keep 26px, the badge steps down to the phone floor. 13px less
+   the border leaves 11px, an even 4px of room around the 7px digit, so this
+   one needs no bottom pad (3x screenshot, 2026-12-08). */
+@media (max-width: 600px) {
+  .review-board-wrap--seated > .review-seat .captures-count-badge {
+    min-width: 13px;
+    height: 13px;
+    padding: 0 2.5px;
+    font-size: 9.5px;
+  }
 }
 
 .review-seat__disc {

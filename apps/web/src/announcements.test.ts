@@ -93,6 +93,47 @@ it('publishes the actual Gomoku launch once at the November 7 boundary with a pl
   }
 });
 
+it('announces the Chinese Checkers launch once at the December 9 boundary with a play CTA and Chinese translations (#1232)', () => {
+  vi.stubEnv('DEV', false);
+  try {
+    const launches = allAnnouncements().filter((entry) =>
+      entry.href?.includes('gameSpecId=chinese-checkers'),
+    );
+    expect(launches).toHaveLength(1);
+    const entry = launches[0]!;
+    expect(entry).toMatchObject({
+      date: '2026-12-09',
+      kind: 'release',
+      headline: 'Chinese Checkers is open to everyone.',
+      cta: 'Play Chinese Checkers',
+    });
+    for (const phrase of ['seven levels', 'a friend', 'signed-in', 'rated'])
+      expect(entry.body).toContain(phrase);
+    const url = new URL(entry.href!, 'https://mistboard.com');
+    expect(url.pathname).toBe('/');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      play: 'computer',
+      gameSpecId: 'chinese-checkers',
+    });
+    const boundary = articleGoesLiveAt('2026-12-09');
+    expect(announcements(boundary - 1)).not.toContainEqual(entry);
+    expect(announcements(boundary)).toContainEqual(entry);
+    for (const [locale, name] of [
+      ['zh-Hans', '中国跳棋'],
+      ['zh-Hant', '中國跳棋'],
+    ] as const) {
+      const translated = localizeAnnouncement(entry, locale);
+      expect(translated.headline).toContain(name);
+      expect(translated.cta).toContain(name);
+      expect(translated.body).not.toBe(entry.body);
+      expect(JSON.stringify(translated)).not.toContain('—');
+    }
+    expect(`${entry.headline} ${entry.body} ${entry.cta}`).not.toContain('—');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('announces the casual Three Kingdoms Banqi launch in English, Chinese and Vietnamese', async () => {
   const { allAnnouncements } = await import('./announcements.js');
   const { localizeAnnouncement } = await import('./announcement-i18n.js');

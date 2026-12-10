@@ -294,6 +294,29 @@ describe('watch route copy helpers', () => {
     ).toContain('by den entered');
   });
 
+  // Chinese checkers (#1232) seats Red against Blue and stores a Blue win as
+  // `blue-wins`; the watch page read "Draw by all pieces home" for one.
+  it('reads a Chinese checkers blue-wins as a Blue win, never a draw', () => {
+    const game: FeaturedGame = {
+      blackName: null,
+      corpusId: null,
+      mode: 'pvp',
+      plyCount: 88,
+      result: 'blue-wins',
+      roomId: 'cc_blue',
+      termination: 'race',
+      variant: 'chinese-checkers',
+      whiteName: null,
+      participants: [],
+    };
+    expect(watchQueueResultLabel(game)).toBe('Blue wins');
+    expect(watchGameStatusLine(game)).toBe('Blue wins by all pieces home');
+    expect(watchGameStatusLine({ ...game, result: 'red-wins' })).toBe(
+      'Red wins by all pieces home',
+    );
+    expect(resultLabel('blue-wins')).toBe('Blue wins');
+  });
+
   it('labels a Flip Jungle queue result by bound ink, in the family colour words', () => {
     const base: FeaturedGame = {
       blackName: null,

@@ -567,7 +567,7 @@ export const mengFanruiArticle: Article = {
   game: 'xiangqi',
   boardFamily: 'xiangqi',
   title: "Meng Fanrui 孟繁睿",
-  seoTitle: "Meng Fanrui 孟繁睿: 2025 year-end champion, games and analysis",
+  seoTitle: 'Meng Fanrui 孟繁睿, 2025 xiangqi champion: his games',
   summary: "The 2025 Chinese Xiangqi Association year-end champion and men's points leader. Three of his 2026 wins in full, including a 5+3 tiebreak, with the engine's candidate lines branching at each turning point.",
   showSummaryOnPage: false,
   status: "published",

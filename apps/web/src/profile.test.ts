@@ -115,13 +115,12 @@ describe('profile ratings rail', () => {
     }
   });
 
-  // Chinese checkers (#1232) is casual-only: its profile row is an activity
-  // row like Fanfanqi's, open only once its spec is public and its flag is on.
-  // Planted: the same payload draws the row with the spec flipped public.
-  // #1232: Chinese checkers is rated in its own pool, so it reaches the rail as
-  // a rating row (never a casual activity row), only once its spec is public
-  // and its flag is on; the leaderboard picker follows the same gate.
-  it('shows the Chinese checkers rating row only once its spec is public and its flag on', async () => {
+  // #1232: Chinese checkers is launched and rated in its own pool, so it
+  // reaches the rail as a rating row (never a casual activity row) while its
+  // flag is on; VITE_CHINESE_CHECKERS_ENABLED stays the kill switch, and the
+  // leaderboard picker follows the same gate. Planted: the same payload draws
+  // no row with the spec flipped back to hidden.
+  it('shows the launched Chinese checkers rating row while its flag is on', async () => {
     const ratings = [
       {
         variant: 'chinese_checkers' as const,
@@ -133,49 +132,45 @@ describe('profile ratings rail', () => {
       },
     ];
     const ccRow = '.profile-rating-row[data-variant="chinese_checkers"]';
+    const { gameSpecForId } = await import('@mistboard/game');
+    expect(gameSpecForId('chinese-checkers').publicSurface).toBe('casual');
+    for (const [flag, shown] of [
+      ['false', false],
+      ['true', true],
+    ] as const) {
+      vi.resetModules();
+      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+      const { buildProfileRatings } = await import('./profile.js');
+      const section = buildProfileRatings(ratings, 'en');
+      const row = section.querySelector(ccRow);
+      expect(row !== null, `flag ${flag}`).toBe(shown);
+      // Never a casual activity row as well.
+      expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
+      if (shown) {
+        expect(row?.textContent).toContain('Chinese Checkers');
+        expect(row?.textContent).toContain('1612');
+      }
+      const { leaderboardVariants } = await import('./variants.js');
+      expect(
+        leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
+        `leaderboard, flag ${flag}`,
+      ).toBe(shown);
+    }
     vi.resetModules();
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
-    {
+    const game = await import('@mistboard/game');
+    const spec = game.gameSpecForId('chinese-checkers');
+    const surface = spec.publicSurface;
+    try {
+      spec.publicSurface = 'hidden';
       const { buildProfileRatings } = await import('./profile.js');
       const section = buildProfileRatings(ratings, 'en');
       expect(section.querySelector(ccRow), 'hidden').toBeNull();
       expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
       const { leaderboardVariants } = await import('./variants.js');
       expect(leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers')).toBe(false);
-    }
-    const { gameSpecForId } = await import('@mistboard/game');
-    const spec = gameSpecForId('chinese-checkers');
-    const surface = spec.publicSurface;
-    try {
-      spec.publicSurface = 'casual';
-      for (const [flag, shown] of [
-        ['false', false],
-        ['true', true],
-      ] as const) {
-        vi.resetModules();
-        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
-        const game = await import('@mistboard/game');
-        game.gameSpecForId('chinese-checkers').publicSurface = 'casual';
-        const { buildProfileRatings } = await import('./profile.js');
-        const section = buildProfileRatings(ratings, 'en');
-        const row = section.querySelector(ccRow);
-        expect(row !== null, `flag ${flag}`).toBe(shown);
-        // Never a casual activity row as well.
-        expect(section.querySelector('[data-variant="chinese-checkers"]')).toBeNull();
-        if (shown) {
-          expect(row?.textContent).toContain('Chinese Checkers');
-          expect(row?.textContent).toContain('1612');
-        }
-        const { leaderboardVariants } = await import('./variants.js');
-        expect(
-          leaderboardVariants.some((v) => v.gameSpecId === 'chinese-checkers'),
-          `leaderboard, flag ${flag}`,
-        ).toBe(shown);
-      }
     } finally {
       spec.publicSurface = surface;
-      const game = await import('@mistboard/game');
-      game.gameSpecForId('chinese-checkers').publicSurface = surface;
     }
   });
 
@@ -420,7 +415,7 @@ describe('profile ratings rail', () => {
   });
 
   it.each([
-    ['brianhliou-dev', 'admin', true, ['Admin', 'Founder']],
+    ['brianhliou', 'admin', true, ['Admin', 'Founder']],
     ['another-admin', 'admin', false, ['Admin']],
     ['player', 'player', false, []],
   ] as const)(
@@ -461,7 +456,7 @@ describe('profile ratings rail', () => {
     const overview = buildProfileOverview(
       {
         user: {
-          handle: 'brianhliou-dev',
+          handle: 'brianhliou',
           displayName: 'Brian',
           accountRole: 'admin',
           isFounder: true,

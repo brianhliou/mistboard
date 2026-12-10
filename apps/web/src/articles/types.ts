@@ -570,6 +570,19 @@ export type ImageArticleThumbnail = {
 
 export type ArticleThumbnail = BoardArticleThumbnail | SvgArticleThumbnail | ImageArticleThumbnail;
 
+export type ArticleDataset = {
+  name: string;
+  description: string;
+  /** Site path of the file, e.g. /article-data/<name>.csv. */
+  contentPath: string;
+  encodingFormat: 'text/csv';
+  /**
+   * The license URL, only when the page states one or the site decided it
+   * (chess960: CC BY 4.0, decided 2026-12-08, matching /data). Never inferred.
+   */
+  license?: string;
+};
+
 type ArticleBase = {
   slug: string;
   // Public article URLs may use a reader-facing name while the game keeps a
@@ -605,6 +618,13 @@ type ArticleBase = {
    * question and being the answer to it.
    */
   structuredData?: () => Record<string, unknown>[];
+  /**
+   * Downloadable data files the article publishes (a CSV of its numbers). Each
+   * becomes a schema.org Dataset beside the Article node (#1353), so the file
+   * can be found as data and not only as a link inside prose. A test fails
+   * when an article links an /article-data CSV without declaring it here.
+   */
+  datasets?: ArticleDataset[];
   /**
    * BCP-47 language of the article's own prose, when it is not English. The
    * three interface locales are settled and closed (en / zh-Hans / zh-Hant),

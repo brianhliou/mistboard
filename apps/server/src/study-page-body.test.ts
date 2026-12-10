@@ -4,7 +4,12 @@ import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { StudyChapterRecord, StudyWithChapters } from './persistence-studies.js';
-import { SEO_TITLE_MIN, seoMetaLengthProblems, seoTextLength } from './seo-meta-length.js';
+import {
+  SEO_TITLE_MAX,
+  SEO_TITLE_MIN,
+  seoMetaLengthProblems,
+  seoTextLength,
+} from './seo-meta-length.js';
 import {
   chapterPageMeta,
   renderStudyBody,
@@ -325,6 +330,34 @@ test('a short study title gets a variant suffix, stays under 65 and ends in Mist
     studyPageMeta({ study: horseEndgames(), locale: 'en' }).title,
     'Horse endgames | Mistboard study',
   );
+});
+
+test('a long study title stays within the title ceiling, the full name kept as far as it fits', () => {
+  const title = (name: string) =>
+    studyPageMeta({ study: study({ name, chapters: [chapter()] }), locale: 'en' }).title;
+  // Planted failures: titles served on prod before #1349.
+  const cases: [string, string][] = [
+    [
+      'Elegant Pastime Manual, Vol. 3: 97 classical compositions',
+      'Elegant Pastime Manual, Vol. 3: 97 classical compositions | Mistboard',
+    ],
+    [
+      'Banqi: the flips that dealt the game (@brianhliou-dev vs @rebirthfox333)',
+      'Banqi: the flips that dealt the game | Mistboard',
+    ],
+    [
+      'Game of the Week #1: Yin Sheng vs Zhang Xuechao, 2026 National Xiangqi Individual Championship round 5',
+      'Game of the Week #1: Yin Sheng vs Zhang Xuechao, 2026… | Mistboard',
+    ],
+  ];
+  for (const [name, expected] of cases) {
+    assert.equal(title(name), expected);
+    assert.ok(seoTextLength(expected) <= SEO_TITLE_MAX, expected);
+  }
+  // CJK counts double: a long zh name is cut by width, not character count.
+  const zh = title('左'.repeat(40));
+  assert.ok(seoTextLength(zh) <= SEO_TITLE_MAX, zh);
+  assert.ok(zh.endsWith('… | Mistboard'), zh);
 });
 
 const JQE_STUDY = 'jqe vs AB-JChess 0.2d: 300 games at 4 s a move';

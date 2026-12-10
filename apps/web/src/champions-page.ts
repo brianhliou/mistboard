@@ -317,6 +317,22 @@ export const TITLES: readonly Title[] = [
     ...MISTY,
     credits: mistyRepo('misty-flip-jungle'),
   },
+  // Our own search at its top offered level (Level 8 is reserved, #1232); its
+  // code is the bot in this repo, so that is the credit.
+  {
+    gameId: 'chinese-checkers',
+    nameKey: 'variant.chineseCheckers.name',
+    holder: 'Bot Level 7',
+    botHref: '/bot/chinese-checkers-level-7',
+    credits: {
+      code: [
+        {
+          name: 'mistboard',
+          href: 'https://github.com/brianhliou/mistboard/blob/main/packages/game/src/chinese-checkers-bot.ts',
+        },
+      ],
+    },
+  },
   // No public repo yet (#725).
   {
     gameId: 'xiangqi-mahjong',

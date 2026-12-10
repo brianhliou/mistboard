@@ -72,8 +72,6 @@ const BOARD_FACTS: Readonly<Record<string, BoardFacts>> = {
     imports: 'fen',
   },
   gomoku: { 'zh-hans': '五子棋', 'zh-hant': '五子棋', engine: true, imports: 'game-record' },
-  // Unreleased (#1232): served only while its flag is on, through
-  // unreleasedAnalysisBoardRouteMeta below, never in the static table.
   'chinese-checkers': {
     'zh-hans': '中国跳棋',
     'zh-hant': '中國跳棋',

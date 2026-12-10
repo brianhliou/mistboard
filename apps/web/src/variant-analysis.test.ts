@@ -761,7 +761,9 @@ describe('hidden-deal analysis boards', () => {
     expect(root.querySelector('.review-import__error')?.textContent).toMatch(/ranks|FEN/i);
 
     const movesBox = root.querySelector<HTMLTextAreaElement>('.review-share__field--moves')!;
-    movesBox.value = 'a4-a4, zz-zz';
+    // An unreadable token stops the import (covered under "import block"), so
+    // the line here is all readable.
+    movesBox.value = 'a4-a4,';
     movesBox.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     const importUrl = new URL(String(assign.mock.calls.at(-1)?.[0]), 'http://x');
     expect(importUrl.searchParams.get('moves')).toBe('a4-a4');
@@ -1300,6 +1302,34 @@ describe('import block', () => {
       expect(importButton?.hidden).toBe(true);
     });
   }
+
+  // A paste with a token the board cannot read used to drop it and import the
+  // rest, so a player got a shorter line than the one typed and no word why.
+  it.each(['en', 'zh-Hans', 'zh-Hant'] as const)(
+    'banqi moves import stops at an unreadable token and names it in %s',
+    async (locale: Locale) => {
+      vi.stubGlobal('localStorage', {
+        getItem: (key: string) => (key === 'mistboard.locale' ? locale : null),
+        setItem: () => {},
+        removeItem: () => {},
+        clear: () => {},
+      });
+      await ensureLocaleCatalog(locale);
+      const root = await mountAt('banqi', `?fen=${encodeURIComponent(PUBLIC_START.banqi)}`);
+      const assign = vi.fn();
+      vi.spyOn(window.location, 'assign').mockImplementation(assign);
+      const box = root.querySelector<HTMLTextAreaElement>('.review-import textarea')!;
+      box.value = 'a1-a1 zz9 b1-b1';
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      const error = root.querySelector('.review-import__error')?.textContent ?? '';
+      expect(error).toBe(t('analysis.unreadableMove', { number: 2, token: 'zz9' }, locale));
+      expect(error).toContain('zz9');
+      expect(error).toContain('2');
+      if (locale !== 'en') expect(error).not.toContain('could not');
+      // Nothing was applied: no navigation to a shortened line.
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
 });
 
 function exported(

@@ -122,7 +122,7 @@ export const abJchessArticle: Article = {
   publisher: 'mistboard',
   game: 'jieqi',
   title: 'AB-JChess, a stronger jieqi bot',
-  seoTitle: 'AB-JChess: the open-source jieqi engine that beat Pikafish 248 to 136',
+  seoTitle: 'AB-JChess: open-source jieqi engine that beat Pikafish',
   summary:
     'AB-JChess, an open-source jieqi engine with its own neural network, now sits above Pikafish Level 8 on Mistboard. It beat full-strength Pikafish 248 to 136 in 400 games.',
   showSummaryOnPage: false,

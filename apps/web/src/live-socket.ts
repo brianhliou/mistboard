@@ -126,6 +126,11 @@ export function reconnectNow(): void {
   client?.reconnectNow();
 }
 
+// "Play here" after another device took the seat: reconnect and take it back.
+export function reclaimSeat(): void {
+  client?.reclaim();
+}
+
 export function sendSocket(payload: unknown): boolean {
   return client?.send(payload) ?? false;
 }

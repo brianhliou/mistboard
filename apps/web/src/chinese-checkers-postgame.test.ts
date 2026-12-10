@@ -292,7 +292,7 @@ describe('Chinese checkers postgame model', () => {
     // The page hands the checker what the shared fetch returns: the stored
     // series already turned into a GameAnalysis.
     const fetched = (series: { ply: number; cp: number | null; mate: null; best: null }[]) =>
-      computeGameAnalysis({ engineId: 'cc-analysis@2', depth: 0, plies: series });
+      computeGameAnalysis({ engineId: 'cc-analysis@3', depth: 0, plies: series });
     expect(checkedChineseCheckersAnalysis(fetched(plies), PLIES).moves).toHaveLength(PLIES);
     expect(() => checkedChineseCheckersAnalysis(fetched(plies.slice(1)), PLIES)).toThrow(
       'analysis_incomplete',
@@ -510,7 +510,7 @@ describe('Chinese checkers finished-game page', () => {
       { cp: null, mate: -3 },
     ];
     return {
-      engineId: 'cc-analysis@2+cc-alphabeta@1+n400000',
+      engineId: 'cc-analysis@3+cc-alphabeta-progress@1+n400000',
       depth: 0,
       plies: scores.map((score, ply) => ({ ply, ...score, best: bests[ply] ?? null })),
       bests,

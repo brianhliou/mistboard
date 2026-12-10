@@ -12,6 +12,7 @@ import {
   broadcastSourceFixture,
 } from './broadcast-discovery-test-support.js';
 import { broadcastPageFor } from './broadcast-pages.js';
+import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
 import { POSITION_OG_IMAGE_VERSION, POSITION_OG_VARIANTS } from './og-position.js';
 import type {
@@ -33,9 +34,12 @@ import {
 import {
   articleIndexUpdates,
   CONTENT_LANGUAGE_INDEX_META,
+  DYNAMIC_SITEMAP_SECTIONS,
   injectPageMeta,
   positionRouteMeta,
   routePreloadLinksForPath,
+  SITEMAP_CACHE_CONTROL,
+  SITEMAP_SECTION_FRESH_MS,
   SITEMAP_SECTIONS,
   SITEMAP_STATIC_ROUTES,
   SPA_ROUTE_META,
@@ -51,7 +55,9 @@ import {
   serveSpaShellWithRoutePreloads,
   serveStudyPage,
   setRobotsMeta,
+  sitemapSectionCache,
   sitemapSectionFromPath,
+  warmSitemaps,
 } from './server-static-pages.js';
 import type { TenantManagedRoom } from './variant-tenant/registry.js';
 
@@ -1297,6 +1303,44 @@ test('serveSpaShellWithRoutePreloads serves route meta even with no preload mani
   assert.match(response.body, /<title>Learn Chinese Chess \(Xiangqi\) \| Mistboard<\/title>/);
 });
 
+test('/correspondence previews the house game in its title, description and share card', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  const response = captureResponse();
+  const served = await serveSpaShellWithRoutePreloads({
+    response,
+    staticDir,
+    pathname: '/correspondence',
+    publicHost: 'https://mistboard.com',
+  });
+  assert.equal(served, true);
+  const title = 'Play Brian H. Liou by Correspondence | Mistboard';
+  assert.match(response.body, new RegExp(`<title>${title.replace(/[|()]/g, '\\$&')}</title>`));
+  for (const tag of ['property="og:title"', 'name="twitter:title"']) {
+    assert.ok(response.body.includes(`<meta ${tag} content="${title}"`), tag);
+  }
+  for (const tag of [
+    'name="description"',
+    'property="og:description"',
+    'name="twitter:description"',
+  ]) {
+    const content = response.body.match(new RegExp(`<meta\\s+${tag}\\s+content="([^"]*)"`))?.[1];
+    assert.match(content ?? '', /Brian H\. Liou at 2 days per move/, tag);
+  }
+  // Its own card (#1357), not the site card the shell carries.
+  for (const tag of ['property="og:image"', 'name="twitter:image"']) {
+    assert.ok(
+      response.body.includes(
+        `<meta ${tag} content="https://mistboard.com${CORRESPONDENCE_OG_IMAGE_PATH}"`,
+      ),
+      tag,
+    );
+  }
+  assert.match(CORRESPONDENCE_OG_IMAGE_PATH, /^\/og\/correspondence\.png\?v=\d+$/);
+  // Still a play surface, not a search landing page.
+  assert.match(response.body, /<meta name="robots" content="noindex/);
+});
+
 for (const [pathname, title, description] of [
   [
     '/play',
@@ -1767,6 +1811,7 @@ test('every launched analysis board serves all three locales with its Chinese na
     jungle: ['斗兽棋', '鬥獸棋'],
     'jungle-flip': ['翻翻兽棋', '翻翻獸棋'],
     gomoku: ['五子棋', '五子棋'],
+    'chinese-checkers': ['中国跳棋', '中國跳棋'],
   };
   const others = LOCALIZED_ANALYSIS_SLUGS.filter((slug) => slug !== 'xiangqi');
   assert.deepEqual([...others].sort(), Object.keys(names).sort());
@@ -1835,16 +1880,10 @@ test('every launched analysis board serves all three locales with its Chinese na
   }
 });
 
-// Chinese Checkers is unreleased (#1232): its three board URLs carry its head
-// copy only while its flag is on, noindex even then, and never in a sitemap.
-// Flag off is the planted case: the same reads must find no trace of the board.
-test('the unreleased Chinese Checkers board has zh head copy only behind its flag', async (t) => {
-  const FLAG = 'MISTBOARD_CHINESE_CHECKERS_ENABLED';
-  const original = process.env[FLAG];
-  t.after(() => {
-    if (original === undefined) delete process.env[FLAG];
-    else process.env[FLAG] = original;
-  });
+// Chinese Checkers launched (#1232): its three board URLs carry their head copy
+// from the launch switch, like every launched board, indexable and in the
+// sitemap; the server flag stays a kill switch for play, not for these pages.
+test('the launched Chinese Checkers board serves its head copy in all three languages', async () => {
   const staticDir = await staticDirWithPreloadManifest();
   const group = '/analysis/chinese-checkers';
   const routes = [
@@ -1852,53 +1891,39 @@ test('the unreleased Chinese Checkers board has zh head copy only behind its fla
     [`/zh-hans${group}`, 'zh-Hans', '中国跳棋在线分析'],
     [`/zh-hant${group}`, 'zh-Hant', '中國跳棋線上分析'],
   ] as const;
-  const serve = async (pathname: string) => {
+  assert.ok(LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'));
+  for (const [route, lang, zhTitle] of routes) {
+    assert.ok(SITEMAP_STATIC_ROUTES.includes(route), route);
+    assert.equal(isClientRoute(route), true, route);
     const response = captureResponse();
     await serveSpaShellWithRoutePreloads({
       response,
       staticDir,
-      pathname,
+      pathname: route,
       publicHost: 'https://mistboard.com',
     });
-    return response.body;
-  };
-  for (const flag of [false, true]) {
-    if (flag) process.env[FLAG] = 'true';
-    else delete process.env[FLAG];
-    for (const [route, lang, zhTitle] of routes) {
-      const label = `${route} flag ${flag ? 'on' : 'off'}`;
-      assert.ok(!SITEMAP_STATIC_ROUTES.includes(route), label);
-      assert.ok(!LOCALIZED_ANALYSIS_SLUGS.includes('chinese-checkers'), label);
-      // The English board answers by URL either way; a zh one only with the flag.
-      assert.equal(isClientRoute(route), lang === 'en' || flag, label);
-      const body = await serve(route);
-      assert.match(body, /<meta name="robots" content="noindex/, label);
-      const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
-      if (!flag) {
-        assert.doesNotMatch(body, /中国跳棋|中國跳棋|Chinese Checkers/, label);
-        assert.doesNotMatch(body, /<html lang="zh-Han[st]">/, label);
-        continue;
-      }
-      if (zhTitle) {
-        assert.match(body, new RegExp(`<html lang="${lang}">`), label);
-        assert.ok(title.startsWith(zhTitle), `${label}: ${title}`);
-        assert.match(title, /引擎/, label);
-        assert.doesNotMatch(body, /FEN/, `${label}: the board has no import panel`);
-      } else {
-        assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', label);
-      }
-      assert.doesNotMatch(title, /—/, label);
-      for (const [alt, href] of [
-        ['zh-Hans', `/zh-hans${group}`],
-        ['zh-Hant', `/zh-hant${group}`],
-      ]) {
-        assert.ok(
-          body.includes(
-            `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
-          ),
-          `${label} is missing the ${alt} alternate`,
-        );
-      }
+    const body = response.body;
+    assert.doesNotMatch(body, /<meta name="robots" content="noindex/, route);
+    const title = body.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+    if (zhTitle) {
+      assert.match(body, new RegExp(`<html lang="${lang}">`), route);
+      assert.ok(title.startsWith(zhTitle), `${route}: ${title}`);
+      assert.match(title, /引擎/, route);
+      assert.doesNotMatch(body, /FEN/, `${route}: the board has no import panel`);
+    } else {
+      assert.equal(title, 'Chinese Checkers Analysis Board | Mistboard', route);
+    }
+    assert.doesNotMatch(title, /—/, route);
+    for (const [alt, href] of [
+      ['zh-Hans', `/zh-hans${group}`],
+      ['zh-Hant', `/zh-hant${group}`],
+    ]) {
+      assert.ok(
+        body.includes(
+          `<link rel="alternate" hreflang="${alt}" href="https://mistboard.com${href}">`,
+        ),
+        `${route} is missing the ${alt} alternate`,
+      );
     }
   }
 });
@@ -4173,4 +4198,104 @@ test('forum link previews reject malformed routes without reading forum data', a
     assert.match(response.body, /<title>Mistboard<\/title>/);
     assert.match(response.body, /name="robots" content="noindex, follow"/);
   }
+});
+
+// #1347: the player sitemap took 18-46 s and went out DYNAMIC, so every crawler
+// fetch paid the rebuild. The index and every section are cacheable for an hour.
+// (A section whose read failed goes out no-store; no section here can be made
+// to fail without persistence, so that branch is not exercised.)
+test('sitemaps are cacheable for an hour', async () => {
+  const index = captureResponse();
+  serveSitemapIndex({ response: index, publicHost: 'https://mistboard.test' });
+  assert.equal(index.headers['cache-control'], SITEMAP_CACHE_CONTROL);
+  assert.match(SITEMAP_CACHE_CONTROL, /\bpublic\b/);
+  assert.match(SITEMAP_CACHE_CONTROL, /max-age=3600\b/);
+
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-sitemap-cache-'));
+  for (const section of SITEMAP_SECTIONS) {
+    const response = captureResponse();
+    await serveSitemap({ response, publicHost: 'https://mistboard.test', staticDir, section });
+    assert.equal(response.status, 200, section);
+    assert.equal(response.headers['cache-control'], SITEMAP_CACHE_CONTROL, section);
+  }
+});
+
+// #1347: sitemap-broadcasts took 9.4 s on prod because it rendered every event
+// page inside the request, as players did. Only a section's first build may
+// wait; after the fresh window the last copy comes back at once while one
+// rebuild runs, and a failed rebuild keeps it.
+test('a sitemap section serves its last copy while the rebuild is pending', async () => {
+  let clock = 0;
+  let loads = 0;
+  let fail = false;
+  const rebuild: { release?: (entries: Array<{ path: string }>) => void } = {};
+  const first = [{ path: '/broadcast/xiangqi' }];
+  const second = [{ path: '/broadcast/xiangqi' }, { path: '/broadcast/xiangqi/new-event' }];
+  const read = sitemapSectionCache('broadcasts', '/static', {
+    load: () => {
+      loads += 1;
+      if (fail) return Promise.reject(new Error('db down'));
+      if (loads === 1) return Promise.resolve(first);
+      return new Promise((resolve) => {
+        rebuild.release = resolve;
+      });
+    },
+    now: () => clock,
+  });
+  assert.equal(await read(), first);
+  clock = SITEMAP_SECTION_FRESH_MS;
+  assert.equal(await read(), first);
+  assert.equal(loads, 1, 'fresh for the whole window');
+
+  clock = SITEMAP_SECTION_FRESH_MS + 1;
+  const pending = Symbol('pending');
+  const stale = await Promise.race([
+    read(),
+    new Promise<symbol>((resolve) => setImmediate(() => resolve(pending))),
+  ]);
+  assert.equal(stale, first, 'the stale read does not wait on the rebuild');
+  assert.equal(await read(), first);
+  assert.equal(loads, 2, 'one rebuild, not one per read');
+  assert.ok(rebuild.release, 'the rebuild is running');
+  rebuild.release(second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second);
+
+  clock += 10 * 60 * 60_000;
+  fail = true;
+  assert.equal(await read(), second);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await read(), second, 'a failed rebuild keeps the last copy');
+  assert.equal(loads, 4, 'and the next read retries it');
+});
+
+test('warmSitemaps builds every dynamic section once, one at a time', async () => {
+  assert.deepEqual(
+    [...DYNAMIC_SITEMAP_SECTIONS].sort(),
+    SITEMAP_SECTIONS.filter((section) => section !== 'pages').sort(),
+  );
+  const started: string[] = [];
+  let running = 0;
+  let overlapped = false;
+  const { timer, done } = warmSitemaps('/static', {
+    delayMs: 0,
+    read: async (section) => {
+      started.push(section);
+      running += 1;
+      if (running > 1) overlapped = true;
+      await new Promise((resolve) => setImmediate(resolve));
+      running -= 1;
+      // A failing section must not stop the ones after it.
+      if (section === 'broadcasts') throw new Error('db down');
+      return [];
+    },
+  });
+  assert.equal(started.length, 0, 'nothing runs on the boot path');
+  // The server unrefs this timer so it never holds a process open; here it
+  // must, or the runner can see an empty event loop before it fires (CI).
+  timer.ref();
+  await done;
+  clearTimeout(timer);
+  assert.deepEqual(started, [...DYNAMIC_SITEMAP_SECTIONS]);
+  assert.equal(overlapped, false);
 });

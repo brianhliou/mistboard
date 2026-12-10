@@ -3,15 +3,12 @@ import type { RoomTimeControl, VariantId } from '@mistboard/game';
 import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
-import {
-  serveChineseCheckersRulesPage,
-  servesChineseCheckersRulesPage,
-} from './chinese-checkers-rules-page.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
 import { isCardAspect } from './og-card-board.js';
+import { serveCorrespondenceOgImage } from './og-correspondence.js';
 import { serveAnyGameOgImage } from './og-game-tenant.js';
 import { isArticleOgLang, serveArticleOgImage, serveStudyOgImage } from './og-image.js';
 import { servePlayerOgImage } from './og-player.js';
@@ -389,6 +386,19 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       return;
     }
 
+    // /og/correspondence.png: the house correspondence offer's card (#1357).
+    // Needs no persistence: the host photo and the offer are fixed.
+    if (pathname === '/og/correspondence.png') {
+      void serveCorrespondenceOgImage(response, options.staticDir).catch((err: Error) => {
+        console.warn('correspondence og render failed', err.message);
+        if (!response.headersSent) {
+          response.writeHead(302, { location: '/og-image.png' });
+          response.end();
+        }
+      });
+      return;
+    }
+
     // /og/game/:id.png — the per-game card. A tenant room id (jq_, xq_, …)
     // draws the variant's position card; anything else is the fog chess card.
     const ogImageMatch = pathname.match(/^\/og\/game\/([^/]+)\.png$/);
@@ -713,19 +723,6 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     if (rulesArticleRouteMatch) {
       const langPrefix = rulesArticleRouteMatch[1];
       const slug = decodeURIComponent(rulesArticleRouteMatch[2]!);
-      if (servesChineseCheckersRulesPage(slug)) {
-        void serveChineseCheckersRulesPage({
-          response,
-          staticDir: options.staticDir,
-          langPrefix,
-        }).catch(() => {
-          if (!response.headersSent) {
-            response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-          }
-          response.end('Not found');
-        });
-        return;
-      }
       if (articleIsRetired(slug)) {
         void serveGoneShell({ response, staticDir: options.staticDir }).catch(() => {
           request.url = '/';
@@ -946,11 +943,31 @@ export function answerApiFailure(
   }
 }
 
+// Paths no crawler should spend a fetch on: each answers a file download or a
+// noindex frame, never a page that could rank. Search Console's "Crawled,
+// currently not indexed" list on 2026-12-08 was 427 of its first 500 rows game
+// exports (#1348). `*` and a closing `$` are honoured by Google and Bing alike.
+// JSON the client pages render from stays crawlable and keeps its
+// x-robots-tag: a crawler that cannot fetch it renders an empty page.
+// /room/ is noindex,follow, not disallowed: the noindex landed 2026-11-27 and
+// the crawler has to keep fetching rooms to see it.
+export const ROBOTS_DISALLOW: readonly string[] = [
+  // The /data downloads, built in the live web process on first request.
+  '/api/data/',
+  // Per-game downloads: export.pgn and export.json.
+  '/api/games/*/export.',
+  '/api/historical-xiangqi/games/*/export.',
+  '/api/xiangqi/broadcasts/boards/*/export$',
+  // Frame-only widgets (noindex, without indexifembedded, so a framing article
+  // never drew on their content); the full pages rank instead.
+  '/embed/',
+];
+
 export function robotsTxt(publicHost: string): string {
   return [
     'User-agent: *',
     'Allow: /',
-    'Disallow: /api/data/',
+    ...ROBOTS_DISALLOW.map((path) => `Disallow: ${path}`),
     `Sitemap: ${publicHost}/sitemap.xml`,
     '',
   ].join('\n');

@@ -117,8 +117,8 @@ describe('Flip Jungle board markup without tile3d', () => {
         targets: ['b2', 'c1'],
         idSuffix: 'g',
       },
-      // Re-pinned 2026-12-03: the Character set now draws baked glyph paths.
-      '7c85cdb99438217e',
+      // Re-pinned 2026-12-07: XML-valid data-jungle-* attributes on baked glyph paths.
+      '28013fd66e6fbfbe',
     ],
     [
       'mixed, animals, a flip',
@@ -129,7 +129,8 @@ describe('Flip Jungle board markup without tile3d', () => {
         lastMove: { from: 'a1', to: 'a1' },
         lastMoveInk: 'red',
       },
-      'e314f369c4314b3f',
+      // Re-pinned 2026-12-07: Animal Dobutsu draws top-left baked rank numerals by default.
+      '09f405a1ab3f4024',
     ],
   ];
   it.each(cases)('%s', (_name, board, options, golden) => {

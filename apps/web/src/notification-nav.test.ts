@@ -3,6 +3,8 @@ import { writeAccountPreference } from './account-preferences.js';
 import { variantDisplayLabel } from './game-display.js';
 import { t } from './i18n/catalog.js';
 import {
+  type AchievementNotification,
+  achievementsNotificationSource,
   type CorrespondenceEndedNotification,
   challengesNotificationSource,
   clearNotificationBells,
@@ -33,6 +35,8 @@ const NO_COUNTS: NotificationCounts = {
   seekExpired: [],
   correspondenceFinished: 0,
   correspondenceFinishedGames: [],
+  newAchievements: 0,
+  achievementsUnlocked: [],
 };
 
 function endedRow(
@@ -642,16 +646,16 @@ describe('notification nav', () => {
         { label: '2 new followers', detail: null, kind: 'follower', dot: true },
         { label: 'Bob quoted you', detail: 'Scouting the center', kind: 'quote', dot: true },
       ]);
-      // A zero inbox is a quiet footer link, never a "0 unread" row, and
-      // Correspondence leaves the footer while it has a row of its own.
-      expect(footerLinks(nav)).toEqual([['Inbox', '/inbox']]);
+      // A zero inbox is no row at all, never a "0 unread" row; the footer is
+      // one link to the full history (decided 2026-12-07).
+      expect(footerLinks(nav)).toEqual([['All notifications', '/notifications']]);
       expect(nav.querySelector('.notif-nav-empty')).toBeNull();
       for (const link of nav.querySelectorAll('.notif-nav-panel a')) {
         expect(link.getAttribute('role')).toBe('menuitem');
       }
     });
 
-    it('moves unread messages into the waiting section and drops the Inbox footer link', async () => {
+    it('moves unread messages into the waiting section; the footer stays one history link', async () => {
       const { nav } = mountWith(() => counts({ inboxUnread: 2 }));
       await refreshNotifications();
 
@@ -659,7 +663,7 @@ describe('notification nav', () => {
       expect(sectionRows(nav, 'waiting')).toEqual([
         { label: '2 unread messages', detail: null, kind: 'message', dot: false },
       ]);
-      expect(footerLinks(nav)).toEqual([['Correspondence', '/correspondence']]);
+      expect(footerLinks(nav)).toEqual([['All notifications', '/notifications']]);
     });
 
     it('shows the caught-up state above the footer links when nothing is pending', async () => {
@@ -671,10 +675,7 @@ describe('notification nav', () => {
       const empty = nav.querySelector('.notif-nav-empty');
       expect(empty?.textContent).toBe("You're all caught up");
       expect(empty?.nextElementSibling?.classList.contains('notif-nav-footer')).toBe(true);
-      expect(footerLinks(nav)).toEqual([
-        ['Correspondence', '/correspondence'],
-        ['Inbox', '/inbox'],
-      ]);
+      expect(footerLinks(nav)).toEqual([['All notifications', '/notifications']]);
     });
 
     it('keeps a new row and its dot for the open that sees it, then drops it on the next open', async () => {
@@ -752,6 +753,99 @@ describe('notification nav', () => {
     expect(inboxNotificationSource.markSeen).toBeUndefined();
     expect(correspondenceNotificationSource.markSeen).toBeUndefined();
     expect(correspondenceFinishedNotificationSource.markSeen).toBeTypeOf('function');
+    expect(achievementsNotificationSource.markSeen).toBeTypeOf('function');
+  });
+
+  describe('achievements bell rows', () => {
+    function awardRow(overrides: Partial<AchievementNotification> = {}): AchievementNotification {
+      return {
+        achievementId: 'bot-ladder-xiangqi:4',
+        awardedAt: '2026-12-07T10:00:00.000Z',
+        handle: 'river_horse',
+        ...overrides,
+      };
+    }
+
+    it('renders bot-ladder rung, mastered ladder, counter family, and single achievement rows', () => {
+      const snapshot = achievementsNotificationSource.read(
+        counts({
+          newAchievements: 4,
+          achievementsUnlocked: [
+            awardRow({ achievementId: 'bot-ladder-xiangqi:4' }),
+            awardRow({ achievementId: 'bot-ladder-xiangqi:9' }),
+            awardRow({ achievementId: 'wins:50' }),
+            awardRow({ achievementId: 'first-game' }),
+          ],
+        }),
+      );
+      expect(snapshot.count).toBe(4);
+      expect(snapshot.entries).toEqual([
+        {
+          label: 'Xiangqi Bot Ladder: Level 4 cleared',
+          detail: 'Beat Fairy-Stockfish Level 4 at Xiangqi.',
+          href: '/@/river_horse/achievements',
+          kind: 'achievement',
+        },
+        {
+          label: 'Xiangqi Bot Ladder mastered',
+          detail: 'Beat Pikafish at Xiangqi.',
+          href: '/@/river_horse/achievements',
+          kind: 'achievement',
+        },
+        {
+          label: '50 wins',
+          detail: 'Achievement unlocked',
+          href: '/@/river_horse/achievements',
+          kind: 'achievement',
+        },
+        {
+          label: 'First game',
+          detail: 'Achievement unlocked',
+          href: '/@/river_horse/achievements',
+          kind: 'achievement',
+        },
+      ]);
+    });
+
+    it('adds an overflow row when newAchievements exceeds achievementsUnlocked and marks seen on open', async () => {
+      const seenPosts: unknown[] = [];
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === '/api/notifications/seen') {
+            seenPosts.push(JSON.parse(String(init?.body ?? '{}')));
+            return new Response('{"ok":true}', { status: 200 });
+          }
+          return new Response(
+            JSON.stringify(
+              counts({
+                newAchievements: 3,
+                achievementsUnlocked: [awardRow({ achievementId: 'bot-ladder-jieqi:5' })],
+              }),
+            ),
+            { status: 200 },
+          );
+        }),
+      );
+      registerNotificationSource(achievementsNotificationSource);
+      const nav = document.createElement('nav');
+      nav.innerHTML = '<div class="site-nav-utilities"><div data-account-nav></div></div>';
+      document.body.append(nav);
+      mountNotificationBell(nav);
+      await refreshNotifications();
+
+      expect(nav.querySelector('.notif-nav-badge')?.textContent).toBe('3');
+      const items = [...nav.querySelectorAll<HTMLAnchorElement>('.notif-nav-item')];
+      expect(items.map((el) => el.querySelector('.notif-nav-label')?.textContent)).toEqual([
+        'Jieqi Bot Ladder: Level 5 cleared',
+        '2 more achievements',
+      ]);
+      expect(items.every((el) => el.getAttribute('href') === '/@/river_horse/achievements')).toBe(
+        true,
+      );
+      nav.querySelector<HTMLButtonElement>('.notif-nav-trigger')?.click();
+      await vi.waitFor(() => expect(seenPosts).toContainEqual({ kind: 'achievements' }));
+    });
   });
 });
 

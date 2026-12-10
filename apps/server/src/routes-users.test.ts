@@ -182,8 +182,11 @@ test('public puzzle chart rejects invalid handles and methods', async (t) => {
 test('profile founder boolean depends only on the founder username', async (t) => {
   database(t);
   for (const [handle, isFounder] of [
-    ['brianhliou-dev', true],
-    ['BRIANHLIOU-DEV', true],
+    ['brianhliou', true],
+    ['BRIANHLIOU', true],
+    // The pre-2026-12-08 handle and the owner's test account are not the founder.
+    ['brianhliou-dev', false],
+    ['brianhliou-test', false],
     ['other-admin', false],
     ['player', false],
   ] as const) {
@@ -198,10 +201,10 @@ test('a profile tells only the account itself and other admins that it is an adm
   // viewer (undefined is a signed-out visitor), profile, the role the read may carry
   for (const [viewer, handle, accountRole] of [
     [undefined, 'other-admin', 'player'],
-    [undefined, 'brianhliou-dev', 'player'],
+    [undefined, 'brianhliou', 'player'],
     ['player', 'other-admin', 'player'],
     ['other-admin', 'other-admin', 'admin'],
-    ['brianhliou-dev', 'other-admin', 'admin'],
+    ['brianhliou', 'other-admin', 'admin'],
     ['other-admin', 'player', 'player'],
     [undefined, 'player', 'player'],
   ] as const) {

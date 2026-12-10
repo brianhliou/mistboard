@@ -17,6 +17,7 @@ export {
   DM_POLICIES,
   findUserByEmail,
   findUserByHandle,
+  findUserByHandleOrReservation,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,
@@ -35,6 +36,7 @@ export type {
   AchievementEvaluation,
   AchievementFamilyCatalogEntry,
   EvaluateAchievementsInput,
+  GameUnlockedAchievements,
   NewAchievementAward,
   UserAchievement,
   UserAchievementsPage,
@@ -43,8 +45,10 @@ export {
   awardAchievements,
   deriveAchievementCounts,
   deriveAchievementFacts,
+  deriveBotLadderWins,
   evaluateAchievements,
   getAchievementCatalog,
+  getGameUnlockedAchievements,
   getUserAchievementProgress,
   getUserAchievements,
   getUserAchievementsByHandle,
@@ -424,10 +428,13 @@ export {
   getMostActivePlayers,
 } from './persistence-leaderboards.js';
 export type {
+  AchievementNotification,
   ForumWatchNotification,
   NewFollowerNotification,
+  NotificationHistoryFeeds,
   NotificationWatermarkKind,
   UnreadWatchedForumTopics,
+  UnseenAchievements,
   UnseenNewFollowers,
 } from './persistence-notifications.js';
 export {
@@ -436,8 +443,12 @@ export {
   FORUM_UNREAD_WINDOW_DAYS,
   isNotificationWatermarkKind,
   markNotificationsSeen,
+  NOTIFICATION_HISTORY_LIMIT,
+  NOTIFICATION_HISTORY_WINDOW_DAYS,
+  notificationHistoryFeeds,
   notificationsSeenAt,
   unreadWatchedForumTopics,
+  unseenAchievements,
   unseenNewFollowers,
 } from './persistence-notifications.js';
 export type {

@@ -132,11 +132,11 @@ describe('matchupLabel', () => {
     expect(
       matchupLabel(
         game(XIANGQI_SPEC_ID, [
-          participant('red', 'brianhliou-dev'),
+          participant('red', 'brianhliou'),
           participant('black', 'PikaJieqi - Strong'),
         ]),
       ),
-    ).toBe('brianhliou-dev vs PikaJieqi - Strong');
+    ).toBe('brianhliou vs PikaJieqi - Strong');
   });
 
   it('falls back to red/black seat words for xiangqi rows with no name data', () => {
@@ -401,6 +401,7 @@ describe('correspondence side names', () => {
       'dark-xiangqi': 'Red/Black',
       jungle: 'Red/Blue',
       'jungle-flip': 'First/Second',
+      'chinese-checkers': 'Red/Blue',
       gomoku: 'Black/White',
       'three-kingdoms-banqi': 'First/Second',
     });
@@ -415,10 +416,11 @@ describe('correspondence side names', () => {
     expect(firstMoverColorName('no-such-spec')).toBe('White');
   });
 
-  // Chinese checkers (#1232) is restricted correspondence while hidden: its
-  // inbox and seek rows name its own marbles, red moving first.
+  // Chinese checkers (#1232) is launched correspondence: its inbox and seek
+  // rows name its own marbles, red moving first.
   it('names Chinese checkers Red and Blue', () => {
-    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain(CHINESE_CHECKERS_SPEC_ID);
+    expect(CORRESPONDENCE_RESTRICTED_SPEC_IDS).not.toContain(CHINESE_CHECKERS_SPEC_ID);
     expect(
       `${firstMoverColorName(CHINESE_CHECKERS_SPEC_ID)}/${secondMoverColorName(CHINESE_CHECKERS_SPEC_ID)}`,
     ).toBe('Red/Blue');

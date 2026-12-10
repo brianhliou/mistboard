@@ -1,14 +1,13 @@
-// Chinese checkers (#1232) is an unlaunched playtest, against the bot or between
-// two people by invite link: reachable by deep link behind its flag, listed nowhere. A live or finished game must stay off
-// every public list the hidden-playtest filters feed: TV and the live election,
-// /games current games, live stats and presence links, replayable recent and
-// profile rows, and the SQL clause behind recent games, profiles, search and the
-// database. The flag is on for the whole file, as on a dev pair, so the listing
-// gate is the spec's public surface, not the flag.
+// Chinese checkers (#1232) launched as a casual surface: a live or finished
+// game is listed like any other public variant's, on its TV channel, /games
+// current games, live stats, replayable recent and profile rows, and the SQL
+// clause behind recent games, profiles, search and the database. The flag is on
+// for the whole file, as on a dev pair; listing follows the spec's public
+// surface, not the flag.
 //
-// Planted failure: the same helpers keep a xiangqi row, so a filter that drops
-// everything passes nothing here, and a Chinese checkers row that any helper
-// keeps fails the test.
+// Planted failure: each test that pins a listed game also flips the spec back
+// to hidden and expects the hidden-playtest filters to drop the same rows, so
+// a filter that lists everything, or one that ignores the spec, fails here.
 
 import assert from 'node:assert/strict';
 import test, { beforeEach } from 'node:test';
@@ -44,7 +43,6 @@ import {
   listedOnSurface,
   listWatchChannels,
 } from './watch-channels.js';
-import { collectLiveTvCandidates } from './watch-live.js';
 
 process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
 
@@ -104,77 +102,100 @@ beforeEach(() => {
   chineseCheckersRooms.set(room.id, room);
 });
 
-test('chinese checkers listing: the spec is hidden, so no surface lists it', () => {
-  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'hidden');
-  assert.equal(gameSpecIsPublic(CHINESE_CHECKERS_SPEC_ID), false);
+/** Runs `fn` with the spec treated as hidden, as before its launch. */
+async function whileHidden<T>(fn: () => T | Promise<T>): Promise<T> {
+  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
+  const surface = spec.publicSurface;
+  spec.publicSurface = 'hidden';
+  try {
+    return await fn();
+  } finally {
+    spec.publicSurface = surface;
+  }
+}
+
+const deps = {
+  registrationForRoomId: () => null,
+  loadRoomsEvents: async () => new Map(),
+  gamePageUrl: () => '/game/x',
+};
+
+test('chinese checkers listing: the spec is public, so every surface lists it', async () => {
+  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'casual');
+  assert.equal(gameSpecIsPublic(CHINESE_CHECKERS_SPEC_ID), true);
   // TV channels, the live election, current games and live-stats links all read this.
-  assert.equal(listedOnSurface(CHINESE_CHECKERS_SPEC_ID), false);
-  assert.equal(listedOnSurface('xiangqi'), true, 'planted: a public variant stays listed');
+  assert.equal(listedOnSurface(CHINESE_CHECKERS_SPEC_ID), true);
+  await whileHidden(() => {
+    assert.equal(listedOnSurface(CHINESE_CHECKERS_SPEC_ID), false, 'planted: hidden is unlisted');
+  });
 });
 
-test('chinese checkers listing: a live game is on no TV channel, live candidate, /games or live count', () => {
+test('chinese checkers listing: a live game has a TV channel and is on /games and the live count', async () => {
   assert.equal(
     listWatchChannels().some((channel) =>
       channel.gameSpecIds.includes(CHINESE_CHECKERS_SPEC_ID as never),
     ),
-    false,
+    true,
   );
-  assert.equal(
-    collectLiveTvCandidates(ctx, now).some((candidate) => candidate.roomId === ROOM_ID),
-    false,
+  assert.deepEqual(
+    collectCurrentGames(ctx, now).map((game) => game.roomId),
+    [ROOM_ID],
   );
-  assert.equal(
-    collectCurrentGames(ctx, now).some((game) => game.roomId === ROOM_ID),
-    false,
-  );
-  const stats = collectLiveRoomStats(ctx, now);
-  assert.equal(stats.playing, 0, 'a hidden playtest never enters the public live count');
-  assert.equal(stats.playingBySpec?.[CHINESE_CHECKERS_SPEC_ID] ?? 0, 0);
+  assert.equal(collectLiveRoomStats(ctx, now).playing, 1);
+  await whileHidden(() => {
+    assert.equal(
+      listWatchChannels().some((channel) =>
+        channel.gameSpecIds.includes(CHINESE_CHECKERS_SPEC_ID as never),
+      ),
+      false,
+      'planted: no channel while hidden',
+    );
+    assert.deepEqual(collectCurrentGames(ctx, now), [], 'planted: off /games while hidden');
+    assert.equal(collectLiveRoomStats(ctx, now).playing, 0, 'planted: uncounted while hidden');
+  });
 });
 
-test('chinese checkers listing: every list helper drops a live or finished game', async () => {
+test('chinese checkers listing: every list helper keeps a live or finished game', async () => {
   const live = { roomId: ROOM_ID, gameSpecId: CHINESE_CHECKERS_SPEC_ID };
   const finished = { roomId: 'ccp_finished', variant: CHINESE_CHECKERS_SPEC_ID };
   const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
 
   // In-memory lists (watch, current games, live stats, replayable rows).
-  assert.equal(isUnlistedFFQBanqiGame(live), true);
-  assert.equal(isUnlistedFFQBanqiGame(finished), true);
-  assert.equal(isUnlistedFFQBanqiGame({ roomId: 'ccp_by_prefix_only' }), true);
-  assert.equal(isUnlistedFFQBanqiGame(xiangqi), false, 'planted: a public variant stays listed');
-  const deps = {
-    registrationForRoomId: () => null,
-    loadRoomsEvents: async () => new Map(),
-    gamePageUrl: () => '/game/x',
-  };
+  assert.equal(isUnlistedFFQBanqiGame(live), false);
+  assert.equal(isUnlistedFFQBanqiGame(finished), false);
+  assert.equal(isUnlistedFFQBanqiGame({ roomId: 'ccp_by_prefix_only' }), false);
   assert.deepEqual(
     (await filterReplayableGames([finished, xiangqi], deps)).map((row) => row.roomId),
-    ['xq_listed'],
+    ['ccp_finished', 'xq_listed'],
   );
   assert.deepEqual(
     (await markUnavailableGames([finished, xiangqi], deps)).map((row) => row.roomId),
-    ['xq_listed'],
-    'a profile list as others see it carries no Chinese checkers game',
+    ['ccp_finished', 'xq_listed'],
+    'a profile list as others see it carries the Chinese checkers game',
   );
 
   // SQL lists (recent games, profiles, search, facets, the database) share one clause.
-  const clause = notFFQBanqiGame('g');
-  assert.match(clause, /NOT IN \([^)]*'chinese-checkers'/, clause);
+  assert.doesNotMatch(notFFQBanqiGame('g'), /'chinese-checkers'/);
+
+  await whileHidden(async () => {
+    assert.equal(isUnlistedFFQBanqiGame(live), true, 'planted');
+    assert.equal(isUnlistedFFQBanqiGame({ roomId: 'ccp_by_prefix_only' }), true, 'planted');
+    assert.equal(isUnlistedFFQBanqiGame(xiangqi), false, 'planted: xiangqi stays listed');
+    assert.deepEqual(
+      (await filterReplayableGames([finished, xiangqi], deps)).map((row) => row.roomId),
+      ['xq_listed'],
+    );
+    assert.match(notFFQBanqiGame('g'), /NOT IN \([^)]*'chinese-checkers'/);
+  });
 });
 
-// The owner's own profile (#1232): with the flag on, a signed-in player sees
-// their own Chinese checkers games in their Games list, and nobody else does.
-// Planted: the owner's lift is what lists the row, so the same row for another
-// viewer, an FFQ insider reading someone else's profile, a signed-out visitor
-// or the flag off stays dropped by the same helpers.
-test('chinese checkers listing: only the owner, with the flag on, lists their own games', async () => {
+// The owner's lift (#1232) predates the launch: it still names the spec, but
+// with the spec public every viewer lists the game, so the lift changes
+// nothing. Planted: with the spec hidden, only the owner with the flag on
+// lists it, as before launch.
+test('chinese checkers listing: every viewer lists a finished game, not only its owner', async () => {
   const finished = { roomId: 'ccp_own', variant: CHINESE_CHECKERS_SPEC_ID };
   const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
-  const deps = {
-    registrationForRoomId: () => null,
-    loadRoomsEvents: async () => new Map(),
-    gamePageUrl: () => '/game/x',
-  };
   const signedIn = { id: 'user-ada', handle: 'ada', accountRole: 'player' } as never;
   const listedFor = async (viewer: unknown, isOwner: boolean, flagOn = true) => {
     const access = profileHiddenAccess(viewer as never, () => flagOn);
@@ -184,58 +205,57 @@ test('chinese checkers listing: only the owner, with the flag on, lists their ow
       rows: (await markUnavailableGames([finished, xiangqi], deps, lifted)).map(
         (row) => row.roomId,
       ),
-      noStore: access.personal,
     };
   };
-
-  const owner = await listedFor(signedIn, true);
-  assert.deepEqual(owner.rows, ['ccp_own', 'xq_listed'], 'the owner lists their own game');
-  assert.doesNotMatch(owner.sql, /'chinese-checkers'/, owner.sql);
-  assert.equal(owner.noStore, true, 'a list with a hidden game is never cached');
-
-  for (const [label, viewer, isOwner, flagOn] of [
+  const viewers = [
+    ['the owner', signedIn, true, true],
     ['another viewer', signedIn, false, true],
     ['a signed-out visitor', null, false, true],
     ['the owner with the flag off', signedIn, true, false],
-  ] as const) {
+  ] as const;
+
+  for (const [label, viewer, isOwner, flagOn] of viewers) {
     const listed = await listedFor(viewer, isOwner, flagOn);
-    assert.deepEqual(listed.rows, ['xq_listed'], label);
-    assert.match(listed.sql, /NOT IN \([^)]*'chinese-checkers'/, label);
+    assert.deepEqual(listed.rows, ['ccp_own', 'xq_listed'], label);
+    assert.doesNotMatch(listed.sql, /'chinese-checkers'/, label);
   }
 
+  await whileHidden(async () => {
+    for (const [label, viewer, isOwner, flagOn] of viewers) {
+      const listed = await listedFor(viewer, isOwner, flagOn);
+      const ownerLift = label === 'the owner';
+      assert.deepEqual(
+        listed.rows,
+        ownerLift ? ['ccp_own', 'xq_listed'] : ['xq_listed'],
+        `planted: ${label}`,
+      );
+    }
+  });
+
   // An FFQ insider reading another profile: the FFQ lift never lifts Chinese
-  // checkers (before #1232's owner rows, includeFFQ dropped the whole clause).
-  const insiderLift = profileListedHiddenSpecs(
-    { includeFFQ: true, ownChineseCheckers: true },
-    false,
-  );
-  assert.deepEqual(insiderLift, [FFQ_BANQI_SPEC_ID]);
+  // checkers.
   assert.deepEqual(
-    (await markUnavailableGames([finished, xiangqi], deps, insiderLift)).map((row) => row.roomId),
-    ['xq_listed'],
+    profileListedHiddenSpecs({ includeFFQ: true, ownChineseCheckers: true }, false),
+    [FFQ_BANQI_SPEC_ID],
   );
-  assert.match(notFFQBanqiGame('games', insiderLift), /NOT IN \([^)]*'chinese-checkers'/);
 });
 
-test('chinese checkers listing: an export of its own puts no game in the monthly data files', () => {
+test('chinese checkers listing: its games go in the monthly data files', async () => {
   // The single-game JSON export (#1232) adds the variant to the export table,
-  // which the monthly dumps are cut from; the hidden spec keeps it out of them.
-  assert.equal(isDataVariantKey(CHINESE_CHECKERS_SPEC_ID), false);
-  assert.equal(DATA_VARIANTS.includes(CHINESE_CHECKERS_SPEC_ID), false);
+  // which the monthly dumps are cut from; the public spec puts it in them.
+  assert.equal(isDataVariantKey(CHINESE_CHECKERS_SPEC_ID), true);
+  assert.equal(DATA_VARIANTS.includes(CHINESE_CHECKERS_SPEC_ID as never), true);
   assert.equal(
     DATA_UNAVAILABLE_VARIANTS.some((entry) => entry.variant === CHINESE_CHECKERS_SPEC_ID),
     false,
-    'not named on /data either',
+    'not named as unavailable on /data',
   );
-  assert.equal(isDataVariantKey('xiangqi'), true, 'planted: a public variant is offered');
 });
 
-// Invite rooms (#1232): a live and a finished game between two people stay off
-// the same lists. Planted: the same two rooms, with the spec briefly treated as
-// public, are listed, so the hidden-spec filter is what keeps them off. Removing
-// Chinese checkers from the public-surface gate or the unlisted-game predicate
-// fails the first half.
-test('chinese checkers listing: a live and a finished game between people are listed nowhere', async () => {
+// Invite rooms (#1232): a live and a finished game between two people are on
+// the same lists. Planted: the same two rooms, with the spec treated as hidden,
+// are dropped, so the public spec is what lists them.
+test('chinese checkers listing: a live and a finished game between people are listed', async () => {
   chineseCheckersRooms.clear();
   const live = liveRoom(now - 1_000, 'ccp_people-live', true);
   const finished = liveRoom(now - 1_000, 'ccp_people-done', true);
@@ -252,60 +272,38 @@ test('chinese checkers listing: a live and a finished game between people are li
     { roomId: live.id, variant: CHINESE_CHECKERS_SPEC_ID },
     { roomId: finished.id, variant: CHINESE_CHECKERS_SPEC_ID },
   ];
-  const deps = {
-    registrationForRoomId: () => null,
-    loadRoomsEvents: async () => new Map(),
-    gamePageUrl: () => '/game/x',
-  };
   const listed = async () => ({
-    tv: collectLiveTvCandidates(ctx, now).map((candidate) => candidate.roomId),
     current: collectCurrentGames(ctx, now).map((game) => game.roomId),
     playing: collectLiveRoomStats(ctx, now).playing,
     replayable: (await filterReplayableGames(rows, deps)).map((row) => row.roomId),
     profile: (await markUnavailableGames(rows, deps)).map((row) => row.roomId),
   });
 
-  assert.deepEqual(await listed(), {
-    tv: [],
-    current: [],
-    playing: 0,
-    replayable: [],
-    profile: [],
-  });
+  const shown = await listed();
+  assert.deepEqual(shown.current, [live.id]);
+  assert.ok(shown.playing > 0);
+  assert.deepEqual(shown.replayable, [live.id, finished.id]);
+  assert.deepEqual(shown.profile, [live.id, finished.id]);
 
-  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
-  const surface = spec.publicSurface;
-  spec.publicSurface = 'casual';
-  try {
-    const planted = await listed();
-    assert.deepEqual(planted.current, [live.id], 'planted: a public spec lists the live game');
-    assert.ok(planted.playing > 0, 'planted: a public spec counts the live game');
-    assert.deepEqual(planted.replayable, [live.id, finished.id]);
-    assert.deepEqual(planted.profile, [live.id, finished.id]);
-  } finally {
-    spec.publicSurface = surface;
-  }
+  assert.deepEqual(
+    await whileHidden(listed),
+    { current: [], playing: 0, replayable: [], profile: [] },
+    'planted: a hidden spec lists neither room',
+  );
 });
 
 // Profile rows (#1232): Chinese checkers is rated in its own pool, so its games
 // reach a profile through the rating rail, never as a casual activity row, and
-// the pool is private while the spec is hidden. Planted: a spec treated as
-// public still yields no activity row for it, and the pool leaves the private
-// list once the spec is public.
-test('chinese checkers listing: no activity row, and a private rating pool while hidden', () => {
-  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'hidden');
-  assert.deepEqual(profileActivitySpecIds(), [FFQ_BANQI_SPEC_ID]);
+// the pool is public with the spec. Planted: hidden, the pool is private again.
+test('chinese checkers listing: no activity row, and a public rating pool', () => {
+  assert.equal(gameSpecForId(CHINESE_CHECKERS_SPEC_ID).publicSurface, 'casual');
+  assert.equal(profileActivitySpecIds().includes(CHINESE_CHECKERS_SPEC_ID as never), false);
+  assert.equal(isPublicRatingPool('chinese_checkers'), true);
+  assert.equal(parseRatingVariant(CHINESE_CHECKERS_SPEC_ID), 'chinese_checkers');
   assert.deepEqual(
-    profileActivitySpecIds(() => true),
-    [FFQ_BANQI_SPEC_ID],
-    'public: still none',
-  );
-  assert.equal(isPublicRatingPool('chinese_checkers'), false, 'hidden: the pool is private');
-  assert.equal(parseRatingVariant(CHINESE_CHECKERS_SPEC_ID), null, 'hidden: no public filter');
-  assert.deepEqual(
-    privateRatingPoolsFor([], () => true),
-    [],
-    'public: the pool opens',
+    privateRatingPoolsFor([], (id) => id !== CHINESE_CHECKERS_SPEC_ID),
+    ['chinese_checkers'],
+    'planted: a hidden spec makes the pool private',
   );
   // The Games tab activity parameter narrows to FFQ banqi only; it never lifts one.
   assert.equal(profileActivityVariantParam(CHINESE_CHECKERS_SPEC_ID), null);
@@ -315,11 +313,9 @@ test('chinese checkers listing: no activity row, and a private rating pool while
 });
 
 // Bot profiles (#1232, migration 217): levels 1-7 are first-party bots, so their
-// games attribute to a /bot page, but while the spec is hidden no bot response
-// offers the variant and /api/bots drops them (no playable option). Planted:
-// the same bots offer it once the spec is public, so a roster that never lists
-// them fails the second half; level 8 has no profile in either state.
-test('chinese checkers listing: the bot levels list no play option while hidden, 1-7 once public', () => {
+// games attribute to a /bot page, and with the spec public each offers a play
+// option. Planted: hidden, no level offers one; level 8 has no profile either way.
+test('chinese checkers listing: the bot levels 1-7 each list a play option', async () => {
   const ccBots = CHINESE_CHECKERS_ENGINE_IDS.map((engineId) => firstPartyBotForEngine(engineId));
   assert.deepEqual(
     ccBots.map((bot) => bot?.id ?? null),
@@ -338,19 +334,13 @@ test('chinese checkers listing: the bot levels list no play option while hidden,
         ]
       : [],
   );
-  assert.deepEqual(rows.flatMap(botPlayOptions), [], 'hidden: no play option on any level');
-
-  const spec = gameSpecForId(CHINESE_CHECKERS_SPEC_ID) as { publicSurface: string };
-  const surface = spec.publicSurface;
-  spec.publicSurface = 'casual';
-  try {
-    const options = rows.flatMap(botPlayOptions);
-    assert.deepEqual(
-      options.map((option) => [option.engineId, option.playable]),
-      [1, 2, 3, 4, 5, 6, 7].map((level) => [`chinese-checkers-level-${level}`, true]),
-      'planted: a public spec offers every level 1-7',
-    );
-  } finally {
-    spec.publicSurface = surface;
-  }
+  assert.deepEqual(
+    rows.flatMap(botPlayOptions).map((option) => [option.engineId, option.playable]),
+    [1, 2, 3, 4, 5, 6, 7].map((level) => [`chinese-checkers-level-${level}`, true]),
+  );
+  assert.deepEqual(
+    await whileHidden(() => rows.flatMap(botPlayOptions)),
+    [],
+    'planted: a hidden spec offers no level',
+  );
 });

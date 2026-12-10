@@ -84,6 +84,7 @@ export function fillDropPocket<Role extends string>(
       const badge = document.createElement('span');
       badge.className = 'captures-count-badge';
       badge.textContent = String(entry.count);
+      badge.setAttribute('aria-hidden', 'true');
       tile.append(badge);
     }
     row.append(tile);

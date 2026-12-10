@@ -44,7 +44,11 @@ import {
 } from './server-policy.js';
 import { assignSeat, displaceOlderSeatClients } from './server-seat-session.js';
 import type { Client, Room, SeatAssignment } from './server-types.js';
-import { isKnownClientMessageType, parseClientMessage } from './server-ws-messages.js';
+import {
+  isKnownClientMessageType,
+  parseClientMessage,
+  socketClosedDuringJoin,
+} from './server-ws-messages.js';
 import { rememberExcludedDevice } from './stats-excluded-device.js';
 import {
   registeredVariantTenants,
@@ -234,6 +238,16 @@ export async function handleWebSocketConnection(
     socket.close(1008, 'private room');
     return;
   }
+  // The socket can close during the awaits above (a reload mid-join): adding
+  // it now would leave a dead client counted as a live seat until restart.
+  if (socketClosedDuringJoin(socket)) {
+    if (!solo && seat !== 'spectator') {
+      scheduleForfeitTimeout(ctx.roomMgrCtx, room);
+      scheduleAbortTimeout(ctx.roomMgrCtx, room);
+      broadcastSnapshot(ctx.roomMgrCtx, room);
+    }
+    return;
+  }
   const client: Client = {
     debugRequested,
     devViews,
@@ -248,6 +262,11 @@ export async function handleWebSocketConnection(
     solo,
   };
   room.clients.add(client);
+  // Registered before the awaits below, so a close during them still removes
+  // the client instead of leaving it counted as connected.
+  socket.on('close', () => {
+    void handleClose(ctx, room, client);
+  });
   if (!solo && seat !== 'spectator') {
     displaceOlderSeatClients(room, client);
     ctx.clearPendingVacate(room, seat);
@@ -320,10 +339,6 @@ export async function handleWebSocketConnection(
       return;
     }
     void handleMessage(ctx, room, client, raw.toString());
-  });
-
-  socket.on('close', () => {
-    void handleClose(ctx, room, client);
   });
 }
 

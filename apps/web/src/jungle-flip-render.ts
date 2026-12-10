@@ -36,7 +36,11 @@ import {
 import { type LuckMarkSpec, svgBoardLuckMark } from './board-luck-mark.js';
 import { boardCornerRadius } from './board-metrics.js';
 import { boardCoordinatesEnabled } from './display-preferences.js';
-import { currentJungleBoardSkin, currentJunglePieceSkin } from './jungle-appearance-storage.js';
+import {
+  currentJungleBoardSkin,
+  currentJunglePieceSkin,
+  currentJungleRankNumbers,
+} from './jungle-appearance-storage.js';
 import {
   framedTokenSvg,
   JUNGLE_ART,
@@ -143,6 +147,8 @@ export type JungleFlipRenderOptions = {
   // deterministically (variant markers, rules diagrams, OG cards).
   boardSkin?: JungleBoardSkin;
   pieceSkin?: JunglePieceSkin;
+  /** Pin the top-left capture rank numerals (1-8) instead of reading the user setting. */
+  showRank?: boolean;
   /** Trial 3D tiles (#709): each tile shows a band of its body under its face.
    *  Off by default; without it the board's markup is unchanged. */
   tile3d?: boolean;
@@ -265,6 +271,7 @@ function pieces(
   shadow: boolean,
   draggingFrom: JungleFlipSquare | null,
   pieceSkin: JunglePieceSkin,
+  showRank: boolean,
   tile3d = false,
   faces?: FaceDownFaces,
 ): string {
@@ -285,13 +292,28 @@ function pieces(
     // The keyed outer slot lets a post-render glide find the token
     // (animateJungleFlipBoardMove); the drag-source dimmer stays an inner wrapper.
     const body = tile
-      ? jungleFlipTile3dMarkup({ x, y }, entry.faceDown ? null : entry, tile, pieceSkin, filterId)
+      ? jungleFlipTile3dMarkup(
+          { x, y },
+          entry.faceDown ? null : entry,
+          tile,
+          pieceSkin,
+          filterId,
+          showRank,
+        )
       : entry.faceDown
         ? // Face-down back: a neutral jade rounded square (no ink or identity, the deal is
           // hidden from both sides), the same outer size and shape as a face-up token.
           jungleFaceDownDiscSvg(x, y, tokenSpan(geom.cell), filterId)
         : // Revealed: the framed token for the active skin (matches the vanilla board).
-          tokenSvg({ cx: x, cy: y, size: s, ink: entry.color, role: entry.role, filterId });
+          tokenSvg({
+            cx: x,
+            cy: y,
+            size: s,
+            ink: entry.color,
+            role: entry.role,
+            filterId,
+            showRank,
+          });
     // While this piece is being dragged, dim its on-board token so only the ghost reads.
     const slotBody =
       !entry.faceDown && square === draggingFrom
@@ -301,8 +323,16 @@ function pieces(
       ? faceDownFaceSvg(faces, square, (id) => {
           const face = id as { color: JungleFlipColor; role: JungleFlipPieceRole };
           return tile
-            ? jungleFlipTile3dMarkup({ x, y }, face, tile, pieceSkin, filterId)
-            : tokenSvg({ cx: x, cy: y, size: s, ink: face.color, role: face.role, filterId });
+            ? jungleFlipTile3dMarkup({ x, y }, face, tile, pieceSkin, filterId, showRank)
+            : tokenSvg({
+                cx: x,
+                cy: y,
+                size: s,
+                ink: face.color,
+                role: face.role,
+                filterId,
+                showRank,
+              });
         })
       : '';
     const slotClass = `jgf-piece-slot${entry.faceDown ? faceDownSlotClass(faces, square) : ''}`;
@@ -382,6 +412,7 @@ export function jungleFlipPieceGhostSvg(entry: {
     size: jungleTokenSize(tokenSpan(CELL)),
     ink: entry.color,
     role: entry.role,
+    showRank: currentJungleRankNumbers(),
   });
   return `<svg viewBox="0 0 ${CELL} ${CELL}" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">${inner}</svg>`;
 }
@@ -396,6 +427,7 @@ export function renderJungleFlipBoardSvg(
   // Resolved once per render; a caller may pin either axis (markers, diagrams).
   const boardSkin = options.boardSkin ?? currentJungleBoardSkin();
   const pieceSkin = options.pieceSkin ?? currentJunglePieceSkin();
+  const showRank = options.showRank ?? currentJungleRankNumbers();
   return renderGridBoardSvg(DESCRIPTOR, {
     id: gid,
     flip: false, // the deal has no sides — a fixed orientation is least confusing
@@ -410,6 +442,7 @@ export function renderJungleFlipBoardSvg(
         shadow,
         options.draggingFrom ?? null,
         pieceSkin,
+        showRank,
         options.tile3d ?? piece3dEnabled(),
         options.faceDownFaces,
       ) +
@@ -626,6 +659,7 @@ function jungleFlipTile3dMarkup(
   tile: JungleFlipTile3dGeometry,
   pieceSkin: JunglePieceSkin = 'animals',
   filterId?: string,
+  showRank = true,
 ): string {
   const cx = anchor.x;
   const cy = round2(anchor.y - tile.lift);
@@ -637,7 +671,10 @@ function jungleFlipTile3dMarkup(
     `</g>`;
   if (!entry) return rim + jungleFaceDownDiscSvg(cx, cy, 2 * tile.half, filterId);
   const tokenSvg = pieceSkin === 'characters' ? characterTokenSvg : framedTokenSvg;
-  return rim + tokenSvg({ cx, cy, size: tile.size, ink: entry.color, role: entry.role, filterId });
+  return (
+    rim +
+    tokenSvg({ cx, cy, size: tile.size, ink: entry.color, role: entry.role, filterId, showRank })
+  );
 }
 
 /** The 3D tile's edge for the turn-over: its thickness, in its body colour. */

@@ -12,7 +12,7 @@ import {
 } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
 import type { Locale } from './i18n/locale.js';
-import { currentJunglePieceSkin } from './jungle-appearance-storage.js';
+import { currentJunglePieceSkin, currentJungleRankNumbers } from './jungle-appearance-storage.js';
 import { jungleDobutsuPieceHref } from './jungle-art.js';
 import { characterTokenSvg } from './jungle-skins.js';
 import { renderVariantMarker } from './variant-markers.js';
@@ -129,7 +129,14 @@ function jungleElephantGlyphNodes(value: SetupColorPreference): Node[] {
       tile.className = `landing-color-piece jungle characters ${color}`;
       tile.innerHTML =
         '<svg viewBox="0 0 100 100" aria-hidden="true">' +
-        characterTokenSvg({ cx: 50, cy: 50, size: 96, ink: color, role: 'elephant' }) +
+        characterTokenSvg({
+          cx: 50,
+          cy: 50,
+          size: 96,
+          ink: color,
+          role: 'elephant',
+          showRank: currentJungleRankNumbers(),
+        }) +
         '</svg>';
       return tile;
     }

@@ -11,7 +11,11 @@
 //
 // Mirrors the existing `?xqPieces=` preview hook.
 
-import { type JunglePieceSet, readStoredJunglePieceSet } from './jungle-piece-set.js';
+import {
+  type JunglePieceSet,
+  readStoredJunglePieceSet,
+  readStoredJungleRankNumbers,
+} from './jungle-piece-set.js';
 import {
   DEFAULT_JUNGLE_BOARD_SKIN,
   isJungleBoardSkin,
@@ -46,4 +50,11 @@ export function currentJunglePieceSkin(): JunglePieceSkin {
   const value = queryParam('junglePieces');
   if (isJunglePieceSkin(value)) return value;
   return SKIN_FOR_SET[readStoredJunglePieceSet()];
+}
+
+export function currentJungleRankNumbers(): boolean {
+  const value = queryParam('jungleRanks');
+  if (value === 'on' || value === 'true' || value === '1') return true;
+  if (value === 'off' || value === 'false' || value === '0') return false;
+  return readStoredJungleRankNumbers();
 }

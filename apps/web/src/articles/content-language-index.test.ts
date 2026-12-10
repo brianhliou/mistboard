@@ -1,3 +1,4 @@
+import { loadArticleI18n } from '../article-i18n-runtime.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('content-language list pages (#1332)', () => {
   it('live at /blog/co-tuong and /blog/xadrez-chines, slugs no article uses', () => {
@@ -185,7 +190,7 @@ describe('content-language list pages (#1332)', () => {
 
   // The DOM checks above see the pages they build; this sees every module, so
   // a nav, footer or homepage row that learned the path would fail here.
-  it('only the article breadcrumb builds a link to a list page', () => {
+  it('only the article breadcrumb and its JSON-LD build a link to a list page', () => {
     const src = resolve(dirname(fileURLToPath(import.meta.url)), '..');
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -203,6 +208,8 @@ describe('content-language list pages (#1332)', () => {
       })
       .map((file) => relative(src, file))
       .sort();
-    expect(users).toEqual(['articles.ts']);
+    // The breadcrumb's JSON-LD (#1353) names the same list page as the visible
+    // breadcrumb, so it is the one other module allowed to build the path.
+    expect(users).toEqual(['article-structured-data.ts', 'articles.ts']);
   });
 });

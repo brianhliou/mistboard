@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { FFQ_BANQI_SPEC_ID, isRetiredGameSpec } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
+import { captureServerEvent, clientIpForAnalytics } from './../analytics-server.js';
 import { correspondenceEnabled, correspondenceHostHandle } from './../feature-flags.js';
 import { ffqBanqiAdmits } from './../ffq-banqi-access.js';
 import { logger } from './../obs.js';
@@ -31,7 +32,7 @@ import { type HttpApiContext, readJsonBody, requirePersistence, writeJson } from
 export const HOST_PATH = '/api/correspondence/host';
 export const HOST_DAYS_PER_MOVE = 2;
 // The host's load: active correspondence games he is seated in, any opponent.
-export const HOST_MAX_ACTIVE_GAMES = 15;
+export const HOST_MAX_ACTIVE_GAMES = 30;
 // One player cannot take every slot.
 export const HOST_MAX_GAMES_PER_PLAYER = 2;
 
@@ -48,6 +49,11 @@ export type HostDeps = {
   accept: (player: UserAccount, seekId: string) => Promise<SeekRouteResult>;
   /** Withdraw the host's seek when the accept refuses it, so it never stands. */
   cancel: (host: UserAccount, seekId: string) => Promise<void>;
+  /** Records a started host game for the play-the-host funnel. */
+  started: (
+    player: UserAccount,
+    game: { gameSpecId: string; side: string; roomId: unknown },
+  ) => void;
 };
 
 export function hostSpecIds(admitsFFQ: () => boolean = () => ffqBanqiAdmits(null)): string[] {
@@ -62,11 +68,13 @@ export function hostSpecIds(admitsFFQ: () => boolean = () => ffqBanqiAdmits(null
   );
 }
 
-function defaultHostDeps(ctx: HttpApiContext): HostDeps {
+function defaultHostDeps(ctx: HttpApiContext, request: IncomingMessage): HostDeps {
   return {
     correspondenceEnabled,
     hostHandle: correspondenceHostHandle,
-    findHost: (handle) => persistence.findUserByHandle(handle),
+    // Follows a reserved old handle, so renaming the host account does not take
+    // the card dark before the env var names the new handle (migration 225).
+    findHost: (handle) => persistence.findUserByHandleOrReservation(handle),
     countGames: (hostUserId, playerUserId) =>
       persistence.countHostCorrespondenceGames(hostUserId, playerUserId),
     specIds: hostSpecIds,
@@ -79,6 +87,16 @@ function defaultHostDeps(ctx: HttpApiContext): HostDeps {
     accept: (player, seekId) => acceptSeekResult(ctx, player, seekId, { hostGame: true }),
     cancel: async (host, seekId) => {
       await persistence.closeCorrespondenceSeek(seekId, 'cancelled', host.id);
+    },
+    // Sent by the server so ad-blocked browsers count, with the player's id as
+    // the distinct id so it joins the person their landing UTMs sit on.
+    started: (player, game) => {
+      void captureServerEvent({
+        event: 'correspondence_host_game_started',
+        distinctId: player.id,
+        properties: { game_spec_id: game.gameSpecId, side: game.side, room_id: game.roomId },
+        ip: clientIpForAnalytics(request),
+      });
     },
   };
 }
@@ -97,7 +115,7 @@ export async function tryHandle(
   }
   if (!requirePersistence(response)) return true;
   const user = await currentAccountUser(request);
-  const deps = defaultHostDeps(ctx);
+  const deps = defaultHostDeps(ctx, request);
   const result =
     method === 'GET'
       ? await hostInfoResult(user, deps)
@@ -121,6 +139,12 @@ async function resolveHost(deps: HostDeps): Promise<HostResolution> {
   if (!host) {
     logger.warn({ handle }, 'correspondence host: handle names no open account');
     return notFound;
+  }
+  if (host.handle.toLowerCase() !== handle.toLowerCase()) {
+    logger.warn(
+      { handle, current: host.handle },
+      'correspondence host: env names an old handle; set MISTBOARD_CORRESPONDENCE_HOST_HANDLE to the current one',
+    );
   }
   return { ok: true, host };
 }
@@ -220,6 +244,7 @@ export async function hostChallengeResult(
     });
     return accepted;
   }
+  deps.started(user, { gameSpecId, side, roomId: accepted.body.roomId });
   return {
     status: 201,
     body: {

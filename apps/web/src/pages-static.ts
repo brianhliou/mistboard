@@ -4,6 +4,7 @@ import './pages-static.css';
 
 import { loadCachedCurrentUser, readCachedUser } from './account-nav.js';
 import { track } from './analytics.js';
+import { loadArticleI18n, translateArticle } from './article-i18n-runtime.js';
 import { SITE_AUTHOR } from './articles/site-author.js';
 import { buildContact } from './contact.js';
 import {
@@ -81,10 +82,17 @@ function swapIn(root: HTMLElement, classes: string[], ...nodes: Node[]): void {
   root.classList.add(...classes);
 }
 
+/* The zh article dictionaries load only for a zh page (#1352). The renderer
+ * falls back to currentLocale() when a page names no language, so that decides
+ * too: an English URL read with a stored zh locale still renders zh chrome. */
+function loadArticleI18nFor(lang: Locale | null | undefined): Promise<void> {
+  return loadArticleI18n(lang ?? currentLocale());
+}
+
 export async function mountNews(root: HTMLElement): Promise<void> {
   const locale = currentLocale();
-  const { buildNewsPage, newsArchiveHrefForHash, newsMonthExists, newsMonthFromPath } =
-    await import('./news-page.js');
+  const [{ buildNewsPage, newsArchiveHrefForHash, newsMonthExists, newsMonthFromPath }] =
+    await Promise.all([import('./news-page.js'), loadArticleI18nFor(locale)]);
   let monthId = newsMonthFromPath(globalThis.location?.pathname ?? '');
   const hash = decodeURIComponent(globalThis.location?.hash ?? '').replace(/^#/, '');
   // A /feed#<entry> link from before the entry moved to its month's page.
@@ -132,9 +140,8 @@ export async function mountArticlesIndex(
   lang?: import('./article-i18n.js').ArticleLang | null,
   view: import('./articles.js').ArticleIndexView = 'mistboard',
 ): Promise<void> {
-  const { articleTopicFromSearch, buildArticlesIndex, mountArticleThumbnails } = await import(
-    './articles.js'
-  );
+  const [{ articleTopicFromSearch, buildArticlesIndex, mountArticleThumbnails }] =
+    await Promise.all([import('./articles.js'), loadArticleI18nFor(lang)]);
   // ?topic= narrows the list here, on the client: the prerendered /blog is the
   // whole list whatever the query, and its canonical stays /blog.
   const topic = articleTopicFromSearch(window.location.search);
@@ -151,7 +158,11 @@ export async function mountContentLanguageIndex(
   lang: import('./articles/language-pairs.js').ContentLanguage,
 ): Promise<void> {
   const [{ buildContentLanguageIndex, mountArticleThumbnails }, { CONTENT_LANGUAGE_INDEXES }] =
-    await Promise.all([import('./articles.js'), import('./articles/content-language-index.js')]);
+    await Promise.all([
+      import('./articles.js'),
+      import('./articles/content-language-index.js'),
+      loadArticleI18nFor(null),
+    ]);
   const index = buildContentLanguageIndex(lang);
   document.documentElement.lang = lang;
   document.title = CONTENT_LANGUAGE_INDEXES[lang].title;
@@ -163,6 +174,7 @@ export async function renderContentLanguageIndexShellForPrerender(
   lang: import('./articles/language-pairs.js').ContentLanguage,
 ): Promise<string> {
   const { buildContentLanguageIndex } = await import('./articles.js');
+  await loadArticleI18nFor(null);
   return `${buildNav('en').outerHTML}${buildContentLanguageIndex(lang).outerHTML}`;
 }
 
@@ -190,6 +202,7 @@ export async function renderArticlesIndexShellForPrerender(
   view: 'mistboard' | 'community' = 'mistboard',
 ): Promise<string> {
   const { buildArticlesIndex } = await import('./articles.js');
+  await loadArticleI18nFor(lang);
   const locale: Locale = lang ?? 'en';
   const nav = buildNav(locale);
   const index = buildArticlesIndex(lang ?? undefined, view);
@@ -304,6 +317,7 @@ export async function renderRulesIndexShellForPrerender(
   lang?: import('./article-i18n.js').ArticleLang | null,
 ): Promise<string> {
   const { buildRulesIndex } = await import('./articles.js');
+  await loadArticleI18nFor(lang);
   const locale: Locale = lang ?? 'en';
   return prerenderCopy(buildNav(locale), buildRulesIndex(lang ?? undefined));
 }
@@ -312,7 +326,10 @@ export async function mountRulesIndex(
   root: HTMLElement,
   lang?: import('./article-i18n.js').ArticleLang | null,
 ): Promise<void> {
-  const { buildRulesIndex, mountArticleThumbnails } = await import('./articles.js');
+  const [{ buildRulesIndex, mountArticleThumbnails }] = await Promise.all([
+    import('./articles.js'),
+    loadArticleI18nFor(lang),
+  ]);
   const index = buildRulesIndex(lang ?? undefined);
   swapIn(root, ['landing-page', 'articles-route', 'rules-route'], buildNav(), index);
   mountArticleThumbnails(index);
@@ -330,6 +347,7 @@ export async function renderArticlePageShellForPrerender(
   lang?: import('./article-i18n.js').ArticleLang | null,
 ): Promise<string> {
   const { buildArticlePage } = await import('./articles.js');
+  await loadArticleI18nFor(lang);
   const locale: Locale = lang ?? 'en';
   return `${buildNav(locale).outerHTML}${buildArticlePage(slug, lang ?? undefined).outerHTML}`;
 }
@@ -339,7 +357,7 @@ type ArticleLangOrNull = import('./article-i18n.js').ArticleLang | null;
 type ArticleModules = {
   articles: typeof import('./articles.js');
   findArticle: typeof import('./articles-data.js').findArticle;
-  translateArticle: typeof import('./article-i18n.js').translateArticle;
+  translateArticle: typeof translateArticle;
   theme: typeof import('./theme.js');
 };
 
@@ -362,20 +380,15 @@ export async function mountArticle(
   const modules: ArticleModules = {
     articles: await import('./articles.js'),
     findArticle: (await import('./articles-data.js')).findArticle,
-    translateArticle: (await import('./article-i18n.js')).translateArticle,
+    translateArticle,
     theme: await import('./theme.js'),
   };
-  const ccRules = await (
-    await import('./chinese-checkers-rules-route.js')
-  ).chineseCheckersRulesArticleForRoute(slug, lang, location.pathname);
+  await loadArticleI18nFor(lang);
   mountedArticle?.teardown();
   root.replaceChildren();
   root.classList.add(...ARTICLE_ROUTE_CLASS.split(' '));
   applyArticleChrome(modules, slug, lang);
-  if (ccRules) document.title = `${ccRules.title} | Mistboard`;
-  const articlePage = ccRules
-    ? modules.articles.buildArticlePageFrom(ccRules, lang ?? undefined)
-    : modules.articles.buildArticlePage(slug, lang ?? undefined);
+  const articlePage = modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);

@@ -18,6 +18,7 @@ import { createServer } from 'vite';
 import { crawlerCopyProblems } from './prerender-copy-check.mjs';
 import { prerenderedCssMisses } from './prerender-css-coverage.mjs';
 import { createPageRenderer } from './prerender-page.mjs';
+import { prerenderedPreloadMisses } from './prerender-preload-budget.mjs';
 import {
   expandPrerenderRoutes,
   prerenderAlternateLinks,
@@ -343,6 +344,13 @@ try {
   const { articleIsNoindex } = await server.ssrLoadModule('/src/variant-public-surfaces.ts');
   // The same author the page's byline names (articles/site-author.ts).
   const { articleJsonLdAuthor } = await server.ssrLoadModule('/src/articles/site-author.ts');
+  // Breadcrumbs and Datasets (#1353). The zh breadcrumb labels are nav keys
+  // from the lazy zh catalog chunks, so both load before the first page.
+  const { articleBreadcrumbLd, articleDatasetsLd } = await server.ssrLoadModule(
+    '/src/article-structured-data.ts',
+  );
+  const { ensureLocaleCatalog } = await server.ssrLoadModule('/src/i18n/catalog.ts');
+  await Promise.all([ensureLocaleCatalog('zh-Hans'), ensureLocaleCatalog('zh-Hant')]);
   const { articleIsLive, articleGoesLiveAt } = await server.ssrLoadModule(
     '/src/articles/publish-time.ts',
   );
@@ -389,9 +397,33 @@ try {
     await fs.readFile(resolve(distDir, '.vite', 'manifest.json'), 'utf-8'),
   );
   const pagesStaticLinks = routeAssetLinks(manifest, 'src/pages-static.ts', shell);
-  const articleAssetLinks =
+  const articleChunkLinks =
     pagesStaticLinks +
     dynamicChunkAssetLinks(manifest, 'src/pages-static.ts', 'articles', shell + pagesStaticLinks);
+  // The article widgets (replays, steppers, live boards) are their own chunk,
+  // loaded by articles.ts only when a page has one (#1352). Their stylesheets
+  // also style static diagrams (atomic blast marks, live-board lines), so every
+  // content page links them; their scripts are preloaded only on a page whose
+  // baked markup carries a widget (withWidgetPreloads).
+  const articleAssetLinks =
+    articleChunkLinks +
+    dynamicChunkAssetLinks(
+      manifest,
+      'src/articles.ts',
+      'article-widgets',
+      shell + articleChunkLinks,
+      { preloadJs: false },
+    );
+  const widgetPreloadLinks = dynamicChunkAssetLinks(
+    manifest,
+    'src/articles.ts',
+    'article-widgets',
+    shell + articleAssetLinks,
+  );
+  const withWidgetPreloads = (html) =>
+    html.includes('data-pending-widget=')
+      ? `${articleAssetLinks}${widgetPreloadLinks}`
+      : articleAssetLinks;
   // The homepage's article rows and News come from lazy chunks (landing.ts
   // loadLandingContent) so the board does not wait on the article table. Their
   // markup is baked, so their stylesheets are linked; their scripts are not
@@ -432,6 +464,23 @@ try {
     }
     localePreloadLinks[lang] = `<link rel="modulepreload" crossorigin href="/${node.file}">`;
   }
+  // The zh article dictionaries (article-i18n, about 2.5 MB) are a lazy chunk
+  // the client imports only for a zh page (article-i18n-runtime.ts, #1352), so
+  // English pages never fetch them. A zh content page preloads them with its
+  // catalog, so the client render does not wait a round-trip after the entry.
+  // The runtime module is shared by pages-static and articles, so the manifest
+  // keys it as a chunk (_article-i18n-runtime-<hash>.js), not by source path.
+  const articleI18nRuntime = Object.keys(manifest).find(
+    (id) => manifest[id]?.name === 'article-i18n-runtime',
+  );
+  const articleI18nLinks = dynamicChunkAssetLinks(
+    manifest,
+    articleI18nRuntime ?? 'src/article-i18n-runtime.ts',
+    'article-i18n',
+    shell + articleAssetLinks,
+  );
+  const contentLocaleLinks = (lang) =>
+    lang ? `${localePreloadLinks[lang] ?? ''}${articleI18nLinks}` : '';
 
   // Cross-language alternates. The zh variants below are URL-prefixed renderings of
   // ONE article, so their hreflang is derived. A Vietnamese page is a SEPARATE
@@ -700,7 +749,13 @@ try {
               })),
             }
           : null;
-      const ldScript = [jsonLd, ...(article.structuredData?.() ?? []), ...(faqLd ? [faqLd] : [])]
+      const ldScript = [
+        jsonLd,
+        articleBreadcrumbLd(host, localized, v.lang, url),
+        ...articleDatasetsLd(host, localized, url),
+        ...(article.structuredData?.() ?? []),
+        ...(faqLd ? [faqLd] : []),
+      ]
         .map(
           (doc) =>
             `<script type="application/ld+json">${JSON.stringify(doc).replace(/</g, '\\u003c')}</script>`,
@@ -720,11 +775,11 @@ try {
         }
         html = html.replace(shellRobots, '<meta name="robots" content="noindex, follow" />');
       }
-      const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+      const localeLinks = contentLocaleLinks(v.lang);
       const rssLink = article.kind === 'rules' ? '' : BLOG_RSS_LINK;
       html = html.replace(
         '</head>',
-        `${canonical}${hreflang}${rssLink}${ldScript}${articleAssetLinks}${localeLinks}</head>`,
+        `${canonical}${hreflang}${rssLink}${ldScript}${withWidgetPreloads(html)}${localeLinks}</head>`,
       );
 
       const dir = resolve(distDir, ...(v.langDir ? [v.langDir, base] : [base]));
@@ -885,10 +940,10 @@ try {
       description: head.description,
       url: head.url,
     });
-    const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+    const localeLinks = contentLocaleLinks(v.lang);
     blogIndexHtml = blogIndexHtml.replace(
       '</head>',
-      `${head.headLinks}${BLOG_RSS_LINK}${articleAssetLinks}${localeLinks}</head>`,
+      `${head.headLinks}${BLOG_RSS_LINK}${withWidgetPreloads(blogIndexHtml)}${localeLinks}</head>`,
     );
     const routeFile = view === 'community' ? 'blog/community.html' : 'blog.html';
     const file = resolve(distDir, v.langDir ?? '', routeFile);
@@ -929,7 +984,7 @@ try {
       description: head.description,
       url: head.url,
     });
-    html = html.replace('</head>', `${head.headLinks}${articleAssetLinks}</head>`);
+    html = html.replace('</head>', `${head.headLinks}${withWidgetPreloads(html)}</head>`);
     const routeFile = `blog/${index.slug}.html`;
     const file = resolve(distDir, routeFile);
     await fs.mkdir(dirname(file), { recursive: true });
@@ -959,10 +1014,10 @@ try {
       description: head.description,
       url: head.url,
     });
-    const localeLinks = v.lang ? (localePreloadLinks[v.lang] ?? '') : '';
+    const localeLinks = contentLocaleLinks(v.lang);
     rulesIndexHtml = rulesIndexHtml.replace(
       '</head>',
-      `${head.headLinks}${articleAssetLinks}${localeLinks}</head>`,
+      `${head.headLinks}${withWidgetPreloads(rulesIndexHtml)}${localeLinks}</head>`,
     );
     const file = v.langDir
       ? resolve(distDir, v.langDir, 'rules.html')
@@ -1160,6 +1215,17 @@ try {
     );
   }
   console.log(`css check: ${cssCheck.pages} baked pages link every stylesheet that styles them`);
+
+  // Googlebot fetches every preloaded script to render a page (#1352). A miss
+  // means a module came back into the articles chunk's static graph: import it
+  // where it is used, lazily, as articles.ts does the widgets.
+  const preloadCheck = await prerenderedPreloadMisses(distDir);
+  if (preloadCheck.lines.length) {
+    throw new Error(
+      `prerendered content pages over the preload budget:\n  ${preloadCheck.lines.join('\n  ')}`,
+    );
+  }
+  console.log(`preload check: ${preloadCheck.pages} content pages within the preload budget`);
   const { SITEMAP_STATIC_ROUTES, sitemapContract, localeAlternates } = await server.ssrLoadModule(
     resolve(__dirname, '../../server/src/sitemap-content.ts'),
   );

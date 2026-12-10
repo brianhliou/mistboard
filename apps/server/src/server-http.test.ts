@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { CRAWLER_CONTENT_MANIFEST } from './crawler-content-manifest.js';
 import {
   createHttpRequestHandler,
   isHashedBuildAssetPath,
@@ -14,6 +15,11 @@ import {
   isVersionedPieceSetAssetUrl,
   robotsTxt,
 } from './server-http.js';
+import {
+  localeAlternates,
+  SITEMAP_STATIC_ROUTES,
+  sitemapPathIsTracked,
+} from './sitemap-content.js';
 
 const HTML_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
 
@@ -93,6 +99,19 @@ test('malformed request targets return 400 and leave the HTTP server healthy', a
     // Valid escapes stay encoded for routing; a literal percent is not decoded twice.
     assert.equal(await send('/og/article/%25.png'), 302);
     assert.equal(await send('/og/article/%E4%B8%AD.png'), 302);
+  });
+});
+
+// The /correspondence card (#1357) needs no database: it answers with the
+// card from the built web bundle, and with the site card when the bundle has
+// no host photo, never an error.
+test('/og/correspondence.png answers without persistence', async () => {
+  const webPublic = resolve(import.meta.dirname, '../../web/public');
+  await withRequestHandler({ staticDir: webPublic }, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 200);
+  });
+  await withRequestHandler({}, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 302);
   });
 });
 
@@ -375,23 +394,104 @@ test('isolated engine assets: the /engine/:id admin document stays non-isolated'
 });
 
 // The /data downloads are built in the live web process on first request; a
-// crawler walking /data's links would trigger every build. The rest of /api
-// stays open because client-rendered pages load their content from it.
-test('robots.txt permits noindex admin recrawls and blocks only bulk data downloads', () => {
-  const lines = robotsTxt('https://mistboard.com').split('\n');
-  assert.ok(lines.includes('Disallow: /api/data/'));
-  assert.ok(
-    !lines.includes('Disallow: /api/'),
-    '/api/data (the listing) and page data stay crawlable',
+// crawler walking /data's links would trigger every build. Game exports and
+// embed frames can never rank (#1348). The rest of /api stays open because
+// client-rendered pages load their content from it.
+test('robots.txt blocks downloads and embed frames, and nothing a page renders from', () => {
+  const text = robotsTxt('https://mistboard.com');
+  assert.equal(
+    text,
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/data/',
+      'Disallow: /api/games/*/export.',
+      'Disallow: /api/historical-xiangqi/games/*/export.',
+      'Disallow: /api/xiangqi/broadcasts/boards/*/export$',
+      'Disallow: /embed/',
+      'Sitemap: https://mistboard.com/sitemap.xml',
+      '',
+    ].join('\n'),
   );
-  assert.deepEqual(
-    lines.filter((line) => line.startsWith('Disallow:')),
-    ['Disallow: /api/data/'],
-  );
-  for (const adminPath of ['/database', '/engines', '/accounts']) {
-    assert.ok(!robotsTxt('https://mistboard.com').includes(adminPath), adminPath);
+  for (const blocked of [
+    '/api/data/games-2026-11.jsonl.gz',
+    '/api/games/abc123/export.pgn',
+    '/api/games/abc123/export.json',
+    '/api/historical-xiangqi/games/dpxq-42/export.pgn',
+    '/api/xiangqi/broadcasts/boards/board-1/export',
+    '/embed/study/AbCd/EfGh',
+    '/embed/game/abc123',
+    '/embed/puzzle',
+    '/embed/analysis/xiangqi?fen=x',
+  ]) {
+    assert.ok(robotsBlocks(text, blocked), blocked);
   }
-  assert.ok(lines.includes('Sitemap: https://mistboard.com/sitemap.xml'));
+  for (const open of [
+    '/',
+    '/api/data',
+    '/api/games/abc123',
+    '/api/games/abc123/events',
+    '/api/games/abc123/summary',
+    '/api/xiangqi/broadcasts',
+    '/api/xiangqi/broadcasts/boards/board-1',
+    '/api/xiangqi/broadcasts/boards/board-1/export?x=1',
+    '/room/abc123',
+    '/game/abc123',
+    '/database',
+    '/engines',
+    '/accounts',
+    '/blog/some-article',
+  ]) {
+    assert.ok(!robotsBlocks(text, open), open);
+  }
+});
+
+// The matcher the robots tests read: RFC 9309 as Google and Bing apply it.
+// `*` matches any run of characters, a closing `$` anchors the end, rules match
+// from the start of path+query, and the longest matching rule wins, Allow on a tie.
+function robotsBlocks(robots: string, pathAndQuery: string): boolean {
+  let best: { length: number; allow: boolean } | null = null;
+  for (const line of robots.split('\n')) {
+    const rule = /^(Allow|Disallow):\s*(\S*)$/.exec(line);
+    if (!rule?.[2]) continue;
+    const pattern = rule[2];
+    const anchored = pattern.endsWith('$');
+    const body = anchored ? pattern.slice(0, -1) : pattern;
+    const source = body
+      .split('*')
+      .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+      .join('.*');
+    if (!new RegExp(`^${source}${anchored ? '$' : ''}`).test(pathAndQuery)) continue;
+    const allow = rule[1] === 'Allow';
+    if (
+      !best ||
+      pattern.length > best.length ||
+      (pattern.length === best.length && allow && !best.allow)
+    )
+      best = { length: pattern.length, allow };
+  }
+  return best ? !best.allow : false;
+}
+
+// No page that can rank may fall under a Disallow (#1348). The crawler
+// manifest holds every sitemap section's routes (static pages, articles, rules,
+// and an example study, player, broadcast, archive game and puzzle), each with
+// the locale alternates the sitemap advertises beside it.
+test('robots.txt blocks no sitemap page or its locale alternates', () => {
+  const text = robotsTxt('https://mistboard.com');
+  const sitemapPaths = new Set<string>(SITEMAP_STATIC_ROUTES);
+  for (const entry of CRAWLER_CONTENT_MANIFEST)
+    if (sitemapPathIsTracked(entry.path)) sitemapPaths.add(entry.path);
+  for (const path of [...sitemapPaths])
+    for (const alternate of localeAlternates(path)) sitemapPaths.add(alternate.path);
+  assert.ok(sitemapPaths.size > 50, `only ${sitemapPaths.size} sitemap paths`);
+  const blocked = [...sitemapPaths].filter((path) => robotsBlocks(text, path));
+  assert.deepEqual(blocked, []);
+  // Planted: a rule over the rules pages must surface here, localized ones included.
+  const planted = text.replace('Disallow: /embed/', 'Disallow: /embed/\nDisallow: /*rules/');
+  const caught = [...sitemapPaths].filter((path) => robotsBlocks(planted, path));
+  assert.ok(caught.includes('/rules/xiangqi'), 'planted rule missed /rules/xiangqi');
+  assert.ok(caught.includes('/zh-hans/rules/xiangqi'), 'planted rule missed a locale alternate');
 });
 
 // Search Console listed 133 /api/games/* and /api/xiangqi/broadcasts URLs as

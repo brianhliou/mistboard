@@ -334,6 +334,8 @@ export function downloadRow(links: readonly DownloadLink[]): HTMLElement {
     anchor.href = link.href;
     anchor.textContent = link.text;
     anchor.setAttribute('download', link.filename);
+    // A file, never a page: crawlers stay off it (robots.txt carries the rule, #1348).
+    anchor.rel = 'nofollow';
     group.append(anchor);
   }
   row.append(name, group);

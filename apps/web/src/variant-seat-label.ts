@@ -12,6 +12,8 @@ export function seatColorWord(variant: string | null | undefined, color: string)
   if (color === 'red') return t('setup.red');
   if (color === 'white') return t('setup.white');
   if (color === 'black') return brandsBlackAsBlue(variant) ? t('setup.blue') : t('setup.black');
+  // Chinese checkers' second seat is 'blue' by name (#1232), not a rebranded black.
+  if (color === 'blue') return t('setup.blue');
   return color.charAt(0).toUpperCase() + color.slice(1);
 }
 

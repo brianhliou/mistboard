@@ -27,6 +27,9 @@ import {
   TITLE_WORDS,
 } from './player-reference.js';
 import { playerPuzzleCount } from './puzzle-store.js';
+import { fitTitle } from './seo-title-fit.js';
+import { staleWhileRevalidate } from './stale-while-revalidate.js';
+import type { PathCrumb } from './structured-data.js';
 import { escapeHtml } from './study-page-body.js';
 
 // v3 (2026-10-15): the piece look of 2026-10-14: one dark ring on both sides, pieces at 98% of the point gap (banqi 92%), no shadow, full-size face-down backs, Jungle rounded squares.
@@ -195,6 +198,32 @@ const english = (entity: Named): string => entity.nameEn?.trim() || entity.nameO
 
 const teamLabel = (team: Pick<PlayerTeam, 'name' | 'nameEn'>): string => team.nameEn ?? team.name;
 
+// The script names in parentheses, which a long name loses first (#1351).
+const DROP_PARENTHETICAL = (name: string): string => name.replace(/\s*[(（][^()（）]*[)）]$/u, '');
+
+/** "Meng Fanrui (孟繁睿) · Xiangqi player · Mistboard", held to the title
+ *  ceiling: a long one drops the parenthetical, then is cut at a word. */
+export function playerPageTitle(player: Named): string {
+  return fitTitle(
+    bothScripts(player),
+    [(name) => `${name} · Xiangqi player · Mistboard`],
+    [DROP_PARENTHETICAL],
+  );
+}
+
+/** "Taiwan (台灣) · Xiangqi team · Mistboard". A long name drops the Chinese
+ *  name, then its own trailing parenthetical, then a closing "Team" (the
+ *  label says it), then is cut at a word. */
+export function teamPageTitle(team: Pick<PlayerTeam, 'name' | 'nameEn'>): string {
+  const label = teamLabel(team);
+  const full = team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label;
+  return fitTitle(
+    full,
+    [(name) => `${name} · Xiangqi team · Mistboard`],
+    [() => label, DROP_PARENTHETICAL, (name) => name.replace(/ Team$/u, '')],
+  );
+}
+
 function recordLine(r: { wins: number; draws: number; losses: number }): string {
   return `${plural(r.wins, 'win')}, ${plural(r.draws, 'draw')}, ${plural(r.losses, 'loss', 'losses')}`;
 }
@@ -264,6 +293,9 @@ export type PlayerPage = {
   noindex?: boolean;
   /** A renamed player's old path: answer with a 301 to this path instead. */
   redirect?: string;
+  /** Home > players > player (#1353), as paths; the shell writes the
+   *  BreadcrumbList with its host. */
+  breadcrumb?: PathCrumb[];
 };
 
 export function playerDescription(player: XiangqiPlayerRecord, reference: PlayerReference): string {
@@ -566,23 +598,28 @@ export type PlayerPageSources = {
   puzzleCount?(slug: string): Promise<number>;
 };
 
-// The index folds every stored board; a page view (meta and body are one
-// fold) and a crawler walking the sitemap should not each rebuild it. A
-// minute's staleness only delays a new player's page, as on the API.
-const PLAYERS_TTL_MS = 60_000;
-let playersCache: { at: number; players: Promise<XiangqiPlayerRecord[]> } | null = null;
+// The index folds every stored board, and player pages, broadcast pages, the
+// board API and the player sitemap all read it. It used to be rebuilt inside
+// the request whenever a 60 s TTL had lapsed (#1347). Now only the first read
+// of the process waits: after that the last good index is served at once while
+// one refresh runs behind it, and a failed refresh keeps it. New players arrive
+// only when a broadcast imports, so five minutes before a refresh is due only
+// delays a brand-new player's link.
+export const PLAYERS_FRESH_MS = 5 * 60_000;
 
-export function cachedPlayers(): Promise<XiangqiPlayerRecord[]> {
-  const now = Date.now();
-  if (!playersCache || now - playersCache.at > PLAYERS_TTL_MS) {
-    const players = persistence.listXiangqiPlayers();
-    players.catch(() => {
-      if (playersCache?.players === players) playersCache = null;
-    });
-    playersCache = { at: now, players };
-  }
-  return playersCache.players;
+/** The player index cache over any loader and clock (tests pass their own). */
+export function playerIndexCache(
+  load: () => Promise<XiangqiPlayerRecord[]>,
+  now?: () => number,
+): () => Promise<XiangqiPlayerRecord[]> {
+  return staleWhileRevalidate(load, {
+    freshMs: PLAYERS_FRESH_MS,
+    staleMs: Number.POSITIVE_INFINITY,
+    ...(now ? { now } : {}),
+  });
 }
+
+export const cachedPlayers = playerIndexCache(() => persistence.listXiangqiPlayers());
 
 export function livePlayerSources(staticDir: string): PlayerPageSources {
   return {
@@ -643,10 +680,9 @@ export async function playerPageFor(
     case 'team': {
       const team = teamsOf(players).find((entry) => entry.key === route.key);
       if (!team) return { noindex: true };
-      const label = teamLabel(team);
       return {
         meta: {
-          title: `${team.nameEn && team.nameEn !== team.name ? `${label} (${team.name})` : label} · Xiangqi team · Mistboard`,
+          title: teamPageTitle(team),
           description: teamDescription(team, reference),
           urlPath: teamHref(team.key),
         },
@@ -663,8 +699,10 @@ export async function playerPageFor(
       return {
         meta: {
           title: zh
-            ? `${bothScripts(player, zh)} · ${ZH_PLAYER_COPY[zh].player} | Mistboard`
-            : `${bothScripts(player)} · Xiangqi player · Mistboard`,
+            ? fitTitle(bothScripts(player, zh), [
+                (name) => `${name} · ${ZH_PLAYER_COPY[zh].player} | Mistboard`,
+              ])
+            : playerPageTitle(player),
           description: zh
             ? playerDescriptionZh(player, reference, zh)
             : playerDescription(player, reference),
@@ -673,6 +711,16 @@ export async function playerPageFor(
           localeGroup: playerHref(player.slug),
           ...(zh ? { htmlLang: zh } : {}),
         },
+        // Home > players index > player, named as the index page and this
+        // page's own title name them, in the URL's locale.
+        breadcrumb: [
+          { name: 'Mistboard', path: prefix || '/' },
+          { name: zh ? ZH_PLAYER_COPY[zh].player : 'Xiangqi players', path: `${prefix}/players` },
+          {
+            name: zh ? bothScripts(player, zh) : bothScripts(player),
+            path: `${prefix}${playerHref(player.slug)}`,
+          },
+        ],
         body: renderPlayerBody(
           player,
           boards,

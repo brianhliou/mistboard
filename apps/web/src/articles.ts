@@ -1,14 +1,9 @@
 import { piecesToBoard, renderBoardComposition } from '@mistboard/board-render';
 import {
-  type LiveBoardsController,
-  mountLiveBoards,
-  mountSteppedBoards,
   mountThumbnailBoard,
-  type StepperController,
   type ThumbnailBoardController,
 } from '@mistboard/board-render/interactive';
 import {
-  CHINESE_CHECKERS_SPEC_ID,
   type Color,
   canonicalVariantOrderIndex,
   EMBED_DEFAULT_HEIGHT,
@@ -36,21 +31,19 @@ import {
   hasSiteByline,
   SITE_AUTHOR,
 } from './articles/site-author.js';
-import { chineseCheckersEnabled } from './feature-flags.js';
 import { makeFigureZoomable } from './figure-lightbox.js';
 import { navPhoneMediaQuery } from './site-shell.js';
 import './community-rail.css';
 import './articles.css';
 import './hover-grammar.css';
 import { trackArticleDecisionFrame } from './article-embed-engagement.js';
-import { mountLazyStepGameSet, type StepGameSetController } from './article-game-set.js';
+import type { ArticleLang } from './article-i18n.js';
 import {
-  type ArticleLang,
   localizedArticleHref,
   publishedArticleLang,
   translateArticle,
   translateArticleText,
-} from './article-i18n.js';
+} from './article-i18n-runtime.js';
 import { createStepCard } from './article-step-card.js';
 import {
   type AnimatedSvgBlock,
@@ -95,39 +88,17 @@ import {
   withXiangqiPieceSet,
   type XiangqiReplayBlock,
 } from './articles-data.js';
-import {
-  type AtomicXiangqiReplayController,
-  mountAtomicXiangqiReplay,
-} from './atomic-xiangqi-replay.js';
-import { type BanqiReplayController, mountBanqiReplay } from './banqi-replay.js';
 import { variantDiagramGlides } from './board-anim.js';
-import { type ChessReplayController, mountChessReplay } from './chess-replay.js';
-import {
-  type CrazyhouseXiangqiReplayController,
-  mountCrazyhouseXiangqiReplay,
-} from './crazyhouse-xiangqi-replay.js';
-import { type DuckXiangqiReplayController, mountDuckXiangqiReplay } from './duck-xiangqi-replay.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
 import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
-import {
-  type FortressXiangqiReplayController,
-  mountFortressXiangqiReplay,
-} from './fortress-xiangqi-replay.js';
 import {
   homeArticleThumbSrc,
   LAZY_BACKGROUND_DATASET_KEY,
   mountLazyBackgrounds,
 } from './home-article-thumb.js';
-import {
-  type HordeXiangqiReplayController,
-  mountHordeXiangqiReplay,
-} from './horde-xiangqi-replay.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
-import { type JieqiReplayController, mountJieqiReplay } from './jieqi-replay.js';
-import { type JungleFlipReplayController, mountJungleFlipReplay } from './jungle-flip-replay.js';
-import { type JungleReplayController, mountJungleReplay } from './jungle-replay.js';
 import { prependTitleBadge } from './player-titles.js';
 import { hasLikelyVariantGrant, variantGrantsResolvedEvent } from './signed-in-state.js';
 import {
@@ -142,7 +113,6 @@ import {
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
-  GATED_RULES_PAGES,
   gameSpecIdFromRulesSlug,
   isGameSpecId,
   rulesSlugPublicSurfaceEnabled,
@@ -152,7 +122,6 @@ import {
 } from './variant-public-surfaces.js';
 import { xiangqiBoardArtFromRoot } from './xiangqi-board-surface.js';
 import { DEFAULT_XIANGQI_PIECE_SET, type XiangqiPieceSet } from './xiangqi-piece-sets.js';
-import { mountXiangqiReplay, type XiangqiReplayController } from './xiangqi-replay.js';
 
 // Nav + footer come from landing.ts. We avoid re-implementing them by accepting
 // pre-built nodes from the caller — keeps this module standalone and testable.
@@ -1215,9 +1184,8 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
 }
 
 /** The page for an article already in hand. buildArticlePage looks one up in
- *  the registry; a page kept out of the registry (the unlaunched Chinese
- *  checkers rules, chinese-checkers-rules-article.ts) is built from its own
- *  module after its caller has checked that it may be shown. */
+ *  the registry and checks that it may be shown; tests build a variant of a
+ *  registered article (a rules page with a showcase study) through this. */
 export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
   const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
@@ -1503,6 +1471,7 @@ export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): 
         (base.slug === 'gomoku' ||
           base.slug === 'three-kingdoms-banqi' ||
           base.slug === 'fanfanqi' ||
+          base.slug === 'chinese-checkers' ||
           (article.kind === 'rules' && article.playButtons !== undefined)) &&
         node.classList.contains('article-cta-row')
       ) {
@@ -3180,14 +3149,8 @@ function buildRulesPlayCta(
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
-  // offers the board, and a hidden variant (mahjong) still does not. A
-  // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
-  // and its setup offers the variant on that same flag.
-  if (
-    !variantPublicSurfaceEnabled(gameSpecId) &&
-    !variantPlaytestSurfaceEnabled(gameSpecId) &&
-    !GATED_RULES_PAGES[gameSpecId]?.enabled()
-  ) {
+  // offers the board, and a hidden variant (mahjong) still does not.
+  if (!variantPublicSurfaceEnabled(gameSpecId) && !variantPlaytestSurfaceEnabled(gameSpecId)) {
     return null;
   }
 
@@ -3279,10 +3242,7 @@ function playCtaOpenToViewer(href: string): boolean {
     id === null ||
     variantPublicSurfaceEnabled(id) ||
     variantPlaytestSurfaceEnabled(id) ||
-    hasLikelyVariantGrant(id) ||
-    // Chinese checkers is unlaunched (#1232): its rules page mounts only with
-    // the flag on, and the setup offers it on the same flag.
-    (id === CHINESE_CHECKERS_SPEC_ID && chineseCheckersEnabled())
+    hasLikelyVariantGrant(id)
   );
 }
 
@@ -3447,35 +3407,18 @@ function renderInteractiveBlock(block: InteractiveBlock): HTMLElement {
   return figure;
 }
 
-export function mountPendingWidgets(
-  root: HTMLElement,
-): Array<
-  | StepperController
-  | LiveBoardsController
-  | XiangqiReplayController
-  | ChessReplayController
-  | FortressXiangqiReplayController
-  | CrazyhouseXiangqiReplayController
-  | DuckXiangqiReplayController
-  | HordeXiangqiReplayController
-  | AtomicXiangqiReplayController
-  | JieqiReplayController
-  | BanqiReplayController
-  | JungleReplayController
-  | JungleFlipReplayController
-  | StepGameSetController
-> {
-  const controllers: Array<
-    | StepperController
-    | LiveBoardsController
-    | XiangqiReplayController
-    | ChessReplayController
-    | JieqiReplayController
-    | BanqiReplayController
-    | JungleReplayController
-    | JungleFlipReplayController
-    | StepGameSetController
-  > = [];
+/** A widget's teardown; `ready` settles once its lazily loaded code has mounted. */
+export interface PendingWidgetController {
+  destroy(): void;
+  ready: Promise<void>;
+}
+
+// The widget code (replays, steppers, live boards) is its own chunk, fetched
+// only by a page that has a widget, so a text-and-diagrams page does not load
+// it (#1352). The figure keeps its placeholder until the chunk arrives.
+export function mountPendingWidgets(root: HTMLElement): PendingWidgetController[] {
+  const controllers: PendingWidgetController[] = [];
+  let widgets: Promise<typeof import('./article-widgets.js')> | null = null;
   const pending = root.querySelectorAll<HTMLElement>('[data-pending-widget]');
   pending.forEach((figure) => {
     const pendingMount = pendingMounts.get(figure);
@@ -3483,43 +3426,27 @@ export function mountPendingWidgets(
     const { block, lang } = pendingMount;
     const target = figure.querySelector<HTMLElement>('.article-interactive-target');
     if (!target) return;
-    if (block.kind === 'interactive' && block.widget === 'stepper') {
-      controllers.push(mountSteppedBoards(target, block.spec));
-    } else if (block.kind === 'live-boards') {
-      controllers.push(mountLiveBoards(target, block.spec));
-    } else if (block.kind === 'xq-replay') {
-      controllers.push(mountXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'fortress-xiangqi-replay') {
-      controllers.push(mountFortressXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'crazyhouse-xiangqi-replay') {
-      controllers.push(mountCrazyhouseXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'duck-xiangqi-replay') {
-      controllers.push(mountDuckXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'horde-xiangqi-replay') {
-      controllers.push(mountHordeXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'step-game-set') {
-      controllers.push(
-        mountLazyStepGameSet(target, block.load, {
-          lang,
-          strings: block.strings,
-          title: block.title,
-        }),
-      );
-    } else if (block.kind === 'atomic-xiangqi-replay') {
-      controllers.push(mountAtomicXiangqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'chess-replay') {
-      controllers.push(mountChessReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'jieqi-replay') {
-      controllers.push(mountJieqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'banqi-replay') {
-      controllers.push(mountBanqiReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'jungle-replay') {
-      controllers.push(mountJungleReplay(target, block.spec, { lang }));
-    } else if (block.kind === 'jungle-flip-replay') {
-      controllers.push(mountJungleFlipReplay(target, block.spec, { lang }));
-    }
     pendingMounts.delete(figure);
     delete figure.dataset.pendingWidget;
+    widgets ??= import('./article-widgets.js');
+    let destroyed = false;
+    let inner: { destroy(): void } | null = null;
+    const ready = widgets
+      .then(({ mountArticleWidget }) => {
+        if (destroyed) return;
+        inner = mountArticleWidget(target, block, lang);
+      })
+      .catch((error: unknown) => {
+        console.error('article: widget failed to load', error);
+      });
+    controllers.push({
+      destroy(): void {
+        destroyed = true;
+        inner?.destroy();
+        inner = null;
+      },
+      ready,
+    });
   });
   return controllers;
 }

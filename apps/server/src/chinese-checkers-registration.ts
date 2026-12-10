@@ -1,17 +1,15 @@
-// Flag-gated, unlaunched Chinese checkers rooms (#1232): casual games against
-// the bot, and games between two people started from an invite link (the room
-// URL; the second visitor takes the open seat), a Find opponent seek or a named
-// live challenge (the lobby block below), casual or rated. A finished game has a
-// review page (/chinese-checkers/game/:id) and a JSON export, both refused
-// while the flag is off. A finished game has a share card (/og/game/:id.png),
-// drawn by the review board's renderer and also refused while the flag is off.
-// Correspondence seeks and named correspondence challenges may be rated too
-// (restricted while the spec is hidden: the flag alone admits them). Bot games
-// are never rated. Rated games write the chinese_checkers pool, which stays off
-// every public rating surface while the spec is hidden (PRIVATE_RATING_POOLS).
-// The TV channel below is listed only once the spec is public
-// (LISTED_ONLY_WHEN_PUBLIC in watch-channels.ts) and only while the flag is on;
-// until then the hidden spec keeps every game off the lists and off TV.
+// Public Chinese Checkers rooms (#1232), behind the MISTBOARD_CHINESE_CHECKERS_ENABLED
+// kill switch: casual games against the bot, and games between two people
+// started from an invite link (the room URL; the second visitor takes the open
+// seat), a Find opponent seek or a named live challenge (the lobby block below),
+// casual or rated. A finished game has a review page
+// (/chinese-checkers/game/:id), a JSON export and a share card
+// (/og/game/:id.png, drawn by the review board's renderer), all refused while
+// the flag is off. Correspondence seeks and named correspondence challenges may
+// be rated too. Bot games are never rated. Rated games write the
+// chinese_checkers pool, public on the leaderboard and profiles. The TV channel
+// below is listed while the flag is on (LISTED_ONLY_WHEN_PUBLIC in
+// watch-channels.ts).
 import {
   CHINESE_CHECKERS_SPEC_ID,
   type ChineseCheckersMove,

@@ -3,17 +3,26 @@ import { JUNGLE_GLYPH_PATHS } from '@mistboard/board-render';
 import type { JunglePieceRole } from '@mistboard/game';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TOKEN_PIECE_RATIO } from './board-metrics.js';
-import { currentJunglePieceSkin } from './jungle-appearance-storage.js';
-import { jungleTokenSize } from './jungle-art.js';
-import { renderJungleFlipBoardSvg } from './jungle-flip-render.js';
+import { currentJunglePieceSkin, currentJungleRankNumbers } from './jungle-appearance-storage.js';
+import { framedTokenSvg, jungleTokenSize } from './jungle-art.js';
+import { jungleFlipPieceGhostSvg, renderJungleFlipBoardSvg } from './jungle-flip-render.js';
 import {
   DEFAULT_JUNGLE_PIECE_SET,
+  DEFAULT_JUNGLE_RANK_NUMBERS,
   junglePieceSetStorageKey,
+  jungleRankNumbersStorageKey,
   readStoredJunglePieceSet,
+  readStoredJungleRankNumbers,
   writeStoredJunglePieceSet,
+  writeStoredJungleRankNumbers,
 } from './jungle-piece-set.js';
-import { renderJungleBoardSvg } from './jungle-render.js';
-import { characterTokenSvg, JUNGLE_CHARACTER_INK, jungleRoleGlyph } from './jungle-skins.js';
+import { junglePieceGhostSvg, renderJungleBoardSvg } from './jungle-render.js';
+import {
+  characterTokenSvg,
+  JUNGLE_CHARACTER_INK,
+  junglePieceTilePreview,
+  jungleRoleGlyph,
+} from './jungle-skins.js';
 import {
   JUNGLE_ROOM_ID_PREFIXES,
   orderPieceFamilies,
@@ -39,9 +48,9 @@ type Disc = { cx: number; cy: number; r: number };
 /** The on-screen ink box of a baked glyph path, read back out of its transform
  *  (translate(a b) scale(s) translate(c d)) and the baked box. */
 function inkBox(svg: string, marker: 'data-jungle-glyph' | 'data-jungle-rank'): Box {
-  const match = new RegExp(`<path ${marker} d="([^"]*)" fill="[^"]*" transform="([^"]*)"`).exec(
-    svg,
-  );
+  const match = new RegExp(
+    `<path ${marker}(?:="[^"]*")? d="([^"]*)" fill="[^"]*" transform="([^"]*)"`,
+  ).exec(svg);
   if (!match) throw new Error(`${marker} missing`);
   const [, d, transform] = match;
   const baked = Object.values(JUNGLE_GLYPH_PATHS).find((g) => g.d === d);
@@ -140,11 +149,32 @@ describe('Jungle piece-set storage', () => {
     window.history.replaceState(null, '', '/?junglePieces=animals');
     expect(currentJunglePieceSkin()).toBe('animals');
   });
+
+  it('defaults Jungle rank numbers on and stores the default as no key', () => {
+    expect(DEFAULT_JUNGLE_RANK_NUMBERS).toBe(true);
+    expect(readStoredJungleRankNumbers()).toBe(true);
+    expect(currentJungleRankNumbers()).toBe(true);
+
+    writeStoredJungleRankNumbers(false);
+    expect(window.localStorage.getItem(jungleRankNumbersStorageKey)).toBe('off');
+    expect(readStoredJungleRankNumbers()).toBe(false);
+    expect(currentJungleRankNumbers()).toBe(false);
+
+    writeStoredJungleRankNumbers(true);
+    expect(window.localStorage.getItem(jungleRankNumbersStorageKey)).toBeNull();
+    expect(readStoredJungleRankNumbers()).toBe(true);
+
+    window.localStorage.setItem(jungleRankNumbersStorageKey, 'bogus');
+    expect(readStoredJungleRankNumbers()).toBe(true);
+
+    window.history.replaceState(null, '', '/?jungleRanks=off');
+    expect(currentJungleRankNumbers()).toBe(false);
+  });
 });
 
 describe('piece family order', () => {
-  it('puts the current family first and never lists chess', () => {
-    expect(orderPieceFamilies('jungle')).toEqual(['jungle', 'xiangqi']);
+  it('keeps Xiangqi above Jungle on every page and never lists chess', () => {
+    expect(orderPieceFamilies('jungle')).toEqual(['xiangqi', 'jungle']);
     expect(orderPieceFamilies('xiangqi')).toEqual(['xiangqi', 'jungle']);
     expect(orderPieceFamilies(null)).toEqual(['xiangqi', 'jungle']);
   });
@@ -203,6 +233,90 @@ describe('Jungle character tokens', () => {
       { pieceSkin: 'characters', boardSkin: 'bare' },
     );
     expect(svg.match(/data-jungle-glyph/g)).toHaveLength(2);
+    expect(svg.match(/data-jungle-rank/g)).toHaveLength(2);
+  });
+
+  it('draws baked rank numerals on Animal Dobutsu tokens and omits them when showRank is false', () => {
+    for (const role of ROLES) {
+      for (const ink of ['red', 'black'] as const) {
+        const withRank = framedTokenSvg({ cx: 50, cy: 50, size: 90, ink, role });
+        expect(withRank).toContain(JUNGLE_GLYPH_PATHS[String(ROLES.indexOf(role) + 1)]?.d);
+        expect(withRank).toContain(`fill="${JUNGLE_CHARACTER_INK[ink]}"`);
+        expect(withRank).toContain('data-jungle-rank');
+        expect(withRank).toContain('paint-order="stroke"');
+        expect(withRank).not.toMatch(/<text/);
+
+        const withoutRank = framedTokenSvg({
+          cx: 50,
+          cy: 50,
+          size: 90,
+          ink,
+          role,
+          showRank: false,
+        });
+        expect(withoutRank).not.toContain('data-jungle-rank');
+      }
+    }
+    const charOff = characterTokenSvg({
+      cx: 50,
+      cy: 50,
+      size: 90,
+      ink: 'red',
+      role: 'elephant',
+      showRank: false,
+    });
+    expect(charOff).toContain('data-jungle-glyph');
+    expect(charOff).not.toContain('data-jungle-rank');
+  });
+
+  it('wires the stored rank-numbers preference through boards, ghosts, and tile previews', () => {
+    const board = { a1: { color: 'red' as const, role: 'elephant' as const } };
+    const flipBoard = {
+      a1: { faceDown: false as const, color: 'red' as const, role: 'lion' as const },
+      b2: { faceDown: true as const },
+    };
+
+    for (const pieceSkin of ['animals', 'characters'] as const) {
+      writeStoredJungleRankNumbers(true);
+      expect(renderJungleBoardSvg(board, { pieceSkin }).match(/data-jungle-rank/g)).toHaveLength(1);
+      expect(
+        renderJungleFlipBoardSvg(flipBoard, { pieceSkin }).match(/data-jungle-rank/g),
+      ).toHaveLength(1);
+      expect(
+        renderJungleFlipBoardSvg(flipBoard, { pieceSkin, tile3d: true }).match(/data-jungle-rank/g),
+      ).toHaveLength(1);
+      expect(junglePieceTilePreview(pieceSkin)).toContain('data-jungle-rank');
+
+      writeStoredJungleRankNumbers(false);
+      expect(renderJungleBoardSvg(board, { pieceSkin })).not.toContain('data-jungle-rank');
+      expect(renderJungleFlipBoardSvg(flipBoard, { pieceSkin })).not.toContain('data-jungle-rank');
+      expect(renderJungleFlipBoardSvg(flipBoard, { pieceSkin, tile3d: true })).not.toContain(
+        'data-jungle-rank',
+      );
+      expect(junglePieceTilePreview(pieceSkin)).not.toContain('data-jungle-rank');
+      // Explicit override still wins over stored preference.
+      expect(renderJungleBoardSvg(board, { pieceSkin, showRank: true })).toContain(
+        'data-jungle-rank',
+      );
+    }
+
+    writeStoredJungleRankNumbers(true);
+    expect(junglePieceGhostSvg({ color: 'red', role: 'tiger' })).toContain('data-jungle-rank');
+    expect(jungleFlipPieceGhostSvg({ color: 'black', role: 'rat' })).toContain('data-jungle-rank');
+    writeStoredJungleRankNumbers(false);
+    expect(junglePieceGhostSvg({ color: 'red', role: 'tiger' })).not.toContain('data-jungle-rank');
+    expect(jungleFlipPieceGhostSvg({ color: 'black', role: 'rat' })).not.toContain(
+      'data-jungle-rank',
+    );
+
+    // Both skins produce well-formed XML under strict image/svg+xml parsing.
+    writeStoredJungleRankNumbers(true);
+    for (const pieceSkin of ['animals', 'characters'] as const) {
+      const svg = renderJungleBoardSvg(board, { pieceSkin, cueBadges: false });
+      const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+      expect(doc.querySelector('parsererror'), pieceSkin).toBeNull();
+      expect(doc.querySelectorAll('[data-jungle-rank]'), pieceSkin).toHaveLength(1);
+    }
   });
 
   it('keeps the character clear of the river and jump badges and the rank at every token size', () => {
@@ -260,7 +374,7 @@ describe('Jungle character tokens', () => {
     if (!glyph) throw new Error('lion glyph missing');
     const [x1, y1, x2, y2] = glyph.box;
     const planted = svg.replace(
-      /(<path data-jungle-glyph d="[^"]*" fill="[^"]*" transform=")[^"]*"/,
+      /(<path data-jungle-glyph(?:="[^"]*")? d="[^"]*" fill="[^"]*" transform=")[^"]*"/,
       `$1translate(${0.035 * size} ${0.05 * size}) scale(${0.0122 * size}) ` +
         `translate(${-(x1 + x2) / 2} ${-(y1 + y2) / 2})"`,
     );

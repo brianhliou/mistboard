@@ -49,8 +49,11 @@ import {
   buildHostPhoto,
   fetchHostInfo,
   HOST_NAME,
+  type HostDeepLink,
   type HostInfo,
+  hostDeepLinkGame,
   hostRefusalText,
+  parseHostDeepLink,
   startHostGame,
 } from './correspondence-host.js';
 import './current-games.css';
@@ -223,6 +226,9 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   ]);
   if (generation !== pageGeneration) return;
 
+  // ?play=host[&game=<id>]: read on every draw, so the pick survives the
+  // inline sign-in's redraw (the address does not change).
+  const hostLink = parseHostDeepLink(location.search);
   const ctx: PageContext = {
     signedIn: gamesResp?.status !== 401,
     isConnected: () => root.isConnected && generation === pageGeneration,
@@ -233,7 +239,7 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   if (gamesResp?.status === 401) {
     const inPlay = correspondenceInProgress(await fetchCurrentList());
     if (generation !== pageGeneration) return;
-    root.replaceChildren(buildNav(), buildSignedOut(ctx, seeksFeed, inPlay, hostInfo));
+    root.replaceChildren(buildNav(), buildSignedOut(ctx, seeksFeed, inPlay, hostInfo, hostLink));
     startTicking(ctx);
     return;
   }
@@ -250,7 +256,10 @@ export async function mountCorrespondence(root: HTMLElement): Promise<void> {
   const current = data.games.length > 0 ? await fetchCurrentGames() : new Map();
   if (generation !== pageGeneration) return;
 
-  root.replaceChildren(buildNav(), buildSignedIn(ctx, data, current, seeksFeed, hostInfo));
+  root.replaceChildren(
+    buildNav(),
+    buildSignedIn(ctx, data, current, seeksFeed, hostInfo, hostLink),
+  );
   startTicking(ctx);
 }
 
@@ -264,6 +273,7 @@ function buildSignedIn(
   current: Map<string, CurrentGame>,
   seeksFeed: OpenSeeksFeed,
   hostInfo: HostInfo | null,
+  hostLink: HostDeepLink | null = null,
 ): HTMLElement {
   // The deadline rule is said once, in the intro, rather than under the seek
   // list: it holds for every game on the page. Chinese runs sentences together.
@@ -389,7 +399,10 @@ function buildSignedIn(
     const tiles = document.createElement('div');
     tiles.className = 'correspondence-launchers';
     tiles.append(seekLauncher.tile);
-    if (hostInfo) tiles.append(buildHostLauncher(hostInfo).tile);
+    const hostLauncher = hostInfo
+      ? buildHostLauncher(hostInfo, { preselect: hostLink?.gameSpecId })
+      : null;
+    if (hostLauncher) tiles.append(hostLauncher.tile);
     launchers.append(tiles);
     // Open seeks follow your own games, or with none lead the start cards.
     if (data.games.length > 0) main.append(seekHost);
@@ -402,6 +415,17 @@ function buildSignedIn(
       requestAnimationFrame(() => {
         if (seekLauncher.tile.isConnected) seekLauncher.open();
       });
+    } else if (hostLauncher && hostInfo && hostLink) {
+      // ?play=host: point at the tile; with a game the host offers, open its
+      // form with that game picked. A tile whose button is off (you are the
+      // host, or the host is full) only gets pointed at.
+      spotlightHostCard(hostLauncher.tile);
+      const game = hostDeepLinkGame(hostLink.gameSpecId, hostCardSpecIds(hostInfo));
+      if (game && !hostLauncher.button.disabled) {
+        requestAnimationFrame(() => {
+          if (hostLauncher.tile.isConnected) hostLauncher.open();
+        });
+      }
     }
   }
 
@@ -1162,7 +1186,35 @@ export { fetchHostInfo, type HostInfo } from './correspondence-host.js';
 export type HostCardOptions = {
   // Test seam; defaults to a full navigation.
   navigate?: (url: string) => void;
+  /** A variant asked for by a ?play=host&game= link; used only when the card offers it. */
+  preselect?: string | null;
 };
+
+/** The host's variants this build offers, in the canonical shelf order Post a
+ *  seek and Play a game use: the card's picker, and what a link may preselect. */
+export function hostCardSpecIds(info: HostInfo): string[] {
+  const offered = new Set(info.gameSpecIds);
+  return correspondenceSpecIdsFor(webVariantOfferedInMenu)
+    .filter((id) => offered.has(id))
+    .sort(
+      (a, b) =>
+        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
+    );
+}
+
+const SPOTLIGHT_MS = 2400;
+
+/** Scrolls the host card (or tile) into view and rings it briefly, like /feed
+ *  marks the entry a link points at. Deferred a frame: the page is built
+ *  before it is in the document. */
+export function spotlightHostCard(card: HTMLElement): void {
+  requestAnimationFrame(() => {
+    if (!card.isConnected) return;
+    card.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    card.classList.add('is-linked');
+    setTimeout(() => card.classList.remove('is-linked'), SPOTLIGHT_MS);
+  });
+}
 
 export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HTMLElement {
   const navigate =
@@ -1186,11 +1238,15 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   intro.append(buildHostPhoto(), text);
   panel.append(intro);
 
+  // A linked game the host does not offer is ignored: the card is as it was.
+  const linkedGame = hostDeepLinkGame(options.preselect, hostCardSpecIds(info));
   if (!info.signedIn) {
     const signIn = document.createElement('a');
     signIn.className = 'correspondence-btn correspondence-host-signin';
     signIn.href = loginHrefForCurrentPage();
-    signIn.textContent = t('correspondence.hostSignIn');
+    signIn.textContent = linkedGame
+      ? t('correspondence.hostSignInVariant', { variant: variantDisplayLabel(linkedGame) })
+      : t('correspondence.hostSignIn');
     signInOnThisPage(signIn);
     panel.append(signIn);
     return panel;
@@ -1205,13 +1261,7 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
 
   // The server's list is what the host plays; drop anything this build does not
   // offer, in the canonical shelf order Post a seek and Play a game use.
-  const offered = new Set(info.gameSpecIds);
-  const specIds = correspondenceSpecIdsFor(webVariantOfferedInMenu)
-    .filter((id) => offered.has(id))
-    .sort(
-      (a, b) =>
-        canonicalVariantOrderIndex(a as GameSpecId) - canonicalVariantOrderIndex(b as GameSpecId),
-    );
+  const specIds = hostCardSpecIds(info);
   const status = document.createElement('p');
   status.className = 'correspondence-form-status';
   status.setAttribute('role', 'status');
@@ -1230,8 +1280,11 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   const form = document.createElement('form');
   form.className = 'correspondence-seek-form';
   form.noValidate = true;
-  const variant = buildSeekVariantPicker(specIds, specIds[0] ?? 'xiangqi', currentLocale(), () =>
-    side.relabel(),
+  const variant = buildSeekVariantPicker(
+    specIds,
+    linkedGame ?? specIds[0] ?? 'xiangqi',
+    currentLocale(),
+    () => side.relabel(),
   );
   const side = buildSeekSidePicker('random', () => variant.value());
   // The days are the host's: said as text where Post a seek asks, not a choice.
@@ -1303,7 +1356,14 @@ export function buildHostCard(info: HostInfo, options: HostCardOptions = {}): HT
   accordion.append(rows.variant.wrapper, rows.days.wrapper, rows.side.wrapper);
   const actions = document.createElement('div');
   actions.className = 'landing-setup-actions';
-  actions.append(buildCorrespondenceDeadlineNotice(info.daysPerMove), submit, status);
+  // A casual game with the host: the pace and the reminder email, not "Miss one
+  // and you lose" (a miss still loses; the deadline email warns first).
+  const deadline = buildCorrespondenceDeadlineNotice(info.daysPerMove);
+  deadline.textContent = t(
+    info.daysPerMove === 1 ? 'correspondence.hostDeadlineDay' : 'correspondence.hostDeadline',
+    { days: info.daysPerMove },
+  );
+  actions.append(deadline, submit, status);
   form.append(accordion, actions);
   panel.append(form);
   return panel;
@@ -2161,7 +2221,10 @@ function buildLauncher(opts: {
 
 // The host tile says why it cannot start a game (caps, or you are the host)
 // on the tile itself, with its button off, rather than inside the dialog.
-export function buildHostLauncher(info: HostInfo): Launcher {
+export function buildHostLauncher(
+  info: HostInfo,
+  options: Pick<HostCardOptions, 'preselect'> = {},
+): Launcher {
   const name = HOST_NAME;
   let body = t('correspondence.hostTileBody', { days: info.daysPerMove });
   if (info.isHost) body = t('correspondence.hostIsYou');
@@ -2171,7 +2234,7 @@ export function buildHostLauncher(info: HostInfo): Launcher {
     title: t('correspondence.hostPlay', { name }),
     body,
     buttonLabel: t('correspondence.hostTileButton'),
-    panel: buildHostCard(info),
+    panel: buildHostCard(info, { preselect: options.preselect }),
     photo: true,
     dialogClass: 'correspondence-dialog--setup',
     disabled: info.isHost === true || info.canPlay === false,
@@ -2193,11 +2256,16 @@ function buildSignedOut(
   seeksFeed: OpenSeeksFeed,
   inPlay: CurrentGame[],
   hostInfo: HostInfo | null,
+  hostLink: HostDeepLink | null = null,
 ): HTMLElement {
   const shell = document.createElement('main');
   shell.className = 'correspondence-shell is-signed-out';
   shell.append(buildHero());
-  if (hostInfo) shell.append(buildHostCard(hostInfo));
+  if (hostInfo) {
+    const card = buildHostCard(hostInfo, { preselect: hostLink?.gameSpecId });
+    shell.append(card);
+    if (hostLink) spotlightHostCard(card);
+  }
 
   const seeks = seeksFeed.status === 'ok' ? othersSeeks(seeksFeed.seeks) : [];
   if (inPlay.length > 0) shell.append(buildInPlaySection(ctx, inPlay));
@@ -2213,7 +2281,9 @@ function buildSignedOut(
     shell.append(seekHost);
   }
   shell.append(buildHowItWorks());
-  if (inPlay.length === 0 && seeks.length === 0 && seeksFeed.status !== 'disabled') {
+  // "Nobody has a seek up right now" contradicts the host card above it: with
+  // the host offer on, there is always a game to start.
+  if (!hostInfo && inPlay.length === 0 && seeks.length === 0 && seeksFeed.status !== 'disabled') {
     shell.append(buildFirstGameInvite());
   }
   return shell;

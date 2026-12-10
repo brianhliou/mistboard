@@ -1,8 +1,9 @@
-// Authored study comments must reach VIEWERS, not just the owner's editor box:
-// the current node's text renders in its reading panel, commented
-// moves carry a bubble marker in the move list, and right-arrow at a branch
-// point opens the variation picker (up/down select, right descends).
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+// Authored study comments must reach VIEWERS, not just the owner's editor box.
+// A study on a wide screen prints each note under its move in the move list; a
+// review, and a study on the phone strip, marks commented moves with a bubble
+// and shows the current node's text in its reading panel. Right-arrow at a
+// branch point opens the variation picker (up/down select, right descends).
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pinXiangqiNotation } from '../xiangqi-notation.js';
 import type { SerializedTree } from './tree-serialize.js';
 import { mountXiangqiReview } from './xiangqi-review.js';
@@ -57,10 +58,41 @@ function key(name: string): void {
   );
 }
 
+/** Puts the page at phone width for the study strip query; returns a toggle. */
+function stubStudyPhone(initial = true): (matches: boolean) => void {
+  const listeners = new Set<() => void>();
+  const strip = {
+    matches: initial,
+    media: '(max-width: 600px)',
+    addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((query: string) =>
+      query === strip.media
+        ? strip
+        : { matches: false, media: query, addEventListener() {}, removeEventListener() {} },
+    ),
+  );
+  return (matches) => {
+    strip.matches = matches;
+    for (const listener of listeners) listener();
+  };
+}
+
+const inlineNotes = (root: HTMLElement): string[] =>
+  [...root.querySelectorAll('.move-tree__comment--user, .move-tree__inline-comment--user')].map(
+    (el) => el.textContent ?? '',
+  );
+
 // These tests locate cells by from-to text; pin coordinate labels so the
 // reader's notation default (algebraic) does not become the subject.
 beforeEach(() => pinXiangqiNotation('coordinate'));
-afterEach(() => pinXiangqiNotation(null));
+afterEach(() => {
+  pinXiangqiNotation(null);
+  vi.unstubAllGlobals();
+});
 
 describe('viewer-visible study comments', () => {
   it('shows no comment box at all in a game without notes', () => {
@@ -166,7 +198,113 @@ describe('viewer-visible study comments', () => {
   });
 });
 
-describe('study move-note placement', () => {
+describe('study notes in the move list (wide screens)', () => {
+  it('prints each note under its move, leaves the introduction to the About tab, with no reading slot', () => {
+    const root = mount(ANNOTATED_TREE, true);
+    const rows = [...root.querySelectorAll<HTMLElement>('.review-move-list__rows > li')];
+    expect(rows[0]?.className).toBe('review-move-list__row');
+    expect(rows.some((li) => li.textContent?.includes('The intro'))).toBe(false);
+    const note = rows.find((li) => li.textContent === 'The cannon centralises.')!;
+    expect(note.classList.contains('move-tree__comment--user')).toBe(true);
+    expect(note.previousElementSibling?.textContent).toContain('h3-e3');
+    // The variation's note flows inside its line.
+    const inline = root.querySelector('.move-tree__variation .move-tree__inline-comment--user');
+    expect(inline?.textContent).toBe('The other cannon is passive.');
+    expect(inlineNotes(root)).toHaveLength(2);
+    expect(root.querySelector('.review-move-list__comment-marker')).toBeNull();
+    const panel = root.querySelector<HTMLElement>('.review-comment-panel')!;
+    expect(panel.hidden).toBe(true);
+    key('ArrowLeft');
+    key('Home');
+    expect(panel.hidden).toBe(true);
+    root.remove();
+  });
+
+  it('shows the author typing a note under the move, with no empty box', () => {
+    const root = mount(
+      { version: 1, root: { children: [{ uci: 'h3e3', children: [] }] } },
+      true,
+      true,
+    );
+    const panel = root.querySelector<HTMLElement>('.review-comment-panel')!;
+    const editor = root.querySelector<HTMLTextAreaElement>('.annotation-editor__comment')!;
+    expect(inlineNotes(root)).toEqual([]);
+    editor.value = 'New move note';
+    editor.dispatchEvent(new Event('input'));
+    expect(inlineNotes(root)).toEqual(['New move note']);
+    expect(panel.hidden).toBe(true);
+    editor.value = '';
+    editor.dispatchEvent(new Event('input'));
+    expect(inlineNotes(root)).toEqual([]);
+    expect(panel.hidden).toBe(true);
+    root.remove();
+  });
+
+  it('moves the notes between the list and the slot when the width crosses the phone line', () => {
+    const setPhone = stubStudyPhone(false);
+    const root = mount(ANNOTATED_TREE, true);
+    const panel = root.querySelector<HTMLElement>('.review-comment-panel')!;
+    expect(inlineNotes(root)).toHaveLength(2);
+    setPhone(true);
+    expect(inlineNotes(root)).toEqual([]);
+    expect(root.querySelector('.review-move-list__comment-marker')).not.toBeNull();
+    expect(panel.hidden).toBe(false);
+    setPhone(false);
+    expect(inlineNotes(root)).toHaveLength(2);
+    expect(panel.hidden).toBe(true);
+    root.remove();
+  });
+
+  it('scrolls the list so a move and its whole note show when the reader steps onto it', () => {
+    const root = mount(ANNOTATED_TREE, true);
+    const list = root.querySelector<HTMLElement>('.review-move-list__rows')!;
+    // A 100px list over 1000px of rows: move h3-e3 at 300-320, its note 320-400.
+    list.style.overflowY = 'auto';
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 1000 });
+    const box = (top: number, bottom: number): DOMRect =>
+      ({ top, bottom, left: 0, right: 200, width: 200, height: bottom - top }) as DOMRect;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const shift = list.scrollTop;
+        if (this === list) return box(0, 100);
+        if (
+          this.classList.contains('review-move-list__move') &&
+          this.textContent?.includes('h3-e3')
+        )
+          return box(300 - shift, 320 - shift);
+        if (this.textContent === 'The cannon centralises.') return box(320 - shift, 400 - shift);
+        return original.call(this);
+      });
+    // The revealer cached its scrollers at mount, before the list could scroll.
+    window.dispatchEvent(new Event('resize'));
+    key('ArrowLeft'); // onto h3-e3
+    expect(root.querySelector('.review-move-list__move--current')?.textContent).toContain('h3-e3');
+    // The note's bottom sits on the list's bottom, not 80px below the fold.
+    expect(list.scrollTop).toBe(300);
+    // Stepping back onto it with both in view leaves the list where it is.
+    key('ArrowRight');
+    key('ArrowLeft');
+    expect(list.scrollTop).toBe(300);
+    rect.mockRestore();
+    root.remove();
+  });
+
+  it('keeps a game review on markers and its panel', () => {
+    const root = mount(ANNOTATED_TREE, false);
+    expect(inlineNotes(root)).toEqual([]);
+    expect(root.querySelector('.review-move-list__comment-marker')).not.toBeNull();
+    root.remove();
+  });
+});
+
+describe('study move-note slot (phone strip)', () => {
+  beforeEach(() => {
+    stubStudyPhone();
+  });
+
   it('reserves an empty band in the right column directly after navigation', () => {
     const root = mount(ANNOTATED_TREE, true);
     const panel = root.querySelector<HTMLElement>('.review-comment-panel')!;
@@ -176,6 +314,7 @@ describe('study move-note placement', () => {
     expect(panel.dataset.col1Area).toBe('extra');
     expect(panel.hidden).toBe(false);
     expect(panel.textContent).toBe('');
+    expect(inlineNotes(root)).toEqual([]);
     key('ArrowLeft');
     expect(panel.textContent).toBe('The cannon centralises.');
     key('ArrowRight');

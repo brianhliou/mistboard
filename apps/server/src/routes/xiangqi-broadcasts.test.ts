@@ -16,6 +16,7 @@ import {
 } from '../broadcast-discovery-test-support.js';
 import type { StoredXiangqiBroadcastBoard } from '../persistence.js';
 import { definePersistenceTests } from '../persistence-test-support.js';
+import { staleWhileRevalidate } from '../stale-while-revalidate.js';
 import { broadcastLiveEvaluator } from '../xiangqi-broadcast-live-eval.js';
 import {
   BOARD_EXPORT_LIMIT,
@@ -24,7 +25,6 @@ import {
   ROUND_API_LIMIT,
   resetBoardExportLimiterForTests,
   resetRoundApiLimiterForTests,
-  staleWhileRevalidate,
   tryHandle,
   type XiangqiBroadcastApiPersistence,
   xiangqiBroadcastBoardExportForApi,

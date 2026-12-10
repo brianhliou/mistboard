@@ -68,7 +68,7 @@
     "liveAt": 1781539200000,
     "zhTitles": {
       "zh-hans": "暗棋规则：玩法详解与免费在线对弈",
-      "zh-hant": "暗棋規則：圖解大小順序、炮怎麼吃、能不能連吃"
+      "zh-hant": "暗棋規則與玩法：大小順序、炮怎麼吃、能不能連吃"
     }
   },
   "banqi-chariot-endgame": {
@@ -165,6 +165,18 @@
     "zhTitles": {
       "zh-hans": "Stockfish 对国际象棋960全部开局局面的排名",
       "zh-hant": "Stockfish 評出的西洋棋960開局局面排名"
+    }
+  },
+  "chinese-checkers": {
+    "title": "How to play Chinese Checkers",
+    "kind": "rules",
+    "description": "The rules of two-player Chinese Checkers as this site plays them: steps, hops and hop chains, winning, and draws.",
+    "status": "published",
+    "publishedAt": "2026-12-09",
+    "liveAt": 1796832000000,
+    "zhTitles": {
+      "zh-hans": "中国跳棋规则",
+      "zh-hant": "中國跳棋規則"
     }
   },
   "choi-co-tuong-voi-may": {

@@ -654,9 +654,9 @@ async function mountChineseCheckersEmbed(
   chapter: StudyChapterPayload,
   options: ChapterEmbedOptions,
 ): Promise<void> {
-  // Unlaunched (#1232): the server hides every Chinese Checkers study while
+  // Kill switch (#1232): the server hides every Chinese Checkers study while
   // its flag is off, and the card refuses one too, so a stale frame cannot
-  // draw it before launch.
+  // draw it.
   const { chineseCheckersEnabled } = await import('../feature-flags.js');
   if (!chineseCheckersEnabled()) {
     note(root, 'A chinese-checkers game cannot be framed yet.');

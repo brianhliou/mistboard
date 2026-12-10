@@ -16,6 +16,7 @@ import {
   visibleRatingTimeClasses,
 } from './rating-buckets.js';
 import { loadDataListing } from './routes/data.js';
+import { dataPageDatasetLd, type JsonLd } from './structured-data.js';
 import { escapeHtml } from './study-page-body.js';
 
 type CopyKey = keyof typeof DATA_PAGE_COPY.en;
@@ -115,7 +116,7 @@ function formatMonth(month: string, locale: BoardLocale): string {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 function download(file: DataFileEntry, locale: BoardLocale): string {
-  return `<a href="${escapeHtml(file.path)}" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
+  return `<a href="${escapeHtml(file.path)}" rel="nofollow" download="${escapeHtml(file.fileName)}">${file.format.toUpperCase()}${file.built ? ` ${escapeHtml(formatBytes(file.built.bytes, locale))}` : ''}</a>`;
 }
 export function dataPageBody(
   listing: DataListing,
@@ -288,6 +289,20 @@ const sources: DataPageSources = {
   categories: persistence.listForumCategories,
   leaderboard: persistence.getLeaderboard,
 };
+
+/** JSON-LD for a data route's head: the Dataset on /data (#1353), else none. */
+export async function dataRouteStructuredData(
+  pathname: string,
+  locale: BoardLocale,
+  host: string,
+  overrides?: DataPageSources,
+): Promise<JsonLd[]> {
+  if (pathname.replace(/\/+$/, '') !== '/data') return [];
+  if (!overrides && !persistence.isInitialized()) return [];
+  const listing = await (overrides ?? sources).data().catch(() => null);
+  const dataset = listing ? dataPageDatasetLd(host, listing, locale) : null;
+  return dataset ? [dataset] : [];
+}
 
 export async function dataRouteBody(
   pathname: string,

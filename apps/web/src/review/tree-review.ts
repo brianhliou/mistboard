@@ -147,6 +147,9 @@ import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
 import { underboardPanel } from './underboard-tabs.js';
 
+/** Widths where a study's move list is the one-row phone strip (study.css). */
+const STUDY_PHONE_QUERY = '(max-width: 600px)';
+
 /** With the live engine ON but before its first lines arrive, a completed
  *  whole-game analysis still knows the best move at every mainline ply — draw
  *  it as a single arrow. Flip to false to keep that state arrow-free. */
@@ -364,6 +367,9 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** How this variant writes a whole-game eval (move list, chart readout, phone
    *  readout). Omitted = the signed shared format, "+1.2" / "#5". */
   formatEval?(cp: number | null, mate: number | null): string;
+  /** The assessment glyph (=, ⩲, ±, +−) closing a grafted engine line, from
+   *  the whole-game eval before the move. Omitted = the chess bands. */
+  advantageSymbol?(cp: number | null, mate: number | null): string;
   /** Format a whole-game-analysis best move (server `evals[].best`, in the ANALYSIS
    *  engine's UCI dialect) for the "… was best" advice line. Omit to use the default
    *  xiangqi/FSF formatter (correct for xiangqi/fortress/jungle, whose display coords
@@ -393,7 +399,7 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
   /** Window event whose fire forces a full re-render (variants that render pieces
    *  inline as SVG need this on a piece-set change; variants that pick up their set
    *  via CSS omit it). */
-  appearanceEvent?: string;
+  appearanceEvent?: string | readonly string[];
   /** Placement boards keep their coordinates and chrome in one orientation. */
   fixedOrientation?: boolean;
   /** Board orientation for a flipped/unflipped state. */
@@ -830,6 +836,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
 
   // One signal for everything this mount starts; destroy() aborts it.
   const mountAbort = new AbortController();
+  // A study prints its authored notes inside the move list, each under its move
+  // (lichess). The phone strip is one sideways row with no room for prose, so
+  // there the moves carry a marker and the note shows in the slot below it.
+  const studyPhoneQuery =
+    config.reviewSurface === 'study' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(STUDY_PHONE_QUERY)
+      : null;
+  const studyNotesInline = (): boolean =>
+    config.reviewSurface === 'study' && !studyPhoneQuery?.matches;
   const tree: Tree = config.initialTree
     ? deserializeTree(adapter, config.initialTree, config.root?.truth)
     : createGameTree(adapter, config.moves, config.root?.truth);
@@ -1801,7 +1816,10 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       }
       // The verdict rides the last move of the line, book-style.
       if (grafted) {
-        compAssessmentByKey.set(pathKey(path), advantageSymbol(before.cp, before.mate));
+        compAssessmentByKey.set(
+          pathKey(path),
+          (presentation.advantageSymbol ?? advantageSymbol)(before.cp, before.mate),
+        );
       }
     }
     if (injected) moveTree.rebuild();
@@ -2199,8 +2217,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         shuffleHint: config.importPanel.shuffleDeal?.hint,
       })
     : null;
-  // Authored comment for the current node. Study notes get a stable rail slot;
-  // other reviews keep their underboard panel. Move cells retain their marker.
+  // Authored comment for the current node. A study prints its notes in the move
+  // list on wide screens, so this slot is used only on the phone strip; other
+  // reviews keep their underboard panel. Move cells there carry a marker.
   const studyNote =
     config.reviewSurface === 'study' ? createStudyMoveNote(root, mountAbort.signal) : null;
   const commentPanelEl = studyNote?.el ?? document.createElement('section');
@@ -2233,7 +2252,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         Boolean(node.parent && displayComment(node.annotations?.comments?.[0])?.trim()) ||
         node.children.some(hasNotes);
       const wasHidden = commentPanelEl.hidden;
-      studyNote.update(authoredComment, hasNotes(tree.root));
+      // Wide screens read the note under its move in the list: no slot at all.
+      if (studyNotesInline()) studyNote.update('', false);
+      else studyNote.update(authoredComment, hasNotes(tree.root));
       if (wasHidden !== commentPanelEl.hidden) scaffold.refit();
     } else {
       commentPanelEl.textContent = authoredComment;
@@ -2563,6 +2584,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     showBoardMaterial: Boolean(presentation.material),
     onPromote: () => render(),
   });
+
+  // Crossing the phone breakpoint moves the study notes between the list and
+  // the slot under the strip.
+  studyPhoneQuery?.addEventListener(
+    'change',
+    () => {
+      refreshMoveTreeAnnotations();
+      moveTree.setCurrent(currentPath);
+      updateCommentPanel();
+      scaffold.refit();
+    },
+    { signal: mountAbort.signal },
+  );
 
   if (phoneReview) {
     const sheets = [gameSheet, chatSheet].filter((sheet) => sheet !== null);
@@ -3297,10 +3331,19 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           : {}),
       });
     }
-    // Authored comments show a small bubble marker on the move cell; the text
-    // itself renders in the under-board comment panel when the cursor reaches
-    // the node (visible to EVERY viewer, not just the owner's editor box).
-    if (node.annotations?.comments?.[0]?.text && node.parent) {
+    // Authored comments reach EVERY viewer, not just the owner's editor box. A
+    // study on a wide screen prints each one under its move; the author's text
+    // wins over derived engine advice on the same node. The root's text is the chapter introduction,
+    // which the About tab already shows, so the list skips it. Elsewhere, and on
+    // the phone strip, the move cell carries a small bubble marker and the text
+    // shows in the comment panel when the cursor reaches the node.
+    if (studyNotesInline()) {
+      const text = displayComment(node.annotations?.comments?.[0])?.trim();
+      if (text && node.parent) {
+        const key = pathKey(tree.pathTo(node));
+        map.set(key, { ...map.get(key), comment: text, commentClass: 'user' });
+      }
+    } else if (node.annotations?.comments?.[0]?.text && node.parent) {
       const key = pathKey(tree.pathTo(node));
       map.set(key, { ...map.get(key), commentMarker: true });
     }
@@ -3553,14 +3596,16 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // event). Reuse the per-mount abort signal so a re-mount drops the stale
   // listener rather than stacking.
   if (presentation.appearanceEvent) {
-    window.addEventListener(
-      presentation.appearanceEvent,
-      () => {
-        render();
-        scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
-      },
-      { signal: keyboardAbort.signal },
-    );
+    const events = Array.isArray(presentation.appearanceEvent)
+      ? presentation.appearanceEvent
+      : [presentation.appearanceEvent];
+    const onAppearance = () => {
+      render();
+      scaffold.setBoardAspect(resolveBoardAspect(presentation.boardAspect));
+    };
+    for (const eventName of events) {
+      window.addEventListener(eventName, onAppearance, { signal: keyboardAbort.signal });
+    }
   }
   if (presentation.labelsEvent) {
     window.addEventListener(

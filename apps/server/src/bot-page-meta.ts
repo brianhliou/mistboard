@@ -7,10 +7,11 @@
 // title. Same slot as the finished-game meta in serveSpaShellWithRoutePreloads:
 // resolved from persistence when it is up, generic shell otherwise.
 
-import { maybeGameSpecForId } from '@mistboard/game';
+import { isPublicGameSpec, maybeGameSpecForId } from '@mistboard/game';
 import type { TenantGamePageMeta } from './og-game-tenant.js';
 import * as persistence from './persistence.js';
 import { botPlayOptions } from './routes/bots.js';
+import { SEO_TITLE_MAX, seoTextLength } from './seo-meta-length.js';
 
 const BOT_PATH = /^\/bot\/([a-z0-9-]+)$/;
 
@@ -28,15 +29,32 @@ const GAME_NAMES: Record<string, string> = {
   'duck-xiangqi': 'duck xiangqi',
   'atomic-xiangqi': 'atomic xiangqi',
   'crazyhouse-xiangqi': 'crazyhouse xiangqi',
+  'xiangqi-mahjong': 'xiangqi mahjong',
+  'ffq-banqi': 'fanfanqi',
+  'three-kingdoms-banqi': 'Three Kingdoms banqi',
 };
 
-function gameList(specIds: readonly string[]): string {
-  // An admin-playtest spec (publicSurface 'hidden') is not named in a public title.
-  const names = specIds
-    .filter((id) => maybeGameSpecForId(id)?.publicSurface !== 'hidden')
-    .map((id) => GAME_NAMES[id] ?? id);
+function gameNames(specIds: readonly string[]): string[] {
+  // Only a public spec is named in a public title: an admin-playtest spec
+  // (publicSurface 'hidden'), a retired one, and an id that is no spec at all
+  // (a deleted variant still on the bot's row, such as dark-draft960) are not.
+  return specIds
+    .filter((id) => isPublicGameSpec(id))
+    .map((id) => GAME_NAMES[id] ?? maybeGameSpecForId(id)?.publicName ?? id);
+}
+
+function gameList(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** "Play Pikafish · xiangqi and jieqi bot". A bot that plays so many games
+ *  that the list overruns the title ceiling (Misty listed nine, 153 characters)
+ *  names its first two and says there are more. */
+function botPageTitle(displayName: string, names: readonly string[]): string {
+  const full = `Play ${displayName} · ${gameList(names)} bot | Mistboard`;
+  if (names.length <= 2 || seoTextLength(full) <= SEO_TITLE_MAX) return full;
+  return `Play ${displayName} · bot for ${names[0]}, ${names[1]} and more | Mistboard`;
 }
 
 export type BotPageSource = {
@@ -60,10 +78,11 @@ export async function botPageMeta(
   if (!match) return null;
   const bot = await lookup(match[1]!);
   if (!bot) return null;
-  const games = gameList(bot.supportedGameSpecIds);
+  const names = gameNames(bot.supportedGameSpecIds);
+  const games = gameList(names);
   const bio = bot.bio.trim();
   return {
-    title: `Play ${bot.displayName} · ${games} bot | Mistboard`,
+    title: botPageTitle(bot.displayName, names),
     description: bio
       ? `${bio} Free, in the browser, no account needed.`
       : `Play ${games} against ${bot.displayName} on Mistboard. Free, in the browser, no account needed.`,
