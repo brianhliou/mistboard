@@ -59,6 +59,33 @@ export async function listChatLines(room: string, limit: number): Promise<ChatLi
     .reverse();
 }
 
+// Of the lines `readerId` is served in `room`, the ones they may translate:
+// every line the read above returns, less the ones by an author they blocked.
+// One query behind both the read (which lines offer Translate) and the
+// translate route, so the two cannot disagree.
+export async function listTranslatableChatLineIds(input: {
+  room: string;
+  readerId: string;
+  limit: number;
+}): Promise<Set<string>> {
+  const { rows } = await getPool().query<{ id: string }>(
+    `SELECT served.id
+     FROM (
+       SELECT id, author_account_id
+       FROM chat_lines
+       WHERE room = $1 AND hidden_at IS NULL
+       ORDER BY created_at DESC, id DESC
+       LIMIT $3
+     ) served
+     WHERE NOT EXISTS (
+       SELECT 1 FROM user_relations
+       WHERE actor_id = $2 AND target_id = served.author_account_id AND relation = 'block'
+     )`,
+    [input.room, input.readerId, input.limit],
+  );
+  return new Set(rows.map((row) => row.id));
+}
+
 export async function addChatLine(input: {
   id: string;
   room: string;

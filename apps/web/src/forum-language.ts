@@ -48,6 +48,25 @@ export function translationNeeded(text: string, target: Locale): boolean {
   return target !== 'en';
 }
 
+// Chat lines, mirroring chatTranslationNeeded in the server's
+// forum-translation.ts. A line is a few words, so it takes more than the
+// forum's three letters to offer a translation: two Han characters, or five
+// Latin letters with a real word among them. "gg", "gl hf", a bare number and
+// move notation offer nothing.
+const CHAT_NOISE_RE =
+  /https?:\/\/\S+|@[\w-]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?|[a-z]*\d[a-z0-9]*/gi;
+const CHAT_MIN_HAN = 2;
+const CHAT_MIN_LATIN = 5;
+const CHAT_LATIN_WORD_RE = /\p{Script=Latin}{3,}/u;
+
+export function chatTranslationNeeded(text: string, target: Locale): boolean {
+  const prose = text.replace(CHAT_NOISE_RE, ' ');
+  const han = prose.match(HAN_RE)?.length ?? 0;
+  const latin = prose.match(LATIN_RE)?.length ?? 0;
+  if (han > 0 && han / (han + latin) >= 0.3) return han >= CHAT_MIN_HAN && target === 'en';
+  return latin >= CHAT_MIN_LATIN && CHAT_LATIN_WORD_RE.test(prose) && target !== 'en';
+}
+
 // Whether forum reads should open in the viewer's locale when the server's
 // translation cache already holds the text. An account preference, mirrored
 // to localStorage by account-preferences.ts; a guest gets the default (on).

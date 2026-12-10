@@ -13,12 +13,21 @@
 // still sends an `events` field renders nothing extra.
 
 import './landing-chat.css';
+import { chatTranslationNeeded } from './forum-language.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import { fetchLiveStats, type LiveStatsPayload, onLiveStats } from './live-stats-client.js';
 import { buildSiteBox } from './site-box.js';
 
-export type ChatLine = { id: string; handle: string | null; text: string; createdAt: string };
+export type ChatLine = {
+  id: string;
+  handle: string | null;
+  text: string;
+  createdAt: string;
+  // Set by the server on lines this signed-in reader may translate. Absent for
+  // guests, for authors the reader blocked, and while translation is off.
+  canTranslate?: boolean;
+};
 // The release drain's restart notice (#651), the one system message the lobby
 // keeps. The server derives it from live drain state on every read and never
 // stores it as a line, so it is absent once the drain is cancelled or lapses.
@@ -313,6 +322,9 @@ export function createLandingChatFeed(options: {
   feed.className = 'landing-chat-feed';
   // Lines the viewer reported this page-life: re-renders keep the mark.
   const reported = new Set<string>();
+  // Translations the viewer asked for this page-life, by line id, for the same
+  // reason: a new line re-renders the feed and must not undo them.
+  const translations = new Map<string, LineTranslation>();
   let store: ChatLine[] = [];
   let notice: LobbyChatNotice | null = null;
   let renderedKey: string | null = null;
@@ -321,9 +333,9 @@ export function createLandingChatFeed(options: {
     element: feed,
     ingest(lines: ChatLine[]): void {
       const byId = new Map(store.map((line) => [line.id, line]));
-      for (const line of lines) {
-        if (!byId.has(line.id)) byId.set(line.id, line);
-      }
+      // Last read wins: a line the viewer just posted comes back without
+      // canTranslate and gains it on the next poll.
+      for (const line of lines) byId.set(line.id, line);
       store = [...byId.values()].sort(byCreatedAtThenId);
       render();
     },
@@ -348,7 +360,7 @@ export function createLandingChatFeed(options: {
     store = visibleChatWindow(store, now);
     notice = activeNotice(notice, now);
     const key = [
-      ...store.map((line) => line.id),
+      ...store.map((line) => (line.canTranslate ? `${line.id} translatable` : line.id)),
       ...(notice ? [`notice:${notice.id}:${notice.phase}`] : []),
     ].join('\n');
     if (key === renderedKey) return;
@@ -356,7 +368,16 @@ export function createLandingChatFeed(options: {
     feed.replaceChildren();
     for (const line of store) {
       feed.append(
-        buildLineRow(line, options.state, options.locale, options.mode, reported, handle, now),
+        buildLineRow(
+          line,
+          options.state,
+          options.locale,
+          options.mode,
+          reported,
+          translations,
+          handle,
+          now,
+        ),
       );
     }
     if (notice) feed.append(buildNoticeRow(notice, options.locale));
@@ -456,7 +477,8 @@ function buildLineRow(
   locale: Locale,
   mode: LandingChatMode,
   reported: Set<string>,
-  feed: Pick<LandingChatFeed, 'remove'>,
+  translations: Map<string, LineTranslation>,
+  feed: Pick<LandingChatFeed, 'element' | 'remove'>,
   now: number,
 ): HTMLElement {
   // Block flow, not flex: timestamp and handle are inline prefixes, so a long
@@ -471,14 +493,120 @@ function buildLineRow(
   const timestamp = buildChatTimestamp(line.createdAt, locale, now);
   const text = document.createElement('span');
   text.className = 'landing-chat-text';
-  appendChatText(text, line.text);
   row.append(timestamp, who, text);
+  if (line.canTranslate && chatTranslationNeeded(line.text, locale)) {
+    row.append(buildTranslateControl(line, text, locale, translations, feed.element));
+  } else {
+    appendChatText(text, line.text);
+  }
   if (state.isAdmin && line.handle) {
     row.append(buildAdminControls(line, feed));
   } else if (canReportLine(state, line)) {
     row.append(buildReportControl(line, locale, mode, reported));
   }
   return row;
+}
+
+type LineTranslation = {
+  status: 'idle' | 'busy' | 'failed' | 'throttled';
+  // The translation, once fetched: toggling back and forth asks only once.
+  text: string | null;
+  showing: boolean;
+  // Repaints the row now on screen. A re-render swaps it, so a reply that
+  // lands after one still reaches the live row.
+  repaint: () => void;
+};
+
+// Translate, after the line's text. The translation takes the line's place for
+// this reader only, with a label that stays for as long as it shows, so machine
+// text never passes for the author's own words. Same strings and states as the
+// forum's control (forum.ts forumTranslateControl).
+function buildTranslateControl(
+  line: ChatLine,
+  text: HTMLElement,
+  locale: Locale,
+  translations: Map<string, LineTranslation>,
+  feed: HTMLElement,
+): HTMLElement {
+  const control = document.createElement('span');
+  control.className = 'landing-chat-translate';
+  const badge = document.createElement('span');
+  badge.className = 'landing-chat-translated-badge';
+  badge.textContent = t('forum.machineTranslation', {}, locale);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'landing-chat-translate-action';
+  control.append(badge, button);
+
+  const state: LineTranslation = translations.get(line.id) ?? {
+    status: 'idle',
+    text: null,
+    showing: false,
+    repaint: () => {},
+  };
+  translations.set(line.id, state);
+
+  const paint = (): void => {
+    const translated = state.showing ? state.text : null;
+    text.replaceChildren();
+    appendChatText(text, translated ?? line.text);
+    badge.hidden = translated === null;
+    button.disabled = state.status === 'busy';
+    button.textContent = t(translateActionKey(state, translated !== null), {}, locale);
+  };
+  // A swapped line can change height: a feed sitting at the newest line stays there.
+  state.repaint = () => {
+    const pinned = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 8;
+    paint();
+    if (pinned) feed.scrollTop = feed.scrollHeight;
+  };
+  paint();
+
+  button.addEventListener('click', async () => {
+    if (state.status === 'busy') return;
+    if (state.text === null) {
+      state.status = 'busy';
+      state.repaint();
+      const result = await fetchLineTranslation(line.id, locale);
+      if (!result.ok) {
+        // The label says why; the next click tries again.
+        state.status = result.throttled ? 'throttled' : 'failed';
+        state.repaint();
+        return;
+      }
+      state.status = 'idle';
+      state.text = result.text;
+    }
+    state.showing = !state.showing;
+    state.repaint();
+  });
+  return control;
+}
+
+function translateActionKey(state: LineTranslation, translated: boolean): I18nKey {
+  if (translated) return 'forum.showOriginal';
+  if (state.status === 'busy') return 'forum.translating';
+  if (state.status === 'throttled') return 'forum.translateRateLimited';
+  if (state.status === 'failed') return 'forum.translateFailed';
+  return 'forum.translate';
+}
+
+async function fetchLineTranslation(
+  lineId: string,
+  locale: Locale,
+): Promise<{ ok: true; text: string } | { ok: false; throttled: boolean }> {
+  try {
+    const resp = await fetch('/api/chat/lobby/translate', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ lineId, locale }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as { text?: unknown };
+    if (resp.ok && typeof data.text === 'string') return { ok: true, text: data.text };
+    return { ok: false, throttled: resp.status === 429 };
+  } catch {
+    return { ok: false, throttled: false };
+  }
 }
 
 // A notice past its deadline is a drain that lapsed or a restart that already

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Locale } from './i18n/locale.js';
 import {
   appendChatText,
   buildLandingChat,
@@ -160,6 +161,119 @@ describe('createLandingChatFeed', () => {
     expect(renderedIds(feed)).toEqual(['b']);
     feed.expireTick();
     expect(renderedIds(feed)).toEqual(['b']);
+  });
+});
+
+describe('translate a line', () => {
+  const ZH = '你好，有人下棋吗 @bob';
+
+  function open(locale: Locale = 'en') {
+    const feed = createLandingChatFeed({
+      state: { canReport: false, isAdmin: false, viewerHandle: 'me' },
+      locale,
+      mode: 'live',
+      now: () => T0,
+    });
+    document.body.replaceChildren(feed.element);
+    return feed;
+  }
+  const zhLine = (id: string, text = ZH): ChatLine => ({
+    ...line(id, 1000),
+    text,
+    canTranslate: true,
+  });
+  const button = () => document.querySelector<HTMLButtonElement>('.landing-chat-translate-action');
+  const badge = () => document.querySelector<HTMLElement>('.landing-chat-translated-badge');
+  const shown = () => document.querySelector('.landing-chat-text')?.textContent;
+  const reply = (status: number, body: unknown) =>
+    vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('shows no link when the server did not offer the line (guest, blocked author)', () => {
+    open().ingest([{ ...zhLine('a'), canTranslate: undefined }]);
+    expect(shown()).toBe(ZH);
+    expect(button()).toBeNull();
+  });
+
+  it('shows no link on the reader own language, "gg" or a number', () => {
+    open().ingest([zhLine('a', 'hello there'), zhLine('b', 'gg'), zhLine('c', '42')]);
+    expect(button()).toBeNull();
+    open('zh-Hant').ingest([zhLine('a'), zhLine('b', 'gg')]);
+    expect(button()).toBeNull();
+  });
+
+  it('swaps the line in place, labels it, and goes back without asking again', async () => {
+    const fetchMock = reply(200, { text: 'Hi, anyone playing? @bob', cached: false });
+    vi.stubGlobal('fetch', fetchMock);
+    open().ingest([zhLine('a')]);
+    expect(button()?.textContent).toBe('Translate');
+    expect(badge()?.hidden).toBe(true);
+
+    button()?.click();
+    expect(button()?.textContent).toBe('Translating...');
+    expect(button()?.disabled).toBe(true);
+    await vi.waitFor(() => expect(shown()).toBe('Hi, anyone playing? @bob'));
+    expect(badge()?.hidden).toBe(false);
+    expect(badge()?.textContent).toBe('Machine translation');
+    expect(button()?.textContent).toBe('Show original');
+    // A mention in the translation is still a link.
+    expect(document.querySelector('.landing-chat-text a')?.getAttribute('href')).toBe('/@/bob');
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/lobby/translate',
+      expect.objectContaining({ body: JSON.stringify({ lineId: 'a', locale: 'en' }) }),
+    );
+
+    button()?.click();
+    expect(shown()).toBe(ZH);
+    expect(badge()?.hidden).toBe(true);
+    button()?.click();
+    expect(shown()).toBe('Hi, anyone playing? @bob');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the translation when a new line re-renders the feed, even mid-request', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+    );
+    const feed = open();
+    feed.ingest([zhLine('a')]);
+    button()?.click();
+    feed.ingest([line('b', 0)]);
+    expect(button()?.textContent).toBe('Translating...');
+    answer(new Response(JSON.stringify({ text: 'Hi' })));
+    await vi.waitFor(() => expect(shown()).toBe('Hi'));
+    feed.ingest([line('c', 0)]);
+    expect(shown()).toBe('Hi');
+    expect(badge()?.hidden).toBe(false);
+  });
+
+  it('offers the link once a later read marks the line', () => {
+    const feed = open();
+    feed.ingest([{ ...zhLine('a'), canTranslate: undefined }]);
+    expect(button()).toBeNull();
+    feed.ingest([zhLine('a')]);
+    expect(button()).not.toBeNull();
+  });
+
+  it.each([
+    [429, 'Too many translations for now, try again later'],
+    [502, 'Translation failed, tap to retry'],
+  ])('a %i keeps the original and says why; the next tap retries', async (status, label) => {
+    vi.stubGlobal('fetch', reply(status, { error: 'nope' }));
+    open().ingest([zhLine('a')]);
+    button()?.click();
+    await vi.waitFor(() => expect(button()?.textContent).toBe(label));
+    expect(shown()).toBe(ZH);
+    expect(badge()?.hidden).toBe(true);
+    vi.stubGlobal('fetch', reply(200, { text: 'Hi' }));
+    button()?.click();
+    await vi.waitFor(() => expect(shown()).toBe('Hi'));
   });
 });
 
