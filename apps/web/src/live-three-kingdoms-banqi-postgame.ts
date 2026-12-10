@@ -19,6 +19,7 @@ import { fetchCachedGameAnalysis, requestGameAnalysis } from './review/game-anal
 import { gameExportShareExtra } from './review/game-export-links.js';
 import { buildReviewMeta, reviewOutcomeLine } from './review/game-review-meta.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { studyFromGameExport } from './review/study-export.js';
 import {
   fetchCachedThreeKingdomsBanqiDecisions,
   requestThreeKingdomsBanqiDecisions,
@@ -177,6 +178,14 @@ function renderPostgame(root: HTMLElement, postgame: ThreeKingdomsBanqiPostgameR
     details,
     phoneInfoSheet: true,
     ...gameExportShareExtra(VARIANT, postgame.game.roomId),
+    // "New study from this game" (#1363): the server copies the dealt start
+    // under the finished-game study exception. The exports stay masked.
+    ...studyFromGameExport({
+      variant: VARIANT,
+      game: postgame.game,
+      players: playerNames,
+      fallbackName: 'Three Kingdoms Banqi game',
+    }),
     moves,
     moveTimes: hasMoveTimes ? moveTimes : undefined,
     moveClocks: hasMoveTimes ? reviewMoveClocks(postgame) : undefined,

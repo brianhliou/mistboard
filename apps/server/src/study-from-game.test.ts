@@ -9,12 +9,14 @@ import {
   applyBanqiMove,
   applyJieqiMove,
   applyJungleFlipMove,
+  applyThreeKingdomsBanqiMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   getBanqiLegalMoves,
   getJieqiLegalMoves,
   getJungleFlipLegalMoves,
+  getThreeKingdomsBanqiLegalMoves,
   JIEQI_SPEC_ID,
   type JieqiMove,
   JUNGLE_FLIP_SPEC_ID,
@@ -22,8 +24,11 @@ import {
   parseBanqiFen,
   parseJieqiFen,
   parseJungleFlipFen,
+  parseThreeKingdomsBanqiFen,
   serializedTreeMainline,
   serializedTreeRootFen,
+  THREE_KINGDOMS_BANQI_SPEC_ID,
+  type ThreeKingdomsBanqiMove,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
 import type { FinalizedGameStore } from './finalized-tenant-game.js';
@@ -37,6 +42,7 @@ import {
   type StudyFromGameTree,
   setStudyFromGameStoreForTests,
 } from './study-from-game.js';
+import { threeKingdomsBanqiTenant } from './three-kingdoms-banqi-tenant.js';
 import { buildTenantGameSummary } from './variant-tenant/events.js';
 import './variant-tenant/register-tenants.js';
 import {
@@ -243,6 +249,19 @@ const CASES: StudyRules[] = [
         parseJungleFlipFen,
         /^([a-d][1-4])([a-d][1-4])$/,
         (state, move: JungleFlipMove) => applyJungleFlipMove(state, move),
+      ),
+  },
+  {
+    variant: THREE_KINGDOMS_BANQI_SPEC_ID,
+    tenant: threeKingdomsBanqiTenant as AnyTenant,
+    legal: getThreeKingdomsBanqiLegalMoves as never,
+    roomId: 'tkb_study',
+    studyBoards: (tree) =>
+      dealtStudyBoards(
+        tree,
+        parseThreeKingdomsBanqiFen,
+        /^([a-i][1-5])([a-i][1-5])$/,
+        (state, move: ThreeKingdomsBanqiMove) => applyThreeKingdomsBanqiMove(state, move),
       ),
   },
 ];

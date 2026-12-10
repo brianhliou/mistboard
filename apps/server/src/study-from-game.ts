@@ -19,6 +19,7 @@ import {
   applyBanqiMove,
   applyJieqiMove,
   applyJungleFlipMove,
+  applyThreeKingdomsBanqiMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
@@ -32,6 +33,10 @@ import {
   parseBanqiFen,
   parseJieqiFen,
   parseJungleFlipFen,
+  parseThreeKingdomsBanqiFen,
+  THREE_KINGDOMS_BANQI_SPEC_ID,
+  type ThreeKingdomsBanqiMove,
+  threeKingdomsBanqiStateToDealtFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
 import {
@@ -46,6 +51,7 @@ import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import * as persistence from './persistence.js';
 import { postgamePlayers } from './routes/lib.js';
+import { threeKingdomsBanqiTenant } from './three-kingdoms-banqi-tenant.js';
 import { applyTenantEvent, replayTenantEvents } from './variant-tenant/runtime.js';
 import type { TenantGameStateLike, VariantTenant } from './variant-tenant/tenant.js';
 
@@ -249,12 +255,31 @@ const jungleFlipWriter = dealtFenWriter({
   },
 });
 
+// Three Kingdoms banqi: a dealt root under the finished-game study exception;
+// its PGN and JSON exports stay on the public replay (#1002).
+const threeKingdomsBanqiWriter = dealtFenWriter({
+  tenant: threeKingdomsBanqiTenant,
+  variant: THREE_KINGDOMS_BANQI_SPEC_ID,
+  gameRoute: '/three-kingdoms-banqi/game',
+  fallbackName: 'Three Kingdoms Banqi game',
+  dealtFen: threeKingdomsBanqiStateToDealtFen,
+  parse(fen) {
+    const parsed = parseThreeKingdomsBanqiFen(fen);
+    return parsed.ok && !parsed.sampled ? parsed.state : null;
+  },
+  apply(state, move: ThreeKingdomsBanqiMove) {
+    const next = applyThreeKingdomsBanqiMove(state, move);
+    return next === state ? null : next;
+  },
+});
+
 /** Keyed by game spec id. A variant missing here has no study-from-game path:
  * the lookup refuses it rather than falling back to another variant's writer. */
 export const STUDY_FROM_GAME_WRITERS: Readonly<Record<string, StudyFromGameWriter>> = {
   [BANQI_SPEC_ID]: banqiWriter,
   [JIEQI_SPEC_ID]: jieqiWriter,
   [JUNGLE_FLIP_SPEC_ID]: jungleFlipWriter,
+  [THREE_KINGDOMS_BANQI_SPEC_ID]: threeKingdomsBanqiWriter,
 };
 
 export function studyFromGameWriter(variant: string): StudyFromGameWriter | null {
