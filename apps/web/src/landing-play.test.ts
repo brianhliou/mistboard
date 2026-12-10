@@ -2421,7 +2421,7 @@ function visibleModalTimeControls(): string[] {
       '.landing-time-presets:not(.landing-correspondence-presets) button',
     ),
   ]
-    .filter((button) => !button.hidden)
+    .filter((button) => !button.hidden && !button.hasAttribute('data-time-custom'))
     .map((button) => button.textContent?.trim() ?? '');
 }
 

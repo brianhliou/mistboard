@@ -1,0 +1,315 @@
+import { TIME_CONTROLS } from '@mistboard/game';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  CUSTOM_INCREMENT_STEPS_MS,
+  CUSTOM_INITIAL_STEPS_MS,
+  normalizeStoredCustomPace,
+} from './landing-pace-sliders.js';
+import {
+  closeActiveLandingDialog,
+  openLandingSetupDialog,
+  setRoomNavigator,
+} from './landing-play.js';
+import { setRatedModeEnabled } from './rated-flag.js';
+import { setResolvedSignedIn } from './signed-in-state.js';
+import { navPhoneMediaQuery } from './site-shell.js';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('custom pace steps', () => {
+  it.each([
+    ['minutes', CUSTOM_INITIAL_STEPS_MS],
+    ['seconds', CUSTOM_INCREMENT_STEPS_MS],
+  ])('climbs without repeats and widens toward the long end (%s)', (_name, steps) => {
+    const gaps = steps.slice(1).map((step, i) => step - steps[i]!);
+    expect(Math.min(...gaps)).toBeGreaterThan(0);
+    expect(gaps.at(-1)).toBeGreaterThan(gaps[0]!);
+  });
+
+  it('stays inside the range the server takes: 10 s to 180 min, 0 to 60 s a move', () => {
+    expect(CUSTOM_INITIAL_STEPS_MS[0]).toBeGreaterThanOrEqual(10_000);
+    expect(CUSTOM_INITIAL_STEPS_MS.at(-1)).toBe(180 * 60_000);
+    expect(CUSTOM_INCREMENT_STEPS_MS[0]).toBe(0);
+    expect(CUSTOM_INCREMENT_STEPS_MS.at(-1)).toBe(60_000);
+  });
+
+  it('holds every preset, because the sliders open on the picked one', () => {
+    for (const preset of TIME_CONTROLS) {
+      expect(CUSTOM_INITIAL_STEPS_MS, preset.id).toContain(preset.initialMs);
+      expect(CUSTOM_INCREMENT_STEPS_MS, preset.id).toContain(preset.incrementMs);
+    }
+  });
+
+  it('drops a stored pace the sliders cannot show', () => {
+    expect(normalizeStoredCustomPace({ initialMs: 1_200_000, incrementMs: 10_000 })).toEqual({
+      initialMs: 1_200_000,
+      incrementMs: 10_000,
+    });
+    for (const bad of [
+      null,
+      '20+10',
+      {},
+      { initialMs: 37 * 60_000, incrementMs: 0 },
+      { initialMs: 1_200_000, incrementMs: '10000' },
+      { initialMs: 1_200_000, incrementMs: 90_000 },
+    ])
+      expect(normalizeStoredCustomPace(bad)).toBeUndefined();
+  });
+});
+
+describe('custom time in the Play a game window', () => {
+  let fetchSpy: ReturnType<typeof vi.fn>;
+  let phone: boolean;
+
+  beforeEach(() => {
+    phone = false;
+    const values = new Map<string, string>();
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return values.size;
+        },
+        clear: () => values.clear(),
+        getItem: (key: string) => values.get(key) ?? null,
+        key: (index: number) => [...values.keys()][index] ?? null,
+        removeItem: (key: string) => void values.delete(key),
+        setItem: (key: string, value: string) => void values.set(key, value),
+      },
+    });
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn((query: string) => ({
+        matches: phone && query === navPhoneMediaQuery,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      })),
+    );
+    vi.stubEnv('VITE_CORRESPONDENCE_ENABLED', 'true');
+    fetchSpy = vi.fn(async (input: RequestInfo | URL) =>
+      String(input) === '/api/rooms' ? json({ url: '/room/custom' }, 201) : json({}, 404),
+    );
+    vi.stubGlobal('fetch', fetchSpy);
+    setRoomNavigator(() => {});
+    setResolvedSignedIn(true);
+    setRatedModeEnabled(true, true);
+  });
+
+  afterEach(() => {
+    closeActiveLandingDialog();
+    document.body.replaceChildren();
+    setRoomNavigator(null);
+    setResolvedSignedIn(undefined);
+    setRatedModeEnabled(false);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const open = (
+    mode: 'pve' | 'lobby' | 'pvp' = 'pve',
+    over: Partial<Parameters<typeof openLandingSetupDialog>[0]> = {},
+  ) =>
+    openLandingSetupDialog({
+      mode,
+      modeSwitcher: true,
+      initialGameSpecId: 'xiangqi',
+      initialRated: false,
+      initialTimeMode: 'realtime',
+      ...over,
+    });
+  const one = <T extends HTMLElement>(selector: string) => {
+    const el = document.querySelector<T>(selector);
+    expect(el, selector).not.toBeNull();
+    return el!;
+  };
+  const custom = () => one<HTMLButtonElement>('[data-time-custom]');
+  const sliders = () => one('.landing-pace-sliders');
+  const inputs = () =>
+    [...sliders().querySelectorAll('input')] as [HTMLInputElement, HTMLInputElement];
+  const presets = () => one('.landing-time-presets:not(.landing-correspondence-presets)');
+  const option = (label: string) =>
+    [...document.querySelectorAll<HTMLButtonElement>('.landing-start-option')].find((button) =>
+      button.textContent?.startsWith(label),
+    )!;
+  const slide = (minutes: number, seconds: number) => {
+    const [m, s] = inputs();
+    m.value = String(CUSTOM_INITIAL_STEPS_MS.indexOf(minutes * 60_000));
+    m.dispatchEvent(new Event('input', { bubbles: true }));
+    s.value = String(CUSTOM_INCREMENT_STEPS_MS.indexOf(seconds * 1_000));
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const start = async () => {
+    one<HTMLButtonElement>('button.landing-setup-start').click();
+    await flush();
+    const [, init] = fetchSpy.mock.calls.find(([url]) => String(url) === '/api/rooms')!;
+    return JSON.parse(String((init as RequestInit).body));
+  };
+
+  it('opens on the picked preset, names the speed as it moves, and goes back', () => {
+    open();
+    option('5 + 5').click();
+    expect(sliders().hidden).toBe(true);
+    custom().click();
+    expect(presets().hidden).toBe(true);
+    expect(sliders().hidden).toBe(false);
+    const [minutes, seconds] = inputs();
+    expect(document.activeElement).toBe(minutes);
+    expect(minutes.getAttribute('aria-valuetext')).toBe('5, Rapid');
+    expect(seconds.getAttribute('aria-valuetext')).toBe('5, Rapid');
+
+    slide(0.5, 0);
+    expect(minutes.getAttribute('aria-valuetext')).toBe('0:30, Bullet');
+    slide(15, 10);
+    expect(one('.landing-pace-speed').textContent).toBe('Rapid');
+    slide(45, 30);
+    expect(one('.landing-pace-speed').textContent).toBe('Classical');
+    expect(seconds.getAttribute('aria-valuetext')).toBe('30, Classical');
+
+    one<HTMLButtonElement>('.landing-pace-back').click();
+    expect(sliders().hidden).toBe(true);
+    expect(presets().hidden).toBe(false);
+    expect(document.activeElement).toBe(custom());
+    expect(option('5 + 5').getAttribute('aria-checked')).toBe('true');
+    // The sliders keep what was set for as long as the window is open.
+    custom().click();
+    expect(minutes.getAttribute('aria-valuetext')).toBe('45, Classical');
+  });
+
+  it('puts the speed in the hint line on a phone, which has no room beside the sliders', () => {
+    phone = true;
+    open();
+    const hint = one('[data-setup-section="time"] .landing-setup-row-hint');
+    expect(hint.textContent).toBe('minutes + seconds per move');
+    custom().click();
+    slide(60, 30);
+    expect(hint.textContent).toBe('Classical');
+    one<HTMLButtonElement>('.landing-pace-back').click();
+    expect(hint.textContent).toBe('minutes + seconds per move');
+  });
+
+  // The sheet cancels touch moves so a swipe cannot drag the page behind it, and
+  // a cancelled move never reaches a range input: the thumb stays where it was.
+  it('lets a sideways touch drag through to a slider, and still holds the page', () => {
+    phone = true;
+    open();
+    custom().click();
+    const touch = (target: Element, type: string, clientX: number, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'touches', { value: [{ clientX, clientY }] });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const [minutes] = inputs();
+    touch(minutes, 'touchstart', 100, 100);
+    expect(touch(minutes, 'touchmove', 110, 103)).toBe(false);
+    // Once it is a slide it stays one, wherever the finger drifts.
+    expect(touch(minutes, 'touchmove', 101, 140)).toBe(false);
+    touch(minutes, 'touchstart', 100, 100);
+    expect(touch(minutes, 'touchmove', 102, 120)).toBe(true);
+    const back = one('.landing-pace-back');
+    touch(back, 'touchstart', 100, 100);
+    expect(touch(back, 'touchmove', 130, 100)).toBe(true);
+  });
+
+  it.each(['pve', 'pvp'] as const)('starts a casual %s game at the custom pace', async (mode) => {
+    open(mode);
+    custom().click();
+    slide(25, 12);
+    expect(await start()).toMatchObject({
+      mode,
+      rated: false,
+      timeControl: { initialMs: 1_500_000, incrementMs: 12_000 },
+    });
+    // Remembered for the next game of the same kind, and not for another kind.
+    open(mode);
+    expect(sliders().hidden).toBe(false);
+    expect(inputs().map((input) => input.getAttribute('aria-valuetext'))).toEqual([
+      '25, Classical',
+      '12, Classical',
+    ]);
+    open('lobby');
+    expect(sliders().hidden).toBe(true);
+  });
+
+  it('starts at the preset after Back, and remembers no custom pace', async () => {
+    open();
+    option('3 + 2').click();
+    custom().click();
+    slide(90, 30);
+    one<HTMLButtonElement>('.landing-pace-back').click();
+    expect((await start()).timeControl).toEqual({ initialMs: 180_000, incrementMs: 2_000 });
+    open();
+    expect(sliders().hidden).toBe(true);
+  });
+
+  it("remembers sliders left on a preset's numbers as that preset", async () => {
+    open();
+    custom().click();
+    slide(30, 20);
+    expect((await start()).timeControl).toEqual({ initialMs: 1_800_000, incrementMs: 20_000 });
+    open();
+    expect(sliders().hidden).toBe(true);
+    expect(option('30 + 20').getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('is not offered in the lobby', () => {
+    open('lobby');
+    expect(custom().hidden).toBe(true);
+  });
+
+  it.each(['dark-chess', 'dark-xiangqi'])('is not offered in a Fog room (%s)', (gameSpecId) => {
+    vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
+    for (const mode of ['pve', 'pvp'] as const) {
+      open(mode, { initialGameSpecId: gameSpecId as 'dark-chess' });
+      expect(custom().hidden, mode).toBe(true);
+    }
+  });
+
+  it('gives way to the presets on Rated and comes back on Casual', async () => {
+    open('pvp');
+    custom().click();
+    slide(25, 12);
+    option('Rated').click();
+    expect(sliders().hidden).toBe(true);
+    expect(presets().hidden).toBe(false);
+    expect(custom().hidden).toBe(true);
+    option('Casual').click();
+    expect(sliders().hidden).toBe(false);
+    option('Rated').click();
+    const body = await start();
+    expect(body.rated).toBe(true);
+    expect(
+      TIME_CONTROLS.some(
+        (preset) =>
+          preset.initialMs === body.timeControl.initialMs &&
+          preset.incrementMs === body.timeControl.incrementMs,
+      ),
+    ).toBe(true);
+  });
+
+  it('gives way to the presets for a named player and comes back for a link', () => {
+    open('pvp');
+    custom().click();
+    one<HTMLButtonElement>('[data-send-to="player"]').click();
+    expect(sliders().hidden).toBe(true);
+    expect(custom().hidden).toBe(true);
+    one<HTMLButtonElement>('[data-send-to="link"]').click();
+    expect(sliders().hidden).toBe(false);
+  });
+
+  it('gives way to days per move in correspondence', () => {
+    open('pvp');
+    custom().click();
+    one<HTMLButtonElement>('.landing-time-mode button:nth-child(2)').click();
+    expect(sliders().hidden).toBe(true);
+    expect(one('.landing-correspondence-presets').hidden).toBe(false);
+    one<HTMLButtonElement>('.landing-time-mode button:first-child').click();
+    expect(sliders().hidden).toBe(false);
+  });
+});
