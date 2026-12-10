@@ -54,7 +54,7 @@ import {
   mountFortressXiangqiReplayBoard,
   replayFortressXiangqiLine,
 } from '../fortress-xiangqi-replay-board.js';
-import { mountGoReplayBoard, replayGoLine } from '../go-replay-board.js';
+import { goStoredEngineLines, mountGoReplayBoard, replayGoLine } from '../go-replay-board.js';
 import { mountGomokuReplayBoard, replayGomokuLine } from '../gomoku-replay-board.js';
 import { t } from '../i18n/catalog.js';
 import { mountJieqiReplayBoard, replayJieqiLine } from '../jieqi-replay-board.js';
@@ -65,9 +65,11 @@ import type { BanqiBoardArrow } from '../live-banqi-render.js';
 import { replayStepperCopy } from '../replay-stepper-copy.js';
 import type { DecisionOverlay } from '../review/analysis-marks.js';
 import { createBanqiTablebasePanel } from '../review/banqi-tablebase-panel.js';
+import type { GameAnalysis } from '../review/game-analysis.js';
 import { reviewResultLabel } from '../review/game-review-meta.js';
 import { parseGoDeadTag } from '../review/go-tree-adapter.js';
 import { hoverArrowStyle } from '../review/hover-arrow.js';
+import { fetchStudyChapterAnalysis } from '../review/study-analysis.js';
 import { fetchStudyChapterDecisions } from '../review/study-decisions.js';
 import { chapterAnnotations } from '../study-chapter-annotations.js';
 import { displayEventName } from '../study-chapter-games.js';
@@ -158,7 +160,15 @@ export async function mountEmbedStudy(
           chapter.root,
         )
       : null;
-  options = { ...options, decisions };
+  // A Go chapter's stored analysis, for what the study page draws from it: the
+  // better point ringed before a judged move and the engine's line as a branch
+  // (Go has no browser engine, so nothing else would show them). A hidden
+  // solution keeps it off: the ring is a hint.
+  const analysis =
+    !hidden && chapter.hasAnalysis && chapter.variant === 'go'
+      ? await fetchStudyChapterAnalysis(route.studyId, chapter.id, chapter.root)
+      : null;
+  options = { ...options, decisions, analysis };
   await mountChapterEmbed(
     root,
     {
@@ -184,6 +194,9 @@ export type EmbedCredit = { href: string; text: string };
 /** Where a chapter opens: the ply, and for fog chess which seat's view. */
 export type ChapterEmbedOptions = {
   decisions?: DecisionOverlay | null;
+  /** The chapter's stored engine analysis, cut to the mainline it covers.
+   *  Read by the Go board only. */
+  analysis?: GameAnalysis | null;
   startPly?: number | null;
   pov?: EmbedPov | null;
   /** Cover the sheet and result until the reader asks (`?solution=hidden`). */
@@ -683,8 +696,12 @@ async function mountGoEmbed(
     note(root, 'This chapter’s Go position is invalid.');
     return;
   }
-  const { moves, glyphs, notes, assessments } = chapterAnnotations(chapter);
+  const { moves, glyphs, notes, lines, assessments, shapes } = chapterAnnotations(chapter);
+  if (options.hideSolution) delete shapes[0];
   const line = replayGoLine(parsed.state, moves);
+  // The stored analysis's lines and rings, as the study page shows them; a
+  // sideline the chapter's author wrote keeps its move.
+  const engine = options.analysis ? goStoredEngineLines(options.analysis, line) : null;
   const tags = chapter.tags ?? {};
   const dead = parseGoDeadTag(tags.dead, parsed.state.size);
   const final = line.states.at(-1)!;
@@ -720,7 +737,20 @@ async function mountGoEmbed(
     startPly: options.startPly ?? 0,
     ...solutionCardOptions(options),
     mountBoard: async (host, hooks) =>
-      mountGoReplayBoard(host, line, hooks, { glyphs, notes, assessments }, dead),
+      mountGoReplayBoard(
+        host,
+        line,
+        hooks,
+        {
+          glyphs,
+          notes,
+          assessments,
+          shapes,
+          lines: { ...engine?.lines, ...lines },
+          ...(engine ? { bestPoints: engine.bestPoints } : {}),
+        },
+        dead,
+      ),
   });
   document.title = `${chapter.name ?? 'Study'} · Mistboard`;
 }

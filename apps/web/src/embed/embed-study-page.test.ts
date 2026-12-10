@@ -1356,6 +1356,84 @@ describe('mountEmbedStudy', () => {
     expect(root.textContent).toContain('Go Bot Level 7');
   });
 
+  it("rings the engine's better point and plays its line from a Go chapter's stored analysis (#1231)", async () => {
+    // Black E5, White D5 (a blunder: KataGo preferred C3, then G7 D4), both pass.
+    const E5 = 40;
+    const C3 = 20; // points count from A1
+    const G7 = 60;
+    const D4 = 30;
+    const moves = ['E5', 'D5', 'pass', 'pass'];
+    const tree = chainTree(moves) as { children: { annotations?: unknown; children: unknown[] }[] };
+    (tree.children[0]!.children[0] as { annotations?: unknown }).annotations = { glyphs: [4] };
+    const chapter = {
+      id: 'GoLines',
+      name: 'Example game',
+      orientation: 'black',
+      variant: 'go',
+      hasAnalysis: true,
+      tags: { black: 'Go Bot Level 7', white: 'Go Bot Level 8' },
+      root: { root: tree },
+    };
+    const analysis = {
+      engineId: 'katago-go9-analysis@test',
+      depth: 1000,
+      rootFen: null,
+      moves,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'E5', pv: ['E5'], scoreLead: 0 },
+        { ply: 1, cp: 0, mate: null, best: 'C3', pv: ['C3', 'G7', 'D4'], scoreLead: 0 },
+        { ply: 2, cp: 900, mate: null, best: 'pass', pv: ['pass'], scoreLead: 20 },
+        { ply: 3, cp: 900, mate: null, best: 'pass', pv: ['pass'], scoreLead: 20 },
+        { ply: 4, cp: 900, mate: null, best: null, scoreLead: 20 },
+      ],
+    };
+    const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const body = url.endsWith('/analysis')
+        ? analysis
+        : { study: { id: 's' }, chapters: [chapter] };
+      return { ok: true, status: 200, json: async () => body };
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const root = document.createElement('div');
+    document.body.append(root);
+
+    await mountEmbedStudy(root, { studyId: 's', chapterId: 'GoLines' }, { startPly: 1 });
+
+    expect(fetchSpy).toHaveBeenCalledWith('/api/studies/s/chapters/GoLines/analysis');
+    const board = () => root.querySelector<HTMLElement>('.go-replay-board');
+    const rings = () =>
+      [...(board()?.querySelectorAll('.go-ring--best') ?? [])].map((el) =>
+        Number(el.getAttribute('data-go-ring')),
+      );
+    const stones = () =>
+      [...(board()?.querySelectorAll('[data-go-stone]') ?? [])]
+        .map((el) => Number(el.getAttribute('data-go-stone')))
+        .sort((a, b) => a - b);
+    // The position D5 was played from carries the ring on C3.
+    expect(board()?.dataset.ply).toBe('1');
+    expect(rings()).toEqual([C3]);
+    // The engine's line hangs off D5 as a branch, every move clickable.
+    const branch = [...root.querySelectorAll<HTMLElement>('.review-move-list__branch')].find(
+      (b) => b.dataset.atPly === '2',
+    );
+    const line = [...(branch?.querySelectorAll<HTMLElement>('.review-move-list__line-move') ?? [])];
+    expect(line.map((m) => m.textContent)).toEqual(['C3', 'G7', 'D4']);
+    line[2]!.click();
+    expect(root.querySelector('.embed-card-status')?.textContent).toBe('1+3');
+    expect(stones()).toEqual([C3, D4, E5, G7]);
+    line[0]!.click();
+    expect(stones()).toEqual([C3, E5]);
+    // Back on the mainline, the judged move's own position shows no ring.
+    [...root.querySelectorAll<HTMLButtonElement>('button.review-move-list__move')]
+      .find((m) => m.querySelector('.review-move-list__san')?.textContent === 'D5')
+      ?.click();
+    expect(board()?.dataset.ply).toBe('2');
+    expect(rings()).toEqual([]);
+    expect(stones()).toEqual([D4 + 9, E5]);
+    root.remove();
+  });
+
   it("shows a jieqi chapter's glyphs, comments, verdicts, sidelines and shapes, not the mainline alone", async () => {
     // The opening of prod game 18 (wd6c7qvG / AMY9DrPj) annotated the way the
     // study page shows a chapter: a ?! with a verdict and comment, a ?, a

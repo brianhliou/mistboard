@@ -1,7 +1,7 @@
 import { createGoState } from '@mistboard/game';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { writeDisplayPreference } from './display-preferences.js';
-import { mountGoReplayBoard, replayGoLine } from './go-replay-board.js';
+import { goStoredEngineLines, mountGoReplayBoard, replayGoLine } from './go-replay-board.js';
 import { parseGoDeadTag } from './review/go-tree-adapter.js';
 
 // 9x9 points are row-major from the bottom left: A1 = 0, B1 = 1, A2 = 9, E5 = 40.
@@ -145,5 +145,47 @@ describe('Go replay board', () => {
     handle.destroy();
     writeDisplayPreference('boardCoordinates', false);
     expect(host.childElementCount).toBe(0);
+  });
+});
+
+describe("a Go chapter's stored engine lines (#1231)", () => {
+  // Black E5, White D5, Black C3, White pass: three judged moves.
+  const line = replayGoLine(createGoState({ size: 9 }), ['E5', 'D5', 'C3', 'pass']);
+  const judged = (ply: number) => ({
+    ply,
+    mover: 'red' as const,
+    judgment: 'mistake' as const,
+    accuracy: 0,
+  });
+  const plyEval = (ply: number, pv: string[]) => ({
+    ply,
+    cp: 0,
+    mate: null,
+    best: pv[0] ?? null,
+    pv,
+  });
+
+  it('rings a point, rings nothing for a pass, skips the move played and keeps 12 moves', () => {
+    const long = ['G7', 'C7', 'G3', 'C3', 'D7', 'F3', 'F7', 'D3', 'E7', 'E3', 'B5', 'H5', 'B4'];
+    const { lines, bestPoints } = goStoredEngineLines(
+      {
+        moves: [judged(2), judged(3), judged(4)],
+        evals: [
+          plyEval(0, ['E5']),
+          plyEval(1, ['pass', 'G7']),
+          plyEval(2, ['C3', 'D4']),
+          plyEval(3, long),
+          plyEval(4, []),
+        ],
+      },
+      line,
+    );
+    // D5 (ply 2): KataGo would pass, so the line has no point to ring.
+    expect(lines[2]?.moves).toEqual(['pass', 'G7']);
+    // C3 (ply 3) was KataGo's own move: no alternative.
+    expect(lines[3]).toBeUndefined();
+    // The pass (ply 4): G7 ringed on the position before it, the line cut to 12.
+    expect(lines[4]?.moves).toEqual(long.slice(0, 12));
+    expect(bestPoints).toEqual({ 3: 60 });
   });
 });
