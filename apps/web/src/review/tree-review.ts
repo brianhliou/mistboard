@@ -145,7 +145,7 @@ import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-str
 import { createStudyFromGame, createStudyFromTree, studyExportMessage } from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
-import { underboardPanel } from './underboard-tabs.js';
+import { actionRow, underboardPanel } from './underboard-tabs.js';
 
 /** Widths where a study's move list is the one-row phone strip (study.css). */
 const STUDY_PHONE_QUERY = '(max-width: 600px)';
@@ -2486,6 +2486,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // A game's review names its study action (studyExport.label), and readers look
+  // for it beside the other ways to take the game away, not only in the menu.
+  const studyLabel = config.studyExport?.label;
+  const shareExtra = studyLabel
+    ? [
+        actionRow(t('review.menuStudy'), studyLabel, () => saveAsStudy()),
+        ...(config.shareExtra ?? []),
+      ]
+    : config.shareExtra;
   // The panel reports the tab it opens on too; only later switches are the
   // reader's choice.
   let underboardMounted = false;
@@ -2508,7 +2517,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     shareMovesInput,
     gameUrl: typeof window !== 'undefined' ? window.location.href : '',
     ...(config.urlPly ? { shareUrlInput } : {}),
-    shareExtra: config.shareExtra,
+    shareExtra,
   });
   underboardMounted = true;
 

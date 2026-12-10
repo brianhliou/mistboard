@@ -1624,6 +1624,15 @@
     border-bottom-left-radius: 0;
   }
 }
+/* The explorer's 40% cap fits a section that scrolls rows; the menu is a short
+   list of actions, and on a board half as tall as it is wide (banqi) 40% left
+   two of its rows showing. It takes its own height, up to the whole box, and
+   the move list keeps the rest. */
+@media (min-width: 800px) {
+  .review-shell__right .review-rail-mainwrap > .move-nav-menu.move-nav-menu--panel {
+    max-height: 100%;
+  }
+}
 /* The ☰ menu docked as the moves box's bottom section (#1290; the scaffold
    docks it on wide screens, review-layout.ts). It carries .review-rail-overlay,
    so it takes the explorer's section rules above: the box keeps the board's

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { downloadRow, shareRow, underboardPanel } from './underboard-tabs.js';
+import { actionRow, downloadRow, shareRow, underboardPanel } from './underboard-tabs.js';
 
 // The Share row hands out the review link with the share campaign tags (#1223).
 const reviewTagged = (url: string): string =>
@@ -301,5 +301,17 @@ describe('underboard initialTabId', () => {
   it('falls back to the first tab when the id is absent or unknown', () => {
     expect(activeTab(panelWithTools())).toBe('Comment');
     expect(activeTab(panelWithTools('no-such-tab'))).toBe('Comment');
+  });
+});
+
+describe('actionRow', () => {
+  it('runs its action from a labelled button', () => {
+    const onClick = vi.fn();
+    const row = actionRow('Study', 'New study from this game', onClick);
+    expect(row.querySelector('.review-share__label')?.textContent).toBe('Study');
+    const button = row.querySelector('button')!;
+    expect(button.textContent).toBe('New study from this game');
+    button.click();
+    expect(onClick).toHaveBeenCalledOnce();
   });
 });
