@@ -31,8 +31,11 @@
 .add-to-study .add-to-study__row:last-child {
   border-bottom: 0;
 }
-.add-to-study .add-to-study__row:hover:not(:disabled) {
-  background: var(--site-focus);
+/* Touch keeps :hover on the last thing tapped, so only a real pointer gets it. */
+@media (hover: hover) {
+  .add-to-study .add-to-study__row:hover:not(:disabled) {
+    background: var(--site-focus);
+  }
 }
 /* Inset, so the scrolling list does not clip it. */
 .add-to-study .add-to-study__row:focus-visible {
