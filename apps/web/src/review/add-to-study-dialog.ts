@@ -146,11 +146,16 @@ function studyList(studies: OwnStudy[], pick: (id: string) => void): HTMLElement
   filter.className = 'add-to-study__filter';
   filter.placeholder = t('study.searchByName');
   filter.setAttribute('aria-label', t('study.searchByName'));
+  const none = document.createElement('p');
+  none.className = 'add-to-study__message';
+  none.setAttribute('role', 'status');
   filter.addEventListener('input', () => {
     const query = filter.value.trim().toLowerCase();
     for (const entry of rows) entry.element.hidden = !entry.name.includes(query);
+    list.hidden = rows.every((entry) => entry.element.hidden);
+    none.textContent = list.hidden ? t('study.emptySearch', { query: filter.value.trim() }) : '';
   });
-  return [heading, filter, list];
+  return [heading, filter, list, none];
 }
 
 function row(name: string, detail: string, onClick: () => void): HTMLButtonElement {

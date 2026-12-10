@@ -113,4 +113,24 @@ describe('openAddToStudyDialog', () => {
     filter.dispatchEvent(new Event('input'));
     expect(names(dialog)).toEqual(['New study', 'Study 7']);
   });
+
+  it('says so when no study matches the filter, and takes it back', async () => {
+    stubMine(
+      200,
+      Array.from({ length: 9 }, (_, i) => study(`s${i}`, 'banqi', 1, `Study ${i}`)),
+    );
+    const { dialog } = await open(async () => ({ ok: false, reason: 'failed' }));
+    const filter = dialog.querySelector<HTMLInputElement>('.add-to-study__filter')!;
+    const list = dialog.querySelector<HTMLElement>('.add-to-study__list')!;
+    const search = (value: string) => {
+      filter.value = value;
+      filter.dispatchEvent(new Event('input'));
+    };
+    search('zzz');
+    expect(list.hidden).toBe(true);
+    expect(dialog.textContent).toContain('No studies match \u201czzz\u201d.');
+    search('study 7');
+    expect(list.hidden).toBe(false);
+    expect(dialog.textContent).not.toContain('No studies match');
+  });
 });
