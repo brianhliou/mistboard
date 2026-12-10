@@ -156,6 +156,8 @@ describe('web variant launch registry', () => {
       // Rated but hidden (#1232): a row for its rating pool, shown nowhere
       // until the spec is public and its flag is on.
       ['chinese-checkers', 'chinese-checkers'],
+      // Rated but hidden (#1231), on the same terms as Chinese checkers.
+      ['go', 'go'],
       // Retired 2026-10-11: off the canonical order, kept at the tail so
       // labels and finished games resolve, and on no rating surface.
       [FORTRESS_XIANGQI_SPEC_ID, 'fortress-xiangqi'],

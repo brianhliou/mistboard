@@ -139,8 +139,10 @@ test('the spec stays hidden and the request gate refuses it like a disabled vari
     assert.equal(reg.admitsConnection, goAdmits);
     // Every listing surface (TV, current games, bot profiles) reads this.
     assert.equal(reg.enabled(), false);
-    assert.equal(reg.lobby, null);
-    // Casual correspondence is open to admins (go-correspondence.test.ts).
+    // The lobby exists (#1231) but its route admits on enabled() alone, so
+    // nobody, admin included, posts a Go seek while the flag is off.
+    assert.equal(reg.lobby?.supportsRated, true);
+    // Correspondence is open to admins (go-correspondence.test.ts).
     assert.equal(typeof reg.createCorrespondenceGameForSeek, 'function');
   });
 });
@@ -161,7 +163,7 @@ test('create: a guest and a non-admin are refused with the disabled 404 and no r
   });
 });
 
-test('create: an admin gets a bot room or a casual room between people, never a rated one', async () => {
+test('create: an admin gets a bot room or a casual room between people; rated goes through the shared gate', async () => {
   await withFlag(undefined, async () => {
     const result = await create(ADMIN);
     assert.equal(result.status, 201, result.body);
@@ -187,11 +189,34 @@ test('create: an admin gets a bot room or a casual room between people, never a 
     clearTenantRuntimeTimers(room as never);
     goRooms.delete(people.roomId);
 
-    // No lobby offers rated Go, so the rated door refuses before any room.
-    const rated = await create(ADMIN, { mode: 'pvp', engineId: undefined, rated: true });
-    assert.equal(rated.status, 501, rated.body);
-    assert.deepEqual(JSON.parse(rated.body), { error: 'go_unsupported_surface' });
-    assert.equal(rated.roomsAdded, 0);
+    // Go's lobby offers rated (#1231), so a rated room between people goes
+    // through the shared rated gate: refused while the rated switch is off,
+    // and a bot game is never rated whatever the switch says.
+    const before = process.env.MISTBOARD_RATED_ENABLED;
+    try {
+      delete process.env.MISTBOARD_RATED_ENABLED;
+      const off = await create(ADMIN, { mode: 'pvp', engineId: undefined, rated: true });
+      assert.equal(off.status, 403, off.body);
+      assert.deepEqual(JSON.parse(off.body), { error: 'rated_disabled' });
+      assert.equal(off.roomsAdded, 0);
+
+      process.env.MISTBOARD_RATED_ENABLED = 'true';
+      const bot = await create(ADMIN, { rated: true });
+      assert.equal(bot.status, 501, bot.body);
+      assert.deepEqual(JSON.parse(bot.body), { error: 'go_unsupported_surface' });
+      assert.equal(bot.roomsAdded, 0, 'no rated bot room');
+
+      const rated = await create(ADMIN, { mode: 'pvp', engineId: undefined, rated: true });
+      assert.equal(rated.status, 201, rated.body);
+      const ratedId = (JSON.parse(rated.body) as { roomId: string }).roomId;
+      const ratedRoom = goRooms.get(ratedId);
+      assert.equal(ratedRoom?.rated, true, 'a rated room between people');
+      if (ratedRoom) clearTenantRuntimeTimers(ratedRoom as never);
+      goRooms.delete(ratedId);
+    } finally {
+      if (before === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+      else process.env.MISTBOARD_RATED_ENABLED = before;
+    }
   });
 });
 
@@ -323,11 +348,12 @@ test('websocket: a persisted Go room id hydrates for an admin only', async () =>
   });
 });
 
-// Go has no lobby: a real-time room between people is shared by its invite
-// link only. The real-time seek and challenge doors stay shut even for an
-// admin, and even with the dev flag on: a lobby seek and a live friend
-// challenge each refuse it with no ticket made. Correspondence is the one
-// exception, casual and admin only (go-correspondence.test.ts).
+// Go has a lobby since #1231, but only behind the dev flag: the lobby route and
+// the live friend challenge both admit on enabled(), which is the flag alone.
+// With the flag off, which is prod, an admin included, neither door opens and
+// no ticket is made. With it on, a casual challenge is accepted and a rated
+// one goes through the shared rated checks (go-lobby.test.ts posts and
+// accepts the seeks).
 async function postLobby(body: Record<string, unknown>): Promise<{ status: number; body: string }> {
   const request = Readable.from([JSON.stringify(body)]) as unknown as IncomingMessage;
   request.method = 'POST';
@@ -338,36 +364,48 @@ async function postLobby(body: Record<string, unknown>): Promise<{ status: numbe
   return { status: response.status ?? 0, body: response.body };
 }
 
-test('real-time seeks and challenges: Go is refused at every two-player door, admin included', async (t) => {
+test('real-time seeks and challenges: shut with the flag off, admin included; open with it on', async (t) => {
   const session = mockSessions(t);
   session.role = 'admin';
   const seek = { gameSpecId: GO_SPEC_ID, timeControl: BLITZ };
-  await withFlag(undefined, async () => {
-    const refused = await postLobby(seek);
-    assert.equal(refused.status, 404, refused.body);
-    assert.deepEqual(JSON.parse(refused.body), { error: 'go_disabled' });
+  const terms = (rated: boolean) => ({
+    gameSpecId: GO_SPEC_ID,
+    timeControl: BLITZ,
+    rated,
+    preferredColor: 'random' as const,
   });
-  await withFlag('true', async () => {
-    const refused = await postLobby({ ...seek, rated: true });
-    assert.equal(refused.status, 501, refused.body);
-    assert.deepEqual(JSON.parse(refused.body), { error: 'go_not_integrated' });
-    for (const rated of [false, true]) {
-      assert.equal(
-        await liveInviteTermsError(
-          ADMIN,
-          { ...ADMIN, id: 'admin-2' },
-          {
-            gameSpecId: GO_SPEC_ID,
-            timeControl: BLITZ,
-            rated,
-            preferredColor: 'random',
-          },
-        ),
-        'unsupported_game_spec',
-        `live friend challenge, rated ${rated}`,
-      );
-    }
-  });
+  const before = process.env.MISTBOARD_RATED_ENABLED;
+  delete process.env.MISTBOARD_RATED_ENABLED;
+  try {
+    await withFlag(undefined, async () => {
+      for (const rated of [false, true]) {
+        const refused = await postLobby({ ...seek, rated });
+        assert.equal(refused.status, 404, refused.body);
+        assert.deepEqual(JSON.parse(refused.body), { error: 'go_disabled' });
+        assert.equal(
+          await liveInviteTermsError(ADMIN, { ...ADMIN, id: 'admin-2' }, terms(rated)),
+          'unsupported_game_spec',
+          `live friend challenge with the flag off, rated ${rated}`,
+        );
+      }
+    });
+    await withFlag('true', async () => {
+      // The rated switch is off here, so a rated seek is refused by the shared
+      // rated check, not by a Go one.
+      const refused = await postLobby({ ...seek, rated: true });
+      assert.equal(refused.status, 403, refused.body);
+      assert.deepEqual(JSON.parse(refused.body), { error: 'rated_disabled' });
+      const sender = ADMIN;
+      const target = { ...ADMIN, id: 'admin-2' };
+      assert.equal(await liveInviteTermsError(sender, target, terms(false)), null);
+      assert.equal(await liveInviteTermsError(sender, target, terms(true)), 'rated_disabled');
+      process.env.MISTBOARD_RATED_ENABLED = 'true';
+      assert.equal(await liveInviteTermsError(sender, target, terms(true)), null);
+    });
+  } finally {
+    if (before === undefined) delete process.env.MISTBOARD_RATED_ENABLED;
+    else process.env.MISTBOARD_RATED_ENABLED = before;
+  }
   // A correspondence seek and a correspondence friend challenge share this
   // check: Go is restricted (role gated), never on the public eligible list.
   assert.equal(CORRESPONDENCE_ELIGIBLE_SPECS.has(GO_SPEC_ID), false);

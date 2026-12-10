@@ -50,6 +50,7 @@ for (const flag of [
   'ATOMIC_XIANGQI',
   'DUCK_XIANGQI',
   'FORTRESS_XIANGQI',
+  'GO',
   'GOMOKU',
   'JIEQI',
   'JUNGLE',

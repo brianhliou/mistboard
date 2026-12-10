@@ -109,10 +109,9 @@ export const goTenant: VariantTenant<
   // flag off; who may start or join one is decided at the doors (go-access.ts).
   enabled: () => true,
   oppositeColor: (color) => (color === 'black' ? 'white' : 'black'),
-  // A rematch between people opens through the registration's lobby factory,
-  // and Go has no lobby: Play again opens a fresh room (against the same bot,
-  // or a new invite link between people).
-  rematch: { optOut: 'no lobby (#1231): Play again creates a fresh room' },
+  // Rematch is on: a bot game never offers (the client's Rematch opens a fresh
+  // bot room), and two people rematch into a fresh room through the
+  // registration's lobby factory, rated only if the game was and still may be.
   // In scoring both seats may toggle, accept or resume, and nobody's clock runs.
   clockOwner: goRoomClockOwner,
   rules: {

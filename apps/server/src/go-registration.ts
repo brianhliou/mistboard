@@ -1,9 +1,12 @@
 /**
- * Go 9x9 rooms (#1231), against the bot or between two people by invite link.
- * An admin playtest (go-access.ts): casual only. A real-time room between
- * people is made by the creator and joined through its /room link; there is no
- * real-time seek (that needs a lobby). Casual correspondence runs through the
- * shared seek and challenge routes, which admit only accounts goAdmits passes
+ * Go 9x9 rooms (#1231), against the bot or between two people by invite link,
+ * a Find opponent seek or a named live challenge (the lobby block below). An
+ * admin playtest while MISTBOARD_GO_ENABLED is off (go-access.ts); the lobby
+ * itself admits only while the flag is on. A game between two signed-in people
+ * may be rated at a rated pace, writing the go pool, which stays off every
+ * public rating surface while the spec is hidden (PRIVATE_RATING_POOLS); a bot
+ * game never rates. Correspondence, casual or rated, runs through the shared
+ * seek and challenge routes, which admit only accounts goAdmits passes
  * (correspondence-access.ts). A finished game reviews at /go/game/:id, admin
  * only like the room (routes/go-games.ts), and exports as SGF and JSON with a
  * share card at /og/game/:id.png, both behind the same gate (go-http.ts).
@@ -31,6 +34,7 @@ import {
   isGoEngineClientId,
 } from './go-tenant.js';
 import * as persistence from './persistence.js';
+import { isAllowedFullTimeControl } from './routes/lib.js';
 import { scheduleGoBotMove } from './server-go-bots.js';
 import { tenantCorrespondenceBinding } from './variant-tenant/correspondence.js';
 import { recordTenantPersistenceError } from './variant-tenant/events.js';
@@ -181,6 +185,7 @@ export async function createGoRoom(
   timeControl: RoomTimeControl | undefined,
   creatorPreference: GoColor | 'random' | undefined,
   engine?: TenantRoomEngineSeat<GoColor>,
+  rated = false,
 ) {
   if (engine && (!isGoEngineClientId(engine.engineId) || !goTenant.rules.isColor(engine.seat)))
     throw new Error('go: invalid engine seat');
@@ -199,9 +204,9 @@ export async function createGoRoom(
       timeControl,
       creatorPreference,
       engine: engine ? { engineId: engine.engineId, seat: engine.seat } : undefined,
-      // Casual at every table: Go has no rating pool, and the route refuses a
-      // rated request before here (no lobby offers one).
-      rated: false,
+      // A bot game is never rated; a game between people only when asked
+      // (the route's shared rated gate, or a rated seek or challenge).
+      rated: engine ? false : rated,
     },
   );
   if (!created.ok && created.error === 'disabled')
@@ -225,13 +230,14 @@ const route = createTenantRoomsRoute<
     isEngineClientId: isGoEngineClientId,
     seats: ['black', 'white'],
   },
-  createRoom: (ctx, { timeControl, preferredColor, engine }) =>
-    ctx.createGoRoom(timeControl, preferredColor, engine),
+  createRoom: (ctx, { timeControl, preferredColor, engine, rated }) =>
+    ctx.createGoRoom(timeControl, preferredColor, engine, rated),
 });
 
-/** A bot room or a casual room between people. The route refuses a rated
- *  request (no lobby offers one) and its clock parser keeps no days per move,
- *  so every Go room is casual and real-time. */
+/** A bot room or a room between people, casual or rated. A rated request goes
+ *  through the route's shared rated gate (PvP only, signed in, a rated pace),
+ *  and its clock parser keeps no days per move, so every Go room made here is
+ *  real-time. */
 export const handleGoCreate = route.handleCreate;
 
 registerVariantTenant({
@@ -309,9 +315,21 @@ registerVariantTenant({
         accountUser ?? (await currentAccountUser(request)),
       ),
   },
-  lobby: null,
-  // Casual correspondence (#1231): the seek routes refuse a rated Go seek
-  // (isCorrespondenceRatedSpec) and casualOnly pins rated off here as well.
+  // Find opponent and named live challenges, casual or rated, at the full
+  // real-time pace list, random first seat. registration.enabled() (the flag
+  // alone) gates the lobby, so an admin playtest gets no seek while it is off.
+  // A rematch between two people opens its room here too.
+  lobby: {
+    supportsRated: true,
+    allowsTimeControl: isAllowedFullTimeControl,
+    createRoom: async (timeControl, rated) => {
+      const created = await createGoRoom(timeControl, 'random', undefined, rated);
+      if (!created.ok) throw new Error(`go_room_create_failed:${created.error}`);
+      return { id: created.room.id, region: 'global' };
+    },
+  },
+  // Correspondence (#1231), casual or rated: isCorrespondenceRatedSpec admits
+  // the spec, so a rated seek writes the go pool.
   ...tenantCorrespondenceBinding(goTenant, {
     factoryContext: () => ({
       rooms: goRooms,
@@ -323,6 +341,5 @@ registerVariantTenant({
     }),
     getOrLoadRoom: (roomId) => getOrLoadTenantRoom(goTenant, goRooms, roomId),
     lifecycleCtx: goWs.lifecycleCtx,
-    casualOnly: true,
   }),
 });

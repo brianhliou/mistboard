@@ -53,7 +53,7 @@ import {
   type SeekPreferredColor,
   seekRequestBody,
 } from './correspondence-model.js';
-import { correspondenceEnabled } from './feature-flags.js';
+import { correspondenceEnabled, goEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
@@ -2111,9 +2111,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let playerPickerOpen = false;
   let setPlayerPickerOpen = (_open: boolean) => {};
   // Naming a player sends a live friend challenge, which needs the variant's
-  // lobby. Go has none (#1231): its room between people is shared by link.
+  // lobby. Go's lobby opens only with its build flag (#1231); an admin's
+  // playtest without it shares the room between people by link.
   const challengeOffered = (): boolean =>
-    choice.mode === 'pvp' && !isGuest() && selectedGameSpecId !== GO_SPEC_ID;
+    choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({
     locale,
     onChange: () => syncSetupAccordion(),
