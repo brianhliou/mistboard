@@ -102,26 +102,30 @@ function fakeKatago(
   return { spawnProcess, queries, spawns, kills };
 }
 
-test('the engine id names the large net, the visits and the thread cap', () => {
+test('the engine id names the review net, the visits and the thread cap', () => {
   assert.equal(
     goAnalysisEngineId('/nets/kata1-b10c128-s1.bin.gz', 100),
-    'katago-go-analysis@1+kata1-b10c128-s1+v100+threads2',
+    'katago-go-analysis@2+kata1-b10c128-s1+v100+threads4',
   );
   assert.equal(
     currentGoAnalysisEngineId(config),
-    'katago-go-analysis@1+kata1-b10c128-s1+v100+threads2',
+    'katago-go-analysis@2+kata1-b10c128-s1+v25+threads4',
+  );
+  assert.equal(
+    currentGoAnalysisEngineId({ ...config, analysisNet: '/n/kata9x9-b18c384nbt-20231025.bin.gz' }),
+    'katago-go-analysis@2+kata9x9-b18c384nbt-20231025+v25+threads4',
   );
   assert.equal(
     currentGoAnalysisEngineId({ ...config, nets: { small: '/n/kata1-b6c96.txt.gz' } }),
-    'katago-go-analysis@1+kata1-b6c96+v100+threads2',
+    'katago-go-analysis@2+kata1-b6c96+v25+threads4',
   );
   assert.equal(currentGoAnalysisEngineId(null), null);
 });
 
-test('the analysis config caps KataGo at one search thread and two NN threads', () => {
+test('the analysis config caps KataGo at four search threads and four NN threads', () => {
   assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('numAnalysisThreads = 1'));
-  assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('numSearchThreadsPerAnalysisThread = 1'));
-  assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('numEigenThreadsPerModel = 2'));
+  assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('numSearchThreadsPerAnalysisThread = 4'));
+  assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('numEigenThreadsPerModel = 4'));
   assert.ok(GO_ANALYSIS_CONFIG_LINES.includes('reportAnalysisWinratesAs = BLACK'));
 });
 
@@ -165,7 +169,7 @@ test('one query reads every position of the game, one row per ply in order', asy
   );
   assert.equal(result.plies[4]?.best, 'pass');
   assert.equal(result.depth, 0);
-  assert.equal(result.engineId, 'katago-go-analysis@1+kata1-b10c128-s1+v100+threads2');
+  assert.equal(result.engineId, 'katago-go-analysis@2+kata1-b10c128-s1+v25+threads4');
 });
 
 test('a resumed analysis asks only for the positions after its checkpoint', async () => {
@@ -283,7 +287,7 @@ test('a cached analysis is served without starting KataGo; a fresh one is saved 
 test('a series with no read at all is never cached', async () => {
   let saves = 0;
   const vacuous: typeof analyzeGoPostgame = async () => ({
-    engineId: 'katago-go-analysis@1+x+v100+threads2',
+    engineId: 'katago-go-analysis@2+x+v25+threads4',
     depth: 0,
     plies: [{ ply: 0, cp: null, mate: null, best: null, scoreLead: 0 }],
   });

@@ -430,6 +430,30 @@ test('env paths resolve only when they exist', () => {
   const both = resolveGoKatagoConfig(env, () => true);
   assert.deepEqual(both?.nets, { small: '/k/b6.gz', large: '/k/b10.gz' });
   assert.match(both?.configFile ?? '', /katago-go-gtp\.cfg$/);
+  assert.equal(both?.analysisNet, undefined);
   const small = resolveGoKatagoConfig({ ...env, MISTBOARD_KATAGO_NET_LARGE: ' ' }, () => true);
   assert.deepEqual(small?.nets, { small: '/k/b6.gz' });
+});
+
+test('the review net is optional, must exist when set, and never serves the bot', () => {
+  const env = {
+    MISTBOARD_KATAGO_PATH: '/k/katago',
+    MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz',
+    MISTBOARD_KATAGO_NET_ANALYSIS: '/k/kata9x9.bin.gz',
+  };
+  const all = resolveGoKatagoConfig(env, () => true);
+  assert.equal(all?.analysisNet, '/k/kata9x9.bin.gz');
+  assert.deepEqual(all?.nets, { large: '/k/b10.gz' });
+  assert.equal(
+    resolveGoKatagoConfig(env, (path) => path !== '/k/kata9x9.bin.gz'),
+    null,
+  );
+  // A review net alone does not configure the bot.
+  assert.equal(
+    resolveGoKatagoConfig(
+      { MISTBOARD_KATAGO_PATH: '/k/katago', MISTBOARD_KATAGO_NET_ANALYSIS: '/k/kata9x9.bin.gz' },
+      () => true,
+    ),
+    null,
+  );
 });

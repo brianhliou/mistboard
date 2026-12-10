@@ -1,8 +1,8 @@
 // Whole-game KataGo analysis of a finished Go room (#1231). One KataGo
 // analysis process per game, queued behind the shared analysis job lane and a
 // one-slot pool of its own, so at most one runs at a time. It reads every
-// position in one query: one analysis thread, one search thread and two NN
-// threads, so at most two busy cores, and the process runs at the lowest CPU
+// position in one query: one analysis thread with four search threads and four
+// NN threads, so at most four busy cores, and the process runs at the lowest CPU
 // priority so the bot's live moves (their own KataGo GTP processes,
 // go-katago-engine.ts) always win the cores. Without KataGo configured there is
 // no analysis: the route answers 503 and the review page still replays.
@@ -32,11 +32,14 @@ import * as persistence from './persistence.js';
 import type { StoredPlyEval } from './persistence-game-analysis.js';
 import { UciEnginePool } from './uci-engine-harness.js';
 
-/** Visits per position. On two cores with the b10 net the rules page's
- *  67-move sample game took 41 seconds (Apple Silicon, Eigen build), and its
- *  final lead read W+11.1 against the counted W+10.5. */
-export const GO_ANALYSIS_VISITS = 100;
-export const GO_ANALYSIS_ENGINE_VERSION = 1;
+/** Visits per position, on the finetuned 9x9 net (kata9x9-b18c384nbt). Against
+ *  a 1200-visit read of a 72-move game (Apple Silicon, Eigen build, 4 threads)
+ *  it took 1.4 minutes and agreed on the best move 77% of the time with 2 of 72
+ *  grades wrong; the b10 net at 100 visits took 1.1 minutes for 59% and 7. */
+export const GO_ANALYSIS_VISITS = 25;
+/** Search and NN threads; the engine id records the cap. */
+export const GO_ANALYSIS_THREADS = 4;
+export const GO_ANALYSIS_ENGINE_VERSION = 2;
 // Persistence key is (room, engine, depth): the net and every search dial are in
 // the engine id, depth is a nominal 0. Bump the version when the config, the
 // query or the row mapping changes.
@@ -75,16 +78,16 @@ const analysisPool = new UciEnginePool({
   queueTimeoutMessage: 'KataGo analysis pool timed out',
 });
 
-// One analysis thread, one search thread per analysis thread and two NN threads:
-// at most two busy cores. nnRandomize off and forDeterministicTesting fix the
-// symmetry and the search noise, so the same game reads the same way twice.
+// One analysis thread, four search threads and four NN threads: at most four
+// busy cores. nnRandomize off and forDeterministicTesting fix the symmetry and
+// the noise; with several search threads a re-read can still differ slightly.
 export const GO_ANALYSIS_CONFIG_LINES = [
   'logToStderr = false',
   'logSearchInfo = false',
   'reportAnalysisWinratesAs = BLACK',
   'numAnalysisThreads = 1',
-  'numSearchThreadsPerAnalysisThread = 1',
-  'numEigenThreadsPerModel = 2',
+  `numSearchThreadsPerAnalysisThread = ${GO_ANALYSIS_THREADS}`,
+  `numEigenThreadsPerModel = ${GO_ANALYSIS_THREADS}`,
   'nnMaxBatchSize = 8',
   'nnCacheSizePowerOfTwo = 18',
   'nnMutexPoolSizePowerOfTwo = 14',
@@ -92,16 +95,17 @@ export const GO_ANALYSIS_CONFIG_LINES = [
   'forDeterministicTesting = true',
 ] as const;
 
-/** The analysis net: the large one when configured, else the small one. */
+/** The analysis net: the review net when configured, else the bot's large net,
+ *  else its small one. */
 export function goAnalysisNet(config: GoKatagoConfig): string | null {
-  return config.nets.large ?? config.nets.small ?? null;
+  return config.analysisNet ?? config.nets.large ?? config.nets.small ?? null;
 }
 
 /** Engine id for a net and visit budget; starts with GO_ANALYSIS_ENGINE_PREFIX,
  *  which the web reads to grade moves in points. */
 export function goAnalysisEngineId(netPath: string, visits = GO_ANALYSIS_VISITS): string {
   const net = basename(netPath).replace(/\.(bin|txt)\.gz$|\.gz$/, '');
-  return `${GO_ANALYSIS_ENGINE_PREFIX}-analysis@${GO_ANALYSIS_ENGINE_VERSION}+${net}+v${visits}+threads2`;
+  return `${GO_ANALYSIS_ENGINE_PREFIX}-analysis@${GO_ANALYSIS_ENGINE_VERSION}+${net}+v${visits}+threads${GO_ANALYSIS_THREADS}`;
 }
 
 /** The engine id this server would write, or null without KataGo. */

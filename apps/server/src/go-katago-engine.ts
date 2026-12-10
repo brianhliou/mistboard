@@ -84,6 +84,8 @@ export type GoKatagoConfig = {
   readonly binary: string;
   readonly nets: Readonly<Partial<Record<GoKatagoNet, string>>>;
   readonly configFile: string;
+  /** The game review's net (MISTBOARD_KATAGO_NET_ANALYSIS); the bot never uses it. */
+  readonly analysisNet?: string;
   /** `-override-config` text, for the ladder's fixed seed. */
   readonly overrides?: string;
 };
@@ -316,7 +318,7 @@ export class GoKatagoSession {
 
 // ---- Provider ----
 
-/** The three variables, each a path; null (nothing spawned) unless the binary
+/** The variables, each a path (the review net optional); null (nothing spawned) unless the binary
  * and at least one net are set and exist. */
 export function resolveGoKatagoConfig(
   env: NodeJS.ProcessEnv = process.env,
@@ -325,8 +327,9 @@ export function resolveGoKatagoConfig(
   const binary = env.MISTBOARD_KATAGO_PATH?.trim();
   const small = env.MISTBOARD_KATAGO_NET_SMALL?.trim();
   const large = env.MISTBOARD_KATAGO_NET_LARGE?.trim();
+  const analysisNet = env.MISTBOARD_KATAGO_NET_ANALYSIS?.trim();
   if (!binary || (!small && !large)) return null;
-  const missing = [binary, small, large].filter((path) => path && !exists(path));
+  const missing = [binary, small, large, analysisNet].filter((path) => path && !exists(path));
   if (missing.length > 0) {
     logger.warn({ kind: 'go_katago_missing_asset', paths: missing, at: Date.now() });
     return null;
@@ -334,6 +337,7 @@ export function resolveGoKatagoConfig(
   return {
     binary,
     nets: { ...(small ? { small } : {}), ...(large ? { large } : {}) },
+    ...(analysisNet ? { analysisNet } : {}),
     configFile: resolveFsfVariantIniPath(KATAGO_GO_CONFIG_FILE),
   };
 }
