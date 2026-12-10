@@ -5,6 +5,7 @@ import {
   type GoEvalRow,
   goDeadFromOwnership,
   goStoredPlies,
+  goStudyIntro,
   goStudyTree,
   gradeGoMoves,
 } from './go-study.ts';
@@ -115,4 +116,15 @@ test('rows that do not follow the game are refused', () => {
   const off = rows();
   off[2] = { ...off[2]!, played: 'A1' };
   assert.throws(() => checkGoRows(off, MOVES), /row 2 played A1/);
+});
+
+test("the study intro names the game record's komi", () => {
+  const intro = goStudyIntro({
+    black: 'KataGo Level 7',
+    white: 'KataGo Level 8',
+    komi: 7,
+    visits: 250,
+  });
+  assert.match(intro, /on a 9x9 board, 7 komi, area scoring/);
+  assert.doesNotMatch(intro, /7\.5/);
 });

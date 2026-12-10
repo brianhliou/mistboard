@@ -1,5 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Color, GameEvent, GameExportFormat, TimeClass } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_SPEC_ID,
+  type Color,
+  FFQ_BANQI_SPEC_ID,
+  type GameEvent,
+  type GameExportFormat,
+  GO_SPEC_ID,
+  type TimeClass,
+} from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
 import { buildCrosstable, CROSSTABLE_GAME_LIMIT, resolveCrosstablePair } from './../crosstable.js';
 import {
@@ -12,10 +20,12 @@ import {
   devArtifactPayloads,
   devArtifactSummaries,
 } from './../dev-decision-log-artifacts.js';
-import { ffqBanqiInsider } from '../ffq-banqi-access.js';
+import { chineseCheckersEnabled } from '../feature-flags.js';
+import { ffqBanqiAdmits, ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { FinishedGameCache } from './../finished-game-cache.js';
 import { attachFlipFirstColors } from './../flip-first-color.js';
 import { resolveGameExport } from './../game-export-tenant.js';
+import { goAdmits } from '../go-access.js';
 import { internalEngineAnalysisConfigured } from './../internal-engine-client.js';
 import { INTERNAL_BANQI_CORPUS_ID } from '../internal-engine-test.js';
 import * as persistence from './../persistence.js';
@@ -216,6 +226,21 @@ const handleAnalysisRoutes = createGameAnalysisRoutes({
     resolveDarkChessDecisions(roomId, inputs, computeIfMissing),
 });
 
+// The hidden playtests whose games this account may read, and so save (#1231):
+// each spec's own room admission, the gate its HTTP guard already applied to
+// the review page (ffq-banqi-http.ts, go-http.ts; Chinese checkers opens to
+// every account with its flag). A saved game never widens access: a viewer
+// not admitted keeps the hidden clause and gets not-found, as before.
+export function favoriteLiftedHiddenSpecs(
+  user: Awaited<ReturnType<typeof currentAccountUser>>,
+): string[] {
+  const lifted: string[] = [];
+  if (ffqBanqiAdmits(user)) lifted.push(FFQ_BANQI_SPEC_ID);
+  if (goAdmits(user)) lifted.push(GO_SPEC_ID);
+  if (chineseCheckersEnabled()) lifted.push(CHINESE_CHECKERS_SPEC_ID);
+  return lifted;
+}
+
 export async function tryHandle(
   ctx: HttpApiContext,
   request: IncomingMessage,
@@ -237,9 +262,13 @@ export async function tryHandle(
     }
     const offset = boundedInt(parsedUrl.searchParams.get('offset'), 0, 0, Number.MAX_SAFE_INTEGER);
     const limit = boundedInt(parsedUrl.searchParams.get('limit'), 15, 1, 50);
-    const page = await persistence.listFavoriteGames(user.id, offset, limit);
+    const lifted = favoriteLiftedHiddenSpecs(user);
+    const page = await persistence.listFavoriteGames(user.id, offset, limit, lifted);
     // Your own list: a game that cannot be opened stays, marked.
-    writeJson(response, 200, { games: await markUnavailableGames(page.games), total: page.total });
+    writeJson(response, 200, {
+      games: await markUnavailableGames(page.games, undefined, lifted),
+      total: page.total,
+    });
     return true;
   }
 
@@ -258,7 +287,11 @@ export async function tryHandle(
     }
 
     if (request.method === 'GET') {
-      const state = await persistence.getGameFavoriteState(roomId, user.id);
+      const state = await persistence.getGameFavoriteState(
+        roomId,
+        user.id,
+        favoriteLiftedHiddenSpecs(user),
+      );
       if (!state.accessible) {
         writeJson(response, 404, { error: 'not_found' });
         return true;
@@ -268,7 +301,12 @@ export async function tryHandle(
     }
 
     if (request.method === 'PUT' || request.method === 'DELETE') {
-      const state = await persistence.setGameFavorite(roomId, user.id, request.method === 'PUT');
+      const state = await persistence.setGameFavorite(
+        roomId,
+        user.id,
+        request.method === 'PUT',
+        favoriteLiftedHiddenSpecs(user),
+      );
       if (!state.accessible) {
         writeJson(response, 404, { error: 'not_found' });
         return true;

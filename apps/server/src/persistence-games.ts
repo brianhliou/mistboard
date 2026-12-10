@@ -1156,9 +1156,13 @@ export async function tallyHeadToHeadGames(
 // any signed-in account; private games are saveable only by an account recorded
 // as a participant. Keeping this predicate beside every favorite query prevents
 // a later visibility flip from leaking a stale bookmark through the saved list.
-const favoriteAccessSql = () => `games.status = 'completed'
+// A hidden playtest's games stay out unless the caller names its spec in
+// `liftedHiddenSpecs`: the specs this viewer is admitted to (routes/games.ts
+// favoriteLiftedHiddenSpecs), so an admitted viewer's review page can read and
+// save its Save state (#1231) while everyone else still gets not-found.
+const favoriteAccessSql = (liftedHiddenSpecs: readonly string[]) => `games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notHiddenPlaytestGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1173,12 +1177,13 @@ const favoriteAccessSql = () => `games.status = 'completed'
 export async function getGameFavoriteState(
   roomId: string,
   userId: string,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   const { rows } = await getPool().query<{ accessible: boolean; favorited: boolean }>(
     `SELECT
        EXISTS (
          SELECT 1 FROM games
-         WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+         WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ) AS accessible,
        EXISTS (
          SELECT 1 FROM game_favorites
@@ -1193,6 +1198,7 @@ export async function setGameFavorite(
   roomId: string,
   userId: string,
   favorited: boolean,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   if (favorited) {
     // INSERT ... SELECT makes the access check and write one statement, so a
@@ -1201,7 +1207,7 @@ export async function setGameFavorite(
       `INSERT INTO game_favorites (game_id, user_id)
        SELECT games.room_id, $2
        FROM games
-       WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+       WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ON CONFLICT (user_id, game_id) DO NOTHING`,
       [roomId, userId],
     );
@@ -1211,13 +1217,14 @@ export async function setGameFavorite(
       userId,
     ]);
   }
-  return getGameFavoriteState(roomId, userId);
+  return getGameFavoriteState(roomId, userId, liftedHiddenSpecs);
 }
 
 export async function listFavoriteGames(
   userId: string,
   offset = 0,
   limit = 15,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<FavoriteGamePage> {
   const boundedOffset = Math.max(0, offset);
   const boundedLimit = Math.max(1, Math.min(limit, 50));
@@ -1229,7 +1236,7 @@ export async function listFavoriteGames(
      WHERE favorite.user_id = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notHiddenPlaytestGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
