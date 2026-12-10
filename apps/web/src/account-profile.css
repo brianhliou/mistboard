@@ -2617,10 +2617,51 @@ div.profile-puzzle-row .profile-rating-chevron {
   outline-offset: 1px;
 }
 
+/* Variant select and the date range (#1366): labelled like the opponent field. */
+.profile-games-variant,
+.profile-games-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.profile-games-dates {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.profile-games-variant-select,
+.profile-games-date-input {
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--site-border);
+  border-radius: 8px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.profile-games-variant-select:focus-visible,
+.profile-games-date-input:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 1px;
+}
+
 @media (max-width: 560px) {
   .profile-games-opponent,
   .profile-games-opponent-label,
-  .profile-games-opponent-input {
+  .profile-games-opponent-input,
+  .profile-games-variant,
+  .profile-games-variant-select,
+  .profile-games-dates,
+  .profile-games-date,
+  .profile-games-date-input {
     flex: 1 1 auto;
     width: auto;
     min-width: 0;

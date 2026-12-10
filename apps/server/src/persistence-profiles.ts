@@ -484,6 +484,12 @@ export type ProfileGameFilters = {
   result?: ProfileGameResultFilter | null;
   /** The other seat's handle, case-insensitive, exact. */
   opponent?: string | null;
+  /** First calendar day (YYYY-MM-DD, inclusive) the game ended on, in `timeZone`. */
+  endedOnOrAfterDay?: string | null;
+  /** Last calendar day (YYYY-MM-DD, inclusive) the game ended on, in `timeZone`. */
+  endedOnOrBeforeDay?: string | null;
+  /** IANA zone the two days are read in (resolveTimeZone); UTC when unset. */
+  timeZone?: string | null;
 };
 
 // Win/loss from the owner's seat, IN SQL, mirroring the row's own tone
@@ -563,6 +569,23 @@ function profileGameFilterSql(
   if (filters.endedAfter) {
     params.push(filters.endedAfter);
     clauses.push(`AND games.ended_at > $${firstParam + params.length - 1}`);
+  }
+  // Calendar-day bounds (#1366). Each side is one constant instant (local
+  // midnight of the first day, or of the day after the last one), so the test
+  // stays a plain range on games.ended_at, DST included.
+  if (filters.endedOnOrAfterDay || filters.endedOnOrBeforeDay) {
+    params.push(filters.timeZone || 'UTC');
+    const zone = `$${firstParam + params.length - 1}::text`;
+    if (filters.endedOnOrAfterDay) {
+      params.push(filters.endedOnOrAfterDay);
+      const day = `$${firstParam + params.length - 1}::date`;
+      clauses.push(`AND games.ended_at >= (${day})::timestamp AT TIME ZONE ${zone}`);
+    }
+    if (filters.endedOnOrBeforeDay) {
+      params.push(filters.endedOnOrBeforeDay);
+      const day = `$${firstParam + params.length - 1}::date`;
+      clauses.push(`AND games.ended_at < (${day} + 1)::timestamp AT TIME ZONE ${zone}`);
+    }
   }
   return { sql: clauses.join('\n       '), params };
 }

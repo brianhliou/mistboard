@@ -277,6 +277,90 @@ definePersistenceTests('profile games filters', () => {
     );
   });
 
+  test('the games route bounds by end date, inclusive, in the viewer zone, and pages across it (#1366)', async () => {
+    await seedUsers();
+    const vsBob = (color: string) => [
+      alice(color),
+      user('u_bob', color === 'red' ? 'black' : 'red'),
+    ];
+    for (const [id, variant, endedAt] of [
+      ['d_before', 'xiangqi', '2026-08-09T23:59:59Z'],
+      ['d_first', 'xiangqi', '2026-08-10T00:00:00Z'],
+      ['d_mid_a', 'xiangqi', '2026-08-11T10:00:00Z'],
+      ['d_mid_jungle', 'jungle', '2026-08-11T12:00:00Z'],
+      ['d_last', 'xiangqi', '2026-08-12T23:59:59Z'],
+      ['d_after', 'xiangqi', '2026-08-13T00:00:00Z'],
+    ] as const) {
+      await seedRow(id, variant, 'red-wins', endedAt, vsBob('red'));
+    }
+    const body = async (query: string) => {
+      const captured = await callUsersRoute('/api/users/alice/games', query);
+      assert.equal(captured.status, 200, query);
+      return JSON.parse(captured.body.toString()) as {
+        games: Array<{ roomId: string; endedAt: string }>;
+        total: number;
+      };
+    };
+    const range = 'from=2026-08-10&to=2026-08-12';
+    const all = await body(range);
+    assert.deepEqual(
+      all.games.map((game) => game.roomId),
+      ['d_last', 'd_mid_jungle', 'd_mid_a', 'd_first'],
+      'both edge days are inclusive; the second before and after are out',
+    );
+    assert.equal(all.total, 4);
+    assert.deepEqual(
+      (await body('from=2026-08-12')).games.map((game) => game.roomId),
+      ['d_after', 'd_last'],
+    );
+    assert.deepEqual(
+      (await body('to=2026-08-09')).games.map((game) => game.roomId),
+      ['d_before'],
+    );
+    // Composes with the variant filter.
+    assert.deepEqual(
+      (await body(`${range}&variant=jungle`)).games.map((game) => game.roomId),
+      ['d_mid_jungle'],
+    );
+
+    // Paging: the cursor carries across the page, the total stays the range's.
+    const first = await body(`${range}&limit=2`);
+    const last = first.games[first.games.length - 1];
+    const before = encodeURIComponent(JSON.stringify([last.endedAt, last.roomId]));
+    const second = await body(`${range}&limit=2&before=${before}`);
+    assert.deepEqual(
+      [...first.games, ...second.games].map((game) => game.roomId),
+      ['d_last', 'd_mid_jungle', 'd_mid_a', 'd_first'],
+    );
+    assert.equal(second.total, 4);
+    const third = await body(
+      `${range}&limit=2&before=${encodeURIComponent(JSON.stringify([second.games[1].endedAt, second.games[1].roomId]))}`,
+    );
+    assert.deepEqual(third.games, [], 'the page after the first day stops at the bound');
+
+    // The day is the viewer's: 2026-08-13 in Taipei (UTC+8) runs from
+    // 08-12T16:00Z to 08-13T16:00Z.
+    assert.deepEqual(
+      (await body('from=2026-08-13&to=2026-08-13&tz=Asia/Taipei')).games.map((game) => game.roomId),
+      ['d_after', 'd_last'],
+    );
+    // An unknown zone reads as UTC rather than failing.
+    assert.deepEqual(
+      (await body('from=2026-08-13&tz=Not%2FA_Zone')).games.map((game) => game.roomId),
+      ['d_after'],
+    );
+
+    for (const bad of [
+      'from=2026-02-30',
+      'from=20260810',
+      'to=2026-8-1',
+      'from=yesterday',
+      'from=2026-08-12&to=2026-08-10',
+    ]) {
+      assert.equal((await callUsersRoute('/api/users/alice/games', bad)).status, 400, bad);
+    }
+  });
+
   test('the result filter reads the owner seat, as the row paints it', async () => {
     await seedList();
     assert.deepEqual(ids(await getUserGamesPage('alice', null, 0, 50, { result: 'win' })), [

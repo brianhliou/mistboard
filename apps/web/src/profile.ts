@@ -46,8 +46,8 @@ import {
   NO_PROFILE_GAMES_FILTER,
   type ProfileGamesFilter,
   type ProfileGamesVariant,
+  profileGamesApiParams,
   profileGamesFilterFromSearch,
-  profileGamesFilterParams,
   profileUrlWithFilter,
 } from './profile-games-tools.js';
 import {
@@ -333,16 +333,34 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
   // Follow edges are private too (#1318): only the owner's view reads them.
   const puzzleHistory = profile.isViewer ? createProfilePuzzleHistory() : null;
   const follows = profile.isViewer ? fetchProfileFollows() : null;
-  const tabs = buildProfileTabs(profile, locale, initialFilter, puzzleHistory, follows);
+  const showVariant = (variant: ProfileGamesVariant, timeClass: ProfileRatingTimeClass) => {
+    const next = selectedSpotlight(variant, timeClass);
+    spotlight.replaceWith(next);
+    spotlight = next;
+    syncSelectedRating(ratings, variant);
+  };
+  const tabs = buildProfileTabs(
+    profile,
+    locale,
+    initialFilter,
+    puzzleHistory,
+    follows,
+    // The Games tab's variant select moves the rail and spotlight with it,
+    // as a rail click moves the list.
+    (variant) =>
+      showVariant(
+        variant,
+        (isProfileRatingVariant(variant)
+          ? preferredBucketForVariant(profile.ratings, variant)?.timeClass
+          : undefined) ?? DEFAULT_LEADERBOARD_TIME_CLASS,
+      ),
+  );
   void puzzleHistory?.load().catch(() => {});
   const ratings = buildProfileRatings(profile.ratings, locale, {
     activity,
     selectedVariant,
     onSelect: (variant, timeClass) => {
-      const next = selectedSpotlight(variant, timeClass);
-      spotlight.replaceWith(next);
-      spotlight = next;
-      syncSelectedRating(ratings, variant);
+      showVariant(variant, timeClass);
       // Picking a variant scopes the games list to it as well; the spotlight
       // alone used to move while the list kept showing every variant.
       tabs.setGamesVariant(variant);
@@ -2126,6 +2144,7 @@ function buildProfileTabs(
   initialFilter: ProfileGamesFilter = NO_PROFILE_GAMES_FILTER,
   puzzleHistory: ProfilePuzzleHistory | null = null,
   follows: Promise<ProfileFollowEntry[]> | null = null,
+  onVariantPicked: (variant: ProfileGamesVariant) => void = () => {},
 ): ProfileTabsHandle {
   const activityPanel = buildProfileActivity(profile, locale, puzzleHistory, follows);
   let filter = initialFilter;
@@ -2201,7 +2220,13 @@ function buildProfileTabs(
     handle: profile.user.handle,
     filter,
     locale,
-    onChange: (next) => renderGames(next),
+    variants: profileGamesVariantsPlayed(profile),
+    variantLabel: (variant) => profileVariantLabel(variant, locale),
+    onChange: (next) => {
+      const picked = next.variant !== filter.variant ? next.variant : null;
+      renderGames(next);
+      if (picked) onVariantPicked(picked);
+    },
   });
   controls.append(toolbar.el, filterBar);
   toolbar.suggestOpponents(opponentHandles(profile.games, profile.user.handle));
@@ -2273,7 +2298,34 @@ function opponentHandles(games: readonly FeaturedGame[], self: string): string[]
   return handles;
 }
 
-/** The chip's words: "Jieqi · Wins · vs bob", in the locale. */
+// The variants the Games tab's select offers: every one the player has a
+// finished game in (any pace, rated or casual), in rail order, then casual
+// activity. Not only rated pools: a casual-only player still filters.
+function profileGamesVariantsPlayed(profile: UserProfile): ProfileGamesVariant[] {
+  const played = new Set<string>(
+    profile.ratings.filter((rating) => rating.totalGamesPlayed > 0).map((rating) => rating.variant),
+  );
+  const variants: ProfileGamesVariant[] = PROFILE_VARIANT_ORDER.filter((variant) =>
+    played.has(variant),
+  );
+  for (const entry of profile.activity ?? []) {
+    if (entry.totalGamesPlayed > 0 && isProfileGamesVariant(entry.variant)) {
+      variants.push(entry.variant);
+    }
+  }
+  return variants;
+}
+
+// A filter day (YYYY-MM-DD) in the locale's medium date ("Dec 9, 2026"). Read
+// at UTC midnight so the day printed is the day picked, in any zone.
+function profileGamesDayLabel(day: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00.000Z`));
+}
+
+/** The chip's words: "Jieqi · Wins · vs bob · Dec 1, 2026 to Dec 9, 2026", in the locale. */
 function profileGamesFilterLabel(filter: ProfileGamesFilter, locale: Locale): string {
   const parts: string[] = [];
   if (filter.variant) parts.push(profileVariantLabel(filter.variant, locale));
@@ -2281,6 +2333,17 @@ function profileGamesFilterLabel(filter: ProfileGamesFilter, locale: Locale): st
   if (filter.result === 'loss') parts.push(t('profile.filterLosses', {}, locale));
   if (filter.result === 'draw') parts.push(t('profile.filterDraws', {}, locale));
   if (filter.vs) parts.push(t('profile.filterVs', { handle: filter.vs }, locale));
+  const from = filter.from ? profileGamesDayLabel(filter.from, locale) : null;
+  const to = filter.to ? profileGamesDayLabel(filter.to, locale) : null;
+  if (from && to) {
+    parts.push(
+      filter.from === filter.to ? from : t('profile.filterDateRange', { from, to }, locale),
+    );
+  } else if (from) {
+    parts.push(t('profile.filterDateFrom', { date: from }, locale));
+  } else if (to) {
+    parts.push(t('profile.filterDateTo', { date: to }, locale));
+  }
   return parts.join(' · ');
 }
 
@@ -3485,7 +3548,7 @@ async function fetchUserGamesPage(
   filter: ProfileGamesFilter = NO_PROFILE_GAMES_FILTER,
 ): Promise<{ games: FeaturedGame[]; total: number } | null> {
   // `total` labels the first filtered page; pagination uses only its last row.
-  const filterQuery = profileGamesFilterParams(filter).toString();
+  const filterQuery = profileGamesApiParams(filter).toString();
   const query = `${filterQuery ? `&${filterQuery}` : ''}${profileBoardsView() ? '&boards=1' : ''}`;
   const cursor = before ? `&before=${encodeURIComponent(before)}` : '';
   const resp = await fetch(
