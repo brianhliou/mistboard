@@ -53,6 +53,10 @@ type LevelSpec = {
   readonly resign: boolean;
 };
 
+/** 1 to 3 are always served from here; 4 to 8 only where KataGo is not
+ * (go-katago.ts). go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10,
+ * 40 games each: 2 beat 1 34-6 (+301 Elo, 95% [+155, +448]) and 3 beat 2 33-7
+ * (+269 [+131, +407]). */
 const LEVELS: Record<GoBotLevel, LevelSpec> = {
   1: { playouts: 4, resign: false },
   2: { playouts: 24, resign: false },

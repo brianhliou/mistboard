@@ -83,8 +83,8 @@ const SHARP = {
 /** One visit of the small net, picking from its policy at `temperature` from
  * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
  * default of 1 the same temperatures all play close to the net's top move.
- * KataGo refuses a temperature above 5. Served for 4 to 6 only where the human
- * net is not configured (goKatagoServedSpec). */
+ * KataGo refuses a temperature above 5. Served only where the
+ * level's own net is not configured (goKatagoServedSpec). */
 const loose = (temperature: number): GoKatagoLevelSpec => ({
   net: 'small',
   params: {
@@ -124,31 +124,31 @@ export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelS
 });
 
 /**
- * 4 to 6 play as human ranks (KataGo's Human SL model, pre-AlphaZero style), 7
- * and 8 as the large net searching. SHORT SCAN, pending a longer confirmation
- * run. go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones
- * read by KataGo as on the server. Each line is its own match, wins-losses-draws
- * and Elo with a 95% interval:
- *   4 (18k) beat TypeScript level 3 20-0-0 of 20 (no upper bound; floor +287)
- *   5 (12k) beat 4 (18k) 23-5-2 of 30 (+241 [+90, +391])
- *   6 (6k)  beat 5 (12k) 17-7-0 of 24 (+154 [+6, +302])
- *   7       beat 6 (6k)  20-0-0 of 20 (no upper bound; floor +287)
- * The two outer steps are wider than the 65 to 80% aimed for and no rank closes
- * them: the weakest (20k) also beat level 3 20-0, since level 3 plays 80% random
- * moves, and 7 beat the strongest (9d) 19-0-1.
- *   8 (400 visits) beat 7 (32 visits) 27-3 of 30 (+382 [+185, +578]), from
- *   2026-11-24, when the ladder still scored with the playout estimate.
+ * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
+ * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. Chosen for
+ * even steps on the way up to 8, which is kept as strong as it was: the whole
+ * span is too wide for five steps of 75 to 80%, so each is about 85 to 95%.
+ * go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones read
+ * by KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
+ *   4 beat TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
+ *   5 beat 4                   28-1-1 of 30
+ *   6 beat 5                   38-2-0 of 40 (+512 [+282, +741])
+ *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
+ *   8 beat 7                   30-3-7 of 40 (+285 [+143, +427])
+ * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
+ * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
  */
 export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
-  4: goKatagoHumanSpec('preaz_18k'),
-  5: goKatagoHumanSpec('preaz_12k'),
-  6: goKatagoHumanSpec('preaz_6k'),
-  7: { net: 'large', params: { maxVisits: 32, ...SHARP }, randomMove: 0 },
+  4: goKatagoHumanSpec('preaz_12k'),
+  5: goKatagoHumanSpec('preaz_4k'),
+  6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
+  7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
   8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
 };
 
-/** FALLBACK, not the product: what 4 to 6 play on a server with the small net
- * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed). The
+/** FALLBACK, not the product: what 4 and 5 play on a server with the small net
+ * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed), and 6
+ * on one with no large net. The
  * 2026-11-24 levels, which sample the b6 policy so loosely that they place
  * stray stones and pass early. Measured with scripts/go-katago-ladder.ts on an
  * M-series Mac (2026-11-24), each line its own match: 6 beat 5 65-35 of 100

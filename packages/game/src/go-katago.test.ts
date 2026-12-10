@@ -135,22 +135,23 @@ test('no KataGo level plays a random move', () => {
   }
 });
 
-test('levels 4 to 6 imitate human ranks, weakest first; 7 and 8 are unchanged', () => {
-  const rank = (level: 4 | 5 | 6) => {
+test('levels 4 and 5 imitate human ranks, weakest first; 6 to 8 search the large net, each deeper', () => {
+  const rank = (level: 4 | 5) => {
     const spec = GO_KATAGO_LEVELS[level];
     assert.equal(spec?.net, 'human', `level ${level}`);
     assert.ok(spec.human && isGoKatagoHumanProfile(spec.human.profile), `level ${level}`);
     const [, n, unit] = /^preaz_(\d+)([kd])$/.exec(spec.human.profile)!;
     return unit === 'd' ? Number(n) : 1 - Number(n);
   };
-  assert.ok(rank(4) < rank(5) && rank(5) < rank(6));
-  for (const level of [7, 8] as const) {
+  assert.ok(rank(4) < rank(5));
+  const visits = ([6, 7, 8] as const).map((level) => {
     const spec = GO_KATAGO_LEVELS[level];
     assert.equal(spec?.net, 'large');
     assert.equal(spec?.human, undefined);
-    // KataGo's default, so the 2026-11-24 measurement of 7 and 8 still holds.
     assert.equal(spec?.params.chosenMoveTemperatureOnlyBelowProb, 1);
-  }
+    return spec.params.maxVisits;
+  });
+  assert.ok(visits[0]! < visits[1]! && visits[1]! < visits[2]!);
 });
 
 test('only real preaz ranks are human profiles', () => {
@@ -205,9 +206,9 @@ test('a non-human level keeps its temperature after a pass', () => {
   );
 });
 
-test('4 to 6 are human where the human net is, loose small-net levels where only the small net is', () => {
+test('a level plays its own net where the server has it, else the loose small net, else TypeScript', () => {
   const nets = (...list: GoKatagoNet[]) => new Set<GoKatagoNet>(list);
-  for (const level of [4, 5, 6] as const) {
+  for (const level of [4, 5] as const) {
     assert.equal(
       goKatagoServedSpec(level, nets('human', 'small', 'large')),
       GO_KATAGO_LEVELS[level],
@@ -218,6 +219,8 @@ test('4 to 6 are human where the human net is, loose small-net levels where only
     );
     assert.equal(goKatagoServedSpec(level, nets('large')), null);
   }
+  assert.equal(goKatagoServedSpec(6, nets('large')), GO_KATAGO_LEVELS[6]);
+  assert.equal(goKatagoServedSpec(6, nets('human', 'small')), GO_KATAGO_FALLBACK_LEVELS[6]);
   assert.equal(goKatagoServedSpec(7, nets('human', 'small')), null);
   assert.equal(goKatagoServedSpec(8, nets('large')), GO_KATAGO_LEVELS[8]);
   assert.equal(goKatagoServedSpec(3, nets('human', 'small', 'large')), null);

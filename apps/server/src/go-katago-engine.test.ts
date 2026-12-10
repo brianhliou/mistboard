@@ -250,7 +250,7 @@ test('levels sharing a process set every search key before each genmove', async 
 test("human levels share one process and none inherits the last move's profile or pass rule", async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
-  const move = async (state: GoState, level: 4 | 5 | 6) => {
+  const move = async (state: GoState, level: 4 | 5) => {
     fake.commands.length = 0;
     await searchGoBotMove(state, { level, seed: 0, timeMs: 1_000 }, { provider });
     return fake.commands.filter((command) => command.startsWith('kata-set-param humanSL'));
@@ -260,12 +260,12 @@ test("human levels share one process and none inherits the last move's profile o
     `kata-set-param humanSLChosenMoveProp ${prop}`,
     'kata-set-param humanSLChosenMoveIgnorePass true',
   ];
-  const profile = (level: 4 | 5 | 6) => {
+  const profile = (level: 4 | 5) => {
     const found = spec(level);
     assert.equal(found.net, 'human');
     return found.human.profile;
   };
-  assert.deepEqual(await move(empty(), 6), human(profile(6), 1));
+  assert.deepEqual(await move(empty(), 5), human(profile(5), 1));
   // The opponent passed: this one move is the main net's.
   assert.deepEqual(await move(afterPass('E5'), 4), human(profile(4), 0));
   // The next move, another level, is the human policy's again.
@@ -274,10 +274,10 @@ test("human levels share one process and none inherits the last move's profile o
   provider.close();
 });
 
-test('a server without the human net plays 4 to 6 on the small net, with no human key', async () => {
+test('a server without the human net plays 4 and 5 on the small net, with no human key', async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large']), fake.spawner);
-  for (const level of [4, 5, 6] as const) {
+  for (const level of [4, 5] as const) {
     assert.equal(provider.specFor(empty(), level), looseSpec(level));
     await searchGoBotMove(empty(), { level, seed: 0, timeMs: 1_000 }, { provider });
   }
@@ -362,7 +362,7 @@ test('a human level that fills its own eye is asked again of the main net', asyn
     props: ['1', '0'],
   });
   assert.deepEqual((await ask(5, ['C3'])).props, ['1']);
-  // Levels 7 and 8 search, so their move stands.
+  // Levels 6 to 8 search, so their move stands.
   assert.deepEqual((await ask(8, ['E5'])).move, { type: 'place', point: 40 });
 });
 
@@ -592,7 +592,7 @@ test('the human net needs the small net and must exist when set', () => {
     resolveGoKatagoConfig(env, (path) => path !== '/k/human.bin.gz'),
     null,
   );
-  // Without its main net the human model is left out, and 4 to 6 stay TypeScript.
+  // Without its main net the human model is left out, and 4 and 5 stay TypeScript.
   const largeOnly = resolveGoKatagoConfig(
     { ...env, MISTBOARD_KATAGO_NET_SMALL: '', MISTBOARD_KATAGO_NET_LARGE: '/k/b10.gz' },
     () => true,
