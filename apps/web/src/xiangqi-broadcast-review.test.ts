@@ -223,7 +223,10 @@ describe('broadcast board review seats', () => {
     });
 
     for (const strip of root.querySelectorAll('.review-seat')) {
-      const order = [...strip.children].map((child) =>
+      const parts = strip.querySelectorAll(
+        '.xqp-avatar-bar, .review-seat__line > *, .review-seat__material',
+      );
+      const order = [...parts].map((child) =>
         [
           'xqp-avatar-bar',
           'review-seat__disc',
@@ -242,6 +245,12 @@ describe('broadcast board review seats', () => {
         'review-seat__rating',
         'review-seat__detail',
         'review-seat__material',
+      ]);
+      // The name never shares its line with the rating or the team.
+      const second = strip.querySelector('.review-seat__line--sub');
+      expect([...(second?.children ?? [])].map((child) => child.className)).toEqual([
+        'review-seat__rating',
+        'review-seat__detail',
       ]);
     }
     expect(root.querySelector('.review-seat--bottom .review-capture-piece')).not.toBeNull();

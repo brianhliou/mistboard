@@ -1083,17 +1083,30 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       const label = shown
         ? playerNameEl(shown, profile ?? null, 'review-seat__name')
         : playerNameEl(inkWord(ink, isFirstMover), null, 'review-seat__name');
-      if (card) el.append(card.portrait);
-      el.append(disc);
-      if (card?.title) el.append(card.title);
-      el.append(label);
-      if (card?.rating) el.append(card.rating);
-      // The team sits with the name it qualifies; the captures follow it.
-      if (shown && detail) {
-        const muted = document.createElement('span');
+      const muted = shown && detail ? document.createElement('span') : null;
+      if (muted) {
         muted.className = 'review-seat__detail';
-        muted.textContent = detail;
-        el.append(muted);
+        muted.textContent = detail ?? '';
+      }
+      if (card) {
+        // Two lines: the name has the first to itself, so a long team or a full
+        // row of captures never pushes it out.
+        const lines = document.createElement('div');
+        lines.className = 'review-seat__lines';
+        const first = document.createElement('div');
+        first.className = 'review-seat__line';
+        first.append(disc, ...(card.title ? [card.title] : []), label);
+        lines.append(first);
+        if (card.rating || muted) {
+          const second = document.createElement('div');
+          second.className = 'review-seat__line review-seat__line--sub';
+          second.append(...[card.rating, muted].filter((part) => part !== null));
+          lines.append(second);
+        }
+        el.append(card.portrait, lines);
+      } else {
+        // The team sits with the name it qualifies; the captures follow it.
+        el.append(disc, label, ...(muted ? [muted] : []));
       }
       if (presentation.seatCaptures) {
         const material = document.createElement('div');

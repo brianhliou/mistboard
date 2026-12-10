@@ -199,21 +199,24 @@
 }
 
 /* Broadcast boards (#1374, `seatCards`): the bar carries the player's photo,
-   title and rating, so it is taller, 36px beside the moves and 30px in one
-   column. The modifier is only ever on a broadcast board; every other surface
+   title and rating on two lines, so it is taller, 36px beside the moves and 42px
+   in one column, where the photo would otherwise be too small to make out. The modifier is only ever on a broadcast board; every other surface
    keeps the strips above.
 
    Every pixel of reserve comes off the board wherever height is what limits
-   it, a short phone included (#1374 allows about 10px of board width), so one
-   column takes the thin bar, no gutter above it, and a margin below that only
-   grows for the credit line. */
+   it, so one column has no gutter above the bar, and the margin below is the
+   bar plus the credit line. */
 .review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
-  --seat-card-h: 30px;
+  --seat-card-h: 42px;
   padding-top: var(--seat-card-h);
 }
 
+.review-board-wrap--seated.review-board-wrap--cards {
+  margin-bottom: var(--seat-card-h);
+}
+
 .review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
-  margin-bottom: 44px;
+  margin-bottom: calc(var(--seat-card-h) + 14px);
 }
 
 /* The photo is flush with the board's edge; the phone page's gutter
@@ -233,6 +236,7 @@
     padding-top: calc(var(--seat-card-h) + 4px);
   }
 
+  .review-board-wrap--seated.review-board-wrap--cards,
   .review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
     margin-bottom: 32px;
   }
@@ -283,10 +287,38 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The team takes only the room the name, rating and captures leave. */
+/* The name's line and, under it, the rating and team. The column gives way
+   before the captures do, down to a width that still reads as a name. */
+.review-seat__lines {
+  flex: 0 100 auto;
+  min-width: 84px;
+}
+
+.review-seat__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-seat__line--sub {
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  /* Room for descenders: the team clips its overflow to end in dots. */
+  line-height: 1.4;
+}
+
 .review-board-wrap--cards .review-seat__detail {
-  flex: 1 1 0;
-  max-width: max-content;
+  flex: 0 1 auto;
+}
+
+/* Six 22px discs (one per kind of piece, the most a side can lose) leave a long
+   name and a clock their room on a phone. */
+@media (max-width: 600px) {
+  .review-board-wrap--cards .review-seat .review-seat__material {
+    --capture-piece-size: 22px;
+    --capture-row-gap: 2px;
+  }
 }
 
 /* The photo credit, under the lower bar: next to the board, and outside the
