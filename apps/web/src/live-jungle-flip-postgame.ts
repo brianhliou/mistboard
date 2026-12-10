@@ -212,7 +212,7 @@ function renderPostgame(root: HTMLElement, postgame: JungleFlipPostgameResponse)
     // reveals of this game continue there); the editor link carries only the
     // public fen (it edits what is visible).
     ...gameExportShareExtra('jungle-flip', postgame.game.roomId),
-    // "New study from this game": the server copies the dealt start and the
+    // "Add to study": the server copies the dealt start and the
     // moves, so every flip in the study turns up what it did here (#1363).
     ...studyFromGameExport({
       variant: JUNGLE_FLIP_SPEC_ID,

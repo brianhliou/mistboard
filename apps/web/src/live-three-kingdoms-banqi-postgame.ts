@@ -178,7 +178,7 @@ function renderPostgame(root: HTMLElement, postgame: ThreeKingdomsBanqiPostgameR
     details,
     phoneInfoSheet: true,
     ...gameExportShareExtra(VARIANT, postgame.game.roomId),
-    // "New study from this game" (#1363): the server copies the dealt start
+    // "Add to study" (#1363): the server copies the dealt start
     // under the finished-game study exception. The exports stay masked.
     ...studyFromGameExport({
       variant: VARIANT,

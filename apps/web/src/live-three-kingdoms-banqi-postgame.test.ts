@@ -152,7 +152,7 @@ describe('Three Kingdoms banqi postgame page', () => {
     const menu = [...root.querySelectorAll('.move-nav-menu__item')].map((item) =>
       item.textContent?.trim(),
     );
-    expect(menu).toContain('New study from this game');
+    expect(menu).toContain('Add to study');
   });
 
   it('shows the not-found page on a 404', async () => {

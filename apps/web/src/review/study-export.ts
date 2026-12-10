@@ -2,7 +2,9 @@
 //
 // The tree controller already hands back exactly the blob POST /api/studies wants
 // for its first chapter (TreeReviewHandle.serialize() -> SerializedTree), so this
-// is a thin call: create, then navigate to the new study.
+// is a thin call: create, then navigate to the new study. The same two sources
+// (a tree, or a finished hidden-deal game) can also join a study the reader
+// already has, as its next chapter (add-to-study-dialog.ts offers both).
 //
 // Auth is resolved by the response, not by asking first — the same idiom the
 // study index uses (a 401 becomes a message, not a thrown error). There is no
@@ -21,7 +23,7 @@ export interface StudyExportRequest {
 }
 
 export type StudyExportResult =
-  | { ok: true; id: string }
+  | { ok: true; id: string; chapterId?: string }
   | { ok: false; reason: 'unauthenticated' | 'failed' };
 
 /** Create a private study from a serialized tree. Does NOT navigate — the caller
@@ -32,7 +34,8 @@ export async function createStudyFromTree(request: StudyExportRequest): Promise<
     // Private by default: this is a one-click write to the user's account,
     // so it must not publish anything. The study page can widen it.
     visibility: 'private',
-    chapter: { name: 'Chapter 1', variant: request.variant, root: request.tree },
+    // Named like the chapters added later, so a study of games lists games.
+    chapter: { name: request.name, variant: request.variant, root: request.tree },
   });
 }
 
@@ -47,7 +50,55 @@ export async function createStudyFromGame(request: {
   return postStudy('/api/studies/from-game', { gameId: request.gameId, name: request.name });
 }
 
-/** The review menu's "New study from this game" for a finished hidden-deal
+/** Add a serialized tree to a study the reader owns, as its next chapter. */
+export async function addTreeToStudy(
+  studyId: string,
+  request: StudyExportRequest,
+): Promise<StudyExportResult> {
+  return postChapter(studyId, `/api/studies/${encodeURIComponent(studyId)}/chapters`, {
+    name: request.name,
+    variant: request.variant,
+    root: request.tree,
+  });
+}
+
+/** Add a finished hidden-deal game to a study the reader owns. Like
+ *  createStudyFromGame it sends only ids: the server reads the deal. */
+export async function addGameToStudy(
+  studyId: string,
+  request: { gameId: string; name: string },
+): Promise<StudyExportResult> {
+  return postChapter(studyId, '/api/studies/from-game', {
+    gameId: request.gameId,
+    name: request.name,
+    studyId,
+  });
+}
+
+/** The fields of GET /api/studies/mine the picker reads. */
+export interface OwnStudy {
+  id: string;
+  name: string;
+  i18n?: unknown;
+  variant?: string | null;
+  chapterCount: number;
+}
+
+export async function fetchOwnStudies(): Promise<
+  { ok: true; studies: OwnStudy[] } | { ok: false; reason: 'unauthenticated' | 'failed' }
+> {
+  try {
+    const response = await fetch('/api/studies/mine');
+    if (response.status === 401) return { ok: false, reason: 'unauthenticated' };
+    if (!response.ok) return { ok: false, reason: 'failed' };
+    const body = (await response.json()) as { studies?: OwnStudy[] };
+    return body.studies ? { ok: true, studies: body.studies } : { ok: false, reason: 'failed' };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+/** The "Add to study" action's source for a finished hidden-deal
  *  game, or nothing for an imported game: its deal was never the site's, so
  *  there is none to copy. One helper for every hidden-deal postgame page. */
 export function studyFromGameExport(options: {
@@ -59,7 +110,6 @@ export function studyFromGameExport(options: {
   studyExport?: {
     variant: StudyVariantId;
     name: string;
-    label: string;
     fromGame: { gameId: string };
   };
 } {
@@ -69,13 +119,37 @@ export function studyFromGameExport(options: {
     studyExport: {
       variant: options.variant,
       name: red && black ? `${red} vs ${black}` : options.fallbackName,
-      label: t('review.newStudyFromGame'),
       fromGame: { gameId: options.game.roomId },
     },
   };
 }
 
 async function postStudy(url: string, body: unknown): Promise<StudyExportResult> {
+  return post(url, body, (answer) => {
+    const id = answer.study?.id;
+    return id ? { ok: true, id } : null;
+  });
+}
+
+async function postChapter(
+  studyId: string,
+  url: string,
+  body: unknown,
+): Promise<StudyExportResult> {
+  return post(url, body, (answer) => {
+    const chapterId = answer.chapter?.id;
+    return chapterId ? { ok: true, id: studyId, chapterId } : null;
+  });
+}
+
+async function post(
+  url: string,
+  body: unknown,
+  read: (answer: {
+    study?: { id?: string };
+    chapter?: { id?: string };
+  }) => StudyExportResult | null,
+): Promise<StudyExportResult> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -89,16 +163,12 @@ async function postStudy(url: string, body: unknown): Promise<StudyExportResult>
   if (response.status === 401) return { ok: false, reason: 'unauthenticated' };
   if (!response.ok) return { ok: false, reason: 'failed' };
   try {
-    const body = (await response.json()) as { study?: { id?: string } };
-    const id = body.study?.id;
-    return id ? { ok: true, id } : { ok: false, reason: 'failed' };
+    return read(await response.json()) ?? { ok: false, reason: 'failed' };
   } catch {
     return { ok: false, reason: 'failed' };
   }
 }
 
 export function studyExportMessage(reason: 'unauthenticated' | 'failed'): string {
-  return reason === 'unauthenticated'
-    ? 'Sign in to save this as a study.'
-    : 'Could not create the study. Try again.';
+  return reason === 'unauthenticated' ? t('review.addToStudySignIn') : t('review.addToStudyFailed');
 }

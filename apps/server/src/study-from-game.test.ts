@@ -539,8 +539,10 @@ test('POST /api/studies/from-game creates a private study only for a finished si
         tags: JSON.parse(values[8] as string),
         version: 1,
       };
-      return { rows: [] };
+      return { rows: sql.includes('RETURNING') ? [chapter] : [] };
     }
+    if (sql.includes('SELECT owner_id FROM studies')) return { rows: study ? [study] : [] };
+    if (sql.includes('UPDATE studies SET updated_at')) return { rows: [] };
     if (sql.includes('FROM studies s')) return { rows: study ? [study] : [] };
     if (sql.includes('FROM study_chapters')) return { rows: chapter ? [chapter] : [] };
     assert.fail(`Unexpected study query: ${sql}`);
@@ -593,6 +595,7 @@ test('POST /api/studies/from-game creates a private study only for a finished si
   const body = JSON.parse(response.body);
   assert.equal(body.study.visibility, 'private', 'a copied deal always starts private');
   assert.equal(body.study.name, 'Alice vs Bob');
+  assert.equal(body.chapters[0].name, 'Alice vs Bob');
   assert.equal(body.chapters[0].variant, BANQI_SPEC_ID);
   assert.equal(
     serializedTreeMainline(body.chapters[0].root).length,
@@ -606,4 +609,39 @@ test('POST /api/studies/from-game creates a private study only for a finished si
   // A name the player typed wins over the seat names.
   const named = await post({ gameId: played.roomId, name: '  My banqi notes ' });
   assert.equal(JSON.parse(named.body).study.name, 'My banqi notes');
+
+  // Into a study the caller already has: the same chapter, no second study.
+  const studyId = study?.id as string;
+  const writesBefore = writes;
+  const added = await post({ gameId: played.roomId, studyId });
+  assert.equal(added.status, 201, added.body);
+  const addedBody = JSON.parse(added.body);
+  assert.deepEqual(Object.keys(addedBody), ['chapter']);
+  assert.equal(addedBody.chapter.name, 'Alice vs Bob');
+  assert.equal(addedBody.chapter.variant, BANQI_SPEC_ID);
+  assert.deepEqual(addedBody.chapter.root, body.chapters[0].root);
+  assert.equal(writes, writesBefore, 'no new study was created');
+
+  // Refusals, each leaving the last chapter as it was and carrying no deal.
+  const kept = chapter;
+  async function refuse(request: unknown, status: number, error: string) {
+    const answer = await post(request);
+    assert.equal(answer.status, status, answer.body);
+    assert.deepEqual(JSON.parse(answer.body), { error });
+    assert.equal(chapter, kept);
+  }
+  // A game still being played stays sealed whichever study is named.
+  setStudyFromGameStoreForTests(storeOf(null, live.events));
+  await refuse({ gameId: live.roomId, studyId }, 404, 'not_found');
+  setStudyFromGameStoreForTests(storeOf(played.record, played.events));
+  await refuse({ gameId: played.roomId, studyId: 42 }, 404, 'study_not_found');
+  // A study of another variant.
+  chapter!.variant = 'xiangqi';
+  await refuse({ gameId: played.roomId, studyId }, 400, 'variant_mismatch');
+  chapter!.variant = BANQI_SPEC_ID;
+  // Someone else's study answers exactly like a missing one.
+  study!.owner_id = 'someone-else';
+  await refuse({ gameId: played.roomId, studyId }, 404, 'study_not_found');
+  study = undefined;
+  await refuse({ gameId: played.roomId, studyId }, 404, 'study_not_found');
 });

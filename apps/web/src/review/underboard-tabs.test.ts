@@ -307,10 +307,10 @@ describe('underboard initialTabId', () => {
 describe('actionRow', () => {
   it('runs its action from a labelled button', () => {
     const onClick = vi.fn();
-    const row = actionRow('Study', 'New study from this game', onClick);
+    const row = actionRow('Study', 'Add to study', onClick);
     expect(row.querySelector('.review-share__label')?.textContent).toBe('Study');
     const button = row.querySelector('button')!;
-    expect(button.textContent).toBe('New study from this game');
+    expect(button.textContent).toBe('Add to study');
     button.click();
     expect(onClick).toHaveBeenCalledOnce();
   });

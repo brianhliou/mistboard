@@ -224,7 +224,7 @@ function renderPostgame(
     details,
     ...crosstableConfig(postgame.game.roomId, postgame.game.players),
     shareExtra: [watchRow],
-    // "New study from this game" (#1363): the server copies the game's public
+    // "Add to study" (#1363): the server copies the game's public
     // replay (the opening four, each flip and each covered capture), so every
     // reveal in the study is the one in this game.
     ...studyFromGameExport({

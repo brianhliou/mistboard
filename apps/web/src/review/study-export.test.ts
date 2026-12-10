@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  addGameToStudy,
+  addTreeToStudy,
   createStudyFromGame,
   createStudyFromTree,
+  fetchOwnStudies,
   studyExportMessage,
   studyFromGameExport,
 } from './study-export.js';
@@ -36,6 +39,7 @@ describe('createStudyFromTree', () => {
     expect(body.name).toBe('My line');
     // A one-click write to the user's account must not publish anything.
     expect(body.visibility).toBe('private');
+    expect(body.chapter.name).toBe('My line');
     expect(body.chapter.variant).toBe('xiangqi');
     expect(body.chapter.root).toEqual(TREE);
   });
@@ -102,6 +106,51 @@ describe('createStudyFromGame (#1363)', () => {
       ok: false,
       reason: 'failed',
     });
+  });
+});
+
+describe('adding to a study the reader has', () => {
+  const created = () => ({
+    ok: true,
+    status: 201,
+    json: () => Promise.resolve({ chapter: { id: 'chap2' } }),
+  });
+
+  it('posts a tree as the next chapter and returns where it landed', async () => {
+    const fetchMock = stubFetch(created);
+    expect(
+      await addTreeToStudy('study1', { variant: 'xiangqi', name: 'My line', tree: TREE }),
+    ).toEqual({ ok: true, id: 'study1', chapterId: 'chap2' });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/studies/study1/chapters');
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      name: 'My line',
+      variant: 'xiangqi',
+      root: { nodes: [] },
+    });
+  });
+
+  it('sends only ids and a name for a hidden-deal game', async () => {
+    const fetchMock = stubFetch(created);
+    expect(await addGameToStudy('study1', { gameId: 'bq_abc', name: 'Alice vs Bob' })).toEqual({
+      ok: true,
+      id: 'study1',
+      chapterId: 'chap2',
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('/api/studies/from-game');
+    expect(JSON.parse(init.body as string)).toEqual({
+      gameId: 'bq_abc',
+      name: 'Alice vs Bob',
+      studyId: 'study1',
+    });
+  });
+
+  it('tells a signed-out reader apart from a list that failed to load', async () => {
+    stubFetch(() => ({ ok: false, status: 401 }));
+    expect(await fetchOwnStudies()).toEqual({ ok: false, reason: 'unauthenticated' });
+    stubFetch(() => ({ ok: false, status: 500 }));
+    expect(await fetchOwnStudies()).toEqual({ ok: false, reason: 'failed' });
   });
 });
 

@@ -100,7 +100,7 @@ describe('Flip Jungle postgame page', () => {
     const menu = [...root.querySelectorAll('.move-nav-menu__item')].map((item) =>
       item.textContent?.trim(),
     );
-    expect(menu).toContain('New study from this game');
+    expect(menu).toContain('Add to study');
   });
 
   it('displays first-mover analysis in the black ink revealed by the opening flip', async () => {

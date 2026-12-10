@@ -230,7 +230,7 @@ describe('Banqi postgame page', () => {
       // (#1288, decided 2026-12-02).
       'Tablebase',
       // #1363: the server copies the dealt start and moves into a new study.
-      'New study from this game',
+      'Add to study',
       // #824: a finished game turns its still-face-down tiles up from here.
       'Reveal identities',
       'Hide best move arrows',

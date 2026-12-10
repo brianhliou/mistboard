@@ -460,7 +460,7 @@ export async function tryHandle(
     return true;
   }
 
-  // ── New study from a finished hidden-deal game (#1363) ──
+  // ── A finished hidden-deal game as a new study, or as a chapter of one (#1363) ──
   if (pathname === '/api/studies/from-game') {
     if (!requireMethod(request, response, 'POST')) return true;
     if (!requirePersistence(response)) return true;
@@ -491,6 +491,9 @@ export async function tryHandle(
       writeJson(response, 200, {
         studies: studies.map((s) => ({
           ...studyView(s, true),
+          // The game this study holds: "Add to study" lists only the ones a
+          // finished game can join.
+          variant: s.variant,
           chapterCount: s.chapterCount,
           chapterPreview: s.chapterPreview,
           chapterNames: s.chapterNames,
@@ -729,7 +732,8 @@ async function createStudy(
 
 const STUDY_FROM_GAME_STATUS = { not_found: 404, no_site_deal: 422, replay_mismatch: 422 } as const;
 
-// A private study whose first chapter is a finished game from its dealt start.
+// A private study whose first chapter is a finished game from its dealt start,
+// or, when the body names a `studyId` the caller owns, that study's next chapter.
 // The deal is read from the stored game, never the request, and only once the
 // stored summary and event log agree the game finished (finalized-tenant-game.ts):
 // a live, unfinished, private or imported game answers with no tree at all.
@@ -752,6 +756,19 @@ async function createStudyFromGame(
     writeJson(response, 400, { error: 'unsupported_variant' });
     return true;
   }
+  const studyId = body.studyId;
+  if (studyId !== undefined) {
+    const study = typeof studyId === 'string' ? await persistence.getStudyById(studyId) : null;
+    // Someone else's study answers like a missing one, so a private id stays unknown.
+    if (!study || study.ownerId !== ownerId) {
+      writeJson(response, 404, { error: 'study_not_found' });
+      return true;
+    }
+    if (study.chapters[0]?.variant !== variant) {
+      writeJson(response, 400, { error: 'variant_mismatch' });
+      return true;
+    }
+  }
   const built = await buildStudyFromGame(variant, gameId);
   if (!built.ok) {
     writeJson(response, STUDY_FROM_GAME_STATUS[built.error], { error: built.error });
@@ -762,13 +779,29 @@ async function createStudyFromGame(
     return true;
   }
   const requested = typeof body.name === 'string' ? body.name.trim().slice(0, 200) : '';
+  if (typeof studyId === 'string') {
+    const added = await persistence.addChapter(studyId, ownerId, {
+      name: requested || built.name,
+      variant,
+      orientation: 'red',
+      root: built.tree,
+      denorm: {},
+      tags: parseChapterTags(built.tags),
+    });
+    if (!added.ok) {
+      writeJson(response, 404, { error: 'study_not_found' });
+      return true;
+    }
+    writeJson(response, 201, { chapter: chapterView(added.chapter) });
+    return true;
+  }
   const created = await persistence.createStudy({
     ownerId,
     name: requested || built.name,
     description: '',
     visibility: 'private',
     chapter: {
-      name: 'Chapter 1',
+      name: requested || built.name,
       variant,
       orientation: 'red',
       root: built.tree,

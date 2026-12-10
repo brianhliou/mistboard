@@ -230,7 +230,7 @@ function renderPostgame(root: HTMLElement, postgame: JieqiPostgameResponse): voi
       ? {}
       : crosstableConfig(postgame.game.roomId, postgame.game.players)),
     ...gameExportShareExtra('jieqi', postgame.game.roomId),
-    // "New study from this game": the server copies the dealt start and the
+    // "Add to study": the server copies the dealt start and the
     // moves, so every reveal in the study is the one in this game (#1363). An
     // imported game gets no row.
     ...studyFromGameExport({

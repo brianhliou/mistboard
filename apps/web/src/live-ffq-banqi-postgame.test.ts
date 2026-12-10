@@ -298,7 +298,7 @@ describe('FFQ masked review', () => {
     const menu = [...host.querySelectorAll('.move-nav-menu__item')].map((item) =>
       item.textContent?.trim(),
     );
-    expect(menu).toContain('New study from this game');
+    expect(menu).toContain('Add to study');
   });
 
   it('requests analysis, renders the chart and move marks, and reloads the cache', async () => {

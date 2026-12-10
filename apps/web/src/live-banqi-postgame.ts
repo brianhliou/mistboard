@@ -188,7 +188,7 @@ async function renderPostgame(root: HTMLElement, postgame: BanqiPostgameResponse
     // reveals of this game continue there); the editor link carries only the
     // public fen (it edits what is visible).
     ...gameExportShareExtra('banqi', postgame.game.roomId),
-    // "New study from this game": the server copies the dealt start and the
+    // "Add to study": the server copies the dealt start and the
     // moves, so every flip in the study turns up what it did here (#1363).
     ...studyFromGameExport({
       variant: BANQI_SPEC_ID,
