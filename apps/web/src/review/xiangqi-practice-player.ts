@@ -407,8 +407,13 @@ export function mountXiangqiPractice(
   restartBtn.addEventListener('click', () => {
     viewing = null;
     busy = true;
+    // reset() replaces the line before its first await, so paint the fresh start
+    // position now. `painted` indexes the painted line; left on the old one, a
+    // defender's opening reply read it as a step back and projected past the
+    // end of the new line (#1365).
+    const resetting = session.reset();
     render();
-    void session.reset().finally(() => {
+    void resetting.finally(() => {
       busy = false;
       render();
     });
