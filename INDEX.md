@@ -1447,6 +1447,7 @@ Numbered raw SQL files starting at `001_init.sql`; the count moves fast (105+ as
 | `apps/web/src/players/cxa-points.ts` | _needs a one-line description_ |
 | `apps/web/src/players/cxa-ratings.ts` | _needs a one-line description_ |
 | `apps/web/src/players/ecco-english.ts` | _needs a one-line description_ |
+| `apps/web/src/players/player-card.ts` | A player's photo or surname tile, title tag, last rating and photo credit: the one lookup behind the player pages and the bars on broadcast boards |
 | `apps/web/src/players/player-stats.ts` | _needs a one-line description_ |
 | `apps/web/src/players/player-title.ts` | _needs a one-line description_ |
 | `apps/web/src/players/profiles.ts` | _needs a one-line description_ |

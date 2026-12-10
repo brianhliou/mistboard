@@ -197,3 +197,123 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Broadcast boards (#1374, `seatCards`): the bar carries the player's photo,
+   title and rating, so it is taller, 36px beside the moves and 30px in one
+   column. The modifier is only ever on a broadcast board; every other surface
+   keeps the strips above.
+
+   Every pixel of reserve comes off the board wherever height is what limits
+   it, a short phone included (#1374 allows about 10px of board width), so one
+   column takes the thin bar, no gutter above it, and a margin below that only
+   grows for the credit line. */
+.review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
+  --seat-card-h: 30px;
+  padding-top: var(--seat-card-h);
+}
+
+.review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
+  margin-bottom: 44px;
+}
+
+/* The photo is flush with the board's edge; the phone page's gutter
+   (review-info-sheet.css) would set it in, hence the root class. */
+.review-board-wrap--cards.review-board-wrap--seated > .review-seat,
+.has-review-info-sheet main.review-shell .review-board-wrap--cards > .review-seat {
+  height: var(--seat-card-h);
+  padding-left: 0;
+}
+
+/* Two columns: the room below comes out of the underboard, which scrolls,
+   rather than the board. The wrap's margin counts in the viewport fit, so it
+   stays at the strips' 32px and the tabs start lower instead. */
+@media (min-width: 800px) {
+  .review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
+    --seat-card-h: 36px;
+    padding-top: calc(var(--seat-card-h) + 4px);
+  }
+
+  .review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
+    margin-bottom: 32px;
+  }
+
+  .review-center-column:has(.review-board-wrap--cards) > .review-underboard {
+    margin-top: 8px;
+  }
+
+  .review-center-column:has(.review-board-wrap--credit) > .review-underboard {
+    margin-top: 20px;
+  }
+}
+
+.review-seat .xqp-avatar-bar {
+  width: var(--seat-card-h);
+  height: var(--seat-card-h);
+  border-radius: 0;
+  /* A portrait in a square slot: keep the face, which sits high. */
+  object-position: 50% 20%;
+}
+
+.review-seat .xqp-avatar-bar.xqp-avatar-tile {
+  font-size: 16px;
+}
+
+.review-seat--top .xqp-avatar-bar {
+  border-top-left-radius: var(--review-board-left-radius, 10px);
+}
+
+.review-seat--bottom .xqp-avatar-bar {
+  border-bottom-left-radius: var(--review-board-left-radius, 10px);
+}
+
+.review-seat__title {
+  flex: none;
+  margin-right: -3px;
+  color: #a86f12;
+  font-weight: 700;
+}
+
+:root[data-effective-theme="dark"] .review-seat__title {
+  color: #d4a24a;
+}
+
+.review-seat__rating {
+  flex: none;
+  color: var(--site-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The team takes only the room the name, rating and captures leave. */
+.review-board-wrap--cards .review-seat__detail {
+  flex: 1 1 0;
+  max-width: max-content;
+}
+
+/* The photo credit, under the lower bar: next to the board, and outside the
+   board's measured height. */
+.review-photo-credit {
+  position: absolute;
+  top: calc(100% + var(--seat-card-h));
+  right: 0;
+  left: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--site-muted);
+  font-size: 11px;
+  line-height: 14px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 800px) {
+  .review-photo-credit {
+    margin-top: 2px;
+  }
+}
+
+@media (max-width: 600px) {
+  .review-photo-credit {
+    padding-inline: 10px;
+  }
+}

@@ -32,6 +32,7 @@ import './dark-xiangqi-postgame.css';
 import './xiangqi-postgame.css';
 import { t } from './i18n/catalog.js';
 import { localizedHref } from './i18n/locale.js';
+import { barPhotosCredit, playerBarCard } from './players/player-card.js';
 import type { ProfileTarget } from './profile-link.js';
 import { fetchCachedGameAnalysis } from './review/game-analysis.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
@@ -165,6 +166,11 @@ export function mountBroadcastBoardReview(
     players: { red, black },
     seatLabels: true,
     playerProfiles: { red: profileFor(slugs?.red), black: profileFor(slugs?.black) },
+    seatCards: {
+      red: playerBarCard(data.board.red, slugs?.red),
+      black: playerBarCard(data.board.black, slugs?.black),
+      credit: barPhotosCredit([slugs?.red, slugs?.black]),
+    },
     seatDetails: { red: teamOf(data.board.red), black: teamOf(data.board.black) },
     // A game in progress has no result for the strips to stamp.
     ...(live ? {} : { result }),

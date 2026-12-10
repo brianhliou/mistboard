@@ -241,3 +241,32 @@ describe('review player rows (#301)', () => {
     expect(root.querySelector('.review-seat__clock')).toBeNull();
   });
 });
+
+// The photo, title and rating are for broadcast boards (`seatCards`). Every
+// other surface keeps its plain bars, for a player we have a photo of too.
+describe('bars off the broadcast pages (#1374)', () => {
+  it('keep the disc, name and clock and nothing else', () => {
+    const root = host();
+    handles.push(
+      mountXiangqiReview(root, {
+        ...config,
+        players: { red: 'Cao Yanlei', black: '曹岩磊' },
+        moves: [{ from: 'h3', to: 'e3' }],
+      }),
+    );
+    expect(root.querySelector('.review-board-wrap--seated')).not.toBeNull();
+    // The two modifiers every taller-bar style hangs off.
+    expect(root.querySelector('.review-board-wrap--cards, .review-board-wrap--credit')).toBeNull();
+    const bars = [...root.querySelectorAll('.review-seat')];
+    expect(bars).toHaveLength(2);
+    for (const bar of bars) {
+      expect([...bar.children].map((el) => el.classList[0])).toEqual([
+        'review-seat__disc',
+        'review-seat__name',
+        'review-seat__material',
+        'review-seat__clock',
+      ]);
+    }
+    expect(root.querySelector('.xqp-avatar, .review-photo-credit')).toBeNull();
+  });
+});
