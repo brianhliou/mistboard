@@ -89,12 +89,15 @@ describe('timeControlLabelForGame', () => {
     ).toBe('1 + 1');
   });
 
-  it('falls back to the generic formatter for an off-grid clock', () => {
-    // A clock outside TIME_CONTROLS (e.g. a legacy/imported game) still gets a
+  it('writes an off-grid clock the way the room and the review page do', () => {
+    // A clock outside TIME_CONTROLS (custom, legacy, imported) still gets a
     // readable label rather than disappearing.
     expect(
       timeControlLabelForGame(game({ timeControl: null, initialMs: 120_000, incrementMs: 0 })),
-    ).toBe('2:00');
+    ).toBe('2+0');
+    expect(
+      timeControlLabelForGame(game({ timeControl: null, initialMs: 90_000, incrementMs: 5_000 })),
+    ).toBe('1:30+5');
   });
 
   it('returns null for a clockless game so the badge is omitted', () => {

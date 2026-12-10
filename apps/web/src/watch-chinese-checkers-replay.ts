@@ -17,6 +17,7 @@ import {
   type ChineseCheckersSide,
   chineseCheckersHoleName,
   chineseCheckersRulesAsServed,
+  compactPaceLabel,
   createChineseCheckersRoomState,
   formatChineseCheckersMove,
   getChineseCheckersPlayerView,
@@ -412,9 +413,7 @@ export async function mountChineseCheckersWatchReplay(
     const increment = payload.game.incrementMs ?? payload.state.timeControl?.incrementMs ?? 0;
     header.meta.textContent = [
       t('watch.plyCount', { count: maxPly() }, locale),
-      initial == null
-        ? t('watch.untimed', {}, locale)
-        : `${Math.round(initial / 60_000)}+${Math.round(increment / 1_000)}`,
+      initial == null ? t('watch.untimed', {}, locale) : compactPaceLabel(initial, increment),
       t(payload.game.rated ? 'play.rated' : 'play.casual', {}, locale),
     ].join(' · ');
     header.whiteCell.append(rows[0]!.row);

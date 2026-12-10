@@ -272,6 +272,22 @@ export function findTimeControl(
   );
 }
 
+/** A starting clock the way every surface writes it: whole minutes as a bare
+ *  number ("10"), anything else with its seconds ("0:30", "1:30"). Rounding to
+ *  minutes instead called a 30-second start both "0" and "1", and 1:30 "2". */
+export function startClockLabel(initialMs: number): string {
+  const totalSeconds = Math.max(0, Math.round(initialMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return seconds === 0 ? String(minutes) : `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** "10+5", "1:30+0": any minutes-scale pace in one compact word. Not for
+ *  correspondence, whose allowance is days per move. */
+export function compactPaceLabel(initialMs: number, incrementMs: number): string {
+  return `${startClockLabel(initialMs)}+${Math.round(incrementMs / 1000)}`;
+}
+
 /** How long a game at this pace is assumed to last: 40 moves a side, the same
  *  estimate lichess uses (scalachess Clock.scala estimateTotalSeconds). */
 export function estimatedTimeControlSeconds(initialMs: number, incrementMs: number): number {

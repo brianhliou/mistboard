@@ -22,6 +22,7 @@ import {
   JUNGLE_SPEC_ID,
   MAHJONG_SPEC_ID,
   RATED_TIME_CONTROLS,
+  startClockLabel,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   TIME_CONTROLS,
   type TimeClass,
@@ -1680,10 +1681,7 @@ export async function fetchOpenLobbyRequests(): Promise<OpenLobbyRequest[]> {
 }
 
 function formatTimeControl(timeControl: OpenLobbyRequest['timeControl']): string {
-  const minutes = timeControl.initialMs / 60_000;
-  const increment = timeControl.incrementMs / 1000;
-  const minuteLabel = Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1);
-  return `${minuteLabel} + ${increment}`;
+  return `${startClockLabel(timeControl.initialMs)} + ${timeControl.incrementMs / 1000}`;
 }
 
 // The variants whose bot setup shows an open casual seek (#1194). The server

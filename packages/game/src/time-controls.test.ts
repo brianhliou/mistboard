@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   BOT_DEFAULT_TIME_CONTROL_ID,
+  compactPaceLabel,
   correspondenceTimeControl,
   DAY_MS,
   DAYS_PER_MOVE_OPTIONS,
@@ -16,6 +17,7 @@ import {
   isRatedTimeControl,
   officialCorrespondenceDays,
   RATED_TIME_CONTROLS,
+  startClockLabel,
   TIME_CONTROLS,
   timeClassFromTimeControl,
   VARIANT_DEFAULT_GAME_SPEC_IDS,
@@ -288,4 +290,14 @@ test('officialCorrespondenceDays recognises a stored correspondence pace and not
   assert.equal(officialCorrespondenceDays(5 * DAY_MS, 0), null);
   assert.equal(officialCorrespondenceDays(null, 0), null);
   assert.equal(officialCorrespondenceDays(DAY_MS, null), null);
+});
+
+test('a start that is not whole minutes keeps its seconds', () => {
+  assert.equal(startClockLabel(10_000), '0:10');
+  assert.equal(compactPaceLabel(30_000, 0), '0:30+0');
+  assert.equal(compactPaceLabel(90_000, 5_000), '1:30+5');
+  for (const tc of TIME_CONTROLS) {
+    assert.equal(compactPaceLabel(tc.initialMs, tc.incrementMs), tc.label.replaceAll(' ', ''));
+  }
+  assert.equal(compactPaceLabel(180 * 60_000, 60_000), '180+60');
 });
