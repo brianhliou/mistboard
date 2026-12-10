@@ -72,6 +72,14 @@ export function mountGoReview(root: HTMLElement, config: GoReviewConfig): TreeRe
     // The site's Coordinates setting repaints the board as it changes.
     appearanceEvent: DISPLAY_PREFERENCES_CHANGE_EVENT,
     formatBestMove: (best) => best,
+    // The stored analysis's better point, ringed on the position a judged move
+    // was played from. A pass has no point; the advice text names it.
+    storedBest: {
+      bestMoveMarker: (best) => {
+        const point = best ? pointOf(best, size) : null;
+        return point === null ? [] : [{ kind: 'best', point }];
+      },
+    },
     moveGlyphMarker: (move, glyph) =>
       move.type === 'place'
         ? { kind: 'glyph', point: move.point, text: glyph.text, tone: glyph.tone }

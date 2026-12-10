@@ -35,6 +35,7 @@ vi.mock('./review/go-tree-adapter.js', async (importOriginal) => {
 const ROOM = 'go_review';
 const E5 = 40;
 const D5 = 39;
+const C3 = 20; // points count from A1
 
 // E5, D5, then both pass. Scored, D5 is the dead stone both players accepted.
 function fixture(ending: 'score' | 'resignation'): GoPostgameResponse {
@@ -105,14 +106,15 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-async function mount(payload: unknown, admin: boolean, status = 200) {
+async function mount(payload: unknown, admin: boolean, status = 200, analysis?: unknown) {
   vi.resetModules();
   const { setResolvedAdmin, setResolvedSignedIn } = await import('./signed-in-state.js');
   setResolvedAdmin(admin);
   setResolvedSignedIn(true);
   const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
-    if (url.endsWith('/analysis')) return new Response(null, { status: 204 });
+    if (url.endsWith('/analysis'))
+      return analysis ? Response.json(analysis) : new Response(null, { status: 204 });
     return Response.json(url === `/api/go/games/${ROOM}` ? payload : {}, {
       status: url === `/api/go/games/${ROOM}` ? status : 404,
     });
@@ -249,6 +251,48 @@ describe('Go postgame review', () => {
     expect(labels()).toBe('A1B2C3D4E5F6G7H8J9');
     writeDisplayPreference('boardCoordinates', false);
     expect(labels()).toBe('');
+  });
+
+  it("rings the engine's better point on the position a judged move was played from", async () => {
+    // White's D5 (ply 2) throws the game away; the analysis preferred C3.
+    const analysis = {
+      engineId: 'katago',
+      depth: 25,
+      plies: [
+        { ply: 0, cp: 0, mate: null, best: 'E5' },
+        { ply: 1, cp: 0, mate: null, best: 'C3', pv: ['C3', 'G7'] },
+        { ply: 2, cp: 2000, mate: null, best: 'pass' },
+        { ply: 3, cp: 2000, mate: null, best: 'pass' },
+        { ply: 4, cp: 2000, mate: null, best: null },
+      ],
+    };
+    const { root } = await mount(fixture('score'), true, 200, analysis);
+    await vi.waitFor(
+      () => expect(root.querySelector('.review-move-list__eval')?.textContent).toBeTruthy(),
+      { timeout: 2000 },
+    );
+    const ringAt = () =>
+      [...root.querySelectorAll('.go-ring--best')].map((el) =>
+        Number(el.getAttribute('data-go-ring')),
+      );
+    const goTo = (san: string) =>
+      [...root.querySelectorAll<HTMLElement>('.review-move-list__san')]
+        .find((el) => el.textContent?.startsWith(san))
+        ?.click();
+    goTo('E5');
+    expect(ringAt()).toEqual([C3]);
+    // The judged move's own position carries its badge, not the ring.
+    goTo('D5');
+    expect(ringAt()).toEqual([]);
+    expect(root.querySelector('.go-glyph')).not.toBeNull();
+    // The engine's line hangs off E5 as a branch: C3 G7, clickable and playable.
+    const sans = [...root.querySelectorAll('.review-move-list__san')].map((el) => el.textContent);
+    expect(sans).toEqual(['E5', 'D5', 'C3', 'G7', 'pass', 'pass']);
+    goTo('C3');
+    const stones = [...root.querySelectorAll('[data-go-stone]')].map((el) =>
+      Number(el.getAttribute('data-go-stone')),
+    );
+    expect(stones.sort((a, b) => a - b)).toEqual([C3, E5]);
   });
 });
 
