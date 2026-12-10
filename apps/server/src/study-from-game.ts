@@ -17,15 +17,20 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   applyBanqiMove,
+  applyJieqiMove,
   applyJungleFlipMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   banqiStateToDealtFen,
+  JIEQI_SPEC_ID,
+  type JieqiMove,
   JUNGLE_FLIP_SPEC_ID,
   type JungleFlipMove,
+  jieqiStateToDealtFen,
   jungleFlipStateToDealtFen,
   parseBanqiFen,
+  parseJieqiFen,
   parseJungleFlipFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
@@ -36,6 +41,7 @@ import {
 } from './finalized-tenant-game.js';
 import { DEFAULT_SITE_HOST } from './game-export-shared.js';
 import { isInternalEngineTestLog } from './internal-engine-test.js';
+import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import * as persistence from './persistence.js';
@@ -193,6 +199,26 @@ const banqiWriter = dealtFenWriter({
   },
 });
 
+// Jieqi: a study-only path. The PGN and JSON exports keep their masked form;
+// only this chapter, of a finished site game, carries the deal.
+const jieqiWriter = dealtFenWriter({
+  tenant: jieqiTenant,
+  variant: JIEQI_SPEC_ID,
+  gameRoute: '/jieqi/game',
+  fallbackName: 'Jieqi game',
+  dealtFen: jieqiStateToDealtFen,
+  parse(fen) {
+    const parsed = parseJieqiFen(fen);
+    return parsed.ok && !parsed.sampled ? parsed.state : null;
+  },
+  apply(state, move: JieqiMove) {
+    const piece = state.board[move.from];
+    if (!piece || piece.unknown) return null;
+    const next = applyJieqiMove(state, move);
+    return next === state ? null : next;
+  },
+});
+
 const jungleFlipWriter = dealtFenWriter({
   tenant: jungleFlipTenant,
   variant: JUNGLE_FLIP_SPEC_ID,
@@ -213,6 +239,7 @@ const jungleFlipWriter = dealtFenWriter({
  * the lookup refuses it rather than falling back to another variant's writer. */
 export const STUDY_FROM_GAME_WRITERS: Readonly<Record<string, StudyFromGameWriter>> = {
   [BANQI_SPEC_ID]: banqiWriter,
+  [JIEQI_SPEC_ID]: jieqiWriter,
   [JUNGLE_FLIP_SPEC_ID]: jungleFlipWriter,
 };
 

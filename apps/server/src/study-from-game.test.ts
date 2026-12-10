@@ -7,21 +7,27 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import {
   applyBanqiMove,
+  applyJieqiMove,
   applyJungleFlipMove,
   BANQI_SPEC_ID,
   BANQI_STUDY_MOVE_OPTIONS,
   type BanqiMove,
   getBanqiLegalMoves,
+  getJieqiLegalMoves,
   getJungleFlipLegalMoves,
+  JIEQI_SPEC_ID,
+  type JieqiMove,
   JUNGLE_FLIP_SPEC_ID,
   type JungleFlipMove,
   parseBanqiFen,
+  parseJieqiFen,
   parseJungleFlipFen,
   serializedTreeMainline,
   serializedTreeRootFen,
 } from '@mistboard/game';
 import { banqiTenant } from './banqi-tenant.js';
 import type { FinalizedGameStore } from './finalized-tenant-game.js';
+import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { RecentEveGameRecord } from './persistence.js';
 import { close, getPool, init } from './persistence-db.js';
@@ -48,6 +54,7 @@ import type {
 
 process.env.MISTBOARD_BANQI_ENABLED = 'true';
 process.env.MISTBOARD_JUNGLE_FLIP_ENABLED = 'true';
+process.env.MISTBOARD_JIEQI_ENABLED = 'true';
 
 function seeded(seed: number): () => number {
   let s = seed >>> 0;
@@ -210,6 +217,19 @@ const CASES: StudyRules[] = [
         parseBanqiFen,
         /^([a-h][1-4])([a-h][1-4])$/,
         (state, move: BanqiMove) => applyBanqiMove(state, move, BANQI_STUDY_MOVE_OPTIONS),
+      ),
+  },
+  {
+    variant: JIEQI_SPEC_ID,
+    tenant: jieqiTenant as AnyTenant,
+    legal: getJieqiLegalMoves as never,
+    roomId: 'jq_study',
+    studyBoards: (tree) =>
+      dealtStudyBoards(
+        tree,
+        parseJieqiFen,
+        /^([a-i](?:10|[1-9]))([a-i](?:10|[1-9]))$/,
+        (state, move: JieqiMove) => applyJieqiMove(state, move),
       ),
   },
   {
