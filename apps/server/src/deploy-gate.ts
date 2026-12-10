@@ -212,9 +212,13 @@ export function censusDeployGate(
  *
  * `pve` counts too: a resumable PvE game is still a game being played, it is
  * only one a deploy does not wait for.
+ *
+ * So does a game past DEPLOY_GATE_THINKING_CAP_MS whose player is still at the
+ * board: a deploy has waited long enough for it, but it is still being played.
  */
 export function isGameInPlay(room: DeployGateRoom, nowMs: number = Date.now()): boolean {
   const reason = deployGateReasonFor(room, nowMs);
+  if (reason === 'idle') return moverIsThinking(room, nowMs);
   return reason === 'gating' || reason === 'correspondence' || reason === 'pve';
 }
 

@@ -12,6 +12,7 @@ import {
   timeClassFor,
 } from './current-games.js';
 import { DEPLOY_GATE_IDLE_MS } from './deploy-gate.js';
+import { collectLiveRoomStats } from './live-room-stats.js';
 import { tryHandle } from './routes/current-games.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { liveObservePolicy } from './server-policy.js';
@@ -363,6 +364,42 @@ test('a live bot game with no move for its time-class window is hidden, not ende
     at: NOW - 500,
   });
   assert.ok(collectCurrentGames(context(), NOW).some((game) => game.roomId === 'fkh_abandoned'));
+});
+
+// #1375: on a 30 + 20 or a custom hour a player can spend longer on one move
+// than any time-class window, and longer than the deploy gate waits for them.
+test('a long think stays listed while the player to move is at the board (#1375)', () => {
+  const HOUR_TC = { initialMs: 60 * 60_000, incrementMs: 0 };
+  const thinking = (id: string, quietMs: number, seats: string[], remainingMs = 50 * 60_000) => {
+    const room = tenantRoom({
+      id,
+      lastEventAt: NOW - quietMs,
+      timeControl: HOUR_TC,
+      clock: {
+        activeColor: 'red',
+        remainingMs: { red: remainingMs, black: 55 * 60_000 },
+        runningSince: NOW - quietMs,
+      },
+    });
+    room.clients = seats.map((seat) => ({
+      id: `client-${seat}`,
+      seat,
+      socket: { close: () => undefined, send: () => undefined },
+    }));
+    openRooms.set(id, room);
+  };
+  thinking('fko_nine', 9 * 60_000, ['red']);
+  thinking('fko_twelve', 12 * 60_000, ['red', 'black']);
+  // Past the point where a deploy stops waiting, still a game in progress.
+  thinking('fko_forty', 40 * 60_000, ['red']);
+  // Gone from the board, or out of time: dropped as before.
+  thinking('fko_left', 9 * 60_000, ['black']);
+  thinking('fko_flagged', 9 * 60_000, ['red'], 5 * 60_000);
+
+  const listed = collectCurrentGames(context(), NOW).map((game) => game.roomId);
+  assert.deepEqual(listed.sort(), ['fko_forty', 'fko_nine', 'fko_twelve']);
+  // The homepage count is the number of games on this page.
+  assert.equal(collectLiveRoomStats(context(), NOW).playing, 3);
 });
 
 test('isStaleLiveGame: window by time class, correspondence never stale', () => {

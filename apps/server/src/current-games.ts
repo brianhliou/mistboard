@@ -16,9 +16,10 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
  *   starts a new bot game without resigning the old one left the old one listed
  *   until its clock flagged, up to ~10 min at 10+5, and the list ran ~3x real
  *   activity. Hidden, not ended: the result is untouched and the game is listed
- *   again on its next move. The deploy gate's 10-minute idle cutoff below still
- *   applies on top; it is the drain's notion of "nobody is here", too long for
- *   a list a visitor picks a game from.
+ *   again on its next move. Except while the player to move is still at the
+ *   board with time on a running clock (moverIsThinking): that is a long think,
+ *   not an abandoned game, and on a 30 + 20 or a custom hour it can outlast
+ *   every window here.
  * - Correspondence rooms are hydrated from the durable room_deadlines index
  *   first, so a days-per-move game with nobody connected (and therefore no
  *   in-memory room) is still on the page.
@@ -39,7 +40,7 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
  */
 
 import { clockPolicyKindFor, maybeGameSpecForId, timeClassForPace } from '@mistboard/game';
-import { isGameInPlay } from './deploy-gate.js';
+import { type DeployGateRoom, isGameInPlay, moverIsThinking } from './deploy-gate.js';
 import { liveSeatEngineName, liveSeatProfileIdentity } from './first-party-bots.js';
 import type { FlairKey } from './flair.js';
 import { logger } from './obs.js';
@@ -130,9 +131,10 @@ export const LIVE_STALE_AFTER_MS: Record<
   classical: 8 * 60_000,
 };
 
-// A live game nobody has moved in for its class's window: the player has
-// almost certainly left (or opened another game) and the clock is running
-// down to a flag. Correspondence is never stale here.
+// A live game nobody has moved in for its class's window. With the player to
+// move gone from the board (isStaleLiveRoom checks), they have left or opened
+// another game and the clock is running down to a flag. Correspondence is
+// never stale here.
 export function isStaleLiveGame(
   timeClass: CurrentGameTimeClass | null,
   lastMoveTime: number | null,
@@ -143,10 +145,12 @@ export function isStaleLiveGame(
   return now - lastMoveTime > LIVE_STALE_AFTER_MS[timeClass ?? 'classical'];
 }
 
-// The same check from a room's raw fields. The homepage "N games in play"
-// (live-room-stats.ts) calls it too, so the count drops exactly the rooms this
-// page drops and the number matches the list it links to.
+// The same check from a room, which also knows whether the player to move is
+// still there. The homepage "N games in play" (live-room-stats.ts) calls it
+// too, so the count drops exactly the rooms this page drops and the number
+// matches the list it links to.
 export function isStaleLiveRoom(
+  room: DeployGateRoom,
   timeControl:
     | { initialMs?: number; incrementMs?: number; daysPerMove?: number }
     | null
@@ -154,6 +158,7 @@ export function isStaleLiveRoom(
   events: readonly { type: string; at?: number }[],
   now: number,
 ): boolean {
+  if (moverIsThinking(room, now)) return false;
   return isStaleLiveGame(
     timeClassFor(normalizeTimeControl(timeControl ?? null)),
     lastMoveAt(events),
@@ -282,6 +287,7 @@ function gameFromChessRoom(
     players,
     ply: (room.projection.state as { moveNumber?: number }).moveNumber ?? 0,
     rated: room.rated,
+    room,
     roomId: room.id,
     timeControl: room.timeControl ?? null,
   });
@@ -347,6 +353,7 @@ function gameFromTenantRoom(
     players,
     ply: projection.state.moveNumber ?? 0,
     rated: projection.rated ?? false,
+    room: room as DeployGateRoom,
     roomId: room.id,
     timeControl: projection.timeControl ?? null,
   });
@@ -362,6 +369,7 @@ function finishGame(args: {
   players: CurrentGamePlayer[];
   ply: number;
   rated: boolean;
+  room: DeployGateRoom;
   roomId: string;
   timeControl: { initialMs?: number; incrementMs?: number; daysPerMove?: number } | null;
 }): CurrentGame | null {
@@ -374,7 +382,7 @@ function finishGame(args: {
   const observe = liveObservePolicy(spec.visibility, spec.id);
   const timeControl = normalizeTimeControl(args.timeControl);
   const timeClass = timeClassFor(timeControl);
-  if (isStaleLiveRoom(args.timeControl, args.events, args.now)) return null;
+  if (isStaleLiveRoom(args.room, args.timeControl, args.events, args.now)) return null;
   const deadline = args.deadlines.get(args.roomId) ?? null;
   return {
     channelId: args.channelId,
