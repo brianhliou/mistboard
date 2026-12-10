@@ -148,6 +148,11 @@ describe('Three Kingdoms banqi postgame page', () => {
       `${threeKingdomsBanqiPostgameApiUrl(ROOM)}/analysis`,
       expect.objectContaining({ method: 'GET' }),
     );
+    // #1363: the server copies this game's dealt start into a new study.
+    const menu = [...root.querySelectorAll('.move-nav-menu__item')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(menu).toContain('Add to study');
   });
 
   it('shows the not-found page on a 404', async () => {

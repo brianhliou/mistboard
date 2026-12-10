@@ -31,6 +31,7 @@ import {
 import { mountJieqiReview } from './review/jieqi-review.js';
 import { recoverJieqiDeal } from './review/jieqi-tree-adapter.js';
 import { reviewMoveClocks } from './review/move-clocks.js';
+import { studyFromGameExport } from './review/study-export.js';
 import { isLikelySignedIn } from './signed-in-state.js';
 import { buildNav } from './site-shell.js';
 
@@ -229,6 +230,15 @@ function renderPostgame(root: HTMLElement, postgame: JieqiPostgameResponse): voi
       ? {}
       : crosstableConfig(postgame.game.roomId, postgame.game.players)),
     ...gameExportShareExtra('jieqi', postgame.game.roomId),
+    // "Add to study": the server copies the dealt start and the
+    // moves, so every reveal in the study is the one in this game (#1363). An
+    // imported game gets no row.
+    ...studyFromGameExport({
+      variant: JIEQI_SPEC_ID,
+      game: postgame.game,
+      players: playerNames,
+      fallbackName: 'Jieqi game',
+    }),
     // Server-side PikaJieQi whole-game analysis, DB-cached: an already-analysed game loads
     // straight from cache on open (a GET that never computes). Requesting a fresh compute is
     // account-gated (the server rejects anon POSTs), so a signed-out visitor gets a sign-in CTA

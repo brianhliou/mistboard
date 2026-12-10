@@ -568,18 +568,18 @@ describe('Chinese checkers finished-game page', () => {
     expect(root.querySelector('.advantage-chart__line')).toBeNull();
   });
 
-  // A finished game becomes a study chapter (#1232): the review menu's "New
-  // study from this game" posts a private Chinese checkers study whose mainline
+  // A finished game becomes a study chapter (#1232): the review menu's "Add to
+  // study", then "New study", posts a private Chinese checkers study whose mainline
   // is the record, from the start position (no hand-set root).
   it('turns the game into a Chinese checkers study from the review menu', async () => {
-    const alert = vi.fn();
-    vi.stubGlobal('alert', alert);
     const { root, fetchSpy } = await mount(fixture());
     const item = [...root.querySelectorAll<HTMLButtonElement>('.move-nav-menu__item')].find(
-      (button) => button.textContent?.trim() === 'New study from this game',
+      (button) => button.textContent?.trim() === 'Add to study',
     );
     expect(item).toBeDefined();
     item!.click();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[data-add-to-study]')!;
+    dialog.querySelector<HTMLButtonElement>('.add-to-study__row--new')!.click();
     await vi.advanceTimersByTimeAsync(0);
     const post = fetchSpy.mock.calls.find(([input]) => String(input) === '/api/studies');
     expect(post).toBeDefined();
@@ -602,8 +602,9 @@ describe('Chinese checkers finished-game page', () => {
       node = node.children[0];
     }
     expect(plies).toBe(PLIES);
-    // The stub answers 404, so the page says the save failed instead of leaving.
-    expect(alert).toHaveBeenCalled();
+    // The stub answers 404, so the dialog says the save failed instead of leaving.
+    expect(dialog.querySelector('.add-to-study__message')!.textContent).toContain('Could not save');
+    dialog.close();
   });
 
   it('flag off: reads nothing and shows no board', async () => {

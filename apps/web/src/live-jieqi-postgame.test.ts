@@ -235,6 +235,7 @@ describe('Jieqi postgame page', () => {
     );
     expect(labels).toEqual([
       'Flip board',
+      'Add to study',
       'Reveal identities',
       'Hide best move arrows',
       'Show alternatives',

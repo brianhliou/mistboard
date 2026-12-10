@@ -19,6 +19,7 @@
 
 import '../seat-disc-ink.css';
 import './seat-labels.css';
+import { openAddToStudyDialog } from './add-to-study-dialog.js';
 import type { AnalysisJobPollOptions, AnalysisJobStatus } from './analysis-job-poll.js';
 import { analysisJobFailure, analysisJobLabel } from './analysis-job-status.js';
 import './analysis-job-status.css';
@@ -28,6 +29,7 @@ import { ASSESSMENT_GLYPH } from '../assessment-glyphs.js';
 import { pieceAnimationDurationMs } from '../board-anim.js';
 import { glideChangedPieces, snapshotPieceSlots } from '../board-diff-glide.js';
 import { t } from '../i18n/catalog.js';
+import { localizedHref } from '../i18n/locale.js';
 import { isPlainLinkClick, openInlineSignIn } from '../inline-sign-in.js';
 import { type ProfileTarget, playerNameEl } from '../profile-link.js';
 import type { ShowcaseClockPair } from '../showcase-clock.js';
@@ -142,10 +144,15 @@ import {
 import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
 import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
-import { createStudyFromTree, studyExportMessage } from './study-export.js';
+import {
+  addGameToStudy,
+  addTreeToStudy,
+  createStudyFromGame,
+  createStudyFromTree,
+} from './study-export.js';
 import { createStudyMoveNote } from './study-move-note.js';
 import { deserializeTree, type SerializedTree, serializeTree } from './tree-serialize.js';
-import { underboardPanel } from './underboard-tabs.js';
+import { actionRow, underboardPanel } from './underboard-tabs.js';
 
 /** Widths where a study's move list is the one-row phone strip (study.css). */
 const STUDY_PHONE_QUERY = '(max-width: 600px)';
@@ -752,11 +759,17 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
      *  absent, not disabled. `onShuffle` re-mounts the board on a new deal. */
     shuffleDeal?: { offered(rootTruth: Truth): boolean; onShuffle(): void; hint?: string };
   };
-  /** Enable the control-bar menu's "Study" action: create a study seeded with the
-   *  current tree. Absent = the item is omitted (the study page itself omits it —
-   *  you are already in a study). `label` names the row where "Study" alone
-   *  would not say what it does (a game review: "New study from this game"). */
-  studyExport?: { variant: StudyVariantId; name: string; label?: string };
+  /** Enable "Add to study" in the control-bar menu and the Share & export tab:
+   *  the current tree as a new study, or as a chapter of one the reader has. Absent = the item is omitted (the study page itself omits it —
+   *  you are already in a study).
+   *  `fromGame` names a finished hidden-deal game: the server builds the
+   *  chapter from the stored deal and moves (#1363), since this board holds
+   *  only what the players saw. */
+  studyExport?: {
+    variant: StudyVariantId;
+    name: string;
+    fromGame?: { gameId: string };
+  };
   /** Persist the board's CURRENT facing as the chapter's default, for an owner.
    *  Sits under Flip board in the same menu because that is where an author
    *  looks when they think about orientation, and the pair reads as what it is:
@@ -1893,9 +1906,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   const analysisItemsFrom = menuItems.length;
   if (config.studyExport) {
     menuItems.push({
-      label: config.studyExport.label ?? t('review.menuStudy'),
+      label: t('review.addToStudy'),
       icon: REVIEW_MENU_ICONS.study,
-      onClick: () => saveAsStudy(),
+      onClick: addToStudy,
     });
   }
   if (config.allowClearMoves) {
@@ -2150,30 +2163,29 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     notifyChange();
   }
 
-  // One-click "save this line as a study". The study is created private and we
-  // navigate to it; naming/visibility live on the study page.
-  let studyPending = false;
-  function saveAsStudy(): void {
+  // "Add to study": a new private study, or the next chapter of one the reader
+  // has. Naming and visibility live on the study page.
+  function addToStudy(): void {
     const target = config.studyExport;
-    if (!target || studyPending) return;
-    studyPending = true;
-    void createStudyFromTree({
+    if (!target) return;
+    openAddToStudyDialog({
       variant: target.variant,
-      name: target.name,
-      tree: serializeCurrentTree(),
-    })
-      .then((result) => {
-        if (result.ok) {
-          window.location.href = `/study/${result.id}`;
-          return;
+      save: (studyId) => {
+        if (target.fromGame) {
+          const request = { gameId: target.fromGame.gameId, name: target.name };
+          return studyId ? addGameToStudy(studyId, request) : createStudyFromGame(request);
         }
-        studyPending = false;
-        window.alert(studyExportMessage(result.reason));
-      })
-      .catch(() => {
-        studyPending = false;
-        window.alert(studyExportMessage('failed'));
-      });
+        const request = {
+          variant: target.variant,
+          name: target.name,
+          tree: serializeCurrentTree(),
+        };
+        return studyId ? addTreeToStudy(studyId, request) : createStudyFromTree(request);
+      },
+      open: ({ id, chapterId }) => {
+        window.location.href = localizedHref(`/study/${id}${chapterId ? `/${chapterId}` : ''}`);
+      },
+    });
   }
 
   // ── Whole-game analysis (mainline) → underboard chart + summary + glyphs ──
@@ -2474,6 +2486,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
           },
         })
       : null;
+  // Readers look for the study action beside the other ways to take the game away, not only in the menu.
+  const shareExtra = config.studyExport
+    ? [
+        actionRow(t('review.menuStudy'), t('review.addToStudy'), addToStudy),
+        ...(config.shareExtra ?? []),
+      ]
+    : config.shareExtra;
   // The panel reports the tab it opens on too; only later switches are the
   // reader's choice.
   let underboardMounted = false;
@@ -2496,7 +2515,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     shareMovesInput,
     gameUrl: typeof window !== 'undefined' ? window.location.href : '',
     ...(config.urlPly ? { shareUrlInput } : {}),
-    shareExtra: config.shareExtra,
+    shareExtra,
   });
   underboardMounted = true;
 

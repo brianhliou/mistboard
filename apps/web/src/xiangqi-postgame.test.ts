@@ -171,7 +171,7 @@ describe('Xiangqi postgame page', () => {
     );
     expect(labels).toEqual([
       'Flip board',
-      'New study from this game',
+      'Add to study',
       'Hide best move arrows',
       'Game info',
       'Chat',

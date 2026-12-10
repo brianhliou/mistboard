@@ -352,6 +352,10 @@ describe('move-nav bar docked menu', () => {
     expect(panel).toContain('inset: auto');
     expect(panel).toContain('z-index: 8');
     expect(panel).toContain('box-shadow: none');
+    // The explorer's 40% cap would cut the menu to two rows on a short board.
+    expect(
+      block('.review-shell__right .review-rail-mainwrap > .move-nav-menu.move-nav-menu--panel'),
+    ).toContain('max-height: 100%');
     expect(block('.review-rail-footer')).toContain('z-index: 7');
     expect(
       block(

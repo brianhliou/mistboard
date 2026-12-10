@@ -163,6 +163,7 @@ definePersistenceTests('studies', () => {
     const [first, second] = studies;
     assert.equal(first!.name, 'B');
     assert.equal(first!.chapterCount, 2);
+    assert.equal(first!.variant, 'xiangqi');
     assert.deepEqual(first!.chapterNames, ['Chapter 1', 'Chapter 2']);
     // The preview carries each chapter's translation overlay, so a card can
     // localize its chapter names instead of showing the base text to everyone.

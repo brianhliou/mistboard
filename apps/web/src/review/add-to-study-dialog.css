@@ -1,0 +1,121 @@
+/* "Add to study" (add-to-study-dialog.ts): confirm-dialog.css's frame around a
+   list of places to put the game. Rules carry the dialog class so they outrank
+   the frame's own. */
+
+.confirm-dialog.add-to-study {
+  max-width: 420px;
+}
+.add-to-study .confirm-dialog-title {
+  margin-bottom: 14px;
+}
+
+.add-to-study .add-to-study__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--site-border-soft);
+  background: none;
+  color: var(--site-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.add-to-study .add-to-study__row[hidden] {
+  display: none;
+}
+.add-to-study .add-to-study__row:last-child {
+  border-bottom: 0;
+}
+/* Touch keeps :hover on the last thing tapped, so only a real pointer gets it. */
+@media (hover: hover) {
+  .add-to-study .add-to-study__row:hover:not(:disabled) {
+    background: var(--site-focus);
+  }
+}
+/* Inset, so the scrolling list does not clip it. */
+.add-to-study .add-to-study__row:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: -2px;
+}
+.add-to-study .add-to-study__row:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.add-to-study .add-to-study__row--new,
+.add-to-study .add-to-study__row--new:last-child {
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+}
+
+.add-to-study__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.add-to-study__detail {
+  flex: none;
+  color: var(--site-muted);
+  font-size: 0.85rem;
+}
+
+.add-to-study__heading {
+  margin: 16px 0 6px;
+  color: var(--site-heading);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.add-to-study__filter {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+}
+
+/* Five rows and the top of a sixth, so a longer list shows that it scrolls. */
+.add-to-study__list {
+  max-height: min(248px, 40vh);
+  overflow-y: auto;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+}
+
+.add-to-study__note,
+.add-to-study__message {
+  margin: 10px 0 0;
+  color: var(--site-muted);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.add-to-study__message {
+  color: var(--site-text);
+}
+.add-to-study__message:empty {
+  display: none;
+}
+
+.add-to-study .confirm-dialog-actions {
+  align-items: center;
+  margin-top: 16px;
+}
+.add-to-study__sign-in {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--site-radius-sm);
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
