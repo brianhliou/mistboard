@@ -1053,9 +1053,8 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      // Every preset, 1+1 included (Brian, 2026-11-06: "part of the
-      // challenge"). A turn here is a move plus a duck placement, so 1+1 is
-      // very fast; 5+5 stays the preselected default
+      // Every preset, 1+1 included (decided 2026-11-06). A turn here is a move
+      // plus a duck placement, so 1+1 is very fast; 5+5 stays the preselected default
       // (VARIANT_DEFAULT_TIME_CONTROLS in @mistboard/game).
       timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Both gated on the SAME predicate. The conformance test checks exactly

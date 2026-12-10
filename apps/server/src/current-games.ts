@@ -19,7 +19,8 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
  *   again on its next move. Except while the player to move is still at the
  *   board with time on a running clock (moverIsThinking): that is a long think,
  *   not an abandoned game, and on a 30 + 20 or a custom hour it can outlast
- *   every window here.
+ *   every window here. Up to half an hour, the wait a deploy gives it too: past
+ *   that a tab left open on a three-hour clock is the likelier story.
  * - Correspondence rooms are hydrated from the durable room_deadlines index
  *   first, so a days-per-move game with nobody connected (and therefore no
  *   in-memory room) is still on the page.
@@ -40,7 +41,12 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
  */
 
 import { clockPolicyKindFor, maybeGameSpecForId, timeClassForPace } from '@mistboard/game';
-import { type DeployGateRoom, isGameInPlay, moverIsThinking } from './deploy-gate.js';
+import {
+  DEPLOY_GATE_THINKING_CAP_MS,
+  type DeployGateRoom,
+  isGameInPlay,
+  moverIsThinking,
+} from './deploy-gate.js';
 import { liveSeatEngineName, liveSeatProfileIdentity } from './first-party-bots.js';
 import type { FlairKey } from './flair.js';
 import { logger } from './obs.js';
@@ -158,12 +164,10 @@ export function isStaleLiveRoom(
   events: readonly { type: string; at?: number }[],
   now: number,
 ): boolean {
-  if (moverIsThinking(room, now)) return false;
-  return isStaleLiveGame(
-    timeClassFor(normalizeTimeControl(timeControl ?? null)),
-    lastMoveAt(events),
-    now,
-  );
+  const lastMove = lastMoveAt(events);
+  const withinThinkingCap = lastMove === null || now - lastMove < DEPLOY_GATE_THINKING_CAP_MS;
+  if (withinThinkingCap && moverIsThinking(room, now)) return false;
+  return isStaleLiveGame(timeClassFor(normalizeTimeControl(timeControl ?? null)), lastMove, now);
 }
 
 type EngineSeatPredicate = (clientId: string | undefined) => boolean;
