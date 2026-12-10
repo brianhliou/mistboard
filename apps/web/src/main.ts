@@ -174,13 +174,14 @@ const params = new URLSearchParams(window.location.search);
 const path = window.location.pathname.replace(/\/+$/, '') || '/';
 const replaySample = params.get('replay');
 const playDeepLink = params.get('play');
-// The dev live-room shortcut (?room= / ?variant= / ?dev). /games/search and
-// /data own their own ?variant= (the picker), so the shortcut must not claim
+// The dev live-room shortcut (?room= / ?variant= / ?dev). /games/search,
+// /data and profiles own their own ?variant= (the picker), so the shortcut must not claim
 // those pages.
 const wantsLive =
   import.meta.env.DEV &&
   !playDeepLink &&
   path !== '/games/search' &&
+  !path.startsWith('/@/') &&
   path !== '/data' &&
   (params.has('room') || params.has('variant') || params.has('dev'));
 const page = params.get('page');
