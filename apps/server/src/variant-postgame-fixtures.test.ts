@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GOMOKU_DEALT_OPENINGS, getGomokuPlayerView } from '@mistboard/game';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 
 import {
@@ -50,6 +51,27 @@ test('Gomoku has a deterministic dealt-opening fixture that finishes on a five',
   assert.equal(state.status.reason, 'five');
   assert.equal(state.ply, first.setup.stones.length + result.plies);
   assert.ok(getGomokuPlayerView(state, 'black', true).winningLine.length >= 5);
+});
+
+test('Go has a deterministic fixture that finishes on a score both seats accepted', () => {
+  const spec = VARIANTS.find((entry) => entry.tenant.gameSpecId === 'go');
+  assert.ok(spec, 'Go must have a fixture generator');
+  const result = playRandomGame(spec, 7, DEFAULT_PLY_CAP);
+  assert.ok(result.finished, result.status);
+  assert.deepEqual(playRandomGame(spec, 7, DEFAULT_PLY_CAP), result);
+  const moves = result.events.slice(1) as { color: string; move: { type: string; by?: string } }[];
+  // Scoring actions are logged under the seat that took them, as a live room logs them.
+  for (const { color, move } of moves) if (move.by) assert.equal(color, move.by);
+  assert.deepEqual(
+    moves.slice(-2).map(({ move }) => move.type),
+    ['accept', 'accept'],
+  );
+  const hydration = createTenantRuntimeRoomFromEvents(goTenant, result.events as never[]);
+  assert.ok(hydration.ok, hydration.ok ? '' : hydration.error);
+  const state = hydration.room.projection.state;
+  assert.ok(state.status.type === 'finished');
+  assert.equal(state.status.reason, 'score');
+  assert.ok(state.go.result, 'the kernel finalized a score');
 });
 
 function committedSeed(roomId: string): number {

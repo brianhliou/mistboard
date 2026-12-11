@@ -377,6 +377,18 @@
       "zh-hant": "你能讓 General Blunder 贏嗎？"
     }
   },
+  "go": {
+    "title": "How to play Go",
+    "kind": "rules",
+    "description": "How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.",
+    "status": "draft",
+    "publishedAt": "2026-12-12",
+    "liveAt": 1797091200000,
+    "zhTitles": {
+      "zh-hans": "围棋规则",
+      "zh-hant": "圍棋規則"
+    }
+  },
   "gomoku": {
     "title": "Gomoku Rules",
     "kind": "rules",

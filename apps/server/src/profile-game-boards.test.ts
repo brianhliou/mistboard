@@ -239,6 +239,7 @@ test('a xiangqi game ending on a move keeps the deciding move in its final board
     card &&
       card.layout !== 'match' &&
       card.layout !== 'gomoku' &&
+      card.layout !== 'go' &&
       card.layout !== 'chinese-checkers',
   );
   const terminalFen = card.fenAtPly(events, roomId, plies);
@@ -325,6 +326,7 @@ for (const fixture of [
       card &&
         card.layout !== 'match' &&
         card.layout !== 'gomoku' &&
+        card.layout !== 'go' &&
         card.layout !== 'chinese-checkers',
     );
     const terminalFen = card.fenAtPly(events, roomId, moves.length);
@@ -442,6 +444,7 @@ async function withEveryGameEnabled(run: () => Promise<void>): Promise<void> {
 async function profileRows(
   kinds: readonly string[],
   end: 'resigned' | 'aborted' | 'live',
+  goAdmitted = true,
 ): Promise<Array<{ roomId: string; variant: string; finalBoard: FinalBoard | null }>> {
   const logs: Record<string, unknown[]> = {};
   const rows: Array<{ roomId: string; variant: string }> = [];
@@ -461,8 +464,17 @@ async function profileRows(
     },
     true,
   );
-  return attachProfileBoards(marked, boardDeps);
+  return attachProfileBoards(marked, boardDeps, { goAdmitted });
 }
+
+test('a Go game has a board only for a viewer admitted to Go', async () => {
+  await withEveryGameEnabled(async () => {
+    const [shut] = await profileRows(['go'], 'resigned', false);
+    assert.equal(shut?.finalBoard, null);
+    const [open] = await profileRows(['go'], 'resigned', true);
+    assert.equal(open?.finalBoard?.variant, 'go');
+  });
+});
 
 test('every launched kind has a final board', async () => {
   await withEveryGameEnabled(async () => {

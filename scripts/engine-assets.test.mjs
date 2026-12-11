@@ -6,9 +6,17 @@
 // the pin without a deploy; a railpack step that compiles again would put the
 // 2.5 minutes back.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
@@ -36,6 +44,10 @@ const notices = recipe.match(/^NOTICES="([^"]+)"$/m)[1].split(/\s+/);
 // The notices of the libraries KataGomo compiles in (all but its own LICENSE).
 const kataLibraryNotices = notices.filter(
   (name) => name.startsWith('katago-jungle-') && name !== 'katago-jungle-LICENSE',
+);
+// The same libraries in lightvector's KataGo (Go 9x9), at its own versions.
+const goLibraryNotices = notices.filter(
+  (name) => name.startsWith('katago-go-') && name !== 'katago-go-LICENSE',
 );
 const patches = recipe.match(/^PATCHES="([^"]+)"$/m)[1].split(/\s+/);
 const pikafishPatchSha = '790609318c020e3aeeb71a76ee7e987ee346d66005bb5eb26675544b2182d10b';
@@ -66,7 +78,7 @@ test('the Pikafish licence is copied from the file upstream ships at the pin', (
 });
 
 test('the CC0 patch is hashed and watched by the release workflow and all Railway services', () => {
-  assert.match(recipe, /^RECIPE_VERSION=6$/m);
+  assert.match(recipe, /^RECIPE_VERSION=7$/m);
   assert.ok(recipeInputs().includes(pikafishPatch));
   assert.ok(workflow.includes(`      - ${pikafishPatch}\n`));
   for (const file of railwayWatchConfigFiles(repoRoot)) {
@@ -174,7 +186,7 @@ test('railpack fetches the published engines, verifies them, and compiles none o
   );
 });
 
-test('the recipe builds and verifies the same ten binaries the image expects', () => {
+test('the recipe builds and verifies the same eleven binaries the image expects', () => {
   const binaries = recipe.match(/^BINARIES="([^"]+)"$/m)[1].split(/\s+/);
   assert.deepEqual(binaries, [
     'fairy-stockfish-xiangqi',
@@ -185,6 +197,7 @@ test('the recipe builds and verifies the same ten binaries the image expects', (
     'pikafish',
     'ab-jchess',
     'katago-jungle',
+    'katago-go',
     'jqe',
     'rapfi',
   ]);
@@ -466,6 +479,66 @@ test('the KataGo jungle net is fetched from Dandelion, checksummed, and never pa
     existsSync(resolve(repoRoot, 'apps/server/src/katago-jungle-gtp.cfg')),
     'the config the step loads is in the repo',
   );
+});
+
+// KataGo's nets for Go 9x9 come from KataGo's own site and releases. The script
+// runs here against a planted curl, so the soft-fail is exercised, not read.
+function runGoNets({ curl, engine }) {
+  const root = mkdtempSync(resolve(tmpdir(), 'katago-go-nets-'));
+  const bin = resolve(root, 'bin');
+  const tools = resolve(root, 'tools');
+  mkdirSync(bin);
+  mkdirSync(tools);
+  writeFileSync(resolve(tools, 'curl'), `#!/bin/sh\n${curl}\n`, { mode: 0o755 });
+  if (engine) writeFileSync(resolve(bin, 'katago-go'), `#!/bin/sh\n${engine}\n`, { mode: 0o755 });
+  const result = spawnSync(
+    'sh',
+    [
+      resolve(repoRoot, 'scripts/fetch-katago-go-nets.sh'),
+      bin,
+      resolve(repoRoot, 'apps/server/src/katago-go-gtp.cfg'),
+    ],
+    { env: { ...process.env, PATH: `${tools}:${process.env.PATH}` }, encoding: 'utf8' },
+  );
+  const installed = readdirSync(bin).filter((name) => name.endsWith('.gz'));
+  rmSync(root, { recursive: true, force: true });
+  return { ...result, installed };
+}
+
+test('the KataGo Go nets are fetched from KataGo, checksummed, and never packaged', () => {
+  assert.doesNotMatch(recipe, /b6c96|b10c128|humanv0|kata9x9/, 'engine-assets.sh never has a net');
+  const fetchNets = readFileSync(resolve(repoRoot, 'scripts/fetch-katago-go-nets.sh'), 'utf8');
+  for (const name of ['small', 'large', 'human', 'analysis']) {
+    assert.match(fetchNets, new RegExp(`^${name}_sha=[0-9a-f]{64}$`, 'm'));
+    const file = fetchNets.match(new RegExp(`^${name}=(\\S+)$`, 'm'))[1];
+    const server = readFileSync(resolve(repoRoot, 'apps/server/src/go-katago-engine.ts'), 'utf8');
+    assert.ok(server.includes(`'/app/bin/${file}'`), `the server looks for ${file}`);
+  }
+  const step = railpack.indexOf(
+    'sh /app/scripts/fetch-katago-go-nets.sh /app/bin /app/apps/server/src/katago-go-gtp.cfg',
+  );
+  assert.ok(step > railpack.indexOf('sh /app/scripts/engine-assets.sh verify'));
+  for (const file of railwayWatchConfigFiles(repoRoot)) {
+    const { build } = JSON.parse(readFileSync(resolve(repoRoot, file), 'utf8'));
+    assert.ok(build.watchPatterns.includes('/scripts/fetch-katago-go-nets.sh'), file);
+  }
+});
+
+test('a failed or altered Go net download installs nothing and does not block the deploy (planted)', () => {
+  const engine = 'cat >/dev/null; echo "= E5"';
+  const down = runGoNets({ curl: 'exit 22', engine });
+  assert.equal(down.status, 0, down.stderr);
+  assert.match(down.stderr, /WARNING: download failed/);
+  assert.deepEqual(down.installed, []);
+  const altered = runGoNets({
+    curl: 'while [ "$1" != -o ]; do shift; done; echo tampered > "$2"',
+    engine,
+  });
+  assert.equal(altered.status, 0, altered.stderr);
+  assert.match(altered.stderr, /WARNING: katago-go-small\.txt\.gz sha256 mismatch/);
+  assert.deepEqual(altered.installed, []);
+  const noEngine = runGoNets({ curl: 'exit 22' });
+  assert.equal(noEngine.status, 1, 'a missing binary is our fault, so it fails the build');
 });
 
 // The author allowed site use on the terms that we fetch his net from his own
@@ -791,6 +864,8 @@ test('every licence notice is copied by the build from the file upstream ships a
     'jqe-LICENSE',
     'katago-jungle-LICENSE',
     ...kataLibraryNotices,
+    'katago-go-LICENSE',
+    ...goLibraryNotices,
     'ab-jchess-LICENSE-jqe-MIT.txt',
     'ab-jchess-THIRD_PARTY_NOTICES.md',
   ]);
@@ -810,6 +885,18 @@ test('every licence notice is copied by the build from the file upstream ships a
     assert.ok(recipe.includes(`  ${line}\n`), `build runs ${line}`);
   }
   assert.ok(recipe.includes('  kx="$work/katago-jungle/cpp/external"\n'));
+  for (const line of [
+    'cp "$work/katago-go/LICENSE" "$bin/katago-go-LICENSE"',
+    'cp "$gx/half-2.2.0/LICENSE.txt" "$bin/katago-go-half-LICENSE.txt"',
+    'cp "$gx/filesystem-1.5.8/LICENSE" "$bin/katago-go-filesystem-LICENSE"',
+    'licence_header "$gx/nlohmann_json/json.hpp" "$bin/katago-go-nlohmann-json-LICENSE"',
+    'cp "$gx/tclap-1.2.5/COPYING" "$bin/katago-go-tclap-COPYING"',
+    'cp "$gx/httplib/LICENSE" "$bin/katago-go-httplib-LICENSE"',
+    'licence_header "$work/katago-go/cpp/core/sha2.cpp" "$bin/katago-go-sha2-LICENSE"',
+  ]) {
+    assert.ok(recipe.includes(`  ${line}\n`), `build runs ${line}`);
+  }
+  assert.ok(recipe.includes('  gx="$work/katago-go/cpp/external"\n'));
   assert.match(
     recipe,
     /cp "\$work\/ab-jchess\/abjchess\/LICENSE-jqe-MIT\.txt" "\$bin\/ab-jchess-LICENSE-jqe-MIT\.txt"/,
@@ -825,13 +912,14 @@ test('every licence notice is copied by the build from the file upstream ships a
   }
 });
 
-test('package refuses an archive missing a KataGomo library notice (planted)', () => {
+test('package refuses an archive missing a KataGo library notice (planted)', () => {
   assert.equal(
     kataLibraryNotices.length,
     6,
     'half, filesystem, nlohmann json, tclap, httplib, sha2',
   );
-  for (const missing of kataLibraryNotices) {
+  assert.equal(goLibraryNotices.length, 6, 'the same six for KataGo (Go)');
+  for (const missing of [...kataLibraryNotices, 'katago-go-LICENSE', ...goLibraryNotices]) {
     const root = mkdtempSync(resolve(tmpdir(), 'engine-kata-notice-missing-'));
     try {
       assert.throws(
@@ -936,7 +1024,7 @@ test('SOURCE.md names every upstream repository and pin the build fetches, in an
     // Every fetch_source <repo>.git and the pin it is fed must appear as
     // <repo>/tree/<sha>, so a new engine or a moved pin cannot skip the notice.
     const fetches = buildFetches(recipe);
-    assert.equal(fetches.length, 9, 'every fetch_source call in build is read');
+    assert.equal(fetches.length, 10, 'every fetch_source call in build is read');
     for (const [ref, url] of fetches) {
       const sha = readFileSync(resolve(repoRoot, ref), 'utf8').split('\n')[0];
       assert.ok(beside.includes(`${url}/tree/${sha}`), `SOURCE.md names ${url} at ${ref}`);

@@ -5,11 +5,7 @@ import { GAME_SPECS, type GameSpecId, isRetiredGameSpec } from '@mistboard/game'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { articles } from './articles-data.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
-import {
-  localizedRulesHref,
-  rulesHrefForGameSpec,
-  rulesSlugForGameSpec,
-} from './variant-public-surfaces.js';
+import { localizedRulesHref, rulesSlugForGameSpec } from './variant-public-surfaces.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 // variant must have a rules page and link its name to it on the info card.
 const NO_RULES_PAGE: Partial<Record<GameSpecId, string>> = {
   chess: 'study-only, never a room; /rules/chess is the chess primer, not this spec',
+  go: 'admin only (#1231); its rules page is a draft until the launch',
 };
 
 /** Every build flag that puts an unlaunched variant on the site, on. */
@@ -26,13 +23,14 @@ function stubAllVariantFlags(): void {
     'VITE_GOMOKU_ENABLED',
     'VITE_THREE_KINGDOMS_BANQI_ENABLED',
     'VITE_FFQ_BANQI_ENABLED',
+    'VITE_GO_ENABLED',
   ]) {
     vi.stubEnv(flag, 'true');
   }
 }
 
 /** Whether a variant has a rules page in the article registry. */
-async function hasRulesPage(id: GameSpecId): Promise<boolean> {
+function hasRulesPage(id: GameSpecId): boolean {
   const slug = rulesSlugForGameSpec(id);
   return articles.some((article) => article.kind === 'rules' && article.slug === slug);
 }
@@ -53,11 +51,11 @@ function cardTitle(id: GameSpecId, hrefFor: (id: GameSpecId) => string | null): 
 
 /** The live variants whose rules page exists but whose card title is not a
  *  link to it, and the ones with no rules page and no named exemption. */
-async function missingRulesLinks(hrefFor: (id: GameSpecId) => string | null): Promise<string[]> {
+function missingRulesLinks(hrefFor: (id: GameSpecId) => string | null): string[] {
   const problems: string[] = [];
   for (const spec of GAME_SPECS) {
     if (isRetiredGameSpec(spec.id) || NO_RULES_PAGE[spec.id]) continue;
-    if (!(await hasRulesPage(spec.id))) {
+    if (!hasRulesPage(spec.id)) {
       problems.push(`${spec.id}: no rules page and no exemption`);
       continue;
     }
@@ -78,17 +76,16 @@ afterEach(() => {
 });
 
 describe('the info card links every variant name to its rules page', () => {
-  it('for launched and flag-gated variants alike', async () => {
+  it('for every live variant', () => {
     stubAllVariantFlags();
-    expect(await missingRulesLinks(localizedRulesHref)).toEqual([]);
+    expect(missingRulesLinks(localizedRulesHref)).toEqual([]);
   });
 
-  it('planted: a card whose link is dropped is caught', async () => {
+  it('planted: a card that loses its link is reported', () => {
     stubAllVariantFlags();
-    expect(await missingRulesLinks(rulesHrefForGameSpec)).toEqual([]);
-    expect(
-      await missingRulesLinks((id) => (id === 'xiangqi' ? null : localizedRulesHref(id))),
-    ).toEqual(['xiangqi: title is not a link to /rules/xiangqi']);
+    expect(missingRulesLinks((id) => (id === 'xiangqi' ? null : localizedRulesHref(id)))).toEqual([
+      'xiangqi: title is not a link to /rules/xiangqi',
+    ]);
   });
 
   it('links launched Chinese Checkers to its registry rules page, flag or no flag (#1232)', () => {
@@ -96,6 +93,14 @@ describe('the info card links every variant name to its rules page', () => {
     expect(localizedRulesHref('chinese-checkers')).toBe('/rules/chinese-checkers');
     expect(cardTitle('chinese-checkers', localizedRulesHref)).toBeInstanceOf(HTMLAnchorElement);
     expect(articles.some((a) => a.kind === 'rules' && a.slug === 'chinese-checkers')).toBe(true);
+  });
+
+  it('gives hidden Go no rules link, flag or no flag (#1231)', () => {
+    // The spec is the switch: production serves no /rules/go to link to.
+    for (const flag of ['false', 'true']) {
+      vi.stubEnv('VITE_GO_ENABLED', flag);
+      expect(localizedRulesHref('go')).toBeNull();
+    }
   });
 
   it('the room, replay and review cards all take their link from localizedRulesHref', () => {

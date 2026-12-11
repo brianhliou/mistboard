@@ -3,6 +3,7 @@ import { currentAccountUser } from './../account-session.js';
 import { chineseCheckersEnabled } from '../feature-flags.js';
 import { ffqBanqiInsider } from '../ffq-banqi-access.js';
 import { parseGamePageCursor } from '../game-page-cursor.js';
+import { goAdmits } from '../go-access.js';
 import * as persistence from './../persistence.js';
 import {
   isProfileActivitySpecId,
@@ -32,10 +33,13 @@ async function profileGameRows<T extends { roomId: string; variant: string }>(
   games: readonly T[],
   parsedUrl: URL,
   listedHidden: readonly string[],
+  goAdmitted: boolean,
 ) {
   const marked = await markUnavailableGames(games, undefined, listedHidden);
   const rows = await attachProfileOpenings(marked);
-  return parsedUrl.searchParams.get('boards') === '1' ? attachProfileBoards(rows) : rows;
+  return parsedUrl.searchParams.get('boards') === '1'
+    ? attachProfileBoards(rows, undefined, { goAdmitted })
+    : rows;
 }
 
 // Which hidden playtests this viewer's profile reads may list: FFQ banqi for
@@ -118,6 +122,7 @@ export async function tryHandle(
           profile.games,
           parsedUrl,
           profileListedHiddenSpecs(hiddenAccess.filters, isViewer),
+          goAdmits(viewer),
         ),
         isViewer,
         relation: relation ? { following: relation.following, blocked: relation.blocked } : null,
@@ -223,6 +228,7 @@ export async function tryHandle(
           hiddenAccess.filters,
           viewer?.handle.toLowerCase() === handle.toLowerCase(),
         ),
+        goAdmits(viewer),
       ),
       total: page.total,
       // With the first page: what each cell of the counts row lists, under this

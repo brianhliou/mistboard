@@ -613,6 +613,8 @@ test('the PGN Variant tag is the registry public name for every exported tenant 
     'three-kingdoms-banqi': 'Three Kingdoms Banqi',
     gomoku: 'Gomoku',
     'xiangqi-mahjong': 'Xiangqi Mahjong',
+    // Go writes SGF and JSON, no PGN; pinned so every exporting variant is listed.
+    go: 'Go',
     'chinese-checkers': 'Chinese Checkers',
   };
   // A variant that starts exporting must be pinned here.

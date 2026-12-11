@@ -28,12 +28,13 @@ import {
   getUserRatingHistory,
 } from './persistence-profiles.js';
 
-// The hidden-playtest clause (notFFQBanqiGame). While Chinese checkers (#1232)
-// is also a hidden playtest it shares the clause, so the list may end in
-// 'chinese-checkers'. Anchored on FFQ as the first id so the longer
-// deleted-variants list, which starts with other ids, never satisfies or trips it.
-const FFQ_HIDDEN_CLAUSE = /games\.variant NOT IN \('ffq-banqi'(?:, 'chinese-checkers')?\)/;
-
+// The hidden-playtest clause (notHiddenPlaytestGame). While Go 9x9 (#1231) and
+// Chinese checkers (#1232) are also hidden playtests they share the clause, so
+// the list may go on with 'go' and 'chinese-checkers'. Anchored on FFQ as the
+// first id so the longer deleted-variants list, which starts with other ids,
+// never satisfies or trips it.
+const FFQ_HIDDEN_CLAUSE =
+  /games\.variant NOT IN \('ffq-banqi'(?:, 'go')?(?:, 'chinese-checkers')?\)/;
 function hiddenFixture(t: TestContext) {
   const spec = gameSpecForId(FFQ_BANQI_SPEC_ID);
   const surface = spec.publicSurface;

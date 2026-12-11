@@ -3,7 +3,7 @@
 // summed over every bot it runs (read live from /api/bots). Adding an engine is
 // one entry here, in order of games played. Licence lines stay on /source.
 
-import { gomokuEnabled } from './feature-flags.js';
+import { goEnabled, gomokuEnabled } from './feature-flags.js';
 import type { I18nKey } from './i18n/catalog.js';
 
 export type EngineAuthor = {
@@ -39,6 +39,10 @@ export const PIKAFISH_JIEQI_NET_LICENSE_URL = '/engine/pikafish-jieqi/jieqi-net-
 export const ABJCHESS_ENGINE_ASSET_VERSION = 'efc83867-emsdk3174-net20261030';
 /** The AB-JChess browser build's notes: commit, recipe, net and source archive (#800). */
 export const ABJCHESS_BROWSER_BUILD_URL = `/engine/ab-jchess/README.md?v=${ABJCHESS_ENGINE_ASSET_VERSION}`;
+
+export const KATAGO_REPO_URL = 'https://github.com/lightvector/KataGo';
+/** The licence on KataGo's networks, its own page beside the MIT code licence. */
+export const KATAGO_NETWORKS_LICENSE_URL = 'https://katagotraining.org/network_license/';
 
 export const RAPFI_REPO_URL = 'https://github.com/dotb1ue/rapfi';
 export const RAPFI_NETWORKS_LICENSE_URL = '/engine/rapfi/NETWORKS-CC0.txt';
@@ -104,6 +108,17 @@ const ENGINE_CREDITS: readonly EngineCredit[] = [
     botIds: ['rapfi', ...levels('rapfi-level-', 8)],
     href: RAPFI_REPO_URL,
     enabled: gomokuEnabled,
+  },
+  {
+    // Levels 1 to 3 are our own search (go-bot.ts), so they stay off this list.
+    id: 'katago-go',
+    engine: 'KataGo',
+    authors: [{ name: 'thanks.katagoAuthor', href: KATAGO_REPO_URL }],
+    body: 'thanks.katagoGoBody',
+    gameSpecIds: ['go'],
+    botIds: levels('go-bot-level-', 8).slice(3),
+    href: KATAGO_REPO_URL,
+    enabled: goEnabled,
   },
 ];
 

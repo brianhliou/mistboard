@@ -15,6 +15,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isAllowedEngineTimeControl,
@@ -54,7 +55,7 @@ import {
   type SeekPreferredColor,
   seekRequestBody,
 } from './correspondence-model.js';
-import { correspondenceEnabled } from './feature-flags.js';
+import { correspondenceEnabled, goEnabled } from './feature-flags.js';
 import { setFFQBanqiEngineOptions } from './ffq-banqi-access.js';
 import { prewakeFogEngineForSetup } from './fog-engine-prewake.js';
 import { localizedBotName, variantNameKeyForSpecId } from './game-display.js';
@@ -172,6 +173,7 @@ export type LandingPlayChoice = {
 export type LandingPlayMode = 'lobby' | 'pvp' | 'pve';
 export type LandingGameSpecId =
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -2122,6 +2124,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let variantPickerOpen = false;
   let playerPickerOpen = false;
   let setPlayerPickerOpen = (_open: boolean) => {};
+  // Naming a player sends a live friend challenge, which needs the variant's
+  // lobby. Go's lobby opens only with its build flag (#1231); with the
+  // switch off an admin shares the room between people by link.
+  const challengeOffered = (): boolean =>
+    choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({
     locale,
     onChange: () => {
@@ -2622,7 +2629,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     correspondenceModeButton.setAttribute('aria-checked', corrActive ? 'true' : 'false');
 
     correspondenceGroup.hidden = !corrActive;
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     challengePlayer.setRealtime(!corrActive);
     syncCustomTime();
 
@@ -3110,7 +3117,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   ratingSection.section.append(ratedAccountNotice);
   syncAccountRequirement = () => {
     correspondenceAccountNotice.hidden = !correspondenceNeedsAccount();
-    challengePlayer.section.hidden = choice.mode !== 'pvp' || isGuest();
+    challengePlayer.section.hidden = !challengeOffered();
     if (!startButton.hasAttribute('aria-busy')) {
       startButton.textContent = hostActive()
         ? t('correspondence.hostPlay', { name: HOST_NAME }, locale)
@@ -4684,6 +4691,7 @@ export function roomCreationGameSpecId(
   setup: LandingRoomSetup,
 ):
   | typeof GOMOKU_SPEC_ID
+  | typeof GO_SPEC_ID
   | typeof DARK_CHESS_SPEC_ID
   | typeof DARK_XIANGQI_SPEC_ID
   | typeof JIEQI_SPEC_ID
@@ -4701,6 +4709,7 @@ export function roomCreationGameSpecId(
   | typeof CHINESE_CHECKERS_SPEC_ID
   | typeof XIANGQI_SPEC_ID {
   if (setup.gameSpecId === GOMOKU_SPEC_ID) return GOMOKU_SPEC_ID;
+  if (setup.gameSpecId === GO_SPEC_ID) return GO_SPEC_ID;
   // Chinese Checkers (#1232); the server refuses it while its kill switch is off.
   if (setup.gameSpecId === CHINESE_CHECKERS_SPEC_ID) return CHINESE_CHECKERS_SPEC_ID;
   if (setup.gameSpecId === MAHJONG_SPEC_ID) return MAHJONG_SPEC_ID;

@@ -22,7 +22,7 @@ import {
   userFromRow,
 } from './persistence-accounts.js';
 import { getUserAchievements, type UserAchievement } from './persistence-achievements.js';
-import { botSeat, notFFQBanqiGame, seatWonGame } from './persistence-counted-games.js';
+import { botSeat, notHiddenPlaytestGame, seatWonGame } from './persistence-counted-games.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import type { GameMode, GameTermination, GameVisibility } from './persistence-game-lifecycle.js';
 import type { GameParticipantColor, GameResult, ProfileGameRecord } from './persistence-games.js';
@@ -70,6 +70,7 @@ export const GAME_VARIANTS_BY_RATING_POOL = {
   crazyhouse_xiangqi: ['crazyhouse-xiangqi'],
   xiangqi_mahjong: ['xiangqi-mahjong'],
   chinese_checkers: ['chinese-checkers'],
+  go: ['go'],
 } as const satisfies Record<RatingVariant, readonly string[]>;
 
 const sqlString = (value: string): string => {
@@ -670,7 +671,7 @@ function listedGamesSql(filters: UserGamesQueryFilters, isViewer: boolean): stri
      WHERE game_participants.subject_type = 'user'
        AND game_participants.subject_id = $1
        AND games.status = 'completed'
-       AND ${notFFQBanqiGame('games', profileListedHiddenSpecs(filters, isViewer))}
+       AND ${notHiddenPlaytestGame('games', profileListedHiddenSpecs(filters, isViewer))}
        ${profileVisibilityClause(isViewer)}`;
 }
 
@@ -824,7 +825,7 @@ export async function listRecentOpponents(
      WHERE me.subject_type = 'user'
        AND me.subject_id = $1
        AND games.status = 'completed'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND opponent.closed_at IS NULL
        AND opponent.profile_visibility <> 'private'
      GROUP BY opponent.id, opponent.handle, opponent.display_name
@@ -905,7 +906,7 @@ export async function getUserProfileByHandle(
      WHERE game_participants.subject_type = 'user'
        AND game_participants.subject_id = $1
        AND games.status = 'completed'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND ${RATED_POOL_VARIANTS_SQL}
        ${visibilityClause}
      GROUP BY 1`,
@@ -983,7 +984,7 @@ export async function getUserProfileByHandle(
          AND game_participants.subject_id = $1
          AND games.status = 'completed'
          AND games.variant = ANY($2::text[])
-         ${options.includeFFQ ? '' : `AND ${notFFQBanqiGame()}`}
+         ${options.includeFFQ ? '' : `AND ${notHiddenPlaytestGame()}`}
          ${visibilityClause}
        GROUP BY games.variant`,
       [user.id, activityVariants],
@@ -1215,7 +1216,7 @@ export async function getUserRatingHistory(
      WHERE game_participants.subject_type = 'user'
        AND game_participants.subject_id = $1
        AND games.status = 'completed'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pvp'
        AND COALESCE(games.rated, false) = true
        AND game_participants.elo_before IS NOT NULL

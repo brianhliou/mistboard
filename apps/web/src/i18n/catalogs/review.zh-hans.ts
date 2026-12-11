@@ -1185,6 +1185,7 @@ export const ZH_HANS_REVIEW = {
   'review.gradeCard.best': '更好的是 {move}',
   'review.gradeCard.blunder': '漏着',
   'review.gradeCard.inaccuracy': '失准',
+  'replay.winChanceFor': '{side}胜率',
   'review.gradeCard.loss': '胜率损失 {points} 个百分点',
   'review.gradeCard.mistake': '错着',
 } satisfies Partial<Record<ReviewI18nKey, string>>;

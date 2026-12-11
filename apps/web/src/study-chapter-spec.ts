@@ -47,6 +47,8 @@ export type StudyTreeNode = {
 export type StudyChapterPayload = {
   id: string;
   hasDecisions?: boolean;
+  /** The chapter has stored engine analysis (GET …/chapters/:cid/analysis). */
+  hasAnalysis?: boolean;
   name?: string;
   variant?: string;
   orientation?: 'red' | 'black' | string;

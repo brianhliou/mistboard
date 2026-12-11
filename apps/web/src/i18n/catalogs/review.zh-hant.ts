@@ -1185,6 +1185,7 @@ export const ZH_HANT_REVIEW = {
   'review.gradeCard.best': '更好的是 {move}',
   'review.gradeCard.blunder': '漏著',
   'review.gradeCard.inaccuracy': '失準',
+  'replay.winChanceFor': '{side}勝率',
   'review.gradeCard.loss': '勝率損失 {points} 個百分點',
   'review.gradeCard.mistake': '錯著',
 } satisfies Partial<Record<ReviewI18nKey, string>>;

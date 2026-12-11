@@ -10,6 +10,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
+import { guardGoHttpRead } from './go-http.js';
 import * as accountRoute from './routes/account.js';
 import * as achievementsRoute from './routes/achievements.js';
 import * as adminAccountsRoute from './routes/admin-accounts.js';
@@ -38,6 +39,7 @@ import * as ffqBanqiGamesRoute from './routes/ffq-banqi-games.js';
 import * as fortressXiangqiGamesRoute from './routes/fortress-xiangqi-games.js';
 import * as forumRoute from './routes/forum.js';
 import * as gamesRoute from './routes/games.js';
+import * as goGamesRoute from './routes/go-games.js';
 import * as gomokuGamesRoute from './routes/gomoku-games.js';
 import * as historicalXiangqiGamesRoute from './routes/historical-xiangqi-games.js';
 import * as inboxRoute from './routes/inbox.js';
@@ -150,6 +152,7 @@ export const routes: RouteModule[] = [
   ffqBanqiGamesRoute,
   xiangqiMahjongGamesRoute,
   gomokuGamesRoute,
+  goGamesRoute,
   chineseCheckersGamesRoute,
   gamesRoute,
   relationsRoute,
@@ -174,6 +177,7 @@ export async function handleApiRequest(
   const pathname = parsedUrl.pathname;
 
   if (await guardFFQBanqiHttpRead(ctx, request, response, parsedUrl)) return;
+  if (await guardGoHttpRead(ctx, request, response, parsedUrl)) return;
 
   for (const route of routes) {
     if (await route.tryHandle(ctx, request, response, pathname, parsedUrl)) return;

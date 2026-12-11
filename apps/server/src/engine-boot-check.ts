@@ -19,11 +19,13 @@ import {
   crazyhouseXiangqiEnabled,
   duckXiangqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   jieqiEnabled,
   jungleEnabled,
   jungleFlipEnabled,
   xiangqiEnabled,
 } from './feature-flags.js';
+import { goKatagoPath } from './go-katago-engine.js';
 import {
   abJchessNetPath,
   abJchessPath,
@@ -36,6 +38,7 @@ import { jungleEnginePath } from './jungle-engine.js';
 import { jungleFlipEnginePath } from './jungle-flip-engine.js';
 import { katagoJungleEnginePath, katagoJungleNetPath } from './jungle-katago-engine.js';
 import { logger } from './obs.js';
+import { isProductionLikeRuntime } from './server-policy.js';
 import { fairyStockfishPath } from './uci-engine-harness.js';
 import { pikafishXiangqiPath } from './xiangqi-pikafish-engine.js';
 
@@ -141,6 +144,17 @@ const ENGINE_PROBES: readonly EngineProbe[] = [
     binary: 'jungle-flip-engine',
     enabled: jungleFlipEnabled,
     resolvePath: jungleFlipEnginePath,
+  },
+  {
+    // KataGo and its four nets (fetched from KataGo's own site by railpack.json,
+    // which soft-fails). Missing any of them, every Go level falls back to the
+    // TypeScript bot and game review is off, so this is the only signal.
+    variant: 'go',
+    binary: 'katago-go',
+    // Admins play Go in production while its flag is off (go-access.ts), so
+    // production is probed either way.
+    enabled: () => goEnabled() || isProductionLikeRuntime(),
+    resolvePath: goKatagoPath,
   },
 ];
 

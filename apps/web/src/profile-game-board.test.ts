@@ -38,6 +38,7 @@ const ENDINGS: Record<FinalBoardPlacementVariant, FinalBoardCell[]> = {
   'jungle-flip': [piece(0, 1, 'red', 'rat'), { ...at(3, 4), kind: 'hidden' }],
   'dark-chess': [piece(4, 1, 'white', 'king'), piece(4, 8, 'black', 'king')],
   gomoku: [piece(0, 1, 'black', 'stone'), piece(14, 15, 'white', 'stone')],
+  go: [piece(0, 1, 'black', 'stone'), piece(8, 9, 'white', 'stone')],
   'chinese-checkers': [piece(0, 1, 'red', 'marble'), piece(120, 1, 'blue', 'marble')],
 };
 

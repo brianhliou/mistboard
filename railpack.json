@@ -21,6 +21,7 @@
         "sh /app/scripts/fetch-fsf-xiangqi-net.sh /app/bin",
         "sh /app/scripts/fetch-abjchess-net.sh /app/bin",
         "sh /app/scripts/fetch-katago-jungle-net.sh /app/bin /app/apps/server/src/katago-jungle-gtp.cfg",
+        "sh /app/scripts/fetch-katago-go-nets.sh /app/bin /app/apps/server/src/katago-go-gtp.cfg",
         "if [ ${MISTBOARD_BUILD_ENGINE:-0} = 1 ]; then curl --proto =https --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal; fi",
         {
           "path": "/root/.cargo/bin"

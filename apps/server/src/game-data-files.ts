@@ -56,7 +56,13 @@ import { isTenantGameOrigin, type TenantGameOrigin } from './variant-tenant/tena
 export type DataFileFormat = 'jsonl' | 'pgn';
 
 const EXPORT_FORMAT_FOR: Record<DataFileFormat, GameExportFormat> = { jsonl: 'json', pgn: 'pgn' };
-const FILE_FORMAT_FOR: Record<GameExportFormat, DataFileFormat> = { json: 'jsonl', pgn: 'pgn' };
+// SGF has no monthly file: Go is the only variant that exports it, and Go is
+// not public, so /data offers it nothing. Null keeps the map exhaustive.
+const FILE_FORMAT_FOR: Record<GameExportFormat, DataFileFormat | null> = {
+  json: 'jsonl',
+  pgn: 'pgn',
+  sgf: null,
+};
 
 function canonicalIndex(variant: string): number {
   const index = (CANONICAL_VARIANT_ORDER as readonly string[]).indexOf(variant);
@@ -127,7 +133,9 @@ export const ALL_VARIANTS_KEY = 'all';
 /** File formats for a variant, in the export table's order (PGN first where it exists). */
 export function dataFormatsForVariant(variant: string): DataFileFormat[] {
   if (variant === ALL_VARIANTS_KEY) return ['jsonl'];
-  return exportFormatsForVariant(variant).map((format) => FILE_FORMAT_FOR[format]);
+  return exportFormatsForVariant(variant)
+    .map((format) => FILE_FORMAT_FOR[format])
+    .filter((format): format is DataFileFormat => format !== null);
 }
 
 /** A monthly file's variant key: an offered export-table variant, or 'all'. Nothing else. */

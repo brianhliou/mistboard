@@ -186,7 +186,8 @@ function classify({ runtimeStatus, publicSurface, gate, registered }) {
 
 const LEGEND = {
   'flag-gated': "built + registered + publicSurface 'casual'; live iff its env flag is on",
-  'built-hidden': "built + registered but publicSurface 'hidden' — not offered publicly",
+  'built-hidden':
+    "built + registered but publicSurface 'hidden' — not offered publicly (an unlaunched playtest). Hidden unless --all",
   'flagged-no-tenant': 'has a launch flag but no tenant — would 501',
   'not-integrated': 'reserved in the gate, never built; every request 501s',
   planned: "runtimeStatus 'future' — an id only",
@@ -251,8 +252,8 @@ async function main() {
   const args = process.argv.slice(2);
   const wantProd = args.includes('--prod');
   const asJson = args.includes('--json');
-  // Retired specs are not variants to anyone; they are listed only on request
-  // so a session sizing the launched set never counts them.
+  // Retired and built-hidden specs are not variants to a player; they are listed
+  // only on request so a session sizing the launched set never counts them.
   const wantAll = args.includes('--all');
 
   const specs = parseSpecs();
@@ -288,7 +289,7 @@ async function main() {
         prodLevels: prodLevels?.levels?.get(spec.id) ?? null,
       };
     })
-    .filter((row) => wantAll || row.status !== 'retired')
+    .filter((row) => wantAll || (row.status !== 'retired' && row.status !== 'built-hidden'))
     .sort((a, b) => a.status.localeCompare(b.status) || a.id.localeCompare(b.id));
 
   if (asJson) {
@@ -316,9 +317,15 @@ async function main() {
   }
 
   const retiredCount = [...specs.values()].filter((s) => s.runtimeStatus === 'retired').length;
+  const unlaunchedCount = [...specs.values()].filter(
+    (s) => s.runtimeStatus !== 'retired' && s.publicSurface === 'hidden' && tenants.has(s.id),
+  ).length;
   console.log(
     `\n${rows.length} specs · ${flags.size} feature flags` +
-      (wantAll || retiredCount === 0 ? '' : ` · ${retiredCount} retired hidden (--all to list)`),
+      (wantAll || retiredCount === 0 ? '' : ` · ${retiredCount} retired hidden (--all to list)`) +
+      (wantAll || unlaunchedCount === 0
+        ? ''
+        : ` · ${unlaunchedCount} unlaunched hidden (--all to list)`),
   );
   console.log('Flags default to OFF and are set per environment, so "flag-gated" is not "live".');
   console.log(

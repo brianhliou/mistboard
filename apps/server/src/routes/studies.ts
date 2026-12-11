@@ -20,10 +20,12 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
+  ADMIN_ONLY_STUDY_SPEC_IDS,
   createInitialFFQBanqiState,
   FFQ_BANQI_FACE_UP_SQUARES,
   FFQ_BANQI_PUBLIC_REPLAY,
   FLAG_GATED_STUDY_SPEC_IDS,
+  GO_SPEC_ID,
   initialStartFen,
   isAdminOnlyStudySpecId,
   isStudyEligibleSpecId,
@@ -34,6 +36,7 @@ import {
   validateFFQBanqiReplayTree,
 } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
+import { goAdmits } from './../go-access.js';
 import { jieqiDecisionsForViewer } from './../jieqi-luck.js';
 import * as persistence from './../persistence.js';
 import {
@@ -47,7 +50,6 @@ import {
   studyVariantGatedOff,
 } from './../study-admin-only.js';
 import { buildStudyFromGame, studyFromGameWriter } from './../study-from-game.js';
-import { threeKingdomsBanqiAdmits } from './../three-kingdoms-banqi-access.js';
 import { variantTenantForRoomId } from './../variant-tenant/registry.js';
 import {
   readJsonBody,
@@ -70,14 +72,37 @@ const FEATURED_PATH = new RegExp(`^/api/admin/studies/(${ID})/featured$`);
 const SLUG_PATH = new RegExp(`^/api/admin/studies/(${ID})/slug$`);
 
 // ── Admin-only study variants (#628) ──
-// Who may see a study in an ADMIN_ONLY_STUDY_SPEC_IDS variant: the same rule
-// as the Three Kingdoms banqi rooms (three-kingdoms-banqi-access.ts): an admin
-// account, or everyone when the local playtest flag is on (never in Railway).
-async function adminOnlyStudyAdmits(request: IncomingMessage): Promise<boolean> {
-  return threeKingdomsBanqiAdmits(await currentAccountUser(request));
+// Who may see a study in an ADMIN_ONLY_STUDY_SPEC_IDS variant: each variant's
+// own playtest rule, the one its rooms use. An admin-only variant with no entry
+// here admits admins only, so adding an id to the list can never open its
+// studies wider than that.
+type StudyAdmit = (user: Awaited<ReturnType<typeof currentAccountUser>>) => boolean;
+const ADMIN_ONLY_STUDY_ADMITS: Readonly<Record<string, StudyAdmit>> = {
+  [GO_SPEC_ID]: goAdmits,
+};
+
+export function adminOnlyStudyVariantAdmits(
+  variant: string,
+  user: Awaited<ReturnType<typeof currentAccountUser>>,
+): boolean {
+  const admit = ADMIN_ONLY_STUDY_ADMITS[variant];
+  return admit ? admit(user) : user?.accountRole === 'admin';
 }
 
-type AdminOnlyStudyGate = (request: IncomingMessage) => Promise<boolean>;
+async function adminOnlyStudyAdmits(
+  request: IncomingMessage,
+  variants: readonly string[],
+): Promise<boolean> {
+  const user = await currentAccountUser(request);
+  return variants.every((variant) => adminOnlyStudyVariantAdmits(variant, user));
+}
+
+/** Whether the requester may see studies in every one of `variants` (the
+ *  admin-only ones a study holds, or the whole list for a list read). */
+type AdminOnlyStudyGate = (
+  request: IncomingMessage,
+  variants: readonly string[],
+) => Promise<boolean>;
 let adminOnlyStudyGate: AdminOnlyStudyGate = adminOnlyStudyAdmits;
 
 /** Tests only: replace the gate (a planted open gate must fail the refusal
@@ -101,13 +126,16 @@ async function hiddenFromRequester(request: IncomingMessage, studyId: string): P
   // A flag-gated variant (#1232) whose flag is off: hidden from everyone,
   // admins included, exactly as a missing study.
   if (studyHasGatedOffChapter(study)) return true;
-  if (!studyHasAdminOnlyChapter(study)) return false;
-  return !(await adminOnlyStudyGate(request));
+  if (!variants || !studyHasAdminOnlyChapter(study)) return false;
+  const gated = [...new Set(variants.filter((variant) => isAdminOnlyStudySpecId(variant)))];
+  return !(await adminOnlyStudyGate(request, gated));
 }
 
+// The lists filter every admin-only variant together, so a list includes them
+// only for a requester admitted to all of them.
 async function listAccessFor(request: IncomingMessage): Promise<StudyListAccess> {
   return {
-    includeAdminOnly: await adminOnlyStudyGate(request),
+    includeAdminOnly: await adminOnlyStudyGate(request, ADMIN_ONLY_STUDY_SPEC_IDS),
     includeFlagGated: FLAG_GATED_STUDY_SPEC_IDS.filter((id) => !studyVariantGatedOff(id)),
   };
 }
@@ -314,8 +342,15 @@ const CHAPTER_TAG_KEYS = [
   'round',
   'site',
   'ply',
+  'dead',
 ] as const;
 const CHAPTER_TAG_MAX = 120;
+// `dead` lists the stones a finished Go game scored as dead, space-separated
+// points ("C3 D4"), so a replay draws the score the result was counted from.
+// Up to 81 points of three characters each on a 9x9 board.
+const CHAPTER_TAG_MAX_BY_KEY: Partial<Record<(typeof CHAPTER_TAG_KEYS)[number], number>> = {
+  dead: 400,
+};
 
 export function parseChapterTags(value: unknown): persistence.StudyChapterTags {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
@@ -324,7 +359,7 @@ export function parseChapterTags(value: unknown): persistence.StudyChapterTags {
   for (const key of CHAPTER_TAG_KEYS) {
     const raw = source[key];
     if (typeof raw !== 'string') continue;
-    const trimmed = raw.trim().slice(0, CHAPTER_TAG_MAX);
+    const trimmed = raw.trim().slice(0, CHAPTER_TAG_MAX_BY_KEY[key] ?? CHAPTER_TAG_MAX);
     if (trimmed) tags[key] = trimmed;
   }
   return tags;
@@ -690,7 +725,7 @@ async function createStudy(
   if (
     !isStudyEligibleSpecId(variant) ||
     studyVariantGatedOff(variant) ||
-    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request)))
+    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request, [variant])))
   ) {
     writeJson(response, 400, { error: 'unsupported_variant' });
     return true;
@@ -757,7 +792,7 @@ async function createStudyFromGame(
     !studyFromGameWriter(variant) ||
     !isStudyEligibleSpecId(variant) ||
     studyVariantGatedOff(variant) ||
-    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request)))
+    (isAdminOnlyStudySpecId(variant) && !(await adminOnlyStudyGate(request, [variant])))
   ) {
     writeJson(response, 400, { error: 'unsupported_variant' });
     return true;

@@ -5,6 +5,10 @@
 import {
   accuracyPercent,
   gameAccuracy,
+  goMoveJudgment,
+  goPointsAccuracy,
+  goPointsLost,
+  isGoAnalysisEngine,
   type MoveJudgment,
   moveJudgment,
   winPercent,
@@ -45,6 +49,10 @@ export type PlyEval = {
    *  mated). Tagged by the server sweep, or on the client from the moves for rows cached
    *  before the tag (xiangqiRuleMate). The move list shows the rule instead of "#1". */
   rule?: 'perpetual-check';
+  /** Go only (KataGo, engineId `katago-go…`): the first seat's score lead in points, same
+   *  POV as `cp`. When both plies around a move carry it, the move is graded on the points
+   *  the mover gave up (go-analysis.ts), not on its win-chance drop. */
+  scoreLead?: number;
 };
 
 export type XiangqiGameAnalysisResponse = {
@@ -74,6 +82,9 @@ export type MoveAnalysis = {
   /** Win-chance points the mover gave up, on a judged move only (the drop the judgment was
    *  graded on). Feeds the grade card ("lost 12 points"). */
   winLoss?: number;
+  /** Go only: points of score lead the mover gave up, on a move whose grade came from
+   *  points (goMoveJudgment) rather than win chance. The grade card then speaks in points. */
+  pointsLost?: number;
   praise?: MovePraise;
 };
 
@@ -161,6 +172,12 @@ export function withPraise(
 
 const ACPL_CAP = 1000;
 
+const JUDGMENT_RANK = { inaccuracy: 1, mistake: 2, blunder: 3 } as const;
+
+function judgmentRank(judgment: MoveJudgment): number {
+  return judgment ? JUDGMENT_RANK[judgment] : 0;
+}
+
 /** Centipawns from a side's POV, capped so a decisive eval / mate can't blow up ACPL. */
 function moverCp(cpRed: number | null, mate: number | null, mover: 'red' | 'black'): number {
   const sign = mover === 'red' ? 1 : -1;
@@ -186,6 +203,8 @@ export function computeGameAnalysis(
 ): GameAnalysis {
   const firstMover = opts?.firstMover ?? 'red';
   const evals = [...response.plies].sort((a, b) => a.ply - b.ply);
+  // Go counts in points: a KataGo record grades each move on the score lead it gave up.
+  const gradeByPoints = isGoAnalysisEngine(response.engineId);
   const moves: MoveAnalysis[] = [];
   // Stored scores use the analysing engine's own units: centipawns on an engine
   // curve, or expected score * 1000. The stored engineId selects the model.
@@ -234,6 +253,9 @@ export function computeGameAnalysis(
     black: { losses: [], i: 0, m: 0, b: 0 },
   };
 
+  // Go only: each move's accuracy counts the points it lost, like its grade does.
+  const pointsAccuracies = new Map<number, number>();
+
   for (let ply = 1; ply < evals.length; ply += 1) {
     const before = evals[ply - 1]!;
     const after = evals[ply]!;
@@ -247,15 +269,36 @@ export function computeGameAnalysis(
     const isChance = chancePlies.has(ply);
     const isUnstable = unstablePlies.has(ply) || rulePlies.has(ply);
     const isBestPlayed = bestPlayed.has(ply);
+    const pointsLost =
+      gradeByPoints && before.scoreLead != null && after.scoreLead != null
+        ? goPointsLost(before.scoreLead, after.scoreLead, mover === 'red')
+        : null;
+    // Go grades by the worse of points lost and win chance lost: points alone miss the
+    // one-point slips that decide an even 9x9 game, win chance alone goes blind once the
+    // game is decided. A tie keeps the points wording on the grade card.
+    const pointsJudgment = pointsLost !== null ? goMoveJudgment(pointsLost) : null;
+    const winJudgment = moveJudgment(winBefore, winAfter);
+    const gradedByPoints =
+      pointsLost !== null && judgmentRank(pointsJudgment) >= judgmentRank(winJudgment);
     const judgment =
-      isChance || isUnstable || isBestPlayed ? null : moveJudgment(winBefore, winAfter);
-    const accuracy = isBestPlayed ? 100 : accuracyPercent(winBefore, winAfter);
+      isChance || isUnstable || isBestPlayed ? null : gradedByPoints ? pointsJudgment : winJudgment;
+    const winAccuracy = accuracyPercent(winBefore, winAfter);
+    const accuracy = isBestPlayed
+      ? 100
+      : pointsLost !== null
+        ? Math.min(winAccuracy, goPointsAccuracy(pointsLost))
+        : winAccuracy;
+    if (pointsLost !== null) pointsAccuracies.set(ply, accuracy);
     moves.push({
       ply,
       mover,
       judgment,
       accuracy,
-      ...(judgment ? { winLoss: Math.max(0, winBefore - winAfter) } : {}),
+      ...(judgment
+        ? gradedByPoints && pointsLost !== null
+          ? { pointsLost }
+          : { winLoss: Math.max(0, winBefore - winAfter) }
+        : {}),
     });
 
     // A chance move doesn't contribute to a player's mistake counts or ACPL — we can't say the
@@ -283,6 +326,7 @@ export function computeGameAnalysis(
   // Best-played plies are pinned to 100 in the same override map (a move that matched the
   // engine's own choice is 100% accurate by definition, whatever the two-search drift says).
   const accuracyOverride = new Map<number, number | null>([
+    ...pointsAccuracies,
     ...[...chancePlies].map((ply): [number, number | null] => [ply, null]),
     ...[...unstablePlies].map((ply): [number, number | null] => [ply, null]),
     ...[...rulePlies].map((ply): [number, number | null] => [ply, null]),

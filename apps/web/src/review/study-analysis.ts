@@ -10,6 +10,7 @@
 
 import {
   coveredStudyAnalysisPlies,
+  isGoAnalysisEngine,
   serializedTreeMainline,
   serializedTreeRootFen,
   studyAnalysisCoveredPlies,
@@ -27,9 +28,13 @@ export type StudyChapterAnalysisResponse = {
 };
 
 /** Who moves first from a chapter's start: the FEN's side-to-move field
- *  ('b' is Black in every FEN spelling the site writes), Red otherwise. */
-function firstMoverOf(rootFen: string | null): 'red' | 'black' {
-  return rootFen?.trim().split(/\s+/)[1] === 'b' ? 'black' : 'red';
+ *  ('b' is Black in every FEN spelling the site writes), Red otherwise. A Go
+ *  record is the exception: Black moves first in Go and holds the first ('red')
+ *  seat, so its position's 'b' names that seat (go-analysis.ts). */
+function firstMoverOf(rootFen: string | null, engineId: string): 'red' | 'black' {
+  const turn = rootFen?.trim().split(/\s+/)[1];
+  if (isGoAnalysisEngine(engineId)) return turn === 'w' ? 'black' : 'red';
+  return turn === 'b' ? 'black' : 'red';
 }
 
 /** The stored analysis as the review shell's GameAnalysis, over the prefix of
@@ -47,7 +52,7 @@ export function studyChapterGameAnalysis(
   if (!plies) return null;
   return computeGameAnalysis(
     { engineId: stored.engineId, depth: stored.depth, plies },
-    { firstMover: firstMoverOf(rootFen) },
+    { firstMover: firstMoverOf(rootFen, stored.engineId) },
   );
 }
 

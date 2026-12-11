@@ -37,6 +37,11 @@ export type GameResultLines = {
   /** '1-0' / '0-1' / '½-½' for two-seat games; null where a score means nothing. */
   score: string | null;
   summary: string;
+  /** Hover text for the summary: detail kept off it so it stays one line. */
+  title?: string | null;
+  /** A second, quieter line under the summary (Go's point count). The phone
+   *  move strip has no room for it; the post-game sheet shows it. */
+  detail?: string | null;
 };
 
 /** Two-seat score, first seat first (white or red), the way both games write it. */
@@ -61,7 +66,7 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
     }
     return;
   }
-  const key = `${result.score ?? ''}|${result.summary}`;
+  const key = `${result.score ?? ''}|${result.summary}|${result.title ?? ''}|${result.detail ?? ''}`;
   if (!el.hidden && el.dataset.result === key) return;
   const wasHidden = el.hidden;
   el.dataset.result = key;
@@ -75,7 +80,14 @@ export function renderGameResult(anchor: HTMLElement, result: GameResultLines | 
   const summary = document.createElement('span');
   summary.className = 'game-result__summary';
   summary.textContent = result.summary;
+  if (result.title) summary.title = result.title;
   parts.push(summary);
+  if (result.detail) {
+    const detail = document.createElement('span');
+    detail.className = 'game-result__detail';
+    detail.textContent = result.detail;
+    parts.push(detail);
+  }
   el.replaceChildren(...parts);
   el.hidden = false;
   syncSheetResult(anchor);

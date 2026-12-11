@@ -14,10 +14,11 @@
 // it, marked, so their history stays whole (markUnavailableGames). FFQ
 // playtests stay excluded until launch; public correspondence follows the same gate.
 
-import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID } from '@mistboard/game';
+import { CHINESE_CHECKERS_SPEC_ID, FFQ_BANQI_SPEC_ID, GO_SPEC_ID } from '@mistboard/game';
 import { isChineseCheckersGame } from './chinese-checkers-access.js';
 import { crosstableReviewUrl } from './crosstable.js';
 import { isFFQBanqiGame } from './ffq-banqi-access.js';
+import { isGoGame } from './go-access.js';
 import * as persistence from './persistence.js';
 import type { GameUnavailableReason } from './persistence-games.js';
 import {
@@ -25,7 +26,7 @@ import {
   variantTenantForRoomId,
 } from './variant-tenant/registry.js';
 import { isKnownReplayableGame, isKnownUnreplayableGame } from './variant-tenant/replay-guard.js';
-import { isUnlistedFFQBanqiGame } from './watch-channels.js';
+import { isUnlistedPlaytestGame } from './watch-channels.js';
 
 export type { GameUnavailableReason };
 
@@ -54,7 +55,7 @@ export async function filterReplayableGames<T extends { roomId: string; variant?
   deps: ReplayableGameDeps = liveDeps,
 ): Promise<T[]> {
   // Drop playtests before registration lookup or canonical event loading.
-  const discoverable = rows.filter((row) => deps.includeFFQ || !isUnlistedFFQBanqiGame(row));
+  const discoverable = rows.filter((row) => deps.includeFFQ || !isUnlistedPlaytestGame(row));
   const failed = await unreplayableRoomIds(discoverable, deps);
   return discoverable.filter((row) => !failed.has(row.roomId));
 }
@@ -77,6 +78,7 @@ export async function filterReplayableGames<T extends { roomId: string; variant?
 function liftedHiddenRow(row: { roomId: string; variant: string }, lifted: readonly string[]) {
   if (isFFQBanqiGame(row) && !lifted.includes(FFQ_BANQI_SPEC_ID)) return false;
   if (isChineseCheckersGame(row) && !lifted.includes(CHINESE_CHECKERS_SPEC_ID)) return false;
+  if (isGoGame(row) && !lifted.includes(GO_SPEC_ID)) return false;
   return true;
 }
 
@@ -88,7 +90,7 @@ export async function markUnavailableGames<T extends { roomId: string; variant: 
   rows = rows.filter(
     (row) =>
       includeFFQ === true ||
-      !isUnlistedFFQBanqiGame(row) ||
+      !isUnlistedPlaytestGame(row) ||
       (Array.isArray(includeFFQ) && liftedHiddenRow(row, includeFFQ)),
   );
   const gamePageUrl = deps.gamePageUrl ?? liveDeps.gamePageUrl!;

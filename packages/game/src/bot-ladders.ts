@@ -8,7 +8,7 @@
 // General Blunder) and retired or unlaunched variants (Fortress, Atomic,
 // Mahjong) stay out. A ladder is part of launching a variant with bots:
 // apps/web/src/variant-conformance.test.ts fails while a launched variant
-// offers a bot that no rung here covers. Chinese checkers joined on
+// offers a bot that no rung here covers. Chinese checkers and Go joined on
 // 2026-12-11.
 
 import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS } from './chinese-checkers-room.js';
@@ -22,7 +22,9 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
+  isPublicGameSpec,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
@@ -30,6 +32,7 @@ import {
   XIANGQI_MAHJONG_SPEC_ID,
   XIANGQI_SPEC_ID,
 } from './game-specs.js';
+import { GO_BOT_LEVELS, goBotDisplayName, goBotEngineId } from './go-bot.js';
 import { JUNGLE_CLASSICAL_POLICIES } from './jungle-classical-levels.js';
 
 export type BotLadderMetal = 'bronze' | 'silver' | 'gold' | 'platinum';
@@ -116,7 +119,7 @@ function buildLadder(
 
 const LEVELS_1_TO_8 = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
-export const BOT_LADDERS: readonly BotLadderDefinition[] = [
+const ALL_BOT_LADDERS: readonly BotLadderDefinition[] = [
   buildLadder(XIANGQI_SPEC_ID, [
     ...LEVELS_1_TO_8.map(
       (level): RungSpec => ({
@@ -296,7 +299,24 @@ export const BOT_LADDERS: readonly BotLadderDefinition[] = [
       }),
     ),
   ),
+  buildLadder(
+    GO_SPEC_ID,
+    GO_BOT_LEVELS.map(
+      (level): RungSpec => ({
+        engineId: goBotEngineId(level),
+        name: goBotDisplayName(level),
+        shortLabel: `Level ${level}`,
+        matchBotIds: [goBotEngineId(level)],
+      }),
+    ),
+  ),
 ];
+
+/** The ladders players see. A hidden variant's ladder waits for its launch, so
+ *  no profile shows medals for a game it cannot name. */
+export const BOT_LADDERS: readonly BotLadderDefinition[] = ALL_BOT_LADDERS.filter((ladder) =>
+  isPublicGameSpec(ladder.gameSpecId),
+);
 
 const LADDER_BY_ID = new Map<string, BotLadderDefinition>(
   BOT_LADDERS.map((ladder) => [ladder.id, ladder]),

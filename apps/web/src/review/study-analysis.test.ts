@@ -66,6 +66,27 @@ describe('studyChapterGameAnalysis', () => {
     expect(analysis?.moves[0]?.mover).toBe('black');
   });
 
+  it('grades a Go record from Black, the first seat, on the points each move gave up', () => {
+    // A Go position says 'b' for Black to move, and Black is the first seat.
+    const goRoot = '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5';
+    const moves = ['E5', 'C3', 'G7', 'pass'];
+    // Black's lead in points by position: White's C3 gives up 12, Black's G7 1.
+    const leads = [6, 6, 18, 17, 17];
+    const plies: PlyEval[] = leads.map((scoreLead, ply) => ({
+      ply,
+      cp: Math.round((scoreLead / 20) * 1000),
+      mate: null,
+      best: ply === 1 ? 'D4' : null,
+      scoreLead,
+    }));
+    const analysis = studyChapterGameAnalysis(
+      { engineId: 'katago-go9-analysis@b10c128', depth: 800, rootFen: goRoot, moves, plies },
+      tree(moves, goRoot),
+    );
+    expect(analysis?.moves.map((move) => move.mover)).toEqual(['red', 'black', 'red', 'black']);
+    expect(analysis?.moves.map((move) => move.judgment)).toEqual([null, 'blunder', null, null]);
+  });
+
   it('never offers a request: the source answers from what it holds', async () => {
     const analysis = studyChapterGameAnalysis(stored(LINE), tree(LINE));
     if (!analysis) throw new Error('expected an analysis');

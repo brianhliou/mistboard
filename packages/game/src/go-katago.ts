@@ -1,0 +1,340 @@
+// KataGo for the upper Go 9x9 levels (#1231): the level table and the GTP
+// dialect, kept beside the kernel so the live bot (apps/server) and the ladder
+// script (scripts/go-katago-ladder.ts) speak it the same way: the engine we
+// rated is the engine we serve.
+//
+// Levels 1 to 3 stay the TypeScript bot. Levels 4 to 8 ask KataGo when a server
+// has the binary and nets configured, and fall back to the TypeScript level
+// otherwise. GTP coordinates are the kernel's own (columns A-T without I, rows
+// from the bottom), so a move needs no translation beyond formatGoMove.
+
+import type { GoBotLevel } from './go-bot.js';
+import { GoPlayoutBoard, GoRng } from './go-playout-board.js';
+import {
+  checkGoMove,
+  createGoState,
+  formatGoMove,
+  type GoMove,
+  type GoState,
+  getGoLegalPoints,
+  goPosition,
+  parseGoMove,
+} from './variants-go.js';
+
+/** `small` is b6c96, `large` b10c128, and `human` the b6c96 main net with
+ * KataGo's Human SL model (b18c384nbt-humanv0) loaded beside it. */
+export type GoKatagoNet = 'small' | 'large' | 'human';
+
+/** The search keys set before every genmove. Every level sets every key, so a
+ * level sharing a warm process never inherits the previous level's values. */
+export const GO_KATAGO_PARAM_KEYS = [
+  'maxVisits',
+  'chosenMoveTemperature',
+  'chosenMoveTemperatureEarly',
+  'chosenMovePrune',
+  'chosenMoveTemperatureOnlyBelowProb',
+] as const;
+export type GoKatagoParamKey = (typeof GO_KATAGO_PARAM_KEYS)[number];
+
+/** The Human SL keys, set before every genmove on the human process (and only
+ * there: KataGo refuses them without a human model). */
+export const GO_KATAGO_HUMAN_PARAM_KEYS = [
+  'humanSLProfile',
+  'humanSLChosenMoveProp',
+  'humanSLChosenMoveIgnorePass',
+] as const;
+
+/** A KataGo Human SL profile: a rank in the 2016 pre-AlphaZero style. */
+export type GoKatagoHumanProfile = `preaz_${number}${'k' | 'd'}`;
+
+const HUMAN_PROFILE = /^preaz_(?:(?:[1-9]|1\d|20)k|[1-9]d)$/;
+
+export function isGoKatagoHumanProfile(value: string): value is GoKatagoHumanProfile {
+  return HUMAN_PROFILE.test(value);
+}
+
+type GoKatagoSpecBase = {
+  readonly params: Readonly<Record<GoKatagoParamKey, number>>;
+  /** Chance of a uniformly random legal move (not filling an own eye) instead
+   * of asking the engine, drawn from the level's seed. Never once the opponent
+   * has passed, as in the TypeScript bot. 0 on every served level since
+   * 2026-11-24; the ladder script sets it to rebuild the retired levels. */
+  readonly randomMove: number;
+};
+
+export type GoKatagoLevelSpec =
+  | (GoKatagoSpecBase & { readonly net: 'small' | 'large'; readonly human?: undefined })
+  | (GoKatagoSpecBase & {
+      readonly net: 'human';
+      /** The rank the level imitates (humanSLProfile). */
+      readonly human: { readonly profile: GoKatagoHumanProfile };
+    });
+
+// KataGo's own defaults: temperature 0.1 after the opening, 0.5 early, and
+// chosenMovePrune 1 (drop moves with under one visit before choosing); the
+// temperature applies to every move (OnlyBelowProb 1).
+const SHARP = {
+  chosenMoveTemperature: 0.1,
+  chosenMoveTemperatureEarly: 0.5,
+  chosenMovePrune: 1,
+  chosenMoveTemperatureOnlyBelowProb: 1,
+} as const;
+
+/** One visit of the small net, picking from its policy at `temperature` from
+ * the first move on. Prune 0 keeps every legal move in the draw: with KataGo's
+ * default of 1 the same temperatures all play close to the net's top move.
+ * KataGo refuses a temperature above 5. Served only where the
+ * level's own net is not configured (goKatagoServedSpec). */
+const loose = (temperature: number): GoKatagoLevelSpec => ({
+  net: 'small',
+  params: {
+    maxVisits: 1,
+    chosenMoveTemperature: temperature,
+    chosenMoveTemperatureEarly: temperature,
+    chosenMovePrune: 0,
+    chosenMoveTemperatureOnlyBelowProb: 1,
+  },
+  randomMove: 0,
+});
+
+/** Every stone is drawn from the Human SL model's policy for `profile`
+ * (humanSLChosenMoveProp 1). Whether to pass is the main net's: with
+ * humanSLChosenMoveIgnorePass KataGo passes only when its own search would,
+ * so that search gets 32 visits of the small net rather than one draw from its
+ * raw policy. Checked on 54 games between human levels (2026-12-10) with a
+ * 300-visit search of the large net: 3 first passes gave up more than 2
+ * points, none of them the game. The human policy fills an eye of its own now
+ * and then (11 stones in those games, one of them 8.6 points), so a move that
+ * does is asked again of the main net (GoKatagoProvider.decide).
+ * Temperatures as in KataGo's gtp_human5k_example.cfg: they only damp moves the human
+ * policy gives under 1%, so the common human moves keep their human odds and
+ * the rare stray ones mostly go. After the opponent passes the main net plays
+ * sharp (GO_KATAGO_HUMAN_AFTER_PASS). */
+export const goKatagoHumanSpec = (profile: GoKatagoHumanProfile): GoKatagoLevelSpec => ({
+  net: 'human',
+  human: { profile },
+  params: {
+    maxVisits: 32,
+    chosenMoveTemperature: 0.7,
+    chosenMoveTemperatureEarly: 0.85,
+    chosenMovePrune: 0,
+    chosenMoveTemperatureOnlyBelowProb: 0.01,
+  },
+  randomMove: 0,
+});
+
+/**
+ * 4 and 5 play as human ranks (KataGo's Human SL model, pre-AlphaZero style);
+ * 6 to 8 are the large net searching, 4, 100 and 400 visits a move. Chosen for
+ * even steps on the way up to 8, which is kept as strong as it was: the whole
+ * span is too wide for five steps of 75 to 80%, so each is about 85 to 95%.
+ * go-katago-ladder.ts, 9x9, komi 7, both colours, 2026-12-10, dead stones read
+ * by KataGo as on the server. Wins-losses-draws, and Elo with a 95% interval:
+ *   4 beat TypeScript level 3  63-7-0 of 70, two runs (34-6 and 29-1)
+ *   5 beat 4                   28-1-1 of 30
+ *   6 beat 5                   38-2-0 of 40 (+512 [+282, +741])
+ *   7 beat 6                   36-0-4 of 40 (+512 [+282, +741])
+ *   8 beat 7                   30-3-7 of 40 (+285 [+143, +427])
+ * Tried and dropped: 7 at 4, 12 and 40 visits lost to 8 37-0-3, 38-0-2 and
+ * 39-0-1 of 40; as 6, the 3d rank lost to 7 at 12 visits 36-0-4.
+ */
+export const GO_KATAGO_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
+  4: goKatagoHumanSpec('preaz_12k'),
+  5: goKatagoHumanSpec('preaz_4k'),
+  6: { net: 'large', params: { maxVisits: 4, ...SHARP }, randomMove: 0 },
+  7: { net: 'large', params: { maxVisits: 100, ...SHARP }, randomMove: 0 },
+  8: { net: 'large', params: { maxVisits: 400, ...SHARP }, randomMove: 0 },
+};
+
+/** FALLBACK, not the product: what 4 and 5 play on a server with the small net
+ * but no human net (prod until MISTBOARD_KATAGO_NET_HUMAN is deployed), and 6
+ * on one with no large net. The
+ * 2026-11-24 levels, which sample the b6 policy so loosely that they place
+ * stray stones and pass early. Measured with scripts/go-katago-ladder.ts on an
+ * M-series Mac (2026-11-24), each line its own match: 6 beat 5 65-35 of 100
+ * (+108 Elo, 95% [+37, +178]); 5 beat 4 80-20 of 100 (+241 [+157, +325]); 4
+ * beat TypeScript level 3 136-64 of 200 (+131 [+80, +182]). */
+export const GO_KATAGO_FALLBACK_LEVELS: Readonly<Partial<Record<GoBotLevel, GoKatagoLevelSpec>>> = {
+  4: loose(4),
+  5: loose(3),
+  6: loose(2.5),
+};
+
+export function goKatagoLevelSpec(level: GoBotLevel): GoKatagoLevelSpec | null {
+  return GO_KATAGO_LEVELS[level] ?? null;
+}
+
+/** The spec a server with `nets` plays at `level`: the table's when its net is
+ * there, else the fallback's when that net is, else null (the TypeScript bot). */
+export function goKatagoServedSpec(
+  level: GoBotLevel,
+  nets: ReadonlySet<GoKatagoNet>,
+): GoKatagoLevelSpec | null {
+  for (const spec of [GO_KATAGO_LEVELS[level], GO_KATAGO_FALLBACK_LEVELS[level]]) {
+    if (spec && nets.has(spec.net)) return spec;
+  }
+  return null;
+}
+
+/** The rules the kernel plays, as `kata-get-rules` reports them after
+ * `kata-set-rules chinese-ogs`: area scoring, positional superko, no suicide,
+ * no button, no handicap bonus. friendlyPassOk only changes how KataGo itself
+ * passes, never the result, so it is not asserted. */
+export const GO_KATAGO_RULES = {
+  scoring: 'AREA',
+  ko: 'POSITIONAL',
+  suicide: false,
+  tax: 'NONE',
+  hasButton: false,
+  whiteHandicapBonus: 'N',
+} as const;
+
+/** Null when the reply matches the kernel, else what differs. */
+export function goKatagoRulesMismatch(reply: string): string | null {
+  let rules: Record<string, unknown>;
+  try {
+    rules = JSON.parse(reply) as Record<string, unknown>;
+  } catch {
+    return `kata-get-rules is not JSON: ${reply.slice(0, 80)}`;
+  }
+  if (rules === null || typeof rules !== 'object') return 'kata-get-rules is not an object';
+  const wrong = Object.entries(GO_KATAGO_RULES)
+    .filter(([key, value]) => rules[key] !== value)
+    .map(([key, value]) => `${key}=${JSON.stringify(rules[key])} (want ${JSON.stringify(value)})`);
+  return wrong.length === 0 ? null : wrong.join(', ');
+}
+
+/** KataGo is used only for games the kernel started from the empty 9x9 board
+ * with a komi GTP can carry; anything else is the TypeScript bot's. */
+export function goKatagoEligible(state: GoState): boolean {
+  return state.phase === 'play' && goKatagoPositionEligible(state);
+}
+
+/** The board, komi and start KataGo can be given, in any phase. */
+export function goKatagoPositionEligible(state: GoState): boolean {
+  if (state.size !== 9) return false;
+  if (!Number.isFinite(state.rules.komi) || !Number.isInteger(state.rules.komi * 2)) return false;
+  return state.root === goPosition(createGoState({ size: 9, komi: state.rules.komi }));
+}
+
+export const GO_KATAGO_DEAD_COMMAND = 'final_status_list dead';
+
+/**
+ * A `final_status_list dead` reply (after "= "): vertices separated by
+ * whitespace, empty when nothing is dead. Null unless every vertex is a point
+ * on this board holding a stone: one bad vertex discards the whole read.
+ */
+export function parseGoKatagoDeadList(state: GoState, text: string): number[] | null {
+  const dead = new Set<number>();
+  for (const vertex of text.trim().split(/\s+/)) {
+    if (vertex === '') continue;
+    const move = parseGoMove(vertex.toUpperCase(), state.size);
+    if (move?.type !== 'place' || !state.board[move.point]) return null;
+    dead.add(move.point);
+  }
+  return [...dead].sort((a, b) => a - b);
+}
+
+/** The stones two reads both call dead. */
+export function goKatagoAgreedDead(a: readonly number[], b: readonly number[]): number[] {
+  const other = new Set(b);
+  return a.filter((point) => other.has(point)).sort((x, y) => x - y);
+}
+
+/** The whole position, replayed from the server's canonical moves on every
+ * request: nothing the engine remembers from an earlier game is trusted. */
+export function goKatagoSyncCommands(state: GoState): string[] {
+  const commands = ['clear_board', `komi ${state.rules.komi}`];
+  for (const move of state.moves) {
+    commands.push(`play ${move.color === 'black' ? 'B' : 'W'} ${formatGoMove(move, state.size)}`);
+  }
+  return commands;
+}
+
+/**
+ * The kata-set-param lines before a genmove in `state`: every search key, and
+ * on a human level every Human SL key too. A human level draws from the human
+ * policy, which never passes (IgnorePass), until the opponent has passed; then
+ * that move is the main net's alone (prop 0), so it passes once the game is
+ * over instead of playing on into its own eyes.
+ */
+/** A human level once the opponent has passed: the main net's best move, no
+ * sampling, so it answers the pass by passing or by a move that matters, never
+ * by a drawn filler stone inside its own territory. */
+export const GO_KATAGO_HUMAN_AFTER_PASS = {
+  chosenMoveTemperature: 0,
+  chosenMoveTemperatureEarly: 0,
+} as const;
+
+export function goKatagoParamCommands(
+  spec: GoKatagoLevelSpec,
+  state: GoState,
+  /** Leave this move to the main net though the opponent has not passed. */
+  mainNet = false,
+): string[] {
+  const mainNetPlays = mainNet || state.consecutivePasses > 0;
+  const params =
+    spec.net === 'human' && mainNetPlays
+      ? { ...spec.params, ...GO_KATAGO_HUMAN_AFTER_PASS }
+      : spec.params;
+  const commands = GO_KATAGO_PARAM_KEYS.map((key) => `kata-set-param ${key} ${params[key]}`);
+  if (spec.net !== 'human') return commands;
+  const humanProp = mainNetPlays ? 0 : 1;
+  const values: Record<(typeof GO_KATAGO_HUMAN_PARAM_KEYS)[number], string> = {
+    humanSLProfile: spec.human.profile,
+    humanSLChosenMoveProp: String(humanProp),
+    humanSLChosenMoveIgnorePass: 'true',
+  };
+  return [
+    ...commands,
+    ...GO_KATAGO_HUMAN_PARAM_KEYS.map((key) => `kata-set-param ${key} ${values[key]}`),
+  ];
+}
+
+export function goKatagoGenmoveCommand(state: GoState): string {
+  return `genmove ${state.turn === 'black' ? 'b' : 'w'}`;
+}
+
+export type GoKatagoReply =
+  | { readonly kind: 'move'; readonly move: GoMove }
+  | { readonly kind: 'resign' }
+  | { readonly kind: 'invalid'; readonly reason: string };
+
+/** A genmove reply's text (after "= "), checked against the kernel. */
+export function parseGoKatagoGenmove(state: GoState, text: string): GoKatagoReply {
+  const trimmed = text.trim();
+  if (trimmed.toLowerCase() === 'resign') return { kind: 'resign' };
+  const move = parseGoMove(
+    trimmed.toLowerCase() === 'pass' ? 'pass' : trimmed.toUpperCase(),
+    state.size,
+  );
+  if (!move) return { kind: 'invalid', reason: `unparsed vertex ${JSON.stringify(trimmed)}` };
+  const check = checkGoMove(state, move);
+  if (!check.ok) return { kind: 'invalid', reason: `illegal in the kernel: ${check.reason}` };
+  return { kind: 'move', move };
+}
+
+/** True when `move` puts a stone in an eye the mover already owns. */
+export function goMoveFillsOwnEye(state: GoState, move: GoMove): boolean {
+  if (move.type !== 'place') return false;
+  const board = GoPlayoutBoard.fromState(state);
+  return board.isEyeish(board.geo.toPad[move.point]!, state.turn === 'black' ? 1 : 2);
+}
+
+/** The level's mistboard-side random move, or null to ask the engine. */
+export function goKatagoRandomMove(
+  state: GoState,
+  spec: GoKatagoLevelSpec,
+  seed: number,
+): GoMove | null {
+  if (spec.randomMove <= 0 || state.consecutivePasses > 0) return null;
+  const rng = new GoRng(seed ^ 0x6b617461);
+  if (rng.next() >= spec.randomMove) return null;
+  const board = GoPlayoutBoard.fromState(state);
+  const me = state.turn === 'black' ? 1 : 2;
+  const choices = getGoLegalPoints(state).filter(
+    (point) => !board.isEyeish(board.geo.toPad[point]!, me),
+  );
+  if (choices.length === 0) return null;
+  return { type: 'place', point: choices[rng.int(choices.length)]! };
+}

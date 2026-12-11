@@ -313,6 +313,49 @@ definePersistenceTests('profile activity', () => {
     assert.equal(JSON.stringify(own).includes('STUDY'), false);
   });
 
+  // A game still hidden behind its flag (#1231): the day, the list, the counts,
+  // the ratings and the studies all leave it out, the player's own read too.
+  test('a Go game, rating and study show on no profile while Go is hidden', async () => {
+    await seedUsers();
+    await seedGame(
+      'go_hidden',
+      '2026-08-05T10:00:00Z',
+      'black-wins',
+      [alice('black'), { color: 'white', type: 'bot', id: 'go-bot', name: 'GO OPPONENT' }],
+      { variant: 'go', mode: 'pve' },
+    );
+    await seedGame('xq_open', '2026-08-01T10:00:00Z', 'red-wins', [
+      alice('red'),
+      { color: 'black', id: 'u_bob' },
+    ]);
+    await seedStudy('st_go', 'GO STUDY', 'public', '2026-08-06T10:00:00Z');
+    await sql(
+      `INSERT INTO study_chapters (id, study_id, name, variant, root, ordinal)
+       VALUES ('ch_go', 'st_go', 'GO CHAPTER', 'go', '{}'::jsonb, 0)`,
+    );
+    await sql(
+      `INSERT INTO user_ratings (user_id, variant, time_class, elo_rating, rating_deviation,
+         volatility, games_played)
+       VALUES ('u_alice', 'go', 'blitz', 1777, 80, 0.06, 9)`,
+    );
+
+    for (const path of ['/profile', '/games', '/activity']) {
+      const { status, body } = await call(`/api/users/alice${path}`, 'boards=1&counts=1');
+      assert.equal(status, 200, path);
+      for (const secret of ['go_hidden', 'GO OPPONENT', 'GO STUDY', 'GO CHAPTER', '1777']) {
+        assert.equal(body.includes(secret), false, `${path}: ${secret}`);
+      }
+      assert.doesNotMatch(body, /"go"/, path);
+    }
+    const games = JSON.parse((await call('/api/users/alice/games', 'counts=1')).body);
+    assert.equal(games.total, 1);
+    const own = await getUserProfileActivity('alice', 'u_alice');
+    assert.deepEqual(
+      own?.days.map((day) => day.day),
+      ['2026-08-01'],
+    );
+  });
+
   test('a study with a release date is listed on that day, and not before', async () => {
     await seedUsers();
     await seedStudy('st_timed', 'TIMED STUDY', 'unlisted', '2026-08-04T10:00:00Z');

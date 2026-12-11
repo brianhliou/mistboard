@@ -50,6 +50,7 @@ describe('study catalog', () => {
     // Study-only chess (2026-09-20) is a catalog member; mahjong never was.
     expect(isStudyVariantId('chess')).toBe(true);
     expect(isStudyVariantId('gomoku')).toBe(true);
+    expect(isStudyVariantId('go')).toBe(true);
     expect(isStudyVariantId('mahjong')).toBe(false);
     expect(isStudyVariantId('')).toBe(false);
   });
@@ -121,6 +122,7 @@ describe('study board dispatch', () => {
       'ffq-banqi': './ffq-banqi-review.js',
       chess: './chess-review.js',
       gomoku: './gomoku-review.js',
+      go: './go-review.js',
       'chinese-checkers': './chinese-checkers-review.js',
     };
     for (const variant of STUDY_VARIANTS) {
@@ -157,6 +159,16 @@ describe('create-study variant picker', () => {
     // Retired variants stay out for an admin too: admin-only is a list, not a
     // blanket "admins see everything".
     expect(offered(true)).not.toContain('fortress-xiangqi');
+  });
+
+  // Launched (#1231): offered to everyone, whatever the build flag says.
+  it('offers Go studies only to an admin while Go is hidden', () => {
+    const offered = (isAdmin: boolean) =>
+      [...buildStudyVariantSelect('variant', DEFAULT_STUDY_VARIANT, () => isAdmin).options].map(
+        (option) => option.value,
+      );
+    expect(offered(false)).not.toContain('go');
+    expect(offered(true)).toContain('go');
   });
 
   // Launched (#1232): Chinese checkers studies are public, like the casual

@@ -50,6 +50,14 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
+// Go 9x9 (#1231) build-time switch, off in prod while Go is admin only. Off by
+// default; dev.mjs mirrors the server flag (on in dev through the product
+// profile) into it. With it off only an admin is offered Go (go-access.ts), and
+// the server's goAdmits is the gate. The public launch turns it on.
+export function goEnabled(): boolean {
+  return import.meta.env.VITE_GO_ENABLED === 'true';
+}
+
 // Chinese Checkers (#1232) build-time kill switch. The spec is public; this
 // flag shows its play surfaces and pages. Off by default; dev.mjs mirrors the
 // server flag (on in dev through the product profile) into it.

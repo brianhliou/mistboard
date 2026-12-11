@@ -99,6 +99,10 @@ export type ReviewMetaConfig = {
   /** Outcome line under the divider, e.g. 'Red wins by Checkmate'. Caller-computed
    *  so variant-specific result phrasing (seat→ink) stays with the variant. */
   status: string;
+  /** Hover text for the outcome line (Go's point breakdown). */
+  statusTitle?: string | null;
+  /** Muted text after the outcome, behind a middle dot (Go's totals). */
+  statusDetail?: string | null;
   /** Optional seat→ink binding for flip variants. Player order remains seat
    *  order, but each row's disc uses the color established by the opening flip. */
   seatColors?: ReviewSeatColors;
@@ -129,6 +133,8 @@ export function buildReviewMeta(config: ReviewMetaConfig): ReviewMeta {
       (player) => (variantSeatsHaveInk(config.gameSpecId) ? player : { ...player, noDisc: true }),
     ),
     status: config.status,
+    statusTitle: config.statusTitle ?? null,
+    statusDetail: config.statusDetail ?? null,
   });
   if (game.origin) card.el.append(reviewOriginBlock(game.origin));
   return {

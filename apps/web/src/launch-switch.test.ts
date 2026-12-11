@@ -163,7 +163,7 @@ it('Chinese Checkers is launched: public, rated, on the shelf and correspondence
   expect(game.FLAG_GATED_STUDY_SPEC_IDS).not.toContain('chinese-checkers');
   const listed = await chineseCheckersListedOnWeb();
   expect(listed).toEqual(everyValue(listed, true));
-  // The flair key joins the picker with the switch (built on agent/cc-polish).
+  // The flair key joins the picker with the switch.
   const flair = await import('./flair.js');
   expect(flair.isFlairKey('variant-chinese-checkers')).toBe(true);
   expect(flair.flairOfferedInPicker('variant-chinese-checkers')).toBe(true);
@@ -184,6 +184,55 @@ it('hiding Chinese Checkers removes every public web listing again', async () =>
     CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
   }));
   const listed = await chineseCheckersListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, false));
+});
+
+async function goListedOnWeb() {
+  const surfaces = await import('./variant-public-surfaces.js');
+  const variants = await import('./variants.js');
+  const game = await import('@mistboard/game');
+  return {
+    public: surfaces.variantPublicSurfaceEnabled('go'),
+    rules: surfaces.rulesSlugPublicSurfaceEnabled('go'),
+    indexable: !surfaces.articleIsNoindex({ kind: 'rules', slug: 'go' }),
+    leaderboard: variants.leaderboardVariants.some((v) => v.gameSpecId === 'go'),
+    profile: variants.profileRatingVariants.some((v) => v.gameSpecId === 'go'),
+    shelf: game.CANONICAL_VARIANT_ORDER.includes('go'),
+  };
+}
+
+it('Go is admin only: hidden everywhere on the web, even with its flag on (#1231)', async () => {
+  vi.stubEnv('VITE_GO_ENABLED', 'true');
+  const game = await import('@mistboard/game');
+  expect(game.gameSpecForId('go')).toMatchObject({
+    publicSurface: 'hidden',
+    runtimeStatus: 'live',
+    rated: true,
+  });
+  expect(game.isCorrespondenceRatedSpec('go')).toBe(true);
+  expect(game.CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain('go');
+  expect(game.ADMIN_ONLY_STUDY_SPEC_IDS).toContain('go');
+  const listed = await goListedOnWeb();
+  expect(listed).toEqual(everyValue(listed, false));
+  const flair = await import('./flair.js');
+  expect(flair.isFlairKey('variant-go')).toBe(false);
+  vi.unstubAllEnvs();
+});
+
+it('hiding Go removes every public web listing again', async () => {
+  const isPublic = publicSpecPredicate(
+    GAME_SPECS.map((spec) =>
+      spec.id === 'go' ? { ...spec, publicSurface: 'hidden' as const } : spec,
+    ),
+  );
+  const lists = deriveLaunchLists(isPublic);
+  vi.resetModules();
+  vi.doMock('@mistboard/game', async (importOriginal) => ({
+    ...(await importOriginal<typeof Game>()),
+    isPublicGameSpec: (id: string | null | undefined) => id != null && isPublic(id),
+    CANONICAL_VARIANT_ORDER: lists.canonicalVariantOrder,
+  }));
+  const listed = await goListedOnWeb();
   expect(listed).toEqual(everyValue(listed, false));
 });
 

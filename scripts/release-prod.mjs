@@ -1814,6 +1814,7 @@ async function runSmoke({ deployRequired, headRevision }) {
       tag: 'three-kingdoms-banqi',
       command: npmCommand('prod:smoke:three-kingdoms-banqi', baseArgs()),
     },
+    { label: 'prod Go smoke', tag: 'go', command: npmCommand('prod:smoke:go', baseArgs()) },
     {
       label: 'prod Fanfanqi smoke',
       tag: 'ffq-banqi',

@@ -127,6 +127,8 @@ export type StudyChapterTags = {
   site?: string;
   /** Source game's one-based ply for a teaching position. */
   ply?: string;
+  /** A finished Go game's dead stones as scored, space-separated points ("C3 D4"). */
+  dead?: string;
 };
 
 export type NewChapterInput = {

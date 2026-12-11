@@ -52,6 +52,8 @@ export type StudyReviewConfig = Omit<
    *  null or absent leaves the page exactly as it is without one: no analysis
    *  tab, no request button. */
   storedAnalysis?: Promise<GameAnalysis | null> | null;
+  /** A Go chapter's `dead` tag: the finished position's dead stones ("C3 D4"). */
+  goDead?: string;
   /** Draw the seat strips, with their captures, on a chapter that names no
    *  players. Only variants that list captures get them. Xiangqi and Jungle have
    *  no capture ledger (the strips compare the board with the chapter's root), so a
@@ -73,7 +75,7 @@ export async function mountStudyReview(
   root: HTMLElement,
   config: StudyReviewConfig,
 ): Promise<TreeReviewHandle> {
-  const { rootFen, storedAnalysis, storedDecisions, captureStrips, ...rest } = config;
+  const { rootFen, storedAnalysis, storedDecisions, goDead, captureStrips, ...rest } = config;
   // Spread into the mounts that define `seatCaptures`. Only ever turns the strips
   // on: a chapter with names already carries `seatLabels` in `rest`.
   const strips = captureStrips ? { seatLabels: true, hiddenPoolPanel: true } : {};
@@ -300,6 +302,21 @@ export async function mountStudyReview(
       return mountGomokuReview(root, {
         ...(await baseReady),
         root: parsed?.ok ? { truth: parsed.state, fen: gomokuFen(parsed.state) } : undefined,
+      });
+    }
+    case 'go': {
+      const [{ mountGoReview }, { parseGoDeadTag }, { goPosition, parseGoPosition }] =
+        await Promise.all([
+          import('./go-review.js'),
+          import('./go-tree-adapter.js'),
+          import('@mistboard/game'),
+        ]);
+      const parsed = rootFen ? parseGoPosition(rootFen) : null;
+      const start = parsed?.ok ? parsed.state : undefined;
+      return mountGoReview(root, {
+        ...(await baseReady),
+        root: start ? { truth: start, fen: goPosition(start) } : undefined,
+        dead: parseGoDeadTag(goDead, start?.size ?? 9),
       });
     }
     case 'chinese-checkers': {

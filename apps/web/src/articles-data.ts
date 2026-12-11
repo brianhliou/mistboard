@@ -64,6 +64,7 @@ import { atomicXiangqiBuildArticle } from './articles/content/atomic-xiangqi-bui
 import { crazyhouseXiangqiArticle } from './articles/content/crazyhouse-xiangqi.js';
 import { gomokuArticle } from './articles/content/gomoku.js';
 import { chineseCheckersArticle } from './articles/content/chinese-checkers.js';
+import { goArticle } from './articles/content/go.js';
 import { duckXiangqiStrategyArticle } from './articles/content/duck-xiangqi-strategy.js';
 import { duckXiangqiArticle } from './articles/content/duck-xiangqi.js';
 import { fortressXiangqiArticle } from './articles/content/fortress-xiangqi.js';
@@ -172,6 +173,7 @@ export const articles: Article[] = [
   atomicXiangqiArticle,
   atomicXiangqiBuildArticle,
   crazyhouseXiangqiArticle,
+  goArticle,
   gomokuArticle,
   antiXiangqiArticle,
   benedictXiangqiArticle,

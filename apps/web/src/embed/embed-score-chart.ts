@@ -13,6 +13,7 @@
 
 import { maybeGameSpecForId } from '@mistboard/game';
 import { ENGINE_A_COLOR, ENGINE_B_COLOR } from '../articles/eval-compare-chart.js';
+import { t } from '../i18n/catalog.js';
 import { attachChartScrub, createChartTip, showChartTip } from '../review/chart-scrub.js';
 import { type ReviewSeatColors, reviewColorForSeat } from '../review/review-seat-colors.js';
 import { seatColorWord } from '../variant-seat-label.js';
@@ -86,12 +87,12 @@ export type EmbedScoreChart = {
   setPly: (ply: number) => void;
 };
 
-/** Gomoku's seats under the chart's red/black series sides. */
+/** Gomoku's and Go's seats under the chart's red/black series sides. */
 export const GOMOKU_SEAT_NAMES = { red: 'Black', black: 'White' } as const;
 
 /** The seat names a variant's chart readout uses, where they are not red and black. */
 export function scoreChartSeatNames(variant: string): { red: string; black: string } | undefined {
-  return variant === 'gomoku' ? GOMOKU_SEAT_NAMES : undefined;
+  return variant === 'gomoku' || variant === 'go' ? GOMOKU_SEAT_NAMES : undefined;
 }
 
 export function createEmbedScoreChart(
@@ -127,7 +128,7 @@ export function createEmbedScoreChart(
       : data.side === 'red'
         ? 'First seat'
         : 'Second seat');
-  const sideLabel = `Win chance for ${sideName}`;
+  const sideLabel = t('replay.winChanceFor', { side: sideName });
 
   const el = document.createElement('div');
   el.className = 'embed-score-chart';

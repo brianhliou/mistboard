@@ -189,9 +189,13 @@ export type TenantExportGame = {
   // two color-named player tags, Result, Variant, ...) and the result token;
   // returns the complete PGN text.
   writePgn?: (tags: Readonly<Record<string, string>>, result: TenantExportPgnResult) => string;
+  // Go only: the SGF record. Receives the seats' display names keyed by the
+  // tenant's color words (null where the export shows no name) and returns the
+  // complete SGF, its result read from the tenant's own stored ending.
+  writeSgf?: (players: Readonly<Record<string, string | null>>) => string;
 };
 
-// Export capability for `GET /api/games/:roomId/export.{pgn,json}`. Bound by
+// Export capability for `GET /api/games/:roomId/export.{pgn,json,sgf}`. Bound by
 // the registration because only the tenant can validate its event log, replay
 // it, and read its moves; the route and the builders never learn a variant's
 // Color/Move. `finishedGame` returns null unless the log is this tenant's AND
@@ -253,6 +257,48 @@ export type VariantTenantGomokuCard = {
   finalPosition(events: readonly unknown[], roomId: string): GomokuCardPosition | null;
 };
 
+/** A finished Go board for the share card: the kernel's points (row 0 is the
+ *  bottom line, as `formatGoPoint` counts) and the last stone placed, which the
+ *  card rings as the live board does. Null when the game ended on passes with
+ *  no stone, or no stone was ever placed. */
+export type GoCardPosition = {
+  size: number;
+  board: readonly ('black' | 'white' | null)[];
+  lastMove: number | null;
+  /** The ending in words, from the stored result ("Black won by 6.5 points",
+   *  "White won by resignation"); null when the room recorded none. */
+  result: string | null;
+  /** The stones both seats accepted as dead, from the finalized score; empty
+   *  for a game that did not end by scoring (resignation, time, abandonment). */
+  dead: readonly number[];
+  /** Who each point counts for in the finalized score (the kernel's
+   *  ownership, dead stones already removed), drawn as territory squares on
+   *  the empty and dead points; null for a game that did not end by scoring. */
+  ownership: readonly ('black' | 'white' | null)[] | null;
+  /** Each side's point total for a scored game, White's with komi added (the
+   *  room's "Black 5, White 12.5"); null for any other ending. */
+  totals: { black: number; white: number } | null;
+  /** The same totals as the card writes them in its language: points in
+   *  English ("43.5"), 子 in the zh scripts ("21又3/4", one 子 two points) so
+   *  they agree with a result line counted in 子; null exactly when `totals` is. */
+  totalLabels: { black: string; white: string } | null;
+};
+
+/** The languages a Go card is drawn in: English, the absent `?lang=`, and the
+ *  two zh page languages the article cards already take (og-image.ts
+ *  ARTICLE_OG_LANGS). */
+export type CardLang = 'en' | 'zh-hans' | 'zh-hant';
+
+export type VariantTenantGoCard = {
+  layout: 'go';
+  variant: 'go';
+  /** The English name; `labels` holds it per zh language for the caption. */
+  label: string;
+  labels: Readonly<Record<Exclude<CardLang, 'en'>, string>>;
+  /** The final position, its result line written in `lang` (default English). */
+  finalPosition(events: readonly unknown[], roomId: string, lang?: CardLang): GoCardPosition | null;
+};
+
 /** Chinese checkers has hole occupancy rather than FEN (#1232). Only the
  * finished public board, its home size and the last move's path cross here. */
 export type ChineseCheckersCardPosition = {
@@ -272,6 +318,7 @@ export type VariantTenantCard =
   | VariantTenantBoardCard
   | VariantTenantMatchCard
   | VariantTenantGomokuCard
+  | VariantTenantGoCard
   | VariantTenantChineseCheckersCard;
 
 export type VariantTenantRegistration = {

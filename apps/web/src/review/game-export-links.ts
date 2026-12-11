@@ -21,6 +21,7 @@ import {
 import { gameEmbedCode } from '../embed-code.js';
 import { variantDisplayLabel } from '../game-display.js';
 import { t } from '../i18n/catalog.js';
+import type { Locale } from '../i18n/locale.js';
 import { type DownloadLink, downloadRow, shareRow } from './underboard-tabs.js';
 
 export function gameExportLinks(
@@ -38,10 +39,15 @@ export function gameExportLinks(
 /** The game's board card (`/og/game/:id.png`, the image its share previews
  *  use), saved as mistboard-<id>.png. Versioned like the og:image URL: the PNG
  *  is cached immutable, so an unversioned link keeps serving an old look. */
-export function gameImageLink(roomId: string): DownloadLink {
+export function gameImageLink(roomId: string, locale: Locale = 'en'): DownloadLink {
+  // A card with words of its own (Go's result line, go-http.ts) is drawn in
+  // the page's zh script through `?lang=`, as the article cards are; English
+  // is the absent parameter. Pass a locale only for a card the server draws in
+  // more than one language: every other card is English whatever it is asked.
+  const lang = locale === 'en' ? '' : `&lang=${locale.toLowerCase()}`;
   return {
     text: t('underboard.image'),
-    href: `/og/game/${encodeURIComponent(roomId)}.png?v=${GAME_IMAGE_VERSION}`,
+    href: `/og/game/${encodeURIComponent(roomId)}.png?v=${GAME_IMAGE_VERSION}${lang}`,
     filename: `mistboard-${roomId}.png`,
   };
 }

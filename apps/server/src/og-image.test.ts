@@ -9,6 +9,7 @@ import {
   positionCardBoard,
   renderStubSvg,
   studyChapterOgPieces,
+  studyOgChapter,
 } from './og-image.js';
 import type { GameRecord } from './persistence.js';
 
@@ -1021,4 +1022,17 @@ test('a game card without a board names its own game', () => {
     assert.match(fog, />Fog Chess replay</);
     assert.match(fog, />Alice vs Bob</);
   }
+});
+
+// Go is admin-only until its launch (#1231): its study has no share card, and
+// neither does any other chapter of a study that holds a Go chapter.
+test('a study with an admin-only chapter gets no share card', () => {
+  const xiangqi = { id: 'x', ordinal: 0, variant: 'xiangqi' };
+  const go = { id: 'g', ordinal: 1, variant: 'go' };
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi] })?.id, 'x');
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [go] }, 'g'), null);
+  assert.equal(studyOgChapter({ visibility: 'public', chapters: [xiangqi, go] }, 'x'), null);
+  assert.equal(studyOgChapter({ visibility: 'unlisted', chapters: [xiangqi] }), null);
+  assert.equal(studyOgChapter(null), null);
 });

@@ -5,7 +5,7 @@
 // A board is its variant and one placement string in the FEN manner: top rank
 // first, '/' between ranks, digits for a run of empty points. Letters name the
 // piece, upper case for the side the board is drawn from (Red, White in chess
-// and Gomoku) and lower case for the other. Four marks name no piece:
+// and the stone games) and lower case for the other. Four marks name no piece:
 //
 //   X x  a jieqi piece nobody turned over: its side is public, its role is not
 //   ?    a banqi or Flip Jungle tile still face down: neither is public
@@ -76,6 +76,11 @@ export const FINAL_BOARD_SHAPES = {
   gomoku: {
     files: 15,
     ranks: 15,
+    alphabet: { colors: ['white', 'black'], roles: { S: 'stone' } },
+  },
+  go: {
+    files: 9,
+    ranks: 9,
     alphabet: { colors: ['white', 'black'], roles: { S: 'stone' } },
   },
   'chinese-checkers': {

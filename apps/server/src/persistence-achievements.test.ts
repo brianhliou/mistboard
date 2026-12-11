@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ACHIEVEMENT_FAMILIES, BOT_LADDERS } from '@mistboard/game';
+import { ACHIEVEMENT_FAMILIES, BOT_LADDERS, isPublicGameSpec } from '@mistboard/game';
 import {
   drainAchievementTriggers,
   installAchievementEvaluator,
@@ -1047,6 +1047,21 @@ definePersistenceTests('achievements', () => {
         },
       ],
     });
+    await seedGame('go_l2', {
+      variant: 'go',
+      mode: 'pve',
+      result: 'black-wins',
+      endedAt: '2026-12-11T14:00:00Z',
+      seats: [
+        user('u_alice', 'black'),
+        {
+          color: 'white',
+          subjectType: 'bot',
+          subjectId: 'go-bot-level-2',
+          engineId: 'go-bot-level-2',
+        },
+      ],
+    });
 
     const first = await evaluateAchievements({ userIds: null });
     assert.equal(
@@ -1073,6 +1088,11 @@ definePersistenceTests('achievements', () => {
     assert.deepEqual(
       aliceLadders.filter((row) => row.source === 'cc_l3').map((row) => row.id),
       [1, 2, 3].map((r) => `bot-ladder-chinese-checkers:${r}`),
+    );
+    assert.deepEqual(
+      aliceLadders.filter((row) => row.source === 'go_l2').map((row) => row.id),
+      // No medals on a hidden variant (#1231).
+      isPublicGameSpec('go') ? [1, 2].map((r) => `bot-ladder-go:${r}`) : [],
     );
     assert.deepEqual(
       aliceLadders

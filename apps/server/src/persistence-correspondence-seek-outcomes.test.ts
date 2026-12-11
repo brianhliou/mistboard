@@ -138,13 +138,15 @@ definePersistenceTests('correspondence seek outcomes', () => {
   // The kill switch still blocks creation/acceptance, not public outcome reads.
   // Each restricted spec's door. Fanfanqi admits an admin once its flag is on;
   // Chinese checkers (#1232) admits every signed-in account once its flag is on,
-  // so opening the owner's door opens the stranger's too.
+  // so opening the owner's door opens the stranger's too. Go (#1231) admits an
+  // admin with its flag off and every account with it on (go-access.ts).
   const restrictedDoors: Record<string, { flag: string; flagAdmitsEveryAccount: boolean }> = {
     'ffq-banqi': { flag: 'MISTBOARD_FFQ_BANQI_ENABLED', flagAdmitsEveryAccount: false },
     'chinese-checkers': {
       flag: 'MISTBOARD_CHINESE_CHECKERS_ENABLED',
       flagAdmitsEveryAccount: true,
     },
+    go: { flag: 'MISTBOARD_GO_ENABLED', flagAdmitsEveryAccount: true },
   };
   for (const gameSpecId of CORRESPONDENCE_RESTRICTED_SPEC_IDS) {
     test(`${gameSpecId}: inaccessible seeks return identical responses in every state`, async (t) => {

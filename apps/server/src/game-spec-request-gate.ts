@@ -7,6 +7,7 @@ import {
   darkXiangqiEnabled,
   duckXiangqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jungleEnabled,
@@ -60,6 +61,14 @@ const GATED_GAME_SPECS = {
     enabled: gomokuEnabled,
     disabledError: 'gomoku_disabled',
     notIntegratedError: 'gomoku_not_integrated',
+  },
+  // Launched (#1231); the flag stays on in prod as the kill switch. While it is
+  // off an admin still reaches the tenant through its rooms route (go-access.ts
+  // goAdmits), which dispatches before this gate, as Three Kingdoms banqi does.
+  go: {
+    enabled: goEnabled,
+    disabledError: 'go_disabled',
+    notIntegratedError: 'go_not_integrated',
   },
   // Registered, not built: no tenant, no route, no client. The gate rejects
   // every request for it, which is what 'gated' means at this stage.

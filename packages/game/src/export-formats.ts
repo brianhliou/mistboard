@@ -1,5 +1,5 @@
 // Which canonical export formats a finished game of each variant can be served
-// in (`GET /api/games/:roomId/export.{pgn,json}`). One table, read by both the
+// in (`GET /api/games/:roomId/export.{pgn,json,sgf}`). One table, read by both the
 // server route (anything else answers 501) and the review pages (they render one
 // download link per listed format), so the two cannot drift.
 //
@@ -10,7 +10,7 @@
 // piece it turned over (ICGA notation for banqi; hidden-piece-record.ts), so
 // their PGN replays on its own. Drops (fortress) and jungle have no notation
 // standard; a "PGN" of coordinate pairs would be JSON wearing a hat, so they get
-// the JSON publication only.
+// the JSON publication only. Go has its own standard record, SGF, and no PGN.
 //
 // Deliberately an explicit map with no fallback: a variant absent here exports
 // nothing. An empty entry explicitly reserves an unavailable capability; only
@@ -18,7 +18,7 @@
 
 import { hasOwnKey } from './js-compat.js';
 
-export type GameExportFormat = 'pgn' | 'json';
+export type GameExportFormat = 'pgn' | 'json' | 'sgf';
 
 export const GAME_EXPORT_FORMATS = {
   'dark-chess': ['pgn', 'json'],
@@ -54,6 +54,9 @@ export const GAME_EXPORT_FORMATS = {
   gomoku: ['json'],
   // JSON only, mahjong has no PGN movetext.
   'xiangqi-mahjong': ['json'],
+  // SGF (FF[4], Chinese rules), the record every Go program reads; no PGN.
+  // The route still answers only where the game page does (go-http.ts).
+  go: ['sgf', 'json'],
   // JSON only (#1232). There is no notation standard for Chinese checkers; each
   // ply's `uci` is the origin and destination hole names, "m4-k8"
   // (formatChineseCheckersMove). Every game starts from the one 15-piece setup.

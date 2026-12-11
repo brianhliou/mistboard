@@ -689,6 +689,7 @@ export const CLIENT_ROUTE_PATTERNS: readonly ClientRoutePattern[] = [
   prefix('/crazyhouse-xiangqi/game/'),
   prefix('/xiangqi-mahjong/game/'),
   prefix('/gomoku/game/'),
+  prefix('/go/game/'),
   prefix('/chinese-checkers/game/'),
   prefix('/game/'),
   // Study browse index (/study) + persisted study chapters. The study pages

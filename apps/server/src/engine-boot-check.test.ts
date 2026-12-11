@@ -165,3 +165,39 @@ test('the jqe probe runs only with its flag on, and needs the binary and its net
   process.env.MISTBOARD_JQE_NET = process.execPath;
   assert.ok(!missingEngineBinaries().some(isJqe));
 });
+
+// KataGo's nets come from KataGo's own site and soft-fail at build time, and Go then
+// plays on with the TypeScript bot, so the probe is the only thing that says so.
+test('the go probe runs with Go on or in production, and needs the binary and all four nets', (t) => {
+  const paths = [
+    'MISTBOARD_KATAGO_PATH',
+    'MISTBOARD_KATAGO_NET_SMALL',
+    'MISTBOARD_KATAGO_NET_LARGE',
+    'MISTBOARD_KATAGO_NET_HUMAN',
+    'MISTBOARD_KATAGO_NET_ANALYSIS',
+  ];
+  const keys = ['MISTBOARD_GO_ENABLED', 'NODE_ENV', ...paths];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+  });
+  const isGo = (entry: { binary: string }) => entry.binary === 'katago-go';
+  for (const key of paths) process.env[key] = process.execPath;
+  process.env.MISTBOARD_GO_ENABLED = 'true';
+  assert.ok(!missingEngineBinaries().some(isGo));
+  for (const key of paths) {
+    process.env[key] = '/nonexistent/go';
+    assert.ok(missingEngineBinaries().some(isGo), `${key} missing is reported`);
+    process.env[key] = process.execPath;
+  }
+  // Nothing set: the image's own paths, which this machine does not have.
+  for (const key of paths) delete process.env[key];
+  assert.ok(missingEngineBinaries().some(isGo));
+  process.env.MISTBOARD_GO_ENABLED = 'false';
+  assert.ok(!missingEngineBinaries().some(isGo), 'flag off on a dev machine: not probed');
+  process.env.NODE_ENV = 'production';
+  assert.ok(missingEngineBinaries().some(isGo), 'production: probed for admins, flag off');
+});

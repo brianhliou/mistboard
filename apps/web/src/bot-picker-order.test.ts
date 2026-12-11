@@ -31,6 +31,7 @@ const DEFAULT_BOT: Record<string, string> = {
   'duck-xiangqi': 'fairy-stockfish-duck-xiangqi-level-4',
   'ffq-banqi': 'misty-ffq-banqi-level-4',
   'fortress-xiangqi': 'fairy-stockfish-fortress-xiangqi-level-4',
+  go: 'go-bot-level-1',
   gomoku: 'rapfi-level-1',
   jieqi: 'pikafish-jieqi-level-2',
   jungle: 'misty-jungle-classical-level-4',

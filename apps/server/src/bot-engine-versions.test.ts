@@ -85,6 +85,22 @@ test('AB-JChess, jqe and KataGo show the build their version constant names', ()
   assert.equal(botEngineVersion('katago-jungle'), `${katagoSha} · b10c384`);
 });
 
+test('a Go level that asks KataGo shows its release and net; our own search shows none', () => {
+  // The pin's comment names the tag its commit is.
+  const tag = /It is tag (v[\d.]+)/.exec(read('katago-go.ref'))?.[1];
+  assert.ok(tag, 'katago-go.ref names its tag');
+  for (const level of [1, 2, 3]) assert.equal(botEngineVersion(`go-bot-level-${level}`), null);
+  for (const level of [4, 5])
+    assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b18c384nbt-humanv0`);
+  for (const level of [6, 7, 8])
+    assert.equal(botEngineVersion(`go-bot-level-${level}`), `${tag} · b10c128`);
+  // The names are the nets the image fetches.
+  const nets = read('scripts/fetch-katago-go-nets.sh');
+  assert.match(nets, /^human_url=.*\/b18c384nbt-humanv0\.bin\.gz$/m);
+  assert.match(nets, /^large_url=.*\/kata1-b10c128-/m);
+  assert.equal(botEngineVersion('go-bot-level-9'), null);
+});
+
 test('Misty shows each engine build she plays', () => {
   assert.equal(botEngineVersion('python-v2-v1.6'), '1.6');
   assert.equal(botEngineVersion('python-fdx-v1.2'), '1.2');
@@ -138,9 +154,15 @@ test('Three Kingdoms bot versions preserve each current and historical engine bu
 test('every first-party engine except the named exceptions has a version', () => {
   // A new engine added to a bot without a version source fails here, so the
   // page's silence for it is a decision, not an oversight.
-  // The in-process tile bot and Chinese checkers search ship with the site
-  // build and record no version of their own.
-  const unversioned = new Set<string>(['misty-xiangqi-mahjong', ...CHINESE_CHECKERS_ENGINE_IDS]);
+  // The in-process tile bot, Chinese checkers search and Go levels 1-3 ship
+  // with the site build and record no version of their own.
+  const unversioned = new Set<string>([
+    'misty-xiangqi-mahjong',
+    ...CHINESE_CHECKERS_ENGINE_IDS,
+    'go-bot-level-1',
+    'go-bot-level-2',
+    'go-bot-level-3',
+  ]);
   for (const bot of FIRST_PARTY_BOT_PROFILES) {
     for (const engineId of Object.values(bot.engines)) {
       if (unversioned.has(engineId)) continue;

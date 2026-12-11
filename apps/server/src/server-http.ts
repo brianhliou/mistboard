@@ -4,6 +4,7 @@ import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
+import { guardGoHttpRead } from './go-http.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
@@ -129,8 +130,9 @@ export function createHttpRequestHandler(options: ServerHttpHandlerOptions) {
         return;
       }
       void guardFFQBanqiHttpRead(options, request, response, url)
-        .then((handled) => {
-          if (!handled) dispatch(request, response);
+        .then(async (handled) => {
+          if (handled || (await guardGoHttpRead(options, request, response, url))) return;
+          dispatch(request, response);
         })
         .catch((err) => answerHttpFailure(response, request.url ?? '/', err));
     } catch (err) {
@@ -404,7 +406,8 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
     const ogImageMatch = pathname.match(/^\/og\/game\/([^/]+)\.png$/);
     if (ogImageMatch && persistence.isInitialized()) {
       const roomId = decodeURIComponent(ogImageMatch[1]!);
-      void serveAnyGameOgImage(roomId, response, options.staticDir).catch((err) => {
+      const lang = new URLSearchParams(search).get('lang');
+      void serveAnyGameOgImage(roomId, response, options.staticDir, lang).catch((err) => {
         console.warn('og image render failed', (err as Error).message);
         if (!response.headersSent) {
           response.writeHead(302, { location: '/og-image.png' });

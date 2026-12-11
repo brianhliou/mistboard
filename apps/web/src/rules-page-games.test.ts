@@ -24,8 +24,10 @@ import {
   type DuckXiangqiSquare,
   engineUciToJungleMove,
   getJungleFlipLegalMoves,
+  goResultString,
   isCrazyhouseXiangqiLegalMove,
   isDuckXiangqiLegalTurn,
+  isGoAnalysisEngine,
   isStandardXiangqiLegalMove,
   type JungleFlipDeal,
   type JungleFlipGameState,
@@ -34,7 +36,9 @@ import {
   parseFFQBanqiReplayMove,
   parseGomokuFen,
   parseGomokuMove,
+  parseGoPosition,
   parseJungleFlipFen,
+  scoreGo,
   validateFFQBanqiReplayTree,
   type XiangqiGameState,
   type XiangqiSquare,
@@ -42,12 +46,15 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { fanfanqiEngineGameSection } from './articles/content/fanfanqi.js';
+import { goArticle } from './articles/content/go.js';
 import type { ArticleBlock } from './articles/types.js';
 import { buildArticlePage, renderBlock } from './articles.js';
 import { articles } from './articles-data.js';
 import { replayBanqiLine, replayBanqiLineFrom } from './banqi-replay-board.js';
 import { mountEmbedStudy } from './embed/embed-study-page.js';
 import { ffqBanqiStudyLine } from './ffq-banqi-study-replay.js';
+import { replayGoLine } from './go-replay-board.js';
+import { parseGoDeadTag } from './review/go-tree-adapter.js';
 import type { StudyChapterPayload } from './study-chapter-spec.js';
 import { threeKingdomsBanqiStudyLine } from './three-kingdoms-banqi-study-replay.js';
 
@@ -581,6 +588,63 @@ describe('rules page sample games', () => {
     // The winning point is the engine's own choice, never a graded move.
     expect(nodes.at(-1)!.annotations?.glyphs ?? []).toEqual([]);
     expect(nodes.filter((n) => n.annotations?.glyphs?.length).length).toBeGreaterThan(0);
+  });
+
+  it('go: KataGo Level 7 vs Level 8, legal throughout, scored as its tags say, read at every position', () => {
+    const chapter = readPlan('go').create.chapter;
+    expect(chapter.variant).toBe('go');
+    const embeds = goArticle.sections.flatMap((section) =>
+      (section.blocks ?? []).filter((block) => block.kind === 'embed'),
+    );
+    expect(embeds.map((block) => block.kind === 'embed' && block.path)).toEqual([
+      expect.stringMatching(/^\/embed\/study\/[\w-]+\/[\w-]+$/),
+    ]);
+    expect(chapter.tags).toMatchObject({ black: 'KataGo Level 7', white: 'KataGo Level 8' });
+    const nodes = mainLine(chapter.tree.root);
+    expect(sidelines(chapter.tree.root)).toEqual([]);
+    const root = parseGoPosition(chapter.tree.rootFen);
+    if (!root.ok) throw new Error('bad root');
+    expect(root.state.size).toBe(9);
+    expect(root.state.rules.komi).toBe(7);
+    const line = replayGoLine(
+      root.state,
+      nodes.map((n) => n.uci),
+    );
+    // Every move is legal on the kernel, and the game ends on two passes.
+    expect(line.played).toHaveLength(nodes.length);
+    expect(nodes.slice(-2).map((n) => n.uci)).toEqual(['pass', 'pass']);
+    const final = line.states.at(-1)!;
+    expect(final.phase).not.toBe('play');
+    const scored = scoreGo(final, parseGoDeadTag(chapter.tags.dead, 9));
+    if (!scored.ok) throw new Error('unscored');
+    expect(goResultString(scored.score)).toBe(chapter.tags.result);
+    // Graded moves exist, and a pass that ends the game is never graded.
+    expect(nodes.filter((n) => n.annotations?.glyphs?.length).length).toBeGreaterThan(0);
+    expect(nodes.at(-1)!.annotations).toBeUndefined();
+
+    const analysis = readArtifact<{
+      engineId: string;
+      rootFen: string;
+      moves: string[];
+      plies: { ply: number; cp: number; mate: null; scoreLead: number }[];
+    }>('go', 'analysis');
+    expect(isGoAnalysisEngine(analysis.engineId)).toBe(true);
+    // The site serves this record only when it covers the chapter's own line.
+    expect(analysis.rootFen).toBe(chapter.tree.rootFen);
+    expect(analysis.moves).toEqual(nodes.map((n) => n.uci));
+    expect(analysis.plies.map((p) => p.ply)).toEqual(
+      Array.from({ length: nodes.length + 1 }, (_, i) => i),
+    );
+    for (const ply of analysis.plies) {
+      expect(Math.abs(ply.cp)).toBeLessThanOrEqual(1000);
+      expect(Number.isFinite(ply.scoreLead)).toBe(true);
+    }
+    // KataGo's final lead and the scored result name the same winner.
+    expect(Math.sign(analysis.plies.at(-1)!.scoreLead)).toBe(
+      chapter.tags.result.startsWith('B+') ? 1 : -1,
+    );
+    // Go's first ('red') seat is Black: the chart is Black's winning chances.
+    expect(chapter.scoreSeries).toMatchObject({ side: 'red' });
   });
 
   it('gomoku: the chart reads as Black’s winning chances, one line per level', async () => {

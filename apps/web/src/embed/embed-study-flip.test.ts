@@ -74,6 +74,11 @@ const CHAPTERS: Record<string, Omit<StudyChapterPayload, 'id' | 'name'>> = {
     tags: { black: 'Ann', white: 'Bo' },
     root: { root: chainTree(['h8', 'h9']) },
   },
+  go: {
+    variant: 'go',
+    tags: { black: 'Ann', white: 'Bo' },
+    root: { root: chainTree(['E5', 'C3']) },
+  },
   // Drawn only while its build flag is on (#1232); the test turns it on.
   'chinese-checkers': {
     variant: 'chinese-checkers',
@@ -102,9 +107,9 @@ const CHAPTERS: Record<string, Omit<StudyChapterPayload, 'id' | 'name'>> = {
 
 /** Boards whose renderer draws one orientation by design, as on /watch and in
  *  the room: a deal with no sides (banqi, Three Kingdoms banqi, flip jungle)
- *  and gomoku's a1-bottom-left grid. Their cards offer no flip (decided
- *  2026-11-29). Every other board must draw differently once flipped. */
-const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku']);
+ *  and the gomoku and Go A1-bottom-left grids. Their cards offer no flip
+ *  (decided 2026-11-29). Every other board must draw differently once flipped. */
+const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku', 'go']);
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -1,0 +1,17 @@
+fd0723fdbc0e9d82cf269c9630af8c27c57c07c4
+# ^ The KataGo commit the prod image runs for Go 9x9 (scripts/engine-assets.sh
+# reads the first line; this comment is ignored). It is tag v1.18.2
+# (2026-08-30) of lightvector's KataGo, MIT: https://github.com/lightvector/KataGo
+#
+# It plays Go bot levels 4 to 8 and writes the game review (#1231). The level
+# ladder was measured on this version, so a bump needs a ladder run.
+#
+# Separate from katago-jungle.ref: that is hzyhhzy's KataGomo, a fork with the
+# jungle rules, and it cannot play Go.
+#
+# Only the binary is built here. The four nets come from KataGo's own site and
+# releases at image build time (scripts/fetch-katago-go-nets.sh), checked by
+# sha256, and never go into a release of ours.
+#
+# Same build as katago-jungle: the Eigen CPU backend with AVX2/FMA, linked
+# static (engine-assets.sh KATA_CMAKE_FLAGS).

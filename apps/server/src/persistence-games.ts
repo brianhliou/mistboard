@@ -15,7 +15,7 @@ import {
   persistedSeatDisplayName,
 } from './first-party-bots.js';
 import type { FlairKey } from './flair.js';
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import { scheduledEngineGame } from './persistence-game-data.js';
 import type {
@@ -643,7 +643,7 @@ export async function listRecentEveGames(limit = 12): Promise<RecentEveGameRecor
      WHERE games.mode = 'eve'
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
      ORDER BY games.ended_at DESC, games.room_id DESC
     LIMIT $2`,
@@ -664,7 +664,7 @@ export async function listRecentPublicGames(limit = 10): Promise<RecentEveGameRe
        -- played elsewhere, and a 400-game match import would fill this list.
        AND games.mode <> 'imported'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND NOT (games.termination = 'timeout' AND games.ply_count < $1)
        AND NOT (games.mode = 'pvp' AND games.ply_count < $3)
        AND NOT (games.mode = 'pve' AND games.ply_count < 2)
@@ -820,7 +820,7 @@ async function queryShowcasePvp(
      WHERE games.status = 'completed'
        AND games.visibility = 'public'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pvp'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -848,7 +848,7 @@ async function queryShowcasePve(
      WHERE games.status = 'completed'
        AND games.visibility <> 'private'
        AND games.variant = ANY($3::text[])
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.mode = 'pve'
        AND games.ply_count >= $1
        AND EXISTS (
@@ -917,7 +917,7 @@ export async function listWatchUnlockedGames(
        -- A ply cap completes the worker task, not the game's replay.
        AND games.termination IS DISTINCT FROM 'truncated'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        ${curatedClause}
        -- Watch is a live TV surface where days-per-move games replay with frozen
@@ -973,7 +973,7 @@ export async function countWatchSealedGames(options: WatchSealedGameOptions = {}
      ) last_events ON true
      WHERE games.status = 'running'
        ${variantClause}
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        ${modeClause}
        AND games.visibility <> 'private'
        AND ${NOT_CORRESPONDENCE_SQL}
@@ -1096,7 +1096,7 @@ const headToHeadFromSql = () => `FROM games
      WHERE games.variant = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame()}
        AND games.visibility <> 'private'
        AND a.visibility <> 'private'
        AND b.visibility <> 'private'`;
@@ -1160,9 +1160,13 @@ export async function tallyHeadToHeadGames(
 // any signed-in account; private games are saveable only by an account recorded
 // as a participant. Keeping this predicate beside every favorite query prevents
 // a later visibility flip from leaking a stale bookmark through the saved list.
-const favoriteAccessSql = () => `games.status = 'completed'
+// A hidden playtest's games stay out unless the caller names its spec in
+// `liftedHiddenSpecs`: the specs this viewer is admitted to (routes/games.ts
+// favoriteLiftedHiddenSpecs), so an admitted viewer's review page can read and
+// save its Save state (#1231) while everyone else still gets not-found.
+const favoriteAccessSql = (liftedHiddenSpecs: readonly string[]) => `games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1177,12 +1181,13 @@ const favoriteAccessSql = () => `games.status = 'completed'
 export async function getGameFavoriteState(
   roomId: string,
   userId: string,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   const { rows } = await getPool().query<{ accessible: boolean; favorited: boolean }>(
     `SELECT
        EXISTS (
          SELECT 1 FROM games
-         WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+         WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ) AS accessible,
        EXISTS (
          SELECT 1 FROM game_favorites
@@ -1197,6 +1202,7 @@ export async function setGameFavorite(
   roomId: string,
   userId: string,
   favorited: boolean,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<GameFavoriteState> {
   if (favorited) {
     // INSERT ... SELECT makes the access check and write one statement, so a
@@ -1205,7 +1211,7 @@ export async function setGameFavorite(
       `INSERT INTO game_favorites (game_id, user_id)
        SELECT games.room_id, $2
        FROM games
-       WHERE games.room_id = $1 AND ${favoriteAccessSql()}
+       WHERE games.room_id = $1 AND ${favoriteAccessSql(liftedHiddenSpecs)}
        ON CONFLICT (user_id, game_id) DO NOTHING`,
       [roomId, userId],
     );
@@ -1215,13 +1221,14 @@ export async function setGameFavorite(
       userId,
     ]);
   }
-  return getGameFavoriteState(roomId, userId);
+  return getGameFavoriteState(roomId, userId, liftedHiddenSpecs);
 }
 
 export async function listFavoriteGames(
   userId: string,
   offset = 0,
   limit = 15,
+  liftedHiddenSpecs: readonly string[] = [],
 ): Promise<FavoriteGamePage> {
   const boundedOffset = Math.max(0, offset);
   const boundedLimit = Math.max(1, Math.min(limit, 50));
@@ -1233,7 +1240,7 @@ export async function listFavoriteGames(
      WHERE favorite.user_id = $1
        AND games.status = 'completed'
        AND games.termination IS DISTINCT FROM 'truncated'
-       AND ${notFFQBanqiGame()}
+       AND ${notHiddenPlaytestGame('games', liftedHiddenSpecs)}
        AND (
          games.visibility <> 'private'
          OR EXISTS (
@@ -1347,7 +1354,7 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
     values.push(value);
     return `$${values.length}`;
   };
-  if (filters.excludeFFQ) conditions.push(notFFQBanqiGame());
+  if (filters.excludeFFQ) conditions.push(notHiddenPlaytestGame());
   if (filters.variant) conditions.push(`games.variant = ${bind(filters.variant)}`);
   if (filters.variants) {
     conditions.push(
@@ -1542,7 +1549,7 @@ export async function gameFacets(excludeFFQ = false): Promise<GameFacets> {
             array_agg(DISTINCT termination) AS terminations,
             array_agg(DISTINCT result) AS results
      FROM games
-     WHERE status = 'completed' ${excludeFFQ ? `AND ${notFFQBanqiGame()}` : ''}`,
+     WHERE status = 'completed' ${excludeFFQ ? `AND ${notHiddenPlaytestGame()}` : ''}`,
   );
   const row = rows[0];
   const clean = (xs: string[] | null | undefined): string[] =>

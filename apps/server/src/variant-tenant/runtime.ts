@@ -115,13 +115,15 @@ export function nextTenantClockForMove<C extends string>(
   // The tenant's clockOwner answer for the state after the move; undefined
   // for a tenant without the hook, which keeps the turn-driven path below.
   nextOwner?: C | null,
+  // The tenant's clockInterlude answer for the states before and after the move.
+  interlude: { before: boolean; after: boolean } = { before: false, after: false },
   // The tenant's clockRunsFrom answer: when that owner's clock starts. Never
   // before `at`; absent means at once.
   ownerRunsFrom?: number,
 ): TenantClockState<C> | undefined {
   if (!clock) return clock;
   if (nextOwner !== undefined) {
-    return nextOwnerDrivenClock(
+    const next = nextOwnerDrivenClock(
       tenant,
       clock,
       at,
@@ -130,8 +132,15 @@ export function nextTenantClockForMove<C extends string>(
       nextStatus,
       policy,
       nextOwner,
+      !interlude.before,
       Math.max(at, ownerRunsFrom ?? at),
     );
+    if (interlude.after) {
+      return interlude.before ? next : { ...next, heldMs: next.remainingMs };
+    }
+    if (!interlude.before) return next;
+    const { heldMs, ...rest } = next;
+    return heldMs && nextStatus.type === 'playing' ? { ...rest, remainingMs: heldMs } : rest;
   }
   if (clock.activeColor === null && clock.runningSince === null) {
     const remainingMs = {
@@ -201,6 +210,7 @@ function nextOwnerDrivenClock<C extends string>(
   nextStatus: TenantGameStatus<C>,
   policy: ClockPolicyKind,
   nextOwner: C | null,
+  earnsTime: boolean,
   runsFrom: number,
 ): TenantClockState<C> {
   const playing = nextStatus.type === 'playing';
@@ -225,7 +235,7 @@ function nextOwnerDrivenClock<C extends string>(
     const spent = Math.max(0, tenantClockRemainingMs(clock, running, at));
     const handsOn = running === movedColor && owner !== running;
     remainingMs[running] =
-      handsOn && playing
+      handsOn && playing && earnsTime
         ? policy === 'days-per-move'
           ? clock.initialMs
           : spent + clock.incrementMs
@@ -710,6 +720,12 @@ export function applyTenantEvent<
           nextState.status,
           clockPolicyKindFor(projection.timeControl),
           tenant.clockOwner ? tenant.clockOwner(nextState) : undefined,
+          tenant.clockInterlude
+            ? {
+                before: tenant.clockInterlude(projection.state),
+                after: tenant.clockInterlude(nextState),
+              }
+            : undefined,
           tenant.clockOwner && tenant.clockRunsFrom
             ? tenant.clockRunsFrom(nextState, event.at, projection.state)
             : undefined,

@@ -26,7 +26,12 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_BOT_FAMILY_NAME,
+  GO_BOT_LEVELS,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
+  goBotDisplayName,
+  goBotEngineId,
   isPublicGameSpec,
   isRetiredGameSpec,
   JIEQI_SPEC_ID,
@@ -50,6 +55,7 @@ import {
   duckXiangqiEnabled,
   ffqBanqiEnabled,
   fortressXiangqiEnabled,
+  goEnabled,
   gomokuEnabled,
   jieqiEnabled,
   jqeEnabled,
@@ -60,6 +66,7 @@ import {
   xiangqiMahjongEnabled,
 } from '../feature-flags.js';
 import { ffqBanqiEngineOptions, ffqBanqiOffered } from '../ffq-banqi-access.js';
+import { goOffered } from '../go-access.js';
 import { gomokuOffered } from '../gomoku-access.js';
 import type { I18nKey } from '../i18n/catalog.js';
 import { JIEQI_FIRST_GAME_ENGINE_ID, XIANGQI_FIRST_GAME_ENGINE_ID } from '../landing-bot-policy.js';
@@ -476,6 +483,62 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // as Three Kingdoms banqi, for a friend room or the browser bot.
       offerInMenu: gomokuEnabled,
       acceptsDeepLink: gomokuOffered,
+    },
+  },
+  {
+    // Go 9x9 (#1231): against the bot, or between two people by
+    // invite link, Find opponent (?play=lobby) or a named challenge, casual or
+    // rated (two signed-in people at a rated pace; a bot game never rates). A
+    // finished game reviews at /go/game/:id (go-postgame.ts). VITE_GO_ENABLED
+    // is the kill switch: with it off only admins are offered Go (go-access.ts),
+    // and the server makes the same call on the real account.
+    gameSpecId: GO_SPEC_ID,
+    roomIdPrefix: 'go_',
+    enabled: goOffered,
+    liveRoomServerGated: true,
+    gameRouteBase: '/go/game',
+    reviewRouteBase: '/go/game',
+    mountPostgame: (root, roomId) =>
+      import('../go-postgame.js').then(({ mountGoPostgame }) => mountGoPostgame(root, roomId)),
+    watch: {
+      family: 'go',
+      mountReplay: (root, roomId, options) =>
+        import('../watch-go-replay.js').then(({ mountGoWatchReplay }) =>
+          mountGoWatchReplay(root, roomId, options),
+        ),
+    },
+    pageTitleKey: 'variant.go.name',
+    loadLiveRoomClient: () =>
+      import('../live-go.js').then(({ bootstrapGoLiveRoom }) => bootstrapGoLiveRoom),
+    landing: {
+      capabilities: {
+        firstColor: 'black',
+        firstGlyph: '●',
+        firstLabel: 'Black',
+        glyphClass: 'stone',
+        secondColor: 'white',
+        secondGlyph: '○',
+        secondLabel: 'White',
+        supportsRated: true,
+        supportsTimeControl: true,
+      },
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      // Find opponent only with the build flag, never on the admin hint alone:
+      // the server's lobby admits Go only while MISTBOARD_GO_ENABLED is on, so
+      // an admin on a flag-off build is offered the bot and friend games only.
+      get modes(): readonly ('pvp' | 'pve' | 'lobby')[] {
+        return goEnabled() ? ['pvp', 'pve', 'lobby'] : ['pvp', 'pve'];
+      },
+      // The bot runs on the server (a worker thread beside the room).
+      engineOptions: GO_BOT_LEVELS.map((level) => ({
+        id: goBotEngineId(level),
+        name: goBotDisplayName(level),
+        familyName: GO_BOT_FAMILY_NAME,
+        kind: 'container',
+      })),
+      defaultEngineId: goBotEngineId(1),
+      offerInMenu: goOffered,
+      acceptsDeepLink: goOffered,
     },
   },
   {

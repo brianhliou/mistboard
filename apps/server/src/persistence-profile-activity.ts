@@ -8,7 +8,7 @@
 // private profile answers null to everyone but its owner, like every other
 // profile read. No times: a day is the finest thing the payload says.
 
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
 import type { GameMode, GameTermination, GameVisibility } from './persistence-game-lifecycle.js';
 import {
@@ -108,7 +108,7 @@ export async function getUserProfileActivity(
        AND game_participants.subject_id = $1
        AND games.status = 'completed'
        AND games.ended_at IS NOT NULL
-       AND ${notFFQBanqiGame('games', profileListedHiddenSpecs(options, isViewer))}
+       AND ${notHiddenPlaytestGame('games', profileListedHiddenSpecs(options, isViewer))}
        ${profileVisibilityClause(isViewer)}`;
   const puzzlesSql = `FROM puzzle_attempts pa WHERE pa.user_id = $1 AND pa.rated = TRUE`;
   const studiesSql = `FROM studies s

@@ -36,6 +36,7 @@ import {
   DUCK_XIANGQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
@@ -58,6 +59,7 @@ import {
 } from './variants-chinese-checkers.js';
 import { crazyhouseXiangqiFen, parseCrazyhouseXiangqiFen } from './variants-crazyhouse-xiangqi.js';
 import { fortressXiangqiEngineFen, parseFortressXiangqiFen } from './variants-fortress-xiangqi.js';
+import { goPosition, parseGoPosition } from './variants-go.js';
 import { gomokuFen, parseGomokuFen } from './variants-gomoku.js';
 import { createInitialJieqiState, createJieqiDeal } from './variants-jieqi.js';
 import { createInitialJungleFlipState, createJungleFlipDeal } from './variants-jungle-flip.js';
@@ -80,6 +82,7 @@ export const START_FEN_SPEC_IDS: readonly GameSpecId[] = [
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   CHESS_SPEC_ID,
   GOMOKU_SPEC_ID,
+  GO_SPEC_ID,
   // The kernel's own position string (variants-chinese-checkers.ts): ranks top
   // down, R/B and runs of empty holes, then the side to move. One format for
   // the board, the engine and a study root (#1232).
@@ -137,6 +140,12 @@ export type NormalizeStartFenResult = { ok: true; fen: string } | { ok: false; e
  *  Unknown or FEN-less specs are refused rather than defaulted. */
 export function normalizeStartFen(spec: string, fen: string): NormalizeStartFenResult {
   switch (spec) {
+    case GO_SPEC_ID: {
+      // A position string (goPosition): a study chapter starts from a game in
+      // play, never a finished one.
+      const parsed = parseGoPosition(fen);
+      return parsed.ok ? { ok: true, fen: goPosition(parsed.state) } : parsed;
+    }
     case GOMOKU_SPEC_ID: {
       const parsed = parseGomokuFen(fen);
       return parsed.ok ? { ok: true, fen: gomokuFen(parsed.state) } : parsed;

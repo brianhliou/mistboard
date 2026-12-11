@@ -27,6 +27,7 @@ const ASPECT: Readonly<Record<FinalBoard['variant'], number>> = {
   'jungle-flip': 1,
   'dark-chess': 1,
   gomoku: 1,
+  go: 1,
   'chinese-checkers': 312 / 381.6,
   'xiangqi-mahjong': 300 / 333,
 };

@@ -19,6 +19,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   FORTRESS_XIANGQI_SPEC_ID,
   type GameSpecId,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   gameSpecForId,
   isPublicGameSpec,
@@ -38,6 +39,7 @@ import {
   crazyhouseXiangqiEnabled,
   darkXiangqiEnabled,
   duckXiangqiEnabled,
+  goEnabled,
   jieqiEnabled,
   jungleEnabled,
   jungleFlipEnabled,
@@ -93,6 +95,7 @@ const xiangqiMahjongSpec = gameSpecForId(XIANGQI_MAHJONG_SPEC_ID);
 // allowlisted playtest, and the server keeps the pool off every grid.
 const xiangqiMahjongPublic = isPublicGameSpec(XIANGQI_MAHJONG_SPEC_ID);
 const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chineseCheckersEnabled();
+const goOpen = isPublicGameSpec(GO_SPEC_ID) && goEnabled();
 
 // Marker coverage is broader than the rated/current variant registry: the play
 // picker can surface casual tenants, and rules/articles can reference variants
@@ -103,6 +106,7 @@ const chineseCheckersOpen = isPublicGameSpec(CHINESE_CHECKERS_SPEC_ID) && chines
 export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniId | null>> = {
   // Gomoku shares its marker across play and rating surfaces.
   gomoku: 'gomoku',
+  go: 'go',
   [DARK_CHESS_SPEC_ID]: 'dark-chess',
   [FORTRESS_XIANGQI_SPEC_ID]: 'fortress-xiangqi',
   [DUCK_XIANGQI_SPEC_ID]: 'duck-xiangqi',
@@ -275,6 +279,17 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: xiangqiMahjongPublic,
     onProfile: xiangqiMahjongPublic,
+  },
+  // Go 9x9: on the grids once its spec is public and its flag is on.
+  {
+    id: currentRatingVariantForSpec(GO_SPEC_ID),
+    gameSpecId: GO_SPEC_ID,
+    apiParam: GO_SPEC_ID,
+    label: gameSpecForId(GO_SPEC_ID).publicName,
+    miniId: 'go',
+    enabled: false,
+    onLeaderboard: goOpen,
+    onProfile: goOpen,
   },
   // A definition exists while hidden; only publicSurface opens the grids.
   {

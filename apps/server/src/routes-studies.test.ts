@@ -4,7 +4,13 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { createGomokuRoomState, gomokuFen } from '@mistboard/game';
 import { close, getPool, init } from './persistence-db.js';
-import { parseChapterTags, setAdminOnlyStudyGateForTests, tryHandle } from './routes/studies.js';
+import {
+  adminOnlyStudyVariantAdmits,
+  parseChapterTags,
+  setAdminOnlyStudyGateForTests,
+  tryHandle,
+} from './routes/studies.js';
+import { studyHasAdminOnlyChapter } from './study-admin-only.js';
 
 type ResponseCapture = { body: string; headers: Record<string, string>; status: number | null };
 
@@ -331,6 +337,156 @@ test('chapter tags keep the allowlist and drop everything else', () => {
   assert.deepEqual(parseChapterTags({ red: '   ', black: 42, result: '1-0' }), { result: '1-0' });
   assert.deepEqual(parseChapterTags(null), {});
   assert.deepEqual(parseChapterTags(['red', 'Xu Chao']), {});
+
+  // A finished Go game's dead stones (#1231) outgrow the 120-character cap that
+  // fits a name, so `dead` keeps up to 400: every point of a 9x9 board.
+  const everyPoint = Array.from(
+    { length: 81 },
+    (_, i) => `${'ABCDEFGHJ'[i % 9]}${1 + Math.floor(i / 9)}`,
+  ).join(' ');
+  assert.equal(parseChapterTags({ dead: everyPoint }).dead, everyPoint);
+  assert.equal(parseChapterTags({ event: everyPoint }).event?.length, 120);
+});
+
+// Go (#1231) is unlaunched: its studies follow the room rule (go-access.ts),
+// an admin account only while the playtest flag is off. The real gate runs
+// here, not a stub, so a member and a guest are refused by goAdmits itself.
+test('a Go study reads as missing to a guest or member on every study route', async (t) => {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  const flag = process.env.MISTBOARD_GO_ENABLED;
+  delete process.env.MISTBOARD_GO_ENABLED;
+  t.after(() => {
+    if (flag === undefined) delete process.env.MISTBOARD_GO_ENABLED;
+    else process.env.MISTBOARD_GO_ENABLED = flag;
+  });
+  const now = new Date('2026-11-24T12:00:00Z');
+  let role: 'user' | 'admin' = 'user';
+  let writes = 0;
+  const study = {
+    id: 'gostudy',
+    owner_id: 'admin',
+    name: 'Go example',
+    description: '',
+    visibility: 'public',
+    featured_at: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const chapter = {
+    id: 'gochapter',
+    study_id: 'gostudy',
+    name: 'Level 7 vs level 8',
+    variant: 'go',
+    orientation: 'black',
+    root: { version: 1, rootFen: '9/9/9/9/9/9/9/9/9 b 0 0,0 7.5', root: { children: [] } },
+    tags: { result: 'W+6.5', dead: 'C3 D4' },
+    version: 1,
+  };
+  const query = async (sql: string) => {
+    if (sql.includes('UPDATE account_sessions')) {
+      return { rows: [{ id: role, handle: role, display_name: role, account_role: role }] };
+    }
+    if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+    if (sql.includes('INSERT INTO')) {
+      writes++;
+      return { rows: [] };
+    }
+    if (sql.includes('SELECT c.variant FROM studies s')) return { rows: [{ variant: 'go' }] };
+    if (sql.includes('FROM study_likes'))
+      return { rows: [{ like_count: '0', liked_by_viewer: false }] };
+    if (sql.includes('FROM study_chapter_analysis') || sql.includes('FROM study_chapter_decisions'))
+      return { rows: [] };
+    if (sql.includes('FROM studies s')) return { rows: [study] };
+    if (sql.includes('FROM study_chapters')) return { rows: [chapter] };
+    return { rows: [] };
+  };
+  t.mock.method(getPool(), 'query', query);
+  t.mock.method(getPool(), 'connect', async () => ({ query, release() {} }));
+
+  async function get(path: string, cookie?: string) {
+    const response = captureResponse();
+    const request = {
+      method: 'GET',
+      url: path,
+      headers: cookie ? { cookie } : {},
+    } as IncomingMessage;
+    assert.equal(await tryHandle({}, request, response, path), true);
+    return response;
+  }
+  const paths = [
+    '/api/studies/gostudy',
+    '/api/studies/gostudy/chapters/gochapter',
+    '/api/studies/gostudy/chapters/gochapter/analysis',
+    '/api/studies/gostudy/chapters/gochapter/decisions',
+  ];
+  const cookie = 'mistboard_session=member.test-token';
+  for (const path of paths) {
+    for (const who of [undefined, cookie]) {
+      const response = await get(path, who);
+      assert.equal(response.status, 404, `${who ? 'member' : 'guest'} ${path}`);
+      assert.ok(!response.body.includes('W+6.5'), 'nothing of the chapter leaks');
+    }
+  }
+
+  // A member cannot create one either: the same refusal an unknown variant gets.
+  const create = async () => {
+    const request = Readable.from([
+      JSON.stringify({
+        name: 'Go lesson',
+        visibility: 'public',
+        chapter: { name: 'One', variant: 'go', root: chapter.root },
+      }),
+    ]) as IncomingMessage;
+    request.method = 'POST';
+    request.headers = { cookie };
+    const response = captureResponse();
+    assert.equal(await tryHandle({}, request, response, '/api/studies'), true);
+    return response;
+  };
+  const refused = await create();
+  assert.equal(refused.status, 400);
+  assert.deepEqual(JSON.parse(refused.body), { error: 'unsupported_variant' });
+  assert.equal(writes, 0);
+
+  // An admin reads it, chapter tags included.
+  role = 'admin';
+  const read = await get('/api/studies/gostudy', cookie);
+  assert.equal(read.status, 200, read.body);
+  assert.equal(JSON.parse(read.body).chapters[0].variant, 'go');
+  const created = await create();
+  assert.equal(created.status, 201, created.body);
+});
+
+test('admin-only study variants admit by their own rule, else admins only', () => {
+  type Viewer = Parameters<typeof adminOnlyStudyVariantAdmits>[1];
+  // Only the role matters to the rule; the rest of the account is never read.
+  const member = {
+    id: 'm',
+    handle: 'm',
+    displayName: 'm',
+    accountRole: 'user',
+  } as unknown as Viewer;
+  const admin = { ...member, accountRole: 'admin' } as unknown as Viewer;
+  const flag = process.env.MISTBOARD_GO_ENABLED;
+  delete process.env.MISTBOARD_GO_ENABLED;
+  try {
+    assert.equal(adminOnlyStudyVariantAdmits('go', null), false);
+    assert.equal(adminOnlyStudyVariantAdmits('go', member), false);
+    assert.equal(adminOnlyStudyVariantAdmits('go', admin), true);
+    // A variant added to the admin-only list without its own rule.
+    assert.equal(adminOnlyStudyVariantAdmits('some-new-variant', member), false);
+    assert.equal(adminOnlyStudyVariantAdmits('some-new-variant', admin), true);
+    // The crawler surfaces (page meta, oEmbed, sitemap) skip a study on this
+    // predicate for everyone, admin or not.
+    assert.equal(
+      studyHasAdminOnlyChapter({ chapters: [{ variant: 'xiangqi' }, { variant: 'go' }] }),
+      true,
+    );
+    assert.equal(studyHasAdminOnlyChapter({ chapters: [{ variant: 'gomoku' }] }), false);
+  } finally {
+    if (flag !== undefined) process.env.MISTBOARD_GO_ENABLED = flag;
+  }
 });
 
 function captureResponse(): ServerResponse & ResponseCapture {

@@ -38,6 +38,7 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
+  GO_SPEC_ID,
   isPublicGameSpec,
   RETIRED_GAME_SPEC_IDS,
 } from '@mistboard/game';
@@ -210,13 +211,17 @@ export function offPublicGameSpecIds(
   );
 }
 
-// Exclude hidden playtests before pagination: FFQ banqi and Chinese checkers
-// (#1232). Once public, live and correspondence games follow each listing's
+// Exclude hidden playtests before pagination: FFQ banqi, Go 9x9 (#1231) and
+// Chinese checkers (#1232), on one clause so every listing that hides one hides
+// all. Once public, live and correspondence games follow each listing's
 // existing visibility clauses. `lifted` names the hidden specs an authorized
 // caller may list (FFQ banqi for its insiders, a player's own Chinese checkers
 // games while its flag is on); every other hidden spec stays excluded.
-export function notFFQBanqiGame(gamesAlias = 'games', lifted: readonly string[] = []): string {
-  const hidden = [FFQ_BANQI_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
+export function notHiddenPlaytestGame(
+  gamesAlias = 'games',
+  lifted: readonly string[] = [],
+): string {
+  const hidden = [FFQ_BANQI_SPEC_ID, GO_SPEC_ID, CHINESE_CHECKERS_SPEC_ID].filter(
     (id) => !isPublicGameSpec(id) && !lifted.includes(id),
   );
   return hidden.length > 0 ? notRetiredVariant(gamesAlias, hidden) : 'TRUE';
@@ -250,7 +255,7 @@ export function publicVariant(
   offPublicIds: readonly string[] = offPublicGameSpecIds(),
 ): string {
   return `${notRetiredVariant(gamesAlias, [...DELETED_GAME_SPEC_IDS, ...offPublicIds])}
-    AND ${notFFQBanqiGame(gamesAlias)}`;
+    AND ${notHiddenPlaytestGame(gamesAlias)}`;
 }
 
 // A counted game in a variant that is still live and public: the filter

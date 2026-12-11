@@ -52,6 +52,7 @@ import {
   writePng,
 } from './og-raster.js';
 import * as persistence from './persistence.js';
+import { studyHasAdminOnlyChapter } from './study-admin-only.js';
 
 export {
   createPngCache,
@@ -817,6 +818,22 @@ export const STUDY_OG_IMAGE_VERSION = 7;
 //
 // Only xiangqi chapters render a board; other variants fall back to the default
 // card rather than guessing a renderer, per the fail-closed dispatch rule.
+/** The chapter a study's share card may draw, or null for the default card.
+ *  Unlisted and private studies get no generated card: an OG image is a public
+ *  artifact served without auth, so rendering one would publish a non-public
+ *  study's position to anyone who guessed the id. A study with an admin-only
+ *  chapter (an unreleased variant) gets none either, whichever chapter is
+ *  asked for: a crawler is never an admin. Only xiangqi chapters have a card. */
+export function studyOgChapter<C extends { id: string; ordinal: number; variant: string }>(
+  study: { visibility: string; chapters: readonly C[] } | null,
+  chapterId?: string,
+): C | null {
+  if (study?.visibility !== 'public' || studyHasAdminOnlyChapter(study)) return null;
+  const chapters = [...study.chapters].sort((a, b) => a.ordinal - b.ordinal);
+  const chapter = chapterId ? chapters.find((c) => c.id === chapterId) : chapters[0];
+  return chapter?.variant === 'xiangqi' ? chapter : null;
+}
+
 export async function serveStudyOgImage(params: {
   studyId: string;
   chapterId?: string;
@@ -833,16 +850,8 @@ export async function serveStudyOgImage(params: {
   }
 
   const study = await persistence.getStudyById(studyId).catch(() => null);
-  // Unlisted and private studies get no generated card. An OG image is a public
-  // artifact served without auth, so rendering one would publish a non-public
-  // study's position to anyone who guessed the id.
-  if (study?.visibility !== 'public') {
-    redirectToDefault(response);
-    return;
-  }
-  const chapters = [...study.chapters].sort((a, b) => a.ordinal - b.ordinal);
-  const chapter = chapterId ? chapters.find((c) => c.id === chapterId) : chapters[0];
-  if (chapter?.variant !== 'xiangqi') {
+  const chapter = studyOgChapter(study, chapterId);
+  if (!chapter) {
     redirectToDefault(response);
     return;
   }

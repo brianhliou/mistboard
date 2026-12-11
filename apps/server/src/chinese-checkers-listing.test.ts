@@ -25,7 +25,7 @@ import { collectCurrentGames } from './current-games.js';
 import { firstPartyBotForEngine } from './first-party-bots.js';
 import { DATA_UNAVAILABLE_VARIANTS, DATA_VARIANTS, isDataVariantKey } from './game-data-files.js';
 import { collectLiveRoomStats } from './live-room-stats.js';
-import { notFFQBanqiGame } from './persistence-counted-games.js';
+import { notHiddenPlaytestGame } from './persistence-counted-games.js';
 import { profileActivitySpecIds, profileListedHiddenSpecs } from './persistence-profiles.js';
 import { isPublicRatingPool, parseRatingVariant, privateRatingPoolsFor } from './rating-buckets.js';
 import { filterReplayableGames, markUnavailableGames } from './replayable-games.js';
@@ -39,7 +39,7 @@ import {
 } from './variant-tenant/runtime.js';
 import {
   gameSpecIsPublic,
-  isUnlistedFFQBanqiGame,
+  isUnlistedPlaytestGame,
   listedOnSurface,
   listWatchChannels,
 } from './watch-channels.js';
@@ -161,9 +161,9 @@ test('chinese checkers listing: every list helper keeps a live or finished game'
   const xiangqi = { roomId: 'xq_listed', variant: 'xiangqi' };
 
   // In-memory lists (watch, current games, live stats, replayable rows).
-  assert.equal(isUnlistedFFQBanqiGame(live), false);
-  assert.equal(isUnlistedFFQBanqiGame(finished), false);
-  assert.equal(isUnlistedFFQBanqiGame({ roomId: 'ccp_by_prefix_only' }), false);
+  assert.equal(isUnlistedPlaytestGame(live), false);
+  assert.equal(isUnlistedPlaytestGame(finished), false);
+  assert.equal(isUnlistedPlaytestGame({ roomId: 'ccp_by_prefix_only' }), false);
   assert.deepEqual(
     (await filterReplayableGames([finished, xiangqi], deps)).map((row) => row.roomId),
     ['ccp_finished', 'xq_listed'],
@@ -175,17 +175,17 @@ test('chinese checkers listing: every list helper keeps a live or finished game'
   );
 
   // SQL lists (recent games, profiles, search, facets, the database) share one clause.
-  assert.doesNotMatch(notFFQBanqiGame('g'), /'chinese-checkers'/);
+  assert.doesNotMatch(notHiddenPlaytestGame('g'), /'chinese-checkers'/);
 
   await whileHidden(async () => {
-    assert.equal(isUnlistedFFQBanqiGame(live), true, 'planted');
-    assert.equal(isUnlistedFFQBanqiGame({ roomId: 'ccp_by_prefix_only' }), true, 'planted');
-    assert.equal(isUnlistedFFQBanqiGame(xiangqi), false, 'planted: xiangqi stays listed');
+    assert.equal(isUnlistedPlaytestGame(live), true, 'planted');
+    assert.equal(isUnlistedPlaytestGame({ roomId: 'ccp_by_prefix_only' }), true, 'planted');
+    assert.equal(isUnlistedPlaytestGame(xiangqi), false, 'planted: xiangqi stays listed');
     assert.deepEqual(
       (await filterReplayableGames([finished, xiangqi], deps)).map((row) => row.roomId),
       ['xq_listed'],
     );
-    assert.match(notFFQBanqiGame('g'), /NOT IN \([^)]*'chinese-checkers'/);
+    assert.match(notHiddenPlaytestGame('g'), /NOT IN \([^)]*'chinese-checkers'/);
   });
 });
 
@@ -201,7 +201,7 @@ test('chinese checkers listing: every viewer lists a finished game, not only its
     const access = profileHiddenAccess(viewer as never, () => flagOn);
     const lifted = profileListedHiddenSpecs(access.filters, isOwner);
     return {
-      sql: notFFQBanqiGame('games', lifted),
+      sql: notHiddenPlaytestGame('games', lifted),
       rows: (await markUnavailableGames([finished, xiangqi], deps, lifted)).map(
         (row) => row.roomId,
       ),

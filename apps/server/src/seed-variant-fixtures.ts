@@ -7,8 +7,9 @@
 //
 //   env DATABASE_URL=... tsx src/seed-variant-fixtures.ts [--dir <dir>]
 //
-// Seeds the fixtures of the product profile's specs and removes the other rows
-// owned by this seeder's corpus id.
+// Seeds the fixtures of the product profile's specs, plus the admin-only specs a
+// local pair tests before launch, and removes the other rows owned by this
+// seeder's corpus id.
 
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -23,6 +24,7 @@ import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from './dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
+import { goTenant } from './go-tenant.js';
 import { gomokuTenant } from './gomoku-tenant.js';
 import { jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
@@ -46,6 +48,7 @@ const TENANTS: any[] = [
   darkXiangqiTenant,
   xiangqiTenant,
   gomokuTenant,
+  goTenant,
   chineseCheckersTenant,
 ];
 

@@ -26,6 +26,9 @@ import { isInternalEngineTestLog } from './internal-engine-test.js';
 //                                   "b3e3@e6". A turn capturing the general ends
 //                                   the game before the duck moves and writes the
 //                                   board move alone.
+//   go          "<point>" | "pass"  the point as the Go board labels it ("D4",
+//                                   no I column). Scoring actions (marking dead
+//                                   stones, accepting, resuming) are not plies.
 // `san` is null unless the tenant has a real notation for the ply (xiangqi
 // WXF). Clocks-after ride under `<color>_clock_ms_after` for each tenant color.
 // Hidden-piece tenants (jieqi, banqi, jungle-flip) add `revealed` to a ply
@@ -61,6 +64,7 @@ import {
   pgnResult,
   pgnStandardTermination,
   SCHEMA_VERSION,
+  SGF_CONTENT_TYPE,
   SITE_NAME,
   timeControlFromSummary,
   withMovetime,
@@ -135,6 +139,11 @@ export type TenantExportOptions<M, State> = {
   neverRevealed?: (state: State) => Record<string, string[]> | null;
   // Tenants with an honest movetext notation bind the PGN writer here.
   writePgn?: (moves: readonly M[], state: State) => NonNullable<TenantExportGame['writePgn']>;
+  // Go: the SGF writer, bound to the finished state.
+  writeSgf?: (state: State) => NonNullable<TenantExportGame['writeSgf']>;
+  // Tenants that log non-move actions as move-played events (Go's scoring:
+  // dead-stone marks, accept, resume) keep only the real plies.
+  isPly?: (move: M) => boolean;
   // Hidden-piece tenants (jieqi, banqi, jungle-flip): how a ply's reveals read
   // off the position before it, and the start as the variant's dealt FEN. The
   // binding then writes the reveals into every ply, the deal when it is real,
@@ -207,7 +216,7 @@ export function tenantExportBinding<
       if (projection.state.status.type !== 'finished') return null;
       const moveEvents = events.filter(
         (event): event is Extract<TenantRoomEvent<C, M, Spec>, { type: 'move-played' }> =>
-          event.type === 'move-played',
+          event.type === 'move-played' && (options.isPly?.(event.move) ?? true),
       );
       const moves = moveEvents.map((event) => event.move);
       const labels = options.san ? options.san(moves, projection.state) : null;
@@ -268,6 +277,7 @@ export function tenantExportBinding<
         ...(dealFen ? { dealFen } : {}),
         ...(options.opening ? { opening: options.opening(projection.state) } : {}),
         ...(writePgn ? { writePgn } : {}),
+        ...(options.writeSgf ? { writeSgf: options.writeSgf(projection.state) } : {}),
       };
     },
   };
@@ -497,7 +507,7 @@ function notSupported(variant: string): GameExportResponse {
 
 const NOT_PUBLIC: GameExportResponse = { status: 403, body: { error: 'game_not_public' } };
 
-// The whole decision behind GET /api/games/:roomId/export.{pgn,json}.
+// The whole decision behind GET /api/games/:roomId/export.{pgn,json,sgf}.
 //
 // Chess-family logs (the ones the legacy replay accepts as finished) keep the
 // path they always had. Everything else resolves its tenant by room id and asks
@@ -523,6 +533,8 @@ export function resolveGameExport(args: {
   // the log is a finished chess-family game.
   const chessReplay = eventReplayResponse(events as unknown as GameEvent[]);
   if (chessReplay.status === 200) {
+    // SGF is a Go record; a chess-family game has none.
+    if (format === 'sgf') return notSupported(summary.variant);
     const chessEvents = chessReplay.body.events;
     if (format === 'pgn') {
       return {
@@ -554,6 +566,15 @@ export function resolveGameExport(args: {
 
   const game = tenantExport.finishedGame(events, roomId);
   if (!game) return NOT_PUBLIC;
+  if (format === 'sgf') {
+    if (!game.writeSgf) return notSupported(summary.variant);
+    return {
+      status: 200,
+      format,
+      contentType: SGF_CONTENT_TYPE,
+      body: game.writeSgf(playerHandles(summary, game.colors)),
+    };
+  }
   if (format === 'pgn') {
     const pgn = buildTenantGamePgn(summary, game, tenantExport.gameRouteBase);
     if (pgn === null) return notSupported(summary.variant);

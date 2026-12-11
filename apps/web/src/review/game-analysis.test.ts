@@ -18,6 +18,97 @@ const evals = (cps: (number | null)[]) => ({
 });
 
 describe('computeGameAnalysis', () => {
+  it('grades a KataGo Go record on points lost, not win chance', () => {
+    // Black (first seat) leads; White's move at ply 2 gives up 12 points while
+    // the winrate barely moves (a decided game). Ply 3 loses 3 points for Black,
+    // ply 4 loses 1 for White.
+    const leads = [6, 7, 19, 16, 17];
+    const winrates = [0.95, 0.96, 0.99, 0.985, 0.99];
+    const analysis = computeGameAnalysis({
+      engineId: 'katago-go9-analysis@b10c128',
+      depth: 400,
+      plies: leads.map((scoreLead, ply) => ({
+        ply,
+        cp: Math.round((2 * winrates[ply]! - 1) * 1000),
+        mate: null,
+        best: null,
+        scoreLead,
+      })),
+    });
+    expect(analysis.moves.map((move) => [move.mover, move.judgment])).toEqual([
+      ['red', null],
+      ['black', 'blunder'],
+      ['red', 'inaccuracy'],
+      ['black', null],
+    ]);
+    expect(analysis.black.blunders).toBe(1);
+    // A graded Go move carries the points it lost, never a win-chance drop.
+    expect(analysis.moves[1]).toMatchObject({ pointsLost: 12 });
+    expect(analysis.moves[2]).toMatchObject({ pointsLost: 3 });
+    expect(analysis.moves.every((move) => move.winLoss === undefined)).toBe(true);
+    // The same winrates without score leads would grade nothing.
+    const byWin = computeGameAnalysis({
+      engineId: 'katago-go9-analysis@b10c128',
+      depth: 400,
+      plies: winrates.map((w, ply) => ({
+        ply,
+        cp: Math.round((2 * w - 1) * 1000),
+        mate: null,
+        best: null,
+      })),
+    });
+    expect(byWin.moves.every((move) => move.judgment === null)).toBe(true);
+  });
+
+  it('lowers Go accuracy for points lost after the game is decided', () => {
+    // White gives up 12 points a move while already losing, so the win chance
+    // has nowhere left to fall. Every one is a blunder and must score like one.
+    const leads = [20, 20, 32, 32, 44, 44, 56];
+    const record = (withPoints: boolean) =>
+      computeGameAnalysis({
+        engineId: 'katago-go-analysis@1',
+        depth: 0,
+        plies: leads.map((scoreLead, ply) => ({
+          ply,
+          cp: 996,
+          mate: null,
+          best: null,
+          ...(withPoints ? { scoreLead } : {}),
+        })),
+      });
+    const byPoints = record(true);
+    expect(byPoints.black.blunders).toBe(3);
+    expect(byPoints.black.accuracy).toBeLessThan(60);
+    expect(byPoints.moves[1]!.accuracy).toBeLessThan(60);
+    // Black lost nothing, and a record without score leads keeps the old reading.
+    expect(byPoints.red.accuracy).toBe(100);
+    expect(record(false).black.accuracy).toBe(100);
+  });
+
+  it('grades a close Go game on win chance when a small point loss swings it', () => {
+    // go_174ca722, plies 6-7 and 12-13: Black's G7 lost half a point and 8.6 win-chance
+    // points, C4 lost 1.7 points and 17. Points alone graded neither.
+    const plies = [
+      { cp: -48, scoreLead: -0.15 },
+      { cp: -221, scoreLead: -0.67 },
+      { cp: -205, scoreLead: -0.65 },
+      { cp: -544, scoreLead: -2.32 },
+    ];
+    const analysis = computeGameAnalysis({
+      engineId: 'katago-go-analysis@1+kata1-b10c128-s1141046784-d204142634+v100+threads2',
+      depth: 0,
+      plies: plies.map((p, ply) => ({ ply, mate: null, best: null, ...p })),
+    });
+    expect(analysis.moves.map((move) => [move.mover, move.judgment])).toEqual([
+      ['red', 'inaccuracy'],
+      ['black', null],
+      ['red', 'blunder'],
+    ]);
+    // Graded on win chance, so the card speaks in win chance, not points.
+    expect(analysis.moves[0]).toMatchObject({ winLoss: expect.closeTo(8.65, 1) });
+    expect(analysis.moves[0]?.pointsLost).toBeUndefined();
+  });
+
   it.each(['cp', 'mate'] as const)(
     'uses the first mover POV for aggregate accuracy with %s evaluations',
     (kind) => {

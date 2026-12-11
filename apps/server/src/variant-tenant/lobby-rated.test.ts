@@ -21,6 +21,7 @@ import { chineseCheckersTenant } from '../chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from '../crazyhouse-xiangqi-tenant.js';
 import { darkXiangqiTenant } from '../dark-xiangqi-tenant.js';
 import { duckXiangqiTenant } from '../duck-xiangqi-tenant.js';
+import { goTenant } from '../go-tenant.js';
 import { gomokuTenant } from '../gomoku-tenant.js';
 import { jieqiTenant } from '../jieqi-tenant.js';
 import { jungleFlipTenant } from '../jungle-flip-tenant.js';
@@ -636,6 +637,7 @@ const RATED_LOBBY_TENANTS = [
   darkXiangqiTenant,
   xiangqiMahjongTenant,
   chineseCheckersTenant,
+  goTenant,
 ] as unknown as readonly AnyTenant[];
 
 function userSeatToken(color: string, userId: string): TenantSeatTokenState<string> {

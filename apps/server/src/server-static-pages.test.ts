@@ -3107,6 +3107,40 @@ test('a chapter page canonicalises to its study root in the same locale, and is 
   }
 });
 
+// Go (#1231) is unlaunched: a public Go study's page meta, canonical and card
+// would publish it to crawlers, so its page is the bare shell, unlisted too.
+test('a Go study page serves the bare shell: no title, card or canonical', async () => {
+  const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
+  await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
+  for (const visibility of ['public', 'unlisted'] as const) {
+    const study = studyFixture() as unknown as {
+      visibility: string;
+      chapters: { variant: string; name: string }[];
+    };
+    study.visibility = visibility;
+    study.chapters[0]!.variant = 'go';
+    study.chapters[0]!.name = 'Level 7 vs level 8';
+    for (const chapterId of [undefined, 'cAA']) {
+      const response = captureResponse();
+      await serveStudyPage({
+        studyId: 'S1',
+        chapterId,
+        response,
+        staticDir,
+        publicHost: 'https://mistboard.com',
+        getStudy: async () => study as unknown as StudyWithChapters,
+      });
+      assert.doesNotMatch(response.body, /Compositions|Level 7 vs level 8/, visibility);
+      assert.doesNotMatch(response.body, /rel="canonical"|\/study\/S1|og-image/, visibility);
+      assert.match(
+        response.body,
+        /<meta property="og:url" content="old">/,
+        'the shell is untouched',
+      );
+    }
+  }
+});
+
 // /game/:id is the Fog Chess replay route only (tenant games live under
 // /<variant>/game/:id, pinned in the tenant test above). Most of these are the
 // site's own testing games, and they served indexable.

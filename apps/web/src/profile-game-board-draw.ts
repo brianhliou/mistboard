@@ -17,7 +17,7 @@ import {
   type FinalBoardPlacementVariant,
   isFinalBoardPlacementVariant,
 } from '@mistboard/board-render';
-import type { BanqiPlayerBoard, GomokuColor, XiangqiBoard } from '@mistboard/game';
+import type { BanqiPlayerBoard, GoColor, GomokuColor, XiangqiBoard } from '@mistboard/game';
 
 /** The board as SVG markup, or null for one this build cannot draw (a variant
  *  it does not know, or a placement that does not fill the board). `key` is
@@ -144,6 +144,24 @@ async function placementSvg(
         }
       }
       return render.gomokuBoardSvg({ ...view, board: stones }, false);
+    }
+    case 'go': {
+      const [render, { installGoBoardCss }] = await Promise.all([
+        import('@mistboard/board-render'),
+        import('./go-board-markers.js'),
+      ]);
+      installGoBoardCss();
+      const size = game.GO_ROOM_SIZE;
+      const stones = new Array<GoColor | null>(size * size).fill(null);
+      for (const cell of cells) {
+        if (cell.kind === 'piece') {
+          stones[(cell.rank - 1) * size + cell.file] = cell.color as GoColor;
+        }
+      }
+      return render.renderGoBoardSvg(
+        { size, board: stones },
+        { coordinates: false, includeStyle: false },
+      );
     }
     case 'chinese-checkers': {
       // Drawn on nothing: the diamond has no board rectangle of its own.

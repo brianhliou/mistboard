@@ -18,7 +18,7 @@ import {
   parseSmokeArgs,
   requiredValue,
 } from './lib/smoke-args.mjs';
-import { evaluateSmokeMessage, roomCreationFailure } from './lib/variant-smoke.mjs';
+import { evaluateSmokeMessage, roomCreateBody, roomCreationFailure } from './lib/variant-smoke.mjs';
 import { matchesEngineSeat, VARIANT_SMOKE_CONFIGS } from './lib/variant-smoke-configs.mjs';
 
 // ── smoke-args ───────────────────────────────────────────────────────────────
@@ -213,6 +213,7 @@ test('parseJsonResponse: empty -> null, JSON -> value, garbage -> error naming u
 test('variant configs: every entry is complete and self-consistent', () => {
   const expected = {
     gomoku: 'gomoku',
+    go: 'go',
     crazyhouse: 'crazyhouse-xiangqi',
     duck: 'duck-xiangqi',
     dxq: 'dark-xiangqi',
@@ -532,6 +533,49 @@ test('Gomoku smoke resigns after the engine replies to its stone, then succeeds 
         seats,
         state: { ...reply, status: finalStatus },
       },
+    ),
+    [{ kind: 'success', finalStatus }],
+  );
+});
+
+test('Go smoke sits the human on white, waits for the bot stone on black, then aborts', () => {
+  const config = VARIANT_SMOKE_CONFIGS.go;
+  assert.ok(config, 'Go needs a PvE smoke row');
+  // Black moves first in Go, so the bot must hold black for a pregame abort.
+  assert.equal(roomCreateBody(config).preferredColor, 'white');
+  assert.equal(roomCreateBody(VARIANT_SMOKE_CONFIGS.dxq).preferredColor, 'black');
+  assert.deepEqual(evaluateSmokeMessage(config, CONTEXT(), { type: 'hello', seat: 'black' }), [
+    { kind: 'failure', message: 'expected white seat, got black' },
+  ]);
+  assert.deepEqual(
+    evaluateSmokeMessage(config, CONTEXT(), { type: 'hello', seat: 'white', seatToken: 'tok' }),
+    [{ kind: 'seat-token', seatToken: 'tok' }],
+  );
+  const lastMove = { type: 'place', point: 40 };
+  const state = { status: { type: 'playing', turn: 'white' }, moveNumber: 1, lastMove };
+  for (let level = 1; level <= 8; level++) {
+    const seats = { black: `go-bot-level-${level}` };
+    // Before the bot's stone nothing happens.
+    assert.deepEqual(
+      evaluateSmokeMessage(config, CONTEXT(), {
+        seats,
+        state: { status: { type: 'playing', turn: 'black' }, moveNumber: 1 },
+      }),
+      [],
+    );
+    assert.deepEqual(evaluateSmokeMessage(config, CONTEXT(), { seats, state }), [
+      { kind: 'abort', engineReplyState: { moveNumber: 1, turn: 'white', lastMove } },
+    ]);
+  }
+  for (const seats of [{ white: 'go-bot-level-1' }, { black: 'rapfi-level-1' }, {}]) {
+    assert.deepEqual(evaluateSmokeMessage(config, CONTEXT(), { seats, state }), []);
+  }
+  const finalStatus = { type: 'aborted', reason: 'user-abort' };
+  assert.deepEqual(
+    evaluateSmokeMessage(
+      config,
+      { ...CONTEXT(), sentAbort: true },
+      { state: { status: finalStatus } },
     ),
     [{ kind: 'success', finalStatus }],
   );

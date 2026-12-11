@@ -1184,8 +1184,8 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
 }
 
 /** The page for an article already in hand. buildArticlePage looks one up in
- *  the registry and checks that it may be shown; tests build a variant of a
- *  registered article (a rules page with a showcase study) through this. */
+ *  the registry; tests build a variant of a registered article (a rules page
+ *  with a showcase study) through this. */
 export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
   const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
@@ -1785,11 +1785,11 @@ function compareRulesArticleRailEntries(a: Article, b: Article): number {
 // Explicit placement for rules pages outside the canonical public shelf, as an
 // offset from a shelf entry. The banqi family runs Banqi, Fanfanqi, then
 // Three Kingdoms Banqi (decided 2026-11-14, until Fanfanqi has players here).
-// Gomoku, a separate board-game family, follows the shelf's end.
+// Gomoku, a separate board-game family, follows Go at the shelf's end.
 const RULES_RAIL_PLACEMENT: Record<string, { spec: string; offset: number }> = {
   fanfanqi: { spec: 'banqi', offset: 0.25 },
   'three-kingdoms-banqi': { spec: 'banqi', offset: 0.5 },
-  gomoku: { spec: 'xiangqi-mahjong', offset: 0.5 },
+  gomoku: { spec: 'go', offset: 0.5 },
 };
 
 function rulesArticleRailSortIndex(article: Article): number {
@@ -3631,6 +3631,7 @@ export function renderArticleThumbnail(
 // marker: off the rail it keeps its own board thumbnail.
 const VARIANT_MINI_BY_SLUG: Record<string, VariantMiniId> = {
   gomoku: 'gomoku',
+  go: 'go',
   'chinese-checkers': 'chinese-checkers',
   'fog-chess': 'dark-chess',
   xiangqi: 'xiangqi',

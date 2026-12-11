@@ -211,6 +211,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/gomoku/game/crawler',
   },
   {
+    routeId: '/go/game/*',
+    path: '/go/game/crawler',
+  },
+  {
     routeId: '/chinese-checkers/game/*',
     path: '/chinese-checkers/game/crawler',
   },

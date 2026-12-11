@@ -97,6 +97,12 @@ export type { TenantWebClock } from './clock-projection.js';
 export type TenantReasonKey = Extract<I18nKey, `result.${string}`>;
 export type TenantSeatKey = Extract<I18nKey, `setup.${string}` | `live.seat${string}`>;
 
+/** A tenant's own game controls (WebVariantTenant.gameActions). */
+export type TenantGameActions = {
+  readonly kind: 'slot' | 'panel';
+  readonly elements: readonly HTMLElement[];
+};
+
 export type WebVariantTenant<C extends string> = {
   // Variant name key ('variant.xiangqi.name').
   displayName: I18nKey;
@@ -131,13 +137,19 @@ export type WebVariantTenant<C extends string> = {
   // never does. The server test 'every two-seat tenant finishes a draw' names
   // the server-side exceptions, so the two stay in step.
   drawOffers?: false;
+  // Optional: the tenant's own controls in the game-controls row, asked on
+  // every render. A 'slot' takes the draw control's place, before Resign (and
+  // beside Abort before move two): Go's Pass. A 'panel' replaces the whole row
+  // while it applies, Resign included: Go's scoring panel, which carries its
+  // own Accept and Resume. Null leaves the row as it is.
+  gameActions?(): TenantGameActions | null;
   // Mirrors the server tenant's ratedPregameTimeoutForfeits: in a rated room the
   // first-move countdown is a loss for the seat that owes the move, not an abort.
   ratedPregameTimeoutForfeits?: true;
   oppositeColor(color: C): C;
   enabled(): boolean;
-  // null: the variant has no review page, so the finished room offers no
-  // Review or analysis link.
+  // Null for a variant with no review page: the finished room then offers no
+  // Review game link and no Analyse handoff.
   reviewUrl(roomId: string): string | null;
   // The wire's termination reason as an in-sentence phrase key. Total by
   // construction: a tenant's default branch returns 'result.gameRules'.
@@ -184,6 +196,20 @@ export type WebVariantTenant<C extends string> = {
   // than slot a name into the colour template. Null keeps the default line for
   // that ending (Chinese checkers words only its starting-corner deadline).
   finishedLine?(winner: C | null, reason: string): string | null;
+  // Optional: hover text for that finished line (meta card status, the result
+  // under the move list), for detail kept off the line so it stays on one line
+  // in a ~300px card. Go keeps its point breakdown here. Null for none.
+  finishedTitle?(winner: C | null, reason: string): string | null;
+  // Optional: a second line under the result at the end of the move list, for
+  // detail a phone player cannot hover for. Go shows its point count. Null for none.
+  finishedDetail?(winner: C | null, reason: string): string | null;
+  // Optional: the meta card's own status line, a lead and a muted detail after a
+  // middle dot, with its hover text. Go reads "White wins by 38.5 · 63.5 to 25".
+  // Null keeps finishedLine and finishedTitle there.
+  finishedCardLine?(
+    winner: C | null,
+    reason: string,
+  ): { line: string; detail: string | null; title: string | null } | null;
   // Optional: mark the side-to-move on the unarmed (pregame) clock rows, so the opening
   // "to move" is clear before the clock starts. Default off; banqi opts in because its
   // colors do not exist until the first flip, making the mover otherwise ambiguous.
@@ -690,6 +716,12 @@ export function createTenantRoomChrome<C extends string>(
     );
   }
 
+  function finishedStatusTitle(
+    status: Extract<TenantWebView<C>['status'], { type: 'finished' }>,
+  ): string | null {
+    return tenant.finishedTitle?.(status.winner, status.reason) ?? null;
+  }
+
   // The result at the end of the move list (postgame-panel.ts); null clears it.
   function renderResult(view: TenantWebView<C> | null): void {
     if (!refs) return;
@@ -699,6 +731,8 @@ export function createTenantRoomChrome<C extends string>(
       renderGameResult(refs.actionSection, {
         score: tenant.colors.length === 2 ? resultScore(winnerIndex) : null,
         summary: finishedStatusLine(status),
+        title: finishedStatusTitle(status),
+        detail: tenant.finishedDetail?.(status.winner, status.reason) ?? null,
       });
     } else if (status?.type === 'aborted') {
       renderGameResult(refs.actionSection, { score: null, summary: t('live.statusGameAborted') });
@@ -729,10 +763,21 @@ export function createTenantRoomChrome<C extends string>(
 
     let subline: string | null = null;
     let statusLine: string | null = null;
-    if (status?.type === 'finished') {
+    let statusTitle: string | null = null;
+    let statusDetail: string | null = null;
+    const cardLine =
+      status?.type === 'finished'
+        ? (tenant.finishedCardLine?.(status.winner, status.reason) ?? null)
+        : null;
+    if (cardLine) {
+      statusLine = cardLine.line;
+      statusTitle = cardLine.title;
+      statusDetail = cardLine.detail;
+    } else if (status?.type === 'finished') {
       // Capitalized like the result under the move list and the review card: the
       // two panels showed "points" and "Points" for the same game.
       statusLine = finishedStatusLine(status);
+      statusTitle = finishedStatusTitle(status);
     } else if (status?.type === 'aborted') {
       statusLine = t('live.statusGameAborted');
     } else if (status?.type === 'playing') {
@@ -813,6 +858,8 @@ export function createTenantRoomChrome<C extends string>(
         };
       }),
       status: statusLine,
+      statusTitle,
+      statusDetail,
     });
     refs.gameInfo.replaceChildren(card.el);
     if (ctx.debugRequested()) {
@@ -1381,6 +1428,15 @@ export function createTenantRoomChrome<C extends string>(
       return;
     }
 
+    const own = tenant.gameActions?.() ?? null;
+    if (own?.kind === 'panel') {
+      pendingConfirm = null;
+      refs.gameControls.replaceChildren(...own.elements);
+      refs.gameControlsSection.hidden = own.elements.length === 0;
+      return;
+    }
+    const slot = own?.kind === 'slot' ? own.elements : [];
+
     const children: HTMLElement[] = [];
     const isSideToMove = view.status.turn === ctx.seat();
     const abortPhase = view.moveNumber < 2 && tenant.userAbort !== false;
@@ -1433,6 +1489,7 @@ export function createTenantRoomChrome<C extends string>(
         }),
       );
     } else if (abortPhase) {
+      children.push(...slot);
       // Only the side to move may abort.
       if (isSideToMove) {
         children.push(
@@ -1440,6 +1497,7 @@ export function createTenantRoomChrome<C extends string>(
         );
       }
     } else {
+      children.push(...slot);
       const drawEl = drawControl(draw);
       if (drawEl) children.push(drawEl);
       children.push(

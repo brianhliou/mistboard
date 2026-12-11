@@ -30,6 +30,7 @@ import {
 import {
   applyGameEvent,
   type GameEvent,
+  GO_ROOM_SIZE,
   GOMOKU_BOARD_SIZE,
   initialGameProjection,
 } from '@mistboard/game';
@@ -48,6 +49,10 @@ export function profileCardForRoomId(roomId: string): VariantTenantCard | null {
   const registration = variantTenantForRoomId(roomId);
   return registration?.card ?? registration?.profileCard ?? null;
 }
+
+/** Who is asking, for the boards a hidden variant draws only for its insiders:
+ *  Go (#1231) for the accounts go-access.ts admits. */
+export type ProfileBoardAccess = { goAdmitted?: boolean };
 
 const liveDeps: ProfileBoardDeps = {
   cardForRoomId: profileCardForRoomId,
@@ -81,13 +86,17 @@ function remember(roomId: string, board: FinalBoard | null): void {
 export async function attachProfileBoards<T extends { roomId: string; variant: string }>(
   rows: readonly T[],
   deps: ProfileBoardDeps = liveDeps,
+  access: ProfileBoardAccess = {},
 ): Promise<Array<T & { finalBoard: FinalBoard | null }>> {
   // A disabled playtest neither loads its event log nor serves a warmed
-  // thumbnail. Do not cache a flag denial as a missing final position.
+  // thumbnail. Do not cache a flag denial as a missing final position. A Go
+  // board is drawn only for a caller the Go gate admits: everyone while its
+  // flag is on, admins alone while it is off (go-access.ts).
   const canDraw = (roomId: string) => {
     const layout = deps.cardForRoomId(roomId)?.layout;
     if (layout === 'gomoku') return gomokuEnabled();
     if (layout === 'chinese-checkers') return chineseCheckersEnabled();
+    if (layout === 'go') return access.goAdmitted === true;
     return true;
   };
   const wanted = rows.filter(
@@ -159,6 +168,29 @@ function finalBoardOf(
         ),
         piecesPerSide: position.piecesPerSide,
       };
+    }
+    // Go draws its final stones the same way, ink only, on the 9x9 lines.
+    // Stones marked dead at the count stay on, as they stood when play ended;
+    // the territory is the share card's to draw, not a thumbnail's.
+    if (card.layout === 'go') {
+      const position = card.finalPosition(events, roomId);
+      if (!position || position.size !== GO_ROOM_SIZE) return null;
+      return placement(
+        'go',
+        position.board.flatMap((ink, index): FinalBoardCell[] =>
+          ink
+            ? [
+                {
+                  file: index % GO_ROOM_SIZE,
+                  rank: Math.floor(index / GO_ROOM_SIZE) + 1,
+                  kind: 'piece',
+                  color: ink,
+                  role: 'stone',
+                },
+              ]
+            : [],
+        ),
+      );
     }
     // No board for a variant outside FINAL_BOARD_SHAPES (Fortress, retired).
     const { variant } = card;

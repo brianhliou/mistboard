@@ -14,7 +14,7 @@ import type {
 import { mountEmbedGame } from './embed-game-page.js';
 
 type Mount = {
-  path: 'tenant' | 'gomoku' | 'chinese-checkers' | 'chess';
+  path: 'tenant' | 'gomoku' | 'chinese-checkers' | 'go' | 'chess';
   variant?: string;
   options: Record<string, unknown>;
 };
@@ -85,6 +85,12 @@ vi.mock('../watch-chinese-checkers-replay.js', () => ({
     return stubHandle(options, () => options.flipped === true);
   },
 }));
+vi.mock('../watch-go-replay.js', () => ({
+  mountGoWatchReplay: async (_root: HTMLElement, _id: string, options: Record<string, unknown>) => {
+    mounts.push({ path: 'go', options });
+    return stubHandle(options, () => options.flipped === true);
+  },
+}));
 vi.mock('../replay.js', () => ({
   mountReplay: async (_root: HTMLElement, _id: string, options: Record<string, unknown>) => {
     mounts.push({ path: 'chess', options });
@@ -110,7 +116,7 @@ const EMBEDDABLE = [
 
 /** Boards drawn one way up by design; their cards offer no flip (decided
  *  2026-11-29). Kept apart from embedBoardFlips so the test checks it. */
-const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku']);
+const FIXED_BOARDS = new Set(['banqi', 'three-kingdoms-banqi', 'jungle-flip', 'gomoku', 'go']);
 
 function flipItem(root: HTMLElement): HTMLButtonElement | undefined {
   return [...root.querySelectorAll<HTMLButtonElement>('.embed-card-menu-item')].find(
@@ -128,6 +134,7 @@ describe('Flip the board on every game embed', () => {
     expect(EMBEDDABLE).toContain('xiangqi');
     expect(EMBEDDABLE).toContain('gomoku');
     expect(EMBEDDABLE).toContain('chinese-checkers');
+    expect(EMBEDDABLE).toContain('go');
   });
 
   it.each(EMBEDDABLE)('%s: the card menu flips the board and its seat rows', async (variant) => {

@@ -1,0 +1,136 @@
+/* Go 9x9 live room (live-go.ts, #1231). The board is square like Gomoku's.
+   Pass sits in the right column's game controls beside Resign, and in scoring
+   one panel (mark dead stones, the score, Accept and Resume) takes that row;
+   nothing sits under the board. */
+.live-route--go {
+  --uni-board-aspect: 1;
+  --uni-board-max: 760px;
+}
+
+.go-live-board {
+  width: 100%;
+  aspect-ratio: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--board-corner-radius);
+}
+
+.go-watch-layout {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 640px;
+}
+
+.game-controls > .go-scoring-panel {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+.go-scoring-panel__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.go-scoring-panel__hint,
+.go-scoring-panel__status {
+  margin: 0;
+  color: var(--site-muted, inherit);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.go-scoring-panel__score {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The komi working beside the totals: quieter, and kept whole when the
+   desktop column (about 230px) pushes it to a second line. */
+.go-scoring-panel__komi {
+  color: var(--site-muted, inherit);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* Side by side when both labels fit on one line (the narrow desktop column
+   leaves 209px), else each takes the full width. */
+.go-scoring-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+/* Beats `.game-controls button` (transparent icon buttons) and its hover. */
+.game-controls .go-scoring-panel__actions > button {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 40px;
+  padding: 0 5px;
+  white-space: nowrap;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__accept {
+  border: 0;
+  background: var(--site-accent);
+  color: var(--site-on-accent, #fff);
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__accept:hover:not(:disabled) {
+  background: var(--site-accent-strong, var(--site-accent));
+  color: var(--site-on-accent, #fff);
+}
+
+.game-controls .go-scoring-panel__actions > .go-scoring-panel__resume {
+  border: 1px solid var(--site-border, currentColor);
+  background: transparent;
+  color: inherit;
+}
+
+.game-controls .go-scoring-panel__actions > button:disabled {
+  opacity: 0.55;
+}
+
+/* The table keeps one height from the first move to the result
+   (live-review.css), and the move window gives up what the scoring panel
+   needs. The panel is taller than any other variant's row: in the 251px column
+   it took 54px more than the shared floor had, so the column jumped when
+   scoring began. This floor holds the panel, then the result. */
+.live-route--go .review-shell__cluster.live-review__cluster {
+  --live-table-h: 450px;
+}
+
+@media (max-width: 600px) {
+  /* The panel is a line of its own above the move arrows, where a question
+     goes (live-review.css), styled as the room's bar. */
+  .live-review__cluster .game-controls > .go-scoring-panel {
+    order: 46;
+    flex: 1 1 100%;
+    border-top: 1px solid var(--site-border-soft);
+    background: var(--site-mobile-bar-bg, var(--site-panel));
+  }
+
+  /* The board's block has a fixed height budget; live-go.ts measures the panel
+     into --go-panel-h, and the board gives up that height while the panel is
+     mounted, so the room stays one screen. */
+  .review-shell__cluster.live-review__cluster:has(.go-scoring-panel) {
+    --phone-room-extra: var(--go-panel-h, 0px);
+  }
+
+  /* Cancel and Confirm (place then confirm) and the flag share the arrows'
+     line: three buttons fit beside them at 360px. */
+  .live-route--go .live-review__cluster .move-nav-bar {
+    min-width: 50%;
+  }
+}

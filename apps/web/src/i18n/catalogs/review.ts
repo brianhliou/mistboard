@@ -1266,10 +1266,13 @@ export const EN_REVIEW = {
   'replay.showSolution': 'Show the solution',
   // A hidden-solution embed's header until the reveal: the study, then the chapter's number.
   'replay.solutionHiddenHeader': '{study} · chapter {n}',
+  // The caption on an embedded study's graph, naming the side it is drawn for.
+  'replay.winChanceFor': 'Win chance for {side}',
   'review.gradeCard.inaccuracy': 'Inaccuracy',
   'review.gradeCard.mistake': 'Mistake',
   'review.gradeCard.blunder': 'Blunder',
   'review.gradeCard.loss': 'Lost {points} points of win chance',
+  'review.gradeCard.scoreLoss': 'Lost {points} points',
   'review.gradeCard.best': 'Better was {move}',
 } as const;
 
