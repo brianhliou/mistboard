@@ -39,16 +39,16 @@ const MISTY_MATCH = '/study/0t8xpyv6';
 export const PLAY_KATAGO = '/?play=computer&gameSpecId=jungle&engineId=katago-jungle';
 
 // The loss and the 19 draws, built by scripts/jungle-draw-study.mjs. These ids
-// are the LOCAL database's: create the study on mistboard.com, swap the ids and
-// set `local` to false before this is published (jungle-draw.test.ts refuses a
-// published article on local ids).
+// are mistboard.com's, so the embeds are empty on a local pair; to work on them
+// there, build the study locally, swap the ids and set `local` to true
+// (jungle-draw.test.ts refuses a published article on local ids).
 export const DRAW_STUDY = {
-  id: 'w7B71rih',
-  local: true,
-  noCapture: 'UjrWAcI0',
-  loss: '0FYgB2V3',
-  waiting: 'MtHPlAYI',
-  chase: '1BE8rAQC',
+  id: 'wvGRQpH9',
+  local: false,
+  noCapture: 'RlfSxQFZ',
+  loss: 'N4q6HgTG',
+  waiting: 'otPScLt0',
+  chase: 'HhuTi2zZ',
 };
 
 function gameEmbed(
