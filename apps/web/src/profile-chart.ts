@@ -141,7 +141,7 @@ export function buildProfileChart(opts: {
         ? (shown?.label ?? '')
         : profileVariantLabel(shown!.row as ProfileGamesVariant, locale);
     paces.replaceChildren(
-      ...rates.map((entry) => {
+      ...(paces.hidden ? [] : rates).map((entry) => {
         const button = el('button', 'pf-range', timeClassLabel(entry.pace!, locale));
         button.type = 'button';
         button.setAttribute('aria-pressed', String(entry === shown));

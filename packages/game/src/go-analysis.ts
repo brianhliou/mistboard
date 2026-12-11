@@ -13,12 +13,7 @@
 
 import { accuracyPercent, type MoveJudgment } from './analysis.js';
 
-/** Engine ids written by the KataGo analysis of a Go game start with this. */
-export const GO_ANALYSIS_ENGINE_PREFIX = 'katago-go';
-
-export function isGoAnalysisEngine(engineId: string | null | undefined): boolean {
-  return engineId?.startsWith(GO_ANALYSIS_ENGINE_PREFIX) ?? false;
-}
+export { GO_ANALYSIS_ENGINE_PREFIX, isGoAnalysisEngine } from './go-analysis-engine.js';
 
 /**
  * Points of score lead the mover gave up at which a move earns each grade.
