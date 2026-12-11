@@ -5,6 +5,7 @@
 // drawing itself (profile-game-board-draw.ts) loads behind it.
 
 import type { FinalBoard } from '@mistboard/board-render';
+import { hasOwnKey } from '@mistboard/game';
 import './profile-game-board.css';
 import { boardAppearanceChangedEvent, xiangqiAppearanceChangedEvent } from './theme.js';
 
@@ -44,7 +45,7 @@ export function buildProfileGameBoard(board: FinalBoard | null | undefined): HTM
   cell.className = 'profile-game-board';
   cell.setAttribute('aria-hidden', 'true');
   // A board from a newer server than this build has no shape here.
-  if (!board || !Object.hasOwn(ASPECT, board.variant)) {
+  if (!board || !hasOwnKey(ASPECT, board.variant)) {
     cell.classList.add('profile-game-board-empty');
     return cell;
   }

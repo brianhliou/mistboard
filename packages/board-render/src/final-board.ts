@@ -14,7 +14,7 @@
 // The writer takes cells that have already lost their hidden identities, and
 // the format has no way to spell one: a face-down cell carries no role.
 
-import type { XmjMeld, XmjSeat, XmjTile } from '@mistboard/game';
+import { hasOwnKey, type XmjMeld, type XmjSeat, type XmjTile } from '@mistboard/game';
 
 type Alphabet = {
   /** [upper case, lower case]. */
@@ -93,7 +93,7 @@ export const FINAL_BOARD_SHAPES = {
 export type FinalBoardPlacementVariant = keyof typeof FINAL_BOARD_SHAPES;
 
 export function isFinalBoardPlacementVariant(value: string): value is FinalBoardPlacementVariant {
-  return Object.hasOwn(FINAL_BOARD_SHAPES, value);
+  return hasOwnKey(FINAL_BOARD_SHAPES, value);
 }
 
 export type FinalBoardPlacement = {

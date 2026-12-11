@@ -10,6 +10,7 @@ import './profile-games-panel.css';
 import {
   formatXiangqiMoves,
   type GameSpecId,
+  hasOwnKey,
   maybeGameSpecForId,
   officialCorrespondenceDays,
   type XiangqiMove,
@@ -195,7 +196,7 @@ function endingFor(game: FeaturedGame): Ending {
         };
       break;
   }
-  return Object.hasOwn(ENDINGS, game.termination) ? ENDINGS[game.termination] : {};
+  return hasOwnKey(ENDINGS, game.termination) ? ENDINGS[game.termination] : {};
 }
 
 function outcomeOf(game: FeaturedGame): Outcome {
