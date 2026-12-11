@@ -43,6 +43,22 @@ describe('thanks page', () => {
     },
   );
 
+  it('credits KataGo for the Go levels it plays, only where Go is on', () => {
+    vi.stubEnv('VITE_GO_ENABLED', '');
+    expect(buildThanks('en').querySelector('[data-engine="katago-go"]')).toBeNull();
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    const row = buildThanks('en').querySelector('[data-engine="katago-go"]');
+    expect(row?.querySelector('a[href="https://github.com/lightvector/KataGo"]')).not.toBeNull();
+    // Levels 1 to 3 are Mistboard's own search.
+    expect(enabledEngineCredits().find((credit) => credit.id === 'katago-go')?.botIds).toEqual([
+      'go-bot-level-4',
+      'go-bot-level-5',
+      'go-bot-level-6',
+      'go-bot-level-7',
+      'go-bot-level-8',
+    ]);
+  });
+
   it('aggregates Rapfi and its eight levels exactly once in the credits', () => {
     vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
     expect(enabledEngineCredits().find((credit) => credit.id === 'rapfi')?.botIds).toEqual([

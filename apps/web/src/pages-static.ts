@@ -10,6 +10,8 @@ import { buildContact } from './contact.js';
 import {
   ABJCHESS_BROWSER_BUILD_URL,
   FAIRY_STOCKFISH_SOURCE_URL,
+  KATAGO_NETWORKS_LICENSE_URL,
+  KATAGO_REPO_URL,
   PIKAFISH_JIEQI_BUILD_URL,
   PIKAFISH_REPO_URL,
   PIKAFISH_SITE_URL,
@@ -20,7 +22,7 @@ import {
   RAPFI_SOURCE_URL,
   XIANGQI_CC0_NET_URL,
 } from './engine-credits.js';
-import { gomokuEnabled, jqeEnabled } from './feature-flags.js';
+import { goEnabled, gomokuEnabled, jqeEnabled } from './feature-flags.js';
 import { t } from './i18n/catalog.js';
 import { applyDocumentLocale, currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import { prerenderCopy, prerenderMount } from './prerender-copy.js';
@@ -807,6 +809,12 @@ function buildSource(locale: Locale = currentLocale()): HTMLElement {
       'https://github.com/hzyhhzy/KataGomo/tree/AnimalChess2025',
     ),
     linkLine(t('source.katago', {}, locale), 'https://github.com/lightvector/KataGo'),
+    ...(goEnabled()
+      ? [
+          linkLine(t('source.katagoGo', {}, locale), KATAGO_REPO_URL),
+          linkLine(t('source.katagoNetworks', {}, locale), KATAGO_NETWORKS_LICENSE_URL),
+        ]
+      : []),
     linkLine(t('source.dandelion', {}, locale), 'https://github.com/lxsgx23/Dandelion-Chess'),
     // The chess bot's native build (stockfish.ref), unmodified upstream.
     linkLine(

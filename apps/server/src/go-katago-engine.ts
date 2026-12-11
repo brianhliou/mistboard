@@ -396,7 +396,39 @@ export class GoKatagoSession {
 
 // ---- Provider ----
 
-/** The variables, each a path (the review net optional); null (nothing spawned) unless the binary
+/** Where the production image puts the binary and its nets (engine-assets.sh,
+ * fetch-katago-go-nets.sh). The nets install all together or not at all. */
+export const GO_KATAGO_IMAGE_ENV = {
+  MISTBOARD_KATAGO_PATH: '/app/bin/katago-go',
+  MISTBOARD_KATAGO_NET_SMALL: '/app/bin/katago-go-small.txt.gz',
+  MISTBOARD_KATAGO_NET_LARGE: '/app/bin/katago-go-large.txt.gz',
+  MISTBOARD_KATAGO_NET_HUMAN: '/app/bin/katago-go-human.bin.gz',
+  MISTBOARD_KATAGO_NET_ANALYSIS: '/app/bin/katago-go-analysis.bin.gz',
+} as const;
+
+const GO_KATAGO_VARS = Object.keys(GO_KATAGO_IMAGE_ENV) as (keyof typeof GO_KATAGO_IMAGE_ENV)[];
+
+/** The boot check's probe: the binary's path, or throws naming what is missing
+ * from the image or from the variables that replace it. */
+export function goKatagoPath(
+  env: NodeJS.ProcessEnv = process.env,
+  exists: (path: string) => boolean = existsSync,
+): string {
+  const source = GO_KATAGO_VARS.some((name) => env[name] !== undefined) ? env : GO_KATAGO_IMAGE_ENV;
+  const missing = GO_KATAGO_VARS.filter((name) => {
+    const path = source[name]?.trim();
+    return !path || !exists(path);
+  });
+  if (missing.length > 0) {
+    throw new Error(
+      `KataGo for Go is incomplete: ${missing.map((name) => `${name}=${source[name] ?? '(unset)'}`).join(', ')}`,
+    );
+  }
+  return source.MISTBOARD_KATAGO_PATH as string;
+}
+
+/** The variables, each a path (the review net optional). With none of them set,
+ * the production image's own files, when it has them all. Null (nothing spawned) unless the binary
  * and at least one net are set and exist. The human model needs the small net
  * as its main net, and is left out (4 and 5 fall back to the TypeScript bot)
  * when only it is set. */
@@ -404,6 +436,11 @@ export function resolveGoKatagoConfig(
   env: NodeJS.ProcessEnv = process.env,
   exists: (path: string) => boolean = existsSync,
 ): GoKatagoConfig | null {
+  if (GO_KATAGO_VARS.every((name) => env[name] === undefined)) {
+    // Quiet when absent: that is every dev machine, and the boot check reports prod.
+    if (!GO_KATAGO_VARS.every((name) => exists(GO_KATAGO_IMAGE_ENV[name]))) return null;
+    return resolveGoKatagoConfig({ ...GO_KATAGO_IMAGE_ENV }, exists);
+  }
   const binary = env.MISTBOARD_KATAGO_PATH?.trim();
   const small = env.MISTBOARD_KATAGO_NET_SMALL?.trim();
   const large = env.MISTBOARD_KATAGO_NET_LARGE?.trim();

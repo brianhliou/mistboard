@@ -13,10 +13,12 @@ import {
 } from '@mistboard/game';
 import type { GoSearchOptions } from './go-bot-search-worker.js';
 import {
+  GO_KATAGO_IMAGE_ENV,
   type GoBotSearch,
   GoKatagoProvider,
   GoKatagoSession,
   type GtpSpawner,
+  goKatagoPath,
   goKatagoProcessArgs,
   resolveGoKatagoConfig,
   searchGoBotMove,
@@ -601,6 +603,31 @@ test('env paths resolve only when they exist', () => {
   assert.equal(both?.analysisNet, undefined);
   const small = resolveGoKatagoConfig({ ...env, MISTBOARD_KATAGO_NET_LARGE: ' ' }, () => true);
   assert.deepEqual(small?.nets, { small: '/k/b6.gz' });
+});
+
+test('with nothing set, the production image serves its own files, all or none', () => {
+  const image = Object.values(GO_KATAGO_IMAGE_ENV) as string[];
+  const config = resolveGoKatagoConfig({}, (path) => image.includes(path));
+  assert.equal(config?.binary, '/app/bin/katago-go');
+  assert.deepEqual(config?.nets, {
+    small: '/app/bin/katago-go-small.txt.gz',
+    large: '/app/bin/katago-go-large.txt.gz',
+    human: '/app/bin/katago-go-human.bin.gz',
+  });
+  assert.equal(config?.analysisNet, '/app/bin/katago-go-analysis.bin.gz');
+  assert.equal(
+    goKatagoPath({}, (path) => image.includes(path)),
+    '/app/bin/katago-go',
+  );
+  // Planted: any one file missing turns the engine off, and the probe names it.
+  for (const gone of image) {
+    const exists = (path: string) => image.includes(path) && path !== gone;
+    assert.equal(resolveGoKatagoConfig({}, exists), null, gone);
+    assert.throws(
+      () => goKatagoPath({}, exists),
+      (error: Error) => error.message.includes(gone),
+    );
+  }
 });
 
 test('the human net needs the small net and must exist when set', () => {

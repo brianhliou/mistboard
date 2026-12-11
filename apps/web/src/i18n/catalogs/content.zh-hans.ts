@@ -260,6 +260,8 @@ export const ZH_HANS_CONTENT = {
   'source.katagomo':
     'KataGomo，作者 hzyhhzy：斗兽棋版 KataGo（AnimalChess2025 分支），本站最强的斗兽棋机器人，MIT；经作者许可使用。',
   'source.katago': 'KataGo，作者 lightvector：KataGomo 所基于的引擎，MIT。',
+  'source.katagoGo': 'KataGo，作者 lightvector：围棋机器人等级 4 至 8 及围棋复盘分析，MIT。',
+  'source.katagoNetworks': 'KataGo 项目提供的 KataGo 神经网络，采用 KataGo 神经网络许可证。',
   'source.rapfi': 'Rapfi，作者 dhbloo 及贡献者：五子棋最强对手及八个机器人等级，GPL-3.0。',
   'source.rapfiNetworks': 'Rapfi 项目提供的 Rapfi 神经网络，CC0 1.0。',
   'source.rapfiCopy':
@@ -617,6 +619,8 @@ export const ZH_HANS_CONTENT = {
   'thanks.dandelionAuthor': 'Dandelion 4 神经网络，作者 Kouza',
   'thanks.katagoBody':
     '本站最强的斗兽棋机器人：hzyhhzy 的斗兽棋版 KataGo，使用 Dandelion 4 神经网络，经作者许可在本站运行。',
+  'thanks.katagoGoBody':
+    '驱动围棋机器人等级 4 至 8，并负责围棋复盘分析，使用 KataGo 项目提供的神经网络。',
   'thanks.rapfiAuthors': 'dhbloo 和 Rapfi 的贡献者',
   'thanks.rapfiBuildAuthor': '浏览器构建：Brian H. Liou',
   'thanks.rapfiBotBio':

@@ -342,6 +342,9 @@ export const EN_CONTENT = {
   'source.katagomo':
     "KataGomo by hzyhhzy: KataGo for jungle (the AnimalChess2025 branch), the jungle bot, MIT; played here with the author's permission.",
   'source.katago': 'KataGo by lightvector: the engine KataGomo is built on, MIT.',
+  'source.katagoGo': 'KataGo by lightvector: Go bot Levels 4 to 8 and the Go game review, MIT.',
+  'source.katagoNetworks':
+    'KataGo neural networks by the KataGo project, under the KataGo network licence.',
   'source.rapfi':
     'Rapfi by dhbloo and contributors: the Gomoku opponent and eight bot levels, GPL-3.0.',
   'source.rapfiNetworks': 'Rapfi neural networks by the Rapfi project, CC0 1.0.',
@@ -548,6 +551,8 @@ export const EN_CONTENT = {
   'thanks.dandelionAuthor': 'Dandelion 4 network by Kouza',
   'thanks.katagoBody':
     "The Jungle bot: hzyhhzy's Jungle version of KataGo, playing with the Dandelion 4 network, run here with their permission.",
+  'thanks.katagoGoBody':
+    'Plays Go bot Levels 4 to 8 and writes the Go game review, with neural networks from the KataGo project.',
   'thanks.rapfiAuthors': 'dhbloo and the Rapfi contributors',
   'thanks.rapfiBuildAuthor': 'Browser build by Brian H. Liou',
   'thanks.rapfiBotBio':
@@ -963,9 +968,12 @@ export const CRITICAL_CONTENT_I18N_KEYS = [
   'source.jqe',
   'source.katagomo',
   'source.katago',
+  'source.katagoGo',
+  'source.katagoNetworks',
   'source.rapfi',
   'source.rapfiNetworks',
   'source.rapfiBuild',
+  'thanks.katagoGoBody',
   'thanks.rapfiAuthors',
   'thanks.rapfiBuildAuthor',
   'thanks.rapfiBody',
