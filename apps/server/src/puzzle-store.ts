@@ -14,7 +14,9 @@
 // Serving order is the `seq` column (registry concatenation order, matching
 // the pre-#183 in-memory aggregation); the snapshot caches rows in memory with
 // a short TTL so routes stay array-shaped and miner inserts show up without a
-// restart. Rows whose variant is not a known puzzle variant are SKIPPED with a
+// restart. An expired snapshot keeps serving while the next one loads, and a
+// reload reads and derives only the rows whose content changed (#1378): doing
+// the whole corpus at once stalled every game on the server. Rows whose variant is not a known puzzle variant are SKIPPED with a
 // warning (fail-closed: unknown variants never reach dispatch).
 
 import {
@@ -49,8 +51,8 @@ export type PuzzleStoreSnapshot = {
   // than stored. It is a pure function of the puzzle record, so deriving it
   // alongside the snapshot cannot drift from the content the way a column
   // would, and every future mined batch gets a difficulty without the
-  // publication path having to remember to populate one. Measured at 0.073ms
-  // per puzzle, ~120ms for the whole 1,605-puzzle corpus, once per snapshot.
+  // publication path having to remember to populate one. Derived once per
+  // puzzle and kept until its content changes.
   //
   // A real `difficulty` column is still wanted the day selection moves
   // server-side and needs a SQL band query (#302); until then this is the same
@@ -106,6 +108,25 @@ let snapshot: PuzzleStoreSnapshot | null = null;
 let snapshotLoadedAt = 0;
 let seedSyncChecked = false;
 let inFlight: Promise<PuzzleStoreSnapshot> | null = null;
+
+/** One puzzle with everything derived from it. */
+type PuzzleEntry = {
+  puzzle: StoredPuzzle;
+  difficulty?: number;
+  motifs?: readonly XiangqiMotifId[];
+  tags?: readonly PuzzleTagId[];
+};
+// Keyed by puzzle id. `entry` is null for a row that is withheld from serving,
+// so a bad row is judged (and warned about) once per content change.
+type CachedRow = { digest: string; entry: PuzzleEntry | null };
+let cachedRows: ReadonlyMap<string, CachedRow> = new Map();
+
+// Rows fetched per query on a load, and how long derivation may hold the event
+// loop before other requests get a turn. Every live game shares this loop.
+const LOAD_CHUNK_ROWS = 500;
+const DERIVE_SLICE_MS = 10;
+// The fingerprint covers every column a cached entry depends on.
+const ROW_DIGEST_SQL = "md5(position_only::text || ':' || data::text)";
 
 /** Distinct signed-in reporters, not clicks or sessions. Guest reports are kept
  * as evidence but never count: a guest device id is free to mint. Review clears
@@ -181,9 +202,7 @@ export async function recordPuzzleReport(input: Omit<PuzzleReport, 'createdAt' |
       [input.puzzleId, REPORT_HIDDEN_REASON, PUZZLE_REPORT_WITHHOLD_THRESHOLD],
     );
   });
-  // Do not let an older in-flight snapshot repopulate the cache after review.
-  await inFlight;
-  snapshot = null;
+  await dropSnapshot();
 }
 
 export async function listPuzzleReports(): Promise<PuzzleReport[]> {
@@ -238,11 +257,20 @@ export async function reviewPuzzleReports(
       [puzzleId, decision === 'retire' ? 'reported-puzzle-retired' : null, REPORT_HIDDEN_REASON],
     );
   });
-  await inFlight;
+  await dropSnapshot();
+}
+
+// A report or a review must show on the next read, so it drops the snapshot
+// instead of letting it serve stale. Waiting out an in-flight load first keeps
+// an older one from repopulating the cache; whether that load succeeded does
+// not matter, the write it follows is already committed.
+async function dropSnapshot(): Promise<void> {
+  await inFlight?.catch(() => {});
   snapshot = null;
 }
 
 export function resetPuzzleStoreForTests(): void {
+  cachedRows = new Map();
   snapshot = null;
   snapshotLoadedAt = 0;
   seedSyncChecked = false;
@@ -255,26 +283,31 @@ export function resetPuzzleStoreForTests(): void {
 export async function getPuzzleStore(): Promise<PuzzleStoreSnapshot> {
   if (!isInitialized()) {
     if (snapshot?.source !== 'seed') {
-      snapshot = buildSnapshot(
-        (loadAllSeedPuzzles() as readonly StoredPuzzle[]).filter((p) => !memoryWithheld.has(p.id)),
+      snapshot = assembleSnapshot(
+        (loadAllSeedPuzzles() as readonly StoredPuzzle[])
+          .filter((p) => !memoryWithheld.has(p.id))
+          .flatMap((p) => deriveEntry(p) ?? []),
         'seed',
       );
     }
     return snapshot;
   }
-  if (
-    snapshot &&
-    snapshot.source === 'database' &&
-    Date.now() - snapshotLoadedAt < SNAPSHOT_TTL_MS
-  ) {
-    return snapshot;
-  }
+  const current = snapshot?.source === 'database' ? snapshot : null;
+  if (current && Date.now() - snapshotLoadedAt < SNAPSHOT_TTL_MS) return current;
   if (!inFlight) {
     inFlight = loadFromDatabase().finally(() => {
       inFlight = null;
     });
   }
-  return inFlight;
+  if (!current) return inFlight;
+  // Expired: serve what we have and refresh behind it. A failed refresh keeps
+  // the last good corpus up, and the next read tries again.
+  inFlight.catch((error: unknown) => {
+    console.warn('puzzle-store: refresh failed, serving the previous snapshot', {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  });
+  return current;
 }
 
 // History thumbnails for puzzles that left the serving set (withheld after a
@@ -303,6 +336,10 @@ export async function loadPuzzlesOutsideServingSet(
   return found;
 }
 
+type PuzzleRow = { id: string; digest: string; position_only: boolean; data: StoredPuzzle };
+
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 async function loadFromDatabase(): Promise<PuzzleStoreSnapshot> {
   if (!seedSyncChecked) {
     await ensureSeedSynced();
@@ -312,90 +349,128 @@ async function loadFromDatabase(): Promise<PuzzleStoreSnapshot> {
   // deleted (migration 129): the set this hides asks the solver nothing, which
   // no rating can fix, but re-mining to recover one is expensive and the reason
   // string is worth keeping. Clearing the column serves it again.
-  const { rows } = await getPool().query<{ data: StoredPuzzle; position_only: boolean }>(
-    `SELECT data, position_only FROM puzzles WHERE ${SERVED_PUZZLE_FILTER} ORDER BY seq, id`,
+  const { rows: served } = await getPool().query<{ id: string; digest: string }>(
+    `SELECT id, ${ROW_DIGEST_SQL} AS digest FROM puzzles
+      WHERE ${SERVED_PUZZLE_FILTER} ORDER BY seq, id`,
   );
-  const puzzles: StoredPuzzle[] = [];
-  for (const row of rows) {
-    if (row.position_only && (row.data.variant !== XIANGQI_SPEC_ID || !row.data.credit)) {
-      console.warn('puzzle-store: withholding position-only row without credit', {
-        id: row.data.id,
-      });
-      continue;
-    }
-    // A retired variant's rows (Fortress Xiangqi's mined puzzles, 2026-10-11)
-    // stay in the table but are never served: every route then answers their
-    // ids with a clean 404. Skipped quietly, since they are expected, not a
-    // bad insert worth a warning on every snapshot reload.
-    if (isRetiredGameSpec(row.data.variant)) continue;
-    // Fail-closed: a row with an unknown variant (bad insert, future variant
-    // deployed out of order) is withheld from serving, never dispatched.
-    if (!KNOWN_PUZZLE_VARIANTS.has(row.data.variant)) {
-      console.warn(`puzzle-store: skipping puzzle ${row.data.id} with unknown variant`, {
-        variant: row.data.variant,
-      });
-      continue;
-    }
-    puzzles.push(row.data);
+  const rows = new Map<string, CachedRow>();
+  const changed: string[] = [];
+  for (const { id, digest } of served) {
+    const cached = cachedRows.get(id);
+    if (cached?.digest === digest) rows.set(id, cached);
+    else changed.push(id);
   }
-  snapshot = buildSnapshot(puzzles, 'database');
+  let sliceStart = performance.now();
+  for (let start = 0; start < changed.length; start += LOAD_CHUNK_ROWS) {
+    const { rows: fetched } = await getPool().query<PuzzleRow>(
+      `SELECT id, ${ROW_DIGEST_SQL} AS digest, position_only, data FROM puzzles
+        WHERE ${SERVED_PUZZLE_FILTER} AND id = ANY($1::text[])`,
+      [changed.slice(start, start + LOAD_CHUNK_ROWS)],
+    );
+    for (const row of fetched) {
+      if (performance.now() - sliceStart >= DERIVE_SLICE_MS) {
+        await yieldToEventLoop();
+        sliceStart = performance.now();
+      }
+      rows.set(row.id, { digest: row.digest, entry: entryFromRow(row) });
+    }
+  }
+  // Replacing the map drops rows that left the serving set.
+  cachedRows = rows;
+  snapshot = assembleSnapshot(
+    served.flatMap(({ id }) => rows.get(id)?.entry ?? []),
+    'database',
+  );
   snapshotLoadedAt = Date.now();
   return snapshot;
 }
 
-function buildSnapshot(
-  inputPuzzles: readonly StoredPuzzle[],
-  source: PuzzleStoreSnapshot['source'],
-): PuzzleStoreSnapshot {
-  const puzzles: StoredPuzzle[] = inputPuzzles.flatMap((puzzle) => {
-    if (puzzle.variant !== XIANGQI_SPEC_ID || !('credit' in puzzle)) return [puzzle];
+function entryFromRow(row: PuzzleRow): PuzzleEntry | null {
+  if (row.position_only && (row.data.variant !== XIANGQI_SPEC_ID || !row.data.credit)) {
+    console.warn('puzzle-store: withholding position-only row without credit', {
+      id: row.data.id,
+    });
+    return null;
+  }
+  // A retired variant's rows (Fortress Xiangqi's mined puzzles, 2026-10-11)
+  // stay in the table but are never served: every route then answers their
+  // ids with a clean 404. Skipped quietly, since they are expected, not a
+  // bad insert worth a warning.
+  if (isRetiredGameSpec(row.data.variant)) return null;
+  // Fail-closed: a row with an unknown variant (bad insert, future variant
+  // deployed out of order) is withheld from serving, never dispatched.
+  if (!KNOWN_PUZZLE_VARIANTS.has(row.data.variant)) {
+    console.warn(`puzzle-store: skipping puzzle ${row.data.id} with unknown variant`, {
+      variant: row.data.variant,
+    });
+    return null;
+  }
+  return deriveEntry(row.data);
+}
+
+function deriveEntry(input: StoredPuzzle): PuzzleEntry | null {
+  let puzzle = input;
+  if (puzzle.variant !== XIANGQI_SPEC_ID) return { puzzle };
+  if ('credit' in puzzle) {
     try {
-      return [readXiangqiPositionOnlyPuzzle(puzzle)];
+      puzzle = readXiangqiPositionOnlyPuzzle(puzzle);
     } catch {
       console.warn('puzzle-store: withholding invalid position-only puzzle', { id: puzzle.id });
-      return [];
+      return null;
     }
-  });
+  }
+  const entry: PuzzleEntry = { puzzle };
+  // Read off the record without replaying it, so even a line that will not
+  // replay below is still filterable by mate, phase, goal and length. A row
+  // too malformed to read (no solution) goes untagged: one bad row must not
+  // fail the whole store load and take every puzzle down with it.
+  try {
+    entry.tags = xiangqiPuzzleTrainingTags(puzzle);
+  } catch (error) {
+    console.warn(`puzzle-store: training tags failed for ${puzzle.id}`, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  try {
+    entry.difficulty = deriveXiangqiPuzzleDifficulty(puzzle).score;
+    const motifs = detectXiangqiPuzzleMotifs(puzzle);
+    if (motifs.length > 0) {
+      entry.motifs = motifs;
+      entry.tags = [...motifs, ...(entry.tags ?? [])];
+    }
+  } catch (error) {
+    // A puzzle whose line will not replay still has to serve; it simply
+    // falls back to the depth-only seed rating at the call site.
+    console.warn(`puzzle-store: difficulty derivation failed for ${puzzle.id}`, {
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  if (Array.isArray(puzzle.tags)) {
+    const players = puzzle.tags.filter(
+      (tag) => typeof tag === 'string' && tag.startsWith('player:') && tag.length > 7,
+    );
+    entry.tags = [...new Set([...(entry.tags ?? []), ...players])];
+  }
+  return entry;
+}
+
+function assembleSnapshot(
+  entries: readonly PuzzleEntry[],
+  source: PuzzleStoreSnapshot['source'],
+): PuzzleStoreSnapshot {
+  const byId = new Map<string, StoredPuzzle>();
   const difficultyById = new Map<string, number>();
   const motifsById = new Map<string, readonly XiangqiMotifId[]>();
   const tagsById = new Map<string, readonly PuzzleTagId[]>();
-  for (const puzzle of puzzles) {
-    if (puzzle.variant !== XIANGQI_SPEC_ID) continue;
-    // Read off the record without replaying it, so even a line that will not
-    // replay below is still filterable by mate, phase, goal and length. A row
-    // too malformed to read (no solution) goes untagged: one bad row must not
-    // fail the whole store load and take every puzzle down with it.
-    try {
-      tagsById.set(puzzle.id, xiangqiPuzzleTrainingTags(puzzle));
-    } catch (error) {
-      console.warn(`puzzle-store: training tags failed for ${puzzle.id}`, {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-    try {
-      difficultyById.set(puzzle.id, deriveXiangqiPuzzleDifficulty(puzzle).score);
-      const motifs = detectXiangqiPuzzleMotifs(puzzle);
-      if (motifs.length > 0) {
-        motifsById.set(puzzle.id, motifs);
-        tagsById.set(puzzle.id, [...motifs, ...(tagsById.get(puzzle.id) ?? [])]);
-      }
-    } catch (error) {
-      // A puzzle whose line will not replay still has to serve; it simply
-      // falls back to the depth-only seed rating at the call site.
-      console.warn(`puzzle-store: difficulty derivation failed for ${puzzle.id}`, {
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-    if (Array.isArray(puzzle.tags)) {
-      const players = puzzle.tags.filter(
-        (tag) => typeof tag === 'string' && tag.startsWith('player:') && tag.length > 7,
-      );
-      tagsById.set(puzzle.id, [...new Set([...(tagsById.get(puzzle.id) ?? []), ...players])]);
-    }
+  for (const { puzzle, difficulty, motifs, tags } of entries) {
+    byId.set(puzzle.id, puzzle);
+    if (difficulty !== undefined) difficultyById.set(puzzle.id, difficulty);
+    if (motifs) motifsById.set(puzzle.id, motifs);
+    if (tags) tagsById.set(puzzle.id, tags);
   }
   return {
-    puzzles,
-    byId: new Map(puzzles.map((puzzle) => [puzzle.id, puzzle])),
+    puzzles: entries.map((entry) => entry.puzzle),
+    byId,
     difficultyById,
     motifsById,
     tagsById,

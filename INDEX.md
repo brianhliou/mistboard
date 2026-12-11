@@ -274,6 +274,7 @@ Edit task → find file → open only that file.
 | `puzzle-store.test.ts` | Persistence-off puzzle-store contract: without a DB the store serves the committed seed corpus byte-identically in serving order (the DB-backed sync/round-trip path rides the Postgres-gated persistence-puzzles tests) |
 | `puzzle-batch.ts` + `puzzle-batch.test.ts` | Pure server-side batch selector (#632, first slice of #302): seeded rating/theme ordering, bounded exploration, hard attempted/caller ID exclusions, exact variant filtering and no duplicate picks; API and browser integration remain in #302 |
 | `persistence-test-support.ts` | Shared Postgres test harness: migration, truncation reset, DB URL gating, and persistence test helpers |
+| `puzzle-store-test-support.ts` | Fakes the puzzle store's two-step read of the puzzles table for tests that mock the database pool |
 | `test-database-url.ts` | Persistent-test database URL guard: prefers `TEST_DATABASE_URL`, refuses the local dev DB by default, and allows an explicit destructive-test override |
 | `persistence-*.test.ts` | Postgres-backed persistence regressions split by domain: events, accounts (plus the auth/sessions/profiles split files), seat tokens, lifecycle, game end/lists, ratings, puzzles, and debug artifacts |
 | `payloads.ts` | `snapshotPayload` — builds WebSocket snapshot message; applies fog redaction and seat-scoped view logic |
