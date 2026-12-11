@@ -147,7 +147,7 @@ test('Dark Xiangqi time controls use native red/black clocks and timeout results
   const server = await startTestServer();
   try {
     const createdResponse = await createDarkXiangqiRoom(server, {
-      timeControl: { initialMs: 10_000, incrementMs: 1_000 },
+      timeControl: { initialMs: 60_000, incrementMs: 1_000 },
     });
     assert.equal(createdResponse.status, 201);
     const created = (await createdResponse.json()) as { roomId: string };
@@ -166,12 +166,12 @@ test('Dark Xiangqi time controls use native red/black clocks and timeout results
       clock?: { activeColor: string | null; remainingMs: { red: number; black: number } };
       timeControl?: { initialMs: number; incrementMs: number };
     };
-    assert.deepEqual(redHello.timeControl, { initialMs: 10_000, incrementMs: 1_000 });
+    assert.deepEqual(redHello.timeControl, { initialMs: 60_000, incrementMs: 1_000 });
     assert.deepEqual(redHello.clock, {
       activeColor: null,
       incrementMs: 1_000,
-      initialMs: 10_000,
-      remainingMs: { black: 10_000, red: 10_000 },
+      initialMs: 60_000,
+      remainingMs: { black: 60_000, red: 60_000 },
       runningSince: null,
     });
 
@@ -182,7 +182,7 @@ test('Dark Xiangqi time controls use native red/black clocks and timeout results
       (msg) =>
         msg.type === 'event-appended' &&
         msg.gameSpecId === 'dark-xiangqi' &&
-        (msg as { clock?: { remainingMs?: { red?: number } } }).clock?.remainingMs?.red === 11_000,
+        (msg as { clock?: { remainingMs?: { red?: number } } }).clock?.remainingMs?.red === 61_000,
     );
 
     black.send({ type: 'move', from: 'b8', to: 'b7' });
@@ -195,7 +195,7 @@ test('Dark Xiangqi time controls use native red/black clocks and timeout results
         (msg as { clock?: { activeColor?: string; remainingMs?: { black?: number } } }).clock
           ?.activeColor === 'red' &&
         (msg as { clock?: { remainingMs?: { black?: number } } }).clock?.remainingMs?.black ===
-          11_000,
+          61_000,
     );
 
     const room = server.darkXiangqiRooms.get(created.roomId);
