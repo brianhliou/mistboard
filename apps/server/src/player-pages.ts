@@ -499,7 +499,7 @@ export function renderPlayerBody(
         ? `Latest ${shown.length} of ${plural(boards.length, 'game')}`
         : `Games (${boards.length})`;
     parts.push(
-      `<h2>${escapeHtml(heading)}</h2><table><thead><tr><th>${boardCopy(locale, 'study.gameDate')}</th><th>${boardCopy(locale, 'profile.filterOpponent')}</th><th>${boardCopy(locale, 'study.gameResult')}</th><th>${boardCopy(locale, 'study.gameEvent')}</th></tr></thead><tbody>${shown.map((b) => gameLine(b, player)).join('')}</tbody></table>`,
+      `<h2>${escapeHtml(heading)}</h2><table><thead><tr><th>${boardCopy(locale, 'study.gameDate')}</th><th>${boardCopy(locale, 'play.opponentLabel')}</th><th>${boardCopy(locale, 'study.gameResult')}</th><th>${boardCopy(locale, 'study.gameEvent')}</th></tr></thead><tbody>${shown.map((b) => gameLine(b, player)).join('')}</tbody></table>`,
     );
   }
   parts.push(SECTION_LINKS);

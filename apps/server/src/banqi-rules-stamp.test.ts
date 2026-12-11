@@ -27,6 +27,8 @@ const FRESH_GAME_CALL_SITES: Record<string, string> = {
   'apps/web/src/variant-analysis.ts': 'a new random deal on the analysis board',
   'apps/server/src/og-position.ts': 'the start-position share card: no moves',
   'apps/server/src/study-preview-board.ts': "a study card's start diagram: no moves",
+  'apps/web/src/profile-game-board-draw.ts':
+    'a picture of a final board the server sent: no moves are read from the state',
   'apps/web/src/articles/banqi-chase-diagrams.ts':
     'a composed position that teaches the current 長捉 rule, not a recorded game',
   'packages/game/src/hidden-piece-record.ts': 'the start FEN: no moves',
