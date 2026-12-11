@@ -535,6 +535,15 @@ export type DecisionSource = {
   run(options?: AnalysisJobPollOptions): Promise<DecisionOverlay>;
 };
 
+/** One player's bar on a broadcast board. The elements are moved into the bar
+ *  on every paint rather than rebuilt, so the photo never reloads. */
+export type SeatCard = {
+  name: string;
+  portrait: HTMLElement;
+  title: HTMLElement | null;
+  rating: HTMLElement | null;
+};
+
 export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   /** Shared scaffold role. Postgame is the default; standalone analysis and
    *  studies opt into their distinct roles at their route-level mount. */
@@ -679,6 +688,10 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    * the seats -- a study chapter -- asks for these.
    */
   seatLabels?: boolean;
+  /** Broadcast boards only (#1374): the bars carry the player's photo, title
+   *  and rating, keyed like `players`, and stand taller to fit them.
+   *  Unset, the bars are the plain strips every other surface has. */
+  seatCards?: { red: SeatCard; black: SeatCard };
   /** Visual ink bound to the first/second analysis seats. Flip variants set this
    *  after the opening reveal; analysis ownership remains keyed by seat. */
   seatColors?: ReviewSeatColors;
@@ -1046,6 +1059,9 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     const details = config.seatDetails;
     const nearDetail = bottomIsRed ? details?.red : details?.black;
     const farDetail = bottomIsRed ? details?.black : details?.red;
+    const cards = config.seatCards;
+    const nearCard = bottomIsRed ? cards?.red : cards?.black;
+    const farCard = bottomIsRed ? cards?.black : cards?.red;
     // A nameless seat falls back to a word. Before the flip binds, no colour word
     // is true, so it falls back to the move order instead of picking a side.
     const inkWord = (ink: string, isFirstMover: boolean): string => {
@@ -1068,23 +1084,41 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
       isFirstMover: boolean,
       slot: 'top' | 'bottom',
       detail: string | undefined,
+      card: SeatCard | undefined,
     ): void => {
       el.className = `review-seat review-seat--${slot} review-seat--${ink}`;
       el.replaceChildren();
       const disc = seatDiscEl(ink === UNBOUND_SEAT_INK ? null : ink, 'review-seat__disc');
       // A seat with no name falls back to its ink word, which names nobody, so
       // the link is bound to the resolved name rather than the slot.
-      const shown = displayName(name);
+      const shown = card?.name ?? displayName(name);
       const label = shown
         ? playerNameEl(shown, profile ?? null, 'review-seat__name')
         : playerNameEl(inkWord(ink, isFirstMover), null, 'review-seat__name');
-      el.append(disc, label);
-      // The team sits with the name it qualifies; the captures follow it.
-      if (shown && detail) {
-        const muted = document.createElement('span');
+      const muted = shown && detail ? document.createElement('span') : null;
+      if (muted) {
         muted.className = 'review-seat__detail';
-        muted.textContent = detail;
-        el.append(muted);
+        muted.textContent = detail ?? '';
+      }
+      if (card) {
+        // Two lines: the name has the first to itself, so a long team or a full
+        // row of captures never pushes it out.
+        const lines = document.createElement('div');
+        lines.className = 'review-seat__lines';
+        const first = document.createElement('div');
+        first.className = 'review-seat__line';
+        first.append(disc, ...(card.title ? [card.title] : []), label);
+        lines.append(first);
+        if (card.rating || muted) {
+          const second = document.createElement('div');
+          second.className = 'review-seat__line review-seat__line--sub';
+          second.append(...[card.rating, muted].filter((part) => part !== null));
+          lines.append(second);
+        }
+        el.append(card.portrait, lines);
+      } else {
+        // The team sits with the name it qualifies; the captures follow it.
+        el.append(disc, label, ...(muted ? [muted] : []));
       }
       if (presentation.seatCaptures) {
         const material = document.createElement('div');
@@ -1102,14 +1136,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     };
     // The first-mover SEAT is the one `perspective(false)` names, whatever ink it
     // ended up with; it is the bottom strip exactly when the board is unflipped.
-    paint(topSeat, far, farProfile, topInk, !bottomIsRed, 'top', farDetail);
-    paint(bottomSeat, near, nearProfile, bottomInk, bottomIsRed, 'bottom', nearDetail);
+    paint(topSeat, far, farProfile, topInk, !bottomIsRed, 'top', farDetail, farCard);
+    paint(bottomSeat, near, nearProfile, bottomInk, bottomIsRed, 'bottom', nearDetail, nearCard);
   }
   if (topSeat && bottomSeat) {
     // Absolute rows keep the board's measured geometry independent of material;
     // reserved margins keep names, clocks and captures clear of adjacent UI.
     wrap.classList.add('review-board-wrap--seated');
     if (presentation.seatCaptures) wrap.classList.add('review-board-wrap--captures');
+    if (config.seatCards) wrap.classList.add('review-board-wrap--cards');
     paintSeats();
     wrap.append(boardEl, topSeat, bottomSeat);
   } else {
