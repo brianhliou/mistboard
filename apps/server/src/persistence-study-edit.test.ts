@@ -256,4 +256,35 @@ definePersistenceTests('study edit', () => {
     assert.equal(cleared.chapters[0]!.scoreSeries, null);
     assert.ok(cleared.chapters[1]!.scoreSeries);
   });
+
+  test('a create schedules a study, and a study op moves or drops the release', async () => {
+    await seed('edit-release');
+    const site = ['edit-release'];
+    const created = await applyCreate(
+      {
+        owner: 'edit-release',
+        name: 'For an article',
+        releaseAt: '2099-01-05T16:00:00Z',
+        chapter: { name: 'One', variant: 'xiangqi', tree: tree('b3e3') },
+      },
+      site,
+    );
+    const read = async () => {
+      const study = (await getStudyById(created.id))!;
+      return [study.visibility, study.releaseAt?.toISOString() ?? null];
+    };
+    assert.deepEqual(await read(), ['unlisted', '2099-01-05T16:00:00.000Z']);
+    const edit = async (op: { name?: string; releaseAt?: string | null }) =>
+      applyPlan(
+        (await getStudyById(created.id))!,
+        { study: created.id, ops: [{ op: 'study', ...op }] },
+        site,
+      );
+    await edit({ name: 'Renamed' });
+    assert.deepEqual(await read(), ['unlisted', '2099-01-05T16:00:00.000Z']);
+    await edit({ releaseAt: '2099-01-07T08:00:00-08:00' });
+    assert.deepEqual(await read(), ['unlisted', '2099-01-07T16:00:00.000Z']);
+    await edit({ releaseAt: null });
+    assert.deepEqual(await read(), ['unlisted', null]);
+  });
 });
