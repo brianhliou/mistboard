@@ -133,19 +133,27 @@ export function buildProfileStrip(
 ): HTMLElement {
   const strip = el('div', 'pf-strip');
   const counts = el('div', 'pf-counts');
-  const addCount = (count: number | undefined, one: string, many: string) => {
+  // Each count opens the list it counts, searched by this player.
+  const addCount = (count: number | undefined, one: string, many: string, list: string) => {
     if (!count) return;
-    counts.append(el('span', 'pf-count', el('b', '', String(count)), count === 1 ? one : many));
+    const link = el('a', 'pf-count', el('b', '', String(count)), count === 1 ? one : many);
+    link.href = localizedHref(
+      `${list}?q=${encodeURIComponent(`user:${profile.user.handle}`)}`,
+      locale,
+    );
+    counts.append(link);
   };
   addCount(
     profile.studiesCount,
     t('profile.studyCountOne', {}, locale),
     t('profile.studyCountMany', {}, locale),
+    '/study',
   );
   addCount(
     profile.forumPostsCount,
     t('profile.forumPostCountOne', {}, locale),
     t('profile.forumPostCountMany', {}, locale),
+    '/forum',
   );
   if (counts.childElementCount > 0) strip.append(counts);
   const actions = buildProfileActions(profile, hooks, locale);

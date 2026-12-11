@@ -74,11 +74,14 @@ const dots = (root: Element) =>
     (dot) => dot.getAttribute('visibility') !== 'hidden',
   );
 const emptyText = (root: Element) => root.querySelector('.pf-chart-empty')?.textContent;
-const picker = (root: Element) => root.querySelector<HTMLSelectElement>('select.pf-chart-name')!;
-const rangeLabels = (root: Element) =>
-  root.querySelector<HTMLElement>('.pf-ranges')!.hidden
-    ? []
-    : [...root.querySelectorAll('.pf-range')].map((button) => button.textContent);
+const name = (root: Element) => root.querySelector('.pf-chart-name')!.textContent;
+const group = (root: Element, selector: string) => {
+  const host = root.querySelector<HTMLElement>(selector)!;
+  return host.hidden ? [] : [...host.querySelectorAll<HTMLButtonElement>('.pf-range')];
+};
+const rangeButtons = (root: Element) => group(root, '.pf-ranges:not(.pf-paces)');
+const paceButtons = (root: Element) => group(root, '.pf-paces');
+const rangeLabels = (root: Element) => rangeButtons(root).map((button) => button.textContent);
 
 beforeAll(async () => {
   await loadAppI18nDomains();
@@ -95,7 +98,7 @@ describe('profile rating chart', () => {
     expect(el.querySelectorAll('.pf-chart-grid')).toHaveLength(5);
     expect(lines(el)).toEqual([]);
     expect(dots(el)).toEqual([]);
-    expect(el.querySelector('.pf-chart-name')).toBeNull();
+    expect(name(el)).toBe('');
     expect(rangeLabels(el)).toEqual([]);
   });
 
@@ -106,7 +109,8 @@ describe('profile rating chart', () => {
     });
     await vi.waitFor(() => expect(dots(one.el)).toHaveLength(1));
     expect(emptyText(one.el)).toBeUndefined();
-    expect(one.el.querySelector('.pf-chart-name')?.textContent).toBe('Xiangqi');
+    expect(name(one.el)).toBe('Xiangqi');
+    expect(paceButtons(one.el)).toEqual([]);
 
     const two = chart({
       ratings: [bucket('xiangqi', 2)],
@@ -135,20 +139,18 @@ describe('profile rating chart', () => {
   });
 
   it('opens on the rating with the most history, over puzzles and games', async () => {
+    const onShow = vi.fn();
     const puzzlesWin = chart({
+      onShow,
       ratings: [bucket('xiangqi', 2), bucket('jieqi', 1)],
       puzzleRatings: [xiangqiPuzzles],
       loadGameHistory: async () => history([0, 1]),
       loadPuzzleHistory: async () => history([0, 1, 2]),
     });
-    await vi.waitFor(() => expect(picker(puzzlesWin.el).value).toBe('puzzles:xiangqi'));
+    await vi.waitFor(() => expect(name(puzzlesWin.el)).toBe('Xiangqi puzzles'));
+    expect(onShow.mock.calls).toEqual([['puzzles-xiangqi']]);
     // Only the most-played pool is read to decide; the rest wait to be picked.
     expect(puzzlesWin.loadGameHistory.mock.calls).toEqual([['xiangqi', 'blitz']]);
-    expect([...picker(puzzlesWin.el).options].map((option) => option.textContent)).toEqual([
-      'Xiangqi puzzles',
-      'Xiangqi',
-      'Jieqi',
-    ]);
 
     const gamesWin = chart({
       ratings: [bucket('xiangqi', 4, { timeClass: 'rapid' })],
@@ -156,7 +158,7 @@ describe('profile rating chart', () => {
       loadGameHistory: async () => history([0, 1, 2, 3]),
       loadPuzzleHistory: async () => history([0]),
     });
-    await vi.waitFor(() => expect(picker(gamesWin.el).value).toBe('game:xiangqi:rapid'));
+    await vi.waitFor(() => expect(name(gamesWin.el)).toBe('Xiangqi Rapid'));
     expect(lines(gamesWin.el)[0]).toHaveLength(4);
   });
 
@@ -168,8 +170,35 @@ describe('profile rating chart', () => {
       loadGameHistory: async (variant) => (variant === 'jieqi' ? history([0, 1]) : history([0])),
     });
     await vi.waitFor(() => expect(lines(el)).toHaveLength(1));
-    expect(picker(el).value).toBe('game:jieqi:blitz');
+    expect(name(el)).toBe('Jieqi');
     expect(loadPuzzleHistory).not.toHaveBeenCalled();
+  });
+
+  it('offers each pace of a game rated at several', async () => {
+    const onShow = vi.fn();
+    const { el, showVariant, loadGameHistory } = chart({
+      ratings: [
+        bucket('xiangqi', 3),
+        bucket('xiangqi', 2, { timeClass: 'correspondence' }),
+        bucket('jieqi', 5),
+      ],
+      onShow,
+      loadGameHistory: async (variant, timeClass) =>
+        variant === 'xiangqi' ? history(timeClass === 'blitz' ? [0, 1, 2] : [0, 1]) : [],
+    });
+    await vi.waitFor(() => expect(name(el)).toBe('Jieqi'));
+    expect(paceButtons(el)).toEqual([]);
+    showVariant('xiangqi');
+    await vi.waitFor(() => expect(lines(el)[0]).toHaveLength(3));
+    expect(name(el)).toBe('Xiangqi');
+    const pressed = () => paceButtons(el).map((button) => button.getAttribute('aria-pressed'));
+    expect(paceButtons(el)).toHaveLength(2);
+    expect(pressed()).toEqual(['true', 'false']);
+    paceButtons(el)[1]!.click();
+    await vi.waitFor(() => expect(lines(el)[0]).toHaveLength(2));
+    expect(pressed()).toEqual(['false', 'true']);
+    expect(loadGameHistory).toHaveBeenLastCalledWith('xiangqi', 'correspondence');
+    expect(onShow.mock.calls.at(-1)).toEqual(['xiangqi']);
   });
 
   it('offers ranges only over a history long enough to cut', async () => {
@@ -186,14 +215,13 @@ describe('profile rating chart', () => {
     });
     await vi.waitFor(() => expect(rangeLabels(long.el)).toEqual(['1M', '3M', 'ALL']));
     expect(lines(long.el)[0]).toHaveLength(6);
-    const month = [...long.el.querySelectorAll<HTMLButtonElement>('.pf-range')][0]!;
-    month.click();
+    rangeButtons(long.el)[0]!.click();
     expect(lines(long.el)[0]).toHaveLength(3);
-    expect(
-      [...long.el.querySelectorAll('.pf-range')].map((button) =>
-        button.getAttribute('aria-pressed'),
-      ),
-    ).toEqual(['true', 'false', 'false']);
+    expect(rangeButtons(long.el).map((button) => button.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
   });
 
   it('draws the empty chart when a history cannot be read, and asks again when picked', async () => {
@@ -208,7 +236,7 @@ describe('profile rating chart', () => {
     });
     await vi.waitFor(() => expect(emptyText(el)).toBe('No rating history yet'));
     fail = false;
-    expect(showVariant('xiangqi')).toBe(true);
+    showVariant('xiangqi');
     await vi.waitFor(() => expect(lines(el)[0]).toHaveLength(3));
     expect(loadGameHistory).toHaveBeenCalledTimes(2);
   });
@@ -230,15 +258,27 @@ describe('profile rating chart', () => {
     answerXiangqi(history([0, 1, 2, 3, 4]));
     await new Promise((resolve) => setTimeout(resolve));
     expect(lines(el)[0]).toHaveLength(2);
-    expect(picker(el).value).toBe('game:jieqi:blitz');
+    expect(name(el)).toBe('Jieqi');
   });
 
-  it('stays put for a game that has no rating', () => {
-    const { showVariant, showPuzzles } = chart({
-      ratings: [bucket('jieqi', 0, { eloRating: null })],
+  it('shows the empty chart, under its name, for a game that has no rating', async () => {
+    const { el, showVariant, showPuzzles } = chart({
+      ratings: [bucket('jieqi', 3), bucket('xiangqi', 0, { eloRating: null })],
+      loadGameHistory: async () => history([0, 1, 2]),
     });
-    expect(showVariant('jieqi')).toBe(false);
-    expect(showVariant('ffq-banqi')).toBe(false);
-    expect(showPuzzles('xiangqi')).toBe(false);
+    await vi.waitFor(() => expect(lines(el)[0]).toHaveLength(3));
+    for (const [variant, label] of [
+      ['xiangqi', 'Xiangqi'],
+      ['ffq-banqi', 'Fanfanqi'],
+    ] as const) {
+      showVariant(variant);
+      await vi.waitFor(() => expect(emptyText(el)).toBe('No rating history yet'));
+      expect(name(el)).toBe(label);
+      showVariant('jieqi');
+      await vi.waitFor(() => expect(lines(el)).toHaveLength(1));
+    }
+    // No puzzle rating: the chart stays where it was.
+    showPuzzles('xiangqi');
+    expect(name(el)).toBe('Jieqi');
   });
 });

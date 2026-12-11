@@ -114,17 +114,11 @@ const seedStudy = (id: string, name: string, visibility: string, at: string) =>
   );
 
 async function seedTopic(id: string, title: string, posts: { hidden?: boolean; at: string }[]) {
-  const category = `cat_${id}`;
-  await sql(
-    `INSERT INTO forum_categories (id, slug, name) VALUES ($1, $2, 'Activity test')
-             ON CONFLICT (id) DO NOTHING`,
-    [category, `activity-${id}`],
-  );
   await sql(
     `INSERT INTO forum_topics (id, category_id, author_account_id, slug, title, post_count,
        last_post_at, created_at)
-     VALUES ($1, $2, 'u_alice', $3, $4, $5, $6, $6)`,
-    [id, category, `topic-${id}`, title, posts.length, posts[0]?.at],
+     VALUES ($1, 'strategy', 'u_alice', $2, $3, $4, $5, $5)`,
+    [id, `topic-${id}`, title, posts.length, posts[0]?.at],
   );
   for (const [index, post] of posts.entries()) {
     await sql(

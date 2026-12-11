@@ -360,7 +360,6 @@ export const ZH_HANS_COMMUNITY = {
   'profile.notPlayedYet': '尚未下过',
   'profile.noPuzzlesYet': '尚未解题',
   'profile.chartEmpty': '暂无评分历史',
-  'profile.chartPick': '选择评分',
   'profile.chartLabel': '{name}评分走势',
   'profile.chartGame': '{variant}{pace}',
   'profile.chartPuzzles': '{variant}题目',

@@ -160,7 +160,7 @@ describe('an account with no games', () => {
     expect(
       page.querySelector('.pf-range:not([hidden])')?.closest('.pf-ranges:not([hidden])'),
     ).toBeFalsy();
-    expect(page.querySelector('.pf-chart-name')).toBeNull();
+    expect(page.querySelector('.pf-chart-name')?.textContent).toBe('');
 
     expect(page.querySelector('.pf-latest')).toBeNull();
     await vi.waitFor(() =>
@@ -290,7 +290,7 @@ describe('profile rail', () => {
     expect(played.filter((row) => row.closest('[hidden]'))).toEqual([]);
   });
 
-  it('hands a clicked game to the page and marks the one shown', () => {
+  it('hands a clicked row to the page and marks the one charted', () => {
     const onVariant = vi.fn();
     const onPuzzles = vi.fn();
     const built = rail({
@@ -309,10 +309,10 @@ describe('profile rail', () => {
         .flatMap((node) => [
           ...node.parentElement!.querySelectorAll<HTMLElement>('[aria-pressed="true"]'),
         ])
-        .map((row) => row.dataset.variant);
+        .map((row) => row.dataset.entry);
     expect(new Set(pressed())).toEqual(new Set(['jieqi']));
-    built.select(null);
-    expect(pressed()).toEqual([]);
+    built.select('puzzles-xiangqi');
+    expect(new Set(pressed())).toEqual(new Set(['puzzles-xiangqi']));
   });
 
   it('says the solving streak on the puzzles row', () => {
@@ -453,11 +453,15 @@ describe('profile strip', () => {
     expect(buildProfileStrip(profile(), {}, 'en').querySelector('.pf-actions')).toBeNull();
   });
 
-  it('counts public studies and forum posts', () => {
+  it('counts public studies and forum posts, each leading to that list', () => {
     const strip = buildProfileStrip(profile({ studiesCount: 1, forumPostsCount: 38 }), {}, 'en');
     const counts = rows(strip, '.pf-count').map((count) => count.textContent);
     expect(counts.some((text) => /1.*Study/.test(text ?? ''))).toBe(true);
     expect(counts.some((text) => /38.*Forum posts/.test(text ?? ''))).toBe(true);
+    const handle = profile().user.handle;
+    expect(
+      [...strip.querySelectorAll('a.pf-count')].map((count) => count.getAttribute('href')),
+    ).toEqual([`/study?q=user%3A${handle}`, `/forum?q=user%3A${handle}`]);
   });
 });
 

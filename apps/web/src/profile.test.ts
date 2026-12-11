@@ -796,8 +796,7 @@ describe('profile page', () => {
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/users/dev-testing/rating-history?variant=jungle_flip&timeClass=blitz',
     );
-    // The rail and the chart's picker leave out the puzzle pools the site no
-    // longer shows.
+    // The rail leaves out the puzzle pools the site no longer shows.
     await vi.waitFor(() => {
       expect(root.querySelector('.pf-chart-line')).not.toBeNull();
     });
@@ -807,9 +806,8 @@ describe('profile page', () => {
     const railRows = [...root.querySelectorAll<HTMLElement>('.pf-row')];
     expect(railRows.map((row) => row.dataset.entry)).toEqual(['jungle_flip', 'puzzles-xiangqi']);
     expect(railRows[0]?.querySelector('b')?.textContent).toBe('1662');
-    expect(
-      [...root.querySelectorAll('.pf-chart-name option')].map((option) => option.textContent),
-    ).toEqual(['Xiangqi puzzles', 'Flip Jungle']);
+    expect(root.querySelector('.pf-chart-name')?.textContent).toBe('Flip Jungle');
+    expect(railRows.map((row) => row.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
 
     const side = root.querySelector('.pf-side');
     expect(side?.textContent).toContain('Member since');

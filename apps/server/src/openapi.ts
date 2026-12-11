@@ -1277,7 +1277,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
           query(
             'q',
             { type: 'string' },
-            'Case-insensitive name substring; surrounding whitespace is trimmed, blank is ignored.',
+            'Case-insensitive name substring; blank is ignored. `user:<handle>` keeps one owner.',
           ),
         ],
         responses: {
@@ -1661,7 +1661,12 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         description:
           'A query shorter than 2 or longer than 120 characters returns an empty result, not an error.',
         parameters: [
-          query('q', { type: 'string', minLength: 2, maxLength: 120 }, 'Search text.', true),
+          query(
+            'q',
+            { type: 'string', minLength: 2, maxLength: 120 },
+            'Search text. `user:<handle>` keeps one author.',
+            true,
+          ),
           query('limit', { type: 'integer', minimum: 1, maximum: 50, default: 20 }, 'Rows.'),
           query(
             'offset',

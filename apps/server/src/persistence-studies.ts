@@ -14,6 +14,7 @@ import {
   studyPreviewBoard,
 } from './study-preview-board.js';
 import type { ChapterScoreSeries } from './study-score-series.js';
+import { splitUserSearch } from './user-search.js';
 
 export type StudyVisibility = 'private' | 'unlisted' | 'public';
 
@@ -324,14 +325,26 @@ function mapChapterPreview(raw: unknown): {
   return { chapterPreview, chapterNames: chapterPreview.map((c) => c.name) };
 }
 
-/** Optional `AND s.name ILIKE $n` fragment for a search query, with `%`/`_`/`\`
- *  escaped so a literal search term can't act as a wildcard. Returns an empty
- *  clause (and no bound value) when the query is blank. */
-function nameFilter(q: string | undefined, paramIndex: number): { clause: string; value?: string } {
-  const trimmed = q?.trim();
-  if (!trimmed) return { clause: '' };
-  const escaped = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-  return { clause: ` AND s.name ILIKE $${paramIndex}`, value: `%${escaped}%` };
+/** The WHERE fragment for a search query and the values it binds, from
+ *  `$paramIndex` up. Plain text matches the study name, with `%`/`_`/`\` escaped
+ *  so a literal term can't act as a wildcard; `user:<handle>` keeps one owner's
+ *  studies. A blank query adds nothing. */
+function searchFilter(
+  q: string | undefined,
+  paramIndex: number,
+): { clause: string; values: string[] } {
+  const { handle, text } = splitUserSearch(q);
+  const values: string[] = [];
+  let clause = '';
+  if (handle) {
+    clause += ` AND s.owner_id = (SELECT id FROM users WHERE lower(handle) = lower($${paramIndex}))`;
+    values.push(handle);
+  }
+  if (text) {
+    clause += ` AND s.name ILIKE $${paramIndex + values.length}`;
+    values.push(`%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+  }
+  return { clause, values };
 }
 
 /** Who a list is for. Admin-only study variants (ADMIN_ONLY_STUDY_SPEC_IDS,
@@ -618,9 +631,9 @@ export async function listStudiesForOwner(
   access?: StudyListAccess,
 ): Promise<StudySummary[]> {
   if (!isInitialized()) return [];
-  const filter = nameFilter(q, 2);
+  const filter = searchFilter(q, 2);
   const params: unknown[] = [ownerId];
-  if (filter.value !== undefined) params.push(filter.value);
+  params.push(...filter.values);
   const { rows } = await getPool().query<
     StudyRow & {
       chapter_count: string;
@@ -689,9 +702,9 @@ export async function listClassicalStudies(
   if (!isInitialized()) return [];
   const bounded = Math.max(1, Math.min(limit, STUDY_PAGE_MAX + 1));
   const start = Math.max(0, Math.trunc(offset));
-  const filter = nameFilter(q, 2);
+  const filter = searchFilter(q, 2);
   const params: unknown[] = [[...CLASSICAL_ARCHIVE_IDS]];
-  if (filter.value !== undefined) params.push(filter.value);
+  params.push(...filter.values);
   const { rows } = await getPool().query<PublicStudyRow>(
     `SELECT ${STUDY_COLS.split(', ')
       .map((column) => `s.${column}`)
@@ -757,7 +770,7 @@ export async function listClassicalStudies(
  *  Likes used to lead the order, but with a handful of likes on the whole site that key pinned the first
  *  studies ever liked above everything published since; recency is the honest
  *  order until there are enough likes for a decayed "hot" score to mean
- *  something. `q` filters by study name (case-insensitive substring). */
+ *  something. `q` is read by searchFilter. */
 export async function listTopPublicStudies(
   limit = 5,
   q?: string,
@@ -766,9 +779,9 @@ export async function listTopPublicStudies(
 ): Promise<PublicStudySummary[]> {
   if (!isInitialized()) return [];
   const bounded = Math.max(1, Math.min(limit, STUDY_PAGE_MAX + 1));
-  const filter = nameFilter(q, 2);
+  const filter = searchFilter(q, 2);
   const params: unknown[] = [bounded];
-  if (filter.value !== undefined) params.push(filter.value);
+  params.push(...filter.values);
   // Bound, not interpolated: the value is already clamped to a
   // non-negative integer, and SQL built by concatenation is how the
   // next one stops being.
@@ -812,9 +825,9 @@ export async function listFeaturedStudies(
 ): Promise<PublicStudySummary[]> {
   if (!isInitialized()) return [];
   const bounded = Math.max(1, Math.min(limit, STUDY_PAGE_MAX + 1));
-  const filter = nameFilter(q, 2);
+  const filter = searchFilter(q, 2);
   const params: unknown[] = [bounded];
-  if (filter.value !== undefined) params.push(filter.value);
+  params.push(...filter.values);
   // Bound, not interpolated: the value is already clamped to a
   // non-negative integer, and SQL built by concatenation is how the
   // next one stops being.
@@ -916,9 +929,9 @@ export async function listFavoriteStudies(
 ): Promise<PublicStudySummary[]> {
   if (!isInitialized()) return [];
   const bounded = Math.max(1, Math.min(limit, STUDY_PAGE_MAX));
-  const filter = nameFilter(q, 3);
+  const filter = searchFilter(q, 3);
   const params: unknown[] = [userId, bounded];
-  if (filter.value !== undefined) params.push(filter.value);
+  params.push(...filter.values);
   const { rows } = await getPool().query<PublicStudyRow>(
     `SELECT ${STUDY_COLS.split(', ')
       .map((column) => `s.${column}`)

@@ -4,6 +4,7 @@
 import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 import { t } from './i18n/catalog.js';
 import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
+import { puzzleRowKey } from './profile-chart.js';
 import {
   el,
   gamesCountLabel,
@@ -60,8 +61,8 @@ type RailEntry = {
 export type ProfileRailHandle = {
   rail: HTMLElement;
   chips: HTMLElement;
-  // The game the Games list is filtered to, or null when it is not showing one.
-  select(variant: ProfileGamesVariant | null): void;
+  // Marks the row whose rating the chart is showing.
+  select(row: string): void;
 };
 
 export function buildProfileRail(opts: {
@@ -165,10 +166,10 @@ export function buildProfileRail(opts: {
   return {
     rail,
     chips,
-    select: (variant) => {
+    select: (row) => {
       for (const host of [rail, chips]) {
-        for (const button of host.querySelectorAll<HTMLElement>('[data-variant]')) {
-          const pressed = button.dataset.variant === variant;
+        for (const button of host.querySelectorAll<HTMLElement>('[aria-pressed]')) {
+          const pressed = button.dataset.entry === row;
           button.setAttribute('aria-pressed', String(pressed));
           if (pressed) button.hidden = false;
         }
@@ -243,7 +244,7 @@ function puzzleEntries(
 ): RailEntry[] {
   const entries: RailEntry[] = opts.puzzleRatings.map((rating, index) => ({
     group: 'puzzles',
-    key: `puzzles-${rating.variant}`,
+    key: puzzleRowKey(rating.variant),
     name:
       index === 0
         ? t('nav.puzzles', {}, locale)
@@ -343,6 +344,7 @@ function buildHost(entry: RailEntry, className: string): HTMLElement {
   if (entry.onSelect) {
     const button = el('button', classes);
     button.type = 'button';
+    button.setAttribute('aria-pressed', 'false');
     button.addEventListener('click', entry.onSelect);
     host = button;
   } else if (entry.href) {
@@ -353,10 +355,7 @@ function buildHost(entry: RailEntry, className: string): HTMLElement {
     host = el('div', classes);
   }
   host.dataset.entry = entry.key;
-  if (entry.variant) {
-    host.dataset.variant = entry.variant;
-    host.setAttribute('aria-pressed', 'false');
-  }
+  if (entry.variant) host.dataset.variant = entry.variant;
   const title = [entry.name, entry.pace, entry.second, entry.title].filter(Boolean).join(' · ');
   if (title !== entry.name || entry.name.length > LONG_NAME) host.title = title;
   return host;

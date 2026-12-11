@@ -1,6 +1,6 @@
-// The profile's rating chart: one rating at a time, picked from every puzzle
-// and game rating the player holds. It is always drawn. With no history the
-// same frame stands empty, so every profile has the same shape.
+// The profile's rating chart: one rating at a time, picked in the rail. It is
+// always drawn. With no history the same frame stands empty, so every profile
+// has the same shape.
 
 import { t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale } from './i18n/locale.js';
@@ -21,8 +21,11 @@ import { isProfileActivityVariantId } from './variants.js';
 
 type Point = { time: number; rating: number; startsSegment: boolean };
 type Series = {
-  id: string;
+  /** The rail row this rating belongs to. */
+  row: string;
   label: string;
+  /** Set on a game rating: one game can be rated at several paces. */
+  pace?: ProfileRatingTimeClass;
   load: () => Promise<Point[]>;
 };
 type ChartRange = '1M' | '3M' | 'ALL';
@@ -37,9 +40,9 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export type ProfileChartHandle = {
   el: HTMLElement;
-  // Both answer whether the player has that rating; the chart stays put if not.
-  showVariant(variant: ProfileGamesVariant): boolean;
-  showPuzzles(variant: string): boolean;
+  // A game with no rating shows the empty chart under its name.
+  showVariant(variant: ProfileGamesVariant): void;
+  showPuzzles(variant: string): void;
 };
 
 export function buildProfileChart(opts: {
@@ -47,6 +50,8 @@ export function buildProfileChart(opts: {
   puzzleRatings: readonly ProfilePuzzleRating[];
   locale?: Locale;
   initialVariant?: ProfileGamesVariant | null;
+  /** Called with the rail row of the rating on show, the opening one included. */
+  onShow?: (row: string) => void;
   loadGameHistory: (
     variant: ProfileRatingVariant,
     timeClass: ProfileRatingTimeClass,
@@ -58,12 +63,13 @@ export function buildProfileChart(opts: {
     .filter((bucket) => bucket.eloRating != null && bucket.ratedGamesPlayed > 0)
     .sort((a, b) => b.ratedGamesPlayed - a.ratedGamesPlayed);
   const puzzles: Series[] = opts.puzzleRatings.map((entry) => ({
-    id: puzzleSeriesId(entry.variant),
+    row: puzzleRowKey(entry.variant),
     label: t('profile.chartPuzzles', { variant: gameVariantLabel(entry.variant, locale) }, locale),
     load: memoLoad(() => opts.loadPuzzleHistory(entry.variant)),
   }));
   const games: Series[] = rated.map((bucket) => ({
-    id: gameSeriesId(bucket.variant, bucket.timeClass),
+    row: bucket.variant,
+    pace: bucket.timeClass,
     label:
       bucket.timeClass === DEFAULT_LEADERBOARD_TIME_CLASS
         ? profileVariantLabel(bucket.variant, locale)
@@ -77,14 +83,16 @@ export function buildProfileChart(opts: {
           ),
     load: memoLoad(() => opts.loadGameHistory(bucket.variant, bucket.timeClass)),
   }));
-  const series = [...puzzles, ...games];
 
   const root = el('div', 'pf-lead');
   const bar = el('div', 'pf-chart-bar');
   const ranges = el('div', 'pf-ranges pf-metal');
   ranges.hidden = true;
+  const name = el('span', 'pf-chart-name');
+  const paces = el('div', 'pf-ranges pf-paces pf-metal');
+  paces.hidden = true;
   const figure = el('div', 'pf-chart');
-  bar.append(ranges);
+  bar.append(ranges, name, paces);
   root.append(bar, figure);
 
   let shown: Series | null = null;
@@ -93,9 +101,6 @@ export function buildProfileChart(opts: {
   // Null while a history is on its way: the frame stands, without the sentence
   // that would claim there is none.
   let state: 'loading' | 'ready' = 'loading';
-
-  const picker = buildPicker(series, locale, (id) => show(byId(id)));
-  if (picker) bar.append(picker);
 
   const draw = () =>
     drawChart(figure, {
@@ -127,12 +132,29 @@ export function buildProfileChart(opts: {
     );
   };
 
-  const byId = (id: string) => series.find((entry) => entry.id === id) ?? null;
+  // A game rated at several paces offers each of them; the rail has one row.
+  const renderName = () => {
+    const rates = games.filter((entry) => entry.row === shown?.row);
+    paces.hidden = rates.length < 2;
+    name.textContent =
+      rates.length < 2
+        ? (shown?.label ?? '')
+        : profileVariantLabel(shown!.row as ProfileGamesVariant, locale);
+    paces.replaceChildren(
+      ...rates.map((entry) => {
+        const button = el('button', 'pf-range', timeClassLabel(entry.pace!, locale));
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(entry === shown));
+        button.addEventListener('click', () => show(entry));
+        return button;
+      }),
+    );
+  };
 
   const show = (next: Series | null, loaded?: Point[]) => {
     shown = next;
-    if (picker instanceof HTMLSelectElement && next) picker.value = next.id;
-    if (picker) picker.style.visibility = 'visible';
+    renderName();
+    if (next) opts.onShow?.(next.row);
     const settle = (history: Point[]) => {
       // A slower answer for a rating the viewer has already left is dropped.
       if (shown !== next) return;
@@ -150,14 +172,22 @@ export function buildProfileChart(opts: {
   draw();
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(draw).observe(figure);
 
-  const asked = opts.initialVariant ? seriesForVariant(opts.initialVariant) : null;
-  if (asked) show(asked);
+  if (opts.initialVariant) show(seriesForVariant(opts.initialVariant));
   else void openLongest();
 
-  function seriesForVariant(variant: ProfileGamesVariant): Series | null {
-    if (isProfileActivityVariantId(variant)) return null;
-    const bucket = preferredBucketForVariant([...opts.ratings], variant);
-    return bucket ? byId(gameSeriesId(variant, bucket.timeClass)) : null;
+  function seriesForVariant(variant: ProfileGamesVariant): Series {
+    const bucket = isProfileActivityVariantId(variant)
+      ? undefined
+      : preferredBucketForVariant([...opts.ratings], variant);
+    const rates = games.filter((entry) => entry.row === variant);
+    return (
+      rates.find((entry) => entry.pace === bucket?.timeClass) ??
+      rates[0] ?? {
+        row: variant,
+        label: profileVariantLabel(variant, locale),
+        load: async () => [],
+      }
+    );
   }
 
   // Open on the rating with the most history. Only the longest game pool can
@@ -180,25 +210,17 @@ export function buildProfileChart(opts: {
 
   return {
     el: root,
-    showVariant: (variant) => {
-      const next = seriesForVariant(variant);
-      if (next) show(next);
-      return next != null;
-    },
+    showVariant: (variant) => show(seriesForVariant(variant)),
     showPuzzles: (variant) => {
-      const next = byId(puzzleSeriesId(variant));
+      const next = puzzles.find((entry) => entry.row === puzzleRowKey(variant));
       if (next) show(next);
-      return next != null;
     },
   };
 }
 
-function puzzleSeriesId(variant: string): string {
-  return `puzzles:${variant}`;
-}
-
-function gameSeriesId(variant: string, timeClass: string): string {
-  return `game:${variant}:${timeClass}`;
+/** The rail row of one puzzle rating; a game's row is its variant. */
+export function puzzleRowKey(variant: string): string {
+  return `puzzles-${variant}`;
 }
 
 // One request per rating, kept for the page's life. A failed read draws the
@@ -223,27 +245,6 @@ function memoLoad(read: () => Promise<ProfileRatingHistoryPoint[]>): () => Promi
       });
     return pending;
   };
-}
-
-// The only rating needs no picker: its name stands in the same place. Hidden,
-// with its room kept, until the chart knows which rating it opens on.
-function buildPicker(
-  series: readonly Series[],
-  locale: Locale,
-  onPick: (id: string) => void,
-): HTMLElement | null {
-  if (series.length === 0) return null;
-  if (series.length === 1) return el('span', 'pf-chart-name', series[0]!.label);
-  const select = el('select', 'pf-chart-name');
-  select.setAttribute('aria-label', t('profile.chartPick', {}, locale));
-  for (const entry of series) {
-    const option = el('option', '', entry.label);
-    option.value = entry.id;
-    select.append(option);
-  }
-  select.style.visibility = 'hidden';
-  select.addEventListener('change', () => onPick(select.value));
-  return select;
 }
 
 function offeredRanges(points: readonly Point[]): ChartRange[] {

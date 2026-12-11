@@ -227,7 +227,7 @@ function buildDay(
   const time = el('time', '', dayLabel(day.day, locale));
   time.dateTime = day.day;
   heading.append(time);
-  return el('section', 'pf-day', heading, ...entries);
+  return el('section', 'pf-day', heading, el('div', 'pf-entries', ...entries));
 }
 
 function buildEntry(opts: {
@@ -244,7 +244,6 @@ function buildEntry(opts: {
   entry.dataset.kind = opts.kind;
   if (opts.lines && opts.lines.length > 0) {
     body.append(el('div', 'pf-entry-lines', ...opts.lines));
-    entry.classList.add('pf-entry-detailed');
   }
   if (opts.tally) entry.append(opts.tally);
   return entry;
@@ -315,13 +314,7 @@ function gamesEntry(games: ProfileActivityGames, locale: Locale): HTMLElement {
     );
   }
   if (games.bots.length > 0) {
-    lines.push(
-      el(
-        'div',
-        '',
-        games.bots.map((bot) => times(localizedBotName(bot.name, locale), bot.games)).join(', '),
-      ),
-    );
+    lines.push(el('div', '', botNames(games.bots, locale).join(', ')));
   }
   return buildEntry({
     kind: 'games',
@@ -337,6 +330,38 @@ function gamesEntry(games: ProfileActivityGames, locale: Locale): HTMLElement {
     lines,
     tally: resultTally(games, locale),
   });
+}
+
+// A ladder climbed in one day reads as one name: "Misty Level 1–4, 6", not six.
+// A bot met at one level keeps its own count.
+function botNames(bots: ProfileActivityGames['bots'], locale: Locale): string[] {
+  const ladders = new Map<string, { level: number; name: string; games: number }[]>();
+  for (const bot of bots) {
+    const match = /^(.*\S)\s+[Ll]evel\s+(\d+)$/.exec(bot.name);
+    const ladder = match?.[1] ?? bot.name;
+    const rung = { level: Number(match?.[2] ?? 0), name: bot.name, games: bot.games };
+    const rungs = ladders.get(ladder);
+    if (rungs) rungs.push(rung);
+    else ladders.set(ladder, [rung]);
+  }
+  return [...ladders].map(([ladder, rungs]) =>
+    rungs.length === 1
+      ? times(localizedBotName(rungs[0]!.name, locale), rungs[0]!.games)
+      : `${ladder} ${t('bots.levelName', { level: levelRuns(rungs.map((rung) => rung.level)) }, locale)}`,
+  );
+}
+
+// 1, 2, 3, 5 reads "1–3, 5".
+function levelRuns(levels: number[]): string {
+  const runs: [number, number][] = [];
+  for (const level of [...levels].sort((a, b) => a - b)) {
+    const run = runs.at(-1);
+    if (run && level === run[1] + 1) run[1] = level;
+    else runs.push([level, level]);
+  }
+  return runs
+    .map(([from, to]) => (from === to ? `${from}` : `${from}${to === from + 1 ? ', ' : '–'}${to}`))
+    .join(', ');
 }
 
 function times(name: string, count: number): string {

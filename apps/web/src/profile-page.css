@@ -403,6 +403,15 @@ div.pf-row:hover > :is(.variant-marker, .ui-icon) {
   text-align: center;
 }
 
+.pf-page a.pf-count {
+  color: var(--site-muted);
+}
+
+.pf-page a.pf-count:hover,
+.pf-page a.pf-count:hover b {
+  color: var(--site-link);
+}
+
 .pf-count b {
   display: block;
   color: var(--site-text);
@@ -592,27 +601,6 @@ div.pf-row:hover > :is(.variant-marker, .ui-icon) {
   padding-left: 9px;
   color: var(--site-muted);
   font-size: 13px;
-}
-
-select.pf-chart-name {
-  max-width: 100%;
-  min-width: 0;
-  height: 29px;
-  padding-right: 4px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-select.pf-chart-name:hover {
-  color: var(--site-link);
-}
-
-select.pf-chart-name option {
-  background: var(--site-panel);
-  color: var(--site-text);
 }
 
 .pf-chart {
@@ -855,48 +843,39 @@ select.pf-chart-name option {
   text-transform: uppercase;
 }
 
+/* One line runs down the day; each circle's ring, in the panel's own colour,
+   cuts the gaps in it. */
+.pf-entries {
+  margin: 0 34px 0 48px;
+  border-left: 3px solid var(--pf-orb);
+}
+
 .pf-entry {
   position: relative;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   box-sizing: border-box;
-  min-height: 78px;
-  margin: 0 34px 0 28px;
-  padding: 15px 0 13px;
+  min-height: 64px;
+  padding: 6px 0 6px 45px;
 }
 
-.pf-entry::before,
-.pf-entry::after {
-  position: absolute;
-  left: 21px;
-  width: 2px;
-  height: 7px;
-  background: var(--pf-orb);
-  content: "";
-}
-
-.pf-entry::before {
-  top: 4px;
-}
-
-.pf-entry::after {
-  bottom: 8px;
-}
-
-.pf-entry-detailed::after {
-  top: 63px;
-  bottom: auto;
+.pf-entry + .pf-entry {
+  margin-top: -4px;
 }
 
 .pf-orb {
+  position: absolute;
+  top: 7px;
+  left: -27px;
   display: grid;
-  flex: none;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-right: 25px;
+  box-sizing: border-box;
+  width: 51px;
+  height: 51px;
+  border: 3px solid var(--site-panel);
   border-radius: 50%;
   background: var(--pf-orb);
+  background-clip: padding-box;
   color: #fff;
   font-weight: 700;
 }
@@ -915,7 +894,6 @@ select.pf-chart-name option {
 .pf-entry-body {
   flex: 1;
   min-width: 0;
-  padding-top: 8px;
 }
 
 .pf-entry-title {
@@ -952,7 +930,6 @@ select.pf-chart-name option {
   justify-content: flex-end;
   gap: 8px;
   margin-left: 12px;
-  padding-top: 11px;
   font-size: 12.6px;
 }
 
@@ -1198,11 +1175,6 @@ select.pf-chart-name option {
     height: 250px;
   }
 
-  select.pf-chart-name {
-    height: 40px;
-    font-size: 16px;
-  }
-
   .pf-range {
     height: 36px;
     padding: 0 13px;
@@ -1233,18 +1205,17 @@ select.pf-chart-name option {
     margin-left: 16px;
   }
 
-  .pf-entry {
-    flex-wrap: wrap;
-    margin: 0 14px 0 0;
+  .pf-entries {
+    margin: 0 14px 0 25px;
   }
 
-  .pf-orb {
-    margin-right: 14px;
+  .pf-entry {
+    flex-wrap: wrap;
+    padding-left: 33px;
   }
 
   .pf-entry-body {
     flex: 1 1 60%;
-    padding-top: 7px;
   }
 
   .pf-entry-title {
@@ -1254,8 +1225,8 @@ select.pf-chart-name option {
   .pf-tally {
     justify-content: flex-start;
     width: 100%;
-    margin-left: 58px;
-    padding-top: 6px;
+    margin-left: 0;
+    padding-top: 4px;
   }
 }
 
@@ -1271,10 +1242,5 @@ select.pf-chart-name option {
 
   .pf-range {
     min-width: 40px;
-  }
-
-  select.pf-chart-name {
-    min-height: 40px;
-    font-size: 16px;
   }
 }

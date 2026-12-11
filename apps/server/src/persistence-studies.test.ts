@@ -147,6 +147,29 @@ definePersistenceTests('studies', () => {
     assert.ok(retry.ok);
   });
 
+  test('user:<handle> keeps one owner in a study search', async () => {
+    const [one, two] = [await makeUser('author-one'), await makeUser('author-two')];
+    for (const [owner, name] of [
+      [one, 'Cannon openings'],
+      [one, 'Horse endings'],
+      [two, 'Cannon endings'],
+    ] as const) {
+      const study = await makeStudy(owner.id, name);
+      assert.ok(study);
+      await updateStudyMeta(study.id, owner.id, { visibility: 'public' });
+    }
+    const names = async (q: string) =>
+      (await listTopPublicStudies(10, q)).map((study) => study.name).sort();
+    assert.deepEqual(await names(`user:${one.handle}`), ['Cannon openings', 'Horse endings']);
+    assert.deepEqual(await names(`USER:@${two.handle.toUpperCase()}`), ['Cannon endings']);
+    assert.deepEqual(await names(`cannon user:${one.handle}`), ['Cannon openings']);
+    assert.deepEqual(await names('user:study-nobody'), []);
+    assert.deepEqual(
+      (await listStudiesForOwner(one.id, `user:${one.handle} horse`)).map((study) => study.name),
+      ['Horse endings'],
+    );
+  });
+
   test('lists an owner studies with chapter counts and name previews', async () => {
     const owner = await makeUser('list');
     await makeStudy(owner.id, 'A');

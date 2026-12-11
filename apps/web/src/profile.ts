@@ -195,11 +195,33 @@ export function buildProfilePage(
   );
 
   const puzzleHistory = createPublicProfilePuzzleHistory(handle);
+  let charted: string | null = null;
+  const rail = buildProfileRail({
+    ratings,
+    activity,
+    puzzleRatings,
+    puzzleModes: profile.puzzleModes ?? null,
+    puzzleStreak: profile.puzzleStreak ?? null,
+    locale,
+    // A game in the rail moves the chart to its rating and scopes the games
+    // list to it; picking the one already on lists every game again.
+    onVariant: (variant) => {
+      const again = charted === variant && tabs.shownVariant() === variant;
+      if (!again) chart.showVariant(variant);
+      tabs.openGames(again ? null : variant);
+    },
+    onPuzzles: (variant) => chart.showPuzzles(variant),
+  });
+
   const chart = buildProfileChart({
     ratings,
     puzzleRatings,
     locale,
     initialVariant: initialFilter.variant,
+    onShow: (row) => {
+      charted = row;
+      rail.select(row);
+    },
     loadGameHistory: async (variant, timeClass) =>
       (await fetchUserRatingHistory(handle, variant, timeClass))?.points ?? [],
     // The public read covers one puzzle pool; the others have no line to draw.
@@ -212,31 +234,16 @@ export function buildProfilePage(
         : [],
   });
 
-  const rail = buildProfileRail({
-    ratings,
-    activity,
-    puzzleRatings,
-    puzzleModes: profile.puzzleModes ?? null,
-    puzzleStreak: profile.puzzleStreak ?? null,
-    locale,
-    // A game in the rail moves the chart to its rating and scopes the games
-    // list to it; picking the one already on lists every game again.
-    onVariant: (variant) => {
-      chart.showVariant(variant);
-      tabs.openGames(tabs.shownVariant() === variant ? null : variant);
-    },
-    onPuzzles: (variant) => {
-      chart.showPuzzles(variant);
-    },
-  });
-
   const tabs = buildProfileTabs(
     profile,
     locale,
     initialFilter,
     // Follow edges are private (#1318): only the owner's view reads them.
     profile.isViewer ? fetchProfileFollows() : null,
-    (variant) => rail.select(variant),
+    // Filtering the list by hand moves the chart too, so the two never disagree.
+    (variant) => {
+      if (variant && variant !== charted) chart.showVariant(variant);
+    },
   );
 
   const header = buildProfileHeader(profile, locale);

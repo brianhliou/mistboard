@@ -360,7 +360,6 @@ export const ZH_HANT_COMMUNITY = {
   'profile.notPlayedYet': '尚未下過',
   'profile.noPuzzlesYet': '尚未解題',
   'profile.chartEmpty': '尚無評分歷史',
-  'profile.chartPick': '選擇評分',
   'profile.chartLabel': '{name}評分走勢',
   'profile.chartGame': '{variant}{pace}',
   'profile.chartPuzzles': '{variant}題目',

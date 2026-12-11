@@ -161,6 +161,42 @@ describe('profile activity', () => {
     expect(panel.querySelector('.pf-entry-lines')?.textContent).toBe('Rapfi 第 1 級 ×3');
   });
 
+  it('names a ladder of bot levels once', async () => {
+    const line = async (bots: [string, number][], locale: Locale = 'en') => {
+      const { panel } = await show(
+        [
+          {
+            days: [
+              day('2026-10-02', {
+                games: [
+                  games({ games: 9, bots: bots.map(([name, count]) => ({ name, games: count })) }),
+                ],
+              }),
+            ],
+            nextBefore: null,
+          },
+        ],
+        {},
+        locale,
+      );
+      return panel.querySelector('.pf-entry-lines')?.textContent;
+    };
+    const levels = (...list: number[]) =>
+      list.map((level): [string, number] => [`Misty Level ${level}`, 1]);
+    expect(await line(levels(3, 1, 2, 8, 7, 6, 5, 4))).toBe('Misty Level 1–8');
+    expect(await line(levels(1, 2, 3, 5, 7, 8))).toBe('Misty Level 1–3, 5, 7, 8');
+    expect(
+      await line([
+        ['Misty Level 2', 3],
+        ['Pikafish', 1],
+      ]),
+    ).toBe('Misty Level 2 ×3, Pikafish');
+    expect(await line([...levels(1, 2, 3), ['Rapfi Level 1', 2]])).toBe(
+      'Misty Level 1–3, Rapfi Level 1 ×2',
+    );
+    expect(await line(levels(1, 2, 3), 'zh-Hant')).toBe('Misty 第 1–3 級');
+  });
+
   it('names opponents as links, and a guest without one', async () => {
     const { panel } = await show([
       {
