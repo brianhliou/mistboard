@@ -106,8 +106,6 @@ const goOpen = isPublicGameSpec(GO_SPEC_ID) && goEnabled();
 export const VARIANT_MINI_BY_GAME_SPEC: Readonly<Record<GameSpecId, VariantMiniId | null>> = {
   // Gomoku shares its marker across play and rating surfaces.
   gomoku: 'gomoku',
-  // Unlaunched (#1231): its marker on the surfaces an admin sees; its rating
-  // row is shown nowhere and it has no play or TV row (variant-markers.test.ts).
   go: 'go',
   [DARK_CHESS_SPEC_ID]: 'dark-chess',
   [FORTRESS_XIANGQI_SPEC_ID]: 'fortress-xiangqi',
@@ -282,6 +280,17 @@ export const VARIANTS: VariantDef[] = [
     onLeaderboard: xiangqiMahjongPublic,
     onProfile: xiangqiMahjongPublic,
   },
+  // Go 9x9: on the grids once its spec is public and its flag is on.
+  {
+    id: currentRatingVariantForSpec(GO_SPEC_ID),
+    gameSpecId: GO_SPEC_ID,
+    apiParam: GO_SPEC_ID,
+    label: gameSpecForId(GO_SPEC_ID).publicName,
+    miniId: 'go',
+    enabled: false,
+    onLeaderboard: goOpen,
+    onProfile: goOpen,
+  },
   // A definition exists while hidden; only publicSurface opens the grids.
   {
     id: currentRatingVariantForSpec(GOMOKU_SPEC_ID),
@@ -292,19 +301,6 @@ export const VARIANTS: VariantDef[] = [
     enabled: false,
     onLeaderboard: isPublicGameSpec(GOMOKU_SPEC_ID),
     onProfile: isPublicGameSpec(GOMOKU_SPEC_ID),
-  },
-  // Go 9x9 (#1231): rated in its own pool, which the server keeps off every
-  // public rating surface while the spec is hidden. The grids open only once
-  // it is public and its flag is on.
-  {
-    id: currentRatingVariantForSpec(GO_SPEC_ID),
-    gameSpecId: GO_SPEC_ID,
-    apiParam: GO_SPEC_ID,
-    label: gameSpecForId(GO_SPEC_ID).publicName,
-    miniId: 'go',
-    enabled: false,
-    onLeaderboard: goOpen,
-    onProfile: goOpen,
   },
   // Retired 2026-10-11, so off the canonical order and at the tail: the
   // entries stay so labels and finished games resolve, and no rating surface

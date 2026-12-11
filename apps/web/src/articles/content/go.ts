@@ -1,35 +1,37 @@
 import { GO_DEFAULT_KOMI } from '@mistboard/game';
-import { playClosing } from './articles/diagrams.js';
-import type { Article } from './articles/types.js';
 import {
   GO_CAPTURE_AFTER_SVG,
   GO_CAPTURE_BEFORE_SVG,
   GO_KO_SVG,
   GO_SCORED_SVG,
   GO_TWO_EYES_SVG,
-} from './go-rules-diagrams.js';
+} from '../../go-rules-diagrams.js';
+import { playClosing } from '../diagrams.js';
+import type { Article } from '../types.js';
 
-// How to play Go, #1231. Go is admin-only while it is built, so this
-// page is deliberately outside the article registry (articles-data, the
-// server's ARTICLE_META, the sitemap, the prerender, the rules index and the
-// feeds): the server serves /rules/go only to admitted accounts
-// (go-http.ts serveGoRulesPage) and pages-static mounts it from here. Every
-// rule sentence describes the kernel in packages/game/src/variants-go.ts and
-// the room in go-room.ts; go-rules-article.test.ts checks the diagrams and
-// the numbers the text quotes.
-export const GO_RULES_ARTICLE: Article = {
+// How to play Go, #1231. Every rule sentence describes the kernel in
+// packages/game/src/variants-go.ts and the room in go-room.ts;
+// go-rules-article.test.ts checks the diagrams and the numbers the text quotes.
+// The zh pages come from go-rules-i18n.ts.
+export const goArticle: Article = {
   slug: 'go',
   gameSpecId: 'go',
   kind: 'rules',
   title: 'How to play Go',
+  seoTitle: 'Go Rules: How to Play Go on a 9x9 Board',
   tagline: 'Surround more of the board than your opponent.',
   summary:
     'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.',
   showSummaryOnPage: false,
   status: 'published',
-  noindex: true,
-  showInIndex: false,
-  audience: 'Admins testing Go 9x9 before it is offered to players.',
+  publishedAt: '2026-12-14',
+  audience: 'Players learning Go on Mistboard.',
+  thumbnail: { kind: 'svg', svg: GO_CAPTURE_BEFORE_SVG },
+  tldr: [
+    'Players take turns placing stones on the points of the board. A stone never moves once it is placed.',
+    'A group of stones with no empty point next to it is captured and comes off the board.',
+    `When both players pass, each side counts its stones plus the empty points they surround. White adds ${GO_DEFAULT_KOMI}, and the higher score wins.`,
+  ],
   playButtons: 'computer-and-friend',
   intro: [
     {

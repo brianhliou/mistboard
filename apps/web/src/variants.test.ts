@@ -153,11 +153,10 @@ describe('web variant launch registry', () => {
       // Launched 2026-12-09 (#1232): on the grids while its flag is on.
       ['chinese-checkers', 'chinese-checkers'],
       [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
+      // Go 9x9 (#1231): on the grids while its flag is on.
+      ['go', 'go'],
       // Gomoku closes the public shelf ahead of the retired tail.
       ['gomoku', 'gomoku'],
-      // Rated but hidden (#1231): a row for its rating pool, shown nowhere
-      // until the spec is public and its flag is on.
-      ['go', 'go'],
       // Retired 2026-10-11: off the canonical order, kept at the tail so
       // labels and finished games resolve, and on no rating surface.
       [FORTRESS_XIANGQI_SPEC_ID, 'fortress-xiangqi'],

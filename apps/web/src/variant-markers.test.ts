@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
-import { chineseCheckersEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled, goEnabled } from './feature-flags.js';
 import { FLAIR_KEYS } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import {
@@ -15,9 +15,7 @@ import {
 } from './variant-markers.js';
 import { VARIANT_MINIS, type VariantMiniId } from './variant-mini-boards.js';
 import {
-  enabledVariants,
   leaderboardVariants,
-  profileActivityVariants,
   profileRatingVariants,
   VARIANT_MINI_BY_GAME_SPEC,
   VARIANTS,
@@ -42,11 +40,9 @@ const SMALL_MARKER_PX = 128;
 const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
-  // Go 9x9 (#1231) is unlaunched. Its marker art exists so the surfaces an
-  // admin sees draw it, but having a marker must not add Go to any list a
-  // visitor reads: each list below is built apart from the marker table. It has
-  // a rated variant row since #1231, shown nowhere while the spec is hidden.
-  it('gives Go its marker; its rated row stays off every public surface', () => {
+  // Go 9x9 (#1231) is launched, so the rating grids list it while
+  // VITE_GO_ENABLED is on; the flag stays the kill switch.
+  it('gives Go its marker; its rated row follows the launch and its flag', () => {
     const id = 'go';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(isVariantMarkerId(id)).toBe(true);
@@ -54,16 +50,13 @@ describe('variant markers', () => {
     expect(renderVariantMarker(id, { size: 100 })).toContain(
       "url('/variant-markers/final/go.png')",
     );
-    expect(isPublicGameSpec(id)).toBe(false);
+    expect(isPublicGameSpec(id)).toBe(true);
+    const open = goEnabled();
     const row = VARIANTS.find((variant) => variant.gameSpecId === id);
-    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
-    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(enabledVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(profileActivityVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
-    expect(Object.keys(WATCH_CHANNEL_MINI_IDS)).not.toContain(id);
-    expect(Object.values(WATCH_CHANNEL_MINI_IDS)).not.toContain(id);
-    expect(FLAIR_KEYS).not.toContain(`variant-${id}`);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
+    expect(leaderboardVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
+    expect(profileRatingVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
+    expect(FLAIR_KEYS).toContain(`variant-${id}`);
   });
 
   it('gives Chinese checkers its own marker; its rated row follows the launch and its flag', () => {

@@ -1,4 +1,4 @@
-// Go 9x9 (#1231), unlaunched: against the bot, or between two people by invite link. The live room on the shared
+// Go 9x9 (#1231): against the bot, or between two people by invite link. The live room on the shared
 // tenant client: the board comes from board-render's Go renderer, the input
 // state machine (direct tap, or place then confirm on a phone) from its
 // go-input module, and the server owns every rule. A refused point (ko,
@@ -419,7 +419,7 @@ const tenant: WebVariantTenant<GoColor> = {
   // Admission is the server's (go-access.ts); a refused visitor gets the
   // generic room-not-active line, the same as an unknown room.
   enabled: () => true,
-  // The finished game's review (go-postgame.ts), admin-only like the room.
+  // The finished game's review (go-postgame.ts).
   reviewUrl: (roomId) => `/go/game/${encodeURIComponent(roomId)}`,
   reasonPhrase: (reason) => {
     switch (reason) {

@@ -386,19 +386,11 @@ export async function mountArticle(
     theme: await import('./theme.js'),
   };
   await loadArticleI18nFor(lang);
-  const goRules = await (await import('./go-rules-route.js')).goRulesArticleForRoute(
-    slug,
-    lang,
-    location.pathname,
-  );
   mountedArticle?.teardown();
   root.replaceChildren();
   root.classList.add(...ARTICLE_ROUTE_CLASS.split(' '));
   applyArticleChrome(modules, slug, lang);
-  if (goRules) document.title = `${goRules.title} | Mistboard`;
-  const articlePage = goRules
-    ? modules.articles.buildArticlePageFrom(goRules, lang ?? undefined)
-    : modules.articles.buildArticlePage(slug, lang ?? undefined);
+  const articlePage = modules.articles.buildArticlePage(slug, lang ?? undefined);
   root.append(buildNav(), articlePage);
   // Delegated from the page, so it covers content swapped in later.
   modules.articles.mountArticleLightbox(articlePage);

@@ -1,12 +1,10 @@
 // Machine-drafted 2026-12-10, not native-reviewed, from the English rules page
-// signed off that day (go-rules-article.ts). Kept beside the unlaunched rules
-// page so article-i18n.ts has no orphan keys while the page stays out of the
-// published article registry. The two scoring buttons are quoted by their
+// signed off that day (articles/content/go.ts). article-i18n.ts spreads this
+// into the site dictionaries and scopes it to the page. The two scoring buttons are quoted by their
 // labels in the play catalogs (live.goAccept, live.goResume).
 
-import { GO_DEFAULT_KOMI, hasOwnKey } from '@mistboard/game';
+import { GO_DEFAULT_KOMI } from '@mistboard/game';
 import type { ArticleLang } from './article-i18n.js';
-import type { Article } from './articles/types.js';
 
 const KOMI = GO_DEFAULT_KOMI;
 
@@ -14,8 +12,14 @@ const ZH_HANS: Readonly<Record<string, string>> = {
   'How to play Go': '围棋规则',
   'Surround more of the board than your opponent.': '比对手围住更多的地盘。',
   'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.':
-    '9 路围棋的中国规则下法：落子与提子、打劫、停一手、死子与数子计分。',
-  'Admins testing Go 9x9 before it is offered to players.': '在公开上线前试玩 9 路围棋的管理员。',
+    '在 9 路棋盘上下围棋的规则说明，采用中国规则：怎样落子与提子、什么是打劫、怎样停一手结束对局、怎样处理死子，以及最后如何数子计分。',
+  'Go Rules: How to Play Go on a 9x9 Board': '围棋规则：9 路围棋怎么下',
+  'Players learning Go on Mistboard.': '在 Mistboard 学下围棋的玩家。',
+  'Players take turns placing stones on the points of the board. A stone never moves once it is placed.':
+    '双方轮流把棋子下在棋盘的交叉点上，棋子落下后不再移动。',
+  'A group of stones with no empty point next to it is captured and comes off the board.':
+    '一块棋旁边没有空交叉点，就被提掉，离开棋盘。',
+  [`When both players pass, each side counts its stones plus the empty points they surround. White adds ${KOMI}, and the higher score wins.`]: `双方都停一手后，各自计算自己的棋子数加上围住的空交叉点数，白方再加 ${KOMI} 点，多者获胜。`,
   'Go is a game for two players, Black and White. They take turns placing stones on the points where the lines of the board cross. Here the board is 9 by 9, with 81 points. A stone never moves once it is placed. It leaves the board only if it is captured.':
     '围棋由黑白两方对弈，双方轮流把棋子下在棋盘线条的交叉点上。这里用的是 9 路棋盘，共 81 个交叉点。棋子落下后不再移动，只有被提掉时才离开棋盘。',
   'The aim is to surround more of the board than your opponent. At the end, each side counts its stones plus the empty points they surround, and the higher score wins. Games here follow the Chinese rules of Go.':
@@ -83,8 +87,14 @@ const ZH_HANT: Readonly<Record<string, string>> = {
   'How to play Go': '圍棋規則',
   'Surround more of the board than your opponent.': '比對手圍住更多的地盤。',
   'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.':
-    '9 路圍棋的中國規則下法：落子與提子、打劫、停一手、死子與數子計分。',
-  'Admins testing Go 9x9 before it is offered to players.': '在公開上線前試玩 9 路圍棋的管理員。',
+    '在 9 路棋盤上下圍棋的規則說明，採用中國規則：怎樣落子與提子、什麼是打劫、怎樣停一手結束對局、怎樣處理死子，以及最後如何數子計分。',
+  'Go Rules: How to Play Go on a 9x9 Board': '圍棋規則：9 路圍棋怎麼下',
+  'Players learning Go on Mistboard.': '在 Mistboard 學下圍棋的玩家。',
+  'Players take turns placing stones on the points of the board. A stone never moves once it is placed.':
+    '雙方輪流把棋子下在棋盤的交叉點上，棋子落下後不再移動。',
+  'A group of stones with no empty point next to it is captured and comes off the board.':
+    '一塊棋旁邊沒有空交叉點，就被提掉，離開棋盤。',
+  [`When both players pass, each side counts its stones plus the empty points they surround. White adds ${KOMI}, and the higher score wins.`]: `雙方都停一手後，各自計算自己的棋子數加上圍住的空交叉點數，白方再加 ${KOMI} 點，多者獲勝。`,
   'Go is a game for two players, Black and White. They take turns placing stones on the points where the lines of the board cross. Here the board is 9 by 9, with 81 points. A stone never moves once it is placed. It leaves the board only if it is captured.':
     '圍棋由黑白兩方對弈，雙方輪流把棋子下在棋盤線條的交叉點上。這裡用的是 9 路棋盤，共 81 個交叉點。棋子落下後不再移動，只有被提掉時才離開棋盤。',
   'The aim is to surround more of the board than your opponent. At the end, each side counts its stones plus the empty points they surround, and the higher score wins. Games here follow the Chinese rules of Go.':
@@ -153,40 +163,7 @@ const DICTS: Readonly<Record<ArticleLang, Readonly<Record<string, string>>>> = {
   'zh-Hant': ZH_HANT,
 };
 
-const SKIP_KEYS = new Set(['slug', 'gameSpecId', 'kind', 'status', 'href', 'path']);
-
-export function translateGoRulesText(lang: ArticleLang, text: string): string {
-  const dict = DICTS[lang];
-  return hasOwnKey(dict, text) ? dict[text]! : text;
-}
-
-export function hasGoRulesTranslation(lang: ArticleLang, text: string): boolean {
-  return hasOwnKey(DICTS[lang], text);
-}
-
-/** A figure with its <title>, the only words in a Go diagram, translated. */
-function translateFigure(svg: () => string, lang: ArticleLang): () => string {
-  return () =>
-    svg().replace(
-      /<title>([^<]*)<\/title>/,
-      (_, title: string) => `<title>${translateGoRulesText(lang, title)}</title>`,
-    );
-}
-
-function deepTranslate<T>(value: T, lang: ArticleLang): T {
-  if (typeof value === 'string') return translateGoRulesText(lang, value) as T;
-  if (Array.isArray(value)) return value.map((item) => deepTranslate(item, lang)) as T;
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (k === 'svg' && typeof v === 'function') out[k] = translateFigure(v as () => string, lang);
-      else out[k] = SKIP_KEYS.has(k) ? v : deepTranslate(v, lang);
-    }
-    return out as T;
-  }
-  return value;
-}
-
-export function translateGoRulesArticle(article: Article, lang: ArticleLang): Article {
-  return deepTranslate(article, lang);
+/** Every zh string of the Go rules page, figure titles included, in one script. */
+export function goRulesDictionary(lang: ArticleLang): Record<string, string> {
+  return { ...DICTS[lang] };
 }

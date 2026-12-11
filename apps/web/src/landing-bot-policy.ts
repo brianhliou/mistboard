@@ -10,7 +10,11 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
+  GO_BOT_LEVELS,
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
+  goBotDisplayName,
+  goBotEngineId,
   isAllowedEngineTimeControl,
   isPublicGameSpec,
   JIEQI_SPEC_ID,
@@ -246,6 +250,14 @@ export function landingBotOffer(
       timeControlId: offerPace(gameSpecId),
     };
   }
+  if (gameSpecId === GO_SPEC_ID) {
+    return {
+      botId: goBotEngineId(1),
+      botName: goBotDisplayName(1),
+      gameSpecId,
+      timeControlId: offerPace(gameSpecId),
+    };
+  }
   return { botId: 'misty', botName: 'Misty', gameSpecId, timeControlId: offerPace(gameSpecId) };
 }
 
@@ -355,7 +367,7 @@ function positiveModulo(value: number, divisor: number): number {
 // seat it, then AB-JChess on top; the other
 // Fairy-Stockfish variants Levels 1-8; jungle Misty then KataGo;
 // Banqi, TK and Flip Jungle Misty Levels 1-8 (L8 only with its net); Chinese
-// Checkers its own Bot Levels 1-7; Gomoku Rapfi Levels 1-8; the
+// Checkers its own Bot Levels 1-7; Go 9x9 Go Bot Levels 1-8; Gomoku Rapfi Levels 1-8; the
 // remaining house-built variants a single Misty. Numbered Misty rungs select
 // an engine tier, matching the setup dialog; TK creates by engine id alone.
 export type LandingBotRung = BotPlayTarget & {
@@ -454,6 +466,19 @@ export function landingBotLadder(
         level,
         name: `Bot Level ${level}`,
         engine: 'Bot',
+        net: null,
+      }),
+    );
+  }
+  // Levels 1-3 are our own search, 4-8 KataGo; the seat name is the same family
+  // all the way up (go-bot.ts).
+  if (gameSpecId === GO_SPEC_ID) {
+    return GO_BOT_LEVELS.map(
+      (level): LandingBotRung => ({
+        botId: goBotEngineId(level),
+        level,
+        name: goBotDisplayName(level),
+        engine: level <= 3 ? 'Bot' : 'KataGo',
         net: null,
       }),
     );

@@ -253,8 +253,6 @@ export const CHAPTER_EMBED_VARIANTS: ReadonlySet<string> = new Set([
   'chess',
   'dark-chess',
   'gomoku',
-  // Admin-only while Go is unreleased: the study API refuses a Go chapter to
-  // anyone else, so this card never receives one for them.
   'go',
   'three-kingdoms-banqi',
   'ffq-banqi',

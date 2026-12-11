@@ -3,11 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { GomokuEvent } from './gomoku-tenant.js';
 import type { GameSummary } from './persistence.js';
-import {
-  fixtureSpecIdsToSeed,
-  seededSpecIds,
-  seedVariantFixture,
-} from './seed-variant-fixtures.js';
+import { seededSpecIds, seedVariantFixture } from './seed-variant-fixtures.js';
 
 const roomId = 'gmk_seed_test';
 function events(): GomokuEvent[] {
@@ -90,7 +86,7 @@ test('the committed Gomoku fixture can be seeded through the same dev path', asy
   assert.equal(persistence.games[0]?.summary.plyCount, log.length - 1);
 });
 
-test('the committed Go fixture seeds a scored game, though Go is not in the product profile', async () => {
+test('the committed Go fixture seeds a scored game', async () => {
   const raw = readFileSync(
     new URL('../fixtures/variant-postgame/go.jsonl', import.meta.url),
     'utf8',
@@ -110,14 +106,6 @@ test('the committed Go fixture seeds a scored game, though Go is not in the prod
     (event) => event.type === 'move-played' && ['place', 'pass'].includes(event.move.type),
   ).length;
   assert.equal(summary.plyCount, plies, 'scoring actions are not plies');
-
-  const product = new Set(['xiangqi', 'gomoku']);
-  assert.equal(product.has('go'), false);
-  const seeded = fixtureSpecIdsToSeed(product);
-  assert.ok(seeded.has('go'), 'the admin-only Go fixture is seeded and kept from the prune');
-  assert.ok(seeded.has('xiangqi') && seeded.has('gomoku'));
-  // Planted: only the admin-only specs are added, not every committed fixture.
-  assert.equal(seeded.has('jungle'), false);
 });
 
 test('dev seeding refuses live, aborted, invalid and unknown fixtures before writes', async () => {
@@ -157,9 +145,10 @@ test('the committed Chinese checkers fixture seeds a finished home win', async (
   assert.equal(summary.corpusId, 'variant-postgame-fixture');
 });
 
-test('the launched Chinese Checkers fixture seeds from the product profile (#1232)', () => {
+test('the launched Chinese Checkers and Go fixtures seed from the product profile (#1232, #1231)', () => {
   const profile = JSON.parse(
     readFileSync(new URL('../../../config/product-profile.json', import.meta.url), 'utf8'),
   ) as { gameSpecIds: string[] };
   assert.equal(seededSpecIds(profile.gameSpecIds).has('chinese-checkers'), true);
+  assert.equal(seededSpecIds(profile.gameSpecIds).has('go'), true);
 });

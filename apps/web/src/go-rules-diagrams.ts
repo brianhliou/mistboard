@@ -1,7 +1,7 @@
 import { type GoBoardView, renderGoBoardSvg } from '@mistboard/board-render';
 import { type GoState, parseGoPoint, parseGoPosition, playGoMove, scoreGo } from '@mistboard/game';
 
-// Diagrams for the admin-only Go rules page (#1231). Every position is parsed
+// Diagrams for the Go rules page (#1231). Every position is parsed
 // and played through the kernel, so a figure cannot show a board the room
 // would refuse; go-rules-article.test.ts pins what each one demonstrates.
 

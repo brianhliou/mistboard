@@ -50,7 +50,6 @@ const ALLOWED: Record<string, Reason> = {
   'videos-data.ts': 'content', // third-party video titles
   'xiangqi-mahjong-32-rules-diagrams.ts': 'content', // rules-page tile alt text; article-i18n.coverage.test.ts
   'fanfanqi-rules-diagrams.ts': 'content', // FFQ rules-page step notes; zh rules follow the English sign-off (#808)
-  'go-rules-article.ts': 'content', // admin-only rules page; zh in go-rules-i18n.ts, go-rules-article.test.ts (#1231)
   // visitor-facing debt
   'variant-mini-boards.ts': '#464',
 };

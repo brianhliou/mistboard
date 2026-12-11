@@ -161,13 +161,13 @@ describe('create-study variant picker', () => {
     expect(offered(true)).not.toContain('fortress-xiangqi');
   });
 
-  // Go is unreleased: offered to an admin only, never to a player.
-  it('offers Go studies to an admin only', () => {
+  // Launched (#1231): offered to everyone, whatever the build flag says.
+  it('offers launched Go studies to everyone', () => {
     const offered = (isAdmin: boolean) =>
       [...buildStudyVariantSelect('variant', DEFAULT_STUDY_VARIANT, () => isAdmin).options].map(
         (option) => option.value,
       );
-    expect(offered(false)).not.toContain('go');
+    expect(offered(false)).toContain('go');
     expect(offered(true)).toContain('go');
   });
 

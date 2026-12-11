@@ -189,13 +189,13 @@ export function participantForColor(
 // reflect what's actually stored and are immune to legacy variant aliases);
 // otherwise the pair derives from the canonical spec family, so a new variant
 // resolves without editing here: xiangqi and jungle play red vs black,
-// mahjong east vs west, Gomoku black vs white, chess white vs black.
+// mahjong east vs west, Gomoku and Go black vs white, chess white vs black.
 export type MatchupSeatPair = readonly [GameParticipant['color'], GameParticipant['color']];
 
 export function matchupSeats(game: FeaturedGame): MatchupSeatPair {
-  // Gomoku opens with Black, including when persisted participants arrive
+  // Gomoku and Go open with Black, including when persisted participants arrive
   // in white/black storage order.
-  if (maybeGameSpecForId(game.variant)?.family === 'gomoku') return ['black', 'white'];
+  if (blackMovesFirst(game.variant)) return ['black', 'white'];
   const colors = new Set((game.participants ?? []).map((participant) => participant.color));
   if (colors.size >= 2) {
     if (colors.has('east') && colors.has('west')) return ['east', 'west'];
@@ -369,15 +369,15 @@ export function displayLiveName(
 }
 
 // The seat that moves first in a live game: red (xiangqi family, jungle), white
-// (chess) or east (Xiangqi Mahjong's dealer seat). Gomoku seats black and white
-// and black moves first, so the colour alone cannot decide it: the spec is required.
+// (chess) or east (Xiangqi Mahjong's dealer seat). Gomoku and Go seat black and
+// white and black moves first, so the colour alone cannot decide it: the spec is required.
 const FIRST_MOVER_COLORS = new Set(['red', 'white', 'east']);
 
 export function liveFirstMover<T extends { color: string }>(
   players: readonly T[],
   gameSpecId: string,
 ): T | undefined {
-  if (maybeGameSpecForId(gameSpecId)?.family === 'gomoku') {
+  if (blackMovesFirst(gameSpecId)) {
     return players.find((player) => player.color === 'black') ?? players[0];
   }
   return players.find((player) => FIRST_MOVER_COLORS.has(player.color)) ?? players[0];
@@ -451,7 +451,6 @@ export function secondMoverColorName(gameSpecId: string): string {
 // spec's English publicName rather than inventing a product name.
 export const VARIANT_NAME_KEYS: Readonly<Record<GameSpecId, I18nKey | null>> = {
   gomoku: 'variant.gomoku.name',
-  // Unlaunched (#1231): named for its admin-only surfaces.
   go: 'variant.go.name',
   banqi: 'variant.banqi.name',
   'ffq-banqi': 'variant.ffqBanqi.name',

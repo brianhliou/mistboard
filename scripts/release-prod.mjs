@@ -1814,8 +1814,6 @@ async function runSmoke({ deployRequired, headRevision }) {
       tag: 'three-kingdoms-banqi',
       command: npmCommand('prod:smoke:three-kingdoms-banqi', baseArgs()),
     },
-    // Admin-only until it ships (#1231): an anonymous create gets 404
-    // go_disabled and the smoke reports a skip; it plays once Go opens.
     { label: 'prod Go smoke', tag: 'go', command: npmCommand('prod:smoke:go', baseArgs()) },
     {
       label: 'prod Fanfanqi smoke',

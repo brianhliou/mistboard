@@ -36,7 +36,7 @@ export async function renderStartPositionSvg(
       return render.gomokuBoardSvg(view, false);
     }
     case 'go': {
-      // An empty 9x9 board (#1231). Go seeks are offered only to admins.
+      // An empty 9x9 board (#1231).
       const [game, render] = await Promise.all([
         import('@mistboard/game'),
         import('@mistboard/board-render'),

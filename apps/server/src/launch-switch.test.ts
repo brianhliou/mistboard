@@ -222,6 +222,33 @@ test('Chinese Checkers is launched with a public rating pool, live and correspon
   assert.ok(!lists.correspondenceEligible.includes(id));
 });
 
+// Go 9x9 (#1231). Its flag stays as the kill switch for play, so this pins only
+// what the spec decides.
+test('Go 9x9 is launched with a public rating pool, live and correspondence', () => {
+  const id = 'go';
+  assert.equal(isPublicGameSpec(id), true);
+  assert.equal(articleIsIndexable(id), true);
+  assert.ok(CANONICAL_VARIANT_ORDER.includes(id));
+  assert.equal(isAllowlistedGameSpec(id), false);
+  assert.equal(isPublicRatingPool(id), true);
+  assert.ok(!countedPublicGame('g').includes(`'${id}'`));
+  assert.equal(CORRESPONDENCE_ELIGIBLE_SPEC_IDS.includes(id), true);
+  assert.equal(isCorrespondenceRatedSpec(id), true);
+  assert.equal(isCorrespondenceAllowlistedSpec(id), false);
+  // Planted: hiding the spec again takes it off every public list.
+  const hidden = publicSpecPredicate(
+    GAME_SPECS.map((spec) =>
+      spec.id === id ? { ...spec, publicSurface: 'hidden' as const } : spec,
+    ),
+  );
+  // It was admin-only, never a playtest spec, so it is not on the allowlist.
+  const lists = deriveLaunchLists(hidden);
+  assert.ok(!lists.allowlisted.includes(id));
+  assert.ok(!lists.canonicalVariantOrder.includes(id));
+  assert.ok(offPublicGameSpecIds(hidden).includes(id));
+  assert.ok(!lists.correspondenceEligible.includes(id));
+});
+
 // config/product-profile.json is the deploy catalog (dev flags, seed fixtures),
 // a JSON file the .mjs scripts read, so it cannot derive from the switch. A
 // launched playtest spec must be in it; this is the reminder at launch.

@@ -163,7 +163,7 @@ export const EN_PLAY = {
   'variant.chineseCheckers.name': 'Chinese Checkers',
   'live.gomokuBoard': 'Gomoku board',
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
-  // Go 9x9 (#1231), unlaunched. Machine-translated in both Chinese catalogs; the
+  // Go 9x9 (#1231). Machine-translated in both Chinese catalogs; the
   // rules page quotes the two scoring buttons, so go-rules-i18n.ts follows them.
   'variant.go.name': 'Go',
   'live.goBoard': 'Go board',

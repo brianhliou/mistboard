@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-14',
+    kind: 'release',
+    headline: 'Go 9x9 is open to everyone.',
+    body: 'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.',
+    href: '/?play=computer&gameSpecId=go',
+    cta: 'Play Go',
+  },
+  {
     date: '2026-12-09',
     kind: 'release',
     headline: 'Chinese Checkers is open to everyone.',

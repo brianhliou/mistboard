@@ -99,6 +99,7 @@ describe('/champions', () => {
       'jungle-flip',
       'chinese-checkers',
       'xiangqi-mahjong',
+      'go',
     ]);
     const holder = (game: string) =>
       page.querySelector<HTMLAnchorElement>(
@@ -123,6 +124,9 @@ describe('/champions', () => {
     // Chinese Checkers' top offered level holds its open title (#1232).
     expect(holder('chinese-checkers')?.textContent).toBe('Bot Level 7');
     expect(holder('chinese-checkers')?.getAttribute('href')).toBe('/bot/chinese-checkers-level-7');
+    // Go's top level is KataGo (#1231).
+    expect(holder('go')?.textContent).toBe('Go Bot Level 8');
+    expect(holder('go')?.getAttribute('href')).toBe('/bot/go-bot-level-8');
     for (const card of open) {
       expect(card.querySelector('.champions-open-badge')?.textContent).toBe('Title open');
       expect(card.querySelector('a.champions-btn')).toBeNull();

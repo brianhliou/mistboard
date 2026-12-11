@@ -50,9 +50,10 @@ export function gomokuEnabled(): boolean {
   return import.meta.env.VITE_GOMOKU_ENABLED === 'true';
 }
 
-// Go 9x9 against the bot (#1231), an admin playtest: off by default, including
-// in dev. Set, it offers Go to every visitor of a dev pair; unset, only an
-// admin is offered it (go-access.ts). The server's goAdmits is the gate.
+// Go 9x9 (#1231) build-time kill switch. The spec is public; this flag shows its
+// play surfaces. Off by default; dev.mjs mirrors the server flag (on in dev
+// through the product profile) into it. With it off only an admin is offered Go
+// (go-access.ts), and the server's goAdmits is the gate.
 export function goEnabled(): boolean {
   return import.meta.env.VITE_GO_ENABLED === 'true';
 }

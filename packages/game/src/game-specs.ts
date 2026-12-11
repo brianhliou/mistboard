@@ -187,8 +187,8 @@ export type RatingPoolBaseId =
 export type GameSpecId =
   // Freestyle Gomoku, with runtime admission controlled by the server flag.
   | 'gomoku'
-  // Go 9x9 (#1231). Hidden and behind MISTBOARD_GO_ENABLED: not launched, on no
-  // listing, refused by the request gate while the flag is off.
+  // Go 9x9 (#1231). Public; MISTBOARD_GO_ENABLED (server) and VITE_GO_ENABLED
+  // (web) stay on as kill switches, and the request gate refuses it while off.
   // Rules: packages/game/src/variants-go.ts; bot: go-bot.ts.
   | 'go'
   | 'dark-chess'
@@ -319,8 +319,9 @@ const CORRESPONDENCE_PLAYABLE_SPEC_IDS: readonly GameSpecId[] = [
   GOMOKU_SPEC_ID,
   FFQ_BANQI_SPEC_ID,
   THREE_KINGDOMS_BANQI_SPEC_ID,
-  // Go 9x9 (#1231): restricted while its spec is hidden, so only admin accounts
-  // are offered it (correspondence-access.ts goAdmits); rated allowed.
+  // Go 9x9 (#1231): eligible now its spec is public; the tenant still needs
+  // MISTBOARD_GO_ENABLED to start one (correspondence-access.ts goAdmits).
+  // Rated allowed.
   GO_SPEC_ID,
   // Chinese Checkers (#1232): eligible now its spec is public; the tenant
   // still needs MISTBOARD_CHINESE_CHECKERS_ENABLED to start one. Rated allowed.
@@ -379,13 +380,12 @@ export const STUDY_ELIGIBLE_SPEC_IDS: readonly GameSpecId[] = [
   // review.ts) and the kernel's position string as its start. Public since
   // launch; on the shelf, so the picker sorts it in its shelf slot.
   CHINESE_CHECKERS_SPEC_ID,
+  // Go 9x9 (#1231): a tree-review stack (review/go-review.ts) and a position
+  // string (goPosition) for its start. Public since launch.
+  GO_SPEC_ID,
   // Gomoku: the tree review accepts a canonical position, including a dealt
   // opening and either side to move. Public since launch; no admin-only gate.
   GOMOKU_SPEC_ID,
-  // Go 9x9 (#1231): a tree-review stack (review/go-review.ts) and a position
-  // string (goPosition) for its start. Unlaunched, so it sorts with the
-  // unlisted specs and its studies are admin-only (ADMIN_ONLY_STUDY_SPEC_IDS).
-  GO_SPEC_ID,
   // Retired 2026-10-11 (Fortress; Atomic, which has a tree-review stack over the
   // standard board and start): off the canonical order, so at the tail. They
   // stay eligible so existing chapters keep loading; the picker no longer
@@ -411,7 +411,7 @@ export function isStudyEligibleSpecId(value: string): value is GameSpecId {
 // to an admin. A launch removes the id here in the same change that flips its
 // publicSurface: game-specs.test.ts fails while an id is both listed here and
 // public. The ids are plain [a-z0-9-] slugs, which the list queries rely on.
-export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [GO_SPEC_ID];
+export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
 
 export function isAdminOnlyStudySpecId(value: string): boolean {
   return (ADMIN_ONLY_STUDY_SPEC_IDS as readonly string[]).includes(value);
@@ -465,9 +465,10 @@ const VARIANT_SHELF_ORDER: readonly GameSpecId[] = [
   // Chinese Checkers sits between Flip Jungle and Xiangqi Mahjong (decided
   // 2026-12-04).
   CHINESE_CHECKERS_SPEC_ID,
-  // Xiangqi Mahjong precedes Gomoku, the newest family on the public shelf.
+  // Xiangqi Mahjong precedes the two stone games.
   XIANGQI_MAHJONG_SPEC_ID,
-  // Gomoku closes the public shelf after Xiangqi Mahjong.
+  // Go 9x9 (#1231), then Gomoku, which closes the public shelf.
+  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   // Study-only chess is deliberately absent: it is on no shelf, and an unlisted
   // spec sorts last, which is where the study picker should offer it.
@@ -870,11 +871,10 @@ export const GAME_SPECS: readonly GameSpec[] = [
     rated: true,
   },
   {
-    // Go 9x9 (#1231): built and served, not launched. Hidden keeps it off every
-    // shelf, menu, sitemap and listing; the server serves it only while
-    // MISTBOARD_GO_ENABLED is 'true'. Rated live PvP and rated correspondence
-    // write its own pool, which stays off every public rating surface while the
-    // spec is hidden. Area scoring, komi 7, so a tie rates as a draw.
+    // Public Go 9x9 (#1231), on the shelf between Xiangqi Mahjong and Gomoku.
+    // Rated live PvP and rated correspondence write its own pool; bot games
+    // never rate. Area scoring, komi 7, so a tie rates as a draw. Server and
+    // build-time flags remain kill switches.
     id: GO_SPEC_ID,
     publicName: 'Go',
     family: 'go',
@@ -886,7 +886,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'go',
-    publicSurface: 'hidden',
+    publicSurface: 'casual',
     runtimeStatus: 'live',
     rated: true,
   },
@@ -1084,7 +1084,7 @@ export type RatingVariant = Extract<
   | 'gomoku'
   // Migration 220 (#1232). Private while the spec is hidden.
   | 'chinese_checkers'
-  // Migration 226 (#1231). Private while the spec is hidden.
+  // Migration 226 (#1231).
   | 'go'
 >;
 

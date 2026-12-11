@@ -4,14 +4,12 @@ import {
   FFQ_BANQI_SPEC_ID,
   GAME_SPECS,
   type GameSpecId,
-  GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   isPublicGameSpec,
   isRetiredGameSpec,
   THREE_KINGDOMS_BANQI_SPEC_ID,
 } from '@mistboard/game';
 import { ffqBanqiEnabled, gomokuEnabled, threeKingdomsBanqiEnabled } from './feature-flags.js';
-import { goOffered } from './go-access.js';
 import { localizedHref } from './i18n/locale.js';
 import { webVariantTenantForRoomId, webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
@@ -74,26 +72,12 @@ export function rulesSlugForGameSpec(id: GameSpecId): string {
   return aliased?.[0] ?? id;
 }
 
-/** Rules pages served outside the article registry, behind a build flag, for
- *  a variant that is not launched. A room, replay or review of the variant
- *  links its name here while the flag is on. Each route serves the zh-hans and
- *  zh-hant paths too, so the link takes the page locale. */
-export const GATED_RULES_PAGES: Partial<
-  Record<GameSpecId, { readonly href: string; readonly enabled: () => boolean }>
-> = {
-  // Must match GO_RULES_HREF (go-rules-route.ts). Admin only while Go is
-  // hidden: the build flag or an admin account, as the page itself (#1231).
-  [GO_SPEC_ID]: { href: '/rules/go', enabled: goOffered },
-};
-
 /** The variant link on a meta card (a room's info card, a replay, a review):
  *  rulesHrefForGameSpec in the page locale. Null when the variant has no rules
  *  page to show. */
 export function localizedRulesHref(gameSpecId: string | null | undefined): string | null {
   const href = gameSpecId ? rulesHrefForGameSpec(gameSpecId) : null;
-  if (href) return localizedHref(href);
-  const gated = gameSpecId && isGameSpecId(gameSpecId) ? GATED_RULES_PAGES[gameSpecId] : undefined;
-  return gated?.enabled() ? localizedHref(gated.href) : null;
+  return href ? localizedHref(href) : null;
 }
 
 /** The same link for a room id, resolved by its tenant's prefix (review pages

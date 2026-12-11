@@ -7,10 +7,12 @@ import {
   resumeGoPlay,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { hasTranslation, translateArticle, translateArticleText } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse } from './article-prose.js';
+import { goArticle } from './articles/content/go.js';
 import type { Article } from './articles/types.js';
-import { findArticle } from './articles-data.js';
-import { GO_RULES_ARTICLE } from './go-rules-article.js';
+import { articles, findArticle } from './articles-data.js';
 import {
   GO_CAPTURE_AFTER_SVG,
   GO_CAPTURE_BEFORE_SVG,
@@ -27,12 +29,6 @@ import {
   goRulesPosition,
   goRulesScore,
 } from './go-rules-diagrams.js';
-import {
-  hasGoRulesTranslation,
-  translateGoRulesArticle,
-  translateGoRulesText,
-} from './go-rules-i18n.js';
-import { goRulesArticleForRoute } from './go-rules-route.js';
 import { loadAppI18nDomains, t } from './i18n/catalog.js';
 
 const place = (name: string) => ({ type: 'place' as const, point: goRulesPoint(name) });
@@ -51,7 +47,7 @@ function articleText(article: Article): string {
   return parts.join('\n');
 }
 
-const prose = articleText(GO_RULES_ARTICLE);
+const prose = articleText(goArticle);
 
 describe('Go rules diagrams are legal and show what the text says', () => {
   it('parses every position', () => {
@@ -144,8 +140,8 @@ describe('Go rules page copy', () => {
 
   it('keeps the copy rules: no em dash, no squares, no CJK', () => {
     // Every English string on the page, headings, captions and the summary included.
-    const tagline = GO_RULES_ARTICLE.kind === 'rules' ? (GO_RULES_ARTICLE.tagline ?? '') : '';
-    const english = [prose, GO_RULES_ARTICLE.summary, tagline].join('\n');
+    const tagline = goArticle.kind === 'rules' ? (goArticle.tagline ?? '') : '';
+    const english = [prose, goArticle.summary, tagline].join('\n');
     expect(english).not.toContain('—');
     expect(english).not.toMatch(/square/i);
     const cjk = /[぀-ヿ㐀-鿿가-힯豈-﫿＀-￯]/;
@@ -155,7 +151,7 @@ describe('Go rules page copy', () => {
   });
 
   it('has the rule sections in a newcomer’s order, then the example game, the questions and the play closing', () => {
-    expect(GO_RULES_ARTICLE.sections.map((s) => s.heading)).toEqual([
+    expect(goArticle.sections.map((s) => s.heading)).toEqual([
       'Placing and capturing',
       'Forbidden moves',
       'Ending the game',
@@ -182,7 +178,7 @@ describe('Go rules page copy', () => {
   it('says near the top that the games follow Chinese rules, with the kernel’s komi', () => {
     // Decided 2026-12-01: Mistboard's Go follows Chinese rules and says so.
     expect(createGoState({ size: 9 }).rules).toEqual({ ruleset: 'chinese', komi: GO_DEFAULT_KOMI });
-    const intro = (GO_RULES_ARTICLE.intro ?? [])
+    const intro = (goArticle.intro ?? [])
       .map((block) =>
         typeof block === 'string' ? block : block.kind === 'paragraph' ? block.text : '',
       )
@@ -193,53 +189,31 @@ describe('Go rules page copy', () => {
     expect(GO_DEFAULT_KOMI).toBe(7);
     expect(prose).toContain('If the two totals come out equal, the game is a draw.');
     expect(prose).not.toContain('never end in a tie');
-    expect(GO_RULES_ARTICLE.summary).toContain('under Chinese rules');
+    expect(goArticle.summary).toContain('under Chinese rules');
     expect(prose).toContain('it is how the Chinese rules count');
   });
 
   it('ends on the play closing', () => {
-    const last = GO_RULES_ARTICLE.sections.at(-1);
+    const last = goArticle.sections.at(-1);
     expect(last?.blocks?.at(-1)).toMatchObject({ kind: 'cta' });
   });
 });
 
-describe('Go rules page stays out of the article registry', () => {
-  it('is not a listed article', () => {
-    expect(findArticle('go')).toBeUndefined();
-    expect(GO_RULES_ARTICLE.noindex).toBe(true);
-    expect(GO_RULES_ARTICLE.showInIndex).toBe(false);
+describe('Go rules page is a public rules article (#1231)', () => {
+  it('is in the registry once, indexed, listed and dated', () => {
+    expect(findArticle('go')).toBe(goArticle);
+    expect(articles.filter((article) => article.slug === 'go')).toHaveLength(1);
+    expect(goArticle.noindex).toBeUndefined();
+    expect(goArticle.showInIndex).toBeUndefined();
+    expect(goArticle.status).toBe('published');
+    expect(goArticle.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(goArticle.thumbnail).toMatchObject({ kind: 'svg' });
+    expect(goArticle.tldr).toHaveLength(3);
   });
 
-  it('mounts only on its own three paths, offered and admitted', async () => {
-    const open = { offered: () => true, admitted: () => true };
-    expect(await goRulesArticleForRoute('go', null, '/rules/go', open)).toBe(GO_RULES_ARTICLE);
-    const hans = await goRulesArticleForRoute('go', 'zh-Hans', '/zh-hans/rules/go', open);
-    expect(hans?.title).toBe('围棋规则');
-    const hant = await goRulesArticleForRoute('go', 'zh-Hant', '/zh-hant/rules/go', open);
-    expect(hant?.title).toBe('圍棋規則');
-    for (const [lang, path] of [
-      ['zh-Hans', '/rules/go'],
-      ['zh-Hant', '/zh-hans/rules/go'],
-      ['vi', '/vi/rules/go'],
-      [null, '/zh-hans/rules/go'],
-    ] as const)
-      expect(await goRulesArticleForRoute('go', lang, path, open)).toBeNull();
-    expect(await goRulesArticleForRoute('go', null, '/learn/go', open)).toBeNull();
-    expect(await goRulesArticleForRoute('xiangqi', null, '/rules/xiangqi', open)).toBeNull();
-    expect(
-      await goRulesArticleForRoute('go', null, '/rules/go', {
-        offered: () => false,
-        admitted: () => true,
-      }),
-    ).toBeNull();
-    // A forged admin hint on the server's not-found shell still gets nothing.
-    const unmarked = { offered: () => true, admitted: () => false };
-    for (const [lang, path] of [
-      [null, '/rules/go'],
-      ['zh-Hans', '/zh-hans/rules/go'],
-      ['zh-Hant', '/zh-hant/rules/go'],
-    ] as const)
-      expect(await goRulesArticleForRoute('go', lang, path, unmarked)).toBeNull();
+  it('has its Chinese titles through the site’s article translation', () => {
+    expect(translateArticle(goArticle, 'zh-Hans').title).toBe('围棋规则');
+    expect(translateArticle(goArticle, 'zh-Hant').title).toBe('圍棋規則');
   });
 });
 
@@ -253,16 +227,16 @@ describe('Go rules page in Chinese', () => {
   ];
   const figureTitle = (svg: () => string) => /<title>([^<]*)<\/title>/.exec(svg())?.[1] ?? '';
   const english = () => [
-    ...[...articleProse(GO_RULES_ARTICLE)].map(({ text }) => text),
+    ...[...articleProse(goArticle)].map(({ text }) => text),
     ...FIGURES.map(figureTitle),
   ];
 
   it('translates every string and figure title in both scripts', () => {
     expect(english().length).toBeGreaterThan(40);
     for (const lang of ['zh-Hans', 'zh-Hant'] as const)
-      expect(english().filter((text) => !hasGoRulesTranslation(lang, text))).toEqual([]);
+      expect(english().filter((text) => !hasTranslation(lang, text))).toEqual([]);
     // A planted English string is reported as untranslated.
-    expect(hasGoRulesTranslation('zh-Hans', 'An untranslated sentence.')).toBe(false);
+    expect(hasTranslation('zh-Hans', 'An untranslated sentence.')).toBe(false);
   });
 
   it('keeps simplified characters out of the traditional page', () => {
@@ -273,7 +247,7 @@ describe('Go rules page in Chinese', () => {
     const simplifiedOnly = (text: string) => simplified.test(text.replace(traditional, ''));
     expect(simplifiedOnly('围棋规则')).toBe(true);
     const leaked = english()
-      .map((text) => translateGoRulesText('zh-Hant', text))
+      .map((text) => translateArticleText('zh-Hant', text))
       .filter(simplifiedOnly);
     expect(leaked).toEqual([]);
   });
@@ -282,7 +256,7 @@ describe('Go rules page in Chinese', () => {
     const facts = (text: string) => [...new Set(text.match(/[A-J]?\d+(?:\.\d+)?/g) ?? [])];
     for (const text of english())
       for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
-        const zh = translateGoRulesText(lang, text);
+        const zh = translateArticleText(lang, text);
         for (const fact of facts(text)) expect(facts(zh), text).toContain(fact);
         expect(zh.split('**').length, text).toBe(text.split('**').length);
       }
@@ -292,25 +266,29 @@ describe('Go rules page in Chinese', () => {
     await loadAppI18nDomains();
     for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
       const page = english()
-        .map((text) => translateGoRulesText(lang, text))
+        .map((text) => translateArticleText(lang, text))
         .join('\n');
       expect(page).toContain(t('live.goAccept', {}, lang));
       expect(page).toContain(t('live.goResume', {}, lang));
     }
   });
 
-  it('localizes the figure titles on the mounted article', () => {
-    const svgs: string[] = [];
-    const collect = (value: unknown): void => {
-      if (Array.isArray(value)) value.forEach(collect);
-      else if (value && typeof value === 'object')
-        for (const [key, inner] of Object.entries(value))
-          if (key === 'svg' && typeof inner === 'function') svgs.push(String(inner()));
-          else collect(inner);
-    };
-    collect(translateGoRulesArticle(GO_RULES_ARTICLE, 'zh-Hant'));
-    expect(svgs).toHaveLength(5);
-    for (const svg of svgs) expect(svg).toMatch(/<title>圍棋棋盤：/);
+  it('localizes the figure titles on the zh page', async () => {
+    const { buildArticlePage } = await import('./articles.js');
+    await loadArticleI18n('zh-Hant');
+    window.history.replaceState(null, '', '/zh-hant/rules/go');
+    try {
+      // happy-dom drops what follows an inline <style>, so the board labels are
+      // the next test's. The route passes the language it read from the URL (pages-static.ts).
+      const page = buildArticlePage('go', 'zh-Hant');
+      const boards = [...page.querySelectorAll('svg.go-board')];
+      expect(boards).toHaveLength(5);
+      for (const board of boards) {
+        expect(board.querySelector('title')?.textContent).toMatch(/^圍棋棋盤：/);
+      }
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
   });
 
   it('marks every board label as not to be translated', () => {
@@ -334,22 +312,37 @@ describe('Go rules page render', () => {
     vi.unstubAllEnvs();
   });
 
-  it('renders the title and the computer and friend buttons at the top and the bottom for a viewer Go is offered to', async () => {
-    vi.stubEnv('VITE_GO_ENABLED', 'true');
-    const { buildArticlePageFrom } = await import('./articles.js');
-    const page = buildArticlePageFrom(GO_RULES_ARTICLE);
-    document.body.append(page);
-    expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
-    expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
-    const hrefs = [
-      ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
-    ].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual([
-      '/?play=computer&gameSpecId=go',
-      '/?play=friend&gameSpecId=go',
-      '/?play=computer&gameSpecId=go',
-      '/?play=friend&gameSpecId=go',
-    ]);
-    expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
+  it('renders the title and the computer and friend buttons at the top and the bottom, flag or no flag', async () => {
+    const { buildArticlePage } = await import('./articles.js');
+    for (const flag of ['true', 'false']) {
+      vi.stubEnv('VITE_GO_ENABLED', flag);
+      const page = buildArticlePage('go');
+      document.body.replaceChildren(page);
+      expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
+      expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
+      const hrefs = [
+        ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
+      ].map((a) => a.getAttribute('href'));
+      expect(hrefs, flag).toEqual([
+        '/?play=computer&gameSpecId=go',
+        '/?play=friend&gameSpecId=go',
+        '/?play=computer&gameSpecId=go',
+        '/?play=friend&gameSpecId=go',
+      ]);
+      expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
+    }
+  });
+
+  it('joins the rules rail, its own and another page’s', async () => {
+    const { buildArticlePage } = await import('./articles.js');
+    for (const slug of ['go', 'gomoku']) {
+      const links = [
+        ...buildArticlePage(slug).querySelectorAll<HTMLAnchorElement>(
+          '.article-variant-sidebar a[href="/rules/go"]',
+        ),
+      ];
+      expect(links, slug).toHaveLength(1);
+      expect(links[0]?.getAttribute('aria-current'), slug).toBe(slug === 'go' ? 'page' : null);
+    }
   });
 });

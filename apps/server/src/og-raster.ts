@@ -41,17 +41,10 @@ export function createPngCache(maxEntries: number): PngCache {
   };
 }
 
-/** `cacheControl` overrides the immutable public default, for a card only its
- *  admitted caller may see (og-game-tenant.ts CardAccess). */
-export function writePng(
-  response: ServerResponse,
-  png: Buffer,
-  cacheStatus: 'HIT' | 'MISS',
-  cacheControl = 'public, max-age=31536000, immutable',
-): void {
+export function writePng(response: ServerResponse, png: Buffer, cacheStatus: 'HIT' | 'MISS'): void {
   response.writeHead(200, {
     'content-type': 'image/png',
-    'cache-control': cacheControl,
+    'cache-control': 'public, max-age=31536000, immutable',
     'x-og-cache': cacheStatus,
   });
   response.end(png);

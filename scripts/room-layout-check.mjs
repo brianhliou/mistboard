@@ -7,9 +7,9 @@
 //   MISTBOARD_WEB_URL=http://localhost:3030 node scripts/room-layout-check.mjs
 //
 // Needs a running dev pair (npm run dev:memory is enough: bot games only).
-// Go is admin-only until it ships (#1231): a stock pair does not offer it, so
-// the deep link opens another variant and Go reports a skip. Start the pair
-// with VITE_GO_ENABLED=true MISTBOARD_GO_ENABLED=true to measure it.
+// With Go's kill switch off (VITE_GO_ENABLED, MISTBOARD_GO_ENABLED; on in dev
+// through the product profile) the deep link opens another variant and Go
+// reports a skip.
 import { launchChromium } from './lib/launch-browser.mjs';
 
 const baseUrl = (process.env.MISTBOARD_WEB_URL ?? 'http://127.0.0.1:3000').replace(/\/$/, '');

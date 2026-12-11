@@ -1,6 +1,6 @@
-// The finished Go game behind /go/game/:id (#1231), admin only while Go has no
-// public surface. Both paths repeat go-http.ts's admission (it runs first), so
-// a refused caller gets exactly what an unknown id gets: 404 not_found.
+// The finished Go game behind /go/game/:id (#1231). Both paths repeat
+// go-http.ts's admission (it runs first), so with the kill switch off a refused
+// caller gets exactly what an unknown id gets: 404 not_found.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   GO_SPEC_ID,
@@ -28,6 +28,7 @@ import {
   tenantEventWasAccepted,
 } from '../variant-tenant/runtime.js';
 import type { TenantClockState } from '../variant-tenant/tenant.js';
+import { registerLiveWatchPayloadBuilder } from '../watch-live.js';
 import { createGameAnalysisRoutes } from './game-analysis-route.js';
 import {
   type HttpApiContext,
@@ -182,6 +183,44 @@ export async function goPostgameForApi(
     ...replay.payload,
   };
 }
+
+/** The TV frame for a playing room (/api/watch/live, the homepage featured
+ *  game, the /games live cards): the finished record's shape, built from the
+ *  room's own log, with an in-progress game summary as Gomoku's. Both players
+ *  having passed is still a game in play: the board is the last position and
+ *  the count under discussion is not served. The kill switch refuses it. */
+export async function goLiveWatchPayload(roomId: string) {
+  if (!goAdmits(null)) return null;
+  const room = goRooms.get(roomId);
+  if (!room || room.id !== roomId) return null;
+  await room.pendingWrites.catch(() => undefined);
+  const replay = goReplayForApi(roomId, room.events);
+  if (replay?.projection.state.status.type !== 'playing') return null;
+  const { projection, payload, pveEngineId } = replay;
+  // Nothing has ended, so the record carries no ending.
+  const { reason: _reason, ...go } = payload.go;
+  return {
+    game: {
+      roomId,
+      variant: GO_SPEC_ID,
+      mode: pveEngineId ? 'pve' : 'pvp',
+      result: 'in-progress',
+      termination: 'in-progress',
+      plyCount: go.moves.length,
+      startedAt: new Date(room.events[0]!.at).toISOString(),
+      endedAt: null,
+      rated: projection.rated === true,
+      visibility: 'public',
+      initialMs: projection.timeControl?.initialMs ?? null,
+      incrementMs: projection.timeControl?.incrementMs ?? null,
+      ...(pveEngineId ? { pveEngineId } : {}),
+    },
+    ...payload,
+    go,
+  };
+}
+
+registerLiveWatchPayloadBuilder(GO_SPEC_ID, goLiveWatchPayload);
 
 type GoSnapshot = { ply: number; at: number; clock?: TenantClockState<GoColor> };
 type GoTimelineEntry =

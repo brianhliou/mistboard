@@ -35,6 +35,11 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── Go 9x9 launch ── terms follow the rules page and the Chinese Checkers entry.
+  'Go 9x9 is open to everyone.': '9 路围棋向所有人开放。',
+  'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以与八个等级的机器人对弈，也可以和朋友对弈。双方都登录账号时，对局可以选择计分。',
+  'Play Go': '开始下围棋',
   // ── 2026-12-09 (Chinese Checkers launch) ── 中国跳棋 / 计分 / 机器人 follow the rules page and the Gomoku entry.
   'Chinese Checkers is open to everyone.': '中国跳棋向所有人开放。',
   'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
@@ -639,6 +644,11 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── Go 9x9 launch ──
+  'Go 9x9 is open to everyone.': '9 路圍棋向所有人開放。',
+  'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
+    '可以與八個等級的機器人對弈，也可以和朋友對弈。雙方都登入帳號時，對局可以選擇計分。',
+  'Play Go': '開始下圍棋',
   'Chinese Checkers is open to everyone.': '中國跳棋向所有人開放。',
   'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.':
     '可以與七個等級的機器人對弈，也可以和朋友對弈。雙方都登入帳號時，對局可以選擇計分。',

@@ -139,9 +139,9 @@ export function gomokuEnabled(): boolean {
   return process.env.MISTBOARD_GOMOKU_ENABLED === 'true';
 }
 
-// Go 9x9 against the bot (#1231), an admin playtest, off by default. Set, it
-// opens Go to every account on a dev pair; unset (prod), only admins are
-// admitted (go-access.ts), and no listing shows Go while its spec is hidden.
+// Go 9x9 (#1231) runtime kill switch, off by default. The spec is public, so
+// listings, ratings and TV derive from publicSurface alone; this must be on in
+// prod for anyone to play. Off, only admins are admitted (go-access.ts).
 export function goEnabled(): boolean {
   return process.env.MISTBOARD_GO_ENABLED === 'true';
 }

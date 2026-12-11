@@ -46,6 +46,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadArticleI18n } from './article-i18n-runtime.js';
 import { fanfanqiEngineGameSection } from './articles/content/fanfanqi.js';
+import { goArticle } from './articles/content/go.js';
 import type { ArticleBlock } from './articles/types.js';
 import { buildArticlePage, renderBlock } from './articles.js';
 import { articles } from './articles-data.js';
@@ -53,7 +54,6 @@ import { replayBanqiLine, replayBanqiLineFrom } from './banqi-replay-board.js';
 import { mountEmbedStudy } from './embed/embed-study-page.js';
 import { ffqBanqiStudyLine } from './ffq-banqi-study-replay.js';
 import { replayGoLine } from './go-replay-board.js';
-import { GO_RULES_ARTICLE } from './go-rules-article.js';
 import { parseGoDeadTag } from './review/go-tree-adapter.js';
 import type { StudyChapterPayload } from './study-chapter-spec.js';
 import { threeKingdomsBanqiStudyLine } from './three-kingdoms-banqi-study-replay.js';
@@ -593,8 +593,7 @@ describe('rules page sample games', () => {
   it('go: KataGo Level 7 vs Level 8, legal throughout, scored as its tags say, read at every position', () => {
     const chapter = readPlan('go').create.chapter;
     expect(chapter.variant).toBe('go');
-    // Go's page is outside the article registry (admin-only), so it is read directly.
-    const embeds = GO_RULES_ARTICLE.sections.flatMap((section) =>
+    const embeds = goArticle.sections.flatMap((section) =>
       (section.blocks ?? []).filter((block) => block.kind === 'embed'),
     );
     expect(embeds.map((block) => block.kind === 'embed' && block.path)).toEqual([

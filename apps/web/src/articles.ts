@@ -92,7 +92,6 @@ import { variantDiagramGlides } from './board-anim.js';
 import { autosizeEmbedFrame } from './embed/embed-autosize.js';
 import { embedPathWithSolutionHidden } from './embed/embed-route.js';
 import { ffqBanqiOffered, loadFFQBanqiEngineOptions } from './ffq-banqi-access.js';
-import { goOffered } from './go-access.js';
 import {
   homeArticleThumbSrc,
   LAZY_BACKGROUND_DATASET_KEY,
@@ -114,7 +113,6 @@ import {
 import { renderPlaceholderVariantMarker, renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
-  GATED_RULES_PAGES,
   gameSpecIdFromRulesSlug,
   isGameSpecId,
   rulesSlugPublicSurfaceEnabled,
@@ -1186,10 +1184,8 @@ export function buildArticlePage(slug: string, lang?: ArticleLang): HTMLElement 
 }
 
 /** The page for an article already in hand. buildArticlePage looks one up in
- *  the registry; a page kept out of the registry (the admin-only Go rules,
- *  go-rules-article.ts) is built from its own module after its caller has
- *  checked that it may be shown. Tests also build a variant of a registered
- *  article (a rules page with a showcase study) through this. */
+ *  the registry; tests build a variant of a registered article (a rules page
+ *  with a showcase study) through this. */
 export function buildArticlePageFrom(base: Article, articleLang?: ArticleLang): HTMLElement {
   const locale = articleLocale(articleLang);
   const article = articleLang ? translateArticle(base, articleLang) : base;
@@ -3153,15 +3149,8 @@ function buildRulesPlayCta(
   if (!gameSpecId) return null;
   // The variant's switch, not the page's: an unlisted rules page for a public
   // variant (crazyhouse-xiangqi's, while it was held back for polish) still
-  // offers the board, and a hidden variant (mahjong) still does not. A
-  // flag-gated rules page (GATED_RULES_PAGES) is served only with its flag on,
-  // and its setup offers the variant on that same flag.
-  const gated = GATED_RULES_PAGES[gameSpecId];
-  if (
-    !variantPublicSurfaceEnabled(gameSpecId) &&
-    !variantPlaytestSurfaceEnabled(gameSpecId) &&
-    !gated?.enabled()
-  ) {
+  // offers the board, and a hidden variant (mahjong) still does not.
+  if (!variantPublicSurfaceEnabled(gameSpecId) && !variantPlaytestSurfaceEnabled(gameSpecId)) {
     return null;
   }
 
@@ -3253,10 +3242,7 @@ function playCtaOpenToViewer(href: string): boolean {
     id === null ||
     variantPublicSurfaceEnabled(id) ||
     variantPlaytestSurfaceEnabled(id) ||
-    hasLikelyVariantGrant(id) ||
-    // Go 9x9 is admin-only (#1231), not a grant: its rules page is served only
-    // to admitted viewers, and the setup offers Go on the same hint.
-    (id === 'go' && goOffered())
+    hasLikelyVariantGrant(id)
   );
 }
 

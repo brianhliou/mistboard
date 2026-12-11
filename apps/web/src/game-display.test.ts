@@ -116,14 +116,24 @@ describe('gameOutcome for Chinese checkers', () => {
 // and rendered the literal seat word instead. Every "X vs Y" surface now goes
 // through matchupSeats/matchupLabel.
 describe('matchupSeats', () => {
-  it('puts Gomoku Black first, with or without persisted participants', () => {
-    expect(matchupSeats(game('gomoku'))).toEqual(['black', 'white']);
+  it.each(['gomoku', 'go'])('puts %s Black first, with or without persisted participants', (id) => {
+    expect(matchupSeats(game(id))).toEqual(['black', 'white']);
     const seats = [participant('white', 'alice'), participant('black', 'bob')];
-    expect(matchupSeats(game('gomoku', seats))).toEqual(['black', 'white']);
-    expect(matchupLabel(game('gomoku', seats))).toBe('bob vs alice');
-    expect(matchupLabel(game('gomoku'))).toBe('Black vs White');
-    expect(firstMoverColorName('gomoku')).toBe('Black');
-    expect(secondMoverColorName('gomoku')).toBe('White');
+    expect(matchupSeats(game(id, seats))).toEqual(['black', 'white']);
+    expect(matchupLabel(game(id, seats))).toBe('bob vs alice');
+    expect(matchupLabel(game(id))).toBe('Black vs White');
+    expect(firstMoverColorName(id)).toBe('Black');
+    expect(secondMoverColorName(id)).toBe('White');
+    expect(
+      liveMatchupNames(
+        [
+          { color: 'white', name: 'alice' },
+          { color: 'black', name: 'bob' },
+        ],
+        'Guest',
+        id,
+      ),
+    ).toEqual({ first: 'bob', second: 'alice' });
   });
 
   it('resolves xiangqi to red vs black from the spec family', () => {
@@ -423,6 +433,7 @@ describe('correspondence side names', () => {
       jungle: 'Red/Blue',
       'jungle-flip': 'First/Second',
       'chinese-checkers': 'Red/Blue',
+      go: 'Black/White',
       gomoku: 'Black/White',
       'three-kingdoms-banqi': 'First/Second',
     });
@@ -435,8 +446,6 @@ describe('correspondence side names', () => {
     // and goes by its catalog name, so zh readers see 象棋麻将, not the English.
     expect(variantNameKeyForSpecId('xiangqi-mahjong')).toBe('variant.xiangqiMahjong.name');
     expect(firstMoverColorName('no-such-spec')).toBe('White');
-    // Go (#1231), restricted to admins: Black moves first.
-    expect(`${firstMoverColorName('go')}/${secondMoverColorName('go')}`).toBe('Black/White');
   });
 
   // Chinese checkers (#1232) is launched correspondence: its inbox and seek

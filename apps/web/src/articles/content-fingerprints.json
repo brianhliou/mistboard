@@ -115,6 +115,10 @@
     "hash": "2766874a101bfb37",
     "updatedAt": "2026-10-24"
   },
+  "go": {
+    "hash": "b18240e59d4d59ae",
+    "updatedAt": null
+  },
   "gomoku": {
     "hash": "91ab8e5f6cceed5e",
     "updatedAt": "2026-11-15"

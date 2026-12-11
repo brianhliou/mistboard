@@ -13,7 +13,7 @@
 // finished. A live review page gets only the seat names and variant, never a card.
 
 import type { ServerResponse } from 'node:http';
-import { GAME_IMAGE_VERSION, GO_SPEC_ID, maybeGameSpecForId, winPercent } from '@mistboard/game';
+import { GAME_IMAGE_VERSION, maybeGameSpecForId, winPercent } from '@mistboard/game';
 import { liveSeatEngineName } from './first-party-bots.js';
 import { type CardArt, loadCardArt, renderBoardCard } from './og-card-board.js';
 import { serveGameOgImage } from './og-image.js';
@@ -42,18 +42,6 @@ export const TENANT_GAME_OG_IMAGE_VERSION = GAME_IMAGE_VERSION;
  *  position is the honest card. */
 export const CARD_PLY_MIN_SWING = 10;
 
-/** How a card request reached here. `admitted`: the caller already passed the
- *  variant's own read gate (go-http.ts: an admin account while Go is admin
- *  only), so a hidden playtest's card is drawn for it and sent uncached by any
- *  shared cache. Every other caller gets a hidden spec's card only once its
- *  runtime flag is on (cardEnabled). */
-export type CardAccess = { admitted?: boolean };
-
-/** A card request: its access, and the language a card that has words of its
- *  own is drawn in (Go's result line and name; go-http.ts reads `?lang=`).
- *  Every other card ignores `lang` and stays English. */
-export type CardRequest = CardAccess & { lang?: CardLang };
-
 const CACHE_ENTRIES = 500;
 const cache = createPngCache(CACHE_ENTRIES);
 
@@ -81,29 +69,16 @@ function cardEnabled(registration: VariantTenantRegistration): boolean {
   return !!spec && (spec.publicSurface !== 'hidden' || registration.enabled());
 }
 
-/** Go is an admin playtest: while its spec is hidden, its card is drawn only
- *  for a caller its own gate admitted (go-http.ts), whatever its flag says.
- *  Every other hidden playtest (Chinese checkers) has a public card once its
- *  flag is on (cardEnabled). */
-function adminOnlyCard(registration: VariantTenantRegistration): boolean {
-  return (
-    registration.gameSpecId === GO_SPEC_ID &&
-    maybeGameSpecForId(GO_SPEC_ID)?.publicSurface === 'hidden'
-  );
-}
-
 async function storedGameReplays(
   registration: VariantTenantRegistration,
   roomId: string,
   store: TenantGameCardStore,
-  admitted = false,
 ): Promise<boolean> {
   return isReplayableGame(roomId, {
     // A replay check, not a list: a hidden playtest's card (Chinese checkers)
     // was already admitted by cardEnabled, so the unlisted-game filter is not
-    // what decides it here. Go is the exception: while it is admin only, a
-    // caller its gate did not admit keeps the filter, so no card is drawn.
-    includeFFQ: admitted || !adminOnlyCard(registration),
+    // what decides it here.
+    includeFFQ: true,
     registrationForRoomId: () => registration,
     loadRoomsEvents: async () => {
       const events = await store.events(roomId);
@@ -135,14 +110,13 @@ export type TenantGameCard = {
 export async function tenantGameCard(
   roomId: string,
   store: TenantGameCardStore = liveStore,
-  access: CardAccess = {},
 ): Promise<TenantGameCard | null> {
   const registration = variantTenantForRoomId(roomId);
   const card = registration?.card;
   // The card's page: the export's game route, else a review page with no export
   // (gomoku while hidden), else the finished room.
   const gameRouteBase = registration?.export?.gameRouteBase ?? registration?.reviewRouteBase;
-  if (!registration || !card || !(access.admitted || cardEnabled(registration))) return null;
+  if (!registration || !card || !cardEnabled(registration)) return null;
   if (!gameRouteBase && !registration.finishedGameOpensRoom) return null;
   const label =
     card.layout === 'match' ||
@@ -159,7 +133,7 @@ export async function tenantGameCard(
     return null;
   // A game whose stored log no longer replays has no card and no page meta
   // (replay-guard.ts): the page keeps its generic meta, the image its default.
-  if (!(await storedGameReplays(registration, roomId, store, access.admitted))) return null;
+  if (!(await storedGameReplays(registration, roomId, store))) return null;
   let scores: Record<string, number> | null = null;
   if (card.layout === 'match') {
     const events = await store.events(roomId);
@@ -429,7 +403,7 @@ export async function tenantGamePageMeta(
     title: `${entry.players[0]} vs ${entry.players[1]} · ${entry.label} | Mistboard`,
     description: scores
       ? `${entry.outcome}. ${entry.game.participants.map((participant, index) => `${entry.players[index]}: ${scores[participant.color]} tai`).join(', ')}. Replay this ${entry.label} match on Mistboard.`
-      : `${entry.outcome} after ${plural(moveCount(entry.game.plyCount), 'move')}. Replay this ${entry.label} game move by move on Mistboard.`,
+      : `${entry.outcome} after ${plural(entry.card.layout === 'go' ? entry.game.plyCount : moveCount(entry.game.plyCount), 'move')}. Replay this ${entry.label} game move by move on Mistboard.`,
     urlPath: entry.reviewPath,
     imagePath: `/og/game/${encodeURIComponent(roomId)}.png?v=${TENANT_GAME_OG_IMAGE_VERSION}`,
   };
@@ -443,14 +417,26 @@ function moveCount(plyCount: number): number {
 
 /** /og/game/:id.png for any room: a tenant room with a card draws here, every
  *  other id (chess rooms, tenants without a card) keeps the fog chess path.
- *  `staticDir` is the web build the piece art is read from. */
+ *  `staticDir` is the web build the piece art is read from. `lang` is the raw
+ *  `?lang=` value, read only for a card with words of its own (Go's result line
+ *  and name): zh-hans or zh-hant draws that script, absent is English, and any
+ *  other value is a 400 rather than the nearest language. Every other card
+ *  ignores it and stays English. */
 export async function serveAnyGameOgImage(
   roomId: string,
   response: ServerResponse,
   staticDir?: string,
+  lang: string | null = null,
 ): Promise<void> {
-  if (variantTenantForRoomId(roomId)?.card) {
-    await serveTenantGameOgImage(roomId, response, liveStore, staticDir);
+  const card = variantTenantForRoomId(roomId)?.card;
+  if (card) {
+    const asked = lang === 'zh-hans' || lang === 'zh-hant' ? lang : 'en';
+    if (card.layout === 'go' && lang !== null && asked === 'en') {
+      response.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+      response.end('lang must be zh-hans or zh-hant');
+      return;
+    }
+    await serveTenantGameOgImage(roomId, response, liveStore, staticDir, asked);
     return;
   }
   await serveGameOgImage(roomId, response);
@@ -461,31 +447,23 @@ export async function serveTenantGameOgImage(
   response: ServerResponse,
   store: TenantGameCardStore = liveStore,
   staticDir?: string,
-  access: CardRequest = {},
+  cardLang: CardLang = 'en',
 ): Promise<void> {
   const registration = variantTenantForRoomId(roomId);
   // Only a card with words of its own has a version per language.
-  const lang = registration?.card?.layout === 'go' ? (access.lang ?? 'en') : 'en';
-  // Go is enabled wherever its admins play it, so while it is hidden its
-  // spec, not its flag, decides whether a card is public; any other hidden
-  // playtest's card is public once its flag is on.
-  const publicCard = !!registration && cardEnabled(registration) && !adminOnlyCard(registration);
-  // Check BEFORE the PNG cache: a warmed card must disappear with the flag,
-  // and one an admitted caller warmed is never a guest's cache hit.
-  if (!registration || !(access.admitted || publicCard)) {
+  const lang = registration?.card?.layout === 'go' ? cardLang : 'en';
+  // Check BEFORE the PNG cache: a warmed card must disappear with the flag.
+  if (!registration || !cardEnabled(registration)) {
     redirectToDefault(response);
     return;
   }
-  // A card drawn for an admitted caller of a hidden variant must not reach a
-  // CDN or browser cache a guest is later served from.
-  const caching = publicCard ? undefined : 'private, no-store';
   const key = `tenant-game:v${TENANT_GAME_OG_IMAGE_VERSION}:${roomId}:${lang}`;
   const cached = cache.get(key);
   if (cached) {
-    writePng(response, cached, 'HIT', caching);
+    writePng(response, cached, 'HIT');
     return;
   }
-  const entry = await tenantGameCard(roomId, store, access);
+  const entry = await tenantGameCard(roomId, store);
   if (!entry) {
     redirectToDefault(response);
     return;
@@ -494,7 +472,7 @@ export async function serveTenantGameOgImage(
   const svg = await renderTenantGameCard(entry, store, art, lang);
   const png = await svgToPng(svg);
   cache.set(key, png);
-  writePng(response, png, 'MISS', caching);
+  writePng(response, png, 'MISS');
 }
 
 /** The card SVG: the chosen position at full height, the pairing and the

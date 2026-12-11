@@ -190,9 +190,7 @@ export function listedOnSurface(gameSpecId: string): boolean {
 }
 
 // Live and correspondence listings share the public launch gate. TV enforces
-// its own all-variant correspondence exclusion independently. Go 9x9 (#1231) is
-// a hidden playtest under the same rule: its games are listed nowhere until its
-// spec goes public.
+// its own all-variant correspondence exclusion independently.
 export function isUnlistedPlaytestGame(
   game: Parameters<typeof isFFQBanqiGame>[0] & {
     timeControl?: { daysPerMove?: number } | null;

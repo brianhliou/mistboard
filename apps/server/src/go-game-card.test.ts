@@ -16,7 +16,7 @@ import { attachProfileBoards, resetProfileBoardCache } from './profile-game-boar
 import { variantTenantForRoomId } from './variant-tenant/registry.js';
 
 // The share card and SGF export of a finished Go game (#1231). Both read the
-// stored log; the card is drawn only for a caller the Go gate admitted.
+// stored log.
 const FLAG = 'MISTBOARD_GO_ENABLED';
 const original = process.env[FLAG];
 before(() => {
@@ -235,15 +235,15 @@ test('an unfinished game has no SGF and no card', async () => {
   const roomId = 'go_44444444-4444-4444-8444-444444444444';
   const events = storedLog(roomId, [place(4, 4, 'black')]);
   assert.equal(exportOf(roomId, events).status, 403);
-  assert.equal(await tenantGameCard(roomId, storeFor(roomId, events), { admitted: true }), null);
+  assert.equal(await tenantGameCard(roomId, storeFor(roomId, events)), null);
 });
 
 test('the card draws every stone of the final position and rings the last one', async () => {
   const roomId = 'go_55555555-5555-4555-8555-555555555555';
   const events = storedLog(roomId, SCORED_STEPS);
   const store = storeFor(roomId, events);
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
-  assert.ok(entry, 'an admitted caller gets the finished Go card');
+  const entry = await tenantGameCard(roomId, store);
+  assert.ok(entry, 'a finished Go game has its card');
   assert.equal(entry.card.layout, 'go');
   const svg = await renderTenantGameCard(entry, store);
   const final = finalRoom(events, roomId);
@@ -286,7 +286,7 @@ test('a scored card crosses the accepted dead stones and shows each side its poi
   assert.deepEqual(final.totalLabels, { black: '36', white: '43.5' });
 
   const store = storeFor(roomId, events);
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const svg = await renderTenantGameCard(entry, store);
   // Every stone is still drawn; the two dead ones faded and crossed.
@@ -316,7 +316,7 @@ test('a scored card draws the counted territory on every empty and dead point', 
   assert.deepEqual(final.ownership, score.ownership);
 
   const store = storeFor(roomId, events);
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const svg = await renderTenantGameCard(entry, store);
   const squares = (owner: game.GoColor) =>
@@ -353,7 +353,7 @@ test('a resigned card keeps 1 and 0 and crosses nothing', async () => {
   assert.equal(finalRoom(events, roomId, 'zh-hant').totalLabels, null);
   assert.equal(final.ownership, null);
   const store = storeFor(roomId, events, { result: 'black-wins', termination: 'resignation' });
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const svg = await renderTenantGameCard(entry, store);
   assert.doesNotMatch(svg, /go-dead/);
@@ -369,7 +369,7 @@ test('a card asked for in a zh script writes its result line and name in that sc
   const scoredId = 'go_7b7b7b7b-7b7b-4b7b-8b7b-7b7b7b7b7b7b';
   const scoredEvents = storedLog(scoredId, deadSteps(scoredId), { legacy: true });
   const scored = storeFor(scoredId, scoredEvents);
-  const scoredEntry = await tenantGameCard(scoredId, scored, { admitted: true });
+  const scoredEntry = await tenantGameCard(scoredId, scored);
   assert.ok(scoredEntry);
   const hant = await renderTenantGameCard(scoredEntry, scored, new Map(), 'zh-hant');
   // Chinese rules count the margin in 子, two points each: 7.5 points is 3¾子.
@@ -411,7 +411,7 @@ test('a card asked for in a zh script writes its result line and name in that sc
     result: 'black-wins',
     termination: 'resignation',
   });
-  const resignedEntry = await tenantGameCard(resignedId, resigned, { admitted: true });
+  const resignedEntry = await tenantGameCard(resignedId, resigned);
   assert.ok(resignedEntry);
   const hans = await renderTenantGameCard(resignedEntry, resigned, new Map(), 'zh-hans');
   assert.ok(hans.includes('>黑方中盘胜</text>'), 'the zh-hans resignation line');
@@ -433,7 +433,7 @@ test("a game at today's 7 komi counts, captions and exports at 7", async () => {
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.totals, { black: 36, white: 43 });
   const store = storeFor(roomId, events);
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const en = await renderTenantGameCard(entry, store);
   assert.ok(en.includes('>White won by 7 points</text>'));
@@ -471,7 +471,7 @@ test('a tie at komi 7 is a draw on the card and RE[0] KM[7] in the SGF', async (
   const final = finalRoom(events, roomId);
   assert.deepEqual(final.totals, { black: 44, white: 44 });
   const store = storeFor(roomId, events, { result: 'draw' });
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const en = await renderTenantGameCard(entry, store);
   assert.ok(en.includes('>Drawn on points</text>'), 'the draw line');
@@ -519,7 +519,7 @@ test('the widest zh total fits its slot without running into a long name', async
   const roomId = 'go_7c7c7c7c-7c7c-4c7c-8c7c-7c7c7c7c7c7c';
   const events = storedLog(roomId, deadSteps(roomId));
   const store = storeFor(roomId, events);
-  const entry = await tenantGameCard(roomId, store, { admitted: true });
+  const entry = await tenantGameCard(roomId, store);
   assert.ok(entry);
   const wide = {
     ...entry,
@@ -554,13 +554,6 @@ test('the widest zh total fits its slot without running into a long name', async
   }
 });
 
-test('the card is refused without admission, the way the hidden game page is', async () => {
-  const roomId = 'go_66666666-6666-4666-8666-666666666666';
-  const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
-  assert.equal(await tenantGameCard(roomId, store), null);
-  assert.equal(await tenantGameCard(roomId, store, { admitted: false }), null);
-});
-
 function probe() {
   const seen = {
     status: 0,
@@ -582,47 +575,23 @@ function probe() {
   return { seen, response };
 }
 
-test('with the flag on, the served card stays private and a warmed one is no guest hit', async () => {
-  // The flag is on wherever admins play Go, so it cannot be what makes a card
-  // public: while Go is hidden, a CDN must never hold the PNG.
-  assert.equal(game.gameSpecForId(game.GO_SPEC_ID).publicSurface, 'hidden');
-  const roomId = 'go_88888888-8888-4888-8888-888888888888';
-  const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
-  const admin = probe();
-  await serveTenantGameOgImage(roomId, admin.response, store, undefined, { admitted: true });
-  assert.equal(admin.seen.status, 200);
-  assert.equal(admin.seen.headers['content-type'], 'image/png');
-  assert.equal(admin.seen.headers['cache-control'], 'private, no-store');
-  assert.ok(admin.seen.bytes > 0);
-  // The PNG is now in the in-memory cache; a caller the gate did not admit
-  // still gets the default card, never the cached one.
-  const guest = probe();
-  await serveTenantGameOgImage(roomId, guest.response, store);
-  assert.equal(guest.seen.status, 302);
-});
-
-test('each language is its own cached card, and still never a guest hit', async () => {
+test('the served card is public and cacheable, one PNG per language', async () => {
   const roomId = 'go_8b8b8b8b-8b8b-4b8b-8b8b-8b8b8b8b8b8b';
   const store = storeFor(roomId, storedLog(roomId, SCORED_STEPS));
   const served: Buffer[] = [];
-  for (const lang of [undefined, 'zh-hans', 'zh-hant'] as const) {
-    const admin = probe();
-    await serveTenantGameOgImage(roomId, admin.response, store, undefined, {
-      admitted: true,
-      ...(lang ? { lang } : {}),
-    });
-    assert.equal(admin.seen.status, 200, lang);
-    assert.equal(admin.seen.headers['cache-control'], 'private, no-store', lang);
-    assert.ok(admin.seen.body, lang);
-    served.push(admin.seen.body);
+  for (const lang of ['en', 'zh-hans', 'zh-hant'] as const) {
+    const { seen, response } = probe();
+    await serveTenantGameOgImage(roomId, response, store, undefined, lang);
+    assert.equal(seen.status, 200, lang);
+    assert.equal(seen.headers['content-type'], 'image/png', lang);
+    assert.match(seen.headers['cache-control'] ?? '', /^public, .*immutable/, lang);
+    assert.ok(seen.body, lang);
+    served.push(seen.body);
   }
   // A warmed English card is not what a zh request gets back, nor one zh
   // script the other's.
   const [en, hans, hant] = served as [Buffer, Buffer, Buffer];
   assert.ok(!en.equals(hans) && !en.equals(hant) && !hans.equals(hant));
-  const guest = probe();
-  await serveTenantGameOgImage(roomId, guest.response, store, undefined, { lang: 'zh-hans' });
-  assert.equal(guest.seen.status, 302);
 });
 
 test('a Go profile row draws its final stones, and only for a caller the Go gate admits', async () => {

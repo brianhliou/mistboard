@@ -52,17 +52,6 @@ const TENANTS: any[] = [
   chineseCheckersTenant,
 ];
 
-// Specs shown only to admins until they ship, so not in the product profile.
-// Their fixture is seeded so a local pair has a finished game to review; the
-// spec's hidden public surface keeps the row off every public list, as it does
-// for a live room (go-people-listings.test.ts).
-const ADMIN_ONLY_FIXTURE_SPECS: readonly string[] = ['go'];
-
-/** The specs whose fixtures are seeded and kept from the retired-row prune. */
-export function fixtureSpecIdsToSeed(productSpecIds: ReadonlySet<string>): Set<string> {
-  return new Set([...productSpecIds, ...ADMIN_ONLY_FIXTURE_SPECS]);
-}
-
 // biome-ignore lint/suspicious/noExplicitAny: opaque tenant type, keyed by spec id.
 const TENANT_BY_SPEC = new Map<string, any>(TENANTS.map((t) => [t.gameSpecId as string, t]));
 
@@ -164,7 +153,7 @@ async function main(): Promise<void> {
   const productProfile = JSON.parse(
     await readFile(resolve(repoRoot, 'config/product-profile.json'), 'utf8'),
   ) as { gameSpecIds: string[] };
-  const productSpecIds = fixtureSpecIdsToSeed(seededSpecIds(productProfile.gameSpecIds));
+  const productSpecIds = seededSpecIds(productProfile.gameSpecIds);
 
   const migrationClient = new pg.Client({ connectionString: databaseUrl });
   await migrationClient.connect();

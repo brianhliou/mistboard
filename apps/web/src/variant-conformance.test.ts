@@ -83,8 +83,10 @@ import {
 } from './variants.js';
 import { WATCH_CHANNEL_MINI_IDS } from './watch-channel-markers.js';
 import { mountChineseCheckersWatchReplay } from './watch-chinese-checkers-replay.js';
+import { mountGoWatchReplay } from './watch-go-replay.js';
 import { mountGomokuWatchReplay } from './watch-gomoku-replay.js';
 
+vi.mock('./watch-go-replay.js', () => ({ mountGoWatchReplay: vi.fn() }));
 vi.mock('./watch-gomoku-replay.js', () => ({ mountGomokuWatchReplay: vi.fn() }));
 vi.mock('./watch-chinese-checkers-replay.js', () => ({
   mountChineseCheckersWatchReplay: vi.fn(),
@@ -159,6 +161,60 @@ describe('Chinese checkers renderer integration', () => {
     expect(watch?.family).toBe(CHINESE_CHECKERS_SPEC_ID);
     await watch?.mountReplay(root, 'ccp_test', options);
     expect(mountChineseCheckersWatchReplay).toHaveBeenCalledWith(root, 'ccp_test', options);
+  });
+});
+
+describe('Go renderer integration', () => {
+  it('documents the launched Go TV channel while its flag is on', () => {
+    const spec = maybeGameSpecForId(GO_SPEC_ID)!;
+    const original = spec.publicSurface;
+    const documented = () => {
+      const root = document.createElement('div');
+      mountDevelopers(root);
+      // Whole ids only: "go" is inside "gomoku" and inside ordinary words.
+      return [...root.querySelectorAll('code, pre, li, p')].some(
+        (node) =>
+          /chinese-checkers|jungle-flip/.test(node.textContent ?? '') &&
+          (node.textContent ?? '').split(/[^\w-]+/).includes('go'),
+      );
+    };
+    try {
+      expect(original).toBe('casual');
+      for (const surface of ['hidden', 'casual'] as const) {
+        spec.publicSurface = surface;
+        for (const enabled of ['false', 'true']) {
+          vi.stubEnv('VITE_GO_ENABLED', enabled);
+          expect(documented(), `${surface}, ${enabled}`).toBe(
+            surface === 'casual' && enabled === 'true',
+          );
+        }
+      }
+    } finally {
+      spec.publicSurface = original;
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('resolves showcase and game embeds to Go, not the chess fallback', () => {
+    expect(showcaseRendererKindForSpec(GO_SPEC_ID)).toBe(GO_SPEC_ID);
+    expect(embedRendererKindForVariant(GO_SPEC_ID)).toBe(GO_SPEC_ID);
+    expect(specIdForShowcaseVariant(GO_SPEC_ID)).toBe(GO_SPEC_ID);
+    expect(WATCH_CHANNEL_MINI_IDS[GO_SPEC_ID]).toBe(GO_SPEC_ID);
+  });
+
+  it('loads the Go watch renderer with compact/embed options intact', async () => {
+    const root = document.createElement('div');
+    const options = {
+      compact: true,
+      autoplay: false,
+      pov: 'black' as const,
+      flipped: true,
+      metadataByRoomId: {},
+    };
+    const watch = webVariantTenantForSpecId(GO_SPEC_ID)?.watch;
+    expect(watch?.family).toBe(GO_SPEC_ID);
+    await watch?.mountReplay(root, 'go_test', options);
+    expect(mountGoWatchReplay).toHaveBeenCalledWith(root, 'go_test', options);
   });
 });
 
@@ -360,16 +416,12 @@ describe('variant correspondence conformance', () => {
 // take only the spec and look the marker up in variants.ts; these pin that.
 describe('variant marker conformance', () => {
   // HK mahjong is behind a flag and never shown as a variant: no marker, no icon.
-  // FFQ also stays without a public rating row in its admin test. Go 9x9
-  // (#1231) is an unlaunched bot playtest; its marker art is a launch item.
-  // Chinese checkers (#1232) is unlaunched; its marker art comes before launch.
+  // FFQ also stays without a public rating row in its admin test.
   const markedTenants = webVariantTenants().filter(
     (tenant) =>
       tenant.gameSpecId !== MAHJONG_SPEC_ID &&
       tenant.gameSpecId !== FFQ_BANQI_SPEC_ID &&
-      tenant.gameSpecId !== GOMOKU_SPEC_ID &&
-      tenant.gameSpecId !== GO_SPEC_ID &&
-      tenant.gameSpecId !== CHINESE_CHECKERS_SPEC_ID,
+      tenant.gameSpecId !== GOMOKU_SPEC_ID,
   );
 
   it('marks Xiangqi Mahjong with its own tile marker', () => {
@@ -622,16 +674,7 @@ describe('rules link conformance', () => {
   it('every live variant links to a rules page that exists and points back', () => {
     const rulesSlugs = new Set(articles.filter((a) => a.kind === 'rules').map((a) => a.slug));
     for (const spec of GAME_SPECS) {
-      // Go 9x9 (#1231) is an unlaunched bot playtest; its rules page is a launch item.
-      if (
-        isRetiredGameSpec(spec.id) ||
-        spec.id === 'chess' ||
-        spec.id === GOMOKU_SPEC_ID ||
-        spec.id === GO_SPEC_ID
-      )
-        continue;
-      // Unlaunched (#1232); its rules page comes before launch.
-      if (spec.id === CHINESE_CHECKERS_SPEC_ID) continue;
+      if (isRetiredGameSpec(spec.id) || spec.id === 'chess' || spec.id === GOMOKU_SPEC_ID) continue;
       const slug = rulesSlugForGameSpec(spec.id);
       expect(rulesSlugs.has(slug), `${spec.id}: no /rules/${slug}`).toBe(true);
       expect(gameSpecIdFromRulesSlug(slug), slug).toBe(spec.id);
@@ -780,11 +823,11 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
   });
 });
 
-// Go 9x9 (#1231) is an admin playtest: the menu, setup dialog and deep link
-// offer it to an admin only (or to everyone on a dev pair with VITE_GO_ENABLED),
-// and every public surface leaves it off. Planted: the admin row proves the
+// Go 9x9 (#1231) is launched behind its kill switch: with the flag off the menu,
+// setup dialog and deep link offer it to an admin only, and it has no analysis
+// board or editor. Planted: the admin row proves the
 // entry exists, so the empty rows for a guest and a player are not vacuous.
-describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
+describe('Go 9x9 kill switch and deliberate exclusions', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     setResolvedAdmin(undefined);
@@ -824,22 +867,18 @@ describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
     expect(finishedGameHref('go_done', GO_SPEC_ID)).toBe('/go/game/go_done');
   });
 
-  it('names the bot once, as the server does, and leaves every public surface off', () => {
+  it('names the bot once, as the server does, and is on every launched surface but the analysis board and editor', () => {
     const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
     expect(options.map((option) => option.name)).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Go Bot Level ${level}`),
     );
     expect(new Set(options.map((option) => option.familyName))).toEqual(new Set(['Go Bot']));
-    expect(isPublicGameSpec(GO_SPEC_ID)).toBe(false);
-    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
-    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
-    expect(LANDING_BOT_GAME_SPEC_IDS).not.toContain(GO_SPEC_ID);
+    expect(isPublicGameSpec(GO_SPEC_ID)).toBe(true);
+    expect(LANDING_BOT_GAME_SPEC_IDS).toContain(GO_SPEC_ID);
     expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
     expect(EDITOR_VARIANT_IDS).not.toContain(GO_SPEC_ID);
-    // Studies hold Go as an admin-only variant: see 'Go 9x9 study surface'.
-    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(true);
-    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain(GO_SPEC_ID);
-    expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBeNull();
+    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain(GO_SPEC_ID);
+    expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBe('/rules/go');
   });
 });
 
@@ -853,8 +892,7 @@ describe('Go 9x9 admin playtest gate and deliberate exclusions', () => {
 // (server xiangqi-mahjong-listing.test.ts). Adding it to any of these is a
 // product decision: change the pin with it. Its homepage bot (Misty) and its web rating-grid row are in, each behind
 // the same gate as the variant itself; pinned below.
-// Chinese checkers (#1232) is unlaunched: its finished game links its own
-// review page, and the census above checks that page is a tree review.
+// Chinese checkers (#1232): its finished game links its own review page, and the census above checks that page is a tree review.
 describe('Chinese checkers finished-game link', () => {
   it('links a finished game to its review page, not the room', () => {
     const tenant = webVariantTenants().find((each) => each.gameSpecId === CHINESE_CHECKERS_SPEC_ID);
@@ -922,18 +960,17 @@ describe('Xiangqi Mahjong deliberate exclusions', () => {
   });
 });
 
-// Go 9x9 studies (#1231) hold the rules-page example game: an admin-only study
-// variant with a review, an embed board and Black-first score-chart seats. The
-// public picker never offers it; the server refuses the study to anyone else.
+// Go 9x9 studies (#1231): launched, with a review, an embed board and
+// Black-first score-chart seats.
 describe('Go 9x9 study surface', () => {
-  it('is an admin-only study variant with every study dispatch point joined', () => {
+  it('is a public study variant with every study dispatch point joined', () => {
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(GO_SPEC_ID);
-    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(true);
+    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(false);
     const offered = (admin: boolean) =>
       [...buildStudyVariantSelect('variant', 'xiangqi', () => admin).options].map(
         (option) => option.value,
       );
-    expect(offered(false)).not.toContain(GO_SPEC_ID);
+    expect(offered(false)).toContain(GO_SPEC_ID);
     expect(CHAPTER_EMBED_VARIANTS.has(GO_SPEC_ID)).toBe(true);
     expect(embedScoreSeatColors(GO_SPEC_ID)).toEqual({ red: 'black', black: 'white' });
     expect(scoreChartSeatNames(GO_SPEC_ID)).toEqual({ red: 'Black', black: 'White' });

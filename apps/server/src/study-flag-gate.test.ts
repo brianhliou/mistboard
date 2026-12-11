@@ -37,10 +37,10 @@ function regate(t: { after(fn: () => void): void }) {
 const cc = { chapters: [{ variant: 'chinese-checkers' }] };
 const gomoku = { chapters: [{ variant: 'gomoku' }] };
 
-test('launched: no study variant is flag-gated, so the list filter hides only Go', () => {
+test('launched: no study variant is flag-gated, so the list filter hides nothing', () => {
   assert.deepEqual(FLAG_GATED_STUDY_SPEC_IDS, []);
-  // Go is admin-only until its launch (#1231), the one clause left.
-  assert.match(adminOnlyStudyFilter(undefined), /admin_only\.variant IN \('go'\)/);
+  // Go left the admin-only list at its launch (#1231), so no clause is left.
+  assert.equal(adminOnlyStudyFilter(undefined), '');
   assert.equal(adminOnlyStudyFilter({ includeAdminOnly: true, includeFlagGated: [] }), '');
 });
 

@@ -2111,8 +2111,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let playerPickerOpen = false;
   let setPlayerPickerOpen = (_open: boolean) => {};
   // Naming a player sends a live friend challenge, which needs the variant's
-  // lobby. Go's lobby opens only with its build flag (#1231); an admin's
-  // playtest without it shares the room between people by link.
+  // lobby. Go's lobby opens only with its build flag (#1231); with the
+  // switch off an admin shares the room between people by link.
   const challengeOffered = (): boolean =>
     choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({

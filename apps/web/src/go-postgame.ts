@@ -33,8 +33,7 @@ import { readTenantWebClock, type TenantWebClock } from './variant-tenant/clock-
 import './landing.css';
 import './game-route.css';
 
-/** GET /api/go/games/:id (apps/server/src/routes/go-games.ts), admin only while
- *  Go is unreleased: anyone else gets the 404 an unknown game gets. */
+/** GET /api/go/games/:id (apps/server/src/routes/go-games.ts). */
 export type GoPostgameResponse = {
   game: {
     roomId: string;
@@ -218,9 +217,8 @@ export async function mountGoPostgame(root: HTMLElement, roomId: string): Promis
       // The game's own komi: 7 from 2026-12-09, 7.5 for a game recorded before.
       komi: go.komi,
       countAt: go.reason === 'score' && go.dead ? lastPly : 'none',
-      // SGF, JSON and the board card, each behind the same admin gate as this
-      // page (go-http.ts). No embed row: embeds are for strangers, and Go's
-      // stay closed while the variant is hidden.
+      // SGF, JSON and the board card, each behind the same kill switch as this
+      // page (go-http.ts).
       shareExtra: [
         downloadRow([
           ...gameExportLinks(roomId, exportFormatsForVariant(GO_SPEC_ID)),

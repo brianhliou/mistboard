@@ -55,8 +55,6 @@ export const VARIANT_MINIS: readonly VariantMiniDef[] = [
     blurb: 'Five stones in a row on the intersections of a 15x15 board.',
     family: 'gomoku',
   },
-  // Admin-only playtest (#1231). An id here is metadata only: no list is built
-  // from VARIANT_MINIS, so this entry puts Go on no surface by itself.
   {
     id: 'go',
     label: 'Go',

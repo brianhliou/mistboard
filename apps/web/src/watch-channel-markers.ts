@@ -12,6 +12,7 @@ import type { VariantMiniId } from './variant-mini-boards.js';
 // variant-registry-sync.test.ts fails for a server watch channel with no entry.
 export const WATCH_CHANNEL_MINI_IDS: Readonly<Record<string, VariantMiniId>> = {
   gomoku: 'gomoku',
+  go: 'go',
   'chinese-checkers': 'chinese-checkers',
   'dark-chess': 'dark-chess',
   xiangqi: 'xiangqi',

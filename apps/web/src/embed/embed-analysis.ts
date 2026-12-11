@@ -123,7 +123,7 @@ const isMovePlayed = (event: GameEvent): event is Extract<GameEvent, { type: 'mo
 export const EMBED_ANALYSIS_VARIANTS: Readonly<Record<GameSpecId, EmbedAnalysisVariant | null>> = {
   // No analysis surface for the hidden placement game.
   gomoku: null,
-  // Unlaunched Go 9x9 (#1231): no stored analysis.
+  // Go 9x9 (#1231): the card draws no analysis marks.
   go: null,
   // Unlaunched bot-only game (#1232): no review, so no embed analysis.
   'chinese-checkers': null,

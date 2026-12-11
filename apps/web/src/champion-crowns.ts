@@ -31,7 +31,6 @@ export const RATING_VARIANT_LABEL_KEY: Record<RatingVariant, I18nKey> = {
   gomoku: 'variant.gomoku.name',
   // Private while its spec is hidden (#1232): no champion is computed for it.
   chinese_checkers: 'variant.chineseCheckers.name',
-  // Private while its spec is hidden (#1231), like Chinese checkers.
   go: 'variant.go.name',
 };
 

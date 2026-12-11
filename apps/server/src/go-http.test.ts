@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import test, { type TestContext } from 'node:test';
-import { GO_RULES_PAGE_META, guardGoHttpRead } from './go-http.js';
+import { guardGoHttpRead } from './go-http.js';
 import { goTenant } from './go-tenant.js';
 import { handleApiRequest } from './http-api.js';
 import { close, getPool, init } from './persistence-db.js';
@@ -243,37 +243,19 @@ test('Go HTTP reads: the live feed answers a real Go room exactly as a made-up o
   assert.deepEqual(gameReads, [], 'the live feed loaded the named Go game');
 });
 
-test('Go HTTP reads: an admin passes to the room reads and gets the card privately, never the embed', async (t) => {
+test('Go HTTP reads: with the switch off an admin passes to the room reads, never the embed or the card', async (t) => {
   const { context, handler } = await fixture(t, 'admin');
-  const embed = await invoke(
-    handler,
+  // Both are public by nature (a card sits in a CDN), so the kill switch closes
+  // them for everyone.
+  for (const path of [
     `/api/oembed?url=${encodeURIComponent(`https://mistboard.com/room/${REAL}`)}`,
-    true,
-  );
-  assert.equal(embed.status, 404);
-  assert.equal(embed.body, CLOSED);
-  // The card is drawn for the admin, as the review page is, and no shared
-  // cache may keep it for the next visitor.
-  const card = await invoke(handler, `/og/game/${REAL}.png`, true);
-  assert.equal(card.status, 200, card.body.slice(0, 120));
-  assert.equal(card.headers['content-type'], 'image/png');
-  assert.equal(card.headers['cache-control'], 'private, no-store');
-  // The card in each zh script, the way the web link asks for it, and a 400
-  // for a language the card is not drawn in, as the article cards answer.
-  for (const lang of ['zh-hans', 'zh-hant']) {
-    const localized = await invoke(handler, `/og/game/${REAL}.png?v=1&lang=${lang}`, true);
-    assert.equal(localized.status, 200, `${lang}: ${localized.body.slice(0, 120)}`);
-    assert.equal(localized.headers['content-type'], 'image/png', lang);
-    assert.equal(localized.headers['cache-control'], 'private, no-store', lang);
+    `/og/game/${REAL}.png`,
+    `/og/game/${REAL}.png?lang=zh-hant`,
+  ]) {
+    const refused = await invoke(handler, path, true);
+    assert.equal(refused.status, 404, path);
+    assert.equal(refused.body, CLOSED, path);
   }
-  for (const lang of ['fr', 'zh', 'en', '']) {
-    const refused = await invoke(handler, `/og/game/${REAL}.png?lang=${lang}`, true);
-    assert.equal(refused.status, 400, lang);
-    assert.equal(refused.body, 'lang must be zh-hans or zh-hant', lang);
-  }
-  // An admin asking for a made-up id gets the default image, not a card.
-  const unknown = await invoke(handler, `/og/game/${MADE_UP}.png`, true);
-  assert.equal(unknown.status, 302);
   for (const path of [
     `/api/games/${REAL}/events`,
     `/room/${REAL}`,
@@ -327,34 +309,40 @@ test('Go HTTP reads: other rooms pass untouched, with no account read', async (t
   assert.equal(sessionReads, 0);
 });
 
-const GO_RULES_WORDS = ['How to play Go', 'Go (9x9)', 'mistboard-go-rules'];
-
-for (const role of [null, 'player'] as const) {
-  test(`Go rules page: a ${role ?? 'signed-out visitor'} gets the plain not-found shell`, async (t) => {
-    const { handler, gameReads } = await fixture(t, role);
-    for (const path of ['/rules/go', '/zh-hans/rules/go', '/zh-hant/rules/go']) {
-      const result = await invoke(handler, path, role !== null);
-      assert.equal(result.status, 404, path);
-      assert.match(result.body, /Page not found/, path);
-      for (const word of GO_RULES_WORDS) assert.ok(!result.body.includes(word), `${path}: ${word}`);
-      assert.equal(result.headers['cache-control'], 'no-store', path);
-      assert.equal(result.headers['x-robots-tag'], 'noindex', path);
-    }
-    assert.deepEqual(gameReads, []);
-  });
-}
-
-test('Go rules page: an admin gets the marked shell in English and both Chinese scripts, uncached and noindex', async (t) => {
-  const { handler } = await fixture(t, 'admin');
-  for (const path of ['/rules/go', '/zh-hans/rules/go', '/zh-hant/rules/go']) {
-    const page = await invoke(handler, path, true);
-    assert.equal(page.status, 200, path);
-    assert.ok(
-      page.body.includes(GO_RULES_PAGE_META),
-      `${path}: the client mounts the page only under the marker`,
+test('Go HTTP reads: with the switch on a signed-out visitor gets the room, the card and the embed', async (t) => {
+  const { context, handler } = await fixture(t, null);
+  process.env[FLAG] = 'true';
+  for (const path of reads(REAL)) {
+    const headers = new Map<string, unknown>();
+    const response = {
+      setHeader: (key: string, value: unknown) => headers.set(key.toLowerCase(), value),
+    } as unknown as ServerResponse;
+    const handled = await guardGoHttpRead(
+      context,
+      { method: 'GET', headers: {} } as IncomingMessage,
+      response,
+      new URL(path, 'http://localhost'),
     );
-    assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/, path);
-    assert.equal(page.headers['cache-control'], 'no-store', path);
-    assert.equal(page.headers['x-robots-tag'], 'noindex', path);
+    assert.equal(handled, false, path);
+    assert.equal(headers.size, 0, `${path}: no private cache or noindex header`);
   }
+  for (const query of ['', '?lang=zh-hans', '?v=1&lang=zh-hant']) {
+    const card = await invoke(handler, `/og/game/${REAL}.png${query}`, false);
+    assert.equal(card.status, 200, `${query}: ${card.body.slice(0, 120)}`);
+    assert.equal(card.headers['content-type'], 'image/png', query);
+    assert.match(String(card.headers['cache-control']), /^public,/, query);
+  }
+  for (const lang of ['fr', 'zh']) {
+    const refused = await invoke(handler, `/og/game/${REAL}.png?lang=${lang}`, false);
+    assert.equal(refused.status, 400, lang);
+    assert.equal(refused.body, 'lang must be zh-hans or zh-hant', lang);
+  }
+  const embed = await invoke(
+    handler,
+    `/api/oembed?url=${encodeURIComponent(`https://mistboard.com/room/${REAL}`)}`,
+    false,
+  );
+  assert.equal(embed.status, 200, embed.body.slice(0, 160));
+  // A made-up id gets the default image, not a card.
+  assert.equal((await invoke(handler, `/og/game/${MADE_UP}.png`, false)).status, 302);
 });

@@ -281,8 +281,6 @@ export async function mountStudyReview(
       });
     }
     case 'go': {
-      // Admin-only while Go is unreleased: the server refuses every read of a
-      // Go chapter to anyone else, so this branch only ever runs for an admin.
       const [{ mountGoReview }, { parseGoDeadTag }, { goPosition, parseGoPosition }] =
         await Promise.all([
           import('./go-review.js'),

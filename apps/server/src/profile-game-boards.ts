@@ -106,9 +106,8 @@ export async function attachProfileBoards<T extends { roomId: string; variant: s
 ): Promise<Array<T & { finalBoard: ProfileBoardThumb | null }>> {
   // A disabled playtest neither loads its event log nor serves a warmed
   // thumbnail. Do not cache a flag denial as a missing final position. A Go
-  // row reaches here only for an insider (markUnavailableGames drops it for
-  // everyone else); the board is gated again on the caller, so a row that
-  // slipped through still carries no position.
+  // board is drawn only for a caller the Go gate admits: everyone while its
+  // flag is on, admins alone while it is off (go-access.ts).
   const canDraw = (roomId: string) => {
     const layout = deps.cardForRoomId(roomId)?.layout;
     if (layout === 'gomoku') return gomokuEnabled();

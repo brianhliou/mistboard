@@ -1,15 +1,14 @@
 /**
  * Go 9x9 rooms (#1231), against the bot or between two people by invite link,
- * a Find opponent seek or a named live challenge (the lobby block below). An
- * admin playtest while MISTBOARD_GO_ENABLED is off (go-access.ts); the lobby
- * itself admits only while the flag is on. A game between two signed-in people
- * may be rated at a rated pace, writing the go pool, which stays off every
- * public rating surface while the spec is hidden (PRIVATE_RATING_POOLS); a bot
- * game never rates. Correspondence, casual or rated, runs through the shared
- * seek and challenge routes, which admit only accounts goAdmits passes
- * (correspondence-access.ts). A finished game reviews at /go/game/:id, admin
- * only like the room (routes/go-games.ts), and exports as SGF and JSON with a
- * share card at /og/game/:id.png, both behind the same gate (go-http.ts).
+ * a Find opponent seek or a named live challenge (the lobby block below).
+ * MISTBOARD_GO_ENABLED is the kill switch: off, only admins are admitted
+ * (go-access.ts) and the lobby admits no one. A game between two signed-in
+ * people may be rated at a rated pace, writing the go pool; a bot game never
+ * rates. Correspondence, casual or rated, runs through the shared seek and
+ * challenge routes, which admit accounts goAdmits passes
+ * (correspondence-access.ts). A finished game reviews at /go/game/:id
+ * (routes/go-games.ts) and exports as SGF and JSON with a share card at
+ * /og/game/:id.png, all behind the same gate (go-http.ts).
  */
 import {
   formatGoPoint,
@@ -18,6 +17,7 @@ import {
   type GoColor,
   type GoRoomMove,
   type GoRoomState,
+  gameSpecForId,
   goBotEngineId,
   goBotLevelForEngineId,
   goRoomSgfResult,
@@ -244,10 +244,16 @@ registerVariantTenant({
   kind: goTenant.kind,
   gameSpecId: goTenant.gameSpecId,
   roomIdPrefix: goTenant.roomIdPrefix,
-  // Admin only, like the room: go-http.ts answers everyone else 404 first,
-  // for the review page, the export and the card alike.
+  // With the kill switch off go-http.ts answers first, for the review page, the
+  // export and the card alike.
   reviewRouteBase: '/go/game',
   export: goExport,
+  watch: {
+    channelId: GO_SPEC_ID,
+    family: GO_SPEC_ID,
+    label: gameSpecForId(GO_SPEC_ID).publicName,
+    legacyVariants: [GO_SPEC_ID],
+  },
   card: {
     layout: 'go',
     variant: 'go',

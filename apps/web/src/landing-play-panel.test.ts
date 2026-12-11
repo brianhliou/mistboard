@@ -329,6 +329,7 @@ describe('homepage play panel', () => {
       'JUNGLE_FLIP',
       'CHINESE_CHECKERS',
       'XIANGQI_MAHJONG',
+      'GO',
       'GOMOKU',
       'THREE_KINGDOMS_BANQI',
       'FFQ_BANQI',

@@ -13,8 +13,9 @@ vi.stubEnv('VITE_DARK_XIANGQI_ENABLED', 'true');
 vi.stubEnv('VITE_JIEQI_ENABLED', 'true');
 vi.stubEnv('VITE_BANQI_ENABLED', 'true');
 vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
-// Chinese checkers' grids read its flag too (the kill switch, variants.ts).
+// Chinese checkers' and Go's grids read their flags too (the kill switch, variants.ts).
 vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
+vi.stubEnv('VITE_GO_ENABLED', 'true');
 // landing-play imports variants too; reload its module after setting the flags.
 vi.resetModules();
 const { leaderboardVariants, profileRatingVariants, ratingVariantLabel } = await import(
@@ -40,6 +41,7 @@ const CHAMPIONS_TITLE_SPECS = new Set<GameSpecId>([
   'ffq-banqi',
   'three-kingdoms-banqi',
   'chinese-checkers',
+  'go',
 ]);
 type Declaration = GameSpec & { flair: boolean; championsTitle: boolean };
 const declarations: Declaration[] = GAME_SPECS.map((spec) => ({

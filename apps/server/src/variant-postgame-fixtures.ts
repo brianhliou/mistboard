@@ -149,8 +149,6 @@ export const VARIANTS: VariantSpec[] = [
       return { stones, turn };
     },
   },
-  // Admin-only until it ships (#1231); the seeder keeps it off public lists the
-  // way the room does (seed-variant-fixtures.ts).
   {
     tenant: goTenant,
     enumerate: (s) => goFixtureMoves(s),
