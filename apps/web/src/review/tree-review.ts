@@ -475,6 +475,10 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  is the ink of that player's opponent (the pieces the player took). The
    *  root view is the baseline for open variants without a capture ledger. */
   seatCaptures?(host: HTMLElement, view: View, rootView: View, owner: string): void;
+  /** Fill the "still face-down" panel under the board, for the variants dealt
+   *  face-down (`TreeReviewConfig.hiddenPoolPanel`). Both views are the masked
+   *  ones the board draws, so the panel cannot say more than the board does. */
+  hiddenPool?(host: HTMLElement, view: View, rootView: View): void;
   /** Flip variants only: the ink the first-mover seat plays in this view, null
    *  before the opening flip. Read when a surface sets `seatInkBindsOnFlip` with no
    *  `seatColors`: a study's lines can open with different flips, so the ink belongs
@@ -699,6 +703,9 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    *  a neutral disc rather than naming a colour nobody owns, until the view itself
    *  names the first seat's ink (`TreePresentation.firstSeatInk`). */
   seatInkBindsOnFlip?: boolean;
+  /** Show which pieces are still face-down, right under the board. Study chapters
+   *  only; drawn by the variants that define `TreePresentation.hiddenPool`. */
+  hiddenPoolPanel?: boolean;
   /** Show the "Crosstable" underboard tab. */
   showCrosstable?: boolean;
   /** Lazy head-to-head body for the Crosstable tab (review/crosstable.ts). */
@@ -1025,6 +1032,15 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   };
   const topSeat = seatNames ? document.createElement('div') : null;
   const bottomSeat = seatNames ? document.createElement('div') : null;
+  const hiddenPoolEl =
+    config.hiddenPoolPanel && presentation.hiddenPool ? document.createElement('div') : null;
+  if (hiddenPoolEl) hiddenPoolEl.className = 'hidden-pool review-hidden-pool';
+  function paintHiddenPool(view: View | null): void {
+    if (!hiddenPoolEl) return;
+    const rootView = adapter.project(tree.root.truth).find((pv) => pv.key === currentPov)?.view;
+    if (view && rootView) presentation.hiddenPool?.(hiddenPoolEl, view, rootView);
+    else hiddenPoolEl.replaceChildren();
+  }
   function paintSeats(view: View | null = viewForKey(currentPov)): void {
     if (!topSeat || !bottomSeat || !seatNames) return;
     const rootView = presentation.seatCaptures
@@ -2590,6 +2606,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     boardAspect: resolveBoardAspect(presentation.boardAspect),
     boardCols: presentation.boardCols,
     boardMaxPx: presentation.boardMaxPx,
+    boardNote: hiddenPoolEl ?? undefined,
     underboard: composeUnderboard(
       studyNote ? undefined : commentPanelEl,
       // A played game always has Share & export (and usually Move times), so the
@@ -2730,7 +2747,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         })
       : null;
   if (forkPicker) {
-    scaffold.stage.el.after(forkPicker.el);
+    // Below the face-down panel, so a fork never pushes the panel off the board.
+    (hiddenPoolEl ?? scaffold.stage.el).after(forkPicker.el);
     mountAbort.signal.addEventListener('abort', () => forkPicker.el.remove(), { once: true });
   }
 
@@ -2929,6 +2947,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     evalBar?.setFlipped(flipped);
     materialUpdate?.(node.truth, tree.root.truth, flipped);
     paintSeats(view);
+    paintHiddenPool(view);
 
     // Order matters: setPosition fires onLines(null) synchronously when the
     // engine is on (stale-arrow clear); the explicit paintOverlays below then

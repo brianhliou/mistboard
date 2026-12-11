@@ -56,7 +56,8 @@ export type StudyReviewConfig = Omit<
    *  players. Only variants that list captures get them. Xiangqi and Jungle have
    *  no capture ledger (the strips compare the board with the chapter's root), so a
    *  position set up with pieces missing keeps its plain board: the strips would
-   *  say nothing had been taken. A dealt position counts its missing pieces. */
+   *  say nothing had been taken. A dealt position counts its missing pieces.
+   *  The flip variants also list what is still face-down, under the board. */
   captureStrips?: boolean;
 };
 
@@ -75,7 +76,7 @@ export async function mountStudyReview(
   const { rootFen, storedAnalysis, storedDecisions, captureStrips, ...rest } = config;
   // Spread into the mounts that define `seatCaptures`. Only ever turns the strips
   // on: a chapter with names already carries `seatLabels` in `rest`.
-  const strips = captureStrips ? { seatLabels: true } : {};
+  const strips = captureStrips ? { seatLabels: true, hiddenPoolPanel: true } : {};
   // Each case awaits this only after its own chunk import has started, so the
   // analysis fetch and the board chunk load side by side.
   const baseReady = Promise.resolve(storedAnalysis ?? null).then((analysis) => ({
