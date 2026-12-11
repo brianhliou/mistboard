@@ -12,6 +12,7 @@ import { hashSecret } from './account-session.js';
 import { close, getPool, init } from './persistence-db.js';
 import { listPuzzleAttemptHistory } from './persistence-puzzle-ratings.js';
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
+import { puzzleStoreRead } from './puzzle-store-test-support.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/puzzles.js';
 
@@ -107,12 +108,12 @@ function database(t: TestContext, attempts: HistoryRow[] = rows, withheld: objec
           .map((data) => ({ id: (data as { id: string }).id, data })),
       };
     }
-    if (sql.includes('SELECT data, position_only FROM puzzles'))
-      return {
-        rows: [{ ...xiangqi[0], id: 'first' }, { ...xiangqi[1], id: 'second' }, jungle].map(
-          (data) => ({ data, position_only: false }),
-        ),
-      };
+    const stored = puzzleStoreRead(sql, values, () =>
+      [{ ...xiangqi[0]!, id: 'first' }, { ...xiangqi[1]!, id: 'second' }, jungle].map((data) => ({
+        data,
+      })),
+    );
+    if (stored) return stored;
     if (sql.includes('UPDATE account_sessions')) {
       assert.equal(values[1], hashSecret('test-token'));
       return {

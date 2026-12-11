@@ -71,6 +71,14 @@ const HTTP_ROUTE_PATTERNS: [RegExp, string][] = [
     /^\/api\/(xiangqi|jieqi|banqi|jungle|jungle-flip|gomoku|fog-xiangqi|duck-xiangqi|ffq-banqi|three-kingdoms-banqi)\/games\/[^/]+(?:\/.*)?$/,
     '/api/$1/games/:id/:action',
   ],
+  [/^\/(players\/teams|players|puzzles)\/[^/]+(?:\/.*)?$/, '/$1/:id'],
+  [
+    /^\/api\/puzzles\/(daily|dashboard|failed|history|ramp|rating|reports|storm|streak)\/?$/,
+    '/api/puzzles/$1',
+  ],
+  [/^\/api\/puzzles\/[^/]+\/(report|quality|attempt|reveal)\/?$/, '/api/puzzles/:id/$1'],
+  [/^\/api\/puzzles\/[^/]+(?:\/.*)?$/, '/api/puzzles/:id'],
+  [/^\/api\/xiangqi\/players\/[^/]+(?:\/.*)?$/, '/api/xiangqi/players/:id'],
   [/^\/(assets|og)\/.*$/, '/$1/:path'],
   [/^\/api\/.*$/, '/api/:unclassified'],
 ];
@@ -82,7 +90,7 @@ export function httpRoutePattern(url: string): string {
   const locale = pathname.match(/^\/(zh-hans|zh-hant|vi)(?=\/)/)?.[0] ?? '';
   const path = pathname.slice(locale.length);
   if (
-    /^\/(?:|health|metrics|api\/(?:live-stats|stats\/public|games\/showcase|rooms|lobby|bots|studies|games|auth\/(?:start|confirm|logout)|account|notifications))\/?$/.test(
+    /^\/(?:|health|metrics|players|players\/teams|puzzles|api\/(?:puzzles|xiangqi\/players|live-stats|stats\/public|games\/showcase|rooms|lobby|bots|studies|games|auth\/(?:start|confirm|logout)|account|notifications))\/?$/.test(
       path,
     )
   )
