@@ -10,6 +10,7 @@
 // bottom, so a flip turns the seat rows over and leaves the stones alone.
 import { renderGoBoardSvg } from '@mistboard/board-render';
 import {
+  compactPaceLabel,
   createGoState,
   formatGoMove,
   formatGoPoint,
@@ -432,9 +433,7 @@ export async function mountGoWatchReplay(
     const increment = payload.game.incrementMs ?? payload.state.timeControl?.incrementMs ?? 0;
     header.meta.textContent = [
       t('watch.plyCount', { count: maxPly() }, locale),
-      initial == null
-        ? t('watch.untimed', {}, locale)
-        : `${Math.round(initial / 60_000)}+${Math.round(increment / 1_000)}`,
+      initial == null ? t('watch.untimed', {}, locale) : compactPaceLabel(initial, increment),
       t(payload.game.rated ? 'play.rated' : 'play.casual', {}, locale),
     ].join(' · ');
     header.whiteCell.append(rows[0]!.row);
