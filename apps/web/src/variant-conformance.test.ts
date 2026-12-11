@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  botLadderRungForEngine,
   CHINESE_CHECKERS_SPEC_ID,
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   DAYS_PER_MOVE_OPTIONS,
@@ -17,6 +18,7 @@ import {
   isRetiredGameSpec,
   MAHJONG_SPEC_ID,
   maybeGameSpecForId,
+  nextBotLadderRung,
   RETIRED_GAME_SPEC_IDS,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   XIANGQI_MAHJONG_SPEC_ID,
@@ -346,6 +348,64 @@ describe('variant correspondence conformance', () => {
       expect(webSpecs.has(specId), `${specId}: no web tenant draws its room`).toBe(true);
     }
   });
+});
+
+// The level medals on a profile and the "Challenge Level N" prompt after a win
+// both read BOT_LADDERS (packages/game/src/bot-ladders.ts), and nothing else
+// tells a launch that its variant is missing there: Chinese checkers launched
+// without either. So every bot a launched variant offers is a rung, or is named
+// here as off the ladder on purpose.
+const OFF_LADDER_ENGINE_IDS: ReadonlySet<string> = new Set([
+  // The worst-move bot: beating it is no step up.
+  'fairy-stockfish-xiangqi-worst',
+]);
+
+function launchedBotsWithoutRung(
+  rungFor: (gameSpecId: string, engineId: string) => unknown = botLadderRungForEngine,
+): string[] {
+  return webVariantTenants()
+    .filter(
+      (tenant) => isPublicGameSpec(tenant.gameSpecId) && !isRetiredGameSpec(tenant.gameSpecId),
+    )
+    .flatMap((tenant) =>
+      (tenant.landing?.engineOptions ?? [])
+        .filter((option) => !OFF_LADDER_ENGINE_IDS.has(option.id))
+        .filter((option) => !rungFor(tenant.gameSpecId, option.id))
+        .map((option) => `${tenant.gameSpecId}: ${option.id}`),
+    );
+}
+
+describe('bot ladder conformance', () => {
+  it('gives every bot a launched variant offers a medal rung', () => {
+    expect(launchedBotsWithoutRung()).toEqual([]);
+  });
+
+  it('names every level of a launched variant left out of the ladders', () => {
+    const missing = launchedBotsWithoutRung((gameSpecId, engineId) =>
+      gameSpecId === CHINESE_CHECKERS_SPEC_ID ? null : botLadderRungForEngine(gameSpecId, engineId),
+    );
+    expect(missing).toHaveLength(7);
+    expect(missing.every((entry) => entry.startsWith('chinese-checkers: '))).toBe(true);
+  });
+
+  it.each([[CHINESE_CHECKERS_SPEC_ID, 7]] as const)(
+    'climbs %s one level at a time to level %i',
+    (gameSpecId, top) => {
+      const options = webVariantTenantForSpecId(gameSpecId)?.landing?.engineOptions ?? [];
+      const steps = options.map((option) => {
+        const step = nextBotLadderRung(gameSpecId, option.id);
+        return [step?.current.rung, step?.current.name, step?.next?.rung ?? null];
+      });
+      steps.sort((a, b) => Number(a[0]) - Number(b[0]));
+      expect(steps).toEqual(
+        Array.from({ length: top }, (_, index) => [
+          index + 1,
+          `Bot Level ${index + 1}`,
+          index + 1 === top ? null : index + 2,
+        ]),
+      );
+    },
+  );
 });
 
 // Variant identity markers (2026-10-08). The duck room's meta card showed a 🦆
