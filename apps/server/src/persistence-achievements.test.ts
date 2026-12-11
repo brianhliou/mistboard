@@ -1015,19 +1015,35 @@ definePersistenceTests('achievements', () => {
         { color: 'black', subjectType: 'bot', subjectId: 'misty', engineId: null },
       ],
     });
-    // Unlaunched variant (chinese-checkers) never earns a bot-ladder award.
-    await seedGame('cc_l1', {
-      variant: 'chinese-checkers',
+    // A variant with no ladder (retired Atomic) never earns a bot-ladder award.
+    await seedGame('atomic_l1', {
+      variant: 'atomic-xiangqi',
       mode: 'pve',
       result: 'red-wins',
       endedAt: '2026-12-11T12:00:00Z',
       seats: [
         user('u_bob', 'red'),
         {
+          color: 'black',
+          subjectType: 'bot',
+          subjectId: 'fairy-stockfish-level-1',
+          engineId: 'fairy-stockfish-atomic-level-1',
+        },
+      ],
+    });
+    // The per-level bots award every rung up to the one beaten.
+    await seedGame('cc_l3', {
+      variant: 'chinese-checkers',
+      mode: 'pve',
+      result: 'red-wins',
+      endedAt: '2026-12-11T13:00:00Z',
+      seats: [
+        user('u_alice', 'red'),
+        {
           color: 'blue',
           subjectType: 'bot',
-          subjectId: 'chinese-checkers-level-1',
-          engineId: 'chinese-checkers-level-1',
+          subjectId: 'chinese-checkers-level-3',
+          engineId: 'chinese-checkers-level-3',
         },
       ],
     });
@@ -1038,7 +1054,7 @@ definePersistenceTests('achievements', () => {
         (a) => a.userId === 'u_bob' && a.achievementId.startsWith('bot-ladder-'),
       ).length,
       0,
-      'off-ladder bot, loss, and unlaunched variant award nothing',
+      'off-ladder bot, loss, and ladderless variant award nothing',
     );
     const aliceLadders = (await ledger()).filter(
       (row) => row.user === 'u_alice' && row.id.startsWith('bot-ladder-'),
@@ -1054,6 +1070,10 @@ definePersistenceTests('achievements', () => {
       ]),
     );
     assert.equal(aliceLadders.filter((row) => row.id.startsWith('bot-ladder-banqi:')).length, 7);
+    assert.deepEqual(
+      aliceLadders.filter((row) => row.source === 'cc_l3').map((row) => row.id),
+      [1, 2, 3].map((r) => `bot-ladder-chinese-checkers:${r}`),
+    );
     assert.deepEqual(
       aliceLadders
         .filter((row) => row.id.startsWith('bot-ladder-dark-chess:'))
