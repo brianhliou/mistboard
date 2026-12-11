@@ -159,7 +159,14 @@ test('Go: the simpler bot failing too emails, and the bot still moves', async (t
 test('a bot turn that throws emails that the bot may be stuck', async (t) => {
   const mail = inbox(t);
   const { room } = botRoom(gomokuTenant, 'gomoku_stuck', 'rapfi-level-1', 'black', 'white');
-  scheduleGomokuEngineMove(failingCtx, room, async () => ({ to: 'h8' }));
+  // The deal is random and some openings hold h8, so play a point that is empty:
+  // an illegal move would end the game and send that email as well.
+  scheduleGomokuEngineMove(failingCtx, room, async (state) => {
+    const empty = state.board.indexOf(null);
+    return {
+      to: `${String.fromCharCode(97 + (empty % 15))}${Math.floor(empty / 15) + 1}`,
+    } as never;
+  });
   await mail.settled(1);
   assert.match(mail.emails[0]!.text, /gomoku_engine_move_failure/);
   assert.match(mail.emails[0]!.text, /gomoku_stuck/);
