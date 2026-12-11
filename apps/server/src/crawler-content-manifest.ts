@@ -83,6 +83,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
     path: '/titles',
   },
   {
+    routeId: '/reports',
+    path: '/reports',
+  },
+  {
     routeId: '/practice/position',
     path: '/practice/position',
   },
@@ -145,6 +149,10 @@ export const CLIENT_ONLY_NOINDEX: readonly { routeId: string; path: string }[] =
   {
     routeId: '/verify-title',
     path: '/verify-title',
+  },
+  {
+    routeId: '/report',
+    path: '/report',
   },
   {
     routeId: '/player/rating-stats',

@@ -261,9 +261,16 @@ function renderVisitorActions(
     label: t(relation.blocked ? 'profile.unblock' : 'profile.block', {}, locale),
     run: (button) => void mutate(button, 'block', relation.blocked ? 'DELETE' : 'POST'),
   };
-  // A blocked player only offers Unblock: following would overwrite the block.
+  const report: Action = {
+    id: 'report',
+    icon: 'profile-report',
+    label: t('profile.report', {}, locale),
+    href: localizedHref(`/report?${new URLSearchParams({ username: handle })}`, locale),
+  };
+  // A blocked player only offers Unblock and Report: following would overwrite
+  // the block.
   if (relation.blocked) {
-    renderActions(row, [block], [], locale);
+    renderActions(row, [block], [report], locale);
     return;
   }
   const main: Action[] = [];
@@ -291,7 +298,7 @@ function renderVisitorActions(
     },
   );
   const search = searchGames('profile.searchTheirGames', profile, locale);
-  renderActions(row, main, [search, block], locale);
+  renderActions(row, main, [search, block, report], locale);
 }
 
 function searchGames(key: I18nKey, profile: UserProfile, locale: Locale): Action {

@@ -89,8 +89,8 @@ test('terms, privacy, contact, watch and thanks serve their own title and descri
   }
 });
 
-test('the lag diagnostic and the title-verification form are noindexed', async () => {
-  for (const route of ['/lag', '/verify-title']) {
+test('the lag diagnostic, the title-verification form and the report form are noindexed', async () => {
+  for (const route of ['/lag', '/verify-title', '/report']) {
     const { served, response } = await serve(route);
     assert.equal(served, true, route);
     assert.match(response.body, /<meta name="robots" content="noindex, follow"/, route);

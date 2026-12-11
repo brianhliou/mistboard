@@ -1,0 +1,142 @@
+/* /reports: unlisted admin review queue for player reports. */
+
+.reports-admin-shell {
+  max-width: 760px;
+}
+
+.reports-admin-shell a {
+  color: var(--site-accent);
+}
+
+.reports-admin-muted {
+  color: var(--site-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.reports-admin-notice {
+  padding: 10px 14px;
+  border-left: 3px solid var(--site-accent);
+  background: var(--site-panel);
+}
+
+.reports-admin-section-head {
+  margin: 22px 0 8px;
+  font-size: 16px;
+  color: var(--site-heading);
+}
+
+.reports-admin-group {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+}
+
+.reports-admin-player {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.reports-admin-report {
+  padding: 8px 0;
+}
+
+.reports-admin-report-head,
+.reports-admin-games {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reports-admin-games {
+  font-size: 13px;
+}
+
+.reports-admin-details {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reports-admin-engine h4 {
+  margin: 8px 0 4px;
+  font-size: 14px;
+  color: var(--site-heading);
+}
+
+.reports-admin-engine p {
+  margin: 0 0 6px;
+}
+
+.reports-admin-table-scroll {
+  overflow-x: auto;
+}
+
+.reports-admin-table {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reports-admin-table :is(th, td) {
+  padding: 5px 12px 5px 0;
+  border-top: 1px solid var(--site-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.reports-admin-table tbody th .reports-admin-muted {
+  display: block;
+}
+
+.reports-admin-action-status {
+  margin: 10px 0 0;
+}
+
+.reports-admin-action-status:empty {
+  display: none;
+}
+
+.reports-admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.reports-admin-actions button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel-soft);
+  color: var(--site-text);
+  cursor: pointer;
+  font: inherit;
+}
+
+.reports-admin-actions .reports-admin-button-danger {
+  border-color: #d4645d;
+  color: #d4645d;
+}
+
+.reports-admin-actions button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.reports-admin-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reports-admin-history summary {
+  padding: 6px 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}

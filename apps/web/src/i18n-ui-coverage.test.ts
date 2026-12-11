@@ -36,6 +36,7 @@ const ALLOWED: Record<string, Reason> = {
   'engine-profile.ts': 'admin',
   'engines.ts': 'admin',
   'readouts-admin.ts': 'admin',
+  'reports-admin.ts': 'admin',
   'replay-engine-panels.ts': 'admin',
   'sound-lab.ts': 'admin',
   'titles-admin.ts': 'admin',

@@ -1407,6 +1407,7 @@ for (const [pathname, title, description] of [
 
 for (const pathname of [
   '/titles',
+  '/reports',
   '/engines',
   '/engine/PRIVATE_ENGINE_SENTINEL',
   '/accounts',

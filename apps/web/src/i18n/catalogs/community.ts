@@ -57,6 +57,7 @@ export const EN_COMMUNITY = {
   'profile.follow': 'Follow',
   'profile.unfollow': 'Unfollow',
   'profile.block': 'Block',
+  'profile.report': 'Report player',
   'profile.unblock': 'Unblock',
   'profile.message': 'Message',
   'inbox.title': 'Inbox',
@@ -323,6 +324,57 @@ export const EN_COMMUNITY = {
   'verifyTitle.errRequestPending': 'You already have a request waiting for review.',
   'verifyTitle.coachCta': 'Create your coach profile',
   'verifyTitle.whatYouGet': 'What titled players get on Mistboard',
+  // The player report form (/report).
+  'report.heading': 'Report a player',
+  'report.signInTitle': 'Sign in to report a player',
+  'report.signInBody': 'Only signed-in players can send a report.',
+  'report.loadFailed': 'This page could not be loaded. Reload to try again.',
+  'report.playerLabel': 'Player',
+  'report.reasonLabel': 'Reason',
+  'report.reasonChoose': 'Choose a reason',
+  'report.reasonCheat': 'Used an engine or other help',
+  'report.reasonStall': 'Leaves or stalls games',
+  'report.reasonBoost': 'Rating manipulation',
+  'report.reasonAbuse': 'Insults or harassment',
+  'report.reasonUsername': 'Offensive name or profile',
+  'report.reasonOther': 'Something else',
+  'report.detailsLabel': 'Description',
+  'report.help': 'Say what happened.',
+  'report.helpCheat':
+    'Paste a link to at least one finished game this player played, and say which moves looked wrong to you.',
+  'report.helpStall':
+    'Paste a link to at least one finished game where this player left or let the clock run.',
+  'report.helpBoost':
+    'Paste a link to at least one finished game this player played, and say what looked wrong about it.',
+  'report.helpAbuse': 'Say what this player wrote and where. Add a link if you have one.',
+  'report.helpUsername':
+    'Say what is offensive in the name or profile. If it is not in English, say what it means.',
+  'report.helpOther': 'Say what happened. Add a link if you have one.',
+  'report.cancel': 'Cancel',
+  'report.send': 'Send',
+  'report.sending': 'Sending…',
+  'report.errReason': 'Choose a reason.',
+  'report.errTooShort': 'Write at least {min} characters.',
+  'report.errTooLong': 'The description can be at most {max} characters.',
+  'report.errNoPlayer':
+    "No player was chosen. Open the player's profile and choose Report player in the More menu.",
+  'report.errPlayerNotFound': 'There is no player account with this name.',
+  'report.errSelf': 'You cannot report yourself.',
+  'report.errGameLinkRequired':
+    'Add a link to at least one finished Mistboard game this player played.',
+  'report.errGameLinkNotFound':
+    'This player did not play in the linked games, or the games are not finished. Check the links.',
+  'report.errAlreadyReported':
+    'You already sent a report about this player for this reason. It is waiting for review.',
+  'report.errDailyLimit': 'You can send {max} reports in 24 hours. Try again later.',
+  'report.sendFailed': 'The report could not be sent. Try again.',
+  'report.thanksTitle': 'Thank you for your report',
+  'report.thanksBody':
+    'We will review your report about @{handle}. The player is not told about it.',
+  'report.blockPrompt': 'You can also block this player.',
+  'report.blocked': 'You blocked @{handle}.',
+  'report.blockFailed': 'The player could not be blocked. Try again.',
+  'report.backToProfile': 'Back to the profile',
   'coach.invite.heading': 'Help shape teaching on Mistboard',
   'coach.invite.lede':
     'Teach xiangqi or its variants? Bring a lesson or a game you like to explain. We would like to work with a few teachers and learn what would make Mistboard useful for their students.',

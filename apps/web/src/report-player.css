@@ -1,0 +1,104 @@
+/* /report: the player report form and its thank-you. */
+
+.report-player-shell {
+  max-width: 640px;
+}
+
+.report-player-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.report-player-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.report-player-field > span {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--site-heading);
+}
+
+.report-player-shell a:not(.report-player-button) {
+  color: var(--site-accent);
+  overflow-wrap: anywhere;
+}
+
+/* 16px keeps iOS from zooming the page when a field takes focus. */
+.report-player-field select,
+.report-player-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.report-player-field textarea {
+  resize: vertical;
+}
+
+/* Under the description it explains, not a row of its own. */
+.report-player-help {
+  margin: -8px 0 0;
+  color: var(--site-muted);
+  font-size: 14px;
+}
+
+.report-player-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--site-heading);
+}
+
+.report-player-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.report-player-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--site-border);
+  border-radius: var(--site-radius-sm);
+  background: var(--site-panel);
+  color: var(--site-text);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+}
+
+.report-player-button-main {
+  border-color: var(--site-accent);
+  background: var(--site-accent);
+  color: var(--site-on-accent);
+}
+
+.report-player-button:hover:not(:disabled),
+.report-player-button:focus-visible {
+  border-color: var(--site-accent);
+  outline: 2px solid var(--site-focus);
+}
+
+.report-player-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.report-player-shell h1:focus {
+  outline: none;
+}

@@ -1,0 +1,432 @@
+// Unlisted admin review queue for player reports (/reports, #1186). Open
+// reports grouped by the player they are about, newest activity first, each
+// with its reporter, reason, text and game links, then a history of closed
+// ones. Admin-gated by the /api/admin/reports endpoints (open in local dev),
+// same idiom as /titles. No nav entry; internal copy stays plain English.
+//
+// A player reported for cheating also gets the engine-match figures beside
+// their opponents' figures and the sample sizes. They are evidence to read:
+// the page sets no bar, draws no conclusion and does nothing on its own.
+
+import './reports-admin.css';
+import { variantDisplayLabel } from './game-display.js';
+import { buildNav } from './site-shell.js';
+import { finishedGameHref } from './variant-tenant/registry.js';
+
+type AdminReport = {
+  id: string;
+  reporterHandle: string | null;
+  reason: string;
+  details: string;
+  games: { id: string; variant: string | null }[];
+  status: string;
+  closedByHandle: string | null;
+  closedAt: string | null;
+  createdAt: string;
+};
+
+type ReportedPlayer = {
+  playerId: string;
+  handle: string;
+  markedAt: string | null;
+  reports: AdminReport[];
+};
+
+type ClosedReport = AdminReport & { reportedHandle: string };
+
+type EngineTotals = {
+  topMoveMatch: { matches: number; samples: number; rate: number | null };
+  averageLoss: { samples: number; cp: number | null };
+};
+
+type EngineSummary = {
+  analyzedGames: number;
+  gamesConsidered: number;
+  groups: {
+    variant: string;
+    timeClass: string | null;
+    games: number;
+    analyzedGames: number;
+    account: EngineTotals;
+    opponents: EngineTotals;
+  }[];
+};
+
+const REASON_LABELS: Record<string, string> = {
+  cheat: 'Cheating',
+  stall: 'Leaves or stalls games',
+  boost: 'Rating manipulation',
+  abuse: 'Insults or harassment',
+  username: 'Offensive name or profile',
+  other: 'Something else',
+};
+
+const OUTCOME_LABELS: Record<string, string> = {
+  dismissed: 'Dismissed',
+  handled: 'Handled',
+  marked: 'Marked for cheating',
+};
+
+class AdminRequiredError extends Error {}
+
+export async function mountReportsAdmin(root: HTMLElement): Promise<void> {
+  root.replaceChildren();
+  root.classList.add('reports-admin-page');
+
+  const shell = document.createElement('main');
+  shell.className = 'site-section reports-admin-shell';
+  const openHost = document.createElement('section');
+  const closedHost = document.createElement('section');
+  shell.append(
+    element('h1', 'site-section-heading', 'Player reports'),
+    element('p', 'reports-admin-muted', 'Internal · admin only. Players send these from /report.'),
+    openHost,
+    closedHost,
+  );
+  root.append(buildNav(), shell);
+
+  const refresh = async (notice?: string): Promise<void> => {
+    openHost.replaceChildren(element('p', 'reports-admin-muted', 'Loading…'));
+    closedHost.replaceChildren();
+    try {
+      const [open, closed] = await Promise.all([
+        fetchAdmin<{ total: number; players: ReportedPlayer[] }>('/api/admin/reports?status=open'),
+        fetchAdmin<{ total: number; reports: ClosedReport[] }>('/api/admin/reports?status=closed'),
+      ]);
+      openHost.replaceChildren(...buildOpenQueue(open.players, open.total, refresh));
+      closedHost.replaceChildren(...buildHistory(closed.reports, closed.total));
+      if (notice) {
+        const line = element('p', 'reports-admin-notice', notice);
+        line.setAttribute('role', 'status');
+        openHost.prepend(line);
+      }
+    } catch (err) {
+      openHost.replaceChildren(
+        element(
+          'p',
+          'reports-admin-muted',
+          err instanceof AdminRequiredError ? err.message : 'Loading reports failed.',
+        ),
+      );
+    }
+  };
+  await refresh();
+}
+
+async function fetchAdmin<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (response.status === 403) {
+    throw new AdminRequiredError('Admin access required. Sign in with an admin account.');
+  }
+  if (!response.ok) throw new Error(`${url} failed: ${response.status}`);
+  return (await response.json()) as T;
+}
+
+// ── open reports ────────────────────────────────────────────────────────────
+
+type Refresh = (notice?: string) => Promise<void>;
+
+function buildOpenQueue(players: ReportedPlayer[], total: number, refresh: Refresh): HTMLElement[] {
+  const shown = players.reduce((count, player) => count + player.reports.length, 0);
+  const head = element(
+    'h2',
+    'reports-admin-section-head',
+    shown < total ? `Open (newest ${shown} of ${total})` : `Open (${total})`,
+  );
+  if (players.length === 0) {
+    return [head, element('p', 'reports-admin-muted', 'No open reports.')];
+  }
+  return [head, ...players.map((player) => buildPlayerGroup(player, refresh))];
+}
+
+function buildPlayerGroup(player: ReportedPlayer, refresh: Refresh): HTMLElement {
+  const group = element('article', 'reports-admin-group');
+  const head = element('h3', 'reports-admin-player');
+  head.append(profileLink(player.handle));
+  if (player.markedAt) {
+    head.append(
+      element(
+        'span',
+        'reports-admin-muted',
+        ` · already marked for cheating ${formatDate(player.markedAt)}`,
+      ),
+    );
+  }
+  group.append(head, ...player.reports.map(buildReport));
+  if (player.reports.some((report) => report.reason === 'cheat')) {
+    group.append(buildEngineCheck(player.playerId));
+  }
+  group.append(buildActions(player, refresh));
+  return group;
+}
+
+function buildReport(report: AdminReport): HTMLElement {
+  const row = element('section', 'reports-admin-report');
+  const head = element('p', 'reports-admin-report-head');
+  head.append(element('strong', '', REASON_LABELS[report.reason] ?? report.reason), ' · from ');
+  head.append(report.reporterHandle ? profileLink(report.reporterHandle) : 'a deleted account');
+  head.append(element('span', 'reports-admin-muted', ` · ${formatDate(report.createdAt)}`));
+  // The reporter's words, as text: a link in them is never made clickable.
+  row.append(head, element('p', 'reports-admin-details', report.details));
+  if (report.games.length > 0) row.append(buildGameLinks(report.games));
+  return row;
+}
+
+function buildGameLinks(games: AdminReport['games']): HTMLElement {
+  const line = element('p', 'reports-admin-games', 'Games: ');
+  for (const [index, game] of games.entries()) {
+    if (index > 0) line.append(', ');
+    const link = document.createElement('a');
+    link.href = finishedGameHref(game.id, game.variant);
+    link.textContent = game.variant ? `${variantDisplayLabel(game.variant)} ${game.id}` : game.id;
+    line.append(link);
+  }
+  return line;
+}
+
+// ── engine check ────────────────────────────────────────────────────────────
+
+// Loads on its own: a slow or failed summary leaves the reports readable.
+function buildEngineCheck(playerId: string): HTMLElement {
+  const box = element('section', 'reports-admin-engine');
+  const body = element('div', '');
+  body.append(element('p', 'reports-admin-muted', 'Loading engine figures…'));
+  box.append(element('h4', '', 'Engine check'), body);
+  void fetchAdmin<EngineSummary>(
+    `/api/admin/fair-play/accounts/${encodeURIComponent(playerId)}/summary`,
+  ).then(
+    (summary) => body.replaceChildren(...buildEngineSummary(summary)),
+    () =>
+      body.replaceChildren(
+        element('p', 'reports-admin-muted', 'The engine figures could not be loaded.'),
+      ),
+  );
+  return box;
+}
+
+function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
+  const scope = element(
+    'p',
+    'reports-admin-muted',
+    `${summary.analyzedGames} of ${summary.gamesConsidered} games read have a stored analysis. Same games on both sides; opening, forced and already decided moves are left out.`,
+  );
+  if (summary.groups.length === 0) return [scope];
+  const table = element('table', 'reports-admin-table');
+  const headRow = document.createElement('tr');
+  for (const text of ['Games', 'Side', 'Matches the engine', 'Average loss']) {
+    const cell = element('th', '', text);
+    cell.setAttribute('scope', 'col');
+    headRow.append(cell);
+  }
+  const thead = document.createElement('thead');
+  thead.append(headRow);
+  const tbody = document.createElement('tbody');
+  for (const group of summary.groups) {
+    const name = element('th', '');
+    name.setAttribute('scope', 'rowgroup');
+    name.setAttribute('rowspan', '2');
+    name.append(
+      [variantDisplayLabel(group.variant), group.timeClass].filter(Boolean).join(', '),
+      element(
+        'span',
+        'reports-admin-muted',
+        ` ${group.analyzedGames} of ${group.games} games analyzed`,
+      ),
+    );
+    const player = document.createElement('tr');
+    player.append(name, ...sideCells('Player', group.account));
+    const opponents = document.createElement('tr');
+    opponents.append(...sideCells('Opponents', group.opponents));
+    tbody.append(player, opponents);
+  }
+  table.append(thead, tbody);
+  const scroller = element('div', 'reports-admin-table-scroll');
+  scroller.append(table);
+  return [scope, scroller];
+}
+
+function sideCells(label: string, totals: EngineTotals): HTMLElement[] {
+  const { topMoveMatch: match, averageLoss: loss } = totals;
+  return [
+    element('td', '', label),
+    element(
+      'td',
+      '',
+      match.rate === null
+        ? 'no moves counted'
+        : `${Math.round(match.rate * 100)}% (${match.matches} of ${match.samples} moves)`,
+    ),
+    element(
+      'td',
+      '',
+      loss.cp === null
+        ? 'no moves counted'
+        : `${(loss.cp / 100).toFixed(2)} pawns (${loss.samples} moves)`,
+    ),
+  ];
+}
+
+// ── outcomes ────────────────────────────────────────────────────────────────
+
+function buildActions(player: ReportedPlayer, refresh: Refresh): HTMLElement {
+  const actions = element('div', 'reports-admin-actions');
+  const status = element('p', 'reports-admin-action-status');
+  status.setAttribute('aria-live', 'polite');
+  const reportIds = player.reports.map((report) => report.id);
+  const base = `/api/admin/reports/${encodeURIComponent(player.playerId)}`;
+
+  const run = async (work: () => Promise<void>): Promise<void> => {
+    for (const button of actions.querySelectorAll('button')) button.disabled = true;
+    try {
+      await work();
+    } catch (err) {
+      status.textContent = err instanceof Error ? err.message : 'That did not work.';
+    }
+    for (const button of actions.querySelectorAll('button')) button.disabled = false;
+  };
+
+  const close = (outcome: 'dismissed' | 'handled') =>
+    run(async () => {
+      status.textContent = 'Saving…';
+      await postOutcome(`${base}/close`, { outcome, reportIds });
+      await refresh(`${reportCount(reportIds.length)} about @${player.handle} closed.`);
+    });
+
+  // The first press asks the server what a mark would do and says so; only the
+  // second one marks, and the server refuses if the number has changed.
+  const offerMark = () =>
+    run(async () => {
+      status.textContent = 'Counting refunds…';
+      const preview = await fetchAdmin<{ alreadyMarked: boolean; refunds: number }>(`${base}/mark`);
+      showConfirm(preview.alreadyMarked, preview.refunds);
+    });
+
+  const showConfirm = (alreadyMarked: boolean, refunds: number): void => {
+    status.textContent = alreadyMarked
+      ? `@${player.handle} is already marked. This closes ${reportCount(reportIds.length)} and refunds nothing.`
+      : `This marks @${player.handle} for cheating, makes ${refunds} rating ${refunds === 1 ? 'refund' : 'refunds'} to opponents and closes ${reportCount(reportIds.length)}.`;
+    actions.replaceChildren(
+      actionButton(alreadyMarked ? 'Close as marked' : 'Confirm mark', 'danger', () =>
+        run(async () => {
+          const result = await postOutcome(`${base}/mark`, { reportIds, expectedRefunds: refunds });
+          if (result.refundsChangedTo !== undefined) {
+            showConfirm(false, result.refundsChangedTo);
+            status.textContent = `The number of refunds changed. ${status.textContent}`;
+            return;
+          }
+          await refresh(
+            `${reportCount(reportIds.length)} about @${player.handle} closed as marked for cheating, ${refunds} rating ${refunds === 1 ? 'refund' : 'refunds'} made.`,
+          );
+        }),
+      ),
+      actionButton('Back', '', showOutcomes),
+    );
+  };
+
+  const showOutcomes = (): void => {
+    status.textContent = '';
+    actions.replaceChildren(
+      actionButton('Dismiss', '', () => close('dismissed')),
+      actionButton('Handled', '', () => close('handled')),
+      actionButton('Mark for cheating', 'danger', offerMark),
+    );
+  };
+  showOutcomes();
+
+  const footer = element('footer', '');
+  footer.append(status, actions);
+  return footer;
+}
+
+async function postOutcome(
+  url: string,
+  body: Record<string, unknown>,
+): Promise<{ refundsChangedTo?: number }> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) return {};
+  const data = (await response.json().catch(() => null)) as {
+    error?: string;
+    refunds?: number;
+  } | null;
+  if (data?.error === 'refunds_changed' && data.refunds !== undefined) {
+    return { refundsChangedTo: data.refunds };
+  }
+  throw new Error(
+    data?.error === 'reports_not_open'
+      ? 'These reports were already closed. Reload the page.'
+      : `That did not work (${data?.error ?? response.status}).`,
+  );
+}
+
+function actionButton(text: string, kind: '' | 'danger', press: () => void): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = kind ? `reports-admin-button-${kind}` : '';
+  button.textContent = text;
+  button.addEventListener('click', press);
+  return button;
+}
+
+// ── history ─────────────────────────────────────────────────────────────────
+
+function buildHistory(reports: ClosedReport[], total: number): HTMLElement[] {
+  const head = element(
+    'h2',
+    'reports-admin-section-head',
+    reports.length < total ? `Closed (newest ${reports.length} of ${total})` : `Closed (${total})`,
+  );
+  if (reports.length === 0) return [head, element('p', 'reports-admin-muted', 'None yet.')];
+  const list = element('ul', 'reports-admin-history');
+  for (const report of reports) {
+    const item = document.createElement('li');
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.append(
+      element('strong', '', OUTCOME_LABELS[report.status] ?? report.status),
+      ` · @${report.reportedHandle} · ${REASON_LABELS[report.reason] ?? report.reason}`,
+      element(
+        'span',
+        'reports-admin-muted',
+        ` · ${report.closedAt ? formatDate(report.closedAt) : ''} by ${report.closedByHandle ? `@${report.closedByHandle}` : 'unknown'}`,
+      ),
+    );
+    details.append(summary, buildReport(report));
+    item.append(details);
+    list.append(item);
+  }
+  return [head, list];
+}
+
+// ── shared ──────────────────────────────────────────────────────────────────
+
+function reportCount(count: number): string {
+  return count === 1 ? '1 report' : `${count} reports`;
+}
+
+function profileLink(handle: string): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.href = `/@/${encodeURIComponent(handle)}`;
+  link.textContent = `@${handle}`;
+  return link;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value;
+  return `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}

@@ -536,6 +536,7 @@ test('isClientRoute covers every parametric route matcher declared in main.ts', 
 const NOINDEX_ROUTE_SAMPLES = [
   '/ops',
   '/titles',
+  '/reports',
   '/engines',
   '/engine/pikafish',
   '/accounts',
@@ -557,6 +558,7 @@ const NOINDEX_ROUTE_SAMPLES = [
   '/challenge/abc123',
   '/lag',
   '/verify-title',
+  '/report',
   '/xiangqi/game/abc123',
   '/jungle-flip/game/abc123',
 ];
@@ -661,6 +663,7 @@ test('isNoindexRoute ignores a trailing slash', () => {
 test('admin preview noindex policy matches only admin shells and preserves public routes and assets', () => {
   for (const route of [
     '/titles',
+    '/reports',
     '/engines',
     '/engine/pikafish',
     '/accounts',
@@ -674,9 +677,10 @@ test('admin preview noindex policy matches only admin shells and preserves publi
     assert.equal(isNoindexRoute(route), true, route);
     assert.equal(isNoindexRoute(`${route}/`), true, route);
   }
-  for (const route of ['/verify-title', '/bots', '/games/search']) {
-    // /verify-title is an existing noindex utility, not the private /titles queue.
-    assert.equal(isNoindexRoute(route), route === '/verify-title', route);
+  for (const route of ['/verify-title', '/report', '/bots', '/games/search']) {
+    // /verify-title and /report are noindex utilities, not the private /titles
+    // and /reports queues.
+    assert.equal(isNoindexRoute(route), ['/verify-title', '/report'].includes(route), route);
   }
   for (const route of [
     '/engine',
@@ -685,6 +689,7 @@ test('admin preview noindex policy matches only admin shells and preserves publi
     '/accounts-extra',
     '/database-extra',
     '/titles-extra',
+    '/reports-extra',
     '/broadcast/xiangqi',
     '/broadcast/xiangqi/ops-extra',
     '/forum/reports-extra',
