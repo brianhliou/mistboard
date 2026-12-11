@@ -20,6 +20,7 @@ import type { TenantGameOrigin, TenantSeatTokenState } from './tenant.js';
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { FinalBoardHands } from '@mistboard/board-render';
 import type {
   GomokuOpening,
   GomokuPlayerView,
@@ -229,13 +230,16 @@ export type VariantTenantBoardCard = {
   seatInks(events: readonly unknown[], roomId: string): Record<string, 'red' | 'black'> | null;
 };
 
-/** A tile match has public totals rather than a board position. The binding
- * replays the finished log and returns ONLY those totals, never tile state. */
+/** A tile match has public totals rather than a board position. `finalScores`
+ * returns ONLY those totals (the share card); `finalHands` is the finished
+ * match's last table (both hands, the melds, the score, never the wall), which
+ * a finished room shows everyone. Both are null unless the log ends finished. */
 export type VariantTenantMatchCard = {
   layout: 'match';
   variant: string;
   label: string;
   finalScores(events: readonly unknown[], roomId: string): Record<string, number> | null;
+  finalHands(events: readonly unknown[], roomId: string): FinalBoardHands | null;
 };
 
 /** Gomoku has placements rather than FEN. Only the finished public board and
@@ -290,6 +294,10 @@ export type VariantTenantRegistration = {
   reviewRouteBase?: string;
   // Share card for finished games, or null/absent (see VariantTenantCard).
   card?: VariantTenantCard | null;
+  // The final position for the profile games list, for a tenant whose public
+  // share card is closed (Fanfanqi, #1118). Same binding, same masked view; it
+  // opens no image, page meta or embed.
+  profileCard?: VariantTenantBoardCard;
   // Does a stored log still replay under the current rules? Bound with
   // tenantReplayCheck(tenant) (variant-tenant/runtime.ts). The list and picker
   // surfaces (homepage TV, /watch, recent games, profile history) run it
