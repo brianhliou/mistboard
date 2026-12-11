@@ -2,7 +2,12 @@
 // when a dealt opening leaves White next. Read turns and clocks from the server
 // frames; the red/black tenant replay's parity and clock reconstruction do not
 // describe this contract. Capability registration belongs to the integration.
-import type { GomokuColor, GomokuMove, GomokuPlayerView } from '@mistboard/game';
+import {
+  compactPaceLabel,
+  type GomokuColor,
+  type GomokuMove,
+  type GomokuPlayerView,
+} from '@mistboard/game';
 import { terminationLabel } from './game-display.js';
 import { GOMOKU_MOVE_NUMBER_MIN_PX, gomokuBoardSvg, numberGomokuStones } from './gomoku-board.js';
 import './gomoku-board.css';
@@ -382,9 +387,7 @@ export async function mountGomokuWatchReplay(
     const increment = payload.game.incrementMs ?? payload.state.timeControl?.incrementMs ?? 0;
     header.meta.textContent = [
       t('watch.plyCount', { count: maxPly() }, locale),
-      initial == null
-        ? t('watch.untimed', {}, locale)
-        : `${Math.round(initial / 60_000)}+${Math.round(increment / 1_000)}`,
+      initial == null ? t('watch.untimed', {}, locale) : compactPaceLabel(initial, increment),
       t('play.casual', {}, locale),
     ].join(' · ');
     header.whiteCell.append(rows[0]!.row);

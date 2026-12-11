@@ -487,6 +487,25 @@ test('a fog PvE create that names no side seats the human as White', async () =>
   assert.deepEqual(engineSeats, ['black', 'white']);
 });
 
+test('fog chess rooms refuse a custom pace for bot and friend rooms alike (#1375)', async () => {
+  for (const mode of ['pve', 'pvp']) {
+    const response = captureResponse();
+    const handled = await tryHandle(
+      createContext(),
+      jsonPost({
+        mode,
+        variant: 'dark-chess',
+        timeControl: { initialMs: 2_700_000, incrementMs: 15_000 },
+      }),
+      response,
+      '/api/rooms',
+    );
+    assert.equal(handled, true);
+    assert.equal(response.status, 400, mode);
+    assert.deepEqual(JSON.parse(response.body), { error: 'time_control_unsupported' }, mode);
+  }
+});
+
 test('room creation rejects a fog chess bot game at a pace the engine cannot honor', async () => {
   for (const timeControl of [
     { initialMs: 180_000, incrementMs: 2_000 },

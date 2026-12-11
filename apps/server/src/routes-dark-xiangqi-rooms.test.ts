@@ -381,6 +381,40 @@ test('Dark Xiangqi room route accepts valid PvP time controls', async () => {
   }
 });
 
+test('Dark Xiangqi room route refuses a custom pace for bot and friend rooms alike (#1375)', async () => {
+  const before = process.env[darkXiangqiFlag];
+  process.env[darkXiangqiFlag] = 'true';
+  try {
+    let touched = 0;
+    for (const mode of ['pve', 'pvp']) {
+      const response = captureResponse();
+      await handleDarkXiangqiCreate(
+        testContext({
+          reserveLiveEngineSeat: async () => {
+            touched += 1;
+            return 'reservation';
+          },
+          createDarkXiangqiRoom: async () => {
+            touched += 1;
+            return { ok: true, room: darkXiangqiRoom('dxq_custom') };
+          },
+        }),
+        response,
+        {
+          gameSpecId: DARK_XIANGQI_SPEC_ID,
+          mode,
+          timeControl: { initialMs: 2_700_000, incrementMs: 15_000 },
+        },
+      );
+      assert.equal(response.status, 400, mode);
+      assert.deepEqual(responseJson(response), { error: 'time_control_unsupported' }, mode);
+    }
+    assert.equal(touched, 0, 'neither a room nor an engine seat was taken');
+  } finally {
+    restoreFlag(before);
+  }
+});
+
 test('Dark Xiangqi room route rejects invalid time controls before room creation', async () => {
   const before = process.env[darkXiangqiFlag];
   process.env[darkXiangqiFlag] = 'true';

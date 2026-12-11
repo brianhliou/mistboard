@@ -1,4 +1,4 @@
-import { findTimeControl } from '@mistboard/game';
+import { compactPaceLabel, findTimeControl } from '@mistboard/game';
 import {
   displayParticipantName,
   type FeaturedGame,
@@ -47,13 +47,16 @@ function clockTimeControlFromGame(game: FeaturedGame): Record<string, unknown> |
 // Compact time-control label for a finished game ("3 + 2"), or null when the
 // game carries no clock (e.g. engine self-play). Prefer the official registry
 // label so the profile badge matches the lobby/leaderboard wording; fall back to
-// the generic formatter for off-grid clocks (legacy/imported games).
+// the compact pace for any other clock (custom, legacy, imported).
 export function timeControlLabelForGame(game: FeaturedGame): string | null {
   const spec = findTimeControl(game.initialMs, game.incrementMs);
   if (spec) return spec.label;
   const correspondence = correspondenceLabelFromMs(game.initialMs, game.incrementMs);
   if (correspondence) return correspondence;
-  return timeControlLabelFromMeta(game.timeControl ?? clockTimeControlFromGame(game));
+  if (!game.timeControl && typeof game.initialMs === 'number') {
+    return compactPaceLabel(game.initialMs, game.incrementMs ?? 0);
+  }
+  return timeControlLabelFromMeta(game.timeControl);
 }
 
 export function reviewUrlForGame(game: FeaturedGame): string | null {

@@ -40,6 +40,12 @@ export function cxaRatingsFor(name: string): readonly CxaEntry[] {
   return CXA_RATINGS[name] ?? CXA_RATINGS[cxaKey(name)] ?? [];
 }
 
+/** The player's last CXA rating (the series closed in 2026). */
+export function latestRating(name: string): number | null {
+  const entries = cxaRatingsFor(name);
+  return entries[entries.length - 1]?.rating ?? null;
+}
+
 export type PlayerGroup = 'men' | 'women';
 
 /** The list the CXA files the player on: the points list's group, else the

@@ -2807,31 +2807,21 @@ div.profile-puzzle-row .profile-rating-chevron {
   --player-gold: #bf811d;
 }
 
-/* Twin headings (Online players | Leaderboard) over an unboxed online column
-   and the ladder wall, playstrategy-style. Grid areas keep the two heading
-   baselines on one row even though the right cell also carries the intro.
-   The online column is as wide as its content (usually the heading), capped
-   at 240px, where a long name ellipsizes; the ladder wall takes the rest. A
-   fixed 300px left most of the column blank beside short handles. */
+/* Heading and intro, who is online, then the ladder wall. */
 .leaderboard-body {
   display: grid;
-  grid-template-columns: fit-content(240px) minmax(0, 1fr);
-  grid-template-areas:
-    "online-heading heading"
-    ". sub"
-    "online grid";
-  gap: 4px 28px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 
 /* One section per launched variant, in the canonical order: a quiet variant
-   heading over one panel per rated pool (bullet, blitz, rapid, then
-   correspondence), so a pace sits in the same column for every variant. */
+   heading over one panel per speed, so a speed sits in the same column for
+   every variant. */
 .leaderboard-ladders {
-  grid-area: grid;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
-  padding-top: 12px;
+  padding-top: 16px;
 }
 
 .leaderboard-variant-heading {
@@ -2865,7 +2855,6 @@ div.profile-puzzle-row .profile-rating-chevron {
   gap: 26px;
 }
 
-.leaderboard-online-heading,
 .leaderboard-heading,
 .rating-stats-heading {
   margin: 0;
@@ -2873,14 +2862,6 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-weight: 300;
   letter-spacing: 0;
   align-self: end;
-}
-
-.leaderboard-online-heading {
-  grid-area: online-heading;
-}
-
-.leaderboard-heading {
-  grid-area: heading;
 }
 
 .rating-stats-heading {
@@ -2910,8 +2891,7 @@ div.profile-puzzle-row .profile-rating-chevron {
 }
 
 .leaderboard-sub {
-  grid-area: sub;
-  margin: 0 0 10px;
+  margin: 0 0 6px;
   color: var(--site-muted);
   font-size: 14px;
   line-height: 1.45;
@@ -2926,96 +2906,156 @@ div.profile-puzzle-row .profile-rating-chevron {
   line-height: 1.45;
 }
 
-/* Online players column (unboxed) */
+/* Who is online, on one line above the ladders (a column beside them where
+   there is room, below). leaderboard-online-line.ts hides the names that do not
+   fit the line and counts them in the tail, which never shrinks. The row keeps
+   its height while the list loads. */
+.leaderboard-online {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 32px;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.leaderboard-online-heading {
+  flex: none;
+  margin: 0;
+  color: var(--site-heading);
+  font-size: inherit;
+  font-weight: 700;
+}
+
 .leaderboard-online-body {
-  grid-area: online;
-  /* Without this the column's floor is the longest name's full width and the
-     240px cap on the track never applies. */
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 16px;
   min-width: 0;
-  padding-top: 12px;
 }
 
 .leaderboard-online-list {
+  flex: 0 1 auto;
+  display: flex;
+  gap: 16px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.leaderboard-online-list li {
+  flex: none;
+}
+
+/* The first name is never counted away, so it is the one that may shorten. */
+.leaderboard-online-list li:first-child {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Natural widths, for the fit: on one line whichever way the names run now. */
+.leaderboard-online-measuring,
+.leaderboard-online-measuring .leaderboard-online-list {
+  flex-direction: row;
+}
+
+.leaderboard-online-measuring .leaderboard-online-list,
+.leaderboard-online-measuring .leaderboard-online-list li:first-child {
+  flex: none;
+}
+
 .leaderboard-online-list a {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 4px;
-  border-radius: var(--site-radius-sm);
+  gap: 6px;
+  padding: 6px 0;
   color: var(--site-text);
-  font-size: 15px;
-  font-weight: 400;
   text-decoration: none;
 }
 
-.leaderboard-online-list a:hover,
-.leaderboard-online-list a:focus-visible {
-  background: var(--site-hover);
+.leaderboard-online-list a:hover .leaderboard-online-name {
   color: var(--site-heading);
+  text-decoration: underline;
 }
 
 .leaderboard-online-name {
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* A champion's crown sits against the name; the crown, not the name, takes the
-   slack that pushes the playing mark and rating to the right edge. */
-.leaderboard-online-list .leaderboard-online-name:has(+ .champion-crowns) {
-  flex: 0 1 auto;
-}
-
-.leaderboard-online-list .leaderboard-online-name + .champion-crowns {
-  margin-right: auto;
-  margin-left: -4px;
-}
-
-.leaderboard-online-rating {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--site-heading);
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: 13px;
-}
-
-.leaderboard-online-rating-thumb {
-  flex: 0 0 auto;
-  display: block;
-  line-height: 0;
 }
 
 .leaderboard-online-playing {
-  flex: 0 0 auto;
+  flex: none;
   color: var(--site-muted);
   font-size: 12px;
   line-height: 1;
 }
 
-.leaderboard-online-empty {
+.leaderboard-online-tail {
+  flex: none;
   margin: 0;
-  padding: 2px 8px;
   color: var(--site-muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
-.leaderboard-online-anon {
-  margin: 4px 0 0;
-  padding: 2px 8px;
-  color: var(--site-muted);
-  font-size: 12px;
+/* The speed picker stands in for the columns where five do not fit; the width
+   is set with the grid's, below. */
+.leaderboard-speed-picker,
+.leaderboard-speed-status {
+  display: none;
+}
+
+.leaderboard-speed-option {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+
+.leaderboard-speed-option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.leaderboard-speed-option span {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-left: 1px solid var(--site-border);
+  background: var(--site-panel);
+  color: var(--site-text);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.leaderboard-speed-option:first-child span {
+  border-left: 0;
+}
+
+.leaderboard-speed-option:hover span {
+  color: var(--site-heading);
+}
+
+.leaderboard-speed-option input:checked + span {
+  background: var(--player-gold);
+  color: var(--site-on-accent);
+  font-weight: 700;
+}
+
+/* Focus sits on the picked speed, so the ring has to show on gold. */
+.leaderboard-speed-option input:focus-visible + span {
+  outline: 2px solid var(--site-on-accent);
+  outline-offset: -5px;
 }
 
 /* Presence circle: hollow = listed player offline, filled = online now.
-   Rendered on every ladder row and in the online column. */
+   Rendered on every ladder row and in the online line. */
 .leaderboard-presence {
   flex: 0 0 7px;
   width: 7px;
@@ -3094,9 +3134,9 @@ div.profile-puzzle-row .profile-rating-chevron {
 }
 
 /* The provisional "?" hangs in the cell's right padding, out of flow, so
-   "1662?" never outgrows the column (it was clipped by the panel's overflow in
-   the 1241-1500px band) and every rating right-aligns on its last digit,
-   flagged or not. The padding is the room the mark needs. */
+   "1662?" never outgrows the column (the panel's overflow would clip it) and
+   every rating right-aligns on its last digit, flagged or not. The padding is
+   the room the mark needs. */
 .leaderboard-table .leaderboard-rating {
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -3104,6 +3144,7 @@ div.profile-puzzle-row .profile-rating-chevron {
   color: var(--site-heading);
   width: 58px;
   padding-right: 12px;
+  white-space: nowrap;
 }
 
 .leaderboard-rating-q {
@@ -3113,13 +3154,13 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-weight: 500;
 }
 
-/* Ladder wall: one row of four top-10 tables per variant (bullet, blitz,
-   rapid, correspondence), so a pace keeps its column down the page; where
-   four do not fit it folds to two by two, never three and one. Tight gaps and
-   stretched cells (no align-items) fuse the panels into one dense surface. */
+/* Ladder wall: one row of five top-10 tables per variant (bullet, blitz, rapid,
+   classical, correspondence), so a speed keeps its column down the page. Tight
+   gaps and stretched cells (no align-items) fuse the panels into one dense
+   surface. */
 .leaderboard-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0;
 }
 
@@ -3279,22 +3320,22 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-size: 14px;
 }
 
-/* Four ladders beside the online column leave a table about 180px wide at
-   1280px: slimmer rank and rating cells give the name the room. */
-@media (min-width: 1241px) and (max-width: 1500px) {
+/* Five ladders leave a table as little as 183px wide: slimmer rank and rating
+   cells give the name the room. Past 1720px the cells can be roomy. */
+@media (min-width: 1140px) and (max-width: 1720px) {
   .leaderboard-table td {
-    padding: 4px 6px;
+    padding: 4px 1px 4px 3px;
   }
 
   .leaderboard-table .leaderboard-rank {
-    width: 18px;
-    padding-right: 4px;
+    width: 19px;
+    padding: 4px 2px 4px 3px;
   }
 
   .leaderboard-table .leaderboard-rating {
-    width: 48px;
-    padding-left: 4px;
-    padding-right: 11px;
+    width: 45px;
+    padding-left: 3px;
+    padding-right: 9px;
   }
 
   .leaderboard-player a {
@@ -3302,35 +3343,93 @@ div.profile-puzzle-row .profile-rating-chevron {
   }
 }
 
-@media (max-width: 1240px) {
-  .leaderboard-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 1080px) {
+/* Who is online moves into a column beside the ladders. As wide as its longest
+   name, up to 160px, where a name shortens. Below this width the line above
+   gives its room back to the five ladders, and below 1140px, where five tables
+   would cut ordinary names, the speed picker takes over (#1376). */
+@media (min-width: 1280px) {
   .leaderboard-body {
-    grid-template-columns: 1fr;
-    grid-template-areas:
-      "heading"
-      "sub"
-      "online-heading"
-      "online"
-      "grid";
+    grid-template-columns: fit-content(160px) minmax(0, 1fr);
+    column-gap: 14px;
+    align-items: start;
   }
 
+  .leaderboard-heading,
+  .leaderboard-sub {
+    grid-column: 1 / -1;
+  }
+
+  .leaderboard-online {
+    grid-column: 1;
+    display: block;
+    min-width: 0;
+    padding-top: 16px;
+  }
+
+  /* Level with the first variant's heading. */
   .leaderboard-online-heading {
-    margin-top: 12px;
-    font-size: 22px;
+    margin: 2px 0 8px;
+    font-size: 18px;
+    font-weight: 400;
+  }
+
+  .leaderboard-online-body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
   }
 
   .leaderboard-online-list {
-    max-height: 240px;
-    overflow-y: auto;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .leaderboard-online-list a {
+    padding: 4px 0;
+  }
+
+  .leaderboard-ladders {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 1139px) {
+  .leaderboard-speed-picker {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    max-width: 560px;
+    margin-top: 10px;
+    border: 1px solid var(--site-border);
+    border-radius: var(--site-radius);
+    overflow: hidden;
+  }
+
+  .leaderboard-speed-status {
+    display: block;
+  }
+
+  .leaderboard-speed-status:not(:empty) {
+    padding-top: 16px;
+  }
+
+  /* One table per variant, side by side where two or three fit. */
+  .leaderboard-ladders {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+    column-gap: 24px;
+  }
+
+  .leaderboard-ladders > .leaderboard-awaiting {
+    grid-column: 1 / -1;
   }
 
   .leaderboard-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .leaderboard-variant-section-unplayed,
+  .leaderboard-panel:not(.leaderboard-panel-picked),
+  .leaderboard-panel-header {
+    display: none;
   }
 }
 
@@ -3432,8 +3531,8 @@ div.profile-puzzle-row .profile-rating-chevron {
 }
 
 @media (max-width: 480px) {
-  .leaderboard-grid {
-    grid-template-columns: 1fr;
+  .leaderboard-speed-option span {
+    font-size: 12px;
   }
 
   .leaderboard-table td {

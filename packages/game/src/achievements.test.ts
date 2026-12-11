@@ -275,13 +275,7 @@ test('bot ladders cover every public live variant and exclude retired/unlaunched
     const engineIds = ladder.rungs.map((r) => r.engineId);
     assert.equal(new Set(engineIds).size, engineIds.length, `duplicate engineId in ${ladder.id}`);
   }
-  for (const excluded of [
-    'chinese-checkers',
-    'fortress-xiangqi',
-    'atomic-xiangqi',
-    'mahjong',
-    'chess',
-  ]) {
+  for (const excluded of ['fortress-xiangqi', 'atomic-xiangqi', 'mahjong', 'chess']) {
     assert.equal(botLadderForGameSpec(excluded), null, `${excluded} must stay off bot ladders`);
   }
   // Legacy fog alias maps cleanly to dark-chess.

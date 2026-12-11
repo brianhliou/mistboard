@@ -11,6 +11,7 @@ import { listFailedPuzzleAttempts, recordPuzzleAttempt } from './persistence-puz
 import { definePersistenceTests } from './persistence-test-support.js';
 import { seedPuzzleRating } from './puzzle-rating.js';
 import { resetPuzzleStoreForTests } from './puzzle-store.js';
+import { puzzleStoreRead } from './puzzle-store-test-support.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/puzzles.js';
 
@@ -39,19 +40,13 @@ function database(
   const query = async (sql: string, values: unknown[] = []) => {
     queries.push({ sql, values });
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles')) {
-      return {
-        rows: [
-          { data: puzzle, position_only: false },
-          { data: junglePuzzle, position_only: false },
-          // Retired rows can remain in the database; the store withholds them.
-          {
-            data: { ...puzzle, id: 'retired-puzzle', variant: 'fortress-xiangqi' },
-            position_only: false,
-          },
-        ],
-      };
-    }
+    const stored = puzzleStoreRead(sql, values, () => [
+      { data: puzzle },
+      { data: junglePuzzle },
+      // Retired rows can remain in the database; the store withholds them.
+      { data: { ...puzzle, id: 'retired-puzzle', variant: 'fortress-xiangqi' } },
+    ]);
+    if (stored) return stored;
     if (sql.includes('SELECT DISTINCT to_char')) return { rows: [] };
     if (sql.includes('UPDATE account_sessions')) {
       return {

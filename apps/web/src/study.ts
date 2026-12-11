@@ -1124,6 +1124,9 @@ function renderStudy(
             };
           })()
         : {}),
+      // The captures beside the board do not wait for names: a chapter saved from a
+      // game has none. Lesson and practice chapters are drills and stay plain.
+      captureStrips: !chapter.gamebook && !chapter.practice,
       // A chapter that is a whole game is laid out from its tags (players, date,
       // a result chip), grouped under its event when the games span several.
       actions: reuseShell

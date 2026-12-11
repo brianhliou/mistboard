@@ -274,6 +274,7 @@ Edit task → find file → open only that file.
 | `puzzle-store.test.ts` | Persistence-off puzzle-store contract: without a DB the store serves the committed seed corpus byte-identically in serving order (the DB-backed sync/round-trip path rides the Postgres-gated persistence-puzzles tests) |
 | `puzzle-batch.ts` + `puzzle-batch.test.ts` | Pure server-side batch selector (#632, first slice of #302): seeded rating/theme ordering, bounded exploration, hard attempted/caller ID exclusions, exact variant filtering and no duplicate picks; API and browser integration remain in #302 |
 | `persistence-test-support.ts` | Shared Postgres test harness: migration, truncation reset, DB URL gating, and persistence test helpers |
+| `puzzle-store-test-support.ts` | Fakes the puzzle store's two-step read of the puzzles table for tests that mock the database pool |
 | `test-database-url.ts` | Persistent-test database URL guard: prefers `TEST_DATABASE_URL`, refuses the local dev DB by default, and allows an explicit destructive-test override |
 | `persistence-*.test.ts` | Postgres-backed persistence regressions split by domain: events, accounts (plus the auth/sessions/profiles split files), seat tokens, lifecycle, game end/lists, ratings, puzzles, and debug artifacts |
 | `payloads.ts` | `snapshotPayload` — builds WebSocket snapshot message; applies fog redaction and seat-scoped view logic |
@@ -703,7 +704,8 @@ Run with `MISTBOARD_ALLOW_IN_MEMORY_PERSISTENCE=true npm run test:integration --
 | `public-assets.ts` | Public build asset filter used by `vite.config.ts` to keep local bakeoff and pixel-lab artifacts out of ordinary web builds |
 | `live-invites.ts` + `.test.ts`, `live-invites.css` | Signed-in document invite heartbeat/polling, incoming actions and reusable sender waiting UI; retained terminal outcomes, reserved-room navigation, account/tab/navigation guards and expiry cleanup. |
 | `account.ts` | `/account` + `/account/settings` mounts. Sign-in/registration form (email + magic code), signed-in account card, settings form (display name / handle / email), auth-tabs. Uses `site-shell.ts` for shared chrome/auth fetch and loads `account-profile.css` |
-| `profile.ts` | `/@/:handle` + `/leaderboard` mounts. `mountProfile`, `mountLeaderboard`, `renderLeaderboardShellForPrerender` (build-time frame for dist/leaderboard.html), profile header/ratings/games builders, leaderboard panel + table. Uses `site-shell.ts` and `game-display.ts` for shared contracts and loads `account-profile.css` |
+| `profile.ts` | `/@/:handle` + `/leaderboard` mounts. `mountProfile`, `mountLeaderboard`, `renderLeaderboardShellForPrerender` (build-time frame for dist/leaderboard.html), profile header/ratings/games builders, and the leaderboard: one section per variant with five speed columns, or a speed picker (`?speed=`) below 1366px. Uses `site-shell.ts` and `game-display.ts` for shared contracts and loads `account-profile.css` |
+| `leaderboard-online-line.ts` + `.test.ts` | The leaderboard's one-line list of online players: names that do not fit are counted in a tail ("+17 more, 31 guests") that always stays visible |
 | `profile-puzzles.ts` + `profile-puzzles.test.ts` | Owner-only profile puzzle history: one shared fetch follows every chronological history API page, derives daily saved rating points for the shared profile spotlight with gaps for legacy data, and aggregates attempts into the Activity tab’s per-day solved/failed rows with the day’s net rating change |
 | `profile-follows.ts` | Owner-only Activity follow rows (#1318): reads the newest page of the session-keyed following and followers lists and groups them into one row per day and direction |
 | `account-profile.css` | Account, profile, and leaderboard route styles loaded by `account.ts` and `profile.ts` |
@@ -1449,6 +1451,7 @@ Numbered raw SQL files starting at `001_init.sql`; the count moves fast (105+ as
 | `apps/web/src/players/cxa-points.ts` | _needs a one-line description_ |
 | `apps/web/src/players/cxa-ratings.ts` | _needs a one-line description_ |
 | `apps/web/src/players/ecco-english.ts` | _needs a one-line description_ |
+| `apps/web/src/players/player-card.ts` | A player's photo or surname tile, title tag, last rating and photo credit: the one lookup behind the player pages and the bars on broadcast boards |
 | `apps/web/src/players/player-stats.ts` | _needs a one-line description_ |
 | `apps/web/src/players/player-title.ts` | _needs a one-line description_ |
 | `apps/web/src/players/profiles.ts` | _needs a one-line description_ |

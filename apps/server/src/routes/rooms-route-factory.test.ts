@@ -228,6 +228,38 @@ test('factory: a held engine answers <x>_disabled, an unservable one invalid_eng
   });
 });
 
+test('factory: a casual room takes any custom pace inside the clock range (#1375)', async () => {
+  await withFlag(BANQI_FLAG, 'true', async () => {
+    const create = async (mode: string, initialMs: number, incrementMs: number) => {
+      const spy: { params?: TenantRoomCreateParams<'red' | 'black' | 'random', 'red' | 'black'> } =
+        {};
+      const response = captureResponse();
+      await seatedRoute(spy).handleCreate(baseCtx, response, {
+        gameSpecId: BANQI_SPEC_ID,
+        mode,
+        timeControl: { initialMs, incrementMs },
+      });
+      return { status: response.status, timeControl: spy.params?.timeControl };
+    };
+    for (const mode of ['pve', 'pvp']) {
+      for (const [initialMs, incrementMs] of [
+        [10_000, 0],
+        [2_700_000, 15_000],
+        [10_800_000, 60_000],
+      ] as const) {
+        assert.deepEqual(
+          await create(mode, initialMs, incrementMs),
+          { status: 201, timeControl: { initialMs, incrementMs } },
+          `${mode} ${initialMs}+${incrementMs}`,
+        );
+      }
+      assert.equal((await create(mode, 9_000, 0)).status, 400);
+      assert.equal((await create(mode, 10_860_000, 0)).status, 400);
+      assert.equal((await create(mode, 60_000, 61_000)).status, 400);
+    }
+  });
+});
+
 test('factory: rejects an invalid time control before room creation', async () => {
   await withFlag(BANQI_FLAG, 'true', async () => {
     const spy: { params?: TenantRoomCreateParams<'red' | 'black' | 'random', 'red' | 'black'> } =
