@@ -106,8 +106,15 @@ export function buildProfileActivity(
 
   const feed = el('div', 'pf-activity');
   feed.setAttribute('aria-busy', 'true');
-  const footer = el('div', 'pf-activity-footer', note('profile.loading', locale));
+  let footer = el('div', 'pf-activity-footer', note('profile.loading', locale));
   panel.append(feed, footer);
+  // A new element each time: the old one pushed down by the days above it would
+  // count as the page jumping.
+  const setFooter = (...children: HTMLElement[]) => {
+    const next = el('div', 'pf-activity-footer', ...children);
+    footer.replaceWith(next);
+    footer = next;
+  };
 
   let before: string | null = null;
   const loadNext = async (): Promise<void> => {
@@ -127,21 +134,21 @@ export function buildProfileActivity(
           more.textContent = t('profile.loadingMore', {}, locale);
           void loadNext();
         });
-        footer.replaceChildren(more);
+        setFooter(more);
       } else if (feed.childElementCount === 0) {
-        footer.replaceChildren(note('profile.noActivity', locale));
+        setFooter(note('profile.noActivity', locale));
       } else {
-        footer.replaceChildren();
+        setFooter();
       }
     } catch (err) {
       console.warn(err);
       const retry = el('button', 'pf-activity-more', t('profile.puzzleHistoryRetry', {}, locale));
       retry.type = 'button';
       retry.addEventListener('click', () => {
-        footer.replaceChildren(note('profile.loading', locale));
+        setFooter(note('profile.loading', locale));
         void loadNext();
       });
-      footer.replaceChildren(note('profile.activityFailed', locale), retry);
+      setFooter(note('profile.activityFailed', locale), retry);
     } finally {
       feed.removeAttribute('aria-busy');
     }
