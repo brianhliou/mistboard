@@ -654,9 +654,9 @@
     }
   },
   "misty-memory": {
-    "title": "Fan Wang cut Misty's memory from 7 GB to under 1 GB",
+    "title": "How Fan Wang cut our fog bot from 7 GB to under 1 GB",
     "kind": "article",
-    "description": "Three changes by Fan Wang cut the fog bot’s heaviest test game from 7,017 MB to 937 MB, with the same moves.",
+    "description": "Most of the memory our fog bot used held nothing it needed. Three fixes by Fan Wang took its heaviest test game from 7,017 MB to 937 MB, with the same moves.",
     "status": "draft",
     "publishedAt": "2026-12-31",
     "liveAt": 1798732800000
