@@ -372,12 +372,17 @@ describe('correspondence Start a game: Go 9x9 (#1231)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is offered as a launched game, and posts rated when asked', () => {
-    // Launched: correspondence-eligible like every public spec, so the picker
-    // offers it from the shared list; the server flag still refuses the seek.
+  it('offers Go only to an admin while its flag is off, and posts it rated when asked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    vi.stubEnv('VITE_GO_ENABLED', 'false');
     setResolvedAdmin(false);
+    expect(offered()).not.toContain('go');
+    // A go deep link from a non-admin falls back to the default variant.
+    expect(buildStartForm(() => {}, { gameSpecId: 'go' }).querySelector('select')?.value).not.toBe(
+      'go',
+    );
+    setResolvedAdmin(true);
     expect(offered()).toContain('go');
     setRatedModeEnabled(true, true);
     const panel = buildStartForm(() => {}, { gameSpecId: 'go', rated: true });

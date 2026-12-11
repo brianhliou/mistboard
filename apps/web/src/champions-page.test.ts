@@ -1,4 +1,4 @@
-import { CANONICAL_VARIANT_ORDER } from '@mistboard/game';
+import { CANONICAL_VARIANT_ORDER, isPublicGameSpec } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import GOMOKU_MATCH from './articles/content/gomoku-title-match.json' with { type: 'json' };
 import { rapfiVsKatagomoArticle } from './articles/content/rapfi-vs-katagomo.js';
@@ -99,7 +99,7 @@ describe('/champions', () => {
       'jungle-flip',
       'chinese-checkers',
       'xiangqi-mahjong',
-      'go',
+      ...(isPublicGameSpec('go') ? ['go'] : []),
     ]);
     const holder = (game: string) =>
       page.querySelector<HTMLAnchorElement>(
@@ -125,8 +125,10 @@ describe('/champions', () => {
     expect(holder('chinese-checkers')?.textContent).toBe('Bot Level 7');
     expect(holder('chinese-checkers')?.getAttribute('href')).toBe('/bot/chinese-checkers-level-7');
     // Go's top level is KataGo (#1231).
-    expect(holder('go')?.textContent).toBe('Go Bot Level 8');
-    expect(holder('go')?.getAttribute('href')).toBe('/bot/go-bot-level-8');
+    if (isPublicGameSpec('go')) {
+      expect(holder('go')?.textContent).toBe('Go Bot Level 8');
+      expect(holder('go')?.getAttribute('href')).toBe('/bot/go-bot-level-8');
+    }
     for (const card of open) {
       expect(card.querySelector('.champions-open-badge')?.textContent).toBe('Title open');
       expect(card.querySelector('a.champions-btn')).toBeNull();

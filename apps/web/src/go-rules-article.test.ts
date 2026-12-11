@@ -3,6 +3,7 @@ import {
   checkGoMove,
   createGoState,
   GO_DEFAULT_KOMI,
+  isPublicGameSpec,
   playGoMove,
   resumeGoPlay,
 } from '@mistboard/game';
@@ -48,6 +49,10 @@ function articleText(article: Article): string {
 }
 
 const prose = articleText(goArticle);
+
+// The page is a draft until Go is public: production serves no /rules/go, and
+// the rail leaves it out.
+const goPublic = isPublicGameSpec('go');
 
 describe('Go rules diagrams are legal and show what the text says', () => {
   it('parses every position', () => {
@@ -199,13 +204,13 @@ describe('Go rules page copy', () => {
   });
 });
 
-describe('Go rules page is a public rules article (#1231)', () => {
-  it('is in the registry once, indexed, listed and dated', () => {
+describe('Go rules page is a rules article (#1231)', () => {
+  it('is in the registry once, dated, and a draft until Go is public', () => {
     expect(findArticle('go')).toBe(goArticle);
     expect(articles.filter((article) => article.slug === 'go')).toHaveLength(1);
     expect(goArticle.noindex).toBeUndefined();
     expect(goArticle.showInIndex).toBeUndefined();
-    expect(goArticle.status).toBe('published');
+    expect(goArticle.status).toBe(goPublic ? 'published' : 'draft');
     expect(goArticle.publishedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(goArticle.thumbnail).toMatchObject({ kind: 'svg' });
     expect(goArticle.tldr).toHaveLength(3);
@@ -312,28 +317,31 @@ describe('Go rules page render', () => {
     vi.unstubAllEnvs();
   });
 
-  it('renders the title and the computer and friend buttons at the top and the bottom, flag or no flag', async () => {
-    const { buildArticlePage } = await import('./articles.js');
-    for (const flag of ['true', 'false']) {
-      vi.stubEnv('VITE_GO_ENABLED', flag);
-      const page = buildArticlePage('go');
-      document.body.replaceChildren(page);
-      expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
-      expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
-      const hrefs = [
-        ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
-      ].map((a) => a.getAttribute('href'));
-      expect(hrefs, flag).toEqual([
-        '/?play=computer&gameSpecId=go',
-        '/?play=friend&gameSpecId=go',
-        '/?play=computer&gameSpecId=go',
-        '/?play=friend&gameSpecId=go',
-      ]);
-      expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
-    }
-  });
+  it.skipIf(!goPublic)(
+    'renders the title and the computer and friend buttons at the top and the bottom, flag or no flag',
+    async () => {
+      const { buildArticlePage } = await import('./articles.js');
+      for (const flag of ['true', 'false']) {
+        vi.stubEnv('VITE_GO_ENABLED', flag);
+        const page = buildArticlePage('go');
+        document.body.replaceChildren(page);
+        expect(page.querySelector('h1')?.textContent).toBe('How to play Go');
+        expect(page.querySelectorAll('svg.go-board')).toHaveLength(5);
+        const hrefs = [
+          ...page.querySelectorAll<HTMLAnchorElement>('a.article-cta[href*="gameSpecId=go"]'),
+        ].map((a) => a.getAttribute('href'));
+        expect(hrefs, flag).toEqual([
+          '/?play=computer&gameSpecId=go',
+          '/?play=friend&gameSpecId=go',
+          '/?play=computer&gameSpecId=go',
+          '/?play=friend&gameSpecId=go',
+        ]);
+        expect(page.querySelector('.article-cta-playtest-note')).toBeNull();
+      }
+    },
+  );
 
-  it('joins the rules rail, its own and another page’s', async () => {
+  it('joins the rules rail once Go is public, its own and another page’s', async () => {
     const { buildArticlePage } = await import('./articles.js');
     for (const slug of ['go', 'gomoku']) {
       const links = [
@@ -341,15 +349,19 @@ describe('Go rules page render', () => {
           '.article-variant-sidebar a[href="/rules/go"]',
         ),
       ];
-      expect(links, slug).toHaveLength(1);
+      expect(links, slug).toHaveLength(goPublic ? 1 : 0);
+      if (!goPublic) continue;
       expect(links[0]?.getAttribute('aria-current'), slug).toBe(slug === 'go' ? 'page' : null);
     }
   });
 
-  it('sits between Xiangqi Mahjong and Gomoku in the rail, as on the shelf', async () => {
-    const { listedRulesArticles } = await import('./articles.js');
-    const slugs = listedRulesArticles().map((article) => article.slug);
-    const at = slugs.indexOf('go');
-    expect(slugs.slice(at - 1, at + 2)).toEqual(['xiangqi-mahjong-32', 'go', 'gomoku']);
-  });
+  it.skipIf(!goPublic)(
+    'sits between Xiangqi Mahjong and Gomoku in the rail, as on the shelf',
+    async () => {
+      const { listedRulesArticles } = await import('./articles.js');
+      const slugs = listedRulesArticles().map((article) => article.slug);
+      const at = slugs.indexOf('go');
+      expect(slugs.slice(at - 1, at + 2)).toEqual(['xiangqi-mahjong-32', 'go', 'gomoku']);
+    },
+  );
 });

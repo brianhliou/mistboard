@@ -23,6 +23,7 @@
 // (free under CC BY 4.0) and link it. The archive grows with every milestone,
 // and researchers and engine authors are the audience for it.
 
+import { isPublicGameSpec } from '@mistboard/game';
 import { articleGoesLiveAt } from './articles/publish-time.js';
 
 export type AnnouncementKind = 'status' | 'article' | 'release' | 'update';
@@ -46,15 +47,19 @@ export type Announcement = {
   rowLinksToHref?: boolean;
 };
 
+// Written and translated, and shown once Go is public (its publicSurface in
+// packages/game game-specs.ts). Set the date to the launch day with the switch.
+export const GO_LAUNCH_ANNOUNCEMENT: Announcement = {
+  date: '2026-12-12',
+  kind: 'release',
+  headline: 'Go 9x9 is open to everyone.',
+  body: 'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.',
+  href: '/?play=computer&gameSpecId=go',
+  cta: 'Play Go',
+};
+
 const baseAnnouncements: Announcement[] = [
-  {
-    date: '2026-12-12',
-    kind: 'release',
-    headline: 'Go 9x9 is open to everyone.',
-    body: 'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.',
-    href: '/?play=computer&gameSpecId=go',
-    cta: 'Play Go',
-  },
+  ...(isPublicGameSpec('go') ? [GO_LAUNCH_ANNOUNCEMENT] : []),
   {
     date: '2026-12-09',
     kind: 'release',

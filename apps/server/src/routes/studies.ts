@@ -25,6 +25,7 @@ import {
   FFQ_BANQI_FACE_UP_SQUARES,
   FFQ_BANQI_PUBLIC_REPLAY,
   FLAG_GATED_STUDY_SPEC_IDS,
+  GO_SPEC_ID,
   initialStartFen,
   isAdminOnlyStudySpecId,
   isStudyEligibleSpecId,
@@ -35,6 +36,7 @@ import {
   validateFFQBanqiReplayTree,
 } from '@mistboard/game';
 import { currentAccountUser } from './../account-session.js';
+import { goAdmits } from './../go-access.js';
 import { jieqiDecisionsForViewer } from './../jieqi-luck.js';
 import * as persistence from './../persistence.js';
 import {
@@ -73,9 +75,11 @@ const SLUG_PATH = new RegExp(`^/api/admin/studies/(${ID})/slug$`);
 // Who may see a study in an ADMIN_ONLY_STUDY_SPEC_IDS variant: each variant's
 // own playtest rule, the one its rooms use. An admin-only variant with no entry
 // here admits admins only, so adding an id to the list can never open its
-// studies wider than that. Empty since Go launched (#1231).
+// studies wider than that.
 type StudyAdmit = (user: Awaited<ReturnType<typeof currentAccountUser>>) => boolean;
-const ADMIN_ONLY_STUDY_ADMITS: Readonly<Record<string, StudyAdmit>> = {};
+const ADMIN_ONLY_STUDY_ADMITS: Readonly<Record<string, StudyAdmit>> = {
+  [GO_SPEC_ID]: goAdmits,
+};
 
 export function adminOnlyStudyVariantAdmits(
   variant: string,

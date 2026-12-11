@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
-import { chineseCheckersEnabled, goEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { FLAIR_KEYS } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import {
@@ -40,9 +40,9 @@ const SMALL_MARKER_PX = 128;
 const SPECS_WITHOUT_MARKER = ['chess', 'mahjong'];
 
 describe('variant markers', () => {
-  // Go 9x9 (#1231) is launched, so the rating grids list it while
-  // VITE_GO_ENABLED is on; the flag stays the kill switch.
-  it('gives Go its marker; its rated row follows the launch and its flag', () => {
+  // Go 9x9 (#1231) is admin only: it has a marker, and no rating row or flair
+  // whatever VITE_GO_ENABLED says.
+  it('gives Go its marker, and no rating row or flair while it is hidden', () => {
     const id = 'go';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(isVariantMarkerId(id)).toBe(true);
@@ -50,13 +50,12 @@ describe('variant markers', () => {
     expect(renderVariantMarker(id, { size: 100 })).toContain(
       "url('/variant-markers/final/go.png')",
     );
-    expect(isPublicGameSpec(id)).toBe(true);
-    const open = goEnabled();
+    expect(isPublicGameSpec(id)).toBe(false);
     const row = VARIANTS.find((variant) => variant.gameSpecId === id);
-    expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
-    expect(leaderboardVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
-    expect(profileRatingVariants.some((variant) => variant.gameSpecId === id)).toBe(open);
-    expect(FLAIR_KEYS).toContain(`variant-${id}`);
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
+    expect(leaderboardVariants.some((variant) => variant.gameSpecId === id)).toBe(false);
+    expect(profileRatingVariants.some((variant) => variant.gameSpecId === id)).toBe(false);
+    expect(FLAIR_KEYS).not.toContain(`variant-${id}`);
   });
 
   it('gives Chinese checkers its own marker; its rated row follows the launch and its flag', () => {

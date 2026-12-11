@@ -433,10 +433,12 @@ describe('correspondence side names', () => {
       jungle: 'Red/Blue',
       'jungle-flip': 'First/Second',
       'chinese-checkers': 'Red/Blue',
-      go: 'Black/White',
       gomoku: 'Black/White',
       'three-kingdoms-banqi': 'First/Second',
     });
+    // Go is admin only, so it is not on the list, and an admin's game still
+    // names its sides.
+    expect(`${firstMoverColorName('go')}/${secondMoverColorName('go')}`).toBe('Black/White');
     // A retired variant left the create list, but a game in progress still
     // names its sides.
     expect(firstMoverColorName('fortress-xiangqi')).toBe('Red');

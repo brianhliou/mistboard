@@ -24,6 +24,7 @@ import {
   type GameSpecId,
   GO_SPEC_ID,
   GOMOKU_SPEC_ID,
+  isPublicGameSpec,
   JIEQI_SPEC_ID,
   JUNGLE_FLIP_SPEC_ID,
   JUNGLE_SPEC_ID,
@@ -118,7 +119,7 @@ function buildLadder(
 
 const LEVELS_1_TO_8 = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
-export const BOT_LADDERS: readonly BotLadderDefinition[] = [
+const ALL_BOT_LADDERS: readonly BotLadderDefinition[] = [
   buildLadder(XIANGQI_SPEC_ID, [
     ...LEVELS_1_TO_8.map(
       (level): RungSpec => ({
@@ -310,6 +311,12 @@ export const BOT_LADDERS: readonly BotLadderDefinition[] = [
     ),
   ),
 ];
+
+/** The ladders players see. A hidden variant's ladder waits for its launch, so
+ *  no profile shows medals for a game it cannot name. */
+export const BOT_LADDERS: readonly BotLadderDefinition[] = ALL_BOT_LADDERS.filter((ladder) =>
+  isPublicGameSpec(ladder.gameSpecId),
+);
 
 const LADDER_BY_ID = new Map<string, BotLadderDefinition>(
   BOT_LADDERS.map((ladder) => [ladder.id, ladder]),

@@ -8,7 +8,7 @@
 // rather than passing the absent checks vacuously.
 
 import assert from 'node:assert/strict';
-import test, { afterEach } from 'node:test';
+import test, { afterEach, beforeEach } from 'node:test';
 import {
   GO_SPEC_ID,
   type GoColor,
@@ -127,7 +127,16 @@ function listings(now: number) {
   };
 }
 
+// TV is a launched surface, so each case runs with the spec public, whatever the
+// shipped switch says; the last one puts it back to hidden.
+const spec = gameSpecForId(GO_SPEC_ID) as { publicSurface: string };
+const shippedSurface = spec.publicSurface;
+beforeEach(() => {
+  spec.publicSurface = 'casual';
+});
+
 afterEach(() => {
+  spec.publicSurface = shippedSurface;
   goRooms.clear();
   if (originalFlag === undefined) delete process.env.MISTBOARD_GO_ENABLED;
   else process.env.MISTBOARD_GO_ENABLED = originalFlag;
@@ -227,4 +236,16 @@ test('go watch: no payload for an unknown or finished room', async () => {
   assert.notEqual(room.projection.state.status.type, 'playing');
   goRooms.set(ROOM_ID, room);
   assert.equal(await goLiveWatchPayload(ROOM_ID), null);
+});
+
+test('go watch: a hidden Go is on no listing, even with the flag on', () => {
+  const now = 1_800_000_000_000;
+  goRooms.set(ROOM_ID, liveRoom(now - 1_000));
+  setFlag(true);
+  assert.equal(listings(now).current, true, 'planted: the same room lists while public');
+  spec.publicSurface = 'hidden';
+  const hidden = listings(now);
+  assert.equal(hidden.live, false);
+  assert.equal(hidden.current, false);
+  assert.equal(hidden.railed, false);
 });

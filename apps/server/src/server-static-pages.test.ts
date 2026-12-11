@@ -4,13 +4,7 @@ import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import {
-  ADMIN_ONLY_STUDY_SPEC_IDS,
-  type GameSpecId,
-  type JunglePuzzle,
-  puzzleShortCode,
-  type XiangqiPuzzle,
-} from '@mistboard/game';
+import { type JunglePuzzle, puzzleShortCode, type XiangqiPuzzle } from '@mistboard/game';
 import { loadSeedPuzzleRegistry } from '@mistboard/game/puzzle-seed';
 import { parseArticleSchedule, resetArticleScheduleCache } from './article-schedule.js';
 import {
@@ -3101,19 +3095,9 @@ test('a chapter page canonicalises to its study root in the same locale, and is 
   }
 });
 
-/** Puts Go back on the admin-only study list for one test, as before its launch. */
-function regateGoStudies(t: { after(fn: () => void): void }) {
-  const list = ADMIN_ONLY_STUDY_SPEC_IDS as GameSpecId[];
-  list.push('go');
-  t.after(() => {
-    list.splice(list.indexOf('go'), 1);
-  });
-}
-
-// An admin-only variant's study page is the bare shell, public or unlisted: its
-// meta, canonical and card would publish it to crawlers. Go left that list at
-// launch (#1231), so it is put back here; off the list, the same study has its title.
-test('an admin-only study page serves the bare shell: no title, card or canonical', async (t) => {
+// Go (#1231) is unlaunched: a public Go study's page meta, canonical and card
+// would publish it to crawlers, so its page is the bare shell, unlisted too.
+test('a Go study page serves the bare shell: no title, card or canonical', async () => {
   const staticDir = await mkdtemp(join(tmpdir(), 'mistboard-static-'));
   await writeFile(join(staticDir, 'index.html'), indexHtml(), 'utf-8');
   for (const visibility of ['public', 'unlisted'] as const) {
@@ -3124,20 +3108,6 @@ test('an admin-only study page serves the bare shell: no title, card or canonica
     study.visibility = visibility;
     study.chapters[0]!.variant = 'go';
     study.chapters[0]!.name = 'Level 7 vs level 8';
-    if (visibility === 'public') {
-      const launched = captureResponse();
-      await serveStudyPage({
-        studyId: 'S1',
-        chapterId: undefined,
-        response: launched,
-        staticDir,
-        publicHost: 'https://mistboard.com',
-        getStudy: async () => study as unknown as StudyWithChapters,
-      });
-      assert.match(launched.body, /Compositions/, 'launched');
-      assert.match(launched.body, /rel="canonical"/, 'launched');
-      regateGoStudies(t);
-    }
     for (const chapterId of [undefined, 'cAA']) {
       const response = captureResponse();
       await serveStudyPage({

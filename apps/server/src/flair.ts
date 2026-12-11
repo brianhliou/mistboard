@@ -37,7 +37,8 @@ import { canonicalVariantOrderIndex, type GameSpecId } from '@mistboard/game';
 // The web mirror is derived from the marker art (FINAL_VARIANT_MARKERS), so a
 // public or retired variant with a marker and no key here fails
 // flair-sync.test.ts; variant-parity.test.ts requires the key absent for a
-// hidden live spec. Chinese Checkers and Go joined with their launches.
+// hidden live spec. Chinese Checkers joined with its launch; Go's key
+// joins with Go's public launch.
 const VARIANT_FLAIR_SPEC_IDS = [
   'xiangqi',
   'jieqi',
@@ -52,7 +53,6 @@ const VARIANT_FLAIR_SPEC_IDS = [
   'jungle-flip',
   'chinese-checkers',
   'xiangqi-mahjong',
-  'go',
   'gomoku',
   'fortress-xiangqi',
   'atomic-xiangqi',

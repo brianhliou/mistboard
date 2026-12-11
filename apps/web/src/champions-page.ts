@@ -342,13 +342,18 @@ export const TITLES: readonly Title[] = [
     credits: mistyRepo('misty-xiangqi-mahjong'),
   },
   // KataGo at the top served level (go-katago.ts); the net is KataGo's own.
-  {
-    gameId: 'go',
-    nameKey: 'variant.go.name',
-    holder: 'Go Bot Level 8',
-    botHref: '/bot/go-bot-level-8',
-    credits: { code: [{ name: 'KataGo', href: KATAGO_REPO_URL }] },
-  },
+  // Listed once Go is public.
+  ...(isPublicGameSpec('go')
+    ? [
+        {
+          gameId: 'go',
+          nameKey: 'variant.go.name',
+          holder: 'Go Bot Level 8',
+          botHref: '/bot/go-bot-level-8',
+          credits: { code: [{ name: 'KataGo', href: KATAGO_REPO_URL }] },
+        } satisfies Title,
+      ]
+    : []),
   ...(isPublicGameSpec('gomoku') ? [GOMOKU_TITLE] : []),
 ];
 

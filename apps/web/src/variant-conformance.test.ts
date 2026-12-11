@@ -167,7 +167,7 @@ describe('Chinese checkers renderer integration', () => {
 });
 
 describe('Go renderer integration', () => {
-  it('documents the launched Go TV channel while its flag is on', () => {
+  it('documents the Go TV channel only once launched, while its flag is on', () => {
     const spec = maybeGameSpecForId(GO_SPEC_ID)!;
     const original = spec.publicSurface;
     const documented = () => {
@@ -181,7 +181,7 @@ describe('Go renderer integration', () => {
       );
     };
     try {
-      expect(original).toBe('casual');
+      expect(original).toBe('hidden');
       for (const surface of ['hidden', 'casual'] as const) {
         spec.publicSurface = surface;
         for (const enabled of ['false', 'true']) {
@@ -443,30 +443,38 @@ describe('bot ladder conformance', () => {
 
   it('names every level of a launched variant left out of the ladders', () => {
     const missing = launchedBotsWithoutRung((gameSpecId, engineId) =>
-      gameSpecId === GO_SPEC_ID ? null : botLadderRungForEngine(gameSpecId, engineId),
+      gameSpecId === CHINESE_CHECKERS_SPEC_ID ? null : botLadderRungForEngine(gameSpecId, engineId),
     );
-    expect(missing).toHaveLength(8);
-    expect(missing.every((entry) => entry.startsWith('go: '))).toBe(true);
+    expect(missing).toHaveLength(7);
+    expect(missing.every((entry) => entry.startsWith('chinese-checkers: '))).toBe(true);
   });
 
-  it.each([
-    [GO_SPEC_ID, 8],
-    [CHINESE_CHECKERS_SPEC_ID, 7],
-  ] as const)('climbs %s one level at a time to level %i', (gameSpecId, top) => {
-    const options = webVariantTenantForSpecId(gameSpecId)?.landing?.engineOptions ?? [];
-    const steps = options.map((option) => {
-      const step = nextBotLadderRung(gameSpecId, option.id);
-      return [step?.current.rung, step?.current.name, step?.next?.rung ?? null];
-    });
-    steps.sort((a, b) => Number(a[0]) - Number(b[0]));
-    expect(steps).toEqual(
-      Array.from({ length: top }, (_, index) => [
-        index + 1,
-        `${gameSpecId === GO_SPEC_ID ? 'Go Bot' : 'Bot'} Level ${index + 1}`,
-        index + 1 === top ? null : index + 2,
-      ]),
+  it('offers no next level on a hidden variant', () => {
+    const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
+    expect(options).toHaveLength(8);
+    expect(options.map((option) => nextBotLadderRung(GO_SPEC_ID, option.id))).toEqual(
+      options.map(() => null),
     );
   });
+
+  it.each([[CHINESE_CHECKERS_SPEC_ID, 7]] as const)(
+    'climbs %s one level at a time to level %i',
+    (gameSpecId, top) => {
+      const options = webVariantTenantForSpecId(gameSpecId)?.landing?.engineOptions ?? [];
+      const steps = options.map((option) => {
+        const step = nextBotLadderRung(gameSpecId, option.id);
+        return [step?.current.rung, step?.current.name, step?.next?.rung ?? null];
+      });
+      steps.sort((a, b) => Number(a[0]) - Number(b[0]));
+      expect(steps).toEqual(
+        Array.from({ length: top }, (_, index) => [
+          index + 1,
+          `Bot Level ${index + 1}`,
+          index + 1 === top ? null : index + 2,
+        ]),
+      );
+    },
+  );
 });
 
 // Variant identity markers (2026-10-08). The duck room's meta card showed a 🦆
@@ -927,18 +935,20 @@ describe('Go 9x9 kill switch and deliberate exclusions', () => {
     expect(finishedGameHref('go_done', GO_SPEC_ID)).toBe('/go/game/go_done');
   });
 
-  it('names the bot once, as the server does, and is on every launched surface but the analysis board and editor', () => {
+  it('names the bot once, as the server does, and leaves every public surface off', () => {
     const options = webVariantTenantForSpecId(GO_SPEC_ID)?.landing?.engineOptions ?? [];
     expect(options.map((option) => option.name)).toEqual(
       [1, 2, 3, 4, 5, 6, 7, 8].map((level) => `Go Bot Level ${level}`),
     );
     expect(new Set(options.map((option) => option.familyName))).toEqual(new Set(['Go Bot']));
-    expect(isPublicGameSpec(GO_SPEC_ID)).toBe(true);
-    expect(LANDING_BOT_GAME_SPEC_IDS).toContain(GO_SPEC_ID);
+    expect(isPublicGameSpec(GO_SPEC_ID)).toBe(false);
+    expect(leaderboardVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
+    expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(GO_SPEC_ID);
+    expect(LANDING_BOT_GAME_SPEC_IDS).not.toContain(GO_SPEC_ID);
     expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).not.toContain(GO_SPEC_ID);
     expect(EDITOR_VARIANT_IDS).not.toContain(GO_SPEC_ID);
-    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).toContain(GO_SPEC_ID);
-    expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBe('/rules/go');
+    expect(CORRESPONDENCE_ELIGIBLE_SPEC_IDS).not.toContain(GO_SPEC_ID);
+    expect(rulesHrefForGameSpec(GO_SPEC_ID)).toBeNull();
   });
 });
 
@@ -1023,14 +1033,15 @@ describe('Xiangqi Mahjong deliberate exclusions', () => {
 // Go 9x9 studies (#1231): launched, with a review, an embed board and
 // Black-first score-chart seats.
 describe('Go 9x9 study surface', () => {
-  it('is a public study variant with every study dispatch point joined', () => {
+  it('is an admin-only study variant with every study dispatch point joined', () => {
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(GO_SPEC_ID);
-    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(false);
+    expect(isAdminOnlyStudySpecId(GO_SPEC_ID)).toBe(true);
     const offered = (admin: boolean) =>
       [...buildStudyVariantSelect('variant', 'xiangqi', () => admin).options].map(
         (option) => option.value,
       );
-    expect(offered(false)).toContain(GO_SPEC_ID);
+    expect(offered(false)).not.toContain(GO_SPEC_ID);
+    expect(offered(true)).toContain(GO_SPEC_ID);
     expect(CHAPTER_EMBED_VARIANTS.has(GO_SPEC_ID)).toBe(true);
     expect(embedScoreSeatColors(GO_SPEC_ID)).toEqual({ red: 'black', black: 'white' });
     expect(scoreChartSeatNames(GO_SPEC_ID)).toEqual({ red: 'Black', black: 'White' });

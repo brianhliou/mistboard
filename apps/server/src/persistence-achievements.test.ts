@@ -9,7 +9,7 @@ import { execFile } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ACHIEVEMENT_FAMILIES, BOT_LADDERS } from '@mistboard/game';
+import { ACHIEVEMENT_FAMILIES, BOT_LADDERS, isPublicGameSpec } from '@mistboard/game';
 import {
   drainAchievementTriggers,
   installAchievementEvaluator,
@@ -1091,7 +1091,8 @@ definePersistenceTests('achievements', () => {
     );
     assert.deepEqual(
       aliceLadders.filter((row) => row.source === 'go_l2').map((row) => row.id),
-      [1, 2].map((r) => `bot-ladder-go:${r}`),
+      // No medals on a hidden variant (#1231).
+      isPublicGameSpec('go') ? [1, 2].map((r) => `bot-ladder-go:${r}`) : [],
     );
     assert.deepEqual(
       aliceLadders

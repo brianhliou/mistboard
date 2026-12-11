@@ -1,8 +1,9 @@
 // Go admission for creation, socket connections and live payloads (#1231).
-// The spec is public and MISTBOARD_GO_ENABLED, on in prod, opens Go to everyone.
-// The flag is the kill switch: off, only admins are admitted, and every other
-// account and guest is refused the same way as a disabled variant. Listings
-// follow the spec's public surface, not the flag (watch-channels.ts).
+// Released to admins only: the spec is hidden and MISTBOARD_GO_ENABLED is off in
+// prod, so only admins are admitted, and every other account and guest is
+// refused the same way as a disabled variant. The flag opens Go to everyone (a
+// dev pair, and prod at the public launch). Listings follow the spec's public
+// surface, not the flag (watch-channels.ts).
 import { GO_SPEC_ID } from '@mistboard/game';
 import { goEnabled } from './feature-flags.js';
 import type { UserAccount } from './persistence.js';

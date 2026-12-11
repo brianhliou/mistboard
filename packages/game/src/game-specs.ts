@@ -411,7 +411,7 @@ export function isStudyEligibleSpecId(value: string): value is GameSpecId {
 // to an admin. A launch removes the id here in the same change that flips its
 // publicSurface: game-specs.test.ts fails while an id is both listed here and
 // public. The ids are plain [a-z0-9-] slugs, which the list queries rely on.
-export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [];
+export const ADMIN_ONLY_STUDY_SPEC_IDS: readonly GameSpecId[] = [GO_SPEC_ID];
 
 export function isAdminOnlyStudySpecId(value: string): boolean {
   return (ADMIN_ONLY_STUDY_SPEC_IDS as readonly string[]).includes(value);
@@ -871,7 +871,10 @@ export const GAME_SPECS: readonly GameSpec[] = [
     rated: true,
   },
   {
-    // Public Go 9x9 (#1231), on the shelf between Xiangqi Mahjong and Gomoku.
+    // Go 9x9 (#1231), hidden: in production only admins are admitted
+    // (apps/server/src/go-access.ts). Making publicSurface 'casual' lists it on
+    // the shelf between Xiangqi Mahjong and Gomoku and publishes its rules page,
+    // news entry, level medals and champions row, which all read this switch.
     // Rated live PvP and rated correspondence write its own pool; bot games
     // never rate. Area scoring, komi 7, so a tie rates as a draw. Server and
     // build-time flags remain kill switches.
@@ -886,7 +889,7 @@ export const GAME_SPECS: readonly GameSpec[] = [
     reserves: 'none',
     dropPolicy: 'none',
     ratingPoolBase: 'go',
-    publicSurface: 'casual',
+    publicSurface: 'hidden',
     runtimeStatus: 'live',
     rated: true,
   },

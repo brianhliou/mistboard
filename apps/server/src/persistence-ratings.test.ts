@@ -3,6 +3,7 @@ import {
   correspondenceTimeControl,
   GAME_SPECS,
   GO_SPEC_ID,
+  isPublicGameSpec,
   ratingPoolForSpec,
 } from '@mistboard/game';
 import {
@@ -406,11 +407,19 @@ definePersistenceTests('ratings', () => {
         'the live blitz pool is untouched by a correspondence game',
       );
 
-      // Launched (#1231): the pool is on the ladders and the profile rail.
+      // The pool is on the ladders and the profile rail only once Go is public (#1231).
+      const listed = isPublicGameSpec(GO_SPEC_ID);
       const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
-      assert.ok(ladders.some((entry) => entry.variant === 'go'));
+      assert.equal(
+        ladders.some((entry) => entry.variant === 'go'),
+        listed,
+      );
       const profile = await getUserProfileByHandle('gowhite', null);
-      assert.ok(profile?.ratings.some((rating) => rating.variant === 'go'));
+      assert.ok(profile);
+      assert.equal(
+        profile.ratings.some((rating) => rating.variant === 'go'),
+        listed,
+      );
     } finally {
       await client.end();
     }

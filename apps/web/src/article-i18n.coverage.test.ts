@@ -1,4 +1,4 @@
-import { hasOwnKey } from '@mistboard/game';
+import { hasOwnKey, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
 import {
   ARTICLE_LANGS,
@@ -26,7 +26,11 @@ function truncate(text: string): string {
   return text.length > 64 ? `${text.slice(0, 61)}...` : text;
 }
 
-const published = articles.filter((a) => a.status === 'published');
+// The Go rules page is a draft until its launch (#1231), and its translations
+// are held to the same rule now so the launch cannot ship a gap.
+const published = articles.filter(
+  (a) => a.status === 'published' || (a.slug === 'go' && !isPublicGameSpec('go')),
+);
 
 // A reason that says the zh is merely late rather than deliberately absent.
 // Known blind spot: a backlog phrased without these words ("zh comes next
