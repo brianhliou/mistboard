@@ -1357,7 +1357,9 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('a[href*="rating-stats"]')).toBeNull();
     expect(rail?.querySelector('a[aria-current="page"]')?.textContent).toBe('Leaderboard');
 
-    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('Online');
+    expect(root.querySelector('.leaderboard-online-heading [aria-hidden]')?.textContent).toBe(
+      'Online',
+    );
     const onlineLink = root.querySelector('.leaderboard-online-list a');
     expect(onlineLink?.getAttribute('href')).toBe('/@/misty');
     expect(onlineLink?.textContent).toContain('Misty');
@@ -1735,7 +1737,9 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('.leaderboard-variant-heading')?.textContent).toBeTruthy();
     expect(root.textContent).toContain('還沒有計分玩家。');
     expect(root.textContent).not.toContain('活躍玩家');
-    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('在線');
+    expect(root.querySelector('.leaderboard-online-heading [aria-hidden]')?.textContent).toBe(
+      '在線',
+    );
     expect(root.textContent).toContain('目前沒有玩家在線上。');
   });
 

@@ -31,7 +31,15 @@ export function buildOnlineLine(locale: Locale): { line: HTMLElement; body: HTML
   line.className = 'leaderboard-online';
   const heading = document.createElement('h2');
   heading.className = 'leaderboard-online-heading';
-  heading.textContent = t('profile.online', {}, locale);
+  // The row has room for "Online"; the full heading is there for screen readers
+  // and for the prerendered page, whose text the sitemap floor counts.
+  const short = document.createElement('span');
+  short.setAttribute('aria-hidden', 'true');
+  short.textContent = t('profile.online', {}, locale);
+  const full = document.createElement('span');
+  full.className = 'visually-hidden';
+  full.textContent = t('profile.onlinePlayers', {}, locale);
+  heading.append(short, full);
   const body = document.createElement('div');
   body.className = 'leaderboard-online-body';
   line.append(heading, body);

@@ -182,6 +182,7 @@ export const ZH_HANT_COMMUNITY = {
   'profile.activePlayers': '活躍玩家',
   'profile.noGamesYet': '還沒有對局。',
   'profile.playingNow': '對局中',
+  'profile.onlinePlayers': '線上玩家',
   'profile.onlineMore': '另有 {count} 位玩家',
   'profile.onlineGuest': '{count} 位訪客',
   'profile.onlineGuests': '{count} 位訪客',

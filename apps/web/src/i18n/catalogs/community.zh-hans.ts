@@ -182,6 +182,7 @@ export const ZH_HANS_COMMUNITY = {
   'profile.activePlayers': '活跃玩家',
   'profile.noGamesYet': '还没有对局。',
   'profile.playingNow': '对局中',
+  'profile.onlinePlayers': '在线玩家',
   'profile.onlineMore': '另有 {count} 位玩家',
   'profile.onlineGuest': '{count} 位访客',
   'profile.onlineGuests': '{count} 位访客',

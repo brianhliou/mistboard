@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { crawlerCharCount, crawlerContentText } from '../../../scripts/lib/crawler-text.mjs';
 import {
   buildOnlineLine,
   onlineNamesThatFit,
   onlineTailText,
   renderOnlineLine,
 } from './leaderboard-online-line.js';
+import { renderLeaderboardShellForPrerender } from './profile.js';
 
 describe('onlineTailText', () => {
   it('names the players and guests the line leaves out', () => {
@@ -116,5 +118,15 @@ describe('renderOnlineLine', () => {
     );
     document.body.innerHTML = '';
     expect(render(450, null).tail?.textContent).toBe('No players online.');
+  });
+});
+
+describe('the prerendered leaderboard', () => {
+  // prerender-sitemap.mjs drops a page under 150 characters from the sitemap
+  // without failing the build, so a shortened heading can unlist /player.
+  it('keeps enough text to stay in the sitemap', () => {
+    const text = crawlerContentText(renderLeaderboardShellForPrerender());
+    expect(text).toContain('Online players');
+    expect(crawlerCharCount(text)).toBeGreaterThanOrEqual(150);
   });
 });
