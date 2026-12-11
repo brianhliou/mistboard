@@ -19,8 +19,9 @@
 import { randomUUID } from 'node:crypto';
 import { type AnalysisJobProgress, withAnalysisJobProgress } from './analysis-job-progress.js';
 import { captureServerEvent } from './analytics-server.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { VacuousAnalysisError } from './game-analysis-sweep.js';
-import { inFlightWork, logger } from './obs.js';
+import { inFlightWork } from './obs.js';
 
 export type AnalysisJobKind = 'analysis' | 'decisions';
 export type AnalysisJobStatus = 'pending' | 'done' | 'failed';
@@ -272,17 +273,14 @@ export function enqueueAnalysisJob(args: {
       // to 503; every other failure is opaque to the client by design.
       job.error =
         err instanceof VacuousAnalysisError ? 'analysis_engine_unavailable' : 'analysis_failed';
-      logger.error(
-        {
-          kind: 'analysis_job_failed',
-          job_id: job.id,
-          variant: job.variant,
-          room_id: job.roomId,
-          job_kind: job.kind,
-          error: err instanceof Error ? err.message : String(err),
-        },
-        'Whole-game analysis job failed',
-      );
+      reportEngineTrouble({
+        kind: 'analysis_job_failed',
+        variant: job.variant,
+        effect: 'review-failed',
+        roomId: job.roomId,
+        error: engineErrorText(err),
+        detail: { job_id: job.id, job_kind: job.kind },
+      });
     } finally {
       endWork();
       job.finishedAt = telemetry.now();

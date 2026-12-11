@@ -51,6 +51,41 @@ describe('computePlayStreak', () => {
 });
 
 describe('time zones', () => {
+  it('never hands Postgres a retired zone name a browser still reports', () => {
+    // Names Chrome and Node report that Debian's Postgres image rejects (its
+    // retired zone names ship in a separate package). Read 2026-12-11 from
+    // postgres:17-trixie against Intl.supportedValuesOf('timeZone').
+    const rejected = [
+      'Africa/Asmera',
+      'America/Buenos_Aires',
+      'America/Catamarca',
+      'America/Cordoba',
+      'America/Godthab',
+      'America/Indianapolis',
+      'America/Jujuy',
+      'America/Louisville',
+      'America/Mendoza',
+      'Asia/Calcutta',
+      'Asia/Katmandu',
+      'Asia/Rangoon',
+      'Asia/Saigon',
+      'Atlantic/Faeroe',
+      'Europe/Kiev',
+      'Pacific/Enderbury',
+      'Pacific/Ponape',
+      'Pacific/Truk',
+    ];
+    for (const zone of [...Intl.supportedValuesOf('timeZone'), ...rejected]) {
+      const resolved = resolveTimeZone(zone);
+      assert.ok(!rejected.includes(resolved), `${zone} resolves to ${resolved}`);
+      const now = new Date('2026-12-11T17:30:00Z');
+      assert.equal(calendarDay(now, resolved), calendarDay(now, zone), zone);
+    }
+    assert.equal(resolveTimeZone('Asia/Saigon'), 'Asia/Ho_Chi_Minh');
+    assert.equal(resolveTimeZone('Asia/Ho_Chi_Minh'), 'Asia/Ho_Chi_Minh');
+    assert.equal(resolveTimeZone('US/Pacific'), 'America/Los_Angeles');
+  });
+
   it('resolves a browser zone and falls back to UTC for anything else', () => {
     assert.equal(resolveTimeZone('America/New_York'), 'America/New_York');
     assert.equal(resolveTimeZone('Asia/Shanghai'), 'Asia/Shanghai');

@@ -24,7 +24,7 @@ import {
   type ReplyPaceInput,
   replyPace,
 } from './engine-reply-pacing.js';
-import { logger } from './obs.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 import { tenantClockRemainingMs } from './variant-tenant/runtime.js';
 
@@ -121,10 +121,13 @@ export function scheduleChineseCheckersEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playChineseCheckersEngineMoveIfReady(ctx, room, provider, pacer).catch((error: Error) => {
-      logger.error(
-        { kind: 'chinese_checkers_engine_move_failure', room_id: room.id, error: error.message },
-        'Chinese checkers engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'chinese_checkers_engine_move_failure',
+        variant: 'chinese-checkers',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(error),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -177,25 +180,15 @@ export async function playChineseCheckersEngineMoveIfReady(
   thinking.add(room);
   try {
     let move: ChineseCheckersMove | null = null;
+    let failure = 'the bot returned no move';
     try {
       const candidate = await provider(state, level, chineseCheckersReplySeed(room.id, state.ply));
       // The searcher mirrors the kernel; the referee still checks every reply.
       move =
         candidate && chineseCheckersTenant.rules.isLegalMove(state, candidate) ? candidate : null;
-      if (candidate && !move)
-        logger.warn(
-          { kind: 'chinese_checkers_engine_move_rejected', room_id: room.id, ply: state.ply },
-          'Chinese checkers bot returned an illegal move',
-        );
+      if (candidate && !move) failure = 'the bot returned an illegal move';
     } catch (error) {
-      logger.warn(
-        {
-          kind: 'chinese_checkers_engine_search_failed',
-          room_id: room.id,
-          error: (error as Error).message,
-        },
-        'Chinese checkers bot search failed',
-      );
+      failure = engineErrorText(error);
     }
     await drainWrites(room);
     if (!turn.current()) return;
@@ -209,6 +202,16 @@ export async function playChineseCheckersEngineMoveIfReady(
     const event = move
       ? { type: 'move-played' as const, at: Date.now(), roomId: room.id, color: seat, move }
       : { type: 'seat-forfeited' as const, at: Date.now(), roomId: room.id, color: seat };
+    if (!move)
+      reportEngineTrouble({
+        kind: 'chinese_checkers_engine_failed_closed',
+        variant: 'chinese-checkers',
+        effect: 'game-ended',
+        roomId: room.id,
+        engineId,
+        ply: state.ply,
+        error: failure,
+      });
     const seq = await ctx.appendEvent(room, event);
     if (seq >= 0) ctx.broadcastEventAppended(room, event, seq);
   } finally {

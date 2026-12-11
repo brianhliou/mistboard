@@ -31,6 +31,7 @@ import {
 } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   isJungleFlipEngineClientId,
   JUNGLE_FLIP_ENGINE_VERSION,
@@ -108,14 +109,13 @@ export function scheduleJungleFlipEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playJungleFlipEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'jungle_flip_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'Flip Jungle engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'jungle_flip_engine_move_failure',
+        variant: 'jungle-flip',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();

@@ -18,6 +18,7 @@ import {
 import { sendEngineAlertNotification } from './engine-alert-email.js';
 import { engineFailureAbort } from './engine-failure-abort.js';
 import { engineVersionDisplayName, loadEngine } from './engine-registry.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   botSeatName,
   firstPartyBotForEngine,
@@ -1419,20 +1420,23 @@ export async function playRandomEngineMoveIfReady(
       timeoutMs: ctx.liveEngineTimeoutMs,
       onFallback(event) {
         fallbackEvent = event;
-        logger.error(
-          {
-            kind: 'live_engine_fallback',
+        reportEngineTrouble({
+          kind: 'live_engine_fallback',
+          variant: 'dark-chess',
+          effect: 'weaker-answer',
+          roomId: room.id,
+          engineId: event.engineId,
+          ply: event.ply,
+          error: event.reason,
+          detail: {
             game_id: room.id,
-            engine_id: event.engineId,
             fallback_engine_id: event.fallbackEngineId,
-            ply: event.ply,
             reason: event.reason,
             timeout_ms: event.timeoutMs,
             duration_ms: event.durationMs,
             diagnostics: event.diagnostics,
           },
-          'live engine fallback',
-        );
+        });
       },
     });
     const computeMs = Date.now() - startedAt;
@@ -1530,6 +1534,7 @@ export function scheduleRandomEngineMove(ctx: RoomManagerContext, room: Room): v
         if (!(err instanceof PersistenceFailure)) {
           const failedAt = Date.now();
           engineCounters.recordMoveFailure();
+          // Not reportEngineTrouble: the forfeit below sends its own email.
           logger.error(
             {
               kind: 'engine_move_failure',
@@ -1550,15 +1555,13 @@ export function scheduleRandomEngineMove(ctx: RoomManagerContext, room: Room): v
             .then(() => broadcastEventAppended(ctx, room, failureSeq))
             .catch((forfeitErr) => {
               if (forfeitErr instanceof PersistenceFailure) return;
-              logger.error(
-                {
-                  kind: 'engine_failure_forfeit_failed',
-                  room_id: room.id,
-                  error: (forfeitErr as Error).message,
-                  at: Date.now(),
-                },
-                'engine failure forfeit failed',
-              );
+              reportEngineTrouble({
+                kind: 'engine_failure_forfeit_failed',
+                variant: 'dark-chess',
+                effect: 'bot-stuck',
+                roomId: room.id,
+                error: engineErrorText(forfeitErr),
+              });
             });
         }
       });

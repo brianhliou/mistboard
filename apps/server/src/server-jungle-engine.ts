@@ -36,6 +36,7 @@ import {
 } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   JUNGLE_PLAYABLE_MISTY_TIERS,
   JUNGLE_RUST_ENGINE_VERSION,
@@ -236,10 +237,13 @@ export function scheduleJungleEngineMove(ctx: JungleEngineContext, room: JungleE
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playJungleEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        { kind: 'jungle_engine_move_failure', room_id: room.id, error: (err as Error).message },
-        'Jungle engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'jungle_engine_move_failure',
+        variant: 'jungle',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -393,10 +397,14 @@ export async function playJungleEngineMoveIfReady(
   // every environment (flag on + binary provisioned).
   const chosen = chooseJungleEngineMove(room.projection.state, tier);
   if (!chosen) {
-    logger.error(
-      { kind: 'jungle_engine_no_legal_move', room_id: room.id, engine_id: engineId },
-      'Jungle engine had no legal move',
-    );
+    reportEngineTrouble({
+      kind: 'jungle_engine_no_legal_move',
+      variant: 'jungle',
+      effect: 'bot-stuck',
+      roomId: room.id,
+      engineId,
+      error: 'the engine found no legal move in a live game',
+    });
     return;
   }
   const thinkTimeMs = Date.now() - startedAt;

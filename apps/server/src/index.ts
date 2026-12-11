@@ -4,6 +4,7 @@ import type { GameEvent } from '@mistboard/game';
 import pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { closeBanqiAnalysisQueries, openBanqiAnalysisQueries } from './banqi-analysis-runner.js';
+import { stopEngineTroubleEmails } from './engine-trouble-alert.js';
 import { isUserIdFairPlayMarked } from './fair-play.js';
 // Populates the VariantTenant registry (one registration module per variant).
 import './variant-tenant/register-tenants.js';
@@ -260,6 +261,7 @@ export type StartedServer = {
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
   if (server) throw new Error('startServer: already running');
   shuttingDown = false;
+  stopEngineTroubleEmails(false);
   openBanqiAnalysisQueries();
   if (typeof options.seatVacateGraceMs === 'number') {
     seatVacateGraceMsOverride = options.seatVacateGraceMs;
@@ -311,6 +313,19 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   wss = wsServer;
 
   wsServer.on('connection', (socket, request) => {
+    // First, before any return: a socket 'error' nobody listens for ends the
+    // process, and a client's malformed frame raises one. ws closes the
+    // connection itself, so the close handler still frees the seat.
+    socket.on('error', (err) => {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          kind: 'websocket_error',
+          error: err.message,
+          at: Date.now(),
+        }),
+      );
+    });
     if (!isAllowedWebSocketRequest(request)) {
       socket.close(1008, 'origin not allowed');
       return;
@@ -650,6 +665,7 @@ function send(client: Client, payload: unknown): void {
 async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopEngineTroubleEmails();
   const shutdownAt = Date.now();
   console.log(
     JSON.stringify({ level: 'info', kind: 'server_shutdown_requested', signal, at: shutdownAt }),

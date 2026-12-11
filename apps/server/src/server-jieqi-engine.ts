@@ -37,6 +37,7 @@ import {
   effectiveTimeRule,
   liveBotMoveTime,
 } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { guardJieqiRuleEnding, type JieqiDrawGuardResult } from './jieqi-draw-guard.js';
 import {
   isJieqiEngineClientId,
@@ -194,10 +195,13 @@ export function scheduleJieqiEngineMove(ctx: JieqiEngineContext, room: JieqiEngi
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playJieqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        { kind: 'jieqi_engine_move_failure', room_id: room.id, error: (err as Error).message },
-        'Jieqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'jieqi_engine_move_failure',
+        variant: 'jieqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
