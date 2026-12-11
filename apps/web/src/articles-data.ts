@@ -72,6 +72,7 @@ import { jieqiArticle } from './articles/content/jieqi.js';
 import { jungleArticle } from './articles/content/jungle.js';
 import { jungleFlipArticle } from './articles/content/jungle-flip.js';
 import { douShouQiEngineArticle } from './articles/content/dou-shou-qi-engine.js';
+import { jungleDrawArticle } from './articles/content/jungle-draw.js';
 import { jungleDenTermArticle } from './articles/content/jungle-den-term.js';
 import { mahjongArticle } from './articles/content/mahjong.js';
 import { xiangqiMahjong32Article } from './articles/content/xiangqi-mahjong-32.js';
@@ -192,6 +193,7 @@ export const articles: Article[] = [
   banqiEngineArticle,
   douShouQiEngineArticle,
   jungleDenTermArticle,
+  jungleDrawArticle,
   banqiLuckArticle,
   banqiPerpetualChaseArticle,
   banqiChariotEndgameArticle,

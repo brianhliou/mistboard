@@ -266,6 +266,8 @@ describe('article public listing gates', () => {
     ].map((link) => link.getAttribute('href'));
 
     expect(hrefs).toEqual([
+      // Is Jungle a draw?, scheduled for Tuesday 2026-12-15.
+      '/blog/is-jungle-a-draw',
       // Meng Fanrui's title run, a draft dated 2026-12-02 so it leads on a dev pair.
       '/blog/meng-fanrui-2026-national-title',
       // Rapfi against KataGomo, scheduled for Friday 2026-11-27.
@@ -627,7 +629,7 @@ describe('article public listing gates', () => {
 
   it('limits the homepage article widget to editorial article cards ordered by publish date', () => {
     const hrefs = [
-      ...(buildHomeArticleCards(50, undefined, NO_AGE_CUT)?.querySelectorAll<HTMLAnchorElement>(
+      ...(buildHomeArticleCards(100, undefined, NO_AGE_CUT)?.querySelectorAll<HTMLAnchorElement>(
         '.landing-article-card[data-card-kind="article"]',
       ) ?? []),
     ].map((link) => link.getAttribute('href'));
@@ -637,6 +639,7 @@ describe('article public listing gates', () => {
     // curated list. Deep dives have their own row (next test); engineering
     // posts join this row and never that one (2026-11-29).
     expect(hrefs).toEqual([
+      '/blog/is-jungle-a-draw',
       '/blog/rapfi-vs-katagomo',
       '/blog/xiangqi-nnue-training',
       '/blog/fog-future',
