@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { connect, createServer } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import test, { after, before } from 'node:test';
@@ -48,6 +49,24 @@ before(async () => {
 
 after(async () => {
   if (serverProcess) await stopServer(serverProcess);
+});
+
+test('a malformed frame drops its own connection and nobody else', async (t) => {
+  const clients: TestClient[] = [];
+  t.after(async () => closeClients(clients));
+  const room = uniqueRoomId('ws-malformed');
+  clients.push(await connectForHello(serverPort, `room=${room}&client=white-client-0001&reset=1`));
+
+  // A close frame with a status code reserved for local use: ws reports it as
+  // an 'error' event on the server's socket.
+  const badClose = Buffer.from([0x88, 0x82, 0, 0, 0, 0, 0x03, 0xee]);
+  await sendRawFrame(serverPort, `room=${room}&client=black-client-0001`, badClose);
+
+  assert.equal(serverProcess?.exitCode, null, 'the server is still up');
+  assert.equal(clients[0]!.socket.readyState, WebSocket.OPEN);
+  clients.push(
+    await connectForHello(serverPort, `room=${uniqueRoomId('ws-after')}&client=next-client-0001`),
+  );
 });
 
 test('delta: live PvP third client is rejected before any frame', async (t) => {
@@ -652,6 +671,27 @@ test('delta: user abort pre-move-1 ends both clients in the aborted state', asyn
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────────
+
+/** Open a raw connection, finish the WebSocket handshake, then send `frame`. */
+async function sendRawFrame(port: number, query: string, frame: Buffer): Promise<void> {
+  const socket = connect(port, '127.0.0.1');
+  const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+  socket.on('error', () => {});
+  socket.write(
+    [
+      `GET /?${query} HTTP/1.1`,
+      `Host: 127.0.0.1:${port}`,
+      'Upgrade: websocket',
+      'Connection: Upgrade',
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}`,
+      'Sec-WebSocket-Version: 13',
+      '\r\n',
+    ].join('\r\n'),
+  );
+  await new Promise<void>((resolve) => socket.once('data', () => resolve()));
+  socket.write(frame);
+  await closed;
+}
 
 async function startServer(): Promise<{ port: number; child: ServerProcess }> {
   const port = await openPort();

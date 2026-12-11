@@ -313,6 +313,19 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   wss = wsServer;
 
   wsServer.on('connection', (socket, request) => {
+    // First, before any return: a socket 'error' nobody listens for ends the
+    // process, and a client's malformed frame raises one. ws closes the
+    // connection itself, so the close handler still frees the seat.
+    socket.on('error', (err) => {
+      console.warn(
+        JSON.stringify({
+          level: 'warn',
+          kind: 'websocket_error',
+          error: err.message,
+          at: Date.now(),
+        }),
+      );
+    });
     if (!isAllowedWebSocketRequest(request)) {
       socket.close(1008, 'origin not allowed');
       return;
