@@ -29,7 +29,7 @@ import type { GameParticipantColor, GameResult, ProfileGameRecord } from './pers
 import { attachGameParticipants } from './persistence-games.js';
 import { type Champion, championsForUser, getChampions } from './persistence-leaderboards.js';
 import { getPuzzleStreak } from './persistence-puzzle-streak.js';
-import { adminOnlyStudyFilter } from './persistence-studies.js';
+import { adminOnlyStudyFilter, effectivelyPublicStudySql } from './persistence-studies.js';
 import type { PlayerTitle } from './persistence-titles.js';
 import {
   bucketForGame,
@@ -1068,7 +1068,7 @@ async function getProfileContributionCounts(
   const { rows } = await getPool().query<{ studies: number; posts: number }>(
     `SELECT
        (SELECT COUNT(*)::int FROM studies s
-         WHERE s.owner_id = $1 AND s.visibility = 'public'${adminOnlyStudyFilter(undefined)}) AS studies,
+         WHERE s.owner_id = $1 AND ${effectivelyPublicStudySql()}${adminOnlyStudyFilter(undefined)}) AS studies,
        (SELECT COUNT(*)::int FROM forum_posts p
          JOIN forum_topics t ON t.id = p.topic_id
          WHERE p.author_account_id = $1 AND p.hidden_at IS NULL AND t.hidden_at IS NULL) AS posts`,

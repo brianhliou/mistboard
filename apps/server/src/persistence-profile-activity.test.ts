@@ -313,6 +313,27 @@ definePersistenceTests('profile activity', () => {
     assert.equal(JSON.stringify(own).includes('STUDY'), false);
   });
 
+  test('a study with a release date is listed on that day, and not before', async () => {
+    await seedUsers();
+    await seedStudy('st_timed', 'TIMED STUDY', 'unlisted', '2026-08-04T10:00:00Z');
+    await sql(`UPDATE studies SET release_at = now() + interval '1 day' WHERE id = 'st_timed'`);
+    for (const viewer of [null, 'u_alice']) {
+      assert.deepEqual(await getUserProfileActivity('alice', viewer), {
+        days: [],
+        nextBefore: null,
+      });
+    }
+    assert.equal((await getUserProfileByHandle('alice', null))?.studiesCount, 0);
+
+    await sql(`UPDATE studies SET release_at = '2026-08-20T10:00:00Z' WHERE id = 'st_timed'`);
+    const days = (await getUserProfileActivity('alice', null))?.days;
+    assert.deepEqual(
+      days?.map((day) => [day.day, day.studies]),
+      [['2026-08-20', [{ id: 'st_timed', name: 'TIMED STUDY' }]]],
+    );
+    assert.equal((await getUserProfileByHandle('alice', null))?.studiesCount, 1);
+  });
+
   test('a private profile answers nobody but its owner', async () => {
     await seedUsers();
     await seedGame('c1', '2026-08-01T10:00:00Z', 'red-wins', [

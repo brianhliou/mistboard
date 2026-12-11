@@ -22,7 +22,7 @@ import {
   profileListedHiddenSpecs,
   profileVisibilityClause,
 } from './persistence-profiles.js';
-import { adminOnlyStudyFilter } from './persistence-studies.js';
+import { adminOnlyStudyFilter, effectivelyPublicStudySql } from './persistence-studies.js';
 import type { PlayerTitle } from './persistence-titles.js';
 import { resolveTimeZone } from './play-streak.js';
 import {
@@ -112,7 +112,9 @@ export async function getUserProfileActivity(
        ${profileVisibilityClause(isViewer)}`;
   const puzzlesSql = `FROM puzzle_attempts pa WHERE pa.user_id = $1 AND pa.rated = TRUE`;
   const studiesSql = `FROM studies s
-     WHERE s.owner_id = $1 AND s.visibility = 'public'${adminOnlyStudyFilter(undefined)}`;
+     WHERE s.owner_id = $1 AND ${effectivelyPublicStudySql()}${adminOnlyStudyFilter(undefined)}`;
+  // A study made for an article counts on the day it went public, not the day it was written.
+  const studyAt = 'COALESCE(s.release_at, s.created_at)';
   const forumSql = `FROM forum_posts p
      JOIN forum_topics t ON t.id = p.topic_id
      WHERE p.author_account_id = $1 AND p.hidden_at IS NULL AND t.hidden_at IS NULL`;
@@ -124,7 +126,7 @@ export async function getUserProfileActivity(
     `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM (
        SELECT ${localDay('games.ended_at')} AS day ${gamesSql}
        UNION SELECT ${localDay('pa.created_at')} ${puzzlesSql}
-       UNION SELECT ${localDay('s.created_at')} ${studiesSql}
+       UNION SELECT ${localDay(studyAt)} ${studiesSql}
        UNION SELECT ${localDay('p.created_at')} ${forumSql}
      ) active
      WHERE $3::date IS NULL OR day < $3::date
@@ -186,9 +188,9 @@ export async function getUserProfileActivity(
       params,
     ),
     getPool().query<{ day: string; id: string; name: string }>(
-      `SELECT ${dayText('s.created_at')} AS day, s.id, s.name
-       ${studiesSql} ${inPage('s.created_at')}
-       ORDER BY s.created_at DESC, s.id DESC`,
+      `SELECT ${dayText(studyAt)} AS day, s.id, s.name
+       ${studiesSql} ${inPage(studyAt)}
+       ORDER BY ${studyAt} DESC, s.id DESC`,
       params,
     ),
     getPool().query<{ day: string; id: string; slug: string; title: string; posts: number }>(
