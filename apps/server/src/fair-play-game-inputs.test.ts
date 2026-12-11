@@ -1,30 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CHINESE_CHECKERS_DEFAULT_RULES,
   createInitialJungleState,
   createThreeKingdomsBanqiSetup,
+  formatChineseCheckersMove,
+  GAME_SPECS,
   getJungleLegalMoves,
   jieqiHomeSquares,
   jungleMoveToEngineUci,
+  ratingPoolForSpec,
   STANDARD_BANQI_DEAL,
   STANDARD_JIEQI_DEAL,
   STANDARD_JUNGLE_FLIP_DEAL,
 } from '@mistboard/game';
-import { fairPlayMovesFromEvents } from './fair-play-game-inputs.js';
-import { summarizeFairPlayAccount } from './fair-play-summary.js';
+import { FAIR_PLAY_UNCHECKED_GAMES, fairPlayMovesFromEvents } from './fair-play-game-inputs.js';
+import { fairPlayPositiveColor, summarizeFairPlayAccount } from './fair-play-summary.js';
 
 const roomId = 'fp_game';
 function events(variant: string, move: unknown, setup?: unknown, color = 'red') {
+  const second = color !== 'red' ? 'white' : variant === 'chinese-checkers' ? 'blue' : 'black';
   return [
     { type: 'room-created', roomId, at: 1, gameSpecId: variant, ...(setup ? { setup } : {}) },
     { type: 'move-played', roomId, at: 2, color, move },
-    { type: 'seat-resigned', roomId, at: 3, color: color === 'red' ? 'black' : 'white' },
+    { type: 'seat-resigned', roomId, at: 3, color: second },
   ];
 }
 
-test('finished variant replays use each stored engine dialect and the kernel legal set', () => {
+type Case = { variant: string; move: unknown; uci: string; setup?: unknown; color?: string };
+
+function firstMoveCases(): Case[] {
   const jungleMove = getJungleLegalMoves(createInitialJungleState(roomId))[0]!;
-  const cases = [
+  const ccMove = { from: 8, to: 12 };
+  return [
     { variant: 'xiangqi', move: { from: 'h3', to: 'e3' }, uci: 'h2e2' },
     { variant: 'jieqi', move: { from: 'b3', to: 'b10' }, setup: STANDARD_JIEQI_DEAL, uci: 'b2b9' },
     { variant: 'banqi', move: { from: 'a1', to: 'a1' }, setup: STANDARD_BANQI_DEAL, uci: 'a0a0' },
@@ -44,8 +52,19 @@ test('finished variant replays use each stored engine dialect and the kernel leg
       uci: 'a1a1',
     },
     { variant: 'gomoku', move: { to: 'a1' }, color: 'black', uci: 'a1' },
+    { variant: 'go', move: { type: 'place', point: 40 }, color: 'black', uci: 'E5' },
+    {
+      variant: 'chinese-checkers',
+      move: ccMove,
+      uci: formatChineseCheckersMove(ccMove, CHINESE_CHECKERS_DEFAULT_RULES),
+    },
+    { variant: 'crazyhouse-xiangqi', move: { from: 'h3', to: 'e3' }, uci: 'h3e3' },
+    { variant: 'duck-xiangqi', move: { from: 'h3', to: 'e3', duckTo: 'e6' }, uci: 'h3e3@e6' },
   ];
-  for (const c of cases) {
+}
+
+test('finished variant replays use each stored engine dialect and the kernel legal set', () => {
+  for (const c of firstMoveCases()) {
     const moves = fairPlayMovesFromEvents(
       c.variant,
       events(c.variant, c.move, c.setup, c.color),
@@ -57,6 +76,57 @@ test('finished variant replays use each stored engine dialect and the kernel leg
     assert.ok(moves[0]!.legalMoves.includes(c.uci), c.variant);
     assert.ok(moves[0]!.legalMoves.length > 1, c.variant);
   }
+});
+
+test('every rated game has a case here or a stated reason it cannot be checked', () => {
+  const cased = new Set([...firstMoveCases().map((c) => c.variant), 'dark-chess']);
+  const rated = GAME_SPECS.filter((spec) => ratingPoolForSpec(spec.id) !== null).map((s) => s.id);
+  assert.ok(rated.includes('go') && rated.includes('chinese-checkers'));
+  for (const id of rated) {
+    const reason = FAIR_PLAY_UNCHECKED_GAMES[id];
+    assert.equal(cased.has(id), reason === undefined, `${id}: one of a case or a reason`);
+  }
+});
+
+test('a positive stored score favours the seat that moves first', () => {
+  for (const c of firstMoveCases()) {
+    assert.equal(fairPlayPositiveColor(c.variant), c.color ?? 'red', c.variant);
+  }
+  assert.equal(fairPlayPositiveColor('dark-chess'), 'white');
+});
+
+test('Go counts stones and passes only, so marking dead stones never shifts a later move', () => {
+  const at = 1;
+  const move = (color: string, played: unknown) => ({
+    type: 'move-played',
+    roomId,
+    at,
+    color,
+    move: played,
+  });
+  const log = [
+    { type: 'room-created', roomId, at, gameSpecId: 'go' },
+    move('black', { type: 'place', point: 40 }),
+    move('white', { type: 'place', point: 20 }),
+    move('black', { type: 'pass' }),
+    move('white', { type: 'pass', dead: [] }),
+    move('white', { type: 'toggle-dead', point: 20, by: 'white' }),
+    move('black', { type: 'resume', by: 'black' }),
+    move('black', { type: 'place', point: 41 }),
+    { type: 'seat-resigned', roomId, at, color: 'white' },
+  ];
+  const moves = fairPlayMovesFromEvents('go', log, roomId);
+  assert.deepEqual(
+    moves?.map((m) => [m.color, m.uci]),
+    [
+      ['black', 'E5'],
+      ['white', 'C3'],
+      ['black', 'pass'],
+      ['white', 'pass'],
+      ['black', 'F5'],
+    ],
+  );
+  assert.ok(moves!.every((m) => m.legalMoves.includes('pass')));
 });
 
 test('legacy and tenant fog logs use the same White/Black move dialect', () => {

@@ -42,22 +42,75 @@ const closedReport = {
   closedAt: '2026-12-09T08:30:00.000Z',
 };
 
-const totals = (matches: number, samples: number, cp: number | null) => ({
+const totals = (matches: number, samples: number, points: number | null) => ({
   topMoveMatch: { matches, samples, rate: samples > 0 ? matches / samples : null },
-  averageLoss: { totalCp: (cp ?? 0) * samples, samples, cp },
+  averageLoss: { total: (points ?? 0) * samples, samples, points },
 });
 
+const noRange = { topMoveMatch: null, averageLoss: null };
+
 const summary = {
-  analyzedGames: 3,
-  gamesConsidered: 12,
+  analyzedGames: 7,
+  gamesConsidered: 13,
+  minimum: { games: 5, checked: 100, gameChecked: 20 },
   groups: [
     {
       variant: 'xiangqi',
       timeClass: 'blitz',
       games: 12,
-      analyzedGames: 3,
-      account: totals(45, 60, 12),
-      opponents: totals(0, 0, null),
+      analyzedGames: 6,
+      account: totals(90, 120, 1.24),
+      opponents: totals(40, 98, 6),
+      enoughData: { account: true, opponents: false },
+      likelyRange: {
+        account: {
+          topMoveMatch: { low: 0.664, high: 0.82 },
+          averageLoss: { low: 0.4, high: 2.1 },
+        },
+        opponents: noRange,
+      },
+    },
+    {
+      variant: 'go',
+      timeClass: 'blitz',
+      games: 1,
+      analyzedGames: 1,
+      account: totals(8, 8, 0),
+      opponents: totals(2, 8, 5),
+      enoughData: { account: false, opponents: false },
+      likelyRange: { account: noRange, opponents: noRange },
+    },
+  ],
+  games: [
+    {
+      roomId: 'xq-long',
+      variant: 'xiangqi',
+      timeClass: 'blitz',
+      endedAt: '2026-12-10T10:00:00.000Z',
+      analysisStatus: 'ready',
+      account: totals(24, 25, 0.2),
+      enoughData: true,
+      otherGames: { ...totals(40, 100, 3), enoughData: true },
+    },
+    {
+      roomId: 'go-short',
+      variant: 'go',
+      timeClass: 'blitz',
+      endedAt: '2026-12-09T10:00:00.000Z',
+      analysisStatus: 'ready',
+      account: totals(8, 8, 0),
+      enoughData: false,
+      otherGames: { ...totals(0, 0, null), enoughData: false },
+    },
+    {
+      roomId: 'xq-unread',
+      variant: 'xiangqi',
+      timeClass: 'blitz',
+      endedAt: '2026-12-08T10:00:00.000Z',
+      analysisStatus: 'missing',
+      account: totals(0, 0, null),
+      enoughData: false,
+      otherGames: { ...totals(64, 125, 2), enoughData: true },
     },
   ],
 };
@@ -100,16 +153,28 @@ describe('reports admin page', () => {
     const { root, fetchMock } = await mount({});
     const [first, second] = groups(root);
     const engine = first?.querySelector('.reports-admin-engine');
-    expect(engine?.textContent).toContain('3 of 12 games read have a stored analysis');
-    const rows = [...(engine?.querySelectorAll('tbody tr') ?? [])].map((row) =>
-      [...row.querySelectorAll('td')].map((cell) => cell.textContent),
-    );
-    expect(rows).toEqual([
-      ['Player', '75% (45 of 60 moves)', '0.12 pawns (60 moves)'],
-      ['Opponents', 'no moves counted', 'no moves counted'],
+    expect(engine?.textContent).toContain('7 of 13 games read have a stored analysis');
+    const table = engine?.querySelector('.reports-admin-table-scroll');
+    expect(cells(table)).toEqual([
+      ['Player', '75% (90 of 120 moves), likely 66% to 82%', '1.2 points, likely 0.4 to 2.1'],
+      ['Opponents', 'Not enough data: 98 moves checked. It takes 5 games and 100 moves.'],
+      // A short perfect game: no rate at all, so it never reads as evidence.
+      ['Player', 'Not enough data: 8 moves checked. It takes 5 games and 100 moves.'],
+      ['Opponents', 'Not enough data: 8 moves checked. It takes 5 games and 100 moves.'],
     ]);
     expect(second?.querySelector('.reports-admin-engine')).toBeNull();
     expect(fetchMock.mock.calls.filter(([url]) => url.includes('/fair-play/'))).toHaveLength(1);
+  });
+
+  it('sets each checked game beside the same player’s other games', async () => {
+    const { root } = await mount({});
+    const games = groups(root)[0]?.querySelector('.reports-admin-engine-games');
+    expect(games?.querySelector('summary')?.textContent).toBe('Game by game (2)');
+    expect(cells(games)).toEqual([
+      ['96% (24 of 25 moves)', '40% (40 of 100 moves)', '0.2 points', '3.0 points'],
+      ['Not enough data (8 of 20 moves)', 'Not enough data', 'Not enough data', 'Not enough data'],
+    ]);
+    expect(games?.querySelector('tbody a')?.getAttribute('href')).toContain('xq-long');
   });
 
   it('keeps the reports readable while the engine figures are slow or failing', async () => {
@@ -240,6 +305,12 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function cells(scope: Element | null | undefined): (string | null)[][] {
+  return [...(scope?.querySelectorAll('tbody tr') ?? [])].map((row) =>
+    [...row.querySelectorAll('td')].map((cell) => cell.textContent),
+  );
 }
 
 function groups(root: HTMLElement): HTMLElement[] {

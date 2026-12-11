@@ -93,6 +93,14 @@
   display: block;
 }
 
+.reports-admin-engine-games {
+  margin-top: 8px;
+}
+
+.reports-admin-engine-games summary {
+  cursor: pointer;
+}
+
 .reports-admin-action-status {
   margin: 10px 0 0;
 }

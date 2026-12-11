@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { winPercent } from '@mistboard/game';
 import {
-  FAIR_PLAY_SCORE_CAP_CP,
+  FAIR_PLAY_MIN_CHECKED,
+  FAIR_PLAY_MIN_GAMES,
   type FairPlaySummaryGame,
   summarizeFairPlayAccount,
   summarizeFairPlayGame,
 } from './fair-play-summary.js';
+
+/** Giving up a +1.00 edge, in points of win chance. */
+const LOSS_100 = winPercent(100, null) - 50;
 
 function fixture(overrides: Partial<FairPlaySummaryGame> = {}): FairPlaySummaryGame {
   return {
@@ -36,8 +41,12 @@ test('known engine lines: account matches every best move, opponents never do', 
   const result = summarizeFairPlayGame(fixture());
   assert.deepEqual(result.account.topMoveMatch, { matches: 2, samples: 2, rate: 1 });
   assert.deepEqual(result.opponents.topMoveMatch, { matches: 0, samples: 2, rate: 0 });
-  assert.deepEqual(result.account.averageLoss, { totalCp: 0, samples: 2, cp: 0 });
-  assert.deepEqual(result.opponents.averageLoss, { totalCp: 200, samples: 2, cp: 100 });
+  assert.deepEqual(result.account.averageLoss, { total: 0, samples: 2, points: 0 });
+  assert.deepEqual(result.opponents.averageLoss, {
+    total: 2 * LOSS_100,
+    samples: 2,
+    points: LOSS_100,
+  });
   assert.equal(result.account.skipped.opening, 5);
   assert.equal(result.opponents.skipped.opening, 5);
   const black = summarizeFairPlayGame(fixture({ playerColor: 'black' }));
@@ -65,7 +74,7 @@ test('the first ten plies, forced moves, and +/-500cp or mate before the move ar
   assert.equal(result.account.skipped.decided, 1);
   assert.equal(result.opponents.skipped.decided, 2);
   assert.equal(result.account.topMoveMatch.samples + result.opponents.topMoveMatch.samples, 0);
-  assert.equal(result.account.averageLoss.cp, null);
+  assert.equal(result.account.averageLoss.points, null);
 });
 
 test('499cp remains eligible, missing child scores have separate sample counts, unstable rows are unjudged', () => {
@@ -97,7 +106,7 @@ test('missing/illegal engine bests do not inflate match rates and improvements c
   const result = summarizeFairPlayGame(game);
   assert.equal(result.account.topMoveMatch.rate, null);
   assert.equal(result.account.topMoveMatch.samples, 0);
-  assert.equal(result.account.averageLoss.cp, 0);
+  assert.equal(result.account.averageLoss.points, 0);
 });
 
 test('aggregate rates are weighted by move samples and groups carry the account rating', () => {
@@ -145,7 +154,7 @@ test('empty input reports zero samples and null rates, with no invented rating',
   assert.deepEqual(result.games, []);
   assert.deepEqual(result.missingAnalysisGames, []);
   assert.deepEqual(result.account.topMoveMatch, { matches: 0, samples: 0, rate: null });
-  assert.deepEqual(result.opponents.averageLoss, { totalCp: 0, samples: 0, cp: null });
+  assert.deepEqual(result.opponents.averageLoss, { total: 0, samples: 0, points: null });
 });
 
 test('whole payload contains only summary fields, never stored lines or positions, and leaves input immutable', () => {
@@ -164,12 +173,12 @@ test('Gomoku stored scores use Black POV, while fog uses White POV', () => {
     const game = fixture({ variant, playerColor: negative });
     game.moves = game.moves!.map((move, i) => ({ ...move, color: i % 2 ? negative : positive }));
     const result = summarizeFairPlayGame(game);
-    assert.equal(result.account.averageLoss.cp, 100);
-    assert.equal(result.opponents.averageLoss.cp, 0);
+    assert.equal(result.account.averageLoss.points, LOSS_100);
+    assert.equal(result.opponents.averageLoss.points, 0);
   }
 });
 
-test('a move into mate or a huge swing loses at most the capped scale', () => {
+test('a move into mate or a huge swing loses at most the whole win chance', () => {
   const game = fixture();
   // Red's move 10 walks from +100 into a mate against; Black's move 11 then
   // throws that away for a +5000 red eval; Red's move 12 gets mated again.
@@ -187,13 +196,104 @@ test('a move into mate or a huge swing loses at most the capped scale', () => {
   }));
   game.moves = game.moves!.map((move) => ({ ...move, uci: 'other' }));
   const result = summarizeFairPlayGame(game);
-  // Ply 10: 100 -> -cap. Plies 11 and 12 start from a mate or >= 500cp: decided.
+  // Ply 10: a small edge to nothing. Plies 11 and 12 start from a mate or >= 500cp: decided.
   assert.deepEqual(result.account.averageLoss, {
-    totalCp: 100 + FAIR_PLAY_SCORE_CAP_CP,
+    total: winPercent(100, null),
     samples: 1,
-    cp: 100 + FAIR_PLAY_SCORE_CAP_CP,
+    points: winPercent(100, null),
   });
   assert.equal(result.account.skipped.decided, 1);
   assert.equal(result.opponents.skipped.decided, 2);
   assert.equal(result.opponents.averageLoss.samples, 0);
+});
+
+test('a position is decided by win chance on the engine that scored it, never by the raw score', () => {
+  const decided = (engineId: string, cp: number) => {
+    const game = fixture({ engineId });
+    game.analysis = game.analysis!.map((row) => ({ ...row, cp: row.ply === 10 ? cp : 0 }));
+    return summarizeFairPlayGame(game).account.skipped.decided === 1;
+  };
+  // 500 is a 75% win chance in Go, still a game; the shared cutoff dropped it.
+  assert.equal(decided('katago-go-analysis@2+net', 500), false);
+  assert.equal(decided('katago-go-analysis@2+net', -500), false);
+  assert.equal(decided('katago-go-analysis@2+net', 800), true);
+  // 100 is near certain in Chinese Checkers; the shared cutoff kept it.
+  assert.equal(decided('cc-analysis@3+x', 100), true);
+  assert.equal(decided('cc-analysis@3+x', -100), true);
+  assert.equal(decided('cc-analysis@3+x', 40), false);
+  assert.equal(decided('fixture-analysis@1', 500), true);
+});
+
+/** A game whose player has `checked` judged moves and matches `matched` of them. */
+function played(roomId: string, checked: number, matched: number): FairPlaySummaryGame {
+  const plies = 10 + 2 * checked;
+  return fixture({
+    roomId,
+    moves: Array.from({ length: plies }, (_, i) => ({
+      color: i % 2 ? 'black' : 'red',
+      uci: i % 2 === 0 && (i - 10) / 2 < matched ? 'best' : 'other',
+      legalMoves: ['best', 'other'],
+    })),
+    analysis: Array.from({ length: plies + 1 }, (_, ply) => ({
+      ply,
+      cp: 0,
+      mate: null,
+      best: 'best',
+    })),
+  });
+}
+
+test('a short perfect game is not enough data, alone or repeated', () => {
+  const one = summarizeFairPlayAccount('user', [played('short', 8, 8)]);
+  assert.equal(one.groups[0]!.account.topMoveMatch.rate, 1);
+  assert.deepEqual(one.groups[0]!.enoughData, { account: false, opponents: false });
+  assert.equal(one.games[0]!.enoughData, false);
+  // Even so, the likely range says how little eight moves show.
+  assert.ok(one.groups[0]!.likelyRange.account.topMoveMatch!.low < 0.7);
+  assert.equal(one.groups[0]!.likelyRange.account.averageLoss, null);
+
+  const few = Array.from({ length: FAIR_PLAY_MIN_GAMES }, (_, i) => played(`s${i}`, 8, 8));
+  assert.equal(summarizeFairPlayAccount('user', few).groups[0]!.enoughData.account, false);
+});
+
+test('a group is read only with both enough games and enough checked moves', () => {
+  const enough = (games: FairPlaySummaryGame[]) =>
+    summarizeFairPlayAccount('user', games).groups[0]!.enoughData.account;
+  const each = FAIR_PLAY_MIN_CHECKED / FAIR_PLAY_MIN_GAMES;
+  const full = Array.from({ length: FAIR_PLAY_MIN_GAMES }, (_, i) => played(`g${i}`, each, 4));
+  assert.equal(enough(full), true);
+  assert.equal(enough([...full.slice(1), played('less', each - 1, 4)]), false);
+  // One long game has the moves and not the games. A game with nothing checked
+  // does not count as one of the five.
+  assert.equal(enough([played('long', 2 * FAIR_PLAY_MIN_CHECKED, 4)]), false);
+  assert.equal(enough([...full.slice(1), played('empty', 0, 0), played('x', 0, 0)]), false);
+});
+
+test('the likely range holds the rate, narrows with more games and widens when games differ', () => {
+  const range = (games: FairPlaySummaryGame[]) => {
+    const group = summarizeFairPlayAccount('user', games).groups[0]!;
+    const { low, high } = group.likelyRange.account.topMoveMatch!;
+    assert.ok(low <= group.account.topMoveMatch.rate! && group.account.topMoveMatch.rate! <= high);
+    assert.ok(low >= 0 && high <= 1);
+    return high - low;
+  };
+  const even = (count: number) => Array.from({ length: count }, (_, i) => played(`e${i}`, 20, 10));
+  const uneven = Array.from({ length: 6 }, (_, i) => played(`u${i}`, 20, i % 2 ? 20 : 0));
+  assert.ok(range(even(20)) < range(even(6)));
+  assert.ok(range(uneven) > range(even(6)));
+});
+
+test('one unusual game stands beside the same player’s other games, its own left out', () => {
+  const usual = Array.from({ length: 5 }, (_, i) => played(`u${i}`, 20, 8));
+  const other = fixture({ roomId: 'other-pool', timeClass: 'rapid' });
+  const result = summarizeFairPlayAccount('user', [played('odd', 20, 20), ...usual, other]);
+  const odd = result.games[0]!;
+  assert.equal(odd.account.topMoveMatch.rate, 1);
+  assert.equal(odd.enoughData, true);
+  assert.deepEqual(odd.otherGames.topMoveMatch, { matches: 40, samples: 100, rate: 0.4 });
+  assert.equal(odd.otherGames.enoughData, true);
+  // The usual games have the odd one among their others.
+  assert.deepEqual(result.games[1]!.otherGames.topMoveMatch.matches, 52);
+  assert.equal(result.games[6]!.otherGames.topMoveMatch.samples, 0);
+  assert.equal(result.games[6]!.otherGames.enoughData, false);
 });

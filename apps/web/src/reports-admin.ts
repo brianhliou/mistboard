@@ -36,12 +36,16 @@ type ClosedReport = AdminReport & { reportedHandle: string };
 
 type EngineTotals = {
   topMoveMatch: { matches: number; samples: number; rate: number | null };
-  averageLoss: { samples: number; cp: number | null };
+  averageLoss: { samples: number; points: number | null };
 };
+
+type LikelyRange = { low: number; high: number } | null;
+type SideRanges = { topMoveMatch: LikelyRange; averageLoss: LikelyRange };
 
 type EngineSummary = {
   analyzedGames: number;
   gamesConsidered: number;
+  minimum: { games: number; checked: number; gameChecked: number };
   groups: {
     variant: string;
     timeClass: string | null;
@@ -49,6 +53,18 @@ type EngineSummary = {
     analyzedGames: number;
     account: EngineTotals;
     opponents: EngineTotals;
+    enoughData: { account: boolean; opponents: boolean };
+    likelyRange: { account: SideRanges; opponents: SideRanges };
+  }[];
+  games: {
+    roomId: string;
+    variant: string;
+    timeClass: string | null;
+    endedAt: string;
+    analysisStatus: string;
+    account: EngineTotals;
+    enoughData: boolean;
+    otherGames: EngineTotals & { enoughData: boolean };
   }[];
 };
 
@@ -208,19 +224,15 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
   const scope = element(
     'p',
     'reports-admin-muted',
-    `${summary.analyzedGames} of ${summary.gamesConsidered} games read have a stored analysis. Same games on both sides; opening, forced and already decided moves are left out.`,
+    `${summary.analyzedGames} of ${summary.gamesConsidered} games read have a stored analysis. Same games on both sides; opening, forced and already decided moves are left out. The range after each figure is where the true figure likely sits.`,
   );
   if (summary.groups.length === 0) return [scope];
-  const table = element('table', 'reports-admin-table');
-  const headRow = document.createElement('tr');
-  for (const text of ['Games', 'Side', 'Matches the engine', 'Average loss']) {
-    const cell = element('th', '', text);
-    cell.setAttribute('scope', 'col');
-    headRow.append(cell);
-  }
-  const thead = document.createElement('thead');
-  thead.append(headRow);
-  const tbody = document.createElement('tbody');
+  const { table, tbody } = buildTable([
+    'Games',
+    'Side',
+    'Matches the engine',
+    'Win chance lost per move',
+  ]);
   for (const group of summary.groups) {
     const name = element('th', '');
     name.setAttribute('scope', 'rowgroup');
@@ -234,36 +246,145 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
       ),
     );
     const player = document.createElement('tr');
-    player.append(name, ...sideCells('Player', group.account));
+    player.append(
+      name,
+      element('td', '', 'Player'),
+      ...figureCells(
+        group.account,
+        group.enoughData.account,
+        summary.minimum,
+        group.likelyRange.account,
+      ),
+    );
     const opponents = document.createElement('tr');
-    opponents.append(...sideCells('Opponents', group.opponents));
+    opponents.append(
+      element('td', '', 'Opponents'),
+      ...figureCells(
+        group.opponents,
+        group.enoughData.opponents,
+        summary.minimum,
+        group.likelyRange.opponents,
+      ),
+    );
     tbody.append(player, opponents);
   }
-  table.append(thead, tbody);
-  const scroller = element('div', 'reports-admin-table-scroll');
-  scroller.append(table);
-  return [scope, scroller];
+  const games = buildEngineGames(summary);
+  return [scope, scroller(table), ...(games ? [games] : [])];
 }
 
-function sideCells(label: string, totals: EngineTotals): HTMLElement[] {
+// Each checked game beside the player's other games of the same kind, so one
+// unusual game stands out as one game.
+function buildEngineGames(summary: EngineSummary): HTMLElement | null {
+  const games = summary.games.filter((game) => game.account.topMoveMatch.samples > 0);
+  if (games.length === 0) return null;
+  const { table, tbody } = buildTable([
+    'Game',
+    'Matches the engine',
+    'In their other games',
+    'Win chance lost per move',
+    'In their other games',
+  ]);
+  for (const game of games) {
+    const name = element('th', '');
+    name.setAttribute('scope', 'row');
+    const link = element(
+      'a',
+      'site-inline-link',
+      [variantDisplayLabel(game.variant), game.timeClass].filter(Boolean).join(', '),
+    ) as HTMLAnchorElement;
+    link.href = finishedGameHref(game.roomId, game.variant);
+    name.append(link, element('span', 'reports-admin-muted', ` ${formatDate(game.endedAt)}`));
+    const { topMoveMatch: match, averageLoss: loss } = game.account;
+    const others = game.otherGames;
+    const row = document.createElement('tr');
+    row.append(
+      name,
+      element(
+        'td',
+        '',
+        game.enoughData
+          ? matchText(match)
+          : `Not enough data (${match.samples} of ${summary.minimum.gameChecked} moves)`,
+      ),
+      element('td', '', others.enoughData ? matchText(others.topMoveMatch) : 'Not enough data'),
+      element('td', '', game.enoughData ? lossText(loss) : 'Not enough data'),
+      element('td', '', others.enoughData ? lossText(others.averageLoss) : 'Not enough data'),
+    );
+    tbody.append(row);
+  }
+  const details = element('details', 'reports-admin-engine-games');
+  details.append(element('summary', '', `Game by game (${games.length})`), scroller(table));
+  return details;
+}
+
+function buildTable(headings: readonly string[]): { table: HTMLElement; tbody: HTMLElement } {
+  const table = element('table', 'reports-admin-table');
+  const headRow = document.createElement('tr');
+  for (const text of headings) {
+    const cell = element('th', '', text);
+    cell.setAttribute('scope', 'col');
+    headRow.append(cell);
+  }
+  const thead = document.createElement('thead');
+  thead.append(headRow);
+  const tbody = document.createElement('tbody');
+  table.append(thead, tbody);
+  return { table, tbody };
+}
+
+function scroller(table: HTMLElement): HTMLElement {
+  const box = element('div', 'reports-admin-table-scroll');
+  box.append(table);
+  return box;
+}
+
+// Below the minimum sample no rate is shown at all: a short strong game would
+// read as evidence.
+function figureCells(
+  totals: EngineTotals,
+  enoughData: boolean,
+  minimum: EngineSummary['minimum'],
+  ranges: SideRanges,
+): HTMLElement[] {
   const { topMoveMatch: match, averageLoss: loss } = totals;
+  if (!enoughData) {
+    const cell = element('td', 'reports-admin-muted');
+    cell.setAttribute('colspan', '2');
+    cell.textContent = `Not enough data: ${match.samples} moves checked. It takes ${minimum.games} games and ${minimum.checked} moves.`;
+    return [cell];
+  }
+  const matchRange = ranges.topMoveMatch;
+  const lossRange = ranges.averageLoss;
   return [
-    element('td', '', label),
     element(
       'td',
       '',
-      match.rate === null
-        ? 'no moves counted'
-        : `${Math.round(match.rate * 100)}% (${match.matches} of ${match.samples} moves)`,
+      matchRange
+        ? `${matchText(match)}, likely ${percent(matchRange.low)} to ${percent(matchRange.high)}`
+        : matchText(match),
     ),
     element(
       'td',
       '',
-      loss.cp === null
-        ? 'no moves counted'
-        : `${(loss.cp / 100).toFixed(2)} pawns (${loss.samples} moves)`,
+      lossRange
+        ? `${lossText(loss)}, likely ${lossRange.low.toFixed(1)} to ${lossRange.high.toFixed(1)}`
+        : lossText(loss),
     ),
   ];
+}
+
+function percent(share: number): string {
+  return `${Math.round(share * 100)}%`;
+}
+
+function matchText(match: EngineTotals['topMoveMatch']): string {
+  return match.rate === null
+    ? 'no moves counted'
+    : `${percent(match.rate)} (${match.matches} of ${match.samples} moves)`;
+}
+
+function lossText(loss: EngineTotals['averageLoss']): string {
+  return loss.points === null ? 'no moves counted' : `${loss.points.toFixed(1)} points`;
 }
 
 // ── outcomes ────────────────────────────────────────────────────────────────
