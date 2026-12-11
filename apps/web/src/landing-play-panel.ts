@@ -1,5 +1,6 @@
 import {
   canonicalVariantOrderIndex,
+  compactPaceLabel,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   DAYS_PER_MOVE_OPTIONS,
@@ -1750,12 +1751,7 @@ export function buildPlayPanel(
 }
 
 function formatClock(timeControl: { initialMs: number; incrementMs: number }): string {
-  const preset = LANDING_TIME_PRESETS.find(
-    (p) => p.initialMs === timeControl.initialMs && p.incrementMs === timeControl.incrementMs,
-  );
-  if (preset) return preset.label.replace(/\s+/g, '');
-  const minutes = timeControl.initialMs / 60_000;
-  return `${Number.isInteger(minutes) ? minutes : minutes.toFixed(1)}+${timeControl.incrementMs / 1000}`;
+  return compactPaceLabel(timeControl.initialMs, timeControl.incrementMs);
 }
 
 /** Whether this visit shows the play panel. It is the default (promoted

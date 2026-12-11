@@ -286,8 +286,9 @@ export type LandingLobbyBotOfferContext = {
 //     default. Never faster: the default is the pace a first game is dropped
 //     into (bot games moved to 10+5 because guests flagged a third of their
 //     xiangqi and jieqi games at 3+2), so a rotation below it would
-//     re-introduce the flagging the default was set to stop. With 10+5 the
-//     slowest rung, every row advertises 10+5 today.
+//     re-introduce the flagging the default was set to stop. Classical is
+//     left out: a bot row is the quick way in, and 30+20 is a pick for the
+//     setup window, so every row advertises 10+5 today.
 // Rung and clock advance on different strides, so a variant with three of
 // each shows every pairing over nine buckets instead of the same three.
 export function landingLobbyBotOffer(
@@ -326,7 +327,10 @@ function lobbyPaces(
   const floor = TIME_CONTROLS.findIndex((tc) => tc.id === botDefault);
   const slowEnough = TIME_CONTROLS.filter(
     (tc, index) =>
-      index >= floor && allowedPaces.includes(tc.id) && isAllowedEngineTimeControl(gameSpecId, tc),
+      index >= floor &&
+      tc.timeClass !== 'classical' &&
+      allowedPaces.includes(tc.id) &&
+      isAllowedEngineTimeControl(gameSpecId, tc),
   ).map((tc) => tc.id);
   return slowEnough.length > 0 ? slowEnough : [botDefault];
 }

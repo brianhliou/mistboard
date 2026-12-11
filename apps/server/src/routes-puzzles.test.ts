@@ -17,6 +17,7 @@ import { positionPuzzleFixture } from './fixtures/xiangqi-position-packet.js';
 import { close, getPool, init } from './persistence-db.js';
 import { puzzleServingRating } from './puzzle-rating.js';
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
+import { puzzleStoreRead } from './puzzle-store-test-support.js';
 import { loadPuzzleStorm, startPuzzleStorm } from './puzzle-storm.js';
 import { loadPuzzleStreak, savePuzzleStreak, startPuzzleStreak } from './puzzle-streak.js';
 import type { HttpApiContext } from './routes/lib.js';
@@ -685,7 +686,6 @@ test('player puzzle listing matches exact provenance, intersects filters and wit
   const rows = [matching, other, untagged, hidden].map((data) => ({
     data,
     hidden: data.id === hidden.id,
-    position_only: false,
   }));
   resetPuzzleStoreForTests();
   init('postgres://unused@127.0.0.1:9/never');
@@ -693,12 +693,10 @@ test('player puzzle listing matches exact provenance, intersects filters and wit
     await close();
     resetPuzzleStoreForTests();
   });
-  t.mock.method(getPool(), 'query', async (sql: string) => {
+  t.mock.method(getPool(), 'query', async (sql: string, values?: unknown[]) => {
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles')) {
-      assert.match(sql, /WHERE hidden_reason IS NULL/);
-      return { rows: rows.filter((row) => !row.hidden) };
-    }
+    const served = puzzleStoreRead(sql, values, () => rows.filter((row) => !row.hidden));
+    if (served) return served;
     assert.match(sql, /FROM puzzle_ratings|FROM puzzle_quality_sessions/);
     return { rows: [] };
   });
@@ -1157,12 +1155,12 @@ test('a credit puzzle detail publishes exactly one setup move and no source-game
     setupMove,
   };
   const queries: string[] = [];
-  t.mock.method(getPool(), 'query', async (sql: string) => {
+  t.mock.method(getPool(), 'query', async (sql: string, values?: unknown[]) => {
     queries.push(sql);
     if (sql.includes('SELECT seed_hash')) return { rows: [{ seed_hash: seedPuzzleContentHash() }] };
-    if (sql.includes('SELECT data, position_only FROM puzzles'))
-      return { rows: [{ data: stored, position_only: true }] };
-    return { rows: [] };
+    return (
+      puzzleStoreRead(sql, values, () => [{ data: stored, position_only: true }]) ?? { rows: [] }
+    );
   });
   const response = await route(`/api/puzzles/${puzzle.id}`);
   assert.equal(response.status, 200);

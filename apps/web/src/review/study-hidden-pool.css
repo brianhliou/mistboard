@@ -1,0 +1,45 @@
+/* The "still face-down" panel under a study's board (review/study-hidden-pool.ts).
+   It keeps one height for the whole chapter, so stepping through the moves never
+   shifts what is below it: every side fits on one line at its fullest (8 pieces
+   in Flip Jungle), and that line stays when the side runs out. */
+.review-hidden-pool {
+  container: study-hidden-pool / inline-size;
+  align-self: stretch;
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 16px;
+  margin-top: 0;
+  padding: 2px 4px;
+  /* The board's own edge closes the board. */
+  border-top: 0;
+}
+.review-hidden-pool .hidden-pool__caption {
+  grid-column: 1 / -1;
+}
+.review-hidden-pool .hidden-pool__row {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.review-hidden-pool .hidden-pool__label {
+  flex: 0 0 3.2em;
+  min-width: 0;
+}
+/* The shared panel's fixed red is dim on the dark theme. */
+.review-hidden-pool .hidden-pool__row[data-ink="red"] .hidden-pool__label {
+  color: var(--ink-red);
+}
+.review-hidden-pool .hidden-pool__pieces {
+  --capture-piece-size: clamp(18px, calc((100cqw - 21px - 3.2em - 6px) / 8), 30px);
+  flex-wrap: nowrap;
+  min-height: var(--capture-piece-size);
+  align-items: center;
+}
+/* Two halves of 8 pieces need about 480px. A phone gives each side its own line. */
+@container study-hidden-pool (width < 480px) {
+  .review-hidden-pool .hidden-pool__row {
+    grid-column: 1 / -1;
+  }
+}

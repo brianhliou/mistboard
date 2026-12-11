@@ -324,6 +324,9 @@ for (const rules of CASES) {
         const built = await buildStudyFromGame(rules.variant, played.roomId);
         assert.ok(built.ok, JSON.stringify(built));
         assert.equal(built.name, 'Alice vs Bob');
+        // The first mover is `red`, whatever colour the opening flip gave.
+        assert.equal(built.tags.red, 'Alice');
+        assert.equal(built.tags.black, 'Bob');
         assert.match(built.tags.site, new RegExp(`/game/${played.roomId}$`));
         const study = rules.studyBoards(built.tree);
         const game = gameBoards(rules.tenant, played.events, rules.gameBoard);
@@ -469,6 +472,22 @@ test('every hidden-deal study variant has a study-from-game writer', () => {
   );
 });
 
+test('a game with no names saves no name tags', async () => {
+  const played = playGame(banqiTenant as AnyTenant, 'bq_nameless', getBanqiLegalMoves as never, {
+    plies: 12,
+    seed: 7,
+  });
+  const record = { ...played.record, whiteName: '', blackName: '' } as RecentEveGameRecord;
+  setStudyFromGameStoreForTests(storeOf(record, played.events));
+  try {
+    const built = await buildStudyFromGame(BANQI_SPEC_ID, played.roomId);
+    assert.ok(built.ok, JSON.stringify(built));
+    assert.deepEqual(Object.keys(built.tags), ['date', 'site']);
+  } finally {
+    setStudyFromGameStoreForTests(null);
+  }
+});
+
 test('the chapter names seats as the postgame page does: a private seat stays Anonymous', async () => {
   const played = playGame(banqiTenant as AnyTenant, 'bq_names', getBanqiLegalMoves as never, {
     plies: 12,
@@ -492,6 +511,8 @@ test('the chapter names seats as the postgame page does: a private seat stays An
     const built = await buildStudyFromGame(BANQI_SPEC_ID, played.roomId);
     assert.ok(built.ok, JSON.stringify(built));
     assert.equal(built.name, 'Anonymous vs dave');
+    assert.equal(built.tags.red, 'Anonymous');
+    assert.equal(built.tags.black, 'dave');
     assert.doesNotMatch(JSON.stringify(built), /carol/);
   } finally {
     setStudyFromGameStoreForTests(null);
@@ -603,6 +624,8 @@ test('POST /api/studies/from-game creates a private study only for a finished si
   );
   assert.ok(serializedTreeRootFen(body.chapters[0].root));
   assert.deepEqual(chapter?.tags, {
+    red: 'Alice',
+    black: 'Bob',
     date: played.record.endedAt.toISOString().slice(0, 10),
     site: `https://mistboard.com/banqi/game/${played.roomId}`,
   });

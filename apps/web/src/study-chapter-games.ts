@@ -183,7 +183,8 @@ function monthYear(date: Date, locale: Locale): string {
 /**
  * One line under the study title, from the tags: "47 games · Oct 2022 to Sep
  * 2026 · Tony Fung Ga Zen +20 =17 -10". Only for a study with a focus player;
- * the score is from that player's side.
+ * the score is from that player's side,
+ * and is left out when no game records a result.
  */
 export function studyGamesSummary(
   chapters: readonly GameChapter[],
@@ -203,6 +204,8 @@ export function studyGamesSummary(
     const to = monthYear(dates[dates.length - 1]!, locale);
     parts.push(from === to ? from : t('study.gamesSummaryRange', { from, to }, locale));
   }
+  // Games without a result (saved from the site) have no score to give.
+  if (score.wins + score.draws + score.losses === 0) return parts.join(' · ');
   // The name as the reader's locale writes it (冯家俊 on a Chinese page).
   const first = games[0]!;
   const localized = localizedChapterTags(first.tags!, first.i18n, locale);

@@ -14,7 +14,10 @@ export type ChineseCheckersShowcase = { readonly study: string; readonly chapter
  * Setting it changes the page text, so it also takes an updatedAt and an
  * updateNote on the page, then `npm run articles:fingerprint`.
  */
-export const CHINESE_CHECKERS_SHOWCASE_STUDY: ChineseCheckersShowcase | null = null;
+export const CHINESE_CHECKERS_SHOWCASE_STUDY: ChineseCheckersShowcase | null = {
+  study: 'dj8d7ct8',
+  chapter: 'mpDtGMtn',
+};
 
 const STUDY_ID = /^[A-Za-z0-9_-]{4,32}$/;
 

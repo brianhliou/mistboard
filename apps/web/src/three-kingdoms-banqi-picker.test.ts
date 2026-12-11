@@ -69,10 +69,10 @@ describe('TK setup uses the server runtime roster', () => {
     const fetcher = await load();
     const select = open();
     expect(select).not.toBeNull();
-    expect([...select!.options].map((o) => o.value)).toEqual(options.map((e) => e.id));
+    expect([...select!.options].map((o) => o.value)).toEqual(options.map((e) => e.id).reverse());
     expect([...select!.options].map((o) => o.value)).not.toContain(ORIGINAL);
     expect([...select!.options].map((o) => o.textContent)).toEqual(
-      Array.from({ length: 8 }, (_, i) => `Misty Level ${i + 1}`),
+      Array.from({ length: 8 }, (_, i) => `Misty Level ${8 - i}`),
     );
     expect(webVariantTenantForSpecId('three-kingdoms-banqi')!.landing!.defaultEngineId).toBe(L4);
     expect(select!.value).toBe(L4);

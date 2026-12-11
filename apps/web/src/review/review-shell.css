@@ -1418,40 +1418,45 @@
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
-    [data-col1-area="nav"] {
+    [data-col1-area="note"] {
     order: 2;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
-    [data-col1-area="moves"] {
+    [data-col1-area="nav"] {
     order: 3;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
-    [data-col1-area="extra"] {
+    [data-col1-area="moves"] {
     order: 4;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
-    [data-col1-area="under"] {
+    [data-col1-area="extra"] {
     order: 5;
+  }
+  .review-shell:not(.review-shell--embedded)
+    .review-shell__cluster--col1-stack
+    [data-col1-area="under"] {
+    order: 6;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
     .review-shell__left
     > .review-rail-group {
-    order: 6;
+    order: 7;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
     [data-col1-area="summary"] {
-    order: 7;
+    order: 8;
   }
   .review-shell:not(.review-shell--embedded)
     .review-shell__cluster--col1-stack
     .review-shell__left
     > .review-rail-group--deferred {
-    order: 8;
+    order: 9;
   }
   /* The move strip: a few rows that scroll on their own; the list keeps the
      current move in view inside its own scroller (move-list.ts). */
@@ -1976,32 +1981,35 @@
   .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="board"] {
     order: 1;
   }
-  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="nav"] {
+  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="note"] {
     order: 2;
   }
-  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="moves"] {
+  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="nav"] {
     order: 3;
   }
-  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="extra"] {
+  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="moves"] {
     order: 4;
   }
-  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="under"] {
+  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="extra"] {
     order: 5;
+  }
+  .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="under"] {
+    order: 6;
   }
   .review-shell--embedded
     .review-shell__cluster--col1-stack
     .review-shell__left
     > .review-rail-group {
-    order: 6;
+    order: 7;
   }
   .review-shell--embedded .review-shell__cluster--col1-stack [data-col1-area="summary"] {
-    order: 7;
+    order: 8;
   }
   .review-shell--embedded
     .review-shell__cluster--col1-stack
     .review-shell__left
     > .review-rail-group--deferred {
-    order: 8;
+    order: 9;
   }
   /* The move strip: a few rows that scroll on their own; the list keeps the
      current move in view inside its own scroller (move-list.ts). */

@@ -2269,6 +2269,195 @@ html.landing-setup-open body {
   color: color-mix(in srgb, var(--site-text) 42%, transparent);
 }
 
+/* Six equal columns are too narrow for "30 + 20" and "Custom" on a small phone;
+   there each option takes the width its label needs. */
+@media (max-width: 389px) {
+  .landing-setup-sheet
+    .landing-setup-row
+    .landing-time-presets:not(.landing-correspondence-presets):not([hidden]) {
+    display: flex;
+  }
+
+  .landing-setup-sheet
+    .landing-setup-row
+    .landing-time-presets:not(.landing-correspondence-presets)
+    > .landing-start-option {
+    flex: 1 1 auto;
+    padding-inline: 2px;
+    white-space: nowrap;
+  }
+}
+
+/* Custom time: two sliders in the presets' place, at the presets' height, so
+   the row and the window keep their size. The native input is laid over a drawn
+   track; it is taller than the track so a finger has the whole row to land on,
+   and wider by the thumb's clear border so the thumb reaches both ends. */
+.landing-pace-sliders {
+  --pace-thumb: 16px;
+  --pace-thumb-hit: 28px;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr) 72px;
+  gap: 18px;
+  align-items: center;
+  min-height: 46px;
+}
+
+.landing-pace-sliders[hidden] {
+  display: none;
+}
+
+.landing-pace-back {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border: 1px solid var(--site-border);
+  border-radius: 8px;
+  background: var(--site-panel);
+  color: var(--site-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.landing-pace-back:focus-visible {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 2px;
+}
+
+.landing-pace-slider {
+  display: grid;
+  min-width: 0;
+  height: 46px;
+  grid-template-rows: 20px 26px;
+}
+
+.landing-pace-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  line-height: 20px;
+}
+
+.landing-pace-slider-name {
+  overflow: hidden;
+  color: var(--site-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landing-pace-slider-value {
+  color: var(--site-heading);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 780;
+}
+
+.landing-pace-track {
+  position: relative;
+  display: block;
+  height: 26px;
+}
+
+.landing-pace-track::before {
+  position: absolute;
+  inset: 9px 0;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--site-text) 14%, var(--site-panel));
+  background-image: linear-gradient(var(--site-accent), var(--site-accent));
+  background-repeat: no-repeat;
+  background-size: calc(var(--pace-thumb) / 2 + var(--pace-fill, 0) * (100% - var(--pace-thumb)))
+    100%;
+  content: "";
+}
+
+.landing-pace-track input {
+  --pace-overhang: calc((var(--pace-thumb-hit) - var(--pace-thumb)) / 2);
+  position: absolute;
+  top: -16px;
+  left: calc(-1 * var(--pace-overhang));
+  width: calc(100% + 2 * var(--pace-overhang));
+  height: 42px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 16px 0 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+  outline: 0;
+  touch-action: pan-y;
+}
+
+.landing-pace-track input::-webkit-slider-runnable-track {
+  height: 26px;
+  background: transparent;
+}
+
+.landing-pace-track input::-moz-range-track {
+  height: 26px;
+  background: transparent;
+}
+
+.landing-pace-track input::-webkit-slider-thumb {
+  width: var(--pace-thumb-hit);
+  height: var(--pace-thumb-hit);
+  box-sizing: border-box;
+  margin-top: -1px;
+  appearance: none;
+  border: 6px solid transparent;
+  border-radius: 50%;
+  background: var(--site-accent) padding-box;
+}
+
+.landing-pace-track input::-moz-range-thumb {
+  width: var(--pace-thumb-hit);
+  height: var(--pace-thumb-hit);
+  box-sizing: border-box;
+  border: 6px solid transparent;
+  border-radius: 50%;
+  background: var(--site-accent) padding-box;
+}
+
+.landing-pace-track:has(input:focus-visible)::before {
+  outline: 2px solid var(--site-accent);
+  outline-offset: 4px;
+}
+
+.landing-pace-speed {
+  color: var(--site-heading);
+  font-size: 14px;
+  font-weight: 780;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The phone sheet says the speed in the row's hint line instead. */
+.landing-setup-sheet .landing-pace-sliders {
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.landing-setup-sheet .landing-pace-speed {
+  display: none;
+}
+
+/* Forced colours drop the drawn track and thumb; the system slider stands in. */
+@media (forced-colors: active) {
+  .landing-pace-track::before {
+    content: none;
+  }
+
+  .landing-pace-track input,
+  .landing-pace-track input::-webkit-slider-thumb {
+    appearance: auto;
+  }
+}
+
 /* Keyboard focus: an accent ring with a gap, on every control. */
 .landing-setup-dialog
   .landing-setup-row

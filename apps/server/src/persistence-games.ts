@@ -1,7 +1,7 @@
 import {
   type ChineseCheckersSide,
   type Color,
-  TIME_CONTROLS,
+  TIME_CLASS_ESTIMATE_BANDS,
   type TimeClass,
   type XiangqiColor,
 } from '@mistboard/game';
@@ -1328,6 +1328,18 @@ export type GameFacets = {
   results: string[];
 };
 
+// timeClassForPace in SQL, so a custom pace (#1375) is found under the speed its
+// game page names, not only the presets. A correspondence allowance is a day or
+// more a move, which no live clock reaches, and has no speed here. Built from
+// code constants only, never from input.
+function timeClassSql(timeClass: TimeClass): string {
+  const { minSeconds, maxSeconds } = TIME_CLASS_ESTIMATE_BANDS[timeClass];
+  const estimate = '(games.initial_ms + 40 * games.increment_ms)';
+  const bounds = [`${estimate} >= ${minSeconds * 1000}`, 'games.initial_ms < 86400000'];
+  if (maxSeconds !== null) bounds.push(`${estimate} < ${maxSeconds * 1000}`);
+  return `(${bounds.join(' AND ')})`;
+}
+
 // Translate filters into a parameterized WHERE clause. Every value is bound as a
 // query parameter ($n) — nothing is string-interpolated — so the filter set is
 // injection-safe even though it is assembled dynamically. Exported for unit
@@ -1401,12 +1413,7 @@ export function buildGameQueryWhere(filters: GameQueryFilters): {
   if (filters.termination) conditions.push(`games.termination = ${bind(filters.termination)}`);
   if (typeof filters.rated === 'boolean') conditions.push(`games.rated = ${bind(filters.rated)}`);
   if (filters.timeClass) {
-    const matches = TIME_CONTROLS.filter((tc) => tc.timeClass === filters.timeClass);
-    const ors = matches.map(
-      (tc) =>
-        `(games.initial_ms = ${bind(tc.initialMs)} AND games.increment_ms = ${bind(tc.incrementMs)})`,
-    );
-    conditions.push(ors.length > 0 ? `(${ors.join(' OR ')})` : 'FALSE');
+    conditions.push(timeClassSql(filters.timeClass));
   }
   if (typeof filters.plyMin === 'number') {
     conditions.push(`games.ply_count >= ${bind(filters.plyMin)}`);

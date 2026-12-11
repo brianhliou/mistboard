@@ -416,7 +416,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: false,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: ffqBanqiOffered,
       acceptsDeepLink: ffqBanqiOffered,
       get modes() {
@@ -469,7 +469,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       engineOptions: [
         ...[1, 2, 3, 4, 5, 6, 7, 8].map((level) => ({
           id: `rapfi-level-${level}`,
@@ -589,7 +589,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Find opponent seeks and friend games (invite link or a named
       // challenge), casual or rated.
       modes: ['pve', 'pvp', 'lobby'],
@@ -664,7 +664,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // Deliberate ladder: guests flagged 36% of xiangqi games at 3+2 (n=22,
       // measured 2026-09-01) while signed-in players flagged none, so the
       // preselected pace moves up two rungs. 3+2 stays on offer.
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: xiangqiEnabled,
       acceptsDeepLink: xiangqiEnabled,
       // Standard-Xiangqi public profiles, ordered strongest-first. FSF supplies
@@ -788,7 +788,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         },
       ],
       defaultEngineId: 'python-fdx-v1.1',
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: darkXiangqiEnabled,
     },
@@ -838,7 +838,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       // jieqi games at 3+2 and abandoned another 24% (n=37, 2026-09-01), for a
       // 44% rate of reaching any real result; signed-in players flagged none.
       // Hidden piece identities make every move a re-read of the board.
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: jieqiEnabled,
       // The jieqi ladder, strongest first: jieqiEngineOptions() above.
@@ -894,7 +894,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: alwaysEnabled,
       acceptsDeepLink: alwaysEnabled,
       // Hand mirror of BANQI_PLAYABLE_ENGINES; strongest first. L7 keeps its stored id.
@@ -951,7 +951,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: jungleEnabled,
       acceptsDeepLink: jungleEnabled,
       // One classical Misty ladder, with KataGo kept as a separate opponent.
@@ -1011,7 +1011,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       offerInMenu: jungleFlipEnabled,
       acceptsDeepLink: jungleFlipEnabled,
       // Hand mirror of JUNGLE_FLIP_PLAYABLE_ENGINES; L8 requires the runtime roster.
@@ -1059,7 +1059,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Retired 2026-10-11: no menu entry and no deep link; the block stays for
       // replays and for games already in progress.
       offerInMenu: hiddenFromMenu,
@@ -1116,11 +1116,10 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      // All four paces, 1+1 included (Brian, 2026-11-06: "part of the
-      // challenge"). A turn here is a move plus a duck placement, so 1+1 is
-      // very fast; 5+5 stays the preselected default
+      // Every preset, 1+1 included (decided 2026-11-06). A turn here is a move
+      // plus a duck placement, so 1+1 is very fast; 5+5 stays the preselected default
       // (VARIANT_DEFAULT_TIME_CONTROLS in @mistboard/game).
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Both gated on the SAME predicate. The conformance test checks exactly
       // this, because gating the menu and the deep link on neighbouring flags
       // has shipped twice.
@@ -1185,7 +1184,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Retired 2026-10-11 after five days unlisted: no deep link either.
       offerInMenu: hiddenFromMenu,
       acceptsDeepLink: retiredDeepLink,
@@ -1239,7 +1238,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // Both on the SAME predicate (the conformance test checks the pair).
       offerInMenu: crazyhouseXiangqiEnabled,
       acceptsDeepLink: crazyhouseXiangqiEnabled,
@@ -1374,7 +1373,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // One predicate for both, as for Hong Kong mahjong.
       offerInMenu: xiangqiMahjongOffered,
       acceptsDeepLink: xiangqiMahjongOffered,
@@ -1436,7 +1435,7 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
         supportsRated: true,
         supportsTimeControl: true,
       },
-      timePresetIds: ['1m1', '3m2', '5m5', '10m5'],
+      timePresetIds: ['1m1', '3m2', '5m5', '10m5', '30m20'],
       // One predicate for both (the conformance test checks the pair). It is
       // read per call, never at module load, because the admin answer arrives
       // with /api/auth/me after the registry is built.

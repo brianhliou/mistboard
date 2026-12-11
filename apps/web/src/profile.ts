@@ -25,6 +25,11 @@ import type { FeaturedGame } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import {
+  buildOnlineLine,
+  type OnlinePlayersResult,
+  renderOnlineLine,
+} from './leaderboard-online-line.js';
+import {
   buildTitleBadge,
   isPlayerTitle,
   prependTitleBadge,
@@ -70,7 +75,6 @@ import {
 import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-flag.js';
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
 import { buildUiIcon, type UiIconName } from './ui-icon.js';
-import { attachUserCard } from './user-card.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
@@ -80,14 +84,13 @@ import {
   type ProfileActivityVariantId,
   profileActivityVariants,
   profileRatingVariants,
-  type RatingVariantId,
   variantMiniIdForRating,
 } from './variants.js';
 
 type ProfileRatingVariant = RatingVariant;
 // 'correspondence' is its own pool per variant (rated correspondence, 2026-10-02),
 // listed after the live paces; it never shares a ladder with them.
-type ProfileRatingTimeClass = 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+type ProfileRatingTimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
 // The pace a rating surface opens on when the URL/user has not picked one.
 // Mirrors the server's PUBLIC_RATING_TIME_CLASS.
 const DEFAULT_LEADERBOARD_TIME_CLASS: ProfileRatingTimeClass = 'blitz';
@@ -201,6 +204,8 @@ type ActivePlayerEntry = {
 };
 
 type LeaderboardSummary = {
+  // The speeds the server keeps public ladders for.
+  timeClasses?: string[];
   ladders: LeaderboardSummaryLadder[];
   activePlayers?: ActivePlayerEntry[];
 } | null;
@@ -208,21 +213,6 @@ type LeaderboardSummary = {
 type LeaderboardResult = {
   leaderboard: LeaderboardEntry[];
   bucket: { variant: string; timeClass: string };
-} | null;
-
-type OnlinePlayerEntry = {
-  handle: string;
-  displayName: string;
-  title?: string | null;
-  rating: { variant: string; eloRating: number; provisional: boolean } | null;
-  playing?: boolean;
-  champions?: Championship[];
-};
-
-type OnlinePlayersResult = {
-  players: OnlinePlayerEntry[];
-  count: number;
-  anonymousOnline?: number;
 } | null;
 
 // One row of a compact ladder table: the value column is a rating for variant
@@ -393,28 +383,25 @@ export async function mountProfile(root: HTMLElement, handle: string): Promise<v
   shell.append(dashboard);
 }
 
-// Static frame of the players page: community rail, twin headings (Online
-// players | Leaderboard), online column, and the ladder area, which holds one
-// loading line until the summaries land. Everything derives from build-time
-// data, so both the client mount and the build-time prerender can render it.
-// Each rated pace is its own Glicko pool. Same keys as the live room's
-// time-class line (live-render.ts).
+// The leaderboard's columns, in order. Each speed is its own Glicko pool. Same
+// keys as the live room's time-class line (live-render.ts).
 const LEADERBOARD_TIME_CLASSES: readonly { id: ProfileRatingTimeClass; label: I18nKey }[] = [
   { id: 'bullet', label: 'live.timeClassBullet' },
   { id: 'blitz', label: 'live.timeClassBlitz' },
   { id: 'rapid', label: 'live.timeClassRapid' },
+  { id: 'classical', label: 'live.timeClassClassical' },
   { id: 'correspondence', label: 'setup.correspondence' },
 ];
 
+// Static frame of the players page: community rail, heading and intro, the
+// online line, and the ladder area, which holds one loading line until the
+// summaries land. Everything derives from build-time data, so both the client
+// mount and the build-time prerender can render it.
 function buildLeaderboardFrame(locale: Locale): {
   shell: HTMLElement;
   onlineBody: HTMLElement;
   ladders: HTMLElement;
 } {
-  const onlineHeading = document.createElement('h2');
-  onlineHeading.className = 'site-section-heading leaderboard-online-heading';
-  onlineHeading.textContent = t('profile.onlinePlayers', {}, locale);
-
   const heading = document.createElement('h1');
   heading.className = 'site-section-heading leaderboard-heading';
   heading.textContent = t('profile.leaderboard', {}, locale);
@@ -423,8 +410,7 @@ function buildLeaderboardFrame(locale: Locale): {
   sub.className = 'leaderboard-sub';
   sub.textContent = t('profile.leaderboardIntro', {}, locale);
 
-  const onlineBody = document.createElement('div');
-  onlineBody.className = 'leaderboard-online-body';
+  const online = buildOnlineLine(locale);
 
   const ladders = document.createElement('div');
   ladders.className = 'leaderboard-ladders';
@@ -435,12 +421,12 @@ function buildLeaderboardFrame(locale: Locale): {
 
   const body = document.createElement('div');
   body.className = 'leaderboard-body';
-  body.append(onlineHeading, heading, sub, onlineBody, ladders);
+  body.append(heading, sub, online.line, ladders);
 
   const shell = document.createElement('main');
   shell.className = 'site-section community-shell leaderboard-shell';
   shell.append(buildCommunityLayout('/player', body, locale));
-  return { shell, onlineBody, ladders };
+  return { shell, onlineBody: online.body, ladders };
 }
 
 // Stands in for every ladder while none has a rated game. Points at the thing
@@ -468,20 +454,6 @@ export function renderLeaderboardShellForPrerender(): string {
 
 type PaceLadders = { timeClass: ProfileRatingTimeClass; summary: LeaderboardSummary };
 
-// The rated pools a variant's leaderboard section lists: bullet, blitz and
-// rapid for every rated variant (all four live presets rate), plus
-// correspondence once rated correspondence is on and the variant's
-// correspondence rates (every rated variant since 2026-12-01).
-export function leaderboardPoolsForVariant(
-  gameSpecId: GameSpecId,
-  correspondenceShown: boolean,
-): ProfileRatingTimeClass[] {
-  return LEADERBOARD_TIME_CLASSES.map((pace) => pace.id).filter(
-    (id) =>
-      id !== 'correspondence' || (correspondenceShown && isCorrespondenceRatedSpec(gameSpecId)),
-  );
-}
-
 export type LeaderboardVariantGroup = {
   variant: ProfileRatingVariant;
   miniId: VariantMiniId;
@@ -490,10 +462,10 @@ export type LeaderboardVariantGroup = {
 };
 
 // One group per launched leaderboard variant, in the canonical variant order
-// (#137), each holding every rated pool it supports, empty pools included.
+// (#137), each holding all five speeds in the same order. A speed the variant
+// has no ladder at (not rated there, or not requested) is an empty pool.
 export function groupLeaderboardByVariant(
   paces: readonly PaceLadders[],
-  correspondenceShown: boolean,
 ): LeaderboardVariantGroup[] {
   const byPace = new Map(
     paces.map(({ timeClass, summary }) => [
@@ -506,12 +478,12 @@ export function groupLeaderboardByVariant(
   return LEADERBOARD_BUCKETS.map((bucket) => ({
     variant: bucket.variant,
     miniId: bucket.miniId,
-    pools: leaderboardPoolsForVariant(bucket.gameSpecId, correspondenceShown)
-      .filter((timeClass) => byPace.has(timeClass))
-      .map((timeClass) => {
-        const ladders = byPace.get(timeClass);
-        return { timeClass, entries: ladders ? (ladders.get(bucket.variant) ?? []) : null };
-      }),
+    pools: LEADERBOARD_TIME_CLASSES.map(({ id: timeClass }) => {
+      const ladders = byPace.get(timeClass);
+      const rated = timeClass !== 'correspondence' || isCorrespondenceRatedSpec(bucket.gameSpecId);
+      if (!rated || ladders === undefined) return { timeClass, entries: [] };
+      return { timeClass, entries: ladders ? (ladders.get(bucket.variant) ?? []) : null };
+    }),
   }));
 }
 
@@ -522,24 +494,25 @@ export function isLeaderboardGroupEmpty(group: LeaderboardVariantGroup): boolean
 }
 
 // One section per launched variant with a rated player, lichess /player style
-// but grouped by variant: a variant heading over a panel per rated pool, so
-// bullet, blitz, rapid and correspondence sit side by side in four columns. An
-// empty pool of a listed variant says so instead of disappearing; a variant
-// with no player in any pool is left off the page (decided 2026-12-01). Only
-// when no pool anywhere has a player does the wall collapse to the single
-// "be the first" line.
+// but grouped by variant: a variant heading over one panel per speed, so a
+// speed keeps its column down the page. An empty pool of a listed variant shows
+// a dash instead of disappearing; a variant with no player in any pool is left
+// off the page (decided 2026-12-01). Only when no pool anywhere has a player
+// does the wall collapse to the single "be the first" line.
+//
+// Every panel is always in the page. Where five columns do not fit, the
+// stylesheet shows only the speed `applyLeaderboardSpeed` picked.
 function renderVariantSections(
   container: HTMLElement,
-  paces: readonly PaceLadders[],
+  groups: readonly LeaderboardVariantGroup[],
   onlineHandles: Set<string>,
   locale: Locale,
 ): void {
-  const groups = groupLeaderboardByVariant(paces, isCorrespondenceRatedModeEnabled());
   const anyPlayers = groups.some((group) =>
     group.pools.some((pool) => (pool.entries?.length ?? 0) > 0),
   );
   if (!anyPlayers) {
-    if (paces.some((pace) => !pace.summary)) {
+    if (groups.some((group) => group.pools.some((pool) => pool.entries === null))) {
       const failed = document.createElement('p');
       failed.className = 'leaderboard-awaiting';
       failed.textContent = t('profile.ratingsLoadFailed', {}, locale);
@@ -551,7 +524,7 @@ function renderVariantSections(
   }
   const sections: HTMLElement[] = [];
   for (const group of groups) {
-    if (group.pools.length === 0 || isLeaderboardGroupEmpty(group)) continue;
+    if (isLeaderboardGroupEmpty(group)) continue;
     const variantLabel = profileVariantLabel(group.variant, locale);
     const section = document.createElement('section');
     section.className = 'leaderboard-variant-section';
@@ -591,7 +564,6 @@ function renderVariantSections(
           provisional: entry.provisional,
         })) ?? null,
         onlineHandles,
-        'profile.leaderboardNoPlayers',
         locale,
       );
       grid.append(panelShell.panel);
@@ -602,12 +574,126 @@ function renderVariantSections(
   container.replaceChildren(...sections);
 }
 
-// The paces with a public ladder: the live three, plus correspondence once
+// The speed with the most ranked players across the groups, which the picker
+// opens on.
+function busiestLeaderboardSpeed(
+  groups: readonly LeaderboardVariantGroup[],
+): ProfileRatingTimeClass {
+  return ratingStatsDefaultPace(
+    LEADERBOARD_TIME_CLASSES.map(({ id: timeClass }) => ({
+      timeClass,
+      players: groups.reduce(
+        (sum, group) =>
+          sum + (group.pools.find((pool) => pool.timeClass === timeClass)?.entries?.length ?? 0),
+        0,
+      ),
+    })),
+  );
+}
+
+// Marks the picked speed's panels, the sections with nobody at that speed, and
+// the line that stands in when that is every section. Only the narrow layout
+// reads the marks; the five-column layout shows everything.
+function applyLeaderboardSpeed(
+  container: HTMLElement,
+  status: HTMLElement,
+  groups: readonly LeaderboardVariantGroup[],
+  speed: ProfileRatingTimeClass,
+  locale: Locale,
+): void {
+  const pools = new Map(
+    groups.map((group) => [
+      group.variant as string,
+      group.pools.find((pool) => pool.timeClass === speed)?.entries ?? null,
+    ]),
+  );
+  let shown = 0;
+  let failed = false;
+  for (const section of container.querySelectorAll<HTMLElement>('.leaderboard-variant-section')) {
+    const entries = pools.get(section.dataset.variant ?? '') ?? null;
+    if (!entries) failed = true;
+    const unplayed = !entries || entries.length === 0;
+    if (!unplayed) shown += 1;
+    section.classList.toggle('leaderboard-variant-section-unplayed', unplayed);
+    for (const panel of section.querySelectorAll<HTMLElement>('.leaderboard-panel')) {
+      panel.classList.toggle('leaderboard-panel-picked', panel.dataset.timeClass === speed);
+    }
+  }
+  status.textContent =
+    shown > 0
+      ? ''
+      : t(failed ? 'profile.ratingsLoadFailed' : 'profile.leaderboardNoPlayers', {}, locale);
+}
+
+const LEADERBOARD_SPEED_PARAM = 'speed';
+
+// The speed named in the address (`?speed=rapid`), or null when it names none.
+function leaderboardSpeedFromUrl(): ProfileRatingTimeClass | null {
+  const value = new URLSearchParams(window.location.search).get(LEADERBOARD_SPEED_PARAM);
+  return LEADERBOARD_TIME_CLASSES.find((speed) => speed.id === value)?.id ?? null;
+}
+
+// The narrow layout's speed picker: one radio per speed, so arrow keys move the
+// choice and a screen reader says "2 of 5".
+function buildLeaderboardSpeedPicker(
+  onPick: (speed: ProfileRatingTimeClass) => void,
+  locale: Locale,
+): { picker: HTMLElement; select: (speed: ProfileRatingTimeClass) => void } {
+  const picker = document.createElement('div');
+  picker.className = 'leaderboard-speed-picker';
+  picker.setAttribute('role', 'radiogroup');
+  picker.setAttribute('aria-label', t('setup.timeControl', {}, locale));
+  const inputs = LEADERBOARD_TIME_CLASSES.map(({ id, label }) => {
+    const option = document.createElement('label');
+    option.className = 'leaderboard-speed-option';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'leaderboard-speed';
+    input.value = id;
+    input.addEventListener('change', () => {
+      if (input.checked) onPick(id);
+    });
+    const text = document.createElement('span');
+    text.textContent = t(label, {}, locale);
+    option.append(input, text);
+    picker.append(option);
+    return input;
+  });
+  return {
+    picker,
+    select: (speed) => {
+      for (const input of inputs) input.checked = input.value === speed;
+    },
+  };
+}
+
+// The speeds the page always asks for: the live three, plus correspondence once
 // rated correspondence is switched on (its own pool per variant).
 function leaderboardPaces(): ProfileRatingTimeClass[] {
   return LEADERBOARD_TIME_CLASSES.map((pace) => pace.id).filter(
-    (id) => id !== 'correspondence' || isCorrespondenceRatedModeEnabled(),
+    (id) => id !== 'classical' && (id !== 'correspondence' || isCorrespondenceRatedModeEnabled()),
   );
+}
+
+// Every requested pace's ladders, plus classical when the server lists a
+// classical ladder. It answers an unknown speed with an error, so asking first
+// keeps "no ladder yet" (a dash) apart from "failed to load".
+async function loadLeaderboardPaces(paces: ProfileRatingTimeClass[]): Promise<PaceLadders[]> {
+  const requests = new Map(paces.map((pace) => [pace, fetchLeaderboardSummary(pace)]));
+  const classical = requests
+    .get(DEFAULT_LEADERBOARD_TIME_CLASS)
+    ?.then((summary) =>
+      summary?.timeClasses?.includes('classical')
+        ? fetchLeaderboardSummary('classical')
+        : undefined,
+    );
+  const loaded = await Promise.all(
+    [...requests].map(async ([timeClass, summary]) => ({ timeClass, summary: await summary })),
+  );
+  const classicalSummary = await classical;
+  return classicalSummary === undefined
+    ? loaded
+    : [...loaded, { timeClass: 'classical', summary: classicalSummary }];
 }
 
 export async function mountLeaderboard(root: HTMLElement): Promise<void> {
@@ -620,16 +706,42 @@ export async function mountLeaderboard(root: HTMLElement): Promise<void> {
   const { shell, onlineBody, ladders } = buildLeaderboardFrame(locale);
   root.append(buildNav(locale), shell);
 
-  const loadPaces = (paces: ProfileRatingTimeClass[]): Promise<PaceLadders[]> =>
-    Promise.all(
-      paces.map(async (timeClass) => ({
-        timeClass,
-        summary: await fetchLeaderboardSummary(timeClass),
-      })),
+  // The speed a link or the visitor chose; null follows the busiest speed.
+  let chosenSpeed = leaderboardSpeedFromUrl();
+  let groups: LeaderboardVariantGroup[] = [];
+  const status = document.createElement('p');
+  status.className = 'leaderboard-awaiting leaderboard-speed-status';
+  status.setAttribute('role', 'status');
+  const { picker, select } = buildLeaderboardSpeedPicker((speed) => {
+    chosenSpeed = speed;
+    const url = new URL(window.location.href);
+    url.searchParams.set(LEADERBOARD_SPEED_PARAM, speed);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${url.pathname}${url.search}${url.hash}`,
     );
+    applyLeaderboardSpeed(ladders, status, groups, speed, locale);
+  }, locale);
 
+  const renderLadders = (paceLadders: PaceLadders[], onlineHandles: Set<string>): void => {
+    groups = groupLeaderboardByVariant(paceLadders);
+    renderVariantSections(ladders, groups, onlineHandles, locale);
+    if (!ladders.querySelector('.leaderboard-variant-section')) {
+      // No ladder anywhere: one line says so, and there is no speed to pick.
+      picker.remove();
+      status.remove();
+      return;
+    }
+    if (!picker.parentElement) ladders.before(picker, status);
+    const speed = chosenSpeed ?? busiestLeaderboardSpeed(groups);
+    select(speed);
+    applyLeaderboardSpeed(ladders, status, groups, speed, locale);
+  };
+
+  const requestedPaces = leaderboardPaces();
   const [paceLadders, onlinePlayers] = await Promise.all([
-    loadPaces(leaderboardPaces()),
+    loadLeaderboardPaces(requestedPaces),
     fetchOnlinePlayers(),
   ]);
 
@@ -638,21 +750,21 @@ export async function mountLeaderboard(root: HTMLElement): Promise<void> {
     (onlinePlayers?.players ?? []).map((player) => player.handle.toLowerCase()),
   );
 
-  renderVariantSections(ladders, paceLadders, onlineHandles, locale);
-  renderOnlinePlayers(onlineBody, onlinePlayers, locale);
+  renderLadders(paceLadders, onlineHandles);
+  renderOnlineLine(onlineBody, onlinePlayers, locale);
 
   // The rated switch lands with /api/server-status, before, during or after the
   // fetches above: re-render when it adds (or removes) the correspondence pace.
   // The check also runs once now, since a switch that landed during the fetches
   // fired before this listener existed.
-  let renderedPaces = paceLadders.map((pace) => pace.timeClass).join(',');
+  let renderedPaces = requestedPaces.join(',');
   const syncPaces = (): void => {
     const paces = leaderboardPaces();
     if (paces.join(',') === renderedPaces) return;
     renderedPaces = paces.join(',');
-    void loadPaces(paces).then((next) => {
+    void loadLeaderboardPaces(paces).then((next) => {
       if (renderedPaces !== paces.join(',')) return;
-      renderVariantSections(ladders, next, onlineHandles, locale);
+      renderLadders(next, onlineHandles);
     });
   };
   onRatedModeChange(syncPaces);
@@ -925,89 +1037,6 @@ async function fetchOnlinePlayers(): Promise<OnlinePlayersResult> {
   }
 }
 
-function renderOnlinePlayers(body: HTMLElement, result: OnlinePlayersResult, locale: Locale): void {
-  const parts: HTMLElement[] = [];
-  // A failed fetch degrades to the empty state: the list is a soft signal,
-  // not worth an error banner.
-  if (!result || result.players.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'leaderboard-online-empty';
-    empty.textContent = t('profile.noPlayersOnline', {}, locale);
-    parts.push(empty);
-  } else {
-    const list = document.createElement('ul');
-    list.className = 'leaderboard-online-list';
-    for (const player of result.players) {
-      const item = document.createElement('li');
-      const link = document.createElement('a');
-      link.href = `/@/${encodeURIComponent(player.handle)}`;
-      const dot = document.createElement('span');
-      dot.className = 'leaderboard-presence leaderboard-presence-online';
-      dot.setAttribute('aria-hidden', 'true');
-      const name = document.createElement('span');
-      name.className = 'leaderboard-online-name';
-      name.textContent = player.displayName;
-      link.append(dot);
-      prependTitleBadge(link, player.title, locale);
-      link.append(name);
-      const crowns = buildChampionCrowns(player.champions, { size: 16, locale });
-      if (crowns) link.append(crowns);
-      if (player.playing) {
-        const playingMark = document.createElement('span');
-        playingMark.className = 'leaderboard-online-playing';
-        // Text-presentation crossed swords, so platforms don't swap in emoji.
-        playingMark.textContent = '⚔︎';
-        playingMark.title = t('profile.playingNow', {}, locale);
-        playingMark.setAttribute('aria-label', t('profile.playingNow', {}, locale));
-        link.append(playingMark);
-      }
-      if (player.rating) {
-        // One representative figure: the player's best blitz pool. A small board
-        // marker leads it (the variant name still rides on the title attribute).
-        const rating = document.createElement('span');
-        rating.className = 'leaderboard-online-rating';
-        const variantLabel = maybeVariantLabel(player.rating.variant, locale);
-        const miniId = variantMiniIdForRating(player.rating.variant as RatingVariantId);
-        if (miniId) {
-          rating.append(
-            buildVariantThumb(miniId, 16, 'leaderboard-online-rating-thumb', variantLabel ?? ''),
-          );
-        }
-        const value = document.createElement('span');
-        value.className = 'leaderboard-online-rating-value';
-        value.textContent = `${player.rating.eloRating}${player.rating.provisional ? '?' : ''}`;
-        rating.append(value);
-        if (variantLabel) rating.title = variantLabel;
-        link.append(rating);
-      }
-      // Same reusable hover card the header Friends menu uses; the online list
-      // is the second surface it serves.
-      attachUserCard(link, player.handle, { online: true, playing: player.playing });
-      item.append(link);
-      list.append(item);
-    }
-    parts.push(list);
-  }
-  if (result && (result.anonymousOnline ?? 0) > 0) {
-    const anon = document.createElement('p');
-    anon.className = 'leaderboard-online-anon';
-    anon.textContent = t(
-      'profile.anonymousOnline',
-      { count: String(result.anonymousOnline) },
-      locale,
-    );
-    parts.push(anon);
-  }
-  body.replaceChildren(...parts);
-}
-
-// Label for a rating-pool name coming off the wire, or null if the client
-// does not know the pool (fail soft: an unknown pool just loses its tooltip).
-function maybeVariantLabel(variant: string, locale: Locale): string | null {
-  if (!(variant in RATING_VARIANT_LABEL_KEY)) return null;
-  return profileVariantLabel(variant as ProfileRatingVariant, locale);
-}
-
 // Decorative variant marker (the same one-colour art as the picker/articles).
 // aria-hidden because every call site already renders the variant name in text.
 function buildVariantThumb(
@@ -1067,7 +1096,6 @@ function renderLeaderboardPanelBody(
   body: HTMLElement,
   rows: LeaderboardTableRow[] | null,
   onlineHandles: Set<string>,
-  emptyKey: 'profile.noRatedGames' | 'profile.noGamesYet' | 'profile.leaderboardNoPlayers',
   locale: Locale = currentLocale(),
 ): void {
   if (rows && rows.length > 0) {
@@ -1076,7 +1104,18 @@ function renderLeaderboardPanelBody(
   }
   const msg = document.createElement('p');
   msg.className = 'leaderboard-panel-empty';
-  msg.textContent = rows ? t(emptyKey, {}, locale) : t('profile.ratingsLoadFailed', {}, locale);
+  if (rows) {
+    // A speed nobody has a rating at: a dash, with the words for a screen reader.
+    const dash = document.createElement('span');
+    dash.setAttribute('aria-hidden', 'true');
+    dash.textContent = '–';
+    const words = document.createElement('span');
+    words.className = 'visually-hidden';
+    words.textContent = t('profile.leaderboardNoPlayers', {}, locale);
+    msg.append(dash, words);
+  } else {
+    msg.textContent = t('profile.ratingsLoadFailed', {}, locale);
+  }
   body.replaceChildren(msg);
 }
 

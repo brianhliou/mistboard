@@ -9,7 +9,7 @@
 // they don't inflate this.
 
 import { isStaleLiveRoom } from './current-games.js';
-import { isGameInPlay } from './deploy-gate.js';
+import { type DeployGateRoom, isGameInPlay } from './deploy-gate.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { registeredVariantTenants } from './variant-tenant/registry.js';
 import { isUnlistedPlaytestGame, listedOnSurface } from './watch-channels.js';
@@ -92,7 +92,8 @@ export function collectLiveRoomStats(
     if (roomPlaying) {
       playingRoomIds.add(roomId);
       inPlay =
-        isGameInPlay(room, nowMs) && !isStaleLiveRoom(room.timeControl, room.events ?? [], nowMs);
+        isGameInPlay(room, nowMs) &&
+        !isStaleLiveRoom(room, room.timeControl, room.events ?? [], nowMs);
       if (inPlay && discoverable) playing += 1;
     }
     let seatedHuman = false;
@@ -119,8 +120,13 @@ export function collectLiveRoomStats(
       if (roomPlaying) {
         playingRoomIds.add(roomId);
         inPlay =
-          isGameInPlay(room as Parameters<typeof isGameInPlay>[0], nowMs) &&
-          !isStaleLiveRoom(room.projection?.timeControl, room.events ?? [], nowMs);
+          isGameInPlay(room as DeployGateRoom, nowMs) &&
+          !isStaleLiveRoom(
+            room as DeployGateRoom,
+            room.projection?.timeControl,
+            room.events ?? [],
+            nowMs,
+          );
         if (inPlay && discoverable) playing += 1;
       }
       let seatedHuman = false;

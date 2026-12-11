@@ -5,6 +5,7 @@ import {
   CORRESPONDENCE_ELIGIBLE_SPEC_IDS,
   CRAZYHOUSE_XIANGQI_SPEC_ID,
   canonicalVariantOrderIndex,
+  compactPaceLabel,
   DARK_CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   DAYS_PER_MOVE_OPTIONS,
@@ -23,6 +24,7 @@ import {
   JUNGLE_SPEC_ID,
   MAHJONG_SPEC_ID,
   RATED_TIME_CONTROLS,
+  startClockLabel,
   THREE_KINGDOMS_BANQI_SPEC_ID,
   TIME_CONTROLS,
   type TimeClass,
@@ -77,6 +79,12 @@ import {
   landingHostRowVisible,
 } from './landing-host-opponent.js';
 import { createLandingLiveChallenge } from './landing-live-challenge.js';
+import {
+  buildPaceSliders,
+  type CustomPace,
+  normalizeStoredCustomPace,
+  variantTakesCustomPace,
+} from './landing-pace-sliders.js';
 import { lastPlayedVariant, withLastPlayedFirst } from './last-played-variant.js';
 import { registerLobbySeek, withdrawLobbySeeks } from './lobby-seek-registry.js';
 import { playerNameEl, profileTargetFor } from './profile-link.js';
@@ -213,6 +221,8 @@ type LandingSetupPreference = {
   preferredColor?: LandingColorPreference;
   rated?: boolean;
   timePresetId?: LandingTimePresetId;
+  // The slider pace of the last game, when it was not one of the presets.
+  customTime?: CustomPace;
 };
 type LobbyTicketResponse = {
   pollAfterMs?: number;
@@ -270,8 +280,8 @@ function defaultPresetForMode(
 // Lichess pairs every quick-pairing pool with its speed category (Bullet / Blitz /
 // Rapid) under the clock. English-for-now, matching the rest of the lobby board.
 // Which time-control presets the picker offers, per variant and mode. Tenant
-// variants declare their own choices in the web registry; Fog Chess uses all
-// three official live controls. Both the engine pin above and `rated` NARROW
+// variants declare their own choices in the web registry; Fog Chess uses every
+// official live control. Both the engine pin above and `rated` NARROW
 // that set rather than replacing it, so a variant that does not offer a pace
 // casually never offers it rated or against a bot either.
 export function allowedTimePresetIds(
@@ -281,10 +291,10 @@ export function allowedTimePresetIds(
 ): ReadonlySet<LandingTimePresetId> {
   const tenantLanding = webVariantTenantForSpecId(gameSpecId)?.landing;
   // The no-tenant-config fallback is fog chess. Its PvE needs a 5s increment
-  // (#283), which narrows this set below to 5+5 and 10+5 for bot games.
+  // (#283), which narrows this set below to 5+5 and slower for bot games.
   const offered = tenantLanding
     ? new Set<LandingTimePresetId>(tenantLanding.timePresetIds)
-    : new Set<LandingTimePresetId>(['1m1', '3m2', '5m5', '10m5']);
+    : new Set<LandingTimePresetId>(LANDING_TIME_PRESETS.map((preset) => preset.id));
   const paced =
     mode === 'pve'
       ? new Set<LandingTimePresetId>(
@@ -1682,10 +1692,7 @@ export async function fetchOpenLobbyRequests(): Promise<OpenLobbyRequest[]> {
 }
 
 function formatTimeControl(timeControl: OpenLobbyRequest['timeControl']): string {
-  const minutes = timeControl.initialMs / 60_000;
-  const increment = timeControl.incrementMs / 1000;
-  const minuteLabel = Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1);
-  return `${minuteLabel} + ${increment}`;
+  return `${startClockLabel(timeControl.initialMs)} + ${timeControl.incrementMs / 1000}`;
 }
 
 // The variants whose bot setup shows an open casual seek (#1194). The server
@@ -2009,6 +2016,12 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // stored preference counts as a past explicit choice.
   let presetIsExplicit =
     choice.initialTimePresetId !== undefined || storedPreference.timePresetId !== undefined;
+  // Custom time (#1375). What the player asked for, kept apart from whether the
+  // sliders may show: a rated pick or a Fog variant brings the presets back, and
+  // undoing it brings the sliders back. An explicit return link names a preset.
+  let customTime: CustomPace | undefined =
+    choice.initialTimePresetId === undefined ? storedPreference.customTime : undefined;
+  let customOpen = customTime !== undefined;
   // Non-null when correspondence takes over from the real-time preset above.
   // Challenge a friend and Find opponent share the eligible variants and paces.
   let selectedCorrespondenceDays: number | null = wantsCorrespondence
@@ -2049,6 +2062,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   let syncVariantControls = () => {};
   let syncColorPreferenceControls = () => {};
   let syncSetupAccordion = () => {};
+  let syncCustomTime = () => {};
   let syncAccountRequirement = () => {};
   let accountRequiredByServer = false;
   const isGuest = () => accountRequiredByServer || !isLikelySignedIn();
@@ -2117,7 +2131,11 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     choice.mode === 'pvp' && !isGuest() && (selectedGameSpecId !== GO_SPEC_ID || goEnabled());
   const challengePlayer = buildLandingChallengePlayer({
     locale,
-    onChange: () => syncSetupAccordion(),
+    onChange: () => {
+      // A challenge to a named player takes presets only.
+      syncCustomTime();
+      syncSetupAccordion();
+    },
     onOpen: () => setPlayerPickerOpen(true),
     onClose: () => setPlayerPickerOpen(false),
   });
@@ -2439,6 +2457,48 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     presetGroup.append(button);
     return { button, preset };
   });
+  const presetPace = (): CustomPace => {
+    const { initialMs, incrementMs } =
+      LANDING_TIME_PRESETS.find((preset) => preset.id === selectedPreset) ??
+      LANDING_TIME_PRESETS[1]!;
+    return { initialMs, incrementMs };
+  };
+  const customButton = startOptionButton(t('setup.custom', {}, locale), false);
+  customButton.dataset.timeCustom = 'true';
+  customButton.addEventListener('click', () => {
+    paceSliders.setPace(customTime ?? presetPace());
+    customOpen = true;
+    syncTimeControls();
+    paceSliders.focus();
+  });
+  presetGroup.append(customButton);
+  const paceSliders = buildPaceSliders({
+    locale,
+    initial: customTime ?? presetPace(),
+    onChange: () => {
+      customTime = paceSliders.pace();
+      syncCustomTime();
+      syncSetupAccordion();
+    },
+    onBack: () => {
+      customOpen = false;
+      syncTimeControls();
+      customButton.focus();
+    },
+  });
+  // Casual games against a bot or by invite link. The lobby, rated games,
+  // challenges to a named player and Fog rooms take presets only, and the server
+  // refuses anything else there.
+  const customAvailable = () =>
+    (choice.mode === 'pve' || (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
+    !rated &&
+    selectedTimeMode === 'realtime' &&
+    variantTakesCustomPace(
+      selectedGameSpecId,
+      allowedTimePresetIds(selectedGameSpecId, false, choice.mode),
+    );
+  const activeCustomPace = (): CustomPace | null =>
+    customOpen && customAvailable() ? paceSliders.pace() : null;
 
   const correspondenceGroup = document.createElement('div');
   correspondenceGroup.className = 'landing-time-presets landing-correspondence-presets';
@@ -2486,6 +2546,36 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
   // toggle (and forces real time) when correspondence isn't offered; shows exactly
   // one chip group for the active segment; keeps the allowed real-time presets in
   // sync (rated keeps only rated-eligible paces, and a pick that is no longer offered falls back to 3+2).
+  // Presets or sliders, and the line under Time that goes with them.
+  syncCustomTime = () => {
+    const corrActive = selectedTimeMode === 'correspondence';
+    const custom = activeCustomPace() !== null;
+    presetGroup.hidden = corrActive || custom;
+    paceSliders.element.hidden = !custom;
+    customButton.hidden = !customAvailable();
+    const timeHint = timeSection
+      .closest('[data-setup-section="time"]')
+      ?.querySelector<HTMLSpanElement>('.landing-setup-row-hint');
+    if (!timeHint) return;
+    // The chips name the days, so in correspondence the hint says what a miss costs. It
+    // sits under Time rather than above Start so the dialog keeps one height in both paces.
+    // A casual game with the host says the reminder instead (still true: a miss still loses).
+    // The phone has no room beside the sliders for the speed, and the sliders name
+    // their own units, so there the speed takes this line.
+    timeHint.textContent =
+      custom && phone
+        ? paceSliders.speedLabel()
+        : t(
+            corrActive
+              ? hostActive()
+                ? 'correspondence.hostDeadlineShort'
+                : 'correspondence.moveDeadlineShort'
+              : 'setup.timeUnits',
+            {},
+            locale,
+          );
+  };
+
   const syncTimeControls = () => {
     const corrAvailable = correspondenceAvailable();
     if (!corrAvailable) {
@@ -2538,27 +2628,10 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     correspondenceModeButton.classList.toggle('selected', corrActive);
     correspondenceModeButton.setAttribute('aria-checked', corrActive ? 'true' : 'false');
 
-    presetGroup.hidden = corrActive;
     correspondenceGroup.hidden = !corrActive;
-    const timeHint = timeSection
-      .closest('[data-setup-section="time"]')
-      ?.querySelector<HTMLSpanElement>('.landing-setup-row-hint');
-    if (timeHint) {
-      // The chips name the days, so in correspondence the hint says what a miss costs. It
-      // sits under Time rather than above Start so the dialog keeps one height in both paces.
-      // A casual game with the host says the reminder instead (still true: a miss still loses).
-      timeHint.textContent = t(
-        corrActive
-          ? withHost
-            ? 'correspondence.hostDeadlineShort'
-            : 'correspondence.moveDeadlineShort'
-          : 'setup.timeUnits',
-        {},
-        locale,
-      );
-    }
     challengePlayer.section.hidden = !challengeOffered();
     challengePlayer.setRealtime(!corrActive);
+    syncCustomTime();
 
     const allowed = allowedTimePresetIds(selectedGameSpecId, rated, choice.mode);
     // An untouched preset follows the selected variant; a chosen one sticks.
@@ -2597,7 +2670,7 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     'landing-setup-account-notice landing-setup-correspondence-notice';
   correspondenceAccountNotice.setAttribute('role', 'status');
   correspondenceAccountNotice.textContent = t('setup.correspondenceAccountExplanation', {}, locale);
-  timeSection.append(presetGroup, correspondenceGroup);
+  timeSection.append(presetGroup, paceSliders.element, correspondenceGroup);
 
   const actions = document.createElement('div');
   actions.className = 'landing-setup-actions';
@@ -2869,7 +2942,23 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       return;
     }
     const setup = selectedRoomSetup(selectedGameSpecId, rated, selectedPreset, preferredColor);
-    storeSetupPreference(choice.mode, setup, selectedPreset, selectedEngineId, colorIsExplicit);
+    const custom = activeCustomPace();
+    if (custom) setup.timeControl = custom;
+    // Sliders left on a preset's numbers are that preset, next time too.
+    const customPreset =
+      custom &&
+      LANDING_TIME_PRESETS.find(
+        (preset) =>
+          preset.initialMs === custom.initialMs && preset.incrementMs === custom.incrementMs,
+      );
+    storeSetupPreference(
+      choice.mode,
+      setup,
+      customPreset ? customPreset.id : selectedPreset,
+      selectedEngineId,
+      colorIsExplicit,
+      customPreset ? undefined : (custom ?? undefined),
+    );
     if (choice.mode === 'pvp' && challengePlayer.choosingPlayer()) {
       void liveChallenge.send({
         targetHandle: challengePlayer.selectedHandle()!,
@@ -3161,6 +3250,8 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
     if (selectedCorrespondenceDays !== null) {
       return dayOptionLabel(selectedCorrespondenceDays, locale);
     }
+    const custom = activeCustomPace();
+    if (custom) return compactPaceLabel(custom.initialMs, custom.incrementMs);
     return (
       LANDING_TIME_PRESETS.find((candidate) => candidate.id === selectedPreset)?.label ?? '3 + 2'
     );
@@ -3428,11 +3519,31 @@ function assembleSetupSheet(parts: {
   // iOS Safari ignores overflow:hidden on the page for touch scrolling, so a
   // swipe that starts outside a scroller, or on one with nothing left to
   // scroll, would drag the page behind the sheet. Cancel those moves; a
-  // scroller with room keeps its native momentum scroll.
+  // scroller with room keeps its native momentum scroll. A sideways drag on a
+  // time slider is left alone: cancelling its moves stops the slider too. The
+  // first move decides for the whole touch, so a drag may drift up or down.
+  let touchFrom: { x: number; y: number } | null = null;
+  let sliding: boolean | null = null;
+  overlay.addEventListener(
+    'touchstart',
+    (event) => {
+      const touch = event.touches[0];
+      touchFrom = touch ? { x: touch.clientX, y: touch.clientY } : null;
+      sliding = null;
+    },
+    { passive: true },
+  );
   overlay.addEventListener(
     'touchmove',
     (event) => {
       const target = event.target instanceof Element ? event.target : null;
+      if (target?.matches('input[type="range"]')) {
+        const touch = event.touches[0];
+        if (sliding === null && touch && touchFrom) {
+          sliding = Math.abs(touch.clientX - touchFrom.x) >= Math.abs(touch.clientY - touchFrom.y);
+        }
+        if (sliding) return;
+      }
       const scroller = target?.closest<HTMLElement>(
         '.landing-setup-scroll, .landing-variant-picker, .landing-challenge-player-picker',
       );
@@ -3884,7 +3995,7 @@ function buildEngineSetupSection(
     const select = document.createElement('select');
     select.className = 'landing-engine-select';
     select.setAttribute('aria-label', t('setup.engine', {}, locale));
-    for (const engine of availableEngines) {
+    for (const engine of botPickerOrder(availableEngines)) {
       const option = document.createElement('option');
       option.value = engine.id;
       option.textContent = engine.levelLabelKey
@@ -3899,6 +4010,16 @@ function buildEngineSetupSection(
 
   sync(DARK_CHESS_SPEC_ID, selectedEngineId);
   return { hasMultipleChoices: () => choiceCount > 1, section, sync };
+}
+
+// Strongest first in every game, as on /bots. Sorted here rather than in each
+// roster: the runtime rosters arrive weakest first from the server, and a missing
+// default falls back to a roster's first entry. Only numbered levels move; a named
+// bot (Pikafish and KataGo above the levels, General Blunder below) keeps its place.
+function botPickerOrder(engines: readonly PlayableEngine[]): readonly PlayableEngine[] {
+  const levelOf = (engine: PlayableEngine) => Number(/ Level (\d+)$/.exec(engine.name)?.[1] ?? 0);
+  const levels = engines.filter(levelOf).sort((a, b) => levelOf(b) - levelOf(a));
+  return engines.map((engine) => (levelOf(engine) ? levels.shift()! : engine));
 }
 
 function defaultEngineIdForGameSpec(
@@ -4035,6 +4156,7 @@ function loadSetupPreference(mode: LandingPlayMode): LandingSetupPreference {
       preferredColor: normalizeStoredColorPreference(parsed.preferredColor),
       rated: typeof parsed.rated === 'boolean' ? parsed.rated : undefined,
       timePresetId: normalizeStoredTimePresetId(parsed.timePresetId),
+      customTime: mode === 'lobby' ? undefined : normalizeStoredCustomPace(parsed.customTime),
     };
   } catch {
     return {};
@@ -4047,6 +4169,7 @@ function storeSetupPreference(
   timePresetId: LandingTimePresetId,
   engineId: string | undefined,
   colorIsExplicit: boolean,
+  customTime?: CustomPace,
 ): void {
   // Merge into the existing per-variant engine map so persisting one variant's
   // pick never drops another variant's remembered engine.
@@ -4057,6 +4180,7 @@ function storeSetupPreference(
     rated: setup.rated,
     timePresetId,
   };
+  if (customTime) preference.customTime = customTime;
   if (Object.keys(engineIdByGameSpec).length > 0) {
     preference.engineIdByGameSpec = engineIdByGameSpec;
   }

@@ -15,11 +15,19 @@ import {
   cxaGroupFor,
   cxaPointsFor,
   cxaRatingsFor,
+  latestRating,
   type PlayerGroup,
 } from './players/cxa-coverage.js';
 import { CXA_POINTS_LISTS } from './players/cxa-points.js';
 import { CXA_LISTS } from './players/cxa-ratings.js';
 import { eccoEnglish } from './players/ecco-english.js';
+import {
+  avatar,
+  creditNodes,
+  sourcedPhotoFor,
+  sourcedPhotosCredit,
+  titleTag,
+} from './players/player-card.js';
 import {
   type BoardFilter,
   type Colour,
@@ -39,14 +47,9 @@ import { playerTitleFor } from './players/player-title.js';
 import { PLAYER_PROFILES, PLAYER_TITLES, type PlayerTitle } from './players/profiles.js';
 import { ratingHistoryFigure } from './players/rating-history-chart.js';
 import { MATCH_FIXING_ARTICLE_PATH, sanctionFor, sanctionSentence } from './players/sanctions.js';
-import {
-  type SourcedPlayerPhoto,
-  XIANGQIQIPU_CREDIT,
-  XIANGQIQIPU_PHOTOS,
-} from './players/xiangqiqipu-photos.js';
 import { seatDiscEl } from './seat-disc.js';
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
-import { countText, localName, localTitle } from './xiangqi-broadcast-names.js';
+import { countText, localName } from './xiangqi-broadcast-names.js';
 import {
   type BroadcastRailItem,
   broadcastCount,
@@ -55,6 +58,8 @@ import {
   broadcastSectionLayout,
   rightsContactNote,
 } from './xiangqi-broadcast-pages.js';
+
+export { avatar, latestRating, sourcedPhotoFor, sourcedPhotosCredit };
 
 export type PlayerEventRecord = {
   tourSlug: string;
@@ -232,12 +237,6 @@ export function latestPoints(name: string): { points: number; rank: number } | n
   const entries = cxaPointsFor(name);
   const last = entries[entries.length - 1];
   return last ? { points: last.points, rank: last.rank } : null;
-}
-
-/** The player's last CXA rating (the series closed in 2026). */
-export function latestRating(name: string): number | null {
-  const entries = cxaRatingsFor(name);
-  return entries[entries.length - 1]?.rating ?? null;
 }
 
 function byNullableDesc(a: number | null, b: number | null): number {
@@ -902,48 +901,6 @@ function playerHref(player: Pick<PlayerRecord, 'slug'>): string {
   return localizedHref(`/players/${encodeURIComponent(player.slug)}`);
 }
 
-const XIANGQIQIPU_SITE = 'https://www.xiangqiqipu.com/';
-
-const SOURCED_PHOTOS: ReadonlyMap<string, SourcedPlayerPhoto> = new Map(
-  XIANGQIQIPU_PHOTOS.map((photo) => [photo.slug, photo]),
-);
-
-/** A portrait from xiangqiqipu.com (players/xiangqiqipu-photos.ts), or null.
- *  The authored photo in profiles.ts wins over it. */
-export function sourcedPhotoFor(slug: string): SourcedPlayerPhoto | null {
-  if (PLAYER_PROFILES[slug]?.photo) return null;
-  return SOURCED_PHOTOS.get(slug) ?? null;
-}
-
-/** The authored photo when we have one, else (in a list row) a sourced
- *  photo, else a tile with the surname character. A list that shows sourced
- *  photos carries one credit line for them (`sourcedPhotosCredit`); the page
- *  hero credits its own (`playerPortrait`). */
-export function avatar(
-  player: Pick<PlayerRecord, 'slug' | 'name' | 'nameOwn'>,
-  size: 'row' | 'page',
-): HTMLElement {
-  const profile = PLAYER_PROFILES[player.slug];
-  // A list row shows only xiangqiqipu photos: the list carries one credit line,
-  // to that site, so an authored photo from another source (尹昇's Sohu photo)
-  // would sit under the wrong credit. Authored photos stay on the player page.
-  const src = size === 'row' ? sourcedPhotoFor(player.slug)?.photo : profile?.photo;
-  if (src) {
-    const img = document.createElement('img');
-    img.className = `xqp-avatar xqp-avatar-${size}`;
-    img.src = src;
-    img.alt = '';
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    return img;
-  }
-  const tile = document.createElement('span');
-  tile.className = `xqp-avatar xqp-avatar-${size} xqp-avatar-tile`;
-  tile.textContent = Array.from(chineseName(player))[0] ?? '';
-  tile.setAttribute('aria-hidden', 'true');
-  return tile;
-}
-
 /** The page hero's portrait: the authored photo with its credit, else a
  *  sourced photo with the credit line its owner asked for (the site name,
  *  linked to the player's page there), else the character tile. */
@@ -977,55 +934,6 @@ export function playerPortrait(
   cap.append(...creditNodes('broadcast.playerPhotoCredit', sourced.credit, sourced.sourceUrl));
   figure.append(img, cap);
   return figure;
-}
-
-/** A credit template with the site name linked into its {source} slot; the
- *  template carries the word order. */
-function creditNodes(
-  key: 'broadcast.playerPhotoCredit' | 'broadcast.playersPhotosCredit',
-  source: string,
-  href: string,
-): (string | HTMLElement)[] {
-  const link = document.createElement('a');
-  link.href = href;
-  link.target = '_blank';
-  link.rel = 'noopener';
-  link.textContent = source;
-  const MARK = '\u0001';
-  const [before = '', after = ''] = t(key, { source: MARK }).split(MARK);
-  return [before, link, after];
-}
-
-/** The one credit line a list of players carries for the xiangqiqipu.com
- *  photos in its rows, or null when none of its players has one. */
-export function sourcedPhotosCredit(
-  players: readonly Pick<PlayerRecord, 'slug'>[],
-): HTMLElement | null {
-  if (!players.some((p) => sourcedPhotoFor(p.slug))) return null;
-  const line = document.createElement('p');
-  line.className = 'xqp-photo-credit xqp-list-credit';
-  line.append(
-    ...creditNodes('broadcast.playersPhotosCredit', XIANGQIQIPU_CREDIT, XIANGQIQIPU_SITE),
-  );
-  return line;
-}
-
-function titleTag(title: PlayerTitle | null): HTMLElement | null {
-  if (!title) return null;
-  const tag = document.createElement('span');
-  tag.className = 'xqp-title';
-  tag.textContent = localTitle(title);
-  tag.title = t(
-    (
-      {
-        GM: 'title.xgm',
-        IM: 'title.xim',
-        FM: 'broadcast.titleFm',
-        NM: 'broadcast.titleNm',
-      } as const
-    )[title],
-  );
-  return tag;
 }
 
 function nameCell(player: PlayerRecord, showTeam = true): HTMLTableCellElement {
