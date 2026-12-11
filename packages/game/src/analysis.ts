@@ -86,7 +86,7 @@
 // `dpxq-archive-harvest.mjs`, and should land the corpus somewhere durable
 // before spending the engine time.
 
-import { isGoAnalysisEngine } from './go-analysis.js';
+import { isGoAnalysisEngine } from './go-analysis-engine.js';
 
 export type MoveJudgment = 'blunder' | 'mistake' | 'inaccuracy' | null;
 
