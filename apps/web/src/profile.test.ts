@@ -42,7 +42,19 @@ describe('profile ratings rail', () => {
                   gamesTotal: 23,
                 },
               }
-            : { games: [], total: 23, players: [] },
+            : {
+                games: [],
+                total: 23,
+                gameCounts: {
+                  all: 23,
+                  wins: 12,
+                  losses: 8,
+                  draws: 3,
+                  rated: 0,
+                  withPlayers: 23,
+                  withBots: 0,
+                },
+              },
         ),
       );
     });
@@ -80,7 +92,9 @@ describe('profile ratings rail', () => {
           url.searchParams.get('variant') === 'ffq-banqi',
       ),
     ).toBe(false);
-    root.querySelector<HTMLButtonElement>('[data-result="win"]')?.click();
+    const wins = () => root.querySelector<HTMLButtonElement>('.pgames-cell[data-show="win"]');
+    await vi.waitFor(() => expect(wins()?.textContent).toContain('12'));
+    wins()?.click();
     await vi.waitFor(() =>
       expect(
         requests.some(
@@ -774,13 +788,10 @@ describe('profile ratings rail', () => {
       const { mountProfile } = await import('./profile.js');
       await mountProfile(root, 'pager');
       const links = () =>
-        Array.from(root.querySelectorAll('.profile-games .profile-game-row-open'), (row) =>
-          row.getAttribute('href'),
-        );
+        Array.from(root.querySelectorAll('.pgames .pgame-open'), (row) => row.getAttribute('href'));
       await vi.waitFor(() => expect(links()).toHaveLength(15));
       dataset.unshift(game(32));
-      const more = () =>
-        root.querySelector<HTMLButtonElement>('.profile-games .profile-games-more-btn');
+      const more = () => root.querySelector<HTMLButtonElement>('.pgames .pgames-more');
       more()?.click();
       await vi.waitFor(() => expect(links()).toHaveLength(30));
       expect(more()).not.toBeNull();
@@ -1006,7 +1017,7 @@ describe('profile ratings rail', () => {
 
     // The profile request carries the viewer's calendar for the play streak.
     expect(fetchSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/^\/api\/users\/dev-testing\/profile\?tz=[^&]+$/),
+      expect.stringMatching(/^\/api\/users\/dev-testing\/profile\?tz=[^&]+&boards=1$/),
     );
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/users/dev-testing/rating-history?variant=jungle_flip&timeClass=blitz',
@@ -1086,14 +1097,14 @@ describe('profile ratings rail', () => {
     expect(tabs[1]?.querySelector('.profile-tab-count')?.textContent).toBe('2');
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
     expect(root.querySelector('.profile-activity-panel h2')).toBeNull();
-    expect(root.querySelector('.profile-games h2')).toBeNull();
+    expect(root.querySelector('.pgames h2')).toBeNull();
     expect(root.querySelector<HTMLElement>('.profile-activity-panel')?.hidden).toBe(false);
     expect(root.querySelector<HTMLElement>('.profile-games-group')?.hidden).toBe(true);
     tabs[1]?.click();
     expect(tabs[1]?.getAttribute('aria-selected')).toBe('true');
     expect(root.querySelector<HTMLElement>('.profile-activity-panel')?.hidden).toBe(true);
     expect(root.querySelector<HTMLElement>('.profile-games-group')?.hidden).toBe(false);
-    expect(root.querySelector<HTMLElement>('.profile-games')?.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>('.pgames')?.hidden).toBe(false);
 
     await vi.waitFor(() => {
       expect(root.querySelector('.profile-games-subtab-count')?.textContent).toBe('2');
@@ -1110,9 +1121,7 @@ describe('profile ratings rail', () => {
 
     gameSubtabs[1]?.click();
     expect(gameSubtabs[1]?.getAttribute('aria-selected')).toBe('true');
-    expect(
-      root.querySelector<HTMLElement>('.profile-games:not(.profile-saved-games)')?.hidden,
-    ).toBe(true);
+    expect(root.querySelector<HTMLElement>('.pgames')?.hidden).toBe(true);
     expect(root.querySelector<HTMLElement>('.profile-saved-games')?.hidden).toBe(false);
     expect(root.querySelector('.profile-saved-games')?.textContent).toContain(
       'Red Player vs Black Player',
@@ -2120,10 +2129,8 @@ describe('profile ratings rail', () => {
     await mountProfile(root, 'railfilter');
 
     const rowIds = () =>
-      Array.from(root.querySelectorAll('.profile-games .profile-game-row-open'), (a) =>
-        a.getAttribute('href'),
-      );
-    const filterBar = () => root.querySelector<HTMLElement>('.profile-games-filter');
+      Array.from(root.querySelectorAll('.pgames .pgame-open'), (a) => a.getAttribute('href'));
+    const filterBar = () => root.querySelector<HTMLElement>('.pgames-scope');
 
     // Unfiltered: both variants, no chip, and no games fetch (the profile
     // payload already carried the first page).
@@ -2137,11 +2144,11 @@ describe('profile ratings rail', () => {
     });
     expect(gamesRequests.some((url) => url.includes('variant=jieqi'))).toBe(true);
     expect(filterBar()?.hidden).toBe(false);
-    expect(filterBar()?.textContent).toContain('Jieqi');
-    // The tab badge stays the LIFETIME total; the chip states what is shown.
+    expect(filterBar()?.textContent).toContain('Only Jieqi games');
+    // The tab badge stays the LIFETIME total; the bar states what is shown.
     expect(root.querySelector('.profile-tab-count')?.textContent).toBe('2');
 
-    filterBar()?.querySelector<HTMLElement>('.profile-games-filter-clear')?.click();
+    filterBar()?.querySelector('button')?.click();
     await vi.waitFor(() => {
       expect(rowIds()).toHaveLength(2);
     });
@@ -2193,7 +2200,19 @@ describe('profile ratings rail', () => {
       if (url.includes('/rating-history')) return json({ points: [] });
       if (url.includes('/games?')) {
         gamesRequests.push(url);
-        return json({ games: [game('xq-win')], total: 1 });
+        return json({
+          games: [game('xq-win')],
+          total: 1,
+          gameCounts: {
+            all: 4,
+            wins: 1,
+            losses: 3,
+            draws: 0,
+            rated: 0,
+            withPlayers: 4,
+            withBots: 0,
+          },
+        });
       }
       return json({
         profile: {
@@ -2223,26 +2242,22 @@ describe('profile ratings rail', () => {
     await vi.waitFor(() => expect(gamesRequests).toHaveLength(1));
     expect(gamesRequests[0]).toContain('result=win');
     expect(gamesRequests[0]).toContain('vs=bob');
-    const chip = root.querySelector<HTMLElement>('.profile-games-filter');
-    expect(chip?.hidden).toBe(false);
-    expect(chip?.textContent).toContain('Wins · vs @bob');
-    expect(
-      root
-        .querySelector<HTMLButtonElement>('.profile-games-result[data-result="win"]')
-        ?.getAttribute('aria-pressed'),
-    ).toBe('true');
-    expect(root.querySelector<HTMLInputElement>('.profile-games-opponent-input')?.value).toBe(
-      'bob',
-    );
+    const scope = root.querySelector<HTMLElement>('.pgames-scope');
+    expect(scope?.hidden).toBe(false);
+    expect(scope?.textContent).toContain('vs @bob');
+    const cell = (show: string) =>
+      root.querySelector<HTMLButtonElement>(`.pgames-cell[data-show="${show}"]`);
+    expect(cell('win')?.getAttribute('aria-pressed')).toBe('true');
+    await vi.waitFor(() => expect(cell('loss')?.textContent).toBe('3 Losses'));
 
-    root.querySelector<HTMLButtonElement>('.profile-games-result[data-result="loss"]')?.click();
+    cell('loss')?.click();
     await vi.waitFor(() => expect(gamesRequests).toHaveLength(2));
     expect(gamesRequests[1]).toContain('result=loss');
     expect(window.location.search).toBe('?result=loss&vs=bob');
 
-    chip?.querySelector<HTMLButtonElement>('.profile-games-filter-clear')?.click();
+    scope?.querySelector('button')?.click();
     expect(window.location.search).toBe('');
-    expect(chip?.hidden).toBe(true);
+    expect(scope?.hidden).toBe(true);
     window.history.replaceState(null, '', '/');
   });
 });

@@ -1,0 +1,464 @@
+/* The profile's Games tab (profile-games-panel.ts, #1383). Sizes and weights
+   come from the approved mock-up, which follows Lichess's games list. */
+
+.pgames,
+.pgame {
+  --pgame-win: hsl(88, 62%, 28%);
+  --pgame-loss: hsl(0, 60%, 45%);
+  --pgame-dim: hsl(40, 2%, 52%);
+  --pgame-stripe: hsl(40, 12%, 96.5%);
+  --pgame-sub: hsl(40, 8%, 92%);
+  --pgame-line: hsl(40, 5%, 88%);
+  --pgame-tint: hsl(165, 50%, 40%, 0.09);
+}
+
+:root[data-effective-theme="dark"] :is(.pgames, .pgame) {
+  --pgame-win: hsl(88, 55%, 45%);
+  --pgame-loss: hsl(0, 62%, 60%);
+  --pgame-dim: hsl(0, 0%, 46%);
+  --pgame-stripe: hsl(40, 5%, 15%);
+  --pgame-sub: hsl(40, 5%, 19%);
+  --pgame-line: hsl(40, 4%, 21%);
+  --pgame-tint: hsl(165, 40%, 50%, 0.1);
+}
+
+.pgames {
+  min-width: 0;
+  background: var(--site-panel);
+}
+
+/* The counts ------------------------------------------------------------- */
+
+.pgames-cells {
+  display: flex;
+  background: var(--pgame-sub);
+}
+
+.pgames-cell {
+  flex: 1 1 auto;
+  display: block;
+  margin: 9px 0 0;
+  padding: 6px 8px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--site-muted);
+  font-family: Roboto, ui-sans-serif, system-ui, sans-serif;
+  font-size: 12.6px;
+  font-weight: 300;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pgames-cell b {
+  display: block;
+  color: var(--site-text);
+  font-family: "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.9px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.pgames-cells[data-stale] b {
+  opacity: 0.4;
+}
+
+.pgames-cell:hover {
+  color: var(--site-link);
+}
+
+.pgames-cell[aria-pressed="true"] {
+  background: var(--site-panel);
+  border-radius: 7px 7px 0 0;
+  color: var(--site-heading);
+}
+
+.pgames-cell[aria-pressed="true"]:first-child {
+  border-radius: 0 7px 0 0;
+}
+
+.pgames-cell[aria-pressed="true"] b {
+  color: var(--site-heading);
+}
+
+.pgames-cell:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+}
+
+.pgames-search svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 2px auto 3px;
+}
+
+/* What the list is scoped to ---------------------------------------------- */
+
+.pgames-scope {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--pgame-line);
+  color: var(--site-text);
+}
+
+.pgames-scope-marker {
+  display: flex;
+  flex: none;
+}
+
+.pgames-scope-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pgames-scope button,
+.pgames-empty button {
+  border: 0;
+  background: none;
+  color: var(--site-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pgames-scope button {
+  flex: none;
+  margin-left: auto;
+  padding: 4px 0;
+}
+
+.pgames-scope button:hover,
+.pgames-empty button:hover {
+  text-decoration: underline;
+}
+
+.pgames-body[aria-busy="true"] {
+  opacity: 0.55;
+}
+
+.pgames-empty {
+  margin: 0;
+  padding: 34px 16px;
+  color: var(--site-muted);
+  text-align: center;
+}
+
+.pgames-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pgames-list > li {
+  border-bottom: 1px solid var(--pgame-line);
+}
+
+.pgames-list > li:nth-child(even) {
+  background: var(--pgame-stripe);
+}
+
+.pgames-list > li:has(.pgame-open):hover {
+  background: linear-gradient(var(--pgame-tint), var(--pgame-tint)), var(--site-panel);
+}
+
+.pgames-more {
+  display: block;
+  width: 100%;
+  padding: 15px;
+  border: 0;
+  background: none;
+  color: var(--site-link);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pgames-more:hover {
+  background: var(--pgame-stripe);
+}
+
+.pgames-more:disabled {
+  color: var(--site-muted);
+  cursor: default;
+}
+
+.pgames-more:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+}
+
+/* One game ----------------------------------------------------------------- */
+
+.pgame {
+  position: relative;
+  display: flex;
+  min-height: 212px;
+  padding: 8px 14px 8px 15px;
+  color: var(--site-text);
+  line-height: 1.5;
+}
+
+.pgame-open {
+  position: absolute;
+  inset: 0;
+}
+
+.pgame:has(.pgame-open:focus-visible) {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+}
+
+.pgame-open:focus-visible {
+  outline: none;
+}
+
+.pgame-board {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--pgame-board, 196px);
+  margin-right: 14px;
+}
+
+/* The link lies over the whole row and only the names come back above it, each
+   as wide as its text so the rest of its line still opens the game. */
+.pgame a.pgame-name {
+  position: relative;
+  z-index: 1;
+  width: fit-content;
+}
+
+.pgame-no-board {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 150px;
+  border-radius: 4px;
+  background: var(--pgame-sub);
+}
+
+.pgame-no-board-marker {
+  display: flex;
+  opacity: 0.5;
+}
+
+.pgame-why {
+  color: var(--site-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.pgame-no-board .pgame-why {
+  padding: 0 8px 10px;
+}
+
+.pgame-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.pgame-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pgame-marker {
+  display: flex;
+  flex: none;
+}
+
+.pgame-head h3 {
+  margin: 0;
+  color: inherit;
+  font-family: Roboto, ui-sans-serif, system-ui, sans-serif;
+  font-size: 19.4px;
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: normal;
+  text-transform: uppercase;
+}
+
+.pgame-dot {
+  padding: 0 0.3em;
+  color: var(--pgame-dim);
+}
+
+.pgame-when {
+  color: var(--site-muted);
+  font-size: 12.6px;
+}
+
+.pgame-versus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 20px;
+  font-size: 18.2px;
+  line-height: 1.35;
+}
+
+.pgame-side:first-child {
+  text-align: right;
+}
+
+.pgame-name {
+  display: block;
+  color: inherit;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.pgame-side:first-child a.pgame-name {
+  margin-left: auto;
+}
+
+.pgame a.pgame-name:hover {
+  color: var(--site-link);
+}
+
+.pgame-swords {
+  display: flex;
+}
+
+.pgame-swords svg {
+  width: 30px;
+  height: 30px;
+  opacity: 0.7;
+  stroke-width: 1.5;
+}
+
+.pgame-up,
+.pgame-won {
+  color: var(--pgame-win);
+}
+
+.pgame-down,
+.pgame-lost {
+  color: var(--pgame-loss);
+}
+
+.pgame-result {
+  margin-top: 6px;
+  text-align: center;
+}
+
+.pgame-moves {
+  font-size: 13.6px;
+  line-height: 1.5;
+}
+
+.pgame-moves strong {
+  display: block;
+}
+
+/* The Activity tab's latest game: the same parts, no list around them. */
+.pgame-latest {
+  min-height: 0;
+  padding: 0;
+}
+
+.pgame-latest .pgame-board {
+  width: var(--pgame-board, 256px);
+  margin-right: 16px;
+}
+
+.pgame-latest .pgame-head h3 {
+  font-size: 17px;
+}
+
+.pgame-latest .pgame-versus {
+  gap: 0 14px;
+  font-size: 16px;
+}
+
+.pgame-latest .pgame-swords svg {
+  width: 24px;
+  height: 24px;
+}
+
+@media (max-width: 760px) {
+  .pgames-cells {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .pgames-cells::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pgames-cell {
+    padding-inline: 11px;
+    white-space: nowrap;
+  }
+
+  .pgame:not(.pgame-latest) {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .pgame .pgame-board {
+    align-self: start;
+    width: 112px;
+    margin-right: 12px;
+  }
+
+  .pgame-no-board {
+    min-height: 118px;
+  }
+
+  .pgame-no-board-marker svg,
+  .pgame-no-board-marker img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .pgame-text {
+    gap: 8px;
+    padding: 0;
+  }
+
+  .pgame-head {
+    gap: 8px;
+  }
+
+  .pgame-marker {
+    display: none;
+  }
+
+  .pgame .pgame-head h3 {
+    font-size: 14.5px;
+    line-height: 1.35;
+  }
+
+  .pgame .pgame-versus {
+    gap: 0 10px;
+    font-size: 14.5px;
+  }
+
+  .pgame .pgame-swords svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pgame-result {
+    margin-top: 4px;
+    font-size: 13.5px;
+  }
+
+  .pgame-moves {
+    font-size: 12.6px;
+  }
+}

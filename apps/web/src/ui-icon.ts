@@ -23,6 +23,7 @@ import {
   Newspaper,
   Puzzle,
   RadioTower,
+  Search,
   Sparkles,
   SquarePen,
   Store,
@@ -64,6 +65,7 @@ export type UiIconName =
   | 'notification'
   | 'play-engine'
   | 'play-game'
+  | 'search'
   | 'player-human'
   | 'puzzle-rating'
   | 'puzzle-storm'
@@ -107,6 +109,7 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   notification: Bell,
   'play-engine': Bot,
   'play-game': Swords,
+  search: Search,
   'player-human': User,
   // The profile's puzzle rail, lichess style: a puzzle piece for each
   // variant's puzzle rating, a bolt for Storm, a flame for Streak.

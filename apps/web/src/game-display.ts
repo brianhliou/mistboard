@@ -1,4 +1,4 @@
-import { type GameSpecId, maybeGameSpecForId } from '@mistboard/game';
+import { type GameSpecId, maybeGameSpecForId, type XiangqiMove } from '@mistboard/game';
 import type { Championship } from './champion-crowns.js';
 import type { FlairKey } from './flair.js';
 import { isFlipSeatVariant, seatInkForVariant } from './flip-seat-ink.js';
@@ -135,6 +135,8 @@ export type FeaturedGame = {
   // Profile list with `?boards=1` only (#509): the final position as a
   // thumbnail, null when the game has none to draw.
   finalBoard?: ProfileBoardThumb | null;
+  // Profile games list, xiangqi only: the first moves and the opening's slug.
+  opening?: { moves: XiangqiMove[]; name: string | null };
 };
 
 export function displayParticipantName(
