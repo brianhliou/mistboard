@@ -145,6 +145,15 @@ describe('the Tony Fung study', () => {
     expect(studyGamesSummary(fixture, 'zh-Hans')).toContain('冯家俊');
   });
 
+  it('gives no score when no game records a result', () => {
+    // Chapters saved from games on the site name the players and the date only.
+    const chapters = ['bea', 'cho'].map((black, at) => ({
+      id: String(at),
+      tags: { red: 'ana', black, date: `2026-12-0${at + 1}` },
+    }));
+    expect(studyGamesSummary(chapters, 'en')).toBe('2 games · Dec 2026');
+  });
+
   it('opens a group at each change of event', () => {
     const groups = chapterEventGroups(fixture, 'en');
     expect(groups.size).toBeGreaterThanOrEqual(9);

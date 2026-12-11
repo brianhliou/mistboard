@@ -81,7 +81,7 @@ export type StudyFromGameResult =
       ok: true;
       variant: string;
       name: string;
-      tags: { date: string; site: string };
+      tags: { red?: string; black?: string; date: string; site: string };
       tree: StudyFromGameTree;
     }
   | { ok: false; error: StudyFromGameRefusal };
@@ -117,6 +117,10 @@ export function mainlineTree(tokens: readonly string[]): StudyTreeNode[] {
 // 'Anonymous', never its handle, so a study made public later names no one
 // the game did not. games.white_name / black_name (first and second mover) are
 // the last fallback, as in the exports.
+//
+// The `red` tag is the first seat and `black` the second, as everywhere a study
+// reads them. In the flip variants that is the order of play and not the colour:
+// the page takes the colour from the opening flip on the board.
 function chapterMeta(
   writer: Pick<StudyFromGameWriter, 'gameRoute' | 'fallbackName'>,
   colors: readonly string[],
@@ -135,6 +139,8 @@ function chapterMeta(
   return {
     name: first && second ? `${first} vs ${second}` : writer.fallbackName,
     tags: {
+      ...(first ? { red: first } : {}),
+      ...(second ? { black: second } : {}),
       date: game.endedAt.toISOString().slice(0, 10),
       site: `${DEFAULT_SITE_HOST}${writer.gameRoute}/${game.roomId}`,
     },
