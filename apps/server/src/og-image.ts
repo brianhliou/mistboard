@@ -22,6 +22,7 @@ import {
   getGomokuPlayerView,
   getPlayerView as getXiangqiPlayerView,
   initialGameProjection,
+  maybeGameSpecForId,
   parseStandardXiangqiFen,
   tileColor,
   tilePiece,
@@ -1475,15 +1476,23 @@ function renderArticleOgSvg(title: string, position: ArticleOgPosition): string 
   return renderBoardCard(articlePositionBoard(position), new Map(), { title: [title] });
 }
 
-function renderStubSvg(game: persistence.GameRecord): string {
-  const white = escapeXml(truncateName(displayNameForColor(game, 'white')));
-  const black = escapeXml(truncateName(displayNameForColor(game, 'black')));
+/** The card for a finished game whose board is not drawn: its name, and the
+ *  pairing for the chess games, whose seats are White and Black. A four-seat
+ *  mahjong room reaches this card too and has no such pair. */
+export function renderStubSvg(game: persistence.GameRecord): string {
+  // Rows from before game ids were stored say 'fog'.
+  const spec = maybeGameSpecForId(game.variant === 'fog' ? 'dark-chess' : game.variant);
+  const label = spec ? `${spec.publicName} replay` : 'Game replay';
+  const pairing =
+    spec?.board === 'chess-8x8'
+      ? `
+  <text x="600" y="316" text-anchor="middle" fill="#e1e6da" font-family="${FONT}" font-size="40" font-weight="800">${escapeXml(truncateName(displayNameForColor(game, 'white')))} vs ${escapeXml(truncateName(displayNameForColor(game, 'black')))}</text>`
+      : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${OG_WIDTH}" height="${OG_HEIGHT}" viewBox="0 0 ${OG_WIDTH} ${OG_HEIGHT}">
   <rect width="${OG_WIDTH}" height="${OG_HEIGHT}" fill="#0f1115"/>
   <rect x="84" y="64" width="1032" height="534" fill="none" stroke="#253023"/>
   <text x="600" y="170" text-anchor="middle" fill="#f4f6ef" font-family="${FONT}" font-size="56" font-weight="900" letter-spacing="8">MISTBOARD</text>
-  <text x="600" y="214" text-anchor="middle" fill="#9ba39a" font-family="${FONT}" font-size="24" font-weight="700">Fog Chess replay</text>
-  <text x="600" y="316" text-anchor="middle" fill="#e1e6da" font-family="${FONT}" font-size="40" font-weight="800">${white} vs ${black}</text>
+  <text x="600" y="214" text-anchor="middle" fill="#9ba39a" font-family="${FONT}" font-size="24" font-weight="700">${escapeXml(label)}</text>${pairing}
 </svg>`;
 }
 

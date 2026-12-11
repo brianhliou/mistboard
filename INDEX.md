@@ -90,6 +90,7 @@ Edit task → find file → open only that file.
 | `chinese-checkers-board.ts` / `chinese-checkers-board.test.ts` | Chinese checkers star board (#1232): 121-hole geometry, half-turn flip, pointer-to-hole hit test, and the themed SVG render (home tints, last-move hop path, selection, destination dots, labelled hit circles) |
 | `chinese-checkers-input.ts` / `chinese-checkers-input.test.ts` | Chinese checkers tap-tap input state machine: select own piece, tap a destination to move, reselect, clear |
 | `composition.ts` | Triptych + grid compositions |
+| `final-board.ts` (+ `.test.ts`) | A finished game's last position on the wire (`FinalBoard`, #682): one placement string per variant, with marks but no names for face-down pieces; the server encodes, the web decodes |
 | `layouts.ts` | Layout primitives for composed renders |
 | `pieces.ts` | Piece SVG sprite refs |
 | `positions.ts` | FEN → board position parsing |
@@ -843,7 +844,8 @@ Run with `MISTBOARD_ALLOW_IN_MEMORY_PERSISTENCE=true npm run test:integration --
 | `accounts-admin.css` | `/accounts` admin roster styles loaded by `accounts-admin.ts` |
 | `engine-profile.ts` | Unlisted admin per-engine profile (`/engine/:id`): reuses `profile-ui.ts` + `account-profile.css` with a PvE/EvE records block; admin-gated by `/api/admin/engines/:id`, reached from `/engines`. Loads `engine-profile.css` |
 | `engine-profile.css` | `/engine/:id` engine-records block styles (atop `account-profile.css`) loaded by `engine-profile.ts` |
-| `profile-game-board.ts` | Profile game row's final-position thumbnail (`?boards=1`, #509): disc fingerprint SVG from the server's `finalBoard`, no fetch or replay |
+| `profile-game-board.ts` (+ `.css`) | A finished game's last board in a profile list (`?boards=1`, #509, #682): one element filling its container, with the board's shape reserved while the drawing loads, redrawn when the piece set or theme changes |
+| `profile-game-board-draw.ts` | Draws that board from the server's `finalBoard` placement with each variant's own renderer (dynamic imports, exhaustive over `FinalBoard`); no fetch or replay |
 | `profile-ui.ts` | Shared profile-surface primitives (dashboard, overview, tabs, header, game rows) used across player (`/@handle`), bot (`/bot/:id`), and engine (`/engine/:id`) profiles |
 | `bots.ts` | Public bot directory and profile route (`/bots`, `/bot/:id`): one uniform opponent-card gallery across featured/community bots and the Fairy-Stockfish family, with bot-specific identity/play/provenance mounted into the shared player-profile dashboard; Jungle Misty profile selects runtime-available levels, preserves variant/level links, and labels aggregate records/history |
 | `correspondence.ts` | `/correspondence` inbox. Signed in: "Challenges for you" first when any (directed challenges to you from `GET /api/correspondence/seeks/incoming`, seek cards with Accept / Decline; the bell's challenge row links to `#incoming`), then "Your move" cards (board, days per move, move number, time left with an amber-under-24h deadline bar, Play your move) and "Waiting on opponent" rows from `GET /api/correspondence/games`, boards from the public `GET /api/games/current` payload (open specs only; Fog Chess keeps the misty tile); side panel "Start a game" (variant / days / Anyone, A link, A player / side, posts `POST /api/correspondence/seeks`); main column "Open seeks" (others' public seeks as start-position cards with Accept, `seek-card.ts`), "Your challenges" (Copy link / Cancel). Your own Fog Chess games draw the seat's fog view from `seatBoard` via `renderDarkChessBoardSvg`. Signed out: a hero (pitch, Create an account / Sign in, a live correspondence board or the xiangqi start position), every correspondence game in play as a board grid (fog games misty), open seeks as start-position cards (Accept goes through sign-in to `/challenge/:id`), a three-step how it works, and a start-the-first-game invite when nothing is in play. Fires `correspondence_seek_posted` / `_accepted`. Loads `current-games.css` + `correspondence.css` |
@@ -1359,7 +1361,7 @@ Numbered raw SQL files starting at `001_init.sql`; the count moves fast (105+ as
 | `apps/server/src/og-game-tenant.ts` | _needs a one-line description_ |
 | `apps/server/src/og-primitives.ts` | _needs a one-line description_ |
 | `apps/server/src/og-raster.ts` | _needs a one-line description_ |
-| `apps/server/src/profile-game-boards.ts` | Final-position thumbnails for the profile games list (`?boards=1`, #509): one batched event load, the share card's public position with roles dropped, cached per room |
+| `apps/server/src/profile-game-boards.ts` | Final boards for the profile games list (`?boards=1`, #509, #682): one batched event load, finished games only, each piece named from the share card's public position so a face-down piece has no identity to send, cached per room |
 | `apps/server/src/routes/atomic-xiangqi-games.ts` | Atomic Xiangqi postgame API plus the cached whole-game analysis routes on the patched FSF |
 | `apps/server/src/routes/atomic-xiangqi-rooms.ts` | Atomic Xiangqi room creation route (PvP, PvE tiers; rated only via the lobby seek) |
 | `apps/server/src/server-atomic-xiangqi-engine.ts` | Atomic Xiangqi pure move helpers kept for historical games (retired #850: no live bot scheduling) |
@@ -1414,7 +1416,7 @@ Numbered raw SQL files starting at `001_init.sql`; the count moves fast (105+ as
 | `apps/server/src/persistence-xiangqi-players.ts` | _needs a one-line description_ |
 | `apps/server/src/player-pages.ts` | _needs a one-line description_ |
 | `apps/server/src/player-reference.ts` | _needs a one-line description_ |
-| `apps/server/src/replayable-games.ts` | _needs a one-line description_ |
+| `apps/server/src/replayable-games.ts` | Which finished games still replay under today's rules; the rest are marked `unavailable: 'old-rules'` so no list links to a page that cannot open |
 | `apps/server/src/routes/data.ts` | _needs a one-line description_ |
 | `apps/server/src/sitemap-broadcasts.ts` | _needs a one-line description_ |
 | `apps/server/src/variant-tenant/replay-guard.ts` | _needs a one-line description_ |

@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { ARTICLE_META } from './article-meta.js';
-import { fitStudyTitleLines, positionCardBoard, studyChapterOgPieces } from './og-image.js';
+import {
+  fitStudyTitleLines,
+  positionCardBoard,
+  renderStubSvg,
+  studyChapterOgPieces,
+} from './og-image.js';
+import type { GameRecord } from './persistence.js';
 
 // Golden Roc composition 1 ("The horse leaps Tan Creek"), taken from the live
 // study. A 排局 IS its diagram, so the card has to key off the chapter's own
@@ -1001,4 +1007,18 @@ test('the Xiangqi Mahjong rules card renders wide only, at the card size', async
   assert.deepEqual(pngSize(res.body), { width: 2400, height: 1260 });
   const aspect = await getRoute('/og/article/xiangqi-mahjong-32.png?v=8&aspect=1x1');
   assert.equal(aspect.status, 404);
+});
+
+// A four-player mahjong room said "Fog Chess replay" on its share card.
+test('a game card without a board names its own game', () => {
+  const record = (variant: string) =>
+    ({ variant, participants: [], whiteName: 'Alice', blackName: 'Bob' }) as unknown as GameRecord;
+  const mahjong = renderStubSvg(record('mahjong'));
+  assert.match(mahjong, />Mahjong replay</);
+  assert.doesNotMatch(mahjong, /Fog Chess| vs /);
+  for (const variant of ['dark-chess', 'fog']) {
+    const fog = renderStubSvg(record(variant));
+    assert.match(fog, />Fog Chess replay</);
+    assert.match(fog, />Alice vs Bob</);
+  }
 });

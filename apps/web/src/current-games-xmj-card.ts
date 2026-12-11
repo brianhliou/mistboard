@@ -21,7 +21,12 @@ import {
 import type { XiangqiPieceSet } from './xiangqi-piece-sets.js';
 
 /** What the card draws: both final hands and the match score. */
-export type XmjFinalView = Pick<XmjPlayerView, 'hands' | 'melds' | 'scores'>;
+export type XmjFinalView = Pick<XmjPlayerView, 'hands' | 'scores'> & {
+  melds: Readonly<Record<XmjSeat, readonly LaidMeld[]>>;
+};
+
+/** All the card needs of a meld: its tiles, and which one was claimed. */
+type LaidMeld = Pick<XmjMeld, 'tiles' | 'claimed'> & Partial<Pick<XmjMeld, 'kind'>>;
 
 /** The finished-match read: the view, and the status reason it ended on. */
 export type XmjFinal = { view: XmjFinalView; reason: string };
@@ -51,7 +56,7 @@ type Laid = { tile: XmjTile; x: number; sideways: boolean };
 // claimed tile lying sideways as on the table.
 function layRow(
   concealed: readonly XmjTile[],
-  melds: readonly XmjMeld[],
+  melds: readonly LaidMeld[],
 ): {
   laid: Laid[];
   width: number;
@@ -78,7 +83,7 @@ function layRow(
 // One row centred at `top`, scaled down to fit the felt and never above `scale`.
 function rowSvg(
   concealed: readonly XmjTile[],
-  melds: readonly XmjMeld[],
+  melds: readonly LaidMeld[],
   top: number,
   scale: number,
   pieceSet: XiangqiPieceSet,
