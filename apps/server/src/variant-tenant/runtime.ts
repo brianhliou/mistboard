@@ -560,7 +560,18 @@ export function replayTenantEvents<
             first.setup,
           )
         : initialTenantProjection(tenant, firstRoomId);
-    return events.reduce((projection, event) => applyTenantEvent(tenant, projection, event), seed);
+    return events.reduce((projection, event) => {
+      const next = applyTenantEvent(tenant, projection, event);
+      // Most kernels refuse an illegal move by returning the state they were
+      // given, so an old log would replay "successfully" with moves missing and
+      // never reach its end. The live path records legal moves only, so a stored
+      // move the kernel refuses means the rules changed under the game. (A
+      // projection handed back untouched is the stray double submit, not this.)
+      if (event.type === 'move-played' && next !== projection && next.state === projection.state) {
+        throw new Error(`stored move refused at move ${projection.state.moveNumber}`);
+      }
+      return next;
+    }, seed);
   });
 }
 
