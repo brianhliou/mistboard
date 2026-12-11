@@ -118,31 +118,21 @@ export function titleTag(title: string | null, className = 'xqp-title'): HTMLEle
   return tag;
 }
 
-type BarPhoto = {
-  src: string;
-  credit: string;
-  /** Where the credit links; null when the record has a name but no link. */
-  href: string | null;
-  /** One of xiangqiqipu.com's, so two of them share one credit. */
-  sourced: boolean;
-};
-
 /** The photo a broadcast bar may show: the authored one, else xiangqiqipu's.
- *  A photo with no credit on record is never shown, so the tile stands in. */
+ *  The bar has no credit of its own: the name in it links to the player's
+ *  page, which credits the photo and links its source. So a photo with no
+ *  credit on record is never shown, and the tile stands in. */
 export function barPhotoFor(
   slug: string | null | undefined,
   profiles: Readonly<Record<string, { photo?: string; photoCredit?: string }>> = PLAYER_PROFILES,
-): BarPhoto | null {
+): string | null {
   if (!slug) return null;
   const authored = profiles[slug];
   if (authored?.photo) {
-    const credit = authored.photoCredit?.trim();
-    return credit ? { src: authored.photo, credit, href: null, sourced: false } : null;
+    return authored.photoCredit?.trim() ? authored.photo : null;
   }
   const sourced = SOURCED_PHOTOS.get(slug);
-  return sourced?.credit
-    ? { src: sourced.photo, credit: sourced.credit, href: sourced.sourceUrl, sourced: true }
-    : null;
+  return sourced?.credit ? sourced.photo : null;
 }
 
 export type PlayerBarCard = {
@@ -165,7 +155,7 @@ export function playerBarCard(
   return {
     name: localPersonName(player),
     portrait: photo
-      ? photoEl(photo.src, 'bar')
+      ? photoEl(photo, 'bar')
       : tileEl({ name: player.name, ...(own ? { nameOwn: own } : {}) }, 'bar'),
     title: titleTag(title, 'review-seat__title'),
     rating: ratingTag(player.name),
@@ -189,34 +179,4 @@ function ratingTag(name: string): HTMLElement | null {
     .filter(Boolean)
     .join(' · ');
   return tag;
-}
-
-/** The credit for the photos in a board's two bars, or null when neither has
- *  one. Two xiangqiqipu photos share one credit to the site, as a list does;
- *  a single one links to the player's page there. */
-export function barPhotosCredit(slugs: readonly (string | null | undefined)[]): HTMLElement | null {
-  const photos = slugs.map((slug) => barPhotoFor(slug)).filter((photo) => photo !== null);
-  if (photos.length === 0) return null;
-  const sourced = photos.filter((photo) => photo.sourced);
-  const credits: (string | HTMLElement)[][] = [];
-  if (sourced.length > 1) {
-    credits.push(
-      creditNodes('broadcast.playersPhotosCredit', XIANGQIQIPU_CREDIT, XIANGQIQIPU_SITE),
-    );
-  }
-  for (const photo of photos) {
-    if (photo.sourced && sourced.length > 1) continue;
-    credits.push(
-      photo.href
-        ? creditNodes('broadcast.playerPhotoCredit', photo.credit, photo.href)
-        : [t('broadcast.playerPhotoCredit', { source: photo.credit })],
-    );
-  }
-  const line = document.createElement('p');
-  line.className = 'xqp-photo-credit review-photo-credit';
-  credits.forEach((nodes, i) => {
-    if (i > 0) line.append(' · ');
-    line.append(...nodes);
-  });
-  return line;
 }

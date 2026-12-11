@@ -255,8 +255,8 @@ describe('bars off the broadcast pages (#1374)', () => {
       }),
     );
     expect(root.querySelector('.review-board-wrap--seated')).not.toBeNull();
-    // The two modifiers every taller-bar style hangs off.
-    expect(root.querySelector('.review-board-wrap--cards, .review-board-wrap--credit')).toBeNull();
+    // The modifier every taller-bar style hangs off.
+    expect(root.querySelector('.review-board-wrap--cards')).toBeNull();
     const bars = [...root.querySelectorAll('.review-seat')];
     expect(bars).toHaveLength(2);
     for (const bar of bars) {
@@ -267,6 +267,6 @@ describe('bars off the broadcast pages (#1374)', () => {
         'review-seat__clock',
       ]);
     }
-    expect(root.querySelector('.xqp-avatar, .review-photo-credit')).toBeNull();
+    expect(root.querySelector('.xqp-avatar')).toBeNull();
   });
 });

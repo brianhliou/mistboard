@@ -205,7 +205,7 @@
 
    Every pixel of reserve comes off the board wherever height is what limits
    it, so one column has no gutter above the bar, and the margin below is the
-   bar plus the credit line. */
+   bar alone. */
 .review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
   --seat-card-h: 42px;
   padding-top: var(--seat-card-h);
@@ -213,10 +213,6 @@
 
 .review-board-wrap--seated.review-board-wrap--cards {
   margin-bottom: var(--seat-card-h);
-}
-
-.review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
-  margin-bottom: calc(var(--seat-card-h) + 14px);
 }
 
 /* The photo is flush with the board's edge; the phone page's gutter
@@ -236,17 +232,12 @@
     padding-top: calc(var(--seat-card-h) + 4px);
   }
 
-  .review-board-wrap--seated.review-board-wrap--cards,
-  .review-board-wrap--seated.review-board-wrap--cards.review-board-wrap--credit {
+  .review-board-wrap--seated.review-board-wrap--cards {
     margin-bottom: 32px;
   }
 
   .review-center-column:has(.review-board-wrap--cards) > .review-underboard {
     margin-top: 8px;
-  }
-
-  .review-center-column:has(.review-board-wrap--credit) > .review-underboard {
-    margin-top: 20px;
   }
 }
 
@@ -318,34 +309,5 @@
   .review-board-wrap--cards .review-seat .review-seat__material {
     --capture-piece-size: 22px;
     --capture-row-gap: 2px;
-  }
-}
-
-/* The photo credit, under the lower bar: next to the board, and outside the
-   board's measured height. */
-.review-photo-credit {
-  position: absolute;
-  top: calc(100% + var(--seat-card-h));
-  right: 0;
-  left: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--site-muted);
-  font-size: 11px;
-  line-height: 14px;
-  text-align: right;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (min-width: 800px) {
-  .review-photo-credit {
-    margin-top: 2px;
-  }
-}
-
-@media (max-width: 600px) {
-  .review-photo-credit {
-    padding-inline: 10px;
   }
 }

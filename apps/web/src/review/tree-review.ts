@@ -682,10 +682,9 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
    */
   seatLabels?: boolean;
   /** Broadcast boards only (#1374): the bars carry the player's photo, title
-   *  and rating, keyed like `players`, and stand taller to fit them. `credit`
-   *  sits under the lower bar. Unset, the bars are the plain strips every
-   *  other surface has. */
-  seatCards?: { red: SeatCard; black: SeatCard; credit?: HTMLElement | null };
+   *  and rating, keyed like `players`, and stand taller to fit them.
+   *  Unset, the bars are the plain strips every other surface has. */
+  seatCards?: { red: SeatCard; black: SeatCard };
   /** Visual ink bound to the first/second analysis seats. Flip variants set this
    *  after the opening reveal; analysis ownership remains keyed by seat. */
   seatColors?: ReviewSeatColors;
@@ -1135,11 +1134,6 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     if (config.seatCards) wrap.classList.add('review-board-wrap--cards');
     paintSeats();
     wrap.append(boardEl, topSeat, bottomSeat);
-    const credit = config.seatCards?.credit;
-    if (credit) {
-      wrap.classList.add('review-board-wrap--credit');
-      wrap.append(credit);
-    }
   } else {
     wrap.append(boardEl);
   }

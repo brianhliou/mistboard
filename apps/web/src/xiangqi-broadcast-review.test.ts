@@ -174,11 +174,13 @@ describe('broadcast board review seats', () => {
       root.remove();
     });
 
-    it('credits the photo beside the board, linked', () => {
+    // The owner's terms are a credit and a link; the player's page has both.
+    it('prints no photo credit by the board, and links the name to the page that has it', () => {
       const { root, review } = mountPair();
-      const credit = root.querySelector('.review-board-wrap--credit > .review-photo-credit a');
-      expect(credit?.textContent).toBe('永乐象棋棋谱网');
-      expect(credit?.getAttribute('href')).toContain('xiangqiqipu.com');
+      expect(root.querySelector('.xqp-photo-credit')).toBeNull();
+      expect(root.textContent).not.toContain('永乐象棋棋谱网');
+      const bar = root.querySelector('img.xqp-avatar-bar')?.closest('.review-seat');
+      expect(bar?.querySelector('a')?.getAttribute('href')).toBe('/players/cao-yanlei');
       review.destroy();
       root.remove();
     });
