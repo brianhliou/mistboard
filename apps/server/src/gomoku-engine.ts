@@ -17,6 +17,7 @@ import {
 import { resolveValidatedEngineMove } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { liveBotMoveTime } from './engine-time-budget.js';
+import { attemptErrorText, engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   GOMOKU_ANALYSIS_HASH_BYTES,
   type GomokuAnalysisOptions,
@@ -197,10 +198,13 @@ export function scheduleGomokuEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playGomokuEngineMoveIfReady(ctx, room, provider).catch((error: Error) => {
-      logger.error(
-        { kind: 'gomoku_engine_move_failure', room_id: room.id, error: error.message },
-        'Gomoku engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'gomoku_engine_move_failure',
+        variant: 'gomoku',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(error),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -325,11 +329,7 @@ export async function playGomokuEngineMoveIfReady(
     // Engine forfeits use the shared engineFailureAbort summary path. Unlike
     // seat-resigned, they are excluded from results and ratings, even after the
     // pregame game-aborted window has closed. Never award an infrastructure win.
-    if (!move)
-      logger.warn(
-        { kind: 'gomoku_engine_failed_closed', room_id: room.id },
-        'Rapfi failed twice; aborting the game as an engine failure',
-      );
+
     const thinkTimeMs = Date.now() - startedAt;
     const search = lastSearch as UciEval | null;
     const pace = replyPace({
@@ -348,6 +348,16 @@ export async function playGomokuEngineMoveIfReady(
     const event = move
       ? { type: 'move-played' as const, at: Date.now(), roomId: room.id, color: seat, move }
       : { type: 'seat-forfeited' as const, at: Date.now(), roomId: room.id, color: seat };
+    if (!move)
+      reportEngineTrouble({
+        kind: 'gomoku_engine_failed_closed',
+        variant: 'gomoku',
+        effect: 'game-ended',
+        roomId: room.id,
+        engineId,
+        ply: state.ply,
+        error: attemptErrorText(attempts),
+      });
     queueEngineDecision(room, {
       ...buildLiveEngineDecisionPayload({
         variant: 'gomoku',

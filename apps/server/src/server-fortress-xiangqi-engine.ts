@@ -34,6 +34,7 @@ import {
   searchStillCurrent,
 } from './engine-move-guard.js';
 import { budgetForMove } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import {
   FORTRESS_XIANGQI_ENGINE_VERSION,
   fortressXiangqiEngineTierFor,
@@ -120,14 +121,13 @@ export function scheduleFortressXiangqiEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playFortressXiangqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'fortress_xiangqi_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'Fortress Xiangqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'fortress_xiangqi_engine_move_failure',
+        variant: 'fortress-xiangqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();

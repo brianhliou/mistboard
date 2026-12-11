@@ -56,6 +56,7 @@ import {
   parseGoKatagoDeadList,
   parseGoKatagoGenmove,
 } from '@mistboard/game';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { type GoSearchOptions, goBotSearchWorker } from './go-bot-search-worker.js';
 import { logger } from './obs.js';
 import { resolveFsfVariantIniPath } from './uci-engine-harness.js';
@@ -602,7 +603,7 @@ export async function warmGoKatago(
 export async function searchGoBotMove(
   state: GoState,
   options: GoSearchOptions,
-  deps: { provider?: GoKatagoProvider | null; search?: GoBotSearch } = {},
+  deps: { provider?: GoKatagoProvider | null; search?: GoBotSearch; roomId?: string } = {},
 ): Promise<GoBotDecision> {
   const search = deps.search ?? ((s, o) => goBotSearchWorker.search(s, o));
   const provider = deps.provider === undefined ? goKatagoProvider() : deps.provider;
@@ -611,12 +612,14 @@ export async function searchGoBotMove(
   try {
     return await provider.decide(state, spec, options);
   } catch (error) {
-    logger.warn({
+    reportEngineTrouble({
       kind: 'go_katago_fallback',
-      level: options.level,
+      variant: 'go',
+      effect: 'weaker-answer',
+      roomId: deps.roomId,
       ply: state.moves.length,
-      error: (error as Error).message,
-      at: Date.now(),
+      error: engineErrorText(error),
+      detail: { level: options.level },
     });
     const decision = await search(state, options);
     return { ...decision, resign: false };

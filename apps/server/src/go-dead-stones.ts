@@ -21,6 +21,7 @@
 // A resume keeps the moves, so a later ending is a new key and a new read.
 
 import { formatGoMove, type GoState, goKatagoPositionEligible, playGoMove } from '@mistboard/game';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { type GoKatagoProvider, goKatagoProvider } from './go-katago-engine.js';
 import { logger } from './obs.js';
 
@@ -59,7 +60,7 @@ export function goPositionClosedByPasses(go: GoState): GoState | null {
  * stand instead. Never rejects. */
 export async function readGoDeadStones(
   ended: GoState,
-  deps: { provider?: GoKatagoProvider | null; capMs?: number } = {},
+  deps: { provider?: GoKatagoProvider | null; capMs?: number; roomId?: string } = {},
 ): Promise<number[] | null> {
   if (ended.phase !== 'scoring' || !goKatagoPositionEligible(ended)) return null;
   const provider = deps.provider === undefined ? goKatagoProvider() : deps.provider;
@@ -78,12 +79,14 @@ export async function readGoDeadStones(
     });
     return dead;
   } catch (error) {
-    logger.warn({
+    reportEngineTrouble({
       kind: 'go_katago_dead_fallback',
+      variant: 'go',
+      effect: 'weaker-answer',
+      roomId: deps.roomId,
       ply: ended.moves.length,
-      elapsed_ms: Date.now() - started,
-      error: (error as Error).message,
-      at: Date.now(),
+      error: engineErrorText(error),
+      detail: { elapsed_ms: Date.now() - started },
     });
     return null;
   }
@@ -129,7 +132,7 @@ export async function prepareGoDeadRead(
   if (!ended) return;
   const ticket = {};
   asked.set(roomId, { key: positionKey(ended), ticket });
-  const dead = await readGoDeadStones(ended, deps);
+  const dead = await readGoDeadStones(ended, { ...deps, roomId });
   if (asked.get(roomId)?.ticket !== ticket) return;
   asked.delete(roomId);
   if (dead) holdGoDeadRead(roomId, ended, dead);

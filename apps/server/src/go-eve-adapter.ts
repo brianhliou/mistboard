@@ -65,11 +65,15 @@ export const goEveAdapter: VariantEveAdapter<GoColor, GoRoomMove, GoRoomState, t
       const level = goBotLevelForEngineId(engineId);
       if (level === null) return { best: null };
       const { state } = replayTenantEvents(goTenant, context.events as readonly GoEvent[]);
-      const decision = await searchGoBotMove(state.go, {
-        level,
-        seed: goBotSeed(goRoomSeed(state.id), state.go.moves.length),
-        timeMs: opts.movetimeMs,
-      });
+      const decision = await searchGoBotMove(
+        state.go,
+        {
+          level,
+          seed: goBotSeed(goRoomSeed(state.id), state.go.moves.length),
+          timeMs: opts.movetimeMs,
+        },
+        { roomId: state.id },
+      );
       // EvE has no resign move; a bot that would resign plays its best try.
       return { best: formatGoMove(decision.move, GO_ROOM_SIZE) };
     },

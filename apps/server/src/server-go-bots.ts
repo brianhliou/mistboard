@@ -30,10 +30,10 @@ import {
   proposeGoDeadStones,
   scoreGo,
 } from '@mistboard/game';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
 import { type GoKatagoProvider, searchGoBotMove, warmGoKatago } from './go-katago-engine.js';
 import type { GoEvent, GoRuntimeRoom } from './go-tenant.js';
-import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 
 /** A reply never lands sooner than this, so a human sees their stone land first. */
@@ -150,11 +150,15 @@ async function decide(
   }
   // The engine stops when idle; its load must not eat this move's search time.
   await warmGoKatago(level);
-  const decision = await searchGoBotMove(state.go, {
-    level,
-    seed: searchSeed(state),
-    timeMs: BOT_SEARCH_CAP_MS,
-  });
+  const decision = await searchGoBotMove(
+    state.go,
+    {
+      level,
+      seed: searchSeed(state),
+      timeMs: BOT_SEARCH_CAP_MS,
+    },
+    { roomId: state.id },
+  );
   if (decision.resign) return { kind: 'resign' };
   const move = await goBotMoveForDecision(state, seat, decision);
   return move ? { kind: 'move', move } : null;
@@ -204,12 +208,13 @@ export function scheduleGoBotMove(
       if (scheduledSearches.get(room) !== ticket || room.projection.state !== state) return;
       if (room.stopping || botSeat(room)?.seat !== seat) return;
       if (result.error) {
-        logger.error({
+        reportEngineTrouble({
           kind: 'go_bot_search_fallback',
-          room_id: room.id,
-          seat,
-          error: result.error.message,
-          at: Date.now(),
+          variant: 'go',
+          effect: 'weaker-answer',
+          roomId: room.id,
+          detail: { seat },
+          error: engineErrorText(result.error),
         });
       }
       const action: BotAction = result.error
@@ -233,12 +238,13 @@ export function scheduleGoBotMove(
       const event = room.events[seq];
       if (event) ctx.broadcastEventAppended(room, event, seq);
     })().catch((err) => {
-      logger.error({
+      reportEngineTrouble({
         kind: 'go_bot_move_failure',
-        room_id: room.id,
-        seat,
-        error: (err as Error).message,
-        at: Date.now(),
+        variant: 'go',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        detail: { seat },
+        error: engineErrorText(err),
       });
     });
   }, BOT_MIN_REPLY_MS);

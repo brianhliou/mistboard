@@ -37,6 +37,7 @@ import {
 } from './engine-move-guard.js';
 import { createReplyTurn, replyPace, replyPacePayload } from './engine-reply-pacing.js';
 import { type EngineClock, liveBotMoveTime } from './engine-time-budget.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { logger } from './obs.js';
 import type { UciEval } from './uci-engine-harness.js';
 import { queueEngineDecision } from './variant-tenant/engine-decisions.js';
@@ -111,14 +112,13 @@ export function scheduleXiangqiEngineMove(
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playXiangqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        {
-          kind: 'xiangqi_engine_move_failure',
-          room_id: room.id,
-          error: (err as Error).message,
-        },
-        'Xiangqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'xiangqi_engine_move_failure',
+        variant: 'xiangqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();

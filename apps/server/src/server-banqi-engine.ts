@@ -1,4 +1,5 @@
 import { internalBanqiMoveProvider } from './banqi-internal-provider.js';
+import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { internalEngineTestFor } from './internal-engine-test.js';
 /**
  * Server-side MistyBanqi loop for Banqi (半棋) PvE.
@@ -131,10 +132,13 @@ export function scheduleBanqiEngineMove(ctx: BanqiEngineContext, room: BanqiEngi
   room.engineTimer = setTimeout(() => {
     room.engineTimer = null;
     void playBanqiEngineMoveIfReady(ctx, room).catch((err) => {
-      logger.error(
-        { kind: 'banqi_engine_move_failure', room_id: room.id, error: (err as Error).message },
-        'Banqi engine move failure',
-      );
+      reportEngineTrouble({
+        kind: 'banqi_engine_move_failure',
+        variant: 'banqi',
+        effect: 'bot-stuck',
+        roomId: room.id,
+        error: engineErrorText(err),
+      });
     });
   }, 0);
   room.engineTimer.unref();
@@ -338,16 +342,18 @@ export async function playBanqiEngineMoveIfReady(
     const forbiddenUci = new Set(forbidden.map(banqiMoveToEngineUci));
     if (attempts.length > 0 && attempts.every((a) => a.uci !== null && forbiddenUci.has(a.uci))) {
       chosen = banqiChaseFallbackMove(state);
-      logger.warn(
-        {
-          kind: 'banqi_engine_chase_fallback',
-          room_id: room.id,
-          engine_id: engineId,
+      reportEngineTrouble({
+        kind: 'banqi_engine_chase_fallback',
+        variant: 'banqi',
+        effect: 'weaker-answer',
+        roomId: room.id,
+        engineId,
+        error: 'the engine ignored its move filter and chose a chase move the 長捉 rule forbids',
+        detail: {
           rejected: [...forbiddenUci],
           played: chosen ? banqiMoveToEngineUci(chosen) : null,
         },
-        'Banqi engine ignored searchmoves and chose a chase move the 長捉 rule forbids; playing a fallback',
-      );
+      });
     }
   }
 

@@ -4,6 +4,7 @@ import type { GameEvent } from '@mistboard/game';
 import pg from 'pg';
 import { WebSocketServer } from 'ws';
 import { closeBanqiAnalysisQueries, openBanqiAnalysisQueries } from './banqi-analysis-runner.js';
+import { stopEngineTroubleEmails } from './engine-trouble-alert.js';
 import { isUserIdFairPlayMarked } from './fair-play.js';
 // Populates the VariantTenant registry (one registration module per variant).
 import './variant-tenant/register-tenants.js';
@@ -260,6 +261,7 @@ export type StartedServer = {
 export async function startServer(options: StartServerOptions = {}): Promise<StartedServer> {
   if (server) throw new Error('startServer: already running');
   shuttingDown = false;
+  stopEngineTroubleEmails(false);
   openBanqiAnalysisQueries();
   if (typeof options.seatVacateGraceMs === 'number') {
     seatVacateGraceMsOverride = options.seatVacateGraceMs;
@@ -650,6 +652,7 @@ function send(client: Client, payload: unknown): void {
 async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
+  stopEngineTroubleEmails();
   const shutdownAt = Date.now();
   console.log(
     JSON.stringify({ level: 'info', kind: 'server_shutdown_requested', signal, at: shutdownAt }),
