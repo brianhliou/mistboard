@@ -860,6 +860,8 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                   puzzleRatings: { type: 'array', items: { type: 'object' } },
                   puzzleStreak: ref('PlayStreak'),
+                  studiesCount: { type: 'integer', description: 'Public studies.' },
+                  forumPostsCount: { type: 'integer', description: 'Visible forum posts.' },
                   puzzleModes: {
                     type: 'object',
                     description:
@@ -929,6 +931,48 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
         },
       },
     },
+    '/api/users/{handle}/activity': {
+      get: {
+        tags: ['Players'],
+        summary: 'What a player did, day by day',
+        description:
+          'The newest days with any public activity, newest first: finished games per variant, rated puzzles, public studies and forum posts. Private profiles are 404.',
+        parameters: [
+          pathParam('handle', 'The player’s handle.'),
+          query('tz', { type: 'string' }, 'IANA time zone the days are read in; UTC if absent.'),
+          query(
+            'before',
+            { type: 'string', format: 'date' },
+            'Only days before this one (YYYY-MM-DD): `nextBefore` from the last page.',
+          ),
+        ],
+        responses: {
+          '200': OK({
+            type: 'object',
+            properties: {
+              days: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    day: { type: 'string', format: 'date' },
+                    games: { type: 'array', items: { type: 'object' } },
+                    puzzles: { type: 'array', items: { type: 'object' } },
+                    studies: { type: 'array', items: { type: 'object' } },
+                    forumTopics: { type: 'array', items: { type: 'object' } },
+                  },
+                },
+              },
+              nextBefore: { type: ['string', 'null'], format: 'date' },
+            },
+          }),
+          '400': ERROR_RESPONSE('`invalid_handle` or `invalid_before`'),
+          '404': NOT_FOUND,
+          '503': PERSISTENCE,
+        },
+      },
+    },
+
     '/api/users/{handle}/rating-history': {
       get: {
         tags: ['Players'],

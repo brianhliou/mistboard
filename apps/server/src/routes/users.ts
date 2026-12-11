@@ -211,6 +211,37 @@ export async function tryHandle(
     return true;
   }
 
+  // The Activity tab (#1383): what the player did, whole days at a time.
+  const activityMatch = pathname.match(/^\/api\/users\/([^/]+)\/activity$/);
+  if (activityMatch) {
+    if (!requireMethod(request, response, 'GET')) return true;
+    if (!requirePersistence(response)) return true;
+    const handle = decodeURIComponent(activityMatch[1] ?? '').trim();
+    if (!HANDLE_PATTERN.test(handle)) {
+      writeJson(response, 400, { error: 'invalid_handle' });
+      return true;
+    }
+    const before = parseProfileGamesDay(parsedUrl.searchParams.get('before'));
+    if (before === undefined) {
+      writeJson(response, 400, { error: 'invalid_before' });
+      return true;
+    }
+    const viewer = await currentAccountUser(request);
+    const hiddenAccess = profileHiddenAccess(viewer);
+    const activity = await persistence.getUserProfileActivity(handle, viewer?.id ?? null, {
+      timeZone: parsedUrl.searchParams.get('tz'),
+      before,
+      ...hiddenAccess.filters,
+    });
+    if (!activity) {
+      writeJson(response, 404, { error: 'not_found' });
+      return true;
+    }
+    // The owner's own read may hold their private games.
+    writeJson(response, 200, activity, { 'cache-control': 'private, no-store' });
+    return true;
+  }
+
   const puzzleRatingHistoryMatch = pathname.match(/^\/api\/users\/([^/]+)\/puzzle-rating-history$/);
   if (puzzleRatingHistoryMatch) {
     if (!requireMethod(request, response, 'GET')) return true;

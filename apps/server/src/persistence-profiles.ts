@@ -29,6 +29,7 @@ import type { GameParticipantColor, GameResult, ProfileGameRecord } from './pers
 import { attachGameParticipants } from './persistence-games.js';
 import { type Champion, championsForUser, getChampions } from './persistence-leaderboards.js';
 import { getPuzzleStreak } from './persistence-puzzle-streak.js';
+import { adminOnlyStudyFilter } from './persistence-studies.js';
 import type { PlayerTitle } from './persistence-titles.js';
 import {
   bucketForGame,
@@ -199,6 +200,9 @@ export type UserProfile = {
   puzzleModes: ProfilePuzzleModes;
   // Earned achievements, oldest first (persistence-achievements.ts).
   achievements: UserAchievement[];
+  // Public studies and visible forum posts, for everyone including the owner.
+  studiesCount: number;
+  forumPostsCount: number;
   // First page of games (newest first). Older pages load via getUserGamesPage.
   games: ProfileGameRecord[];
   // Total completed games visible to the viewer, so the client can show an
@@ -437,7 +441,7 @@ const PROFILE_GAMES_PAGE = 15;
 
 // Resolve a public profile user by handle (case-insensitive). Null when the
 // handle doesn't exist.
-async function loadProfileUser(handle: string): Promise<UserAccount | null> {
+export async function loadProfileUser(handle: string): Promise<UserAccount | null> {
   const { rows } = await getPool().query<UserRow>(
     `SELECT ${USER_COLUMNS}
      FROM users
@@ -450,7 +454,7 @@ async function loadProfileUser(handle: string): Promise<UserAccount | null> {
 
 // Build the visibility filter for a profile's game queries. A viewer sees their
 // own private games; everyone else is restricted to non-private rows.
-function profileVisibilityClause(isViewer: boolean): string {
+export function profileVisibilityClause(isViewer: boolean): string {
   return isViewer
     ? ''
     : `AND games.visibility <> 'private'
@@ -499,7 +503,7 @@ export type ProfileGameFilters = {
 // west-wins, any other seat on white-wins, and every non-draw that is not a
 // win is a loss. If the two disagreed, "Wins" would list
 // a row painted as a loss.
-const OWNER_WON_SQL = seatWonGame('game_participants', 'games');
+export const OWNER_WON_SQL = seatWonGame('game_participants', 'games');
 
 function resultFilterSql(result: ProfileGameResultFilter): string {
   if (result === 'draw') return `AND games.result = 'draw'`;
@@ -937,10 +941,11 @@ export async function getUserProfileByHandle(
     attempts: row.attempts,
   }));
 
-  const [puzzleStreak, puzzleModes, achievements, champions] = await Promise.all([
+  const [puzzleStreak, puzzleModes, achievements, contributions, champions] = await Promise.all([
     getPuzzleStreak(user.id, { timeZone: options.timeZone }),
     getProfilePuzzleModes(user.id),
     getUserAchievements(user.id),
+    getProfileContributionCounts(user.id),
     user.profileVisibility !== 'private' && !user.closedAt
       ? getChampions().then((entries) => championsForUser(entries, user.id, user.handle))
       : [],
@@ -968,9 +973,26 @@ export async function getUserProfileByHandle(
     puzzleStreak: { current: puzzleStreak.current, best: puzzleStreak.best },
     puzzleModes,
     achievements,
+    ...contributions,
     games,
     gamesTotal,
   };
+}
+
+// Public studies and visible forum posts, for the profile header's counts.
+async function getProfileContributionCounts(
+  userId: string,
+): Promise<{ studiesCount: number; forumPostsCount: number }> {
+  const { rows } = await getPool().query<{ studies: number; posts: number }>(
+    `SELECT
+       (SELECT COUNT(*)::int FROM studies s
+         WHERE s.owner_id = $1 AND s.visibility = 'public'${adminOnlyStudyFilter(undefined)}) AS studies,
+       (SELECT COUNT(*)::int FROM forum_posts p
+         JOIN forum_topics t ON t.id = p.topic_id
+         WHERE p.author_account_id = $1 AND p.hidden_at IS NULL AND t.hidden_at IS NULL) AS posts`,
+    [userId],
+  );
+  return { studiesCount: rows[0]?.studies ?? 0, forumPostsCount: rows[0]?.posts ?? 0 };
 }
 
 // Storm's best is the all-time max of its per-day bests (what the Storm page
