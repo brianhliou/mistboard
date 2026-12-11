@@ -30,6 +30,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The board editor has Starting deal and Free edit modes for hidden-piece games, and now covers Fanfanqi and Gomoku ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- A finished game can start a new study or join one of yours in one click, in Xiangqi, Jieqi, Banqi, Flip Jungle, Fanfanqi and Three Kingdoms banqi ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Study notes sit under the move they belong to ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Side-by-side boards in rules pages and articles are about 9% larger on phones ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The Chinese rules pages for xiangqi, jieqi and banqi read more clearly ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -45,6 +47,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- The Games tab on a profile filters by variant and date range, and the filters stay in the address ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Fanfanqi has an analysis board, with the deal carried in the link so flips turn up the same pieces ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The analysis engine can show the threat, the other side's best move if it were their turn, from a target button or the x key ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - A plus button beside the depth lets the analysis engine search deeper, and a deeper local evaluation replaces the stored one in the move list ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -64,6 +67,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Signed-in players can translate homepage chat lines written in another language, and switch back to the original ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - A notifications page lists your achievements, forum replies and new followers by day, with mark all as read ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The inbox shows who is online as it changes, and unread conversations carry a bar on their left edge ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Title requests offer the WXF federation master title (XFM) in place of XNM ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -73,6 +77,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The signed-out correspondence page leads with playing anyone ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - The house account is now @brianhliou, and links to the old handle redirect ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - A shared /correspondence link now previews with its own card, the host's photo and the offer of one move every 2 days ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - A link can open the house correspondence card with a game already picked, and the pick survives signing in; the house now takes up to 30 games at once ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -96,6 +101,11 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The homepage board stays on a live Fanfanqi game instead of cutting away and back ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Restarting a practice exercise that the other side opens no longer shows an error ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Embedded Fog Xiangqi games open on the true position ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Replaying a finished Fog Chess game in its room shows the full board ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- In Xiangqi Mahjong, your clock starts when you can answer a claim, not during the pause before it ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - A game open in two tabs of one browser stays live in both, and opening it on another device offers Play here instead of cutting the first one off ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Closing an account now renames its seats in past games and removes the downloadable game files that held them (#1354) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - The study New chapter dialog is now translated on the Chinese site ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
