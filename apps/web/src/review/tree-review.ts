@@ -141,7 +141,11 @@ import {
   installReviewKeyboard,
   type ReviewSurface,
 } from './review-layout.js';
-import { type ReviewSeatColors, reviewColorForSeat } from './review-seat-colors.js';
+import {
+  type ReviewSeat,
+  type ReviewSeatColors,
+  reviewColorForSeat,
+} from './review-seat-colors.js';
 import type { ReviewSettingsSection } from './review-settings-dialog.js';
 import { seatStripDisplayInk, seatStripInks, UNBOUND_SEAT_INK } from './seat-strip-ink.js';
 import {
@@ -471,6 +475,18 @@ export interface TreePresentation<Move, Truth, View, Color, Arrow, Marker> {
    *  is the ink of that player's opponent (the pieces the player took). The
    *  root view is the baseline for open variants without a capture ledger. */
   seatCaptures?(host: HTMLElement, view: View, rootView: View, owner: string): void;
+  /** Fill the "still face-down" panel under the board, for the variants dealt
+   *  face-down (`TreeReviewConfig.hiddenPoolPanel`). Both views are the masked
+   *  ones the board draws, so the panel cannot say more than the board does. */
+  hiddenPool?(host: HTMLElement, view: View, rootView: View): void;
+  /** Flip variants only: the ink the first-mover seat plays in this view, null
+   *  before the opening flip. Read when a surface sets `seatInkBindsOnFlip` with no
+   *  `seatColors`: a study's lines can open with different flips, so the ink belongs
+   *  to the position on the board and not to the page. */
+  firstSeatInk?(view: View): ReviewSeat | null;
+  /** The word for a seat's ink where the variant brands it (Jungle's second ink is
+   *  Blue). Null or absent takes the ink's own word. */
+  seatInkLabel?(ink: string): string | null;
   /** Optional right-rail material rows (lichess mat-top / mat-bot). The factory
    *  receives the two host rows and returns a per-render updater called with the
    *  displayed node's truth, the tree root's truth (the diff baseline — a
@@ -697,8 +713,12 @@ export type TreeReviewConfig<Move, Truth = never, Arrow = unknown> = {
   seatColors?: ReviewSeatColors;
   /** True for variants whose seats are move-order slots until an opening flip binds
    *  their ink (Banqi, Flip Jungle). With no `seatColors` yet, the seat strips render
-   *  a neutral disc rather than naming a colour nobody owns. */
+   *  a neutral disc rather than naming a colour nobody owns, until the view itself
+   *  names the first seat's ink (`TreePresentation.firstSeatInk`). */
   seatInkBindsOnFlip?: boolean;
+  /** Show which pieces are still face-down, right under the board. Study chapters
+   *  only; drawn by the variants that define `TreePresentation.hiddenPool`. */
+  hiddenPoolPanel?: boolean;
   /** Show the "Crosstable" underboard tab. */
   showCrosstable?: boolean;
   /** Lazy head-to-head body for the Crosstable tab (review/crosstable.ts). */
@@ -1015,8 +1035,25 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
   // The strips are laid out by ORIENTATION, so flipping the board moves the
   // names with it: the side at the bottom is always the one facing the reader.
   const seatNames = config.seatLabels ? (config.players ?? {}) : undefined;
+  // The caller's binding wins (a finished game has one opening flip). Otherwise
+  // the displayed position says which ink its first seat plays.
+  const seatColorsIn = (view: View | null): ReviewSeatColors | undefined => {
+    if (config.seatColors || !config.seatInkBindsOnFlip || !view) return config.seatColors;
+    const first = presentation.firstSeatInk?.(view);
+    if (!first) return undefined;
+    return { red: first, black: first === 'red' ? 'black' : 'red' };
+  };
   const topSeat = seatNames ? document.createElement('div') : null;
   const bottomSeat = seatNames ? document.createElement('div') : null;
+  const hiddenPoolEl =
+    config.hiddenPoolPanel && presentation.hiddenPool ? document.createElement('div') : null;
+  if (hiddenPoolEl) hiddenPoolEl.className = 'hidden-pool review-hidden-pool';
+  function paintHiddenPool(view: View | null): void {
+    if (!hiddenPoolEl) return;
+    const rootView = adapter.project(tree.root.truth).find((pv) => pv.key === currentPov)?.view;
+    if (view && rootView) presentation.hiddenPool?.(hiddenPoolEl, view, rootView);
+    else hiddenPoolEl.replaceChildren();
+  }
   function paintSeats(view: View | null = viewForKey(currentPov)): void {
     if (!topSeat || !bottomSeat || !seatNames) return;
     const rootView = presentation.seatCaptures
@@ -1039,16 +1076,13 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // advantage chart and the move-time bars all use, so the strips can no longer
     // contradict them.
     const { top: topSeat_, bottom: bottomSeat_ } = seatStripInks(presentation.perspective, flipped);
+    const seatColors = seatColorsIn(view);
     const toInk = (seat: Color): string =>
       seatStripDisplayInk(
         // seatColors names analysis slots, whereas perspective gives the board
         // side. On a Black-first board, physical Black is the FIRST slot.
-        config.seatColors
-          ? seat === presentation.perspective(false)
-            ? 'red'
-            : 'black'
-          : String(seat),
-        config.seatColors,
+        seatColors ? (seat === presentation.perspective(false) ? 'red' : 'black') : String(seat),
+        seatColors,
         config.seatInkBindsOnFlip ?? false,
       );
     const topInk = toInk(topSeat_);
@@ -1066,6 +1100,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     // is true, so it falls back to the move order instead of picking a side.
     const inkWord = (ink: string, isFirstMover: boolean): string => {
       if (ink === UNBOUND_SEAT_INK) return isFirstMover ? t('setup.first') : t('setup.second');
+      const branded = presentation.seatInkLabel?.(ink);
+      if (branded) return branded;
       if (ink === 'red') return t('setup.red');
       if (ink === 'black') return t('setup.black');
       if (ink === 'white') return t('setup.white');
@@ -2605,6 +2641,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     boardAspect: resolveBoardAspect(presentation.boardAspect),
     boardCols: presentation.boardCols,
     boardMaxPx: presentation.boardMaxPx,
+    boardNote: hiddenPoolEl ?? undefined,
     underboard: composeUnderboard(
       studyNote ? undefined : commentPanelEl,
       // A played game always has Share & export (and usually Move times), so the
@@ -2745,7 +2782,8 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
         })
       : null;
   if (forkPicker) {
-    scaffold.stage.el.after(forkPicker.el);
+    // Below the face-down panel, so a fork never pushes the panel off the board.
+    (hiddenPoolEl ?? scaffold.stage.el).after(forkPicker.el);
     mountAbort.signal.addEventListener('abort', () => forkPicker.el.remove(), { once: true });
   }
 
@@ -2944,6 +2982,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
     evalBar?.setFlipped(flipped);
     materialUpdate?.(node.truth, tree.root.truth, flipped);
     paintSeats(view);
+    paintHiddenPool(view);
 
     // Order matters: setPosition fires onLines(null) synchronously when the
     // engine is on (stale-arrow clear); the explicit paintOverlays below then
@@ -2990,7 +3029,7 @@ export function mountTreeReview<Move, Truth, View, Color, Arrow, Marker>(
             : inkWord(
                 seatStripDisplayInk(
                   String(seat),
-                  config.seatInkBindsOnFlip ? config.seatColors : undefined,
+                  config.seatInkBindsOnFlip ? seatColorsIn(view) : undefined,
                   config.seatInkBindsOnFlip ?? false,
                 ),
               ),

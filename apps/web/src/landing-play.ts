@@ -3988,7 +3988,7 @@ function buildEngineSetupSection(
     const select = document.createElement('select');
     select.className = 'landing-engine-select';
     select.setAttribute('aria-label', t('setup.engine', {}, locale));
-    for (const engine of availableEngines) {
+    for (const engine of botPickerOrder(availableEngines)) {
       const option = document.createElement('option');
       option.value = engine.id;
       option.textContent = engine.levelLabelKey
@@ -4003,6 +4003,16 @@ function buildEngineSetupSection(
 
   sync(DARK_CHESS_SPEC_ID, selectedEngineId);
   return { hasMultipleChoices: () => choiceCount > 1, section, sync };
+}
+
+// Strongest first in every game, as on /bots. Sorted here rather than in each
+// roster: the runtime rosters arrive weakest first from the server, and a missing
+// default falls back to a roster's first entry. Only numbered levels move; a named
+// bot (Pikafish and KataGo above the levels, General Blunder below) keeps its place.
+function botPickerOrder(engines: readonly PlayableEngine[]): readonly PlayableEngine[] {
+  const levelOf = (engine: PlayableEngine) => Number(/ Level (\d+)$/.exec(engine.name)?.[1] ?? 0);
+  const levels = engines.filter(levelOf).sort((a, b) => levelOf(b) - levelOf(a));
+  return engines.map((engine) => (levelOf(engine) ? levels.shift()! : engine));
 }
 
 function defaultEngineIdForGameSpec(

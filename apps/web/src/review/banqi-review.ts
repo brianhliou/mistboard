@@ -13,6 +13,7 @@ import {
   type BanqiPieceRole,
   type BanqiPlayerView,
   type BanqiSeat,
+  banqiHiddenPool,
   banqiMoveLabel,
   banqiNoProgressLimitOf,
   banqiStateToEngineFen,
@@ -42,6 +43,7 @@ import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
 import { hoverArrowStyle } from './hover-arrow.js';
 import { attachLuckBadgeCard, attachLuckMarkCard, type LuckCardDetail } from './luck-mark-card.js';
 import { formatFlipVariantBestMove } from './move-advice.js';
+import { renderStudyHiddenPool } from './study-hidden-pool.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -153,10 +155,20 @@ function makeBanqiPresentation(
       kind: 'circle',
       className: `xq-shape--${s.brush}`,
     }),
+    firstSeatInk: (view) => view.firstColor,
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       fillCapturedPoolWith(host, view.captured, owner, banqiPieceGhostSvg);
     },
+    hiddenPool: (host, view, rootView) =>
+      renderStudyHiddenPool(
+        host,
+        view,
+        rootView,
+        banqiHiddenPool(view),
+        (ink) => t(ink === 'red' ? 'setup.red' : 'setup.black'),
+        banqiPieceGhostSvg,
+      ),
     // Judgment badge on the square the move landed on, so the board states the
     // same verdict the move list does (lila pins its glyphs the same way).
     moveGlyphMarker: (move: BanqiMove, glyph): BanqiBoardMarker => ({
