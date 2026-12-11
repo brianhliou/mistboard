@@ -7,6 +7,7 @@ import {
   resumeGoPlay,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { articleProse } from './article-prose.js';
 import type { Article } from './articles/types.js';
 import { findArticle } from './articles-data.js';
 import { GO_RULES_ARTICLE } from './go-rules-article.js';
@@ -26,7 +27,13 @@ import {
   goRulesPosition,
   goRulesScore,
 } from './go-rules-diagrams.js';
+import {
+  hasGoRulesTranslation,
+  translateGoRulesArticle,
+  translateGoRulesText,
+} from './go-rules-i18n.js';
 import { goRulesArticleForRoute } from './go-rules-route.js';
+import { loadAppI18nDomains, t } from './i18n/catalog.js';
 
 const place = (name: string) => ({ type: 'place' as const, point: goRulesPoint(name) });
 
@@ -203,10 +210,20 @@ describe('Go rules page stays out of the article registry', () => {
     expect(GO_RULES_ARTICLE.showInIndex).toBe(false);
   });
 
-  it('mounts only for /rules/go in English, offered and admitted', async () => {
+  it('mounts only on its own three paths, offered and admitted', async () => {
     const open = { offered: () => true, admitted: () => true };
     expect(await goRulesArticleForRoute('go', null, '/rules/go', open)).toBe(GO_RULES_ARTICLE);
-    expect(await goRulesArticleForRoute('go', 'zh-hans', '/zh-hans/rules/go', open)).toBeNull();
+    const hans = await goRulesArticleForRoute('go', 'zh-Hans', '/zh-hans/rules/go', open);
+    expect(hans?.title).toBe('围棋规则');
+    const hant = await goRulesArticleForRoute('go', 'zh-Hant', '/zh-hant/rules/go', open);
+    expect(hant?.title).toBe('圍棋規則');
+    for (const [lang, path] of [
+      ['zh-Hans', '/rules/go'],
+      ['zh-Hant', '/zh-hans/rules/go'],
+      ['vi', '/vi/rules/go'],
+      [null, '/zh-hans/rules/go'],
+    ] as const)
+      expect(await goRulesArticleForRoute('go', lang, path, open)).toBeNull();
     expect(await goRulesArticleForRoute('go', null, '/learn/go', open)).toBeNull();
     expect(await goRulesArticleForRoute('xiangqi', null, '/rules/xiangqi', open)).toBeNull();
     expect(
@@ -216,12 +233,98 @@ describe('Go rules page stays out of the article registry', () => {
       }),
     ).toBeNull();
     // A forged admin hint on the server's not-found shell still gets nothing.
-    expect(
-      await goRulesArticleForRoute('go', null, '/rules/go', {
-        offered: () => true,
-        admitted: () => false,
-      }),
-    ).toBeNull();
+    const unmarked = { offered: () => true, admitted: () => false };
+    for (const [lang, path] of [
+      [null, '/rules/go'],
+      ['zh-Hans', '/zh-hans/rules/go'],
+      ['zh-Hant', '/zh-hant/rules/go'],
+    ] as const)
+      expect(await goRulesArticleForRoute('go', lang, path, unmarked)).toBeNull();
+  });
+});
+
+describe('Go rules page in Chinese', () => {
+  const FIGURES = [
+    GO_CAPTURE_BEFORE_SVG,
+    GO_CAPTURE_AFTER_SVG,
+    GO_KO_SVG,
+    GO_TWO_EYES_SVG,
+    GO_SCORED_SVG,
+  ];
+  const figureTitle = (svg: () => string) => /<title>([^<]*)<\/title>/.exec(svg())?.[1] ?? '';
+  const english = () => [
+    ...[...articleProse(GO_RULES_ARTICLE)].map(({ text }) => text),
+    ...FIGURES.map(figureTitle),
+  ];
+
+  it('translates every string and figure title in both scripts', () => {
+    expect(english().length).toBeGreaterThan(40);
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const)
+      expect(english().filter((text) => !hasGoRulesTranslation(lang, text))).toEqual([]);
+    // A planted English string is reported as untranslated.
+    expect(hasGoRulesTranslation('zh-Hans', 'An untranslated sentence.')).toBe(false);
+  });
+
+  it('keeps simplified characters out of the traditional page', () => {
+    const simplified =
+      /[与围规则双棋盘气块剩颜图战这着们时说对关见长无从为让选级复条样难盘数马认输负单贴]/;
+    const traditional =
+      /[與圍規則雙棋盤氣塊剩顏圖戰這們時說對關見長無從為讓選級複條樣難數馬認輸負單貼]/g;
+    const simplifiedOnly = (text: string) => simplified.test(text.replace(traditional, ''));
+    expect(simplifiedOnly('围棋规则')).toBe(true);
+    const leaked = english()
+      .map((text) => translateGoRulesText('zh-Hant', text))
+      .filter(simplifiedOnly);
+    expect(leaked).toEqual([]);
+  });
+
+  it('keeps the points, scores and bold leads of the English', () => {
+    const facts = (text: string) => [...new Set(text.match(/[A-J]?\d+(?:\.\d+)?/g) ?? [])];
+    for (const text of english())
+      for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
+        const zh = translateGoRulesText(lang, text);
+        for (const fact of facts(text)) expect(facts(zh), text).toContain(fact);
+        expect(zh.split('**').length, text).toBe(text.split('**').length);
+      }
+  });
+
+  it('quotes the scoring buttons by the labels the game screen shows', async () => {
+    await loadAppI18nDomains();
+    for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
+      const page = english()
+        .map((text) => translateGoRulesText(lang, text))
+        .join('\n');
+      expect(page).toContain(t('live.goAccept', {}, lang));
+      expect(page).toContain(t('live.goResume', {}, lang));
+    }
+  });
+
+  it('localizes the figure titles on the mounted article', () => {
+    const svgs: string[] = [];
+    const collect = (value: unknown): void => {
+      if (Array.isArray(value)) value.forEach(collect);
+      else if (value && typeof value === 'object')
+        for (const [key, inner] of Object.entries(value))
+          if (key === 'svg' && typeof inner === 'function') svgs.push(String(inner()));
+          else collect(inner);
+    };
+    collect(translateGoRulesArticle(GO_RULES_ARTICLE, 'zh-Hant'));
+    expect(svgs).toHaveLength(5);
+    for (const svg of svgs) expect(svg).toMatch(/<title>圍棋棋盤：/);
+  });
+
+  it('marks every board label as not to be translated', () => {
+    // The article dictionary reads a lone "D" as a draw (和), and the zh pages
+    // translate any diagram text not marked translate="no" (localizeSvgMarkup).
+    const unmarked = (svg: string) =>
+      [...svg.matchAll(/<text\b([^>]*)>([^<]*)/g)]
+        .filter(([, attrs]) => !/\btranslate="no"/.test(attrs!))
+        .map(([, , label]) => label);
+    expect(unmarked('<text x="1">D</text>')).toEqual(['D']);
+    for (const svg of FIGURES) {
+      expect(svg().match(/<text\b/g)).toHaveLength(18);
+      expect(unmarked(svg())).toEqual([]);
+    }
   });
 });
 

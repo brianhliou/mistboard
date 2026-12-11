@@ -163,10 +163,14 @@ export const EN_PLAY = {
   'variant.chineseCheckers.name': 'Chinese Checkers',
   'live.gomokuBoard': 'Gomoku board',
   'live.gomokuPlace': 'Place a stone on an empty intersection.',
-  // Go 9x9 (#1231): unlaunched; only the name is translated until it ships.
+  // Go 9x9 (#1231), unlaunched. Machine-translated in both Chinese catalogs; the
+  // rules page quotes the two scoring buttons, so go-rules-i18n.ts follows them.
   'variant.go.name': 'Go',
   'live.goBoard': 'Go board',
   'live.goPlace': 'Place a stone on an empty point.',
+  'live.goForbidden.ko': 'Ko: you cannot retake here until you have played elsewhere.',
+  'live.goForbidden.superko': 'That move would repeat an earlier board position.',
+  'live.goForbidden.suicide': 'That stone would have no liberties.',
   'live.goPass': 'Pass',
   'live.goConfirm': 'Place stone',
   'live.goCancel': 'Cancel',

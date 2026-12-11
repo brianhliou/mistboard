@@ -22,7 +22,6 @@ import {
   type GoInputMode,
   type GoInputState,
   goConfirmDefault,
-  goForbiddenMessage,
   goInputStep,
   renderGoBoardSvg,
 } from '@mistboard/board-render';
@@ -164,7 +163,7 @@ function showBubble(point: number, reason: GoForbiddenReason): void {
   const board = core?.refs.board;
   if (!board) return;
   clearBubble();
-  const text = goForbiddenMessage(reason);
+  const text = t(`live.goForbidden.${reason}`);
   const el = document.createElement('div');
   el.className = 'banqi-chase-bubble';
   el.dataset.goForbiddenNotice = reason;

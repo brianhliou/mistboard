@@ -13,7 +13,7 @@
 // - hover: one hidden stone in the mover's colour that the page moves to the
 //   point under a mouse (view.hover), as Gomoku previews a stone;
 // - forbidden: a cross on a point the viewer just tapped that ko, superko or
-//   suicide forbids; the reason text comes from goForbiddenMessage;
+//   suicide forbids; the client words the reason;
 // - scoring: dead stones dimmed and crossed out, territory as small squares in
 //   the owner's colour (on empty points and on dead stones), neutral points
 //   unmarked.
@@ -119,17 +119,6 @@ const FORBIDDEN_WORD: Record<GoForbiddenReason, string> = {
   suicide: 'no liberties',
 };
 
-const FORBIDDEN_MESSAGE: Record<GoForbiddenReason, string> = {
-  ko: 'Ko: you cannot retake here until you have played elsewhere.',
-  superko: 'That move would repeat an earlier board position.',
-  suicide: 'That stone would have no liberties.',
-};
-
-/** English notice text for a forbidden tap, for a bubble beside the board. */
-export function goForbiddenMessage(reason: GoForbiddenReason): string {
-  return FORBIDDEN_MESSAGE[reason];
-}
-
 /** Default English accessible name: "D4, black stone, last move". */
 export function goPointLabel(info: GoPointInfo): string {
   const parts = [info.coordinate];
@@ -217,8 +206,8 @@ export function renderGoBoardSvg(view: GoBoardView, options: GoBoardOptions = {}
     for (let i = 0; i < size; i += 1) {
       const name = formatGoPoint(i, size);
       out.push(
-        `<text class="go-coordinate" x="${geo.x(i)}" y="${edge - mid}">${name.slice(0, 1)}</text>`,
-        `<text class="go-coordinate" x="${mid}" y="${geo.y(i)}">${i + 1}</text>`,
+        `<text class="go-coordinate" translate="no" x="${geo.x(i)}" y="${edge - mid}">${name.slice(0, 1)}</text>`,
+        `<text class="go-coordinate" translate="no" x="${mid}" y="${geo.y(i)}">${i + 1}</text>`,
       );
     }
     out.push('</g>');

@@ -100,7 +100,7 @@ describe('the info card links every variant name to its rules page', () => {
   it('for launched and flag-gated variants alike', async () => {
     stubAllVariantFlags();
     expect(await missingRulesLinks(localizedRulesHref)).toEqual([]);
-    // Flag-gated pages are English only, so the link carries no locale.
+    // The gated pages link by path in English; the locale case is its own test.
     expect(localizedRulesHref('chinese-checkers')).toBe(CHINESE_CHECKERS_RULES_HREF);
     expect(localizedRulesHref('go')).toBe(GO_RULES_HREF);
   });
@@ -133,6 +133,14 @@ describe('the info card links every variant name to its rules page', () => {
     }
     expect(GATED_RULES_PAGES['chinese-checkers']?.href).toBe(CHINESE_CHECKERS_RULES_HREF);
     expect(GATED_RULES_PAGES.go?.href).toBe(GO_RULES_HREF);
+  });
+
+  it('links Go to the rules page of the reader’s language', () => {
+    vi.stubEnv('VITE_GO_ENABLED', 'true');
+    expect(localizedRulesHref('go')).toBe('/rules/go');
+    vi.stubGlobal('location', { pathname: '/zh-hant/rules', search: '' });
+    expect(localizedRulesHref('go')).toBe('/zh-hant/rules/go');
+    vi.unstubAllGlobals();
   });
 
   it('the room, replay and review cards all take their link from localizedRulesHref', () => {

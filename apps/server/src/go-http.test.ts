@@ -327,20 +327,17 @@ for (const role of [null, 'player'] as const) {
   });
 }
 
-test('Go rules page: an admin gets the marked shell in English only, uncached and noindex', async (t) => {
+test('Go rules page: an admin gets the marked shell in English and both Chinese scripts, uncached and noindex', async (t) => {
   const { handler } = await fixture(t, 'admin');
-  const page = await invoke(handler, '/rules/go', true);
-  assert.equal(page.status, 200);
-  assert.ok(
-    page.body.includes(GO_RULES_PAGE_META),
-    'the client mounts the page only under the marker',
-  );
-  assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/);
-  assert.equal(page.headers['cache-control'], 'no-store');
-  assert.equal(page.headers['x-robots-tag'], 'noindex');
-  for (const path of ['/zh-hans/rules/go', '/zh-hant/rules/go']) {
-    const localized = await invoke(handler, path, true);
-    assert.equal(localized.status, 404, path);
-    assert.ok(!localized.body.includes(GO_RULES_PAGE_META), path);
+  for (const path of ['/rules/go', '/zh-hans/rules/go', '/zh-hant/rules/go']) {
+    const page = await invoke(handler, path, true);
+    assert.equal(page.status, 200, path);
+    assert.ok(
+      page.body.includes(GO_RULES_PAGE_META),
+      `${path}: the client mounts the page only under the marker`,
+    );
+    assert.match(page.body, /<meta name="robots" content="noindex, nofollow">/, path);
+    assert.equal(page.headers['cache-control'], 'no-store', path);
+    assert.equal(page.headers['x-robots-tag'], 'noindex', path);
   }
 });

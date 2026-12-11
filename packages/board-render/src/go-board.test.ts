@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createGoState, GO_BOARD_SIZES, type GoColor, playGoMove, scoreGo } from '@mistboard/game';
-import { GO_BOARD_CSS, goForbiddenMessage, goPointLabel, renderGoBoardSvg } from './go-board.js';
+import { GO_BOARD_CSS, goPointLabel, renderGoBoardSvg } from './go-board.js';
 
 const count = (svg: string, pattern: RegExp) => (svg.match(pattern) ?? []).length;
 
@@ -29,9 +29,9 @@ test('draws the lattice, star points and stones for every size', () => {
 
 test('coordinates skip I and number from the bottom', () => {
   const svg = renderGoBoardSvg({ size: 19, board: Array(361).fill(null) });
-  const letters = [...svg.matchAll(/class="go-coordinate" x="[^"]+" y="[^"]+">([A-Z])</g)].map(
-    (m) => m[1],
-  );
+  const letters = [
+    ...svg.matchAll(/class="go-coordinate" translate="no" x="[^"]+" y="[^"]+">([A-Z])</g),
+  ].map((m) => m[1]);
   assert.equal(letters.join(''), 'ABCDEFGHJKLMNOPQRST');
   const bare = renderGoBoardSvg({ size: 9, board: Array(81).fill(null) }, { coordinates: false });
   assert.equal(count(bare, /go-coordinate"/g), 0);
@@ -47,7 +47,9 @@ test('both 9x9 frames keep labels clear of first-line stones and the edge', () =
     const svg = renderGoBoardSvg({ size: 9, board }, { compact });
     assert.match(svg, new RegExp(`viewBox="0 0 ${edge} ${edge}"`));
     assert.match(svg, /class="go-coordinates" font-size="9.5"/);
-    const labels = [...svg.matchAll(/class="go-coordinate" x="([^"]+)" y="([^"]+)">([^<]+)</g)];
+    const labels = [
+      ...svg.matchAll(/class="go-coordinate" translate="no" x="([^"]+)" y="([^"]+)">([^<]+)</g),
+    ];
     assert.equal(labels.length, 18);
     // Font 9.5: a glyph is about 7 units tall and 6 wide; the first-line
     // stone's rim is at pad - 15 units from the edge.
@@ -86,10 +88,6 @@ test('ghost and forbidden marks sit only on empty points', () => {
     forbidden: { point: 40, reason: 'ko' },
   });
   assert.doesNotMatch(onStone, /data-go-ghost|data-go-forbidden/);
-  assert.match(goForbiddenMessage('ko'), /^Ko: /);
-  for (const reason of ['ko', 'superko', 'suicide'] as const) {
-    assert.doesNotMatch(goForbiddenMessage(reason), /—/);
-  }
 });
 
 test('scoring dims dead stones and marks territory on empty and dead points only', () => {

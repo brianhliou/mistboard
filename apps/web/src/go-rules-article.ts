@@ -80,7 +80,7 @@ export const GO_RULES_ARTICLE: Article = {
         { kind: 'raw-svg', svg: GO_TWO_EYES_SVG, caption: 'A black group with eyes at A1 and C1.' },
         {
           kind: 'paragraph',
-          text: '**You may not play a stone that makes the board look exactly as it did at any earlier point in the game.** This is the ko rule. Most often it comes up right after a single stone is captured: you cannot capture straight back, because that would repeat the position. You have to play somewhere else first. So a game can never go round in a loop. If you tap a point that either rule forbids, the board tells you which rule stops it.',
+          text: '**You may not play a stone that makes the board look exactly as it did at any earlier point in the game.** This is the ko rule. Most often it comes up right after a single stone is captured: you cannot capture straight back, because that would repeat the position. You have to play somewhere else first. If you tap a point that either rule forbids, the board tells you which rule stops it.',
         },
         {
           kind: 'paragraph',
@@ -110,7 +110,7 @@ export const GO_RULES_ARTICLE: Article = {
         },
         {
           kind: 'paragraph',
-          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and both clocks go back to where they were when play stopped. Play can resume once in a game. After that, two passes in a row end the game, and the site’s marking decides which stones are dead. So if the marking was wrong, capture the dead stones before you pass. The computer accepts any marking no worse for it than its own estimate, and otherwise resumes play.',
+          text: '**If you disagree with the marking, press Resume play.** The player who did not pass last moves first, and both clocks go back to where they were when play stopped. Play can resume once in a game. After that, two passes in a row end the game, and the site’s marking decides which stones are dead. So if the marking was wrong, settle it on the board before you pass: capture the dead stones, or make your own group safe. The computer accepts any marking no worse for it than its own estimate, and otherwise resumes play.',
         },
         {
           kind: 'paragraph',

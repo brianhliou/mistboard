@@ -82,8 +82,8 @@ export function rulesSlugForGameSpec(id: GameSpecId): string {
 
 /** Rules pages served outside the article registry, behind a build flag, for
  *  a variant that is not launched. A room, replay or review of the variant
- *  links its name here while the flag is on. English only: the page has no
- *  locale prefix. */
+ *  links its name here while the flag is on. Each route serves the zh-hans and
+ *  zh-hant paths too, so the link takes the page locale. */
 export const GATED_RULES_PAGES: Partial<
   Record<GameSpecId, { readonly href: string; readonly enabled: () => boolean }>
 > = {
@@ -102,7 +102,7 @@ export function localizedRulesHref(gameSpecId: string | null | undefined): strin
   const href = gameSpecId ? rulesHrefForGameSpec(gameSpecId) : null;
   if (href) return localizedHref(href);
   const gated = gameSpecId && isGameSpecId(gameSpecId) ? GATED_RULES_PAGES[gameSpecId] : undefined;
-  return gated?.enabled() ? gated.href : null;
+  return gated?.enabled() ? localizedHref(gated.href) : null;
 }
 
 /** The same link for a room id, resolved by its tenant's prefix (review pages

@@ -380,7 +380,7 @@ export async function mountArticle(
   if (goRules) document.title = `${goRules.title} | Mistboard`;
   else if (ccRules) document.title = `${ccRules.title} | Mistboard`;
   const articlePage = goRules
-    ? modules.articles.buildArticlePageFrom(goRules)
+    ? modules.articles.buildArticlePageFrom(goRules, lang ?? undefined)
     : ccRules
       ? modules.articles.buildArticlePageFrom(ccRules, lang ?? undefined)
       : modules.articles.buildArticlePage(slug, lang ?? undefined);

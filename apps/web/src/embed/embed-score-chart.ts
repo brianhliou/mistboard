@@ -13,6 +13,7 @@
 
 import { maybeGameSpecForId } from '@mistboard/game';
 import { ENGINE_A_COLOR, ENGINE_B_COLOR } from '../articles/eval-compare-chart.js';
+import { t } from '../i18n/catalog.js';
 import { attachChartScrub, createChartTip, showChartTip } from '../review/chart-scrub.js';
 import { type ReviewSeatColors, reviewColorForSeat } from '../review/review-seat-colors.js';
 import { seatColorWord } from '../variant-seat-label.js';
@@ -127,7 +128,7 @@ export function createEmbedScoreChart(
       : data.side === 'red'
         ? 'First seat'
         : 'Second seat');
-  const sideLabel = `Win chance for ${sideName}`;
+  const sideLabel = t('replay.winChanceFor', { side: sideName });
 
   const el = document.createElement('div');
   el.className = 'embed-score-chart';

@@ -89,9 +89,9 @@ export const GO_RULES_PAGE_META = '<meta name="mistboard-go-rules" content="admi
  * /rules/go, the admin-only Go rules page (#1231). It is outside the article
  * registry (no ARTICLE_META entry, no prerender, sitemap or index link), and
  * this route keeps it that way for a request: an admitted account gets the
- * app shell with the marker above, uncached and noindex; everyone else,
- * and every locale prefix (the page is English only), gets the site's
- * not-found shell with nothing about Go in it.
+ * app shell with the marker above, uncached and noindex, on the English,
+ * zh-hans and zh-hant paths; everyone else, and any other locale prefix, gets
+ * the site's not-found shell with nothing about Go in it.
  */
 export async function serveGoRulesPage(params: {
   request: IncomingMessage;
@@ -99,10 +99,11 @@ export async function serveGoRulesPage(params: {
   staticDir: string;
   langPrefix: string | undefined;
 }): Promise<void> {
-  const { request, response, staticDir } = params;
+  const { request, response, staticDir, langPrefix } = params;
   response.setHeader('Cache-Control', 'no-store');
   response.setHeader('x-robots-tag', 'noindex');
-  if (params.langPrefix || !goAdmits(await currentAccountUser(request))) {
+  const served = !langPrefix || langPrefix === 'zh-hans' || langPrefix === 'zh-hant';
+  if (!served || !goAdmits(await currentAccountUser(request))) {
     await serveNotFoundShell({ response, staticDir });
     return;
   }

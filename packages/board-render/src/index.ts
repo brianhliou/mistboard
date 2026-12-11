@@ -88,7 +88,6 @@ export {
   GO_BOARD_CSS,
   GO_CELL,
   goBoardGeometry,
-  goForbiddenMessage,
   goPointLabel,
   goPointSpacingPx,
   renderGoBoardSvg,
