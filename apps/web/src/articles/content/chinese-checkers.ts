@@ -108,6 +108,7 @@ const RULES_ARTICLE: Article = {
   showSummaryOnPage: false,
   status: 'published',
   publishedAt: '2026-12-09',
+  updatedAt: '2026-12-09',
   audience: 'Players learning two-player Chinese Checkers on Mistboard.',
   thumbnail: { kind: 'svg', svg: CC_START_SVG },
   tldr: [

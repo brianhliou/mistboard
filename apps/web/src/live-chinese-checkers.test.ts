@@ -59,6 +59,21 @@ vi.mock('./variant-tenant/socket-client.js', async (importOriginal) => {
   };
 });
 
+// Every move sound the room starts, by its click times (the clicks still play).
+const sounds = vi.hoisted(() => ({ moves: [] as number[][] }));
+vi.mock('./live-chinese-checkers-sound.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./live-chinese-checkers-sound.js')>();
+  return {
+    ...actual,
+    playChineseCheckersMoveSounds: (
+      ...args: Parameters<typeof actual.playChineseCheckersMoveSounds>
+    ) => {
+      sounds.moves.push([...args[0]]);
+      actual.playChineseCheckersMoveSounds(...args);
+    },
+  };
+});
+
 const ROOM = 'ccp_webtest';
 
 /** The selector list of seat-disc-ink.css's red-and-blue family block: the
@@ -1216,5 +1231,157 @@ describe('Chinese checkers starting-corner deadline in the room', () => {
     expect(marblesOnScreen()).toEqual(marblesOf(states.at(-2)!));
     cells()[log.length - 1]!.click();
     expect(marblesOnScreen()).toEqual(marblesOf(last));
+  });
+});
+
+// The player's own move plays the moment it is released (2026-12-09): on prod
+// the board froze for one network round trip (270 ms and more) before the
+// marble moved, because the move animated only from the server's echo. A tap
+// hops it from its origin at once, a drop lands it where it was dropped; the
+// echo then changes nothing on the board, sounds nothing and does not cut the
+// hop short, and a refusal, a fallen clock or no answer at all puts the
+// server's board back.
+describe('Chinese checkers own move at its release', () => {
+  let recorder: ReturnType<typeof recordMarbleAnimations>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    stubReducedMotion(false);
+    recorder = recordMarbleAnimations();
+    sounds.moves = [];
+  });
+  afterEach(() => {
+    recorder.restore();
+    vi.useRealTimers();
+  });
+
+  async function tapped() {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const own = longestMove(state);
+    const path = chineseCheckersMovePath(chineseCheckersKernelState(state), own)!;
+    expect(path.length).toBeGreaterThan(2);
+    tapHole(own.from);
+    tapHole(own.to);
+    return { state, options, own, path, echo: moveFrame(state, own, 3) };
+  }
+
+  it('hops a tapped move from its origin before the server answers, and the echo leaves it be', async () => {
+    const { options, own, path, echo } = await tapped();
+    expect(moveSent()).toEqual([{ type: 'move', from: own.from, to: own.to }]);
+    // At once, with no echo: the marble hops its path onto the hole it was sent to.
+    expect(recorder.calls).toHaveLength(1);
+    expect(recorder.calls[0]!.hole).toBe(String(own.to));
+    expect(recorder.calls[0]!.frames).toEqual(chineseCheckersMoveKeyframes(path, false));
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    expect(sounds.moves).toHaveLength(1);
+    // Nothing on the board takes a tap until the server answers.
+    expect(document.querySelectorAll('.cc-hit[aria-disabled="false"]')).toHaveLength(0);
+    const travelling = marble(own.to);
+
+    // The echo mid-hop: no second hop, no sound, and no redraw under the marble.
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(marble(own.to)).toBe(travelling);
+    vi.advanceTimersByTime(recorder.calls[0]!.duration);
+    expect(recorder.calls).toHaveLength(1);
+    expect(sounds.moves).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it('treats an echo after the hop as already played', async () => {
+    const { options, echo } = await tapped();
+    vi.advanceTimersByTime(recorder.calls[0]!.duration + 50);
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(sounds.moves).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it('lands a dropped marble on its hole before the server answers, with no slide', async () => {
+    const { state, log } = play(2);
+    const options = await mount(state, log);
+    const chain = longestMove(state);
+    dragHole(chain.from, chain.to);
+    const echo = moveFrame(state, chain, 3);
+    // At once: where it was dropped, not back on its origin.
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    expect(recorder.calls).toEqual([]);
+    expect(sounds.moves).toEqual([[0]]);
+    options.applyEvent(echo.frame);
+    options.render();
+    expect(recorder.calls).toEqual([]);
+    expect(sounds.moves).toEqual([[0]]);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+  });
+
+  it("queues the bot's reply behind the player's hop", async () => {
+    const { options, own, echo } = await tapped();
+    const duration = recorder.calls[0]!.duration;
+    const reply = moveFrame(
+      echo.next,
+      getChineseCheckersLegalMoves(chineseCheckersKernelState(echo.next))[0]!,
+      4,
+    );
+    // Echo and reply land together, mid-hop.
+    options.applyEvent(echo.frame);
+    options.render();
+    options.applyEvent(reply.frame);
+    options.render();
+    expect(recorder.calls).toHaveLength(1);
+    expect(marblesOnScreen()).toEqual(marblesOf(echo.next));
+    vi.advanceTimersByTime(duration);
+    expect(recorder.calls.map((call) => call.hole)).toEqual([
+      String(own.to),
+      String(reply.next.lastMove?.to),
+    ]);
+    expect(sounds.moves).toHaveLength(2);
+    expect(marblesOnScreen()).toEqual(marblesOf(reply.next));
+  });
+
+  it("puts the server's board back when the move is refused", async () => {
+    const { state, options, own } = await tapped();
+    options.onServerMessage?.({
+      type: 'move-rejected',
+      from: own.from,
+      to: own.to,
+      reason: 'occupied',
+    });
+    expect(marblesOnScreen()).toEqual(marblesOf(state));
+    expect(document.querySelector('[data-cc-notice]')?.textContent).toBeTruthy();
+    // The turn is the player's again: the marble can be picked up.
+    tapHole(own.from);
+    expect(document.querySelector('.cc-selected')).not.toBeNull();
+  });
+
+  it("puts the server's board back when the clock falls first, or nothing answers", async () => {
+    const flagged = await tapped();
+    flagged.options.applySnapshot({
+      type: 'snapshot',
+      seat: 'red',
+      state: getChineseCheckersPlayerView(
+        {
+          ...flagged.state,
+          status: { type: 'finished', winner: 'blue', reason: 'timeout' },
+        } as ChineseCheckersRoomState,
+        'red',
+      ),
+    } as unknown as TenantSocketFrame);
+    flagged.options.render();
+    // Once the hop in flight lands (a socket render waits for it).
+    vi.advanceTimersByTime(recorder.calls[0]!.duration);
+    expect(marblesOnScreen()).toEqual(marblesOf(flagged.state));
+
+    const silent = await tapped();
+    vi.advanceTimersByTime(4000);
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.echo.next));
+    vi.advanceTimersByTime(1000);
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.state));
+    // A late echo then plays the move from its origin, as any arriving move does.
+    silent.options.applyEvent(silent.echo.frame);
+    silent.options.render();
+    expect(recorder.calls.at(-1)?.hole).toBe(String(silent.own.to));
+    expect(marblesOnScreen()).toEqual(marblesOf(silent.echo.next));
   });
 });
