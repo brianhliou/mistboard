@@ -52,14 +52,30 @@ export type StudyReviewConfig = Omit<
    *  null or absent leaves the page exactly as it is without one: no analysis
    *  tab, no request button. */
   storedAnalysis?: Promise<GameAnalysis | null> | null;
+  /** Draw the seat strips, with their captures, on a chapter that names no
+   *  players. Only variants that list captures get them. Xiangqi and Jungle have
+   *  no capture ledger (the strips compare the board with the chapter's root), so a
+   *  position set up with pieces missing keeps its plain board: the strips would
+   *  say nothing had been taken. A dealt position counts its missing pieces. */
+  captureStrips?: boolean;
 };
+
+const XIANGQI_PIECES = 32;
+const JUNGLE_PIECES = 16;
+
+function pieceCount(board: Readonly<Partial<Record<string, unknown>>>): number {
+  return Object.values(board).filter(Boolean).length;
+}
 
 export async function mountStudyReview(
   variant: StudyVariantId,
   root: HTMLElement,
   config: StudyReviewConfig,
 ): Promise<TreeReviewHandle> {
-  const { rootFen, storedAnalysis, storedDecisions, ...rest } = config;
+  const { rootFen, storedAnalysis, storedDecisions, captureStrips, ...rest } = config;
+  // Spread into the mounts that define `seatCaptures`. Only ever turns the strips
+  // on: a chapter with names already carries `seatLabels` in `rest`.
+  const strips = captureStrips ? { seatLabels: true } : {};
   // Each case awaits this only after its own chunk import has started, so the
   // analysis fetch and the board chunk load side by side.
   const baseReady = Promise.resolve(storedAnalysis ?? null).then((analysis) => ({
@@ -92,6 +108,7 @@ export async function mountStudyReview(
         root: parsed?.ok
           ? { truth: parsed.state, fen: standardXiangqiFen(parsed.state) }
           : undefined,
+        ...(parsed?.ok && pieceCount(parsed.state.board) < XIANGQI_PIECES ? {} : strips),
       });
     }
     case 'jungle': {
@@ -104,6 +121,7 @@ export async function mountStudyReview(
         root: parsed?.ok
           ? { truth: parsed.state, fen: jungleStateToEngineFen(parsed.state) }
           : undefined,
+        ...(parsed?.ok && pieceCount(parsed.state.board) < JUNGLE_PIECES ? {} : strips),
       });
     }
     case 'fortress-xiangqi': {
@@ -225,6 +243,8 @@ export async function mountStudyReview(
       if (!parsed?.ok) throw new Error('banqi study chapter needs a dealt root position');
       return mountBanqiReview(root, STUDY_GAME_ID, null, {
         ...(await baseReady),
+        ...strips,
+        seatInkBindsOnFlip: true,
         root: { truth: parsed.state, fen: banqiStateToDealtFen(parsed.state) },
       });
     }
@@ -244,6 +264,7 @@ export async function mountStudyReview(
       const overlay = await storedDecisions;
       return mountJieqiReview(root, STUDY_GAME_ID, null, {
         ...(await baseReady),
+        ...strips,
         // Analyse under the current engine rule without changing which moves
         // the chapter can load and persist under its original local rules.
         engineRule: JIEQI_ADJUDICATION_RULE,
@@ -264,6 +285,8 @@ export async function mountStudyReview(
       if (!parsed?.ok) throw new Error('flip jungle study chapter needs a dealt root position');
       return mountJungleFlipReview(root, STUDY_GAME_ID, null, {
         ...(await baseReady),
+        ...strips,
+        seatInkBindsOnFlip: true,
         root: { truth: parsed.state, fen: jungleFlipStateToDealtFen(parsed.state) },
       });
     }
@@ -324,7 +347,11 @@ export async function mountStudyReview(
         ) {
           throw new Error('Invalid Three Kingdoms banqi public replay root.');
         }
-        return mountThreeKingdomsBanqiPublicReplayReview(root, await baseReady);
+        return mountThreeKingdomsBanqiPublicReplayReview(root, {
+          ...(await baseReady),
+          ...strips,
+          seatInkBindsOnFlip: true,
+        });
       }
       const parsed = rootFen
         ? parseThreeKingdomsBanqiFen(rootFen, { gameId: STUDY_GAME_ID })
@@ -334,6 +361,8 @@ export async function mountStudyReview(
       }
       return mountThreeKingdomsBanqiReview(root, {
         ...(await baseReady),
+        ...strips,
+        seatInkBindsOnFlip: true,
         root: { truth: parsed.state, fen: threeKingdomsBanqiStateToDealtFen(parsed.state) },
       });
     }
@@ -350,6 +379,7 @@ export async function mountStudyReview(
       const overlay = await storedDecisions;
       return mountFFQBanqiReview(root, [], {
         ...(await baseReady),
+        ...strips,
         decisions: overlay
           ? { canRun: false, fetchCached: async () => overlay, run: async () => overlay }
           : null,

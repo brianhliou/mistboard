@@ -121,6 +121,7 @@ const presentation: TreePresentation<
     kind: 'circle',
     className: `xq-shape--${s.brush}`,
   }),
+  firstSeatInk: (view) => view.firstColor,
   // The pieces this seat took, then its points. `owner` is the ink of the
   // pieces in the row, so the points are the other ink's score.
   seatCaptures: (host, view, _rootView, owner) => {

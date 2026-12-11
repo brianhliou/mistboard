@@ -153,6 +153,7 @@ function makeBanqiPresentation(
       kind: 'circle',
       className: `xq-shape--${s.brush}`,
     }),
+    firstSeatInk: (view) => view.firstColor,
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       fillCapturedPoolWith(host, view.captured, owner, banqiPieceGhostSvg);
