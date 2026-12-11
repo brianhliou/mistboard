@@ -35,6 +35,20 @@ export type AnnouncementLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
 export const ANNOUNCEMENT_LANGS: AnnouncementLang[] = ['zh-Hans', 'zh-Hant'];
 
 const ZH_HANS: Record<string, string> = {
+  // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
+  'Translate the homepage chat.': '翻译首页聊天。',
+  'Signed in, you can read messages in your own language and switch back to the original.':
+    '登录后，可以用自己的语言阅读聊天消息，也可以随时切换回原文。',
+  'Open the chat': '打开聊天',
+  'Turn a finished game into a study in one click.': '一键把下完的对局变成研习。',
+  'Start a new study or add to one of yours, in six games.':
+    '可以新建研习，也可以加入自己已有的研习，支持六种棋。',
+  'Analysis boards for Fanfanqi and Three Kingdoms Banqi.': '翻翻棋和三国暗棋有了分析棋盘。',
+  'Open the Fanfanqi board': '打开翻翻棋分析棋盘',
+  'Profiles have a new look.': '个人主页换了新样子。',
+  'Set your own time.': '自己设定用时。',
+  'Choose 30 seconds to 3 hours for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '与机器人或通过邀请链接下休闲对局时，基本用时可以从 30 秒到 3 小时任选。另外新增 30+20 用时，有单独的古典等级分。',
   // ── Go 9x9 launch ── terms follow the rules page and the Chinese Checkers entry.
   'Go 9x9 is open to everyone.': '9 路围棋向所有人开放。',
   'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
@@ -647,6 +661,20 @@ const ZH_HANS: Record<string, string> = {
 };
 
 const ZH_HANT: Record<string, string> = {
+  // ── 2026-12-11 ── 研习 / 分析棋盘 / 古典 follow the study, analysis and time-class strings.
+  'Translate the homepage chat.': '翻譯首頁聊天。',
+  'Signed in, you can read messages in your own language and switch back to the original.':
+    '登入後，可以用自己的語言閱讀聊天訊息，也可以隨時切換回原文。',
+  'Open the chat': '開啟聊天',
+  'Turn a finished game into a study in one click.': '一鍵把下完的對局變成研習。',
+  'Start a new study or add to one of yours, in six games.':
+    '可以新建研習，也可以加入自己已有的研習，支援六種棋。',
+  'Analysis boards for Fanfanqi and Three Kingdoms Banqi.': '翻翻棋和三國暗棋有了分析棋盤。',
+  'Open the Fanfanqi board': '開啟翻翻棋分析棋盤',
+  'Profiles have a new look.': '個人主頁換了新樣子。',
+  'Set your own time.': '自己設定用時。',
+  'Choose 30 seconds to 3 hours for casual games against a bot or by invite link. 30+20 is also new, with its own Classical rating.':
+    '與機器人或透過邀請連結下休閒對局時，基本用時可以從 30 秒到 3 小時任選。另外新增 30+20 用時，有單獨的古典等級分。',
   // ── Go 9x9 launch ──
   'Go 9x9 is open to everyone.': '9 路圍棋向所有人開放。',
   'Play the computer at eight levels, or play a friend. Games between two signed-in accounts can be rated.':
