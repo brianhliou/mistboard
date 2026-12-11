@@ -345,4 +345,11 @@ describe('Go rules page render', () => {
       expect(links[0]?.getAttribute('aria-current'), slug).toBe(slug === 'go' ? 'page' : null);
     }
   });
+
+  it('sits between Xiangqi Mahjong and Gomoku in the rail, as on the shelf', async () => {
+    const { listedRulesArticles } = await import('./articles.js');
+    const slugs = listedRulesArticles().map((article) => article.slug);
+    const at = slugs.indexOf('go');
+    expect(slugs.slice(at - 1, at + 2)).toEqual(['xiangqi-mahjong-32', 'go', 'gomoku']);
+  });
 });

@@ -148,14 +148,14 @@ describe('public Gomoku rules page', () => {
         a.getAttribute('href'),
       );
       expect(tileHrefs).toEqual(railHrefs);
-      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/xiangqi-mahjong-32`) + 1]).toBe(href);
+      expect(railHrefs[railHrefs.indexOf(`${prefix}/rules/go`) + 1]).toBe(href);
     },
   );
 
-  it('places the public Gomoku rules after Xiangqi Mahjong, ahead of unlisted games', () => {
+  it('places the public Gomoku rules after Go, ahead of unlisted games', () => {
     const rules = articles.filter((article) => article.kind === 'rules' && !article.sourceLang);
     const slugs = buildRulesArticleRailEntries(rules).map((article) => article.slug);
-    expect(slugs[slugs.indexOf('xiangqi-mahjong-32') + 1]).toBe('gomoku');
+    expect(slugs[slugs.indexOf('go') + 1]).toBe('gomoku');
   });
 
   it('publishes the Chinese pages now the English is signed off', () => {
