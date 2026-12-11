@@ -30,7 +30,7 @@ import {
   scoreGo,
 } from '@mistboard/game';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
-import { type GoKatagoProvider, searchGoBotMove } from './go-katago-engine.js';
+import { type GoKatagoProvider, searchGoBotMove, warmGoKatago } from './go-katago-engine.js';
 import { type GoEvent, type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
 import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
@@ -147,6 +147,8 @@ async function decide(
     const move = goBotScoringMove(state, seat, proposal);
     return move ? { kind: 'move', move } : null;
   }
+  // The engine stops when idle; its load must not eat this move's search time.
+  await warmGoKatago(level);
   const decision = await searchGoBotMove(state.go, {
     level,
     seed: searchSeed(state),

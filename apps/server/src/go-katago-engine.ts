@@ -7,7 +7,8 @@
 // dialect live in @mistboard/game (go-katago.ts), shared with the ladder script
 // that measured them.
 //
-// One warm GTP process per net, kept between moves: "human" (the b6c96 main
+// One warm GTP process per net, kept between moves and stopped after ten idle
+// minutes: "human" (the b6c96 main
 // net plus KataGo's Human SL model, MISTBOARD_KATAGO_NET_HUMAN) for 4 and 5,
 // b10c128 "large" for 6 to 8, and b6c96 "small", which plays 4 to 6 only on a
 // server without the level's own net (the loose fallback specs in
@@ -18,7 +19,9 @@
 // time on a serialized chain, a hard deadline, and fail-closed SIGKILL on a
 // timeout or garbled reply, the next request respawning. Unlike the jungle
 // KataGo driver (one process per move) a 9x9 net loads in 0.2-0.4 s, longer
-// than most of the searches it serves, and holds 70-190 MB.
+// than most of the searches it serves. b6c96 holds about 75 MB, b10c128 about
+// 200 MB and the human process about 900 MB. warmGoKatago starts the level's
+// process when a bot room is created and again before a bot move.
 //
 // Every request replays the position from the server's canonical moves
 // (clear_board, komi, play ...): nothing the engine remembers from another
@@ -159,19 +162,27 @@ type Waiter = {
   reject(error: Error): void;
 };
 
-/** One warm KataGo GTP process for one net, respawned after any failure. */
+/** A process nobody has asked anything for this long is stopped: the human one
+ * holds about 900 MB, so it runs only while someone is playing it. */
+export const GO_KATAGO_IDLE_MS = 10 * 60_000;
+
+/** One KataGo GTP process for one net, kept warm between moves, stopped when
+ * idle and respawned by the next request or after any failure. */
 export class GoKatagoSession {
   private transport: GtpTransport | null = null;
   private buffer = '';
   private waiter: Waiter | null = null;
   private tail: Promise<unknown> = Promise.resolve();
   private starting: Promise<void> | null = null;
+  private pending = 0;
+  private idleTimer: NodeJS.Timeout | null = null;
   /** Processes spawned so far; tests read it. */
   spawns = 0;
 
   constructor(
     readonly net: GoKatagoNet,
     private readonly spawner: GtpSpawner,
+    private readonly idleMs = GO_KATAGO_IDLE_MS,
   ) {}
 
   /** The engine's move for `state` at `spec`, checked legal in the kernel.
@@ -239,13 +250,17 @@ export class GoKatagoSession {
     });
   }
 
-  /** Start the process ahead of its first move; resolves once it answers. */
+  /** Start the process ahead of its next move; resolves once it answers, at
+   * once when it is up (never queued behind another game's search). */
   warm(): Promise<void> {
+    if (this.transport && !this.starting) return Promise.resolve();
     return this.enqueue(() => this.ensureStarted(Date.now() + START_TIMEOUT_MS));
   }
 
   /** SIGKILL the process, rejecting anything in flight. */
   close(reason = 'closed'): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
     const transport = this.transport;
     this.transport = null;
     this.buffer = '';
@@ -256,9 +271,20 @@ export class GoKatagoSession {
   }
 
   private enqueue<T>(op: () => Promise<T>): Promise<T> {
-    const run = this.tail.then(op, op);
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+    this.pending += 1;
+    const run = this.tail.then(op, op).finally(() => {
+      this.pending -= 1;
+      if (this.pending === 0 && this.transport) this.armIdleStop();
+    });
     this.tail = run.catch(() => undefined);
     return run;
+  }
+
+  private armIdleStop(): void {
+    this.idleTimer = setTimeout(() => this.close('idle'), this.idleMs);
+    this.idleTimer.unref();
   }
 
   /**
@@ -413,6 +439,7 @@ export class GoKatagoProvider {
   constructor(
     private readonly nets: ReadonlySet<GoKatagoNet>,
     private readonly spawner: GtpSpawner,
+    private readonly idleMs = GO_KATAGO_IDLE_MS,
   ) {}
 
   static fromConfig(config: GoKatagoConfig): GoKatagoProvider {
@@ -463,17 +490,17 @@ export class GoKatagoProvider {
     return this.session(net).deadStones(ended, timeoutMs);
   }
 
-  /** Start the human process now: it loads for over two seconds, longer than
-   * one move may take, so the first human-level move after a boot would
-   * otherwise be the TypeScript bot's. The other nets load in under half. */
-  async prewarm(): Promise<void> {
-    if (this.nets.has('human')) await this.session('human').warm();
+  /** Start the process `level` plays on, or resolve at once when it is up. The
+   * human one loads for over two seconds, longer than one move may take. */
+  async warmFor(level: GoBotLevel): Promise<void> {
+    const spec = goKatagoServedSpec(level, this.nets);
+    if (spec) await this.session(spec.net).warm();
   }
 
   session(net: GoKatagoNet): GoKatagoSession {
     let session = this.sessions.get(net);
     if (!session) {
-      session = new GoKatagoSession(net, this.spawner);
+      session = new GoKatagoSession(net, this.spawner, this.idleMs);
       this.sessions.set(net, session);
     }
     return session;
@@ -497,18 +524,36 @@ export function goKatagoProvider(): GoKatagoProvider | null {
   return defaultProvider;
 }
 
-/** prewarm() for the process-wide provider; a failure is logged, never thrown. */
-export async function prewarmGoKatago(
+/** How long a bot move waits for a stopped process to load before it is
+ * searched anyway (and, if the load is slower still, played in TypeScript). */
+const WARM_WAIT_MS = 8_000;
+
+/** Start the process `level` plays on and wait for it, at most `waitMs`. Called
+ * when a bot room is created and before each bot move, so a process stopped
+ * while idle is back before the move's own deadline runs. A failure is logged,
+ * never thrown. */
+export async function warmGoKatago(
+  level: GoBotLevel,
   provider: GoKatagoProvider | null = goKatagoProvider(),
+  waitMs = WARM_WAIT_MS,
 ): Promise<void> {
+  if (!provider) return;
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+    timer.unref();
+  });
   try {
-    await provider?.prewarm();
+    await Promise.race([provider.warmFor(level), late]);
   } catch (error) {
     logger.warn({
-      kind: 'go_katago_prewarm_failed',
+      kind: 'go_katago_warm_failed',
+      level,
       error: (error as Error).message,
       at: Date.now(),
     });
+  } finally {
+    clearTimeout(timer);
   }
 }
 

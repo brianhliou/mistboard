@@ -26,10 +26,12 @@ import { currentAccountUser } from './account-session.js';
 import { goEnabled } from './feature-flags.js';
 import { tenantExportBinding } from './game-export-tenant.js';
 import { goAdmits } from './go-access.js';
+import { warmGoKatago } from './go-katago-engine.js';
 import {
   type GoEvent,
   type GoRuntimeRoom,
   goBotEngineId,
+  goBotLevelForEngineId,
   goTenant,
   isGoEngineClientId,
 } from './go-tenant.js';
@@ -189,6 +191,9 @@ export async function createGoRoom(
 ) {
   if (engine && (!isGoEngineClientId(engine.engineId) || !goTenant.rules.isColor(engine.seat)))
     throw new Error('go: invalid engine seat');
+  // Start the level's engine while the player's page loads.
+  const level = goBotLevelForEngineId(engine?.engineId);
+  if (level !== null && goTenant.enabled()) void warmGoKatago(level);
   const created = await createTenantLiveRoom(
     goTenant,
     {

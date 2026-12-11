@@ -18,9 +18,9 @@ import {
   GoKatagoSession,
   type GtpSpawner,
   goKatagoProcessArgs,
-  prewarmGoKatago,
   resolveGoKatagoConfig,
   searchGoBotMove,
+  warmGoKatago,
 } from './go-katago-engine.js';
 
 const RULES_OK =
@@ -324,21 +324,46 @@ test('a process slower to start than one move keeps starting and serves the next
   session.close();
 });
 
-test('a boot starts the human process only, and a failed start is not thrown', async () => {
+test("warming starts only the level's own process, and a failed start is not thrown", async () => {
   const fake = fakeKatago();
   const provider = new GoKatagoProvider(new Set(['small', 'large', 'human']), fake.spawner);
-  await prewarmGoKatago(provider);
+  await warmGoKatago(1, provider);
+  assert.deepEqual(fake.nets, [], 'levels 1 to 3 need no process');
+  await warmGoKatago(4, provider);
+  await warmGoKatago(5, provider);
   assert.deepEqual(fake.nets, ['human']);
   await searchGoBotMove(empty(), { level: 4, seed: 0, timeMs: 1_000 }, { provider });
   assert.equal(fake.spawns, 1, 'the first human move finds it running');
   provider.close();
 
-  const noHuman = fakeKatago();
-  await prewarmGoKatago(bothNets(noHuman.spawner));
-  assert.equal(noHuman.spawns, 0);
-  await prewarmGoKatago(null);
+  await warmGoKatago(4, null);
   const broken = fakeKatago({ rules: RULES_OK.replace('POSITIONAL', 'SIMPLE') });
-  await prewarmGoKatago(new GoKatagoProvider(new Set(['small', 'human']), broken.spawner));
+  await warmGoKatago(4, new GoKatagoProvider(new Set(['small', 'human']), broken.spawner));
+  const slow = fakeKatago({ startMs: 300 });
+  const slowProvider = new GoKatagoProvider(new Set(['small', 'human']), slow.spawner);
+  const started = Date.now();
+  await warmGoKatago(4, slowProvider, 50);
+  assert.ok(Date.now() - started < 250, 'the wait is capped');
+  slowProvider.close();
+});
+
+test('an idle process is stopped, and the next move starts it again', async () => {
+  const fake = fakeKatago();
+  const provider = new GoKatagoProvider(new Set(['small', 'human']), fake.spawner, 60);
+  const move = () => searchGoBotMove(empty(), { level: 4, seed: 0, timeMs: 1_000 }, { provider });
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  // Moves closer together than the idle time keep it up.
+  for (let i = 0; i < 4; i += 1) {
+    await move();
+    await pause(25);
+  }
+  assert.deepEqual([fake.spawns, fake.kills], [1, 0]);
+  await pause(150);
+  assert.equal(fake.kills, 1, 'stopped once idle');
+  await warmGoKatago(4, provider);
+  await move();
+  assert.equal(fake.spawns, 2);
+  provider.close();
 });
 
 test('a human level that fills its own eye is asked again of the main net', async () => {
