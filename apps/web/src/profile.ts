@@ -18,7 +18,7 @@ import {
 import { buildCommunityLayout } from './community-rail.js';
 import type { FeaturedGame } from './game-display.js';
 import { t } from './i18n/catalog.js';
-import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
+import { currentLocale, type Locale, localizedHref } from './i18n/locale.js';
 import {
   buildOnlineLine,
   type OnlinePlayersResult,
@@ -29,15 +29,12 @@ import { buildProfileActivity } from './profile-activity.js';
 import { buildProfileChart } from './profile-chart.js';
 import { el } from './profile-dom.js';
 import { fetchProfileFollows, type ProfileFollowEntry } from './profile-follows.js';
+import { buildProfileGamesPanel, type ProfileGamesPanel } from './profile-games-panel.js';
 import {
-  buildProfileGamesToolbar,
   hasProfileGamesFilter,
-  NO_PROFILE_GAMES_FILTER,
   type ProfileGamesFilter,
   type ProfileGamesVariant,
-  profileGamesApiParams,
   profileGamesFilterFromSearch,
-  profileUrlWithFilter,
 } from './profile-games-tools.js';
 import {
   buildProfileHeader,
@@ -46,6 +43,7 @@ import {
   hydrateProfilePresence,
 } from './profile-header.js';
 import {
+  activityVariantMiniId,
   DEFAULT_LEADERBOARD_TIME_CLASS,
   LEADERBOARD_TIME_CLASSES,
   type ProfileRatingHistory,
@@ -65,10 +63,14 @@ import { isCorrespondenceRatedModeEnabled, onRatedModeChange } from './rated-fla
 import { buildLoadingState, buildNav, buildNotice } from './site-shell.js';
 import { renderVariantMarker } from './variant-markers.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
-import { leaderboardVariants, profileActivityVariants, profileRatingVariants } from './variants.js';
+import {
+  isProfileActivityVariantId,
+  leaderboardVariants,
+  profileActivityVariants,
+  profileRatingVariants,
+  variantMiniIdForRating,
+} from './variants.js';
 
-// First page is delivered with the profile; "Load more" pulls subsequent pages.
-const PROFILE_GAMES_PAGE = 15;
 const FAVORITE_GAMES_PAGE = 15;
 
 type LeaderboardEntry = {
@@ -1043,7 +1045,7 @@ function renderLeaderboardTable(
 async function fetchUserProfile(handle: string): Promise<UserProfile> {
   // The play streak counts days on the viewer's calendar (play-streak.ts).
   const query = new URLSearchParams({ tz: browserTimeZone() });
-  if (profileBoardsView()) query.set('boards', '1');
+  query.set('boards', '1');
   const resp = await fetch(`/api/users/${encodeURIComponent(handle)}/profile?${query}`);
   if (resp.status === 404) throw new ProfileNotFound();
   if (!resp.ok) throw new Error(`failed to load profile: ${resp.status}`);
@@ -1200,69 +1202,6 @@ function buildSavedGamesSwitch(
   return { list, panel: saved.panel, show };
 }
 
-// The handles of the other signed-in seats in these games, for the opponent
-// field's suggestions. Only a linkable handle (open, non-private account) is
-// ever present on a participant, which is also all the filter can match.
-function opponentHandles(games: readonly FeaturedGame[], self: string): string[] {
-  const handles: string[] = [];
-  for (const game of games) {
-    for (const participant of game.participants ?? []) {
-      const handle = participant.handle;
-      if (handle && handle.toLowerCase() !== self.toLowerCase()) handles.push(handle);
-    }
-  }
-  return handles;
-}
-
-// The variants the Games tab's select offers: every one the player has a
-// finished game in (any pace, rated or casual), in rail order, then casual
-// activity. Not only rated pools: a casual-only player still filters.
-function profileGamesVariantsPlayed(profile: UserProfile): ProfileGamesVariant[] {
-  const played = new Set<string>(
-    profile.ratings.filter((rating) => rating.totalGamesPlayed > 0).map((rating) => rating.variant),
-  );
-  const variants: ProfileGamesVariant[] = PROFILE_VARIANT_ORDER.filter((variant) =>
-    played.has(variant),
-  );
-  for (const entry of profile.activity ?? []) {
-    if (entry.totalGamesPlayed > 0 && isProfileGamesVariant(entry.variant)) {
-      variants.push(entry.variant);
-    }
-  }
-  return variants;
-}
-
-// A filter day (YYYY-MM-DD) in the locale's medium date ("Dec 9, 2026"). Read
-// at UTC midnight so the day printed is the day picked, in any zone.
-function profileGamesDayLabel(day: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T00:00:00.000Z`));
-}
-
-/** The chip's words: "Jieqi · Wins · vs bob · Dec 1, 2026 to Dec 9, 2026", in the locale. */
-function profileGamesFilterLabel(filter: ProfileGamesFilter, locale: Locale): string {
-  const parts: string[] = [];
-  if (filter.variant) parts.push(profileVariantLabel(filter.variant, locale));
-  if (filter.result === 'win') parts.push(t('profile.filterWins', {}, locale));
-  if (filter.result === 'loss') parts.push(t('profile.filterLosses', {}, locale));
-  if (filter.result === 'draw') parts.push(t('profile.filterDraws', {}, locale));
-  if (filter.vs) parts.push(t('profile.filterVs', { handle: filter.vs }, locale));
-  const from = filter.from ? profileGamesDayLabel(filter.from, locale) : null;
-  const to = filter.to ? profileGamesDayLabel(filter.to, locale) : null;
-  if (from && to) {
-    parts.push(
-      filter.from === filter.to ? from : t('profile.filterDateRange', { from, to }, locale),
-    );
-  } else if (from) {
-    parts.push(t('profile.filterDateFrom', { date: from }, locale));
-  } else if (to) {
-    parts.push(t('profile.filterDateTo', { date: to }, locale));
-  }
-  return parts.join(' · ');
-}
-
 function setProfileGamesSubtabCount(button: HTMLButtonElement, count: number): void {
   const existing = button.querySelector<HTMLElement>('.profile-games-subtab-count');
   if (existing) {
@@ -1378,302 +1317,35 @@ function buildProfileGamesSubtab(
   button.append(text);
   return button;
 }
-
-// Local calendar day used to group activity rows under one header.
-function dayKey(value: string | undefined): string {
-  if (!value) return 'unknown';
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return 'unknown';
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-function dayLabel(value: string | undefined, locale: Locale = currentLocale()): string {
-  if (!value) return t('profile.earlier', {}, locale);
-  const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return t('profile.earlier', {}, locale);
-  return new Intl.DateTimeFormat(LOCALE_META[locale].dateLocale, { dateStyle: 'medium' }).format(
-    date,
-  );
-}
-
-// Day-grouped game rows appended into `list`. The day cursor lives with the
-// closure so an appended "Load more" page that continues the same day does not
-// repeat its header.
-function profileGameAppender(list: HTMLElement, locale: Locale): (games: FeaturedGame[]) => void {
-  let lastDay = '';
-  return (games: FeaturedGame[]) => {
-    for (const game of games) {
-      const day = dayKey(game.endedAt);
-      if (day !== lastDay) {
-        lastDay = day;
-        const header = document.createElement('li');
-        header.className = 'profile-activity-day';
-        header.textContent = dayLabel(game.endedAt, locale);
-        list.append(header);
-      }
-      list.append(
-        buildProfileGameRow(game, { timeOnly: true, locale, boards: profileBoardsView() }),
-      );
-    }
-  };
-}
-
-// The games list with each game's final position (#509), on trial behind
-// `?boards=1` until it is judged against the plain list.
-function profileBoardsView(): boolean {
-  return new URLSearchParams(window.location.search).get('boards') === '1';
-}
-
-// A "Load more" control for a games list, wired to one page fetch. Shared so the
-// filtered and unfiltered panels continue before the last row. A short page
-// exhausts the list, independently of totals that change as games finish.
-function profileGamesMore(
-  handle: string,
-  locale: Locale,
-  filter: ProfileGamesFilter,
-  lastGame: FeaturedGame,
-  appendGames: (games: FeaturedGame[]) => void,
-): HTMLElement {
-  let before = JSON.stringify([lastGame.endedAt, lastGame.roomId]);
-  const moreWrap = document.createElement('div');
-  moreWrap.className = 'profile-games-more';
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'profile-games-more-btn';
-  button.textContent = t('profile.loadMore', {}, locale);
-  button.addEventListener('click', async () => {
-    button.disabled = true;
-    button.textContent = t('profile.loadingMore', {}, locale);
-    const page = await fetchUserGamesPage(handle, before, PROFILE_GAMES_PAGE, filter).catch(
-      (err) => {
-        console.warn(err);
-        return null;
-      },
-    );
-    if (!page) {
-      button.disabled = false;
-      button.textContent = t('profile.loadMore', {}, locale);
-      return;
-    }
-    appendGames(page.games);
-    const last = page.games[page.games.length - 1];
-    if (last) before = JSON.stringify([last.endedAt, last.roomId]);
-    if (page.games.length < PROFILE_GAMES_PAGE) {
-      moreWrap.remove();
-    } else {
-      button.disabled = false;
-      button.textContent = t('profile.loadMore', {}, locale);
-    }
-  });
-  moreWrap.append(button);
-  return moreWrap;
-}
-
-// The Games panel under a filter. Renders immediately with a placeholder so
-// the click feels instant, then fills in from the server-filtered first page.
-function buildFilteredProfileGames(
-  profile: UserProfile,
-  locale: Locale,
-  filter: ProfileGamesFilter,
-  // Reports the FILTERED total once it lands, so counts rendered outside this
-  // panel (the All-games sub-tab) follow the list instead of sitting on the
-  // lifetime figure above a shorter list.
-  onTotal?: (total: number) => void,
-  onGames?: (games: FeaturedGame[]) => void,
-): HTMLElement {
-  const section = document.createElement('section');
-  section.className = 'profile-games';
-
-  const body = document.createElement('div');
-  const loading = document.createElement('p');
-  loading.className = 'landing-games-empty';
-  loading.textContent = t('profile.loadingMore', {}, locale);
-  body.append(loading);
-  section.append(body);
-
-  void (async () => {
-    const page = await fetchUserGamesPage(
-      profile.user.handle,
-      null,
-      PROFILE_GAMES_PAGE,
-      filter,
-    ).catch((err) => {
-      console.warn(err);
-      return null;
-    });
-    body.replaceChildren();
-    onTotal?.(page?.total ?? 0);
-    if (!page || page.games.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'landing-games-empty';
-      // Names the variant: a bare "no games" under a variant selector reads as
-      // "this player has never played", which is a different claim.
-      empty.textContent =
-        filter.variant && !filter.result && !filter.vs
-          ? t(
-              'profile.noVariantGames',
-              { variant: profileVariantLabel(filter.variant, locale) },
-              locale,
-            )
-          : t('profile.noFilteredGames', {}, locale);
-      body.append(empty);
-      return;
-    }
-    const list = document.createElement('ol');
-    list.className = 'profile-game-list profile-activity';
-    const appendRows = profileGameAppender(list, locale);
-    const appendGames = (games: FeaturedGame[]) => {
-      appendRows(games);
-      onGames?.(games);
-    };
-    appendGames(page.games);
-    body.append(list);
-    if (page.games.length === PROFILE_GAMES_PAGE) {
-      body.append(
-        profileGamesMore(
-          profile.user.handle,
-          locale,
-          filter,
-          page.games[page.games.length - 1],
-          appendGames,
-        ),
-      );
-    }
-  })();
-
-  return section;
-}
-
-// The Games panel, optionally filtered by pool, result and opponent.
-//
-// No filter renders the profile's own first page with no fetch (the common
-// case, and what the initial mount does). A filter renders a placeholder and
-// then swaps in the server-filtered first page: the list is paginated, so the
-// filter has to be a query, not a client-side narrowing of a page that may not
-// contain the matching games at all.
-function buildProfileGamesList(
-  profile: UserProfile,
-  locale: Locale = currentLocale(),
-  filter: ProfileGamesFilter = NO_PROFILE_GAMES_FILTER,
-  onTotal?: (total: number) => void,
-  onGames?: (games: FeaturedGame[]) => void,
-): HTMLElement {
-  if (hasProfileGamesFilter(filter)) {
-    return buildFilteredProfileGames(profile, locale, filter, onTotal, onGames);
-  }
-  const section = document.createElement('section');
-  section.className = 'profile-games';
-  // No heading: the Games tab (with its count) is this panel's label.
-
-  if (profile.gamesTotal === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'landing-games-empty';
-    empty.textContent = t('profile.noAccountGames', {}, locale);
-    section.append(empty);
-    return section;
-  }
-
-  const list = document.createElement('ol');
-  list.className = 'profile-game-list profile-activity';
-  const appendGames = profileGameAppender(list, locale);
-  appendGames(profile.games);
-  section.append(list);
-
-  if (profile.games.length < PROFILE_GAMES_PAGE) return section;
-  section.append(
-    profileGamesMore(
-      profile.user.handle,
-      locale,
-      NO_PROFILE_GAMES_FILTER,
-      profile.games[profile.games.length - 1],
-      appendGames,
-    ),
-  );
-  return section;
-}
-
-// The Games tab's filters, the chip naming what the list is scoped to, and the
-// list itself. `setVariant` is the rail's way in; `onVariantChange` tells the
-// rail when the filter here picked another variant.
+// The Games tab (profile-games-panel.ts). With no filter it draws the profile's
+// own first page and fetches nothing. `setVariant` is the rail's way in;
+// `onVariantChange` tells the rail when the list changed variant itself.
 function buildProfileGames(
   profile: UserProfile,
   locale: Locale,
-  initialFilter: ProfileGamesFilter,
+  filter: ProfileGamesFilter,
   onVariantChange: (variant: ProfileGamesVariant | null) => void,
-): { el: HTMLElement; setVariant(variant: ProfileGamesVariant | null): void } {
-  let filter = initialFilter;
-  const controls = el('div', 'profile-games-controls');
-  let list = buildProfileGamesList(profile, locale, filter);
-  const panel = el('section', 'profile-games-panel', controls, list);
-
-  // A visible, clearable chip. Without it the list would silently be a subset --
-  // the same "is this filtered or broken?" ambiguity this change is fixing.
-  const filterLabel = el('span', 'profile-games-filter-label');
-  const clearButton = el(
-    'button',
-    'profile-games-filter-clear',
-    t('profile.showAllGames', {}, locale),
-  );
-  clearButton.type = 'button';
-  const filterBar = el('div', 'profile-games-filter', filterLabel, clearButton);
-
-  const apply = (next: ProfileGamesFilter) => {
-    filter = next;
-    const nextList = buildProfileGamesList(profile, locale, filter, undefined, (games) =>
-      toolbar.suggestOpponents(opponentHandles(games, profile.user.handle)),
-    );
-    list.replaceWith(nextList);
-    list = nextList;
-    toolbar.sync(filter);
-    syncChip();
-    window.history.replaceState(
-      window.history.state,
-      '',
-      profileUrlWithFilter(window.location.href, filter),
-    );
-  };
-  const pick = (next: ProfileGamesFilter) => {
-    apply(next);
-    onVariantChange(next.variant);
-  };
-  const toolbar = buildProfileGamesToolbar({
+): ProfileGamesPanel {
+  return buildProfileGamesPanel({
     handle: profile.user.handle,
-    filter,
     locale,
-    variants: profileGamesVariantsPlayed(profile),
-    variantLabel: (variant) => profileVariantLabel(variant, locale),
-    onChange: pick,
-  });
-  const syncChip = () => {
-    filterBar.hidden = !hasProfileGamesFilter(filter);
-    filterLabel.textContent = profileGamesFilterLabel(filter, locale);
-  };
-  controls.append(toolbar.el, filterBar);
-  toolbar.suggestOpponents(opponentHandles(profile.games, profile.user.handle));
-  syncChip();
-  clearButton.addEventListener('click', () => pick(NO_PROFILE_GAMES_FILTER));
-
-  return {
-    el: panel,
-    setVariant: (variant) => {
-      if (variant !== filter.variant) apply({ ...filter, variant });
+    filter,
+    firstPage: {
+      games: profile.games,
+      total: profile.gamesTotal,
+      gameCounts: profile.gameCounts,
     },
-  };
-}
-
-async function fetchUserGamesPage(
-  handle: string,
-  before: string | null,
-  limit: number,
-  filter: ProfileGamesFilter = NO_PROFILE_GAMES_FILTER,
-): Promise<{ games: FeaturedGame[]; total: number } | null> {
-  // `total` labels the first filtered page; pagination uses only its last row.
-  const filterQuery = profileGamesApiParams(filter).toString();
-  const query = `${filterQuery ? `&${filterQuery}` : ''}${profileBoardsView() ? '&boards=1' : ''}`;
-  const cursor = before ? `&before=${encodeURIComponent(before)}` : '';
-  const resp = await fetch(
-    `/api/users/${encodeURIComponent(handle)}/games?limit=${limit}${cursor}${query}`,
-  );
-  if (!resp.ok) throw new Error(`failed to load games: ${resp.status}`);
-  return (await resp.json()) as { games: FeaturedGame[]; total: number };
+    isVariant: isProfileGamesVariant,
+    variantLabel: (variant) => profileVariantLabel(variant, locale),
+    variantMarkerHtml: (variant) => {
+      const miniId = isProfileActivityVariantId(variant)
+        ? activityVariantMiniId(variant)
+        : variantMiniIdForRating(variant);
+      return miniId ? renderVariantMarker(miniId, { size: 22 }) : '';
+    },
+    // A rating pool is not always named after its game.
+    variantSpecId: (variant) =>
+      profileRatingVariants.find((entry) => entry.id === variant)?.gameSpecId ?? variant,
+    onVariantChange,
+  });
 }

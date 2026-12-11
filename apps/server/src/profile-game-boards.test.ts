@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  decodeFinalBoardRows,
+  encodeFinalBoardRows,
+  type FinalBoard,
+  type FinalBoardCell,
+  isFinalBoardPlacementVariant,
+} from '@mistboard/board-render';
+import {
   ATOMIC_XIANGQI_SPEC_ID,
+  CHESS_SPEC_ID,
   DARK_XIANGQI_SPEC_ID,
   DUCK_XIANGQI_SPEC_ID,
+  GAME_SPECS,
   type GomokuOpening,
   JIEQI_SPEC_ID,
   STANDARD_JIEQI_DEAL,
@@ -12,10 +21,27 @@ import {
 import { resolvePositionOg, startPositionFen } from './og-position.js';
 import {
   attachProfileBoards,
+  cellsOf,
   type ProfileBoardDeps,
+  profileCardForRoomId,
   resetProfileBoardCache,
-  thumbOf,
 } from './profile-game-boards.js';
+import { markUnavailableGames } from './replayable-games.js';
+import { variantTenantForRoomId } from './variant-tenant/registry.js';
+
+// The pieces a board names, at [file, rank].
+function cellsIn(board: FinalBoard | null | undefined): FinalBoardCell[] {
+  assert.ok(board && board.variant !== 'xiangqi-mahjong');
+  const cells = decodeFinalBoardRows(board.variant, board.rows);
+  assert.ok(cells, board.rows);
+  return cells;
+}
+
+function nameAt(cells: FinalBoardCell[], file: number, rank: number): string | null {
+  const cell = cells.find((c) => c.file === file && c.rank === rank);
+  if (!cell) return null;
+  return cell.kind === 'piece' ? `${cell.color} ${cell.role}` : cell.kind;
+}
 
 const GOMOKU_SETUP: GomokuOpening = {
   stones: [
@@ -52,17 +78,12 @@ test('Gomoku profile thumbnails include dealt stones and the deciding placement'
         await deps({ [roomId]: gomokuEvents(roomId, setup) }),
       );
       const board = row?.finalBoard;
-      assert.ok(board && board.shape === 'intersection');
-      assert.deepEqual([board.files, board.ranks, board.river, board.palaces], [15, 15, null, []]);
-      assert.equal(board.pieces.length, 9 + (setup?.stones.length ?? 0));
-      assert.ok(board.pieces.some(([f, r, ink]) => f === 4 && r === 1 && ink === 'black'));
-      assert.ok(board.pieces.some(([f, r, ink]) => f === 0 && r === 15 && ink === 'white'));
-      if (setup)
-        assert.ok(board.pieces.some(([f, r, ink]) => f === 7 && r === 8 && ink === 'white'));
-      assert.deepEqual(
-        Object.keys(board).sort(),
-        ['shape', 'files', 'ranks', 'river', 'palaces', 'pieces'].sort(),
-      );
+      const cells = cellsIn(board);
+      assert.equal(cells.length, 9 + (setup?.stones.length ?? 0));
+      assert.equal(nameAt(cells, 4, 1), 'black stone');
+      assert.equal(nameAt(cells, 0, 15), 'white stone');
+      if (setup) assert.equal(nameAt(cells, 7, 8), 'white stone');
+      assert.deepEqual(Object.keys(board ?? {}).sort(), ['rows', 'variant']);
     }
   } finally {
     if (original === undefined) delete process.env.MISTBOARD_GOMOKU_ENABLED;
@@ -163,8 +184,7 @@ function finishedJieqiEvents(): unknown[] {
 
 async function liveCards(): Promise<ProfileBoardDeps['cardForRoomId']> {
   await import('./variant-tenant/register-tenants.js');
-  const { variantTenantForRoomId } = await import('./variant-tenant/registry.js');
-  return (roomId) => variantTenantForRoomId(roomId)?.card ?? null;
+  return profileCardForRoomId;
 }
 
 async function deps(
@@ -180,27 +200,17 @@ async function deps(
   };
 }
 
-test('a finished xiangqi game carries its final position, pieces by ink only', async () => {
+test('a finished xiangqi game carries the pieces of its final position', async () => {
   resetProfileBoardCache();
   const [row] = await attachProfileBoards(
     [{ roomId: XQ_ROOM, variant: 'xiangqi' }],
     await deps({ [XQ_ROOM]: finishedXiangqiEvents() }),
   );
-  const board = row?.finalBoard;
-  assert.ok(board && board.shape === 'intersection');
-  assert.equal(board.files, 9);
-  assert.equal(board.ranks, 10);
-  assert.deepEqual(board.river, [5, 6]);
-  assert.equal(board.palaces.length, 2);
-  assert.equal(board.pieces.length, 32);
-  const at = (file: number, rank: number) =>
-    board.pieces.find(([f, r]) => f === file && r === rank)?.[2] ?? null;
   // The final position, not the start: horse b1-c3, cannon h3-e3, horse h10-g8.
-  assert.equal(at(1, 1), null);
-  assert.equal(at(2, 3), 'red');
-  assert.equal(at(4, 3), 'red');
-  assert.equal(at(7, 3), null);
-  assert.equal(at(6, 8), 'black');
+  assert.deepEqual(row?.finalBoard, {
+    variant: 'xiangqi',
+    rows: 'rheakae1r/9/1c4hc1/p1p1p1p1p/9/9/P1P1P1P1P/1CH1C4/9/R1EAKAEHR',
+  });
 });
 
 test('a xiangqi game ending on a move keeps the deciding move in its final board', async () => {
@@ -242,13 +252,18 @@ test('a xiangqi game ending on a move keeps the deciding move in its final board
   const [row] = await attachProfileBoards([{ roomId, variant: 'xiangqi' }], boardDeps);
   const board = row?.finalBoard;
   assert.ok(board);
-  assert.ok(board.pieces.some(([file, rank, ink]) => file === 0 && rank === 10 && ink === 'black'));
-  assert.ok(!board.pieces.some(([file, rank]) => file === 0 && rank === 9));
-  assert.notDeepEqual(board, thumbOf(preceding.board));
+  const cells = cellsIn(board);
+  assert.equal(nameAt(cells, 0, 10), 'black chariot');
+  assert.equal(nameAt(cells, 0, 9), null);
+  assert.notDeepEqual(board, xiangqiBoard(preceding.board));
   const final = resolvePositionOg(card.variant, terminalFen);
   assert.ok(final);
-  assert.deepEqual(board, thumbOf(final.board));
+  assert.deepEqual(board, xiangqiBoard(final.board));
 });
+
+function xiangqiBoard(board: Parameters<typeof cellsOf>[0]): FinalBoard {
+  return { variant: 'xiangqi', rows: encodeFinalBoardRows('xiangqi', cellsOf(board)) };
+}
 
 const generalCaptureMoves = [
   { from: 'h3', to: 'e3' },
@@ -259,7 +274,11 @@ const generalCaptureMoves = [
 ];
 
 for (const fixture of [
-  { roomId: 'dxq_profile_capture', variant: DARK_XIANGQI_SPEC_ID, moves: generalCaptureMoves },
+  {
+    roomId: 'dxq_profile_capture',
+    variant: DARK_XIANGQI_SPEC_ID,
+    moves: generalCaptureMoves,
+  },
   {
     roomId: 'dkx_profile_capture',
     variant: DUCK_XIANGQI_SPEC_ID,
@@ -317,9 +336,14 @@ for (const fixture of [
     const preceding = resolvePositionOg(card.variant, precedingFen);
     assert.ok(preceding);
 
+    assert.ok(isFinalBoardPlacementVariant(card.variant));
     const rows = await attachProfileBoards([{ roomId, variant }], boardDeps);
     assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
-      { roomId, variant, finalBoard: thumbOf(preceding.board) },
+      {
+        roomId,
+        variant,
+        finalBoard: { variant, rows: encodeFinalBoardRows(card.variant, cellsOf(preceding.board)) },
+      },
     ]);
   });
 }
@@ -330,26 +354,179 @@ test('a jieqi board says which side a face-down piece is, never what it is', asy
     [{ roomId: JQ_ROOM, variant: 'jieqi' }],
     await deps({ [JQ_ROOM]: finishedJieqiEvents() }),
   );
-  const board = rows[0]?.finalBoard;
-  assert.ok(board);
-  const marks = new Set(board.pieces.map(([, , mark]) => mark));
-  assert.ok(marks.has('red-down') && marks.has('black-down'), 'unmoved pieces stay face-down');
-  // The whole payload, serialized: no role, glyph or FEN rides along.
-  const wire = JSON.stringify(rows);
-  for (const word of [
-    'general',
-    'advisor',
-    'elephant',
-    'horse',
-    'chariot',
-    'cannon',
-    'soldier',
-    'role',
-    'glyph',
-    'fen',
-  ]) {
-    assert.ok(!wire.includes(word), `payload names "${word}"`);
+  const cells = cellsIn(rows[0]?.finalBoard);
+  // Face up: both generals, as in every deal, and the piece that moved. It took
+  // one of the other 29.
+  assert.equal(cells.filter((c) => c.kind === 'piece').length, 3);
+  assert.equal(cells.filter((c) => c.kind === 'face-down').length, 28);
+  assert.equal(nameAt(cells, 4, 1), 'red general');
+  assert.equal(nameAt(cells, 0, 1), 'face-down');
+});
+
+// ── every launched kind ─────────────────────────────────────────────────────
+
+// Standard chess is registered for studies only: there are no games of it.
+const LAUNCHED = GAME_SPECS.filter(
+  (spec) => spec.runtimeStatus === 'live' && spec.id !== CHESS_SPEC_ID,
+).map((spec) => spec.id);
+
+// A log every kind can have: the deal, one seat each, and a resignation. Read
+// off the tenant itself, so a kind added to GAME_SPECS is covered without a
+// fixture. Fog Chess has no tenant and needs a move to have a position.
+async function launchedLog(
+  spec: string,
+  end: 'resigned' | 'aborted' | 'live',
+): Promise<{ roomId: string; events: unknown[] }> {
+  if (spec === 'dark-chess') {
+    const roomId = 'room_profile_chess';
+    return {
+      roomId,
+      events: [
+        { type: 'room-created', at: 1, roomId, variant: spec },
+        { type: 'seat-assigned', at: 2, roomId, clientId: 'w', seat: 'white' },
+        { type: 'seat-assigned', at: 3, roomId, clientId: 'b', seat: 'black' },
+        { type: 'move-played', at: 4, roomId, color: 'white', move: { from: 'e2', to: 'e4' } },
+        ...(end === 'resigned' ? [{ type: 'seat-resigned', at: 5, roomId, color: 'black' }] : []),
+        ...(end === 'aborted' ? [{ type: 'game-aborted', at: 5, roomId, reason: 'no-start' }] : []),
+      ],
+    };
   }
+  const module = (await import(`./${spec}-tenant.js`)) as Record<string, unknown>;
+  const tenant = Object.values(module).find(
+    (value) => (value as { gameSpecId?: string } | null)?.gameSpecId === spec,
+  ) as
+    | {
+        colors: string[];
+        roomIdPrefix: string;
+        rules: { createSetup?: (options: object) => unknown };
+      }
+    | undefined;
+  assert.ok(tenant, `${spec}: no tenant in ${spec}-tenant.ts`);
+  const roomId = `${tenant.roomIdPrefix}profile_every_kind`;
+  const setup = tenant.rules.createSetup?.({});
+  return {
+    roomId,
+    events: [
+      { type: 'room-created', at: 1, roomId, gameSpecId: spec, ...(setup ? { setup } : {}) },
+      ...tenant.colors.map((seat, i) => ({
+        type: 'seat-assigned',
+        at: 2 + i,
+        roomId,
+        clientId: seat,
+        seat,
+      })),
+      ...(end === 'resigned'
+        ? [{ type: 'seat-resigned', at: 9, roomId, color: tenant.colors[1] }]
+        : []),
+      ...(end === 'aborted' ? [{ type: 'game-aborted', at: 9, roomId, reason: 'no-start' }] : []),
+    ],
+  };
+}
+
+async function withEveryGameEnabled(run: () => Promise<void>): Promise<void> {
+  const flags = ['MISTBOARD_GOMOKU_ENABLED', 'MISTBOARD_CHINESE_CHECKERS_ENABLED'];
+  const before = flags.map((flag) => process.env[flag]);
+  for (const flag of flags) process.env[flag] = 'true';
+  resetProfileBoardCache();
+  try {
+    await run();
+  } finally {
+    for (const [i, flag] of flags.entries()) {
+      if (before[i] === undefined) delete process.env[flag];
+      else process.env[flag] = before[i];
+    }
+    resetProfileBoardCache();
+  }
+}
+
+async function profileRows(
+  kinds: readonly string[],
+  end: 'resigned' | 'aborted' | 'live',
+): Promise<Array<{ roomId: string; variant: string; finalBoard: FinalBoard | null }>> {
+  const logs: Record<string, unknown[]> = {};
+  const rows: Array<{ roomId: string; variant: string }> = [];
+  for (const variant of kinds) {
+    const { roomId, events } = await launchedLog(variant, end);
+    logs[roomId] = events;
+    rows.push({ roomId, variant });
+  }
+  resetProfileBoardCache();
+  // The two steps both profile routes send their rows through (routes/users.ts).
+  const boardDeps = await deps(logs);
+  const marked = await markUnavailableGames(
+    rows,
+    {
+      registrationForRoomId: variantTenantForRoomId,
+      loadRoomsEvents: boardDeps.loadRoomsEvents,
+    },
+    true,
+  );
+  return attachProfileBoards(marked, boardDeps);
+}
+
+test('every launched kind has a final board', async () => {
+  await withEveryGameEnabled(async () => {
+    for (const row of await profileRows(LAUNCHED, 'resigned')) {
+      assert.ok(row.finalBoard, `${row.variant}: a finished game has no board`);
+      assert.equal(row.finalBoard.variant, row.variant);
+      if (row.finalBoard.variant === 'xiangqi-mahjong') {
+        assert.ok(row.finalBoard.hands.east.length > 0);
+        continue;
+      }
+      assert.ok(
+        decodeFinalBoardRows(row.finalBoard.variant, row.finalBoard.rows),
+        `${row.variant}: ${row.finalBoard.rows}`,
+      );
+    }
+  });
+});
+
+test('an unfinished or aborted game of any kind sends no board', async () => {
+  await withEveryGameEnabled(async () => {
+    for (const end of ['live', 'aborted'] as const) {
+      const rows = await profileRows(LAUNCHED, end);
+      assert.deepEqual(JSON.parse(JSON.stringify(rows)), [
+        ...rows.map(({ roomId, variant }) => ({ roomId, variant, finalBoard: null })),
+      ]);
+    }
+  });
+});
+
+// The strongest form of "a face-down piece has no identity": two games dealt
+// differently, with nothing turned over, send byte-for-byte the same payload.
+test('the whole payload is the same whatever the face-down pieces are', async () => {
+  const hidden = ['jieqi', 'banqi', 'jungle-flip', 'three-kingdoms-banqi'];
+  await withEveryGameEnabled(async () => {
+    const first = JSON.stringify(await profileRows(hidden, 'resigned'));
+    for (let deal = 0; deal < 5; deal += 1) {
+      assert.equal(JSON.stringify(await profileRows(hidden, 'resigned')), first);
+    }
+    for (const row of JSON.parse(first) as Array<{ finalBoard: FinalBoard }>) {
+      // Jieqi's generals are never face down.
+      assert.ok(
+        cellsIn(row.finalBoard).every((cell) => cell.kind !== 'piece' || cell.role === 'general'),
+      );
+    }
+    // Fanfanqi opens with four tiles face up, so its deals differ by those; the
+    // other 28 have neither side nor piece.
+    const [ffq] = await profileRows(['ffq-banqi'], 'resigned');
+    const tiles = cellsIn(ffq?.finalBoard);
+    assert.equal(tiles.filter((tile) => tile.kind === 'hidden').length, 28);
+    assert.equal(tiles.length, 32);
+  });
+});
+
+test('a finished mahjong match sends both hands and the score, never the wall', async () => {
+  const [row] = await profileRows(['xiangqi-mahjong'], 'resigned');
+  const board = row?.finalBoard;
+  assert.ok(board?.variant === 'xiangqi-mahjong');
+  assert.deepEqual(Object.keys(board).sort(), ['hands', 'melds', 'scores', 'variant', 'winner']);
+  assert.ok(!JSON.stringify(row).includes('wall'));
+});
+
+test('a retired kind without a placement sends no board', async () => {
+  const [row] = await profileRows(['fortress-xiangqi'], 'resigned');
+  assert.equal(row?.finalBoard, null);
 });
 
 test('a game with no drawable position gets null: live log, no card, failed replay', async () => {
@@ -360,7 +537,7 @@ test('a game with no drawable position gets null: live log, no card, failed repl
     [
       { roomId: 'xq_live', variant: 'xiangqi' },
       { roomId: 'xq_garbage', variant: 'xiangqi' },
-      { roomId: 'nope_room', variant: 'xiangqi-mahjong' },
+      { roomId: 'nope_room', variant: 'unknown-game' },
     ],
     await deps({ xq_live: live, xq_garbage: [{ type: 'room-created' }, null] }, loads),
   );
@@ -389,29 +566,32 @@ test('boards are cached per room; a failed load caches nothing', async () => {
   assert.equal(loads.length, 1, 'the second read came from the cache');
 });
 
-test('every board kind projects: banqi tiles hidden, jungle and chess by ink', () => {
-  const banqi = resolvePositionOg('banqi', startPositionFen('banqi'));
-  assert.ok(banqi);
-  const banqiThumb = thumbOf(banqi.board);
-  assert.equal(banqiThumb.shape, 'grid');
-  assert.equal(banqiThumb.pieces.length, 32);
-  assert.ok(banqiThumb.pieces.every(([, , mark]) => mark === 'hidden'));
+test('every card board kind becomes cells, with ranks counted from 1', () => {
+  const cells = (variant: Parameters<typeof startPositionFen>[0]) => {
+    const resolved = resolvePositionOg(variant, startPositionFen(variant));
+    assert.ok(resolved, variant);
+    return cellsOf(resolved.board);
+  };
+  assert.equal(cells('banqi').length, 32);
+  assert.ok(cells('banqi').every((cell) => cell.kind === 'hidden'));
+  assert.equal(cells('jungle').length, 16);
+  assert.equal(nameAt(cells('dark-chess'), 4, 1), 'white king');
+  assert.equal(nameAt(cells('dark-chess'), 4, 8), 'black king');
+  // The duck starts off the board.
+  assert.ok(cells('duck-xiangqi').every((cell) => cell.kind === 'piece'));
+});
 
-  const jungle = resolvePositionOg('jungle', startPositionFen('jungle'));
-  assert.ok(jungle);
-  const jungleThumb = thumbOf(jungle.board);
-  assert.deepEqual([jungleThumb.shape, jungleThumb.files, jungleThumb.ranks], ['jungle', 7, 9]);
-  assert.equal(jungleThumb.pieces.length, 16);
-
-  const chess = resolvePositionOg('dark-chess', startPositionFen('dark-chess'));
-  assert.ok(chess);
-  const chessThumb = thumbOf(chess.board);
-  assert.equal(chessThumb.shape, 'chess');
-  // Ranks count from 1, as on every other shape: White's back rank is rank 1.
-  assert.ok(chessThumb.pieces.some(([f, r, mark]) => f === 4 && r === 1 && mark === 'white'));
-  assert.ok(chessThumb.pieces.some(([f, r, mark]) => f === 4 && r === 8 && mark === 'black'));
-
-  const duck = resolvePositionOg('duck-xiangqi', startPositionFen('duck-xiangqi'));
-  assert.ok(duck);
-  assert.ok(thumbOf(duck.board).pieces.every(([, , mark]) => mark === 'red' || mark === 'black'));
+// Fifteen rows load at once, so a board stays a short string.
+test('fifteen xiangqi boards add under 2 KB to the payload', async () => {
+  resetProfileBoardCache();
+  const ids = Array.from({ length: 15 }, (_, i) => `xq_profile_size_${i}`);
+  const loads: string[][] = [];
+  const rows = ids.map((roomId) => ({ roomId, variant: 'xiangqi' }));
+  const withBoards = await attachProfileBoards(
+    rows,
+    await deps(Object.fromEntries(ids.map((id) => [id, finishedXiangqiEvents(id)])), loads),
+  );
+  const added = JSON.stringify(withBoards).length - JSON.stringify(rows).length;
+  assert.ok(added < 2000, `${added} bytes`);
+  assert.equal(loads.length, 1, 'one event load for the page');
 });

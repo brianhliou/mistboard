@@ -14,7 +14,11 @@ import {
 import { broadcastPageFor } from './broadcast-pages.js';
 import { CORRESPONDENCE_OG_IMAGE_PATH } from './og-correspondence.js';
 import type { TenantGameCardStore } from './og-game-tenant.js';
-import { POSITION_OG_IMAGE_VERSION, POSITION_OG_VARIANTS } from './og-position.js';
+import {
+  PAGELESS_POSITION_VARIANTS,
+  POSITION_OG_IMAGE_VERSION,
+  POSITION_OG_VARIANTS,
+} from './og-position.js';
 import type {
   ForumCategory,
   ForumTopicDetail,
@@ -2877,7 +2881,10 @@ test('a position route without a FEN, or with a bad one, keeps the default card'
 
 test('every catalog variant gets a distinct analysis and editor title', () => {
   const titles = new Set<string>();
-  for (const variant of POSITION_OG_VARIANTS) {
+  const catalog = POSITION_OG_VARIANTS.filter(
+    (variant) => !PAGELESS_POSITION_VARIANTS.has(variant),
+  );
+  for (const variant of catalog) {
     for (const surface of ['analysis', 'editor']) {
       const meta = positionRouteMeta(`/${surface}/${variant}`, '');
       assert.ok(meta, `${surface}/${variant}`);
@@ -2886,7 +2893,12 @@ test('every catalog variant gets a distinct analysis and editor title', () => {
       titles.add(meta.title);
     }
   }
-  assert.equal(titles.size, POSITION_OG_VARIANTS.length * 2);
+  assert.equal(titles.size, catalog.length * 2);
+  // A variant drawn only on profiles has no analysis page.
+  for (const variant of PAGELESS_POSITION_VARIANTS) {
+    assert.equal(positionRouteMeta(`/analysis/${variant}`, ''), null);
+    assert.equal(positionRouteMeta(`/editor/${variant}`, ''), null);
+  }
 });
 
 test('an unknown variant slug gets no position meta', () => {
@@ -3675,6 +3687,15 @@ function profilePreviewFixture(): UserProfile {
     achievements: [],
     games: [],
     gamesTotal: 18,
+    gameCounts: {
+      all: 18,
+      wins: 9,
+      losses: 6,
+      draws: 3,
+      rated: 4,
+      withPlayers: 10,
+      withBots: 8,
+    },
   };
 }
 

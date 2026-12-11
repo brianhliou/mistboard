@@ -3,8 +3,10 @@
 
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { parseGamePageCursor } from './game-page-cursor.js';
 import { createUser, getUserGamesPage, getUserProfileByHandle } from './persistence.js';
+import type { ProfileGameCounts, ProfileGameFilters } from './persistence-profiles.js';
 import {
   assert,
   definePersistenceTests,
@@ -12,6 +14,7 @@ import {
   TEST_DATABASE_URL,
   test,
 } from './persistence-test-support.js';
+import { resetProfileOpeningCache } from './profile-game-openings.js';
 import { tryHandle as tryHandleUsers } from './routes/users.js';
 // Side-effect import, as index.ts does: the game-page check reads the registry.
 import './variant-tenant/register-tenants.js';
@@ -531,5 +534,277 @@ definePersistenceTests('profile games filters', () => {
     } finally {
       resetTenantReplayGuardForTests();
     }
+  });
+
+  // #1383: each cell of the counts row is a filter, so the number on it must be
+  // the number of games that filter lists, whoever is looking.
+  test('the counts row matches what each filter lists, for a visitor and for the owner', async () => {
+    await seedList();
+    const bot = (color: string, subjectType: string): Seat => ({
+      color,
+      subjectType: subjectType as Seat['subjectType'],
+      subjectId: `${subjectType}-1`,
+    });
+    const day = (n: number) => `2026-08-${String(n).padStart(2, '0')}T10:00:00Z`;
+    await seedRow('pc_rated_win', 'xiangqi', 'red-wins', day(6), [
+      alice('red'),
+      user('u_bob', 'black'),
+    ]);
+    await seedRow('pc_bot_win', 'xiangqi', 'red-wins', day(7), [alice('red'), bot('black', 'bot')]);
+    await seedRow('pc_engine_loss', 'dark-chess', 'black-wins', day(8), [
+      alice('white'),
+      bot('black', 'engine-version'),
+    ]);
+    // A PvE game whose bot seat was never recorded is still a game with a bot.
+    await seedRow('pc_bare_pve', 'jungle', 'draw', day(9), [alice('red')]);
+    await seedRow('pc_import', 'xiangqi', 'black-wins', day(10), [alice('red')]);
+    // A rated flag on a game against a bot never reads as rated (the row's rule).
+    await seedRow('pc_rated_bot', 'xiangqi', 'black-wins', day(11), [
+      alice('red'),
+      bot('black', 'bot'),
+    ]);
+    await seedRow(
+      'pc_private_game',
+      'xiangqi',
+      'red-wins',
+      day(12),
+      [alice('red'), user('u_bob', 'black')],
+      'private',
+    );
+    await seedRow('pc_ffq', 'ffq-banqi', 'red-wins', day(13), [alice('red'), guest('black')]);
+    await seedRow('pc_checkers', 'chinese-checkers', 'blue-wins', day(14), [
+      alice('blue'),
+      user('u_bob', 'red'),
+    ]);
+    await seedRow('pc_aborted', 'xiangqi', 'draw', day(15), [alice('red'), user('u_bob', 'black')]);
+    await sql(`UPDATE games SET rated = room_id IN ('pc_rated_win', 'pc_rated_bot')`);
+    await sql(
+      `UPDATE games SET mode = 'pve'
+       WHERE room_id IN ('pc_bot_win', 'pc_engine_loss', 'pc_bare_pve', 'pc_rated_bot')`,
+    );
+    await sql(`UPDATE games SET mode = 'imported' WHERE room_id = 'pc_import'`);
+    await sql(`UPDATE games SET status = 'aborted', result = NULL WHERE room_id = 'pc_aborted'`);
+
+    const cells: Record<keyof ProfileGameCounts, ProfileGameFilters> = {
+      all: {},
+      wins: { result: 'win' },
+      losses: { result: 'loss' },
+      draws: { result: 'draw' },
+      rated: { ratedOnly: true },
+      withPlayers: { opponentKind: 'players' },
+      withBots: { opponentKind: 'bots' },
+    };
+    const scopes: ProfileGameFilters[] = [
+      {},
+      { ratingVariant: 'xiangqi' },
+      { ratingVariant: 'fog' },
+      { ratingVariant: 'chinese_checkers' },
+      { activityVariant: 'ffq-banqi' },
+      { opponent: 'bob' },
+      { endedOnOrAfterDay: '2026-08-07', timeZone: 'UTC' },
+    ];
+    const everyone = new Map<string, ProfileGameCounts>();
+    for (const viewer of [null, 'u_bob', 'u_alice']) {
+      for (const access of [{}, { includeFFQ: true }, { ownChineseCheckers: true }]) {
+        for (const scope of scopes) {
+          const label = JSON.stringify({ viewer, access, scope });
+          const base = { ...access, ...scope };
+          const counts = (await getUserGamesPage('alice', viewer, 0, 50, base))?.gameCounts;
+          assert.ok(counts, label);
+          for (const [cell, filter] of Object.entries(cells)) {
+            const key = cell as keyof ProfileGameCounts;
+            const page = await getUserGamesPage('alice', viewer, 0, 50, { ...base, ...filter });
+            assert.equal(counts[key], page?.games.length, `${label} ${cell}`);
+            assert.equal(counts[key], page?.total, `${label} ${cell}`);
+            // Clicking a cell never changes the numbers beside it.
+            assert.deepEqual(page?.gameCounts, counts, `${label} ${cell}`);
+          }
+          assert.equal(counts.wins + counts.losses + counts.draws, counts.all, label);
+          everyone.set(label, counts);
+        }
+        const profile = await getUserProfileByHandle('alice', viewer, access);
+        assert.deepEqual(
+          profile?.gameCounts,
+          everyone.get(JSON.stringify({ viewer, access, scope: {} })),
+        );
+        assert.equal(profile?.gameCounts.all, profile?.gamesTotal);
+      }
+    }
+    // The numbers themselves. A playtest spec counts for a visitor only once it
+    // is public, and before that only where its own access lifts it.
+    const read = (viewer: string | null, access = {}, scope = {}) =>
+      everyone.get(JSON.stringify({ viewer, access, scope }));
+    const ffq = isPublicGameSpec('ffq-banqi') ? 1 : 0;
+    const checkers = isPublicGameSpec('chinese-checkers') ? 1 : 0;
+    assert.deepEqual(read(null), {
+      all: 10 + ffq + checkers,
+      wins: 4 + ffq + checkers,
+      losses: 4,
+      draws: 2,
+      rated: 1,
+      withPlayers: 5 + ffq + checkers,
+      withBots: 4,
+    });
+    assert.equal(read(null, { includeFFQ: true })?.all, 11 + checkers);
+    assert.equal(read(null, { ownChineseCheckers: true })?.all, 10 + ffq + checkers);
+    // The owner also counts her private game and the game she played privately.
+    assert.equal(read('u_alice')?.all, 12 + ffq + checkers);
+    assert.equal(read('u_alice', { ownChineseCheckers: true })?.all, 13 + ffq);
+  });
+
+  test('the games route filters by rated and opponent kind, and counts on the first page only', async () => {
+    await seedList();
+    await sql(`UPDATE games SET rated = (room_id = 'pg_win_bob')`);
+    await sql(`UPDATE games SET mode = 'pve' WHERE room_id = 'pg_draw'`);
+    type Body = { games: { roomId: string }[]; total: number; gameCounts?: ProfileGameCounts };
+    const call = async (query: string): Promise<Body> => {
+      const response = await callUsersRoute('/api/users/alice/games', query);
+      assert.equal(response.status, 200, query);
+      return JSON.parse(response.body.toString('utf8')) as Body;
+    };
+    assert.deepEqual(ids(await call('rated=1')), ['pg_win_bob']);
+    assert.deepEqual(ids(await call('with=bots')), ['pg_draw']);
+    assert.deepEqual(ids(await call('with=players')), [
+      'pg_loss_bob',
+      'pg_win_bob',
+      'pg_win_carol',
+    ]);
+    // A variant and a result together, with the variant's own counts beside it.
+    const wins = await call('variant=xiangqi&result=win');
+    assert.deepEqual(ids(wins), ['pg_win_bob']);
+    assert.deepEqual(wins.gameCounts, {
+      all: 2,
+      wins: 1,
+      losses: 1,
+      draws: 0,
+      rated: 1,
+      withPlayers: 2,
+      withBots: 0,
+    });
+    const cursor = encodeURIComponent(JSON.stringify(['2026-08-04T10:00:00.000Z', 'pg_win_carol']));
+    assert.equal((await call(`before=${cursor}`)).gameCounts, undefined);
+    for (const [query, error] of [
+      ['rated=yes', 'invalid_rated'],
+      ['with=friends', 'invalid_opponent_kind'],
+    ]) {
+      const response = await callUsersRoute('/api/users/alice/games', query);
+      assert.equal(response.status, 400);
+      assert.deepEqual(JSON.parse(response.body.toString('utf8')), { error });
+    }
+  });
+
+  // Hidden information (#1383): the opening line is the only place a list row
+  // carries moves, and only xiangqi may have one. Every other spec gets a log
+  // full of marked secrets; none may appear anywhere in either payload.
+  test('only a xiangqi row carries its first moves; no other game leaks any of its log', async () => {
+    await seedUsers();
+    resetProfileOpeningCache();
+    const others = GAME_SPECS.map((spec) => spec.id).filter((id) => id !== 'xiangqi');
+    assert.ok(
+      others.includes('jieqi') && others.includes('banqi') && others.includes('dark-chess'),
+    );
+    const move = async (roomId: string, seq: number, value: unknown) =>
+      sql(`INSERT INTO events (room_id, seq, type, payload) VALUES ($1, $2, 'move-played', $3)`, [
+        roomId,
+        seq,
+        JSON.stringify({ type: 'move-played', color: 'red', move: value }),
+      ]);
+    let minute = 0;
+    const at = () => new Date(Date.UTC(2026, 7, 1, 0, minute++)).toISOString();
+    for (const id of others) {
+      const roomId = `po_${id}`;
+      await seedRow(roomId, id, 'red-wins', at(), [alice('red'), user('u_bob', 'black')]);
+      // A legal xiangqi move with a secret beside it, and a pure secret.
+      await move(roomId, 4, { from: 'h3', to: 'e3', piece: 'SECRET-piece' });
+      await move(roomId, 5, { from: 'SECRET-from', to: 'SECRET-to', revealed: 'SECRET-role' });
+    }
+    await seedRow('po_cannon', 'xiangqi', 'red-wins', at(), [alice('red'), user('u_bob', 'black')]);
+    for (const [index, [from, to]] of [
+      ['h3', 'e3'],
+      ['h10', 'g8'],
+      ['h1', 'g3'],
+      ['i10', 'h10'],
+      ['i1', 'h1'],
+      ['b10', 'c8'],
+      ['g4', 'g5'],
+    ].entries()) {
+      await move('po_cannon', 4 + index, { from, to });
+    }
+    // An unreadable xiangqi log gives no opening, not a wrong one.
+    await seedRow('po_broken', 'xiangqi', 'red-wins', at(), [alice('red'), guest('black')]);
+    await move('po_broken', 4, { from: 'a1', to: 'i9' });
+
+    type Row = { roomId: string; variant: string; opening?: unknown };
+    const payloads: string[] = [];
+    const rows: Row[] = [];
+    const profile = await callUsersRoute('/api/users/alice/profile', 'boards=1');
+    payloads.push(profile.body.toString('utf8'));
+    for (let before: string | null = null, page = 0; page < 10; page += 1) {
+      const response = await callUsersRoute(
+        '/api/users/alice/games',
+        `boards=1&limit=20${before ? `&before=${encodeURIComponent(before)}` : ''}`,
+      );
+      const text = response.body.toString('utf8');
+      payloads.push(text);
+      const { games } = JSON.parse(text) as { games: (Row & { endedAt: string })[] };
+      const last = games.at(-1);
+      rows.push(...games);
+      if (!last) break;
+      before = JSON.stringify([last.endedAt, last.roomId]);
+    }
+    for (const text of payloads) {
+      assert.doesNotMatch(text, /SECRET/);
+      assert.doesNotMatch(text, /"(?:events|revealed|captured|deal)"/);
+    }
+    assert.deepEqual(
+      rows.filter((row) => 'opening' in row).map((row) => [row.roomId, row.opening]),
+      [
+        [
+          'po_cannon',
+          {
+            moves: [
+              { from: 'h3', to: 'e3' },
+              { from: 'h10', to: 'g8' },
+              { from: 'h1', to: 'g3' },
+              { from: 'i10', to: 'h10' },
+              { from: 'i1', to: 'h1' },
+              { from: 'b10', to: 'c8' },
+            ],
+            name: 'central-cannon',
+          },
+        ],
+      ],
+    );
+    // Nor may a row of another game carry moves under any other name.
+    for (const row of rows.filter((entry) => entry.variant !== 'xiangqi')) {
+      assert.doesNotMatch(JSON.stringify(row), /"(?:moves?|from|to)"/, row.variant);
+    }
+  });
+
+  test('a rated row carries both seats ratings before and after', async () => {
+    await seedList();
+    await sql(`UPDATE games SET rated = (room_id = 'pg_win_bob')`);
+    await sql(`UPDATE game_participants SET elo_before = 1500, elo_after = 1512
+               WHERE game_id = 'pg_win_bob' AND color = 'red'`);
+    await sql(`UPDATE game_participants SET elo_before = 1480, elo_after = 1468
+               WHERE game_id = 'pg_win_bob' AND color = 'black'`);
+    const response = await callUsersRoute('/api/users/alice/games', 'rated=1');
+    const { games } = JSON.parse(response.body.toString('utf8')) as {
+      games: {
+        rated: boolean;
+        participants: { color: string; ratingBefore: number; ratingAfter: number }[];
+      }[];
+    };
+    assert.equal(games.length, 1);
+    assert.equal(games[0]?.rated, true);
+    assert.deepEqual(
+      games[0]?.participants
+        .map((seat) => [seat.color, seat.ratingBefore, seat.ratingAfter])
+        .sort(),
+      [
+        ['black', 1480, 1468],
+        ['red', 1500, 1512],
+      ],
+    );
   });
 });

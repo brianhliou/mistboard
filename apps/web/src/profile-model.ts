@@ -8,7 +8,7 @@ import type { FeaturedGame } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, type Locale } from './i18n/locale.js';
 import type { ProfileAchievement } from './profile-achievements.js';
-import type { ProfileGamesVariant } from './profile-games-tools.js';
+import type { ProfileGameCounts, ProfileGamesVariant } from './profile-games-tools.js';
 import type { VariantMiniId } from './variant-mini-boards.js';
 import {
   isProfileActivityVariantId,
@@ -110,6 +110,8 @@ export type UserProfile = {
   achievements?: ProfileAchievement[];
   games: FeaturedGame[];
   gamesTotal: number;
+  /** How many of them each count above the games list holds. */
+  gameCounts?: ProfileGameCounts;
   // Public studies and visible forum posts; absent from older payloads.
   studiesCount?: number;
   forumPostsCount?: number;

@@ -39,6 +39,7 @@ import {
 import { articleOgImageUrl, GAME_OG_IMAGE_VERSION, STUDY_OG_IMAGE_VERSION } from './og-image.js';
 import {
   isPositionOgVariant,
+  PAGELESS_POSITION_VARIANTS,
   POSITION_OG_IMAGE_VERSION,
   type PositionOgVariant,
   positionOgVariantLabel,
@@ -715,7 +716,7 @@ export function positionRouteMeta(pathname: string, search: string): RoutePageMe
   const slug = match[3] ?? 'xiangqi';
   // Unknown slugs get the plain shell (the client 404s them); never another
   // variant's meta.
-  if (!isPositionOgVariant(slug)) return null;
+  if (!isPositionOgVariant(slug) || PAGELESS_POSITION_VARIANTS.has(slug)) return null;
   // A locale prefix is a route only on a spelled-out board with a zh entry.
   if (localePrefix && (!match[3] || !SPA_ROUTE_META[pathname])) return null;
   const copy = positionPageCopy(surface, slug, localePrefix);

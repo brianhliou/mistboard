@@ -6,67 +6,51 @@
 // in the browser (what /games "Just finished" does per tile). Finished games
 // never change, so each room's answer is kept per process.
 //
-// The position is the share card's (og-game-tenant.ts): Gomoku's final stones,
-// or the tenant card's PUBLIC FEN projected by resolvePositionOg. The thumbnail
-// keeps less than the card: each piece is only a point and an ink, never a
-// role, so a jieqi piece nobody turned over is "a red piece here" and a banqi or
-// Flip Jungle tile still face-down has no ink at all. Fog games draw revealed,
-// as a finished room is open to spectators (roomViewPolicy).
+// A board is a FinalBoard (packages/board-render/src/final-board.ts): the
+// variant and a short placement string naming each piece, so the page draws it
+// with the site's own pieces, in the reader's piece set and board theme.
+//
+// The position is the share card's (og-game-tenant.ts): the tenant card's PUBLIC
+// FEN projected by resolvePositionOg, which has already dropped what a face-down
+// piece is. A jieqi piece nobody turned over is "a red piece here"; a banqi or
+// Flip Jungle tile still face-down has no side either. Fog games draw revealed,
+// as a finished room is open to spectators (roomViewPolicy). Xiangqi Mahjong
+// sends the last hands, which a finished match shows everyone
+// (routes/xiangqi-mahjong-games.ts), never the wall.
 
-import { boardToPieces } from '@mistboard/board-render';
+import {
+  boardToPieces,
+  encodeFinalBoardRows,
+  type FinalBoard,
+  type FinalBoardCell,
+  type FinalBoardPlacement,
+  type FinalBoardPlacementVariant,
+  isFinalBoardPlacementVariant,
+} from '@mistboard/board-render';
 import {
   applyGameEvent,
   type GameEvent,
   GOMOKU_BOARD_SIZE,
   initialGameProjection,
-  JUNGLE_HEIGHT,
-  JUNGLE_WIDTH,
 } from '@mistboard/game';
-import { gomokuEnabled } from './feature-flags.js';
+import { chineseCheckersEnabled, gomokuEnabled } from './feature-flags.js';
 import { resolvePositionOg } from './og-position.js';
 import * as persistence from './persistence.js';
 import { type VariantTenantCard, variantTenantForRoomId } from './variant-tenant/registry.js';
-
-/** What a point holds, as the thumbnail may show it: a side's piece (red,
- *  black, white), a jieqi piece still face-down (its ink is public), a tile
- *  whose ink is hidden too (banqi, Flip Jungle), or the Duck Xiangqi duck. */
-export type ProfileBoardMark =
-  | 'red'
-  | 'black'
-  | 'white'
-  | 'red-down'
-  | 'black-down'
-  | 'hidden'
-  | 'duck';
-
-/** [file from 0, rank from 1 at the bottom as drawn, mark]. */
-export type ProfileBoardPiece = [number, number, ProfileBoardMark];
-
-/** Mirrored by apps/web/src/profile-game-board.ts. `shape` picks the drawing:
- *  pieces on line crossings (xiangqi and Gomoku) or in cells. */
-export type ProfileBoardThumb =
-  | {
-      shape: 'intersection';
-      files: number;
-      ranks: number;
-      river: [number, number] | null;
-      palaces: Array<[fileLo: number, rankLo: number, fileHi: number, rankHi: number]>;
-      pieces: ProfileBoardPiece[];
-    }
-  | {
-      shape: 'grid' | 'jungle' | 'chess';
-      files: number;
-      ranks: number;
-      pieces: ProfileBoardPiece[];
-    };
 
 export type ProfileBoardDeps = {
   cardForRoomId: (roomId: string) => VariantTenantCard | null;
   loadRoomsEvents: (roomIds: readonly string[]) => Promise<ReadonlyMap<string, readonly unknown[]>>;
 };
 
+/** The binding a room's final position is read through, or null. */
+export function profileCardForRoomId(roomId: string): VariantTenantCard | null {
+  const registration = variantTenantForRoomId(roomId);
+  return registration?.card ?? registration?.profileCard ?? null;
+}
+
 const liveDeps: ProfileBoardDeps = {
-  cardForRoomId: (roomId) => variantTenantForRoomId(roomId)?.card ?? null,
+  cardForRoomId: profileCardForRoomId,
   loadRoomsEvents: (roomIds) => persistence.loadRoomsEvents(roomIds),
 };
 
@@ -75,14 +59,14 @@ const liveDeps: ProfileBoardDeps = {
 const CHESS_STACK_BOARD_VARIANTS: ReadonlySet<string> = new Set(['dark-chess', 'fog']);
 
 const CACHE_ENTRIES = 2000;
-const cache = new Map<string, ProfileBoardThumb | null>();
+const cache = new Map<string, FinalBoard | null>();
 
 /** Forget cached boards (tests). */
 export function resetProfileBoardCache(): void {
   cache.clear();
 }
 
-function remember(roomId: string, board: ProfileBoardThumb | null): void {
+function remember(roomId: string, board: FinalBoard | null): void {
   cache.delete(roomId);
   cache.set(roomId, board);
   if (cache.size > CACHE_ENTRIES) {
@@ -91,17 +75,21 @@ function remember(roomId: string, board: ProfileBoardThumb | null): void {
   }
 }
 
-/** Every row, in order, with `finalBoard` set: the thumbnail, or null for a game
- *  with no drawable position (a variant without a card, a log that will not
- *  replay or did not load). */
+/** Every row, in order, with `finalBoard` set: the board, or null for a game with no
+ *  drawable position (a variant without a card, a log that does not end
+ *  finished, will not replay or did not load). */
 export async function attachProfileBoards<T extends { roomId: string; variant: string }>(
   rows: readonly T[],
   deps: ProfileBoardDeps = liveDeps,
-): Promise<Array<T & { finalBoard: ProfileBoardThumb | null }>> {
+): Promise<Array<T & { finalBoard: FinalBoard | null }>> {
   // A disabled playtest neither loads its event log nor serves a warmed
   // thumbnail. Do not cache a flag denial as a missing final position.
-  const canDraw = (roomId: string) =>
-    gomokuEnabled() || deps.cardForRoomId(roomId)?.layout !== 'gomoku';
+  const canDraw = (roomId: string) => {
+    const layout = deps.cardForRoomId(roomId)?.layout;
+    if (layout === 'gomoku') return gomokuEnabled();
+    if (layout === 'chinese-checkers') return chineseCheckersEnabled();
+    return true;
+  };
   const wanted = rows.filter(
     (row) =>
       canDraw(row.roomId) &&
@@ -133,29 +121,48 @@ function finalBoardOf(
   roomId: string,
   events: readonly unknown[],
   deps: ProfileBoardDeps,
-): ProfileBoardThumb | null {
+): FinalBoard | null {
   try {
     const card = deps.cardForRoomId(roomId);
     if (!card) return chessFinalBoard(roomId, events);
-    // Gomoku's card replays placements and the recorded opening directly;
-    // there is no FEN. Keep the same ink-only thumbnail contract.
+    if (card.layout === 'match') return card.finalHands(events, roomId);
+    // Gomoku and Chinese checkers replay to their own boards; there is no FEN.
     if (card.layout === 'gomoku') {
       const position = card.finalPosition(events, roomId);
       if (!position) return null;
-      return {
-        shape: 'intersection',
-        files: GOMOKU_BOARD_SIZE,
-        ranks: GOMOKU_BOARD_SIZE,
-        river: null,
-        palaces: [],
-        pieces: position.board.flatMap((ink, index): ProfileBoardPiece[] =>
-          ink ? [[index % GOMOKU_BOARD_SIZE, Math.floor(index / GOMOKU_BOARD_SIZE) + 1, ink]] : [],
+      return placement(
+        'gomoku',
+        position.board.flatMap((ink, index): FinalBoardCell[] =>
+          ink
+            ? [
+                {
+                  file: index % GOMOKU_BOARD_SIZE,
+                  rank: Math.floor(index / GOMOKU_BOARD_SIZE) + 1,
+                  kind: 'piece',
+                  color: ink,
+                  role: 'stone',
+                },
+              ]
+            : [],
         ),
+      );
+    }
+    if (card.layout === 'chinese-checkers') {
+      const position = card.finalPosition(events, roomId);
+      if (!position) return null;
+      return {
+        ...placement(
+          'chinese-checkers',
+          position.board.flatMap((color, hole): FinalBoardCell[] =>
+            color ? [{ file: hole, rank: 1, kind: 'piece', color, role: 'marble' }] : [],
+          ),
+        ),
+        piecesPerSide: position.piecesPerSide,
       };
     }
-    // No thumbnail shape draws the Chinese checkers star (#1232): the row
-    // shows without a board.
-    if (card.layout === 'match' || card.layout === 'chinese-checkers') return null;
+    // No board for a variant outside FINAL_BOARD_SHAPES (Fortress, retired).
+    const { variant } = card;
+    if (!isFinalBoardPlacementVariant(variant)) return null;
     const plies = events.filter(
       (event) => (event as { type?: unknown } | null)?.type === 'move-played',
     ).length;
@@ -166,7 +173,7 @@ function finalBoardOf(
       if (ply < 0) continue;
       const fen = card.fenAtPly(events, roomId, ply);
       const resolved = fen ? resolvePositionOg(card.variant, fen) : null;
-      if (resolved) return thumbOf(resolved.board);
+      if (resolved) return placement(variant, cellsOf(resolved.board));
     }
     return null;
   } catch {
@@ -176,8 +183,9 @@ function finalBoardOf(
 }
 
 // The fog chess card's replay (og-image.ts reconstructFinalPieces), on a log the
-// caller already loaded. The profile lists completed games only.
-function chessFinalBoard(roomId: string, events: readonly unknown[]): ProfileBoardThumb | null {
+// caller already loaded. A log that does not end finished draws nothing: the
+// board is the whole position, which a live game never shows.
+function chessFinalBoard(roomId: string, events: readonly unknown[]): FinalBoard | null {
   const log = events as GameEvent[];
   if (log.length === 0) return null;
   let projection = initialGameProjection(log[0]?.roomId ?? roomId);
@@ -186,66 +194,78 @@ function chessFinalBoard(roomId: string, events: readonly unknown[]): ProfileBoa
     projection = applyGameEvent(projection, event);
     if (event.type === 'move-played') plies += 1;
   }
-  if (plies === 0) return null;
-  return {
-    shape: 'chess',
-    files: 8,
-    ranks: 8,
-    pieces: boardToPieces(projection.state.board).map((piece) => [
-      piece.file,
-      piece.rank + 1,
-      piece.color,
-    ]),
-  };
+  if (plies === 0 || projection.state.status.type !== 'finished') return null;
+  return placement('dark-chess', chessCells(boardToPieces(projection.state.board)));
+}
+
+function placement(
+  variant: FinalBoardPlacementVariant,
+  cells: readonly FinalBoardCell[],
+): FinalBoardPlacement {
+  return { variant, rows: encodeFinalBoardRows(variant, cells) };
+}
+
+function chessCells(pieces: ReturnType<typeof boardToPieces>): FinalBoardCell[] {
+  return pieces.map((p) => ({
+    file: p.file,
+    rank: p.rank + 1,
+    kind: 'piece',
+    color: p.color,
+    role: p.role,
+  }));
 }
 
 type OgBoard = NonNullable<ReturnType<typeof resolvePositionOg>>['board'];
 
-/** The card's board with every role dropped. */
-export function thumbOf(board: OgBoard): ProfileBoardThumb {
+/** The card's board as cells. Its face-down pieces have no role to copy. */
+export function cellsOf(board: OgBoard): FinalBoardCell[] {
   switch (board.kind) {
     case 'intersection':
-      return {
-        shape: 'intersection',
-        files: board.files,
-        ranks: board.ranks,
-        river: board.riverBetweenRanks ?? null,
-        palaces: board.palaces.map((p) => [p.fileLo, p.rankLo, p.fileHi, p.rankHi]),
-        pieces: [
-          ...board.pieces.map((p): ProfileBoardPiece => [p.file, p.rank, p.color]),
-          ...board.extras.map((extra): ProfileBoardPiece => {
-            if (extra.kind === 'hidden-tile') return [extra.file, extra.rank, 'hidden'];
-            if (extra.kind === 'duck') return [extra.file, extra.rank, 'duck'];
-            if (extra.kind === 'face-down') return [extra.file, extra.rank, `${extra.ink}-down`];
-            return [extra.file, extra.rank, extra.ink];
+      return [
+        ...board.pieces.map(
+          (p): FinalBoardCell => ({
+            file: p.file,
+            rank: p.rank,
+            kind: 'piece',
+            color: p.color,
+            role: p.role,
           }),
-        ],
-      };
+        ),
+        ...board.extras.map((extra): FinalBoardCell => {
+          const at = { file: extra.file, rank: extra.rank };
+          switch (extra.kind) {
+            case 'hidden-tile':
+              return { ...at, kind: 'hidden' };
+            case 'duck':
+              return { ...at, kind: 'duck' };
+            case 'face-down':
+              return { ...at, kind: 'face-down', color: extra.ink };
+            case 'glyph':
+              // Only the Fortress treasure, and Fortress has no board here.
+              throw new Error('profile board: a glyph piece has no letter');
+            default: {
+              const unreachable: never = extra;
+              throw new Error(`profile board: unhandled ${String(unreachable)}`);
+            }
+          }
+        }),
+      ];
     case 'grid':
-      return {
-        shape: 'grid',
-        files: board.files,
-        ranks: board.ranks,
-        pieces: board.tiles.map((tile) => [
-          tile.file,
-          tile.rank,
-          tile.hidden ? 'hidden' : tile.ink,
-        ]),
-      };
+      return board.tiles.map((tile) =>
+        tile.hidden
+          ? { file: tile.file, rank: tile.rank, kind: 'hidden' }
+          : { file: tile.file, rank: tile.rank, kind: 'piece', color: tile.ink, role: tile.role },
+      );
     case 'jungle':
-      return {
-        shape: 'jungle',
-        files: JUNGLE_WIDTH,
-        ranks: JUNGLE_HEIGHT,
-        pieces: board.pieces.map((p) => [p.file, p.rank, p.ink]),
-      };
+      return board.pieces.map((p) => ({
+        file: p.file,
+        rank: p.rank,
+        kind: 'piece',
+        color: p.ink,
+        role: p.role,
+      }));
     case 'chess':
-      return {
-        shape: 'chess',
-        files: 8,
-        ranks: 8,
-        pieces: board.pieces.map((p) => [p.file, p.rank + 1, p.color]),
-      };
+      return chessCells(board.pieces);
     default: {
       const unreachable: never = board;
       throw new Error(`profile board: unhandled ${String(unreachable)}`);

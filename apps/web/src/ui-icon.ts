@@ -74,6 +74,7 @@ export type UiIconName =
   | 'notification'
   | 'play-engine'
   | 'play-game'
+  | 'search'
   | 'player-human'
   | 'profile-achievements'
   | 'profile-block'
@@ -129,6 +130,7 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   notification: Bell,
   'play-engine': Bot,
   'play-game': Swords,
+  search: Search,
   'player-human': User,
   // The profile page: its actions, bio panel and rating arrows.
   'profile-achievements': Trophy,

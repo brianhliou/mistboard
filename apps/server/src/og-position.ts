@@ -24,14 +24,17 @@ import {
 import {
   BANQI_HEIGHT,
   BANQI_WIDTH,
+  type BanqiPieceRole,
   banqiInkForSeat,
   banqiMoverInk,
+  banqiPieceLetter,
   banqiSquareOf,
   banqiStateToEngineFen,
   crazyhouseXiangqiFen,
   createInitialBanqiState,
   createInitialCrazyhouseXiangqiState,
   createInitialDuckXiangqiState,
+  createInitialFFQBanqiState,
   createInitialFortressXiangqiState,
   createInitialJieqiState,
   createInitialJungleFlipState,
@@ -40,6 +43,7 @@ import {
   createInitialXiangqiState,
   darkChessFen,
   duckXiangqiFen,
+  ffqBanqiStateToFen,
   fortressXiangqiEngineFen,
   fortressXiangqiSquareOf,
   gameSpecForId,
@@ -103,9 +107,16 @@ export const POSITION_OG_VARIANTS = [
   // exporting tenant binds a share card. The card draws the board; the hands
   // ride in the FEN's brackets and are not drawn.
   'crazyhouse-xiangqi',
+  // Fanfanqi's finished games draw on a profile. It has no analysis board or
+  // editor (PAGELESS_POSITION_VARIANTS), and its share card is closed (#1118).
+  'ffq-banqi',
 ] as const;
 
 export type PositionOgVariant = (typeof POSITION_OG_VARIANTS)[number];
+
+/** Variants whose finished games draw a board but whose positions have no page:
+ *  /analysis/<slug> and /editor/<slug> must not answer for them. */
+export const PAGELESS_POSITION_VARIANTS: ReadonlySet<PositionOgVariant> = new Set(['ffq-banqi']);
 
 export function isPositionOgVariant(slug: string): slug is PositionOgVariant {
   return (POSITION_OG_VARIANTS as readonly string[]).includes(slug);
@@ -147,7 +158,14 @@ type Ink = 'red' | 'black';
  *  both are hidden in these variants. */
 type GridTile =
   | { file: number; rank: number; hidden: true }
-  | { file: number; rank: number; hidden: false; ink: Ink; mark: TileMark };
+  | {
+      file: number;
+      rank: number;
+      hidden: false;
+      ink: Ink;
+      role: XiangqiOgRole | JunglePieceRole;
+      mark: TileMark;
+    };
 
 type TileMark = { kind: 'glyph'; glyph: string } | { kind: 'text'; text: string };
 
@@ -443,6 +461,7 @@ export function resolvePositionOg(
                   rank,
                   hidden: false,
                   ink: piece.color,
+                  role: piece.role,
                   mark: { kind: 'glyph', glyph: TRADITIONAL_GLYPHS[piece.color][piece.role] },
                 },
           );
@@ -454,6 +473,18 @@ export function resolvePositionOg(
         toMove: inkToMove(banqiMoverInk(parsed.state)) ?? 'First flip',
         board: { kind: 'grid', files: BANQI_WIDTH, ranks: BANQI_HEIGHT, tiles },
       };
+    }
+    case 'ffq-banqi': {
+      const tiles = ffqBanqiTiles(trimmed);
+      return tiles === null
+        ? null
+        : {
+            variant,
+            publicFen: trimmed,
+            // Game cards only, and they carry the result instead.
+            toMove: null,
+            board: { kind: 'grid', files: BANQI_WIDTH, ranks: BANQI_HEIGHT, tiles },
+          };
     }
     case 'jungle-flip': {
       const parsed = parseJungleFlipFen(trimmed, { gameId: 'og-card' });
@@ -471,6 +502,7 @@ export function resolvePositionOg(
                   rank,
                   hidden: false,
                   ink: piece.color,
+                  role: piece.role,
                   mark: { kind: 'text', text: JUNGLE_NAME[piece.role] },
                 },
           );
@@ -518,6 +550,53 @@ export function resolvePositionOg(
   }
 }
 
+const BANQI_PIECE_BY_LETTER: ReadonlyMap<string, { color: Ink; role: BanqiPieceRole }> = new Map(
+  (['red', 'black'] as const).flatMap((color) =>
+    (Object.keys(TRADITIONAL_GLYPHS[color]) as BanqiPieceRole[]).map(
+      (role) => [banqiPieceLetter({ color, role }), { color, role }] as const,
+    ),
+  ),
+);
+
+// The placement field of ffqBanqiStateToFen: eight ranks of four files, y = 7
+// first, X for a tile still face down. That writer works from the masked
+// observer view, so there is no identity to drop here. The board is turned onto
+// banqi's wide one, as every page draws it (apps/web/src/ffq-banqi-board.ts):
+// FFQ's y becomes the file and its x + 1 the rank.
+function ffqBanqiTiles(fen: string): GridTile[] | null {
+  const ranks = (fen.split(/\s+/)[0] ?? '').split('/');
+  if (ranks.length !== BANQI_WIDTH) return null;
+  const tiles: GridTile[] = [];
+  for (const [index, line] of ranks.entries()) {
+    const file = BANQI_WIDTH - 1 - index;
+    let x = 0;
+    for (const letter of line) {
+      if (/[1-4]/.test(letter)) {
+        x += Number(letter);
+        continue;
+      }
+      x += 1;
+      if (x > BANQI_HEIGHT) return null;
+      if (letter === 'X') {
+        tiles.push({ file, rank: x, hidden: true });
+        continue;
+      }
+      const piece = BANQI_PIECE_BY_LETTER.get(letter);
+      if (!piece) return null;
+      tiles.push({
+        file,
+        rank: x,
+        hidden: false,
+        ink: piece.color,
+        role: piece.role,
+        mark: { kind: 'glyph', glyph: TRADITIONAL_GLYPHS[piece.color][piece.role] },
+      });
+    }
+    if (x !== BANQI_HEIGHT) return null;
+  }
+  return tiles;
+}
+
 /** Every variant's start position, spelled by the kernel's own writer. The
  *  rules cards draw it; the hidden-deal variants get a sampled deal, which the
  *  public projection then drops (every piece is face-down at the start). */
@@ -535,6 +614,8 @@ export function startPositionFen(variant: PositionOgVariant): string {
       return threeKingdomsBanqiStateToPublicFen(createInitialThreeKingdomsBanqiState('og-card', 0));
     case 'banqi':
       return banqiStateToEngineFen(createInitialBanqiState('og-card'));
+    case 'ffq-banqi':
+      return ffqBanqiStateToFen(createInitialFFQBanqiState('og-card', () => 0.5));
     case 'jungle-flip':
       return jungleFlipStateToEngineFen(createInitialJungleFlipState('og-card'));
     case 'jungle':

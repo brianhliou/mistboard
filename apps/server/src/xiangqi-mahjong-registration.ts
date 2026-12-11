@@ -14,6 +14,7 @@ import {
   type XmjMove,
   type XmjRoomState,
   type XmjSeat,
+  xmjReviewViewFor,
 } from '@mistboard/game';
 import * as persistence from './persistence.js';
 import {
@@ -238,6 +239,21 @@ registerVariantTenant({
       // The match state holds the secret walls and concealed tiles. Project
       // just the public tai totals at this boundary, even after the finish.
       return { east: state.match.scores[0], west: state.match.scores[1] };
+    },
+    finalHands(events, roomId) {
+      if (!isTenantEventLog(xiangqiMahjongTenant, events, roomId)) return null;
+      const { state } = replayTenantEvents(xiangqiMahjongTenant, events);
+      if (state.status.type !== 'finished') return null;
+      const { hands, melds, scores } = xmjReviewViewFor(state);
+      const laid = (seat: XmjSeat) =>
+        melds[seat].map(({ tiles, claimed }) => ({ tiles, ...(claimed ? { claimed } : {}) }));
+      return {
+        variant: 'xiangqi-mahjong',
+        hands: { east: [...(hands.east ?? [])], west: [...(hands.west ?? [])] },
+        melds: { east: laid('east'), west: laid('west') },
+        scores: { east: scores.east, west: scores.west },
+        winner: state.status.winner,
+      };
     },
   },
   // No postgame page either: a finished game opens at its room, which shows

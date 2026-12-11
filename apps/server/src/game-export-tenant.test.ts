@@ -38,6 +38,7 @@ import { jieqiPublicEvents, jieqiTenant } from './jieqi-tenant.js';
 import { jungleFlipTenant } from './jungle-flip-tenant.js';
 import type { GameParticipant, RecentEveGameRecord } from './persistence.js';
 import type { VariantTenantExport, VariantTenantRegistration } from './variant-tenant/registry.js';
+import { UnreplayableTenantGameError } from './variant-tenant/replay-guard.js';
 import {
   xiangqiExportUci,
   xiangqiPgnStyle,
@@ -305,9 +306,8 @@ test('a standard-illegal line in the xiangqi tenant falls back to ICCS rather th
       ? { ...(event as object), gameSpecId: XIANGQI_SPEC_ID }
       : event,
   );
-  const game = xiangqiExport.finishedGame(events, DXQ_ROOM);
-  // Standard xiangqi rules reject the fog-only moves, so the replay never finishes.
-  assert.equal(game, null);
+  // Standard xiangqi rules refuse the fog-only moves, so the log does not replay.
+  assert.throws(() => xiangqiExport.finishedGame(events, DXQ_ROOM), UnreplayableTenantGameError);
   // The labeler itself is the honesty gate: an unreplayable line has no WXF.
   const moves = FOG_MOVES.map(([, move]) => move) as Parameters<typeof xiangqiWxfLabels>[0];
   assert.ok(xiangqiWxfLabels(moves).every((label) => label === null));
