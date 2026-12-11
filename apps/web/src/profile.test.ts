@@ -355,11 +355,10 @@ describe('profile ratings rail', () => {
       expect(
         root.querySelector(
           '.leaderboard-variant-section[data-variant="xiangqi"] .leaderboard-panel[data-time-class="correspondence"]',
-        ),
-      ).not.toBeNull(),
+        )?.textContent,
+      ).toContain('Top correspondence'),
     );
     expect(requested).toContain('correspondence');
-    expect(root.textContent).toContain('Top correspondence');
   });
 
   it.each([
@@ -1214,12 +1213,13 @@ describe('profile ratings rail', () => {
     byTimeClass?: Record<string, { variant: string; leaderboard: unknown[] }[]>;
     // Paces whose summary request answers 500.
     failTimeClasses?: string[];
+    // The speeds the server says it keeps ladders for.
+    timeClasses?: string[];
     activePlayers?: unknown[];
     players?: {
       handle: string;
       displayName: string;
       title?: string | null;
-      rating?: unknown;
       playing?: boolean;
     }[];
     anonymousOnline?: number;
@@ -1235,7 +1235,7 @@ describe('profile ratings rail', () => {
       }
       const body = url.includes('/api/players/online')
         ? {
-            players: (options?.players ?? []).map((p) => ({ rating: null, playing: false, ...p })),
+            players: (options?.players ?? []).map((p) => ({ playing: false, ...p })),
             count: options?.players?.length ?? 0,
             anonymousOnline: options?.anonymousOnline ?? 0,
           }
@@ -1244,6 +1244,7 @@ describe('profile ratings rail', () => {
             const byPace = options?.byTimeClass ?? { blitz: options?.ladders ?? [] };
             return {
               timeClass,
+              timeClasses: options?.timeClasses ?? ['bullet', 'blitz', 'rapid', 'correspondence'],
               ladders: byPace[timeClass ?? ''] ?? [],
               activePlayers: options?.activePlayers ?? [],
             };
@@ -1304,7 +1305,7 @@ describe('profile ratings rail', () => {
     expect(root.textContent).toContain('Crazyhouse Xiangqi');
     expect(root.textContent).toContain('Rated ladders across Mistboard variants.');
     // One section per launched leaderboard variant with a player, each with a
-    // panel per live pace (correspondence is off here); the rest are left off.
+    // panel per speed; the rest are left off.
     // Drop Mini gets no section.
     const populated = [...root.querySelectorAll<HTMLElement>('.leaderboard-variant-section')];
     expect(populated.map((section) => section.dataset.variant)).not.toContain('drop_mini');
@@ -1316,9 +1317,9 @@ describe('profile ratings rail', () => {
         [...section.querySelectorAll<HTMLElement>('.leaderboard-panel')].map(
           (panel) => panel.dataset.timeClass,
         ),
-      ).toEqual(['bullet', 'blitz', 'rapid']);
+      ).toEqual(['bullet', 'blitz', 'rapid', 'classical', 'correspondence']);
     }
-    expect(root.querySelectorAll('.leaderboard-panel')).toHaveLength(populated.length * 3);
+    expect(root.querySelectorAll('.leaderboard-panel')).toHaveLength(populated.length * 5);
     expect(root.textContent).not.toContain('Active players');
     // One summary per live pace; correspondence stays off while its rated
     // switch is off.
@@ -1331,14 +1332,13 @@ describe('profile ratings rail', () => {
     expect(fetchSpy).toHaveBeenCalledWith('/api/players/online');
   });
 
-  it('renders the community rail and the online players column', async () => {
+  it('renders the community rail and the online players line', async () => {
     vi.stubEnv('DEV', false);
     stubLeaderboardFetch({
       players: [
         {
           handle: 'misty',
           displayName: 'Misty',
-          rating: { variant: 'fog', eloRating: 1710, provisional: true },
           playing: true,
         },
       ],
@@ -1357,20 +1357,17 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('a[href*="rating-stats"]')).toBeNull();
     expect(rail?.querySelector('a[aria-current="page"]')?.textContent).toBe('Leaderboard');
 
-    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('Online players');
+    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('Online');
     const onlineLink = root.querySelector('.leaderboard-online-list a');
     expect(onlineLink?.getAttribute('href')).toBe('/@/misty');
     expect(onlineLink?.textContent).toContain('Misty');
-    const rating = onlineLink?.querySelector('.leaderboard-online-rating');
-    expect(rating?.textContent).toBe('1710?');
-    expect(rating?.getAttribute('title')).toBe('Fog Chess');
     expect(onlineLink?.querySelector('.leaderboard-online-playing')?.getAttribute('title')).toBe(
       'Playing now',
     );
-    expect(root.querySelector('.leaderboard-online-anon')?.textContent).toBe('+3 anonymous online');
+    expect(root.querySelector('.leaderboard-online-tail')?.textContent).toBe('+3 guests');
   });
 
-  it('badges titled players in the ladder rows and the online rail', async () => {
+  it('badges titled players in the ladder rows and the online line', async () => {
     vi.stubEnv('DEV', false);
     stubLeaderboardFetch({
       ladders: [
@@ -1424,7 +1421,7 @@ describe('profile ratings rail', () => {
 
     await mountLeaderboard(root);
 
-    expect(root.querySelector('.leaderboard-online-empty')?.textContent).toBe('No players online.');
+    expect(root.querySelector('.leaderboard-online-tail')?.textContent).toBe('No players online.');
   });
 
   it('renders one section per variant in canonical order', async () => {
@@ -1509,9 +1506,11 @@ describe('profile ratings rail', () => {
       [...(fogSection?.querySelectorAll('.leaderboard-panel-title') ?? [])].map(
         (el) => el.textContent,
       ),
-    ).toEqual(['Bullet', 'Blitz', 'Rapid']);
-    // No pace pills.
-    expect(root.querySelector('.leaderboard-paces')).toBeNull();
+    ).toEqual(['Bullet', 'Blitz', 'Rapid', 'Classical', 'Correspondence']);
+    // Sighted readers see a dash; a screen reader hears the sentence instead.
+    const empty = fogSection?.querySelector('.leaderboard-panel[data-time-class="blitz"]');
+    expect(empty?.querySelector('[aria-hidden="true"]')?.textContent).toBe('–');
+    expect(empty?.querySelector('.visually-hidden')?.textContent).toBe('No rated players yet.');
   });
 
   const sectionFor = (root: HTMLElement, variant: string) =>
@@ -1539,7 +1538,7 @@ describe('profile ratings rail', () => {
     // Only the two populated variants, in canonical order.
     const { groupLeaderboardByVariant } = await import('./profile.js');
     expect(order).toEqual(
-      groupLeaderboardByVariant([], false)
+      groupLeaderboardByVariant([])
         .map((group) => group.variant)
         .filter((variant) => variant === 'fog' || variant === 'duck_xiangqi'),
     );
@@ -1547,7 +1546,7 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('.leaderboard-variant-empty')).toBeNull();
   });
 
-  it('lays the four ladders out in one row at 1280px and two by two below that', async () => {
+  it('lays the five speeds out in one row from 1140px and swaps to the picker below that', async () => {
     const { readFileSync } = await import('node:fs');
     const css = readFileSync('src/account-profile.css', 'utf8');
     // Top-level blocks with their @media prelude (or none), brace-counted.
@@ -1580,20 +1579,29 @@ describe('profile ratings rail', () => {
       if (/pointer|hover|prefers/.test(query)) return false;
       return (!max || width <= Number(max[1])) && (!min || width >= Number(min[1]));
     };
-    const columnsAt = (width: number) => {
-      let columns: string | null = null;
+    const valueAt = (selector: string, property: string, width: number) => {
+      let found: string | null = null;
       for (const rule of rules) {
-        if (rule.selector !== '.leaderboard-grid' || !matches(rule.media, width)) continue;
-        const value = /grid-template-columns:\s*([^;]+);/.exec(rule.body)?.[1];
-        if (value) columns = value.trim();
+        const selectors = rule.selector.split(',').map((part) => part.trim());
+        if (!selectors.includes(selector) || !matches(rule.media, width)) continue;
+        const value = new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`).exec(rule.body)?.[1];
+        if (value) found = value.trim();
       }
-      return columns;
+      return found;
     };
-    expect(columnsAt(1920)).toBe('repeat(4, minmax(0, 1fr))');
-    expect(columnsAt(1280)).toBe('repeat(4, minmax(0, 1fr))');
-    expect(columnsAt(1200)).toBe('repeat(2, minmax(0, 1fr))');
-    expect(columnsAt(800)).toBe('repeat(2, minmax(0, 1fr))');
-    expect(columnsAt(390)).toBe('1fr');
+    for (const width of [1140, 1280, 1366, 1440, 1920]) {
+      expect(valueAt('.leaderboard-grid', 'grid-template-columns', width)).toBe(
+        'repeat(5, minmax(0, 1fr))',
+      );
+      expect(valueAt('.leaderboard-speed-picker', 'display', width)).toBe('none');
+    }
+    for (const width of [1139, 800, 390]) {
+      expect(valueAt('.leaderboard-grid', 'grid-template-columns', width)).toBe('minmax(0, 1fr)');
+      expect(valueAt('.leaderboard-speed-picker', 'display', width)).toBe('grid');
+    }
+    // Who is online: a column beside the ladders from 1280px, a line above below that.
+    expect(valueAt('.leaderboard-online-body', 'flex-direction', 1280)).toBe('column');
+    expect(valueAt('.leaderboard-online-body', 'flex-direction', 1279)).not.toBe('column');
   });
 
   it('shows one line for the page when no variant has a rated player', async () => {
@@ -1611,13 +1619,13 @@ describe('profile ratings rail', () => {
     expect(root.textContent).not.toContain('No rated players yet.');
   });
 
-  it('gives a listed variant four panels once rated correspondence is on', async () => {
+  it('fills the correspondence column once rated correspondence is on', async () => {
     vi.stubEnv('DEV', false);
     const { setRatedModeEnabled } = await import('./rated-flag.js');
     setRatedModeEnabled(true, true);
     try {
       // Only the correspondence pool has a player: the variant still shows,
-      // with its three live pools empty beside it.
+      // with its other pools empty beside it.
       const fetchSpy = stubLeaderboardFetch({
         byTimeClass: { correspondence: ONE_POPULATED_LADDER },
       });
@@ -1634,14 +1642,14 @@ describe('profile ratings rail', () => {
         [...(fog?.querySelectorAll<HTMLElement>('.leaderboard-panel') ?? [])].map(
           (panel) => panel.dataset.timeClass,
         ),
-      ).toEqual(['bullet', 'blitz', 'rapid', 'correspondence']);
+      ).toEqual(['bullet', 'blitz', 'rapid', 'classical', 'correspondence']);
       expect(
         [...(fog?.querySelectorAll('.leaderboard-panel-title') ?? [])].map((el) => el.textContent),
-      ).toEqual(['Bullet', 'Blitz', 'Rapid', 'Correspondence']);
+      ).toEqual(['Bullet', 'Blitz', 'Rapid', 'Classical', 'Correspondence']);
       expect(
         fog?.querySelector('.leaderboard-panel[data-time-class="correspondence"]')?.textContent,
       ).toContain('Misty');
-      for (const pace of ['bullet', 'blitz', 'rapid']) {
+      for (const pace of ['bullet', 'blitz', 'rapid', 'classical']) {
         expect(
           fog?.querySelector(`.leaderboard-panel[data-time-class="${pace}"]`)?.textContent,
         ).toContain('No rated players yet.');
@@ -1665,7 +1673,7 @@ describe('profile ratings rail', () => {
       [...(fog?.querySelectorAll<HTMLElement>('.leaderboard-panel') ?? [])].map(
         (panel) => panel.dataset.timeClass,
       ),
-    ).toEqual(['bullet', 'blitz', 'rapid']);
+    ).toEqual(['bullet', 'blitz', 'rapid', 'classical', 'correspondence']);
     expect(fog?.querySelector('.leaderboard-variant-empty')).toBeNull();
     expect(
       fog?.querySelector('.leaderboard-panel[data-time-class="blitz"]')?.textContent,
@@ -1686,7 +1694,7 @@ describe('profile ratings rail', () => {
     // Jungle has no player in the pools that loaded, but rapid is unknown.
     const jungle = sectionFor(root, 'jungle');
     expect(jungle).not.toBeNull();
-    expect(jungle?.querySelectorAll('.leaderboard-panel')).toHaveLength(3);
+    expect(jungle?.querySelectorAll('.leaderboard-panel')).toHaveLength(5);
     expect(
       jungle?.querySelector('.leaderboard-panel[data-time-class="rapid"]')?.textContent,
     ).toContain('Could not load ratings.');
@@ -1727,7 +1735,7 @@ describe('profile ratings rail', () => {
     expect(root.querySelector('.leaderboard-variant-heading')?.textContent).toBeTruthy();
     expect(root.textContent).toContain('還沒有計分玩家。');
     expect(root.textContent).not.toContain('活躍玩家');
-    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('線上玩家');
+    expect(root.querySelector('.leaderboard-online-heading')?.textContent).toBe('在線');
     expect(root.textContent).toContain('目前沒有玩家在線上。');
   });
 
@@ -1745,8 +1753,148 @@ describe('profile ratings rail', () => {
     expect(root.textContent).not.toContain('No rated games yet.');
     expect(root.textContent).toContain('The ladders open with the first rated game.');
     expect(root.querySelector('.leaderboard-awaiting a')?.getAttribute('href')).toBe('/');
-    // The online-players column still renders beside it.
-    expect(root.textContent).toContain('Online players');
+    // The online line still renders above it; there is no speed to pick.
+    expect(root.querySelector('.leaderboard-online')?.textContent).toContain('Online');
+    expect(root.querySelector('.leaderboard-speed-picker')).toBeNull();
+  });
+
+  const ladderOf = (variant: string, names: string[]) => ({
+    variant,
+    leaderboard: names.map((name, index) => ({
+      rank: index + 1,
+      handle: name.toLowerCase(),
+      displayName: name,
+      eloRating: 1500 + index,
+      provisional: false,
+    })),
+  });
+  // Bullet has the most ranked players: three, over two games.
+  const BUSY_BULLET = {
+    bullet: [ladderOf('fog', ['Ann', 'Bo']), ladderOf('jungle', ['Cy'])],
+    rapid: [ladderOf('jungle', ['Di'])],
+  };
+  async function mountedLeaderboard(
+    options: Parameters<typeof stubLeaderboardFetch>[0],
+    search = '',
+  ) {
+    vi.stubEnv('DEV', false);
+    window.history.replaceState(null, '', `/player${search}`);
+    const fetchSpy = stubLeaderboardFetch(options);
+    const root = document.createElement('div');
+    document.body.append(root);
+    const { mountLeaderboard } = await import('./profile.js');
+    await mountLeaderboard(root);
+    const radios = [
+      ...root.querySelectorAll<HTMLInputElement>('.leaderboard-speed-picker input[type="radio"]'),
+    ];
+    return {
+      root,
+      fetchSpy,
+      radios,
+      picked: () => radios.filter((radio) => radio.checked).map((radio) => radio.value),
+      // Games the narrow layout lists, and the one speed it shows for each.
+      listed: () =>
+        [
+          ...root.querySelectorAll<HTMLElement>(
+            '.leaderboard-variant-section:not(.leaderboard-variant-section-unplayed)',
+          ),
+        ].map((section) => [
+          section.dataset.variant,
+          ...[...section.querySelectorAll<HTMLElement>('.leaderboard-panel-picked')].map(
+            (panel) => panel.dataset.timeClass,
+          ),
+        ]),
+      status: () => root.querySelector('.leaderboard-speed-status')?.textContent,
+    };
+  }
+
+  it('shows a dash for classical, and asks for no ladder, until the server keeps one', async () => {
+    const { root, fetchSpy } = await mountedLeaderboard({ byTimeClass: BUSY_BULLET });
+    const classical = sectionFor(root, 'fog')?.querySelector('[data-time-class="classical"]');
+    expect(classical?.querySelector('[aria-hidden="true"]')?.textContent).toBe('–');
+    expect(classical?.textContent).not.toContain('Could not load ratings.');
+    expect(fetchSpy.mock.calls.map(([url]) => String(url)).join(' ')).not.toContain('classical');
+  });
+
+  it('fills the classical column once the server sends its ladder', async () => {
+    const { root, fetchSpy } = await mountedLeaderboard({
+      byTimeClass: { ...BUSY_BULLET, classical: [ladderOf('fog', ['Eve'])] },
+      timeClasses: ['bullet', 'blitz', 'rapid', 'classical', 'correspondence'],
+    });
+    expect(fetchSpy).toHaveBeenCalledWith('/api/leaderboard/summary?limit=10&timeClass=classical');
+    const classical = (variant: string) =>
+      sectionFor(root, variant)?.querySelector('[data-time-class="classical"]');
+    expect(classical('fog')?.querySelector('tbody a')?.getAttribute('href')).toBe('/@/eve');
+    // A game with no classical player keeps the dash.
+    expect(classical('jungle')?.querySelector('[aria-hidden="true"]')?.textContent).toBe('–');
+  });
+
+  it('keeps the rows in the order the server ranked them', async () => {
+    // The server ranks on a conservative rating, so the shown numbers need not fall.
+    const { root } = await mountedLeaderboard({
+      byTimeClass: { bullet: [ladderOf('fog', ['Ann', 'Bo', 'Cy'])] },
+    });
+    const names = sectionFor(root, 'fog')?.querySelectorAll(
+      '[data-time-class="bullet"] .leaderboard-player-name',
+    );
+    expect([...(names ?? [])].map((el) => el.textContent)).toEqual(['Ann', 'Bo', 'Cy']);
+  });
+
+  it('opens the picker on the speed with the most ranked players', async () => {
+    const { root, radios, picked, listed } = await mountedLeaderboard({ byTimeClass: BUSY_BULLET });
+    const picker = root.querySelector('.leaderboard-speed-picker');
+    expect(picker?.getAttribute('role')).toBe('radiogroup');
+    expect(picker?.getAttribute('aria-label')).toBe('Time control');
+    expect(radios.map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Bullet',
+      'Blitz',
+      'Rapid',
+      'Classical',
+      'Correspondence',
+    ]);
+    // One name makes them one radio group, so the arrow keys move the choice.
+    expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
+    expect(picked()).toEqual(['bullet']);
+    expect(listed()).toEqual([
+      ['fog', 'bullet'],
+      ['jungle', 'bullet'],
+    ]);
+    // The default stays out of the address.
+    expect(window.location.search).toBe('');
+  });
+
+  it('keeps the picked speed in the address, and a link opens the same speed', async () => {
+    const first = await mountedLeaderboard({ byTimeClass: BUSY_BULLET }, '?ref=club#top');
+    first.radios.find((radio) => radio.value === 'rapid')?.click();
+    expect(window.location.search).toBe('?ref=club&speed=rapid');
+    expect(window.location.hash).toBe('#top');
+    // Fog has nobody at rapid, so it is left out.
+    expect(first.listed()).toEqual([['jungle', 'rapid']]);
+    expect(first.status()).toBe('');
+
+    vi.restoreAllMocks();
+    const second = await mountedLeaderboard({ byTimeClass: BUSY_BULLET }, '?speed=rapid');
+    expect(second.picked()).toEqual(['rapid']);
+    expect(second.listed()).toEqual([['jungle', 'rapid']]);
+  });
+
+  it('ignores a speed in the address that does not exist', async () => {
+    const { picked } = await mountedLeaderboard({ byTimeClass: BUSY_BULLET }, '?speed=hyper');
+    expect(picked()).toEqual(['bullet']);
+  });
+
+  it('says so when the picked speed has no players, or did not load', async () => {
+    const empty = await mountedLeaderboard({ byTimeClass: BUSY_BULLET }, '?speed=blitz');
+    expect(empty.listed()).toEqual([]);
+    expect(empty.status()).toBe('No rated players yet.');
+
+    vi.restoreAllMocks();
+    const failed = await mountedLeaderboard(
+      { byTimeClass: BUSY_BULLET, failTimeClasses: ['blitz'] },
+      '?speed=blitz',
+    );
+    expect(failed.listed()).toEqual([]);
+    expect(failed.status()).toBe('Could not load ratings.');
   });
 
   it('renders rating stats from leaderboard data', async () => {
@@ -2101,27 +2249,6 @@ describe('leaderboard grouping by variant', () => {
     vi.resetModules();
   });
 
-  it('lists bullet, blitz and rapid for every variant, and correspondence only where it rates', async () => {
-    const { leaderboardPoolsForVariant } = await import('./profile.js');
-    expect(leaderboardPoolsForVariant('xiangqi', true)).toEqual([
-      'bullet',
-      'blitz',
-      'rapid',
-      'correspondence',
-    ]);
-    expect(leaderboardPoolsForVariant('xiangqi', false)).toEqual(['bullet', 'blitz', 'rapid']);
-    // Gomoku and Three Kingdoms Banqi rate by correspondence since 2026-12-01.
-    for (const variant of ['gomoku', 'three-kingdoms-banqi'] as const) {
-      expect(leaderboardPoolsForVariant(variant, true)).toEqual([
-        'bullet',
-        'blitz',
-        'rapid',
-        'correspondence',
-      ]);
-      expect(leaderboardPoolsForVariant(variant, false)).toEqual(['bullet', 'blitz', 'rapid']);
-    }
-  });
-
   it('groups pools under each variant in canonical order, empty as [] and failed as null', async () => {
     vi.stubEnv('VITE_XIANGQI_ENABLED', 'true');
     const { groupLeaderboardByVariant } = await import('./profile.js');
@@ -2134,18 +2261,15 @@ describe('leaderboard grouping by variant', () => {
       gamesPlayed: 4,
       provisional: false,
     };
-    const groups = groupLeaderboardByVariant(
-      [
-        {
-          timeClass: 'bullet',
-          summary: { ladders: [{ variant: 'xiangqi', leaderboard: [entry] }] },
-        },
-        { timeClass: 'blitz', summary: { ladders: [] } },
-        // A pace whose summary failed to load.
-        { timeClass: 'rapid', summary: null },
-      ],
-      false,
-    );
+    const groups = groupLeaderboardByVariant([
+      {
+        timeClass: 'bullet',
+        summary: { ladders: [{ variant: 'xiangqi', leaderboard: [entry] }] },
+      },
+      { timeClass: 'blitz', summary: { ladders: [] } },
+      // A pace whose summary failed to load.
+      { timeClass: 'rapid', summary: null },
+    ]);
     expect(groups.map((group) => group.variant)).toEqual(
       leaderboardVariants.map((variant) => variant.id),
     );
@@ -2157,6 +2281,9 @@ describe('leaderboard grouping by variant', () => {
       { timeClass: 'bullet', entries: [entry] },
       { timeClass: 'blitz', entries: [] },
       { timeClass: 'rapid', entries: null },
+      // Not asked for: an empty pool, so its column still shows a dash.
+      { timeClass: 'classical', entries: [] },
+      { timeClass: 'correspondence', entries: [] },
     ]);
   });
 });

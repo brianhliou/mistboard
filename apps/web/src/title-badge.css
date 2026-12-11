@@ -30,7 +30,7 @@
   color: #b9832f;
 }
 
-/* In a row of people (leaderboard ladders, the online rails, /following, and
+/* In a row of people (leaderboard ladders, the online lists, /following, and
    the landing leaderboard box) the badge sits inside the name link, before the
    name. One rule for all of them: a slightly smaller mark with a gap, so a
    titled row reads "XGM Alice" without the abbreviation crowding the handle. */
