@@ -4,7 +4,7 @@
 // the owner's own follows arrive separately and only on the owner's page.
 
 import { browserTimeZone } from './browser-time-zone.js';
-import { terminationReason, terminationVariant } from './game-display.js';
+import { localizedBotName, terminationReason, terminationVariant } from './game-display.js';
 import { type I18nKey, t } from './i18n/catalog.js';
 import { currentLocale, LOCALE_META, type Locale, localizedHref } from './i18n/locale.js';
 import { buildTitleBadge } from './player-titles.js';
@@ -315,7 +315,13 @@ function gamesEntry(games: ProfileActivityGames, locale: Locale): HTMLElement {
     );
   }
   if (games.bots.length > 0) {
-    lines.push(el('div', '', games.bots.map((bot) => times(bot.name, bot.games)).join(', ')));
+    lines.push(
+      el(
+        'div',
+        '',
+        games.bots.map((bot) => times(localizedBotName(bot.name, locale), bot.games)).join(', '),
+      ),
+    );
   }
   return buildEntry({
     kind: 'games',

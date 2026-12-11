@@ -1666,21 +1666,6 @@
   list-style: none;
 }
 
-/* Day header in the grouped activity feed; the rows below carry time-only. */
-.profile-activity-day {
-  padding: 12px 16px 5px;
-  color: var(--site-muted);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  background: var(--site-panel);
-}
-
-.profile-activity .profile-activity-day:first-child {
-  padding-top: 14px;
-}
-
 /* Compact finished-game row (lichess game-row idiom): outcome column, then the
    opponent + metadata body, then a right-aligned date column. */
 .profile-game-row {
@@ -1718,61 +1703,6 @@
   display: block;
   width: 100%;
   height: auto;
-}
-
-.profile-game-board__wood {
-  fill: var(--xq-diagram-bg, #d9bd82);
-}
-
-.profile-game-board__grid {
-  stroke: var(--xq-diagram-line, #4b3c2a);
-  opacity: 0.5;
-}
-
-.profile-game-board__dark {
-  fill: rgb(0 0 0 / 18%);
-}
-
-.profile-game-board__water {
-  fill: rgb(59 130 246 / 35%);
-}
-
-.profile-game-board__red {
-  fill: #b91c1c;
-}
-
-.profile-game-board__black {
-  fill: #1f2937;
-}
-
-.profile-game-board__white {
-  fill: #f8fafc;
-  stroke: #1f2937;
-  stroke-width: 0.8;
-}
-
-/* Face-down jieqi pieces: the side is public, the piece is not. */
-.profile-game-board__red-down,
-.profile-game-board__black-down {
-  fill: var(--xq-diagram-bg, #d9bd82);
-  stroke-width: 1.6;
-}
-
-.profile-game-board__red-down {
-  stroke: #b91c1c;
-}
-
-.profile-game-board__black-down {
-  stroke: #1f2937;
-}
-
-/* A face-down banqi or Flip Jungle tile: no side to show. */
-.profile-game-board__hidden {
-  fill: #8a7350;
-}
-
-.profile-game-board__duck {
-  fill: #eab308;
 }
 
 /* The row's click target: covers the whole row and carries the game href. Sits

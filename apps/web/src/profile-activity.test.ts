@@ -143,6 +143,24 @@ describe('profile activity', () => {
     expect(rating).toContain('14');
   });
 
+  it("translates a bot's level and keeps its name", async () => {
+    const { panel } = await show(
+      [
+        {
+          days: [
+            day('2026-10-02', {
+              games: [games({ games: 3, bots: [{ name: 'Rapfi Level 1', games: 3 }] })],
+            }),
+          ],
+          nextBefore: null,
+        },
+      ],
+      {},
+      'zh-Hant',
+    );
+    expect(panel.querySelector('.pf-entry-lines')?.textContent).toBe('Rapfi 第 1 級 ×3');
+  });
+
   it('names opponents as links, and a guest without one', async () => {
     const { panel } = await show([
       {
