@@ -252,10 +252,6 @@ export const BIG_GAME = {
  *  gives as a lower bound on the largest list. */
 export const PAPER_LIST_BILLIONS = 2;
 
-/** The day of December 2026 the three fixes went live on the fog bots' server:
- *  19:33 Pacific, Railway deploy c4cc9d50, commit 6b92447fd. */
-export const WENT_LIVE_DAY = 9;
-
 /** Stockfish runs beside Misty as its own program and is left out of every peak
  *  above. FW1 bench/run_bench.py, "Stockfish is ~250 MB". */
 export const STOCKFISH_MB = 250;

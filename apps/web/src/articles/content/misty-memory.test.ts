@@ -31,7 +31,6 @@ import {
   SLOT_EXAMPLE,
   STOCKFISH_MB,
   UPDATE_MEMORY,
-  WENT_LIVE_DAY,
 } from './misty-memory-data.js';
 import { exampleBytesSvg, storageSvg } from './misty-memory-figures.js';
 
@@ -102,7 +101,6 @@ function allowedNumbers(): Set<string> {
     REPEATED_BYTES,
     STOCKFISH_MB,
     MISTY_MEMORY.newTrimMillions - MISTY_MEMORY.capMillions,
-    WENT_LIVE_DAY,
     Math.round(MISTY_MEMORY.meanMoveAllAfter),
     ...UPDATE_MEMORY.flatMap((r) => [r.oldListMb, r.newPositionsMb, r.oldListMb + r.newPositionsMb]),
     ...LIST_GROWTH.flatMap((m, i) => [i + 1, m.afterWhite, m.afterBlack]),
