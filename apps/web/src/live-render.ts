@@ -1,5 +1,12 @@
 import { boardFen, mountBoard } from '@mistboard/board-render/interactive';
-import type { Color, GameEvent, Move, PlayerView, Square } from '@mistboard/game';
+import {
+  type Color,
+  compactPaceLabel,
+  type GameEvent,
+  type Move,
+  type PlayerView,
+  type Square,
+} from '@mistboard/game';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
@@ -479,9 +486,7 @@ function timeControlLabel(view: PlayerView | null): string | null {
     }
   }
   if (initialMs === null || incrementMs === null) return null;
-  const minutes = Math.round(initialMs / 60_000);
-  const incSec = Math.round(incrementMs / 1000);
-  const compact = incSec > 0 ? `${minutes}+${incSec}` : `${minutes}+0`;
+  const compact = compactPaceLabel(initialMs, incrementMs);
   const klass = classifyTimeControl(initialMs, incrementMs);
   return klass
     ? t('live.timeControlWithClass', { control: compact, timeClass: t(TIME_CLASS_KEYS[klass]) })

@@ -13,6 +13,7 @@
  * capture, and sounds stay tenant-owned.
  */
 
+import { compactPaceLabel } from '@mistboard/game';
 import '../game-shell.css';
 import {
   readAccountPreferences,
@@ -724,7 +725,7 @@ export function createTenantRoomChrome<C extends string>(
         ? days === 1
           ? t('live.oneDayShort')
           : t('live.daysShort', { count: days })
-        : `${Math.max(1, Math.round(tc.initialMs / 60_000))}+${Math.round(tc.incrementMs / 1_000)}`;
+        : compactPaceLabel(tc.initialMs, tc.incrementMs);
 
     let subline: string | null = null;
     let statusLine: string | null = null;

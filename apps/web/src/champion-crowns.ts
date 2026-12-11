@@ -6,7 +6,7 @@ import './champion-crowns.css';
 /** Web mirror of the public server Champion, without account identifiers. */
 export type Championship = {
   readonly variant: RatingVariant;
-  readonly timeClass: 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+  readonly timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
 };
 
 export const CHAMPION_CROWN_IMAGE = '/champion-crown.png';
@@ -37,6 +37,7 @@ const PACE_LABEL_KEY: Record<Championship['timeClass'], I18nKey> = {
   bullet: 'live.timeClassBullet',
   blitz: 'live.timeClassBlitz',
   rapid: 'live.timeClassRapid',
+  classical: 'live.timeClassClassical',
   correspondence: 'setup.correspondence',
 };
 

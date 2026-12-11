@@ -10,6 +10,7 @@ import './variant-tenant/register-tenants.js';
 import { drainAchievementTriggers, installAchievementEvaluator } from './achievement-triggers.js';
 import { type BotVsBotScheduler, startBotVsBotScheduler } from './bot-vs-bot-scheduler.js';
 import { darkXiangqiRooms } from './dark-xiangqi-registration.js';
+import type { DeployGateRoom } from './deploy-gate.js';
 import { MISTY_DARK_CHESS_ACTIVE_ENGINE_ID } from './first-party-bots.js';
 import { prewarmJieqiEngine } from './jieqi-engine.js';
 import { jieqiTenant } from './jieqi-tenant.js';
@@ -42,10 +43,12 @@ import {
   waitForRoomWrites,
 } from './server-lifecycle.js';
 import {
+  type LiveEngineReservationSet,
   releaseLiveEngineReservation,
   releaseLiveEngineSeatsOnShutdown,
   reserveHydratedLiveEngineSeat,
   reserveLiveEngineSeat,
+  startThinkingEngineSeatRenewal,
 } from './server-live-engine-reservations.js';
 import { createRoomLifecycle } from './server-room-lifecycle.js';
 import { hashSeatToken } from './server-seat-session.js';
@@ -230,6 +233,7 @@ const wsConnectionCtx: WebSocketConnectionContext = {
 let server: ReturnType<typeof createServer> | null = null;
 let wss: WebSocketServer | null = null;
 let deadlineSweeper: TenantDeadlineSweeper | null = null;
+let stopSeatRenewal: (() => void) | null = null;
 let patronExpirySweeper: PatronExpirySweeper | null = null;
 let studyCurator: StudyCurator | null = null;
 let broadcastAnalysisSweep: BroadcastAnalysisSweep | null = null;
@@ -266,6 +270,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Sta
   roomLifecycle.startAbortPolicySweep();
   roomLifecycle.startStalePausedSweep();
   deadlineSweeper = startTenantDeadlineSweeper();
+  stopSeatRenewal = startThinkingEngineSeatRenewal(engineSeatRooms);
   if (persistence.isInitialized()) {
     patronExpirySweeper = startPatronExpirySweeper();
     // Always started; the tick no-ops unless MISTBOARD_STUDY_CURATOR_ENABLED=true.
@@ -395,6 +400,16 @@ async function pauseTenantRoomsForShutdown(at: number): Promise<void> {
   }
 }
 
+// Every live room that may hold an engine-worker seat, chess and tenant alike.
+function* engineSeatRooms(): Generator<LiveEngineReservationSet & DeployGateRoom> {
+  yield* rooms.values();
+  for (const registration of registeredVariantTenants()) {
+    for (const room of registration.rooms.values()) {
+      if (room.projection) yield room as LiveEngineReservationSet & DeployGateRoom;
+    }
+  }
+}
+
 // Every room is paused and its timers cleared, so no engine turn starts after
 // this; hand the engine-worker seats back so the next server can reserve its
 // own (#567). Never throws: a failed release is logged and the TTL frees it.
@@ -436,6 +451,8 @@ export async function stopServer(): Promise<void> {
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();
   deadlineSweeper = null;
+  stopSeatRenewal?.();
+  stopSeatRenewal = null;
   patronExpirySweeper?.stop();
   studyCurator?.stop();
   studyCurator = null;
@@ -673,6 +690,8 @@ async function shutdown(signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
   roomLifecycle.stopSweeps();
   deadlineSweeper?.stop();
   deadlineSweeper = null;
+  stopSeatRenewal?.();
+  stopSeatRenewal = null;
   patronExpirySweeper?.stop();
   studyCurator?.stop();
   studyCurator = null;

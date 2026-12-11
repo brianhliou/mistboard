@@ -10,7 +10,7 @@
 // Dark chess stays on the chessground path in replay.ts; this generic
 // is for the xiangqi-style SVG tenants only.
 
-import type { GameSpecId } from '@mistboard/game';
+import { compactPaceLabel, type GameSpecId } from '@mistboard/game';
 import {
   hasVariantTerminationLabel,
   type SeatNames,
@@ -353,7 +353,7 @@ function timeControlLabel(postgame: WatchPostgameMeta, locale: Locale): string {
   const initialMs = postgame.game.initialMs ?? postgame.state.timeControl?.initialMs ?? null;
   const incrementMs = postgame.game.incrementMs ?? postgame.state.timeControl?.incrementMs ?? null;
   if (initialMs === null && incrementMs === null) return t('watch.untimed', {}, locale);
-  return `${Math.round((initialMs ?? 0) / 60000)}+${Math.round((incrementMs ?? 0) / 1000)}`;
+  return compactPaceLabel(initialMs ?? 0, incrementMs ?? 0);
 }
 
 // Title is the matchup (like the dark-chess watch's "Human vs engine"), not the

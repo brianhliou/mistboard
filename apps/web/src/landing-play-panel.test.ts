@@ -547,7 +547,13 @@ describe('homepage play panel', () => {
     expect(tk.querySelector('.pp-step-main')?.textContent).toBe('Misty');
     expect(stepValue(tk, 'level')).toBe('Level 4');
     expect(stepValue(tk, 'clock')).toBe('10+5');
-    expect(panelBotPaces('three-kingdoms-banqi').ids).toEqual(['1m1', '3m2', '5m5', '10m5']);
+    expect(panelBotPaces('three-kingdoms-banqi').ids).toEqual([
+      '1m1',
+      '3m2',
+      '5m5',
+      '10m5',
+      '30m20',
+    ]);
     clickNext(tk, 'level');
     tk.querySelector<HTMLButtonElement>('.pp-act')!.click();
     await flush();
@@ -1521,7 +1527,7 @@ describe('homepage play panel', () => {
     ).toBe(true);
     expect(row(signedIn, 'xiangqi', 'person').querySelector('.pp-act')?.textContent).toBe('Find');
     expect(signedIn.querySelector('.pp-note')?.textContent).toBe(
-      'Rated: 1+1, 3+2, 5+5, 10+5. Correspondence is casual for now.',
+      'Rated: 1+1, 3+2, 5+5, 10+5, 30+20. Correspondence is casual for now.',
     );
   });
 
