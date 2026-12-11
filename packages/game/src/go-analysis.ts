@@ -11,7 +11,7 @@
 // engine ids, and `scoreLead` carries the first seat's lead in points. Black
 // moves first in Go and sits in the first ('red') seat.
 
-import type { MoveJudgment } from './analysis.js';
+import { accuracyPercent, type MoveJudgment } from './analysis.js';
 
 /** Engine ids written by the KataGo analysis of a Go game start with this. */
 export const GO_ANALYSIS_ENGINE_PREFIX = 'katago-go';
@@ -35,6 +35,24 @@ export function goMoveJudgment(pointsLost: number): MoveJudgment {
   if (pointsLost >= GO_POINTS_LOST_THRESHOLDS.mistake) return 'mistake';
   if (pointsLost >= GO_POINTS_LOST_THRESHOLDS.inaccuracy) return 'inaccuracy';
   return null;
+}
+
+/**
+ * A move's accuracy from the points it cost. Each points threshold scores the
+ * same as the win chance drop that earns the same grade (5, 10 and 15), so a
+ * blunder costs a blunder's accuracy whichever scale caught it. Win chance alone
+ * barely moves once a game is decided, and read 94% beside 21 blunders.
+ */
+export function goPointsAccuracy(pointsLost: number): number {
+  const { inaccuracy, mistake, blunder } = GO_POINTS_LOST_THRESHOLDS;
+  const lost = Math.max(0, pointsLost);
+  const drop =
+    lost <= inaccuracy
+      ? (lost / inaccuracy) * 5
+      : lost <= mistake
+        ? 5 + ((lost - inaccuracy) / (mistake - inaccuracy)) * 5
+        : 10 + ((lost - mistake) / (blunder - mistake)) * 5;
+  return accuracyPercent(100, 100 - Math.min(100, drop));
 }
 
 /**

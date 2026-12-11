@@ -60,6 +60,31 @@ describe('computeGameAnalysis', () => {
     expect(byWin.moves.every((move) => move.judgment === null)).toBe(true);
   });
 
+  it('lowers Go accuracy for points lost after the game is decided', () => {
+    // White gives up 12 points a move while already losing, so the win chance
+    // has nowhere left to fall. Every one is a blunder and must score like one.
+    const leads = [20, 20, 32, 32, 44, 44, 56];
+    const record = (withPoints: boolean) =>
+      computeGameAnalysis({
+        engineId: 'katago-go-analysis@1',
+        depth: 0,
+        plies: leads.map((scoreLead, ply) => ({
+          ply,
+          cp: 996,
+          mate: null,
+          best: null,
+          ...(withPoints ? { scoreLead } : {}),
+        })),
+      });
+    const byPoints = record(true);
+    expect(byPoints.black.blunders).toBe(3);
+    expect(byPoints.black.accuracy).toBeLessThan(60);
+    expect(byPoints.moves[1]!.accuracy).toBeLessThan(60);
+    // Black lost nothing, and a record without score leads keeps the old reading.
+    expect(byPoints.red.accuracy).toBe(100);
+    expect(record(false).black.accuracy).toBe(100);
+  });
+
   it('grades a close Go game on win chance when a small point loss swings it', () => {
     // go_174ca722, plies 6-7 and 12-13: Black's G7 lost half a point and 8.6 win-chance
     // points, C4 lost 1.7 points and 17. Points alone graded neither.

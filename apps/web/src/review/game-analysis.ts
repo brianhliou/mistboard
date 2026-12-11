@@ -6,6 +6,7 @@ import {
   accuracyPercent,
   gameAccuracy,
   goMoveJudgment,
+  goPointsAccuracy,
   goPointsLost,
   isGoAnalysisEngine,
   type MoveJudgment,
@@ -252,6 +253,9 @@ export function computeGameAnalysis(
     black: { losses: [], i: 0, m: 0, b: 0 },
   };
 
+  // Go only: each move's accuracy counts the points it lost, like its grade does.
+  const pointsAccuracies = new Map<number, number>();
+
   for (let ply = 1; ply < evals.length; ply += 1) {
     const before = evals[ply - 1]!;
     const after = evals[ply]!;
@@ -278,7 +282,13 @@ export function computeGameAnalysis(
       pointsLost !== null && judgmentRank(pointsJudgment) >= judgmentRank(winJudgment);
     const judgment =
       isChance || isUnstable || isBestPlayed ? null : gradedByPoints ? pointsJudgment : winJudgment;
-    const accuracy = isBestPlayed ? 100 : accuracyPercent(winBefore, winAfter);
+    const winAccuracy = accuracyPercent(winBefore, winAfter);
+    const accuracy = isBestPlayed
+      ? 100
+      : pointsLost !== null
+        ? Math.min(winAccuracy, goPointsAccuracy(pointsLost))
+        : winAccuracy;
+    if (pointsLost !== null) pointsAccuracies.set(ply, accuracy);
     moves.push({
       ply,
       mover,
@@ -316,6 +326,7 @@ export function computeGameAnalysis(
   // Best-played plies are pinned to 100 in the same override map (a move that matched the
   // engine's own choice is 100% accurate by definition, whatever the two-search drift says).
   const accuracyOverride = new Map<number, number | null>([
+    ...pointsAccuracies,
     ...[...chancePlies].map((ply): [number, number | null] => [ply, null]),
     ...[...unstablePlies].map((ply): [number, number | null] => [ply, null]),
     ...[...rulePlies].map((ply): [number, number | null] => [ply, null]),

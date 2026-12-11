@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { winPercent } from './analysis.js';
+import { accuracyPercent, winPercent } from './analysis.js';
 import {
   GO_POINTS_LOST_THRESHOLDS,
   goMoveJudgment,
+  goPointsAccuracy,
   goPointsLost,
   goWinrateToCp,
   isGoAnalysisEngine,
@@ -20,6 +21,19 @@ test('Go grades at 2 / 5 / 10 points lost and not below', () => {
   assert.equal(goMoveJudgment(10), 'blunder');
   assert.equal(goMoveJudgment(40), 'blunder');
   assert.equal(goMoveJudgment(Number.NaN), null);
+});
+
+test('points lost score the same accuracy as a win chance drop of the same grade', () => {
+  assert.equal(goPointsAccuracy(0), 100);
+  assert.equal(goPointsAccuracy(2), accuracyPercent(100, 95));
+  assert.equal(goPointsAccuracy(5), accuracyPercent(100, 90));
+  assert.equal(goPointsAccuracy(10), accuracyPercent(100, 85));
+  let previous = 100;
+  for (let lost = 0.5; lost <= 162; lost += 0.5) {
+    const accuracy = goPointsAccuracy(lost);
+    assert.ok(accuracy <= previous && accuracy >= 0, `${lost} points`);
+    previous = accuracy;
+  }
 });
 
 test('Go points lost are measured from the mover side, never negative', () => {
