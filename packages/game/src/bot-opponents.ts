@@ -11,6 +11,8 @@
 // apps/server) fails when a first-party bot is missing here or a member id is
 // not a first-party bot.
 
+import { GO_BOT_FAMILY_NAME, GO_BOT_LEVELS, goBotEngineId } from './go-bot.js';
+
 export type BotOpponentMember = {
   botId: string;
   /** The member's level within the opponent; null for a one-bot opponent. */
@@ -68,6 +70,12 @@ export const BOT_OPPONENTS: readonly BotOpponent[] = [
     id: 'chinese-checkers-bot',
     name: 'Bot',
     members: ladder([1, 2, 3, 4, 5, 6, 7], (level) => `chinese-checkers-level-${level}`),
+  },
+  // Go 9x9, levels 1-8.
+  {
+    id: 'go-bot',
+    name: GO_BOT_FAMILY_NAME,
+    members: GO_BOT_LEVELS.map((level) => ({ botId: goBotEngineId(level), level })),
   },
   { id: 'katago', name: 'KataGo', members: [{ botId: 'katago', level: null }] },
 ];

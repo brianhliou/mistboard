@@ -18,6 +18,8 @@ import {
   type GoColor,
   type GoRoomMove,
   type GoRoomState,
+  goBotEngineId,
+  goBotLevelForEngineId,
   goRoomSgfResult,
   goToSgf,
   type RoomTimeControl,
@@ -27,14 +29,7 @@ import { goEnabled } from './feature-flags.js';
 import { tenantExportBinding } from './game-export-tenant.js';
 import { goAdmits } from './go-access.js';
 import { warmGoKatago } from './go-katago-engine.js';
-import {
-  type GoEvent,
-  type GoRuntimeRoom,
-  goBotEngineId,
-  goBotLevelForEngineId,
-  goTenant,
-  isGoEngineClientId,
-} from './go-tenant.js';
+import { type GoEvent, type GoRuntimeRoom, goTenant, isGoEngineClientId } from './go-tenant.js';
 import * as persistence from './persistence.js';
 import { isAllowedFullTimeControl } from './routes/lib.js';
 import { scheduleGoBotMove } from './server-go-bots.js';

@@ -8,9 +8,11 @@ import {
   type GoRoomMove,
   type GoRoomState,
   goBotDisplayName,
+  goBotEngineId,
+  goBotLevelForEngineId,
 } from '@mistboard/game';
 import { goEveAdapter, goEveLegalMoves, goRoomMoveToUci } from './go-eve-adapter.js';
-import { type GoEvent, goBotEngineId, goBotLevelForEngineId, goTenant } from './go-tenant.js';
+import { type GoEvent, goTenant } from './go-tenant.js';
 import { goBotFallbackMove, goBotScoringMove } from './server-go-bots.js';
 import {
   appendTenantRuntimeEvent,

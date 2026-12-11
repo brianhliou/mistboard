@@ -23,6 +23,7 @@ import {
   type GoRoomMove,
   type GoRoomState,
   type GoScore,
+  goBotLevelForEngineId,
   goBotSeed,
   goRoomSeatMayAct,
   goRoomSeed,
@@ -31,7 +32,7 @@ import {
 } from '@mistboard/game';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
 import { type GoKatagoProvider, searchGoBotMove, warmGoKatago } from './go-katago-engine.js';
-import { type GoEvent, type GoRuntimeRoom, goBotLevelForEngineId } from './go-tenant.js';
+import type { GoEvent, GoRuntimeRoom } from './go-tenant.js';
 import { logger } from './obs.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 

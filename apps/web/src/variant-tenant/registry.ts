@@ -31,6 +31,7 @@ import {
   GO_SPEC_ID,
   GOMOKU_SPEC_ID,
   goBotDisplayName,
+  goBotEngineId,
   isPublicGameSpec,
   isRetiredGameSpec,
   JIEQI_SPEC_ID,
@@ -524,12 +525,12 @@ const ALL_WEB_VARIANT_TENANTS: readonly WebVariantTenant[] = [
       },
       // The bot runs on the server (a worker thread beside the room).
       engineOptions: GO_BOT_LEVELS.map((level) => ({
-        id: `go-bot-level-${level}`,
+        id: goBotEngineId(level),
         name: goBotDisplayName(level),
         familyName: GO_BOT_FAMILY_NAME,
         kind: 'container',
       })),
-      defaultEngineId: 'go-bot-level-1',
+      defaultEngineId: goBotEngineId(1),
       offerInMenu: goOffered,
       acceptsDeepLink: goOffered,
     },

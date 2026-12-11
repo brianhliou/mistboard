@@ -7,16 +7,15 @@ import {
   canonicalGoRoomMove,
   createGoRoomState,
   formatGoPoint,
-  GO_BOT_LEVELS,
   GO_ROOM_SIZE,
   GO_SPEC_ID,
-  type GoBotLevel,
   type GoColor,
   type GoPlayerView,
   type GoRoomMove,
   type GoRoomState,
   getGoPlayerView,
   goBotDisplayName,
+  goBotLevelForEngineId,
   goRoomClockExpiryMove,
   goRoomClockOwner,
   goRoomKomiFromSetup,
@@ -42,22 +41,6 @@ export type GoRuntimeRoom = TenantRuntimeRoom<
   GoRoomState,
   typeof GO_SPEC_ID
 >;
-
-const GO_BOT_ID_PREFIX = 'go-bot-level-';
-
-/** The server-owned bot seat: `go-bot-level-1` to `go-bot-level-8`. */
-export function goBotEngineId(level: GoBotLevel): string {
-  return `${GO_BOT_ID_PREFIX}${level}`;
-}
-
-export function goBotLevelForEngineId(id: string | undefined): GoBotLevel | null {
-  if (!id?.startsWith(GO_BOT_ID_PREFIX)) return null;
-  const level = Number(id.slice(GO_BOT_ID_PREFIX.length));
-  return (GO_BOT_LEVELS as readonly number[]).includes(level) &&
-    id === `${GO_BOT_ID_PREFIX}${level}`
-    ? (level as GoBotLevel)
-    : null;
-}
 
 export function isGoEngineClientId(id: string | undefined): boolean {
   return goBotLevelForEngineId(id) !== null;

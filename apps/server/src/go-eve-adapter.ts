@@ -12,12 +12,13 @@ import {
   type GoRoomMove,
   type GoRoomState,
   getGoLegalMoves,
+  goBotLevelForEngineId,
   goBotSeed,
   goRoomSeed,
   goRoomSetup,
 } from '@mistboard/game';
 import { searchGoBotMove } from './go-katago-engine.js';
-import { type GoEvent, goBotLevelForEngineId, goTenant } from './go-tenant.js';
+import { type GoEvent, goTenant } from './go-tenant.js';
 import type { VariantEveAdapter } from './variant-eve.js';
 import { replayTenantEvents } from './variant-tenant/runtime.js';
 

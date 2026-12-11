@@ -19,7 +19,13 @@
 // `attributionEngineIds` so old rooms, replays, and game attribution keep their
 // names; migration 111 remaps persisted attribution to the merged ids.
 
-import { CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS, RAPFI_LEVELS } from '@mistboard/game';
+import {
+  CHINESE_CHECKERS_PLAYABLE_ENGINE_LEVELS,
+  GO_BOT_LEVELS,
+  goBotDisplayName,
+  goBotEngineId,
+  RAPFI_LEVELS,
+} from '@mistboard/game';
 import {
   BANQI_PLAYABLE_ENGINES,
   banqiEngineDisplayName,
@@ -295,6 +301,16 @@ export const FIRST_PARTY_BOT_PROFILES: readonly FirstPartyBotProfile[] = [
       displayName: `Bot Level ${level}`,
       engines: { 'chinese-checkers': `chinese-checkers-level-${level}` },
       defaultGameSpecId: 'chinese-checkers',
+    }),
+  ),
+  // Go 9x9 (migration 229): one bot per level, named as its live seats read.
+  // Levels 1-3 are our own search, 4-8 ask KataGo (packages/game go-katago.ts).
+  ...GO_BOT_LEVELS.map(
+    (level): FirstPartyBotProfile => ({
+      id: goBotEngineId(level),
+      displayName: goBotDisplayName(level),
+      engines: { go: goBotEngineId(level) },
+      defaultGameSpecId: 'go',
     }),
   ),
   // The top jieqi slot above Pikafish Level 8 (migration 152): named for its engine,
