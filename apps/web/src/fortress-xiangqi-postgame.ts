@@ -243,11 +243,14 @@ function renderError(root: HTMLElement, titleText: string, bodyText: string): vo
 }
 
 function errorTitle(status: number): string {
+  if (status === 410) return t('replay.retiredRulesTitle');
   if (status === 404) return t('replay.gameNotFound');
   return t('replay.postgameUnavailable');
 }
 
 function errorBody(result: Extract<LoadResult, { ok: false }>): string {
+  if (result.status === 410)
+    return t('replay.retiredRulesBody', { variant: variantDisplayLabel('fortress-xiangqi') });
   if (result.status === 404)
     return t('replay.variantGameUnavailable', { variant: variantDisplayLabel('fortress-xiangqi') });
   if (result.status === 503) return t('replay.postgameServiceUnavailable');

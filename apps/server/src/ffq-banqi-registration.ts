@@ -3,6 +3,7 @@ import {
   type BanqiColor,
   FFQ_BANQI_DEFAULT_ENGINE_ID,
   FFQ_BANQI_SPEC_ID,
+  ffqBanqiStateToFen,
   type RoomTimeControl,
 } from '@mistboard/game';
 import { currentAccountUser } from './account-session.js';
@@ -15,6 +16,7 @@ import {
 } from './ffq-banqi-engine.js';
 import { ffqBanqiExport } from './ffq-banqi-game-export.js';
 import { type FFQBanqiRuntimeRoom, ffqBanqiTenant } from './ffq-banqi-tenant.js';
+import { tenantCardBinding } from './game-card-tenant.js';
 import { gateGameSpecRequest } from './game-spec-request-gate.js';
 import * as persistence from './persistence.js';
 import { isAllowedFullTimeControl, writeJson } from './routes/lib.js';
@@ -188,7 +190,15 @@ registerVariantTenant({
   },
   reviewRouteBase: '/ffq-banqi/game',
   export: ffqBanqiExport,
+  // The share card stays closed (#1118); the profile games list draws the final
+  // position. Its FEN is written from the masked observer view, so a tile still
+  // face down at the end has neither a side nor a role.
   card: null,
+  profileCard: tenantCardBinding(ffqBanqiTenant, {
+    variant: 'ffq-banqi',
+    analysis: null,
+    fen: ffqBanqiStateToFen,
+  }),
   ...tenantCorrespondenceBinding(
     { ...ffqBanqiTenant, enabled: ffqBanqiEnabled },
     {
