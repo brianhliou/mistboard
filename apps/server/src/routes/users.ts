@@ -10,6 +10,7 @@ import {
   type ProfileActivitySpecId,
   profileListedHiddenSpecs,
 } from '../persistence-profiles.js';
+import { resolveTimeZone } from './../play-streak.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
 import {
   PUBLIC_RATING_TIME_CLASS,
@@ -60,6 +61,16 @@ export function profileHiddenAccess(
 // listed at all is profileListedHiddenSpecs' decision, never this parameter's.
 export function profileActivityVariantParam(value: string | null): ProfileActivitySpecId | null {
   return isProfileActivitySpecId(value) ? value : null;
+}
+
+// A calendar day (YYYY-MM-DD) for the Games list's date bounds (#1366): null
+// when absent, undefined when present but not a real day (the route's 400).
+export function parseProfileGamesDay(value: string | null): string | null | undefined {
+  if (value === null || value === '') return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime())) return undefined;
+  return date.toISOString().startsWith(value) ? value : undefined;
 }
 
 export async function tryHandle(
@@ -154,6 +165,19 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_opponent' });
       return true;
     }
+    // Date bounds, inclusive, on the day the game ended in the viewer's time
+    // zone (`tz`, the browser's; UTC when absent or unknown). A malformed day
+    // or a range that ends before it starts is a 400, like the result filter.
+    const from = parseProfileGamesDay(parsedUrl.searchParams.get('from'));
+    const to = parseProfileGamesDay(parsedUrl.searchParams.get('to'));
+    if (from === undefined || to === undefined) {
+      writeJson(response, 400, { error: 'invalid_date' });
+      return true;
+    }
+    if (from && to && from > to) {
+      writeJson(response, 400, { error: 'invalid_date_range' });
+      return true;
+    }
     const page = await persistence.getUserGamesPage(
       handle,
       viewer?.id ?? null,
@@ -165,6 +189,9 @@ export async function tryHandle(
         activityVariant: profileActivityVariantParam(parsedUrl.searchParams.get('variant')),
         result: persistence.isProfileGameResultFilter(resultParam) ? resultParam : null,
         opponent: opponent || null,
+        endedOnOrAfterDay: from,
+        endedOnOrBeforeDay: to,
+        timeZone: from || to ? resolveTimeZone(parsedUrl.searchParams.get('tz')) : null,
       },
       before,
     );

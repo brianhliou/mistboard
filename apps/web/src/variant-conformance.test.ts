@@ -91,11 +91,13 @@ vi.mock('./watch-chinese-checkers-replay.js', () => ({
 }));
 
 describe('Chinese checkers renderer integration', () => {
-  it('documents the Chinese checkers TV channel only when public and enabled', () => {
+  // Launched: the channel is documented while the flag is on; the flag stays
+  // its kill switch, and a spec flipped back to hidden drops it either way.
+  it('documents the launched Chinese checkers TV channel while its flag is on', () => {
     const spec = maybeGameSpecForId(CHINESE_CHECKERS_SPEC_ID)!;
     const original = spec.publicSurface;
     try {
-      expect(original).toBe('hidden');
+      expect(original).toBe('casual');
       for (const surface of ['hidden', 'casual'] as const) {
         spec.publicSurface = surface;
         for (const enabled of ['false', 'true']) {
@@ -121,22 +123,24 @@ describe('Chinese checkers renderer integration', () => {
     expect(WATCH_CHANNEL_MINI_IDS[CHINESE_CHECKERS_SPEC_ID]).toBe(CHINESE_CHECKERS_SPEC_ID);
   });
 
-  // Studies (#1232): eligible, rooted at a kernel position, offered only while
-  // the flag is on, never admin-only, and never framed by the embed card.
-  it('gates Chinese checkers studies on its flag', () => {
+  // Studies (#1232): eligible, rooted at a kernel position, launched (so
+  // offered whatever the flag says and no longer flag-gated on the server),
+  // never admin-only.
+  it('offers launched Chinese checkers studies without a flag gate', () => {
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(CHINESE_CHECKERS_SPEC_ID);
     expect(isAdminOnlyStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
-    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
+    expect(isFlagGatedStudySpecId(CHINESE_CHECKERS_SPEC_ID)).toBe(false);
     expect(hasStartFen(CHINESE_CHECKERS_SPEC_ID)).toBe(true);
-    const offered = () =>
-      [...buildStudyVariantSelect('variant', 'xiangqi', () => true).options].map(
+    const offered = (isAdmin: boolean) =>
+      [...buildStudyVariantSelect('variant', 'xiangqi', () => isAdmin).options].map(
         (option) => option.value,
       );
     try {
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-      expect(offered()).not.toContain(CHINESE_CHECKERS_SPEC_ID);
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
-      expect(offered()).toContain(CHINESE_CHECKERS_SPEC_ID);
+      for (const flag of ['false', 'true']) {
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        expect(offered(false), `flag ${flag}`).toContain(CHINESE_CHECKERS_SPEC_ID);
+        expect(offered(true), `flag ${flag}`).toContain(CHINESE_CHECKERS_SPEC_ID);
+      }
     } finally {
       vi.unstubAllEnvs();
     }
@@ -707,7 +711,7 @@ describe('FFQ banqi canonical web metadata', () => {
     expect(embedRendererKindForVariant('ffq-banqi')).toBeNull();
   });
 
-  it('supports casual play, rules, the analysis board and observed study embeds without ratings, correspondence, editor or game embeds', () => {
+  it('supports casual play, rules, the analysis board and board editor and observed study embeds without ratings, correspondence or game embeds', () => {
     const id = 'ffq-banqi';
     // It has a marker, like the hidden Three Kingdoms playtest; no listing below uses it.
     expect(variantMiniIdForGameSpec(id)).toBe(id);
@@ -720,9 +724,9 @@ describe('FFQ banqi canonical web metadata', () => {
     expect(profileRatingVariants.map((variant) => variant.gameSpecId)).not.toContain(id);
     // Registered channel identity is available before the server lists it.
     expect(WATCH_CHANNEL_MINI_IDS[id]).toBe(id);
-    // The analysis board (#1300) carries its deal in the link; no board editor yet.
+    // The analysis board (#1300) and the board editor (#1372) carry the deal in the link.
     expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).toContain(id);
-    expect(EDITOR_VARIANT_IDS as readonly string[]).not.toContain(id);
+    expect(EDITOR_VARIANT_IDS as readonly string[]).toContain(id);
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(id);
     expect(rulesHrefForGameSpec(id)).toBe(isPublicGameSpec(id) ? '/rules/fanfanqi' : null);
     expect(rulesSlugForGameSpec(id)).toBe('fanfanqi');
@@ -751,7 +755,7 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
     }
   });
 
-  it('offers public play, ratings, analysis and studies while excluding editor', () => {
+  it('offers public play, ratings, analysis, the board editor and studies', () => {
     expect(isPublicGameSpec(GOMOKU_SPEC_ID)).toBe(true);
     const tenant = webVariantTenants().find((tenant) => tenant.gameSpecId === GOMOKU_SPEC_ID);
     expect(tenant?.landing?.offerInMenu()).toBe(false);
@@ -762,7 +766,7 @@ describe('Gomoku launch capabilities and deliberate exclusions', () => {
     expect(profileRatingVariants.map((variant) => variant.gameSpecId)).toContain(GOMOKU_SPEC_ID);
     expect(LANDING_BOT_GAME_SPEC_IDS).toContain(GOMOKU_SPEC_ID);
     expect(ANALYSIS_VARIANTS.map((variant) => variant.id)).toContain(GOMOKU_SPEC_ID);
-    expect(EDITOR_VARIANT_IDS).not.toContain(GOMOKU_SPEC_ID);
+    expect(EDITOR_VARIANT_IDS).toContain(GOMOKU_SPEC_ID);
     expect(STUDY_VARIANTS.map((variant) => variant.id)).toContain(GOMOKU_SPEC_ID);
     expect(isAdminOnlyStudySpecId(GOMOKU_SPEC_ID)).toBe(false);
     expect(

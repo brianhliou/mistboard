@@ -143,6 +143,7 @@ async function callHostRoute(
   const request = Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), {
     method,
     headers: cookie ? { cookie } : {},
+    socket: { remoteAddress: '127.0.0.1' },
   }) as unknown as IncomingMessage;
   const capture = {
     body: '',

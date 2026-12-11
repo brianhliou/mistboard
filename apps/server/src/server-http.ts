@@ -3,16 +3,13 @@ import type { RoomTimeControl, VariantId } from '@mistboard/game';
 import serveHandler from 'serve-handler';
 import { articleIsRetired } from './article-meta.js';
 import { serveArticleThumbnail } from './article-thumb.js';
-import {
-  serveChineseCheckersRulesPage,
-  servesChineseCheckersRulesPage,
-} from './chinese-checkers-rules-page.js';
 import { ffqBanqiHttpTarget, guardFFQBanqiHttpRead } from './ffq-banqi-http.js';
 import { guardGoHttpRead, serveGoRulesPage } from './go-http.js';
 import { type HttpApiContext, handleApiRequest } from './http-api.js';
 import { INDEXNOW_KEY, isIndexNowKeyRequest } from './indexnow.js';
 import { serveBroadcastBoardOgImage } from './og-broadcast.js';
 import { isCardAspect } from './og-card-board.js';
+import { serveCorrespondenceOgImage } from './og-correspondence.js';
 import { serveAnyGameOgImage } from './og-game-tenant.js';
 import { isArticleOgLang, serveArticleOgImage, serveStudyOgImage } from './og-image.js';
 import { servePlayerOgImage } from './og-player.js';
@@ -391,6 +388,19 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       return;
     }
 
+    // /og/correspondence.png: the house correspondence offer's card (#1357).
+    // Needs no persistence: the host photo and the offer are fixed.
+    if (pathname === '/og/correspondence.png') {
+      void serveCorrespondenceOgImage(response, options.staticDir).catch((err: Error) => {
+        console.warn('correspondence og render failed', err.message);
+        if (!response.headersSent) {
+          response.writeHead(302, { location: '/og-image.png' });
+          response.end();
+        }
+      });
+      return;
+    }
+
     // /og/game/:id.png — the per-game card. A tenant room id (jq_, xq_, …)
     // draws the variant's position card; anything else is the fog chess card.
     const ogImageMatch = pathname.match(/^\/og\/game\/([^/]+)\.png$/);
@@ -718,19 +728,6 @@ function createHttpRequestDispatcher(options: ServerHttpHandlerOptions) {
       if (slug === 'go') {
         void serveGoRulesPage({
           request,
-          response,
-          staticDir: options.staticDir,
-          langPrefix,
-        }).catch(() => {
-          if (!response.headersSent) {
-            response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-          }
-          response.end('Not found');
-        });
-        return;
-      }
-      if (servesChineseCheckersRulesPage(slug)) {
-        void serveChineseCheckersRulesPage({
           response,
           staticDir: options.staticDir,
           langPrefix,

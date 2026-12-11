@@ -14,6 +14,9 @@ import { buildGatedLine, type XiangqiPuzzleMinerOptions } from './xiangqi-puzzle
 import {
   completesXiangqiMateGoal,
   verifyXiangqiSolverTurn,
+  verifyXiangqiSolverTurnV4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
 } from './xiangqi-puzzle-verification.ts';
 
 const fixtures = JSON.parse(
@@ -124,6 +127,34 @@ test('selective 100M evidence cannot erase a 5M/25M admission disagreement', asy
   assert.deepEqual(budgets, [5_000_000, 25_000_000, 100_000_000]);
   assert.equal(result.judgment.verdict, 'unresolved');
   assert.equal(result.judgment.reason, 'separation-unstable');
+});
+
+test('v4 sends a clearly separated mating key to 100M; v5 judges it at 25M (2026-12-04)', async () => {
+  const run = async (profile: Parameters<typeof verifyXiangqiSolverTurnV4>[4]) => {
+    const budgets: number[] = [];
+    const turn = await verifyXiangqiSolverTurnV4(
+      {
+        newGame: async () => {},
+        analyzeFen: async (_fen, limits) => {
+          budgets.push(limits.nodes!);
+          return scored(mate, 0, 'mate 3', 'cp -400');
+        },
+      },
+      mate.initial,
+      0,
+      XIANGQI_SOLVER_GATE_DEFAULTS,
+      profile,
+    );
+    return { budgets, turn };
+  };
+  const v4 = await run(XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED);
+  assert.deepEqual(v4.budgets, [5_000_000, 25_000_000, 100_000_000]);
+  assert.deepEqual(v4.turn.escalationReasons, ['mate-score']);
+  const v5 = await run(XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5);
+  assert.deepEqual(v5.budgets, [5_000_000, 25_000_000]);
+  assert.deepEqual(v5.turn.escalationReasons, []);
+  assert.equal(v5.turn.judgment.verdict, v4.turn.judgment.verdict);
+  assert.equal(v5.turn.mateIn, v4.turn.mateIn);
 });
 
 test('verification refuses an engine hash setting outside the frozen profile before searching', async () => {

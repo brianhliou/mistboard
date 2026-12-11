@@ -17,6 +17,7 @@ export {
   DM_POLICIES,
   findUserByEmail,
   findUserByHandle,
+  findUserByHandleOrReservation,
   isAccountLocale,
   isClockTenthsPreference,
   isDmPolicy,
@@ -128,6 +129,7 @@ export {
   hideChatLine,
   listChatLines,
   listChatReports,
+  listTranslatableChatLineIds,
   pruneChatLines,
   resolveChatReport,
 } from './persistence-chat.js';

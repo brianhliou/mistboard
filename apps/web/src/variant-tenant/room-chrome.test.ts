@@ -78,6 +78,7 @@ type CtxOverrides = Partial<{
   drawOffer: Color | null;
   drawOfferCooldown: number;
   sent: unknown[];
+  reclaimSeat: () => void;
 }>;
 
 function chromeHarness(
@@ -120,6 +121,7 @@ function chromeHarness(
   const chrome = createTenantRoomChrome(tenantOverride, ctx);
   chrome.setRenderTarget(refs, {
     reconnectNow: () => {},
+    reclaimSeat: () => overrides.reclaimSeat?.(),
     sendSocket: (payload) => {
       overrides.sent?.push(payload);
       return true;
@@ -192,6 +194,28 @@ describe('tenant room chrome action status', () => {
     });
     chrome.renderActionStatus();
     expect(refs.actionStatus.querySelector('a')).toBeNull();
+  });
+
+  it('tells a screen whose seat another device took, and Play here takes it back', () => {
+    const reclaimSeat = vi.fn();
+    const { chrome, refs } = chromeHarness({ connectionState: 'displaced', reclaimSeat });
+    chrome.renderActionStatus();
+    const text = refs.actionStatus.textContent ?? '';
+    expect(text).toContain('Open on another device');
+    expect(text).toContain('This game is open on another device.');
+    expect(text).not.toContain('tab');
+    const playHere = refs.actionStatus.querySelector<HTMLButtonElement>('button[data-play-here]');
+    expect(playHere?.textContent).toBe('Play here');
+    playHere?.click();
+    expect(reclaimSeat).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Play here only to a displaced screen', () => {
+    for (const connectionState of ['connected', 'reconnecting', 'rejected']) {
+      const { chrome, refs } = chromeHarness({ connectionState, closeReason: 'private room' });
+      chrome.renderActionStatus();
+      expect(refs.actionStatus.querySelector('button[data-play-here]')).toBeNull();
+    }
   });
 
   describe('a live game refused to a visitor with no seat', () => {
@@ -860,7 +884,7 @@ describe('tenant room chrome player discs', () => {
       seatInk: (seat) => (seat === 'white' ? 'black' : 'red'),
     };
     const { chrome, refs } = chromeHarness(
-      { seatDisplayNames: { white: 'brianhliou-dev', red: 'Misty' } },
+      { seatDisplayNames: { white: 'brianhliou', red: 'Misty' } },
       flipTenant,
     );
     chrome.renderMeta();

@@ -433,7 +433,11 @@ function snapshotClock(clock: unknown, now: number): CurrentGameClock | null {
   // Drain the running side to "now" so the snapshot is current at asOf, the
   // way the room's own clock tick would present it.
   if (activeColor && runningSince !== null && remainingMs[activeColor] !== undefined) {
-    remainingMs[activeColor] = Math.max(0, remainingMs[activeColor] - (now - runningSince));
+    // A clock may start a moment after the move (a tenant's clockRunsFrom).
+    remainingMs[activeColor] = Math.max(
+      0,
+      remainingMs[activeColor] - Math.max(0, now - runningSince),
+    );
   }
   return {
     activeColor,

@@ -11,10 +11,11 @@ import type {
   StoredForumTranslation,
 } from './persistence-forum-translations.js';
 
-// Machine translation of forum text into the viewer's interface locale (130).
+// Machine translation of forum text and lobby chat lines into the viewer's
+// interface locale (130, 227).
 //
 // Shape: a content-addressed cache in front of a model. The route resolves a
-// topic/post id to its visible text, hashes the text, and serves a stored
+// topic/post/chat line id to its visible text, hashes the text, and serves a stored
 // translation when one exists for (text + plan shape, target locale). Model is
 // provenance only. Prompt version invalidates narrowly: a row is served unless
 // it is older than the newest glossary rule matching its source text
@@ -27,7 +28,7 @@ import type {
 // at the same moment.
 //
 // The model never sees arbitrary caller text: the endpoint takes ids, the
-// text comes from the forum tables, so it cannot be used as a free
+// text comes from the forum and chat tables, so it cannot be used as a free
 // translation API.
 
 export type TranslationLocale = ForumTranslationLocale;
@@ -106,6 +107,34 @@ export function translationNeeded(text: string, target: TranslationLocale): bool
   if (script === 'unknown') return false;
   if (script === 'zh') return target === 'en';
   return target !== 'en';
+}
+
+// ── Chat lines ──────────────────────────────────────────────────────────────
+//
+// A chat line is a few words, so the forum's three-letter floor would offer a
+// translation of "gg wp". Handles, links and any word with a digit in it (move
+// notation, scores, ratings) say nothing about the language. What is left needs
+// two Han characters ("你好"), or five Latin letters with a real word among them
+// ("hello", "how are you", not "gg", "gl hf" or "lol"). Mirrored in
+// apps/web/src/forum-language.ts.
+
+const CHAT_NOISE_RE =
+  /https?:\/\/\S+|@[\w-]+|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?|[a-z]*\d[a-z0-9]*/gi;
+const CHAT_MIN_HAN = 2;
+const CHAT_MIN_LATIN = 5;
+const CHAT_LATIN_WORD_RE = /\p{Script=Latin}{3,}/u;
+
+export function detectChatLanguage(text: string): ScriptLanguage {
+  const prose = text.replace(CHAT_NOISE_RE, ' ');
+  const { han, latin } = scriptCounts(prose);
+  if (han > 0 && han / (han + latin) >= 0.3) return han >= CHAT_MIN_HAN ? 'zh' : 'unknown';
+  return latin >= CHAT_MIN_LATIN && CHAT_LATIN_WORD_RE.test(prose) ? 'latin' : 'unknown';
+}
+
+export function chatTranslationNeeded(text: string, target: TranslationLocale): boolean {
+  const script = detectChatLanguage(text);
+  if (script === 'unknown') return false;
+  return (script === 'zh') === (target === 'en');
 }
 
 // ── Content hash ────────────────────────────────────────────────────────────
@@ -188,6 +217,31 @@ export function planForumTranslation(
     });
   }
   return { parts, segments, wholeBody };
+}
+
+// A chat line has no quotes and no lines of its own, so it goes as one segment.
+// The forum's per-line script check would copy "你好 https://…" back untouched.
+export function planChatTranslation(text: string): ForumTranslationPlan {
+  const source = normalizeForumText(text).replace(/\s+/g, ' ');
+  return {
+    parts: [{ kind: 'segment', id: 1, prefix: '', source }],
+    segments: [source],
+    wholeBody: true,
+  };
+}
+
+// What to send for a source in a script the reader does not read; null when
+// there is nothing to translate.
+function translationPlanFor(
+  source: ForumTranslationSource,
+  target: TranslationLocale,
+): ForumTranslationPlan | null {
+  if (source.kind === 'chat') {
+    return chatTranslationNeeded(source.text, target) ? planChatTranslation(source.text) : null;
+  }
+  if (!translationNeeded(source.text, target)) return null;
+  const plan = planForumTranslation(source.text, target);
+  return plan.segments.length > 0 ? plan : null;
 }
 
 export function segmentRequest(segments: readonly string[]): string {
@@ -282,7 +336,10 @@ export function forumTranslationCacheHash(text: string, target: TranslationLocal
 // Fixed v2 recipe: future prompt bumps must keep finding these rows. No v1
 // fallback, because those translations predate the corrected game names.
 export function legacyForumTranslationCacheHash(text: string, target: TranslationLocale): string {
-  const plan = planForumTranslation(text, target);
+  return legacyCacheHashForPlan(text, planForumTranslation(text, target));
+}
+
+function legacyCacheHashForPlan(text: string, plan: ForumTranslationPlan): string {
   const marker = plan.wholeBody ? '' : `${SEGMENTED_KEY_VERSION}\n`;
   return createHash('sha256')
     .update(`forum-translation-prompt-v2\n${marker}${normalizeForumText(text)}`, 'utf8')
@@ -521,9 +578,8 @@ export function createForumTranslationService(deps: ForumTranslationDeps): Forum
     async translate({ kind, id, target, meter }) {
       const source = await deps.loadSource(kind, id);
       if (!source) return { status: 'not_found' };
-      if (!translationNeeded(source.text, target)) return { status: 'same_language' };
-      const plan = planForumTranslation(source.text, target);
-      if (plan.segments.length === 0) return { status: 'same_language' };
+      const plan = translationPlanFor(source, target);
+      if (!plan) return { status: 'same_language' };
 
       const contentHash = cacheHashForPlan(source.text, plan);
       const model = deps.client.model;
@@ -542,7 +598,7 @@ export function createForumTranslationService(deps: ForumTranslationDeps): Forum
         ) ??
         servable(
           await deps.getCached({
-            contentHash: legacyForumTranslationCacheHash(source.text, target),
+            contentHash: legacyCacheHashForPlan(source.text, plan),
             targetLocale: target,
             promptVersion,
           }),

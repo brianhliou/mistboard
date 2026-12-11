@@ -44,9 +44,10 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Chinese checkers (#1232) is unreleased: the route parses, but with the build
-// flag off the board does not mount (no worker starts) and no picker offers it,
-// not even its own page's; an admin gets nothing extra.
+// Chinese checkers keeps its build flag as a kill switch after launch (#1232),
+// as Gomoku does: the route parses, but with the flag off the board does not
+// mount (no worker starts) and no picker offers it, not even its own page's; an
+// admin gets nothing extra.
 describe('Chinese checkers analysis gate', () => {
   it.each([false, true])('refuses the board with the flag off (admin=%s)', async (admin) => {
     setResolvedAdmin(admin);
@@ -127,8 +128,8 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(root.querySelector('.review-eval-bar')).not.toBeNull();
     expect(root.querySelector('.review-move-list')).not.toBeNull();
     const menu = root.querySelector('.move-nav-menu');
-    expect(menu?.textContent ?? '').not.toMatch(/Board editor|Study|Flip board/);
-    expect(root.querySelector('a[href^="/editor/gomoku"]')).toBeNull();
+    expect(menu?.textContent ?? '').toContain('Board editor');
+    expect(menu?.textContent ?? '').not.toMatch(/Study|Flip board/);
     expect(root.querySelector('[data-analysis-bar="flip"]')).toBeNull();
     root
       .querySelector('[data-square="a1"] .gomoku-hit')!
@@ -149,11 +150,12 @@ describe('Gomoku analysis admission and offerings', () => {
     expect(
       !!buildVariantPicker('gomoku').querySelector('[role="option"][data-variant="gomoku"]'),
     ).toBe(offered);
+    // The editor's picker asks the same gate (#1372).
     expect(
-      buildVariantPicker('xiangqi', '/editor').querySelector(
+      !!buildVariantPicker('xiangqi', '/editor').querySelector(
         '[role="option"][data-variant="gomoku"]',
       ),
-    ).toBeNull();
+    ).toBe(offered);
   });
 
   it('does not let a stale admin hint offer Gomoku after player auth resolves', () => {

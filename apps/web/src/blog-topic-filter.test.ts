@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 
 const trackMock = vi.hoisted(() => vi.fn());
 vi.mock('./analytics.js', async (importOriginal) => ({
@@ -85,6 +86,10 @@ function moreLink(section: HTMLElement | null): HTMLAnchorElement | null {
     section?.querySelector<HTMLAnchorElement>('.landing-row-header a.landing-row-more') ?? null
   );
 }
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('homepage deep-dives row More link', () => {
   it('is absent while the row shows every deep dive (6 of 6)', () => {

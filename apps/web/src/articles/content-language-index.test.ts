@@ -1,3 +1,4 @@
+import { loadArticleI18n } from '../article-i18n-runtime.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,6 +44,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
 });
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('content-language list pages (#1332)', () => {
   it('live at /blog/co-tuong and /blog/xadrez-chines, slugs no article uses', () => {

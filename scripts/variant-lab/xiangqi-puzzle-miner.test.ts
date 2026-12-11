@@ -7,6 +7,7 @@ import {
   applyStandardXiangqiMove,
   createInitialXiangqiState,
   getStandardXiangqiLegalMoves,
+  makeXiangqiPuzzleInitial,
   readXiangqiPositionOnlyPuzzle,
   standardXiangqiEngineFen,
   type XiangqiMove,
@@ -20,12 +21,15 @@ import type { XiangqiGameState } from '../../packages/game/src/variants-xiangqi.
 import { parseXiangqiScoredLines } from './xiangqi-pikafish-uci.ts';
 import { buildXiangqiPositionPacket } from './xiangqi-position-packet.ts';
 import {
+  buildDefenceProvedLine,
   buildGatedLine,
   dhtmlxqMeta,
   loadJsonGames,
   mineXiangqiPuzzleGame,
+  XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE,
   type XiangqiPuzzleMinerMetrics,
   type XiangqiPuzzleMinerOptions,
+  xiangqiAdvantageLineEndAtMaterial,
 } from './xiangqi-puzzle-miner.ts';
 
 test('DPXQ packet creation derives one captured setup move from the local game before auditing', async () => {
@@ -212,6 +216,170 @@ test('an ambiguous follow-up cannot publish only its earlier preparation capture
   assert.equal(built.ok, false);
   if (built.ok) return;
   assert.equal(built.reason, 'followup-not-unique');
+});
+
+// Decided 2026-12-03: an advantage puzzle ends once the material is won (the
+// lichess rule). The v4 line builder, given a later solver turn with more than
+// one good move, ends the line at the solver's last capture before it, if
+// that is still three plies and nets most of the root advantage.
+const sq = (text: string): XiangqiMove => {
+  const [from, to] = text.split('-') as [XiangqiMove['from'], XiangqiMove['to']];
+  return { from, to };
+};
+const position = (id: string, board: XiangqiGameState['board']): XiangqiGameState => ({
+  id,
+  moveNumber: 1,
+  progressClock: 0,
+  positionCounts: {},
+  status: { type: 'playing', turn: 'red' },
+  board,
+});
+/** Red chariot wins the a6 piece, then shuffles; Black's general steps. Red is
+ * up 0.5 before the line on board A (chariot 9 against horse 4 and cannon
+ * 4.5). */
+const boardA = () =>
+  position('material-end-a', {
+    d1: { color: 'red', role: 'general' },
+    a1: { color: 'red', role: 'chariot' },
+    e10: { color: 'black', role: 'general' },
+    a6: { color: 'black', role: 'horse' },
+    i10: { color: 'black', role: 'cannon' },
+  });
+/** Planted: the a6 piece is a soldier (1), and the horse that carries the
+ * advantage sits on b7, won only at the ambiguous turn. Red is down 0.5. */
+const boardB = () =>
+  position('material-end-b', {
+    d1: { color: 'red', role: 'general' },
+    a1: { color: 'red', role: 'chariot' },
+    e10: { color: 'black', role: 'general' },
+    a6: { color: 'black', role: 'soldier' },
+    b7: { color: 'black', role: 'horse' },
+    i10: { color: 'black', role: 'cannon' },
+  });
+const LINE_A = ['a1-a2', 'e10-e9', 'a2-a6', 'e9-e10', 'a6-b6', 'e10-e9', 'b6-b7'].map(sq);
+/**
+ * An engine scripted on the line: at each solver ply the line's move scores
+ * +600 and two other legal moves score -400 and -500, except at
+ * `ambiguousPly`, where the runner-up scores +580 (more than one good move).
+ * Defender plies answer with the line's move.
+ */
+function lineEngine(state: XiangqiGameState, line: XiangqiMove[], ambiguousPly: number) {
+  const at = new Map<string, { state: XiangqiGameState; ply: number }>();
+  let cur = makeXiangqiPuzzleInitial(state, state.id);
+  for (const [ply, move] of line.entries()) {
+    at.set(standardXiangqiEngineFen(cur), { state: cur, ply });
+    cur = applyStandardXiangqiMove(cur, move);
+  }
+  const token = (m: XiangqiMove) => xiangqiMoveToPikafishUci(m);
+  return {
+    newGame: async () => {},
+    analyzeFen: async (fen: string, _limits: unknown, ranks: number) => {
+      const here = at.get(fen);
+      assert.ok(here, `unscripted position ${fen}`);
+      const move = line[here.ply]!;
+      if (here.ply % 2 === 1)
+        return parseXiangqiScoredLines(
+          [`info depth 30 multipv 1 score cp -600 pv ${token(move)}`],
+          1,
+        );
+      const others = getStandardXiangqiLegalMoves(here.state)
+        .filter((m) => m.from !== move.from || m.to !== move.to)
+        .slice(0, 2);
+      const second = here.ply === ambiguousPly ? 580 : -400;
+      return parseXiangqiScoredLines(
+        [
+          `info depth 30 multipv 1 score cp 600 pv ${token(move)}`,
+          `info depth 30 multipv 2 score cp ${second} pv ${token(others[0]!)}`,
+          `info depth 30 multipv 3 score cp -500 pv ${token(others[1]!)}`,
+        ],
+        ranks,
+      );
+    },
+  };
+}
+const v4Options = (materialEnd = true) =>
+  ({
+    ...options(29),
+    maxAdvantageSolutionPlies: 7,
+    minSolutionPlies: 3,
+    ...(materialEnd
+      ? {
+          advantageEndsAtMaterial: {
+            minMaterialShare: XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE,
+          },
+        }
+      : {}),
+  }) as XiangqiPuzzleMinerOptions;
+
+test('v4: a line ambiguous at a later solver ply after a clean capture is kept, trimmed to the capture', async () => {
+  const built = await buildDefenceProvedLine(
+    lineEngine(boardA(), LINE_A, 6),
+    boardA(),
+    v4Options(),
+  );
+  assert.equal(built.ok, true, !built.ok ? built.reason : '');
+  if (!built.ok) return;
+  assert.deepEqual(built.pv, LINE_A.slice(0, 3));
+  // Horse won (400) against the 0.6 x (600 - 50) = 330 it had to reach.
+  assert.deepEqual(built.materialEnd, {
+    ambiguousPly: 6,
+    ambiguousReason: 'insufficient-separation',
+    netCp: 400,
+    neededCp: 330,
+  });
+  assert.equal(built.verifyScore.scoreCp, 600);
+});
+
+test('v4 without the material end (v3) still rejects the same line as followup-not-unique', async () => {
+  const built = await buildDefenceProvedLine(
+    lineEngine(boardA(), LINE_A, 6),
+    boardA(),
+    v4Options(false),
+  );
+  assert.equal(built.ok, false);
+  assert.equal(!built.ok && built.reason, 'followup-not-unique');
+});
+
+test('planted: a small grab kept while the advantage came from a later piece win is trimmed-material-short', async () => {
+  // The kept line wins a soldier (100); the +600 came from the horse taken at
+  // the ambiguous turn. Needed: 0.6 x (600 + 50) = 390.
+  const built = await buildDefenceProvedLine(
+    lineEngine(boardB(), LINE_A, 6),
+    boardB(),
+    v4Options(),
+  );
+  assert.equal(built.ok, false, 'the material guard must refuse the soldier grab');
+  assert.equal(!built.ok && built.reason, 'trimmed-material-short');
+  const end = xiangqiAdvantageLineEndAtMaterial(
+    makeXiangqiPuzzleInitial(boardB(), 'material-end-b'),
+    LINE_A.slice(0, 6),
+    600,
+    3,
+    XIANGQI_TRIMMED_ADVANTAGE_MIN_MATERIAL_SHARE,
+  );
+  assert.deepEqual(end, { ok: false, reason: 'trimmed-material-short', netCp: 100, neededCp: 390 });
+});
+
+test('v4: a trim that leaves fewer than the minimum plies still rejects as followup-not-unique', async () => {
+  // Ambiguous at the capture itself: what is left before it is one quiet ply.
+  const built = await buildDefenceProvedLine(
+    lineEngine(boardA(), LINE_A, 2),
+    boardA(),
+    v4Options(),
+  );
+  assert.equal(built.ok, false);
+  assert.equal(!built.ok && built.reason, 'followup-not-unique');
+});
+
+test('the material end counts the reply to the last kept move, so a recapture nets nothing', () => {
+  // Board A with a black chariot on a10 guarding a6: a2xa6 is met by a10xa6.
+  const board = { ...boardA().board, a10: { color: 'black' as const, role: 'chariot' as const } };
+  const initial = makeXiangqiPuzzleInitial(position('material-end-c', board), 'material-end-c');
+  const line = ['a1-a2', 'e10-e9', 'a2-a6', 'a10-a6'].map(sq);
+  const end = xiangqiAdvantageLineEndAtMaterial(initial, line, 600, 3, 0.6);
+  assert.equal(end.ok, false);
+  assert.equal(!end.ok && end.reason, 'trimmed-material-short');
+  assert.equal(!end.ok && end.netCp, -500);
 });
 
 test('DhtmlXQ metadata carries the archive page the source credit needs (#712)', () => {

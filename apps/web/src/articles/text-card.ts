@@ -17,7 +17,7 @@
 // reads as untranslated. A derived (Vietnamese) page draws the English card and
 // substitutes its own dictionary, so nothing here is marked translate="no" except
 // a name.
-import { translateArticleText } from '../article-i18n.js';
+import { translateArticleText } from '../article-i18n-runtime.js';
 import type { Locale } from '../i18n/locale.js';
 
 export const CARD_HANZI_FONT =

@@ -327,11 +327,13 @@ describe('correspondence Start a game: Chinese checkers (#1232)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('is offered only behind its flag, opens on Casual, and posts rated only when Rated is picked', () => {
+  it('is offered as a launched game, opens on Casual, and posts rated only when Rated is picked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
+    // Launched: correspondence-eligible like every public spec, so the picker
+    // offers it from the shared list; the server flag still refuses the seek.
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-    expect(offered()).not.toContain('chinese-checkers');
+    expect(offered()).toContain('chinese-checkers');
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     expect(offered()).toContain('chinese-checkers');
     setRatedModeEnabled(true, true);
@@ -370,7 +372,7 @@ describe('correspondence Start a game: Go 9x9 (#1231)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('offers Go only to an admin while its flag is off, and posts it casual', () => {
+  it('offers Go only to an admin while its flag is off, and posts it rated when asked', () => {
     const offered = () =>
       [...buildStartForm(() => {}).querySelector('select')!.options].map((option) => option.value);
     vi.stubEnv('VITE_GO_ENABLED', 'false');
@@ -388,8 +390,7 @@ describe('correspondence Start a game: Go 9x9 (#1231)', () => {
     const fetchMock = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetchMock);
     const body = postedBody(panel, fetchMock);
-    expect(body).toMatchObject({ gameSpecId: 'go' });
-    expect(body.rated).not.toBe(true);
+    expect(body).toMatchObject({ gameSpecId: 'go', rated: true });
   });
 });
 

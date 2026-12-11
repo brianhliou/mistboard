@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import openingPool from '../../../packages/game/src/gomoku-openings.json' with { type: 'json' };
 import { articleIsIndexable, canonicalArticleBase } from '../../server/src/article-meta.js';
 import { isArticleTranslationPublished } from './article-i18n.js';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { articleProse } from './article-prose.js';
 import { blogPosts } from './articles/blog-listing.js';
 import { createGomokuArticle, GOMOKU_OPENINGS_STUDY_URL } from './articles/content/gomoku.js';
@@ -28,6 +29,10 @@ import {
 } from './variant-public-surfaces.js';
 
 afterEach(() => vi.unstubAllEnvs());
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('public Gomoku rules page', () => {
   it('ends with computer and friend CTAs', () => {

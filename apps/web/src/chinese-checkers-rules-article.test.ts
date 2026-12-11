@@ -21,18 +21,18 @@ import {
   randomChineseCheckersMove,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Article } from './articles/types.js';
-import { articles, findArticle } from './articles-data.js';
 import {
-  CHINESE_CHECKERS_RULES_ARTICLE,
   CHINESE_CHECKERS_RULES_FRIEND_HREF,
   CHINESE_CHECKERS_RULES_PLAY_HREF,
   CHINESE_CHECKERS_SHOWCASE_GAME,
   CHINESE_CHECKERS_SHOWCASE_HEADING,
   CHINESE_CHECKERS_SHOWCASE_STUDY,
+  chineseCheckersArticle,
   chineseCheckersRulesArticle,
   chineseCheckersShowcase,
-} from './chinese-checkers-rules-article.js';
+} from './articles/content/chinese-checkers.js';
+import type { Article } from './articles/types.js';
+import { articles, findArticle } from './articles-data.js';
 import {
   CC_CHAIN_SVG,
   CC_FINISH_SVG,
@@ -57,7 +57,6 @@ import {
   ccRulesStarHoles,
   ccRulesStepPosition,
 } from './chinese-checkers-rules-diagrams.js';
-import { chineseCheckersRulesArticleForRoute } from './chinese-checkers-rules-route.js';
 import { webVariantTenantForSpecId } from './variant-tenant/registry.js';
 
 const holes = (text: string) => text.split(' ').map(ccRulesHole);
@@ -85,8 +84,9 @@ function articleText(article: Article): string {
   return parts.join('\n');
 }
 
-const prose = articleText(CHINESE_CHECKERS_RULES_ARTICLE);
+const prose = articleText(chineseCheckersArticle);
 const SHOWCASE_FIXTURE = { study: 'StudyAb1', chapter: 'Chapt_r2' } as const;
+const RAIL_BEFORE_CC = '/rules/jungle-flip';
 
 describe('Chinese checkers rules: the numbers and rules the text states', () => {
   it('the room plays 10 pieces a side on a 49-hole diamond, Red first', () => {
@@ -449,7 +449,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
   });
 
   it('ends on the play pair, computer then friend, with nothing after it', () => {
-    const last = CHINESE_CHECKERS_RULES_ARTICLE.sections.at(-1)!;
+    const last = chineseCheckersArticle.sections.at(-1)!;
     expect(last.blocks).toHaveLength(1);
     const block = last.blocks?.at(-1);
     expect(block).toMatchObject({ kind: 'cta' });
@@ -468,26 +468,26 @@ describe('Chinese checkers rules page: copy and shape', () => {
     ]);
     expect(CHINESE_CHECKERS_RULES_PLAY_HREF).toBe('/?play=computer&gameSpecId=chinese-checkers');
     expect(CHINESE_CHECKERS_RULES_FRIEND_HREF).toBe('/?play=friend&gameSpecId=chinese-checkers');
-    expect(
-      CHINESE_CHECKERS_RULES_ARTICLE.kind === 'rules' && CHINESE_CHECKERS_RULES_ARTICLE.playButtons,
-    ).toBe('computer-and-friend');
+    expect(chineseCheckersArticle.kind === 'rules' && chineseCheckersArticle.playButtons).toBe(
+      'computer-and-friend',
+    );
     // The friend link opens the setup on a game with a person: the tenant offers pvp.
     expect(webVariantTenantForSpecId('chinese-checkers')?.landing?.modes).toContain('pvp');
   });
 
   it('names the game Chinese Checkers, title case, in its title and text', () => {
-    expect(CHINESE_CHECKERS_RULES_ARTICLE.title).toBe('How to play Chinese Checkers');
-    const everything = [prose, CHINESE_CHECKERS_RULES_ARTICLE.audience ?? ''];
+    expect(chineseCheckersArticle.title).toBe('How to play Chinese Checkers');
+    const everything = [prose, chineseCheckersArticle.audience ?? ''];
     expect(everything.join('\n')).not.toMatch(/Chinese checkers/);
   });
 
   it('opens with the game’s Chinese name and answers where it comes from in the common questions', () => {
-    const intro = (CHINESE_CHECKERS_RULES_ARTICLE.intro ?? []).map((block) =>
+    const intro = (chineseCheckersArticle.intro ?? []).map((block) =>
       typeof block === 'string' ? block : block.kind === 'paragraph' ? block.text : '',
     );
     expect(intro.join('\n')).toContain('In China it is called tiaoqi (跳棋), "jump chess"');
     expect(intro.join('\n')).not.toMatch(/Despite the name/);
-    const sections = CHINESE_CHECKERS_RULES_ARTICLE.sections;
+    const sections = chineseCheckersArticle.sections;
     // Not a body section: an FAQ block, as the other rules pages do it, just
     // before the closing call to play.
     expect(sections.some((s) => s.heading === 'Is Chinese Checkers from China?')).toBe(false);
@@ -515,7 +515,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
   });
 
   it('keeps the draw section to draws, resigning and the clock', () => {
-    const draws = CHINESE_CHECKERS_RULES_ARTICLE.sections.find((s) => s.heading === 'Draws');
+    const draws = chineseCheckersArticle.sections.find((s) => s.heading === 'Draws');
     expect(draws?.blocks).toEqual([
       {
         kind: 'paragraph',
@@ -525,7 +525,7 @@ describe('Chinese checkers rules page: copy and shape', () => {
   });
 
   it('has four to seven diagrams, each with a caption', () => {
-    const figures = CHINESE_CHECKERS_RULES_ARTICLE.sections.flatMap((s) =>
+    const figures = chineseCheckersArticle.sections.flatMap((s) =>
       (s.blocks ?? []).filter((b) => typeof b !== 'string' && b.kind === 'raw-svg'),
     );
     expect(figures.length).toBeGreaterThanOrEqual(4);
@@ -546,107 +546,66 @@ describe('Chinese checkers rules page: copy and shape', () => {
     expect(prose).toContain('holes');
   });
 
-  it('stays out of the registry, so no prerender, index, sitemap or feed lists it', () => {
-    expect(findArticle('chinese-checkers')).toBeUndefined();
-    expect(articles.some((article) => article.slug === 'chinese-checkers')).toBe(false);
-    expect(CHINESE_CHECKERS_RULES_ARTICLE).toMatchObject({ noindex: true, showInIndex: false });
+  it('is in the registry, indexed, listed and dated for the launch (#1232)', () => {
+    expect(findArticle('chinese-checkers')).toBe(chineseCheckersArticle);
+    expect(articles.filter((article) => article.slug === 'chinese-checkers')).toHaveLength(1);
+    expect(chineseCheckersArticle.noindex).toBeUndefined();
+    expect(chineseCheckersArticle.showInIndex).toBeUndefined();
+    expect(chineseCheckersArticle).toMatchObject({
+      status: 'published',
+      publishedAt: '2026-12-09',
+      audience: 'Players learning two-player Chinese Checkers on Mistboard.',
+    });
+    expect(chineseCheckersArticle.thumbnail).toMatchObject({ kind: 'svg' });
+    expect(chineseCheckersArticle.tldr?.length).toBe(3);
   });
 });
 
-describe('Chinese checkers rules route gate', () => {
-  const open = { offered: () => true, admitted: () => true };
-  const path = '/rules/chinese-checkers';
-
-  it('mounts the page only when the build offers it and the server admitted the response', async () => {
-    await expect(
-      chineseCheckersRulesArticleForRoute('chinese-checkers', null, path, open),
-    ).resolves.toBe(CHINESE_CHECKERS_RULES_ARTICLE);
-    await expect(
-      chineseCheckersRulesArticleForRoute('chinese-checkers', null, path, {
-        ...open,
-        offered: () => false,
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it('refuses a flag-on build when the server sent no marker (planted)', async () => {
-    // Planted: a client built with the flag on, served the not-found shell by a
-    // flag-off server. If the gate trusted the build flag alone, the page would show.
-    await expect(
-      chineseCheckersRulesArticleForRoute('chinese-checkers', null, path, {
-        offered: () => true,
-        admitted: () => false,
-      }),
-    ).resolves.toBeNull();
-  });
-
-  it('reads the server marker from the document', async () => {
-    const meta = document.createElement('meta');
-    meta.name = 'mistboard-chinese-checkers-rules';
-    meta.content = 'enabled';
-    const { chineseCheckersRulesPageMarked } = await import('./chinese-checkers-rules-route.js');
-    expect(chineseCheckersRulesPageMarked()).toBe(false);
-    document.head.append(meta);
-    expect(chineseCheckersRulesPageMarked()).toBe(true);
-    meta.remove();
-  });
-
-  it('mounts zh-Hans and zh-Hant pages on their matching paths and refuses mismatched paths or other slugs', async () => {
-    const zhHans = await chineseCheckersRulesArticleForRoute(
-      'chinese-checkers',
-      'zh-Hans',
-      '/zh-hans/rules/chinese-checkers',
-      open,
-    );
-    expect(zhHans?.title).toBe('中国跳棋规则');
-    const zhHant = await chineseCheckersRulesArticleForRoute(
-      'chinese-checkers',
-      'zh-Hant',
-      '/zh-hant/rules/chinese-checkers',
-      open,
-    );
-    expect(zhHant?.title).toBe('中國跳棋規則');
-    for (const [slug, lang, pathname] of [
-      ['chinese-checkers', 'zh-Hans', '/rules/chinese-checkers'],
-      ['chinese-checkers', 'zh-Hant', '/zh-hans/rules/chinese-checkers'],
-      ['chinese-checkers', 'vi', '/vi/rules/chinese-checkers'],
-      ['chinese-checkers', null, '/rules/chinese-checkers/extra'],
-      ['go', null, '/rules/go'],
-    ] as const) {
-      await expect(
-        chineseCheckersRulesArticleForRoute(slug, lang, pathname, open),
-      ).resolves.toBeNull();
-    }
-  });
-
-  it('translates every string of the rules page (including the showcase section) in zh-Hans and zh-Hant', async () => {
+describe('Chinese checkers rules page: zh', () => {
+  it('translates every string of the page, the showcase section included, in zh-Hans and zh-Hant', async () => {
     const { articleProse } = await import('./article-prose.js');
-    const {
-      hasChineseCheckersRulesTranslation,
-      translateChineseCheckersRulesArticle,
-      translateChineseCheckersRulesText,
-    } = await import('./chinese-checkers-rules-i18n.js');
+    const { chineseCheckersRulesDictionary } = await import('./chinese-checkers-rules-i18n.js');
+    const { translateArticle } = await import('./article-i18n.js');
     const full = chineseCheckersRulesArticle(SHOWCASE_FIXTURE);
+    const dicts = {
+      'zh-Hans': chineseCheckersRulesDictionary('zh-Hans', SHOWCASE_FIXTURE),
+      'zh-Hant': chineseCheckersRulesDictionary('zh-Hant', SHOWCASE_FIXTURE),
+    } as const;
     const missing: string[] = [];
     for (const { path: fieldPath, text } of articleProse(full)) {
       for (const lang of ['zh-Hans', 'zh-Hant'] as const) {
-        if (!hasChineseCheckersRulesTranslation(lang, text)) {
-          missing.push(`[${lang}] ${fieldPath}: ${text}`);
-        }
+        if (!Object.hasOwn(dicts[lang], text)) missing.push(`[${lang}] ${fieldPath}: ${text}`);
       }
     }
     expect(missing).toEqual([]);
 
-    const hans = translateChineseCheckersRulesArticle(full, 'zh-Hans');
-    const hant = translateChineseCheckersRulesArticle(full, 'zh-Hant');
-    expect(articleText(hans)).not.toBe(articleText(hant));
     const simplifiedOnly = /[将帅马车过双应这个们时说对开关门问题见长无从为国让选级复盘与条样难]/;
     const leaked = [...articleProse(full)].filter(({ text }) => {
-      const s = translateChineseCheckersRulesText('zh-Hans', text);
-      const t = translateChineseCheckersRulesText('zh-Hant', text);
-      return s === t && simplifiedOnly.test(t);
+      const s = dicts['zh-Hans'][text];
+      const t = dicts['zh-Hant'][text];
+      return s === t && simplifiedOnly.test(t ?? '');
     });
     expect(leaked).toEqual([]);
+
+    // The registered page goes through the site's article translation, with its
+    // own wording where a label means something else site-wide.
+    const hans = translateArticle(chineseCheckersArticle, 'zh-Hans');
+    const hant = translateArticle(chineseCheckersArticle, 'zh-Hant');
+    expect(hans.title).toBe('中国跳棋规则');
+    expect(hant.title).toBe('中國跳棋規則');
+    expect(hans.sections[0]?.heading).toBe('棋盘与开局');
+    expect(hant.sections[0]?.heading).toBe('棋盤與開局');
+    expect(articleText(hans)).not.toBe(articleText(hant));
+  });
+
+  it('adds the showcase strings only while the page shows a study', async () => {
+    const { chineseCheckersRulesDictionary } = await import('./chinese-checkers-rules-i18n.js');
+    const without = chineseCheckersRulesDictionary('zh-Hans', null);
+    const withStudy = chineseCheckersRulesDictionary('zh-Hans', SHOWCASE_FIXTURE);
+    expect(Object.hasOwn(without, CHINESE_CHECKERS_SHOWCASE_HEADING)).toBe(false);
+    expect(Object.hasOwn(withStudy, CHINESE_CHECKERS_SHOWCASE_HEADING)).toBe(true);
+    const studyLine = Object.entries(withStudy).find(([en]) => en.includes('(/study/StudyAb1)'));
+    expect(studyLine?.[1]).toContain('(/study/StudyAb1)');
   });
 });
 
@@ -687,7 +646,7 @@ describe('Chinese checkers rules page: the game between the bots', () => {
       CHINESE_CHECKERS_SHOWCASE_STUDY === null &&
       !import.meta.env.VITE_CHINESE_CHECKERS_SHOWCASE_STUDY
     )
-      expect(CHINESE_CHECKERS_RULES_ARTICLE.sections).toEqual(article.sections);
+      expect(chineseCheckersArticle.sections).toEqual(article.sections);
   });
 
   it('puts the game right before the common questions, with its embed and study link, once set', () => {
@@ -772,7 +731,7 @@ describe('Chinese checkers rules page: rendered', () => {
   it('shows the same play pair at the top and as the last thing on the page, flag on', async () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
     const { buildArticlePageFrom } = await import('./articles.js');
-    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
+    const page = buildArticlePageFrom(chineseCheckersArticle);
     const rows = [...page.querySelectorAll<HTMLElement>('.article-play-cta')];
     expect(rows).toHaveLength(2);
     expect(rows[0]!.outerHTML).toBe(rows[1]!.outerHTML);
@@ -799,32 +758,32 @@ describe('Chinese checkers rules page: rendered', () => {
     expect(page.querySelectorAll('svg.cc-star')).toHaveLength(1);
   });
 
-  it('shows no play row with the flag off', async () => {
+  it('keeps its play row with the web flag off: the launched spec is the switch (#1232)', async () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-    const { buildArticlePageFrom } = await import('./articles.js');
-    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
-    expect(page.querySelectorAll('.article-play-cta')).toHaveLength(0);
+    const { buildArticlePage } = await import('./articles.js');
+    const page = buildArticlePage('chinese-checkers');
+    expect(page.querySelectorAll('.article-play-cta')).toHaveLength(2);
   });
 
-  it('carries the rules rail with itself last, named and marked, and joins no other page', async () => {
-    const { buildArticlePageFrom, buildArticlePage } = await import('./articles.js');
-    const page = buildArticlePageFrom(CHINESE_CHECKERS_RULES_ARTICLE);
+  it('carries the rules rail in shelf order, after Flip Jungle, and joins every other page’s rail', async () => {
+    const { buildArticlePage } = await import('./articles.js');
+    const page = buildArticlePage('chinese-checkers');
     const links = [...page.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
     expect(links.length).toBeGreaterThan(2);
     const current = links.filter((link) => link.getAttribute('aria-current') === 'page');
     expect(current).toHaveLength(1);
-    expect(current[0]).toBe(links.at(-1));
     expect(current[0]?.textContent?.trim()).toBe('Chinese Checkers');
     expect(current[0]?.querySelector('.variant-marker')?.getAttribute('aria-label')).toBe(
       'Chinese Checkers marker',
     );
+    const at = links.indexOf(current[0]!);
+    expect(links[at - 1]?.getAttribute('href')).toBe(RAIL_BEFORE_CC);
 
-    // Unlaunched: no registered rules page links to it.
+    // Launched: another rules page's rail links to it.
     const other = buildArticlePage('gomoku');
     const otherHrefs = [...other.querySelectorAll<HTMLAnchorElement>('.article-variant-sidebar a')];
-    expect(otherHrefs.length).toBeGreaterThan(2);
-    expect(otherHrefs.some((link) => link.getAttribute('href')?.includes('chinese-checkers'))).toBe(
-      false,
-    );
+    expect(
+      otherHrefs.filter((link) => link.getAttribute('href') === '/rules/chinese-checkers'),
+    ).toHaveLength(1);
   });
 });

@@ -191,8 +191,8 @@ export const EN_PLAY = {
   'result.goTotals': '{winner} to {loser}',
   'result.five': 'five in a row',
   'result.boardFull': 'a full board',
-  // Chinese checkers (#1232), unlaunched. Short board labels and notices,
-  // machine-translated in both Chinese catalogs (the rules page stays English).
+  // Chinese checkers (#1232). Short board labels and notices,
+  // machine-translated in both Chinese catalogs.
   'live.chineseCheckersTitle': 'Chinese Checkers',
   'live.chineseCheckersBoard': 'Chinese Checkers board',
   'live.chineseCheckersSelect': 'Tap one of your pieces, then the hole to move it to.',
@@ -246,7 +246,7 @@ export const EN_PLAY = {
   // Live board status line + action notice (live-status.ts). These render on
   // every board in every variant, so they are the most-seen strings on the site.
   'live.statusAccessRejected': 'Access rejected',
-  'live.statusSessionMoved': 'Session moved',
+  'live.statusOpenElsewhere': 'Open on another device',
   'live.statusConnecting': 'Connecting',
   'live.statusReconnecting': 'Reconnecting',
   'live.statusGameAborted': 'Game aborted',
@@ -256,7 +256,8 @@ export const EN_PLAY = {
   'live.statusYourMove': 'Your move',
   'live.statusOpponentMove': 'Opponent move',
   'live.statusWaitingForBoard': 'Waiting for board',
-  'live.bodyDisplaced': 'A newer tab is now controlling this seat.',
+  'live.bodyOpenElsewhere': 'This game is open on another device.',
+  'live.playHere': 'Play here',
   'live.bodyDisconnected': 'The socket closed. Mistboard will retry automatically.',
   'live.bodyReconnecting': 'Trying to restore your room state and seat.',
   'live.bodyOpeningRoom': 'Opening the room and loading the current server state.',
@@ -415,6 +416,10 @@ export const EN_PLAY = {
   'correspondence.hostTitle': 'Play {name}',
   'correspondence.hostBody':
     'A casual game at {days} days per move. Pick a game and a side, and it starts right away.',
+  'correspondence.anyoneTitle': 'Play anyone',
+  'correspondence.anyoneBody':
+    'Post a game and any player can accept it, or send the link to a friend. You pick the game and how many days each move gets.',
+  'correspondence.anyoneSignIn': 'Sign in to post a game',
   'correspondence.hostPlay': 'Play {name}',
   'correspondence.hostSignIn': 'Sign in to play',
   'correspondence.hostSignInVariant': 'Sign in to play {variant}',
@@ -477,7 +482,7 @@ export const EN_PLAY = {
   'correspondence.expiresIn': 'expires in {time}',
   'correspondence.heroTitle': 'Games that wait for you',
   'correspondence.heroPitch':
-    'We give every move days, not minutes. Play from any device, move when it suits you, and we keep the clock.',
+    'Play anyone on Mistboard, with days for every move instead of minutes. Move from any device when it suits you, and we keep the clock.',
   'correspondence.factDays': '{list} days per move',
   'correspondence.factReminders': 'Reminders before a deadline',
   'correspondence.factVariantsMore': '{list} and {count} more',
@@ -492,9 +497,6 @@ export const EN_PLAY = {
   'correspondence.step3Title': 'We keep the clock',
   'correspondence.step3Body':
     'We track every deadline, flag your turn in the notification bell and email you before time runs out.',
-  'correspondence.firstTitle': 'Start the first game',
-  'correspondence.firstBody':
-    'Nobody has a seek up right now. Create an account, post one, and it is the first thing the next visitor sees here.',
   'puzzle.heading': 'Puzzles',
   'puzzle.loading': 'Loading',
   'puzzle.none': 'No puzzles',
@@ -843,7 +845,6 @@ export const EN_PLAY = {
   'live.titleGameFinished': 'Game finished',
   'live.titleGameInProgress': 'Game in progress',
   'live.roomPlayDisabled': 'This account cannot play games. Sign in with your playing account.',
-  'live.roomDisplaced': 'Another tab reclaimed this seat.',
   'live.roomOpeningSocket': 'Opening the room socket.',
   'live.roomReturnToLatest': 'Return to latest before making a move.',
   'live.roomInviteBody': 'Copy the invite link and send it to your opponent.',
@@ -1406,7 +1407,9 @@ export const CRITICAL_PLAY_I18N_KEYS = [
   'live.titleGameFinished',
   'live.titleGameInProgress',
   'live.roomPlayDisabled',
-  'live.roomDisplaced',
+  'live.statusOpenElsewhere',
+  'live.bodyOpenElsewhere',
+  'live.playHere',
   'live.roomOpeningSocket',
   'live.roomReturnToLatest',
   'live.roomInviteBody',

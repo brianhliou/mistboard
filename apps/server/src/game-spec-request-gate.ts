@@ -150,8 +150,8 @@ const GATED_GAME_SPECS = {
     disabledError: 'xiangqi_mahjong_disabled',
     notIntegratedError: 'xiangqi_mahjong_not_integrated',
   },
-  // Unlaunched (#1232): its tenant serves casual bot games only while the
-  // flag is on; the chess stack always rejects it.
+  // Chinese Checkers (#1232): its tenant serves games only while the kill
+  // switch is on; the chess stack always rejects it.
   'chinese-checkers': {
     enabled: chineseCheckersEnabled,
     disabledError: 'chinese_checkers_disabled',

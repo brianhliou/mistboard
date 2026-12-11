@@ -27,6 +27,9 @@ import type { TenantSeat, TenantSeatTokenState } from './tenant.js';
 
 export type TenantSeatClient<C extends string> = {
   displaced: boolean;
+  // The network client id: one per browser per room (every tab of a browser
+  // shares it), so it is what tells another tab from another device.
+  id: string;
   // A live client's seat may be 'spectator' (debug-authorized read-only viewer);
   // displacement only ever matches on a real color, so a spectator never
   // displaces or is displaced. See TenantLiveClient in ws.ts.
@@ -323,6 +326,10 @@ export function displaceOlderTenantSeatClients<
     if (client === newest) continue;
     if (client.displaced) continue;
     if (client.seat !== newest.seat) continue;
+    // Another tab of the same browser (same per-room client id) stays live on
+    // the seat: both already passed seat auth, and the move gate keys on this
+    // id. Only another device (a different id) takes the seat over.
+    if (client.id === newest.id) continue;
     client.displaced = true;
     try {
       client.socket.close(4000, 'duplicate session');

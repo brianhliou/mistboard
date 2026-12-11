@@ -298,7 +298,7 @@ export async function mountStudyReview(
       });
     }
     case 'chinese-checkers': {
-      // Unlaunched (#1232): the server hides every Chinese checkers study while
+      // Kill switch (#1232): the server hides every Chinese checkers study while
       // its flag is off; the board refuses too, so a stale page cannot mount one.
       const { chineseCheckersEnabled } = await import('./../feature-flags.js');
       if (!chineseCheckersEnabled()) throw new Error('unsupported study variant: chinese-checkers');

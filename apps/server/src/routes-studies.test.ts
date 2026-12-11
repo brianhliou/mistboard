@@ -560,11 +560,11 @@ test('a non-admin creates public Gomoku chapters and unknown variants fail close
   assert.equal(writes, beforeRefusal);
 });
 
-// Chinese checkers studies are flag-gated (#1232): with
-// MISTBOARD_CHINESE_CHECKERS_ENABLED off, create and add-chapter refuse the
-// variant and a stored study reads as missing to everyone, admins included;
-// with it on, a member creates and reads one like any other study.
-test('Chinese checkers studies exist only while their flag is on', async (t) => {
+// Chinese checkers studies left the flag gate at launch (#1232): with
+// MISTBOARD_CHINESE_CHECKERS_ENABLED off, a member still creates, reads and
+// adds a chapter to one like any other study. The gate's own behaviour for a
+// re-gated id is pinned in study-flag-gate.test.ts.
+test('launched Chinese checkers studies stay open with the flag off', async (t) => {
   init('postgres://mistboard@127.0.0.1:9/never');
   t.after(close);
   // Admins pass the admin-only gate: the flag gate must still hide the study.
@@ -611,7 +611,7 @@ test('Chinese checkers studies exist only while their flag is on', async (t) => 
         root: JSON.parse(values[6] as string),
         version: 1,
       };
-      return { rows: [] };
+      return { rows: [chapter] };
     }
     if (sql.includes('SELECT c.variant'))
       return { rows: chapter ? [{ variant: chapter.variant }] : [] };
@@ -621,6 +621,9 @@ test('Chinese checkers studies exist only while their flag is on', async (t) => 
       return { rows: [] };
     if (sql.includes('FROM studies s')) return { rows: study ? [study] : [] };
     if (sql.includes('FROM study_chapters')) return { rows: chapter ? [chapter] : [] };
+    if (sql.startsWith('UPDATE studies SET updated_at')) return { rows: [] };
+    if (sql.includes('SELECT owner_id FROM studies'))
+      return { rows: study ? [{ owner_id: study.owner_id }] : [] };
     assert.fail(`Unexpected study query: ${sql}`);
   };
   t.mock.method(getPool(), 'query', query);
@@ -654,12 +657,6 @@ test('Chinese checkers studies exist only while their flag is on', async (t) => 
   }
 
   process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'false';
-  const refused = await create();
-  assert.equal(refused.status, 400);
-  assert.deepEqual(JSON.parse(refused.body), { error: 'unsupported_variant' });
-  assert.equal(writes, 0);
-
-  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
   const created = await create();
   assert.equal(created.status, 201, created.body);
   const body = JSON.parse(created.body);
@@ -669,17 +666,17 @@ test('Chinese checkers studies exist only while their flag is on', async (t) => 
   assert.equal(shown.status, 200, shown.body);
   assert.deepEqual(JSON.parse(shown.body).chapters[0].root, root);
 
-  // Flag switched off after the fact: the stored study is gone for everyone,
-  // and a second chapter cannot be added to it.
+  // The flag switched on changes nothing a reader sees, and a second chapter
+  // goes in with it off.
+  process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'true';
+  assert.equal((await read(body.study.id)).status, 200);
   process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED = 'false';
-  const hidden = await read(body.study.id);
-  assert.equal(hidden.status, 404, hidden.body);
   const beforeAdd = writes;
   const added = await post(`/api/studies/${body.study.id}/chapters`, {
     name: 'Two',
     variant: 'chinese-checkers',
     root,
   });
-  assert.notEqual(added.status, 201, added.body);
-  assert.equal(writes, beforeAdd);
+  assert.equal(added.status, 201, added.body);
+  assert.ok(writes > beforeAdd);
 });

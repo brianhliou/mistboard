@@ -9,6 +9,7 @@
 // on the page and the rooms a build reads come from the same WHERE clause, so
 // the two cannot disagree about what "the games of September" means.
 
+import type pg from 'pg';
 import { firstPartyBotForId } from './first-party-bots.js';
 import { bothSidesMoved, countedHumanGame } from './persistence-counted-games.js';
 import { getPool } from './persistence-db.js';
@@ -324,4 +325,36 @@ export async function insertDataFileIfAbsent(file: NewDataFile): Promise<boolean
     [file.key, file.kind, file.format, file.gameCount, file.byteSize, file.sha256, file.content],
   );
   return (result.rowCount ?? 0) > 0;
+}
+
+// A stored file keeps the names its games had when it was built, so closing an
+// account (persistence-auth.ts closeUserAccount, #1354) drops every human
+// monthly file that can hold a game the account sat in, inside the closure's
+// transaction: the variant's file and the all-variants file of that game's
+// month, in both formats, everyone's and each bot's or opponent's (a person's
+// game against a bot is in that bot's file too). The next request rebuilds
+// them from the renamed seats, under a new content-addressed URL. Engine
+// files hold bot-vs-bot games only and collections imported ones, so neither
+// can name an account. Variant ids are [a-z0-9-], so one is safe inside the
+// key pattern. Returns the keys dropped.
+export async function dropStoredDataFilesForUser(
+  client: pg.PoolClient,
+  userId: string,
+): Promise<string[]> {
+  const { rows } = await client.query<{ file_key: string }>(
+    `DELETE FROM game_data_files f
+     USING (
+       SELECT DISTINCT to_char(date_trunc('month', g.ended_at AT TIME ZONE 'UTC'), 'YYYY-MM') AS month,
+              g.variant
+       FROM games g
+       JOIN game_participants p ON p.game_id = g.room_id
+       WHERE p.subject_type = 'user' AND p.subject_id = $1 AND g.ended_at IS NOT NULL
+     ) seated
+     WHERE f.kind = 'monthly'
+       AND f.file_key ~ ('^((bots|opponents)/[^/]+/)?monthly/' || seated.month
+                         || '/(' || seated.variant || '|all)\\.(jsonl|pgn)\\.gz$')
+     RETURNING f.file_key`,
+    [userId],
+  );
+  return rows.map((row) => row.file_key);
 }

@@ -33,4 +33,14 @@ describe('homepageShowcaseGames', () => {
       expect(pickHeroPovForGame(game)).toBe(winner);
     }
   });
+
+  // Chinese checkers' second seat is Blue (#1232): its win turns the board to
+  // the second seat, as a black win does.
+  it('turns to the second seat for a Chinese checkers blue-wins', () => {
+    const [game] = homepageShowcaseGames();
+    if (!game) throw new Error('no showcase game');
+    expect(pickHeroPovForGame({ ...game, variant: 'chinese-checkers', result: 'blue-wins' })).toBe(
+      'black',
+    );
+  });
 });

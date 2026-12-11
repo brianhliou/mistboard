@@ -1,6 +1,5 @@
 // feature-flags has no imports, so this module still loads without
 // @mistboard/game built.
-import { chineseCheckersEnabled } from '../feature-flags.js';
 
 export type Locale = 'en' | 'zh-Hans' | 'zh-Hant';
 
@@ -302,28 +301,25 @@ export const LOCALIZED_ANALYSIS_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
   'gomoku',
 ];
 
 function isLocalizedAnalysisPathname(pathname: string): boolean {
   const match = /^\/analysis\/([a-z0-9-]+)$/.exec(pathname);
   if (match === null) return false;
-  // Chinese Checkers (#1232) is unreleased: its zh boards answer only behind
-  // its flag, as in analysis-catalog.ts.
-  return (
-    LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]) ||
-    (match[1] === 'chinese-checkers' && chineseCheckersEnabled())
-  );
+  return LOCALIZED_ANALYSIS_PATH_SLUGS.includes(match[1]);
 }
 
 /** The board editors that also answer under /zh-hans and /zh-hant: every
- *  launched board with an editor (Gomoku has none). Spelled out for the same
+ *  launched board with an editor. Spelled out for the same
  *  reason as the analysis list; editor-catalog.test.ts pins it to the catalog's
  *  LOCALIZED_EDITOR_VARIANT_IDS. */
 export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'xiangqi',
   'jieqi',
   'banqi',
+  'ffq-banqi',
   'three-kingdoms-banqi',
   'duck-xiangqi',
   'crazyhouse-xiangqi',
@@ -331,6 +327,7 @@ export const LOCALIZED_EDITOR_PATH_SLUGS: readonly string[] = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'gomoku',
 ];
 
 function isLocalizedEditorPathname(pathname: string): boolean {

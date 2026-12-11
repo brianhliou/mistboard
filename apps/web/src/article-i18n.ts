@@ -15,6 +15,7 @@ import { hasOwnKey } from '@mistboard/game';
 import { MOVED_POSTS_ZH_HANS, MOVED_POSTS_ZH_HANT } from './article-i18n-moved-posts.js';
 import { endgamePageDictionary } from './articles/xiangqi-endgames-text.js';
 import type { Article } from './articles-data.js';
+import { chineseCheckersRulesDictionary } from './chinese-checkers-rules-i18n.js';
 import { contentLocalePrefix, type Locale, localizedHref } from './i18n/locale.js';
 
 export type ArticleLang = Extract<Locale, 'zh-Hans' | 'zh-Hant'>;
@@ -250,6 +251,9 @@ export const TRANSLATED_ARTICLE_SLUGS = [
   // Machine-drafted 2026-11-14, not native-reviewed, from the signed-off English.
   // Piece names follow the banqi rules translations.
   'three-kingdoms-banqi',
+  // Machine-drafted 2026-12-05, not native-reviewed, from the English signed off
+  // that day (chinese-checkers-rules-i18n.ts); listed with the launch (#1232).
+  'chinese-checkers',
 ] as const;
 
 // Published articles that deliberately have no zh pages, each with its reason.
@@ -300,6 +304,9 @@ export function localizedArticleHref(article: Article, locale: Locale): string {
 }
 
 const ZH_HANS: Record<string, string> = {
+  // First, so a short label the flat dictionary already holds keeps its site-wide
+  // value; the page's own wording comes back through ARTICLE_SCOPED_DICTS.
+  ...chineseCheckersRulesDictionary('zh-Hans'),
   // #1150 rules summaries: machine-drafted Simplified, using existing rules terminology.
   'Each turn, move a piece or drop one from your hand. Captured pieces join your hand in your color.':
     '每回合走一枚棋子，或从持子中打入一枚。吃掉的棋子变成己方颜色，加入持子。',
@@ -820,29 +827,27 @@ const ZH_HANS: Record<string, string> = {
   'Fog Xiangqi: the chariot the fog hid': '迷雾象棋：迷雾藏住的车',
   'In [Fog Xiangqi](/rules/fog-xiangqi) each side sees only the points its own pieces can reach, and the game ends when a general is taken. I was Black.':
     '在[迷雾象棋](/rules/fog-xiangqi)中，每方只能看见己方棋子能走到的点，吃掉将或帅，对局就结束。我执黑。',
-  'Fog Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '迷雾象棋，@rebirthfox333 对 @brianhliou-dev，附注解',
+  'Fog Xiangqi, @rebirthfox333 vs @brianhliou, annotated':
+    '迷雾象棋，@rebirthfox333 对 @brianhliou，附注解',
   "Red's sixth move decided it: the chariot went to a point my horse guarded from under the fog, and the horse took it. The engine sees the whole board, so its marks show what a move cost, not what either of us could see. Not all of mine have that excuse: on my first two moves my cannon could have taken a horse in plain view.":
     '红方第 6 步决定了胜负：车走到了我的马在迷雾下护着的点，被马吃掉。引擎看得见整个棋盘，所以它的标记反映的是一步棋的代价，而不是我们当时各自看得到什么。我的失误并不都能这样开脱：头两步我的炮本可以吃掉一个就在眼前的马。',
   'Banqi: the flips that dealt the game': '暗棋：翻子定了这盘棋',
   'In [banqi](/rules/banqi) all 32 pieces start face down on half a board. A turn is a flip or a move, and the first flip decides the colours. Mine turned up a black elephant.':
     '在[暗棋](/rules/banqi)中，32 个棋子全部背面朝上摆在半个棋盘上。每回合要么翻一个子，要么走一步，第一次翻子决定双方颜色。我翻出的是一个黑象。',
-  'Banqi, @brianhliou-dev vs @rebirthfox333, annotated':
-    '暗棋，@brianhliou-dev 对 @rebirthfox333，附注解',
+  'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 对 @rebirthfox333，附注解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盘给每次翻子打两次分：一次评翻子这个选择，一次评翻出了什么（[原理见此](/blog/skill-vs-luck)）。有一次翻子对我很不利，翻出一个红炮，下一步就吃掉了我的炮。但整盘算下来，我的选择让我损失的比运气更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步车和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除将帅外的棋子都背面朝上开局，按所在原位的棋子走法行棋，走动后翻开。',
-  'Jieqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '揭棋，@rebirthfox333 对 @brianhliou-dev，附注解',
+  'Jieqi, @rebirthfox333 vs @brianhliou, annotated': '揭棋，@rebirthfox333 对 @brianhliou，附注解',
   'It was level until move 22, when my chariot went to f3 and the engine had me losing; f2 would have held. Red took back with a face-down piece, which turned out to be an elephant, and went on to mate me.':
     '第 22 回合之前局面一直均势，那一步我的车走到 f3，引擎随即判我要输；走 f2 本可以守住。红方用一个暗子吃回，翻开是一枚相，之后把我将死。',
   'Duck Xiangqi: the endgame lost by waiting': '鸭子象棋：残局里一味等着，输了',
   'In [Duck Xiangqi](/rules/duck-xiangqi) every turn is a move and then a duck placement on an empty point, which blocks it for both sides. The game is won by taking the general.':
     '在[鸭子象棋](/rules/duck-xiangqi)中，每回合先走一步棋，再把鸭子放到一个空点上，这个点双方都不能用。吃掉对方的将帅即获胜。',
-  'Duck Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '鸭子象棋，@rebirthfox333 对 @brianhliou-dev，附注解',
+  'Duck Xiangqi, @rebirthfox333 vs @brianhliou, annotated':
+    '鸭子象棋，@rebirthfox333 对 @brianhliou，附注解',
   "I was ahead until move 20, when I left my horse where Red's chariot could take it. In the endgame I shuffled my general back and forth while Red's soldiers crossed the river, and Red went on to win.":
     '第 20 回合之前我一直领先，那一步我把马留在了红车吃得到的地方。残局里我把将来回挪动，红方的兵趁机过河，最后红方赢了。',
   'Why the chart is smoothed': '走势图为何经过平滑',
@@ -7971,6 +7976,7 @@ const ZH_HANS: Record<string, string> = {
 
 const ZH_HANT: Record<string, string> = {
   ...ZH_HANS,
+  ...chineseCheckersRulesDictionary('zh-Hant'),
   // #1150 rules summaries: machine-drafted Traditional, using existing rules terminology.
   'Each turn, move a piece or drop one from your hand. Captured pieces join your hand in your color.':
     '每回合走一枚棋子，或從持子中打入一枚。吃掉的棋子變成己方顏色，加入持子。',
@@ -8491,29 +8497,27 @@ const ZH_HANT: Record<string, string> = {
   'Fog Xiangqi: the chariot the fog hid': '迷霧象棋：迷霧藏住的車',
   'In [Fog Xiangqi](/rules/fog-xiangqi) each side sees only the points its own pieces can reach, and the game ends when a general is taken. I was Black.':
     '在[迷霧象棋](/rules/fog-xiangqi)中，每方只能看見己方棋子能走到的點，吃掉將或帥，對局就結束。我執黑。',
-  'Fog Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '迷霧象棋，@rebirthfox333 對 @brianhliou-dev，附註解',
+  'Fog Xiangqi, @rebirthfox333 vs @brianhliou, annotated':
+    '迷霧象棋，@rebirthfox333 對 @brianhliou，附註解',
   "Red's sixth move decided it: the chariot went to a point my horse guarded from under the fog, and the horse took it. The engine sees the whole board, so its marks show what a move cost, not what either of us could see. Not all of mine have that excuse: on my first two moves my cannon could have taken a horse in plain view.":
     '紅方第 6 步決定了勝負：車走到了我的馬在迷霧下護著的點，被馬吃掉。引擎看得見整個棋盤，所以它的標記反映的是一步棋的代價，而不是我們當時各自看得到什麼。我的失誤並不都能這樣開脫：頭兩步我的炮本可以吃掉一隻就在眼前的馬。',
   'Banqi: the flips that dealt the game': '暗棋：翻子定了這盤棋',
   'In [banqi](/rules/banqi) all 32 pieces start face down on half a board. A turn is a flip or a move, and the first flip decides the colours. Mine turned up a black elephant.':
     '在[暗棋](/rules/banqi)中，32 顆棋子全部背面朝上擺在半個棋盤上。每回合要麼翻一顆子，要麼走一步，第一次翻子決定雙方顏色。我翻出的是一顆黑象。',
-  'Banqi, @brianhliou-dev vs @rebirthfox333, annotated':
-    '暗棋，@brianhliou-dev 對 @rebirthfox333，附註解',
+  'Banqi, @brianhliou vs @rebirthfox333, annotated': '暗棋，@brianhliou 對 @rebirthfox333，附註解',
   "The board grades each flip twice: once for the choice to flip, once for what came up ([how that works](/blog/skill-vs-luck)). One flip went badly for me, a red cannon that took my cannon on the next move. But over the game my choices cost me more than the luck did, and I flipped 19 times to rebirthfox's 10.":
     '棋盤給每次翻子打兩次分：一次評翻子這個選擇，一次評翻出了什麼（[原理見此](/blog/skill-vs-luck)）。有一次翻子對我很不利，翻出一顆紅炮，下一步就吃掉了我的砲。但整盤算下來，我的選擇讓我損失的比運氣更多，而且我翻了 19 次，rebirthfox 只翻了 10 次。',
   'Jieqi: the chariot move and the face-down recapture': '揭棋：一步車和一次暗子回吃',
   'In [jieqi](/rules/jieqi) every piece but the generals starts face down, moves as the piece whose home point it stands on, and turns face up once it moves.':
     '在[揭棋](/rules/jieqi)中，除將帥外的棋子都背面朝上開局，按所在原位的棋子走法行棋，走動後翻開。',
-  'Jieqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '揭棋，@rebirthfox333 對 @brianhliou-dev，附註解',
+  'Jieqi, @rebirthfox333 vs @brianhliou, annotated': '揭棋，@rebirthfox333 對 @brianhliou，附註解',
   'It was level until move 22, when my chariot went to f3 and the engine had me losing; f2 would have held. Red took back with a face-down piece, which turned out to be an elephant, and went on to mate me.':
     '第 22 回合之前局面一直均勢，那一步我的車走到 f3，引擎隨即判我要輸；走 f2 本可以守住。紅方用一顆暗子吃回，翻開是一顆相，之後把我將死。',
   'Duck Xiangqi: the endgame lost by waiting': '鴨子象棋：殘局裡一味等著，輸了',
   'In [Duck Xiangqi](/rules/duck-xiangqi) every turn is a move and then a duck placement on an empty point, which blocks it for both sides. The game is won by taking the general.':
     '在[鴨子象棋](/rules/duck-xiangqi)中，每回合先走一步棋，再把鴨子放到一個空點上，這個點雙方都不能用。吃掉對方的將帥即獲勝。',
-  'Duck Xiangqi, @rebirthfox333 vs @brianhliou-dev, annotated':
-    '鴨子象棋，@rebirthfox333 對 @brianhliou-dev，附註解',
+  'Duck Xiangqi, @rebirthfox333 vs @brianhliou, annotated':
+    '鴨子象棋，@rebirthfox333 對 @brianhliou，附註解',
   "I was ahead until move 20, when I left my horse where Red's chariot could take it. In the endgame I shuffled my general back and forth while Red's soldiers crossed the river, and Red went on to win.":
     '第 20 回合之前我一直領先，那一步我把馬留在了紅車吃得到的地方。殘局裡我把將來回挪動，紅方的兵趁機過河，最後紅方贏了。',
   'Why the chart is smoothed': '走勢圖為何經過平滑',
@@ -15557,6 +15561,8 @@ const ARTICLE_SCOPED_DICTS: Record<
 > = {
   'zh-Hans': {
     'set-up-your-board': { Pieces: '棋子' },
+    // The page's own dictionary: its "The board and setup" is 棋盘与开局.
+    'chinese-checkers': chineseCheckersRulesDictionary('zh-Hans'),
     // The game table's result column: the global Lost is a loss of material.
     'meng-fanrui-2026-national-title': { Lost: '负' },
     // The xiangqi rules page heads each piece with its red name and the black
@@ -15570,6 +15576,7 @@ const ARTICLE_SCOPED_DICTS: Record<
   },
   'zh-Hant': {
     'set-up-your-board': { Pieces: '棋子' },
+    'chinese-checkers': chineseCheckersRulesDictionary('zh-Hant'),
     'meng-fanrui-2026-national-title': { Lost: '負' },
     xiangqi: {
       General: '帥（將）',

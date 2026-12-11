@@ -4,10 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, type GameSpecId, isRetiredGameSpec } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { articles } from './articles-data.js';
-import {
-  CHINESE_CHECKERS_RULES_HREF,
-  chineseCheckersRulesArticleForRoute,
-} from './chinese-checkers-rules-route.js';
 import { GO_RULES_HREF, goRulesArticleForRoute } from './go-rules-route.js';
 import { createGameMetaCard } from './review/game-meta-card.js';
 import {
@@ -41,11 +37,8 @@ function stubAllVariantFlags(): void {
 const OPEN_GATE = { offered: () => true, admitted: () => true };
 
 /** The gated rules page a flag-gated route serves at a path, with its gate open. */
-async function gatedRulesArticle(slug: string, pathname: string): Promise<unknown> {
-  return (
-    (await chineseCheckersRulesArticleForRoute(slug, null, pathname, OPEN_GATE)) ??
-    (await goRulesArticleForRoute(slug, null, pathname, OPEN_GATE))
-  );
+function gatedRulesArticle(slug: string, pathname: string): Promise<unknown> {
+  return goRulesArticleForRoute(slug, null, pathname, OPEN_GATE);
 }
 
 /** Whether a variant has a rules page anywhere: in the article registry, or
@@ -100,26 +93,25 @@ describe('the info card links every variant name to its rules page', () => {
   it('for launched and flag-gated variants alike', async () => {
     stubAllVariantFlags();
     expect(await missingRulesLinks(localizedRulesHref)).toEqual([]);
-    // The gated pages link by path in English; the locale case is its own test.
-    expect(localizedRulesHref('chinese-checkers')).toBe(CHINESE_CHECKERS_RULES_HREF);
+    // The gated page links by path in English; the locale case is its own test.
     expect(localizedRulesHref('go')).toBe(GO_RULES_HREF);
   });
 
-  it('planted: the public-only link (how the card was before) misses the gated variants', async () => {
+  it('planted: the public-only link (how the card was before) misses the gated variant', async () => {
     stubAllVariantFlags();
     expect(await missingRulesLinks(rulesHrefForGameSpec)).toEqual([
       'go: title is not a link to /rules/go',
-      'chinese-checkers: title is not a link to /rules/chinese-checkers',
     ]);
     expect(
       await missingRulesLinks((id) => (id === 'xiangqi' ? null : localizedRulesHref(id))),
     ).toEqual(['xiangqi: title is not a link to /rules/xiangqi']);
   });
 
-  it('a gated variant is plain text while its flag is off, as its rules page is not served', () => {
+  it('links launched Chinese Checkers to its registry rules page, flag or no flag (#1232)', () => {
     vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-    expect(localizedRulesHref('chinese-checkers')).toBeNull();
-    expect(cardTitle('chinese-checkers', localizedRulesHref)).not.toBeInstanceOf(HTMLAnchorElement);
+    expect(localizedRulesHref('chinese-checkers')).toBe('/rules/chinese-checkers');
+    expect(cardTitle('chinese-checkers', localizedRulesHref)).toBeInstanceOf(HTMLAnchorElement);
+    expect(articles.some((a) => a.kind === 'rules' && a.slug === 'chinese-checkers')).toBe(true);
     // Go's page is admin only: flag off and no admin hint, no link.
     vi.stubEnv('VITE_GO_ENABLED', 'false');
     expect(localizedRulesHref('go')).toBeNull();
@@ -131,7 +123,6 @@ describe('the info card links every variant name to its rules page', () => {
       expect(page.href, id).toBe(`/rules/${slug}`);
       expect(await gatedRulesArticle(slug, page.href), id).not.toBeNull();
     }
-    expect(GATED_RULES_PAGES['chinese-checkers']?.href).toBe(CHINESE_CHECKERS_RULES_HREF);
     expect(GATED_RULES_PAGES.go?.href).toBe(GO_RULES_HREF);
   });
 

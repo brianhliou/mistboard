@@ -644,7 +644,7 @@ export const EN_CONTENT = {
     'Most games can be watched live from Watch. In jieqi and banqi, spectators see the board as it lies, face-down pieces and all. Fog games cannot be watched while they are in progress, so no one can feed a player the full board mid-game. Once any game finishes, anyone can replay it from either side or with the full board revealed.',
   'faq.libraryQuestion': 'Where do the games in the library come from?',
   'faq.libraryAnswer':
-    "Four places: public-domain classical manuals we re-encode ourselves, tournaments we broadcast with the organizer's agreement, single events whose records we take from a public archive and credit on the page, and games played here. We do not republish another site's archive. Large xiangqi databases exist elsewhere, and copying one would be easy. They belong to the operators who built them, so we ask first. That keeps the library smaller than it could be, and keeps every game in it accounted for.",
+    'Public-domain classical manuals, tournament broadcasts, credited public game records, and games played here. Puzzles and opening statistics also draw on credited public records, linking back to the source event and players.',
   'faq.libraryExplorer':
     'The opening explorer also draws on a licensed dataset of anonymous online games, which is why its numbers cover more games than the library lists.',
   'faq.ratedQuestion': 'How does rated play work?',
@@ -703,7 +703,7 @@ export const EN_CONTENT = {
     'This page describes what we collect on the hosted site at mistboard.com. It is always the current version.',
   'privacy.collectHeading': 'What we collect',
   'privacy.collectBody':
-    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it.',
+    'Analytics, the games you play, and, if you make an account, your handle and email. We use PostHog for analytics: it keeps a per-browser history of the pages you visit and what you do on them, linked to your account if you sign in. Your browser keeps a random id in its local storage so games you play without an account can be counted as one visitor in our statistics; it is not a cookie, never leaves this site, and is not shown to other players. We collect more around rated play to keep it honest. Direct messages are stored on our servers so we can deliver them and keep them in your inbox. We may review them when a conversation is reported, to enforce the site rules, or when the law requires it. The text of a forum post goes to an outside translation provider when it is posted, and the text of a chat line when a reader asks to translate it.',
   'privacy.noDoHeading': "What we don't do",
   'privacy.noDoBody':
     "No ads. We don't sell your data. No recordings of your screen. We respect Do Not Track. Casual play needs no account.",

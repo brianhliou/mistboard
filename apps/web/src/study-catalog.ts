@@ -40,13 +40,12 @@ const STUDY_VARIANT_IDS = [
   'dark-chess',
   'jungle',
   'jungle-flip',
+  'chinese-checkers',
   'gomoku',
   // Admin-only while Go is unreleased (ADMIN_ONLY_STUDY_SPEC_IDS): the server
   // hides every read of a Go study from anyone else, and the picker offers it
   // only to an admin.
   'go',
-  // Unlaunched (#1232): offered and opened only while its flag is on.
-  'chinese-checkers',
   // Retired 2026-10-11, off the canonical order so at the tail: existing
   // studies in these variants keep opening.
   'fortress-xiangqi',

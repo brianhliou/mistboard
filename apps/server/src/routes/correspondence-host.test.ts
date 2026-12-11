@@ -20,13 +20,14 @@ type Calls = {
   posts: Array<{ host: UserAccount; body: Record<string, unknown> }>;
   accepts: Array<{ player: UserAccount; seekId: string }>;
   cancels: string[];
+  started: Array<{ player: UserAccount; game: Record<string, unknown> }>;
 };
 
 function harness(overrides: Partial<HostDeps> & { counts?: HostCounts } = {}): {
   deps: HostDeps;
   calls: Calls;
 } {
-  const calls: Calls = { posts: [], accepts: [], cancels: [] };
+  const calls: Calls = { posts: [], accepts: [], cancels: [], started: [] };
   const counts = overrides.counts ?? { total: 0, withPlayer: 0 };
   const deps: HostDeps = {
     correspondenceEnabled: () => true,
@@ -47,6 +48,9 @@ function harness(overrides: Partial<HostDeps> & { counts?: HostCounts } = {}): {
     },
     cancel: async (_host, seekId) => {
       calls.cancels.push(seekId);
+    },
+    started: (player, game) => {
+      calls.started.push({ player, game });
     },
     ...overrides,
   };
@@ -69,6 +73,29 @@ test('host off: no handle, no account, or correspondence off is a 404 everywhere
     assert.equal(posted.status, 404);
     assert.equal(calls.posts.length, 0);
   }
+});
+
+// Migration 225 renamed the host account while the env var still named the old
+// handle; findHost follows the reservation, and the card shows the new handle.
+test("an env var naming the host's old handle still finds him under the new one", async () => {
+  const renamed = {
+    id: 'u-brian',
+    handle: 'brianhliou',
+    displayName: 'Brian H. Liou',
+  } as UserAccount;
+  const { deps, calls } = harness({
+    hostHandle: () => 'brianhliou-dev',
+    findHost: async (handle) =>
+      handle === 'brianhliou-dev' || handle === 'brianhliou' ? renamed : null,
+  });
+  const info = await hostInfoResult(me, deps);
+  assert.equal(info.status, 200);
+  assert.deepEqual(info.body.host, { handle: 'brianhliou', displayName: 'Brian H. Liou' });
+  assert.equal(info.body.canPlay, true);
+  assert.equal((await hostInfoResult(renamed, deps)).body.isHost, true);
+  const posted = await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, deps);
+  assert.equal(posted.status, 201);
+  assert.equal(calls.posts[0]?.host.id, 'u-brian');
 });
 
 test('a guest sees the card terms but cannot start a game', async () => {
@@ -218,4 +245,15 @@ test('the host plays FFQ once players may, and never while its flag is off', () 
     if (before === undefined) delete process.env.MISTBOARD_FFQ_BANQI_ENABLED;
     else process.env.MISTBOARD_FFQ_BANQI_ENABLED = before;
   }
+});
+
+test('a started host game is recorded once for the funnel; a refused one is not', async () => {
+  const ok = harness();
+  await hostChallengeResult(me, { gameSpecId: 'xiangqi', side: 'first' }, ok.deps);
+  assert.deepEqual(ok.calls.started, [
+    { player: me, game: { gameSpecId: 'xiangqi', side: 'first', roomId: 'room_1' } },
+  ]);
+  const refused = harness({ accept: async () => ({ status: 409, body: { error: 'nope' } }) });
+  await hostChallengeResult(me, { gameSpecId: 'xiangqi' }, refused.deps);
+  assert.deepEqual(refused.calls.started, []);
 });

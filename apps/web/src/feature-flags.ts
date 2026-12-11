@@ -57,9 +57,9 @@ export function goEnabled(): boolean {
   return import.meta.env.VITE_GO_ENABLED === 'true';
 }
 
-// Chinese checkers (#1232), unlaunched: off by default, including in dev. Local
-// play: MISTBOARD_CHINESE_CHECKERS_ENABLED=true npm run dev:memory (dev.mjs
-// mirrors it into this flag).
+// Chinese Checkers (#1232) build-time kill switch. The spec is public; this
+// flag shows its play surfaces and pages. Off by default; dev.mjs mirrors the
+// server flag (on in dev through the product profile) into it.
 export function chineseCheckersEnabled(): boolean {
   return import.meta.env.VITE_CHINESE_CHECKERS_ENABLED === 'true';
 }

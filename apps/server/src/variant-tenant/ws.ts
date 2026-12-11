@@ -32,7 +32,11 @@ import {
   recordMessageTimestamp,
   seatTokenFromProtocolHeader,
 } from '../server-policy.js';
-import { isKnownClientMessageType, parseClientMessage } from '../server-ws-messages.js';
+import {
+  isKnownClientMessageType,
+  parseClientMessage,
+  socketClosedDuringJoin,
+} from '../server-ws-messages.js';
 import { rememberExcludedDevice } from '../stats-excluded-device.js';
 import {
   appendTenantEvent,
@@ -383,6 +387,14 @@ export function createTenantWsRuntime<
         socket.close(1011, 'persistence failure');
         return;
       }
+    }
+
+    // The socket can close during the awaits above (a reload mid-join): adding
+    // it now would leave a dead client counted as a live seat until restart.
+    if (socketClosedDuringJoin(socket)) {
+      scheduleLifecycleTimers(room);
+      broadcastSnapshot(room);
+      return;
     }
 
     const client: LiveClient = {

@@ -612,6 +612,23 @@ test('the announcement archive is indexable and answers on one URL', () => {
   assert.equal(isClientRoute('/feed/anything'), false);
 });
 
+// Migration 225 (2026-12-08) renamed the owner's @brianhliou-dev to @brianhliou;
+// old profile links follow, and no other handle does.
+test("the owner's old handle redirects to his profile, and only that handle", () => {
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/BrianHLiou-Dev'), '/@/brianhliou');
+  assert.equal(legacyPageRedirect('/@/brianhliou-dev/achievements'), '/@/brianhliou/achievements');
+  for (const path of [
+    '/@/brianhliou',
+    '/@/brianhliou-test',
+    '/@/brianhliou-devx',
+    '/@/x/brianhliou-dev',
+  ]) {
+    assert.equal(legacyPageRedirect(path), null, path);
+  }
+});
+
 // Site-played finished games had no canonical and served indexable until
 // 2026-10-17; the archive's games are real events and stay indexable.
 test('a site-played game page is noindexed; an archive game and the lists are not', () => {
@@ -838,8 +855,8 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/analysis'), true); // bare /analysis opens the flagship
   assert.equal(isClientRoute('/analysis/chess960'), false); // unknown slug 404s
   // Every launched board answers under a zh prefix; retired, unknown and the
-  // bare prefixed path do not; the same holds for the board editors (Gomoku
-  // has no editor).
+  // bare prefixed path do not; the same holds for the board editors (Chinese
+  // Checkers has no editor).
   assert.equal(isClientRoute('/zh-hans/analysis/xiangqi'), true);
   assert.equal(isClientRoute('/zh-hant/analysis/banqi'), true);
   assert.equal(isClientRoute('/zh-hans/analysis/dark-chess'), true);
@@ -851,7 +868,9 @@ test('isClientRoute matches parametric SPA routes', () => {
   assert.equal(isClientRoute('/zh-hans/editor/jieqi'), true);
   assert.equal(isClientRoute('/zh-hant/editor/banqi'), true);
   assert.equal(isClientRoute('/zh-hans/editor/fortress-xiangqi'), false);
-  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), false);
+  assert.equal(isClientRoute('/zh-hans/editor/gomoku'), true);
+  assert.equal(isClientRoute('/zh-hant/editor/ffq-banqi'), true);
+  assert.equal(isClientRoute('/zh-hans/editor/chinese-checkers'), false);
   assert.equal(isClientRoute('/zh-hans/editor'), false);
   assert.equal(isClientRoute('/editor/xiangqi'), true); // board editor
   assert.equal(isClientRoute('/editor/jungle-flip'), true); // every catalog variant slug
@@ -1024,11 +1043,14 @@ test('Gomoku analysis serves an isolated, indexable shell without an editor or s
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/gomoku'), true);
   assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/gomoku'), true);
   assert.equal(isClientRoute('/analysis/gomoku/extra'), false);
-  // Chinese checkers analysis (#1232): served like Gomoku's, the client flag
-  // gates the board, and no sitemap row names the unreleased variant.
+  // Chinese Checkers analysis: served like Gomoku's and, launched (#1232),
+  // indexable and in the sitemap in all three languages.
   assert.equal(isClientRoute('/analysis/chinese-checkers'), true);
   assert.equal(isReviewShellRoute('/analysis/chinese-checkers'), true);
-  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/analysis/chinese-checkers'), false);
+  assert.equal(isNoindexRoute('/zh-hans/analysis/chinese-checkers'), false);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/analysis/chinese-checkers'), true);
+  assert.equal(SITEMAP_STATIC_ROUTES.includes('/zh-hant/analysis/chinese-checkers'), true);
   assert.equal(isClientRoute('/analysis/chinese-checkers/extra'), false);
   assert.equal(isClientRoute('/analysis/unknown-variant'), false);
 });

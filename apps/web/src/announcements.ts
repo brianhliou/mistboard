@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-09',
+    kind: 'release',
+    headline: 'Chinese Checkers is open to everyone.',
+    body: 'Play the computer at seven levels, or play a friend. Games between two signed-in accounts can be rated.',
+    href: '/?play=computer&gameSpecId=chinese-checkers',
+    cta: 'Play Chinese Checkers',
+  },
+  {
     date: '2026-12-04',
     kind: 'update',
     headline: 'Game of the Week #1: Yin Sheng vs Zhang Xuechao.',

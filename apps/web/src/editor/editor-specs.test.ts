@@ -16,11 +16,13 @@ import { EDITOR_SPECS, faceDownCounts, poolRows } from './editor-specs.js';
 // The registry-driven conformance test for the editor: every EDITOR variant
 // (the subset of the analysis catalog the editor covers, editor-catalog.ts) has
 // a spec whose start position the variant's own parser accepts, spelled exactly
-// the way the variant's writer spells it. The three dealt variants
-// (banqi, three-kingdoms-banqi, jieqi, jungle-flip) also get structural pool checks, and their
-// canonical spelling is the six-field DEALT fen (dealt-fen.ts): the editor's
-// public five fields plus a sampled hidden field, which the editor keeps on
-// read and writes back (#1308; editor-deal.test.ts has the deal itself).
+// the way the variant's writer spells it. The dealt variants whose undealt start
+// the editor can write (banqi, three-kingdoms-banqi, jieqi, jungle-flip) also get
+// structural pool checks, and their canonical spelling is the six-field DEALT fen
+// (dealt-fen.ts): the editor's public five fields plus a sampled hidden field,
+// which the editor keeps on read and writes back (#1308; editor-deal.test.ts has
+// the deal itself). Fanfanqi has no undealt start (four pieces open face-up), so
+// its start FEN is already the dealt one, spelled the same by its own parser.
 
 const DEALT = new Set(['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip']);
 
@@ -112,10 +114,10 @@ describe('editor specs', () => {
       });
     }
 
-    it(`${id}: normalizeStartFen accepts the start and returns the same spelling`, () => {
+    it(`${id}: the variant's parser accepts the start and returns the same spelling`, () => {
       const start = spec.start();
       const fen = spec.toFen(start);
-      const result = normalizeStartFen(id, fen);
+      const result = (spec.normalize ?? ((text: string) => normalizeStartFen(id, text)))(fen);
       expect(result.ok, result.ok ? '' : result.error).toBe(true);
       if (!result.ok) return;
       if (DEALT.has(id)) {
@@ -159,6 +161,26 @@ describe('editor specs', () => {
     expect(spec.toFen(spec.start())).toBe(
       'XXXX/XXXX/XXXX/XXXX - R1C1D1W1P1T1L1E1r1c1d1w1p1t1l1e1 0 0',
     );
+  });
+
+  it('gomoku: the start is an empty board with Black to play, and stones round-trip', () => {
+    const spec = EDITOR_SPECS.gomoku;
+    const empty = Array.from({ length: 15 }, () => '15').join('/');
+    expect(spec.toFen(spec.start())).toBe(`${empty} b`);
+    const model = spec.start();
+    model.board.set('h8', { faceDown: false, color: 'black', role: 'stone' });
+    model.board.set('a15', { faceDown: false, color: 'white', role: 'stone' });
+    model.board.set('o1', { faceDown: false, color: 'black', role: 'stone' });
+    model.turn = 'white';
+    const fen = spec.toFen(model);
+    expect(fen.endsWith(' w')).toBe(true);
+    const result = normalizeStartFen('gomoku', fen);
+    expect(result).toEqual({ ok: true, fen });
+    expect(boardEntries(spec.fromFen(fen)!.board)).toEqual(boardEntries(model.board));
+    // The editor can draw a finished five; the game's own parser refuses it.
+    for (const file of 'abcde')
+      model.board.set(`${file}3`, { faceDown: false, color: 'black', role: 'stone' });
+    expect(normalizeStartFen('gomoku', spec.toFen(model)).ok).toBe(false);
   });
 
   it('fortress-xiangqi: a pocket on the placement field is dropped, not rejected', () => {

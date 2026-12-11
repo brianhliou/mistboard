@@ -117,6 +117,9 @@ export function nextTenantClockForMove<C extends string>(
   nextOwner?: C | null,
   // The tenant's clockInterlude answer for the states before and after the move.
   interlude: { before: boolean; after: boolean } = { before: false, after: false },
+  // The tenant's clockRunsFrom answer: when that owner's clock starts. Never
+  // before `at`; absent means at once.
+  ownerRunsFrom?: number,
 ): TenantClockState<C> | undefined {
   if (!clock) return clock;
   if (nextOwner !== undefined) {
@@ -130,6 +133,7 @@ export function nextTenantClockForMove<C extends string>(
       policy,
       nextOwner,
       !interlude.before,
+      Math.max(at, ownerRunsFrom ?? at),
     );
     if (interlude.after) {
       return interlude.before ? next : { ...next, heldMs: next.remainingMs };
@@ -191,6 +195,11 @@ export function nextTenantClockForMove<C extends string>(
  * armed, so the chrome does not fall back to its pre-game shape mid-hand. The
  * increment lands when the running seat's own move hands the clock on, so a
  * turn made of several actions (draw, then discard) earns it once.
+ *
+ * `runsFrom` (at or after `at`) is when a new owner starts paying: a
+ * `runningSince` in the future charges nothing until then (every
+ * remaining-time read clamps the elapsed time at zero), which is how a seat
+ * that cannot answer yet is kept off its own clock without a second event.
  */
 function nextOwnerDrivenClock<C extends string>(
   tenant: { colors: readonly C[]; armsClockOnFirstMove?: boolean },
@@ -202,9 +211,11 @@ function nextOwnerDrivenClock<C extends string>(
   policy: ClockPolicyKind,
   nextOwner: C | null,
   earnsTime: boolean,
+  runsFrom: number,
 ): TenantClockState<C> {
   const playing = nextStatus.type === 'playing';
   const owner = playing ? nextOwner : null;
+  const ownerSince = owner === null ? at : runsFrom;
   if (clock.activeColor === null && clock.runningSince === null) {
     const remainingMs = {
       ...clock.remainingMs,
@@ -214,7 +225,7 @@ function nextOwnerDrivenClock<C extends string>(
       ? prevMoveNumber === 0
       : movedColor === lastSeat(tenant) && prevMoveNumber === 1;
     if (armsNow && playing) {
-      return { ...clock, activeColor: owner, remainingMs, runningSince: at };
+      return { ...clock, activeColor: owner, remainingMs, runningSince: ownerSince };
     }
     return { ...clock, remainingMs };
   }
@@ -234,7 +245,7 @@ function nextOwnerDrivenClock<C extends string>(
     ...clock,
     activeColor: owner,
     remainingMs,
-    runningSince: playing ? at : null,
+    runningSince: playing ? ownerSince : null,
   };
 }
 
@@ -698,10 +709,15 @@ export function applyTenantEvent<
           nextState.status,
           clockPolicyKindFor(projection.timeControl),
           tenant.clockOwner ? tenant.clockOwner(nextState) : undefined,
-          tenant.clockInterlude && {
-            before: tenant.clockInterlude(projection.state),
-            after: tenant.clockInterlude(nextState),
-          },
+          tenant.clockInterlude
+            ? {
+                before: tenant.clockInterlude(projection.state),
+                after: tenant.clockInterlude(nextState),
+              }
+            : undefined,
+          tenant.clockOwner && tenant.clockRunsFrom
+            ? tenant.clockRunsFrom(nextState, event.at, projection.state)
+            : undefined,
         ),
       state: nextState,
     };

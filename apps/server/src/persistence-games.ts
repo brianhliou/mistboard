@@ -407,16 +407,20 @@ function engineSeatsParams(): [string[], string[], string[]] {
 
 // The engine's own result, from its seat colour. Shared by every aggregate below
 // so the roster and the profile can never disagree about what a win is.
-const ENGINE_SEAT_WON = `(
+// Exported for persistence-engine-seat-result.test.ts.
+export const ENGINE_SEAT_WON = `(
   (engine_seats.color = 'white' AND games.result = 'white-wins')
   OR (engine_seats.color = 'red' AND games.result = 'red-wins')
   OR (engine_seats.color = 'black' AND games.result = 'black-wins')
+  OR (engine_seats.color = 'blue' AND games.result = 'blue-wins')
 )`;
-const ENGINE_SEAT_LOST = `(
+export const ENGINE_SEAT_LOST = `(
   (engine_seats.color = 'white' AND games.result = 'black-wins')
   OR (engine_seats.color = 'red' AND games.result = 'black-wins')
   OR (engine_seats.color = 'black' AND games.result = 'red-wins')
   OR (engine_seats.color = 'black' AND games.result = 'white-wins')
+  OR (engine_seats.color = 'red' AND games.result = 'blue-wins')
+  OR (engine_seats.color = 'blue' AND games.result = 'red-wins')
 )`;
 
 // Per-engine record across all completed games, split by mode. Names come from
@@ -1487,7 +1491,8 @@ export async function gameAggregates(filters: GameQueryFilters): Promise<GameAgg
   }>(
     `SELECT count(*)::int AS total,
             count(*) FILTER (WHERE games.result = 'white-wins')::int AS white_wins,
-            count(*) FILTER (WHERE games.result = 'black-wins')::int AS black_wins,
+            -- The second seat's wins: black, or blue in Chinese checkers (#1232).
+            count(*) FILTER (WHERE games.result IN ('black-wins', 'blue-wins'))::int AS black_wins,
             count(*) FILTER (WHERE games.result = 'red-wins')::int AS red_wins,
             count(*) FILTER (WHERE games.result = 'draw')::int AS draws,
             avg(games.ply_count) AS avg_ply,

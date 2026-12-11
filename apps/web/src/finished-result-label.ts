@@ -17,6 +17,8 @@ export function resultLabel(result: string): string {
   if (result === 'white-wins') return t('watch.whiteWins');
   if (result === 'black-wins') return t('watch.blackWins');
   if (result === 'red-wins') return t('watch.redWins');
+  // Chinese checkers' second seat (#1232); no other variant stores blue-wins.
+  if (result === 'blue-wins') return colorWinsLabel(t('setup.blue'));
   return t('watch.draw');
 }
 
@@ -39,5 +41,6 @@ export function watchQueueResultLabel(game: FeaturedGame): string {
   if (result === 'red-wins') return colorWinsLabel(seatColorWord(game.variant, 'red'));
   if (result === 'black-wins') return colorWinsLabel(seatColorWord(game.variant, 'black'));
   if (result === 'white-wins') return colorWinsLabel(seatColorWord(game.variant, 'white'));
+  if (result === 'blue-wins') return colorWinsLabel(seatColorWord(game.variant, 'blue'));
   return resultLabel(result);
 }

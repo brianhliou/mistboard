@@ -46,7 +46,7 @@ test('every piece from every set is a flair, and the Traditional keys keep their
     chess: FLAIR_KEYS.filter((key) => key.startsWith('chess-')).length,
   };
   // 10 xiangqi sets x 14, 8 animals x 2 sides, 6 chess roles x 2 sides.
-  assert.deepEqual(families, { variant: 15, xiangqi: 140, jungle: 16, chess: 12 });
+  assert.deepEqual(families, { variant: 16, xiangqi: 140, jungle: 16, chess: 12 });
   assert.equal(new Set(FLAIR_KEYS).size, FLAIR_KEYS.length);
   // Stored on existing accounts before the other sets joined; renaming them
   // would orphan every wearer.

@@ -13,7 +13,13 @@ import { assert, definePersistenceTests, test } from './persistence-test-support
 import { getPuzzleStore, resetPuzzleStoreForTests } from './puzzle-store.js';
 import type { HttpApiContext } from './routes/lib.js';
 import { tryHandle } from './routes/puzzles.js';
-import { xiangqiPositionPuzzleHash } from './xiangqi-puzzle-position-packet.js';
+import {
+  XIANGQI_POSITION_PACKET_V2_ENGINE,
+  XIANGQI_POSITION_PACKET_V2_PROFILE,
+  XIANGQI_POSITION_PACKET_V2_VERSION,
+  type XiangqiPositionPacketV2,
+  xiangqiPositionPuzzleHash,
+} from './xiangqi-puzzle-position-packet.js';
 import {
   planXiangqiPositionPublication,
   publishXiangqiPositionPacket,
@@ -354,5 +360,68 @@ definePersistenceTests('position-only puzzle publication', () => {
       (await db.query('SELECT data FROM puzzles WHERE id=$1', [p.id])).rows[0].data,
       p,
     );
+  });
+
+  test('v2 position packet publishes with credit year, setupMove, v2 receipt and zero leaked history', async (t) => {
+    resetPuzzleStoreForTests();
+    t.after(resetPuzzleStoreForTests);
+    await getPuzzleStore();
+    const base = positionPacketFixture(true).items[0]!.puzzle;
+    const p = structuredClone(base);
+    p.id = 'xq-mined-dpxq-v2-persistence-1';
+    p.initial.id = p.id;
+    p.initial.lastMove = { from: 'g6', to: 'g5' };
+    p.setupMove = { from: 'g6', to: 'g5', captured: null };
+    p.credit = { ...p.credit!, year: 2024 };
+    const puzzleHash = xiangqiPositionPuzzleHash(p);
+    const packet: XiangqiPositionPacketV2 = {
+      version: XIANGQI_POSITION_PACKET_V2_VERSION,
+      source: 'dpxq',
+      profile: { ...XIANGQI_POSITION_PACKET_V2_PROFILE },
+      engine: { ...XIANGQI_POSITION_PACKET_V2_ENGINE },
+      items: [
+        {
+          puzzle: p,
+          verdict: {
+            puzzleHash,
+            runId: 'full-v5-r1-3-1206',
+            evals: 8,
+            verifyBestCp: 520,
+            verifySecondCp: -40,
+            solutionPlies: p.solution.length,
+            proofs: [],
+          },
+          review: { puzzleHash, note: 'Stratified v5 sample reviewed 2026-12-06' },
+        },
+      ],
+    };
+    const db = getPool();
+    const plan = await planXiangqiPositionPublication(db, packet);
+    assert.equal(plan.total, 1);
+    assert.equal(plan.items.length, 1);
+    const applied = await publishXiangqiPositionPacket({
+      packet,
+      expectedTotal: 1,
+      expectedPacketSha256: plan.packetSha256,
+      operatorNote: 'Publish v2 fixture',
+    });
+    assert.equal(applied.publishedNow, 1);
+    assert.equal(applied.alreadyPublished, 0);
+    const rePlan = await planXiangqiPositionPublication(db, packet);
+    assert.equal(rePlan.alreadyPublished, 1);
+    assert.equal(rePlan.items.length, 0);
+    const receiptRow = await db.query<{ receipt: { version: string; verdict: { runId: string } } }>(
+      'SELECT receipt FROM xiangqi_position_publications WHERE puzzle_id=$1',
+      [p.id],
+    );
+    assert.equal(receiptRow.rows[0]?.receipt.version, XIANGQI_POSITION_PACKET_V2_VERSION);
+    assert.equal(receiptRow.rows[0]?.receipt.verdict.runId, 'full-v5-r1-3-1206');
+    resetPuzzleStoreForTests();
+    const res = await detail(p.id);
+    assert.equal(res.status, 200);
+    assert.ok(res.body.includes('"year":2024'));
+    for (const forbidden of ['sourceGame', 'moveLog', 'showcaseSourceGameId']) {
+      assert.ok(!res.body.includes(forbidden), `response leaked ${forbidden}`);
+    }
   });
 });

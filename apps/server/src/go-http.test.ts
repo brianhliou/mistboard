@@ -85,7 +85,7 @@ function reads(id: string): string[] {
     `/api/go/games/${id}/analysis/jobs/job-1`,
     `/api/rooms/${id}`,
     `/api/chat/game/${id}`,
-    `/api/watch/live?room=${id}`,
+    `/api/watch?room=${id}`,
     embed(`https://mistboard.com/game/${id}`),
     embed(`https://mistboard.com/go/game/${id}`),
     embed(`https://mistboard.com/embed/game/${id}`),
@@ -225,6 +225,23 @@ for (const role of [null, 'player'] as const) {
     assert.equal(direct.body, CLOSED);
   });
 }
+
+// The live feed takes ?room= as the game the caller already shows, never one to
+// load (ffqBanqiHttpTarget), so it is outside the guard: naming a Go room there
+// must say nothing a made-up id would not, and read no game.
+test('Go HTTP reads: the live feed answers a real Go room exactly as a made-up one', async (t) => {
+  const { handler, gameReads } = await fixture(t, null);
+  const answers = [];
+  for (const id of [REAL, MADE_UP]) {
+    const result = await invoke(handler, `/api/watch/live?room=${id}`, false);
+    assert.equal(result.status, 200);
+    const { now: _now, ...said } = JSON.parse(result.body);
+    answers.push(said);
+  }
+  assert.deepEqual(answers[0], { channel: 'top', featured: null });
+  assert.deepEqual(answers[1], answers[0]);
+  assert.deepEqual(gameReads, [], 'the live feed loaded the named Go game');
+});
 
 test('Go HTTP reads: an admin passes to the room reads and gets the card privately, never the embed', async (t) => {
   const { context, handler } = await fixture(t, 'admin');

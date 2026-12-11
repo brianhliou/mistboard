@@ -28,6 +28,7 @@ import {
   bestMoveArrowWithParser,
   engineArrowsFromLinesWithParser,
 } from './engine/engine-arrows.js';
+import { chineseCheckersAdvantageSymbol, formatChineseCheckersEval } from './engine/eval-format.js';
 import type { NodeShape } from './game-tree.js';
 import {
   mountTreeReview,
@@ -184,6 +185,10 @@ export function mountChineseCheckersReview(
     // move is drawn from the position a graded move was played from.
     ...(analysisBoard ? {} : { storedBest: { bestMoveArrow: chineseCheckersBestMoveArrow } }),
     hideAcpl: true,
+    // Scores in rows ("+6.1"), and glyphs on this game's own win curve: the
+    // chess scale reads nearly every line "=" (#1232).
+    formatEval: formatChineseCheckersEval,
+    advantageSymbol: chineseCheckersAdvantageSymbol,
     boardHostClassName: 'cc-live-board',
     boardWrapClassName: 'review-board-host',
     defaultBoardAriaLabel: t('live.chineseCheckersBoard'),

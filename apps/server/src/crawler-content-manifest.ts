@@ -1931,6 +1931,7 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
     'jieqi',
     'banqi',
     'ffq-banqi',
+    'chinese-checkers',
     'gomoku',
   ]);
   const phrases = { en: 'Edit position', 'zh-hans': '编辑局面', 'zh-hant': '編輯局面' } as const;
@@ -1951,7 +1952,8 @@ function launchedAnalysisBoardEntries(): CrawlerContentEntry[] {
         // Measured 2026-12-02: the prerender holds only the heading, board
         // picker and editor link. The English pages reach the floor on their
         // own (150-168 weighted chars) except the three with the shortest
-        // names and Fanfanqi (127, no editor link); the zh pages stay at 78-100. The audit follows each page's
+        // names, Fanfanqi (127) and Chinese Checkers (135,
+        // 2026-12-08); the zh pages stay at 78-100. The audit follows each page's
         // hreflang alternates one hop, so a passing English page still fails
         // through its zh pages: its gap says so, and the web prerender test
         // allows a gap on a passing page only when it names the alternates.

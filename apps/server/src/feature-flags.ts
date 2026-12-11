@@ -146,9 +146,10 @@ export function goEnabled(): boolean {
   return process.env.MISTBOARD_GO_ENABLED === 'true';
 }
 
-// Chinese checkers (#1232) runtime switch, off by default. Unlaunched: the
-// spec is publicSurface 'hidden', so this only opens casual games against the
-// bot for local play. Never set in prod until the launch release.
+// Chinese Checkers (#1232) runtime kill switch, off by default. The spec is
+// public, so listings, ratings and TV derive from publicSurface alone; this
+// flag admits play. Keep it on in prod: off, the site lists a game nobody can
+// start.
 export function chineseCheckersEnabled(): boolean {
   return process.env.MISTBOARD_CHINESE_CHECKERS_ENABLED === 'true';
 }

@@ -15,6 +15,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Playing
 
+- Chinese Checkers is open to everyone, against bots from Level 1 to Level 7 or other players, rated or casual, with a rules page and an analysis board ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Beating a bot at a new level upgrades that variant's ladder achievement, and the end of the game points you to the next level ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Jungle pieces can show their rank numbers, switched on in the Pieces menu ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Capture count badges are larger with the number centred, and review and study pages frame each player line in a rounded bar ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -29,6 +30,8 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Learning and puzzles
 
+- The board editor has Starting deal and Free edit modes for hidden-piece games, and now covers Fanfanqi and Gomoku ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- A finished game can start a new study or join one of yours in one click, in Xiangqi, Jieqi, Banqi, Flip Jungle, Fanfanqi and Three Kingdoms banqi ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Study notes sit under the move they belong to ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Side-by-side boards in rules pages and articles are about 9% larger on phones ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The Chinese rules pages for xiangqi, jieqi and banqi read more clearly ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -44,6 +47,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Watching and review
 
+- The Games tab on a profile filters by variant and date range, and the filters stay in the address ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - Fanfanqi has an analysis board, with the deal carried in the link so flips turn up the same pieces ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - The analysis engine can show the threat, the other side's best move if it were their turn, from a target button or the x key ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
 - A plus button beside the depth lets the analysis engine search deeper, and a deeper local evaluation replaces the stored one in the move list ([5444bb25](https://github.com/brianhliou/mistboard/commit/5444bb25))
@@ -63,6 +67,7 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Community
 
+- Signed-in players can translate homepage chat lines written in another language, and switch back to the original ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
 - A notifications page lists your achievements, forum replies and new followers by day, with mark all as read ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The inbox shows who is online as it changes, and unread conversations carry a bar on their left edge ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Title requests offer the WXF federation master title (XFM) in place of XNM ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -72,6 +77,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Site
 
+- The signed-out correspondence page leads with playing anyone ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- The house account is now @brianhliou, and links to the old handle redirect ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- A shared /correspondence link now previews with its own card, the host's photo and the offer of one move every 2 days ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - A link can open the house correspondence card with a game already picked, and the pick survives signing in; the house now takes up to 30 games at once ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The house correspondence card reads plainer, a game against the host opens with a calm first-move line instead of an abort countdown, and dark-mode primary buttons meet contrast ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Long broadcast, player, team, study and article titles now fit in search results, and the Traditional Chinese banqi rules page title now says 玩法 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
@@ -93,6 +101,15 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Fixed
 
+- The homepage board stays on a live Fanfanqi game instead of cutting away and back ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Restarting a practice exercise that the other side opens no longer shows an error ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Embedded Fog Xiangqi games open on the true position ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- Replaying a finished Fog Chess game in its room shows the full board ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- In Xiangqi Mahjong, your clock starts when you can answer a claim, not during the pause before it ([2e54070e](https://github.com/brianhliou/mistboard/commit/2e54070e))
+- A game open in two tabs of one browser stays live in both, and opening it on another device offers Play here instead of cutting the first one off ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Closing an account now renames its seats in past games and removes the downloadable game files that held them (#1354) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- The study New chapter dialog is now translated on the Chinese site ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Pasting moves on the banqi analysis board stops at a move it cannot read and names it, instead of skipping it ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Inbox day labels use one date format, so today no longer reads 12/8/2026 beside Dec 6, 2026 ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - The player sitemap and player pages no longer wait up to 46 seconds while the player list rebuilds ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Guard Fog Xiangqi and Fog Chess bot loops against duplicate turns and stale plies, and forfeit Fog Xiangqi on illegal bot moves ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
@@ -119,6 +136,9 @@ What changed on mistboard.com, month by month, newest first.
 
 ### Technical
 
+- Games started against the house correspondence account are now recorded as their own event ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- English articles and rules pages no longer download the Chinese translation dictionaries, cutting what they load by about 2.5 MB (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
+- Unchanged script files keep their names across releases, so returning visitors and crawlers fetch less after a ship (#1352) ([35a8d177](https://github.com/brianhliou/mistboard/commit/35a8d177))
 - Search crawlers now skip game downloads and embed frames, and a page that fails to load no longer shows stack traces they read as links ([5bc26850](https://github.com/brianhliou/mistboard/commit/5bc26850))
 - Speed up Atomic Xiangqi study page rendering by removing redundant move generation ([683c4d07](https://github.com/brianhliou/mistboard/commit/683c4d07))
 - Releases keep the Mac awake and stop at once, with the drain cancelled, if it sleeps mid-drain or the drain is lost ([abb5b4ca](https://github.com/brianhliou/mistboard/commit/abb5b4ca))

@@ -150,13 +150,13 @@ describe('web variant launch registry', () => {
       [DARK_CHESS_SPEC_ID, 'fog'],
       [JUNGLE_SPEC_ID, 'jungle'],
       [JUNGLE_FLIP_SPEC_ID, 'jungle-flip'],
-      // XMJ closes the public shelf ahead of the retired tail.
-      [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
-      ['gomoku', 'gomoku'],
-      // Rated but hidden (#1232): a row for its rating pool, shown nowhere
-      // until the spec is public and its flag is on.
+      // Launched 2026-12-09 (#1232): on the grids while its flag is on.
       ['chinese-checkers', 'chinese-checkers'],
-      // Rated but hidden (#1231), on the same terms as Chinese checkers.
+      [XIANGQI_MAHJONG_SPEC_ID, 'xiangqi-mahjong'],
+      // Gomoku closes the public shelf ahead of the retired tail.
+      ['gomoku', 'gomoku'],
+      // Rated but hidden (#1231): a row for its rating pool, shown nowhere
+      // until the spec is public and its flag is on.
       ['go', 'go'],
       // Retired 2026-10-11: off the canonical order, kept at the tail so
       // labels and finished games resolve, and on no rating surface.

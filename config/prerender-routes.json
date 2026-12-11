@@ -525,6 +525,20 @@
           "title": "五子棋線上分析 · 免費引擎分析棋盤 | Mistboard",
           "description": "免費的五子棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意五子棋局面。可以匯入對局記錄，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
         }
+      },
+      "chinese-checkers": {
+        "en": {
+          "title": "Chinese Checkers Analysis Board | Mistboard",
+          "description": "Analyse Chinese Checkers positions on a free interactive board. Play both sides, branch variations, and share any position by link."
+        },
+        "zh-Hans": {
+          "title": "中国跳棋在线分析 · 免费引擎分析棋盘 | Mistboard",
+          "description": "免费的中国跳棋在线分析棋盘：在浏览器里用引擎在线分析任意中国跳棋局面。可以替双方走棋，摆出变化分支，用链接分享任何局面。无需下载，也无需注册账号。"
+        },
+        "zh-Hant": {
+          "title": "中國跳棋線上分析 · 免費引擎分析棋盤 | Mistboard",
+          "description": "免費的中國跳棋線上分析棋盤：在瀏覽器裡用引擎線上分析任意中國跳棋局面。可以替雙方走棋，擺出變化分支，用連結分享任何局面。無需下載，也無需註冊帳號。"
+        }
       }
     }
   },
@@ -678,6 +692,34 @@
         "zh-Hant": {
           "title": "三國暗棋擺局 · 免費棋盤編輯器 | Mistboard",
           "description": "在棋盤編輯器裡擺出任意三國暗棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到三國暗棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "ffq-banqi": {
+        "en": {
+          "title": "Fanfanqi Board Editor | Mistboard",
+          "description": "Set up any Fanfanqi position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Fanfanqi analysis board."
+        },
+        "zh-Hans": {
+          "title": "翻翻棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意翻翻棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到翻翻棋分析棋盘继续研究。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "翻翻棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意翻翻棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到翻翻棋分析棋盤繼續研究。免費，無需註冊。"
+        }
+      },
+      "gomoku": {
+        "en": {
+          "title": "Gomoku Board Editor | Mistboard",
+          "description": "Set up any Gomoku position by hand: place the pieces, choose the side to move, copy its FEN, and send it to the free Gomoku analysis board."
+        },
+        "zh-Hans": {
+          "title": "五子棋摆局 · 免费棋盘编辑器 | Mistboard",
+          "description": "在棋盘编辑器里摆出任意五子棋局面：逐个放置棋子，设定走棋方，实时得到局面的 FEN，再一键送到五子棋分析棋盘让引擎分析。免费，无需注册。"
+        },
+        "zh-Hant": {
+          "title": "五子棋擺局 · 免費棋盤編輯器 | Mistboard",
+          "description": "在棋盤編輯器裡擺出任意五子棋局面：逐個放置棋子，設定走棋方，即時得到局面的 FEN，再一鍵送到五子棋分析棋盤讓引擎分析。免費，無需註冊。"
         }
       }
     }

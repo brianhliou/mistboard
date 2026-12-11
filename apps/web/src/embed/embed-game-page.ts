@@ -233,13 +233,18 @@ export async function mountEmbedGame(
   // A fog game carries the view picker the review and watch pages have. Its
   // board fixes the view when it mounts (a side's pane stays fogged at the
   // end; truth is revealed), so a new view is a fresh mount at the same ply.
-  let pov: EmbedPov | null = options.pov ?? null;
+  // With no `?pov=`, a fog game opens on the true position, and the board is
+  // told so: left unset, a tenant board picks a seat's fogged view while the
+  // picker reads "True position" (#1368). Only finished games reach this page
+  // (the summary above answers 404 for a live one), so the truth is public.
+  const fogGame = maybeGameSpecForId(specId)?.visibility === 'dark';
+  let pov: EmbedPov | null = options.pov ?? (fogGame ? 'truth' : null);
   let card: EmbedCard | null = null;
   let chart: EmbedScoreChart | null = null;
   let chartPly = 0;
   const picker =
-    maybeGameSpecForId(specId)?.visibility === 'dark'
-      ? embedPovPicker(pov ?? 'truth', fogSideLabels(specId), (next) => {
+    fogGame && pov
+      ? embedPovPicker(pov, fogSideLabels(specId), (next) => {
           pov = next;
           void card?.remountBoard();
         })

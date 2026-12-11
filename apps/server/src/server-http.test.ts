@@ -102,6 +102,19 @@ test('malformed request targets return 400 and leave the HTTP server healthy', a
   });
 });
 
+// The /correspondence card (#1357) needs no database: it answers with the
+// card from the built web bundle, and with the site card when the bundle has
+// no host photo, never an error.
+test('/og/correspondence.png answers without persistence', async () => {
+  const webPublic = resolve(import.meta.dirname, '../../web/public');
+  await withRequestHandler({ staticDir: webPublic }, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 200);
+  });
+  await withRequestHandler({}, async (send) => {
+    assert.equal(await send('/og/correspondence.png'), 302);
+  });
+});
+
 test('request boundary contains synchronous and deferred dispatch decoding failures', async () => {
   await withRequestHandler(
     {

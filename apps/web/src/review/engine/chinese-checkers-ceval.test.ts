@@ -165,7 +165,7 @@ describe('analyseChineseCheckersForCeval', () => {
     ['race', -0],
   ])('hands the panel no negative zero for a level %s score of %d', async (mode, score) => {
     const level = {
-      engineId: 'cc-alphabeta',
+      engineId: 'cc-alphabeta-progress',
       engineVersion: 'test',
       score,
       bestMove: firstMove,

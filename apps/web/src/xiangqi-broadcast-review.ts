@@ -186,7 +186,6 @@ export function mountBroadcastBoardReview(
       name: eventName
         ? `${red}${t('broadcast.vs')}${black} (${eventName})`
         : `${red}${t('broadcast.vs')}${black}`,
-      label: t('review.newStudyFromGame'),
     },
     // The server analyses every finished broadcast game once and stores it
     // (xiangqi-broadcast-analysis.ts), so the review opens with the chart and

@@ -44,6 +44,7 @@ import {
   type XiangqiSquare,
 } from '@mistboard/game';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadArticleI18n } from './article-i18n-runtime.js';
 import { fanfanqiEngineGameSection } from './articles/content/fanfanqi.js';
 import type { ArticleBlock } from './articles/types.js';
 import { buildArticlePage, renderBlock } from './articles.js';
@@ -134,6 +135,10 @@ const xqMove = (t: string) => {
   if (!m) throw new Error(`not a xiangqi move: ${t}`);
   return { from: m[1] as XiangqiSquare, to: m[2] as XiangqiSquare };
 };
+
+// Article renders below call the zh dictionaries synchronously; the page
+// mounts await this load before they render (#1352).
+await loadArticleI18n('zh-Hans');
 
 describe('rules page sample games', () => {
   const banqiGame = '/embed/study/49WEgbqa/WDgABhew';

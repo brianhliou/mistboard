@@ -1,9 +1,10 @@
-import { initialStartFen } from '@mistboard/game';
-import { afterEach, describe, expect, it } from 'vitest';
+import { FFQ_BANQI_FACE_UP_SQUARES } from '@mistboard/game';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setResolvedAdmin } from '../signed-in-state.js';
 import { variantPublicSurfaceEnabled } from '../variant-public-surfaces.js';
 import { EDITOR_VARIANTS, type EditorVariantId } from './editor-catalog.js';
-import { seededRng } from './editor-deal.js';
 import { mountEditorPage } from './editor-page.js';
+import { editorSpec } from './editor-specs.js';
 
 // End-to-end wiring (happy-dom): every EDITOR variant mounts a working editor
 // (picker, board, FEN field, analysis-board link), and the xiangqi / banqi /
@@ -21,7 +22,16 @@ function mount(variant: EditorVariantId, fen?: string): HTMLElement {
   return root;
 }
 
+// Gomoku and Fanfanqi sit behind a site flag each, like their analysis boards.
+beforeEach(() => {
+  vi.stubEnv('VITE_GOMOKU_ENABLED', 'true');
+  vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'true');
+  setResolvedAdmin(true);
+});
+
 afterEach(() => {
+  vi.unstubAllEnvs();
+  setResolvedAdmin(undefined);
   root?.remove();
   root = null;
   // The editor writes ?fen= into the address bar; a leftover would seed the
@@ -55,6 +65,62 @@ function buttonNamed(el: HTMLElement, text: string): HTMLButtonElement {
   return found;
 }
 
+const DEALT = ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip', 'ffq-banqi'] as const;
+
+function modeOf(el: HTMLElement): string | undefined {
+  const checked = el.querySelector<HTMLInputElement>('input[name="editor-mode"]:checked');
+  expect(checked?.value).toBe(el.querySelector<HTMLElement>('.editor-page')!.dataset.mode);
+  return checked?.value;
+}
+
+function chooseMode(el: HTMLElement, mode: 'deal' | 'free'): void {
+  const input = el.querySelector<HTMLInputElement>(`input[name="editor-mode"][value="${mode}"]`)!;
+  input.checked = true;
+  input.dispatchEvent(new Event('change'));
+}
+
+/** Mount a dealt variant and switch it to Free edit. */
+function mountFree(variant: EditorVariantId, fen?: string): HTMLElement {
+  const el = mount(variant, fen);
+  chooseMode(el, 'free');
+  expect(modeOf(el)).toBe('free');
+  return el;
+}
+
+function confirmRow(el: HTMLElement): HTMLElement {
+  return el.querySelector<HTMLElement>('.editor-modes__confirm')!;
+}
+
+/** What stands on `name`, as the square names it: "a1, hidden Red General". */
+function label(el: HTMLElement, name: string): string {
+  return square(el, name).getAttribute('aria-label') ?? '';
+}
+
+function under(el: HTMLElement, name: string): string {
+  return label(el, name).split(', hidden ')[1] ?? '';
+}
+
+function fields(el: HTMLElement): string[] {
+  return fenField(el).value.split(' ');
+}
+
+function sorted(text: string): string {
+  return [...text].sort().join('');
+}
+
+function shuffle(el: HTMLElement): HTMLButtonElement | null {
+  return el.querySelector<HTMLButtonElement>('button.editor-shuffle');
+}
+
+function linkFen(el: HTMLElement): string {
+  const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
+  return new URL(link.href).searchParams.get('fen')!;
+}
+
+function live(el: HTMLElement): boolean {
+  return el.querySelector('.editor-analysis-link')!.getAttribute('aria-disabled') === 'false';
+}
+
 describe('editor page', () => {
   it('lends the same settings to Tools and restores them on close without losing edits', () => {
     const el = mount('jieqi');
@@ -78,7 +144,7 @@ describe('editor page', () => {
   });
 
   it('keeps the phone analysis hand-off and error in sync with the desktop controls', () => {
-    const el = mount('jieqi');
+    const el = mountFree('jieqi');
     const desktop = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
     const phone = el.querySelector<HTMLAnchorElement>('.editor-mobile-analysis-link')!;
     expect(phone.href).toBe(desktop.href);
@@ -92,7 +158,10 @@ describe('editor page', () => {
     expect(el.querySelector('.editor-mobile-validation')!.textContent).toBe(
       el.querySelector('.editor-validation')!.textContent,
     );
+    // A dealt start replaces the board, so it is asked for first.
     buttonNamed(el, 'Start position').click();
+    expect(phone.getAttribute('aria-disabled')).toBe('true');
+    buttonNamed(el, 'Replace').click();
     expect(phone.getAttribute('aria-disabled')).toBe('false');
     expect(phone.hasAttribute('tabindex')).toBe(false);
     expect(el.querySelector<HTMLElement>('.editor-mobile-validation')!.hidden).toBe(true);
@@ -115,7 +184,11 @@ describe('editor page', () => {
       // (buildVariantPicker). Duck Xiangqi is the first editor variant that is
       // unlaunched, so the row count is the offered list, not the whole list.
       const offered = EDITOR_VARIANTS.filter(
-        (entry) => entry.id === variant.id || variantPublicSurfaceEnabled(entry.id),
+        (entry) =>
+          entry.id === variant.id ||
+          entry.id === 'gomoku' ||
+          entry.id === 'ffq-banqi' ||
+          variantPublicSurfaceEnabled(entry.id),
       );
       expect(rows).toHaveLength(offered.length);
       expect(el.querySelector('.editor-board__svg svg'), 'board svg').not.toBeNull();
@@ -228,46 +301,12 @@ describe('editor page', () => {
     expect(el.querySelectorAll('.editor-square.has-piece').length).toBe(2);
   });
 
-  it('banqi: placing a face-down tile updates the status line and the pool in the FEN', () => {
-    const el = mount('banqi');
-    const status = el.querySelector<HTMLElement>('.editor-pool__status')!;
-    expect(status.textContent).toBe('32 face-down tiles on board, pool has 32 pieces');
-    expect(fenField(el).value).toBe(
-      'XXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1',
-    );
-
-    buttonNamed(el, 'Clear board').click();
-    expect(status.textContent).toBe('0 face-down tiles on board, pool has 32 pieces');
-    expect(status.classList.contains('is-error')).toBe(true);
-
-    // A revealed general leaves the pool; the opening turn is no longer offered.
-    palette(el, 'red', 'general').click();
-    square(el, 'a1').click();
-    expect(fenField(el).value).toBe('8/8/8/G7 r A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1');
-    expect(
-      el.querySelector<HTMLInputElement>('input[name="editor-turn"][value="-"]')!.disabled,
-    ).toBe(true);
-
-    // A face-down tile goes on the board and the count moves toward the pool.
-    palette(el, 'none', 'face-down').click();
-    square(el, 'b1').click();
-    expect(status.textContent).toBe('1 face-down tiles on board, pool has 31 pieces');
-    expect(fenField(el).value).toBe('8/8/8/GX6 r A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1');
-
-    // Marking a black soldier captured shrinks the pool.
-    const plus = el.querySelector<HTMLButtonElement>(
-      '.editor-pool__group[data-color="black"] .editor-pool__row[data-role="soldier"] .editor-stepper__button[aria-label="One more captured"]',
-    )!;
-    plus.click();
-    expect(status.textContent).toBe('1 face-down tiles on board, pool has 30 pieces');
-    expect(fenField(el).value).toBe('8/8/8/GX6 r A2E2R2H2C2S5g1a2e2r2h2c2s4 0 1');
-  });
-
   it('jieqi: revealed pieces cannot expand the standard set passed to analysis', () => {
     // A late-game position: one general per side, all other pieces captured.
     // Analysis must not accept a third chariot, and since #1309 the palette
     // cannot paint one: the full set caps the board before the kernel would.
     const el = mount('jieqi', '4k4/9/9/9/9/9/9/9/9/3K5 w R0A0C0P0N0B0r0a0c0p0n0b0 0 1');
+    expect(modeOf(el)).toBe('free');
     const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
     expect(link.getAttribute('aria-disabled')).toBe('false');
     palette(el, 'red', 'chariot').click();
@@ -277,7 +316,7 @@ describe('editor page', () => {
     square(el, 'c5').click();
     expect(square(el, 'c5').classList.contains('has-piece')).toBe(false);
     expect(el.querySelector('.editor-notice')!.textContent).toBe(
-      'Red Chariot: all 2 in the set are already placed, face up or face down.',
+      'Red Chariot: all 2 in the set are already face up.',
     );
     expect(link.getAttribute('aria-disabled')).toBe('false');
     expect(palette(el, 'red', 'chariot').getAttribute('aria-disabled')).toBe('true');
@@ -289,63 +328,21 @@ describe('editor page', () => {
     expect(square(el, 'c5').classList.contains('has-piece')).toBe(true);
   });
 
-  it('jieqi: a face-down brush restores an unknown piece, not a chosen hidden identity', () => {
-    const el = mount('jieqi');
-    const initial = fenField(el).value;
-    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    brush(el, 'delete').click();
-    square(el, 'a1').click();
-    expect(link.getAttribute('aria-disabled')).toBe('true');
-    palette(el, 'red', 'face-down').click();
-    square(el, 'a1').click();
-    expect(fenField(el).value).toBe(initial);
-    // Five public fields: identities are sampled from the standard pool only
-    // when the parser creates the analysis position's six-field dealt FEN.
-    expect(fenField(el).value.split(' ')).toHaveLength(5);
-    const analysisFen = new URL(link.href).searchParams.get('fen')!;
-    expect(analysisFen.split(' ')).toHaveLength(6);
-    expect(link.getAttribute('aria-disabled')).toBe('false');
-  });
-
   // #1308: the deal survives the editor. Before, a six-field ?fen= lost its
   // sixth field on read, and every render re-sampled the unset pieces, so the
   // analysis link changed under the author's hand.
-  for (const variant of ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip'] as const) {
+  for (const variant of DEALT) {
     it(`${variant}: a dealt ?fen= keeps its deal in the box and the analysis link`, () => {
-      const dealt = initialStartFen(variant, () => 0.37)!;
-      expect(dealt.split(' ')).toHaveLength(6);
+      const dealt = fenField(mount(variant)).value;
+      root?.remove();
+      window.history.replaceState(null, '', '/');
+      expect(dealt.split(' ')).toHaveLength(variant === 'ffq-banqi' ? 12 : 6);
       const el = mount(variant, dealt);
       expect(fenField(el).value).toBe(dealt);
       const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
       expect(new URL(link.href).searchParams.get('fen')).toBe(dealt);
     });
   }
-
-  it('jieqi: the analysis link deals the same pieces from render to render', () => {
-    const el = mount('jieqi');
-    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    const before = new URL(link.href).searchParams.get('fen')!;
-    // Take a dark piece off and put it back: the position is the same, so the
-    // fill for the unset pieces must be too.
-    brush(el, 'delete').click();
-    square(el, 'a1').click();
-    palette(el, 'red', 'face-down').click();
-    square(el, 'a1').click();
-    buttonNamed(el, 'Flip board').click();
-    expect(new URL(link.href).searchParams.get('fen')).toBe(before);
-  });
-
-  it('banqi: the analysis link deals the same pieces from render to render', () => {
-    const el = mount('banqi');
-    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    const before = new URL(link.href).searchParams.get('fen')!;
-    brush(el, 'delete').click();
-    square(el, 'a1').click();
-    palette(el, 'none', 'face-down').click();
-    square(el, 'a1').click();
-    expect(fenField(el).value.split(' ')).toHaveLength(5);
-    expect(new URL(link.href).searchParams.get('fen')).toBe(before);
-  });
 
   function identityPicker(el: HTMLElement): HTMLElement {
     return el.querySelector<HTMLElement>('.editor-identity')!;
@@ -357,206 +354,321 @@ describe('editor page', () => {
     );
   }
 
-  it('banqi: selecting a tile offers the pool and Random; a pick marks the tile', () => {
-    const el = mount('banqi');
+  // ── The two modes (#1372) ───────────────────────────────────────────────
+  for (const variant of DEALT) {
+    describe(`${variant}: the modes`, () => {
+      const spec = editorSpec(variant);
+      const covered = [...spec.start().board.entries()]
+        .filter(([name, piece]) => piece.faceDown && !spec.startFaceUp?.includes(name))
+        .map(([name]) => name);
+
+      it('opens on a random full deal with every covered piece named', () => {
+        const el = mount(variant);
+        expect(modeOf(el)).toBe('deal');
+        expect(live(el)).toBe(true);
+        expect(linkFen(el)).toBe(fenField(el).value);
+        for (const name of covered) expect(under(el, name), name).not.toBe('');
+        // The deal is in the address bar, so a reload opens the same one.
+        expect(new URLSearchParams(window.location.search).get('fen')).toBe(fenField(el).value);
+        // Nothing to place or remove in this mode.
+        expect(el.querySelector<HTMLElement>('.editor-palette-strip')!.hidden).toBe(true);
+        expect(el.querySelector<HTMLElement>('.editor-brushes')!.hidden).toBe(true);
+        expect(confirmRow(el).hidden).toBe(true);
+        const other = mount(variant);
+        window.history.replaceState(null, '', '/');
+        expect(fenField(mount(variant)).value).not.toBe(fenField(other).value);
+      });
+
+      it('a swap trades two identities and nothing else', () => {
+        const el = mount(variant);
+        // Two covered pieces of one ink that hide different pieces.
+        const a = covered[0]!;
+        const b = covered.find(
+          (name) =>
+            under(el, name) !== under(el, a) &&
+            under(el, name).split(' ')[0] === under(el, a).split(' ')[0],
+        )!;
+        const before = fields(el);
+        const [idA, idB] = [under(el, a), under(el, b)];
+        square(el, a).click();
+        expect(square(el, a).classList.contains('is-selected')).toBe(true);
+        square(el, b).click();
+        expect(under(el, a)).toBe(idB);
+        expect(under(el, b)).toBe(idA);
+        const after = fields(el);
+        expect(after.slice(0, -1)).toEqual(before.slice(0, -1));
+        expect(after.at(-1)).not.toBe(before.at(-1));
+        expect(sorted(after.at(-1)!)).toBe(sorted(before.at(-1)!));
+        expect(modeOf(el)).toBe('deal');
+        expect(live(el)).toBe(true);
+        expect(linkFen(el)).toBe(fenField(el).value);
+      });
+
+      it('Reshuffle deals again and leaves the position', () => {
+        const el = mount(variant);
+        const start = fields(el);
+        const button = shuffle(el)!;
+        expect(button.hidden).toBe(false);
+        expect(button.textContent).toBe('Reshuffle');
+        expect(button.title).toBe(
+          variant === 'jieqi'
+            ? 'Deal again what is under the face-down pieces'
+            : 'Mix the face-down pieces again',
+        );
+        button.click();
+        const again = fields(el);
+        expect(again.slice(0, -1)).toEqual(start.slice(0, -1));
+        expect(again.at(-1)).not.toBe(start.at(-1));
+        expect(linkFen(el)).toBe(fenField(el).value);
+        expect(modeOf(el)).toBe('deal');
+        chooseMode(el, 'free');
+        expect(shuffle(el)!.hidden).toBe(true);
+      });
+
+      it('switching to Free edit keeps the position, and back on a full start does not ask', () => {
+        const el = mount(variant);
+        const fen = fenField(el).value;
+        chooseMode(el, 'free');
+        expect(modeOf(el)).toBe('free');
+        expect(fenField(el).value).toBe(fen);
+        expect(el.querySelector<HTMLElement>('.editor-palette-strip')!.hidden).toBe(false);
+        chooseMode(el, 'deal');
+        expect(modeOf(el)).toBe('deal');
+        expect(confirmRow(el).hidden).toBe(true);
+        expect(fenField(el).value).toBe(fen);
+      });
+
+      it('back to Starting deal from another position asks on the page first', () => {
+        const native = vi.fn();
+        vi.stubGlobal('confirm', native);
+        try {
+          const el = mountFree(variant);
+          brush(el, 'delete').click();
+          square(el, covered[0]!).click();
+          const edited = fenField(el).value;
+          chooseMode(el, 'deal');
+          expect(confirmRow(el).hidden).toBe(false);
+          expect(confirmRow(el).textContent).toContain('replaces this position');
+          // Nothing has changed until it is confirmed.
+          expect(modeOf(el)).toBe('free');
+          expect(fenField(el).value).toBe(edited);
+          buttonNamed(el, 'Keep position').click();
+          expect(confirmRow(el).hidden).toBe(true);
+          expect(modeOf(el)).toBe('free');
+          expect(fenField(el).value).toBe(edited);
+          chooseMode(el, 'deal');
+          buttonNamed(el, 'Replace').click();
+          expect(modeOf(el)).toBe('deal');
+          expect(confirmRow(el).hidden).toBe(true);
+          expect(square(el, covered[0]!).classList.contains('has-piece')).toBe(true);
+          expect(live(el)).toBe(true);
+          expect(native).not.toHaveBeenCalled();
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      });
+
+      it('a pasted or linked position opens in the mode that fits it', () => {
+        const el = mount(variant);
+        const full = fenField(el).value;
+        chooseMode(el, 'free');
+        brush(el, 'delete').click();
+        square(el, covered[0]!).click();
+        const partial = fenField(el).value;
+        const paste = (fen: string): void => {
+          fenField(el).value = fen;
+          buttonNamed(el, 'Set').click();
+        };
+        paste(full);
+        expect(modeOf(el)).toBe('deal');
+        paste(partial);
+        expect(modeOf(el)).toBe('free');
+        expect(fenField(el).value).toBe(partial);
+        expect(modeOf(mount(variant, full))).toBe('deal');
+        expect(modeOf(mount(variant, partial))).toBe('free');
+        // An unreadable paste moves nothing.
+        const again = mount(variant, partial);
+        fenField(again).value = 'garbage';
+        buttonNamed(again, 'Set').click();
+        expect(modeOf(again)).toBe('free');
+      });
+
+      it('a removed piece is a captured one, and the same piece comes back', () => {
+        const el = mountFree(variant);
+        expect(el.querySelector('.editor-pool, .editor-stepper')).toBeNull();
+        expect(el.textContent).not.toContain('Not on board');
+        const before = fenField(el).value;
+        const name = covered[0]!;
+        const hidden = under(el, name);
+        brush(el, 'delete').click();
+        square(el, name).click();
+        expect(fenField(el).value).not.toBe(before);
+        expect(live(el)).toBe(true);
+        expect(linkFen(el)).toBe(fenField(el).value);
+        // One piece is missing, so a new cover there can only hide that one.
+        const ink = variant === 'jieqi' ? hidden.split(' ')[0]!.toLowerCase() : 'none';
+        palette(el, ink, 'face-down').click();
+        square(el, name).click();
+        expect(under(el, name)).toBe(hidden);
+        expect(fields(el).at(-1)).toBe(before.split(' ').at(-1));
+      });
+
+      it('turns a covered piece over and back', () => {
+        const el = mountFree(variant);
+        const name = covered[0]!;
+        const hidden = under(el, name);
+        const before = fields(el);
+        square(el, name).click();
+        expect(identityPicker(el).hidden).toBe(false);
+        buttonNamed(el, 'Turn face up').click();
+        expect(under(el, name)).toBe('');
+        expect(square(el, name).classList.contains('has-piece')).toBe(true);
+        expect(fields(el).at(-1)).toHaveLength(before.at(-1)!.length - 1);
+        expect(live(el)).toBe(true);
+        expect(linkFen(el)).toBe(fenField(el).value);
+        square(el, name).click();
+        buttonNamed(el, 'Turn face down').click();
+        expect(under(el, name)).toBe(hidden);
+        expect(fields(el)[0]).toBe(before[0]);
+        expect(fields(el).at(-1)).toBe(before.at(-1));
+      });
+    });
+  }
+
+  it('jieqi: a red and a black piece do not swap, and the notice says why', () => {
+    const el = mount('jieqi');
+    const before = fenField(el).value;
+    square(el, 'a1').click();
+    square(el, 'a10').click();
+    expect(fenField(el).value).toBe(before);
+    expect(el.querySelector('.editor-notice')!.textContent).toBe(
+      'A hidden piece can only swap with one of its own color.',
+    );
+    // The generals are never dealt, so they are not picked up.
+    square(el, 'e1').click();
+    expect(square(el, 'e1').classList.contains('is-selected')).toBe(false);
+  });
+
+  it('Fanfanqi: opens with four pieces face-up, and they join the swap', () => {
+    const el = mount('ffq-banqi');
+    const faceUp = editorSpec('ffq-banqi').startFaceUp!;
+    expect(faceUp).toHaveLength(FFQ_BANQI_FACE_UP_SQUARES.length);
+    for (const name of faceUp) {
+      expect(square(el, name).classList.contains('has-piece'), name).toBe(true);
+      expect(under(el, name), name).toBe('');
+    }
+    const other = [...el.querySelectorAll<HTMLElement>('.editor-square')]
+      .map((hit) => hit.dataset.square!)
+      .find((name) => under(el, name) === 'Red General' || under(el, name) === 'Black General')!;
+    const hidden = under(el, other);
+    square(el, other).click();
+    square(el, faceUp[0]!).click();
+    expect(under(el, other)).not.toBe(hidden);
+    expect(fields(el)[0]).toContain(hidden === 'Red General' ? 'G' : 'g');
+    expect(modeOf(el)).toBe('deal');
+    expect(live(el)).toBe(true);
+  });
+
+  it('a variant with no deal has no modes and no Reshuffle', () => {
+    for (const variant of ['xiangqi', 'jungle', 'gomoku'] as const) {
+      const el = mount(variant);
+      expect(el.querySelector('.editor-modes'), variant).toBeNull();
+      expect(shuffle(el), variant).toBeNull();
+      expect(el.querySelector<HTMLElement>('.editor-palette-strip')!.hidden, variant).toBe(false);
+      buttonNamed(el, 'Clear board');
+    }
+  });
+
+  // ── Free edit ───────────────────────────────────────────────────────────
+  it('banqi: the pool in the FEN is what the board hides, worked out as it changes', () => {
+    const el = mountFree('banqi');
+    expect(fields(el).slice(0, 5).join(' ')).toBe(
+      'XXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1',
+    );
+    buttonNamed(el, 'Clear board').click();
+    expect(fenField(el).value).toBe('8/8/8/8 r - 0 1');
+    palette(el, 'red', 'general').click();
+    square(el, 'a1').click();
+    // No cover on the board, so nothing is hidden: the rest is captured.
+    expect(fenField(el).value).toBe('8/8/8/G7 r - 0 1');
+    expect(
+      el.querySelector<HTMLInputElement>('input[name="editor-turn"][value="-"]')!.disabled,
+    ).toBe(true);
+    palette(el, 'none', 'face-down').click();
+    square(el, 'b1').click();
+    const hidden = fields(el)[5]!;
+    expect(hidden).toHaveLength(1);
+    expect(fields(el).slice(0, 5)).toEqual(['8/8/8/GX6', 'r', `${hidden}1`, '0', '1']);
+    expect(hidden).not.toBe('G');
+  });
+
+  it('banqi: the picker offers every piece and a pick names the tile', () => {
+    const el = mountFree('banqi');
     expect(identityPicker(el).hidden).toBe(true);
     square(el, 'a1').click();
     expect(identityPicker(el).hidden).toBe(false);
     expect(identityPicker(el).querySelectorAll('.editor-identity__choice')).toHaveLength(14);
-    const random = identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!;
-    expect(random.textContent).toBe('Random');
-    expect(random.getAttribute('aria-pressed')).toBe('true');
-
+    expect(
+      identityPicker(el).querySelectorAll('.editor-identity__choice[aria-pressed="true"]'),
+    ).toHaveLength(1);
+    const before = fields(el);
     choice(el, 'red', 'general')!.click();
     expect(identityPicker(el).hidden).toBe(true);
-    expect(square(el, 'a1').classList.contains('has-identity')).toBe(true);
-    expect(square(el, 'a1').getAttribute('aria-label')).toBe('a1, hidden Red General');
-    expect(square(el, 'b1').classList.contains('has-identity')).toBe(false);
-    // A flip variant has no "unknown" char, so the box spells the whole deal
-    // once anything is set, and the set piece reads back.
-    const box = fenField(el).value;
-    expect(box.split(' ')).toHaveLength(6);
-    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    expect(new URL(link.href).searchParams.get('fen')).toBe(box);
-    const again = mount('banqi', box);
-    expect(square(again, 'a1').classList.contains('has-identity')).toBe(true);
-    expect(square(again, 'a1').getAttribute('aria-label')).toBe('a1, hidden Red General');
+    expect(label(el, 'a1')).toBe('a1, hidden Red General');
+    // The tile that held it took this one's piece: the set is the same.
+    expect(sorted(fields(el)[5]!)).toBe(sorted(before[5]!));
+    expect(linkFen(el)).toBe(fenField(el).value);
+    const again = mount('banqi', fenField(el).value);
+    expect(label(again, 'a1')).toBe('a1, hidden Red General');
   });
 
-  it('banqi: an identity is never offered past the pool', () => {
-    const el = mount('banqi');
+  it('banqi: the full set binds the face-up pieces, and the control says why (#1309)', () => {
+    const el = mountFree('banqi');
+    const cannon = (): HTMLButtonElement => palette(el, 'red', 'cannon');
+    expect(cannon().getAttribute('aria-disabled')).toBeNull();
+    cannon().click();
     square(el, 'a1').click();
-    choice(el, 'red', 'general')!.click();
-    // One red general in the set: the next tile shows it ruled out, with the
-    // reason on the choice (#1309), while the tile that holds it may keep it.
     square(el, 'b1').click();
-    const taken = choice(el, 'red', 'general')!;
-    expect(taken.getAttribute('aria-disabled')).toBe('true');
-    expect(taken.title).toBe(
-      'Red General: the only one in the set is already placed, face up or face down.',
-    );
-    taken.click();
-    expect(square(el, 'b1').classList.contains('has-identity')).toBe(false);
-    expect(choice(el, 'black', 'general')!.getAttribute('aria-disabled')).toBeNull();
-    square(el, 'b1').click();
-    square(el, 'a1').click();
-    expect(choice(el, 'red', 'general')!.getAttribute('aria-pressed')).toBe('true');
-    expect(choice(el, 'red', 'general')!.getAttribute('aria-disabled')).toBeNull();
-    square(el, 'a1').click();
-    // A face-up red general cannot join the named one (#1309): the palette
-    // says why and a press places nothing.
-    brush(el, 'delete').click();
-    square(el, 'h4').click();
-    const general = palette(el, 'red', 'general');
-    expect(general.getAttribute('aria-disabled')).toBe('true');
-    expect(general.title).toBe(
-      'Red General: the only one in the set is already placed, face up or face down.',
-    );
-    general.click();
-    expect(general.getAttribute('aria-pressed')).toBe('false');
-    expect(el.querySelector('.editor-notice')!.textContent).toBe(
-      'Red General: the only one in the set is already placed, face up or face down.',
-    );
-    expect(square(el, 'a1').classList.contains('has-identity')).toBe(true);
-  });
-
-  it('banqi: the full set counts face-up cannons and named ones together (#1309)', () => {
-    const el = mount('banqi');
-    // One red cannon face-up on a1, one named under b1: both are on the board.
-    palette(el, 'red', 'cannon').click();
-    square(el, 'a1').click();
-    expect(palette(el, 'red', 'cannon').getAttribute('aria-disabled')).toBeNull();
-    brush(el, 'pointer').click();
-    square(el, 'b1').click();
-    choice(el, 'red', 'cannon')!.click();
-    const cannon = palette(el, 'red', 'cannon');
-    expect(cannon.getAttribute('aria-disabled')).toBe('true');
-    expect(cannon.title).toBe(
-      'Red Cannon: all 2 in the set are already placed, face up or face down.',
-    );
-    expect(cannon.getAttribute('aria-label')).toBe(
-      'Red Cannon. Red Cannon: all 2 in the set are already placed, face up or face down.',
-    );
+    const reason = 'Red Cannon: all 2 in the set are already face up.';
+    expect(cannon().getAttribute('aria-disabled')).toBe('true');
+    expect(cannon().title).toBe(reason);
+    expect(cannon().getAttribute('aria-label')).toBe(`Red Cannon. ${reason}`);
     square(el, 'c1').click();
-    expect(choice(el, 'red', 'cannon')!.getAttribute('aria-disabled')).toBe('true');
-    // Removing pieces is still allowed, and frees the slot.
+    expect(under(el, 'c1')).not.toBe('');
+    expect(el.querySelector('.editor-notice')!.textContent).toBe(reason);
+    // Nor can a cover be said to hide a third.
+    brush(el, 'pointer').click();
+    square(el, 'c1').click();
+    const taken = choice(el, 'red', 'cannon')!;
+    expect(taken.getAttribute('aria-disabled')).toBe('true');
+    expect(taken.title).toBe(reason);
+    taken.click();
+    expect(under(el, 'c1')).not.toBe('Red Cannon');
+    // Removing one frees it.
     brush(el, 'delete').click();
     square(el, 'a1').click();
-    expect(palette(el, 'red', 'cannon').getAttribute('aria-disabled')).toBeNull();
+    expect(cannon().getAttribute('aria-disabled')).toBeNull();
+    // A set of one reads as one.
+    palette(el, 'red', 'general').click();
+    square(el, 'a1').click();
+    expect(palette(el, 'red', 'general').title).toBe(
+      'Red General: the only one in the set is already face up.',
+    );
   });
 
-  it('a pasted FEN past the full set is refused through the FEN error (planted)', () => {
-    const el = mount('banqi');
+  it('a cover on an empty square of a full board is refused: no piece is left', () => {
+    const el = mountFree('three-kingdoms-banqi');
     const before = fenField(el).value;
-    // Three red cannons face-up: the set has two.
-    const over = before.replace(/^XXX/, 'CCC');
-    const field = fenField(el);
-    field.value = over;
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
-    expect(error.hidden).toBe(false);
-    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
-    expect(fenField(el).value).toBe(over);
-    expect(square(el, 'a1').getAttribute('aria-label')).not.toContain('Cannon');
+    palette(el, 'none', 'face-down').click();
+    square(el, 'e3').click();
+    expect(fenField(el).value).toBe(before);
+    expect(el.querySelector('.editor-notice')!.textContent).toBe(
+      'No piece of the set is left to add.',
+    );
   });
 
-  // Shuffle (#1309): offered on the untouched start of a dealt variant only; it
-  // writes a fresh deal onto every face-down piece and leaves the position.
-  function shuffle(el: HTMLElement): HTMLButtonElement | null {
-    return el.querySelector<HTMLButtonElement>('button.editor-shuffle');
-  }
-
-  for (const variant of ['banqi', 'three-kingdoms-banqi', 'jieqi', 'jungle-flip'] as const) {
-    it(`${variant}: Shuffle deals the start again and leaves the position`, () => {
-      const el = mount(variant);
-      const start = fenField(el).value;
-      const button = shuffle(el)!;
-      expect(button.hidden).toBe(false);
-      expect(button.textContent).toBe('Reshuffle');
-      expect(button.title).toBe(
-        variant === 'jieqi'
-          ? 'Deal again what is under the face-down pieces'
-          : 'Mix the face-down pieces again',
-      );
-      const real = Math.random;
-      try {
-        Math.random = seededRng(1309);
-        button.click();
-        const first = fenField(el).value;
-        expect(first.split(' ').slice(0, 5)).toEqual(start.split(' ').slice(0, 5));
-        expect(first.split(' ')).toHaveLength(6);
-        expect(first.split(' ')[5]).not.toContain('?');
-        const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-        expect(new URL(link.href).searchParams.get('fen')).toBe(first);
-        // Still the start: Shuffle stays, and a second press deals again.
-        expect(shuffle(el)!.hidden).toBe(false);
-        shuffle(el)!.click();
-        const second = fenField(el).value;
-        expect(second.split(' ').slice(0, 5)).toEqual(start.split(' ').slice(0, 5));
-        expect(second.split(' ')[5]).not.toBe(first.split(' ')[5]);
-        expect(new URL(link.href).searchParams.get('fen')).toBe(second);
-      } finally {
-        Math.random = real;
-      }
-    });
-  }
-
-  it('Shuffle is absent once the position leaves the start', () => {
-    const el = mount('banqi');
-    expect(shuffle(el)!.hidden).toBe(false);
-    // Naming a piece is not a change of position.
-    square(el, 'a1').click();
-    choice(el, 'red', 'general')!.click();
-    expect(shuffle(el)!.hidden).toBe(false);
-    // A face-up piece is (planted).
-    palette(el, 'red', 'cannon').click();
-    square(el, 'b1').click();
-    expect(shuffle(el)!.hidden).toBe(true);
-    brush(el, 'delete').click();
-    square(el, 'b1').click();
-    expect(shuffle(el)!.hidden).toBe(true);
-    // Back on the start position, it returns.
-    buttonNamed(el, 'Start position').click();
-    expect(shuffle(el)!.hidden).toBe(false);
-    // A removed tile (planted).
-    square(el, 'h4').click();
-    expect(shuffle(el)!.hidden).toBe(true);
-  });
-
-  it('Shuffle is absent with a piece face-up in jieqi, and on a variant with no deal', () => {
-    const el = mount('jieqi');
-    expect(shuffle(el)!.hidden).toBe(false);
-    // A dark piece turned face-up (planted).
-    palette(el, 'red', 'chariot').click();
-    square(el, 'a1').click();
-    expect(shuffle(el)!.hidden).toBe(true);
-    expect(shuffle(mount('jungle'))).toBeNull();
-    expect(shuffle(mount('xiangqi'))).toBeNull();
-  });
-
-  it('a linked FEN past the full set opens the start and says why (planted)', () => {
-    const start = mount('banqi');
-    const startFen = fenField(start).value;
-    const el = mount('banqi', startFen.replace(/^XXX/, 'CCC'));
-    expect(fenField(el).value).toBe(startFen);
-    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
-    expect(error.hidden).toBe(false);
-    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
-  });
-
-  it('banqi: Random clears a set identity', () => {
-    const el = mount('banqi');
-    square(el, 'c2').click();
-    choice(el, 'black', 'cannon')!.click();
-    expect(fenField(el).value.split(' ')).toHaveLength(6);
-    square(el, 'c2').click();
-    identityPicker(el).querySelector<HTMLButtonElement>('.editor-identity__random')!.click();
-    expect(square(el, 'c2').classList.contains('has-identity')).toBe(false);
-    expect(fenField(el).value.split(' ')).toHaveLength(5);
-  });
-
-  it('jieqi: a dark piece is offered only its own colour, and unset pieces stay "?"', () => {
-    const el = mount('jieqi');
+  it('jieqi: a covered piece is offered only its own color', () => {
+    const el = mountFree('jieqi');
     square(el, 'a1').click();
     const offered = [
       ...identityPicker(el).querySelectorAll<HTMLButtonElement>('.editor-identity__choice'),
@@ -564,55 +676,80 @@ describe('editor page', () => {
     expect(offered.length).toBeGreaterThan(0);
     expect(offered.every((button) => button.dataset.color === 'red')).toBe(true);
     choice(el, 'red', 'cannon')!.click();
-    const fields = fenField(el).value.split(' ');
-    expect(fields).toHaveLength(6);
-    expect(fields[5]!.replace(/\?/g, '')).toBe('C');
-    const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    expect(link.getAttribute('aria-disabled')).toBe('false');
-    // The hand-off fills the rest, keeping the cannon.
-    const handOff = new URL(link.href).searchParams.get('fen')!.split(' ');
-    expect(handOff[5]).not.toContain('?');
+    expect(label(el, 'a1')).toBe('a1, hidden Red Cannon');
+    expect(live(el)).toBe(true);
   });
 
-  // Three Kingdoms banqi joins the editor with banqi's deal handling (#1308):
-  // 32 tiles on the 9x5 points, none on the e file or the 3rd rank.
+  it('jieqi: the generals are never covered', () => {
+    const el = mountFree('jieqi');
+    square(el, 'e1').click();
+    expect(identityPicker(el).hidden).toBe(true);
+  });
+
+  // Three Kingdoms banqi: 32 tiles on the 9x5 points, none on the e file or the
+  // 3rd rank (#1308).
   it('three-kingdoms-banqi: the start deals 32 tiles and a pick round-trips', () => {
-    const el = mount('three-kingdoms-banqi');
-    const start = fenField(el).value;
-    expect(start).toBe(
+    const el = mountFree('three-kingdoms-banqi');
+    expect(fields(el).slice(0, 5).join(' ')).toBe(
       'XXXX1XXXX/XXXX1XXXX/9/XXXX1XXXX/XXXX1XXXX - G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1',
     );
     expect(el.querySelectorAll('.editor-square')).toHaveLength(45);
     square(el, 'i5').click();
     expect(identityPicker(el).querySelectorAll('.editor-identity__choice')).toHaveLength(14);
     choice(el, 'black', 'cannon')!.click();
-    expect(square(el, 'i5').classList.contains('has-identity')).toBe(true);
     const box = fenField(el).value;
-    expect(box.split(' ')).toHaveLength(6);
     const link = el.querySelector<HTMLAnchorElement>('.editor-analysis-link')!;
-    expect(link.getAttribute('aria-disabled')).toBe('false');
     expect(new URL(link.href).pathname).toBe('/analysis/three-kingdoms-banqi');
-    expect(new URL(link.href).searchParams.get('fen')).toBe(box);
+    expect(linkFen(el)).toBe(box);
     const again = mount('three-kingdoms-banqi', box);
     expect(fenField(again).value).toBe(box);
-    expect(square(again, 'i5').getAttribute('aria-label')).toBe('i5, hidden Black Cannon');
+    expect(label(again, 'i5')).toBe('i5, hidden Black Cannon');
+  });
+
+  it('a pasted FEN past the full set is refused through the FEN error (planted)', () => {
+    const el = mount('banqi');
+    // Three red cannons face-up: the set has two.
+    const over = 'CCCXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX r G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1';
+    const before = label(el, 'a4');
+    const field = fenField(el);
+    field.value = over;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
+    expect(fenField(el).value).toBe(over);
+    expect(label(el, 'a4')).toBe(before);
+    expect(modeOf(el)).toBe('deal');
+  });
+
+  it('a linked FEN past the full set opens the start and says why (planted)', () => {
+    const el = mount(
+      'banqi',
+      'CCCXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX r G1A2E2R2H2C2S5g1a2e2r2h2c2s5 0 1',
+    );
+    expect(fields(el)[0]).toBe('XXXXXXXX/XXXXXXXX/XXXXXXXX/XXXXXXXX');
+    expect(modeOf(el)).toBe('deal');
+    const error = el.querySelector<HTMLElement>('.editor-fen__error')!;
+    expect(error.hidden).toBe(false);
+    expect(error.textContent).toBe('Red Cannon: the set has 2, this FEN has 3.');
   });
 
   it('the picker is a pointer-brush tool only', () => {
-    const el = mount('banqi');
+    const el = mountFree('banqi');
     square(el, 'a1').click();
     expect(identityPicker(el).hidden).toBe(false);
     brush(el, 'delete').click();
     expect(identityPicker(el).hidden).toBe(true);
   });
 
-  it('banqi: the board never flips', () => {
+  it('banqi: the board never flips, so there is no Flip button', () => {
     const el = mount('banqi');
-    expect(buttonNamed(el, 'Flip board').disabled).toBe(true);
+    expect(buttonNamed(el, 'Flip board').hidden).toBe(true);
+    expect(buttonNamed(mount('jieqi'), 'Flip board').hidden).toBe(false);
   });
 
   it('jieqi: a dark piece on a non-home square is rejected', () => {
-    const el = mount('jieqi');
+    const el = mountFree('jieqi');
     const before = fenField(el).value;
     palette(el, 'red', 'face-down').click();
     square(el, 'e5').click();
@@ -627,6 +764,37 @@ describe('editor page', () => {
     square(el, 'a1').click();
     expect(fenField(el).value).toBe(before);
     expect(notice.hidden).toBe(true);
+  });
+
+  // ── Gomoku ──────────────────────────────────────────────────────────────
+  it('gomoku: stones go down, the side to move is kept, and the link carries both', () => {
+    const el = mount('gomoku');
+    expect(fenField(el).value).toBe(`${Array(15).fill('15').join('/')} b`);
+    expect(live(el)).toBe(true);
+    el.querySelector<HTMLButtonElement>('.editor-palette--bottom .editor-palette__piece')!.click();
+    square(el, 'h8').click();
+    expect(square(el, 'h8').classList.contains('has-piece')).toBe(true);
+    const white = [...el.querySelectorAll<HTMLInputElement>('input[name="editor-turn"]')].find(
+      (input) => input.value === 'white',
+    )!;
+    white.checked = true;
+    white.dispatchEvent(new Event('change'));
+    const fen = fenField(el).value;
+    expect(fen.split(' ')[1]).toBe('w');
+    expect(live(el)).toBe(true);
+    expect(linkFen(el)).toBe(fen);
+    expect(fenField(mount('gomoku', fen)).value).toBe(fen);
+  });
+
+  it('gomoku and Fanfanqi say so when the site does not offer them', () => {
+    vi.stubEnv('VITE_GOMOKU_ENABLED', 'false');
+    vi.stubEnv('VITE_FFQ_BANQI_ENABLED', 'false');
+    setResolvedAdmin(false);
+    for (const variant of ['gomoku', 'ffq-banqi'] as const) {
+      const el = mount(variant);
+      expect(el.querySelector('.editor-page'), variant).toBeNull();
+      expect(el.querySelector('main h1')!.textContent, variant).toContain('unavailable');
+    }
   });
 
   it('dark-chess: the castling card follows the board and writes the FEN', () => {
@@ -806,7 +974,7 @@ describe('editor page', () => {
   });
 
   it('jieqi: the palette has no dark general', () => {
-    const el = mount('jieqi');
+    const el = mountFree('jieqi');
     expect(palette(el, 'red', 'general')).not.toBeNull();
     expect(
       el.querySelectorAll('.editor-palette--bottom .editor-palette__piece[data-role="face-down"]')

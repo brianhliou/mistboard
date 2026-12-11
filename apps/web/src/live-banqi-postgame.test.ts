@@ -229,6 +229,8 @@ describe('Banqi postgame page', () => {
       // The tablebase is a menu row: the bar button is for opening books only
       // (#1288, decided 2026-12-02).
       'Tablebase',
+      // #1363: the server copies the dealt start and moves into a new study.
+      'Add to study',
       // #824: a finished game turns its still-face-down tiles up from here.
       'Reveal identities',
       'Hide best move arrows',

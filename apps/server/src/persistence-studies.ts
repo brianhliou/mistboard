@@ -88,6 +88,8 @@ export type StudyChapterPreview = { name: string; i18n: Record<string, unknown> 
  *  clients) that predate the overlay. */
 export type StudySummary = StudyRecord & {
   chapterCount: number;
+  /** The variant every chapter shares; only the owner's own list reads it. */
+  variant?: string | null;
   chapterPreview: StudyChapterPreview[];
   chapterNames: string[];
   /** Chapter 1's board for the card thumbnail (study-preview-board.ts); null
@@ -592,12 +594,19 @@ export async function listStudiesForOwner(
   const params: unknown[] = [ownerId];
   if (filter.value !== undefined) params.push(filter.value);
   const { rows } = await getPool().query<
-    StudyRow & { chapter_count: string; chapter_preview: unknown; preview_board: unknown }
+    StudyRow & {
+      chapter_count: string;
+      chapter_preview: unknown;
+      preview_board: unknown;
+      variant: string | null;
+    }
   >(
     `SELECT ${STUDY_COLS.split(', ')
       .map((c) => `s.${c}`)
       .join(', ')},
        (SELECT count(*) FROM study_chapters c WHERE c.study_id = s.id) AS chapter_count,
+       (SELECT c.variant FROM study_chapters c WHERE c.study_id = s.id
+         ORDER BY c.ordinal, c.created_at LIMIT 1) AS variant,
        ${CHAPTER_PREVIEW},
        ${PREVIEW_BOARD}
        FROM studies s WHERE s.owner_id = $1${filter.clause}${adminOnlyStudyFilter(access)}
@@ -607,6 +616,7 @@ export async function listStudiesForOwner(
   return rows.map((row) => ({
     ...mapStudy(row),
     chapterCount: Number(row.chapter_count),
+    variant: row.variant,
     ...mapChapterPreview(row.chapter_preview),
     previewBoard: studyPreviewBoard(row.preview_board),
   }));

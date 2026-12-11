@@ -33,6 +33,8 @@ export {
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 import {
@@ -40,6 +42,8 @@ import {
   verifyXiangqiSearchPvs,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE,
   XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
+  type XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED,
+  type XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5,
 } from '../../packages/game/src/puzzles-xiangqi-search.ts';
 
 const unknown = new Set([
@@ -273,8 +277,9 @@ export type XiangqiSolverTurnV4 = {
 /**
  * One solver turn under `XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4`: the v3
  * search ladder and the lichess rule (`judgeXiangqiSearchEvidence`), with no
- * kernel shortcut. A turn the engine scores as mate always takes the 100M
- * search, so a runner-up that also mates is read at the deepest budget. The
+ * kernel shortcut. Under a profile with `mateKeyEscalation`, a turn the
+ * engine scores as mate always takes the 100M search, so a runner-up that
+ * also mates is read at the deepest budget. The
  * caller proves the returned move on the board.
  */
 export async function verifyXiangqiSolverTurnV4(
@@ -283,8 +288,8 @@ export async function verifyXiangqiSolverTurnV4(
   state: XiangqiGameState,
   solutionPly: number,
   gate: XiangqiSolverUniquenessOptions = XIANGQI_SOLVER_GATE_DEFAULTS,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<XiangqiSolverTurnV4> {
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
   if (engine.hashMb !== undefined && engine.hashMb !== profile.hashMb)
     throw new Error(`Puzzle verification requires engine hash ${profile.hashMb} MB`);
   const searches: XiangqiSolverPlyAnalysis[] = [];
@@ -389,11 +394,18 @@ export type XiangqiLineMateProof = {
   defences?: XiangqiDefenceMateEvidence;
 };
 
+/** The profiles whose board proofs `proveXiangqiLineMateMove` runs. */
+export type XiangqiLineMateProfile =
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4_NODE_BOUNDED
+  | typeof XIANGQI_PUZZLE_VERIFICATION_PROFILE_V5;
+
 /**
  * Prove that `move` forces mate within `mateIn` against every defence. Up to
  * mate in 3 the exhaustive kernel decides (and also rejects a second move that
  * mates within N, which the engine may have missed); past it, or when the
- * kernel runs out, every defence is played against the engine witness.
+ * kernel runs out, every defence is played against the engine witness. Under
+ * the node-bounded profile no kernel search reads the clock (#1310).
  */
 export async function proveXiangqiLineMateMove(
   state: XiangqiGameState,
@@ -401,11 +413,19 @@ export async function proveXiangqiLineMateMove(
   mateIn: number,
   oracle: XiangqiMateOracle,
   run?: XiangqiDefenceProofRunBudget,
+  profile: XiangqiLineMateProfile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4,
 ): Promise<XiangqiLineMateProof> {
-  const profile = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4;
+  const kp = profile.kernelProof;
   let kernel: XiangqiMateGoalEvidence | undefined;
-  if (mateIn <= profile.kernelProof.maxMateIn) {
-    kernel = proveXiangqiMateGoalWithRetry(state, mateIn).proof;
+  if (mateIn <= kp.maxMateIn) {
+    kernel = (
+      'retryMaxNodes' in kp
+        ? proveXiangqiMateGoalWithRetry(state, mateIn, undefined, {
+            first: { maxNodes: kp.maxNodes, maxTimeMs: kp.maxTimeMs },
+            retry: { maxNodes: kp.retryMaxNodes, maxTimeMs: kp.retryMaxTimeMs },
+          })
+        : proveXiangqiMateGoalWithRetry(state, mateIn)
+    ).proof;
     const base = { move, mateIn, method: 'kernel' as const, kernel };
     if (kernel.verdict === 'no-mate')
       return { ...base, verdict: 'fail', reason: 'kernel-no-mate-within-goal' };
@@ -423,7 +443,14 @@ export async function proveXiangqiLineMateMove(
         ? { ...base, verdict: 'pass', reason: kernel.reason }
         : { ...base, verdict: 'fail', reason: 'kernel-engine-key-mismatch' };
   }
-  const defences = await proveXiangqiMateAgainstEveryDefence(state, move, mateIn, oracle, {}, run);
+  const defences = await proveXiangqiMateAgainstEveryDefence(
+    state,
+    move,
+    mateIn,
+    oracle,
+    profile.defenceProof.kernelLeafMaxTimeMs === null ? { kernelLeafMaxTimeMs: null } : {},
+    run,
+  );
   return {
     move,
     mateIn,
@@ -441,9 +468,14 @@ export async function proveXiangqiLineMateMove(
 
 /** The engine witness for the defence proof: one MultiPV-1 search per new
  * position at the v4 oracle budget, hash cleared first, memoised by FEN. The
- * memo only saves engine time: the proof re-checks every answer on the board. */
+ * memo only saves engine time: the proof re-checks every answer on the board.
+ * Each answer is charged the search's recorded time (`lastSearch.elapsedMs`,
+ * which a stored search replays as recorded) and a memo hit nothing, so the
+ * proof's time cap falls at the same answer live and on a replay. An engine
+ * that keeps no transcript is charged nothing, live and replayed alike. */
 export function pikafishXiangqiMateOracle(
-  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'>,
+  engine: Pick<PikafishEngine, 'newGame' | 'analyzeFen'> &
+    Partial<Pick<PikafishEngine, 'lastSearch'>>,
   fen: (state: XiangqiGameState) => string,
 ): XiangqiMateOracle & { calls: () => number } {
   const { nodes, movetimeMs, multipv } = XIANGQI_PUZZLE_VERIFICATION_PROFILE_V4.oracle;
@@ -458,7 +490,7 @@ export function pikafishXiangqiMateOracle(
     const move = line?.pvUci[0] ? pikafishUciToXiangqiSquares(line.pvUci[0]) : null;
     const answer = move ? { move: { from: move.from, to: move.to }, mate: line!.score.mate } : null;
     memo.set(key, answer);
-    return answer;
+    return answer ? { ...answer, elapsedMs: engine.lastSearch?.elapsedMs ?? 0 } : null;
   };
   return Object.assign(oracle, { calls: () => calls });
 }

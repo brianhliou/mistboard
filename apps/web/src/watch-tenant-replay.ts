@@ -326,15 +326,21 @@ type ControlRefs = {
   plyLabel: HTMLElement;
 };
 
-function resultChipKind(result: string): 'white' | 'black' | 'draw' {
+export function resultChipKind(result: string): 'white' | 'black' | 'draw' {
   if (result === 'red-wins') return 'white';
-  if (result === 'black-wins') return 'black';
+  // Chinese checkers' second seat is Blue (#1232).
+  if (result === 'black-wins' || result === 'blue-wins') return 'black';
   return 'draw';
+}
+
+function blueWinsLabel(locale: Locale): string {
+  return t('watch.colorWins', { color: t('setup.blue', {}, locale) }, locale);
 }
 
 function resultLabel(result: string, locale: Locale): string {
   if (result === 'red-wins') return t('watch.redWins', {}, locale);
   if (result === 'black-wins') return t('watch.blackWins', {}, locale);
+  if (result === 'blue-wins') return blueWinsLabel(locale);
   return t('result.draw', {}, locale);
 }
 
@@ -358,11 +364,16 @@ function matchupLabel(mode: string, locale: Locale): string {
   return t('watch.humanVsHuman', {}, locale);
 }
 
-function localizeResultLabel(label: string | undefined, result: string, locale: Locale): string {
+export function localizeResultLabel(
+  label: string | undefined,
+  result: string,
+  locale: Locale,
+): string {
   if (label === 'Red wins' || (!label && result === 'red-wins'))
     return t('watch.redWins', {}, locale);
   if (label === 'Black wins' || (!label && result === 'black-wins'))
     return t('watch.blackWins', {}, locale);
+  if (label === 'Blue wins' || (!label && result === 'blue-wins')) return blueWinsLabel(locale);
   if (label === 'Draw' || !label) return resultLabel(result, locale);
   return label;
 }

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GAME_SPECS, isPublicGameSpec } from '@mistboard/game';
 import { describe, expect, it } from 'vitest';
+import { chineseCheckersEnabled } from './feature-flags.js';
 import { FLAIR_KEYS } from './flair.js';
 import { variantDisplayLabel } from './game-display.js';
 import {
@@ -65,7 +66,7 @@ describe('variant markers', () => {
     expect(FLAIR_KEYS).not.toContain(`variant-${id}`);
   });
 
-  it('gives Chinese checkers its own marker; its rated row stays off every public surface', () => {
+  it('gives Chinese checkers its own marker; its rated row follows the launch and its flag', () => {
     const id = 'chinese-checkers';
     expect(VARIANT_MINI_BY_GAME_SPEC).toHaveProperty(id, id);
     expect(variantMiniIdForGameSpec(id)).toBe(id);
@@ -73,10 +74,12 @@ describe('variant markers', () => {
     expect(renderVariantMarker(id)).toContain(
       "url('/variant-markers/final/128/chinese-checkers.png')",
     );
-    // A rated variant row since #1232, shown nowhere while the spec is hidden.
+    // A rated variant row since #1232. Launched, so the grids list it while
+    // VITE_CHINESE_CHECKERS_ENABLED is on; the flag stays the kill switch.
+    expect(isPublicGameSpec(id)).toBe(true);
     const row = VARIANTS.find((variant) => variant.gameSpecId === id);
-    expect(row).toMatchObject({ enabled: false, onLeaderboard: false, onProfile: false });
-    expect(isPublicGameSpec(id)).toBe(false);
+    const open = chineseCheckersEnabled();
+    expect(row).toMatchObject({ enabled: false, onLeaderboard: open, onProfile: open });
   });
 
   it('gives FFQ its own marker without a public variant row', () => {

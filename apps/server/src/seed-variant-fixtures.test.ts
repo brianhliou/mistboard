@@ -157,13 +157,9 @@ test('the committed Chinese checkers fixture seeds a finished home win', async (
   assert.equal(summary.corpusId, 'variant-postgame-fixture');
 });
 
-test('the Chinese checkers fixture seeds only with its server flag on (#1232)', () => {
-  const product = ['xiangqi', 'gomoku'];
-  assert.equal(seededSpecIds(product, {}).has('chinese-checkers'), false);
-  assert.equal(
-    seededSpecIds(product, { MISTBOARD_CHINESE_CHECKERS_ENABLED: 'false' }).has('chinese-checkers'),
-    false,
-  );
-  const on = seededSpecIds(product, { MISTBOARD_CHINESE_CHECKERS_ENABLED: 'true' });
-  assert.deepEqual([...on].sort(), ['chinese-checkers', 'gomoku', 'xiangqi']);
+test('the launched Chinese Checkers fixture seeds from the product profile (#1232)', () => {
+  const profile = JSON.parse(
+    readFileSync(new URL('../../../config/product-profile.json', import.meta.url), 'utf8'),
+  ) as { gameSpecIds: string[] };
+  assert.equal(seededSpecIds(profile.gameSpecIds).has('chinese-checkers'), true);
 });

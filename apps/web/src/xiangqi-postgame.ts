@@ -199,7 +199,6 @@ function renderPostgame(
     studyExport: {
       variant: DEFAULT_STUDY_VARIANT,
       name: studyName(playerNames.red, playerNames.black),
-      label: t('review.newStudyFromGame'),
     },
     // Server Pikafish whole-game analysis, DB-cached: an already-analysed game
     // loads straight from cache on open (a GET that never computes). Requesting a

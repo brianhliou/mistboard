@@ -314,6 +314,25 @@ export function shareRow(
   return row;
 }
 
+/** A Share & export row holding one action, dressed like the Download links. */
+export function actionRow(label: string, text: string, onClick: () => void): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'review-share__row';
+  const name = document.createElement('span');
+  name.className = 'review-share__label';
+  name.textContent = label;
+  const group = document.createElement('div');
+  group.className = 'review-share__downloads';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'review-share__copy';
+  button.textContent = text;
+  button.addEventListener('click', onClick);
+  group.append(button);
+  row.append(name, group);
+  return row;
+}
+
 export type DownloadLink = { text: string; href: string; filename: string };
 
 /** A Share & export row of file downloads (lichess "Download PGN"): the row label

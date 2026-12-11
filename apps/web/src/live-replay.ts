@@ -11,7 +11,7 @@ import type { GameEvent, PlayerView } from '@mistboard/game';
 import { ownPieceCount, playSound, soundForMove, soundForOwnMove } from './live-sound.js';
 import { liveState } from './live-state.js';
 import { moveNavKeyAction } from './move-nav-bar.js';
-import { isColor } from './web-utils.js';
+import { allSquares, isColor } from './web-utils.js';
 
 let onStateChange: () => void = () => {};
 
@@ -33,6 +33,7 @@ let fogSnapshotSeq = 0;
 let lastCapturedFogState: PlayerView | null = null;
 let lastCapturedFogPositionKey: string | null = null;
 let fogFirstMoveSnapshotIndex: number | null = null;
+let fogReplayWasActive = false;
 
 export function resetReplayState(): void {
   replayIndex = null;
@@ -42,6 +43,7 @@ export function resetReplayState(): void {
   lastCapturedFogState = null;
   lastCapturedFogPositionKey = null;
   fogFirstMoveSnapshotIndex = null;
+  fogReplayWasActive = false;
 }
 
 export function getReplayIndex(): number | null {
@@ -56,8 +58,50 @@ export function getFogSnapshotToEventsLen(): Map<number, number> {
   return fogSnapshotToEventsLen;
 }
 
+/**
+ * A finished Fog Chess room holds the whole game: the game-end snapshot
+ * carries the full event log beside a fully revealed board (server
+ * roomViewPolicy: finished is truth for everyone, board and log decided
+ * together). Its replay then walks that log like an open room and shows the
+ * full board at every ply, as /game/:id does (#1369). Read from the server's
+ * view, never a client clock or local flag: a live board never has every
+ * square visible.
+ */
+export function fogGameRevealed(): boolean {
+  const state = liveState.state;
+  return (
+    state?.variant === 'dark-chess' &&
+    state.status.type === 'finished' &&
+    state.visibleSquares.length >= allSquares.length
+  );
+}
+
+/**
+ * Whether replay steps through the seat's captured fog views (fog snapshot
+ * numbers) rather than the event log (event indexes). Only while the fog game
+ * is live, or finished without the reveal.
+ */
+export function fogReplayActive(): boolean {
+  return liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0 && !fogGameRevealed();
+}
+
+/** The chess ply shown at a replay index, in whichever space replay indexes. */
+export function replayPlyAt(index: number): number {
+  if (fogReplayActive()) return snapshotToPly(index);
+  let plies = 0;
+  for (let i = 0; i < index && i < liveState.events.length; i += 1) {
+    if (liveState.events[i]?.type === 'move-played') plies += 1;
+  }
+  return plies;
+}
+
 export function captureFogView(): void {
   if (liveState.state?.variant !== 'dark-chess') return;
+  // The reveal switches replay from fog snapshot numbers to event indexes; a
+  // snapshot number held across the switch would land on the wrong event.
+  const fogReplay = fogReplayActive();
+  if (fogReplayWasActive && !fogReplay) replayIndex = null;
+  fogReplayWasActive = fogReplay;
   // Consider every server state change, not just eventsLen increases. Opponent moves don't
   // appear in liveState.events (fog-filtered), so eventsLen stays constant after them — using it
   // as the key would collapse own-move and opponent-move positions into one entry. Terminal
@@ -160,9 +204,7 @@ export function fogLivePos(): number {
   // For fog games, the live position IS the last captured snapshot (fogSnapshotSeq - 1), not
   // one past it. This eliminates the redundant extra right-press from "last snapshot" to "live"
   // since both show the same board.
-  return liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0
-    ? fogSnapshotSeq - 1
-    : liveState.events.length;
+  return fogReplayActive() ? fogSnapshotSeq - 1 : liveState.events.length;
 }
 
 export function snapshotToPly(snapshot: number): number {
@@ -182,7 +224,7 @@ function isReplayHistoryEvent(event: GameEvent): boolean {
 }
 
 function firstMoveHistoryIndex(): number | null {
-  if (liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0) {
+  if (fogReplayActive()) {
     return fogFirstMoveSnapshotIndex;
   }
   for (const [index, event] of liveState.events.entries()) {
@@ -202,7 +244,7 @@ function replayHistoryIndexes(): number[] {
   // "starting position" (ply 0), not on whichever seat-assigned/clock-started snapshot happened
   // to fire first. Keep the snapshot immediately before the first move as the ply-0 anchor;
   // every snapshot from the first move onward is a real ply position.
-  if (liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0) {
+  if (fogReplayActive()) {
     const allKeys = Array.from(fogViewHistory.keys()).sort((a, b) => a - b);
     if (fogFirstMoveSnapshotIndex === null) {
       // No moves played yet — expose only the latest pregame snapshot so |< / > don't walk
@@ -288,7 +330,7 @@ function maybeSoundForReplayStep(prevIndex: number | null, nextIndex: number | n
   const effectivePrev = prevIndex ?? livePos;
   if (effectiveNext <= effectivePrev) return; // backward step or no change — no sound
 
-  if (liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0) {
+  if (fogReplayActive()) {
     // replayIndex is a fog snapshot number, not an events index. Use fog view comparison to
     // determine the sound — the same logic playSanitizedOpponentSound uses for live moves.
     const prevView = fogViewHistory.get(effectivePrev);
@@ -354,7 +396,7 @@ export function replayControlDisabled(action: string): boolean {
 
 export function replayMetaLabel(): string {
   if (liveState.events.length === 0) return 'No events';
-  const isFog = liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0;
+  const isFog = fogReplayActive();
   if (isFog) {
     const total = totalPlies();
     if (isLive()) return `Live · ply ${total} of ${total}`;
@@ -387,7 +429,7 @@ export function handleReplayKeyboard(event: KeyboardEvent): void {
 }
 
 export function handleMoveListClick(eventIndex: number): void {
-  if (liveState.state?.variant === 'dark-chess' && fogViewHistory.size > 0) {
+  if (fogReplayActive()) {
     replayIndex = fogSnapshotForEventIndex(eventIndex);
   } else {
     replayIndex = eventIndex;

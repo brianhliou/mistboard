@@ -171,20 +171,21 @@ describe('create-study variant picker', () => {
     expect(offered(true)).toContain('go');
   });
 
-  // Unlaunched (#1232): offered only while its build flag is on, to admins and
-  // players alike (the server is the gate; this is the cosmetic half).
-  it('offers Chinese checkers only while its flag is on', () => {
+  // Launched (#1232): Chinese checkers studies are public, like the casual
+  // game, so the picker offers them to everyone whatever the build flag says
+  // (the server no longer flag-gates a study create: FLAG_GATED_STUDY_SPEC_IDS
+  // is empty).
+  it('offers launched Chinese checkers studies to everyone', () => {
     const offered = (isAdmin: boolean) =>
       [...buildStudyVariantSelect('variant', DEFAULT_STUDY_VARIANT, () => isAdmin).options].map(
         (option) => option.value,
       );
     try {
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'false');
-      expect(offered(false)).not.toContain('chinese-checkers');
-      expect(offered(true)).not.toContain('chinese-checkers');
-      vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', 'true');
-      expect(offered(false)).toContain('chinese-checkers');
-      expect(offered(true)).toContain('chinese-checkers');
+      for (const flag of ['false', 'true']) {
+        vi.stubEnv('VITE_CHINESE_CHECKERS_ENABLED', flag);
+        expect(offered(false), `flag ${flag}`).toContain('chinese-checkers');
+        expect(offered(true), `flag ${flag}`).toContain('chinese-checkers');
+      }
     } finally {
       vi.unstubAllEnvs();
     }
