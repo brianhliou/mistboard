@@ -98,6 +98,7 @@
     "variants": "node scripts/variant-status.mjs",
     "news:tweet": "node scripts/announce-tweet.mjs",
     "auth:cookie": "node scripts/auth-cookie.mjs",
+    "studies:check-release": "node scripts/check-article-study-release.mjs",
     "studies:i18n-sweep": "node scripts/study-i18n-sweep.mjs",
     "i18n:check": "npm run i18n:check --workspace @mistboard/web --",
     "i18n:coverage": "npm run i18n:coverage --workspace @mistboard/web --",

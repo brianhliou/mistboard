@@ -57,6 +57,20 @@
 //                              "orientation": "red", "tags": { "red": "…" } } },
 //     "ops": [ { "op": "add", … } ] }
 //
+// `"releaseAt": "2026-12-16T16:00:00Z"`, on a `create` or a `study` op, schedules
+// an unlisted study to turn public at that moment (migration 230). Use it for a
+// study an article embeds: the embed and direct links work from the start, no
+// list shows the study until then, and it enters "Latest studies" at the top on
+// release. An article dated D goes live at D 16:00 UTC, so give that moment, then
+// run `npm run studies:check-release` to compare every scheduled article with its
+// studies. The timestamp needs its zone (`Z` or an offset). With `releaseAt`, a
+// `create` that leaves `visibility` out is unlisted, and one that says private or
+// public is refused; a `study` op needs the study unlisted, already or by the same
+// op. `"releaseAt": null` clears it. A `visibility` written without a `releaseAt`
+// clears it too, here and in the site's own study settings form, which always
+// sends a visibility: reschedule after saving that form.
+//       { "op": "study", "visibility": "unlisted", "releaseAt": "2026-12-16T16:00:00Z" }
+//
 // `series` sets or clears a chapter's win-chance graph (migration 184), drawn
 // under the board in the study embed. Values are one side's win chance in
 // [0, 1], one per position: index 0 the start, index n after mainline ply n,
@@ -104,6 +118,8 @@ export type StudyEditOp =
       name?: string;
       description?: string;
       visibility?: StudyVisibility;
+      /** ISO timestamp with a zone at which the unlisted study turns public; null clears it. */
+      releaseAt?: string | null;
       /** The study's whole translation overlay, replaced (not merged), e.g.
        *  { "zh-hans": { "name": "…", "description": "…" }, "zh-hant": { … } }. */
       i18n?: Record<string, unknown>;
@@ -153,7 +169,10 @@ export type StudyCreateSpec = {
   owner: string;
   name: string;
   description?: string;
+  /** Private when left out, or unlisted when `releaseAt` is given. */
   visibility?: StudyVisibility;
+  /** ISO timestamp with a zone at which the unlisted study turns public. */
+  releaseAt?: string | null;
   chapter: {
     name: string;
     variant: string;
@@ -282,6 +301,44 @@ function studyI18nLocales(i18n: unknown, i: number): string[] {
   return locales;
 }
 
+/** Read a plan's `releaseAt`. The zone is required: a bare "2026-12-16T16:00"
+ *  would mean this machine's local time, hours away from the article's moment. */
+export function parseReleaseAt(value: unknown, label: string): Date {
+  const parts =
+    typeof value === 'string'
+      ? /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.exec(
+          value,
+        )
+      : null;
+  if (!parts) {
+    throw new Error(
+      `${label}: releaseAt ${JSON.stringify(value)} must be an ISO timestamp with a zone, ` +
+        'like "2026-12-16T16:00:00Z"',
+    );
+  }
+  // Date.parse rolls a day the month lacks into the next month.
+  const day = Date.parse(`${parts[1]}T00:00:00Z`);
+  const at = new Date(value as string);
+  if (
+    Number.isNaN(at.getTime()) ||
+    Number.isNaN(day) ||
+    new Date(day).toISOString().slice(0, 10) !== parts[1]
+  ) {
+    throw new Error(`${label}: releaseAt "${value}" is not a real date and time`);
+  }
+  return at;
+}
+
+/** A release time as the dry run and `--dump` print it. */
+function describeRelease(at: Date, now = Date.now()): string {
+  return at.getTime() <= now ? `released ${at.toISOString()}` : `turns public ${at.toISOString()}`;
+}
+
+/** The visibility a `create` writes: its own, else unlisted for a scheduled study. */
+function createVisibility(spec: StudyCreateSpec): StudyVisibility {
+  return spec.visibility ?? (spec.releaseAt == null ? 'private' : 'unlisted');
+}
+
 /** Check every op against the study as it will stand when that op runs, and
  *  describe it. Throws on the first op that the apply would fail or refuse. */
 export function checkPlan(
@@ -307,6 +364,8 @@ export function checkPlan(
   const refs = new Set<string>();
   const lines: string[] = [];
   let studyName = study.name;
+  let visibility = study.visibility;
+  let releaseAt = study.releaseAt ?? null;
   const known = (id: string, i: number) => {
     if (!names.has(id)) throw new Error(`op ${i + 1}: chapter ${id} is not in the study here`);
     return names.get(id)!;
@@ -328,7 +387,29 @@ export function checkPlan(
         }
         if (op.description !== undefined) lines.push(`study description -> "${op.description}"`);
         if (op.visibility !== undefined) {
-          lines.push(`study visibility: ${study.visibility} -> ${op.visibility}`);
+          lines.push(`study visibility: ${visibility} -> ${op.visibility}`);
+          visibility = op.visibility;
+        }
+        if (op.releaseAt !== undefined && op.releaseAt !== null) {
+          const at = parseReleaseAt(op.releaseAt, `op ${i + 1}`);
+          if (visibility !== 'unlisted') {
+            throw new Error(
+              `op ${i + 1}: releaseAt needs an unlisted study and this one is ${visibility}; ` +
+                'add "visibility": "unlisted"',
+            );
+          }
+          const was = releaseAt ? ` (was ${releaseAt.toISOString()})` : '';
+          const past = at.getTime() <= Date.now();
+          lines.push(
+            `study release: ${at.toISOString()}${was}${past ? ', already past: public at once' : ''}`,
+          );
+          releaseAt = at;
+          if (past) visibility = 'public';
+        } else if (releaseAt && (op.releaseAt === null || op.visibility !== undefined)) {
+          // A released study is stored unlisted, so taking the time away hides it again.
+          if (op.visibility === undefined) visibility = 'unlisted';
+          lines.push(`study release cleared (was ${releaseAt.toISOString()}): now ${visibility}`);
+          releaseAt = null;
         }
         if (op.i18n !== undefined) {
           const locales = studyI18nLocales(op.i18n, i);
@@ -494,7 +575,11 @@ export function checkCreate(
     throw new Error('create: first chapter is not a SerializedTree');
   if (chapter.gamebook !== undefined && typeof chapter.gamebook !== 'boolean')
     throw new Error('create: gamebook must be true or false');
-  const visibility = spec.visibility ?? 'private';
+  const visibility = createVisibility(spec);
+  const releaseAt = spec.releaseAt == null ? null : parseReleaseAt(spec.releaseAt, 'create');
+  if (releaseAt && visibility !== 'unlisted') {
+    throw new Error(`create: releaseAt needs visibility "unlisted", not "${visibility}"`);
+  }
   const plies = mainlinePlies(chapter.tree);
   const series =
     chapter.scoreSeries === undefined || chapter.scoreSeries === null
@@ -505,7 +590,8 @@ export function checkCreate(
     ownerId: '(new)',
     ownerHandle: spec.owner,
     name: spec.name.trim(),
-    visibility,
+    visibility: releaseAt && releaseAt.getTime() <= Date.now() ? 'public' : visibility,
+    releaseAt,
     chapters: [
       {
         id: 'first',
@@ -518,7 +604,7 @@ export function checkCreate(
   } as unknown as StudyWithChapters;
   return {
     lines: [
-      `create "${study.name}" for @${spec.owner} (${visibility}), first chapter ` +
+      `create "${study.name}" for @${spec.owner} (${visibility}${releaseAt ? `, ${describeRelease(releaseAt)}` : ''}), first chapter ` +
         `"${chapter.name.trim()}" (${chapter.variant}, ${plies} plies${series}${chapter.gamebook ? ', gamebook' : ''})`,
     ],
     study,
@@ -538,7 +624,8 @@ export async function applyCreate(
     ownerId,
     name: spec.name.trim(),
     description: spec.description ?? '',
-    visibility: spec.visibility ?? 'private',
+    visibility: createVisibility(spec),
+    releaseAt: spec.releaseAt == null ? null : parseReleaseAt(spec.releaseAt, 'create'),
     chapter: {
       name: chapter.name.trim(),
       variant: chapter.variant,
@@ -587,6 +674,11 @@ export async function applyPlan(
             ...(op.name === undefined ? {} : { name: op.name.trim() }),
             ...(op.description === undefined ? {} : { description: op.description }),
             ...(op.visibility === undefined ? {} : { visibility: op.visibility }),
+            ...(op.releaseAt === undefined
+              ? {}
+              : {
+                  releaseAt: op.releaseAt === null ? null : parseReleaseAt(op.releaseAt, 'study'),
+                }),
             ...(op.i18n === undefined ? {} : { i18n: op.i18n }),
           }),
         );
@@ -666,9 +758,9 @@ export async function applyPlan(
   }
 }
 
-function describeStudy(study: StudyWithChapters): string {
+export function describeStudy(study: StudyWithChapters): string {
   return [
-    `${study.id} "${study.name}" by @${study.ownerHandle ?? '?'} (${study.visibility})`,
+    `${study.id} "${study.name}" by @${study.ownerHandle ?? '?'} (${study.visibility}${study.releaseAt ? `, ${describeRelease(study.releaseAt)}` : ''})`,
     ...study.chapters.map(
       (c, i) =>
         `  ${i + 1}. ${c.id} "${c.name}" ${mainlinePlies(c.root)} plies` +

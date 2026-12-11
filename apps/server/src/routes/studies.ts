@@ -178,6 +178,12 @@ function studyView(study: persistence.StudyRecord, isOwner: boolean) {
 function publicStudyView(study: persistence.PublicStudySummary) {
   return {
     ...studyView(study, false),
+    // The card's age and the list's order use the same moment: a study made ahead
+    // of its article is as old as its release (migration 230). Only a passed one,
+    // so no payload announces an unreleased study.
+    ...(study.releaseAt && study.releaseAt.getTime() <= Date.now()
+      ? { createdAt: study.releaseAt.toISOString() }
+      : {}),
     chapterCount: study.chapterCount,
     // `chapterPreview` carries each chapter's i18n overlay so a card can localize
     // its chapter names the way the detail page does; `chapterNames` is the same
