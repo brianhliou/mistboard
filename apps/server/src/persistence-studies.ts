@@ -69,7 +69,11 @@ export type StudyRecord = {
   description: string;
   /** Per-locale overrides for `name`/`description` (see migration 115). */
   i18n: Record<string, unknown>;
+  /** Effective visibility: `public` once an unlisted study's `releaseAt` passes. */
   visibility: StudyVisibility;
+  /** When a stored-unlisted study turns public (migration 230). Internal: no
+   *  route puts it in a payload, since it would announce an unreleased study. */
+  releaseAt?: Date | null;
   featuredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -147,6 +151,8 @@ export type CreateStudyInput = {
   /** Optional per-locale overrides for `name`/`description`. */
   i18n?: Record<string, unknown>;
   visibility: StudyVisibility;
+  /** When the study turns public; only an `unlisted` study may carry one. */
+  releaseAt?: Date | null;
   chapter: NewChapterInput;
 };
 
@@ -174,7 +180,9 @@ type StudyRow = {
   name: string;
   description: string;
   i18n: Record<string, unknown>;
+  /** As stored; mapStudy derives the effective value. */
   visibility: StudyVisibility;
+  release_at: Date | null;
   featured_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -200,6 +208,24 @@ type ChapterRow = {
   updated_at: Date;
 };
 
+/**
+ * SQL for "this study is public now": stored public, or stored unlisted with a
+ * release time that has passed (migration 230). Every server query that asks for
+ * public studies uses this, never `visibility = 'public'` alone, which would
+ * keep a released study hidden. A private study is never public, whatever its
+ * release_at. `table` is the studies table's name or alias in the query.
+ */
+export function effectivelyPublicStudySql(table = 's'): string {
+  return `(${table}.visibility = 'public'
+         OR (${table}.visibility = 'unlisted' AND ${table}.release_at <= now()))`;
+}
+
+/** The same rule for a fetched row, so callers that compare `visibility` are right. */
+function effectiveVisibility(row: Pick<StudyRow, 'visibility' | 'release_at'>): StudyVisibility {
+  const released = row.release_at != null && row.release_at.getTime() <= Date.now();
+  return row.visibility === 'unlisted' && released ? 'public' : row.visibility;
+}
+
 function mapStudy(row: StudyRow): StudyRecord {
   return {
     id: row.id,
@@ -210,7 +236,8 @@ function mapStudy(row: StudyRow): StudyRecord {
     name: row.name,
     description: row.description,
     i18n: row.i18n ?? {},
-    visibility: row.visibility,
+    visibility: effectiveVisibility(row),
+    releaseAt: row.release_at ?? null,
     featuredAt: row.featured_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -240,7 +267,7 @@ function mapChapter(row: ChapterRow): StudyChapterRecord {
 }
 
 const STUDY_COLS =
-  'id, owner_id, slug, name, description, i18n, visibility, featured_at, created_at, updated_at';
+  'id, owner_id, slug, name, description, i18n, visibility, release_at, featured_at, created_at, updated_at';
 const CHAPTER_COLS =
   'id, study_id, ordinal, name, i18n, variant, orientation, root, denorm, tags, version, gamebook, practice, practice_goal, score_series, created_at, updated_at';
 
@@ -366,8 +393,8 @@ export async function createStudy(input: CreateStudyInput): Promise<StudyWithCha
     await client.query('BEGIN');
     const studyId = shortId();
     await client.query(
-      `INSERT INTO studies (id, owner_id, slug, name, description, i18n, visibility)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+      `INSERT INTO studies (id, owner_id, slug, name, description, i18n, visibility, release_at)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
       [
         studyId,
         input.ownerId,
@@ -376,6 +403,7 @@ export async function createStudy(input: CreateStudyInput): Promise<StudyWithCha
         input.description,
         JSON.stringify(input.i18n ?? {}),
         input.visibility,
+        input.releaseAt ?? null,
       ],
     );
     await client.query(
@@ -630,7 +658,7 @@ export const STUDY_PAGE_MAX = 50;
 
 /** The public browse eligibility, shared with aggregate reporting (aliases s/u). */
 export function publicStudyFilter(access?: StudyListAccess): string {
-  return `s.visibility = 'public'
+  return `${effectivelyPublicStudySql()}
         AND u.profile_visibility IN ('public', 'unlisted')${adminOnlyStudyFilter(access)}`;
 }
 
@@ -725,8 +753,8 @@ export async function listClassicalStudies(
   return ranked.slice(start, start + bounded).map(({ row }) => mapPublicStudy(row));
 }
 
-/** Public studies, most recently updated first. Likes used to lead the order,
- *  but with a handful of likes on the whole site that key pinned the first
+/** Public studies, most recently published first (released, else created).
+ *  Likes used to lead the order, but with a handful of likes on the whole site that key pinned the first
  *  studies ever liked above everything published since; recency is the honest
  *  order until there are enough likes for a decayed "hot" score to mean
  *  something. `q` filters by study name (case-insensitive substring). */
@@ -762,10 +790,12 @@ export async function listTopPublicStudies(
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE ${publicStudyFilter(access)}${filter.clause}
       GROUP BY s.id, u.handle, u.display_name
-      -- Newest first by creation, not by last edit: an edit to an old study
-      -- (a fixed comment, a new translation) must not put it back at the top
-      -- of "Latest studies".
-      ORDER BY s.created_at DESC, s.id
+      -- Newest first by release, or by creation for a study with no release
+      -- time, so a study made ahead of its article enters at the top when it
+      -- goes public. Not by last edit: an edit to an old study (a fixed
+      -- comment, a new translation) must not put it back at the top of
+      -- "Latest studies".
+      ORDER BY COALESCE(s.release_at, s.created_at) DESC, s.id
       LIMIT $1 OFFSET ${offsetParam}`,
     params,
   );
@@ -804,7 +834,7 @@ export async function listFeaturedStudies(
        JOIN users u ON u.id = s.owner_id
        LEFT JOIN study_chapters c ON c.study_id = s.id
        LEFT JOIN study_likes l ON l.study_id = s.id
-      WHERE s.visibility = 'public'
+      WHERE ${effectivelyPublicStudySql()}
         AND s.featured_at IS NOT NULL
         AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
       GROUP BY s.id, u.handle, u.display_name
@@ -855,13 +885,13 @@ export async function setStudyFeatured(
   featured: boolean,
 ): Promise<SetStudyFeaturedResult> {
   if (!isInitialized()) return { ok: false, error: 'not_found' };
-  const existing = await getPool().query<{ visibility: StudyVisibility }>(
-    `SELECT visibility FROM studies WHERE id = $1`,
+  const existing = await getPool().query<{ is_public: boolean }>(
+    `SELECT ${effectivelyPublicStudySql('studies')} IS TRUE AS is_public FROM studies WHERE id = $1`,
     [studyId],
   );
   const study = existing.rows[0];
   if (!study) return { ok: false, error: 'not_found' };
-  if (featured && study.visibility !== 'public') return { ok: false, error: 'not_public' };
+  if (featured && !study.is_public) return { ok: false, error: 'not_public' };
   const { rows } = await getPool().query<{ featured_at: Date | null }>(
     `UPDATE studies
         SET featured_at = CASE
@@ -905,7 +935,7 @@ export async function listFavoriteStudies(
        LEFT JOIN study_chapters c ON c.study_id = s.id
        LEFT JOIN study_likes l ON l.study_id = s.id
       WHERE fav.user_id = $1
-        AND s.visibility = 'public'
+        AND ${effectivelyPublicStudySql()}
         AND u.profile_visibility IN ('public', 'unlisted')${filter.clause}${adminOnlyStudyFilter(access)}
       GROUP BY s.id, u.handle, u.display_name
       ORDER BY s.updated_at DESC, s.id
@@ -942,7 +972,7 @@ export async function setStudyLike(
 ): Promise<{ likeCount: number; likedByViewer: boolean } | null> {
   if (!isInitialized()) return null;
   const visible = await getPool().query(
-    `SELECT 1 FROM studies WHERE id = $1 AND visibility = 'public'`,
+    `SELECT 1 FROM studies WHERE id = $1 AND ${effectivelyPublicStudySql('studies')}`,
     [studyId],
   );
   if ((visible.rowCount ?? 0) === 0) return null;
@@ -1004,6 +1034,12 @@ export type UpdateStudyMetaResult =
   | { ok: true; study: StudyRecord }
   | { ok: false; error: 'not_found' | 'forbidden' };
 
+/**
+ * Owner-checked edit of a study's name, description, translations, visibility
+ * and release time; a field left out keeps its value. Writing `visibility`
+ * clears the release time unless the same patch sets one: whoever sets a
+ * visibility by hand means it to hold, not to change later on an old schedule.
+ */
 export async function updateStudyMeta(
   id: string,
   ownerId: string,
@@ -1012,6 +1048,8 @@ export async function updateStudyMeta(
     description?: string;
     i18n?: Record<string, unknown>;
     visibility?: StudyVisibility;
+    /** When the study turns public, for an `unlisted` study; null clears it. */
+    releaseAt?: Date | null;
   },
 ): Promise<UpdateStudyMetaResult> {
   if (!isInitialized()) return { ok: false, error: 'not_found' };
@@ -1022,16 +1060,23 @@ export async function updateStudyMeta(
   const row = existing.rows[0];
   if (!row) return { ok: false, error: 'not_found' };
   if (row.owner_id !== ownerId) return { ok: false, error: 'forbidden' };
+  const releaseWritten = patch.releaseAt !== undefined || patch.visibility !== undefined;
+  // In an UPDATE the right-hand sides read the old row, so the featured_at test
+  // joins the row as it will stand: a name edit on a released study, stored
+  // unlisted, must keep its staff pick.
   const updated = await getPool().query<StudyRow>(
     `UPDATE studies
        SET name = COALESCE($1, name),
            description = COALESCE($2, description),
            i18n = COALESCE($3::jsonb, i18n),
            visibility = COALESCE($4, visibility),
-           featured_at = CASE
-             WHEN COALESCE($4, visibility) = 'public' THEN featured_at
-             ELSE NULL
-           END,
+           release_at = CASE WHEN $6::boolean THEN $7::timestamptz ELSE release_at END,
+           featured_at = (
+             SELECT CASE WHEN ${effectivelyPublicStudySql('after_write')} THEN featured_at END
+               FROM (SELECT COALESCE($4, visibility) AS visibility,
+                            CASE WHEN $6::boolean THEN $7::timestamptz ELSE release_at END
+                              AS release_at) after_write
+           ),
            updated_at = now()
        WHERE id = $5
      RETURNING ${STUDY_COLS}`,
@@ -1041,6 +1086,8 @@ export async function updateStudyMeta(
       patch.i18n === undefined ? null : JSON.stringify(patch.i18n),
       patch.visibility ?? null,
       id,
+      releaseWritten,
+      patch.releaseAt ?? null,
     ],
   );
   return { ok: true, study: mapStudy(updated.rows[0]!) };

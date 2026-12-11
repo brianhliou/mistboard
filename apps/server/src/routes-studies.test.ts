@@ -14,6 +14,55 @@ import { studyHasAdminOnlyChapter } from './study-admin-only.js';
 
 type ResponseCapture = { body: string; headers: Record<string, string>; status: number | null };
 
+test('a released study card is dated by its release, and never names the release time', async (t) => {
+  init('postgres://mistboard@127.0.0.1:9/never');
+  t.after(close);
+  setAdminOnlyStudyGateForTests(async () => false);
+  t.after(() => setAdminOnlyStudyGateForTests(null));
+  const row = (id: string, visibility: string, releaseAt: Date | null) => ({
+    id,
+    owner_id: 'user_mistboard',
+    slug: null,
+    name: id,
+    description: '',
+    i18n: {},
+    owner_handle: 'mistboard',
+    owner_display_name: 'Mistboard',
+    chapter_count: '1',
+    chapter_preview: [{ name: 'Chapter 1', i18n: {} }],
+    preview_board: null,
+    like_count: '0',
+    visibility,
+    release_at: releaseAt,
+    featured_at: null,
+    created_at: new Date('2026-11-01T12:00:00Z'),
+    updated_at: new Date('2026-11-01T12:00:00Z'),
+  });
+  t.mock.method(getPool(), 'query', async () => ({
+    rows: [
+      row('released', 'unlisted', new Date('2026-11-09T16:00:00Z')),
+      row('plain', 'public', null),
+    ],
+  }));
+  const response = captureResponse();
+  await tryHandle(
+    {},
+    { method: 'GET', url: '/api/studies/public', headers: {} } as IncomingMessage,
+    response,
+    '/api/studies/public',
+  );
+  assert.equal(response.status, 200);
+  const { studies } = JSON.parse(response.body) as { studies: Record<string, unknown>[] };
+  assert.deepEqual(
+    studies.map((study) => [study.id, study.visibility, study.createdAt]),
+    [
+      ['released', 'public', '2026-11-09T16:00:00.000Z'],
+      ['plain', 'public', '2026-11-01T12:00:00.000Z'],
+    ],
+  );
+  assert.doesNotMatch(response.body, /release_?at/i);
+});
+
 test('the classical tab serves the collections as full cards in reading order, paged', async (t) => {
   init('postgres://mistboard@127.0.0.1:9/never');
   t.after(close);
