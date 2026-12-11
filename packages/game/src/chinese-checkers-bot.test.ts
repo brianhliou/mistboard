@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { CHINESE_CHECKERS_PRE_LADDER_LEVELS } from './chinese-checkers-bot.fixtures.js';
+import {
+  CC_BLOCKED_HOLE_GAME,
+  CHINESE_CHECKERS_PRE_LADDER_LEVELS,
+} from './chinese-checkers-bot.fixtures.js';
 import {
   applyChineseCheckersMove,
+  CHINESE_CHECKERS_BOT_LEVELS,
   CHINESE_CHECKERS_BOT_WIN_SCORE,
+  CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
   CHINESE_CHECKERS_HOLE_COUNT,
   CHINESE_CHECKERS_HOLES,
   type ChineseCheckersBotLevel,
@@ -13,6 +18,7 @@ import {
   type ChineseCheckersState,
   chineseCheckersBotMoves,
   chineseCheckersPosition,
+  chineseCheckersTargetHoles,
   chooseChineseCheckersMove,
   createChineseCheckersGame,
   formatChineseCheckersMove,
@@ -357,6 +363,84 @@ describe('Chinese checkers bot: planted cases at level 8', () => {
     assert.equal(result.info.mode, 'search');
     assert.equal(key(result.move), key(block));
     assert.ok(result.info.score > -CHINESE_CHECKERS_BOT_WIN_SCORE + 1000);
+  });
+});
+
+/** Steps between two holes on an empty board. */
+function hexDistance(a: number, b: number): number {
+  const x = CHINESE_CHECKERS_HOLES[a]!;
+  const y = CHINESE_CHECKERS_HOLES[b]!;
+  return Math.max(Math.abs(x.q - y.q), Math.abs(x.r - y.r), Math.abs(x.s - y.s));
+}
+
+describe('Chinese checkers bot: last marble outside the target', () => {
+  // Prod game ccp_1c58bad6 (CC_BLOCKED_HOLE_GAME): level 4 walked its last
+  // marble away from the one open hole, which Blue held, and shuffled, then
+  // lost the race once Blue left. Every level plays the site's evaluation on
+  // its own node budget, so each case is what the site would play.
+  const levels = [1, 2, 3, 4, 5, 6, 7] as const;
+  // Level 7 spends a second a move on its million nodes, so it gets 12 seeds
+  // (60 took over a minute); its noise is 5, and before the guard all 60 seeds
+  // played the same move out of the target.
+  const seedsOf = (level: ChineseCheckersBotLevel) => (level === 7 ? 12 : 60);
+  const rules: Partial<ChineseCheckersRules> = { homeDeadlineMove: 50 };
+  const target = new Set(chineseCheckersTargetHoles('red', 10));
+  const parse = (fixture: { text: string; ply: number }) => {
+    const parsed = parseChineseCheckersPosition(fixture.text, rules, fixture.ply);
+    assert.ok(parsed.ok, parsed.ok ? '' : parsed.error);
+    return parsed.state;
+  };
+  const botMove = (state: ChineseCheckersState, level: ChineseCheckersBotLevel, seed: number) => {
+    const result = chooseChineseCheckersMove(state, {
+      level,
+      seed: (seed * 7919 + state.ply) >>> 0,
+      maxNodes: CHINESE_CHECKERS_BOT_LEVELS[level].nodes,
+      evaluation: CHINESE_CHECKERS_CHAIN_PROGRESS_EVAL,
+    });
+    assert.ok(result);
+    return result.move;
+  };
+
+  it('waits beside a hole the opponent holds: no marble leaves the target, the straggler never steps away', () => {
+    const state = parse(CC_BLOCKED_HOLE_GAME.blocked);
+    const straggler = state.board.findIndex((p, id) => p === 'red' && !target.has(id));
+    const before = hexDistance(straggler, CC_BLOCKED_HOLE_GAME.hole);
+    const bad: string[] = [];
+    for (const level of levels) {
+      for (let seed = 1; seed <= seedsOf(level); seed += 1) {
+        const move = botMove(state, level, seed);
+        const leaves = target.has(move.from) && !target.has(move.to);
+        const away =
+          move.from === straggler && hexDistance(move.to, CC_BLOCKED_HOLE_GAME.hole) > before;
+        if (leaves || away) bad.push(`L${level} seed ${seed}: ${key(move)}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  it("wins the race once the hole opens, against the game's own Blue replies", () => {
+    const start = parse(CC_BLOCKED_HOLE_GAME.open);
+    const lost: string[] = [];
+    for (const level of levels) {
+      for (let seed = 1; seed <= seedsOf(level); seed += 1) {
+        let state = start;
+        const line: string[] = [];
+        for (const reply of [...CC_BLOCKED_HOLE_GAME.blueReplies, null]) {
+          const move = botMove(state, level, seed);
+          line.push(key(move));
+          state = play(state, move);
+          if (state.status.type !== 'playing' || reply === null) break;
+          // Red standing on a hole Blue's recorded reply needs is itself a miss.
+          const answered = applyChineseCheckersMove(state, reply);
+          if (!answered.ok) break;
+          state = answered.state;
+        }
+        const won =
+          state.status.type === 'finished' && state.status.winner === 'red' && state.ply <= 79;
+        if (!won) lost.push(`L${level} seed ${seed}: ${line.join(' ')}`);
+      }
+    }
+    assert.deepEqual(lost, []);
   });
 });
 
