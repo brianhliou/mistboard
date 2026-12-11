@@ -40,6 +40,7 @@ import { chineseCheckersTenant } from './chinese-checkers-tenant.js';
 import { crazyhouseXiangqiTenant } from './crazyhouse-xiangqi-tenant.js';
 import { duckXiangqiAnalysisKey } from './duck-xiangqi-analysis-pv.js';
 import { duckXiangqiTenant } from './duck-xiangqi-tenant.js';
+import { createMoveTimer } from './fair-play-move-times.js';
 import type { FairPlayMove } from './fair-play-summary.js';
 import { fortressXiangqiTenant } from './fortress-xiangqi-tenant.js';
 import { goTenant } from './go-tenant.js';
@@ -57,6 +58,12 @@ import {
 } from './variant-tenant/runtime.js';
 import type { TenantGameStateLike, VariantTenant } from './variant-tenant/tenant.js';
 import { xiangqiTenant } from './xiangqi-tenant.js';
+
+/** Where a move lands. Landing where the opponent's last move did takes the
+ * piece that just moved, which a player sees at once. Placing games never do. */
+function destination(move: unknown): unknown {
+  return (move as { to?: unknown }).to;
+}
 
 function tenantMoves<
   K extends string,
@@ -79,15 +86,29 @@ function tenantMoves<
   if (replayTenantEvents(tenant, events).state.status.type !== 'finished') return null;
   let projection = replayTenantEvents(tenant, events.slice(0, 1));
   const moves: FairPlayMove[] = [];
+  const timer = createMoveTimer();
+  let last: unknown;
   for (const event of events.slice(1)) {
-    if (event.type === 'move-played' && isPly(event.move)) {
+    const counted = event.type === 'move-played' && isPly(event.move);
+    if (event.type === 'move-played' && counted) {
       const { state } = projection;
       const legalMoves = legal(state).map((move) => encode(move, state));
       const uci = encode(event.move, state);
       if (!legalMoves.includes(uci)) return null;
-      moves.push({ color: event.color, uci, legalMoves });
+      const to = destination(event.move);
+      moves.push({
+        color: event.color,
+        uci,
+        legalMoves,
+        spentMs: timer.spent(projection.clock, event.color, event.at),
+        takesLastMoved: to !== undefined && to === last,
+      });
+      last = to;
     }
     projection = applyTenantEvent(tenant, projection, event);
+    // After an uncounted action (Go's scoring phase swaps the clocks) the next
+    // turn has no start to measure from.
+    if (event.type === 'move-played') timer.after(counted ? projection.clock : null);
   }
   return moves;
 }
@@ -99,6 +120,8 @@ function fogMoves(events: readonly unknown[], roomId: string): FairPlayMove[] | 
   if (final.gameSpecId !== 'dark-chess' || final.state.status.type !== 'finished') return null;
   let projection = initialGameProjection(roomId);
   const moves: FairPlayMove[] = [];
+  const timer = createMoveTimer();
+  let last: unknown;
   const encode = (move: { from: string; to: string; promotion?: string }) =>
     `${move.from}${move.to}${move.promotion ? (move.promotion === 'knight' ? 'n' : move.promotion[0]) : ''}`;
   for (const event of log) {
@@ -108,9 +131,17 @@ function fogMoves(events: readonly unknown[], roomId: string): FairPlayMove[] | 
         .map(encode);
       const uci = encode(event.move);
       if (!legalMoves.includes(uci)) return null;
-      moves.push({ color: event.color, uci, legalMoves });
+      moves.push({
+        color: event.color,
+        uci,
+        legalMoves,
+        spentMs: timer.spent(projection.state.clock, event.color, event.at),
+        takesLastMoved: event.move.to === last,
+      });
+      last = event.move.to;
     }
     projection = applyGameEvent(projection, event);
+    if (event.type === 'move-played') timer.after(projection.state.clock);
   }
   return moves;
 }

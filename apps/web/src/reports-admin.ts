@@ -39,6 +39,16 @@ type EngineTotals = {
   averageLoss: { samples: number; points: number | null };
 };
 
+type MoveTimes = {
+  samples: number;
+  enoughData: boolean;
+  averageMs: number | null;
+  middleHalfMs: { low: number; high: number } | null;
+  easy: { samples: number; medianMs: number | null };
+  other: { samples: number; medianMs: number | null };
+  enoughEasy: boolean;
+};
+
 type LikelyRange = { low: number; high: number } | null;
 type SideRanges = { topMoveMatch: LikelyRange; averageLoss: LikelyRange };
 
@@ -55,6 +65,8 @@ type EngineSummary = {
     opponents: EngineTotals;
     enoughData: { account: boolean; opponents: boolean };
     likelyRange: { account: SideRanges; opponents: SideRanges };
+    /** Null for correspondence. */
+    moveTimes: { account: MoveTimes; opponents: MoveTimes } | null;
   }[];
   games: {
     roomId: string;
@@ -65,6 +77,7 @@ type EngineSummary = {
     account: EngineTotals;
     enoughData: boolean;
     otherGames: EngineTotals & { enoughData: boolean };
+    moveTimes: MoveTimes | null;
   }[];
 };
 
@@ -224,7 +237,7 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
   const scope = element(
     'p',
     'reports-admin-muted',
-    `${summary.analyzedGames} of ${summary.gamesConsidered} games read have a stored analysis. Same games on both sides; opening, forced and already decided moves are left out. The range after each figure is where the true figure likely sits.`,
+    `${summary.analyzedGames} of ${summary.gamesConsidered} games read have a stored analysis. Same games on both sides; opening, forced and already decided moves are left out. The range after each figure is where the true figure likely sits. An easy move has at most three legal choices or takes the piece that just moved; a person usually plays those faster.`,
   );
   if (summary.groups.length === 0) return [scope];
   const { table, tbody } = buildTable([
@@ -232,6 +245,8 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
     'Side',
     'Matches the engine',
     'Win chance lost per move',
+    'Time per move',
+    'Easy and other moves',
   ]);
   for (const group of summary.groups) {
     const name = element('th', '');
@@ -255,6 +270,7 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
         summary.minimum,
         group.likelyRange.account,
       ),
+      ...timeCells(group.moveTimes?.account ?? null),
     );
     const opponents = document.createElement('tr');
     opponents.append(
@@ -265,6 +281,7 @@ function buildEngineSummary(summary: EngineSummary): HTMLElement[] {
         summary.minimum,
         group.likelyRange.opponents,
       ),
+      ...timeCells(group.moveTimes?.opponents ?? null),
     );
     tbody.append(player, opponents);
   }
@@ -283,6 +300,7 @@ function buildEngineGames(summary: EngineSummary): HTMLElement | null {
     'In their other games',
     'Win chance lost per move',
     'In their other games',
+    'Time per move',
   ]);
   for (const game of games) {
     const name = element('th', '');
@@ -309,6 +327,7 @@ function buildEngineGames(summary: EngineSummary): HTMLElement | null {
       element('td', '', others.enoughData ? matchText(others.topMoveMatch) : 'Not enough data'),
       element('td', '', game.enoughData ? lossText(loss) : 'Not enough data'),
       element('td', '', others.enoughData ? lossText(others.averageLoss) : 'Not enough data'),
+      element('td', '', timeText(game.moveTimes)),
     );
     tbody.append(row);
   }
@@ -371,6 +390,28 @@ function figureCells(
         : lossText(loss),
     ),
   ];
+}
+
+function timeCells(times: MoveTimes | null): HTMLElement[] {
+  const easy =
+    times?.enoughData && times.enoughEasy
+      ? `${seconds(times.easy.medianMs)} on easy moves, ${seconds(times.other.medianMs)} on others`
+      : times
+        ? `Not enough data (${times.easy.samples} easy moves)`
+        : 'Not read in correspondence';
+  return [element('td', '', timeText(times)), element('td', '', easy)];
+}
+
+function timeText(times: MoveTimes | null): string {
+  if (!times) return 'Not read in correspondence';
+  if (!times.enoughData || !times.middleHalfMs)
+    return `Not enough data (${times.samples} timed moves)`;
+  const { low, high } = times.middleHalfMs;
+  return `${seconds(times.averageMs)} on average, half between ${seconds(low)} and ${seconds(high)}`;
+}
+
+function seconds(ms: number | null): string {
+  return ms === null ? 'none' : `${(ms / 1000).toFixed(1)}s`;
 }
 
 function percent(share: number): string {

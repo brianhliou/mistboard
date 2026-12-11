@@ -1,6 +1,7 @@
 // Descriptive evidence only: no flags, thresholds for sanctions or engine work.
 // Nothing here marks an account; a person reads it and decides.
 import { winPercent } from '@mistboard/game';
+import { moveTimeSamples, summarizeMoveTimes } from './fair-play-move-times.js';
 import type { StoredPlyEval } from './persistence-game-analysis.js';
 import type { RatingTimeClass } from './rating-buckets.js';
 
@@ -10,6 +11,7 @@ export const FAIR_PLAY_ANALYZED_GAME_LIMIT = 40;
  * matches an engine by chance. Starting values, set 2026-12-11. */
 export const FAIR_PLAY_MIN_GAMES = 5;
 export const FAIR_PLAY_MIN_CHECKED = 100;
+const GROUP_MINIMUM = { games: FAIR_PLAY_MIN_GAMES, samples: FAIR_PLAY_MIN_CHECKED };
 /** The same for a single game set beside the player's others. */
 export const FAIR_PLAY_MIN_GAME_CHECKED = 20;
 
@@ -17,6 +19,10 @@ export type FairPlayMove = {
   color: string;
   uci: string;
   legalMoves: readonly string[];
+  /** Thinking time on the clock; null or absent when the clock did not run. */
+  spentMs?: number | null;
+  /** The move takes the piece the opponent just moved. */
+  takesLastMoved?: boolean;
 };
 
 export type FairPlaySummaryGame = {
@@ -214,6 +220,7 @@ export function summarizeFairPlayAccount(
   inputs: readonly FairPlaySummaryGame[],
 ) {
   const games = inputs.map(summarizeFairPlayGame);
+  const times = new Map(games.map((game, index) => [game, moveTimeSamples(inputs[index]!)]));
   const keyOf = (game: (typeof games)[number]) => JSON.stringify([game.variant, game.timeClass]);
   const members = new Map<string, (typeof games)[number][]>();
   const account = emptyTotals();
@@ -278,12 +285,27 @@ export function summarizeFairPlayAccount(
     groups: [...groups].map(([key, group]) => {
       const own = members.get(key)!.map((game) => game.account);
       const theirs = members.get(key)!.map((game) => game.opponents);
+      const timed = members.get(key)!.map((game) => times.get(game)!);
       return {
         ...group,
         account: finish(group.account),
         opponents: finish(group.opponents),
         enoughData: { account: readable(own), opponents: readable(theirs) },
         likelyRange: { account: likelyRanges(own), opponents: likelyRanges(theirs) },
+        // Null for correspondence, where the time between moves is not thought.
+        moveTimes:
+          group.timeClass === 'correspondence'
+            ? null
+            : {
+                account: summarizeMoveTimes(
+                  timed.map((side) => side.account),
+                  GROUP_MINIMUM,
+                ),
+                opponents: summarizeMoveTimes(
+                  timed.map((side) => side.opponents),
+                  GROUP_MINIMUM,
+                ),
+              },
       };
     }),
     // Each game beside the same player's others at the same game and time
@@ -297,6 +319,13 @@ export function summarizeFairPlayAccount(
         ...game,
         enoughData: game.account.topMoveMatch.samples >= FAIR_PLAY_MIN_GAME_CHECKED,
         otherGames: { ...total(others), enoughData: readable(others) },
+        moveTimes:
+          game.timeClass === 'correspondence'
+            ? null
+            : summarizeMoveTimes([times.get(game)!.account], {
+                games: 1,
+                samples: FAIR_PLAY_MIN_GAME_CHECKED,
+              }),
       };
     }),
   };

@@ -297,3 +297,62 @@ test('one unusual game stands beside the same player’s other games, its own le
   assert.equal(result.games[6]!.otherGames.topMoveMatch.samples, 0);
   assert.equal(result.games[6]!.otherGames.enoughData, false);
 });
+
+/** A game where the player spends `easyMs` on easy moves and `hardMs` on others. */
+function timedGame(
+  roomId: string,
+  easyMs: number,
+  hardMs: number,
+  over: Partial<FairPlaySummaryGame> = {},
+): FairPlaySummaryGame {
+  const game = played(roomId, 24, 4);
+  return {
+    ...game,
+    moves: game.moves!.map((move, ply) => {
+      const easy = ply % 8 < 4;
+      return {
+        ...move,
+        takesLastMoved: easy,
+        legalMoves: ['best', 'other', 'a', 'b'],
+        // The opening is far off, so counting it would show.
+        spentMs: ply < 10 ? 900_000 : move.color === 'red' ? (easy ? easyMs : hardMs) : 4000,
+      };
+    }),
+    ...over,
+  };
+}
+
+test('move times show an even hand beside one that stops to think', () => {
+  const of = (easyMs: number, hardMs: number) =>
+    summarizeFairPlayAccount(
+      'user',
+      Array.from({ length: 5 }, (_, i) => timedGame(`t${i}`, easyMs, hardMs)),
+    ).groups[0]!.moveTimes!;
+  const even = of(6000, 6100).account;
+  const person = of(1500, 9000).account;
+  assert.equal(even.samples, 120);
+  assert.ok(even.enoughData && even.enoughEasy);
+  assert.deepEqual([even.easy.medianMs, even.other.medianMs], [6000, 6100]);
+  assert.ok(even.middleHalfMs!.high - even.middleHalfMs!.low <= 100);
+  assert.deepEqual([person.easy.medianMs, person.other.medianMs], [1500, 9000]);
+  assert.ok(person.middleHalfMs!.high - person.middleHalfMs!.low > 5000);
+  assert.ok(person.averageMs! > 1500 && person.averageMs! < 9000);
+  assert.equal(of(6000, 6100).opponents.averageMs, 4000);
+});
+
+test('few or untimed moves and correspondence games give no reading of move times', () => {
+  const few = summarizeFairPlayAccount('user', [timedGame('one', 6000, 6000)]);
+  assert.equal(few.groups[0]!.moveTimes!.account.enoughData, false);
+  assert.equal(few.games[0]!.moveTimes!.enoughData, true);
+
+  const clockless = summarizeFairPlayAccount('user', [played('clockless', 24, 4)]);
+  assert.equal(clockless.games[0]!.moveTimes!.samples, 0);
+  assert.equal(clockless.games[0]!.moveTimes!.averageMs, null);
+  assert.equal(clockless.games[0]!.moveTimes!.enoughData, false);
+
+  const slow = summarizeFairPlayAccount('user', [
+    timedGame('post', 6000, 6000, { timeClass: 'correspondence' }),
+  ]);
+  assert.equal(slow.groups[0]!.moveTimes, null);
+  assert.equal(slow.games[0]!.moveTimes, null);
+});

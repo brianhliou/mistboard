@@ -47,6 +47,16 @@ const totals = (matches: number, samples: number, points: number | null) => ({
   averageLoss: { total: (points ?? 0) * samples, samples, points },
 });
 
+const timed = (samples: number, enoughData: boolean, easy = 0) => ({
+  samples,
+  enoughData,
+  averageMs: 6240,
+  middleHalfMs: { low: 5800, high: 6600 },
+  easy: { samples: easy, medianMs: 6000 },
+  other: { samples: samples - easy, medianMs: 6100 },
+  enoughEasy: easy >= 20,
+});
+
 const noRange = { topMoveMatch: null, averageLoss: null };
 
 const summary = {
@@ -69,6 +79,7 @@ const summary = {
         },
         opponents: noRange,
       },
+      moveTimes: { account: timed(130, true, 24), opponents: timed(120, true, 6) },
     },
     {
       variant: 'go',
@@ -79,6 +90,18 @@ const summary = {
       opponents: totals(2, 8, 5),
       enoughData: { account: false, opponents: false },
       likelyRange: { account: noRange, opponents: noRange },
+      moveTimes: { account: timed(8, false), opponents: timed(8, false) },
+    },
+    {
+      variant: 'xiangqi',
+      timeClass: 'correspondence',
+      games: 1,
+      analyzedGames: 1,
+      account: totals(8, 8, 0),
+      opponents: totals(2, 8, 5),
+      enoughData: { account: false, opponents: false },
+      likelyRange: { account: noRange, opponents: noRange },
+      moveTimes: null,
     },
   ],
   games: [
@@ -91,6 +114,7 @@ const summary = {
       account: totals(24, 25, 0.2),
       enoughData: true,
       otherGames: { ...totals(40, 100, 3), enoughData: true },
+      moveTimes: timed(25, true),
     },
     {
       roomId: 'go-short',
@@ -101,6 +125,7 @@ const summary = {
       account: totals(8, 8, 0),
       enoughData: false,
       otherGames: { ...totals(0, 0, null), enoughData: false },
+      moveTimes: timed(8, false),
     },
     {
       roomId: 'xq-unread',
@@ -111,6 +136,7 @@ const summary = {
       account: totals(0, 0, null),
       enoughData: false,
       otherGames: { ...totals(64, 125, 2), enoughData: true },
+      moveTimes: timed(0, false),
     },
   ],
 };
@@ -155,12 +181,28 @@ describe('reports admin page', () => {
     const engine = first?.querySelector('.reports-admin-engine');
     expect(engine?.textContent).toContain('7 of 13 games read have a stored analysis');
     const table = engine?.querySelector('.reports-admin-table-scroll');
+    const tooFew = 'Not enough data: 8 moves checked. It takes 5 games and 100 moves.';
+    const untimed = ['Not enough data (8 timed moves)', 'Not enough data (0 easy moves)'];
+    const time = '6.2s on average, half between 5.8s and 6.6s';
     expect(cells(table)).toEqual([
-      ['Player', '75% (90 of 120 moves), likely 66% to 82%', '1.2 points, likely 0.4 to 2.1'],
-      ['Opponents', 'Not enough data: 98 moves checked. It takes 5 games and 100 moves.'],
+      [
+        'Player',
+        '75% (90 of 120 moves), likely 66% to 82%',
+        '1.2 points, likely 0.4 to 2.1',
+        time,
+        '6.0s on easy moves, 6.1s on others',
+      ],
+      [
+        'Opponents',
+        'Not enough data: 98 moves checked. It takes 5 games and 100 moves.',
+        time,
+        'Not enough data (6 easy moves)',
+      ],
       // A short perfect game: no rate at all, so it never reads as evidence.
-      ['Player', 'Not enough data: 8 moves checked. It takes 5 games and 100 moves.'],
-      ['Opponents', 'Not enough data: 8 moves checked. It takes 5 games and 100 moves.'],
+      ['Player', tooFew, ...untimed],
+      ['Opponents', tooFew, ...untimed],
+      ['Player', tooFew, 'Not read in correspondence', 'Not read in correspondence'],
+      ['Opponents', tooFew, 'Not read in correspondence', 'Not read in correspondence'],
     ]);
     expect(second?.querySelector('.reports-admin-engine')).toBeNull();
     expect(fetchMock.mock.calls.filter(([url]) => url.includes('/fair-play/'))).toHaveLength(1);
@@ -171,8 +213,20 @@ describe('reports admin page', () => {
     const games = groups(root)[0]?.querySelector('.reports-admin-engine-games');
     expect(games?.querySelector('summary')?.textContent).toBe('Game by game (2)');
     expect(cells(games)).toEqual([
-      ['96% (24 of 25 moves)', '40% (40 of 100 moves)', '0.2 points', '3.0 points'],
-      ['Not enough data (8 of 20 moves)', 'Not enough data', 'Not enough data', 'Not enough data'],
+      [
+        '96% (24 of 25 moves)',
+        '40% (40 of 100 moves)',
+        '0.2 points',
+        '3.0 points',
+        '6.2s on average, half between 5.8s and 6.6s',
+      ],
+      [
+        'Not enough data (8 of 20 moves)',
+        'Not enough data',
+        'Not enough data',
+        'Not enough data',
+        'Not enough data (8 timed moves)',
+      ],
     ]);
     expect(games?.querySelector('tbody a')?.getAttribute('href')).toContain('xq-long');
   });

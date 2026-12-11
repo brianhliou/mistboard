@@ -129,6 +129,95 @@ test('Go counts stones and passes only, so marking dead stones never shifts a la
   assert.ok(moves!.every((m) => m.legalMoves.includes('pass')));
 });
 
+test('a move’s time is what its clock lost, with the first moves and a pause left out', () => {
+  const clock = (active: string | null, since: number | null, red = 300_000, black = 300_000) => ({
+    activeColor: active,
+    incrementMs: 2000,
+    initialMs: 300_000,
+    remainingMs: { red, black },
+    runningSince: since,
+  });
+  const move = (at: number, color: string, from: string, to: string) => ({
+    type: 'move-played',
+    roomId,
+    at,
+    color,
+    move: { from, to },
+  });
+  const log = [
+    { type: 'room-created', roomId, at: 0, gameSpecId: 'xiangqi' },
+    { type: 'clock-started', roomId, at: 0, clock: clock(null, null) },
+    move(60_000, 'red', 'a1', 'a2'),
+    move(90_000, 'black', 'a10', 'a9'),
+    move(97_000, 'red', 'h3', 'h10'),
+    // Black thinks 3s, the server restarts for an hour, then 4s more.
+    {
+      type: 'clock-paused',
+      roomId,
+      at: 100_000,
+      reason: 'shutdown',
+      activeColor: 'black',
+      clock: clock(null, null, 297_000, 299_000),
+    },
+    {
+      type: 'clock-resumed',
+      roomId,
+      at: 3_700_000,
+      reason: 'players-returned',
+      clock: clock('black', 3_700_000, 297_000, 299_000),
+    },
+    move(3_704_000, 'black', 'i10', 'h10'),
+    { type: 'seat-resigned', roomId, at: 3_705_000, color: 'red' },
+  ];
+  const moves = fairPlayMovesFromEvents('xiangqi', log, roomId);
+  assert.deepEqual(
+    moves?.map((m) => [m.uci, m.spentMs, m.takesLastMoved]),
+    [
+      ['a0a1', null, false],
+      ['a9a8', null, false],
+      ['h2h9', 7000, false],
+      ['i9h9', 7000, true],
+    ],
+  );
+});
+
+test('the turn after Go’s scoring phase has no time, and the next one does', () => {
+  const move = (at: number, color: string, played: unknown) => ({
+    type: 'move-played',
+    roomId,
+    at: at * 1000,
+    color,
+    move: played,
+  });
+  const log = [
+    { type: 'room-created', roomId, at: 0, gameSpecId: 'go' },
+    {
+      type: 'clock-started',
+      roomId,
+      at: 0,
+      clock: {
+        activeColor: null,
+        incrementMs: 0,
+        initialMs: 300_000,
+        remainingMs: { black: 300_000, white: 300_000 },
+        runningSince: null,
+      },
+    },
+    move(1, 'black', { type: 'place', point: 40 }),
+    move(2, 'white', { type: 'place', point: 20 }),
+    move(5, 'black', { type: 'pass' }),
+    move(9, 'white', { type: 'pass', dead: [] }),
+    move(39, 'black', { type: 'resume', by: 'black' }),
+    move(44, 'black', { type: 'place', point: 41 }),
+    move(50, 'white', { type: 'place', point: 21 }),
+    { type: 'seat-resigned', roomId, at: 51_000, color: 'white' },
+  ];
+  assert.deepEqual(
+    fairPlayMovesFromEvents('go', log, roomId)?.map((m) => m.spentMs),
+    [null, null, 3000, 4000, null, 6000],
+  );
+});
+
 test('legacy and tenant fog logs use the same White/Black move dialect', () => {
   for (const created of [{ variant: 'dark-chess' }, { gameSpecId: 'dark-chess' }]) {
     const log = [
