@@ -15,11 +15,15 @@ import {
   type XiangqiMove,
 } from '@mistboard/game';
 import {
+  botNameForGame,
   displayParticipantName,
   type FeaturedGame,
   type GameParticipant,
+  localizedBotName,
+  MISTY_BOT_ID,
   matchupSeats,
   participantForColor,
+  seatBotId,
   sourceLabel,
 } from './game-display.js';
 import { timeControlLabelForGame } from './game-meta.js';
@@ -259,6 +263,20 @@ function ratingEl(game: FeaturedGame, participant: GameParticipant | null): HTML
   return el;
 }
 
+/** A seat's name in a list across games: the row's title already names the game,
+ *  so Misty stays "Misty Level 4" here, as in the activity list. */
+function listSeatName(game: FeaturedGame, color: GameParticipant['color'], locale: Locale): string {
+  const participant = participantForColor(game, color);
+  const name = participant?.displayName;
+  if (participant?.subjectType === 'bot' && name) {
+    const botId = seatBotId(name, { botId: participant.subjectId, isEngine: true });
+    if (botId?.startsWith(MISTY_BOT_ID)) {
+      return localizedBotName(botNameForGame(botId, name, null), locale);
+    }
+  }
+  return displayParticipantName(game, color, locale);
+}
+
 function playerEl(
   game: FeaturedGame,
   color: GameParticipant['color'],
@@ -266,7 +284,7 @@ function playerEl(
   linked: boolean,
 ): HTMLElement {
   const participant = participantForColor(game, color);
-  const name = displayParticipantName(game, color, locale);
+  const name = listSeatName(game, color, locale);
   const el = document.createElement('div');
   el.className = 'pgame-player';
   const nameEl = linked
@@ -404,7 +422,7 @@ export function buildProfileGamePanelRow(
       [
         profileGameSpecLabel(game, locale),
         [first, ...others]
-          .map((seat) => displayParticipantName(game, seat, locale))
+          .map((seat) => listSeatName(game, seat, locale))
           .join(` ${t('watch.versus', {}, locale)} `),
         ...(game.playerColor ? [ending.text] : []),
       ].join(', '),

@@ -1086,6 +1086,8 @@ type ProfileTabsHandle = {
 // Activity and Games are the profile's tabs. The owner's saved games sit inside
 // Games: the All / Saved switch appears once Saved is opened from the header's
 // More menu, so it never takes room from a list most visits don't need.
+const PROFILE_GAMES_HASH = '#games';
+
 function buildProfileTabs(
   profile: UserProfile,
   locale: Locale,
@@ -1113,6 +1115,14 @@ function buildProfileTabs(
   const setGamesOpen = (open: boolean) => {
     gamesOpen = open;
     onShownVariant(shownVariant());
+    // Kept in the address, so a reload or Back from a game returns to this tab.
+    const url = new URL(window.location.href);
+    url.hash = open ? PROFILE_GAMES_HASH : '';
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${url.pathname}${url.search}${url.hash}`,
+    );
   };
   const tabs = buildProfileTabsShell([
     {
@@ -1141,8 +1151,10 @@ function buildProfileTabs(
     gamesGroup.prepend(saved.list);
     gamesGroup.append(saved.panel);
   }
-  // A link that carries a filter opens on the Games tab it filters.
-  if (hasProfileGamesFilter(initialFilter)) openGamesTab();
+  // A link that carries a filter, or the tab itself, opens on the Games tab.
+  if (hasProfileGamesFilter(initialFilter) || window.location.hash === PROFILE_GAMES_HASH) {
+    openGamesTab();
+  }
 
   return {
     el: tabs,

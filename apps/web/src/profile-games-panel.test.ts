@@ -214,6 +214,9 @@ describe('a game row', () => {
       }).querySelectorAll('.pgame-name')[1];
     const bot = against({ subjectType: 'bot', subjectId: 'misty-xiangqi', displayName: 'Misty' });
     expect(bot?.textContent).toContain('Misty');
+    // The row's title names the game, so the bot's name does not repeat it.
+    const rung = against({ subjectType: 'bot', subjectId: 'misty', displayName: 'Misty Level 4' });
+    expect(rung?.textContent).toBe('Misty Level 4');
     const guest = against({ subjectType: 'guest', subjectId: null, displayName: undefined }, 'pvp');
     expect(guest?.textContent?.trim()).not.toBe('');
     expect(guest?.tagName).not.toBe('A');

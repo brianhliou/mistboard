@@ -1943,6 +1943,16 @@ describe('profile page', () => {
     scope?.querySelector('button')?.click();
     expect(window.location.search).toBe('');
     expect(scope?.hidden).toBe(true);
+
+    // The open tab stays in the address: Back from a game returns to it.
+    const tab = (from: HTMLElement, index: number) =>
+      from.querySelectorAll<HTMLButtonElement>('.profile-tab')[index];
+    expect(window.location.hash).toBe('#games');
+    const again = document.createElement('div');
+    await mountProfile(again, 'urlfilter');
+    expect(tab(again, 1)?.getAttribute('aria-selected')).toBe('true');
+    tab(again, 0)?.click();
+    expect(window.location.hash).toBe('');
     window.history.replaceState(null, '', '/');
   });
 });
