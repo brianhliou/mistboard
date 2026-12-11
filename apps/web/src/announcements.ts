@@ -48,6 +48,14 @@ export type Announcement = {
 
 const baseAnnouncements: Announcement[] = [
   {
+    date: '2026-12-15',
+    kind: 'article',
+    headline: 'Is Jungle a draw? Help pick the rule.',
+    body: 'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.',
+    href: '/blog/is-jungle-a-draw',
+    cta: 'Read the article',
+  },
+  {
     date: '2026-12-09',
     kind: 'release',
     headline: 'Chinese Checkers is open to everyone.',

@@ -425,6 +425,18 @@
       "zh-hant": "從真實對局中挖掘象棋題目"
     }
   },
+  "is-jungle-a-draw": {
+    "title": "Is Jungle a draw?",
+    "kind": "article",
+    "description": "People have drawn the strongest Jungle Chess bot we know of 19 times in 121 games, mostly by repetition. Here are four rules we could play by, and a vote.",
+    "status": "published",
+    "publishedAt": "2026-12-15",
+    "liveAt": 1797350400000,
+    "zhTitles": {
+      "zh-hans": "斗兽棋是和棋吗？",
+      "zh-hant": "鬥獸棋是和棋嗎？"
+    }
+  },
   "jieqi": {
     "title": "Jieqi Rules (Reveal Xiangqi)",
     "kind": "rules",
