@@ -30,6 +30,7 @@ import { type MoveNumbering, moveNumberingFromPly } from './review/game-tree.js'
 import { attachLuckBadgeCard, attachLuckMarkCard } from './review/luck-mark-card.js';
 import { formatFlipVariantBestMove } from './review/move-advice-text.js';
 import { GLYPH_SUFFIX_CLASS } from './study-chapter-annotations.js';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 
 export type JungleFlipReplayLine = { states: JungleFlipGameState[]; played: JungleFlipMove[] };
 
@@ -139,9 +140,14 @@ export function mountJungleFlipReplayBoard(
     hooks.onPlyChange?.(index, total);
   };
   render();
+  // The reader's piece set and rank numbers can change while the board is up: the
+  // gear in this window, or the page around an embed frame (theme.ts, `storage`).
+  const onAppearance = (): void => render();
+  window.addEventListener(xiangqiAppearanceChangedEvent, onAppearance);
 
   return {
     destroy: () => {
+      window.removeEventListener(xiangqiAppearanceChangedEvent, onAppearance);
       detachMark?.();
       detachBadge?.();
       host.replaceChildren();

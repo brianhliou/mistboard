@@ -231,6 +231,9 @@ const ZH_HANS: Record<string, string> = {
   'The fog bots are staying.': '迷雾机器人会留下来。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之后，Misty 会继续下迷雾国际象棋和迷雾象棋。现在没人下棋时它会休眠，所以在一段空闲之后开始的对局，它要等大约十秒才走出第一步。',
+  'Is Jungle a draw? Help pick the rule.': '斗兽棋是和棋吗？来一起选规则。',
+  'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
+    '人类和我们所知最强的斗兽棋机器人 KataGo 下了 121 局，其中 19 局是和棋。文章讲述这些和棋是怎么来的，并列出四种可以采用的规则。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何夺得 2026 年全国象棋个人赛冠军。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 岁的孟繁睿 11 月 29 日夺得全国象棋个人赛冠军。他两次输掉一轮的首盘，下一盘不赢就要出局。文章讲述他的五轮比赛，研习收录全部 17 盘淘汰赛对局和引擎给出的变化。',
@@ -833,6 +836,9 @@ const ZH_HANT: Record<string, string> = {
   'The fog bots are staying.': '迷霧機器人會留下來。',
   'Misty keeps playing Fog Chess and Fog Xiangqi after December 8. She now sleeps when nobody is playing, so a game started after a quiet spell takes about ten seconds before her first move.':
     '12 月 8 日之後，Misty 會繼續下迷霧西洋棋和迷霧象棋。現在沒人下棋時它會休眠，所以在一段閒置之後開始的對局，它要等大約十秒才走出第一步。',
+  'Is Jungle a draw? Help pick the rule.': '鬥獸棋是和棋嗎？來一起選規則。',
+  'People have drawn KataGo, the strongest Jungle Chess bot we know of, 19 times in 121 games. The article shows how those draws happened and sets out four rules we could play by.':
+    '人類和我們所知最強的鬥獸棋機器人 KataGo 下了 121 局，其中 19 局是和棋。文章講述這些和棋是怎麼來的，並列出四種可以採用的規則。',
   'How Meng Fanrui won the 2026 national title.': '孟繁睿如何奪得 2026 年全國象棋個人賽冠軍。',
   "Meng Fanrui, 18, won China's national individual championship on 29 November. Twice he lost the first game of a match and had to win the next. The article goes through his five matches, and a study holds all 17 knockout games with the engine's lines.":
     '18 歲的孟繁睿 11 月 29 日奪得全國象棋個人賽冠軍。他兩次輸掉一輪的首盤，下一盤不贏就要出局。文章講述他的五輪比賽，研習收錄全部 17 盤淘汰賽對局和引擎給出的變化。',

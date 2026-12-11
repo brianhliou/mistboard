@@ -34,6 +34,7 @@ import {
 import './board-glyph-marker.css';
 import './live-xiangqi.css';
 import './variant-tenant/board-annotations.css';
+import { xiangqiAppearanceChangedEvent } from './theme.js';
 
 export type JungleReplayBoardSpec = {
   /** The chapter's root FEN (jungleStateToEngineFen), the start position for a match game. */
@@ -188,9 +189,13 @@ export function mountJungleReplayBoard(
     if (!inLine) hooks.onPlyChange?.(index, total);
   };
   render();
+  // The reader's piece set and rank numbers can change while the board is up: the
+  // gear in this window, or the page around an embed frame (theme.ts, `storage`).
+  window.addEventListener(xiangqiAppearanceChangedEvent, paint);
 
   return {
     destroy: () => {
+      window.removeEventListener(xiangqiAppearanceChangedEvent, paint);
       host.replaceChildren();
     },
     jumpToPly: (ply: number) => {
