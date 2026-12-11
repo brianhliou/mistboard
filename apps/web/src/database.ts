@@ -4,7 +4,7 @@
 // through to the variant's review route. Admin-gated by the
 // /api/admin/games/query endpoint (open in local dev). No nav entry.
 import './database.css';
-import { findTimeControl, maybeGameSpecForId } from '@mistboard/game';
+import { compactPaceLabel, findTimeControl, maybeGameSpecForId } from '@mistboard/game';
 import { isFlipSeatVariant } from './flip-seat-ink.js';
 import {
   type FeaturedGame,
@@ -228,6 +228,7 @@ function buildFilterForm(
     { value: 'bullet', label: 'Bullet' },
     { value: 'blitz', label: 'Blitz' },
     { value: 'rapid', label: 'Rapid' },
+    { value: 'classical', label: 'Classical' },
   ]);
   addSelect('result', 'Result', [
     { value: '', label: 'Any result' },
@@ -696,9 +697,7 @@ function timeControlLabel(game: GameRow): string {
   const spec = findTimeControl(game.initialMs ?? undefined, game.incrementMs ?? undefined);
   if (spec) return spec.label;
   if (game.initialMs == null) return 'Untimed';
-  const minutes = Math.round(game.initialMs / 60000);
-  const increment = Math.round((game.incrementMs ?? 0) / 1000);
-  return `${minutes}+${increment}`;
+  return compactPaceLabel(game.initialMs, game.incrementMs ?? 0);
 }
 
 function formatDate(iso: string | undefined): string {

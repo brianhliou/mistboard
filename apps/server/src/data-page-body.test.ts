@@ -131,6 +131,7 @@ test('data routes call existing API loaders with the API limits and choose the m
     { variant: 'fog', timeClass: 'bullet', limit: 500 },
     { variant: 'fog', timeClass: 'blitz', limit: 500 },
     { variant: 'fog', timeClass: 'rapid', limit: 500 },
+    { variant: 'fog', timeClass: 'classical', limit: 500 },
   ]);
   assert.equal(await dataRouteBody('/unrelated', 'en', '', sources), null);
 });

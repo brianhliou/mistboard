@@ -293,6 +293,18 @@ test('HTTP work labels redact ids, queries, unknown paths and methods', (t) => {
   );
   assert.equal(httpRoutePattern('//private-host/path'), '/:unclassified');
   assert.equal(httpRoutePattern('/api/games/showcase?token=private'), '/api/games/showcase');
+  for (const [path, label] of [
+    ['/players', '/players'],
+    ['/zh-hant/players/private-slug', '/zh-hant/players/:id'],
+    ['/players/teams/private-team', '/players/teams/:id'],
+    ['/puzzles/private-id', '/puzzles/:id'],
+    ['/api/puzzles?tag=private', '/api/puzzles'],
+    ['/api/puzzles/daily', '/api/puzzles/daily'],
+    ['/api/puzzles/private-id', '/api/puzzles/:id'],
+    ['/api/puzzles/private-id/attempt', '/api/puzzles/:id/attempt'],
+    ['/api/xiangqi/players/private-slug', '/api/xiangqi/players/:id'],
+  ] as const)
+    assert.equal(httpRoutePattern(path), label);
 });
 
 test('work spanning a stall survives completion, sorts longest first and expires at the tick', (t) => {

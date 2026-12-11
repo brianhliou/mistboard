@@ -1,10 +1,12 @@
 import type { EngineTurnRequest, EngineTurnResponse, GameProjection } from '@mistboard/game';
+import { type DeployGateRoom, moverIsThinking } from './deploy-gate.js';
 import { isKnownEngineClientId, loadEngine } from './engine-registry.js';
 import {
   type FogEngineWakeDeps,
   InternalEngineClientError,
   releaseFogEngineSeat,
   releaseInternalEngineReservation,
+  renewInternalEngineReservation,
   requestInternalEngineReservation,
   requestInternalEngineTurn,
   wakeInternalEngineIfIdle,
@@ -105,17 +107,84 @@ export type LiveEngineReservationSet = {
   engineReservationIds?: Partial<Record<string, string | null>>;
 };
 
-/** Clear first so terminal events, shutdown and an in-flight renewal cannot
- * hand the same reservation back twice. Includes the legacy PvE alias. */
-export function takeLiveEngineReservations(holder: LiveEngineReservationSet): string[] {
+/** Every seat the holder has, the legacy PvE alias included. */
+function heldLiveEngineReservations(holder: LiveEngineReservationSet): string[] {
   const ids = new Set<string>();
   if (holder.engineReservationId) ids.add(holder.engineReservationId);
   for (const id of Object.values(holder.engineReservationIds ?? {})) {
     if (id) ids.add(id);
   }
+  return [...ids];
+}
+
+/** Clear first so terminal events, shutdown and an in-flight renewal cannot
+ * hand the same reservation back twice. */
+export function takeLiveEngineReservations(holder: LiveEngineReservationSet): string[] {
+  const ids = heldLiveEngineReservations(holder);
   holder.engineReservationId = null;
   if (holder.engineReservationIds) holder.engineReservationIds = {};
-  return [...ids];
+  return ids;
+}
+
+/** Well inside the worker's 30-minute seat TTL, so two misses in a row are fine. */
+const SEAT_RENEWAL_INTERVAL_MS = 5 * 60_000;
+
+/**
+ * Keep the bot's seat while the human thinks (#1375).
+ *
+ * The worker frees a seat no turn has used for 30 minutes, which is how a
+ * leaked seat gets cleaned up. On a 30 + 20 the human can spend that long on
+ * one move, and then another game could take the seat: the bot's next turn met
+ * a full worker and forfeited.
+ *
+ * Only a seat a room still holds, in a game whose player to move is connected
+ * with time left (moverIsThinking), is renewed. A leaked seat has no room, an
+ * abandoned room has nobody at the board, and a finished or paused game has no
+ * running clock, so each of those expires on the TTL as before. A failed
+ * renewal changes nothing: the next turn's renewal (below) is the fallback.
+ */
+export async function renewThinkingEngineSeats(
+  rooms: Iterable<LiveEngineReservationSet & DeployGateRoom>,
+  options: { now?: number; renew?: (reservationId: string) => Promise<void> } = {},
+): Promise<{ renewed: number; failed: number }> {
+  const now = options.now ?? Date.now();
+  const renew = options.renew ?? renewInternalEngineReservation;
+  const renewals: Array<Promise<void>> = [];
+  for (const room of rooms) {
+    const ids = heldLiveEngineReservations(room);
+    if (ids.length === 0 || room.projection.state.status.type !== 'playing') continue;
+    if (room.projection.paused || !moverIsThinking(room, now)) continue;
+    for (const id of ids) {
+      renewals.push(
+        renew(id).catch((err) => {
+          logger.info(
+            {
+              kind: 'live_engine_seat_renew_failed',
+              reservation_id: id,
+              room_id: room.id,
+              error: err instanceof Error ? err.message : String(err),
+            },
+            'live engine seat renewal failed',
+          );
+          throw err;
+        }),
+      );
+    }
+  }
+  const results = await Promise.allSettled(renewals);
+  const failed = results.filter((result) => result.status === 'rejected').length;
+  return { renewed: results.length - failed, failed };
+}
+
+/** Sweep the live rooms every few minutes; returns the stop. */
+export function startThinkingEngineSeatRenewal(
+  rooms: () => Iterable<LiveEngineReservationSet & DeployGateRoom>,
+): () => void {
+  const timer = setInterval(() => {
+    void renewThinkingEngineSeats(rooms());
+  }, SEAT_RENEWAL_INTERVAL_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 export function releaseLiveEngineReservations(

@@ -272,6 +272,19 @@ async function handleRequest(
     return;
   }
 
+  // Keep a seat whose game is still being played but has asked for no turn: the
+  // human is on a long think. Never creates a seat, so it cannot bring back one
+  // that was released or expired; the next turn's 409 renewal covers those.
+  const renewMatch = url.pathname.match(/^\/internal\/engine\/reservations\/([^/]+)\/renew$/);
+  if (req.method === 'POST' && renewMatch) {
+    if (!context.reservations.renew(decodeURIComponent(renewMatch[1]!))) {
+      writeJson(res, 409, { error: 'invalid_engine_reservation', reason: 'unknown' });
+      return;
+    }
+    writeJson(res, 200, { ok: true });
+    return;
+  }
+
   if (req.method === 'POST' && url.pathname === ENGINE_OBSERVE_PATH) {
     const body = await readJson(req);
     const gameId = typeof body.gameId === 'string' ? body.gameId : '';
@@ -671,10 +684,19 @@ class EngineReservationStore {
     if (reservation.engineId !== expected.engineId || reservation.color !== expected.color) {
       return { ok: false, reason: 'mismatch', reservation };
     }
+    this.renew(id);
+    return { ok: true };
+  }
+
+  /** Restart the TTL of a seat still held. False when there is none. */
+  renew(id: string): boolean {
+    this.pruneExpired();
+    const reservation = this.reservations.get(id);
+    if (!reservation) return false;
     const now = Date.now();
     reservation.lastSeenAt = now;
     reservation.expiresAt = now + this.options.ttlMs;
-    return { ok: true };
+    return true;
   }
 
   release(id: string): void {

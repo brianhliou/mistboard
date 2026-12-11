@@ -108,6 +108,48 @@ describe('study creator workspace', () => {
     expect(chapterDialog?.textContent).not.toContain('Delete chapter');
   });
 
+  it.each([
+    ['an ordinary chapter', {}, 2],
+    ['a lesson chapter', { gamebook: true }, 0],
+    ['a practice chapter', { practice: true }, 0],
+  ])('shows the seat strips without player names on %s: %o', async (_label, flags, strips) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) =>
+        input.toString() === '/api/studies/uXnuObfx'
+          ? jsonResponse({
+              study: {
+                id: 'uXnuObfx',
+                name: 'Unnamed game',
+                description: '',
+                visibility: 'private',
+                isOwner: true,
+                likeCount: 0,
+                likedByViewer: false,
+              },
+              chapters: [
+                {
+                  id: 'chapter1',
+                  name: 'Game',
+                  variant: 'xiangqi',
+                  orientation: 'red',
+                  root: { version: 1, root: { children: [] } },
+                  version: 1,
+                  gamebook: false,
+                  ...flags,
+                },
+              ],
+            })
+          : jsonResponse({ lines: [] }),
+      ),
+    );
+    const root = document.createElement('div');
+    document.body.append(root);
+    await mountStudy(root, 'uXnuObfx');
+    expect(root.querySelector('.review-shell--study')).not.toBeNull();
+    expect(root.querySelectorAll('.review-seat')).toHaveLength(strips);
+  });
+
   it('lets an admin add a public study to Recommended without owner controls', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = input.toString();

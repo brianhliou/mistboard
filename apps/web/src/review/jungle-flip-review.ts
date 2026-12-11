@@ -14,11 +14,13 @@ import {
   type JungleFlipPieceRole,
   type JungleFlipPlayerView,
   type JungleFlipSeat,
+  jungleFlipHiddenPool,
   jungleFlipMoveLabel,
   jungleFlipStateToEngineFen,
 } from '@mistboard/game';
 
 import { rectangularGridAspect } from '../board-metrics.js';
+import { t } from '../i18n/catalog.js';
 import { createJungleFlipInteractiveBoard } from '../jungle-flip-board.js';
 import {
   animateJungleFlipStep,
@@ -40,6 +42,7 @@ import type { NodeShape, VariantTreeAdapter } from './game-tree.js';
 import { makeJungleFlipTreeAdapter } from './jungle-flip-tree-adapter.js';
 import { attachLuckBadgeCard, attachLuckMarkCard, type LuckCardDetail } from './luck-mark-card.js';
 import { formatFlipVariantBestMove } from './move-advice.js';
+import { renderStudyHiddenPool } from './study-hidden-pool.js';
 import {
   mountTreeReview,
   type TreePresentation,
@@ -135,10 +138,22 @@ function makeJungleFlipPresentation(
       kind: 'circle',
       className: `xq-shape--${s.brush}`,
     }),
+    firstSeatInk: (view) => view.firstColor,
+    // The Jungle family brands its navy ink "Blue" (internal ink id stays 'black').
+    seatInkLabel: (ink) => (ink === 'black' ? t('setup.blue') : null),
     seatCaptures: (host, view, _rootView, owner) => {
       if (owner !== 'red' && owner !== 'black') return;
       fillCapturedPoolWith(host, view.captured, owner, jungleFlipPieceGhostSvg);
     },
+    hiddenPool: (host, view, rootView) =>
+      renderStudyHiddenPool(
+        host,
+        view,
+        rootView,
+        jungleFlipHiddenPool(view),
+        (ink) => t(ink === 'red' ? 'setup.red' : 'setup.blue'),
+        jungleFlipPieceGhostSvg,
+      ),
     // Judgment badge on the square the move landed on, so the board states the
     // same verdict the move list does (lila pins its glyphs the same way).
     moveGlyphMarker: (move: JungleFlipMove, glyph): JungleFlipBoardMarker => ({

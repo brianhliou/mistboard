@@ -77,7 +77,15 @@ describe('xiangqiqipu.com player photos', () => {
   // harvest script, reviewed 2026-10-11). The page keeps the tile, or a photo
   // chosen by hand (zuo-wenjing's 2023 Xinhua photo), never the old portrait.
   it('never uses an outdated portrait', () => {
-    for (const slug of ['wang-jiarui', 'wang-yuhang', 'wang-zihan', 'xu-wenzhang', 'zuo-wenjing']) {
+    for (const slug of [
+      'hang-ning',
+      'wang-jiarui',
+      'wang-yuhang',
+      'wang-zihan',
+      'xu-wenzhang',
+      'zhang-rui',
+      'zuo-wenjing',
+    ]) {
       expect(sourcedPhotoFor(slug), slug).toBeNull();
       expect(existsSync(join(PUBLIC_DIR, `player-photos/${slug}.jpg`)), slug).toBe(false);
       const figure = playerPortrait({ slug, name: '王天一', nameEn: null });

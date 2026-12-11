@@ -9,10 +9,12 @@ import {
   ffqBanqiStateToFen,
 } from '@mistboard/game';
 import { createBanqiInteractiveBoard } from '../banqi-board.js';
+import { banqiRevealOdds } from '../banqi-reveal-odds.js';
 import { DISPLAY_PREFERENCES_CHANGE_EVENT } from '../display-preferences.js';
 import { ffqBanqiBoardView, ffqBanqiClickResult, ffqBanqiIndex } from '../ffq-banqi-board.js';
 import { createFFQBanqiHpMeter } from '../ffq-banqi-hp.js';
 import { variantDisplayLabel } from '../game-display.js';
+import { t } from '../i18n/catalog.js';
 import {
   animateBanqiBoardMove,
   animateBanqiReveal,
@@ -34,6 +36,7 @@ import {
   makeFFQBanqiStudyTreeAdapter,
   makeFFQBanqiTreeAdapter,
 } from './ffq-banqi-tree-adapter.js';
+import { renderStudyHiddenPool } from './study-hidden-pool.js';
 import {
   type EnginePresentation,
   mountTreeReview,
@@ -167,6 +170,15 @@ const ffqBoardPresentation: Omit<
       fillCapturedPoolWith(host, taken, ink, banqiPieceGhostSvg);
     host.append(createFFQBanqiHpMeter(view, seat));
   },
+  hiddenPool: (host, view, rootView) =>
+    renderStudyHiddenPool(
+      host,
+      view,
+      rootView,
+      banqiRevealOdds({ pool: view.pool }).pool,
+      (ink) => t(ink === 'red' ? 'setup.red' : 'setup.black'),
+      banqiPieceGhostSvg,
+    ),
 };
 
 export function mountFFQBanqiReview(

@@ -197,3 +197,117 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Broadcast boards (#1374, `seatCards`): the bar carries the player's photo,
+   title and rating on two lines, so it is taller, 36px beside the moves and 42px
+   in one column, where the photo would otherwise be too small to make out. The modifier is only ever on a broadcast board; every other surface
+   keeps the strips above.
+
+   Every pixel of reserve comes off the board wherever height is what limits
+   it, so one column has no gutter above the bar, and the margin below is the
+   bar alone. */
+.review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
+  --seat-card-h: 42px;
+  padding-top: var(--seat-card-h);
+}
+
+.review-board-wrap--seated.review-board-wrap--cards {
+  margin-bottom: var(--seat-card-h);
+}
+
+/* The photo is flush with the board's edge; the phone page's gutter
+   (review-info-sheet.css) would set it in, hence the root class. */
+.review-board-wrap--cards.review-board-wrap--seated > .review-seat,
+.has-review-info-sheet main.review-shell .review-board-wrap--cards > .review-seat {
+  height: var(--seat-card-h);
+  padding-left: 0;
+}
+
+/* Two columns: the room below comes out of the underboard, which scrolls,
+   rather than the board. The wrap's margin counts in the viewport fit, so it
+   stays at the strips' 32px and the tabs start lower instead. */
+@media (min-width: 800px) {
+  .review-shell__cluster:has(.review-board-wrap--seated.review-board-wrap--cards) {
+    --seat-card-h: 36px;
+    padding-top: calc(var(--seat-card-h) + 4px);
+  }
+
+  .review-board-wrap--seated.review-board-wrap--cards {
+    margin-bottom: 32px;
+  }
+
+  .review-center-column:has(.review-board-wrap--cards) > .review-underboard {
+    margin-top: 8px;
+  }
+}
+
+.review-seat .xqp-avatar-bar {
+  width: var(--seat-card-h);
+  height: var(--seat-card-h);
+  border-radius: 0;
+  /* A portrait in a square slot: keep the face, which sits high. */
+  object-position: 50% 20%;
+}
+
+.review-seat .xqp-avatar-bar.xqp-avatar-tile {
+  font-size: 16px;
+}
+
+.review-seat--top .xqp-avatar-bar {
+  border-top-left-radius: var(--review-board-left-radius, 10px);
+}
+
+.review-seat--bottom .xqp-avatar-bar {
+  border-bottom-left-radius: var(--review-board-left-radius, 10px);
+}
+
+.review-seat__title {
+  flex: none;
+  margin-right: -3px;
+  color: #a86f12;
+  font-weight: 700;
+}
+
+:root[data-effective-theme="dark"] .review-seat__title {
+  color: #d4a24a;
+}
+
+.review-seat__rating {
+  flex: none;
+  color: var(--site-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The name's line and, under it, the rating and team. The column gives way
+   before the captures do, down to a width that still reads as a name. */
+.review-seat__lines {
+  flex: 0 100 auto;
+  min-width: 84px;
+}
+
+.review-seat__line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-seat__line--sub {
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 400;
+  /* Room for descenders: the team clips its overflow to end in dots. */
+  line-height: 1.4;
+}
+
+.review-board-wrap--cards .review-seat__detail {
+  flex: 0 1 auto;
+}
+
+/* Six 22px discs (one per kind of piece, the most a side can lose) leave a long
+   name and a clock their room on a phone. */
+@media (max-width: 600px) {
+  .review-board-wrap--cards .review-seat .review-seat__material {
+    --capture-piece-size: 22px;
+    --capture-row-gap: 2px;
+  }
+}

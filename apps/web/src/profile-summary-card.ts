@@ -21,7 +21,7 @@ import {
 
 type ProfileBucketRating = {
   variant: RatingVariant;
-  timeClass: 'bullet' | 'blitz' | 'rapid' | 'correspondence';
+  timeClass: 'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence';
   eloRating: number | null;
   ratedGamesPlayed: number;
   totalGamesPlayed: number;
@@ -402,10 +402,14 @@ function buildBotSingleRating(profile: BotSummaryProfile, gameSpecId: string): H
   return line;
 }
 
-const TIME_CLASS_LABELS: Record<'bullet' | 'blitz' | 'rapid' | 'correspondence', I18nKey> = {
+const TIME_CLASS_LABELS: Record<
+  'bullet' | 'blitz' | 'rapid' | 'classical' | 'correspondence',
+  I18nKey
+> = {
   bullet: 'live.timeClassBullet',
   blitz: 'live.timeClassBlitz',
   rapid: 'live.timeClassRapid',
+  classical: 'live.timeClassClassical',
   correspondence: 'setup.correspondence',
 };
 

@@ -4,6 +4,7 @@ import {
   censusDeployGate,
   countDeployGatingRooms,
   DEPLOY_GATE_IDLE_MS,
+  DEPLOY_GATE_THINKING_CAP_MS,
   type DeployGateRoom,
   deployGateReasonFor,
   mergeDeployGateCensus,
@@ -51,6 +52,67 @@ test('a room nobody has touched stops gating once it goes quiet', () => {
   );
   assert.equal(deployGateReasonFor(room({ lastEventAgoMs: DEPLOY_GATE_IDLE_MS }), NOW), 'idle');
   assert.equal(deployGateReasonFor(room({ lastEventAgoMs: 6 * 60 * 60_000 }), NOW), 'idle');
+});
+
+// A 30 + 20 or a custom hour: red has been on one move for `quietMs`.
+function longThink(options: {
+  quietMs: number;
+  connectedSeats: string[];
+  initialMs?: number;
+  displaced?: boolean;
+  clockOnState?: boolean;
+}): DeployGateRoom {
+  const { quietMs, connectedSeats, initialMs = 30 * 60_000, displaced = false } = options;
+  const clock = {
+    activeColor: 'red',
+    remainingMs: { red: initialMs, black: initialMs },
+    runningSince: NOW - quietMs,
+  };
+  const state = { status: { type: 'playing' } };
+  return {
+    clients: connectedSeats.map((seat) => ({ seat, displaced })),
+    events: [{ at: NOW - quietMs }],
+    projection: {
+      ...(options.clockOnState ? {} : { clock }),
+      state: options.clockOnState ? { ...state, clock } : state,
+      timeControl: {},
+    },
+  };
+}
+
+test('a deploy waits for a player ten minutes into one move on a long clock', () => {
+  const thinking = { quietMs: 12 * 60_000, connectedSeats: ['red'] };
+  assert.equal(deployGateReasonFor(longThink(thinking), NOW), 'gating');
+  // The chess stack keeps its clock on the state.
+  assert.equal(deployGateReasonFor(longThink({ ...thinking, clockOnState: true }), NOW), 'gating');
+});
+
+test('an abandoned room on a long clock does not hold a deploy', () => {
+  const quietMs = DEPLOY_GATE_IDLE_MS;
+  const threeHours = 180 * 60_000;
+  // Nobody connected, only the opponent or a watcher connected, or the mover's
+  // old tab displaced by another: ten minutes, as before.
+  for (const connectedSeats of [[], ['black'], ['spectator']]) {
+    const room = longThink({ quietMs, connectedSeats, initialMs: threeHours });
+    assert.equal(deployGateReasonFor(room, NOW), 'idle');
+  }
+  assert.equal(
+    deployGateReasonFor(longThink({ quietMs, connectedSeats: ['red'], displaced: true }), NOW),
+    'idle',
+  );
+  // Out of time already: the flag is late, not the player thinking.
+  assert.equal(
+    deployGateReasonFor(longThink({ quietMs, connectedSeats: ['red'], initialMs: 60_000 }), NOW),
+    'idle',
+  );
+});
+
+test('a tab left open on a three-hour clock holds a deploy for half an hour at most', () => {
+  const open = { connectedSeats: ['red'], initialMs: 180 * 60_000 };
+  const cap = DEPLOY_GATE_THINKING_CAP_MS;
+  assert.equal(cap, 30 * 60_000);
+  assert.equal(deployGateReasonFor(longThink({ ...open, quietMs: cap - 1 }), NOW), 'gating');
+  assert.equal(deployGateReasonFor(longThink({ ...open, quietMs: cap }), NOW), 'idle');
 });
 
 // Fail safe: no readable activity is not evidence that nobody is playing, so

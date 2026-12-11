@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   BANQI_SPEC_ID,
@@ -173,13 +174,61 @@ test('correspondence buckets fail closed: dev paces, non-eligible specs, unknown
 
 test('the correspondence time class parses and is listed after the live paces', () => {
   assert.equal(parseRatingTimeClass('correspondence'), 'correspondence');
-  assert.equal(parseRatingTimeClass('classical'), null);
-  assert.deepEqual(PUBLIC_RATING_TIME_CLASSES, ['bullet', 'blitz', 'rapid', 'correspondence']);
+  assert.equal(parseRatingTimeClass('classical'), 'classical');
+  assert.equal(parseRatingTimeClass('hyperbullet'), null);
+  assert.deepEqual(PUBLIC_RATING_TIME_CLASSES, [
+    'bullet',
+    'blitz',
+    'rapid',
+    'classical',
+    'correspondence',
+  ]);
+});
+
+test('a 30+20 game rates as Classical, and a custom pace rates nowhere', () => {
+  assert.deepEqual(
+    bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs: 1_800_000, incrementMs: 20_000 }),
+    { variant: gameSpecForId(XIANGQI_SPEC_ID).ratingPoolBase, timeClass: 'classical' },
+  );
+  for (const [initialMs, incrementMs] of [
+    [1_500_000, 0],
+    [1_800_000, 0],
+    [5_400_000, 30_000],
+    [30_000, 0],
+  ] as const) {
+    assert.equal(
+      bucketForGame({ variant: XIANGQI_SPEC_ID, initialMs, incrementMs }),
+      null,
+      `${initialMs}+${incrementMs}`,
+    );
+  }
+});
+
+test('the newest user_ratings time class CHECK admits every class the code can write', () => {
+  // A rated result is written in the same transaction as the finished game, so
+  // a class the CHECK refuses loses the game as well as the rating.
+  const dir = new URL('../migrations/', import.meta.url);
+  const checks = readdirSync(dir)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .flatMap((file) => {
+      const sql = readFileSync(new URL(file, dir), 'utf8');
+      return [...sql.matchAll(/user_ratings_time_class_check\s+CHECK\s*\(([^;]*?)\)\s*;/gi)];
+    });
+  const newest = checks.at(-1)?.[1] ?? '';
+  const admitted = [...newest.matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
+  assert.deepEqual([...admitted].sort(), [...PUBLIC_RATING_TIME_CLASSES].sort());
 });
 
 test('surfaces show no correspondence ladder while rated correspondence is held', () => {
-  assert.deepEqual(visibleRatingTimeClasses(false), ['bullet', 'blitz', 'rapid']);
-  assert.deepEqual(visibleRatingTimeClasses(true), ['bullet', 'blitz', 'rapid', 'correspondence']);
+  assert.deepEqual(visibleRatingTimeClasses(false), ['bullet', 'blitz', 'rapid', 'classical']);
+  assert.deepEqual(visibleRatingTimeClasses(true), [
+    'bullet',
+    'blitz',
+    'rapid',
+    'classical',
+    'correspondence',
+  ]);
   // Default reads the env: off unless MISTBOARD_CORRESPONDENCE_RATED_ENABLED is on.
   const prior = process.env.MISTBOARD_CORRESPONDENCE_RATED_ENABLED;
   delete process.env.MISTBOARD_CORRESPONDENCE_RATED_ENABLED;

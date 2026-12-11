@@ -198,7 +198,7 @@ describe('Watch phone layout (#838)', () => {
       expect(element('.watch-headline__matchup').textContent).toContain('First vs Second');
       expect(element('.watch-headline__matchup').textContent).toContain('White wins');
       const subline = element('.watch-headline__detail');
-      expect(subline.textContent).toBe('Fog Chess · 5:00 · Casual · 2 days ago');
+      expect(subline.textContent).toBe('Fog Chess · 5+0 · Casual · 2 days ago');
       const rules = element('.watch-headline__variant');
       expect(rules.getAttribute('href')).toBe(
         element('.game-meta-card__variant').getAttribute('href'),

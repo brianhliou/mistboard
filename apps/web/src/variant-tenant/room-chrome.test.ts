@@ -657,6 +657,20 @@ describe('tenant room chrome player names', () => {
     expect(`${names[0]}${names[1]}`).not.toContain('You');
   });
 
+  // Rounded to minutes, 0:30+0 read "1+0" and 1:30+5 read "2+5" (#1375).
+  it.each([
+    [30_000, 0, '0:30+0'],
+    [90_000, 5_000, '1:30+5'],
+    [1_200_000, 10_000, '20+10'],
+  ])('names a %i ms start with a %i ms increment %s', (initialMs, incrementMs, label) => {
+    const { chrome, refs } = chromeHarness({
+      clock: { ...armedClock, initialMs, incrementMs },
+      timeControl: { initialMs, incrementMs },
+    });
+    chrome.renderMeta();
+    expect(refs.gameInfo.textContent).toContain(label);
+  });
+
   it('falls back to You / Guest for anonymous seats, seat label for an empty one', () => {
     const { chrome, refs } = chromeHarness({ clock: armedClock, timeControl });
     chrome.renderClocks();

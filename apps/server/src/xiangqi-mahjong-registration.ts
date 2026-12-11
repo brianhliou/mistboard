@@ -84,13 +84,10 @@ const xiangqiMahjongWs = createTenantWsRuntime(xiangqiMahjongTenant, {
  * The paces the table offers (web registry timePresetIds): every site preset.
  * A match is about 32 discards a player over six hands, and no clock runs
  * while a claim is open (xmjClockOwner), so even 1+1 leaves a few seconds a
- * discard. All four are rated, as everywhere.
+ * discard. All of them are rated, as everywhere.
  */
-const XMJ_LOBBY_TIME_CONTROL_IDS: ReadonlySet<string> = new Set(['1m1', '3m2', '5m5', '10m5']);
-
 export function xmjLobbyAllowsTimeControl(timeControl: RoomTimeControl): boolean {
-  const spec = findTimeControl(timeControl.initialMs, timeControl.incrementMs);
-  return spec !== null && XMJ_LOBBY_TIME_CONTROL_IDS.has(spec.id);
+  return findTimeControl(timeControl.initialMs, timeControl.incrementMs) !== null;
 }
 
 export async function createXiangqiMahjongRoom(

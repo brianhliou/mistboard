@@ -285,6 +285,23 @@ export async function releaseInternalEngineReservation(
   await releaseEngineReservationAt(engineEndpointFromEnv(), reservationId, reason);
 }
 
+/**
+ * Restart the TTL of a seat whose game is waiting on a human's long think.
+ * Throws an http_error 409 when the service no longer has the seat, and 404
+ * from a service deployed before the route existed; either way the seat is as
+ * it was, and the next turn renews it on its own 409.
+ */
+export async function renewInternalEngineReservation(reservationId: string): Promise<void> {
+  await engineControlJsonAt(
+    engineEndpointFromEnv(),
+    `${ENGINE_RESERVATIONS_PATH}/${encodeURIComponent(reservationId)}/renew`,
+    { method: 'POST' },
+  );
+  // Counted by the keepalive for as long as it is renewed, unless the game
+  // ended and released it while this request was out.
+  if (heldFogSeats.has(reservationId)) holdFogEngineSeat(reservationId);
+}
+
 /** Which engine service the server-environment calls go to. */
 export type ResolvedEngineEndpoint = EngineEndpoint & { target: 'fog' | 'internal' };
 
