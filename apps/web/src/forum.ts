@@ -547,11 +547,7 @@ export async function mountForumEtiquette(root: HTMLElement): Promise<void> {
       etiquetteExample('dont', t('forum.etiquetteRespectDont')),
     ]),
     etiquetteSection(t('forum.etiquetteCheatingHeading'), [
-      etiquettePara([
-        t('forum.etiquetteCheatingBefore'),
-        etiquetteLink(t('forum.etiquetteContactLink'), '/contact'),
-        t('forum.etiquetteCheatingAfter'),
-      ]),
+      etiquettePara(t('forum.etiquetteCheatingBody')),
     ]),
     etiquetteSection(t('forum.etiquetteModerationHeading'), [
       etiquettePara([

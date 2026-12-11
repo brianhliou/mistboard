@@ -921,10 +921,8 @@ export const EN_COMMUNITY = {
   'forum.etiquetteRespectDo': 'Explain your point calmly, and report a post that crosses the line.',
   'forum.etiquetteRespectDont': 'Swearing at players or turning a thread into an insult contest.',
   'forum.etiquetteCheatingHeading': 'Keep cheating reports private',
-  'forum.etiquetteCheatingBefore':
-    'Do not accuse other players of cheating in public. Naming and shaming helps no one and is often wrong. Use the ',
-  'forum.etiquetteContactLink': 'contact page',
-  'forum.etiquetteCheatingAfter': ' so it can be looked into properly.',
+  'forum.etiquetteCheatingBody':
+    "Do not accuse other players of cheating in public. Naming and shaming helps no one and is often wrong. Open the player's profile and choose Report player in the More menu, so it can be looked into properly.",
   'forum.etiquetteModerationHeading': 'Moderation',
   'forum.etiquetteModerationBefore':
     'Posts that break these guidelines may be hidden, and repeat offenders may lose forum access. When in doubt, be kind. See the ',

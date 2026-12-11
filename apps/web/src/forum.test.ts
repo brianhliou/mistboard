@@ -1950,11 +1950,9 @@ describe('forum pages', () => {
     );
     // Do/don't example lines render with a marker.
     expect(root.querySelectorAll('.forum-etiquette-example').length).toBeGreaterThan(0);
-    // The cheating-reports section points at the private contact page.
-    const contact = Array.from(
-      root.querySelectorAll<HTMLAnchorElement>('.forum-etiquette-para a'),
-    ).find((link) => link.getAttribute('href') === '/contact');
-    expect(contact).toBeTruthy();
+    // Cheating reports go through the report form on the player's profile.
+    expect(panel?.textContent).toContain('choose Report player in the More menu');
+    expect(root.querySelector('.forum-etiquette-para a[href="/contact"]')).toBeNull();
   });
 });
 
