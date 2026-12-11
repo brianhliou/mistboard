@@ -11,6 +11,7 @@ import {
 } from '../persistence-profiles.js';
 import { resolveTimeZone } from './../play-streak.js';
 import { attachProfileBoards } from './../profile-game-boards.js';
+import { attachProfileOpenings } from './../profile-game-openings.js';
 import {
   PUBLIC_RATING_TIME_CLASS,
   parseRatingVariant,
@@ -25,15 +26,16 @@ const HANDLE_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const GAMES_PAGE_MAX = 50;
 
 // A profile's game rows as both routes send them: marked when they cannot be
-// opened, and with each final position when the client asks (`boards=1`, the
-// list's board view, #509). Without the flag the payload is unchanged.
+// opened, a xiangqi row with its first moves and opening name, and each with its
+// final position when the client asks (`boards=1`, #509).
 async function profileGameRows<T extends { roomId: string; variant: string }>(
   games: readonly T[],
   parsedUrl: URL,
   listedHidden: readonly string[],
 ) {
   const marked = await markUnavailableGames(games, undefined, listedHidden);
-  return parsedUrl.searchParams.get('boards') === '1' ? attachProfileBoards(marked) : marked;
+  const rows = await attachProfileOpenings(marked);
+  return parsedUrl.searchParams.get('boards') === '1' ? attachProfileBoards(rows) : rows;
 }
 
 // Which hidden playtests this viewer's profile reads may list: FFQ banqi for
@@ -155,6 +157,18 @@ export async function tryHandle(
       writeJson(response, 400, { error: 'invalid_result' });
       return true;
     }
+    // The counts row's other cells (#1383): rated games, and games with people
+    // or with a bot. Same rule as the result: a value that is not one is a 400.
+    const ratedParam = parsedUrl.searchParams.get('rated');
+    if (ratedParam && ratedParam !== '1') {
+      writeJson(response, 400, { error: 'invalid_rated' });
+      return true;
+    }
+    const opponentKindParam = parsedUrl.searchParams.get('with');
+    if (opponentKindParam && !persistence.isProfileGameOpponentKind(opponentKindParam)) {
+      writeJson(response, 400, { error: 'invalid_opponent_kind' });
+      return true;
+    }
     const opponent = parsedUrl.searchParams.get('vs')?.trim() ?? '';
     if (opponent && !HANDLE_PATTERN.test(opponent)) {
       writeJson(response, 400, { error: 'invalid_opponent' });
@@ -183,6 +197,10 @@ export async function tryHandle(
         ratingVariant,
         activityVariant: profileActivityVariantParam(parsedUrl.searchParams.get('variant')),
         result: persistence.isProfileGameResultFilter(resultParam) ? resultParam : null,
+        ratedOnly: ratedParam === '1',
+        opponentKind: persistence.isProfileGameOpponentKind(opponentKindParam)
+          ? opponentKindParam
+          : null,
         opponent: opponent || null,
         endedOnOrAfterDay: from,
         endedOnOrBeforeDay: to,
@@ -207,6 +225,9 @@ export async function tryHandle(
         ),
       ),
       total: page.total,
+      // With the first page: what each cell of the counts row lists, under this
+      // request's variant, opponent and date filters.
+      ...(page.gameCounts ? { gameCounts: page.gameCounts } : {}),
     });
     return true;
   }

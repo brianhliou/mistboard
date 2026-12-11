@@ -3673,6 +3673,15 @@ function profilePreviewFixture(): UserProfile {
     achievements: [],
     games: [],
     gamesTotal: 18,
+    gameCounts: {
+      all: 18,
+      wins: 9,
+      losses: 6,
+      draws: 3,
+      rated: 4,
+      withPlayers: 10,
+      withBots: 8,
+    },
   };
 }
 

@@ -61,6 +61,21 @@ const GAME_ID_NOTE =
   'A room id: the last segment of a game’s review URL. This route matches the raw ' +
   'request line, so it takes no query string at all.';
 
+const PROFILE_GAME_COUNTS = {
+  type: 'object',
+  description:
+    'Games each filter lists (they overlap). On the games route: first page only, narrowed by variant, opponent and dates.',
+  properties: {
+    all: { type: 'integer' },
+    wins: { type: 'integer' },
+    losses: { type: 'integer' },
+    draws: { type: 'integer' },
+    rated: { type: 'integer' },
+    withPlayers: { type: 'integer' },
+    withBots: { type: 'integer' },
+  },
+};
+
 const CHAMPIONS: Schema = {
   type: 'array',
   description: 'Current champion ladders for a linkable human account; never internal account ids.',
@@ -877,6 +892,7 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
                   },
                   games: { type: 'array', items: { type: 'object' } },
                   gamesTotal: { type: 'integer' },
+                  gameCounts: PROFILE_GAME_COUNTS,
                 },
               },
             },
@@ -911,6 +927,12 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             { type: 'string', enum: ['win', 'loss', 'draw'] },
             'Result from this player’s seat.',
           ),
+          query('rated', { type: 'string', enum: ['1'] }, 'Rated games only.'),
+          query(
+            'with',
+            { type: 'string', enum: ['players', 'bots'] },
+            'Games against people, or against a bot.',
+          ),
           query('vs', { type: 'string' }, 'Opponent handle (case-insensitive, exact).'),
         ],
         responses: {
@@ -919,10 +941,11 @@ export function buildOpenApiDocument(origin: string): Record<string, unknown> {
             properties: {
               games: { type: 'array', items: { type: 'object' } },
               total: { type: 'integer', description: 'Games matching the filters.' },
+              gameCounts: PROFILE_GAME_COUNTS,
             },
           }),
           '400': ERROR_RESPONSE(
-            '`invalid_handle`, `invalid_result`, `invalid_opponent`, `invalid_before`',
+            '`invalid_handle`, `invalid_result`, `invalid_rated`, `invalid_opponent_kind`, `invalid_opponent`, `invalid_before`',
           ),
           '404': NOT_FOUND,
           '503': PERSISTENCE,

@@ -22,7 +22,7 @@ import {
   userFromRow,
 } from './persistence-accounts.js';
 import { getUserAchievements, type UserAchievement } from './persistence-achievements.js';
-import { notFFQBanqiGame, seatWonGame } from './persistence-counted-games.js';
+import { botSeat, notFFQBanqiGame, seatWonGame } from './persistence-counted-games.js';
 import { getPool, withTransaction } from './persistence-db.js';
 import type { GameMode, GameTermination, GameVisibility } from './persistence-game-lifecycle.js';
 import type { GameParticipantColor, GameResult, ProfileGameRecord } from './persistence-games.js';
@@ -204,6 +204,20 @@ export type UserProfile = {
   // Total completed games visible to the viewer, so the client can show an
   // accurate count and decide whether to offer "Load more".
   gamesTotal: number;
+  // What each cell of the Games tab's counts row lists, for this viewer.
+  gameCounts: ProfileGameCounts;
+};
+
+/** How many games each of the Games tab's filters lists (#1383). `all` is the
+ *  list with none of them on; the rest are subsets, and they overlap. */
+export type ProfileGameCounts = {
+  all: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  rated: number;
+  withPlayers: number;
+  withBots: number;
 };
 
 export type ProfileRatingHistoryPoint = {
@@ -469,6 +483,15 @@ export function isProfileGameResultFilter(value: unknown): value is ProfileGameR
   return (PROFILE_GAME_RESULT_FILTERS as readonly unknown[]).includes(value);
 }
 
+/** Who sat across the board: people (accounts and guests) or a bot. */
+export type ProfileGameOpponentKind = 'players' | 'bots';
+
+export const PROFILE_GAME_OPPONENT_KINDS: readonly ProfileGameOpponentKind[] = ['players', 'bots'];
+
+export function isProfileGameOpponentKind(value: unknown): value is ProfileGameOpponentKind {
+  return (PROFILE_GAME_OPPONENT_KINDS as readonly unknown[]).includes(value);
+}
+
 /** The profile Games list's filters, every one optional and ANDed together. */
 export type ProfileGameFilters = {
   /** Server-only authorization, never read from query parameters. */
@@ -482,6 +505,10 @@ export type ProfileGameFilters = {
   activityVariant?: ProfileVariantActivity['variant'] | null;
   /** Win, loss or draw from the profile owner's seat. */
   result?: ProfileGameResultFilter | null;
+  /** Rated games only. */
+  ratedOnly?: boolean;
+  /** Games against people, or games against a bot. */
+  opponentKind?: ProfileGameOpponentKind | null;
   /** The other seat's handle, case-insensitive, exact. */
   opponent?: string | null;
   /** First calendar day (YYYY-MM-DD, inclusive) the game ended on, in `timeZone`. */
@@ -501,11 +528,29 @@ export type ProfileGameFilters = {
 // a row painted as a loss.
 const OWNER_WON_SQL = seatWonGame('game_participants', 'games');
 
-function resultFilterSql(result: ProfileGameResultFilter): string {
-  if (result === 'draw') return `AND games.result = 'draw'`;
-  if (result === 'win') return `AND ${OWNER_WON_SQL}`;
-  return `AND games.result IS DISTINCT FROM 'draw' AND NOT ${OWNER_WON_SQL}`;
-}
+const BOT_OPPONENT_SQL = `(games.mode = 'pve' OR EXISTS (
+         SELECT 1 FROM game_participants bot_opponent
+         WHERE bot_opponent.game_id = games.room_id AND ${botSeat('bot_opponent')}
+       ))`;
+
+// One predicate per cell of the counts row. The list filters and the counts
+// both read this table, so a cell can never promise games its list lacks.
+// An import or a game against yourself (mode 'manual', 'imported') is neither a
+// game with a player nor one with a bot; it is counted under `all` only.
+const GAME_CELL_SQL = {
+  wins: OWNER_WON_SQL,
+  losses: `(games.result IS DISTINCT FROM 'draw' AND NOT ${OWNER_WON_SQL})`,
+  draws: `games.result = 'draw'`,
+  rated: `(games.mode = 'pvp' AND COALESCE(games.rated, false))`,
+  withPlayers: `(games.mode = 'pvp' AND NOT ${BOT_OPPONENT_SQL})`,
+  withBots: BOT_OPPONENT_SQL,
+} as const satisfies Record<Exclude<keyof ProfileGameCounts, 'all'>, string>;
+
+const RESULT_CELL: Record<ProfileGameResultFilter, keyof typeof GAME_CELL_SQL> = {
+  win: 'wins',
+  loss: 'losses',
+  draw: 'draws',
+};
 
 // The opponent filter matches a handle only where the game row would link one:
 // a signed-in seat whose account is open and not private (the same join
@@ -560,7 +605,12 @@ function profileGameFilterSql(
     params.push(filters.activityVariant);
     clauses.push(`AND games.variant = $${firstParam + params.length - 1}`);
   }
-  if (filters.result) clauses.push(resultFilterSql(filters.result));
+  if (filters.result) clauses.push(`AND ${GAME_CELL_SQL[RESULT_CELL[filters.result]]}`);
+  if (filters.ratedOnly) clauses.push(`AND ${GAME_CELL_SQL.rated}`);
+  if (filters.opponentKind) {
+    const cell = filters.opponentKind === 'bots' ? 'withBots' : 'withPlayers';
+    clauses.push(`AND ${GAME_CELL_SQL[cell]}`);
+  }
   if (filters.opponent) {
     params.push(filters.opponent);
     clauses.push(opponentFilterSql(`$${firstParam + params.length - 1}`));
@@ -607,6 +657,42 @@ export function profileListedHiddenSpecs(
   return lifted;
 }
 
+// The FROM and WHERE every read of a profile's Games list shares: the owner's
+// completed games ($1), less the hidden playtests and private games this viewer
+// may not see. The list and the counts row both start here.
+function listedGamesSql(filters: UserGamesQueryFilters, isViewer: boolean): string {
+  return `FROM game_participants
+     JOIN games ON games.room_id = game_participants.game_id
+     WHERE game_participants.subject_type = 'user'
+       AND game_participants.subject_id = $1
+       AND games.status = 'completed'
+       AND ${notFFQBanqiGame('games', profileListedHiddenSpecs(filters, isViewer))}
+       ${profileVisibilityClause(isViewer)}`;
+}
+
+// The counts row above the Games list. Every scope filter (variant, opponent,
+// dates) narrows it; the cells' own filters never do, so the row stays put
+// while a reader clicks through it.
+async function queryUserGameCounts(
+  userId: string,
+  isViewer: boolean,
+  filters: UserGamesQueryFilters = {},
+): Promise<ProfileGameCounts> {
+  const scope = { ...filters, result: null, ratedOnly: false, opponentKind: null };
+  const filterSql = profileGameFilterSql(scope, 2);
+  const cells = Object.entries(GAME_CELL_SQL)
+    .map(([cell, predicate]) => `COUNT(*) FILTER (WHERE ${predicate})::int AS "${cell}"`)
+    .join(',\n            ');
+  const { rows } = await getPool().query<ProfileGameCounts>(
+    `SELECT COUNT(*)::int AS "all",
+            ${cells}
+     ${listedGamesSql(scope, isViewer)}
+       ${filterSql.sql}`,
+    [userId, ...filterSql.params],
+  );
+  return rows[0] ?? { all: 0, wins: 0, losses: 0, draws: 0, rated: 0, withPlayers: 0, withBots: 0 };
+}
+
 // One page of a user's completed games, newest first. total_count is a window
 // aggregate (COUNT(*) OVER()) so the caller learns the full match count in the
 // same round-trip, before the cursor is applied, for the Games tab count.
@@ -650,14 +736,8 @@ async function queryUserGames(
             games.initial_ms, games.increment_ms,
             COALESCE(games.rated, false) AS rated, games.visibility,
             COUNT(*) OVER() AS total_count
-     FROM game_participants
-     JOIN games ON games.room_id = game_participants.game_id
-     WHERE game_participants.subject_type = 'user'
-       AND game_participants.subject_id = $1
-       AND games.status = 'completed'
-       AND ${notFFQBanqiGame('games', profileListedHiddenSpecs(filters, isViewer))}
+     ${listedGamesSql(filters, isViewer)}
        ${filterSql.sql}
-       ${profileVisibilityClause(isViewer)}
      )
      SELECT * FROM matching_games
      WHERE ($${cursorParam}::timestamptz IS NULL
@@ -764,13 +844,14 @@ export async function getUserProfileByHandle(
   const isViewer = viewerUserId === user.id;
   if (user.profileVisibility === 'private' && !isViewer) return null;
 
-  const { games, total: gamesTotal } = await queryUserGames(
-    user.id,
-    isViewer,
-    0,
-    PROFILE_GAMES_PAGE,
-    { includeFFQ: options.includeFFQ, ownChineseCheckers: options.ownChineseCheckers },
-  );
+  const hiddenAccess = {
+    includeFFQ: options.includeFFQ,
+    ownChineseCheckers: options.ownChineseCheckers,
+  };
+  const [{ games, total: gamesTotal }, gameCounts] = await Promise.all([
+    queryUserGames(user.id, isViewer, 0, PROFILE_GAMES_PAGE, hiddenAccess),
+    queryUserGameCounts(user.id, isViewer, hiddenAccess),
+  ]);
 
   const visibilityClause = profileVisibilityClause(isViewer);
   // Every rated time class, not just the default one: each rated live pace has
@@ -970,6 +1051,7 @@ export async function getUserProfileByHandle(
     achievements,
     games,
     gamesTotal,
+    gameCounts,
   };
 }
 
@@ -1011,14 +1093,26 @@ export async function getUserGamesPage(
   limit: number,
   filters: ProfileGameFilters = {},
   before: GamePageCursor | null = null,
-): Promise<{ games: ProfileGameRecord[]; total: number } | null> {
+): Promise<{
+  games: ProfileGameRecord[];
+  total: number;
+  /** First page only: a later page's row of counts is already on screen. */
+  gameCounts?: ProfileGameCounts;
+} | null> {
   const user = await loadProfileUser(handle);
   if (!user) return null;
   const isViewer = viewerUserId === user.id;
   if (user.profileVisibility === 'private' && !isViewer) return null;
   const boundedLimit = Math.max(1, Math.min(limit, 50));
   const boundedOffset = Math.max(0, offset);
-  return queryUserGames(user.id, isViewer, boundedOffset, boundedLimit, filters, before);
+  if (before || boundedOffset > 0) {
+    return queryUserGames(user.id, isViewer, boundedOffset, boundedLimit, filters, before);
+  }
+  const [page, gameCounts] = await Promise.all([
+    queryUserGames(user.id, isViewer, boundedOffset, boundedLimit, filters, before),
+    queryUserGameCounts(user.id, isViewer, filters),
+  ]);
+  return { ...page, gameCounts };
 }
 
 export type PublicPuzzleRatingPoint = {
