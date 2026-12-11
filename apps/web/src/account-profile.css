@@ -190,13 +190,6 @@
   padding: 18px 20px;
 }
 
-.profile-side-name {
-  margin: 0;
-  color: var(--site-heading);
-  font-size: 16px;
-  font-weight: 700;
-}
-
 .profile-side-line {
   margin: 0;
   color: var(--site-muted);
@@ -255,12 +248,6 @@
   font-weight: 650;
 }
 
-.profile-side-thumb {
-  flex: 0 0 auto;
-  display: block;
-  line-height: 0;
-}
-
 /* Counts strip under the username (lichess user-infos row). */
 .profile-counts {
   display: flex;
@@ -289,8 +276,7 @@
 }
 
 /* Action buttons ride the top strip; drop the standalone-row top margin. */
-.profile-overview-top .profile-relation-actions,
-.profile-overview-top .profile-owner-actions {
+.profile-overview-top .profile-relation-actions {
   flex: 0 0 auto;
   margin-top: 2px;
 }
@@ -338,24 +324,6 @@
      tightens the size for the profile/account title (lichess parity). */
   font-size: 28px;
   line-height: 1.2;
-}
-
-/* Presence dot ahead of the handle (lichess online line-icon). Rendered
-   offline-neutral with a fixed footprint; fills once the online-players
-   fetch confirms presence, so the heading never shifts. */
-.profile-presence {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  margin-right: 10px;
-  border: 2px solid color-mix(in srgb, var(--site-muted) 55%, transparent);
-  border-radius: 50%;
-  vertical-align: 2px;
-}
-
-.profile-presence-online {
-  background: var(--site-accent);
-  border-color: var(--site-accent);
 }
 
 .account-copy {
@@ -1294,12 +1262,6 @@
 }
 
 /* Patron badge: a warm cosmetic thank-you with the shared mist-heart mark. */
-.profile-role-patron {
-  gap: 4px;
-  background: color-mix(in srgb, #e0a94b 20%, var(--site-panel));
-  color: #b9832f;
-  text-decoration: none;
-}
 
 .profile-patron-icon {
   display: inline-flex;
@@ -1307,10 +1269,6 @@
   height: 15px;
   flex: 0 0 auto;
   background: url("/icons/mist-heart-48.webp") center / contain no-repeat;
-}
-
-.profile-role-patron:hover {
-  background: color-mix(in srgb, #e0a94b 30%, var(--site-panel));
 }
 
 /* Header stat strip: value-over-label cells, no win/loss record. */
@@ -1399,156 +1357,6 @@
   font-weight: 600;
 }
 
-/* Segmented range control (1M · 3M · … · ALL). */
-/* Flat text range toggle (lichess navigator idiom): no pill container. */
-.profile-chart-ranges {
-  display: inline-flex;
-  gap: 4px;
-}
-
-.profile-chart-range {
-  min-width: 28px;
-  padding: 3px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--site-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  transition: color 120ms ease;
-}
-
-.profile-chart-range:hover {
-  color: var(--site-heading);
-}
-
-.profile-chart-range:focus-visible {
-  outline: 2px solid var(--site-focus);
-  outline-offset: 1px;
-}
-
-.profile-chart-range-active {
-  color: var(--site-accent-strong);
-  background: var(--site-accent-soft);
-}
-
-/* Touch floor (#620): the drawn pill stays 28x23, a transparent border (9px
-   top and bottom, 6px at the sides) makes the target 40x41. Return only the
-   vertical space so adjacent targets keep their 4px gap. The radius is
-   elliptical so the drawn corner stays 4px. */
-@media (pointer: coarse) {
-  .profile-chart-range {
-    box-sizing: content-box;
-    min-width: 16px;
-    margin: -9px 0;
-    border-width: 9px 6px;
-    border-style: solid;
-    border-color: transparent;
-    border-radius: 10px / 13px;
-    background-clip: padding-box;
-  }
-}
-
-.profile-rating-chart {
-  position: relative;
-  min-height: 150px;
-}
-
-/* Range slider under the chart, with year labels bracketing the span. */
-.profile-chart-slider {
-  margin-top: 6px;
-}
-
-.profile-chart-no-slider .profile-chart-slider {
-  display: none;
-}
-
-.profile-chart-slider-input {
-  /* Block, or the taller box still stretches the line it sits on. */
-  display: block;
-  width: 100%;
-  height: 44px;
-  /* A 44px touch target that still takes up the 14px row it always did. */
-  margin: -15px 0;
-  cursor: pointer;
-  accent-color: var(--site-accent);
-}
-
-.profile-chart-slider-axis {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 2px;
-  color: var(--site-muted);
-  font-size: 11px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.profile-rating-chart svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.profile-rating-chart-grid {
-  stroke: var(--site-border-soft);
-  stroke-width: 1;
-}
-
-.profile-rating-chart-area {
-  stroke: none;
-}
-
-.profile-rating-chart-fill-top {
-  stop-color: var(--site-accent);
-  stop-opacity: 0.22;
-}
-
-.profile-rating-chart-fill-bottom {
-  stop-color: var(--site-accent);
-  stop-opacity: 0;
-}
-
-.profile-rating-chart-line {
-  fill: none;
-  stroke: var(--site-accent);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.5;
-}
-
-.profile-rating-chart-dot {
-  fill: var(--site-accent);
-  stroke: var(--site-panel);
-  stroke-width: 2;
-}
-
-.profile-rating-chart-label {
-  fill: var(--site-muted);
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.profile-rating-chart-axis {
-  fill: var(--site-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.profile-rating-chart-empty {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--site-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 /* The rail rides transparently on the page field (no card, no visible heading),
    lichess-style. */
 .profile-ratings {
@@ -1614,31 +1422,6 @@
   box-shadow: inset 3px 0 0 var(--site-accent);
 }
 
-/* Never-played variants sit back so the rail reads intentional; played rows
-   (rated or casual) stay at full strength and lead via activity ordering. They
-   hold only a name, so they also take less height, with the 32px thumb column
-   kept so names line up with the played rows. A touch screen keeps 44px. */
-.profile-rating-row-empty {
-  padding-block: 3px;
-  opacity: 0.5;
-}
-
-.profile-rating-row-empty .profile-rating-thumb {
-  height: 26px;
-  justify-content: center;
-}
-
-.profile-rating-row-empty .profile-rating-thumb svg {
-  width: 26px;
-  height: 26px;
-}
-
-@media (pointer: coarse) {
-  .profile-rating-row-empty {
-    min-height: 44px;
-  }
-}
-
 .profile-rating-thumb {
   flex: 0 0 32px;
   display: flex;
@@ -1672,18 +1455,6 @@
   .profile-rating-name {
     font-size: 11px;
   }
-}
-
-/* Named only when the row is not the default pace, so the usual row reads
-   exactly as before. */
-.profile-rating-pace,
-.profile-chart-pace {
-  color: var(--site-muted);
-  font-weight: 500;
-}
-
-.profile-chart-pace {
-  font-size: 0.8em;
 }
 
 /* Rating and games count on one line. */
@@ -1731,205 +1502,6 @@
 .profile-rating-row:hover .profile-rating-chevron,
 .profile-rating-row-selected .profile-rating-chevron {
   color: var(--site-accent);
-}
-
-/* Puzzle ratings: a second block inside the ratings card, one row per attempted
-   variant. The variant's marker leads, then name and solved count stack, and
-   the rating sits on the right. The rule above it sits 8px under the last game
-   row, so it splits the space between the two blocks instead of touching the
-   row above. */
-.profile-puzzle-ratings {
-  margin-top: 8px;
-  border-top: 1px solid var(--site-border);
-}
-
-.profile-puzzle-ratings h2 {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-  /* No rule under the heading: the first row's own rule below it is enough,
-     and the block already opens on the border-top above. */
-  padding: 13px 16px 4px;
-  color: var(--site-heading);
-  font-size: 17px;
-  font-weight: 500;
-}
-
-/* The puzzle streak sits on the heading line, right-aligned and quiet. */
-.profile-puzzle-streak {
-  color: var(--site-muted);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: right;
-}
-
-.profile-puzzle-rail {
-  display: flex;
-  flex-direction: column;
-}
-
-/* One puzzle row, the same shape as a game row above (lichess rail): a 32px
-   marker, the name over "rating, solved count", and a trailing chevron. Storm
-   and Streak take an accent icon in the marker column. */
-.profile-puzzle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 8px 10px 8px 12px;
-  border: 0;
-  border-radius: var(--site-radius-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-}
-
-.profile-puzzle-thumb {
-  flex: 0 0 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-}
-
-.profile-puzzle-thumb svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.profile-puzzle-mode-icon {
-  color: var(--site-accent);
-}
-
-/* The icon is the svg itself, so its height sets the glyph size (the square
-   viewBox centres inside the 32px column). One size for played and unplayed
-   rows alike; the puzzle piece fills its box edge to edge where the bolt and
-   flame are thin strokes, so it sits a little smaller to read the same. */
-.profile-puzzle-rail .profile-puzzle-thumb.profile-puzzle-mode-icon {
-  height: 24px;
-}
-
-.profile-puzzle-rail .profile-puzzle-thumb.ui-icon-puzzle-rating {
-  height: 21px;
-}
-
-.profile-puzzle-mode-icon svg {
-  width: 22px;
-  height: 22px;
-}
-
-.profile-puzzle-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.profile-puzzle-name {
-  color: var(--site-muted);
-  font-size: 10px;
-  font-weight: 750;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-@media (max-width: 600px) {
-  .profile-puzzle-name {
-    font-size: 11px;
-  }
-}
-
-.profile-puzzle-figures {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-
-.profile-puzzle-value {
-  color: var(--site-heading);
-  font-size: 16px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.profile-puzzle-games {
-  color: var(--site-muted);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* An unplayed mode sits back with only its name, as an unplayed variant does
-   in the game rail. A touch screen keeps 44px. */
-.profile-puzzle-row-empty {
-  padding-block: 3px;
-  opacity: 0.5;
-}
-
-@media (pointer: coarse) {
-  .profile-puzzle-row-empty {
-    min-height: 44px;
-  }
-}
-
-a.profile-puzzle-row,
-button.profile-puzzle-row {
-  cursor: pointer;
-}
-
-a.profile-puzzle-row:hover,
-button.profile-puzzle-row:hover {
-  background: var(--site-hover);
-}
-
-a.profile-puzzle-row:focus-visible,
-button.profile-puzzle-row:focus-visible {
-  outline: 2px solid var(--site-focus);
-  outline-offset: -2px;
-}
-
-a.profile-puzzle-row:hover .profile-rating-chevron,
-button.profile-puzzle-row:hover .profile-rating-chevron,
-button.profile-puzzle-row[aria-pressed="true"] .profile-rating-chevron {
-  color: var(--site-accent);
-}
-
-button.profile-puzzle-row[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--site-accent-soft) 62%, var(--site-panel));
-  box-shadow: inset 3px 0 0 var(--site-accent);
-}
-
-/* A row that opens nothing keeps the column but shows no chevron. */
-div.profile-puzzle-row .profile-rating-chevron {
-  visibility: hidden;
-}
-
-.profile-puzzle-history-status {
-  color: var(--site-muted);
-  font-size: 12px;
-}
-
-.profile-puzzle-history-retry {
-  min-height: 44px;
-  margin-top: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--site-border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--site-accent);
-  font: inherit;
-  cursor: pointer;
 }
 
 @media (max-width: 860px) {
@@ -2011,7 +1583,6 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-variant-numeric: tabular-nums;
 }
 
-.profile-tabs > .profile-activity-panel,
 .profile-tabs > .profile-games-group,
 .profile-games-group > .profile-games {
   min-width: 0;
@@ -2080,88 +1651,6 @@ div.profile-puzzle-row .profile-rating-chevron {
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.02em;
-}
-
-.profile-activity-summary-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.profile-activity-summary-row {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--site-border-soft);
-}
-
-.profile-activity-summary-row:last-child {
-  border-bottom: 0;
-}
-
-.profile-activity-summary-marker {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background:
-    radial-gradient(circle at 50% 50%, var(--site-accent) 0 4px, transparent 5px),
-    color-mix(in srgb, var(--site-accent-soft) 72%, var(--site-panel));
-}
-
-.profile-activity-summary-body {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.profile-activity-summary-day {
-  color: var(--site-muted);
-  font-size: 11px;
-  font-weight: 750;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.profile-activity-summary-title {
-  color: var(--site-heading);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.profile-activity-record {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.profile-record-pill {
-  display: inline-flex;
-  align-items: center;
-  min-height: 22px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.profile-record-pill-win {
-  background: color-mix(in srgb, var(--site-accent) 18%, var(--site-panel));
-  color: color-mix(in srgb, var(--site-accent) 78%, var(--site-heading));
-}
-
-.profile-record-pill-draw {
-  background: color-mix(in srgb, #4f8edb 16%, var(--site-panel));
-  color: #4f79a8;
-}
-
-.profile-record-pill-loss {
-  background: color-mix(in srgb, #c45b52 15%, var(--site-panel));
-  color: #b24d46;
 }
 
 .profile-games .landing-games-empty {
@@ -2787,15 +2276,6 @@ div.profile-puzzle-row .profile-rating-chevron {
 
   .profile-game-row-board .profile-game-date {
     grid-column: 3;
-  }
-
-  .profile-activity-summary-row {
-    grid-template-columns: 24px minmax(0, 1fr);
-  }
-
-  .profile-activity-record {
-    grid-column: 2;
-    justify-content: flex-start;
   }
 }
 

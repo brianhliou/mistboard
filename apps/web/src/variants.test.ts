@@ -245,27 +245,35 @@ describe('web variant launch registry', () => {
     });
   });
 
-  it('shows the Three Kingdoms Banqi rating in the profile rail beside Banqi', async () => {
+  it('shows the Three Kingdoms Banqi rating in the profile rail', async () => {
     vi.resetModules();
     vi.stubEnv('VITE_BANQI_ENABLED', 'true');
     vi.stubEnv('VITE_THREE_KINGDOMS_BANQI_ENABLED', 'true');
     try {
-      const { buildProfileRatings } = await import('./profile.js');
-      const section = buildProfileRatings([
-        {
-          variant: 'three_kingdoms_banqi',
-          timeClass: 'blitz',
-          eloRating: 1612,
-          ratedGamesPlayed: 3,
-          totalGamesPlayed: 4,
-          provisional: false,
-        },
-      ]);
-      const row = section.querySelector('.profile-rating-row[data-variant="three_kingdoms_banqi"]');
+      const { buildProfileRail } = await import('./profile-rail.js');
+      const { rail } = buildProfileRail({
+        ratings: [
+          {
+            variant: 'three_kingdoms_banqi',
+            timeClass: 'blitz',
+            eloRating: 1612,
+            ratedGamesPlayed: 3,
+            totalGamesPlayed: 4,
+            provisional: false,
+          },
+        ],
+        activity: [],
+        puzzleRatings: [],
+        puzzleModes: null,
+        puzzleStreak: null,
+        locale: 'en',
+        onVariant() {},
+        onPuzzles() {},
+      });
+      const row = rail.querySelector('.pf-row[data-variant="three_kingdoms_banqi"]');
       expect(row?.textContent).toContain('Three Kingdoms Banqi');
       expect(row?.textContent).toContain('1612');
-      expect(row?.classList.contains('profile-rating-row-empty')).toBe(false);
-      expect(row?.previousElementSibling?.getAttribute('data-variant')).toBe('ffq-banqi');
+      expect(row?.classList.contains('pf-row-empty')).toBe(false);
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();

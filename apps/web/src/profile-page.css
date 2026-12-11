@@ -1,0 +1,1273 @@
+/* The player profile, /@/<handle>: a rail of games beside one card that holds
+   the header, the counts and actions, the rating chart beside the bio, and the
+   Activity and Games tabs. Bot and engine profiles keep account-profile.css;
+   every class here is prefixed pf- so neither sheet reaches the other. */
+
+.pf-page {
+  --pf-head: hsl(40, 12%, 97%);
+  --pf-hover: hsl(40, 12%, 96.5%);
+  --pf-row-hover: hsl(40, 12%, 95%);
+  --pf-dim: hsl(40, 2%, 52%);
+  --pf-tint: hsla(165, 50%, 40%, 0.09);
+  --pf-win: hsl(88, 62%, 28%);
+  --pf-loss: hsl(0, 60%, 45%);
+  --pf-win-fill: hsl(88, 62%, 30%);
+  --pf-loss-fill: hsl(0, 55%, 48%);
+  --pf-gold: hsl(37, 80%, 32%);
+  --pf-orb: hsl(37, 60%, 43%);
+  --pf-glow: #fff;
+  --pf-text-shadow: 0 1px 0 #fffc;
+  --pf-light: Roboto, ui-sans-serif, system-ui, sans-serif;
+
+  display: grid;
+  grid-template-columns: 226px minmax(0, 1fr);
+  gap: 15px;
+  align-items: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 15px 16px 60px;
+  color: var(--site-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+:root[data-effective-theme="dark"] .pf-page {
+  --pf-head: hsl(40, 6%, 15.5%);
+  --pf-hover: hsl(40, 7%, 15%);
+  --pf-row-hover: hsl(40, 8%, 11%);
+  --pf-dim: hsl(0, 0%, 46%);
+  --pf-tint: hsla(165, 40%, 50%, 0.1);
+  --pf-win: hsl(88, 55%, 45%);
+  --pf-loss: hsl(0, 62%, 60%);
+  --pf-loss-fill: hsl(0, 52%, 45%);
+  --pf-gold: hsl(37, 70%, 47%);
+  --pf-orb: hsl(37, 52%, 43%);
+  --pf-glow: hsl(0, 0%, 45%);
+  --pf-text-shadow: 0 1px 0 #0009;
+}
+
+.pf-page a {
+  color: var(--site-link);
+  text-decoration: none;
+}
+
+.pf-page button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.pf-page [hidden] {
+  display: none !important;
+}
+
+.pf-page :is(a, button, select):focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: -2px;
+}
+
+/* The markers are CSS masks painted with currentColor, so a row tints its
+   marker the way it tints its Lucide icon. */
+.pf-page .variant-marker {
+  flex: none;
+  opacity: 1;
+  --variant-marker-color: currentColor;
+}
+
+.pf-up {
+  color: var(--pf-win);
+}
+
+.pf-down {
+  color: var(--pf-loss);
+}
+
+.pf-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pf-change .ui-icon {
+  width: 1em;
+  height: 1em;
+  stroke-width: 4.2;
+}
+
+.pf-metal {
+  background: linear-gradient(to bottom, var(--site-metal-top), var(--site-metal-bottom));
+  text-shadow: var(--pf-text-shadow);
+}
+
+.pf-solid {
+  fill: currentColor;
+}
+
+/* Rail ------------------------------------------------------------------ */
+
+.pf-rail {
+  min-width: 0;
+  padding-top: 6px;
+}
+
+.pf-rail hr {
+  width: 80%;
+  height: 1px;
+  margin: 14px 0 14px auto;
+  border: 0;
+  background: var(--site-border);
+}
+
+.pf-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% + 15px);
+  min-height: 62px;
+  margin-right: -15px;
+  padding: 8px 26px 8px 4px;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+  background: none;
+  color: var(--site-text);
+  text-align: left;
+}
+
+.pf-page a.pf-row {
+  color: var(--site-text);
+}
+
+.pf-row > :is(.variant-marker, .ui-icon) {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  margin-right: 11px;
+  opacity: 0.5;
+}
+
+.pf-row > .ui-icon {
+  stroke-width: 1.35;
+}
+
+.pf-row-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.pf-row-name {
+  display: block;
+  overflow: hidden;
+  color: var(--site-text);
+  font-family: var(--pf-light);
+  font-size: 15.4px;
+  font-weight: 300;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pf-row-name-long {
+  font-size: 13.4px;
+  letter-spacing: 0.02em;
+}
+
+.pf-row-pace {
+  color: var(--site-muted);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pf-row-stats {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  color: var(--site-muted);
+  font-size: 12.6px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.pf-row-stats b {
+  color: var(--site-text);
+  font-size: 16.8px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pf-row::after {
+  position: absolute;
+  top: 50%;
+  right: 20px;
+  margin-top: -5px;
+  border: 5px solid transparent;
+  border-right: 0;
+  border-left: 8px solid var(--site-text);
+  content: "";
+  opacity: 0.2;
+}
+
+.pf-row:hover {
+  background: var(--pf-row-hover);
+}
+
+.pf-row:hover > :is(.variant-marker, .ui-icon) {
+  color: var(--site-link);
+  opacity: 0.7;
+}
+
+.pf-row[aria-pressed="true"] {
+  background: var(--site-panel);
+}
+
+.pf-row[aria-pressed="true"] > :is(.variant-marker, .ui-icon) {
+  color: var(--site-brand-accent);
+  opacity: 0.85;
+}
+
+.pf-row[aria-pressed="true"]::after {
+  display: none;
+}
+
+/* An account with nothing played yet: the first three games, dimmed. */
+.pf-row-empty > :is(.variant-marker, .ui-icon) {
+  opacity: 0.28;
+}
+
+div.pf-row::after {
+  display: none;
+}
+
+div.pf-row:hover {
+  background: none;
+}
+
+div.pf-row:hover > :is(.variant-marker, .ui-icon) {
+  color: inherit;
+  opacity: 0.28;
+}
+
+.pf-row-empty :is(.pf-row-name, b) {
+  color: var(--site-muted);
+}
+
+.pf-rail-more {
+  width: 100%;
+  padding: 8px 10px 8px 55px;
+  border: 0;
+  background: none;
+  color: var(--site-link);
+  font-size: 13px;
+  text-align: left;
+}
+
+.pf-chips {
+  display: none;
+}
+
+/* Card and header --------------------------------------------------------- */
+
+.pf-box {
+  min-width: 0;
+  border-radius: 7px;
+  background: var(--site-panel);
+  box-shadow:
+    0 2px 2px 0 #0002,
+    0 3px 1px -2px #0003,
+    0 1px 5px 0 #0002;
+}
+
+.pf-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 27px 24px 25px 34px;
+  border-radius: 7px 7px 0 0;
+  background: var(--pf-head);
+}
+
+.pf-handle {
+  min-width: 0;
+  margin: 0;
+  color: var(--site-text);
+  font-family: var(--pf-light);
+  font-size: 28px;
+  font-weight: 300;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.pf-header .flair {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+
+.pf-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  border: 4px solid var(--site-text);
+  border-radius: 50%;
+  opacity: 0.5;
+}
+
+.pf-dot.online {
+  border-color: var(--pf-win);
+  opacity: 1;
+}
+
+.pf-dot.playing {
+  background: var(--pf-win);
+}
+
+.pf-tag {
+  padding-top: 6px;
+  color: var(--pf-gold);
+  font-family: var(--pf-light);
+  font-size: 17px;
+  font-weight: 300;
+  white-space: nowrap;
+}
+
+.pf-page a.pf-patron {
+  display: inline-flex;
+  flex: none;
+  color: var(--pf-gold);
+}
+
+.pf-patron .ui-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.pf-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.pf-page a.pf-badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--pf-gold);
+}
+
+.pf-badge :is(.variant-marker, .ui-icon) {
+  width: 26px;
+  height: 26px;
+}
+
+.pf-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 0;
+  min-height: 36px;
+  padding: 0 14px 8px 12px;
+  border-bottom: 1px solid var(--site-border-soft);
+  background: var(--pf-head);
+}
+
+/* Nothing to count and no buttons, as a signed-out visitor sees a new player. */
+.pf-strip-empty {
+  min-height: 0;
+  padding: 0;
+}
+
+.pf-counts {
+  display: flex;
+}
+
+.pf-count {
+  display: block;
+  padding: 6px 7px;
+  color: var(--site-muted);
+  font-family: var(--pf-light);
+  font-size: 12.6px;
+  letter-spacing: 0.01em;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.pf-count b {
+  display: block;
+  color: var(--site-text);
+  font-family: "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.9px;
+  font-weight: 400;
+}
+
+.pf-actions {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+  border: 1px solid var(--site-border);
+  border-top-color: transparent;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 3px -2px var(--pf-glow),
+    0 1px 3px 0 #0003;
+}
+
+.pf-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  background: none;
+  color: var(--site-text);
+  font-size: 14px;
+  text-shadow: inherit;
+  white-space: nowrap;
+}
+
+.pf-page a.pf-action {
+  color: var(--site-text);
+}
+
+.pf-action-slot:not(:first-child) > .pf-action {
+  border-left: 1px solid var(--site-border);
+}
+
+.pf-action-slot {
+  display: flex;
+}
+
+.pf-action-slot:first-child > .pf-action {
+  padding-left: 15px;
+  border-radius: 17px 0 0 17px;
+}
+
+.pf-action-slot:last-child > .pf-action {
+  padding-right: 15px;
+  border-radius: 0 17px 17px 0;
+}
+
+.pf-action-slot:only-child > .pf-action {
+  border-radius: 17px;
+}
+
+.pf-action:is(:hover, [aria-expanded="true"]),
+.pf-page a.pf-action:hover {
+  color: var(--site-link);
+}
+
+.pf-action:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pf-action .ui-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.pf-caret {
+  border: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  border-bottom: 0;
+}
+
+.pf-menu {
+  position: absolute;
+  z-index: 5;
+  top: 40px;
+  right: 0;
+  min-width: 190px;
+  padding: 5px 0;
+  border-radius: 5px;
+  background: var(--site-panel-soft);
+  box-shadow: 0 3px 12px #0006;
+  text-shadow: none;
+}
+
+.pf-menu-item {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 10px;
+  width: 100%;
+  min-height: 37px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--site-text);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pf-page a.pf-menu-item {
+  color: var(--site-text);
+}
+
+.pf-menu-item:is(:hover, :focus-visible),
+.pf-page a.pf-menu-item:is(:hover, :focus-visible) {
+  background: var(--site-accent-fill);
+  color: #fff;
+}
+
+.pf-menu-item .ui-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* Chart and bio ------------------------------------------------------------ */
+
+.pf-prof {
+  display: flex;
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.pf-lead {
+  display: flex;
+  flex: 1 1 58%;
+  flex-direction: column;
+  min-width: 0;
+  height: 350px;
+}
+
+.pf-chart-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 14px 0 5px;
+}
+
+.pf-ranges {
+  display: inline-flex;
+  border: 1px solid var(--site-border);
+  border-top-color: transparent;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 3px -2px var(--pf-glow);
+}
+
+.pf-range {
+  height: 27px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--site-muted);
+  font-size: 13.3px;
+  text-shadow: inherit;
+}
+
+.pf-range:first-child {
+  border-radius: 14px 0 0 14px;
+}
+
+.pf-range:last-child {
+  border-radius: 0 14px 14px 0;
+}
+
+.pf-range:hover {
+  color: var(--site-link);
+}
+
+.pf-range[aria-pressed="true"] {
+  background: var(--site-panel-soft);
+  color: var(--site-heading);
+}
+
+.pf-chart-name {
+  padding-left: 9px;
+  color: var(--site-muted);
+  font-size: 13px;
+}
+
+select.pf-chart-name {
+  max-width: 100%;
+  min-width: 0;
+  height: 29px;
+  padding-right: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+select.pf-chart-name:hover {
+  color: var(--site-link);
+}
+
+select.pf-chart-name option {
+  background: var(--site-panel);
+  color: var(--site-text);
+}
+
+.pf-chart {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+}
+
+.pf-chart svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pf-chart-grid {
+  stroke: var(--site-border);
+}
+
+.pf-chart-value {
+  fill: var(--pf-dim);
+  font-size: 12px;
+  text-anchor: end;
+}
+
+.pf-chart-date {
+  fill: var(--site-muted);
+  font-size: 13px;
+  text-anchor: middle;
+}
+
+.pf-chart-empty {
+  fill: var(--site-muted);
+  font-size: 14px;
+  text-anchor: middle;
+}
+
+.pf-chart-line {
+  fill: none;
+  stroke: var(--site-brand-accent);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.pf-chart-dot {
+  fill: var(--site-brand-accent);
+}
+
+.pf-chart-tip {
+  position: absolute;
+  padding: 3px 9px;
+  border: 1px solid var(--site-border);
+  border-radius: 4px;
+  background: var(--site-panel-soft);
+  color: var(--site-heading);
+  font-size: 13px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pf-side {
+  display: flex;
+  flex: 1 0 300px;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 380px;
+  height: 350px;
+  border-left: 1px solid var(--site-border-soft);
+}
+
+.pf-bio {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 13px;
+  line-height: 1.4;
+  overflow-y: auto;
+}
+
+.pf-bio p {
+  margin: 0 0 14px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.pf-bio strong {
+  display: block;
+  color: var(--site-text);
+}
+
+.pf-bio a {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.pf-bio p a {
+  display: inline;
+}
+
+.pf-links {
+  margin: 0 0 14px;
+}
+
+.pf-place {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.pf-place .ui-icon {
+  width: 16px;
+  height: 16px;
+  opacity: 0.7;
+}
+
+.pf-last-played {
+  margin-top: 14px;
+}
+
+.pf-page a.pf-band {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 13px;
+  min-height: 54px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--site-border-soft);
+  color: var(--site-text);
+}
+
+.pf-page a.pf-band:hover,
+.pf-bio + .pf-band {
+  background: var(--pf-tint);
+}
+
+.pf-band .ui-icon {
+  width: 33px;
+  height: 33px;
+  stroke-width: 1.5;
+}
+
+.pf-band-name {
+  display: block;
+  font-family: var(--pf-light);
+  font-size: 21px;
+  font-weight: 300;
+  line-height: 1.2;
+}
+
+.pf-band-sub {
+  display: block;
+  color: var(--site-muted);
+  font-size: 12.6px;
+  line-height: 1.3;
+}
+
+/* Tabs. The tab shell is shared with the bot profile, so these rules sit under
+   .pf-box to outrank account-profile.css whatever the bundle order. */
+
+.pf-box .profile-tabs {
+  border: 0;
+  border-radius: 0 0 7px 7px;
+  background: none;
+  box-shadow: none;
+}
+
+.pf-box .profile-tab-list {
+  height: 56px;
+  border: 0;
+  background: linear-gradient(to bottom, var(--site-metal-top), var(--site-metal-bottom));
+  box-shadow: inset 0 -4px 6px -3px #0003;
+}
+
+.pf-box .profile-tab {
+  min-height: 0;
+  border: 0;
+  border-bottom: 1px solid var(--site-border-soft);
+  background: none;
+  box-shadow: none;
+  color: var(--site-text);
+  font-family: var(--pf-light);
+  font-size: 16.8px;
+  font-weight: 300;
+  text-shadow: var(--pf-text-shadow);
+}
+
+.pf-box .profile-tab:hover {
+  color: var(--site-heading);
+}
+
+.pf-box .profile-tab[aria-selected="true"] {
+  margin-top: 9px;
+  padding-bottom: 9px;
+  border: 0;
+  background: var(--site-panel);
+  box-shadow: none;
+  color: var(--site-heading);
+  text-shadow: none;
+}
+
+.pf-box .profile-tab[aria-selected="true"]:first-child {
+  border-radius: 0 9px 0 0;
+}
+
+.pf-box .profile-tab[aria-selected="true"]:last-child {
+  border-radius: 9px 0 0;
+  background: var(--site-panel-soft);
+}
+
+/* Latest game and activity --------------------------------------------------- */
+
+.pf-latest {
+  padding: 14px;
+  border-bottom: 1px solid var(--site-border-soft);
+}
+
+.pf-activity {
+  padding: 14px 0 10px;
+}
+
+.pf-day {
+  margin: 0 0 0 27px;
+  padding-top: 14px;
+}
+
+.pf-day-name {
+  margin: 0;
+  color: var(--pf-gold);
+  font-family: "Noto Sans", ui-sans-serif, system-ui, sans-serif;
+  font-size: 16.8px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.pf-entry {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  min-height: 78px;
+  margin: 0 34px 0 28px;
+  padding: 15px 0 13px;
+}
+
+.pf-entry::before,
+.pf-entry::after {
+  position: absolute;
+  left: 21px;
+  width: 2px;
+  height: 7px;
+  background: var(--pf-orb);
+  content: "";
+}
+
+.pf-entry::before {
+  top: 4px;
+}
+
+.pf-entry::after {
+  bottom: 8px;
+}
+
+.pf-entry-detailed::after {
+  top: 63px;
+  bottom: auto;
+}
+
+.pf-orb {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 25px;
+  border-radius: 50%;
+  background: var(--pf-orb);
+  color: #fff;
+  font-weight: 700;
+}
+
+.pf-orb .variant-marker {
+  width: 27px;
+  height: 27px;
+}
+
+.pf-orb .ui-icon {
+  width: 25px;
+  height: 25px;
+  stroke-width: 1.8;
+}
+
+.pf-entry-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+.pf-entry-title {
+  font-size: 16.8px;
+  line-height: 1.6;
+}
+
+.pf-entry-rating {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: 9px;
+  font-family: var(--pf-light);
+  font-weight: 300;
+  white-space: nowrap;
+}
+
+.pf-entry-lines {
+  display: grid;
+  gap: 3px;
+  padding-top: 3px;
+  color: var(--site-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.pf-entry-lines b {
+  color: var(--site-text);
+  font-weight: 400;
+}
+
+.pf-tally {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: 12px;
+  padding-top: 11px;
+  font-size: 12.6px;
+}
+
+.pf-tally span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pf-tally b {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  color: #fff;
+  font-size: 13px;
+}
+
+.pf-tally-win {
+  background: var(--pf-win-fill);
+}
+
+.pf-tally-loss {
+  background: var(--pf-loss-fill);
+}
+
+.pf-tally-draw {
+  background: var(--pf-orb);
+}
+
+.pf-activity-more {
+  display: block;
+  width: 100%;
+  padding: 15px;
+  border: 0;
+  border-radius: 0 0 7px 7px;
+  background: none;
+  color: var(--site-link);
+  text-align: center;
+}
+
+.pf-activity-more:hover {
+  background: var(--pf-hover);
+}
+
+.pf-activity-note {
+  min-height: 240px;
+  margin: 0;
+  padding: 24px 27px;
+  color: var(--site-muted);
+}
+
+/* Narrower widths -------------------------------------------------------------- */
+
+@media (max-width: 1120px) {
+  .pf-action {
+    padding: 0 10px;
+  }
+
+  .pf-action .ui-icon {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .pf-page {
+    grid-template-columns: 206px minmax(0, 1fr);
+  }
+
+  .pf-row > :is(.variant-marker, .ui-icon) {
+    width: 32px;
+    height: 32px;
+    margin-right: 8px;
+  }
+
+  .pf-side {
+    flex-basis: 260px;
+  }
+
+  .pf-action {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 760px) {
+  .pf-page {
+    display: block;
+    padding: 0 0 40px;
+  }
+
+  .pf-rail {
+    display: none;
+  }
+
+  .pf-box {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .pf-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 18px 16px 14px;
+    border-radius: 0;
+  }
+
+  .pf-handle {
+    font-size: 25px;
+  }
+
+  .pf-dot {
+    width: 17px;
+    height: 17px;
+    border-width: 3px;
+  }
+
+  .pf-badges {
+    justify-content: flex-start;
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .pf-page a.pf-badge {
+    width: 30px;
+    height: 30px;
+  }
+
+  .pf-strip {
+    padding: 0 8px 12px;
+  }
+
+  .pf-counts {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .pf-actions {
+    order: 2;
+    max-width: 100%;
+    margin: 0 auto;
+    border-radius: 21px;
+  }
+
+  .pf-action {
+    height: 40px;
+    padding: 0 13px;
+  }
+
+  .pf-action-slot:first-child > .pf-action {
+    border-radius: 20px 0 0 20px;
+  }
+
+  .pf-action-slot:last-child > .pf-action {
+    border-radius: 0 20px 20px 0;
+  }
+
+  .pf-action-slot:only-child > .pf-action {
+    border-radius: 20px;
+  }
+
+  .pf-menu {
+    top: 46px;
+  }
+
+  .pf-menu-item {
+    min-height: 44px;
+  }
+
+  .pf-chips {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 5px 4px;
+    border-bottom: 1px solid var(--site-border-soft);
+  }
+
+  .pf-chip {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    gap: 8px;
+    min-width: 0;
+    min-height: 50px;
+    padding: 4px 8px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--site-muted);
+    font-size: 12px;
+    line-height: 1.25;
+    text-align: left;
+  }
+
+  .pf-page a.pf-chip {
+    color: var(--site-muted);
+  }
+
+  .pf-chip > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pf-chip b {
+    display: block;
+    color: var(--site-text);
+    font-size: 15.5px;
+    font-weight: 400;
+  }
+
+  .pf-chip > :is(.variant-marker, .ui-icon) {
+    width: 24px;
+    height: 24px;
+    color: var(--site-text);
+    opacity: 0.6;
+    stroke-width: 1.6;
+  }
+
+  .pf-chip-empty > :is(.variant-marker, .ui-icon) {
+    opacity: 0.3;
+  }
+
+  .pf-chip-empty b {
+    color: var(--site-muted);
+  }
+
+  .pf-chip[aria-pressed="true"] {
+    background: var(--site-panel-soft);
+  }
+
+  .pf-chip-more {
+    justify-content: center;
+    color: var(--site-link);
+    font-size: 13px;
+  }
+
+  .pf-prof {
+    display: block;
+  }
+
+  .pf-lead {
+    height: 250px;
+  }
+
+  select.pf-chart-name {
+    height: 36px;
+    font-size: 16px;
+  }
+
+  .pf-range {
+    height: 36px;
+    padding: 0 13px;
+  }
+
+  .pf-ranges,
+  .pf-range:first-child,
+  .pf-range:last-child {
+    border-radius: 18px;
+  }
+
+  .pf-side {
+    max-width: none;
+    height: auto;
+    border-top: 1px solid var(--site-border-soft);
+    border-left: 0;
+  }
+
+  .pf-bio {
+    padding: 14px 16px;
+  }
+
+  .pf-latest {
+    padding: 12px;
+  }
+
+  .pf-day {
+    margin-left: 16px;
+  }
+
+  .pf-entry {
+    flex-wrap: wrap;
+    margin: 0 14px 0 0;
+  }
+
+  .pf-orb {
+    margin-right: 14px;
+  }
+
+  .pf-entry-body {
+    flex: 1 1 60%;
+    padding-top: 7px;
+  }
+
+  .pf-entry-title {
+    font-size: 15.5px;
+  }
+
+  .pf-tally {
+    justify-content: flex-start;
+    width: 100%;
+    margin-left: 58px;
+    padding-top: 6px;
+  }
+}
+
+/* A finger needs 40px; a mouse keeps the drawn sizes. */
+@media (pointer: coarse) {
+  .pf-action,
+  .pf-range,
+  .pf-activity-more,
+  .pf-rail-more,
+  .pf-menu-item {
+    min-height: 40px;
+  }
+
+  .pf-range {
+    min-width: 40px;
+  }
+
+  select.pf-chart-name {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}

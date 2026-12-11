@@ -105,6 +105,10 @@ const SIZED: { file: string; selector: string; prop: 'min-height' | 'height' }[]
     selector: '.profile-relation-actions .landing-setup-back',
     prop: 'min-height',
   },
+  // Profile page (#1383).
+  ...['.pf-action', '.pf-range', '.pf-activity-more', '.pf-menu-item', 'select.pf-chart-name'].map(
+    (selector) => ({ file: 'src/profile-page.css', selector, prop: 'min-height' as const }),
+  ),
   // Article game embeds (#620).
   {
     file: 'src/embed/embed.css',
@@ -200,13 +204,6 @@ describe('coarse-pointer touch floor', () => {
   // the audit's measurement, and the transparent border makes up the rest.
   it.each([
     {
-      file: 'src/account-profile.css',
-      selector: '.profile-chart-range',
-      media: COARSE,
-      drawn: { w: 28, h: 23 },
-      marginX: 0,
-    },
-    {
       file: 'src/site-shell.css',
       selector: '.site-nav-quick-button',
       media: `${COARSE} and (max-width: 600px)`,
@@ -234,13 +231,6 @@ describe('coarse-pointer touch floor', () => {
   );
 
   it.each([
-    {
-      file: 'src/account-profile.css',
-      container: '.profile-chart-ranges',
-      selector: '.profile-chart-range',
-      media: COARSE,
-      containerMedia: null,
-    },
     {
       file: 'src/site-shell.css',
       container: '.site-nav-quick',
@@ -284,6 +274,7 @@ describe('coarse-pointer touch floor', () => {
     { file: 'src/historical-xiangqi-search.css', selector: '.historical-xiangqi-input' },
     { file: 'src/historical-xiangqi-search.css', selector: '.historical-xiangqi-select' },
     { file: 'src/landing-chat.css', selector: '.landing-chat-input' },
+    { file: 'src/profile-page.css', selector: 'select.pf-chart-name' },
   ])('$selector text is 16px on touch so iOS does not zoom', ({ file, selector }) => {
     expect(px(decl(parse(file), selector, 'font-size', COARSE))).toBeGreaterThanOrEqual(
       INPUT_FONT_MIN,
@@ -309,7 +300,7 @@ describe('coarse-pointer touch floor', () => {
       ),
     ).toBe('0.88rem');
     const profile = parse('src/account-profile.css');
-    expect(decl(profile, '.profile-chart-range', 'padding', null)).toBe('3px 6px');
+    expect(decl(parse('src/profile-page.css'), '.pf-range', 'height', null)).toBe('27px');
     expect(
       decl(profile, '.profile-relation-actions .landing-setup-start', 'min-height', null),
     ).toBe('32px');

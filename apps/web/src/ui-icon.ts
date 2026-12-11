@@ -5,24 +5,33 @@
 // Sizing/colour is the consumer's job via CSS (see ui-icon.css); the glyph
 // tints to the surrounding text colour, so no per-theme asset variants.
 import {
+  Ban,
   Bell,
+  Bookmark,
+  BookOpen,
   Bot,
   ChessKnight,
   Crown,
   createElement,
   Flame,
+  GraduationCap,
   Handshake,
   Heart,
   type IconNode,
   Info,
   Lock,
   Mail,
+  MapPin,
   Megaphone,
   MessageSquare,
   MessagesSquare,
+  MoveDownRight,
+  MoveUpRight,
   Newspaper,
   Puzzle,
   RadioTower,
+  Search,
+  Settings,
   Sparkles,
   SquarePen,
   Store,
@@ -30,6 +39,7 @@ import {
   TrendingUp,
   Trophy,
   User,
+  UserPlus,
   Users,
   Zap,
 } from 'lucide';
@@ -65,6 +75,18 @@ export type UiIconName =
   | 'play-engine'
   | 'play-game'
   | 'player-human'
+  | 'profile-achievements'
+  | 'profile-block'
+  | 'profile-coach'
+  | 'profile-edit'
+  | 'profile-follow'
+  | 'profile-location'
+  | 'profile-message'
+  | 'profile-saved'
+  | 'profile-search'
+  | 'profile-study'
+  | 'rating-down'
+  | 'rating-up'
   | 'puzzle-rating'
   | 'puzzle-storm'
   | 'puzzle-streak'
@@ -108,6 +130,19 @@ const UI_ICON_NODES: Record<UiIconName, IconNode> = {
   'play-engine': Bot,
   'play-game': Swords,
   'player-human': User,
+  // The profile page: its actions, bio panel and rating arrows.
+  'profile-achievements': Trophy,
+  'profile-block': Ban,
+  'profile-coach': GraduationCap,
+  'profile-edit': Settings,
+  'profile-follow': UserPlus,
+  'profile-location': MapPin,
+  'profile-message': MessageSquare,
+  'profile-saved': Bookmark,
+  'profile-search': Search,
+  'profile-study': BookOpen,
+  'rating-down': MoveDownRight,
+  'rating-up': MoveUpRight,
   // The profile's puzzle rail, lichess style: a puzzle piece for each
   // variant's puzzle rating, a bolt for Storm, a flame for Streak.
   'puzzle-rating': Puzzle,
