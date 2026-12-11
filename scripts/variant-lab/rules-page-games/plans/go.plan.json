@@ -208,7 +208,11 @@
                                                                                                                                                                                                             ],
                                                                                                                                                                                                             "comments": [
                                                                                                                                                                                                               {
-                                                                                                                                                                                                                "text": "This gave up 2.1 points. KataGo preferred D9."
+                                                                                                                                                                                                                "text": "This gave up 2.1 points. KataGo preferred D9.",
+                                                                                                                                                                                                                "i18n": {
+                                                                                                                                                                                                                  "zh-Hans": "这一手损失 2.1 目。KataGo 认为应下 D9。",
+                                                                                                                                                                                                                  "zh-Hant": "這一手損失 2.1 目。KataGo 認為應下 D9。"
+                                                                                                                                                                                                                }
                                                                                                                                                                                                               }
                                                                                                                                                                                                             ]
                                                                                                                                                                                                           }
@@ -222,7 +226,11 @@
                                                                                                                                                                                                     ],
                                                                                                                                                                                                     "comments": [
                                                                                                                                                                                                       {
-                                                                                                                                                                                                        "text": "This gave up 3.4 points. KataGo preferred G4."
+                                                                                                                                                                                                        "text": "This gave up 3.4 points. KataGo preferred G4.",
+                                                                                                                                                                                                        "i18n": {
+                                                                                                                                                                                                          "zh-Hans": "这一手损失 3.4 目。KataGo 认为应下 G4。",
+                                                                                                                                                                                                          "zh-Hant": "這一手損失 3.4 目。KataGo 認為應下 G4。"
+                                                                                                                                                                                                        }
                                                                                                                                                                                                       }
                                                                                                                                                                                                     ]
                                                                                                                                                                                                   }
@@ -234,7 +242,11 @@
                                                                                                                                                                                                 ],
                                                                                                                                                                                                 "comments": [
                                                                                                                                                                                                   {
-                                                                                                                                                                                                    "text": "This gave up 3.5 points. KataGo preferred J5."
+                                                                                                                                                                                                    "text": "This gave up 3.5 points. KataGo preferred J5.",
+                                                                                                                                                                                                    "i18n": {
+                                                                                                                                                                                                      "zh-Hans": "这一手损失 3.5 目。KataGo 认为应下 J5。",
+                                                                                                                                                                                                      "zh-Hant": "這一手損失 3.5 目。KataGo 認為應下 J5。"
+                                                                                                                                                                                                    }
                                                                                                                                                                                                   }
                                                                                                                                                                                                 ]
                                                                                                                                                                                               }
@@ -246,7 +258,11 @@
                                                                                                                                                                                             ],
                                                                                                                                                                                             "comments": [
                                                                                                                                                                                               {
-                                                                                                                                                                                                "text": "This gave up 3.4 points. KataGo preferred G4."
+                                                                                                                                                                                                "text": "This gave up 3.4 points. KataGo preferred G4.",
+                                                                                                                                                                                                "i18n": {
+                                                                                                                                                                                                  "zh-Hans": "这一手损失 3.4 目。KataGo 认为应下 G4。",
+                                                                                                                                                                                                  "zh-Hant": "這一手損失 3.4 目。KataGo 認為應下 G4。"
+                                                                                                                                                                                                }
                                                                                                                                                                                               }
                                                                                                                                                                                             ]
                                                                                                                                                                                           }
@@ -264,7 +280,11 @@
                                                                                                                                                                             ],
                                                                                                                                                                             "comments": [
                                                                                                                                                                               {
-                                                                                                                                                                                "text": "This gave up 16.9 points. KataGo preferred C2."
+                                                                                                                                                                                "text": "This gave up 16.9 points. KataGo preferred C2.",
+                                                                                                                                                                                "i18n": {
+                                                                                                                                                                                  "zh-Hans": "这一手损失 16.9 目。KataGo 认为应下 C2。",
+                                                                                                                                                                                  "zh-Hant": "這一手損失 16.9 目。KataGo 認為應下 C2。"
+                                                                                                                                                                                }
                                                                                                                                                                               }
                                                                                                                                                                             ]
                                                                                                                                                                           }
@@ -276,7 +296,11 @@
                                                                                                                                                                         ],
                                                                                                                                                                         "comments": [
                                                                                                                                                                           {
-                                                                                                                                                                            "text": "This gave up 16.8 points. KataGo preferred E1."
+                                                                                                                                                                            "text": "This gave up 16.8 points. KataGo preferred E1.",
+                                                                                                                                                                            "i18n": {
+                                                                                                                                                                              "zh-Hans": "这一手损失 16.8 目。KataGo 认为应下 E1。",
+                                                                                                                                                                              "zh-Hant": "這一手損失 16.8 目。KataGo 認為應下 E1。"
+                                                                                                                                                                            }
                                                                                                                                                                           }
                                                                                                                                                                         ]
                                                                                                                                                                       }
@@ -288,7 +312,11 @@
                                                                                                                                                                     ],
                                                                                                                                                                     "comments": [
                                                                                                                                                                       {
-                                                                                                                                                                        "text": "This gave up 15.7 points. KataGo preferred C2."
+                                                                                                                                                                        "text": "This gave up 15.7 points. KataGo preferred C2.",
+                                                                                                                                                                        "i18n": {
+                                                                                                                                                                          "zh-Hans": "这一手损失 15.7 目。KataGo 认为应下 C2。",
+                                                                                                                                                                          "zh-Hant": "這一手損失 15.7 目。KataGo 認為應下 C2。"
+                                                                                                                                                                        }
                                                                                                                                                                       }
                                                                                                                                                                     ]
                                                                                                                                                                   }
@@ -304,7 +332,11 @@
                                                                                                                                                         ],
                                                                                                                                                         "comments": [
                                                                                                                                                           {
-                                                                                                                                                            "text": "This gave up 11.1 points. KataGo preferred J5."
+                                                                                                                                                            "text": "This gave up 11.1 points. KataGo preferred J5.",
+                                                                                                                                                            "i18n": {
+                                                                                                                                                              "zh-Hans": "这一手损失 11.1 目。KataGo 认为应下 J5。",
+                                                                                                                                                              "zh-Hant": "這一手損失 11.1 目。KataGo 認為應下 J5。"
+                                                                                                                                                            }
                                                                                                                                                           }
                                                                                                                                                         ]
                                                                                                                                                       }
@@ -322,7 +354,11 @@
                                                                                                                                         ],
                                                                                                                                         "comments": [
                                                                                                                                           {
-                                                                                                                                            "text": "This gave up 3 points. KataGo preferred C4."
+                                                                                                                                            "text": "This gave up 3 points. KataGo preferred C4.",
+                                                                                                                                            "i18n": {
+                                                                                                                                              "zh-Hans": "这一手损失 3 目。KataGo 认为应下 C4。",
+                                                                                                                                              "zh-Hant": "這一手損失 3 目。KataGo 認為應下 C4。"
+                                                                                                                                            }
                                                                                                                                           }
                                                                                                                                         ]
                                                                                                                                       }
@@ -344,7 +380,11 @@
                                                                                                                 ],
                                                                                                                 "comments": [
                                                                                                                   {
-                                                                                                                    "text": "This gave up 9.7 points. KataGo preferred H6."
+                                                                                                                    "text": "This gave up 9.7 points. KataGo preferred H6.",
+                                                                                                                    "i18n": {
+                                                                                                                      "zh-Hans": "这一手损失 9.7 目。KataGo 认为应下 H6。",
+                                                                                                                      "zh-Hant": "這一手損失 9.7 目。KataGo 認為應下 H6。"
+                                                                                                                    }
                                                                                                                   }
                                                                                                                 ]
                                                                                                               }
@@ -401,9 +441,27 @@
           "annotations": {
             "comments": [
               {
-                "text": "KataGo Level 7 (Black) against KataGo Level 8 (White) on a 9x9 board, 7 komi, area scoring. KataGo read every position at 400 visits. A move is marked ?! when it gave up 2 points or more, ? at 5 and ?? at 10."
+                "text": "KataGo Level 7 (Black) against KataGo Level 8 (White) on a 9x9 board, 7 komi, area scoring. KataGo read every position at 400 visits. A move is marked ?! when it gave up 2 points or more, ? at 5 and ?? at 10.",
+                "i18n": {
+                  "zh-Hans": "KataGo 7 级（黑）对 KataGo 8 级（白），9 路棋盘，贴 7 目，数子法。KataGo 以每个局面 400 次搜索分析了全局。损失 2 目或以上标 ?!，5 目或以上标 ?，10 目或以上标 ??。",
+                  "zh-Hant": "KataGo 7 級（黑）對 KataGo 8 級（白），9 路棋盤，貼 7 目，數子法。KataGo 以每個局面 400 次搜尋分析了全局。損失 2 目或以上標 ?!，5 目或以上標 ?，10 目或以上標 ??。"
+                }
               }
             ]
+          }
+        }
+      },
+      "i18n": {
+        "zh-Hans": {
+          "name": "KataGo 7 级对 KataGo 8 级",
+          "tags": {
+            "event": "KataGo 7 级对 8 级，本站电脑设置"
+          }
+        },
+        "zh-Hant": {
+          "name": "KataGo 7 級對 KataGo 8 級",
+          "tags": {
+            "event": "KataGo 7 級對 8 級，本站電腦設定"
           }
         }
       },
@@ -434,5 +492,19 @@
       }
     }
   },
-  "ops": []
+  "ops": [
+    {
+      "op": "study",
+      "i18n": {
+        "zh-Hans": {
+          "name": "9 路围棋：7 级对 8 级，附分析",
+          "description": "KataGo 7 级（黑）对 KataGo 8 级（白），9 路棋盘，每个局面都由 KataGo 为双方分析。出自围棋规则页。"
+        },
+        "zh-Hant": {
+          "name": "9 路圍棋：7 級對 8 級，附分析",
+          "description": "KataGo 7 級（黑）對 KataGo 8 級（白），9 路棋盤，每個局面都由 KataGo 為雙方分析。出自圍棋規則頁。"
+        }
+      }
+    }
+  ]
 }

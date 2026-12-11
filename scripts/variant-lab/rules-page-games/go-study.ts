@@ -154,6 +154,32 @@ export function goJudgedComment(move: GoGradedMove): string {
   return `This gave up ${pointsText(move.pointsLost)}. ${preferred}`;
 }
 
+/** The same note in both Chinese scripts, in the rules page's terms
+ *  (go-rules-i18n.ts), as a comment's `i18n` overlay. */
+export function goJudgedCommentI18n(move: GoGradedMove): GoTextI18n {
+  const pass = move.best === 'pass';
+  return {
+    'zh-Hans': `这一手损失 ${move.pointsLost} 目。KataGo 认为应${pass ? '停一手' : `下 ${move.best}`}。`,
+    'zh-Hant': `這一手損失 ${move.pointsLost} 目。KataGo 認為應${pass ? '停一手' : `下 ${move.best}`}。`,
+  };
+}
+
+export type GoTextI18n = { 'zh-Hans': string; 'zh-Hant': string };
+
+export function goStudyIntroI18n(options: {
+  blackLevel: number;
+  whiteLevel: number;
+  komi: number;
+  visits: number;
+}): GoTextI18n {
+  const { blackLevel, whiteLevel, komi, visits } = options;
+  const t = GO_POINTS_LOST_THRESHOLDS;
+  return {
+    'zh-Hans': `KataGo ${blackLevel} 级（黑）对 KataGo ${whiteLevel} 级（白），9 路棋盘，贴 ${komi} 目，数子法。KataGo 以每个局面 ${visits} 次搜索分析了全局。损失 ${t.inaccuracy} 目或以上标 ?!，${t.mistake} 目或以上标 ?，${t.blunder} 目或以上标 ??。`,
+    'zh-Hant': `KataGo ${blackLevel} 級（黑）對 KataGo ${whiteLevel} 級（白），9 路棋盤，貼 ${komi} 目，數子法。KataGo 以每個局面 ${visits} 次搜尋分析了全局。損失 ${t.inaccuracy} 目或以上標 ?!，${t.mistake} 目或以上標 ?，${t.blunder} 目或以上標 ??。`,
+  };
+}
+
 export function goStudyIntro(options: {
   black: string;
   white: string;
@@ -171,10 +197,15 @@ export function goStudyTree(input: {
   moves: readonly string[];
   graded: readonly GoGradedMove[];
   intro: string;
+  introI18n?: GoTextI18n;
 }): { version: 1; rootFen: string; root: StudyNode } {
   const byPly = new Map(input.graded.map((move) => [move.ply, move]));
   const root: StudyNode = { children: [] };
-  if (input.intro) root.annotations = { comments: [{ text: input.intro }] };
+  if (input.intro) {
+    root.annotations = {
+      comments: [{ text: input.intro, ...(input.introI18n ? { i18n: input.introI18n } : {}) }],
+    };
+  }
   let cursor = root;
   input.moves.forEach((uci, i) => {
     const node: StudyNode = { uci, children: [] };
@@ -182,7 +213,7 @@ export function goStudyTree(input: {
     if (graded?.judgment) {
       node.annotations = {
         glyphs: [MOVE_NAG[GLYPH[graded.judgment]]],
-        comments: [{ text: goJudgedComment(graded) }],
+        comments: [{ text: goJudgedComment(graded), i18n: goJudgedCommentI18n(graded) }],
       };
     }
     cursor.children.push(node);

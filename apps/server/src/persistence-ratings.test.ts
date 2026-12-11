@@ -406,11 +406,11 @@ definePersistenceTests('ratings', () => {
         'the live blitz pool is untouched by a correspondence game',
       );
 
-      // Hidden: the pool stays off the ladders and the profile rail.
+      // Launched (#1231): the pool is on the ladders and the profile rail.
       const ladders = await getLeaderboardSummary({ timeClass: 'blitz' });
-      assert.ok(!ladders.some((entry) => entry.variant === 'go'));
+      assert.ok(ladders.some((entry) => entry.variant === 'go'));
       const profile = await getUserProfileByHandle('gowhite', null);
-      assert.ok(!profile?.ratings.some((rating) => rating.variant === 'go'));
+      assert.ok(profile?.ratings.some((rating) => rating.variant === 'go'));
     } finally {
       await client.end();
     }

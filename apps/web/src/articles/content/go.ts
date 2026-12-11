@@ -24,7 +24,7 @@ export const goArticle: Article = {
     'How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.',
   showSummaryOnPage: false,
   status: 'published',
-  publishedAt: '2026-12-14',
+  publishedAt: '2026-12-12',
   audience: 'Players learning Go on Mistboard.',
   thumbnail: { kind: 'svg', svg: GO_CAPTURE_BEFORE_SVG },
   tldr: [
@@ -151,11 +151,10 @@ export const goArticle: Article = {
         },
         // The study's own intro says how moves are graded (the page holds a
         // 900-word cap). Built by scripts/variant-lab/rules-page-games/go.ts (play, analyse,
-        // build, store). The study id is from a local database; production needs
-        // the study created there and this path updated.
+        // build, store). The study is on production, unlisted until Go launches.
         {
           kind: 'embed',
-          path: '/embed/study/RRqGpNNC/Y9ulOQuK',
+          path: '/embed/study/7GwurHAw/GBeJ2ofN',
           title: 'Go: KataGo Level 7 against Level 8, analysed',
           aspect: [702, 760],
         },

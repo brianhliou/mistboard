@@ -382,8 +382,8 @@
     "kind": "rules",
     "description": "How to play Go on a 9x9 board under Chinese rules: placing and capturing stones, ko, passing, dead stones and counting the score.",
     "status": "published",
-    "publishedAt": "2026-12-14",
-    "liveAt": 1797264000000,
+    "publishedAt": "2026-12-12",
+    "liveAt": 1797091200000,
     "zhTitles": {
       "zh-hans": "围棋规则",
       "zh-hant": "圍棋規則"

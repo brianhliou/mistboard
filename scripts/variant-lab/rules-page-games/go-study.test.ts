@@ -89,7 +89,15 @@ test('the tree carries the blunder glyph and its note on the move that earned it
   );
   assert.deepEqual(line[2]!.annotations, {
     glyphs: [4],
-    comments: [{ text: 'This gave up 12 points. KataGo preferred C7.' }],
+    comments: [
+      {
+        text: 'This gave up 12 points. KataGo preferred C7.',
+        i18n: {
+          'zh-Hans': '这一手损失 12 目。KataGo 认为应下 C7。',
+          'zh-Hant': '這一手損失 12 目。KataGo 認為應下 C7。',
+        },
+      },
+    ],
   });
   assert.deepEqual(line[1]!.annotations?.glyphs, [6]);
   assert.equal(line[0]!.annotations, undefined);

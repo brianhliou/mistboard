@@ -9,7 +9,7 @@
 //   npx tsx scripts/variant-lab/rules-page-games/go.ts analyse --visits 400
 //   npx tsx scripts/variant-lab/rules-page-games/go.ts build
 //   npx biome check --write scripts/variant-lab/rules-page-games/plans/go.*.json
-//   DATABASE_URL=… npx tsx scripts/variant-lab/rules-page-games/go.ts store [--study <id>]
+//   DATABASE_URL=… npx tsx scripts/variant-lab/rules-page-games/go.ts store [--study <id>] [--visibility unlisted]
 //
 // Deterministic given the seed: one KataGo search thread and one NN thread with
 // fixed seeds for play, fixed symmetry for analysis, and every Mistboard-side
@@ -47,6 +47,7 @@ import {
   goDeadFromOwnership,
   goStoredPlies,
   goStudyIntro,
+  goStudyIntroI18n,
   goStudyTree,
   gradeGoMoves,
 } from './go-study.ts';
@@ -275,6 +276,7 @@ if (mode === 'play') {
     moves,
     graded,
     intro: goStudyIntro({ black: record.black, white: record.white, komi: record.komi, visits }),
+    introI18n: goStudyIntroI18n({ blackLevel: 7, whiteLevel: 8, komi: record.komi, visits }),
   });
   writePlan('go', 'plan', {
     create: {
@@ -288,6 +290,16 @@ if (mode === 'play') {
         variant: 'go',
         orientation: 'black',
         tree,
+        i18n: {
+          'zh-Hans': {
+            name: 'KataGo 7 级对 KataGo 8 级',
+            tags: { event: 'KataGo 7 级对 8 级，本站电脑设置' },
+          },
+          'zh-Hant': {
+            name: 'KataGo 7 級對 KataGo 8 級',
+            tags: { event: 'KataGo 7 級對 8 級，本站電腦設定' },
+          },
+        },
         tags: {
           black: record.black,
           white: record.white,
@@ -303,7 +315,23 @@ if (mode === 'play') {
         },
       },
     },
-    ops: [],
+    ops: [
+      {
+        op: 'study',
+        i18n: {
+          'zh-Hans': {
+            name: '9 路围棋：7 级对 8 级，附分析',
+            description:
+              'KataGo 7 级（黑）对 KataGo 8 级（白），9 路棋盘，每个局面都由 KataGo 为双方分析。出自围棋规则页。',
+          },
+          'zh-Hant': {
+            name: '9 路圍棋：7 級對 8 級，附分析',
+            description:
+              'KataGo 7 級（黑）對 KataGo 8 級（白），9 路棋盤，每個局面都由 KataGo 為雙方分析。出自圍棋規則頁。',
+          },
+        },
+      },
+    ],
   });
   writeFileSync(
     ANALYSIS,
@@ -332,14 +360,17 @@ if (mode === 'play') {
 } else if (mode === 'store') {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is required');
-  const [{ close, init }, { getStudyById }, { saveStudyChapterAnalysis }, edit] = await Promise.all(
-    [
-      import('../../../apps/server/src/persistence-db.ts'),
-      import('../../../apps/server/src/persistence-studies.ts'),
-      import('../../../apps/server/src/persistence-study-analysis.ts'),
-      import('../../../apps/server/src/study-edit-cli.ts'),
-    ],
-  );
+  const [
+    { close, init },
+    { getStudyById, isStudyVisibility, updateStudyMeta },
+    { saveStudyChapterAnalysis },
+    edit,
+  ] = await Promise.all([
+    import('../../../apps/server/src/persistence-db.ts'),
+    import('../../../apps/server/src/persistence-studies.ts'),
+    import('../../../apps/server/src/persistence-study-analysis.ts'),
+    import('../../../apps/server/src/study-edit-cli.ts'),
+  ]);
   const analysis = JSON.parse(readFileSync(ANALYSIS, 'utf8')) as {
     engineId: string;
     depth: number;
@@ -354,7 +385,15 @@ if (mode === 'play') {
     if (studyId && !study) throw new Error(`no study ${studyId}`);
     if (!study) {
       const plan = JSON.parse(readFileSync(resolve(PLANS, 'go.plan.json'), 'utf8'));
-      study = await edit.applyCreate(plan.create);
+      // `--visibility unlisted` puts it on production before Go is public.
+      const visibility = arg('--visibility', plan.create.visibility);
+      if (!isStudyVisibility(visibility)) throw new Error(`visibility "${visibility}"`);
+      study = await edit.applyCreate({ ...plan.create, visibility });
+      for (const op of plan.ops) {
+        if (op.op !== 'study') throw new Error(`store does not run "${op.op}"`);
+        const updated = await updateStudyMeta(study.id, study.ownerId, { i18n: op.i18n });
+        if (!updated.ok) throw new Error(`study i18n: ${updated.error}`);
+      }
     }
     const chapter = study.chapters.find((c) => c.variant === 'go');
     if (!chapter) throw new Error(`study ${study.id} has no Go chapter`);
