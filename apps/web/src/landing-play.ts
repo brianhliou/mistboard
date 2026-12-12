@@ -307,6 +307,16 @@ export function allowedTimePresetIds(
   const ratedIds = new Set<string>(RATED_TIME_CONTROLS.map((tc) => tc.id));
   return new Set<LandingTimePresetId>([...paced].filter((id) => ratedIds.has(id)));
 }
+// Whether an online seek in this variant may carry a custom clock (#1398), as
+// the server's lobbyTakesCustomPace asks: its lobby offers every preset. Xiangqi
+// Mahjong's lobby and FFQ banqi's keep to their own clocks.
+export function lobbyTakesCustomPace(gameSpecId: LandingGameSpecId): boolean {
+  return (
+    gameSpecId !== FFQ_BANQI_SPEC_ID &&
+    gameSpecId !== XIANGQI_MAHJONG_SPEC_ID &&
+    variantTakesCustomPace(gameSpecId, allowedTimePresetIds(gameSpecId, false, 'lobby'))
+  );
+}
 // Dark chess is always offered. Integrated tenant variants join the normal play
 // entry points through their registry landing config.
 export function enabledLandingVariantGameSpecs(
@@ -2486,12 +2496,15 @@ export function openLandingSetupDialog(choice: LandingPlayChoice): void {
       customButton.focus();
     },
   });
-  // Casual games against a bot or by invite link. The lobby, rated games,
-  // challenges to a named player and Fog rooms take presets only, and the server
-  // refuses anything else there.
+  // Casual games against a bot or by invite link, and online seeks casual or
+  // rated (#1398: a rated one rates by its estimated length). Other rated
+  // games, challenges to a named player and Fog rooms take presets only, and
+  // the server refuses anything else there.
   const customAvailable = () =>
-    (choice.mode === 'pve' || (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
-    !rated &&
+    (choice.mode === 'pve' ||
+      (choice.mode === 'lobby' && lobbyTakesCustomPace(selectedGameSpecId)) ||
+      (choice.mode === 'pvp' && !challengePlayer.choosingPlayer())) &&
+    (!rated || choice.mode === 'lobby') &&
     selectedTimeMode === 'realtime' &&
     variantTakesCustomPace(
       selectedGameSpecId,
@@ -4156,7 +4169,7 @@ function loadSetupPreference(mode: LandingPlayMode): LandingSetupPreference {
       preferredColor: normalizeStoredColorPreference(parsed.preferredColor),
       rated: typeof parsed.rated === 'boolean' ? parsed.rated : undefined,
       timePresetId: normalizeStoredTimePresetId(parsed.timePresetId),
-      customTime: mode === 'lobby' ? undefined : normalizeStoredCustomPace(parsed.customTime),
+      customTime: normalizeStoredCustomPace(parsed.customTime),
     };
   } catch {
     return {};

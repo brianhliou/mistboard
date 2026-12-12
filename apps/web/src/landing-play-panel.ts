@@ -50,6 +50,13 @@ import {
 } from './landing-bot-policy.js';
 import { type YourMoveFeed, yourMoveGamesInOrder } from './landing-correspondence-moves.js';
 import {
+  buildPaceSliders,
+  type CustomPace,
+  normalizeStoredCustomPace,
+  type PaceSliders,
+  variantTakesCustomPace,
+} from './landing-pace-sliders.js';
+import {
   allowedTimePresetIds,
   daysPerMoveLabel,
   enabledLandingVariantGameSpecs,
@@ -63,6 +70,7 @@ import {
   type LobbyCorrespondenceSeek,
   landingVariantSupportsPve,
   landingVariantSupportsRated,
+  lobbyTakesCustomPace,
   navigateFromLanding,
   type OpenLobbyRequest,
   postCorrespondenceSeekFromPlay,
@@ -106,7 +114,11 @@ import { variantMiniIdForGameSpec } from './variants.js';
 
 type PanelTab = 'computer' | 'person' | 'correspondence';
 type PersonMode = 'casual' | 'rated';
-type PersonPace = { kind: 'live'; id: TimeControlId } | { kind: 'days'; days: number };
+/** The live pace step that opens the two sliders (#1398). */
+const CUSTOM_PACE_ID = 'custom';
+type PersonPace =
+  | { kind: 'live'; id: TimeControlId | typeof CUSTOM_PACE_ID }
+  | { kind: 'days'; days: number };
 type PaceFamily = PersonPace['kind'];
 
 type StoredPanel = {
@@ -117,6 +129,8 @@ type StoredPanel = {
   personFamily?: PaceFamily;
   /** The shared pace bar's pick (a `paceKey`), used while it is in the family. */
   personPace?: string;
+  /** The sliders' clock, while the pick is Custom. */
+  personCustom?: CustomPace;
   /** Earlier per-row picks (`people` before 2026-11-11, `personPicks` until
    *  the shared pace bar). Ignored, and dropped on the next write. */
   personPicks?: Record<string, string>;
@@ -350,6 +364,9 @@ export function panelPersonPaces(
     kind: 'live',
     id: tc.id,
   }));
+  // Custom comes last, after the slowest clock; rated takes it too, rated in
+  // the class its estimated length falls in.
+  if (lobbyTakesCustomPace(gameSpecId)) live.push({ kind: 'live', id: CUSTOM_PACE_ID });
   const days: PersonPace[] =
     signedIn &&
     (mode === 'casual' ||
@@ -374,7 +391,11 @@ export function personFamilyPaces(
     for (const pace of panelPersonPaces(gameSpecId, mode, signedIn))
       if (pace.kind === family && !seen.has(paceKey(pace))) seen.set(paceKey(pace), pace);
   const order = (pace: PersonPace): number =>
-    pace.kind === 'live' ? TIME_CONTROLS.findIndex((tc) => tc.id === pace.id) : pace.days;
+    pace.kind === 'days'
+      ? pace.days
+      : pace.id === CUSTOM_PACE_ID
+        ? TIME_CONTROLS.length
+        : TIME_CONTROLS.findIndex((tc) => tc.id === pace.id);
   return [...seen.values()].sort((a, b) => order(a) - order(b));
 }
 
@@ -1152,6 +1173,10 @@ export function buildPlayPanel(
   personScroll.className = 'pp-scroll';
   const paceSlot = document.createElement('div');
   paceSlot.className = 'pp-pace';
+  // Custom's two sliders, under the pace bar while Custom is the pick (#1398).
+  const customSlot = document.createElement('div');
+  customSlot.className = 'pp-custom';
+  customSlot.hidden = true;
   const offersSlot = document.createElement('div');
   const startHead = document.createElement('div');
   startHead.className = 'pp-section pp-section-start';
@@ -1161,7 +1186,7 @@ export function buildPlayPanel(
   startHead.append(startLabel, note, signIn);
   const personRows = document.createElement('div');
   personRows.className = 'pp-person-rows';
-  personScroll.append(paceSlot, offersSlot, startHead, personRows);
+  personScroll.append(paceSlot, customSlot, offersSlot, startHead, personRows);
 
   const searchBar = document.createElement('div');
   searchBar.className = 'pp-search';
@@ -1197,14 +1222,55 @@ export function buildPlayPanel(
         : 'live';
   let personPick: string | undefined =
     typeof stored.personPace === 'string' ? stored.personPace : undefined;
+  // Custom's clock opens on the slowest preset, the step it sits beside.
+  const slowest = TIME_CONTROLS.at(-1)!;
+  let personCustom: CustomPace = normalizeStoredCustomPace(stored.personCustom) ?? {
+    initialMs: slowest.initialMs,
+    incrementMs: slowest.incrementMs,
+  };
+  // The live preset Back to presets returns to.
+  let lastPresetPick: string | undefined;
   const savePace = (): void =>
     writeStored((s) => {
       s.personFamily = personFamily;
       if (personPick) s.personPace = personPick;
       else delete s.personPace;
+      s.personCustom = personCustom;
       delete s.personPicks;
       delete s.people;
     });
+  const isCustom = (pace: PersonPace | undefined): boolean =>
+    pace?.kind === 'live' && pace.id === CUSTOM_PACE_ID;
+  /** The clock a live pace seeks at: its preset's, or the sliders'. */
+  const liveClock = (pace: PersonPace): CustomPace | null => {
+    if (pace.kind !== 'live') return null;
+    if (pace.id === CUSTOM_PACE_ID) return personCustom;
+    const preset = LANDING_TIME_PRESETS.find((p) => p.id === pace.id);
+    return preset ? { initialMs: preset.initialMs, incrementMs: preset.incrementMs } : null;
+  };
+  const sliders: PaceSliders = buildPaceSliders({
+    locale,
+    initial: personCustom,
+    onChange: () => {
+      personCustom = sliders.pace();
+      savePace();
+      stopSearchForPace();
+      renderMode();
+      renderPersonRows();
+    },
+    onBack: () => {
+      personPick = lastPresetPick;
+      savePace();
+      stopSearchForPace();
+      renderMode();
+      renderPace();
+      renderPersonRows();
+      paceSlot.querySelector<HTMLButtonElement>('.pp-step-clock .pp-step-btn')?.focus({
+        preventScroll: true,
+      });
+    },
+  });
+  customSlot.append(sliders.element);
 
   const renderMode = (): void => {
     casualBtn.classList.toggle('is-active', mode === 'casual');
@@ -1217,20 +1283,22 @@ export function buildPlayPanel(
       ? ''
       : !signedIn
         ? ''
-        : mode === 'rated'
-          ? [
-              t(
-                'lobby.panelRatedNote',
-                { clocks: RATED_TIME_CONTROLS.map((tc) => compactLabel(tc.id)).join(', ') },
-                locale,
-              ),
-              // Days per move leave the tiles in Rated while rated
-              // correspondence is held; say why instead of dropping them silently.
-              ...(isCorrespondenceRatedModeEnabled()
-                ? []
-                : [t('lobby.panelRatedCorrespondenceCasual', {}, locale)]),
-            ].join(locale === 'en' ? ' ' : '')
-          : '';
+        : mode === 'rated' && isCustom(shared().pace)
+          ? t('lobby.panelRatedCustom', { speed: sliders.speedLabel() }, locale)
+          : mode === 'rated'
+            ? [
+                t(
+                  'lobby.panelRatedNote',
+                  { clocks: RATED_TIME_CONTROLS.map((tc) => compactLabel(tc.id)).join(', ') },
+                  locale,
+                ),
+                // Days per move leave the tiles in Rated while rated
+                // correspondence is held; say why instead of dropping them silently.
+                ...(isCorrespondenceRatedModeEnabled()
+                  ? []
+                  : [t('lobby.panelRatedCorrespondenceCasual', {}, locale)]),
+              ].join(locale === 'en' ? ' ' : '')
+            : '';
   };
   casualBtn.addEventListener('click', () => {
     if (mode === 'casual') return;
@@ -1257,19 +1325,19 @@ export function buildPlayPanel(
     renderPerson();
   });
 
-  const waitingIn = (gameSpecId: string, pace: PersonPace): number =>
-    othersRequests().filter(
+  // A seek at exactly this tile's clock, the only one a Find pairs with; a
+  // custom clock counts only a seek at the same two numbers.
+  const waitingIn = (gameSpecId: string, pace: PersonPace): number => {
+    const clock = liveClock(pace);
+    if (!clock) return 0;
+    return othersRequests().filter(
       (r) =>
         (r.gameSpecId ?? 'dark-chess') === gameSpecId &&
         (mode === 'rated' ? r.rated !== false : r.rated === false) &&
-        pace.kind === 'live' &&
-        LANDING_TIME_PRESETS.some(
-          (p) =>
-            p.id === pace.id &&
-            p.initialMs === r.timeControl.initialMs &&
-            p.incrementMs === r.timeControl.incrementMs,
-        ),
+        clock.initialMs === r.timeControl.initialMs &&
+        clock.incrementMs === r.timeControl.incrementMs,
     ).length;
+  };
 
   // ── The shared pace ──
   const shared = (): { family: PaceFamily; list: PersonPace[]; pace: PersonPace | undefined } => {
@@ -1306,6 +1374,7 @@ export function buildPlayPanel(
         personPick = undefined;
         savePace();
         stopSearchForPace();
+        renderMode();
         renderPace();
         renderPersonRows();
         paceSlot.querySelector<HTMLButtonElement>(`[data-family="${kind}"]`)?.focus({
@@ -1318,17 +1387,23 @@ export function buildPlayPanel(
       className: 'pp-step-clock',
       count: list.length,
       index: pace ? list.indexOf(pace) : 0,
-      render: (i) => ({ text: paceLabel(list[i]!), named: list[i]!.kind === 'days' }),
+      render: (i) => ({
+        text: isCustom(list[i]) ? t('setup.custom', {}, locale) : paceLabel(list[i]!),
+        named: list[i]!.kind === 'days',
+      }),
       onChange: (i) => {
         personPick = paceKey(list[i]!);
         savePace();
         stopSearchForPace();
+        syncCustomSlot();
+        renderMode();
         renderPersonRows();
       },
       prevLabel: t('lobby.panelFaster', {}, locale),
       nextLabel: t('lobby.panelSlower', {}, locale),
     });
     paceSlot.replaceChildren(modeSlot, toggle, step);
+    syncCustomSlot();
     // A guest gets one way in for both: rated games and days per move.
     signIn.hidden = signedIn;
     if (!signedIn) {
@@ -1341,6 +1416,14 @@ export function buildPlayPanel(
     }
   };
 
+  // The sliders show while Custom is the pick; a preset pick is where Back
+  // to presets returns.
+  const syncCustomSlot = (): void => {
+    const { pace } = shared();
+    customSlot.hidden = !isCustom(pace);
+    if (pace?.kind === 'live' && !isCustom(pace)) lastPresetPick = paceKey(pace);
+  };
+
   // A new pace withdraws a live search or clears a failed post, so every tile
   // offers the pace now shown.
   const stopSearchForPace = (): void => {
@@ -1348,11 +1431,13 @@ export function buildPlayPanel(
   };
 
   const paceLabel = (pace: PersonPace): string =>
-    pace.kind === 'live' ? compactLabel(pace.id) : daysPerMoveLabel(pace.days, locale);
+    pace.kind === 'live' ? liveLabel(pace) : daysPerMoveLabel(pace.days, locale);
   const paceShort = (pace: PersonPace): string =>
-    pace.kind === 'live'
-      ? compactLabel(pace.id)
-      : t('lobby.panelDaysShort', { days: pace.days }, locale);
+    pace.kind === 'live' ? liveLabel(pace) : t('lobby.panelDaysShort', { days: pace.days }, locale);
+  const liveLabel = (pace: Extract<PersonPace, { kind: 'live' }>): string =>
+    pace.id === CUSTOM_PACE_ID
+      ? compactPaceLabel(personCustom.initialMs, personCustom.incrementMs)
+      : compactLabel(pace.id);
 
   // ── Open games ──
   const OFFER_CAP = 4;
@@ -1503,20 +1588,24 @@ export function buildPlayPanel(
       });
       return;
     }
-    const preset = LANDING_TIME_PRESETS.find((p) => p.id === pace.id);
-    if (!preset) return;
+    const clock = liveClock(pace);
+    if (!clock) return;
     searching?.();
     searchBar.querySelector('.landing-engine-offer')?.remove();
     searchBar.hidden = false;
     ownSeek = {
       gameSpecId,
-      initialMs: preset.initialMs,
-      incrementMs: preset.incrementMs,
+      initialMs: clock.initialMs,
+      incrementMs: clock.incrementMs,
       rated: mode === 'rated',
     };
     // Casual seekers get the 15 s "play a bot instead" offer; a rated seeker
-    // asked for a rated game, so it is not offered there.
-    const fallbackBot = mode === 'casual' ? ladderFor(gameSpecId) : [];
+    // asked for a rated game, so it is not offered there. A custom clock is
+    // offered a bot only where bot games take one.
+    const botTakesClock =
+      !isCustom(pace) ||
+      variantTakesCustomPace(gameSpecId, allowedTimePresetIds(gameSpecId, false, 'pve'));
+    const fallbackBot = mode === 'casual' && botTakesClock ? ladderFor(gameSpecId) : [];
     const policyBot = landingBotOffer(gameSpecId)?.botId;
     const botId = fallbackBot.find((r) => r.botId === policyBot)?.botId ?? fallbackBot[0]?.botId;
     searching = joinLobbyFromPlay(
@@ -1524,7 +1613,7 @@ export function buildPlayPanel(
       {
         gameSpecId,
         rated: mode === 'rated',
-        timeControl: { initialMs: preset.initialMs, incrementMs: preset.incrementMs },
+        timeControl: { initialMs: clock.initialMs, incrementMs: clock.incrementMs },
         preferredColor: 'random',
       },
       searchStatus,

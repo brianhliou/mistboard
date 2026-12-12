@@ -991,6 +991,7 @@ export const ZH_HANT_PLAY = {
   'lobby.panelSlower': '更長的用時',
   'lobby.panelRatedNote': '等級分對局：{clocks}。',
   'lobby.panelRatedCorrespondenceCasual': '通信對局目前只有休閒模式。',
+  'lobby.panelRatedCustom': '按用時長短計為{speed}等級分。',
   'lobby.panelRatedSignIn': '登入後可下等級分對局。',
   'lobby.panelOpenGames': '公開對局',
   'lobby.panelStartOne': '發起對局',

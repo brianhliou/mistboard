@@ -258,8 +258,34 @@ describe('custom time in the Play a game window', () => {
     expect(option('30 + 20').getAttribute('aria-checked')).toBe('true');
   });
 
-  it('is not offered in the lobby', () => {
-    open('lobby');
+  // #1398: an online seek takes a custom clock, casual or rated; a rated one
+  // rates in the class its estimated length falls in.
+  it.each([false, true])('seeks online at the custom pace (rated: %s)', async (rated) => {
+    const lobby = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/lobby' && init?.method === 'POST'
+        ? json({ status: 'waiting', ticketId: 't1', pollAfterMs: 60_000 }, 202)
+        : json({}, 404),
+    );
+    vi.stubGlobal('fetch', lobby);
+    open('lobby', { initialRated: rated });
+    expect(custom().hidden).toBe(false);
+    custom().click();
+    slide(8, 3);
+    one<HTMLButtonElement>('button.landing-setup-start').click();
+    await flush();
+    const [, init] = lobby.mock.calls.find(
+      ([url, request]) => String(url) === '/api/lobby' && request?.method === 'POST',
+    )!;
+    expect(JSON.parse(String(init!.body))).toMatchObject({
+      gameSpecId: 'xiangqi',
+      rated,
+      timeControl: { initialMs: 480_000, incrementMs: 3_000 },
+    });
+  });
+
+  it('keeps an online seek to the presets where that lobby takes only presets', () => {
+    vi.stubEnv('VITE_XIANGQI_MAHJONG_ENABLED', 'true');
+    open('lobby', { initialGameSpecId: 'xiangqi-mahjong' as 'dark-chess' });
     expect(custom().hidden).toBe(true);
   });
 
