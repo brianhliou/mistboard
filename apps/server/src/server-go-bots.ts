@@ -32,7 +32,12 @@ import {
 } from '@mistboard/game';
 import { engineErrorText, reportEngineTrouble } from './engine-trouble-alert.js';
 import { prepareGoDeadRead, prepareGoPassBackRead, takeGoDeadRead } from './go-dead-stones.js';
-import { type GoKatagoProvider, searchGoBotMove, warmGoKatago } from './go-katago-engine.js';
+import {
+  type GoKatagoProvider,
+  searchGoBotMove,
+  warmGoDeadRead,
+  warmGoKatago,
+} from './go-katago-engine.js';
 import type { GoEvent, GoRuntimeRoom } from './go-tenant.js';
 import type { TenantLifecycleContext } from './variant-tenant/lifecycle.js';
 
@@ -148,6 +153,9 @@ async function decide(
     const move = goBotScoringMove(state, seat, proposal);
     return move ? { kind: 'move', move } : null;
   }
+  // The human passed: a pass back waits on the dead-stone read, so its net
+  // starts now, beside this search, rather than inside the read's cap.
+  if (state.go.consecutivePasses === 1) warmGoDeadRead();
   // The engine stops when idle; its load must not eat this move's search time.
   await warmGoKatago(level);
   const decision = await searchGoBotMove(
