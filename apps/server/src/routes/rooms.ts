@@ -27,7 +27,6 @@ import { handleCorrespondenceCreate, requestsCorrespondence } from './correspond
 import {
   type HttpApiContext,
   isAllowedRatedTimeControl,
-  isAllowedTimeControl,
   parseRoomTimeControl,
   parseVariantId,
   readJsonBody,
@@ -195,15 +194,11 @@ export async function tryHandle(
       response.end(JSON.stringify({ error: 'invalid_engine' }));
       return true;
     }
-    // Dark-chess (PvE + PvP) is scoped to the preset live time controls:
-    // server-side defense in depth so a hand-crafted POST can't create a custom
-    // pace (#1375) or matchmaking/rating bucket; the UI picker mirrors it.
+    // A custom pace (#1375) is open to casual Fog Chess games, bot and friend
+    // alike (decided 2026-12-12), inside the room clock range
+    // parseRoomTimeControl already enforced. Rated stays on the rated presets,
+    // checked next; a bot game also has to clear the engine floor below.
     // (Xiangqi variants are delegated above, so this only sees dark-chess.)
-    if (timeControl && !isAllowedTimeControl(timeControl)) {
-      response.writeHead(400, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ error: 'time_control_unsupported' }));
-      return true;
-    }
     if (rated && timeControl && !isAllowedRatedTimeControl(timeControl)) {
       response.writeHead(400, { 'content-type': 'application/json' });
       response.end(JSON.stringify({ error: 'rated_time_control_unsupported' }));
@@ -211,7 +206,8 @@ export async function tryHandle(
     }
     // An engine that cannot honor a pace must not be handed one. Fog Chess Misty
     // loses on time at 3+2 and worse at 1+1 (#283), so PvE there needs a 5s
-    // increment or more, by the shared policy the picker narrows to. Same
+    // increment or more, and a custom pace a 5 minute start or more, by the
+    // shared policy the picker narrows to. Same
     // defense-in-depth as the off-menu check above: the UI mirrors this, it does
     // not enforce it. (Tenant variants delegate before this point; none is
     // floored today, so their own create handlers do not need the check yet.)
