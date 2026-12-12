@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   applyChineseCheckersRoomMove,
   CHINESE_CHECKERS_DEFAULT_RULES,
@@ -17,6 +18,7 @@ import {
   type ChineseCheckersReplyPaceInput,
   chineseCheckersReplyWaitMs,
   playChineseCheckersEngineMoveIfReady,
+  scheduleChineseCheckersEngineMove,
   workerMoveProvider,
 } from './chinese-checkers-engine.js';
 import {
@@ -202,6 +204,35 @@ test('a human turn, a finished game or an empty seat never asks the bot', async 
     });
     assert.equal(calls, 0, change);
   }
+});
+
+test('a bot whose move write keeps failing backs off instead of retrying at once (#1396)', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { room, ctx } = fixture('red');
+  const legal = getChineseCheckersLegalMoves(chineseCheckersKernelState(room.projection.state))[0]!;
+  let searches = 0;
+  const failing: ChineseCheckersEngineContext = {
+    ...ctx,
+    appendEvent: async () => {
+      throw new Error('planted: the event writer is down');
+    },
+  };
+  scheduleChineseCheckersEngineMove(
+    failing,
+    room,
+    async () => {
+      searches++;
+      return legal;
+    },
+    () => 0,
+  );
+  for (let elapsed = 0; elapsed < 180_000; elapsed += 100) {
+    t.mock.timers.tick(100);
+    await nextTurn();
+  }
+  // Turns at 0, 1, 3, 7, 15, 31, 63 and 123 seconds; at once would be every tick.
+  assert.equal(searches, 8);
+  assert.equal(room.projection.state.ply, 0);
 });
 
 test('the worker thread searches off the event loop and returns a legal move', async () => {
